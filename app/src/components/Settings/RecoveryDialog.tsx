@@ -2,8 +2,12 @@
  * Dialog shown at startup when config files needed attention while loading.
  *
  * Two kinds of warning share it (#8571):
- * - `recovered`: a corrupt file was repaired or reset and its original backed
- *   up. Lists what was done, with expandable technical details.
+ * - attention rows (repaired, reset, unavailable, restore failed or another
+ *   notice): what happened to each file, with expandable technical details.
+ *   The lead sentence is derived from the rows, so it never contradicts one
+ *   (#9370). A row that names a backup shows where it is, and the footer
+ *   offers to show its folder; a feature that is off until restart offers
+ *   "Restart termiHub" through the shared restart guard.
  * - `newerVersion`: a file was saved by a newer termiHub. Nothing was changed;
  *   this older build leaves it alone. It reads as "your data is safe, this
  *   version is too old" with the warning glyph, and offers the one way forward:
@@ -14,16 +18,18 @@
  */
 
 import { useState } from "react";
-import { FolderOpen } from "lucide-react";
+import { FolderOpen, RotateCcw } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Modal, Button, Disclosure, InlineStatus } from "@/components/ui";
 import { RecoveryWarning } from "@/types/connection";
+import type { RecoveryWarningKind } from "@/types/generated/RecoveryWarningKind";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { useAppStore } from "@/store/appStore";
-import { getConfigDir, localOpenFolder } from "@/services/api";
-import { errorMessage } from "@/utils/errorMessage";
-import { frontendWarn } from "@/utils/frontendLog";
 import { fileManagerActionLabel } from "@/utils/platform";
+import { parentDir } from "@/utils/paths";
+import { confirmAppRestart } from "@/utils/appRestartGuard";
+import { restartApp } from "@/services/api";
+import { errorMessage } from "@/utils/errorMessage";
+import { useNewerDataActions } from "./useNewerDataActions";
 import "./RecoveryDialog.css";
 
 interface RecoveryDialogProps {
@@ -49,13 +55,94 @@ export function newerVersionSummary(warnings: RecoveryWarning[]): string {
   );
 }
 
-function WarningList({ warnings, testId }: { warnings: RecoveryWarning[]; testId: string }) {
+type AttentionKind = Exclude<RecoveryWarningKind, "newerVersion">;
+
+/** The lead and the section heading when every row shares one kind (#9370). */
+const ATTENTION_WORDS: Record<AttentionKind, { lead: string; heading: string }> = {
+  repaired: {
+    lead: "Some configuration files were corrupt and have been repaired.",
+    heading: "Repaired",
+  },
+  reset: {
+    lead: "Some configuration files could not be used and were reset to defaults.",
+    heading: "Reset to defaults",
+  },
+  unavailableUntilRestart: {
+    lead: "Some features could not start and stay unavailable until termiHub restarts.",
+    heading: "Unavailable until restart",
+  },
+  restoreFailed: {
+    lead: "Restoring a backup did not complete.",
+    heading: "Backup restore failed",
+  },
+  recovered: {
+    lead: "Some files needed attention while termiHub started.",
+    heading: "Needed attention",
+  },
+};
+
+function attentionKind(warning: RecoveryWarning): AttentionKind {
+  return warning.kind === "newerVersion" ? "recovered" : warning.kind;
+}
+
+/**
+ * The lead sentence over the attention rows (#9370): the outcome they all
+ * share, else a neutral one that lets each row say its own. It mentions a
+ * backup only when a row has one.
+ */
+export function attentionLead(warnings: RecoveryWarning[]): string {
+  const kinds = new Set(warnings.map(attentionKind));
+  const [only] = kinds;
+  const lead = kinds.size === 1 ? ATTENTION_WORDS[only].lead : ATTENTION_WORDS.recovered.lead;
+  const backups = warnings.filter((w) => w.backupPath).length;
+  if (backups === 0) return lead;
+  return backups === 1
+    ? `${lead} The original was backed up first; the file below shows where.`
+    : `${lead} The originals were backed up first; each file below shows where.`;
+}
+
+/** The heading of the attention section when both sections show. */
+function attentionHeading(warnings: RecoveryWarning[]): string {
+  const kinds = new Set(warnings.map(attentionKind));
+  const [only] = kinds;
+  return kinds.size === 1 ? ATTENTION_WORDS[only].heading : ATTENTION_WORDS.recovered.heading;
+}
+
+/** What a row is about: its file, or a readable name for a pseudo-file. */
+function rowLabel(warning: RecoveryWarning): string {
+  return warning.kind === "restoreFailed" ? "Backup restore" : warning.fileName;
+}
+
+/**
+ * The folder the "show folder" action opens: where every backup went, or
+ * `undefined` (the data folder) when they went to different places.
+ */
+function backupFolder(warnings: RecoveryWarning[]): string | undefined {
+  const folders = new Set(warnings.flatMap((w) => (w.backupPath ? [parentDir(w.backupPath)] : [])));
+  return folders.size === 1 ? [...folders][0] : undefined;
+}
+
+function WarningList({
+  warnings,
+  testId,
+  showMessage = true,
+}: {
+  warnings: RecoveryWarning[];
+  testId: string;
+  /** `false` when a summary above already says what each row would (#9370). */
+  showMessage?: boolean;
+}) {
   return (
     <ul className="recovery-dialog__warnings" data-testid={testId}>
       {warnings.map((warning, i) => (
         <li key={i} className="recovery-dialog__warning">
-          <span className="recovery-dialog__file-name">{warning.fileName}</span>
-          <span className="recovery-dialog__message">{warning.message}</span>
+          <span className="recovery-dialog__file-name">{rowLabel(warning)}</span>
+          {showMessage && <span className="recovery-dialog__message">{warning.message}</span>}
+          {warning.backupPath && (
+            <span className="recovery-dialog__backup" data-testid="recovery-dialog-backup-path">
+              Backup: <code className="recovery-dialog__path">{warning.backupPath}</code>
+            </span>
+          )}
           {warning.details && (
             <Disclosure className="recovery-dialog__details" summary="Technical details">
               <code className="recovery-dialog__raw">{warning.details}</code>
@@ -68,38 +155,67 @@ function WarningList({ warnings, testId }: { warnings: RecoveryWarning[]; testId
 }
 
 export function RecoveryDialog({ open, onOpenChange, warnings }: RecoveryDialogProps) {
-  const checkForUpdates = useAppStore((s) => s.checkForUpdates);
-  const openOverlayView = useAppStore((s) => s.openOverlayView);
-  const [folderError, setFolderError] = useState<string | null>(null);
+  const { getLatest: openUpdates, showDataFolder, folderError } = useNewerDataActions();
+  const [restartError, setRestartError] = useState<string | null>(null);
 
   if (warnings.length === 0) return null;
 
   const newer = warnings.filter((w) => w.kind === "newerVersion");
   const recovered = warnings.filter((w) => w.kind !== "newerVersion");
   const both = newer.length > 0 && recovered.length > 0;
+  const hasBackup = recovered.some((w) => w.backupPath);
+  const offersRestart = recovered.some((w) => w.kind === "unavailableUntilRestart");
   // Only real damage earns the failure glyph; a newer file alone is a warning.
   const tone = recovered.length > 0 ? "failure" : "warning";
   const TitleIcon = MEANING_ICONS[tone];
   const title =
     recovered.length > 0 ? "Configuration recovery" : "This termiHub is older than your data";
 
-  // The same manual check as About ▸ Check for updates; the Updates view then
-  // shows its result with the download or install action (#8409).
   const getLatest = () => {
     onOpenChange(false);
-    void checkForUpdates(true);
-    openOverlayView("updates");
+    openUpdates();
   };
 
-  const showDataFolder = async () => {
-    setFolderError(null);
+  // The newer-data folder is the data folder; a backup's is where it went.
+  const showFolder = () => {
+    setRestartError(null);
+    void showDataFolder(newer.length > 0 ? undefined : backupFolder(recovered));
+  };
+
+  // The same guard as every other restart termiHub starts (#8569): each window
+  // may object first. Cancel keeps the dialog open.
+  const restart = async () => {
+    setRestartError(null);
     try {
-      await localOpenFolder(await getConfigDir());
+      if (!(await confirmAppRestart("restartToRecover"))) return;
+      await restartApp();
     } catch (err) {
-      frontendWarn("settings", `opening the data folder failed: ${errorMessage(err)}`);
-      setFolderError(`Couldn't open the folder: ${errorMessage(err)}`);
+      setRestartError(`Couldn't restart termiHub: ${errorMessage(err)}`);
     }
   };
+
+  const showFolderButton = (newer.length > 0 || hasBackup) && (
+    <Button
+      variant="secondary"
+      icon={<FolderOpen size={ICON_SIZE.xs} aria-hidden="true" />}
+      onClick={showFolder}
+      data-testid="recovery-dialog-show-folder"
+    >
+      {fileManagerActionLabel()}
+    </Button>
+  );
+  // Restart leads only when there is no update to get.
+  const restartButton = offersRestart && (
+    <Button
+      variant={newer.length > 0 ? "secondary" : "primary"}
+      icon={<RotateCcw size={ICON_SIZE.xs} aria-hidden="true" />}
+      onClick={() => void restart()}
+      data-testid="recovery-dialog-restart"
+    >
+      Restart termiHub
+    </Button>
+  );
+  const closeIsPrimary = newer.length === 0 && !offersRestart;
 
   return (
     <Modal
@@ -117,23 +233,17 @@ export function RecoveryDialog({ open, onOpenChange, warnings }: RecoveryDialogP
         </span>
       }
       footer={
-        newer.length > 0 ? (
-          <>
-            <Button
-              variant="secondary"
-              icon={<FolderOpen size={ICON_SIZE.xs} aria-hidden="true" />}
-              onClick={() => void showDataFolder()}
-              data-testid="recovery-dialog-show-folder"
-            >
-              {fileManagerActionLabel()}
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => onOpenChange(false)}
-              data-testid="recovery-dialog-close"
-            >
-              Close
-            </Button>
+        <>
+          {showFolderButton}
+          {restartButton}
+          <Button
+            variant={closeIsPrimary ? "primary" : "secondary"}
+            onClick={() => onOpenChange(false)}
+            data-testid="recovery-dialog-close"
+          >
+            Close
+          </Button>
+          {newer.length > 0 && (
             <Button
               variant="primary"
               icon={<MEANING_ICONS.update size={ICON_SIZE.xs} aria-hidden="true" />}
@@ -142,16 +252,8 @@ export function RecoveryDialog({ open, onOpenChange, warnings }: RecoveryDialogP
             >
               Get the latest version
             </Button>
-          </>
-        ) : (
-          <Button
-            variant="primary"
-            onClick={() => onOpenChange(false)}
-            data-testid="recovery-dialog-close"
-          >
-            Close
-          </Button>
-        )
+          )}
+        </>
       }
     >
       <div className="recovery-dialog__body">
@@ -170,12 +272,8 @@ export function RecoveryDialog({ open, onOpenChange, warnings }: RecoveryDialogP
             <p className="recovery-dialog__description" data-testid="recovery-dialog-newer-summary">
               {newerVersionSummary(newer)}
             </p>
-            <WarningList warnings={newer} testId="recovery-dialog-newer-list" />
-            <InlineStatus
-              kind="error"
-              message={folderError}
-              testId="recovery-dialog-folder-error"
-            />
+            {/* The summary already says what each row's sentence would (#9370). */}
+            <WarningList warnings={newer} testId="recovery-dialog-newer-list" showMessage={false} />
           </section>
         )}
         {recovered.length > 0 && (
@@ -187,16 +285,24 @@ export function RecoveryDialog({ open, onOpenChange, warnings }: RecoveryDialogP
                   className={MEANING_TONE_CLASS.failure}
                   aria-hidden="true"
                 />
-                Repaired
+                {attentionHeading(recovered)}
               </h3>
             )}
-            <p className="recovery-dialog__description">
-              Some configuration files were corrupt and have been repaired. A backup of the original
-              files has been saved.
+            <p
+              className="recovery-dialog__description"
+              data-testid="recovery-dialog-recovered-lead"
+            >
+              {attentionLead(recovered)}
             </p>
             <WarningList warnings={recovered} testId="recovery-dialog-recovered-list" />
           </section>
         )}
+        {/* One live region for whichever footer action failed last. */}
+        <InlineStatus
+          kind="error"
+          message={restartError ?? folderError}
+          testId="recovery-dialog-action-error"
+        />
       </div>
     </Modal>
   );

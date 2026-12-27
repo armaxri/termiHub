@@ -197,6 +197,7 @@ export function NetworkToolsSidebar() {
         httpMonitors={httpMonitors}
         shownMonitors={shownMonitors}
         nothingMatches={monitorsHidden}
+        searching={searching}
         section={monitorsSection}
         sectionRef={monitorsRef}
         requestDelete={monitorDelete.request}

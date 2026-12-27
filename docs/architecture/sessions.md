@@ -285,6 +285,13 @@ disconnect, time limit, or takeover) arrives as `SessionError::ServerClosed` and
 `ServerClosed` ("Session ended", manual Reconnect) without a re-dial. A bare RDP disconnect and any
 VNC close are ordinary drops. A user's Stop moves the session to `Closed`, which is sticky.
 
+Each `reconnecting` state the supervisor emits while it waits out a backoff carries
+`next_attempt_in_ms` and, after a failed attempt, that attempt's reason as `message` and `code`.
+The tab shows the same countdown, "Last attempt: …" line and Retry now / Stop reconnecting /
+Edit connection actions as a terminal's reconnect strip. Retry now calls
+`remote_desktop_retry_reconnect_now`, which ends the current wait at once; outside a wait it does
+nothing.
+
 ### Dead-peer detection
 
 A peer that vanishes without FIN or RST (cable pull, NAT timeout, VPN drop, sleep) leaves a socket

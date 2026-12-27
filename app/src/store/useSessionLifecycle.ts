@@ -36,6 +36,7 @@ import {
   effectivePluginExit,
   effectiveReconnecting,
   effectiveReconnectingMap,
+  effectiveWaitingForDeviceMap,
   effectiveReconnectTriggerError,
   ensureSessionSubscribed,
   logSessionBridgeFallback,
@@ -254,6 +255,12 @@ export interface ProjectedSessionLifecycleMaps {
    * tab-strip status dot and the close-confirmation live count. */
   terminalExitedTabs: Record<string, boolean>;
   /**
+   * The port of each tab whose reconnect loop waits for its unplugged serial
+   * device (#7111, #9390): the strip says "Waiting for <device>", so the tab's
+   * mark says it too rather than "Reconnecting".
+   */
+  terminalWaitingForDevice: Record<string, string>;
+  /**
    * How each ended tab's session ended (#5955): its exit and its link's end
    * cause, for the tab strip to tell a process exit from a dropped link.
    */
@@ -347,6 +354,7 @@ export function useProjectedSessionLifecycleMaps(): ProjectedSessionLifecycleMap
       terminalEvicted: effectiveEvictedMap(view),
       terminalPluginExits: pluginExitMap(view),
       terminalExitedTabs: effectiveExitedMap(view),
+      terminalWaitingForDevice: effectiveWaitingForDeviceMap(view),
       terminalEnds: terminalEndsMap(view),
     }),
     [view]

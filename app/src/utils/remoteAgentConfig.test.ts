@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { RemoteAgentConfig } from "@/types/generated/RemoteAgentConfig";
-import { remoteAgentConfigToRecord, toRemoteAgentConfig } from "./remoteAgentConfig";
+import {
+  agentSshTestConfig,
+  remoteAgentConfigToRecord,
+  sameAgentTransport,
+  toRemoteAgentConfig,
+} from "./remoteAgentConfig";
 
 describe("remoteAgentConfig conversions (#3162)", () => {
   it("builds a well-formed DTO from a minimal form bag, defaulting required fields", () => {
@@ -139,5 +144,55 @@ describe("remoteAgentConfig conversions (#3162)", () => {
       authMethod: "keyboard-interactive",
     });
     expect(toRemoteAgentConfig(record)).toEqual(config);
+  });
+});
+
+describe("agentSshTestConfig (#9358)", () => {
+  it("is the agent's SSH transport, without its agent settings", () => {
+    expect(
+      agentSshTestConfig({
+        host: "lab",
+        port: 2222,
+        username: "ops",
+        authMethod: "key",
+        keyPath: "~/.ssh/id_ed25519",
+        savePassword: true,
+        agentPath: "/opt/termihub-agent",
+        updateStrategy: "deferred",
+      })
+    ).toEqual({
+      type: "ssh",
+      config: {
+        host: "lab",
+        port: 2222,
+        username: "ops",
+        authMethod: "key",
+        keyPath: "~/.ssh/id_ed25519",
+      },
+    });
+  });
+
+  it("carries a typed password", () => {
+    const { config } = agentSshTestConfig({
+      host: "lab",
+      username: "ops",
+      authMethod: "password",
+      password: "pw",
+    });
+    expect(config).toMatchObject({ port: 22, password: "pw" });
+  });
+});
+
+describe("sameAgentTransport (#9358)", () => {
+  const base: RemoteAgentConfig = { host: "lab", port: 22, username: "ops", authMethod: "agent" };
+
+  it("ignores settings that do not change how the agent is reached", () => {
+    expect(sameAgentTransport(base, { ...base, updateStrategy: "deferred" })).toBe(true);
+  });
+
+  it("tells a changed host, user or key apart", () => {
+    expect(sameAgentTransport(base, { ...base, host: "lab2" })).toBe(false);
+    expect(sameAgentTransport(base, { ...base, username: "root" })).toBe(false);
+    expect(sameAgentTransport(base, { ...base, keyPath: "~/.ssh/k" })).toBe(false);
   });
 });

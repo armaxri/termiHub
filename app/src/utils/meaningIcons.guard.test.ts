@@ -1082,6 +1082,8 @@ const ROTATE_CCW_ALLOWED: string[] = [
   path.join("components", "Terminal", "TerminalDisconnectOverlay.tsx"),
   // A shell that exited at once offers Restart beside Edit connection (#8753).
   path.join("components", "Terminal", "ShellStartFailedNotice.tsx"),
+  // The recovery dialog offers Restart termiHub for a store unavailable until restart (#9370).
+  path.join("components", "Settings", "RecoveryDialog.tsx"),
   path.join("components", "Terminal", "TerminalPluginExitOverlay.tsx"),
   path.join("components", "Terminal", "TerminalViewModeBanner.tsx"),
   path.join("components", "Terminal", "terminalTabMenuItems.tsx"),

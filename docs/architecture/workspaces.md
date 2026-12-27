@@ -54,7 +54,9 @@ directory. `--list-workspaces` prints the saved workspaces and exits.
   `always` asks for that one start (`runStartupRestore`, `app/src/store/startupRestoreRun.ts`):
   startup checks for an unacknowledged crash report first (`detectCrashedLastTime`), whether or
   not the crash notice is shown, and acknowledges it itself when the notice is turned off. The
-  prompt waits while the unlock or recovery dialog is open.
+  prompt waits while the unlock or recovery dialog is open, then rebuilds its list from the
+  connections loaded now (`refreshRestorePrompt`), so a tab whose connection is gone reads
+  "connection deleted" and starts unchecked.
 - **Session history** (`app/src-tauri/src/session_history/`, `session-history.json`) records every
   opened terminal session (`sessionHistoryEnabled`, on by default) for the Recent sessions view.
   Entries collapse on a key derived from the connection (`compute_dedup_key`), for example

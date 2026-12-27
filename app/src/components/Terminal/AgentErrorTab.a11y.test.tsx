@@ -1,9 +1,9 @@
 /**
  * Screen-reader announcement and focus handling of the agent error tab (#4514,
- * follow-up to #4331): the failure is announced assertively exactly once with
- * its reason, the body is described by the detail rows, Reconnect takes focus
- * only in the visible tab, a failed manual reconnect is announced, and the tab
- * passes axe.
+ * follow-up to #4331; on the shared failure screen since #9386): the failure is
+ * announced assertively exactly once with its reason, the body is described by
+ * the cause line, Retry takes focus only in the visible tab, a failed manual
+ * retry is announced, and the tab passes axe.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -12,18 +12,38 @@ import { useAppStore } from "@/store/appStore";
 import { checkA11y } from "@/test/axe";
 import { AgentErrorTab } from "./AgentErrorTab";
 import type { AgentErrorMeta } from "@/types/terminal";
+import { EMPTY_AGENTS_VIEW, setAgentsViewForTest, type AgentsView } from "@/store/agentsBridge";
 
-vi.mock("@/store/agentsBridge", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/store/agentsBridge")>()),
-  currentAgentsView: () => ({ remoteAgents: [] }),
+vi.mock("@/utils/connectAgent", () => ({
+  connectAgentWithCredentials: async (
+    agent: { id: string },
+    deps: { connectRemoteAgent: (id: string) => Promise<void> }
+  ) => {
+    await deps.connectRemoteAgent(agent.id);
+    return true;
+  },
 }));
 
 const META = {
   agentId: "agent-1",
   agentName: "Build box",
+  definitionId: "def-1",
   definitionName: "shell",
   error: "connection refused",
 } as AgentErrorMeta;
+
+const OFFLINE: AgentsView = {
+  ...EMPTY_AGENTS_VIEW,
+  remoteAgents: [
+    {
+      id: "agent-1",
+      name: "Build box",
+      config: { host: "build.example.com", port: 22, username: "u", authMethod: "key" },
+      connectionState: "disconnected",
+      lastError: null,
+    } as never,
+  ],
+};
 
 let container: HTMLDivElement;
 let root: Root;
@@ -32,11 +52,13 @@ beforeEach(() => {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
+  setAgentsViewForTest(OFFLINE);
 });
 
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  setAgentsViewForTest(EMPTY_AGENTS_VIEW);
   useAppStore.setState(useAppStore.getInitialState());
 });
 
@@ -62,22 +84,20 @@ describe("AgentErrorTab announcement (#4514)", () => {
     const regions = announcers();
     expect(regions).toHaveLength(1);
     expect(regions[0].getAttribute("role")).toBe("alert");
-    expect(regions[0].textContent).toBe(
-      "Agent connection unavailable. Build box, shell: connection refused"
-    );
+    expect(regions[0].textContent).toBe("Agent not connected. Agent “Build box” is not connected.");
   });
 
-  it("is described by its detail rows", async () => {
+  it("is described by its cause line", async () => {
     await render(true);
     const body = container.querySelector(".ui-content-overlay") as HTMLElement;
     const description = (body.getAttribute("aria-describedby") ?? "")
       .split(" ")
       .map((id) => document.getElementById(id)?.textContent ?? "")
       .join(" ");
-    expect(description).toContain("connection refused");
+    expect(description).toContain("Agent “Build box” is not connected.");
   });
 
-  it("focuses Reconnect only when the tab is visible", async () => {
+  it("focuses Retry only when the tab is visible", async () => {
     await render(true);
     expect(document.activeElement).toBe(reconnectButton());
     act(() => root.unmount());
@@ -87,13 +107,16 @@ describe("AgentErrorTab announcement (#4514)", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it("announces a failed manual reconnect", async () => {
+  it("announces a failed manual retry", async () => {
     useAppStore.setState({
       connectRemoteAgent: vi.fn(() => Promise.reject(new Error("host unreachable"))),
     } as never);
     await render(true);
     await act(async () => {
       reconnectButton().click();
+    });
+    await act(async () => {
+      await Promise.resolve();
     });
     const regions = announcers();
     expect(regions).toHaveLength(1);

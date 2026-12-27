@@ -11,6 +11,7 @@ import {
   connecting,
   disconnected,
   flushSessionRegion,
+  reconnecting,
   installSessionLifecycleHarness,
 } from "@/test/sessionLifecycleRegionTestHarness";
 import { flushAsync } from "@/test/flushAsync";
@@ -232,8 +233,40 @@ describe("TabBar — the mark matches the pane (#8641)", () => {
     });
     await flushAsync();
     expect(dotFor("retry")?.getAttribute("aria-label")).toBe("Reconnecting");
-    expect(dotFor("waiting")?.getAttribute("aria-label")).toBe("Connecting");
+    // #9390: the pane says "Waiting for the agent to connect".
+    expect(dotFor("waiting")?.getAttribute("aria-label")).toBe("Waiting for agent");
+    expect(dotFor("waiting")?.className).toContain("tab__state-dot--waiting");
     expect(dotFor("restoring")?.getAttribute("aria-label")).toBe("Restoring session");
     expect(dotFor("taken")?.getAttribute("aria-label")).toMatch(/^Taken over by /);
+  });
+
+  it("names a reconnect waiting for its unplugged serial device by the device, without a spinner (#9390)", async () => {
+    const motion = mockReducedMotion(true);
+    try {
+      await render([makeTerminalTab("serial", true), makeTerminalTab("drop", false)]);
+      act(() => {
+        harness.transport.setSession("serial", {
+          ...reconnecting({ phase: "waiting", attempt: 0, delayMs: 1000 }),
+          waitingForDevice: "/dev/tty.usbserial-A10K3P2Q",
+        });
+        harness.transport.setSession(
+          "drop",
+          reconnecting({ phase: "waiting", attempt: 1, delayMs: 1000 })
+        );
+      });
+      await flushSessionRegion();
+      const dot = dotFor("serial");
+      expect(dot?.getAttribute("aria-label")).toBe("Waiting for tty.usbserial-A10K3P2Q");
+      expect(dot?.className).toContain("tab__state-dot--waiting");
+      expect(dot?.querySelector("svg")?.getAttribute("class") ?? "").not.toContain(
+        "motion-essential-spinner"
+      );
+      // No steady "Reconnecting" text beside it under reduced motion.
+      expect(document.querySelector("[data-testid='tab-state-label-serial']")).toBeNull();
+      // A plain drop still reads Reconnecting.
+      expect(dotFor("drop")?.getAttribute("aria-label")).toBe("Reconnecting");
+    } finally {
+      motion.restore();
+    }
   });
 });

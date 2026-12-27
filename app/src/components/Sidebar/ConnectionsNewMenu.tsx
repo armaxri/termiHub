@@ -15,6 +15,11 @@ export interface ConnectionsNewMenuProps {
   shellChoices: LocalShellChoices;
   /** Opens a terminal with the chosen shell. */
   onNewTerminal: (choice: LocalShellChoice) => void;
+  /**
+   * Why a new connection or folder cannot be saved (a newer termiHub saved the
+   * connections, #9368): those rows say it and do nothing. New terminal stays.
+   */
+  lockedReason?: string | null;
 }
 
 /**
@@ -35,6 +40,7 @@ export function connectionsNewAction({
   onNewFolder,
   shellChoices,
   onNewTerminal,
+  lockedReason = null,
 }: ConnectionsNewMenuProps): ToolbarAction {
   return {
     id: "new",
@@ -50,6 +56,7 @@ export function connectionsNewAction({
         label: FIRST_STEP_ACTIONS.newConnection.label,
         icon: <FIRST_STEP_ACTIONS.newConnection.icon size={ICON_SIZE.sm} />,
         onSelect: onNewConnection,
+        disabledReason: lockedReason,
         testId: "connection-list-new-connection",
       },
       {
@@ -57,6 +64,7 @@ export function connectionsNewAction({
         label: "New folder",
         icon: <FolderPlus size={ICON_SIZE.sm} />,
         onSelect: onNewFolder,
+        disabledReason: lockedReason,
         // The folder input would lose focus to the trigger as the menu closes
         // and cancel itself on blur, so it opens only after the menu has closed.
         afterClose: true,

@@ -3,18 +3,26 @@ import { folderTreeMenuEntries } from "@/components/Sidebar/FolderTreeMenu";
 import type { ToolbarMenuEntry } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t } from "@/i18n/catalog";
+import type { LockedStore } from "@/utils/lockedStores";
 import type { ServiceKind } from "@/utils/serviceModel";
-import type { newServiceGroups } from "./newServiceEntries";
+import type { NewServiceGroup, newServiceGroups } from "./newServiceEntries";
 import { NewEntryLabel } from "./NewEntryLabel";
 import type { ServiceFolders } from "./useServiceFolders";
 
+/** The store each New group's services are saved in (#9368). */
+export const GROUP_STORE: Record<NewServiceGroup["id"], LockedStore> = {
+  ssh: "tunnels",
+  share: "fileServers",
+};
+
 /**
  * The Services toolbar's New ▾ menu: every kind of service, then a folder of
- * each group.
+ * each group. `offReason` says why a locked store's entries are off (#9368).
  */
 export function serviceNewMenu(
   groups: ReturnType<typeof newServiceGroups>,
-  onNewFolder: (kind: ServiceKind) => void
+  onNewFolder: (kind: ServiceKind) => void,
+  offReason: (store: LockedStore) => string | null = () => null
 ): ToolbarMenuEntry[] {
   return [
     ...groups.flatMap(({ id, label, entries: items }): ToolbarMenuEntry[] => [
@@ -24,6 +32,7 @@ export function serviceNewMenu(
         label: <NewEntryLabel entry={entry} />,
         icon: <entry.icon size={ICON_SIZE.sm} />,
         onSelect: entry.open,
+        disabledReason: offReason(GROUP_STORE[id]),
         testId: `service-new-${entry.id}`,
       })),
     ]),
@@ -34,6 +43,7 @@ export function serviceNewMenu(
       label: t(kind === "tunnel" ? "service.new.folder.tunnel" : "service.new.folder.fileServer"),
       icon: <FolderPlus size={ICON_SIZE.sm} />,
       onSelect: () => onNewFolder(kind),
+      disabledReason: offReason(kind === "tunnel" ? "tunnels" : "fileServers"),
       // The name field opens once the menu has closed, or its focus return
       // would blur and so cancel it (#5323).
       afterClose: true,

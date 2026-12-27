@@ -1,18 +1,19 @@
-import { RefreshCw, Info } from "lucide-react";
+import { Info } from "lucide-react";
 import { Modal } from "@/components/ui";
 import { RegionErrorBoundary } from "@/components/CrashScreens/RegionErrorBoundary";
 import { useAppStore } from "@/store/appStore";
-import { UpdateSettings } from "./UpdateSettings";
 import { AboutSettings } from "./AboutSettings";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./OverlayViewPanel.css";
 
 const VIEW_META = {
-  updates: { label: "Updates", Icon: RefreshCw },
   about: { label: "About termiHub", Icon: Info },
 } as const;
 
-/** Modal that shows the Updates or About view, opened from the settings menu. */
+/**
+ * Modal that shows the About view, opened from the settings menu. Updates is
+ * not one: it lives in Settings ▸ Updates alone (#9373).
+ */
 export function OverlayViewPanel() {
   const overlayView = useAppStore((s) => s.overlayView);
   const closeOverlayView = useAppStore((s) => s.closeOverlayView);
@@ -45,8 +46,6 @@ export function OverlayViewPanel() {
         label={`overlay ${overlayView}`}
         testId="overlay-view-crash"
       >
-        {/* The dialog title names the view, so the view drops its own heading (#8409). */}
-        {overlayView === "updates" && <UpdateSettings showHeading={false} />}
         {overlayView === "about" && <AboutSettings />}
       </RegionErrorBoundary>
     </Modal>

@@ -283,3 +283,24 @@ export function agentSetupFailureError(failure: AgentSetupFailure): ClassifiedAg
 export function isAgentNotInstalledError(lastError: string | null | undefined): boolean {
   return !!lastError && classifyAgentError(lastError).category === "agent-missing";
 }
+
+/**
+ * The steps a failed agent's row menu already takes another way (#9338):
+ * Reconnect and Review key are its Reconnect, Set up is its Set up agent…,
+ * Edit its Edit….
+ */
+const MENU_TAKES: ReadonlySet<AgentFailureStepId> = new Set<AgentFailureStepId>([
+  "reconnect",
+  "review-key",
+  "setup",
+  "edit",
+]);
+
+/**
+ * The steps of an agent's reason line its row menu lists too (#9338): every
+ * step no other item of the menu takes, so the keyboard reaches each one while
+ * the line's own buttons are pointer-only in the Remote agents tree.
+ */
+export function agentReasonMenuSteps(reason: AgentFailureReason | null): AgentFailureStep[] {
+  return reason ? reason.steps.filter((step) => !MENU_TAKES.has(step.id)) : [];
+}

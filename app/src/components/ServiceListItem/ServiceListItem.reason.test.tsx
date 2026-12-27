@@ -12,6 +12,7 @@ import { createRoot, Root } from "react-dom/client";
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
 vi.mock("@/services/openExternalUrl", () => ({ openExternalUrl: vi.fn() }));
 
+import { checkA11y } from "@/test/axe";
 import { withTooltip } from "@/test/tooltip";
 import type { EmbeddedServerConfig, ServerStatus } from "@/types/embeddedServer";
 import type { TunnelConfig, TunnelStatus } from "@/types/tunnel";
@@ -134,12 +135,33 @@ describe("a service row's reason line (#8787)", () => {
     expect(stepLabels("tunnel-reason-steps-t")).toEqual(model.nextSteps.map((s) => s.label));
   });
 
-  it("the steps are reached from their row only (#8593)", () => {
+  it("under its tree row the line is pointer-only: the row says it, its menu offers the steps (#9338)", () => {
     const model = { ...serverIn("error"), nextSteps: [] };
-    render(model, { rowProps: { tabIndex: -1, role: "treeitem", "aria-level": 2 } });
-    expect(q("server-reason-step-retry-s")!.tabIndex).toBe(-1);
     render(model);
-    expect(q("server-reason-step-retry-s")!.getAttribute("tabindex")).toBeNull();
+    const line = q("server-reason-line-s")!;
+    expect(line.getAttribute("aria-hidden")).toBe("true");
+    expect(q("server-reason-step-retry-s")!.tabIndex).toBe(-1);
+    expect(q("server-item-s")!.getAttribute("aria-description")).toContain("Port in use");
+  });
+
+  it("a tree holding a failed row with its reason line passes axe (#9338)", async () => {
+    const model = { ...serverIn("error"), nextSteps: [] };
+    act(() => {
+      root.render(
+        withTooltip(
+          <div role="tree" aria-label="Services">
+            <ServiceListItem
+              model={model}
+              tooltip={KIND}
+              onAction={onAction}
+              rowProps={{ tabIndex: 0, role: "treeitem", "aria-level": 1 }}
+            />
+          </div>
+        )
+      );
+    });
+    expect(q("server-reason-line-s")).not.toBeNull();
+    expect(await checkA11y(container)).toHaveNoViolations();
   });
 
   it.each([

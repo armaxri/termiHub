@@ -52,7 +52,7 @@ import { transferHostPhrase } from "@/utils/transferHost";
  * carries its progress meanwhile.
  *
  * A finished transfer whose session's summary line is on screen (the file
- * browser's "1 transfer done", #5859) stays quiet as well: that line already
+ * browser's "1 done" line, #5859) stays quiet as well: that line already
  * says it, so the toast would only be a second copy; it is announced to
  * screen readers instead (#9403), as the line is no live region. A failure
  * still toasts.

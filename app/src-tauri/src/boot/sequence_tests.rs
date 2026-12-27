@@ -20,6 +20,7 @@ struct Recorder {
 fn warn(warnings: &mut Vec<RecoveryWarning>, phase: &str) {
     warnings.push(RecoveryWarning {
         kind: RecoveryWarningKind::Recovered,
+        backup_path: None,
         file_name: phase.to_string(),
         message: format!("from {phase}"),
         details: None,

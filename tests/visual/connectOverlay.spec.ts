@@ -192,6 +192,10 @@ test("the wired connect overlay renders telnet, SSH, failed and timed-out in Dar
       "Authenticate:active",
       "Shell:pending",
     ]);
+  // The headline follows the stepper (#9389), as a remote desktop's does.
+  await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
+    "Signing in to db.internal…"
+  );
   await shoot(page, "ssh-authenticating", testInfo);
 
   // From here on the connects fail: let the overlays leave Connecting.

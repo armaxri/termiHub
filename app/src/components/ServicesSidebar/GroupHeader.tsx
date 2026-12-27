@@ -1,11 +1,15 @@
 import type React from "react";
+import {
+  GROUP_LINE_CLASS,
+  GroupCounts,
+  type GroupCountPart,
+} from "@/components/Sidebar/GroupCounts";
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
 import { rowClassName } from "@/components/ui";
 import { t } from "@/i18n/catalog";
 import { serviceProblems, serviceRunningLabel } from "@/utils/serviceModel";
 import type { GroupRow } from "@/utils/serviceRows";
 import { matchCountLabel } from "@/utils/searchHighlight";
-import { GroupCounts } from "./GroupCounts";
 import { GROUP_LABEL } from "./useServiceEntries";
 
 interface GroupHeaderProps {
@@ -18,6 +22,12 @@ interface GroupHeaderProps {
   countsAbove?: boolean;
   rowRef: (el: HTMLElement | null) => void;
   rowProps: React.HTMLAttributes<HTMLElement>;
+}
+
+/** A group's problem count, marked as its rows are: errors red, failing amber. */
+function problemPart({ id, label }: { id: string; label: string }): GroupCountPart {
+  if (id === "error" || id === "failing") return { id, label, tone: id };
+  return { id, label };
 }
 
 /** How many problems the line of a group names; the rest is in its tooltip. */
@@ -49,7 +59,7 @@ export function GroupHeader({
         testId,
       }}
       treeItem={{ ref: rowRef, props: rowProps }}
-      className={`${rowClassName()} services-sidebar__group`}
+      className={`${rowClassName()} ${GROUP_LINE_CLASS} services-sidebar__group`}
       actions={
         row.shown !== undefined ? (
           <GroupCounts
@@ -65,7 +75,7 @@ export function GroupHeader({
           // The counts above say it all, once (#6320, #6326).
           <GroupCounts parts={countsAbove ? [] : [{ id: "running", label: running }]} />
         ) : (
-          <GroupCounts parts={problems.slice(0, NAMED_PROBLEMS)} problem />
+          <GroupCounts parts={problems.slice(0, NAMED_PROBLEMS).map(problemPart)} problem />
         )
       }
     />

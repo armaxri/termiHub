@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import { AppWindow, Network, X } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
+import { openUpdatesPage } from "@/components/UpdateNotification/openUpdatesPage";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { useWindowInfo } from "@/hooks/useWindowInfo";
@@ -37,6 +38,8 @@ import { NewTerminalSplitButton } from "@/components/Terminal/NewTerminalSplitBu
 import { FirstRunImportActions } from "./FirstRunImportActions";
 import { ReopenClosedTabButton } from "./ReopenClosedTabButton";
 import { FIRST_STEP_ACTIONS } from "@/utils/firstStepActions";
+import { LockedStoreState } from "@/components/Settings/LockedStoreState";
+import { useLockedStores } from "@/hooks/useLockedStores";
 import "./EmptyWindowState.css";
 
 /** How many connections the compact state of an empty panel lists. */
@@ -176,7 +179,6 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const sessionHistory = useAppStore((s) => s.sessionHistory);
-  const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   const autoCheckUpdates = useProjectedSettings().updates?.autoCheck ?? true;
   const { connections } = useProjectedConnections();
   const experimental = useExperimentalFeatures();
@@ -192,6 +194,7 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
   const tabGroups = useLayoutTabGroups();
   const activeTree = useLayoutRenderTree();
   const activeGroupId = useActiveTabGroupId();
+  const connectionsLocked = useLockedStores().includes("connections");
 
   const compact = panelId !== undefined;
   // Saved anywhere: on this computer or on a remote agent (#9171).
@@ -220,6 +223,28 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
   const here = () => {
     if (panelId !== undefined) setActivePanel(panelId);
   };
+
+  // A newer termiHub saved the connections (#9368): not a first run. Say why
+  // the list is empty and offer no import or new connection, which this
+  // version cannot save; a local terminal still works.
+  if (!compact && !hasConnections && connectionsLocked) {
+    return (
+      <div className="empty-window" data-testid="empty-window-state">
+        <LockedStoreState variant="card" stores={["connections"]} data-testid="empty-window-locked">
+          <NewTerminalSplitButton
+            title={newTerminal.label}
+            label={newTerminal.label}
+            variant="secondary"
+            onNewTerminal={() => {
+              addLocalShellTab();
+            }}
+            {...NEW_TERMINAL_TEST_IDS}
+          />
+        </LockedStoreState>
+        <ReopenClosedTabButton />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -452,7 +477,7 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                     variant="link"
                     size="sm"
                     aria-label="Change update checks"
-                    onClick={() => openSettingsTab({ category: "updates" })}
+                    onClick={openUpdatesPage}
                     data-testid="empty-window-privacy-change"
                   >
                     Change

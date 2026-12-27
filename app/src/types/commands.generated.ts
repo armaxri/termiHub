@@ -897,6 +897,7 @@ export interface Commands {
     args: { scalePercent?: undefined | number; sessionId: string; width: number; height: number };
     result: unknown;
   };
+  remote_desktop_retry_reconnect_now: { args: { sessionId: string }; result: unknown };
   remote_desktop_send_clipboard: {
     args: { sessionId: string; text: string };
     result: null | boolean;
@@ -996,6 +997,7 @@ export interface Commands {
     result: ShellSpawn;
   };
   restart_after_backup_restore: { args: undefined; result: unknown };
+  restart_app: { args: undefined; result: unknown };
   restore_credential_reset_backup: {
     args: { name: string; password: string; strategy: ConflictStrategy };
     result: VaultImportResult;

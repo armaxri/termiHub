@@ -1,3 +1,5 @@
+import { useLockedStores } from "@/hooks/useLockedStores";
+import { lockedCreateReason } from "@/utils/lockedStores";
 import { useCallback } from "react";
 import { Plus, Save } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
@@ -85,6 +87,10 @@ export function WorkspaceSidebar() {
   const activeChange = useActiveWorkspaceChanged();
   // Save as new / Update, with their confirmations (shared with the launch confirm, #8542).
   const saveFlow = useSaveCurrentWorkspace();
+  // A newer termiHub saved the workspaces: nothing can be saved over them (#9368).
+  const lockedReason = useLockedStores().includes("workspaces")
+    ? lockedCreateReason(["workspaces"])
+    : null;
   // The delete flow comes from the shared sidebar hook.
   const workspaceDelete = useUndoableDelete<{ id: string; name: string }>({
     entity: "workspace",
@@ -214,6 +220,7 @@ export function WorkspaceSidebar() {
             icon: <Plus size={ICON_SIZE.sm} />,
             onClick: handleNew,
             primary: true,
+            ...(lockedReason ? { disabled: true, tooltip: lockedReason } : {}),
             testId: "workspace-new-btn",
           },
           // With an active workspace, saving offers both paths (#6523).
@@ -241,8 +248,12 @@ export function WorkspaceSidebar() {
             icon: <Save size={ICON_SIZE.sm} />,
             onClick: saveFlow.openSaveDialog,
             // An empty layout saves a workspace with nothing to launch (#9152).
-            disabled: !hasSavableTabs,
-            ...(hasSavableTabs ? {} : { tooltip: t("workspace.saveCurrent.empty") }),
+            disabled: !hasSavableTabs || lockedReason !== null,
+            ...(lockedReason
+              ? { tooltip: lockedReason }
+              : hasSavableTabs
+                ? {}
+                : { tooltip: t("workspace.saveCurrent.empty") }),
             testId: "workspace-save-current-btn",
           },
         ]}

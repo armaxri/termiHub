@@ -3,8 +3,8 @@
  *
  * Maintainer decision: a new connection (or new agent connection) is saved to
  * be used, so "Save and connect" is the primary (filled) action; editing an
- * existing one keeps "Save" primary. The remote-agent editor has no connect
- * action, so Save stays primary there. The primary sits on the right of the
+ * existing one keeps "Save" primary. A new remote agent is saved to be
+ * connected too (#9358). The primary sits on the right of the
  * footer (copy style guide), and Enter from a single-line field runs it.
  */
 import { setupSettingsRegion } from "@/test/settingsRegionTestHarness";
@@ -255,10 +255,17 @@ describe("ConnectionEditor — primary footer action (#5755)", () => {
       expect(lastFooterButton()).toBe("connection-editor-save");
     });
 
-    it("the remote-agent editor has no connect action, so Save stays primary", async () => {
+    it("editing a remote agent keeps Save primary, with Save and connect beside it", async () => {
       await render({ connectionId: AGENT.id, folderId: null });
-      expect(q("connection-editor-save-connect")).toBeNull();
+      expect(isPrimary(q("connection-editor-save-connect"))).toBe(false);
       expect(primaryButtons()).toEqual(["connection-editor-save"]);
+      expect(lastFooterButton()).toBe("connection-editor-save");
+    });
+
+    it("a new remote agent makes Save and connect primary (#9358)", async () => {
+      await render({ connectionId: "new-remote-agent", folderId: null });
+      expect(primaryButtons()).toEqual(["connection-editor-save-connect"]);
+      expect(lastFooterButton()).toBe("connection-editor-save-connect");
     });
   });
 

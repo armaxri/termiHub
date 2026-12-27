@@ -48,6 +48,7 @@ import {
 } from "@/services/transport";
 import type { AgentDefinitionInfo, AgentFolderInfo, AgentSessionInfo } from "@/services/api";
 import type { RemoteAgentDefinition } from "@/types/connection";
+import { clock } from "@/utils/clock";
 import { frontendLog } from "@/utils/frontendLog";
 import { makeVersionGuard } from "./bridgeVersionGuard";
 import { errorMessage } from "@/utils/errorMessage";
@@ -245,6 +246,33 @@ export function stopAgentsSubscription(): void {
  */
 export function currentAgentsView(): AgentsView {
   return lastView;
+}
+
+/**
+ * The first agent of the projected view that `matches`, now or once a diff
+ * brings it, or `null` after `timeoutMs`. An agent added or changed by an
+ * intent reaches the view only when the backend projects it back, so a caller
+ * that acts on the saved agent at once waits for it here (#9358).
+ */
+export function whenAgentInView(
+  matches: (agent: RemoteAgentDefinition) => boolean,
+  timeoutMs = 5000
+): Promise<RemoteAgentDefinition | null> {
+  const now = lastView.remoteAgents.find(matches);
+  if (now) return Promise.resolve(now);
+  return new Promise((resolve) => {
+    const timer = clock.setTimeout(() => {
+      unsubscribe();
+      resolve(null);
+    }, timeoutMs);
+    const unsubscribe = onAgentsView((view) => {
+      const found = view.remoteAgents.find(matches);
+      if (!found) return;
+      clock.clearTimeout(timer);
+      unsubscribe();
+      resolve(found);
+    });
+  });
 }
 
 /**

@@ -867,6 +867,14 @@ export async function requestRestartConsent(reason: AppRestartReason): Promise<b
   return await invoke<boolean>("request_restart_consent", { reason });
 }
 
+/**
+ * Restart termiHub (#9370). Call only after {@link requestRestartConsent}
+ * resolved `true` for `"restartToRecover"`; rejects when the relaunch failed.
+ */
+export async function restartApp(): Promise<void> {
+  await invoke("restart_app");
+}
+
 /** Cancel a pending app quit (#4296); every window drops its quit dialog. */
 export async function cancelQuit(): Promise<void> {
   await invoke("cancel_quit");
@@ -1134,6 +1142,15 @@ export async function remoteDesktopConnect(
  */
 export async function remoteDesktopCancelConnect(connectId: string): Promise<boolean> {
   return await invoke<boolean>("remote_desktop_cancel_connect", { connectId });
+}
+
+/**
+ * Skip the rest of a graphical session's auto-reconnect backoff and re-dial
+ * now (#9388): the reconnecting overlay's Retry now. A no-op while no backoff
+ * wait is running.
+ */
+export async function remoteDesktopRetryReconnectNow(sessionId: SessionId): Promise<void> {
+  await invoke("remote_desktop_retry_reconnect_now", { sessionId });
 }
 
 /**

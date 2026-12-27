@@ -170,10 +170,11 @@ the agent runs as that user.
 1. Turn on **Settings → General → Allow experimental features**.
 2. In the **Connections** sidebar, click **New remote agent** (the **+** in the **Remote agents**
    section header).
-3. On the **Connection** tab, enter the server's SSH host, port, user and authentication, and
-   save.
-4. The new agent's row says the agent is not installed yet. Click **Set up agent** (also in the
-   agent's … menu as **Set up agent…**).
+3. On the **Connection** tab, enter the server's SSH host, port, user and authentication.
+   **Test** checks that this SSH sign-in works, without saving or touching the agent. Then
+   click **Save and connect** (or **Save** to connect later).
+4. On a server without the agent yet, the new agent's row says the agent is not installed.
+   Click **Set up agent** (also in the agent's … menu as **Set up agent…**).
 5. The setup dialog detects the server's platform. Check **Target architecture**, pick the
    **Binary source** (**Download from GitHub** fetches the build that matches this termiHub;
    **Use local file** sends a binary you already have) and the **Remote install path**, then
@@ -848,7 +849,8 @@ and the window you last worked in gets the focus again.
 After a crash, the next start says **termiHub quit unexpectedly last time** and what happened to
 the tabs: waiting in **Reopen your tabs from before the crash?** (Ask, and Always too: one of the
 tabs may have caused the crash, so termiHub asks before reopening them this once), or not
-reopened (Never). The prompt waits until an unlock or recovery dialog is closed. **View report** opens the crash report, titled with its date and the version
+reopened (Never). The prompt waits until an unlock or recovery dialog is closed, then lists the tabs against the
+connections that loaded; a tab whose connection is gone says **connection deleted**. **View report** opens the crash report, titled with its date and the version
 that crashed. **Settings → General → Crash reports** lists past reports the same way. A remote
 agent's crash reports are listed the same way from its **Crash reports…** (the connected agent's
 menu, or the command palette).
@@ -1439,7 +1441,9 @@ On macOS and Windows, use the full path, or add the folder to your `PATH`.
 ## Updates
 
 termiHub checks for a new release on startup and every 24 hours (**Settings → Updates → Check
-for updates automatically**; **Check for updates** always works, here and in **About**). A new
+for updates automatically**; **Check for updates** always works, here and in **About**). Every
+way to Updates opens **Settings → Updates**: the status-bar chip, the gear menu's **Updates**,
+**About**'s check, the command palette and the recovery dialog's **Get the latest version**. A new
 version shows in the status bar and in a popup. **What's new** shows its release notes in place,
 the same way in the popup and in **Settings → Updates**; links in them open in your browser.
 termiHub never installs an update on its own: where the release carries the signed in-app updater

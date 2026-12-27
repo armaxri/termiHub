@@ -11,6 +11,8 @@ import React from "react";
 import { useAppStore } from "@/store/appStore";
 import type { InstalledPlugin, PluginExtensions, PluginState } from "@/types/plugin";
 import { withTooltip } from "@/test/tooltip";
+import { checkA11y } from "@/test/axe";
+import { chooseMenuItem, expectOneRowMenu, rightClick } from "@/test/rowMenuContract";
 import { FRONTEND_PLUGIN_GATE_ANCHOR } from "@/components/Settings/settingsAnchors";
 import { PluginManagerView } from "./PluginManagerView";
 
@@ -141,12 +143,46 @@ describe("plugin row reason line (#9055)", () => {
     expect(selectPlugin).toHaveBeenCalledWith("old");
   });
 
-  it("keeps the reason out of the tooltip, which says the state word only", () => {
+  it("says the reason once, first in the row's description; the tooltip says the state word", () => {
     render([plugin("probe", "Sandbox Probe", "active", {}, JAVASCRIPT)]);
     const lines = byTestId("plugin-row-probe")!.getAttribute("aria-description")!.split("\n");
-    expect(lines[0]).toBe("Blocked");
-    expect(lines.join("\n")).not.toContain("switched off");
+    // The line under a tree row is hidden from a screen reader: its row says it (#9338).
+    expect(lines[0]).toContain("Frontend (JavaScript) plugins are switched off.");
+    expect(lines[1]).toBe("Blocked");
+    expect(lines.slice(1).join("\n")).not.toContain("switched off");
     expect(lines.slice(-2)).toEqual(["Version 1.0.0 · By author", "ID probe"]);
+  });
+
+  it("keeps the line out of the tree for assistive tech, its steps pointer-only (#9338)", () => {
+    render([plugin("aws", "AWS CloudShell", "error", { errorMessage: "Entry point missing" })]);
+    expect(byTestId("plugin-reason-aws")!.getAttribute("aria-hidden")).toBe("true");
+    expect(byTestId("plugin-reason-step-retry-aws")!.tabIndex).toBe(-1);
+  });
+
+  it("offers a gate's step to Settings first in the row menu, the keyboard's way (#9338)", () => {
+    const openSettingsTab = vi.fn();
+    useAppStore.setState({ openSettingsTab });
+    render([plugin("probe", "Sandbox Probe", "active", {}, JAVASCRIPT)]);
+    const menu = expectOneRowMenu(byTestId("plugin-row-probe")!);
+    expect(menu.slice(0, 2)).toEqual(["Open frontend plugin settings", "---"]);
+    rightClick(byTestId("plugin-row-probe")!);
+    chooseMenuItem("plugin-menu-step-openSettings-probe");
+    expect(openSettingsTab).toHaveBeenCalledWith({
+      category: "plugins",
+      section: FRONTEND_PLUGIN_GATE_ANCHOR,
+    });
+  });
+
+  it("a plugin tree with reason lines passes axe (#9338)", async () => {
+    render([
+      plugin("probe", "Sandbox Probe", "active", {}, JAVASCRIPT),
+      plugin("aws", "AWS CloudShell", "error", { errorMessage: "Entry point missing" }),
+      plugin("k8s", "Kubernetes Exec", "active"),
+    ]);
+    const tree = byTestId("plugin-rows")!;
+    expect(tree.getAttribute("role")).toBe("tree");
+    expect(byTestId("plugin-reason-aws")).not.toBeNull();
+    expect(await checkA11y(tree)).toHaveNoViolations();
   });
 
   it("shows no line for a plugin that is on or one the user switched off", () => {
