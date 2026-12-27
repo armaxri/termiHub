@@ -7,6 +7,8 @@ import {
   monitorFailureSteps,
   monitorMarkWord,
   monitorNextSteps,
+  monitorOnlyLabel,
+  monitorProblems,
   monitorReasonLine,
   monitorRowMarker,
   monitorRowTooltip,
@@ -295,5 +297,38 @@ describe("a monitor's mark follows the service row's rule (#9039)", () => {
     expect(line?.tone).toBe("warning");
     expect(line?.text).toMatch(/^No check since \d{2}:\d{2}\.$/);
     expect(line?.steps).toEqual([]);
+  });
+});
+
+describe("the Monitors' counts (#9344)", () => {
+  const failed = { monitorId: "m", statusCode: 503, latencyMs: 3, ok: false, timestampMs: NOW };
+
+  it("count only what needs a look, the most urgent first, in its rows' words", () => {
+    const list = [
+      monitor(),
+      monitor({ paused: true }),
+      monitor({ running: false }),
+      monitor({ lastResult: failed }),
+      monitor({ lastResult: failed }),
+      monitor({ status: "error", running: false, lastResult: null }),
+      monitor({ running: false, lastResult: failed }),
+      monitor({ lastResult: { ...failed, ok: true, timestampMs: NOW - 10 * 60_000 } }),
+      monitor({ status: "notReachable", running: false }),
+    ];
+    expect(monitorProblems(list, NOW)).toEqual([
+      { id: "down", label: "2 down", tone: "error" },
+      { id: "notStarted", label: "1 not started", tone: "error" },
+      { id: "lastCheckFailed", label: "1 failed", tone: "error" },
+      { id: "overdue", label: "1 overdue", tone: "failing" },
+      { id: "agentOffline", label: "1 offline" },
+    ]);
+  });
+
+  it("nothing to count when every monitor is fine", () => {
+    expect(monitorProblems([monitor(), monitor({ paused: true })], NOW)).toEqual([]);
+  });
+
+  it("says what pressing a count shows", () => {
+    expect(monitorOnlyLabel("overdue")).toBe("Only overdue monitors.");
   });
 });
