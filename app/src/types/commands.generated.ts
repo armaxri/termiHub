@@ -767,6 +767,7 @@ export interface Commands {
   };
   network_traceroute_cancel: { args: { taskId: string }; result: unknown };
   network_wol_device_delete: { args: { deviceId: string }; result: unknown };
+  network_wol_device_reorder: { args: { deviceIds: Array<string> }; result: unknown };
   network_wol_device_save: { args: { device: WolDevice }; result: unknown };
   network_wol_devices_list: { args: undefined; result: Array<WolDevice> };
   network_wol_send: { args: { mac: string; broadcast: string; port: number }; result: unknown };

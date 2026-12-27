@@ -18,6 +18,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
+import { expectStatusRow } from "./footStatusRow";
 import { auditLayout } from "./layoutAudit";
 import { busyRestRows, selectedRestRows } from "./sharedRowAudit";
 import { middleEllipsisProblems } from "./middleEllipsisAudit";
@@ -1657,6 +1658,11 @@ for (const viewport of WINDOWS) {
               await open("local");
               await field("remote-host").fill("");
               await field("save-start").click({ force: true });
+              // #9713: one full-width row above the actions, with the info icon.
+              await expectStatusRow(page, id("tunnel-editor-actions"), id("tunnel-editor-note"));
+              await expect(
+                page.locator(id("tunnel-editor-still-needed")).locator(".ui-inline-status__icon")
+              ).toBeVisible();
               break;
             case "tunnel-editor--agent":
               await open("local");
@@ -1704,6 +1710,8 @@ for (const viewport of WINDOWS) {
             case "server-editor--port-taken":
               await open("http");
               await field("port").fill("8080");
+              // #9713: "Still needed … · Port 8080 is taken" on its own row.
+              await expectStatusRow(page, id("server-editor-actions"), id("server-editor-note"));
               break;
             case "server-editor--share":
               await page.evaluate(() => {
@@ -1717,6 +1725,10 @@ for (const viewport of WINDOWS) {
             case "server-editor--missing":
               await open("tftp");
               await field("save-start").click({ force: true });
+              await expectStatusRow(page, id("server-editor-actions"), id("server-editor-note"));
+              await expect(
+                page.locator(id("server-editor-still-needed")).locator(".ui-inline-status__icon")
+              ).toBeVisible();
               break;
             case "server-editor--warning":
               await open("ftp");

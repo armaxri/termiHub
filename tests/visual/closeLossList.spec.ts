@@ -8,6 +8,9 @@
  * - Quit: Cancel, the red quit and "Save all and quit" share one row.
  * - Quit with two windows (#9150): one dialog, the rows grouped under each
  *   window's heading, the same footer.
+ * - Quit with a live remote desktop and a file browser (#9556, #9592): beside
+ *   a terminal that ends, their rows only disconnect (the unplug on a neutral
+ *   pill, red while an upload stops), and the red quit counts them apart.
  * - Closing several tabs: the same rows, Save on each editor, and Cancel, the
  *   red close and "Save all and close" on one row. A save that failed offers
  *   "Show editor" on its row (#9231).
@@ -252,6 +255,70 @@ for (const [width, height] of [
         width
       );
       await page.screenshot({ path: join(DIR, `quit-two-windows--${width}x${height}.png`) });
+    });
+
+    test("quit with a live remote desktop: its row and the red quit say it disconnects (#9592)", async ({
+      page,
+    }) => {
+      await boot(page);
+      const request: WindowCloseRequest = {
+        mode: "quit",
+        otherWindows: [],
+        sessions: [
+          {
+            tabId: "t1",
+            sessionId: "s1",
+            title: "build",
+            connectionType: "local",
+            contentType: "terminal",
+            outcome: "terminate",
+            activity: { state: "running", program: "make" },
+          },
+          {
+            tabId: "d1",
+            sessionId: null,
+            title: "office-desktop",
+            connectionType: "rdp",
+            contentType: "remote-desktop",
+            outcome: "terminate",
+          },
+          {
+            tabId: "f1",
+            sessionId: null,
+            title: "ftp.example.com",
+            connectionType: "ftp",
+            contentType: "file-browser",
+            outcome: "terminate",
+            paneTransfer: "uploading “site.zip” (40%)",
+          },
+        ],
+      };
+      const dialog = await raise(
+        page,
+        "pendingWindowClose",
+        request,
+        "close-window-decision-dialog"
+      );
+      await expect(dialog.locator(id("close-loss-outcome-terminate"))).toHaveCount(1);
+      const disconnects = dialog.locator(id("close-loss-outcome-disconnect"));
+      await expect(disconnects).toHaveText([
+        "Disconnects — remote programs keep running",
+        "Disconnects — stops uploading “site.zip” (40%)",
+      ]);
+      await expect(disconnects.nth(0)).toHaveClass(/ui-badge--neutral/);
+      await expect(disconnects.nth(1)).toHaveClass(/ui-badge--danger/);
+      await expect(page.locator(id("close-window-decision-end"))).toHaveText(
+        "Quit, end 1 session and disconnect 2"
+      );
+      await expectOneRow(
+        page,
+        [
+          page.locator(id("close-window-decision-cancel")),
+          page.locator(id("close-window-decision-end")),
+        ],
+        width
+      );
+      await page.screenshot({ path: join(DIR, `quit-remote-desktop--${width}x${height}.png`) });
     });
 
     test("close tabs: Save on each editor and Save all and close", async ({ page }) => {

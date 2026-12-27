@@ -321,10 +321,11 @@ def test_the_empty_kinds_line_must_be_one_short_line():
 
 
 def test_the_settings_page_must_say_back_up_with_one_line():
-    # Since #5860 it says the passwords are in it and how they are locked.
+    # Since #5860 it says the passwords are in it and how they are locked; since
+    # #9433 also the plugins and host keys, in the words Import & migration uses.
     one_line = (
-        "Save your connections, settings and saved passwords to one passphrase-locked file, "
-        "and restore it on any computer."
+        "Save your connections, settings, plugins, host keys and saved passwords to one "
+        "passphrase-locked file for any computer."
     )
     assert settings_page_problems("Back up…", one_line) == []
     old = (

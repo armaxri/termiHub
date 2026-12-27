@@ -4,6 +4,7 @@ import {
   windowCloseActivityLabel,
   windowCloseEndLabel,
   windowCloseIsAppWide,
+  windowCloseRowDisconnects,
   windowCloseWords,
   windowCloseEndsOnlyIdleSessions,
   windowCloseRowOutcome,
@@ -318,6 +319,35 @@ describe("window close wording (#6889)", () => {
     expect(windowCloseEndLabel(false, 2, 0)).toBe("Close and end 2 sessions");
     expect(windowCloseEndLabel(true, 0, 3)).toBe("Quit and discard 3 editors");
     expect(windowCloseEndLabel(false, 0, 0)).toBeNull();
+  });
+
+  it("counts the sessions that only disconnect apart from those that end (#9592)", () => {
+    expect(windowCloseEndLabel("quit", 1, 0, false, 1)).toBe(
+      "Quit, end 1 session and disconnect 1"
+    );
+    expect(windowCloseEndLabel("quit", 0, 0, false, 2)).toBe("Quit and disconnect 2 sessions");
+    expect(windowCloseEndLabel("close", 0, 1, false, 1)).toBe(
+      "Close, disconnect 1 session and discard 1 editor"
+    );
+    expect(windowCloseEndLabel("quit", 2, 1, false, 1)).toBe(
+      "Quit, end 2 sessions, disconnect 1 and discard 1 editor"
+    );
+    expect(windowCloseEndLabel("restartToUpdate", 0, 0, false, 1)).toBe(
+      "Restart and update, disconnect 1 session"
+    );
+  });
+
+  it("knows which rows only disconnect (#9592)", () => {
+    const row = (over: Partial<WindowCloseSessionRow>) => ({
+      contentType: "remote-desktop" as const,
+      outcome: "terminate" as const,
+      ...over,
+    });
+    expect(windowCloseRowDisconnects(row({}))).toBe(true);
+    expect(windowCloseRowDisconnects(row({ contentType: "file-browser" }))).toBe(true);
+    expect(windowCloseRowDisconnects(row({ contentType: "terminal" }))).toBe(false);
+    expect(windowCloseRowDisconnects(row({ starting: true }))).toBe(false);
+    expect(windowCloseRowDisconnects(row({ outcome: "detach" }))).toBe(false);
   });
 
   it("words a restart termiHub starts like a quit, with its own verb (#8569)", () => {

@@ -997,8 +997,13 @@ describe("Retry now is Retry, Wake is power (#8267)", () => {
   });
 
   it("Wake draws the power glyph", () => {
+    // A saved device's Wake is its shared list row's action and menu item (#9686).
     const wol = sourceOf(path.join("components", "NetworkTools", "WolPanel.tsx"));
-    expect(wol).toMatch(/icon=\{<Power\b[^>]*\/>\}\s*onClick=\{\(\) => handleWakeDevice/);
+    expect(wol).toMatch(/onWake=\{\(device\) => void handleWakeDevice\(device\)\}/);
+    const row = sourceOf(path.join("components", "NetworkTools", "WolDeviceRow.tsx"));
+    expect(row).toMatch(/const wake = [^]*?onWake\(device\)/);
+    expect(row).toMatch(/icon=\{<Power\b[^>]*\/>\}\s*onClick=\{wake\}/);
+    expect(row).toMatch(/icon=\{<Power\b[^>]*\/>\}[^]*?onSelect=\{\(\) => onWake\(device\)\}/);
   });
 
   it("the Automations surfaces draw the bolt from the meaning map", () => {

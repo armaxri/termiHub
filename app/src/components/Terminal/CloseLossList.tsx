@@ -5,7 +5,11 @@ import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Badge, Button, type BadgeTone } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
-import { windowCloseActivityLabel, windowCloseRowOutcome } from "@/utils/windowClose";
+import {
+  windowCloseActivityLabel,
+  windowCloseRowDisconnects,
+  windowCloseRowOutcome,
+} from "@/utils/windowClose";
 import type { WindowCloseDirtyEditor, WindowCloseSessionRow } from "@/types/window";
 import type { CloseLossSaves } from "./useCloseLossSaves";
 import "./CloseLossList.css";
@@ -180,14 +184,19 @@ export function CloseLossRow({
 
 /**
  * The shared badge tone of each outcome (#9715): a kept session is a check that
- * passed (`success`), lost work is the urgent case (`danger`). See
- * docs/design-system.md > Status badges.
+ * passed (`success`), lost work is the urgent case (`danger`), and a session that
+ * only disconnects (#9592: a remote desktop or file browser whose remote side keeps
+ * running) is `neutral`. See docs/design-system.md > Status badges.
  */
-const OUTCOME_TONE: Record<"keep" | "lose", BadgeTone> = { keep: "success", lose: "danger" };
+const OUTCOME_TONE: Record<"keep" | "lose" | "neutral", BadgeTone> = {
+  keep: "success",
+  lose: "danger",
+  neutral: "neutral",
+};
 
 /**
- * The outcome pill, drawn by the shared `Badge` (#9715): kept (`success`) or
- * lost (`danger`). `icon` is an `ICON_SIZE.xs` glyph; it says the outcome, so
+ * The outcome pill, drawn by the shared `Badge` (#9715): kept (`success`), lost
+ * (`danger`), or only disconnected (`neutral`, #9592). `icon` is an `ICON_SIZE.xs` glyph; it says the outcome, so
  * the tone is never told by colour alone.
  */
 export function CloseLossPill({
@@ -196,7 +205,7 @@ export function CloseLossPill({
   children,
   testId,
 }: {
-  tone: "keep" | "lose";
+  tone: "keep" | "lose" | "neutral";
   icon: ReactNode;
   children: ReactNode;
   testId?: string;
@@ -307,7 +316,7 @@ function EditorRow({
 /**
  * One session: icon, name, connection type, and the outcome pill of the choice
  * the user is about to take (#6474): it moves to `destination`, or closing
- * detaches or ends it. A connection still starting (#5112) says so: it is
+ * detaches, disconnects (#9592) or ends it. A connection still starting (#5112) says so: it is
  * ended either way.
  */
 function SessionRow({
@@ -364,6 +373,16 @@ function SessionRow({
             tone="keep"
             icon={<MEANING_ICONS.keepsRunning size={ICON_SIZE.xs} aria-hidden="true" />}
             testId="close-loss-outcome-detach"
+          >
+            {windowCloseRowOutcome(session)}
+          </CloseLossPill>
+        ) : windowCloseRowDisconnects(session) ? (
+          // A remote desktop or file browser only disconnects (#9592): the
+          // disconnect glyph, neutral unless the close stops a transfer.
+          <CloseLossPill
+            tone={session.paneTransfer ? "lose" : "neutral"}
+            icon={<MEANING_ICONS.disconnect size={ICON_SIZE.xs} aria-hidden="true" />}
+            testId="close-loss-outcome-disconnect"
           >
             {windowCloseRowOutcome(session)}
           </CloseLossPill>

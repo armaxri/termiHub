@@ -1,8 +1,8 @@
 /**
  * Reporter for merging the Rendered Visual Checks shards (#8250). CI runs the
- * suite as two Playwright shards; the `Rendered Visual Checks` job merges their
- * blob reports with merge.config.ts, which prints the usual list output (every
- * failure with its spec and error) and adds this reporter. It writes one
+ * suite as eight Playwright shards (#9702); the `Rendered Visual Checks` job
+ * merges their blob reports with merge.config.ts, which prints the usual list
+ * output (every failure with its spec and error) and adds this reporter. It writes one
  * summary for the whole suite: the test counts, the tests that never ran
  * (cut off by the globalTimeout) and every failed test with its spec. The
  * summary goes to the job summary on CI, to stdout locally. Then it runs the

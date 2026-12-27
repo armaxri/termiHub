@@ -295,6 +295,14 @@ describe("ImportMigrationSettings", () => {
     );
   });
 
+  it("describes a backup's contents in the words Backup & restore uses (#9433)", async () => {
+    mockedDiscover.mockResolvedValue([]);
+    await renderSettings();
+    expect(q("import-migration-backup-hint")?.textContent).toBe(
+      "To move all app data to a new machine (connections, settings, plugins, host keys and saved passwords), use Backup & restore."
+    );
+  });
+
   describe("onboarding pre-check (#7198)", () => {
     it("is unavailable without a host-based connection, says why and offers New connection", async () => {
       mockedDiscover.mockResolvedValue([]);

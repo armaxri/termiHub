@@ -9,4 +9,4 @@
   computer keep running. Closing several tabs, closing a window and quitting
   now list a connected remote desktop too.
 
-<!-- system-test-gap: #9556 remote desktop tab menus and close confirms need a mock-backend system test; covered by vitest for now -->
+<!-- system-test: tests/system/tests/test_remote_desktop_session_controls.py -->

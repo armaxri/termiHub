@@ -19,7 +19,8 @@ import { agentFeatureEnabled, type AgentFeatureSource } from "@/utils/agentFeatu
 import { findAgentConnectionType } from "@/utils/agentSessionType";
 import { isAgentTunnelledGraphicalType } from "@/utils/agentGraphicalTunnel";
 import { resolveFeatureEnabled } from "@/utils/featureFlags";
-import { getAllLeaves } from "@/utils/panelTree";
+import { findLeafByTab, getAllLeaves } from "@/utils/panelTree";
+import { showSidebarView } from "@/services/sidebarFocus";
 import { toast } from "@/components/ui";
 
 /** Types that browse this computer's disk: they have no remote pane to pair (#3558). */
@@ -150,15 +151,38 @@ export function browseFilesOf(existing: TerminalTab | null, open: OpenConnection
 }
 
 /**
+ * Open the File browser on the session of open tab `tabId` (#4078, #9597):
+ * bring the tab to the front, since the browser follows the active tab, then
+ * show the File browser and move focus into it. A browser that already shows
+ * stays open. The next step of a tab with no terminal of its own: a
+ * files-only SSH session or a terminal-less connection such as FTP.
+ */
+export function showFilesOfTab(tabId: string): void {
+  const state = useAppStore.getState();
+  const { rootPanel, activePanelId } = getComposedLayout(state);
+  const leaf = findLeafByTab(rootPanel, tabId);
+  if (leaf && (leaf.activeTabId !== tabId || activePanelId !== leaf.id)) {
+    state.setActiveTab(tabId, leaf.id);
+  }
+  showSidebarView("files");
+}
+
+/**
+ * The transfer view paired with open tab `tabId`'s session (#9597): the tab's
+ * own "Open transfer view", for a tab already connected.
+ */
+export function openTransferViewOfTab(tabId: string): void {
+  useAppStore.getState().openTransferViewTab({ remoteTabId: tabId });
+}
+
+/**
  * "Open transfer view" (#7099): the dual-pane view with this connection's
  * session in its remote pane, opening a tab first when it has none. The pane
  * waits for the session while it connects.
  */
 export function openTransferViewOf(existing: TerminalTab | null, open: OpenConnectionTab): void {
-  const openView = (tabId: string) =>
-    useAppStore.getState().openTransferViewTab({ remoteTabId: tabId });
-  if (existing) openView(existing.id);
-  else open(openView);
+  if (existing) openTransferViewOfTab(existing.id);
+  else open(openTransferViewOfTab);
 }
 
 /**

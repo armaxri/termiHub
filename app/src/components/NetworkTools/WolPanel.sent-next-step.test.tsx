@@ -13,6 +13,7 @@ import { withTooltip } from "@/test/tooltip";
 import { networkWolDeviceSave, networkWolDevicesList } from "@/services/networkApi";
 import { useAppStore } from "@/store/appStore";
 import type { WolDevice } from "@/types/network";
+import { rowTip } from "@/test/sharedRow";
 import { WolPanel } from "./WolPanel";
 
 vi.mock("@/services/networkApi", () => ({
@@ -166,12 +167,10 @@ describe("WolPanel — the result of a send (#8818)", () => {
     expect(opts?.action).toBeUndefined();
   });
 
-  it("shows a saved device's host in its row", async () => {
+  it("shows a saved device's host in its row's tooltip (#9686)", async () => {
     await renderPanel([NAS, PRINTER]);
-    const hosts = [...container.querySelectorAll(".wol-device-row__host")].map(
-      (el) => el.textContent
-    );
-    expect(hosts).toEqual(["nas.local"]);
+    expect(rowTip("wol-device-row-d1")).toContain("Host nas.local");
+    expect(rowTip("wol-device-row-d2").join("\n")).not.toContain("Host");
   });
 
   it("saves the optional host with the device, trimmed", async () => {

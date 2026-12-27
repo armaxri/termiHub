@@ -9,4 +9,4 @@
   the server. Closing several tabs, closing a window and quitting now list a connected FTP tab
   too, and the tab shows the same connecting, failed and ended marks as other tabs.
 
-<!-- system-test-gap: #9574 file-browser tab menus and close confirms need a system test against an FTP fixture; covered by vitest for now -->
+<!-- system-test: tests/system/tests/test_file_browser_ftp_session_controls.py -->

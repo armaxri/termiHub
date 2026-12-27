@@ -25,6 +25,7 @@ import {
   quitDialogRequest,
   windowCloseEndLabel,
   windowCloseIsAppWide,
+  windowCloseRowDisconnects,
   windowCloseWords,
 } from "@/utils/windowClose";
 import { servicesAtQuitSentence } from "@/utils/servicesAtQuit";
@@ -301,23 +302,28 @@ function DecisionDialog({ request, windowLosses }: DecisionDialogProps) {
       ? "close"
       : "move";
   // Sessions the destructive button ends: every non-persistent one and every
-  // connection still starting. Persistent ones only detach (#6474).
-  const endedCount = allSessions.filter(
-    (session) => session.starting || session.outcome !== "detach"
-  ).length;
+  // connection still starting. Persistent ones only detach (#6474), and a
+  // remote desktop or file browser only disconnects (#9592).
+  const disconnectedCount = allSessions.filter(windowCloseRowDisconnects).length;
+  const endedCount =
+    allSessions.filter((session) => session.starting || session.outcome !== "detach").length -
+    disconnectedCount;
   // The destructive button names everything it destroys (#6889): the sessions
-  // it ends and the unsaved editors it discards.
+  // it ends or disconnects and the unsaved editors it discards.
   // Beside "Save all and …" it leads with the plain verb, so the row fits (#9151).
   const endLabel = windowCloseEndLabel(
     request.mode ?? "close",
     endedCount,
     dirtyCount,
-    showSaveAll
+    showSaveAll,
+    disconnectedCount
   );
   const servicesOnly = count === 0 && dirtyCount === 0 && services.length > 0;
   const endIcon =
     recording || (endedCount === 0 && dirtyCount > 0) ? (
       <Trash2 className="li" aria-hidden="true" />
+    ) : endedCount === 0 && disconnectedCount > 0 ? (
+      <MEANING_ICONS.disconnect className="li" aria-hidden="true" />
     ) : (
       <Power className="li" aria-hidden="true" />
     );
