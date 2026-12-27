@@ -7,6 +7,8 @@
  * - serial with no ports found, a saved port that is not connected, and a
  *   Test that fails because the port is busy or permission is denied;
  * - the lower half of the long Telnet (Login) and RDP/VNC (Display) pages;
+ * - the RDP/VNC Resolution list open, each option with its one-line summary,
+ *   and RDP's Dynamic-with-Fit-to-tab note with its Switch (#9448);
  * - a new remote agent after a passing Test: the shared footer with Test,
  *   Save and a primary Save and connect (#9358).
  *
@@ -120,6 +122,14 @@ const LOWER_HALF = {
 
 type LowerState = keyof typeof LOWER_HALF;
 
+/** The Display pages whose Resolution list is shot open (#9448). */
+const RESOLUTION_OPEN = {
+  "rdp-resolution-open": ROWS.rdp,
+  "vnc-resolution-open": ROWS.vnc,
+} as const;
+
+type ResolutionState = keyof typeof RESOLUTION_OPEN;
+
 type State =
   | "local"
   | "unsaved-saveable"
@@ -129,7 +139,8 @@ type State =
   | "serial-test-busy"
   | "serial-test-denied"
   | "remote-agent-tested"
-  | LowerState;
+  | LowerState
+  | ResolutionState;
 
 const STATES: Record<State, string> = {
   local: "Edit a local shell connection: which shell, where it starts and what it runs first.",
@@ -149,6 +160,9 @@ const STATES: Record<State, string> = {
     "Scroll down a Telnet connection to the end of Authentication: the prompts and the login timeout.",
   "rdp-lower": "Scroll down an RDP connection to the end of its Display settings.",
   "vnc-lower": "Scroll down a VNC connection to the end of its Display settings.",
+  "rdp-resolution-open":
+    "Pick an RDP connection's Resolution: what does each option do, and why does Dynamic not resize?",
+  "vnc-resolution-open": "Pick a VNC connection's Resolution: what does each option do?",
 };
 
 const CAPTURES = new CaptureSet("editor-states", STATES);
@@ -412,6 +426,37 @@ for (const win of CAPTURE_WINDOWS) {
           await expect(editor.locator(id("connection-editor-actions"))).toBeInViewport();
           await restPointer(page);
           await CAPTURES.shoot(page, state, win, theme, EDITOR);
+        }
+      });
+
+      // #9448: Resolution explains each option in the list, like SSH Method.
+      test("the Resolution list on the Display pages", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        for (const state of Object.keys(RESOLUTION_OPEN) as ResolutionState[]) {
+          const saved = RESOLUTION_OPEN[state];
+          await openEditor(page, saved.id);
+          const editor = page.locator(EDITOR);
+          // A new RDP connection is Dynamic with Fit to tab: the note says why
+          // it will not resize, and offers the switch.
+          const note = editor.locator(id("field-resolutionMode-scale-note"));
+          if (state === "rdp-resolution-open") {
+            await expect(note).toContainText("Resizes only with Scale mode");
+            await expect(editor.locator(id("field-resolutionMode-scale-switch"))).toBeVisible();
+          } else {
+            await expect(note).toHaveCount(0);
+          }
+          await editor
+            .locator(id("dynamic-field-resolutionMode"))
+            .evaluate((el) => el.scrollIntoView({ block: "start" }));
+          await editor.locator(id("field-resolutionMode")).click();
+          const list = page.locator(".ui-select__content");
+          await list.waitFor();
+          await expect(list.getByRole("option", { name: /Dynamic \(follow tab\)/ })).toBeVisible();
+          await expect(list.getByRole("option", { name: /Fixed size/ })).toBeVisible();
+          await restPointer(page);
+          await CAPTURES.shoot(page, state, win, theme, EDITOR);
+          await page.keyboard.press("Escape");
+          await expect(list).toBeHidden();
         }
       });
     });
