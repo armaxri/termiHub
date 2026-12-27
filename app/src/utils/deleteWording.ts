@@ -70,6 +70,16 @@ export function deleteFailedTitle(entity: DeleteEntity, name: string): string {
   return tf("delete.failed", { noun: noun(entity), name });
 }
 
+/** The failure toast's title of a bulk delete: `Couldn't delete 3 automations`. */
+export function deleteFailedManyTitle(entity: DeleteNoun, count: number): string {
+  return tf("delete.failed.many", { count, nouns: nouns(entity) });
+}
+
+/** A bulk delete's Undo that came too late: `The 3 automations were already deleted`. */
+export function alreadyDeletedManyMessage(entity: DeleteNoun, count: number): string {
+  return tf("delete.already.many", { count, nouns: nouns(entity) });
+}
+
 /** An Undo that came too late: the delete was already committed. */
 export function alreadyDeletedMessage(entity: DeleteEntity, name: string): string {
   if (entity === "historyEntry") return tf("delete.already.historyEntry", { name });

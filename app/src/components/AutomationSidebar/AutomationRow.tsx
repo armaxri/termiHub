@@ -43,6 +43,7 @@ import {
   type ConnectionName,
   type TriggerState,
 } from "./automationRowInfo";
+import { BulkRowMenuItems } from "@/components/Sidebar/BulkRowMenuItems";
 import { AutomationRowMenu, type AutomationRowActions } from "./AutomationRowMenu";
 import {
   automationRowReason,
@@ -96,6 +97,11 @@ export interface AutomationRowProps {
   onOpenBlockingSetting: () => void;
   /** Every other action. */
   actions: AutomationRowActions;
+  /**
+   * The size of the multi-selection the row is in, 0 for none (#9685): its
+   * menu then offers the bulk Move to folder and Delete.
+   */
+  bulkCount?: number;
   /** It was just saved: tint the row briefly (#5687). */
   justSaved?: boolean;
   /** Roving-tabindex props of the row (ref included). */
@@ -169,6 +175,7 @@ export function AutomationRow({
   blockingSetting,
   onOpenBlockingSetting,
   actions,
+  bulkCount = 0,
   justSaved = false,
   rowProps,
   siblingNames,
@@ -442,20 +449,31 @@ export function AutomationRow({
   const row = (
     <TreeRowMenu
       items={
-        <AutomationRowMenu
-          automationId={id}
-          name={name}
-          folderId={folderId}
-          targets={targets}
-          blockedReason={blockedText}
-          reason={reason}
-          blockingSetting={blockingSetting}
-          onReasonStep={takeReasonStep}
-          triggersOn={triggers === null ? null : triggers.on}
-          onSetTriggers={(on) => onSetTriggers(id, on)}
-          canUseInNew={isMacroShaped(automation)}
-          actions={actions}
-        />
+        bulkCount > 0 ? (
+          <BulkRowMenuItems
+            count={bulkCount}
+            nouns="automations"
+            folderTargets={actions.folderTargets}
+            onMoveToFolder={(target) => actions.onMoveToFolder(id, target)}
+            onDelete={() => actions.onDelete(id)}
+            testIdPrefix="automation-bulk"
+          />
+        ) : (
+          <AutomationRowMenu
+            automationId={id}
+            name={name}
+            folderId={folderId}
+            targets={targets}
+            blockedReason={blockedText}
+            reason={reason}
+            blockingSetting={blockingSetting}
+            onReasonStep={takeReasonStep}
+            triggersOn={triggers === null ? null : triggers.on}
+            onSetTriggers={(on) => onSetTriggers(id, on)}
+            canUseInNew={isMacroShaped(automation)}
+            actions={actions}
+          />
+        )
       }
       name={name}
       buttonTestId={`automation-more-${id}`}

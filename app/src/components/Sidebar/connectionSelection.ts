@@ -16,6 +16,21 @@ export function bulkCountFor(selectedIds: ReadonlySet<string>, id: string): numb
 }
 
 /**
+ * The rows a menu action on `id` acts on (#6838, #9685): the selection, in
+ * `orderedIds`' order (the list's visible rows), when `id` is part of a
+ * multi-selection; else `id` alone. A bulk action never reaches a row the
+ * user cannot see as selected.
+ */
+export function bulkTargets(
+  selectedIds: ReadonlySet<string>,
+  orderedIds: readonly string[],
+  id: string
+): string[] {
+  if (bulkCountFor(selectedIds, id) === 0) return [id];
+  return orderedIds.filter((v) => selectedIds.has(v));
+}
+
+/**
  * The names of a bulk action's targets for its confirm: the first
  * {@link BULK_NAMES_SHOWN}, then "+N more". Quoted so a name with a comma
  * still reads as one name.

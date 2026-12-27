@@ -169,6 +169,8 @@ export interface TreeListRowRoving {
   selected?: boolean;
   /** A press picks the row (`nav.getRowProps`, #8143). */
   onPointerDown?: () => void;
+  /** The list's multi-selection click (`nav.getRowProps`, #9685). */
+  onClick?: (event: React.MouseEvent) => void;
 }
 
 /** The chevron of a row that opens and closes, the tree folder row's. */
@@ -340,6 +342,7 @@ export function TreeListRow({
     "aria-level": level,
     tabIndex,
     selected: pickedRow = false,
+    onClick: selectOnClick,
     ...rovingProps
   } = rowProps;
   const setReorderNode = reorder?.setNodeRef;
@@ -407,7 +410,14 @@ export function TreeListRow({
             aria-busy={busy || undefined}
             aria-expanded={expanded}
             testId={testId}
-            onClick={onClick}
+            onClick={
+              selectOnClick && onClick
+                ? (e) => {
+                    selectOnClick(e);
+                    onClick(e);
+                  }
+                : (selectOnClick ?? onClick)
+            }
             onKeyDown={onKeyDown}
             onDoubleClick={onDoubleClick}
           >
