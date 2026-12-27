@@ -13,6 +13,8 @@ interface SshConnectionImportDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Called with the selected whole connection to pre-populate the editor. */
   onImport: (connection: SshConfigImportConnection) => void;
+  /** What the picked host fills in; an SSH connection unless said (#9470). */
+  description?: string;
 }
 
 /** `user@host:port`, omitting an empty user and a default (22) port. */
@@ -71,6 +73,7 @@ export function SshConnectionImportDialog({
   open,
   onOpenChange,
   onImport,
+  description = "Pick a host from your OpenSSH client config to fill in this SSH connection.",
 }: SshConnectionImportDialogProps) {
   const [pendingProxy, setPendingProxy] = useState<SshConfigImportConnection | null>(null);
 
@@ -100,7 +103,7 @@ export function SshConnectionImportDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Import connection from ~/.ssh/config"
-      description="Pick a host from your OpenSSH client config to fill in this SSH connection."
+      description={description}
       load={importSshConfigConnections}
       searchFields={connectionSearchFields}
       renderRow={connectionRow}

@@ -31,7 +31,11 @@ import {
   type PaletteServiceStep,
 } from "./paletteServiceEntries";
 import { usePaletteServiceStep } from "./usePaletteServiceStep";
-import { agentConnectionEntries, remoteAgentEntries } from "./paletteAgentEntries";
+import {
+  agentConnectionEntries,
+  agentFromSshEntries,
+  remoteAgentEntries,
+} from "./paletteAgentEntries";
 import { useAgentSources } from "./useAgentSources";
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { useDesktopVersion } from "@/hooks/useDesktopVersion";
@@ -113,6 +117,7 @@ function buildPaletteEntries(mode: PaletteMode, src: PaletteSources): PaletteEnt
   if (mode === "favorite") return favoritePickEntries(src.connections, src.agentCandidates);
   if (mode === "browse-files") return browseFilesEntries(src.browsableConnections);
   if (mode === "new-service") return newServiceEntries();
+  if (mode === "agent-from-ssh") return agentFromSshEntries(src.connections);
   if (mode === "move-all-tabs") {
     return moveAllTabsEntries(src.windows, src.windowLabel, src.moveAllTabs);
   }

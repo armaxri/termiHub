@@ -206,6 +206,10 @@ const en = {
     "The container exists but is stopped. termiHub can start it and connect.",
   "connection.hint.notRunning.dockerNamed":
     "The container {name} exists but is stopped. termiHub can start it and connect.",
+  // A Compose service whose containers are all stopped (#9503).
+  "connection.heading.notRunning.composeService": "Compose service not running",
+  "connection.hint.notRunning.composeServiceNamed":
+    "The Compose service {name} exists but is stopped. termiHub can start it and connect.",
   // A new-container connect that could not get its image (#8754).
   "connection.heading.imageUnavailable": "Couldn't get the image",
   "connection.heading.imageUnavailableNamed": "Couldn't get image “{image}”",
@@ -228,6 +232,7 @@ const en = {
     "termiHub can reach neither Docker nor Podman. Start the one you use, then retry. To start Podman's virtual machine:",
   // Start container and connect, and a start the engine refused (#6993).
   "connection.action.startContainer": "Start container and connect",
+  "connection.action.startService": "Start service and connect",
   "connection.heading.startFailed": "Couldn't start the container",
   "connection.hint.startFailed.docker":
     "The container engine refused to start the container. Its reply is below.",
@@ -2345,6 +2350,15 @@ const en = {
   "agent.shells.unsaved":
     "Save and connect the agent to pick from its shells; empty means auto-detect.",
   "agent.shells.none": "This agent lists no shells; type one or leave Auto-detect.",
+  // The agent menu's New serial session ▸ (#9469): one row per port the agent
+  // reports, then Other… for the line settings; off with a reason when the
+  // agent reports no port.
+  "agent.serial.new": "New serial session",
+  "agent.serial.other": "Other…",
+  "agent.serial.otherDescription": "Choose the port, baud rate and line settings",
+  "agent.serial.none": "No serial port found on {agent}. Plug one in; the list refreshes.",
+  "agent.serial.noneOldAgent":
+    "No serial port found on {agent} when it connected. This agent is too old to look again: update it, or reconnect after plugging a port in.",
   // A remote agent in the command palette (#8516): its row, its actions and
   // the connections saved on it.
   "agent.palette.kind": "Remote agent",
@@ -2914,6 +2928,8 @@ const en = {
   "agent.legacyService.showCommand": "Or remove it as root",
   "agent.legacyService.setup": "Set up agent…",
   "agent.legacyService.copy": "Copy command",
+  // The strip's Copy command in its agent row's menu, away from the strip (#9377).
+  "agent.legacyService.copyCommand": "Copy the root command",
   "agent.legacyService.copied": "Root command copied to clipboard",
   "agent.legacyService.copyFailed": "Couldn't copy the root command",
   "runningSessions.stopAll.confirm": "Stop all",
@@ -2993,6 +3009,13 @@ const en = {
   // In a short window's one-toast stack (#8766) the row shows the rest in place.
   "toast.more.expand.one": "1 more notification — click to show it here",
   "toast.more.expand.other": "{count} more notifications — click to show them here",
+  // "Dismiss all" on the stack's row and in the palette (#9499): loading toasts stay.
+  "toast.dismissAll": "Dismiss all",
+  "toast.dismissAll.label":
+    "Dismiss all notifications. They stay in Recent notifications with their buttons.",
+  "toast.dismissAll.announce.one": "1 notification dismissed, still in Recent notifications",
+  "toast.dismissAll.announce.other":
+    "{count} notifications dismissed, still in Recent notifications",
   // The names shown in the description before the rest go behind Details.
   "failureList.more": "{names} and {count} more",
   // A connection import where some connections were saved and some were not:

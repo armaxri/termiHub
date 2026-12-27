@@ -204,6 +204,12 @@ export interface ConnectOverlayIdentity extends ConnectTarget {
    */
   containerName?: string;
   /**
+   * The Compose service (`project/service`) a Docker connection attaches to,
+   * when set — named in the heading and hint of a stopped service, which the
+   * failure screen offers to start (#9503).
+   */
+  composeService?: string;
+  /**
    * A Docker connection's container runtime setting (`docker`, `podman` or
    * `auto`), named in the heading and hint of an unreachable runtime (#6993).
    */
@@ -272,6 +278,10 @@ export function connectOverlayIdentity(config: {
     inner.existingContainer.trim() !== ""
       ? inner.existingContainer.trim()
       : undefined;
+  const composeService =
+    sessionType === "docker" && inner.containerMode === "compose"
+      ? textSetting(inner, "composeService")?.trim()
+      : undefined;
   const containerRuntime =
     sessionType === "docker"
       ? typeof inner.runtime === "string" && inner.runtime.trim() !== ""
@@ -306,6 +316,7 @@ export function connectOverlayIdentity(config: {
     ...connectTargetOf(sessionType, config.config),
     ...(keyPath ? { keyPath } : {}),
     ...(containerName ? { containerName } : {}),
+    ...(composeService ? { composeService } : {}),
     ...(containerRuntime ? { containerRuntime } : {}),
     ...(shellProgram ? { shellProgram } : {}),
     ...(containerShell ? { containerShell } : {}),

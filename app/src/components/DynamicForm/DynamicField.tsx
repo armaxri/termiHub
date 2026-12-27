@@ -1089,6 +1089,27 @@ export function filterComposeServiceGroups<G extends { services: { value: string
 }
 
 /**
+ * The chip on a stopped picker row: a stopped container (#8757) and a
+ * Compose service with no running replica (#9503) share it.
+ */
+function StoppedChip({ testId }: { testId: string }) {
+  return <Chip label={t("connection.containerList.stopped")} data-testid={testId} />;
+}
+
+/**
+ * A stopped pick still works: connecting offers to start it ("Start
+ * container and connect", #8757; "Start service and connect", #9503), so the
+ * picker says so instead of letting it look broken.
+ */
+function StoppedPickedHint({ testId }: { testId: string }) {
+  return (
+    <p className="settings-form__hint" role="status" data-testid={testId}>
+      {t("connection.containerList.stoppedPicked")}
+    </p>
+  );
+}
+
+/**
  * Container picker for the Docker connection editor.
  *
  * The text input stays the source of truth — the user can always type a
@@ -1103,7 +1124,8 @@ export function filterComposeServiceGroups<G extends { services: { value: string
  * The `composeService` field uses the same picker in *service mode* (#3784):
  * it lists the Compose services (replicas collapsed) instead of containers and
  * stores `project/service`, which is resolved to the service's running
- * container at connect time.
+ * container at connect time. A service with no running replica is marked
+ * stopped like a container, and connecting offers to start it (#9503).
  */
 function DockerContainerField({
   field,
@@ -1220,9 +1242,13 @@ function DockerContainerField({
     const all = composeServicesFromContainers(containers);
     const exactService = all.some((g) => g.services.some((sv) => sv.value === currentValue));
     const shownGroups = exactService ? all : filterComposeServiceGroups(all, currentValue);
+    const pickedService = all.flatMap((g) => g.services).find((sv) => sv.value === currentValue);
     return (
       <>
         {header}
+        {pickedService && pickedService.running === 0 && (
+          <StoppedPickedHint testId={`${testIdBase}-stopped-hint`} />
+        )}
         {list.status === "loaded" && all.length === 0 && (
           <p className="settings-form__hint" data-testid={`${testIdBase}-empty`}>
             No Docker Compose services found.
@@ -1271,9 +1297,12 @@ function DockerContainerField({
                           >
                             <span className="settings-form__container-name">{sv.service}</span>
                             <span className="settings-form__container-meta">
-                              {sv.running > 0
-                                ? `${sv.running} of ${sv.replicas} running`
-                                : "not running"}
+                              {/* A stopped service is marked like a stopped
+                                  container: connecting offers to start it (#9503). */}
+                              {sv.running === 0 && (
+                                <StoppedChip testId={`${testIdBase}-stopped-${sv.value}`} />
+                              )}
+                              {`${sv.running} of ${sv.replicas} running`}
                             </span>
                           </button>
                         </li>
@@ -1326,12 +1355,7 @@ function DockerContainerField({
             )}
           </span>
           <span className="settings-form__container-meta">
-            {!c.running && (
-              <Chip
-                label={t("connection.containerList.stopped")}
-                data-testid={`${testIdBase}-stopped-${c.name}`}
-              />
-            )}
+            {!c.running && <StoppedChip testId={`${testIdBase}-stopped-${c.name}`} />}
             {c.image}
             {c.image && " · "}
             {c.running ? c.status || "running" : c.status || c.state}
@@ -1344,13 +1368,7 @@ function DockerContainerField({
   return (
     <>
       {header}
-      {picked && !picked.running && (
-        // A stopped pick still works: connecting offers "Start container and
-        // connect" (#8757), so say so instead of letting it look broken.
-        <p className="settings-form__hint" role="status" data-testid={`${testIdBase}-stopped-hint`}>
-          {t("connection.containerList.stoppedPicked")}
-        </p>
-      )}
+      {picked && !picked.running && <StoppedPickedHint testId={`${testIdBase}-stopped-hint`} />}
       {list.status === "loaded" && containers.length === 0 && (
         <p className="settings-form__hint" data-testid={`${testIdBase}-empty`}>
           No containers found.

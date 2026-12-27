@@ -292,3 +292,52 @@ fn an_escaped_files_read_logs_no_body_on_either_line() {
     assert!(output.contains("Sending"), "response logged: {output}");
     assert_no_payload(&output);
 }
+
+#[test]
+fn secret_members_are_recognised_by_name() {
+    for name in [
+        "password",
+        "sshPassword",
+        "proxy_password",
+        "keyPassphrase",
+        "key-passphrase",
+        "privateKey",
+        "authToken",
+        "apiToken",
+        "secret",
+        "credentials",
+    ] {
+        assert!(is_secret_member(name), "{name} is a secret");
+    }
+    for name in [
+        "keyPath",
+        "updateAuthTokenPath",
+        "credentialRef",
+        "passwordPrompt",
+        "authMethod",
+        "username",
+        "host",
+        "data",
+    ] {
+        assert!(!is_secret_member(name), "{name} is not a secret");
+    }
+}
+
+#[test]
+fn a_connection_create_request_logs_its_shape_but_not_its_password() {
+    let line = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "connection.create",
+        "params": {"type": "ssh", "config": {
+            "host": "h", "password": "hunter2", "savePassword": true,
+            "jumpHosts": [{"host": "j", "keyPassphrase": "hunter2"}],
+        }}
+    })
+    .to_string();
+    let logged = request_for_log(&line).into_owned();
+    assert!(!logged.contains("hunter2"), "secret logged: {logged}");
+    assert!(logged.contains("connection.create"), "{logged}");
+    assert!(logged.contains("\"savePassword\":true"), "{logged}");
+    assert!(logged.contains(REDACTED), "{logged}");
+}

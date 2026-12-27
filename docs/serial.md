@@ -47,6 +47,12 @@ parity, stop bits and flow control sit in the collapsed **Line settings** group.
 the current setting, for example "8-N-1, no flow control (the usual setting)", so most connections
 never need to open it. Auto-reconnect sits in the collapsed **Advanced** group.
 
+**On a remote agent:** a connected agent's menu has **New serial session ▸**, listing every port
+the agent's host reports (rescanned while the menu is open). A port opens a session at once, in a
+tab named after the agent and the port, for example "pi · ttyUSB0". **Other…** opens the agent's
+new connection editor on the Serial type with the port filled in, to set the baud rate and line
+settings. With no port found the item stays, greyed out, and says why.
+
 **Common configurations:** Most embedded devices (Arduino, ESP32, STM32) use 115200/8/1/None/None. Legacy devices typically use 9600/8/1/None/None.
 
 ## Auto-Reconnect

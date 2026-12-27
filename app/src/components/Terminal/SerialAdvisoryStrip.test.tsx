@@ -13,7 +13,7 @@ import type { SerialPortAdvisory } from "@/types/generated/SerialPortAdvisory";
 import { checkA11y } from "@/test/axe";
 import { recordSerialAdvisory, resetSerialAdvisories } from "@/store/serialAdvisoryStore";
 import { TooltipProvider } from "@/components/ui";
-import { SERIAL_TROUBLESHOOTING_URL } from "@/services/helpLinks";
+import { openExternalUrl } from "@/services/openExternalUrl";
 import { SerialAdvisoryStrip } from "./SerialAdvisoryStrip";
 
 const ADVISORY: SerialPortAdvisory = { port: "/dev/ttyUSB0", prober: "ModemManager" };
@@ -21,7 +21,6 @@ const ADVISORY: SerialPortAdvisory = { port: "/dev/ttyUSB0", prober: "ModemManag
 const getAdvisory = vi.fn(
   (_sessionId: string): Promise<SerialPortAdvisory | null> => Promise.resolve(ADVISORY)
 );
-const openHelpUrl = vi.fn((_url: string): Promise<void> => Promise.resolve());
 
 vi.mock("@/services/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/api")>()),
@@ -33,9 +32,15 @@ vi.mock("@/services/events", async (importOriginal) => ({
   onSerialAdvisory: () => Promise.resolve(() => {}),
 }));
 
-vi.mock("@/services/helpActions", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/services/helpActions")>()),
-  openHelpUrl: (url: string) => openHelpUrl(url),
+vi.mock("@/hooks/useAppInfo", () => ({
+  loadAppInfo: () =>
+    Promise.resolve({
+      version: "0.5.0",
+      gitHash: "abc1234",
+      isDev: false,
+      buildBranch: "main",
+      buildCommitTime: null,
+    }),
 }));
 
 function tab(id: string, sessionId: string, content: Partial<TabContent> = {}): TabContent {
@@ -113,8 +118,10 @@ describe("SerialAdvisoryStrip (#7497)", () => {
     await render();
     act(() => byId("serial-advisory-docs-btn")!.click());
     await flush();
-    expect(openHelpUrl).toHaveBeenCalledWith(SERIAL_TROUBLESHOOTING_URL);
-    expect(SERIAL_TROUBLESHOOTING_URL).toContain("#serial-troubleshooting");
+    // The installed version's own serial guide (#9475).
+    expect(openExternalUrl).toHaveBeenCalledWith(
+      "https://github.com/armaxri/termiHub/blob/v0.5.0/docs/serial.md#serial-troubleshooting"
+    );
   });
 
   it("renders nothing when nothing may probe the port", async () => {

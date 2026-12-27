@@ -1,16 +1,14 @@
 import { useEffect, useState } from "react";
 import { ScrollText } from "lucide-react";
 import { openExternalUrl } from "@/services/openExternalUrl";
+import { docLinkUrl } from "@/services/helpActions";
+import { THIRD_PARTY_LICENSES_DOC } from "@/services/helpLinks";
 import { getThirdPartyNotices } from "@/services/api";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { Button, EmptyState, Modal } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./ThirdPartyNoticesDialog.css";
-
-/** Online attribution page, shown when a build does not bundle the notices. */
-export const THIRD_PARTY_LICENSES_URL =
-  "https://github.com/armaxri/termiHub/blob/main/licenses/THIRD_PARTY_LICENSES.md";
 
 /** Load state of the bundled notices file. */
 type NoticesState =
@@ -55,7 +53,7 @@ export function ThirdPartyNoticesDialog({ open, onOpenChange }: ThirdPartyNotice
 
   const handleViewOnline = async () => {
     try {
-      await openExternalUrl(THIRD_PARTY_LICENSES_URL);
+      await openExternalUrl(await docLinkUrl(THIRD_PARTY_LICENSES_DOC));
     } catch (err) {
       frontendLog("about", `Failed to open third-party licenses URL: ${errorMessage(err)}`);
       throw err;

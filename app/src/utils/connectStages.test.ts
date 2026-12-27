@@ -236,6 +236,20 @@ describe("connectOverlayIdentity", () => {
     expect(docker({ containerMode: "new", image: "ubuntu" })).toBeUndefined();
   });
 
+  it("names a Compose service only in Compose mode (#9503)", () => {
+    const service = (config: Record<string, unknown>) =>
+      connectOverlayIdentity({ type: "docker", config }).composeService;
+    expect(service({ containerMode: "compose", composeService: " shop/web " })).toBe("shop/web");
+    expect(service({ containerMode: "compose", composeService: "" })).toBeUndefined();
+    expect(service({ containerMode: "existing", composeService: "shop/web" })).toBeUndefined();
+    expect(
+      connectOverlayIdentity({
+        type: "remote-session",
+        config: { sessionType: "docker", containerMode: "compose", composeService: "shop/web" },
+      }).composeService
+    ).toBe("shop/web");
+  });
+
   it("carries a Docker connection's runtime, detect by default (#6993)", () => {
     const runtimeOf = (type: string, config: Record<string, unknown>) =>
       connectOverlayIdentity({ type, config }).containerRuntime;
