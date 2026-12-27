@@ -181,6 +181,9 @@ pub enum QuitReason {
     RestoreAndRestart,
     /// "Undo and restart": undo the last restore and restart.
     UndoRestoreAndRestart,
+    /// "Restart termiHub" from the startup recovery dialog (#9370): a store
+    /// that could not start this session is retried.
+    RestartToRecover,
 }
 
 /// Where an explicit quit stands.
@@ -1337,6 +1340,10 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<QuitReason>("\"undoRestoreAndRestart\"").unwrap(),
             QuitReason::UndoRestoreAndRestart
+        );
+        assert_eq!(
+            serde_json::from_str::<QuitReason>("\"restartToRecover\"").unwrap(),
+            QuitReason::RestartToRecover
         );
     }
 

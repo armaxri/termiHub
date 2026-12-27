@@ -1032,6 +1032,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::window::quit_request_reason,
             commands::window::quit_lead_window,
             commands::window::request_restart_consent,
+            commands::window::restart_app,
             // Windows/Linux app chrome (#7187)
             commands::window::request_app_quit,
             commands::window::set_window_appearance,
