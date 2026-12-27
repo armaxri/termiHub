@@ -194,6 +194,57 @@ describe("keyboard shortcuts", () => {
     expect(b.get("release").macDefault).toBeUndefined();
   });
 
+  it("parses helper calls and spread arrays with no default key (#9478)", () => {
+    const src = `
+function unboundCommand(action: string, label: string): KeyBinding {
+  return { action, label, macDefault: null, winLinuxDefault: null, configurable: true };
+}
+export const EXTRA_BINDINGS: KeyBinding[] = [
+  unboundCommand("new-connection", "New connection…"),
+  unboundCommand("about", "About termiHub"),
+];
+export const DEFAULT_BINDINGS: KeyBinding[] = [
+  { action: "split-right", label: "Split (right)", macDefault: { key: "\\\\", meta: true } },
+  // Palette commands without a default key
+  ...EXTRA_BINDINGS,
+];`;
+    const b = parseBindings(src);
+    expect([...b.keys()]).toEqual(["split-right", "new-connection", "about"]);
+    expect(b.get("about")).toMatchObject({ macDefault: null, winLinuxDefault: null });
+  });
+
+  it("parses an object that spreads a helper call and adds or overrides fields (#9476)", () => {
+    const src = `
+function unboundCommand(action: string, label: string): KeyBinding {
+  return { action, label, macDefault: null, winLinuxDefault: null, configurable: true };
+}
+export const DEFAULT_BINDINGS: KeyBinding[] = [
+  {
+    ...unboundCommand("move-tab-to-window", "Move tab to window…"),
+    formerLabels: ["Move to window"],
+  },
+  {
+    ...unboundCommand("rebound", "Rebound"),
+    macDefault: { key: "m", meta: true },
+  },
+  unboundCommand("after", "After"),
+];`;
+    const b = parseBindings(src);
+    expect([...b.keys()]).toEqual(["move-tab-to-window", "rebound", "after"]);
+    expect(b.get("move-tab-to-window")).toMatchObject({ macDefault: null, winLinuxDefault: null });
+    expect(b.get("rebound")).toMatchObject({
+      macDefault: { key: "m", meta: true },
+      winLinuxDefault: null,
+    });
+  });
+
+  it("flags a README row for a binding with no default key", () => {
+    const src = KEY_SRC.replace('macDefault: { key: "p", meta: true }', "macDefault: null");
+    expect(checkShortcuts(KEY_README, src)).toContainEqual(
+      expect.stringContaining("`command-palette`, which has no macDefault")
+    );
+  });
+
   it("canonicalises modifier order and key case", () => {
     expect(canonicalCombo("Shift+Alt+\\")).toBe("Alt+Shift+\\");
     expect(canonicalCombo("Cmd+p")).toBe("Cmd+P");

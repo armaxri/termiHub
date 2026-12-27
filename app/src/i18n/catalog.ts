@@ -1283,6 +1283,8 @@ const en = {
   "serialLine.marker.rtsOff": "— RTS off {time} —",
   "serialLine.marker.pulseDtr": "— DTR pulsed {time} —",
   "serialLine.failed": "Couldn't change the serial line",
+  // A telnet tab's Send break (#9546).
+  "sendBreak.failed": "Couldn't send the break",
   // ── Serial line settings summary (#9105) ───────────────────────────────
   "serialFraming.usual": "{frame}, no flow control (the usual setting)",
   "serialFraming.summary": "{frame}, {flow}",
@@ -2469,6 +2471,12 @@ const en = {
   "terminal.textSize.menu": "Text size",
   // Why the Text size ▸ Reset row is off (#9023): nothing differs to reset.
   "terminal.textSize.resetOff": "Already at the text size in Settings",
+  // The size chip's word at a limit of the 8-32 px range (#9460).
+  "terminal.textSize.largest": "largest",
+  "terminal.textSize.smallest": "smallest",
+  // Why Text size ▸ Bigger or Smaller is off at a limit (#9460).
+  "terminal.textSize.biggerOff": "Already the largest text size, {size} px",
+  "terminal.textSize.smallerOff": "Already the smallest text size, {size} px",
   // The tab menus' one Output ▸ row (#8978): Copy all, Save to file…, Open in editor.
   "terminal.output.menu": "Output",
 
@@ -3092,6 +3100,23 @@ const en = {
   "transfer.discardPartial.clear.message":
     "{count} failed downloads kept {size} to resume. Clearing them discards those bytes, and Retry would start over.",
   "transfer.discardPartial.clear.confirm": "Clear and discard",
+  // Cancel all asks first when it would discard real work (#9599).
+  "transfer.cancelAll.title.one": "Cancel 1 transfer?",
+  "transfer.cancelAll.title": "Cancel {count} transfers?",
+  "transfer.cancelAll.copied":
+    "{size} already copied will be discarded, and Retry would start over.",
+  "transfer.cancelAll.inPlace.one":
+    "{names} may be left partly written on the server, which can't replace it in one step.",
+  "transfer.cancelAll.inPlace":
+    "{names} may be left partly written on the server, which can't replace them in one step.",
+  "transfer.cancelAll.confirm.one": "Cancel transfer",
+  "transfer.cancelAll.confirm": "Cancel transfers",
+  "transfer.cancelAll.keep": "Keep transferring",
+  // Pause all / Resume all in the Transfers panel footer (#9599).
+  "transfer.pauseAll.label": "Pause all",
+  "transfer.pauseAll.tooltip": "Pause every running and queued transfer. Nothing is lost.",
+  "transfer.resumeAll.label": "Resume all",
+  "transfer.resumeAll.tooltip": "Resume every paused transfer",
   // Remote entries whose name is not one safe path component (#7293): a copy
   // skips them instead of writing outside the chosen folder.
   "transfer.unsafeName.skipped.title.one": "Couldn't copy “{name}”",

@@ -1,15 +1,15 @@
 import { useState, useCallback } from "react";
 import { open, save } from "@/services/nativeDialog";
-import { FilePlus2, Plus, Trash2, RefreshCw } from "lucide-react";
+import { FilePlus2, Plus, RefreshCw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
-import { Button, Input, Toggle, Tooltip, EmptyState, InlineStatus } from "@/components/ui";
+import { Button, Input, Tooltip, InlineStatus } from "@/components/ui";
 import { saveExportFile } from "@/services/api";
 import { frontendLog } from "@/utils/frontendLog";
 import { isImeComposing } from "@/utils/imeComposition";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { errorMessage } from "@/utils/errorMessage";
-import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { ExternalFileList } from "./ExternalFileList";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
@@ -37,6 +37,8 @@ export function ExternalFilesSettings() {
   const [createName, setCreateName] = useState("Shared Connections");
   // Why the last "Create file" save failed, shown beside the prompt (#7687).
   const [createError, setCreateError] = useState<string | null>(null);
+  // Whether the last picked file was already in the list (#9679).
+  const [duplicate, setDuplicate] = useState(false);
 
   const handleCreateFile = useCallback(async () => {
     const name = createName.trim();
@@ -88,8 +90,10 @@ export function ExternalFilesSettings() {
     });
     if (!path) return;
 
-    // Don't add duplicates
-    if (settings.externalConnectionFiles.some((f) => f.path === path)) return;
+    // Don't add duplicates; say so in place (#9679).
+    const isDuplicate = settings.externalConnectionFiles.some((f) => f.path === path);
+    setDuplicate(isDuplicate);
+    if (isDuplicate) return;
 
     await saveSettings(
       (s) => ({
@@ -143,17 +147,20 @@ export function ExternalFilesSettings() {
 
   return (
     <div className="settings-panel__category" data-testid="settings-external-files">
-      <div
-        {...saveScope.scopeProps}
-        {...settingAnchorProps(settingAnchor("externalConnectionFiles"))}
-        className="settings-panel__section"
-      >
-        <div className="settings-panel__section-header">
-          <SettingsSectionHeading>
+      <ExternalFileList
+        files={settings.externalConnectionFiles}
+        sectionProps={{
+          ...saveScope.scopeProps,
+          ...settingAnchorProps(settingAnchor("externalConnectionFiles")),
+        }}
+        heading={
+          <>
             External connection files
             {saveScope.mark}
-          </SettingsSectionHeading>
-          <div className="settings-panel__section-actions">
+          </>
+        }
+        actions={
+          <>
             <Tooltip content={reloadUnavailable ?? "Reload all external files"} side="bottom">
               <Button
                 variant="secondary"
@@ -198,12 +205,13 @@ export function ExternalFilesSettings() {
             >
               Add file
             </Button>
-          </div>
-        </div>
-        <p className="settings-panel__description">
-          Load shared connection configs from external JSON files (e.g. from a git repo). External
-          connections appear in the unified connection list alongside local connections.
-        </p>
+          </>
+        }
+        intro="Load shared connection configs from external JSON files (e.g. from a git repo). External connections appear in the unified connection list alongside local connections."
+        duplicate={duplicate}
+        onToggle={handleToggleFile}
+        onRemove={handleRemoveFile}
+      >
         {showCreatePrompt && (
           <div className="settings-panel__create-prompt">
             <label className="settings-panel__create-label" htmlFor="external-file-create-name">
@@ -238,38 +246,7 @@ export function ExternalFilesSettings() {
         {showCreatePrompt && createError && (
           <InlineStatus kind="error" message={createError} testId="external-files-create-error" />
         )}
-        {settings.externalConnectionFiles.length === 0 ? (
-          <EmptyState variant="panel" title="No external connection files configured." />
-        ) : (
-          <ul className="settings-panel__file-list">
-            {settings.externalConnectionFiles.map((file) => (
-              <li key={file.path} className="settings-panel__file-item">
-                <Toggle
-                  aria-label={`Toggle external file ${file.path}`}
-                  checked={file.enabled}
-                  onCheckedChange={() => handleToggleFile(file.path)}
-                />
-                <span
-                  className={`settings-panel__file-path settings-panel__file-path--rtl${!file.enabled ? " settings-panel__file-path--disabled" : ""}`}
-                  title={file.path}
-                >
-                  {file.path}
-                </span>
-                <Tooltip content="Remove file">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    iconOnly
-                    icon={<Trash2 size={ICON_SIZE.sm} />}
-                    onClick={() => handleRemoveFile(file.path)}
-                    aria-label="Remove file"
-                  />
-                </Tooltip>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      </ExternalFileList>
     </div>
   );
 }

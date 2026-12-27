@@ -34,7 +34,38 @@ describe("EditorLinkBanner glyph (#8275)", () => {
 });
 
 describe("EditorLinkBanner Reconnect (#8314)", () => {
-  it.each(["failed", "ended"] as const)("offers Reconnect while the link is %s", (link) => {
+  it.each([
+    ["failed", "Connection failed", "Retry", "Retry the connection to save."],
+    ["ended", "Session ended", "Reconnect", "Reconnect the session to save."],
+  ] as const)(
+    "takes the terminal's heading and verb while the link is %s (#9601)",
+    (link, heading, verb, next) => {
+      const onReconnect = vi.fn();
+      act(() =>
+        root.render(
+          <EditorLinkBanner
+            link={link}
+            host="box"
+            dirty={false}
+            onSaveLocalCopy={() => {}}
+            onReconnect={onReconnect}
+          />
+        )
+      );
+      const banner = container.querySelector("[data-testid='file-editor-link-banner']");
+      expect(banner?.textContent).toContain(heading);
+      expect(banner?.textContent).toContain("The connection to box was lost.");
+      expect(banner?.textContent).toContain(next);
+      const btn = container.querySelector<HTMLButtonElement>(
+        "[data-testid='file-editor-link-reconnect']"
+      );
+      expect(btn?.textContent).toBe(verb);
+      act(() => btn?.click());
+      expect(onReconnect).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it.each(["failed", "ended"] as const)("offers its verb while the link is %s", (link) => {
     const onReconnect = vi.fn();
     act(() =>
       root.render(
@@ -50,7 +81,7 @@ describe("EditorLinkBanner Reconnect (#8314)", () => {
     const btn = container.querySelector<HTMLButtonElement>(
       "[data-testid='file-editor-link-reconnect']"
     );
-    expect(btn?.textContent).toBe("Reconnect");
+    expect(btn?.textContent).toBe(link === "failed" ? "Retry" : "Reconnect");
     act(() => btn?.click());
     expect(onReconnect).toHaveBeenCalledTimes(1);
   });

@@ -10,6 +10,7 @@ import {
   LiveRegion,
   Modal,
   ModalClose,
+  ModalFootStatus,
 } from "@/components/ui";
 import { stillNeededLine } from "@/components/ui/stillNeeded";
 import { StillNeededMessage } from "@/components/ui/StillNeededMessage";
@@ -517,10 +518,11 @@ export function AutomationEditorDialog({
       data-testid="automation-editor-dialog"
       footer={
         <>
-          {/* What is still missing, on its own row above the buttons: the same
-              line, wording and links as every other editor (#8080). */}
+          {/* What is still missing, or why it cannot run, on its own row above
+              the buttons: the connection editor's layout (#8080, #9665), with
+              the same line, wording and links as every other editor. */}
           {missing.length > 0 ? (
-            <div className="automation-editor__still-needed">
+            <ModalFootStatus>
               <InlineStatus
                 kind="info"
                 message={
@@ -533,29 +535,31 @@ export function AutomationEditorDialog({
                 }
                 testId="automation-editor-still-needed"
               />
-            </div>
+            </ModalFootStatus>
           ) : footerNote !== null ? (
-            <span
-              // Why it cannot run: beside the buttons, in view (shared, #8117).
-              className="ui-modal__foot-note"
-              data-testid="automation-editor-footer-note"
-            >
-              {footerNote}
-              {blockedBy?.settings ? (
-                <>
-                  {" "}
-                  {/* The switch the note names, as the step's Open settings (#9092). */}
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => stepEditor.openSettings(blockedBy.settings ?? undefined)}
-                    data-testid="automation-editor-footer-open-settings"
-                  >
-                    Open settings
-                  </Button>
-                </>
-              ) : null}
-            </span>
+            <ModalFootStatus>
+              <span
+                // Why it cannot run, in view (the shared note's look, #8117).
+                className="ui-modal__foot-note"
+                data-testid="automation-editor-footer-note"
+              >
+                {footerNote}
+                {blockedBy?.settings ? (
+                  <>
+                    {" "}
+                    {/* The switch the note names, as the step's Open settings (#9092). */}
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => stepEditor.openSettings(blockedBy.settings ?? undefined)}
+                      data-testid="automation-editor-footer-open-settings"
+                    >
+                      Open settings
+                    </Button>
+                  </>
+                ) : null}
+              </span>
+            </ModalFootStatus>
           ) : null}
           {/* Routed through the Modal so a dirty form asks first. */}
           <ModalClose>

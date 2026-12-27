@@ -25,8 +25,10 @@
  */
 
 import type { CommandActivity } from "@/services/commandMarks";
-import type { TabSessionLiveness } from "@/utils/tabLiveSession";
 import { quoteName } from "@/utils/joinWords";
+import { paneSessionCloseOutcome } from "@/utils/paneSessionCloseCopy";
+import { withPaneTransfer } from "@/utils/paneSessionTransfer";
+import { paneSessionKind, type TabSessionLiveness } from "@/utils/tabLiveSession";
 import type { TerminalTab } from "@/types/terminal";
 import type {
   QuitWindowLosses,
@@ -134,8 +136,10 @@ export function quitDialogRequest(
  * With `livenessOf` (#8643, the store passes `tabSessionLiveness`), a
  * non-persistent tab is listed by the one close rule the tab and bulk closes
  * use: `live` is ended with its activity, `agentReconnecting` is ended with an
- * `unknown` activity, a `connecting` tab only as a starting row, and
- * `reconnecting` / `takenOver` / `none` not at all.
+ * `unknown` activity, `created` (a tab with its `sessionId` whose `connected`
+ * fold is still on its way, #9636, #9640) is ended with an `unknown` activity,
+ * a `connecting` tab only as a starting row, and `reconnecting` / `takenOver` /
+ * `none` not at all. Every tab with a `sessionId` that a close ends is listed.
  */
 export function classifyWindowCloseSessions(
   tabs: TerminalTab[],
@@ -154,11 +158,15 @@ export function classifyWindowCloseSessions(
     // A taken-over session keeps running in the window or termiHub that
     // controls it (#9027): this close ends nothing there.
     if (liveness === "reconnecting" || liveness === "none" || liveness === "takenOver") return [];
+    // A connect still in flight here is listed as its starting row below, even
+    // when the tab still carries the id of an earlier session (#5112). A tab
+    // whose connect finished but still reads connecting is `created` (#9640).
     if (tab.sessionId && liveness !== "connecting") {
       if (tab.persistentConnectionId) {
         return [{ ...display, sessionId: tab.sessionId, outcome: "detach" }];
       }
-      if (liveness === "agentReconnecting") {
+      // Its marks are not settled (`created`) or date from before the drop.
+      if (liveness === "agentReconnecting" || liveness === "created") {
         return [
           {
             ...display,
@@ -174,6 +182,7 @@ export function classifyWindowCloseSessions(
           sessionId: tab.sessionId,
           outcome: "terminate",
           ...(activityOf ? { activity: sessionActivity(activityOf(tab.id)) } : {}),
+          ...withPaneTransfer(tab),
         },
       ];
     }
@@ -261,11 +270,15 @@ export const KEEPS_IN_BACKGROUND = "Keeps in background";
 /**
  * A session row's outcome when the user closes (#6889): `Ends — running
  * "make"`, `Ends — idle prompt`, `Ends`, or `Keeps in background` for a
- * persistent session that detaches. A connection still starting has its own
- * label in the dialog.
+ * persistent session that detaches. A remote desktop or a file browser only
+ * disconnects, and its row says so (#9542, #9550), naming an upload the
+ * close stops (#9557). A connection still
+ * starting has its own label in the dialog.
  */
 export function windowCloseRowOutcome(session: WindowCloseSessionRow): string {
   if (session.outcome === "detach") return KEEPS_IN_BACKGROUND;
+  const pane = paneSessionKind(session.contentType);
+  if (pane) return paneSessionCloseOutcome(pane, session.paneTransfer);
   if (session.activity?.state === "idle") return "Ends — idle prompt";
   const activity = windowCloseActivityLabel(session);
   return activity ? `Ends — ${activity}` : "Ends";

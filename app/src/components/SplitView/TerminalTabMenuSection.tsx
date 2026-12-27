@@ -3,6 +3,7 @@ import { useTerminalRegistry } from "@/components/Terminal/TerminalRegistry";
 import { TabMenuEntries, terminalTabMenuItems } from "@/components/Terminal/terminalTabMenuItems";
 import { TerminalBroadcastMenuItems } from "@/components/Terminal/TerminalBroadcastMenuItems";
 import {
+  disconnectTab,
   runAutomationIntoTab,
   runSessionMenuAction,
   useTerminalTabMenuState,
@@ -11,6 +12,7 @@ import { stopSessionLogging } from "@/components/Terminal/sessionLoggingActions"
 import { useSessionLoggingStore } from "@/store/sessionLoggingState";
 import type { TerminalTab } from "@/types/terminal";
 import { isPinned } from "@/utils/pinnedTabs";
+import { paneSessionKind, tabKindHoldsSession } from "@/utils/tabLiveSession";
 import { terminalTextSizeMenuActions } from "@/services/terminalTextSize";
 
 /** Props for {@link TerminalTabMenuSection}. */
@@ -30,7 +32,9 @@ export interface TerminalTabMenuSectionProps {
  * (`STRIP_ONLY_TAB_ITEMS`). The in-terminal context menu and the maximized
  * view's title menu (#9032) both render it. A tab that is not a terminal gets
  * the shared tab-management items its strip menu gives it (Rename, Pin,
- * Maximize / Restore panel, Set color…, Close tab), without the terminal's own.
+ * Maximize / Restore panel, Set color…, Close tab), without the terminal's own;
+ * a remote desktop or a file browser also keeps Disconnect and Reconnect
+ * (#9542, #9550).
  * Rendered inside the open menu, so it reads the session state only then.
  */
 export function TerminalTabMenuSection({
@@ -51,7 +55,6 @@ export function TerminalTabMenuSection({
   const setTabPinned = useAppStore((s) => s.setTabPinned);
   const toggleZoomTab = useAppStore((s) => s.toggleZoomTab);
   const maximized = useAppStore((s) => s.zoomedTabId === tab.id);
-  const disconnectTerminal = useAppStore((s) => s.disconnectTerminal);
   const textSizeOverride = useAppStore((s) => s.tabTextSize[tab.id]);
   const logging = useSessionLoggingStore(
     (s) => tab.sessionId != null && s.sessions.has(tab.sessionId)
@@ -59,9 +62,12 @@ export function TerminalTabMenuSection({
   const { sessionAction, liveSession, automationRunning } = useTerminalTabMenuState(tab);
   const pinned = isPinned(tab);
   const isTerminal = tab.contentType === "terminal";
+  // A remote desktop and a file browser get Disconnect and Reconnect too (#9542, #9550).
+  const holdsSession = tabKindHoldsSession(tab.contentType);
   const entries = terminalTabMenuItems({
     config: tab.config,
-    sessionAction: isTerminal ? sessionAction : null,
+    paneSession: paneSessionKind(tab.contentType) !== null,
+    sessionAction: holdsSession ? sessionAction : null,
     onSessionAction: (action) => runSessionMenuAction(tab.id, action),
     onRename,
     onPin: () => setTabPinned(tab.id, !pinned),
@@ -70,12 +76,12 @@ export function TerminalTabMenuSection({
       logging && tab.sessionId ? () => void stopSessionLogging(tab.sessionId!) : undefined,
     onToggleMaximize: () => toggleZoomTab(tab.id, tab.panelId),
     maximized,
+    onEndSession: holdsSession && liveSession ? () => disconnectTab(tab.id) : undefined,
     ...(isTerminal
       ? {
           onRunAutomation: automationRunning
             ? undefined
             : () => runAutomationIntoTab(tab.id, tab.panelId),
-          onEndSession: liveSession ? () => disconnectTerminal(tab.id) : undefined,
           broadcastSection: <TerminalBroadcastMenuItems tabId={tab.id} />,
           onSave: () => saveTerminalToFile(tab.id),
           onOpenInEditor: () => openTerminalInEditor(tab.id, tab.title),

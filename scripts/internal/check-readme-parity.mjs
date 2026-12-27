@@ -297,34 +297,92 @@ function parseField(chunk, name) {
   return combos;
 }
 
+/** The fields the parity check reads from one binding. */
+const BINDING_FIELDS = ["macDefault", "winLinuxDefault", "macAlternates", "winLinuxAlternates"];
+
+/** The body of `const name ... = [ ... ]` in `source`, comment lines dropped. */
+function arrayBody(source, name) {
+  const start = source.search(new RegExp(`\\bconst ${name}\\b[^=]*=\\s*\\[`));
+  if (start === -1) return undefined;
+  const arrayStart = source.indexOf("[", source.indexOf("=", start));
+  return balanced(source, arrayStart)
+    .split(/\r?\n/)
+    .filter((l) => !l.trim().startsWith("//"))
+    .join("\n");
+}
+
+/**
+ * A binding helper's fixed fields, read from the object it returns:
+ * `function unboundCommand(action, ...) { return { action, ..., macDefault: null, ... }; }`.
+ */
+function helperFields(source, name) {
+  const fn = source.search(new RegExp(`function ${name}\\s*\\(`));
+  if (fn === -1) return undefined;
+  const ret = source.indexOf("return {", fn);
+  if (ret === -1) return undefined;
+  const literal = balanced(source, source.indexOf("{", ret));
+  return Object.fromEntries(BINDING_FIELDS.map((f) => [f, parseField(literal, f)]));
+}
+
 /**
  * Parse DEFAULT_BINDINGS from keybindings.ts.
+ *
+ * Entries are object literals (`{ action: "x", macDefault: {...} }`), calls to a
+ * helper whose first argument is the action (`unboundCommand("x", ...)`, #9478),
+ * object literals that spread such a call and add or override fields
+ * (`{ ...unboundCommand("x", ...), formerLabels: [...] }`, #9476), or spreads of
+ * another array in the same file (`...APP_COMMAND_BINDINGS`).
  *
  * @param {string} source - app/src/services/keybindings.ts.
  * @returns {Map<string, { macDefault, winLinuxDefault, macAlternates, winLinuxAlternates }>}
  */
 export function parseBindings(source) {
   const bindings = new Map();
-  const start = source.indexOf("export const DEFAULT_BINDINGS");
-  if (start === -1) return bindings;
-  const arrayStart = source.indexOf("[", source.indexOf("=", start));
-  const body = balanced(source, arrayStart)
-    .split(/\r?\n/)
-    .filter((l) => !l.trim().startsWith("//"))
-    .join("\n");
   // `action:` is a string literal or a constant (`RELEASE_CHORD_ACTION`).
   const constant = (name) =>
     source.match(new RegExp(`const ${name}\\s*=\\s*"([^"]+)"`))?.[1] ?? name;
-  for (const chunk of body.split(/(?=\{\s*action:\s*["\w])/).slice(1)) {
-    const m = chunk.match(/action:\s*(?:"([^"]+)"|(\w+))/);
-    const action = m[1] ?? constant(m[2]);
-    bindings.set(action, {
-      macDefault: parseField(chunk, "macDefault"),
-      winLinuxDefault: parseField(chunk, "winLinuxDefault"),
-      macAlternates: parseField(chunk, "macAlternates"),
-      winLinuxAlternates: parseField(chunk, "winLinuxAlternates"),
-    });
-  }
+  // An object literal entry. A spread helper call (`...unboundCommand("x", ...)`)
+  // supplies the action and the helper's fields; explicit fields written after
+  // the spread override them, as they do in JavaScript.
+  const objectBinding = (chunk) => {
+    const spread = chunk.match(/\.\.\.(\w+)\(\s*"([^"]+)"/);
+    const base = spread ? helperFields(source, spread[1]) : undefined;
+    const a = chunk.match(/\baction:\s*(?:"([^"]+)"|(\w+))/);
+    const action = a ? (a[1] ?? constant(a[2])) : spread?.[2];
+    if (action === undefined) return undefined;
+    const fields = Object.fromEntries(
+      BINDING_FIELDS.map((f) => {
+        const at = chunk.search(new RegExp(`\\b${f}:`));
+        const explicit = at !== -1 && (!spread || at > spread.index);
+        return [f, explicit || !base ? parseField(chunk, f) : base[f]];
+      })
+    );
+    return { action, fields };
+  };
+  const visit = (name, seen) => {
+    const body = arrayBody(source, name);
+    if (body === undefined || seen.has(name)) return;
+    seen.add(name);
+    const entry = /\{\s*(?:action:\s*["\w]|\.\.\.)|\.\.\.\w+|\b\w+\(\s*"/g;
+    for (let m = entry.exec(body); m; m = entry.exec(body)) {
+      if (m[0].startsWith("...")) {
+        visit(m[0].slice(3), seen);
+        continue;
+      }
+      if (m[0].startsWith("{")) {
+        const chunk = balanced(body, m.index);
+        entry.lastIndex = m.index + chunk.length;
+        const binding = objectBinding(chunk);
+        if (binding) bindings.set(binding.action, binding.fields);
+        continue;
+      }
+      // A helper call: `unboundCommand("action", ...)`.
+      const call = body.slice(m.index).match(/^(\w+)\(\s*"([^"]+)"/);
+      const fields = helperFields(source, call[1]);
+      if (fields) bindings.set(call[2], fields);
+    }
+  };
+  visit("DEFAULT_BINDINGS", new Set());
   return bindings;
 }
 

@@ -94,15 +94,19 @@ class TestConnectionForms(TabsUi, SidebarUi, ConnectionsUi, SystemTest):
     def test_shell_dropdown_has_options(self):
         self.open_new_connection_editor()
         self.wait(lambda: self.field_visible("shell"), what="the shell field")
-        # get_text on a <select> returns its option labels concatenated; a
-        # platform always has at least one shell, so the text is non-empty.
-        assert self.driver.get_text("field-shell").strip() != ""
+        # The Shell picker lists the detected shells (#9582); a platform always
+        # has at least one, and the field holds the default.
+        assert self.driver.select_options("field-shell")
+        assert self.driver.get_value("field-shell") != ""
 
     def test_shell_dropdown_labels_default(self):
-        # PR #140: the system default shell option is labelled "(default)".
+        # PR #140, #9582: the default shell is marked with a "default" chip.
         self.open_new_connection_editor()
         self.wait(lambda: self.field_visible("shell"), what="the shell field")
-        assert "(default)" in self.driver.get_text("field-shell")
+        self.driver.click("field-shell-toggle")
+        self.wait(lambda: self.driver.exists("field-shell-listbox"), what="the shell list")
+        assert "default" in self.driver.get_text("field-shell-listbox")
+        self.driver.close_menus()
 
     # ── SSH form fields ────────────────────────────────────────────────────────
     def test_ssh_fields_visible(self):

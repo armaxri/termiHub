@@ -3,7 +3,7 @@
 A terminal's output can be written to a file from the terminal toolbar's "…"
 menu (**Log session output**). While it logs, the toolbar shows a **Stop
 logging** chip for the shown tab, and every logging tab, shown or not, carries
-a mark that stops the log when clicked. Starting and stopping each raise a
+a mark whose menu stops the log (a click on it also selects its tab, #9073). Starting and stopping each raise a
 toast that names the transcript; the default transcript folder is ``sessions``
 beside the app's log file, which the harness pins inside the suite's scratch
 config dir (``TERMIHUB_LOG_DIR``, see
@@ -36,6 +36,11 @@ SAVED_OPEN = "session-log-saved-open"
 SAVED_SHOW = "session-log-saved-show"
 #: The folder under the app's log directory that holds default transcripts.
 TRANSCRIPT_DIR = "sessions"
+#: The command palette's input, and its "Dismiss all notifications" row (#9499).
+PALETTE_INPUT = "command-palette-input"
+PALETTE_DISMISS_ALL = "command-palette-item-command:dismiss-all-notifications"
+#: A control that is not a terminal, so xterm does not swallow the palette chord.
+SHORTCUT_FOCUS_TARGET = "activity-bar-settings"
 
 
 def tab_logging_badge_testid(tab_id: str) -> str:
@@ -155,10 +160,36 @@ class SessionLogUi(HarnessMixin):
         """Whether the tab ``tab_id`` carries the logging mark."""
         return self.driver.exists(f"tab-logging-badge-{tab_id}")
 
+    def dismiss_session_log_toasts(self) -> None:
+        """Take down a previous attempt's start and saved toasts, if any are up.
+
+        Runs the command palette's **Dismiss all notifications** (#9499), so a
+        rerun reads only the toasts its own attempt raised.
+        """
+        if not (self.driver.exists(STARTED_TOAST) or self.driver.exists(SAVED_TOAST)):
+            return
+        mac = sys.platform == "darwin"
+        self.driver.press_key(
+            "p", SHORTCUT_FOCUS_TARGET, meta=mac, ctrl=not mac, shift=not mac
+        )
+        self.wait(lambda: self.driver.exists(PALETTE_INPUT), what="the command palette")
+        self.driver.type(PALETTE_INPUT, "Dismiss all notifications")
+        self.wait(
+            lambda: self.driver.exists(PALETTE_DISMISS_ALL),
+            what="the palette's Dismiss all notifications command",
+        )
+        self.driver.click(PALETTE_DISMISS_ALL)
+        self.wait(
+            lambda: not self.driver.exists(STARTED_TOAST)
+            and not self.driver.exists(SAVED_TOAST),
+            what="the previous attempt's session-log toasts to go",
+        )
+
     def stop_logging_from_mark(self, tab_id: str) -> None:
         """Pick **Stop logging output** from the logging mark's menu on ``tab_id``.
 
-        A click on the mark only opens its menu (#9073); the menu row stops.
+        A click on the mark selects its tab and opens its menu (#9073); the
+        menu row stops.
         """
         action = f"tab-logging-badge-{tab_id}-action"
         self.driver.click(f"tab-logging-badge-{tab_id}")

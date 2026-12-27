@@ -16,6 +16,7 @@ const serialApi = vi.hoisted(() => ({
     Promise.resolve({ dtr: false, rts: true, rtsFlowControlled: false })
   ),
   serialLineControl: vi.fn(),
+  sendTelnetBreak: vi.fn(() => Promise.resolve()),
 }));
 vi.mock("@/services/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/api")>()),
@@ -353,7 +354,7 @@ describe("serial section (#6753)", () => {
     expect(q("terminal-view-serial-break")).toBeNull();
   });
 
-  it("shows Send serial break, ticked Assert DTR / RTS rows and Pulse DTR on a serial tab", async () => {
+  it("shows Send break, ticked Assert DTR / RTS rows and Pulse DTR on a serial tab", async () => {
     render(props({ serialTab: { id: "t1", sessionId: "s1" } }));
     await openMenu();
     await act(async () => {
@@ -361,12 +362,39 @@ describe("serial section (#6753)", () => {
     });
 
     expect(serialApi.getSerialLineState).toHaveBeenCalledWith("s1");
-    expect(q("terminal-view-serial-break")!.textContent).toContain("Send serial break");
+    expect(q("terminal-view-serial-break")!.textContent).toContain("Send break");
     expect(q("terminal-view-serial-pulse-dtr")!.textContent).toContain("Pulse DTR (reset board)");
     expect(q("terminal-view-serial-dtr")!.textContent).toContain("Assert DTR");
     expect(q("terminal-view-serial-rts")!.textContent).toContain("Assert RTS");
     expect(q("terminal-view-serial-dtr")!.getAttribute("aria-checked")).toBe("false");
     expect(q("terminal-view-serial-rts")!.getAttribute("aria-checked")).toBe("true");
+  });
+});
+
+describe("telnet section (#9546)", () => {
+  it("shows only Send break on a telnet tab, the same row a serial tab has", async () => {
+    render(props({ telnetTab: { id: "t1", sessionId: "s1" } }));
+    await openMenu();
+
+    const row = q("terminal-view-telnet-break")!;
+    expect(row.textContent).toContain("Send break");
+    expect(q("terminal-view-serial-break")).toBeNull();
+    expect(q("terminal-view-serial-dtr")).toBeNull();
+
+    await act(async () => {
+      row.click();
+      await Promise.resolve();
+    });
+    expect(serialApi.sendTelnetBreak).toHaveBeenCalledWith("s1");
+  });
+
+  it("names the binding of Send break, shared with serial tabs", async () => {
+    setOverride("serial-send-break", { key: "F8", ctrl: true });
+    render(props({ telnetTab: { id: "t1", sessionId: "s1" } }));
+    await openMenu();
+    expect(q("terminal-view-telnet-break")!.querySelector(".ui-menu__shortcut")?.textContent).toBe(
+      "Ctrl+F8"
+    );
   });
 });
 

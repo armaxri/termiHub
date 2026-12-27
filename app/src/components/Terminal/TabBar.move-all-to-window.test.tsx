@@ -107,10 +107,9 @@ describe("TabBar — Move panel to window ▸ (#8685)", () => {
 
     renderBar(panelId);
     await openMenu(first);
-    // Named by what it moves, apart from the gear menu's whole-window
-    // "Move all tabs to window" (#9421).
-    expect(q("tab-context-move-all-window")?.textContent).toContain("Move panel to window");
-    expect(q("tab-context-move-all-window")?.textContent).not.toContain("Move all");
+    // Named for the panel, apart from the whole-window "Move all tabs to window"
+    // (#9421, #9476).
+    expect(q("tab-context-move-all-window")?.textContent?.trim()).toBe("Move panel to window");
     await openSubmenu("tab-context-move-all-window");
     expect(q("tab-context-move-all-window-new")?.textContent).toContain("New window");
     expect(q("tab-context-move-all-window-main")?.textContent).toContain("current");

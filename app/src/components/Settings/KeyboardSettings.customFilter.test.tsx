@@ -121,7 +121,8 @@ describe("KeyboardSettings — changed filter, actions on top, landing on a row 
       act(() => root.unmount());
       root = createRoot(container);
       await renderComponent({ requestedQuery: "custom" });
-      expect(rowActions().sort()).toEqual(["open-settings", "toggle-sidebar"]);
+      // "Customize layout…" is bindable too (#9478), and its name says "custom".
+      expect(rowActions().sort()).toEqual(["customize-layout", "open-settings", "toggle-sidebar"]);
     });
 
     it("says Changed, not Custom, on the chip, the rows and the legend (#8985)", async () => {

@@ -31,6 +31,8 @@ import {
   deriveTabStatusLabel,
   remoteDesktopTabEndKind,
   remoteDesktopTabStatus,
+  fileBrowserTabEndKind,
+  fileBrowserTabStatus,
   type TabStatus,
 } from "@/utils/tabStatus";
 import type { SessionEndKind } from "./dropCopy";
@@ -61,7 +63,11 @@ import { moveTabToPanel } from "@/utils/panelMove";
 import { moveTabToTabGroup, tabGroupMoveTargets, type TabGroupChoice } from "@/utils/tabGroupMove";
 import { isPinned, pinnedCount, tabsOutOfView } from "@/utils/pinnedTabs";
 import { sessionMenuActionFor } from "./terminalTabMenuItems";
-import { runAutomationIntoTab, runSessionMenuAction } from "./useTerminalTabMenuState";
+import {
+  disconnectTab,
+  runAutomationIntoTab,
+  runSessionMenuAction,
+} from "./useTerminalTabMenuState";
 import { useSessionLoggingStore, type SessionLogInfo } from "@/store/sessionLoggingState";
 import { stopSessionLogging } from "./sessionLoggingActions";
 import "./TabBar.css";
@@ -81,7 +87,6 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
   const rootPanel = useLayoutRenderTree();
   const setActiveTab = useAppStore((s) => s.setActiveTab);
   const closeTab = useAppStore((s) => s.closeTab);
-  const disconnectTerminal = useAppStore((s) => s.disconnectTerminal);
   const tabHorizontalScrolling = useAppStore((s) => s.tabHorizontalScrolling);
   const setTabHorizontalScrolling = useAppStore((s) => s.setTabHorizontalScrolling);
   const tabColors = useAppStore((s) => s.tabColors);
@@ -266,20 +271,25 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
 
   // A remote-desktop tab's session state (#7112), reported by its pane.
   const remoteDesktopStates = useAppStore((s) => s.remoteDesktopStates);
+  // A terminal-less file browser's session state (#9550), reported by its pane.
+  const fileBrowserTabStates = useAppStore((s) => s.fileBrowserTabStates);
 
-  // A terminal tab's connection status, a remote-desktop tab's session state
-  // (#7112), or a service tab's state, shown by its tab and in the tab list.
+  // A terminal tab's connection status, a remote-desktop or file-browser tab's
+  // session state (#7112, #9550), or a service tab's state, shown by its tab
+  // and in the tab list.
   const sessionStatusOf = (tab: TerminalTab): TabStatus | undefined =>
     tab.contentType === "remote-desktop"
       ? remoteDesktopTabStatus(remoteDesktopStates[tab.id])
-      : tab.contentType === "terminal"
-        ? withSetupOutcome(
-            deriveTabStatus(statusMaps, tab.id),
-            setupTabs[tab.id],
-            terminalEnds[tab.id]?.exit,
-            agentStateOf(setupTabs[tab.id]?.agentId)
-          )
-        : serviceTabState(tab, serviceMaps)?.status;
+      : tab.contentType === "file-browser"
+        ? fileBrowserTabStatus(fileBrowserTabStates[tab.id])
+        : tab.contentType === "terminal"
+          ? withSetupOutcome(
+              deriveTabStatus(statusMaps, tab.id),
+              setupTabs[tab.id],
+              terminalEnds[tab.id]?.exit,
+              agentStateOf(setupTabs[tab.id]?.agentId)
+            )
+          : serviceTabState(tab, serviceMaps)?.status;
   // An unavailable agent's placeholder (#9386) is a failed session: the failed
   // mark, or connecting while its agent connects. Its mark says why.
   const agentErrorCauseOf = (tab: TerminalTab) => {
@@ -297,9 +307,11 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
   const endKindOf = (tab: TerminalTab): SessionEndKind | undefined =>
     tab.contentType === "remote-desktop"
       ? remoteDesktopTabEndKind(remoteDesktopStates[tab.id])
-      : tab.contentType === "terminal" && !setupTabs[tab.id]
-        ? deriveTabEndKind(statusMaps, tab.id)
-        : undefined;
+      : tab.contentType === "file-browser"
+        ? fileBrowserTabEndKind(fileBrowserTabStates[tab.id])
+        : tab.contentType === "terminal" && !setupTabs[tab.id]
+          ? deriveTabEndKind(statusMaps, tab.id)
+          : undefined;
   // A service tab's state in the service's own words ("Error"), not a terminal's;
   // a remote desktop's in the shared words, so a reconnect reads "Reconnecting".
   const statusLabelOf = (tab: TerminalTab): string | undefined => {
@@ -311,6 +323,10 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
     if (tab.contentType === "remote-desktop") {
       const state = remoteDesktopStates[tab.id];
       return state ? connectionStateWord(graphicalConnectionState(state)) : undefined;
+    }
+    if (tab.contentType === "file-browser") {
+      const state = fileBrowserTabStates[tab.id];
+      return state ? connectionStateWord(state) : undefined;
     }
     // A failed agent setup's mark is named by its notice (#8282).
     if (tab.contentType === "terminal" && setupTabs[tab.id]) {
@@ -411,7 +427,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
     },
     toggleMaximize: (tabId) => toggleZoomTab(tabId, panelId),
     setColor: setColorPickerTabId,
-    disconnect: (tabId) => disconnectTerminal(tabId),
+    disconnect: disconnectTab,
     sessionAction: runSessionMenuAction,
     contextMenuOpenChange: refreshWindowsOnOpen,
     moveToNewWindow: (tabId) => handleMoveTabToWindow(tabId, { kind: "new" }),
@@ -517,7 +533,12 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
         index={index}
         count={tabs.length}
         pinnedCount={stripPinnedCount}
-        liveSession={tabHoldsSession(tab, { terminalExitedTabs, terminalSpawnErrors })}
+        liveSession={tabHoldsSession(tab, {
+          terminalExitedTabs,
+          terminalSpawnErrors,
+          remoteDesktopStates,
+          fileBrowserTabStates,
+        })}
         sessionAction={sessionMenuActionFor(
           tab,
           status,

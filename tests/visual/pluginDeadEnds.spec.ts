@@ -8,8 +8,9 @@
  *   Update to vX… (#9307).
  * - Uninstall from the detail tab: the tab closes and a toast confirms it.
  * - The plugin-exit strip of a plugin turned off after repeated crashes:
- *   Switch on… instead of a dead Restart session, with the reason, under the
- *   failure octagon (#8286).
+ *   Switch on… instead of a dead Restart session, under the failure octagon
+ *   (#8286), with the raw exit reason behind Details and no dismiss "x"
+ *   (#9666).
  * - A crashed plugin's tab in the app: its failed mark is named by the strip's
  *   heading, not "Connection failed" (#8288).
  *
@@ -243,6 +244,15 @@ for (const theme of THEMES) {
       "Switch on…"
     );
     await expect(page.locator("[data-testid=terminal-plugin-exit-restart-btn]")).toHaveCount(0);
+    // #9666: the raw exit text sits behind a collapsed Details, and Close tab
+    // is the strip's one close control.
+    const details = page.locator("[data-testid=terminal-plugin-exit-reason-details]");
+    await expect(details).toBeVisible();
+    await expect(details).not.toHaveAttribute("open", /.*/);
+    await expect(page.locator("[data-testid=terminal-plugin-exit-reason]")).toBeHidden();
+    await expect(
+      page.locator("[data-testid=plugin-exit-slot] .ui-pane-notice__dismiss")
+    ).toHaveCount(0);
     await expectFailureGlyph(page);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const file = join(SCREENS, "plugin-dead-ends", `strip-auto-disabled-${theme}.png`);

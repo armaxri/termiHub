@@ -39,6 +39,7 @@ const emptyMaps: CloseSessionMaps = {
   terminalExitedTabs: {},
   terminalSpawnErrors: {},
   sessions: {},
+  startingConnects: {},
 };
 
 describe("tabHasLiveSession", () => {
@@ -80,6 +81,7 @@ describe("countLiveSessions", () => {
       terminalExitedTabs: { d: true },
       terminalSpawnErrors: {},
       sessions: {},
+      startingConnects: {},
     };
     expect(countLiveSessions(tabs, maps)).toBe(2);
   });
@@ -114,12 +116,38 @@ describe("tabSessionLiveness — the close rule (#8643)", () => {
 
   it("a first connect still running is connecting, and ends nothing", () => {
     const maps = withSession("t", connecting());
+    const dialing = { ...sshTab("t"), sessionId: null };
+    expect(tabSessionLiveness(dialing, maps)).toBe("connecting");
+    expect(tabHasLiveSession(dialing, maps)).toBe(false);
+  });
+
+  it("an agent tab still connecting ends nothing either", () => {
+    const dialing = { ...agentTab("t"), sessionId: null };
+    expect(tabHasLiveSession(dialing, withSession("t", connecting()))).toBe(false);
+  });
+
+  it("a connect still starting here is connecting, even with an earlier session's id (#5112)", () => {
+    const maps = { ...withSession("t", connecting()), startingConnects: { t: "c-1" } };
     expect(tabSessionLiveness(sshTab("t"), maps)).toBe("connecting");
     expect(tabHasLiveSession(sshTab("t"), maps)).toBe(false);
   });
 
-  it("an agent tab still connecting ends nothing either", () => {
-    expect(tabHasLiveSession(agentTab("t"), withSession("t", connecting()))).toBe(false);
+  // #9640: `create_connection` returned, the tab left `startingConnects` with
+  // its `sessionId`, but the `session.connected` fold has not reached the
+  // projected view yet. The session runs: every close path must ask.
+  it.each([
+    ["local", makeTab({ id: "t" })],
+    ["ssh", sshTab("t")],
+    ["agent", agentTab("t")],
+  ])("a %s session with its id that still reads connecting is created, and ends", (_, tab) => {
+    const maps = withSession("t", connecting());
+    expect(tabSessionLiveness(tab, maps)).toBe("created");
+    expect(tabHasLiveSession(tab, maps)).toBe(true);
+    expect(countLiveSessions([tab], maps)).toBe(1);
+  });
+
+  it("a created session's activity is unknown: its marks are not settled (#9640)", () => {
+    expect(tabSessionActivity("t", "created")).toEqual({ state: "unknown" });
   });
 
   it("a reconnecting SSH tab ends nothing", () => {
@@ -169,7 +197,7 @@ describe("tabSessionLiveness — the close rule (#8643)", () => {
     };
     const tabs = [
       sshTab("up"),
-      sshTab("dialing"),
+      { ...sshTab("dialing"), sessionId: null },
       sshTab("ssh"),
       agentTab("agent"),
       sshTab("gone"),

@@ -6,6 +6,7 @@ function context(overrides: Partial<PaletteCommandContext> = {}): PaletteCommand
     stateLabels: {},
     canBrowseFiles: false,
     canToggleFavorite: false,
+    canMoveTab: false,
     canMoveAllTabs: false,
     bulkSelection: [],
     openBulkEdit: () => {},
@@ -75,6 +76,19 @@ describe("commandEntries", () => {
 
   it("makes Go to tab… open its sub-picker (#7930)", () => {
     expect(byKey(context(), "command:go-to-tab")).toMatchObject({ picker: "tabs" });
+  });
+
+  it("offers Move tab to window as a picker while the active tab can move (#9476)", () => {
+    expect(byKey(context({ canMoveTab: true }), "command:move-tab-to-window")).toMatchObject({
+      label: "Move tab to window…",
+      available: true,
+      picker: "move-tab",
+      aliases: expect.arrayContaining(["Move to window"]),
+    });
+    expect(byKey(context(), "command:move-tab-to-window")).toMatchObject({
+      available: false,
+      unavailableReason: "This tab can't move to another window",
+    });
   });
 
   it("offers Move all tabs to window as a picker while this window has tabs (#8698)", () => {

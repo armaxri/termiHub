@@ -29,11 +29,13 @@ from termihub_harness import (
     WindowsUi,
     unique_name,
 )
+from termihub_harness.bridge import Driver
 from termihub_harness.ui.terminal import NEW_TERMINAL
 from termihub_harness.ui.windows import (
     CLOSE_DIALOG,
     CLOSE_DIALOG_CANCEL,
     CLOSE_DIALOG_END,
+    QUIT_DIALOG_WINDOWS,
     window_tabs,
 )
 
@@ -45,6 +47,21 @@ pytestmark = [
 ]
 
 QUIT_TIMEOUT = 30.0
+
+
+def _window_name(label: str) -> str:
+    """A window's heading in the quit dialog, as ``windowDisplayName`` names it."""
+    if label == "main":
+        return "Main window"
+    return f"Window {label.removeprefix('win-')}" if label.startswith("win-") else label
+
+
+def _lists_windows(driver: Driver, names: list[str]) -> bool:
+    """Whether ``driver``'s window shows the quit dialog grouping every window in ``names``."""
+    if not driver.exists(CLOSE_DIALOG) or not driver.exists(QUIT_DIALOG_WINDOWS):
+        return False
+    listed = driver.get_text(QUIT_DIALOG_WINDOWS)
+    return all(name in listed for name in names)
 
 
 class TestOsMacAppLifecycle(
@@ -98,8 +115,9 @@ class TestOsMacAppLifecycle(
         self.restart_app()
 
     def test_cmd_q_quits_with_several_windows(self):
-        """MT-WIN-02: Cmd+Q with a live shell in two windows asks once; 'Quit &
-        end sessions' closes every window and the app exits."""
+        """MT-WIN-02: Cmd+Q with a live shell in two windows asks once (#9150):
+        one dialog, in the window that leads the quit, lists both windows;
+        'Quit & end sessions' there closes every window and the app exits."""
         osi = self.os_input()
         self._fresh()
         self.close_all_tabs()
@@ -109,18 +127,29 @@ class TestOsMacAppLifecycle(
         # Wait for the shell's *session*, not just its tab (#5106): a quit asks a
         # window about the sessions it holds, and the tab exists before its
         # backend session does. Cmd+Q in that gap rightly finds nothing to lose
-        # in window B, so B never shows the dialog this grade waits for.
-        self.wait(
-            lambda: any(tab.get("sessionId") for tab in window_tabs(second)),
+        # in window B, so the dialog would not list B.
+        tab = self.wait(
+            lambda: next((t for t in window_tabs(second) if t.get("sessionId")), None),
             what="window B's live shell",
         )
+        self.wait(lambda: second.read_terminal(tab["id"]).strip(), what="window B's prompt")
+        windows = (self.driver, second)
+        names = [_window_name(driver.window_label) for driver in windows]
         osi.key("cmd+q")
-        # Each window that would lose a live session answers for itself.
-        for driver in (second, self.driver):
-            self.wait(lambda d=driver: d.exists(CLOSE_DIALOG), what="the quit dialog")
-            # The last confirm quits the app, which may close the socket
-            # before the click's reply is sent.
-            driver.click_ending_app(CLOSE_DIALOG_END)
+        # One decision for the whole app (#9150): the window that leads the quit
+        # (the focused one) shows the only dialog, with each window's losses
+        # under that window's heading. The other window sends its losses there
+        # and shows none of its own. A second dialog never comes: the one Quit
+        # agrees for every window it lists, and the app exits (#9628).
+        lead = self.wait(
+            lambda: next((d for d in windows if _lists_windows(d, names)), None),
+            what="the one quit dialog, listing both windows",
+        )
+        other = second if lead is self.driver else self.driver
+        assert not other.exists(CLOSE_DIALOG), "the quit asked in a second window too"
+        # The confirm quits the app, which may close the socket before the
+        # click's reply is sent.
+        lead.click_ending_app(CLOSE_DIALOG_END)
         self._wait_quit()
         self.restart_app()
         self.ensure_terminal()

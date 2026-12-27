@@ -11,6 +11,15 @@ const api = vi.hoisted(() => ({
   sessionListFiles: vi.fn(),
   sessionMkdir: vi.fn(),
   sessionRenameFile: vi.fn(),
+  localSetPermissions: vi.fn(),
+  localSetOwner: vi.fn(),
+  localCreateSymlink: vi.fn(),
+  localMoveToTrash: vi.fn(),
+  vscodeOpenLocal: vi.fn(),
+  sessionSetPermissions: vi.fn(),
+  sessionSetOwner: vi.fn(),
+  sessionCreateSymlink: vi.fn(),
+  sessionVscodeOpenRemote: vi.fn(),
 }));
 vi.mock("@/services/api", () => api);
 
@@ -48,5 +57,41 @@ describe("paneFileOps", () => {
   it("refuses without a remote session", async () => {
     await expect(paneFileOps("remote", null).list("/x")).rejects.toThrow("No remote connection");
     expect(api.sessionListFiles).not.toHaveBeenCalled();
+  });
+
+  it("changes attributes and opens VS Code on the local disk (#9610)", async () => {
+    const ops = paneFileOps("local", null);
+    await ops.setPermissions?.("/x/a", 0o755);
+    await ops.setOwner?.("/x/a", "alice", 20);
+    await ops.createSymlink?.("/x/a", "/x/link");
+    await ops.openInVscode?.("/x/a");
+    expect(api.localSetPermissions).toHaveBeenCalledWith("/x/a", 0o755);
+    expect(api.localSetOwner).toHaveBeenCalledWith("/x/a", "alice", 20);
+    expect(api.localCreateSymlink).toHaveBeenCalledWith("/x/a", "/x/link");
+    expect(api.vscodeOpenLocal).toHaveBeenCalledWith("/x/a");
+  });
+
+  it("changes attributes and opens VS Code through the session (#9610)", async () => {
+    const ops = paneFileOps("remote", "s1");
+    await ops.setPermissions?.("/x/a", 0o700);
+    await ops.setOwner?.("/x/a", 1000, null);
+    await ops.createSymlink?.("/x/a", "/x/link");
+    await ops.openInVscode?.("/x/a");
+    expect(api.sessionSetPermissions).toHaveBeenCalledWith("s1", "/x/a", 0o700);
+    expect(api.sessionSetOwner).toHaveBeenCalledWith("s1", "/x/a", 1000, null);
+    expect(api.sessionCreateSymlink).toHaveBeenCalledWith("s1", "/x/a", "/x/link");
+    expect(api.sessionVscodeOpenRemote).toHaveBeenCalledWith("s1", "/x/a");
+  });
+
+  it("refuses a user name on a session, which takes numeric ids only (#8318)", () => {
+    const ops = paneFileOps("remote", "s1");
+    expect(() => ops.setOwner?.("/x/a", "alice", null)).toThrow("type the numeric ID");
+    expect(api.sessionSetOwner).not.toHaveBeenCalled();
+  });
+
+  it("offers no attribute or VS Code ops without a remote session", () => {
+    const ops = paneFileOps("remote", null);
+    expect(ops.setPermissions).toBeUndefined();
+    expect(ops.openInVscode).toBeUndefined();
   });
 });

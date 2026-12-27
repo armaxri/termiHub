@@ -28,6 +28,7 @@ counts from the chip's reading on entry (#9240).
 
 from __future__ import annotations
 
+import sys
 import time
 
 import pytest
@@ -80,7 +81,9 @@ SETTING_RESET_UNDO = f"{SETTING_RESET_UNDO_TOAST}-undo"
 #: (terminal-safe: it has modifiers), as ``test_terminal_leave_keys`` does.
 SHORTCUT_ACTION = "focus-next-region-anywhere"
 SHORTCUT_KEY = ("j", {"ctrl": True, "alt": True})
-SHORTCUT_LABEL = "Ctrl+Alt+J"  # unbound: the chord this test records
+#: The chord this test records (unbound), as the row names it: macOS says
+#: Option for Alt (#9144).
+SHORTCUT_LABEL = "Ctrl+Option+J" if sys.platform == "darwin" else "Ctrl+Alt+J"
 
 
 def chip_label(count: int) -> str:

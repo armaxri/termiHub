@@ -494,6 +494,19 @@
   justify-content: flex-end;
 }
 
+/*
+ * The running queue's bulk controls (#9599): Pause all, Resume all and the
+ * danger Cancel all, set apart from Clear finished so a slip does not land on
+ * the destructive one.
+ */
+.transfer-queue__bulk {
+  display: flex;
+  gap: var(--spacing-sm);
+  margin-left: var(--spacing-md);
+  padding-left: var(--spacing-md);
+  border-left: 1px solid var(--border-primary);
+}
+
 /* Overall rate + ETA, pushed to the left of the footer actions. */
 .transfer-queue__throughput {
   margin-right: auto;
