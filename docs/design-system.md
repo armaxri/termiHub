@@ -345,8 +345,10 @@ under reduced motion, beside a text label that carries the progress.
 
 A cue that must still be seen under reduced motion has a static resting form and only adds the
 fade under `prefers-reduced-motion: no-preference`. The terminal's visual bell (`terminalBell.ts`)
-is one: its edge in the bell mark's `--text-accent` fades out over `--transition-slow` with motion,
-and is a still outline for one second without it.
+is one: a wash of the terminal surface in the bell mark's `--text-accent` fades out over
+`--transition-slow` with motion, and holds still for one second without it, beside a bell chip in
+the terminal's corner stack. It is never a frame: a frame at the focus-ring width marks the active
+pane of a split. In forced colours the chip replaces the wash.
 
 ## Icons
 
