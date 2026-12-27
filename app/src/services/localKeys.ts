@@ -184,7 +184,8 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
       {
         id: "run",
         keys: ["Space"],
-        action: "Run or stop an automation, or switch a schedule on or off",
+        action:
+          "Run or stop an automation, switch a schedule on or off, or pause, resume or stop a monitor",
       },
       {
         id: "run-alias",
