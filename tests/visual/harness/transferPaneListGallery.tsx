@@ -127,6 +127,8 @@ function Gallery() {
             listing={LOCAL_LISTING}
             onSelectionChange={noop}
             onCopy={() => {}}
+            otherTitle={REMOTE_TITLE}
+            onOpenFile={() => {}}
             copyBlocker={{ kind: "none" }}
             bookmarkScope={null}
           />
@@ -136,6 +138,8 @@ function Gallery() {
             listing={REMOTE_LISTING}
             onSelectionChange={noop}
             onCopy={() => {}}
+            otherTitle="Local"
+            onOpenFile={() => {}}
             copyBlocker={{ kind: "none" }}
             bookmarkScope={null}
             headerControls={

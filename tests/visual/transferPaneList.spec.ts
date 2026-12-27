@@ -143,6 +143,11 @@ test("a pane row menu offers Copy as text, and the file manager item for a local
   const localFile = page.locator('[data-testid="transfer-pane-local-row-capture-0000.pcap"]');
   await localFile.click({ button: "right" });
   const local = (id: string) => page.locator(`[data-testid=transfer-pane-local-menu-${id}]`);
+  // #9598: the view's copy leads the row's menu, named for the other pane,
+  // and a file opens in the editor as from the sidebar File browser.
+  await expect(local("copy-to-other")).toHaveText(/Copy to build\.example\.com/);
+  await expect(local("copy-to-other")).toContainText("F5");
+  await expect(local("edit")).toBeVisible();
   await expect(local("open-in-explorer")).toBeVisible();
   await expect(local("copy-text")).toHaveText(/Copy as text/);
   await expect(local("copy-name"), "Copy name sits in the submenu").toHaveCount(0);
@@ -159,6 +164,14 @@ test("a pane row menu offers Copy as text, and the file manager item for a local
   await page.locator("[data-testid=transfer-pane-remote-row-logs]").click({ button: "right" });
   const remote = (id: string) => page.locator(`[data-testid=transfer-pane-remote-menu-${id}]`);
   await expect(remote("copy-text")).toBeVisible();
+  await expect(remote("copy-to-other")).toHaveText(/Copy to Local/);
+  await expect(remote("open")).toBeVisible();
+  const remoteShot = join(SCREENS, "transfer-pane-list", "row-menu-remote-dark.png");
+  await page.screenshot({ path: remoteShot });
+  await testInfo.attach("transfer pane remote row menu", {
+    path: remoteShot,
+    contentType: "image/png",
+  });
   await expect(remote("open-in-explorer"), "a remote entry has no file manager item").toHaveCount(
     0
   );
