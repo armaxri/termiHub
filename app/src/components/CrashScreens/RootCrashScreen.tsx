@@ -109,7 +109,7 @@ export function RootCrashScreen({ error, info }: RootCrashScreenProps) {
         error={error}
         componentStack={info.componentStack}
         // At the root a load that crashed counts as a failed try: the window
-        // has no Retry, only Reload window.
+        // has no retry button, only Reload window.
         failedRetries={Math.max(crashes, info.failedRetries)}
         action={{
           label: "Reload window",
