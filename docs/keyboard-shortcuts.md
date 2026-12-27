@@ -198,7 +198,7 @@ typing keys, or a step-by-step run in the active terminal.
 
 | Action                    | macOS             | Windows / Linux   |
 | ------------------------- | ----------------- | ----------------- |
-| Send serial break         | unbound (palette) | unbound (palette) |
+| Send break                | unbound (palette) | unbound (palette) |
 | Assert DTR                | unbound (palette) | unbound (palette) |
 | Assert RTS                | unbound (palette) | unbound (palette) |
 | Pulse DTR (reset board)   | unbound (palette) | unbound (palette) |
@@ -210,7 +210,8 @@ typing keys, or a step-by-step run in the active terminal.
 The serial line actions ship **unbound**, so every key reaches the
 device on the other end of the line. They run from the terminal "…" menu, the
 terminal context menu and the command palette while a serial tab is active;
-bind them in Settings → Keyboard. Echo input locally and the line ending switch
+bind them in Settings → Keyboard. Send break also runs on a telnet tab, where
+it sends a telnet break (`IAC BRK`), so one binding serves both. Echo input locally and the line ending switch
 the active serial tab only; the connection editor's **Local echo** switch and
 **Terminal ▸ Line ending** set where a new tab starts.
 

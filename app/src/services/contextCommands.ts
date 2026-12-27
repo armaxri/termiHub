@@ -39,7 +39,6 @@ import type { LeafPanel, TerminalTab } from "@/types/terminal";
 import type { MoveWindowTarget } from "@/types/window";
 import { getCommandMarkTracker } from "@/services/commandMarks";
 import {
-  BREAK_MS,
   DTR_PULSE_MS,
   isSerialTerminalTab,
   refreshSerialLineState,
@@ -48,6 +47,7 @@ import {
   toggleRtsAction,
   useSerialLineStore,
 } from "@/services/serialLine";
+import { breakTargetOf, runSendBreak, type BreakTarget } from "@/services/sendBreak";
 import { SERIAL_LINE_ENDINGS, switchLineEnding } from "@/services/serialLineEnding";
 import { toggleLocalEcho } from "@/services/serialLocalEcho";
 import type { SerialLineAction } from "@/types/generated/SerialLineAction";
@@ -548,13 +548,22 @@ async function runOnActiveSerialTab(
   await runSerialLineAction(tab, build(states()[tab.sessionId]));
 }
 
+/** The active tab's break target: its serial line or telnet connection. */
+function activeBreakTarget(): BreakTarget | null {
+  return breakTargetOf(getActiveTab(useAppStore.getState()));
+}
+
 const NO_SERIAL = "No serial tab selected";
 
 const SERIAL_LINE_COMMANDS: Record<string, ContextCommand> = {
+  // One Send break for serial and telnet tabs (#9546).
   "serial-send-break": {
-    isAvailable: () => activeSerialTab() !== null,
-    run: () => void runOnActiveSerialTab(() => ({ kind: "sendBreak", durationMs: BREAK_MS })),
-    unavailableReason: NO_SERIAL,
+    isAvailable: () => activeBreakTarget() !== null,
+    run: () => {
+      const target = activeBreakTarget();
+      if (target) void runSendBreak(target);
+    },
+    unavailableReason: "No serial or telnet tab selected",
   },
   "serial-toggle-dtr": {
     isAvailable: () => activeSerialTab() !== null,
