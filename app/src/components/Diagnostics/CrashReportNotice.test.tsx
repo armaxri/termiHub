@@ -160,14 +160,9 @@ describe("CrashReportNotice", () => {
     expect(text).toContain("Nothing was sent anywhere.");
   });
 
-  it("records the crash for the reopen prompt (#8573)", async () => {
+  it("leaves recording the crash to startup (#9369)", async () => {
     await render();
-    expect(useStartupRestoreStore.getState().crashedLastTime).toBe(true);
-  });
-
-  it("does not record a crash when nothing crashed (#8573)", async () => {
-    mockedApi.getCrashReportNotice.mockResolvedValue(null);
-    await render();
+    // Startup records it (detectCrashedLastTime), so it does not hang on this notice.
     expect(useStartupRestoreStore.getState().crashedLastTime).toBe(false);
   });
 

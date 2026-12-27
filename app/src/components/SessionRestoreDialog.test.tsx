@@ -13,8 +13,12 @@ const storeState: {
   confirmRestorePrompt: typeof confirmRestorePrompt;
   dismissRestorePrompt: typeof dismissRestorePrompt;
   deferRestorePrompt: typeof deferRestorePrompt;
+  unlockDialogOpen: boolean;
+  recoveryDialogOpen: boolean;
 } = {
   restorePrompt: null,
+  unlockDialogOpen: false,
+  recoveryDialogOpen: false,
   confirmRestorePrompt,
   dismissRestorePrompt,
   deferRestorePrompt,
@@ -46,7 +50,13 @@ describe("SessionRestoreDialog", () => {
     document.body.appendChild(container);
     root = createRoot(container);
     storeState.restorePrompt = null;
-    useStartupRestoreStore.setState({ outcome: null, crashedLastTime: false });
+    storeState.unlockDialogOpen = false;
+    storeState.recoveryDialogOpen = false;
+    useStartupRestoreStore.setState({
+      outcome: null,
+      crashedLastTime: false,
+      askedAfterCrash: false,
+    });
     vi.clearAllMocks();
   });
 
@@ -112,6 +122,29 @@ describe("SessionRestoreDialog", () => {
     expect(text).toContain("termiHub quit unexpectedly with 3 tabs open:");
     expect(text).not.toContain("Reopen your last tabs?");
   });
+
+  it("says why it asks when 'Always' was set and the last run crashed (#9369)", async () => {
+    useStartupRestoreStore.setState({ crashedLastTime: true, askedAfterCrash: true });
+    storeState.restorePrompt = { tabCount: 1, tabs: [{ title: "Shell", typeLabel: "Local" }] };
+    await render();
+    const text = byTestId("session-restore-dialog")?.textContent;
+    expect(text).toContain("Reopen your tabs from before the crash?");
+    expect(text).toContain("termiHub quit unexpectedly last time, so it asks before reopening.");
+  });
+
+  it.each(["unlockDialogOpen", "recoveryDialogOpen"] as const)(
+    "waits while the %s startup dialog is up (#9369)",
+    async (flag) => {
+      storeState[flag] = true;
+      storeState.restorePrompt = { tabCount: 1, tabs: [{ title: "Shell", typeLabel: "Local" }] };
+      await render();
+      expect(byTestId("session-restore-dialog")).toBeNull();
+
+      storeState[flag] = false;
+      await render();
+      expect(byTestId("session-restore-dialog")).not.toBeNull();
+    }
+  );
 
   it("uses the singular 'tab' after a crash too (#8573)", async () => {
     useStartupRestoreStore.setState({ crashedLastTime: true });

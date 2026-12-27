@@ -96,7 +96,8 @@ fn listed_reply_without_ranked_by_parses() {
         back.outcome,
         ProcessOutcome::Listed {
             processes: vec![],
-            ranked_by: None
+            ranked_by: None,
+            cpu_is_average: false,
         }
     );
 }
@@ -125,6 +126,7 @@ fn response_round_trips_each_outcome() {
         ProcessOutcome::Listed {
             processes: vec![process(1, "init")],
             ranked_by: Some(ProcessSortKey::Memory),
+            cpu_is_average: true,
         },
         ProcessOutcome::Killed,
         ProcessOutcome::Failed {
@@ -183,6 +185,7 @@ async fn serve_lists_through_the_sessions_manager() {
         ProcessOutcome::Listed {
             processes: vec![process(42, "sleep")],
             ranked_by: Some(ProcessSortKey::Cpu),
+            cpu_is_average: false,
         }
     );
 }
@@ -207,6 +210,7 @@ async fn serve_passes_the_sort_key_and_filter_to_the_manager() {
         ProcessOutcome::Listed {
             processes: vec![process(42, "sleep")],
             ranked_by: Some(ProcessSortKey::Memory),
+            cpu_is_average: false,
         }
     );
 }

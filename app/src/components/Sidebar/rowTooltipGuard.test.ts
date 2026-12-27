@@ -19,7 +19,7 @@ import { ROW_TOOLTIP_MAX_FACTS, rowTooltip, rowTooltipProblems } from "@/utils/r
 import { serviceRowTooltip } from "@/components/ServiceListItem/serviceRowTooltip";
 import { tunnelRowTooltip } from "@/components/ServicesSidebar/tunnelRowTooltip";
 import { serverRowTooltip } from "@/components/ServicesSidebar/serverRowTooltip";
-import { agentHeaderTooltip } from "@/components/ServicesSidebar/ServicesSidebar";
+import { agentHeaderTooltip } from "@/components/ServicesSidebar/agentHeaderTooltip";
 import { monitorRowName, monitorRowTooltip } from "@/components/NetworkTools/monitorRow";
 import { pluginRowTooltip } from "@/components/Plugins/pluginPresentation";
 import { workspaceRowTooltip } from "@/components/WorkspaceSidebar/WorkspaceListItem";

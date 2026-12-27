@@ -1166,6 +1166,33 @@ function rowProblems(): string[] {
   return problems;
 }
 
+/**
+ * #9313: a reason line follows its row's depth. Inside a folder, under a
+ * chained hop or an offline agent it starts as far right of its row's indent
+ * as a top-level row's line does, never left of the row's icon column.
+ * Runs in the page.
+ */
+function reasonIndentProblems(): string[] {
+  const out: string[] = [];
+  const offsets: { name: string; offset: number }[] = [];
+  for (const line of Array.from(document.querySelectorAll<HTMLElement>(".service-row__reason"))) {
+    const item = line.previousElementSibling?.querySelector<HTMLElement>("[role=treeitem]");
+    const name = item?.querySelector(".connection-tree__label")?.textContent ?? "?";
+    if (!item) {
+      out.push(`${name}: its reason line follows no row`);
+      continue;
+    }
+    const start = (el: HTMLElement) =>
+      el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft);
+    offsets.push({ name, offset: Math.round(start(line) - start(item)) });
+  }
+  const top = offsets[0]?.offset;
+  for (const { name, offset } of offsets)
+    if (Math.abs(offset - top) > 1)
+      out.push(`${name}: its reason line starts ${offset}px from its row's indent, not ${top}px`);
+  return out;
+}
+
 /** The one word each row of these shows at rest (#8414). */
 const ON_ITS_WAY_WORDS: Partial<Record<State, string>> = {
   "tunnels--starting": "Starting",
@@ -1304,6 +1331,8 @@ for (const viewport of WINDOWS) {
         expect.soft(await page.evaluate(middleEllipsisProblems), state).toEqual([]);
         // #8501: the group counts drop whole parts, never cut one mid-word.
         expect.soft(await page.evaluate(cutCountParts), state).toEqual([]);
+        // #9313: every reason line keeps its row's indent, at any depth.
+        expect.soft(await page.evaluate(reasonIndentProblems), state).toEqual([]);
       }
 
       const rows = { ...TUNNEL_ROWS, ...SERVER_ROWS };
@@ -2028,6 +2057,10 @@ for (const viewport of WINDOWS) {
               await expect(page.locator(id("services-sidebar"))).toContainText(
                 "Empty — drag file servers here."
               );
+              // #9313: a failed row in a folder and one at the top level both
+              // say why; the shot's check holds their lines to one indent.
+              await expect(page.locator(id("tunnel-reason-line-m2"))).toBeVisible();
+              await expect(page.locator(id("server-reason-line-taken"))).toBeVisible();
               break;
             }
             case "services--narrow": {

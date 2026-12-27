@@ -5,7 +5,6 @@ import {
   Checkbox,
   Modal,
   Select,
-  EmptyState,
   PickAllHeader,
   pickCountLabel,
   type PickNoun,
@@ -22,7 +21,12 @@ import {
   ROOT_FOLDER_VALUE,
 } from "@/services/sshConfigImport";
 import { PRESENT_SKIPPED_LABEL } from "@/services/importPresence";
-import { ICON_SIZE } from "@/components/ui/iconSize";
+import {
+  SSH_CONFIG_FILE,
+  SshConfigEmpty,
+  SshConfigReadFailure,
+} from "@/components/ConnectionEditor/SshConfigHostPicker";
+import { errorMessage } from "@/utils/errorMessage";
 import {
   hasSshConfigImportWarnings,
   SshConfigImportWarnings,
@@ -46,7 +50,7 @@ interface BulkSshImportDialogProps {
 type LoadState =
   | { status: "loading" }
   | { status: "ready"; connections: SshConfigImportConnection[] }
-  | { status: "error" };
+  | { status: "error"; reason: string };
 
 /** `user@host:port`, omitting an empty user and a default (22) port. */
 function targetSummary(conn: SshConfigImportConnection): string {
@@ -111,9 +115,10 @@ function heldBackSummary(heldBack: number): string {
  * jump chain — {@link presentSshConfigHosts}) are marked and skipped while
  * "Skip hosts already present" is on (the default), so importing the same
  * config twice adds nothing; with it off, names collide-resolve within the
- * chosen folder (` (2)`, ` (3)`, …). A missing
- * / empty / unparseable config yields a friendly empty state, never an error
- * toast — the backend already degrades those cases to an empty list.
+ * chosen folder (` (2)`, ` (3)`, …). A missing or empty config yields the
+ * shared empty state; a config that exists but can't be read shows the
+ * backend's reason and Try again ({@link SshConfigReadFailure}, #9366), the
+ * same failure state as the editor's host picker.
  */
 export function BulkSshImportDialog({
   open,
@@ -126,6 +131,8 @@ export function BulkSshImportDialog({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [folderId, setFolderId] = useState<string>(ROOT_FOLDER_VALUE);
   const [skipExisting, setSkipExisting] = useState(true);
+  // Bumped by Try again to read the config again (#9366).
+  const [attempt, setAttempt] = useState(0);
 
   const baseId = useId();
 
@@ -148,13 +155,13 @@ export function BulkSshImportDialog({
         // directly instead of through the user's proxy, so it is opt-in.
         setSelected(new Set(list.filter((c) => !c.proxyCommand).map((c) => c.name)));
       })
-      .catch(() => {
-        if (!cancelled) setState({ status: "error" });
+      .catch((err: unknown) => {
+        if (!cancelled) setState({ status: "error", reason: errorMessage(err) });
       });
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [open, attempt]);
 
   const connections = useMemo(() => (state.status === "ready" ? state.connections : []), [state]);
   const present = useMemo(
@@ -233,27 +240,22 @@ export function BulkSshImportDialog({
     >
       {state.status === "loading" && (
         <p className="ssh-config-import__status" data-testid="bulk-ssh-import-loading">
-          Reading ~/.ssh/config…
+          Reading {SSH_CONFIG_FILE}…
         </p>
       )}
 
       {state.status === "error" && (
-        <EmptyState
-          variant="panel"
-          tone="failure"
-          icon={<MEANING_ICONS.failure size={ICON_SIZE.lg} aria-hidden />}
-          title="Could not read ~/.ssh/config."
-          announce="alert"
-          data-testid="bulk-ssh-import-error"
+        <SshConfigReadFailure
+          reason={state.reason}
+          onRetry={() => setAttempt((n) => n + 1)}
+          testIdPrefix="bulk-ssh-import"
         />
       )}
 
       {state.status === "ready" && connections.length === 0 && (
-        <EmptyState
-          variant="panel"
-          icon={<MEANING_ICONS.host size={ICON_SIZE.lg} aria-hidden />}
-          title="No hosts were found in ~/.ssh/config."
-          data-testid="bulk-ssh-import-empty"
+        <SshConfigEmpty
+          title={`No hosts were found in ${SSH_CONFIG_FILE}.`}
+          testIdPrefix="bulk-ssh-import"
         />
       )}
 

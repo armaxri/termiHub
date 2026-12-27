@@ -31,7 +31,7 @@ function listing(
   rankedBy: ProcessListing["rankedBy"] = "cpu",
   queryApplied = true
 ): ProcessListing {
-  return { processes, rankedBy, limit: 50, queryApplied };
+  return { processes, rankedBy, limit: 50, queryApplied, cpuIsAverage: false };
 }
 
 /** 50 busy, small workers: the host's CPU top-50. */
@@ -169,6 +169,28 @@ describe("ProcessTablePanel — host query, filter, cap, held order (#9208)", ()
     expect(byTestId("process-table-caption")?.textContent).toBe("Top 50 processes by CPU.");
     await click("process-sort-mem");
     expect(byTestId("process-table-caption")?.textContent).toBe("Top 50 processes by memory.");
+  });
+
+  it("states the per-core scale when a process passes 100% (#9339)", async () => {
+    listProcesses.mockResolvedValue(listing([proc(7, "make", 380, 1), proc(8, "sh", 2, 1)]));
+    await render();
+    expect(byTestId("process-table-cpu-note")?.textContent).toBe(
+      "CPU% is per core, so it can pass 100% on multi-core hosts."
+    );
+  });
+
+  it("shows no scale note while every process is under 100%", async () => {
+    await render();
+    expect(byTestId("process-table-cpu-note")).toBeNull();
+  });
+
+  it("marks a host that can only report CPU averages (#9339)", async () => {
+    listProcesses.mockResolvedValue({ ...listing([proc(7, "sshd", 3, 1)]), cpuIsAverage: true });
+    await render();
+    expect(byTestId("process-sort-cpu")?.textContent).toContain("CPU% (avg)");
+    expect(byTestId("process-table-cpu-note")?.textContent).toBe(
+      "This host can't measure current use, so CPU% is an average over each process's run time."
+    );
   });
 
   it("does not re-sort while the pointer is over the rows, and re-sorts on leave", async () => {

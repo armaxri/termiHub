@@ -11,6 +11,11 @@ import { failureLine } from "@/test/toastFailure";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
+import {
+  chooseOpenMenuItem,
+  openMonitorRefreshSubmenu,
+  openMonitorRowMenu,
+} from "@/test/monitorRowMenu";
 import { useAppStore } from "@/store/appStore";
 import { TooltipProvider } from "@/components/ui";
 import type { MonitoringEntry } from "@/types/monitoring";
@@ -153,18 +158,17 @@ describe("OpenConnectionsModal — monitoring row actions reach the backend", ()
     await flushAsync();
   }
 
-  /** Open the refresh-interval menu for `key` and pick `ms`. */
+  /** Open `key`'s row menu, then its refresh submenu, and pick `ms`. */
   async function pickInterval(key: string, ms: number) {
-    const trigger = document.querySelector<HTMLButtonElement>(
-      `[data-testid="monitor-interval-${key}"]`
-    );
-    expect(trigger).not.toBeNull();
-    await act(async () => {
-      trigger!.focus();
-      trigger!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    });
-    await flushAsync();
-    await click(`monitor-interval-${key}-${ms}`);
+    await openMonitorRowMenu(key);
+    await openMonitorRefreshSubmenu(key);
+    await chooseOpenMenuItem(`monitor-interval-${key}-${ms}`);
+  }
+
+  /** Choose an item of `key`'s row menu (#9353). */
+  async function choose(key: string, testId: string) {
+    await openMonitorRowMenu(key);
+    await chooseOpenMenuItem(testId);
   }
 
   it("setting the interval reconfigures the backend loop without a toast", async () => {
@@ -194,12 +198,12 @@ describe("OpenConnectionsModal — monitoring row actions reach the backend", ()
     seed([monitorEntry(KEY), monitorEntry(OTHER, { paused: true, status: "paused" })]);
     await renderModal();
 
-    await click(`monitor-pause-${KEY}`);
+    await choose(KEY, `monitor-pause-${KEY}`);
     expect(sessionMonitoringSetPaused).toHaveBeenCalledWith(`mon-${KEY}`, true);
     expect(toastSuccess).not.toHaveBeenCalled();
 
     sessionMonitoringSetPaused.mockRejectedValueOnce(new Error("busy"));
-    await click(`monitor-resume-${OTHER}`);
+    await choose(OTHER, `monitor-resume-${OTHER}`);
     expect(sessionMonitoringSetPaused).toHaveBeenCalledWith(`mon-${OTHER}`, false);
     expect(toastError).toHaveBeenCalledWith("Couldn't resume monitoring — busy");
   });
@@ -208,7 +212,7 @@ describe("OpenConnectionsModal — monitoring row actions reach the backend", ()
     seed([monitorEntry(KEY, { status: "offline" })]);
     await renderModal();
 
-    await click(`monitor-retry-${KEY}`);
+    await choose(KEY, `monitor-retry-${KEY}`);
 
     expect(sessionMonitoringClose).toHaveBeenCalledWith(`mon-${KEY}`);
     expect(sessionMonitoringOpen).toHaveBeenCalledWith(KEY, KEY, 2000, expect.anything());
@@ -220,25 +224,28 @@ describe("OpenConnectionsModal — monitoring row actions reach the backend", ()
     seed([monitorEntry(KEY, { status: "offline" })]);
     await renderModal();
 
-    await click(`monitor-retry-${KEY}`);
+    await choose(KEY, `monitor-retry-${KEY}`);
 
     expect(toastError).toHaveBeenCalledWith("Couldn't reconnect monitoring — host unreachable");
     expect(toastSuccess).not.toHaveBeenCalled();
   });
 
-  it("each monitoring row offers exactly one Kill button beside its controls (#5277)", async () => {
-    seed([monitorEntry(KEY), monitorEntry(OTHER, { status: "offline" })]);
+  it("each monitoring row offers exactly one Stop button beside its controls (#5277, #9340)", async () => {
+    seed([monitorEntry(KEY), monitorEntry(OTHER, { paused: true, status: "paused" })]);
     await renderModal();
 
     for (const key of [KEY, OTHER]) {
       const kill = document.querySelector<HTMLButtonElement>(`[data-testid="monitor-kill-${key}"]`);
       expect(kill, `kill button for ${key}`).not.toBeNull();
-      expect(kill!.textContent).toBe("Kill");
-      expect(kill!.getAttribute("aria-label")).toBe(`Kill monitoring of ${key}`);
+      // "Stop", secondary, as the host menu's Stop monitoring (#5750) and the
+      // HTTP monitor rows say it; never a red Kill (#9340).
+      expect(kill!.textContent).toBe("Stop");
+      expect(kill!.classList.contains("ui-btn--danger")).toBe(false);
+      expect(kill!.getAttribute("aria-label")).toBe(`Stop monitoring ${key}`);
       const row = kill!.closest(".oc-row")!;
       expect(row.querySelectorAll(".oc-row__kill")).toHaveLength(1);
-      // The per-host controls stay alongside it.
-      expect(row.querySelector(`[data-testid="monitor-interval-${key}"]`)).not.toBeNull();
+      // The per-host controls stay alongside it, in the shared row menu (#9353).
+      expect(row.querySelector(`[data-testid="monitor-more-${key}"]`)).not.toBeNull();
     }
   });
 

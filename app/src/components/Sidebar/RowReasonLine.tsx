@@ -1,4 +1,7 @@
+import type { CSSProperties } from "react";
+
 import { BreakableToken, TruncatedText } from "@/components/ui";
+import { treeRowPaddingLeft } from "./TreeRow";
 
 /** A next step a reason line offers. */
 export interface RowReasonStep<Id extends string = string> {
@@ -40,6 +43,24 @@ export interface RowReasonLineProps<Id extends string> {
    * their row only, while it is the tree's Tab stop (#8593). Default `true`.
    */
   tabbable?: boolean;
+  /**
+   * How deep its row stands: the `depth` its row's indent is placed with
+   * ({@link treeRowPaddingLeft}). The line moves right by the same step per
+   * level, so under a row in a folder, a chained hop or an offline agent it
+   * keeps its place beside the row's icon (#9313). Default `0`.
+   */
+  depth?: number;
+}
+
+/**
+ * The line's extra indent for a row at `depth` (#9313): what the row's own
+ * indent gains over a top-level row's, set as `--row-reason-depth-indent`.
+ * Nothing at the top level, so the line keeps its token indent there.
+ */
+export function rowReasonDepthStyle(depth: number): CSSProperties | undefined {
+  if (depth <= 0) return undefined;
+  const indent = treeRowPaddingLeft(depth) - treeRowPaddingLeft(0);
+  return { "--row-reason-depth-indent": `${indent}px` } as CSSProperties;
 }
 
 /**
@@ -132,10 +153,12 @@ export function RowReasonLine<Id extends string>({
   stepsTestId,
   stepTestId,
   tabbable = true,
+  depth = 0,
 }: RowReasonLineProps<Id>) {
   return (
     <p
       className="agent-node__hint agent-node__reason service-row__reason"
+      style={rowReasonDepthStyle(depth)}
       data-state={reason.tone}
       data-testid={testId}
     >

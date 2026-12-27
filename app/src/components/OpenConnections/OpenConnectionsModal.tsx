@@ -6,18 +6,13 @@ import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntrie
 import { useServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
 import {
   ArrowDownUp,
-  Check,
   Download,
   Loader2,
   MonitorCog,
-  MonitorStop,
   Package,
-  Pause,
-  Play,
   Power,
   Server,
   Terminal,
-  Timer,
   Upload,
 } from "lucide-react";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
@@ -32,14 +27,6 @@ import {
   ConfirmDialog,
   EmptyState,
   toast,
-  useModalPortalContainer,
-  DropdownMenuContent,
-  DropdownMenuRoot,
-  DropdownMenuTrigger,
-  MenuItemIndicator,
-  MenuLabel,
-  MenuRadioGroup,
-  MenuRadioItem,
   StopIcon,
 } from "@/components/ui";
 import { formatBytes } from "@/utils/formatters";
@@ -60,9 +47,21 @@ import { lookRank, standaloneServiceNames } from "@/utils/serviceRows";
 import { connectionStateLabel } from "@/utils/statusLabel";
 import { inKeyOrder, problemsFirstKeys } from "./serviceRowOrder";
 import type { TransferState } from "@/types/connection";
-import type { MonitoringEntry } from "@/types/monitoring";
-import { monitorOfflineLabel, monitorOfflineReasonText } from "@/utils/monitorStatusReason";
-import { MONITORING_INTERVAL_OPTIONS, DEFAULT_MONITORING_INTERVAL_MS } from "@/types/monitoring";
+import {
+  isListedMonitor,
+  monitorRowState,
+  monitorRowStateReason,
+  monitorRowStateWord,
+  type MonitorRowState,
+} from "@/components/StatusBar/MonitoringMenuState";
+import {
+  monitorReasonText,
+  monitorRowMarker,
+  monitorRowName,
+  type MonitorStateKind,
+} from "@/components/NetworkTools/monitorRow";
+import { openMonitor } from "@/components/NetworkTools/monitorShowRequest";
+import { clock } from "@/utils/clock";
 import { useAppStore } from "@/store/appStore";
 import {
   groupRenderTree,
@@ -72,7 +71,7 @@ import {
 } from "@/store/layoutSelectors";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useProjectedMonitors } from "@/store/useProjectedMonitors";
-import { MonitorRunLocation } from "./MonitorRunLocation";
+import { HttpMonitorRowActions, MonitorRowActions } from "./MonitorRowMenus";
 import { useProjectedSessionLifecycleMaps } from "@/store/useSessionLifecycle";
 import { getAllLeaves } from "@/utils/panelTree";
 import {
@@ -90,6 +89,8 @@ import {
   AgentSessionInfo,
 } from "@/services/api";
 import {
+  networkHttpMonitorPause,
+  networkHttpMonitorResume,
   networkHttpMonitorStop,
   networkHttpMonitorStopAll,
   networkHttpMonitorList,
@@ -199,18 +200,23 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
   const cancelTransfer = useAppStore((s) => s.cancelTransfer);
   const tabGroups = useLayoutTabGroups();
   const activeTabGroupId = useActiveTabGroupId();
-  // Every monitored host with a live backend subscription (#1231);
-  // each renders its own killable row. Derived from the keyed `monitors` map,
-  // sourced from the authoritative `system-monitors` region (#2224).
+  // Every monitored host with a live backend subscription (#1231), one still
+  // connecting, and one whose start failed (#9340), so a failed monitor can be
+  // seen and retried here as in the status bar; each renders its own row.
+  // Derived from the keyed `monitors` map, sourced from the authoritative
+  // `system-monitors` region (#2224). A monitor the user stopped is not listed.
   const { monitors } = useProjectedMonitors();
+  const stoppedMonitorKeys = useAppStore((s) => s.stoppedMonitorKeys);
   const openMonitors = useMemo(
-    () => Object.values(monitors).filter((m) => m.monitorSessionId !== null),
-    [monitors]
+    () => Object.values(monitors).filter((m) => isListedMonitor(m) && !stoppedMonitorKeys[m.key]),
+    [monitors, stoppedMonitorKeys]
   );
   const disconnectMonitoring = useAppStore((s) => s.disconnectMonitoring);
   const setMonitoringPaused = useAppStore((s) => s.setMonitoringPaused);
   const setMonitoringInterval = useAppStore((s) => s.setMonitoringInterval);
   const connectMonitoring = useAppStore((s) => s.connectMonitoring);
+  const cancelMonitoring = useAppStore((s) => s.cancelMonitoring);
+  const stopMonitoring = useAppStore((s) => s.stopMonitoring);
   // Live source of truth for HTTP monitors (kept current by the Network Tools
   // sidebar / check events); the panel reads it directly so it stays in sync
   // and this "kill everything" surface can see and stop the poll loops (#1147).
@@ -917,6 +923,22 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
     }
   };
 
+  // Pause or resume one HTTP monitor from its row menu (#9353), as its
+  // sidebar row's menu does.
+  const handleHttpMonitorRun = async (monitorId: string, run: "pause" | "resume") => {
+    try {
+      await (run === "pause" ? networkHttpMonitorPause : networkHttpMonitorResume)(monitorId);
+      await refreshHttpMonitors();
+    } catch (err) {
+      frontendLog("open_connections", `Failed to ${run} HTTP monitor: ${errorMessage(err)}`);
+      toast.failure({
+        title: `Couldn't ${run} monitor`,
+        reason: err,
+        retry: () => void handleHttpMonitorRun(monitorId, run),
+      });
+    }
+  };
+
   const handleStopAllHttpMonitors = async () => {
     try {
       await networkHttpMonitorStopAll();
@@ -992,6 +1014,23 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
         title: "Couldn't set interval",
         reason: err,
         retry: () => void handleSetMonitorInterval(key, intervalMs),
+      });
+    }
+  };
+
+  // Stop a monitor with no backend session (#9340): abort one still
+  // connecting, and latch it off as the host menu's Stop monitoring does, so
+  // the status bar does not start a failed one again behind the user's back.
+  const handleStopUnopenedMonitor = async (key: string, connecting: boolean) => {
+    try {
+      if (connecting) await cancelMonitoring(key);
+      await stopMonitoring(key);
+    } catch (err: unknown) {
+      frontendError("open_connections", `Failed to stop monitoring ${key}: ${errorMessage(err)}`);
+      toast.failure({
+        title: "Couldn't stop monitoring",
+        reason: err,
+        retry: () => void handleStopUnopenedMonitor(key, connecting),
       });
     }
   };
@@ -1507,26 +1546,42 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
             count={openMonitors.length}
             onKillAll={() => disconnectMonitoring()}
           >
-            {openMonitors.map((m) => (
-              <ConnectionRow
-                key={m.key}
-                icon={<MonitorStop size={ICON_SIZE.sm} />}
-                title={m.host ?? m.key}
-                detail={monitorRowDetail(m)}
-                badge={monitorRowBadge(m)}
-                onKill={() => handleKillMonitor(m.key)}
-                killTestId={`monitor-kill-${m.key}`}
-                killAriaLabel={`Kill monitoring of ${m.host ?? m.key}`}
-                actions={
-                  <MonitorRowActions
-                    entry={m}
-                    onTogglePaused={handleToggleMonitorPaused}
-                    onSetInterval={handleSetMonitorInterval}
-                    onRetry={handleRetryMonitor}
-                  />
-                }
-              />
-            ))}
+            {openMonitors.map((m) => {
+              const state = monitorRowState(m);
+              const name = m.host ?? m.key;
+              const stopMonitor = () =>
+                m.monitorSessionId === null
+                  ? handleStopUnopenedMonitor(m.key, m.loading)
+                  : handleKillMonitor(m.key);
+              return (
+                <ConnectionRow
+                  key={m.key}
+                  icon={<MEANING_ICONS.hostStats size={ICON_SIZE.sm} />}
+                  title={name}
+                  badge={MONITOR_ROW_BADGE[state]}
+                  badgeLabel={monitorRowStateWord(state)}
+                  reason={monitorRowStateReason(state, m.statusReason ?? null, m.error)}
+                  onKill={stopMonitor}
+                  killLabel="Stop"
+                  killVariant="secondary"
+                  killIcon={<StopIcon size={ICON_SIZE.xs} />}
+                  killTestId={`monitor-kill-${m.key}`}
+                  killAriaLabel={`Stop monitoring ${name}`}
+                  data-testid={`open-connections-monitor-${m.key}`}
+                  actions={
+                    <MonitorRowActions
+                      entry={m}
+                      name={name}
+                      state={state}
+                      onTogglePaused={handleToggleMonitorPaused}
+                      onSetInterval={handleSetMonitorInterval}
+                      onRetry={handleRetryMonitor}
+                      onStop={stopMonitor}
+                    />
+                  }
+                />
+              );
+            })}
           </Section>
         )}
 
@@ -1540,26 +1595,41 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
             killAllLabel="Stop all"
             data-testid="open-connections-http-monitors-section"
           >
-            {httpMonitors.map((m) => (
-              <ConnectionRow
-                key={m.config.id}
-                icon={<HttpMonitorIcon size={ICON_SIZE.sm} />}
-                title={m.config.url}
-                badge={
-                  !m.running
-                    ? "stopped"
-                    : m.paused
-                      ? "paused"
-                      : m.lastResult
-                        ? m.lastResult.ok
-                          ? "up"
-                          : "down"
-                        : "connecting"
-                }
-                onKill={() => handleStopHttpMonitor(m.config.id)}
-                killLabel="Stop"
-              />
-            ))}
+            {httpMonitors.map((m) => {
+              const now = clock.now();
+              const marker = monitorRowMarker(m, now);
+              const name = monitorRowName(m);
+              return (
+                <ConnectionRow
+                  key={m.config.id}
+                  icon={<HttpMonitorIcon size={ICON_SIZE.sm} />}
+                  title={name}
+                  badge={HTTP_MONITOR_BADGE[marker.kind]}
+                  badgeLabel={marker.label}
+                  reason={monitorReasonText(m, now)?.text}
+                  onKill={() => handleStopHttpMonitor(m.config.id)}
+                  killLabel="Stop"
+                  killVariant="secondary"
+                  killIcon={<StopIcon size={ICON_SIZE.xs} />}
+                  killAriaLabel={`Stop ${name}`}
+                  killTestId={`http-monitor-stop-${m.config.id}`}
+                  data-testid={`open-connections-http-monitor-${m.config.id}`}
+                  actions={
+                    <HttpMonitorRowActions
+                      monitor={m}
+                      name={name}
+                      onOpen={() => {
+                        openMonitor(m.config.id);
+                        onOpenChange(false);
+                      }}
+                      onPause={() => handleHttpMonitorRun(m.config.id, "pause")}
+                      onResume={() => handleHttpMonitorRun(m.config.id, "resume")}
+                      onStop={() => handleStopHttpMonitor(m.config.id)}
+                    />
+                  }
+                />
+              );
+            })}
           </Section>
         )}
 
@@ -1870,132 +1940,43 @@ function TransferRow({ transfer, onCancel }: TransferRowProps) {
   );
 }
 
-/** Format a monitoring refresh interval (ms) as a compact label like "2s" (#1233). */
-function formatMonitorInterval(intervalMs: number): string {
-  return `${Math.round(intervalMs / 1000)}s`;
-}
-
-/** Human-readable secondary line for a monitoring row (#1233). */
-function monitorRowDetail(m: MonitoringEntry): string | undefined {
-  if (m.paused) return "paused — collection stopped";
-  // A host with no stats source is not offline (#5471): say only why.
-  if (m.status === "offline" && m.statusReason === "unsupported") {
-    return monitorOfflineReasonText(m.statusReason);
-  }
-  if (m.status === "offline") return `offline — ${monitorOfflineReasonText(m.statusReason)}`;
-  if (m.status === "stale") return "stale — connection dropped";
-  return `every ${formatMonitorInterval(m.intervalMs)}`;
-}
-
-/** Status badge variant for a monitoring row (#1233). */
-function monitorRowBadge(m: MonitoringEntry): BadgeVariant {
-  if (m.paused) return "paused";
-  if (m.status === "offline") return "error";
-  if (m.status === "stale") return "reconnecting";
-  return "connected";
-}
-
-/** Props for {@link MonitorRowActions}. */
-interface MonitorRowActionsProps {
-  entry: MonitoringEntry;
-  onTogglePaused: (key: string, paused: boolean) => void | Promise<void>;
-  onSetInterval: (key: string, intervalMs: number) => void | Promise<void>;
-  onRetry: (key: string) => void | Promise<void>;
-}
+/**
+ * The chip of a monitoring row per state (#9340): green only while it reads;
+ * the spinner states' amber while it connects, waits or reconnects; the
+ * warning look while its numbers are frozen or collects fail; the failure look
+ * when it is offline or its start failed; muted when the host cannot report.
+ */
+const MONITOR_ROW_BADGE: Record<MonitorRowState, BadgeVariant> = {
+  live: "connected",
+  connecting: "connecting",
+  waiting: "connecting",
+  stale: "failing",
+  reconnecting: "reconnecting",
+  paused: "paused",
+  offline: "error",
+  unsupported: "stopped",
+  unavailable: "failing",
+  failed: "error",
+};
 
 /**
- * Per-host monitoring controls for an Open Connections row: Pause/Resume, an
- * interval selector, and (when offline) a Retry — all composed from shared
- * primitives with feedback-on-every-action handled by the parent (#1233).
+ * The chip of an HTTP monitor row per state (#9340), by the rule the Network
+ * tools row marks it (#9039): up is green, down and not started fail, overdue
+ * warns, its agent gone is not reachable.
  */
-function MonitorRowActions({
-  entry,
-  onTogglePaused,
-  onSetInterval,
-  onRetry,
-}: MonitorRowActionsProps) {
-  const paused = entry.paused;
-  const isOffline = entry.status === "offline";
-  // Portal the interval menu into the modal (#4347): the modal disables pointer
-  // events outside its content, so a body-portaled menu would be unclickable.
-  const portalContainer = useModalPortalContainer();
-  return (
-    <span className="oc-row__actions">
-      <MonitorRunLocation entry={entry} />
-      {isOffline && (
-        <Tooltip content={`${monitorOfflineLabel(entry.statusReason)}. Retry monitor`} side="top">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => onRetry(entry.key)}
-            aria-label="Retry monitor"
-            data-testid={`monitor-retry-${entry.key}`}
-          >
-            <MEANING_ICONS.retry size={ICON_SIZE.sm} />
-          </Button>
-        </Tooltip>
-      )}
-      <Tooltip content={paused ? "Resume monitoring" : "Pause monitoring"} side="top">
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => onTogglePaused(entry.key, !paused)}
-          aria-label={paused ? "Resume monitoring" : "Pause monitoring"}
-          data-testid={paused ? `monitor-resume-${entry.key}` : `monitor-pause-${entry.key}`}
-        >
-          {paused ? <Play size={ICON_SIZE.sm} /> : <Pause size={ICON_SIZE.sm} />}
-        </Button>
-      </Tooltip>
-      <DropdownMenuRoot>
-        <Tooltip content="Refresh interval" side="top">
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="secondary"
-              size="sm"
-              aria-label="Set refresh interval"
-              data-testid={`monitor-interval-${entry.key}`}
-            >
-              <Timer size={ICON_SIZE.sm} />
-              {formatMonitorInterval(entry.intervalMs)}
-            </Button>
-          </DropdownMenuTrigger>
-        </Tooltip>
-        <DropdownMenuContent
-          container={portalContainer}
-          width="wide"
-          side="bottom"
-          align="end"
-          sideOffset={4}
-        >
-          <MenuLabel className="monitoring-menu__interval-label">Refresh interval</MenuLabel>
-          <MenuRadioGroup
-            value={String(entry.intervalMs)}
-            onValueChange={(v) => onSetInterval(entry.key, Number(v))}
-          >
-            {MONITORING_INTERVAL_OPTIONS.map((opt) => (
-              <MenuRadioItem
-                key={opt}
-                className="monitoring-menu__radio"
-                value={String(opt)}
-                data-testid={`monitor-interval-${entry.key}-${opt}`}
-              >
-                <MenuItemIndicator className="monitoring-menu__radio-indicator">
-                  <Check size={ICON_SIZE.sm} />
-                </MenuItemIndicator>
-                <span className="monitoring-menu__radio-label">
-                  Refresh every {formatMonitorInterval(opt)}
-                </span>
-                {opt === DEFAULT_MONITORING_INTERVAL_MS && (
-                  <span className="monitoring-menu__radio-default">default</span>
-                )}
-              </MenuRadioItem>
-            ))}
-          </MenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenuRoot>
-    </span>
-  );
-}
+const HTTP_MONITOR_BADGE: Record<MonitorStateKind, BadgeVariant> = {
+  up: "up",
+  checking: "connecting",
+  starting: "connecting",
+  stopping: "connecting",
+  down: "error",
+  notStarted: "error",
+  lastCheckFailed: "error",
+  overdue: "failing",
+  paused: "paused",
+  stopped: "stopped",
+  agentOffline: "notReachable",
+};
 
 /** The word on a service's Stop, as its row in Services says it. */
 function stopLabel(model: ServiceModel | undefined): string {

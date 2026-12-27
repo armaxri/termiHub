@@ -97,6 +97,11 @@ function groupTabsByWindow(tabs: RestoreTabInfo[]): WindowTabGroup[] {
  *
  * After a crash (#8573) the title and the message say so: "Reopen your tabs
  * from before the crash?" and "termiHub quit unexpectedly with 3 tabs open".
+ * When the restore mode is "Always", startup asks instead after a crash
+ * (#9369), and the description says why.
+ *
+ * One startup dialog at a time (#9369): the prompt waits while the unlock or
+ * recovery dialog is open, the same way `RestoredOffHost` does.
  *
  * Escape / backdrop click are a *defer*, not "Start fresh" (#5155): they route
  * to `deferRestorePrompt`, which keeps the stored session, ignores "Don't ask
@@ -108,10 +113,12 @@ export function SessionRestoreDialog(): React.ReactElement | null {
   const dismissRestorePrompt = useAppStore((s) => s.dismissRestorePrompt);
   const deferRestorePrompt = useAppStore((s) => s.deferRestorePrompt);
   const crashed = useStartupRestoreStore((s) => s.crashedLastTime);
+  const askedAfterCrash = useStartupRestoreStore((s) => s.askedAfterCrash);
+  const busy = useAppStore((s) => s.unlockDialogOpen || s.recoveryDialogOpen);
   const [remember, setRemember] = useState(false);
   const [overrides, setOverrides] = useState<Record<number, boolean>>({});
 
-  if (!restorePrompt) return null;
+  if (!restorePrompt || busy) return null;
 
   const { tabCount, tabs } = restorePrompt;
   const noun: PickNoun = {
@@ -178,7 +185,9 @@ export function SessionRestoreDialog(): React.ReactElement | null {
     <ConfirmDialog
       open
       title={t(crashed ? "restore.prompt.crash.title" : "restore.prompt.title")}
-      description={t("restore.prompt.description")}
+      description={t(
+        askedAfterCrash ? "restore.prompt.crash.askedInstead" : "restore.prompt.description"
+      )}
       message={message}
       confirmLabel={confirmLabel}
       cancelLabel={t("restore.prompt.cancel")}
