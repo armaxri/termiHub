@@ -31,8 +31,14 @@ import {
 } from "./agentFailureReason";
 import "@/components/ServiceListItem/ServiceListItem.css";
 import { useDesktopVersion } from "@/hooks/useDesktopVersion";
-import { AgentUpdateBanner } from "@/components/AgentUpdateBanner";
-import { AgentLegacyServiceStrip } from "@/components/AgentLegacyServiceStrip";
+import { useAgentUpdateStrip, type AgentUpdateStepId } from "@/components/AgentUpdateBanner";
+import {
+  AgentLegacyServiceStrip,
+  agentLegacyServiceSteps,
+  agentLegacyServiceText,
+  copyLegacyServiceCommand,
+  type AgentLegacyServiceStepId,
+} from "@/components/AgentLegacyServiceStrip";
 import { AgentChangesBlockedContext } from "./AgentReconnectingMenuNote";
 import {
   captureNeighborFocus,
@@ -300,6 +306,27 @@ export function AgentNode({
       ? setupElapsed
       : null;
   const stall = useAgentSetupStallSteps(agent.id);
+  // Deferred-update strip: only for a connected agent with a staged update
+  // (it self-gates on the store's staged/dismissed state, #1352). Its sentence
+  // and steps also with the row: the strip is hidden in the tree (#9377).
+  const updateStrip = useAgentUpdateStrip({
+    agentId: agent.id,
+    agentName: agent.name,
+    sessionNames,
+    onSetupAgent: () => openSetupDialog("setup"),
+    onShowRunningSessions: () => setRunningSessionsOpen(true),
+    enabled: isConnected,
+    inTree: true,
+  });
+  // A root service an earlier setup left on the host (#7858): its steps also
+  // in the row's menu, but no second Set up agent… (#9377).
+  const setupRunning = setupPhase === "installing";
+  const legacySteps = agent.legacyServiceCommand
+    ? agentLegacyServiceSteps({
+        menuHasSetup: !isConnected && !isConnecting && !isReconnecting,
+        setupRunning,
+      })
+    : [];
   // The lines under the row are hidden from assistive tech in the tree, which
   // owns only tree items (#9338, #9354): the row says them in its description.
   const hint = agent.isExpanded ? agentTreeHint() : undefined;
@@ -319,17 +346,33 @@ export function AgentNode({
       failureReason?.text,
       updateReason?.text,
       stalled ? agentSetupStallText(agent.config.host, stalled.quietFor) : undefined,
+      updateStrip.text,
+      agent.legacyServiceCommand ? agentLegacyServiceText() : undefined,
       hint,
     ]
       .filter(Boolean)
       .join(" ") || undefined;
-  // The steps the row's menu adds for the lines under it (#9338, #9354).
-  const reasonSteps = [...agentReasonMenuSteps(failureReason), ...(stalled ? stall.steps : [])];
+  // The steps the row's menu adds for the lines and strips under it (#9338,
+  // #9354, #9377).
+  const reasonSteps = [
+    ...agentReasonMenuSteps(failureReason),
+    ...(stalled ? stall.steps : []),
+    ...updateStrip.steps,
+    ...legacySteps,
+  ];
   const takeReasonStep = (step: string) => {
     if (stalled && stall.steps.some((s) => s.id === step)) {
       stall.onStep(step as AgentSetupStallStepId);
+    } else if (updateStrip.steps.some((s) => s.id === step)) {
+      updateStrip.onStep(step as AgentUpdateStepId);
+    } else if (legacySteps.some((s) => s.id === step)) {
+      takeLegacyStep(step as AgentLegacyServiceStepId);
     } else handleFailureStep(step as AgentFailureStepId);
   };
+  function takeLegacyStep(step: AgentLegacyServiceStepId) {
+    if (step === "legacy-setup") openSetupDialog("setup");
+    else if (agent.legacyServiceCommand) void copyLegacyServiceCommand(agent.legacyServiceCommand);
+  }
 
   const headerActions: AgentHeaderActions = {
     toggleRemoteAgent,
@@ -445,18 +488,9 @@ export function AgentNode({
         />
       )}
 
-      {/* Deferred-update strip: only for a connected agent with a staged update
-          (it self-gates on the store's staged/dismissed state, #1352). Full width
-          under the row, never inside it (#5821). */}
-      {isConnected && (
-        <AgentUpdateBanner
-          agentId={agent.id}
-          agentName={agent.name}
-          sessionNames={sessionNames}
-          onSetupAgent={() => openSetupDialog("setup")}
-          onShowRunningSessions={() => setRunningSessionsOpen(true)}
-        />
-      )}
+      {/* Deferred-update strip (#1352): full width under the row, never
+          inside it (#5821); its row says it and its menu has its steps (#9377). */}
+      {updateStrip.element}
 
       {/* A root service an earlier setup left on the host (#7858): an agent
           state the backend keeps, so it shows whatever the connection state
@@ -467,7 +501,9 @@ export function AgentNode({
           agentName={agent.name}
           command={agent.legacyServiceCommand}
           onSetupAgent={() => openSetupDialog("setup")}
-          setupRunning={setupPhase === "installing"}
+          setupRunning={setupRunning}
+          // Under the agent's tree row: its row says it, its menu has the steps (#9377).
+          inTree
         />
       )}
 

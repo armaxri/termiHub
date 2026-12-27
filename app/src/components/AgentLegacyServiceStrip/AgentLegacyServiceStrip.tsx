@@ -6,6 +6,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { t, tf } from "@/i18n/catalog";
+import type { RowReasonStep } from "@/components/Sidebar/RowReasonLine";
 import "./AgentLegacyServiceStrip.css";
 
 /** Props for {@link AgentLegacyServiceStrip}. */
@@ -20,6 +21,42 @@ export interface AgentLegacyServiceStripProps {
   onSetupAgent: () => void;
   /** A setup of this agent runs right now: Set up agent… waits for it. */
   setupRunning?: boolean;
+  /**
+   * The strip stands under the agent's row of the Remote agents tree, which
+   * owns only tree items (#9377, as #9338's reason line): it is then hidden
+   * from assistive tech and its buttons are pointer-only. The agent's row says
+   * {@link agentLegacyServiceText} in its description and its menu lists
+   * {@link agentLegacyServiceSteps}. The look stays the same. Default `false`.
+   */
+  inTree?: boolean;
+}
+
+/** A step of the root-service strip, as the agent row's menu lists it (#9377). */
+export type AgentLegacyServiceStepId = "legacy-copy" | "legacy-setup";
+
+/** What the root-service strip says, for its agent row's description (#9377). */
+export function agentLegacyServiceText(): string {
+  return `${t("agent.legacyService.title")}. ${t("agent.legacyService.note")}`;
+}
+
+/**
+ * The strip's steps for its agent row's menu (#9377): Copy command, and Set
+ * up agent… unless the menu has that item already (`menuHasSetup`) or a setup
+ * runs right now.
+ */
+export function agentLegacyServiceSteps({
+  menuHasSetup,
+  setupRunning,
+}: {
+  menuHasSetup: boolean;
+  setupRunning: boolean;
+}): RowReasonStep<AgentLegacyServiceStepId>[] {
+  return [
+    { id: "legacy-copy", label: t("agent.legacyService.copyCommand") },
+    ...(menuHasSetup || setupRunning
+      ? []
+      : [{ id: "legacy-setup" as const, label: t("agent.legacyService.setup") }]),
+  ];
 }
 
 /**
@@ -57,12 +94,16 @@ export function AgentLegacyServiceStrip({
   command,
   onSetupAgent,
   setupRunning = false,
+  inTree = false,
 }: AgentLegacyServiceStripProps) {
   const handleCopy = useCallback(() => copyLegacyServiceCommand(command), [command]);
+  // Under its agent's tree row: the row says it, its menu has the steps (#9377).
+  const tabIndex = inTree ? -1 : undefined;
 
   return (
     <div
       className="agent-legacy-service"
+      aria-hidden={inTree || undefined}
       role="region"
       aria-label={tf("agent.legacyService.region", { agent: agentName })}
       data-testid={`agent-legacy-service-${agentId}`}
@@ -80,6 +121,7 @@ export function AgentLegacyServiceStrip({
         className="agent-legacy-service__command"
         data-testid={`agent-legacy-service-command-${agentId}`}
         summary={t("agent.legacyService.showCommand")}
+        summaryProps={{ tabIndex }}
       >
         <code>{command}</code>
       </Disclosure>
@@ -89,6 +131,7 @@ export function AgentLegacyServiceStrip({
           size="sm"
           onClick={handleCopy}
           errorToast={false}
+          tabIndex={tabIndex}
           data-testid={`agent-legacy-service-copy-${agentId}`}
         >
           {t("agent.legacyService.copy")}
@@ -98,6 +141,7 @@ export function AgentLegacyServiceStrip({
           size="sm"
           onClick={onSetupAgent}
           disabled={setupRunning}
+          tabIndex={tabIndex}
           data-testid={`agent-legacy-service-setup-${agentId}`}
         >
           {t("agent.legacyService.setup")}

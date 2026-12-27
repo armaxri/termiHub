@@ -955,8 +955,9 @@ const ConnectionItem = memo(function ConnectionItem({
               </TreeItemRow>
               {/* Beside the row button, not in it (#7270): a button holds no other.
                 One order in every state (#8115): the star, the row's one action
-                (Connect, or a background session's Start or Attach, which Tab
-                reaches; #8148), then the "…", which holds Stop. */}
+                (Connect, or a background session's Start or Attach; #8148), then
+                the "…", which holds Stop. All pointer-only: the row's menu has
+                each of them (#9354, #9377). */}
               <TreeRowActions
                 star={
                   <FavoriteToggleButton
@@ -980,8 +981,10 @@ const ConnectionItem = memo(function ConnectionItem({
                               iconOnly
                               icon={<MEANING_ICONS.connect size={ROW_ACTION_ICON_SIZE} />}
                               aria-label="Start session"
-                              // Tab reaches only the current row's actions (#7915).
-                              tabIndex={tabStop ? undefined : -1}
+                              // Pointer-only, as the row's "…": a tree owns only its tree items
+                              // (#9377); the row's menu (Shift+F10) starts or attaches.
+                              aria-hidden="true"
+                              tabIndex={-1}
                               data-testid={`persistent-start-${connection.id}`}
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -997,8 +1000,10 @@ const ConnectionItem = memo(function ConnectionItem({
                               iconOnly
                               icon={<Link size={ROW_ACTION_ICON_SIZE} />}
                               aria-label="Attach new tab"
-                              // Tab reaches only the current row's actions (#7915).
-                              tabIndex={tabStop ? undefined : -1}
+                              // Pointer-only, as the row's "…": a tree owns only its tree items
+                              // (#9377); the row's menu (Shift+F10) starts or attaches.
+                              aria-hidden="true"
+                              tabIndex={-1}
                               data-testid={`persistent-attach-${connection.id}`}
                               onClick={(e) => {
                                 e.stopPropagation();

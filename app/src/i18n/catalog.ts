@@ -2915,6 +2915,8 @@ const en = {
   "agent.legacyService.showCommand": "Or remove it as root",
   "agent.legacyService.setup": "Set up agent…",
   "agent.legacyService.copy": "Copy command",
+  // The strip's Copy command in its agent row's menu, away from the strip (#9377).
+  "agent.legacyService.copyCommand": "Copy the root command",
   "agent.legacyService.copied": "Root command copied to clipboard",
   "agent.legacyService.copyFailed": "Couldn't copy the root command",
   "runningSessions.stopAll.confirm": "Stop all",
