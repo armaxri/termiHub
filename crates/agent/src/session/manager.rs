@@ -6444,6 +6444,9 @@ mod tests {
     /// Desktop output flow control for in-process sessions (#4416).
     mod output_flow_tests;
 
+    /// A rejected auto-login of an in-process session reaches the desktop (#9622).
+    mod auto_login_tests;
+
     /// One-time sweep of pre-existing orphan session files (#2807).
     #[cfg(unix)]
     mod orphan_sweep_tests;
