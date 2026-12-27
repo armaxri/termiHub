@@ -707,3 +707,34 @@ describe("KeyboardSettings: the + key of German keyboards (#9410)", () => {
     ).toBeNull();
   });
 });
+
+describe("KeyboardSettings: F-keys need fn on a Mac keyboard (#9411)", () => {
+  beforeEach(() => {
+    clearOverrides();
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)"
+    );
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+    vi.restoreAllMocks();
+    clearOverrides();
+  });
+
+  it("notes fn under the F6 rows and not under rows without an F-key", async () => {
+    await renderComponent();
+    expect(
+      container.querySelector('[data-testid="keybinding-fn-note-focus-next-region"]')?.textContent
+    ).toBe("Hold fn for F6 on a laptop keyboard");
+    expect(
+      container.querySelector('[data-testid="keybinding-fn-note-command-palette"]')
+    ).toBeNull();
+  });
+});
