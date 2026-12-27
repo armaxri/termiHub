@@ -3903,7 +3903,7 @@ label[data-disabled] {
 }
 
 /* A folder in a pick list (#9664): icon, tri-state box, its rows indented
-   one tree step (16px, as treeRowPaddingLeft) under it. The head carries the
+   one tree step (--spacing-lg = 16px, as treeRowPaddingLeft) under it. The head carries the
    rows' 1px border width so the boxes line up with .ui-pick-row's. */
 .ui-pick-folder {
   display: flex;
@@ -3947,7 +3947,7 @@ label[data-disabled] {
   flex-direction: column;
   gap: var(--spacing-xs);
   margin: 0;
-  padding: 0 0 0 16px;
+  padding: 0 0 0 var(--spacing-lg);
   list-style: none;
 }
 
