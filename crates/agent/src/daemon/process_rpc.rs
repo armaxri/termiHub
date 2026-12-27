@@ -92,6 +92,9 @@ pub enum ProcessOutcome {
         /// older daemon, which ranked by CPU and did not filter.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ranked_by: Option<ProcessSortKey>,
+        /// CPU values are `ps` averages, not current use (#9339).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        cpu_is_average: bool,
     },
     Killed,
     Failed {
@@ -167,6 +170,7 @@ pub async fn serve(
                 Ok(Ok(listing)) => ProcessOutcome::Listed {
                     processes: listing.processes,
                     ranked_by: Some(listing.ranked_by),
+                    cpu_is_average: listing.cpu_is_average,
                 },
                 Ok(Err(e)) => failed(e),
                 Err(_) => failed(ProcessError::ListFailed(format!(
@@ -321,7 +325,9 @@ impl ProcessManager for DaemonProcessManager {
             Ok(ProcessOutcome::Listed {
                 processes,
                 ranked_by,
-            }) => Ok(ProcessListing::from_reply(processes, ranked_by, query)),
+                cpu_is_average,
+            }) => Ok(ProcessListing::from_reply(processes, ranked_by, query)
+                .with_cpu_is_average(cpu_is_average)),
             Ok(ProcessOutcome::Failed { error }) => Err(error.into()),
             Ok(ProcessOutcome::Killed) => Err(ProcessError::ListFailed(
                 "unexpected reply from the session daemon".into(),

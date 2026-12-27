@@ -162,7 +162,8 @@ fn failure_warning(config_dir: &Path, pending: &Path, mut details: String) -> Re
         }
     };
     RecoveryWarning {
-        kind: RecoveryWarningKind::Recovered,
+        kind: RecoveryWarningKind::RestoreFailed,
+        backup_path: None,
         file_name: "backup restore".to_string(),
         message,
         details: Some(details),

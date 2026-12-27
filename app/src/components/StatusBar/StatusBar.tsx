@@ -1,6 +1,6 @@
 import { t } from "@/i18n/catalog";
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
-import { AppWindow, Highlighter, LineChart, ListTree, Pause, Play, Puzzle, X } from "lucide-react";
+import { AppWindow, Highlighter, LineChart, ListTree, Pause, Puzzle, X } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntries";
 import { needsLook } from "@/utils/serviceRows";
@@ -54,7 +54,6 @@ import {
   MenuTick,
   TOAST_AVOID_PROPS,
   StatusDot,
-  StopIcon,
 } from "@/components/ui";
 import { MonitoringHistoryPanel } from "./MonitoringHistoryPanel";
 import { ProcessTablePanel } from "./ProcessTablePanel";
@@ -70,6 +69,7 @@ import {
 } from "./monitoringSeverity";
 import { diskLabel } from "./diskMount";
 import { MonitoringAttentionStatus } from "./MonitoringAttentionStatus";
+import { useLastSampleAt } from "./useLastSampleAt";
 import { PortableBadge } from "./PortableBadge";
 import { InterfaceSizeStatus } from "./InterfaceSizeStatus";
 import { UpdateIndicator } from "./UpdateIndicator";
@@ -79,8 +79,11 @@ import { ScheduleStatus } from "./ScheduleStatus";
 import { WorkspaceStatus } from "./WorkspaceStatus";
 import { PluginStatusBarWidgets } from "./PluginStatusBarWidgets";
 import { LocalShellStatus, SerialStatus, SshStatus, TelnetStatus } from "./SessionChips";
+import { useActiveSessionChipState } from "./useSessionChipState";
+import { sessionChipDownClass, withSessionChipState } from "@/utils/sessionChipState";
 import { MonitoringMetricRows } from "./MonitoringMetricRows";
 import { MonitoringRefreshSubmenu } from "./MonitoringRefreshSubmenu";
+import { MonitorPauseMenuItem, MonitorStopMenuItem } from "./MonitorMenuItems";
 import { StatusBarLayoutProvider, StatusBarSlot, useStatusBarCollapse } from "./StatusBarLayout";
 import { hostNamedByTab, metricOnHost } from "./metricHost";
 import { statusBarRank } from "./statusBarRanks";
@@ -397,7 +400,8 @@ function effectiveColorDepth(type: string, value: unknown): string | undefined {
  * (`remoteDesktopResolutions`, keyed by session id) once a frame painted —
  * the depth shows only with it (#5626). While the session is not up
  * (`remoteDesktopStates`, keyed by tab id) it shows `host:port · <state>`
- * instead, such as "Reconnecting" or "Session ended" (#7112). Renders nothing for any
+ * instead, such as "Reconnecting" or "Session ended" (#7112), the suffix every
+ * session chip shows while down (#9387), greyed like them. Renders nothing for any
  * other active tab, so it disappears the moment a non-graphical tab is focused.
  */
 function RemoteDesktopStatus() {
@@ -412,6 +416,7 @@ function RemoteDesktopStatus() {
   const sessionState = useAppStore((s) =>
     activeTab ? s.remoteDesktopStates[activeTab.id] : undefined
   );
+  const state = useActiveSessionChipState();
 
   if (!activeTab) return null;
 
@@ -427,27 +432,26 @@ function RemoteDesktopStatus() {
   if (via) parts.push(`via SSH ${via}`);
   // The live session details (resolution, depth) show only once the canvas
   // painted a frame — the tab surfaces the resolution no earlier (#5626) — and
-  // only while the session is up (#7112). Otherwise the segment says the
-  // session's state, in the words its tab uses, instead of a stale size.
+  // only while the session is up (#7112). Otherwise the chip says the
+  // session's state, in the words its tab uses, instead of a stale size: the
+  // shared session-chip suffix (#9387).
   const shared = sessionState ? graphicalConnectionState(sessionState) : undefined;
-  if (shared === "connected") {
-    if (resolution) {
-      parts.push(`${resolution.width}×${resolution.height}`);
-      if (colorDepth !== undefined) parts.push(`${colorDepth}-bit`);
-    }
-  } else if (shared) {
-    parts.push(connectionStateWord(shared));
+  if (shared === "connected" && resolution) {
+    parts.push(`${resolution.width}×${resolution.height}`);
+    if (colorDepth !== undefined) parts.push(`${colorDepth}-bit`);
   }
-  const label = parts.join(" · ");
+  const facts = parts.join(" · ");
+  const chip = withSessionChipState({ label: facts, tooltip: `Remote desktop: ${facts}` }, state);
 
   return (
-    <StatusBarTip content={`Remote desktop: ${label}`}>
+    <StatusBarTip content={chip.tooltip}>
       <span
-        className="status-bar__item status-bar__item--with-icon"
+        className={`status-bar__item status-bar__item--with-icon${sessionChipDownClass(chip.down)}`}
         data-testid="status-bar-remote-desktop"
+        data-down={chip.down ? "true" : undefined}
       >
         <ConnectionTypeIcon type={activeTab.config.type} size={ICON_SIZE.xs} aria-hidden />
-        <StatusBarName text={label} />
+        <StatusBarName text={chip.label} />
       </span>
     </StatusBarTip>
   );
@@ -944,6 +948,8 @@ function MonitoringStatus() {
     values: monitorMetricValues(monitoringStats, monitoringSampleCount),
     regionSamples: activeMonitorKey ? projectedHistory?.[activeMonitorKey] : undefined,
   });
+  // When the newest reading arrived, so a frozen View history can say its age (#9341).
+  const lastSampleAt = useLastSampleAt(activeMonitorKey, monitoringSampleCount);
 
   // Hide monitoring UI when disabled or when active tab doesn't support monitoring
   if (!monitoringEnabled) return null;
@@ -1078,6 +1084,7 @@ function MonitoringStatus() {
         paused={monitoringPaused}
         intervalMs={monitoringInterval}
         histories={monitorHistories}
+        lastSampleAt={lastSampleAt}
         onStop={() => activeMonitorKey && stopMonitoring(activeMonitorKey)}
         onSetPaused={handleSetPaused}
         onSetInterval={handleSetInterval}
@@ -1419,19 +1426,13 @@ export function hostWithoutUser(host: string): string {
   return at >= 0 ? host.slice(at + 1) : host;
 }
 
-/** What "Pause monitoring" does, shown under the item (#5840). */
-export const PAUSE_DESCRIPTION = "Keep the numbers, stop updating them";
-/**
- * What "Pause monitoring" does before the first sample (#8441): there are no
- * numbers to keep yet, so it says it stops the attempts.
- */
-export const PAUSE_NO_DATA_DESCRIPTION = "Stop trying until you resume";
-/** What "Resume monitoring" does, shown under the item (#5840). */
-export const RESUME_DESCRIPTION = "Update the numbers again";
-/** What "Resume monitoring" does before the first sample (#8441). */
-export const RESUME_NO_DATA_DESCRIPTION = "Start trying again";
-/** What "Stop monitoring" does, shown under the item (#5840). */
-export const STOP_DESCRIPTION = "Remove the numbers until you start it again";
+export {
+  PAUSE_DESCRIPTION,
+  PAUSE_NO_DATA_DESCRIPTION,
+  RESUME_DESCRIPTION,
+  RESUME_NO_DATA_DESCRIPTION,
+  STOP_DESCRIPTION,
+} from "./MonitorMenuItems";
 
 /** Props for {@link MonitoringDetailDropdown}. */
 interface MonitoringDetailDropdownProps {
@@ -1452,6 +1453,8 @@ interface MonitoringDetailDropdownProps {
   intervalMs: number;
   /** Rolling per-metric history for the sparklines and history panel. */
   histories: MonitorHistories;
+  /** When the newest reading arrived (epoch ms), or `null` before one (#9341). */
+  lastSampleAt: number | null;
   /** Stop collecting readings; the terminal session stays open (#5750). */
   onStop: () => void;
   /** Pause/resume collection (#1233). */
@@ -1481,6 +1484,7 @@ function MonitoringDetailDropdown({
   paused,
   intervalMs,
   histories,
+  lastSampleAt,
   onStop,
   onSetPaused,
   onSetInterval,
@@ -1489,6 +1493,7 @@ function MonitoringDetailDropdown({
 }: MonitoringDetailDropdownProps) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [processesOpen, setProcessesOpen] = useState(false);
+  const severityThresholds = useSeverityThresholds();
   const diskMount = stats?.diskMount ?? null;
   const metricBlocks = useMemo(
     () => buildMetricBlocks(histories, diskMount),
@@ -1630,26 +1635,13 @@ function MonitoringDetailDropdown({
             never two names for the same thing. Before the first sample there
             are no numbers to keep, so the line says so (#8441).
           */}
-        {!actions.pause ? null : paused ? (
-          <MenuItem
-            onSelect={() => onSetPaused(false)}
+        {actions.pause && (
+          <MonitorPauseMenuItem
+            paused={paused}
+            hasStats={!!stats}
             disabled={!monitorKey}
-            icon={<Play size={ICON_SIZE.sm} />}
-            description={stats ? RESUME_DESCRIPTION : RESUME_NO_DATA_DESCRIPTION}
-            data-testid="monitoring-resume-btn"
-          >
-            Resume monitoring
-          </MenuItem>
-        ) : (
-          <MenuItem
-            onSelect={() => onSetPaused(true)}
-            disabled={!monitorKey}
-            icon={<Pause size={ICON_SIZE.sm} />}
-            description={stats ? PAUSE_DESCRIPTION : PAUSE_NO_DATA_DESCRIPTION}
-            data-testid="monitoring-pause-btn"
-          >
-            Pause monitoring
-          </MenuItem>
+            onSetPaused={onSetPaused}
+          />
         )}
 
         {/* Cancel an in-flight connect (#1233); Retry sits under the state line. */}
@@ -1681,14 +1673,7 @@ function MonitoringDetailDropdown({
         {(actions.pause || isConnecting || actions.refresh) && <MenuSeparator />}
 
         {/* Only the readings stop, never the session (#5750), so not "Disconnect". */}
-        <MenuItem
-          onSelect={onStop}
-          icon={<StopIcon size={ICON_SIZE.sm} data-testid="monitoring-stop-icon" />}
-          description={STOP_DESCRIPTION}
-          data-testid="monitoring-stop"
-        >
-          Stop monitoring
-        </MenuItem>
+        <MonitorStopMenuItem onSelect={onStop} iconTestId="monitoring-stop-icon" />
       </StatusBarMenu>
       <MonitoringHistoryPanel
         open={historyOpen}
@@ -1697,6 +1682,10 @@ function MonitoringDetailDropdown({
         histories={histories}
         diskMount={diskMount}
         intervalMs={intervalMs}
+        state={menuState}
+        reason={statusReason}
+        thresholds={severityThresholds}
+        lastSampleAt={lastSampleAt}
       />
       {monitorKey && (
         <ProcessTablePanel

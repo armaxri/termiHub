@@ -24,7 +24,14 @@ const api = vi.hoisted(() => ({
   folderPasteBegin: vi.fn(async () => "paste-1"),
   folderPasteEnd: vi.fn(async () => undefined),
   folderPasteLinkTransfer: vi.fn(async () => undefined),
-  TransferTerminalError: class TransferTerminalError extends Error {},
+  TransferTerminalError: class TransferTerminalError extends Error {
+    constructor(
+      readonly phase: "cancelled" | "error" = "error",
+      message = ""
+    ) {
+      super(message);
+    }
+  },
 }));
 vi.mock("@/services/api", () => api);
 vi.mock("@/store/transfersBridge", () => ({ dispatchTransferIntentBestEffort: vi.fn() }));
@@ -211,5 +218,36 @@ describe("transfer-view folder copy is recorded like a sidebar folder paste (#91
       expect.objectContaining({ sessionId: null, path: "/home/u/logs" })
     );
     expect(api.folderPasteEnd).not.toHaveBeenCalled();
+  });
+});
+
+describe("a user's Cancel in the transfer view (#9402)", () => {
+  const queued = { sessionId: "s1", queueCapable: true };
+
+  it("ends the batch quietly: no failure toast, no Continue, the rest not tried", async () => {
+    api.sessionUpload.mockImplementation(async (_s: string, local: string) => {
+      if (local === "/l/b") throw new api.TransferTerminalError("cancelled", "Transfer cancelled");
+      return 1;
+    });
+    const ok = await copyBetweenPanes({
+      from: "local",
+      entries: FIVE,
+      destDir: "/srv/app",
+      remote: queued,
+    });
+    expect(ok).toBe(false);
+    expect(api.sessionUpload.mock.calls.map((c) => c[1])).toEqual(["/l/a", "/l/b"]);
+    expect(ui.toast.failure).not.toHaveBeenCalled();
+    expect(ui.toast.warning).not.toHaveBeenCalled();
+    expect(ui.toast.dismiss).toHaveBeenCalled();
+  });
+
+  it("still interrupts on a real transfer error", async () => {
+    api.sessionUpload.mockImplementation(async (_s: string, local: string) => {
+      if (local === "/l/b") throw new api.TransferTerminalError("error", "connection lost");
+      return 1;
+    });
+    await copyBetweenPanes({ from: "local", entries: FIVE, destDir: "/srv/app", remote: queued });
+    expect(interruption().title).toBe("Couldn't copy “b”");
   });
 });

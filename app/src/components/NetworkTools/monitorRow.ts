@@ -88,6 +88,93 @@ function monitorStateKind(monitor: HttpMonitorState, now: number): MonitorStateK
   return lastResult.ok ? "up" : "down";
 }
 
+/**
+ * The states of a monitor that need a look (#9344), the most urgent first, as
+ * Services counts its problems: the ones marked as failed, then overdue, then
+ * those whose agent is gone. Up, checking, paused and stopped by the user are
+ * not counted; neither are starting and stopping, which pass on their own.
+ */
+export type MonitorProblem = "down" | "notStarted" | "lastCheckFailed" | "overdue" | "agentOffline";
+
+const PROBLEMS: readonly MonitorProblem[] = [
+  "down",
+  "notStarted",
+  "lastCheckFailed",
+  "overdue",
+  "agentOffline",
+];
+
+const COUNT_WORDS: Record<MonitorProblem, MessageId> = {
+  down: "monitor.counts.down",
+  notStarted: "monitor.counts.notStarted",
+  lastCheckFailed: "monitor.counts.lastCheckFailed",
+  overdue: "monitor.counts.overdue",
+  agentOffline: "monitor.counts.agentOffline",
+};
+
+const ONLY_WORDS: Record<MonitorProblem, MessageId> = {
+  down: "monitor.only.down",
+  notStarted: "monitor.only.notStarted",
+  lastCheckFailed: "monitor.only.lastCheckFailed",
+  overdue: "monitor.only.overdue",
+  agentOffline: "monitor.only.agentOffline",
+};
+
+/** One number of the Monitors list (#9344): "2 down", and how its rows are marked. */
+export interface MonitorCount {
+  id: MonitorProblem;
+  label: string;
+  /** The mark its rows show: the failure glyph or the warning triangle; none when offline. */
+  tone?: "error" | "failing";
+}
+
+/**
+ * The tone of a count, read off the mark its rows show (#9039, #8333): failed
+ * rows are red with the failure glyph, overdue ones carry the warning triangle.
+ */
+function problemTone(id: MonitorProblem): MonitorCount["tone"] {
+  switch (id === "lastCheckFailed" ? "failed" : monitorRunState(id)) {
+    case "failed":
+      return "error";
+    case "failing":
+      return "failing";
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * How many of `monitors` are in each state that needs a look (#9344), the most
+ * urgent first; states no monitor is in are left out. Read off the same state
+ * word each row shows, so a count always matches the rows behind it.
+ */
+export function monitorProblems(
+  monitors: readonly HttpMonitorState[],
+  now: number
+): MonitorCount[] {
+  const kinds = monitors.map((monitor) => monitorRowMarker(monitor, now).kind);
+  return PROBLEMS.flatMap((id) => {
+    const count = kinds.filter((kind) => kind === id).length;
+    if (count === 0) return [];
+    const tone = problemTone(id);
+    return [{ id, label: tf(COUNT_WORDS[id], { count }), ...(tone ? { tone } : {}) }];
+  });
+}
+
+/** "Only monitors that are down.": what pressing a count shows. */
+export function monitorOnlyLabel(id: MonitorProblem): string {
+  return t(ONLY_WORDS[id]);
+}
+
+/** Whether `monitor` is in state `only`; every monitor is while none is pressed. */
+export function monitorShownBy(
+  monitor: HttpMonitorState,
+  only: MonitorProblem | null,
+  now: number
+): boolean {
+  return only === null || monitorRowMarker(monitor, now).kind === only;
+}
+
 /** What a monitor row offers to run now, as a Services row does. */
 export interface MonitorRunActions {
   pause: boolean;
@@ -287,23 +374,42 @@ const REASON_KINDS: ReadonlySet<MonitorStateKind> = new Set([
   "notStarted",
 ]);
 
+/** Why a monitor row needs attention, and in which tone it says so. */
+export interface MonitorReasonText {
+  text: string;
+  tone: "error" | "warning";
+}
+
 /**
- * An overdue monitor's line under its row (#9039), at rest, in the warning
- * tone, as a running service that fails says it (#9037): since when it has
- * not checked. It runs, so nothing to start.
+ * Why a monitor row needs attention, in words (#8333, #9340), the text of the
+ * line under its row wherever it is listed: its own reason (its agent, its
+ * machine) or why its last check failed when it is down, failed and stopped or
+ * not started, in the error tone; since when it has not checked when it is
+ * overdue (#9039), in the warning tone, as a running service that fails says
+ * it (#9037). `null` for every other state: those say all in their mark.
  */
-function overdueReason(monitor: HttpMonitorState): RowReason<MonitorReasonStepId> | null {
-  const last = monitor.lastResult;
-  if (!last) return null;
-  const time = formatTimeOfDay(last.timestampMs);
-  return { text: tf("monitor.reason.overdue", { time }), steps: [], tone: "warning" };
+export function monitorReasonText(
+  monitor: HttpMonitorState,
+  now: number
+): MonitorReasonText | null {
+  const { kind } = monitorRowMarker(monitor, now);
+  if (kind === "overdue") {
+    const last = monitor.lastResult;
+    if (!last) return null;
+    const time = formatTimeOfDay(last.timestampMs);
+    return { text: tf("monitor.reason.overdue", { time }), tone: "warning" };
+  }
+  if (!REASON_KINDS.has(kind)) return null;
+  const text = monitor.reason ?? monitorFailure(monitor);
+  return text ? { text, tone: "error" } : null;
 }
 
 /**
  * What a failed monitor's row says under it (#8333), on the sidebar's one
- * failed-row line, as a failed agent's row does: why, readable at rest, and
- * what helps: its next step (Set it up again), Edit… and, when it is
- * stopped, Start. An overdue one says since when it has not checked (#9039).
+ * failed-row line, as a failed agent's row does: why
+ * ({@link monitorReasonText}), readable at rest, and what helps: its next step
+ * (Set it up again), Edit… and, when it is stopped, Start. An overdue one says
+ * since when it has not checked (#9039); it runs, so nothing to start.
  * `null` for every other state: those say all in their mark.
  */
 export function monitorReasonLine(
@@ -312,11 +418,9 @@ export function monitorReasonLine(
   host: HostChoice,
   agentConnected: boolean
 ): RowReason<MonitorReasonStepId> | null {
-  const { kind } = monitorRowMarker(monitor, now);
-  if (kind === "overdue") return overdueReason(monitor);
-  if (!REASON_KINDS.has(kind)) return null;
-  const text = monitor.reason ?? monitorFailure(monitor);
-  if (!text) return null;
+  const reason = monitorReasonText(monitor, now);
+  if (!reason) return null;
+  if (reason.tone === "warning") return { ...reason, steps: [] };
   const nextSteps = monitorNextSteps(monitor, host, agentConnected);
   const runs = monitorRunActions(monitor, host);
   const steps: RowReason<MonitorReasonStepId>["steps"] = [
@@ -329,5 +433,5 @@ export function monitorReasonLine(
       ? [{ id: "start" as const, label: t("service.action.start") }]
       : []),
   ];
-  return { text, steps, tone: "error" };
+  return { ...reason, steps };
 }

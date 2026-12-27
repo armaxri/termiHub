@@ -18,4 +18,12 @@ export type RemoteDesktopStateEvent = { session_id: string, state: import("./Gra
  * with `message` as the OS detail. Absent for an unclassified failure and
  * for every non-failure state.
  */
-code?: import("./IpcErrorCode").IpcErrorCode, };
+code?: import("./IpcErrorCode").IpcErrorCode, 
+/**
+ * Milliseconds until the auto-reconnect loop's next re-dial, on a
+ * `reconnecting` state that waits out its backoff (#9388), so the tab
+ * counts down like a terminal's reconnect strip. On such a state
+ * `message` and `code` describe why the previous attempt failed. Absent
+ * for every other state.
+ */
+next_attempt_in_ms?: number, };

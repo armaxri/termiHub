@@ -38,6 +38,10 @@ const STATES = {
   sidebar: "Which monitors check, from where, and which do not right now?",
   "sidebar--failed":
     "A monitor stopped after its check failed and one still down: each says why under its row, at rest, with Edit… (and Start once stopped); Stopped differs from Down. An overdue one says since when it has not checked, in the warning tone.",
+  "sidebar--filtered":
+    "Show only, as Services (#9344): the Down chip pressed, only the down monitor listed, and the line under the chips says what shows with Show all.",
+  "sidebar--closed":
+    "Monitors folded with problems (#9344): its header names the first two in the group-line style, a Services group's look, and the rest in its tooltip.",
   panel:
     "The monitor page with one open: its state and actions on its header, and why it does not check.",
   "panel--new":
@@ -359,11 +363,64 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("monitor-reason-step-setUpAgain-cloud"))).toBeVisible();
         // A row without a failure says nothing under it.
         await expect(page.locator(id("monitor-reason-here"))).toHaveCount(0);
+        // #9344: the shared Show only chips count what needs a look, by the
+        // word each row shows, the most urgent first; up, paused and stopped
+        // by the user are not counted. Open, the header does not repeat them.
+        await expect(page.locator(`${id("network-monitors-counts")} button`)).toHaveText([
+          "1 down",
+          "1 not started",
+          "1 failed",
+          "1 overdue",
+          "1 offline",
+        ]);
+        await expect(page.locator(id("network-monitors-counts"))).toHaveClass(/ui-show-only/);
+        await expect(page.locator(id("network-monitors-problems"))).toHaveCount(0);
         await shot(page, "sidebar--failed", id("sidebar"));
         // Its menu has the fix (#7955).
         await openMore(page, "failed");
         await expect(page.locator(id("monitor-menu-edit-failed"))).toBeVisible();
         await expect(page.locator(id("monitor-menu-start-failed"))).toBeVisible();
+      });
+
+      test("sidebar--filtered", async ({ page }) => {
+        await boot(page, theme, {
+          network_http_monitor_list: [FAILED, DOWN, STOPPED, OVERDUE, ...MONITORS],
+        });
+        await page.locator(id("monitor-count-down")).click();
+        await expect(page.locator(id("monitor-count-down"))).toHaveAttribute(
+          "aria-pressed",
+          "true"
+        );
+        await expect(
+          page.locator(`${id("network-monitors-list")} [data-testid^="monitor-row-"]`)
+        ).toHaveCount(1);
+        await expect(page.locator(id("monitor-row-down"))).toBeVisible();
+        await expect(page.locator(id("network-monitors-shown"))).toContainText(
+          "Only monitors that are down."
+        );
+        await page.mouse.move(0, 0);
+        await shot(page, "sidebar--filtered", id("sidebar"));
+        // Pressed again, every monitor shows again.
+        await page.locator(id("monitor-count-down")).click();
+        await expect(page.locator(id("network-monitors-shown"))).toHaveCount(0);
+        await expect(page.locator(id("monitor-row-here"))).toBeVisible();
+      });
+
+      test("sidebar--closed", async ({ page }) => {
+        await boot(page, theme, {
+          network_http_monitor_list: [FAILED, DOWN, STOPPED, OVERDUE, ...MONITORS],
+        });
+        await page.locator(id("network-monitors-toggle")).click();
+        const problems = page.locator(id("network-monitors-problems"));
+        await expect(problems).toBeVisible();
+        // The first two are named; the line drops whole parts when narrow.
+        await expect(problems).toHaveText(/^1 down( · 1 not started)?$/);
+        await expect(
+          problems.locator(".sidebar-group-count__problem--error svg[data-icon=failure]").first()
+        ).toBeVisible();
+        await expect(page.locator(id("network-monitors-counts"))).toHaveCount(0);
+        await page.mouse.move(0, 0);
+        await shot(page, "sidebar--closed", id("sidebar"));
       });
 
       test("panel", async ({ page }) => {

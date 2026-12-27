@@ -53,12 +53,13 @@ const PLAIN_DISABLED_ROWS: Record<string, number> = {
   "components/Sidebar/FileBrowserDrivePicker.tsx": 3,
   "components/Sidebar/FolderTreeMenu.tsx": 1,
   "components/Sidebar/MoveToFolderSubmenu.tsx": 2,
+  "components/StatusBar/MonitorMenuItems.tsx": 2,
   "components/StatusBar/MonitoringRefreshSubmenu.tsx": 1,
-  "components/StatusBar/StatusBar.tsx": 4,
+  "components/StatusBar/StatusBar.tsx": 2,
   "components/Terminal/SerialLineMenuItems.tsx": 1,
   "components/Terminal/TabManagementMenu.tsx": 2,
   "components/Terminal/WindowPickerItems.tsx": 1,
-  "components/ui/ResponsiveToolbar.tsx": 2,
+  "components/ui/ResponsiveToolbar.tsx": 1,
   "components/ui/RowMenuItems.tsx": 2,
 };
 

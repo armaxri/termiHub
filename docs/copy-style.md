@@ -628,6 +628,14 @@ same title, sentence and button. Search with no results is the one `SidebarNoRes
 the search renders under its field ("No sessions match “x”." with a **Clear search** button). `app/src/components/ui/sidebarEmptyStateGuard.test.ts` checks every use for
 an icon and the title form.
 
+A list whose file a newer termiHub saved is not empty, only hidden: it shows `LockedStoreState`
+(`app/src/components/Settings/LockedStoreState.tsx`, #9368) instead, in the Connections, Services
+and Workspaces sidebars and, for connections, in place of the first-run welcome. Its title says
+what is locked ("Your connections were saved by a newer termiHub"), its line says nothing is lost,
+and it offers **Get the latest version**, **Show in folder** and **What happened?** (the recovery
+dialog again). It never offers to create or import, and the list's New entries are off with the
+same reason.
+
 ## Changing existing copy
 
 - Update every test, system test and visual expectation that asserts the old string.

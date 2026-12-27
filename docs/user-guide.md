@@ -34,7 +34,7 @@ termiHub uses a VS Code-inspired three-column layout:
 
 **Folders** — Create folders via the toolbar icon. Drag and drop connections between folders. Deleting a folder moves children to the parent.
 
-**Import & Export** — Imports are one-time steps, so they all live on **Settings → Import & migration**: import hosts from your `~/.ssh/config`, onboard hosts from a CSV / host inventory, import or export connections as a JSON file, and migrate from **MobaXterm** or **PuTTY** (described in [Importing from MobaXterm](#importing-from-mobaxterm) and [Importing from PuTTY](#importing-from-putty) below). **Import or export…**, last in the toolbar's **⋯** menu of Connections, Workspaces and Automations, opens that page at the list's own section. **Export connections…**, **Export automations…** and **Export workspaces…** each open a list of what goes into the file, in its folders, with everything ticked: untick what should stay out (a folder's box ticks or unticks all that is in it, the box at the top all of them). An export of part of the connections takes only the folders those connections are in; the connection export still asks whether credentials go into the file, encrypted. **Import connections…** first says how many connections in the file are new and names the ones already here, which are skipped; the result toast offers **Show** and **Undo**. A file that is not a connections export says so and offers **Choose another file…**, or **Restore backup…** for a backup. To move all app data to a new machine, use **Settings → Backup & restore**. Your preferences have rows on the same page: **Export settings…** and **Import settings…** open Back up and Restore with only **Settings** ticked (appearance, terminal, keyboard and the rest, without connections or passwords), and **Import / export keyboard shortcuts** and **Import / export themes** work exactly like the buttons on **Settings → Keyboard** and **Settings → Appearance**; **Export theme…** lists your custom themes, the one in use ticked. In the connection editor, **Fill from ~/.ssh/config…** fills in the SSH connection you are editing from one host of your OpenSSH config. Two common `ProxyCommand` forms are taken over: `ssh -W %h:%p bastion` (also with `-q`, `-p`, `-l`, `-i`, `-J` or `user@bastion`) becomes a jump host, resolved through the same config like a `ProxyJump`, and `nc -X 5|4|connect -x proxy:port %h %p` (or `ncat --proxy proxy:port --proxy-type socks5|socks4|http %h %p`) fills in the connection's **Proxy** settings; the host's row shows the route (`via bastion`, `via SOCKS5 proxy proxy:1080`). Both list, under each host, the settings termiHub cannot take over: any other `ProxyCommand` (the connection then goes directly to the host: such hosts start unselected and **Select all** leaves them out, and **Fill from ~/.ssh/config…** asks before taking one), a `HostKeyAlias` or a separate known-hosts file (you may be asked to trust the host key again), and any `IdentityFile` after the first.
+**Import & Export** — Imports are one-time steps, so they all live on **Settings → Import & migration**: import hosts from your `~/.ssh/config`, onboard hosts from a CSV / host inventory, import or export connections as a JSON file, and migrate from **MobaXterm** or **PuTTY** (described in [Importing from MobaXterm](#importing-from-mobaxterm) and [Importing from PuTTY](#importing-from-putty) below). **Import or export…**, last in the toolbar's **⋯** menu of Connections, Workspaces and Automations, opens that page at the list's own section. **Export connections…**, **Export automations…** and **Export workspaces…** each open a list of what goes into the file, in its folders, with everything ticked: untick what should stay out (a folder's box ticks or unticks all that is in it, the box at the top all of them). An export of part of the connections takes only the folders those connections are in; the connection export still asks whether credentials go into the file, encrypted. **Import connections…** first says how many connections in the file are new and names the ones already here, which are skipped; the result toast offers **Show** and **Undo**. A file that is not a connections export says so and offers **Choose another file…**, or **Restore backup…** for a backup. To move all app data to a new machine, use **Settings → Backup & restore**. Your preferences have rows on the same page: **Export settings…** and **Import settings…** open Back up and Restore with only **Settings** ticked (appearance, terminal, keyboard and the rest, without connections or passwords), and **Import / export keyboard shortcuts** and **Import / export themes** work exactly like the buttons on **Settings → Keyboard** and **Settings → Appearance**; **Export theme…** lists your custom themes, the one in use ticked. In the connection editor, **Fill from ~/.ssh/config…** fills in the SSH connection you are editing from one host of your OpenSSH config. The jump-host section's **Import from ~/.ssh/config** opens the same list. Once your config has more than eight hosts, a search box above the list finds one by alias, host name or user. The list includes the hosts of files your config pulls in with `Include`. If the config cannot be read, the dialog says why, for example a file without read permission, and **Try again** reads it again. Two common `ProxyCommand` forms are taken over: `ssh -W %h:%p bastion` (also with `-q`, `-p`, `-l`, `-i`, `-J` or `user@bastion`) becomes a jump host, resolved through the same config like a `ProxyJump`, and `nc -X 5|4|connect -x proxy:port %h %p` (or `ncat --proxy proxy:port --proxy-type socks5|socks4|http %h %p`) fills in the connection's **Proxy** settings; the host's row shows the route (`via bastion`, `via SOCKS5 proxy proxy:1080`). Both list, under each host, the settings termiHub cannot take over: any other `ProxyCommand` (the connection then goes directly to the host: such hosts start unselected and **Select all** leaves them out, and **Fill from ~/.ssh/config…** asks before taking one), a `HostKeyAlias` or a separate known-hosts file (you may be asked to trust the host key again), and any `IdentityFile` after the first.
 
 **External connection files** — Load shared connection configs from external JSON files (e.g., from a git repo). Add them under **Settings → External files → External connection files**. External connections appear read-only with a git-folder icon.
 
@@ -170,10 +170,11 @@ the agent runs as that user.
 1. Turn on **Settings → General → Allow experimental features**.
 2. In the **Connections** sidebar, click **New remote agent** (the **+** in the **Remote agents**
    section header).
-3. On the **Connection** tab, enter the server's SSH host, port, user and authentication, and
-   save.
-4. The new agent's row says the agent is not installed yet. Click **Set up agent** (also in the
-   agent's … menu as **Set up agent…**).
+3. On the **Connection** tab, enter the server's SSH host, port, user and authentication.
+   **Test** checks that this SSH sign-in works, without saving or touching the agent. Then
+   click **Save and connect** (or **Save** to connect later).
+4. On a server without the agent yet, the new agent's row says the agent is not installed.
+   Click **Set up agent** (also in the agent's … menu as **Set up agent…**).
 5. The setup dialog detects the server's platform. Check **Target architecture**, pick the
    **Binary source** (**Download from GitHub** fetches the build that matches this termiHub;
    **Use local file** sends a binary you already have) and the **Remote install path**, then
@@ -602,7 +603,8 @@ sessions in a hidden group keep running, so switching groups never disconnects a
   group.
 - With two or more groups, each shows as a chip on the left of the toolbar. Click a chip to switch
   to it; `Cmd+Shift+]` / `Cmd+Shift+[` (`Ctrl+Shift+]` / `Ctrl+Shift+[`) go to the next or
-  previous group.
+  previous group, and so do `Cmd+Shift+PageDown` / `Cmd+Shift+PageUp`
+  (`Ctrl+Shift+PageDown` / `Ctrl+Shift+PageUp`) on keyboards without plain bracket keys.
 - **Double-click** a chip or press <kbd>F2</kbd> on it to rename it in place, as a tab renames; an
   empty name brings back "Group N". **Right-click** it for Rename, Set color…, Move left,
   Move right, Close tab group and Close other groups. Drag chips to reorder them; chips that do not
@@ -846,8 +848,10 @@ whose box ticks or clears that window's tabs. A window whose tabs you all untick
 and the window you last worked in gets the focus again.
 
 After a crash, the next start says **termiHub quit unexpectedly last time** and what happened to
-the tabs: reopened (Always), waiting in **Reopen your tabs from before the crash?** (Ask), or not
-reopened (Never). **View report** opens the crash report, titled with its date and the version
+the tabs: waiting in **Reopen your tabs from before the crash?** (Ask, and Always too: one of the
+tabs may have caused the crash, so termiHub asks before reopening them this once), or not
+reopened (Never). The prompt waits until an unlock or recovery dialog is closed, then lists the tabs against the
+connections that loaded; a tab whose connection is gone says **connection deleted**. **View report** opens the crash report, titled with its date and the version
 that crashed. **Settings → General → Crash reports** lists past reports the same way. A remote
 agent's crash reports are listed the same way from its **Crash reports…** (the connected agent's
 menu, or the command palette).
@@ -861,7 +865,7 @@ termiHub works with files on this computer and on your servers (SSH/SFTP, FTP/FT
 - **The transfer view** puts this computer and a server side by side to copy files both ways. Open it from a connection's **Open transfer view**, the File browser's ⋯ menu, or **Open transfer view…** in the command palette. The server side's **Remote connection** picker lists the open sessions it can browse with their type icon and the name their tab shows, so two sessions of one connection read `web-01` and `web-01 (2)`, each with the account and host it browses below. A remote desktop whose file transfer is ready is listed by its route (for example `desk.example · SFTP`), so you can copy to and from it without opening a second connection. Each side looks and works like the File browser: the same rows, the same Back, Forward, Up and Refresh buttons, and the same ⋯ menu with **Bookmarks** and **Show hidden files**, and a row's menu with the same **Copy as text** (**Copy name**, **Copy path**) and, on this computer, the same item that shows the file in your system's file manager. In a small window (800×600) the sidebar steps aside while the transfer view is the active tab, so both sides stay side by side; the activity bar still opens it over the view. Where the sides must stack, each keeps its path and its Back, Forward, Up and Refresh buttons on one line, so more files show.
 - **Names that already exist:** copying, moving, pasting or uploading onto a name the folder already holds asks first, the same way everywhere: **Skip**, **Keep both** (the copy gets a free name like `report (1).txt`) or replace it. For several files one question covers them all, or **Choose for each item**. A folder copied onto a folder of the same name is merged into it: the question says how many files inside have the same name and will be replaced, and with none it is a plain **Merge**. A folder can't be moved or renamed onto a folder of the same name: the question says so, and the move needs a new name first, or a copy to merge.
 - **Naming files and folders:** **New file**, **New folder** and **Rename** open a name field in the list, in the File browser and in the transfer view alike. <kbd>Enter</kbd> or clicking elsewhere saves, <kbd>Escape</kbd> cancels. A name with `/` or `\`, `.` or `..`, or a name the folder already holds is refused under the field. On Windows, a folder on this computer also refuses the names Windows can't hold: `< > : " | ? *`, a name ending with a dot or a space, and the device names CON, PRN, AUX, NUL, COM1–COM9 and LPT1–LPT9 (with or without an extension). When the folder can't take the new file or folder (for example, you don't have permission), the field stays open on what you typed and says why.
-- **Transfers** — uploads and downloads run in the background and are listed in the docked **Transfers** panel, where you can pause, resume, cancel or retry them. Each row names the server it goes to or comes from (for example `deploy@build (SFTP) · /srv/data`), the way the File browser names it; when every row is on one server, the panel header names it once instead. Copies made in the transfer view are listed here too. A folder upload, download or paste is one folder row: it shows the whole copy's progress and how many of its files landed out of the whole folder (for example _38 of 212 files_), counted as the copy starts, and its pause, cancel and retry act on that copy's files only, never on other transfers. When a file fails, the folder row names it. Click the arrow before the folder's name to show or hide its files; the panel header and the status bar count the folder copy as one transfer. **Retry failed** retries every failed transfer at once, and **Clear finished** removes every transfer that is no longer running (done, failed or cancelled). Open the panel with **Show transfers** in the palette or the count in the status bar. Failed transfers are counted with the failure mark in the panel header, the status bar and the file browser's transfer line.
+- **Transfers** — uploads and downloads run in the background and are listed in the docked **Transfers** panel, where you can pause, resume, cancel or retry them. Each row names the server it goes to or comes from (for example `deploy@build (SFTP) · /srv/data`), the way the File browser names it; when every row is on one server, the panel header names it once instead. Copies made in the transfer view are listed here too. A folder upload, download or paste is one folder row: it shows the whole copy's progress and how many of its files landed out of the whole folder (for example _38 of 212 files_), counted as the copy starts, and its pause, cancel and retry act on that copy's files only, never on other transfers. Several files downloaded, uploaded or dropped at once are one row the same way (for example _12 files_ into `/srv/app`): every file is queued at once, so the row's Cancel, or **Cancel all**, also stops the files that have not started, pausing one file does not hold back the others, and the files still waiting are there again after a relaunch. When a file fails, the folder row names it. Click the arrow before the folder's name to show or hide its files; the panel header and the status bar count the folder copy as one transfer. **Retry failed** retries every failed transfer at once, and **Clear finished** removes every transfer that is no longer running (done, failed or cancelled). Open the panel with **Show transfers** in the palette or the count in the status bar. Failed transfers are counted with the failure mark in the panel header, the status bar and the file browser's transfer line.
 - **Bookmarks** keep the folders you visit often, per server (⋯ ▸ **Bookmarks**).
 - **A folder that won't open** stays closed and the folder you were in stays on screen. The message names the folder that failed and says why ("Couldn't open “secret”: you don't have permission."). When Retry can't help (no permission, the folder is gone), the first button is **Stay in** the folder you were in; **Retry** is still offered next to it.
 - **Editing:** double-click a file to edit it in the [built-in editor](#built-in-editor), remote files included; saving writes it back to the server. Right-click a remote file or folder to rename, delete, change its permissions or owner, or open it in VS Code.
@@ -1193,12 +1197,24 @@ shows its latest value, peak and average, and its chart names the top of its sca
 usage, the highest rate for network. Hover a chart, or focus it and use the arrow keys, to read
 a point's value and how long ago it was taken.
 
+Usage charts draw faint lines at your warning and critical thresholds (Settings ▸ Monitoring),
+and the latest value takes the same amber or red as the status bar, with the "Amber from … · Red
+from …" legend under the span. When monitoring is paused, stale, reconnecting or offline, the
+dialog leads with the same state line as the menu, the charts turn grey, and the span and the
+axis end at the last reading ("1 min 30 s ending 2 min ago") instead of "now".
+
 **View processes** lists the host's top 50 processes by the sorted column: click **MEM%** to see
 the top 50 by memory, not just the busiest 50 re-sorted. The line above the table says what it
 holds. The **Search processes** box finds processes by name, user or PID across the whole host. While the
 pointer is over the rows or a row has focus, the order holds and only the values update; the list
 re-sorts when you move away. A session on an older remote agent lists its top 50 by CPU only, and
 the panel says to update the agent.
+
+**CPU%** is current use, measured over about half a second on every host: local, agents, SSH,
+Docker and WSL. It is a percentage of one core, so a process busy on four cores reads 400 %; a
+line under the caption says so when a process passes 100 %. A remote host without `/proc` (a
+macOS server, for example) can only report the average over each process's run time: the header
+then reads **CPU% (avg)** and a line explains it.
 
 - **Settings → Monitoring → Host monitoring** (on by default) turns monitoring of remote sessions
   on or off; a connection's own monitoring setting overrides it.
@@ -1213,6 +1229,9 @@ the panel says to update the agent.
   disk or swap stays critical, or whose monitor goes offline, shows a notification (kept under
   the notification bell) and a status-bar chip such as **1 host needs a look**. Down HTTP
   monitors are listed in the same chip. Pick an entry to bring its tab or monitor to the front.
+  CPU never alerts: a busy CPU is not running out. Critical usage shows red; a monitor that went
+  offline shows amber, on the notification and in the chip alike. An alert names the machine,
+  or `user@host` when another monitored tab is on the same machine.
 
 Disk figures cover one filesystem, named beside the reading: **Disk (/)** for a remote host,
 **Disk (Data)** for a Mac, **Disk (C:)** for Windows. A separately mounted `/var` or `/home` is
@@ -1242,21 +1261,21 @@ day.
 
 The most-used default shortcuts:
 
-| Action                         | macOS                         | Windows / Linux                     |
-| ------------------------------ | ----------------------------- | ----------------------------------- |
-| New local terminal             | `` Cmd+Shift+` ``             | `` Ctrl+Shift+` ``                  |
-| Close active tab               | `Cmd+W`                       | `Ctrl+Shift+W`                      |
-| Next / previous tab            | `Ctrl+Tab` / `Ctrl+Shift+Tab` | `Ctrl+Tab` / `Ctrl+Shift+Tab`       |
-| Reopen closed tab              | `Ctrl+Cmd+T`                  | `Alt+Shift+T`                       |
-| Command palette                | `Cmd+P` / `Cmd+Shift+P`       | `Ctrl+Shift+P`                      |
-| Find in terminal               | `Cmd+F`                       | `Ctrl+Shift+F`                      |
-| Jump to previous / next prompt | `Cmd+Up` / `Cmd+Down`         | `Ctrl+Shift+Up` / `Ctrl+Shift+Down` |
-| Split right / split down       | `Cmd+\` / `Cmd+Shift+\`       | `Alt+Shift+\` / `Alt+Shift+-`       |
-| Toggle sidebar                 | `Cmd+B`                       | `Ctrl+Shift+B`                      |
-| Open settings                  | `Cmd+,`                       | `Ctrl+,`                            |
-| Show all keyboard shortcuts    | `Cmd+K` `Cmd+S`               | `Ctrl+F1`                           |
-| … outside a terminal           | `F1`                          | `F1`                                |
-| Save file (in editor)          | `Cmd+S`                       | `Ctrl+S`                            |
+| Action                         | macOS                                             | Windows / Linux                               |
+| ------------------------------ | ------------------------------------------------- | --------------------------------------------- |
+| New local terminal             | `` Cmd+Shift+` `` / `Cmd+T`                       | `` Ctrl+Shift+` `` / `Alt+Shift+N`            |
+| Close active tab               | `Cmd+W`                                           | `Ctrl+Shift+W`                                |
+| Next / previous tab            | `Ctrl+Tab` / `Ctrl+Shift+Tab`                     | `Ctrl+Tab` / `Ctrl+Shift+Tab`                 |
+| Reopen closed tab              | `Ctrl+Cmd+T`                                      | `Alt+Shift+T`                                 |
+| Command palette                | `Cmd+P` / `Cmd+Shift+P`                           | `Ctrl+Shift+P`                                |
+| Find in terminal               | `Cmd+F`                                           | `Ctrl+Shift+F`                                |
+| Jump to previous / next prompt | `Cmd+Up` / `Cmd+Down`                             | `Ctrl+Shift+Up` / `Ctrl+Shift+Down`           |
+| Split right / split down       | `Cmd+\` / `Cmd+D` / `Cmd+Shift+\` / `Cmd+Shift+D` | `Alt+Shift+\` / `Alt+Shift+D` / `Alt+Shift+-` |
+| Toggle sidebar                 | `Cmd+B`                                           | `Ctrl+Shift+B`                                |
+| Open settings                  | `Cmd+,`                                           | `Ctrl+,`                                      |
+| Show all keyboard shortcuts    | `Cmd+K` `Cmd+S`                                   | `Ctrl+F1`                                     |
+| … outside a terminal           | `F1`                                              | `F1`                                          |
+| Save file (in editor)          | `Cmd+S`                                           | `Ctrl+S`                                      |
 
 Windows/Linux defaults use `Ctrl+Shift` or `Alt+Shift` so that common shell keys such as `Ctrl+W` and `Ctrl+B` still reach the terminal. Bare function keys such as `F1` and `F6` go to the program running in a focused terminal (htop, mc, nano, …); their `Ctrl` / `Cmd` variants work there too. Every shortcut can be rebound under **Settings → Keyboard**. See [Keyboard Shortcuts & Conflict Avoidance](keyboard-shortcuts.md) for the reasoning and the prompt-navigation and focus keys.
 
@@ -1423,7 +1442,9 @@ On macOS and Windows, use the full path, or add the folder to your `PATH`.
 ## Updates
 
 termiHub checks for a new release on startup and every 24 hours (**Settings → Updates → Check
-for updates automatically**; **Check for updates** always works, here and in **About**). A new
+for updates automatically**; **Check for updates** always works, here and in **About**). Every
+way to Updates opens **Settings → Updates**: the status-bar chip, the gear menu's **Updates**,
+**About**'s check, the command palette and the recovery dialog's **Get the latest version**. A new
 version shows in the status bar and in a popup. **What's new** shows its release notes in place,
 the same way in the popup and in **Settings → Updates**; links in them open in your browser.
 termiHub never installs an update on its own: where the release carries the signed in-app updater

@@ -25,7 +25,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 use tauri::Emitter;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Notify};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
@@ -171,6 +171,14 @@ pub struct RemoteDesktopStateEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional, type = "import(\"./IpcErrorCode\").IpcErrorCode"))]
     pub code: Option<IpcErrorCode>,
+    /// Milliseconds until the auto-reconnect loop's next re-dial, on a
+    /// `reconnecting` state that waits out its backoff (#9388), so the tab
+    /// counts down like a terminal's reconnect strip. On such a state
+    /// `message` and `code` describe why the previous attempt failed. Absent
+    /// for every other state.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional, type = "number"))]
+    pub next_attempt_in_ms: Option<u64>,
 }
 
 /// The typed [`IpcErrorCode`] a graphical connect failure carries on its
@@ -418,6 +426,9 @@ struct GraphicalSession {
     /// The SSH session of the saved SSH connection a direct session links as
     /// its file route (#4194), once opened; dropped with the session.
     linked_ssh: LinkedSshCache,
+    /// Ends the auto-reconnect loop's backoff wait at once (#9388): the tab's
+    /// Retry now.
+    retry_now: Arc<Notify>,
 }
 
 /// What an agent-routed connect hands the shared connect path (#3241).
@@ -859,6 +870,7 @@ impl GraphicalSessionManager {
         let held: SharedHeldInput = Arc::default();
         let last_clipboard: LastClipboard = Arc::default();
         let establish_failure: EstablishFailure = Arc::default();
+        let retry_now = Arc::new(Notify::new());
 
         // The supervisor runs the frame + cursor (+ RDP cert-prompt) pumps and,
         // after an unexpected drop, the auto-reconnect loop (#3364).
@@ -880,6 +892,7 @@ impl GraphicalSessionManager {
             jitter: self.jitter,
             on_reactivated: self.on_reactivated(&session_id),
             establish_failure: establish_failure.clone(),
+            retry_now: retry_now.clone(),
             sink: sink.clone(),
         };
         // Once the session ends for good (it rests in a terminal or manual-
@@ -922,6 +935,7 @@ impl GraphicalSessionManager {
             file_channel,
             saved_connection_id: None,
             linked_ssh: LinkedSshCache::default(),
+            retry_now,
         };
         self.sessions
             .lock()
@@ -929,6 +943,19 @@ impl GraphicalSessionManager {
             .insert(session_id.clone(), session);
 
         Ok(session_id)
+    }
+
+    /// Skip the rest of the auto-reconnect loop's backoff wait and re-dial now
+    /// (#9388), the tab's Retry now. A no-op while no wait is running: an
+    /// attempt already dialling, or a session that is up or at rest.
+    pub async fn retry_reconnect_now(&self, session_id: &str) -> Result<(), TerminalError> {
+        let sessions = self.sessions.lock().await;
+        let session = sessions
+            .get(session_id)
+            .ok_or_else(|| TerminalError::SessionNotFound(session_id.to_string()))?;
+        // Wakes only a wait in progress, so a press never shortens a later one.
+        session.retry_now.notify_waiters();
+        Ok(())
     }
 
     /// Remember the saved connection `session_id` was opened from (#4205).
@@ -1558,6 +1585,27 @@ pub(crate) fn emit_coded_state<S: GraphicalEventSink>(
         reconnect_attempt,
         message,
         code,
+        next_attempt_in_ms: None,
+    });
+}
+
+/// Say that the auto-reconnect loop waits `next_attempt_in` before re-dial
+/// `attempt` (#9388), with why the previous attempt failed, if one did.
+pub(crate) fn emit_reconnecting<S: GraphicalEventSink>(
+    sink: &S,
+    session_id: &str,
+    attempt: u32,
+    next_attempt_in: Duration,
+    last_error: Option<(String, Option<IpcErrorCode>)>,
+) {
+    let (message, code) = last_error.map_or((None, None), |(m, c)| (Some(m), c));
+    sink.emit_state(&RemoteDesktopStateEvent {
+        session_id: session_id.to_string(),
+        state: GraphicalState::Reconnecting,
+        reconnect_attempt: attempt,
+        message,
+        code,
+        next_attempt_in_ms: Some(u64::try_from(next_attempt_in.as_millis()).unwrap_or(u64::MAX)),
     });
 }
 

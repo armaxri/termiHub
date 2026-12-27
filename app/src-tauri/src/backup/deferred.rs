@@ -317,7 +317,8 @@ fn remove_recorded_key_id(config_dir: &Path) {
 
 fn warning(message: &str, details: String) -> RecoveryWarning {
     RecoveryWarning {
-        kind: RecoveryWarningKind::Recovered,
+        kind: RecoveryWarningKind::RestoreFailed,
+        backup_path: None,
         file_name: "backup restore".to_string(),
         message: message.to_string(),
         details: Some(details),

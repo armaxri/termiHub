@@ -77,12 +77,12 @@ describe("useDownloadEntries", () => {
     container.remove();
   });
 
-  async function run(local: boolean, entries: FileEntry[]) {
+  async function run(local: boolean, entries: FileEntry[], queued = false) {
     const requestWriteBatch = vi.fn((_requests: FileWriteRequest[]) => Promise.resolve());
     const downloadEntryTo = vi.fn(() => Promise.resolve());
     let download: ((entries: FileEntry[]) => Promise<void>) | undefined;
     function Harness() {
-      download = useDownloadEntries({ local, downloadEntryTo, requestWriteBatch });
+      download = useDownloadEntries({ local, queued, downloadEntryTo, requestWriteBatch });
       return null;
     }
     await act(async () => {
@@ -121,6 +121,20 @@ describe("useDownloadEntries", () => {
     expect(downloadEntryTo).toHaveBeenCalledWith(sub, "/downloads", {
       destName: undefined,
       overwrite: false,
+    });
+  });
+
+  it("marks every entry queued on a queue-capable session and hands on the group (#9402)", async () => {
+    const a = entry("a.log");
+    const { requestWriteBatch, downloadEntryTo } = await run(false, [a, entry("b.log")], true);
+    const [requests] = requestWriteBatch.mock.calls[0];
+    expect(requests.map((r) => r.queued)).toEqual([true, true]);
+    const group = { id: "g", name: "2 files", destination: "/downloads" };
+    await requests[0].run("a.log", false, group);
+    expect(downloadEntryTo).toHaveBeenCalledWith(a, "/downloads", {
+      destName: undefined,
+      overwrite: false,
+      group,
     });
   });
 

@@ -14,6 +14,7 @@ import {
   offerTerminalLeaveHint,
   TERMINAL_LEAVE_HINT_MS,
   terminalLeaveHintText,
+  terminalLeaveKeys,
 } from "./terminalLeaveKeys";
 
 let container: HTMLDivElement;
@@ -56,6 +57,9 @@ describe("TerminalLeaveHint", () => {
     expect(shown).toHaveLength(1);
     expect(shown[0].textContent).toBe(terminalLeaveHintText());
     expect(shown[0].getAttribute("aria-hidden")).toBe("true");
+    // The key is the shared key cap (#9413); the rest of the line is text.
+    const cap = shown[0].querySelector("kbd.ui-keycap");
+    expect(cap?.textContent).toBe(terminalLeaveKeys().next);
   });
 
   it("goes away on its own and does not come back", () => {

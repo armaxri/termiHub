@@ -1,6 +1,8 @@
 import { LayoutGrid, Plus, Save } from "lucide-react";
 import { SidebarEmptyState, type SidebarEmptyAction } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { LockedStoreState } from "@/components/Settings/LockedStoreState";
+import { useLockedStores } from "@/hooks/useLockedStores";
 
 /** What the Workspaces area is for (#6580). */
 export const WORKSPACES_PURPOSE =
@@ -26,12 +28,16 @@ export interface WorkspacesEmptyStateProps {
  * them as they are, so "Save current layout" is the primary button and the
  * editor is the second way. With nothing to save (no tabs, or only tabs a
  * workspace does not keep, such as Settings, #9277): only "New workspace".
+ *
+ * When a newer termiHub saved the workspaces, it shows the shared locked state
+ * instead, with no create offer (#9368).
  */
 export function WorkspacesEmptyState({
   hasSavableTabs,
   onNew,
   onSaveCurrent,
 }: WorkspacesEmptyStateProps) {
+  const locked = useLockedStores().includes("workspaces");
   const newWorkspace: SidebarEmptyAction = {
     label: "New workspace",
     icon: <Plus size={ICON_SIZE.sm} />,
@@ -44,6 +50,9 @@ export function WorkspacesEmptyState({
     onClick: onSaveCurrent,
     testId: "workspace-empty-save-current-btn",
   };
+  if (locked) {
+    return <LockedStoreState stores={["workspaces"]} data-testid="workspaces-locked" />;
+  }
   return (
     <SidebarEmptyState
       icon={LayoutGrid}

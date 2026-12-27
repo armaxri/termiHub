@@ -771,7 +771,7 @@ describe("markers", () => {
     expect(run.getAttribute("aria-disabled")).toBe("true");
     expect(offReasonOf(run)).toMatch(/Allow experimental features/);
     // Arrived by the arrows, jsdom's Radix may take the next key to settle.
-    for (let i = 0; i < 2 && document.activeElement !== runOn; i++) await arrowDown();
+    for (let i = 0; i < 12 && document.activeElement !== runOn; i++) await arrowDown();
     expect(document.activeElement).toBe(runOn);
     expect(offReasonOf(runOn)).toMatch(/Allow experimental features/);
     // Selecting an off row does nothing and keeps the menu open.

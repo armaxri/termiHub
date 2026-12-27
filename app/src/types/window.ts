@@ -371,7 +371,11 @@ export interface QuitWindowLosses {
  * A restart termiHub starts itself (#8569): "Restart to update", "Restore and
  * restart" and "Undo and restart". Each asks every window first, as a quit does.
  */
-export type AppRestartReason = "restartToUpdate" | "restoreAndRestart" | "undoRestoreAndRestart";
+export type AppRestartReason =
+  | "restartToUpdate"
+  | "restoreAndRestart"
+  | "undoRestoreAndRestart"
+  | "restartToRecover";
 
 /** Why every window is asked to agree (#8569): an app quit, or a restart. */
 export type QuitReason = "quit" | AppRestartReason;

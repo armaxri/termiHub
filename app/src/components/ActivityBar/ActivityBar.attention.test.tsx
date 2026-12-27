@@ -156,6 +156,19 @@ describe("activity bar attention (#6901)", () => {
     expect(itemDot.getAttribute("aria-label")).toBe("Update available");
   });
 
+  it("opens Settings ▸ Updates from its Updates item, never a dialog (#9373)", async () => {
+    const openSettingsTab = vi.fn();
+    const openOverlayView = vi.fn();
+    useAppStore.setState({ openSettingsTab, openOverlayView });
+    render();
+    await openGearMenu();
+    await act(async () => {
+      el("settings-menu-updates")!.click();
+    });
+    expect(openSettingsTab).toHaveBeenCalledWith({ category: "updates" });
+    expect(openOverlayView).not.toHaveBeenCalled();
+  });
+
   it("says a restart is left, and a security update in red", () => {
     useAppStore.setState({
       updateInfo: UPDATE,

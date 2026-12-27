@@ -590,6 +590,7 @@ pub fn legacy_warnings(report: &LibraryReport) -> Vec<RecoveryWarning> {
         .iter()
         .map(|(file_name, why)| RecoveryWarning {
             kind: RecoveryWarningKind::Recovered,
+            backup_path: None,
             file_name: file_name.to_string(),
             message: format!(
                 "Could not read {file_name}, which an older termiHub version wrote. What it holds \
@@ -604,6 +605,7 @@ pub fn legacy_warnings(report: &LibraryReport) -> Vec<RecoveryWarning> {
             .iter()
             .map(|(file_name, entries)| RecoveryWarning {
                 kind: RecoveryWarningKind::Recovered,
+                backup_path: None,
                 file_name: file_name.to_string(),
                 message: format!(
                 "{} corrupt {} of {file_name} could not be read and {} not among the automations. \
@@ -637,6 +639,7 @@ pub fn merge_warning(report: &LibraryReport) -> Option<RecoveryWarning> {
     }
     Some(RecoveryWarning {
         kind: RecoveryWarningKind::Recovered,
+        backup_path: None,
         file_name: AutomationStore::FILE_NAME.to_string(),
         message,
         details: None,

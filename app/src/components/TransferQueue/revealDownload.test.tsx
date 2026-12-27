@@ -162,7 +162,7 @@ describe("File browser summary line — reveal the download that just finished",
   it("offers the reveal beside the done line and opens the file's folder", () => {
     view.queue = { t1: row("t1") };
     render(<TransferSummaryChip sessionId="sess-a" />);
-    expect(byTestId("file-browser-transfer-summary")?.textContent).toContain("1 transfer done");
+    expect(byTestId("file-browser-transfer-summary")?.textContent).toContain("1 done");
     const reveal = byTestId("file-browser-transfer-reveal");
     expect(reveal?.textContent).toContain(fileManagerActionLabel());
     expect(reveal?.getAttribute("aria-label")).toBe(`${fileManagerActionLabel()}: copy-me.txt`);
@@ -173,7 +173,7 @@ describe("File browser summary line — reveal the download that just finished",
   it("waits while a transfer is still running", () => {
     view.queue = { t1: row("t1"), t2: row("t2", { state: "active", localPath: "/d/x" }) };
     render(<TransferSummaryChip sessionId="sess-a" />);
-    expect(byTestId("file-browser-transfer-summary")?.textContent).toContain("in progress");
+    expect(byTestId("file-browser-transfer-summary")?.textContent).toContain("1 transferring");
     expect(byTestId("file-browser-transfer-reveal")).toBeNull();
   });
 
@@ -187,7 +187,7 @@ describe("File browser summary line — reveal the download that just finished",
   it("still reports a failure on the line itself", () => {
     view.queue = { t1: row("t1", { state: "failed", error: "Permission denied" }) };
     render(<TransferSummaryChip sessionId="sess-a" />);
-    expect(byTestId("file-browser-transfer-summary")?.textContent).toContain("1 transfer failed");
+    expect(byTestId("file-browser-transfer-summary")?.textContent).toContain("1 failed");
     expect(byTestId("file-browser-transfer-reveal")).toBeNull();
   });
 });
