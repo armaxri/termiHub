@@ -931,7 +931,7 @@ Every saved item deletes through one flow (#7909): the shared delete confirmatio
 [ConfirmDialog](#confirmdialog) with "Don't ask again"), then an Undo toast that restores the item.
 The message names the item in curly quotes, says what goes with it, and whether it can be undone.
 This covers connections, agent connections, folders, automations, schedules, workspaces, tunnels,
-file servers and monitors.
+file servers, monitors and saved Wake-on-LAN devices (#9686).
 
 Exceptions:
 
@@ -982,7 +982,8 @@ confirmation of its own.
   list wires them with `useListMoves` and `useFlatRovingNav`'s `onMove`; its store action goes
   through `reorderAndPersist`, and the backend stores the order with `reorder_by_ids`
   (`termihub_core::util::reorder`). Connections, folders, remote agents, automations, workspaces,
-  schedules, network monitors, favorites and services use them; a guard test fails when a list reorders
+  schedules, network monitors, saved Wake-on-LAN devices (#9686), favorites and services use
+  them; a guard test fails when a list reorders
   another way.
 - **Folders exist where the collection grows**: connections, agent connections, automations
   (#7907), each Services group, SSH tunnels and file servers (#9278), and workspaces (#9419).
