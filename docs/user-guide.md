@@ -85,7 +85,9 @@ type can use one. The `${VAR}` hint sits once, at the first field that expands i
   - **Existing container** — open a shell in a container you already started. Pick it from the list of the runtime's containers (grouped by Compose project, running ones first) or type its name or ID. Stopped containers are marked **Stopped**; when you pick one, the editor notes that termiHub offers to start it when you connect (**Start container and connect**). It is never stopped or removed.
   - **Compose service** — name a Docker Compose service as `project/service` (pick it from the list or type it). At connect time termiHub finds the service's running container by its Compose labels, so `docker compose up --force-recreate` or a scale change that renames the container does not break the connection. If the service runs several replicas, the running one with the lowest replica number (`com.docker.compose.container-number`) is used. A service with no running replica is marked **Stopped** in the list, and the editor notes that termiHub offers to start it when you connect. Connecting to it then shows **Compose service not running** with **Start service and connect**, which starts the replica a connect would pick (the lowest replica number) and opens the shell in it. A service with no containers at all fails with "Container not found". This works for local and agent-hosted connections.
   - **Shell** suggests Auto (bash when the container has it, else sh), bash, sh, zsh and ash; you can also type any other shell or path.
-- **WSL** — Open a session in a Windows Subsystem for Linux distribution (Windows only). Distribution lists the installed distributions. With none installed, the form shows the `wsl --install` command and a Refresh button. If termiHub cannot read the list (the WSL service fails to start, a policy blocks `wsl.exe --list`, or it does not answer within 5 seconds), the form names the reason and you can type the distribution's name instead.
+  - **User** sets who the shell runs as, like `docker exec --user`: a name or UID, optionally with a group (`node`, `1000`, `1000:1000`). In a new container the container runs as that user too. Leave it blank for the image's default user. A user the container does not have fails with "Couldn't start the shell" and a hint naming the user.
+  - **Initial command** runs once the shell waits at its prompt, as for local, WSL and SSH sessions (for example `source venv/bin/activate`). **Command marks (shell hook)** types the hook into bash or zsh once the prompt is up and keeps it off the screen; other shells get nothing.
+- **WSL** — Open a session in a Windows Subsystem for Linux distribution (Windows only). Distribution lists the installed distributions. With none installed, the form shows the `wsl --install` command and a Refresh button. If termiHub cannot read the list (the WSL service fails to start, a policy blocks `wsl.exe --list`, or it does not answer within 5 seconds), the form names the reason and you can type the distribution's name instead. **User** sets who the shell runs as, like `wsl -u` (for example `root` for `apt`); leave it blank for the distribution's default user. termiHub checks the user exists before it starts the shell; a user the distribution does not have fails with "Couldn't start the shell" and a hint naming the user.
 - **FTP / FTPS** — File-transfer connection with a managed transfer queue.
 - **Remote Desktop (RDP / VNC)** — Graphical remote-desktop session. Experimental; enable **Settings → General → Allow experimental features** to use it. VNC carries no audio (RFB has no standard audio channel); use RDP if you need the remote session's sound. Both can reach a server behind a bastion through the same **Jump host** section as SSH: one or more hops, each typed in or a saved SSH connection, with the same password, key file or ssh-agent sign-in. termiHub opens an SSH local forward on the last jump host for the session, checks every host key like any SSH connection's, keeps hop passwords with the saved passwords, and closes the forward with the session. With jump hosts, **Host** and **Port** name the server as the last jump host sees it (`127.0.0.1` is that jump host itself). A VNC or RDP connection can also go through a SOCKS4, SOCKS5 or HTTP proxy (its collapsed **Proxy** group): without jump hosts it dials the server, with jump hosts only the first jump host, as for SSH. The proxy password is saved and asked for at connect time when a Proxy User is set. A proxy cannot be combined with connecting through an agent. Connections saved with the earlier one-hop **SSH tunnel** settings open with that host as their jump host and keep their saved password. For RDP, termiHub dials the jump hosts or proxy itself and hands the RDP sidecar a local port: NLA and TLS still name the real server, and neither the SSH nor the proxy credentials ever reach the sidecar. An RDP server behind a connection broker or load balancer (a Windows RDS farm) works too: when the server redirects the connection, termiHub follows it to the server it names, up to three hops. The new server's certificate is checked before anything is sent to it, and you are asked about an unknown or changed one just as on a first connect. A redirect loop, a fourth redirect, or a redirect on a connection that runs through jump hosts, a proxy or an agent ends the session with a message naming the server.
 - **Remote agent** — Attach to a `termihub-agent` for background sessions on a headless server. Experimental; enable **Settings → General → Allow experimental features** to use it. An agent is not a connection type: you add it in its own **Remote agents** section (see [Set up a remote agent](#set-up-a-remote-agent)), then create connections on it. The agent hosts a subset of the connection types; see [Connection Types on a Remote Agent](#connection-types-on-a-remote-agent).
@@ -214,6 +216,14 @@ What the agent stores on the server, and how to remove it, is in
 reaches the agent: host, port, user, authentication and the agent binary. **Agent** holds what
 the agent does once it runs:
 
+- **Features** — each switch turns one feature off for this agent's sessions only:
+  - **System monitoring** — off: the status bar shows no CPU, memory or disk numbers for them.
+  - **File browser (SFTP)** — off: the File browser stays closed for them and says "Turned off in
+    this agent's settings." with **Edit agent**. **Browse files** and **Open transfer view** leave
+    their menus, and the transfer view does not offer them.
+  - **Docker sessions** — off: **Docker** leaves the Type list of the agent's new connections,
+    and the Type field says why, with **Edit agent**. The agent itself refuses to start a Docker
+    session while the switch is off.
 - **Session defaults** — **Default shell** (picked from the shells the agent reports while it is
   connected; empty means auto-detect) and **Starting directory**. **New shell session** (agent
   menu and command palette) opens in both. A default shell the agent does not list falls back to
@@ -658,11 +668,11 @@ running: nothing reconnects, and the scrollback comes along.
 - **Drag a tab out of the window**: released over another termiHub window, it moves into that
   window; released over the desktop, it opens in a new window at the pointer.
 - **Move several tabs at once**: right-click a tab group's chip and choose **Move group to
-  window**, or right-click a tab and choose **Move all to window** to move every tab of its panel.
-  Both offer **New window** and the other open windows. A group that moves out closes in the
-  window it left and opens in the other window as a group with the same name, color and split
-  panels, even when that window already has a group with that name. If some tabs cannot move, the
-  ones that did stay moved and one message says how many did not, with Retry for those.
+  window**, or right-click a tab in a split and choose **Move panel to window** to move every tab
+  of its panel. Both offer **New window** and the other open windows. A group that moves out
+  closes in the window it left and opens in the other window as a group with the same name, color
+  and split panels, even when that window already has a group with that name. If some tabs cannot
+  move, the ones that did stay moved and one message says how many did not, with Retry for those.
 - After a move, the window the tab went to comes to the front with the tab shown. Moving the
   last tab out of an extra window, by menu or by dragging, closes that window; the main window
   stays open. If a move fails, for example because the other window just closed, the tab stays
@@ -1031,7 +1041,8 @@ The editor never changes bytes you did not edit:
 
 - A **binary file** (an image, an archive, a program) does not open as text. The tab says it is a
   binary file and offers **Download** for a remote file or **Show in folder** for a local one, so
-  you can open it with an app that reads it. Double-clicking a file whose name marks it as binary
+  you can open it with an app that reads it. **Download** works as the File browser's: it asks for
+  a folder and asks before replacing a file of the same name there. Double-clicking a file whose name marks it as binary
   (`.png`, `.zip`, `.tar.gz`, `.exe`, `.pdf` and similar) in the file browser does the same
   instead of opening the editor.
 - A text file that is **not UTF-8** (Latin-1 / Windows-1252, or UTF-16) opens read-only with a
@@ -1124,7 +1135,8 @@ it or use **Move to folder** in the row's menu. Folders nest, open and close wit
 and remember it, and the toolbar's **⋯** has **Collapse all**, **Expand all** and **Sort by
 name**. Deleting a folder asks first, can be undone, and moves what it held a level up. A service
 stays in its own group, and the services of an offline agent stay under its line at the group's
-end. To see only the services that need a look, press a count above the list.
+end. Deleting a tunnel or file server offers **Undo**, which puts it back at its place and starts
+it again if it was running. To see only the services that need a look, press a count above the list.
 
 ## Automations
 
@@ -1141,7 +1153,7 @@ together. Open the **Automations** view in the Activity Bar.
 
 The details:
 
-- **One place** — The Automations view lists every automation, searchable by name, description and tag. Each row shows its name and description and says what starts it by itself (its hotkeys, triggers and next scheduled run), or what does not start it, and why (its triggers are off, or it waits for you and nobody would be there), in which terminal it runs and at which step, that it waits for you, that its last run failed, or why it cannot run. Run, always visible, types into the active terminal (Ctrl/Cmd+Enter on the selected row); a double-click or Enter opens the editor. Edit, Run on…, Schedule…, Recent runs, Duplicate and Delete are in the row's menu (the … button or a right-click)
+- **One place** — The Automations view lists every automation, searchable by name, description and tag. Each row shows its name and description and says what starts it by itself (its hotkeys, triggers and next scheduled run), or what does not start it, and why (its triggers are off, or it waits for you and nobody would be there), in which terminal it runs and at which step, that it waits for you, that its last run failed, or why it cannot run. Run, always visible, types into the active terminal (Space on the selected row, or Ctrl/Cmd+Enter; Space stops it while it runs, and switches a schedule on or off); a double-click or Enter opens the editor. Edit, Run on…, Schedule…, Recent runs, Duplicate and Delete are in the row's menu (the … button or a right-click)
 - **Record what you type** — **Record automation** (the Automations view, the terminal's … menu, the command palette or a shortcut) records the keys, pastes and dropped paths of one terminal with their timing, until you click its Stop recording chip. Stopping offers a new automation or adding to one you have; closing that dialog keeps the recording. What you type at a password prompt is left out unless you choose to store it unencrypted; the automation then waits there until you have typed it yourself and press **Continue**, which is only offered while that terminal shows, and ends if you do not within 5 minutes
 - **Stop a run** — Every running automation, step by step or typing keys, stops the same way: the Stop chip in the terminal toolbar ("Stop “Health check” (step 2 of 3)"), **Run automation…** in the … menu or the command palette, the **Stop** of its "Running automation…" toast, its row in the Automations view, or its tab's menu. **Hide** takes the toast off screen while the run goes on; how it ended still shows
 - **When a run ends** — Every run, on one terminal or several, started by hand or by a schedule, follows one rule. A run that finishes while you watch its terminal (shown, and termiHub's window in front) says nothing: the terminal shows it. One that finishes in a terminal you are not looking at, or while the window is in the background, says so in a short toast ("Ran “Deploy” in Bash 2", with **Show Bash 2**). A run that fails while the window is in the background also asks for attention the way the terminal bell does (the dock icon bounces once, the taskbar button flashes)
@@ -1162,13 +1174,19 @@ The details:
 - **Error handling** — Per step, retry a failing step (up to 10 retries, fixed or exponential back-off) and/or mark it _continue on error_ so the run carries on past an expected failure; tolerated failures are shown in the run toast and history
 - **Run on many terminals** — "Run on…" runs an automation on a chosen set of connected terminals (this split, if there is one, all terminals of the tab group, the current broadcast set or a saved broadcast group) after a confirmation that names every terminal with its machine, and what is typed, in parallel (up to 8 at a time, or one after another), with per-terminal progress, per-terminal or all-at-once Stop, and a per-terminal summary
 - **Import and export** — Automations as portable JSON, under **Settings → Import & migration → Export automations…** (**Import or export…** in the toolbar's **⋯** menu opens it), like connections and workspaces; a row has no export of its own. The export lists every automation in its folders, all ticked: untick the ones to leave out. Ticking an automation also ticks the automations it runs, directly or through another one, and a line names any it runs that you unticked (**Add them** ticks them again), since without them that step does not work on the other computer. Folders come along: an import puts each automation into the folder it was in, using a folder of the same name in the same place and creating the missing ones (an export of everything also brings the empty folders). Imported automations arrive with their triggers off, and the result says per automation what was imported, left out, refused or switched off; one that was imported in part says so on its row until you have saved it once
+- **Running in the status bar** — While any automation runs (by hand, by a trigger or on a schedule), the status bar says so: "1 automation running · step 2 of 3", or "2 automations running", in the waiting colour while a run waits for you. Its menu lists each run with **Show** (its terminal, and **Show output** while its step runs a program on this computer) and **Stop**, and opens the Automations view. While the status bar is hidden it shows at the top right, with missed notifications and active schedules.
 - **Program output** — What a _Run local process_ step's program prints shows at the foot of the Automations view, headed by the automation and its step ("Build the release · step 1") and how it ended (Running, Completed, Stopped or Failed with its exit code). From any other view, **Show output** on the run's toast brings it back, and so does the run's History entry while the output is still shown; **Dismiss** takes it away
 - **History** — One list of every run, and of every scheduled time at which nothing ran: how it ended, when and where; an opened one names the step that failed, why, what to do, and who or what started it; its **Edit step N** opens the editor on the step that failed, opened and focused, with why at its top until you change it (the failure toast offers it too); a failed run's buttons come in the order its failure toast offers them, so **Run again…** leads when running it again can help and **Edit step N** leads when the automation itself is wrong; **Run again…** opens on the terminal the run went to while that is still open; a run whose terminal's connection dropped offers that terminal's **Reconnect**; a run whose step started a program also keeps the last 20 lines it printed
 - **Schedules** — Run an automation every N minutes, daily, or on chosen weekdays at a local time (DST-aware) on chosen saved connections or a broadcast group, while termiHub is open. Schedules are saved off, or with **Save and switch on…**; the first time one is switched on you confirm the target hosts and what is typed there, the status bar shows how many are active, and one button pauses them all. The **Schedules** section of the Automations view, which the status-bar indicator and **Settings → Automation → Schedules** open, lists every schedule and lets you create, edit and delete one, turn one off, or pause them all. A scheduled run only types into terminals that are already connected, never prompts, never overlaps its previous run, and is recorded in the run history as `scheduled`; runs missed while termiHub was closed or the computer slept are skipped (or made up once, per schedule), and the History says what to do
 
 The **Schedules** section of the Automations view shows every scheduled automation run with its
 rule, target hosts, next run and last result. Turn a schedule off or on, pause all schedules with
-one button, edit or delete a schedule. **Settings → Automation → Schedules** says how many there
+one button, edit, duplicate or delete a schedule. **Run now…**, first in a schedule's menu, asks
+once and then runs its automation on its targets right away, by the same unattended rules, so you
+can check a new schedule without waiting for its next run; the History records it as your run.
+While a schedule runs, the menu's first item is **Stop**. A copy made with **Duplicate** starts
+switched off and asks for the hosts again when you switch it on. A schedule that cannot run, whose
+last run failed or that did not run says why under its row, with the step that fixes it. **Settings → Automation → Schedules** says how many there
 are and opens that list, also when the Automations view is hidden from the activity bar.
 
 ## Command Palette
@@ -1332,7 +1350,9 @@ interrupts a session.
 
 - **Activity bar** — visible or hidden; on the left, right or top.
 - **Sidebar** — visible or hidden; on the left or right.
-- **Status bar** — visible or hidden.
+- **Status bar** — visible or hidden. While it is hidden, a pill at the top right of the
+  terminal toolbar still shows missed notifications and active schedules, with the same words as
+  in the status bar.
 - Presets: **Default** (everything shown), **Focus** (no sidebar) and **Zen** (no activity bar,
   sidebar or status bar). **Reset to default** restores the default layout.
 

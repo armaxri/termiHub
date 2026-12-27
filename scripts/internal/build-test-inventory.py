@@ -204,7 +204,14 @@ FEATURE_AREAS: "dict[str, tuple[str, ...]]" = {
     "backup / restore": ("backup",),
     "portable mode": ("portable",),
     "crash reports": ("crash",),
-    "shell integration": ("shell_integration", "command_marks", "psreadline"),
+    # docker_initial_command (#9521): a Docker session's initial command and
+    # shell hook (command marks) against real containers (#9504).
+    "shell integration": (
+        "shell_integration",
+        "command_marks",
+        "psreadline",
+        "docker_initial_command",
+    ),
     "notifications": ("toast",),
 }
 

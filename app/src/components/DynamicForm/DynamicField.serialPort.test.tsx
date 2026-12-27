@@ -105,19 +105,19 @@ describe("serialPort field ordering and rescanning (#5066)", () => {
     const onChange = vi.fn();
     lister.mockResolvedValueOnce(["COM3", "COM5"]).mockResolvedValue(["COM3"]);
     await render("COM5", onChange);
-    expect(query("field-port-disconnected")).toBeNull();
+    expect(query("field-port-unlisted")).toBeNull();
 
     await rescan();
     expect(optionValues()).toEqual(["COM3"]);
     expect((query("field-port") as HTMLInputElement).value).toBe("COM5");
     expect(onChange).not.toHaveBeenCalled();
-    expect(query("field-port-disconnected")?.textContent).toContain("COM5");
+    expect(query("field-port-unlisted")?.textContent).toContain("COM5");
   });
 
   it("does not flash the not-connected hint before the first scan returns", async () => {
     lister.mockReturnValue(new Promise<string[]>(() => {}));
     await render("COM5");
-    expect(query("field-port-disconnected")).toBeNull();
+    expect(query("field-port-unlisted")).toBeNull();
   });
 
   it("stops rescanning once the field is unmounted", async () => {

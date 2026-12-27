@@ -1037,6 +1037,7 @@ export interface Commands {
     };
     result: LocalProcessOutcome;
   };
+  run_schedule_now: { args: { scheduleId: string }; result: unknown };
   save_agent_definition: {
     args: { agentId: string; definition: ConnectionCreateParams };
     result: AgentDefinitionInfo;
@@ -1211,7 +1212,6 @@ export interface Commands {
     args: { agentId: string; config: RemoteAgentConfig; setupConfig: AgentSetupConfig };
     result: AgentSetupResult;
   };
-  sftp_cancel_transfer: { args: { transferId: string }; result: unknown };
   shutdown_agent: { args: { agentId: string; reason: null | string }; result: number };
   skip_update_version: { args: { version: string }; result: unknown };
   ssh_host_key_decision: {

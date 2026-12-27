@@ -80,8 +80,8 @@ import {
   type ProbedFile,
   type TextFile,
 } from "@/utils/fileTextProbe";
-import { probePaneRemote } from "@/services/paneTransfer";
-import { downloadSessionFile } from "@/hooks/sessionFileDownload";
+import { useSessionFileDownloader } from "@/hooks/useSessionFileDownloader";
+import { FileMoveConflictDialog } from "@/components/Sidebar/FileMoveConflictDialog";
 import { EditorLinkBadge } from "./EditorLinkBadge";
 import { EditorLinkBanner } from "./EditorLinkBanner";
 import { EditorFilePath } from "./EditorFilePath";
@@ -2429,13 +2429,23 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
   }, [tabId, closeTab]);
 
   // Binary pane and large-file guard, remote file (#8661, #8665): download it to
-  // open it with another app, through the file browser's own download path.
-  const handleBinaryDownload = useCallback(async () => {
-    const sessionId = meta.sessionBrowser?.sessionId;
-    if (!sessionId) return;
-    const remote = await probePaneRemote(sessionId);
-    await downloadSessionFile(remote, effectivePath, fileName);
-  }, [meta.sessionBrowser?.sessionId, effectivePath, fileName]);
+  // open it with another app, exactly as the file browser's Download does
+  // (#9436): its folder picker, then its question when the name is taken.
+  const downloader = useSessionFileDownloader(meta.sessionBrowser?.sessionId ?? null);
+  const { downloadFile } = downloader;
+  const handleBinaryDownload = useCallback(
+    () => downloadFile(effectivePath),
+    [downloadFile, effectivePath]
+  );
+  const downloadConflict = (
+    <FileMoveConflictDialog
+      pending={downloader.conflict.pendingConflict}
+      onConfirm={downloader.conflict.confirmConflict}
+      onKeepBoth={downloader.conflict.keepBothConflict}
+      onCancel={downloader.conflict.cancelConflict}
+      onBatchAnswer={downloader.conflict.answerBatch}
+    />
+  );
 
   // Binary pane and large-file guard, local file (#8661, #8665): show its folder
   // in the system file manager, as the file browser's double-click does.
@@ -2506,6 +2516,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
           onShowInFolder={remote ? undefined : handleShowInFolder}
           onClose={closeThisTab}
         />
+        {downloadConflict}
       </div>
     );
   }
@@ -2525,6 +2536,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
           onShowInFolder={remote ? undefined : handleShowInFolder}
           onClose={closeThisTab}
         />
+        {downloadConflict}
       </div>
     );
   }

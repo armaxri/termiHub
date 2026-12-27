@@ -51,6 +51,12 @@ describe("one file-conflict question (#8039)", () => {
     expect(source).not.toMatch(/<ConfirmDialog\b/);
   });
 
+  it("the file editor's Download asks through the shared dialog (#9436)", () => {
+    const source = readFileSync(`${SRC}components/FileEditor/FileEditor.tsx`, "utf8");
+    expect(source).toMatch(/<FileMoveConflictDialog\b/);
+    expect(source).not.toMatch(/downloadSessionFile/);
+  });
+
   it("the shared dialog wraps its paths instead of scrolling sideways", () => {
     expect(readFileSync(`${SRC}${SHARED_DIALOG}`, "utf8")).toMatch(/<BreakableToken\b/);
   });

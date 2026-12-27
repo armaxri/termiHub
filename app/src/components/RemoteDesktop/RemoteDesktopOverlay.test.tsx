@@ -573,7 +573,8 @@ describe("RemoteDesktopOverlay", () => {
     expect(query("remote-desktop-overlay-reconnecting")).toBeNull();
     const el = query("remote-desktop-overlay-error");
     expect(el?.textContent).toContain("Session ended");
-    expect(el?.textContent).toContain("Reconnect failed after 10 attempts");
+    // #9544: a spent budget says how often termiHub tried.
+    expect(el?.textContent).toContain("termiHub tried 10 times and stopped.");
     act(() => query("remote-desktop-reconnect")?.click());
     expect(onReconnect).toHaveBeenCalledOnce();
   });

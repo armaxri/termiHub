@@ -67,13 +67,25 @@ export function isResilientReconnectTab(tab: TerminalTab | undefined): boolean {
  * auto-reconnect turned off (#5831): a dropped link then shows the manual
  * overlay, which says so and where to turn it on. False for agent-hosted and
  * persistent tabs (they reconnect through their own machinery) and for types
- * without the setting.
+ * without the setting. A remote desktop tab counts too (#9544).
  */
 function isAutoReconnectOffTab(tab: TerminalTab | undefined): boolean {
+  if (tab?.contentType === "remote-desktop") return isGraphicalAutoReconnectOff(tab);
   if (!tab || tab.contentType !== "terminal" || tab.persistentConnectionId) return false;
   const cfg = tab.config?.config as Record<string, unknown> | undefined;
   if (!cfg || cfg.agentId) return false;
   if (!TERMINAL_AUTO_RECONNECT_TYPES.includes(tab.connectionType)) return false;
+  return !isAutoReconnectEnabled(cfg, tab.connectionType);
+}
+
+/**
+ * Whether a remote desktop tab's connection has Auto-reconnect turned off
+ * (#9544): the backend then rests a lost link on "Session ended" at once, so
+ * the ended state says so, as a terminal's strip does.
+ */
+function isGraphicalAutoReconnectOff(tab: TerminalTab): boolean {
+  const cfg = tab.config?.config as Record<string, unknown> | undefined;
+  if (!cfg) return false;
   return !isAutoReconnectEnabled(cfg, tab.connectionType);
 }
 

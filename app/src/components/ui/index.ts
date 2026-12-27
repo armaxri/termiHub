@@ -19,6 +19,8 @@ export type { SearchInputProps } from "./SearchInput";
 
 export { Combobox } from "./Combobox";
 export type { ComboboxProps, ComboboxOption } from "./Combobox";
+export { DetectedTargetPicker } from "./DetectedTargetPicker";
+export type { DetectedTargetPickerProps, DetectedTargetStatus } from "./DetectedTargetPicker";
 
 export { NumberInput } from "./NumberInput";
 export type { NumberInputProps } from "./NumberInput";

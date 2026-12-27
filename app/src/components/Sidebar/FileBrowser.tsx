@@ -82,6 +82,7 @@ import {
   resolveFileBrowserPlaceholder,
   type FileBrowserStatusPlaceholder,
 } from "./fileBrowserPlaceholder";
+import { agentFeatureEnabled, EDIT_AGENT_LABEL } from "@/utils/agentFeatures";
 import { PermissionsDialog } from "./PermissionsDialog";
 import { OwnerDialog } from "./OwnerDialog";
 import type { OwnerValue } from "@/utils/fileOwner";
@@ -862,7 +863,11 @@ function useFileBrowserSync() {
         // Alias-aware: an agent shell tab says `shell`, the registry `local`.
         const agentTypeInfo = findAgentConnectionType(agentConnectionTypes, sessionType);
         const agentSupportsFileBrowser = agentTypeInfo?.capabilities?.fileBrowser ?? false;
-        if (agentSupportsFileBrowser && globalFileBrowserEnabled) {
+        if (
+          agentSupportsFileBrowser &&
+          globalFileBrowserEnabled &&
+          agentFeatureEnabled(agent, "fileBrowser")
+        ) {
           setSessionFileBrowserId(activeTab.sessionId);
           setFileBrowserMode("session");
         } else {
@@ -1125,6 +1130,8 @@ function useFileBrowserSync() {
           : !!fileBrowserEnabled,
       connectionTypes,
       agentTypeInfo,
+      agentId: agent?.id,
+      agentFileBrowserEnabled: agentFeatureEnabled(agent, "fileBrowser"),
       remoteDesktopRoute: remoteDesktopRoute?.files ?? null,
     });
   }, [
@@ -1186,6 +1193,8 @@ export function FileBrowser() {
   // The refresh spinner is static under reduced motion (#4039); the refresh
   // button then carries a steady "Refreshing…" label instead.
   const reducedMotion = usePrefersReducedMotion();
+  // The agent-off placeholder's Edit agent opens the agent's settings (#9472).
+  const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
 
   const {
     fileEntries,
@@ -2111,7 +2120,16 @@ export function FileBrowser() {
             title={fileBrowserPlaceholderTitle(placeholder)}
             description={fileBrowserPlaceholderDescription(placeholder)}
             action={
-              placeholder.kind === "remote-files-ready" ? (
+              placeholder.kind === "agent-disabled" ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => openConnectionEditorTab(placeholder.agentId)}
+                  data-testid="file-browser-placeholder-edit-agent"
+                >
+                  {EDIT_AGENT_LABEL}
+                </Button>
+              ) : placeholder.kind === "remote-files-ready" ? (
                 <Button
                   variant="secondary"
                   size="sm"

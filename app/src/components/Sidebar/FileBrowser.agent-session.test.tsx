@@ -93,7 +93,8 @@ function entry(name: string, isDirectory = false): FileEntry {
 function seedAgentSession(
   sessionType: "ssh" | "docker",
   sessionId: string,
-  connectionState: "connected" | "reconnecting" = "connected"
+  connectionState: "connected" | "reconnecting" = "connected",
+  agentSettings = DEFAULT_AGENT_SETTINGS
 ) {
   const tab: TerminalTab = {
     id: "tab-1",
@@ -139,7 +140,7 @@ function seedAgentSession(
           dockerAvailable: true,
           availableDockerImages: [],
         },
-        agentSettings: DEFAULT_AGENT_SETTINGS,
+        agentSettings,
       },
     ],
   });
@@ -195,6 +196,30 @@ describe("FileBrowser — agent-hosted sessions (#3242)", () => {
       expect(container.textContent).toContain("data");
     }
   );
+
+  it("stays closed, says why and offers Edit agent while the agent turned its file browser off (#9472)", async () => {
+    installBackend({ session_list_files: () => [entry("app.log")] });
+    const openConnectionEditorTab = vi.fn();
+    useAppStore.setState({ openConnectionEditorTab });
+    seedAgentSession("ssh", "ssh-on-agent", "connected", {
+      ...DEFAULT_AGENT_SETTINGS,
+      enableFileBrowser: false,
+    });
+
+    await renderBrowser();
+
+    expect(currentFileBrowsersView().mode).toBe("none");
+    expect(backend.callsTo("session_list_files")).toHaveLength(0);
+    const placeholder = container.querySelector('[data-testid="file-browser-placeholder"]');
+    expect(placeholder?.textContent).toContain("File browsing is turned off for this agent");
+    expect(placeholder?.textContent).toContain("Turned off in this agent's settings.");
+    const edit = container.querySelector(
+      '[data-testid="file-browser-placeholder-edit-agent"]'
+    ) as HTMLButtonElement;
+    expect(edit.textContent).toBe("Edit agent");
+    act(() => edit.click());
+    expect(openConnectionEditorTab).toHaveBeenCalledWith("agent-1");
+  });
 
   it("says to update the agent when the remote agent is too old to browse the session", async () => {
     installBackend({

@@ -113,6 +113,8 @@ interface TerminalConnectionOverlayProps {
   shellProgram?: string;
   /** The WSL distribution, named in a missing distribution's hint (#6991). */
   distribution?: string;
+  /** The user a WSL / Docker shell runs as, named when it does not exist (#9507). */
+  shellUser?: string;
   /** The port a serial connection opens; a missing one gets quick picks (#6932). */
   serialPort?: string;
   /** The agent hosting a serial session: its host's ports are the picks (#6956). */
@@ -165,6 +167,7 @@ export function TerminalConnectionOverlay({
   containerImage,
   shellProgram,
   distribution,
+  shellUser,
   serialPort,
   serialAgentId,
 }: TerminalConnectionOverlayProps) {
@@ -333,6 +336,7 @@ export function TerminalConnectionOverlay({
     containerRuntime,
     shellProgram,
     distribution,
+    shellUser,
     savedConnection: connectionId !== undefined,
     acceptedAuthMethods,
   };

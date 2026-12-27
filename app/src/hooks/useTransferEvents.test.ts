@@ -403,18 +403,15 @@ describe("useTransferEvents — terminal-phase toasts (D2, #1286)", () => {
     expect(vi.mocked(toast.failure)).not.toHaveBeenCalled();
   });
 
-  it("still folds the terminal phase into the store (row cleared)", async () => {
+  it("writes no transfer rows into the store: the region is authoritative (#9440)", async () => {
     await mountHook();
 
     act(() => {
       emit!(progress());
-    });
-    expect(useAppStore.getState().transfers["t1"]).toBeDefined();
-
-    act(() => {
       emit!(progress({ phase: "done" }));
     });
-    expect(useAppStore.getState().transfers["t1"]).toBeUndefined();
+
+    expect(useAppStore.getState()).not.toHaveProperty("transfers");
   });
 });
 

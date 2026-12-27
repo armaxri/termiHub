@@ -208,6 +208,13 @@ sequenceDiagram
   frontend registered as listening (a due run is held while none has, e.g. during boot); a window
   that does not acknowledge a run within 60 s is dropped from it, and a run no window settles
   within 6 hours is closed as failed.
+- **Run now** (#9551) — `run_schedule_now` fires a schedule at once with `manual: true`, to the
+  same listening windows and under the same unattended rules. It works on a schedule that is off
+  or paused (the user confirms that one run in the row's dialog), refuses while a run is in
+  flight, and leaves the rule's next due time and interval anchor alone. The settled attempt is
+  recorded with `manual: true`, and the windows record its automation runs with the `manual`
+  origin. A window registers each run's stop by schedule id (`scheduledRunStops.ts`), the same
+  stop its progress toast offers, so the row's **Stop** reaches it.
 - **Execution** (`app/src/store/scheduledRuns.ts`) — unattended: only connected tabs opened from a
   target connection, no prompts (a required parameter without a default or an un-allowlisted
   local program makes it skip/fail), and never while another run or macro playback is active in

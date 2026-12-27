@@ -91,7 +91,8 @@ color alone.
 | `Button`                                                | Every button. Variants `primary` (default), `secondary`, `ghost`, `link`, `danger`, `danger-filled`; sizes `md` 32, `sm` 28, `xs` 24 px                                                                                                |
 | `Input`, `NumberInput`, `Textarea`, `SearchInput`       | Text, numeric (`number \| ""`, a cleared field stays blank), multi-line and search fields                                                                                                                                              |
 | `ColorInput`                                            | A color swatch picker                                                                                                                                                                                                                  |
-| `Combobox`                                              | An editable field with a list of suggestions                                                                                                                                                                                           |
+| `Combobox`                                              | An editable field with a list of suggestions; options may carry a chip and a group heading                                                                                                                                             |
+| `DetectedTargetPicker`                                  | Every target termiHub detects (serial port, container, WSL distribution): pick or type, one refresh, one status line                                                                                                                   |
 | `Select` (+ `SelectItem`, `SelectGroup`, …)             | Picking one value from a fixed list                                                                                                                                                                                                    |
 | `Field`                                                 | Label + control + inline hint or error; `variant="settings"` for the settings layout                                                                                                                                                   |
 | `SecretField`                                           | Every password and passphrase prompt: a visible label, no placeholder, show/hide and the Caps Lock warning                                                                                                                             |
@@ -253,7 +254,11 @@ the background (an automation or scheduled run, an agent setup or update, a bulk
 `toast.progress`: a loading toast that always offers Hide, which takes it away while the work goes
 on (later updates stay hidden, the outcome still toasts), and Stop or Cancel when the work can be
 stopped. A bare `toast.loading` is only for a short action on the allow-list in
-`app/src/test/toastLoadingGuard.test.ts`. A warning is for something that
+`app/src/test/toastLoadingGuard.test.ts`. An outcome the subject's own strip or row already
+shows on screen is not toasted a second time, but it is still recorded: raise the toast as usual
+with `quiet: true` (`toast.failure({ …, quiet })`). Nothing goes on screen, any toast under its id is
+taken down, and Recent notifications keeps the entry with its description, Details, buttons and
+link (`app/src/test/quietOutcomes.test.ts`). A warning is for something that
 wants a look but is not a failed action, such as unsaved text a restart could not bring back. Every `toast.success`, `toast.info` and
 `toast.promise` call carries a `// toast-policy: <reason>` comment within three lines above it, with
 one of `background`, `off-screen`, `undo`, `no-in-place-surface`, `dialog-status` or
@@ -724,7 +729,10 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
   down, stopped after a failed check or not started, and a failed or unlinked tunnel or file
   server (also in the connection editor's SSH tunnels section), and a blocked, failed or crashed
   plugin (#9055: the switch or trust step that frees it, Retry, or Show details; a plugin the user
-  switched off says none) use it; nothing else under a list row. A service line leads with the step that fixes it, then its other next steps, and offers
+  switched off says none), a blocked or failed automation (#9304), and a schedule that is blocked,
+  whose last run failed or did not (fully) run (#9551: Choose a connection or Edit for a blocked
+  one, Edit · History for a failure, History for a run that did not happen, in the automation
+  row's words) use it; nothing else under a list row. A service line leads with the step that fixes it, then its other next steps, and offers
   Retry only when no step fixes it. A running service that fails (#9037), counted as failing, says
   it too: its warning mark, and the line in the warning tone, led by the step that makes it work
   ("Edit what to reach"), never Retry, since it runs. An overdue monitor says it the same way
@@ -836,13 +844,14 @@ show the same items (#7908).
   and comes last, after a separator. Shortcut hints come from the one keymap.
 - Keys work the same in every list:
 
-| Key                      | Action                                         |
-| ------------------------ | ---------------------------------------------- |
-| Shift+F10, the Menu key  | Opens the row menu                             |
-| F2                       | Renames inline, wherever the item has a name   |
-| Enter, or "Edit…"        | Opens the editor (launches, for a launch item) |
-| Delete                   | Deletes, through the delete flow below         |
-| Arrow keys, Home and End | Move through the rows (roving focus)           |
+| Key                      | Action                                                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| Shift+F10, the Menu key  | Opens the row menu                                                                                                        |
+| F2                       | Renames inline, wherever the item has a name                                                                              |
+| Enter, or "Edit…"        | Opens the editor (launches, for a launch item)                                                                            |
+| Delete                   | Deletes, through the delete flow below                                                                                    |
+| Space                    | Runs or stops: the row's hover action (Connect, Start / Stop, Run / Stop, Switch on / off, Pause / Resume), `ROW_RUN_KEY` |
+| Arrow keys, Home and End | Move through the rows (roving focus)                                                                                      |
 
 - **Connect entries**: every row you connect to (a saved connection, a favorite, an agent's
   connection, a recent session) opens its menu with "Connect", then "Connect in new panel", from

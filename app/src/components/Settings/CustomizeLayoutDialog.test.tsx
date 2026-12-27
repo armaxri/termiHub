@@ -115,6 +115,15 @@ describe("CustomizeLayoutDialog", () => {
     expect(query("layout-preview")).not.toBeNull();
   });
 
+  it("says under Visible what stays shown when the status bar is off (#9500)", async () => {
+    await renderDialog();
+    const hint = query("layout-statusbar-hint");
+    expect(hint?.textContent).toBe(
+      "When it is hidden, missed notifications, active schedules and running automations still show at the top right."
+    );
+    expect(query("layout-statusbar-visible")?.getAttribute("aria-describedby")).toBe(hint?.id);
+  });
+
   it("does not render dialog content when closed", async () => {
     act(() => {
       useAppStore.setState({ layoutDialogOpen: false });

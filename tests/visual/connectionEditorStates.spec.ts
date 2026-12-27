@@ -311,11 +311,11 @@ for (const win of CAPTURE_WINDOWS) {
         const port = editor.locator(id("field-port"));
         await port.waitFor();
         await expect(port).toHaveValue("");
-        const count = editor.locator(id("field-port-count"));
+        const count = editor.locator(id("field-port-status"));
         await expect(count).toBeVisible();
         await expect(count).not.toContainText(/\d/);
-        await expect(editor.locator(id("field-port-device"))).toHaveCount(0);
-        await expect(editor.locator(id("field-port-disconnected"))).toHaveCount(0);
+        await expect(editor.locator(id("field-port-note"))).toHaveCount(0);
+        await expect(editor.locator(id("field-port-unlisted"))).toHaveCount(0);
         await scrollToField(page, "dynamic-field-port");
         await expect(count).toBeInViewport();
         await restPointer(page);
@@ -328,11 +328,11 @@ for (const win of CAPTURE_WINDOWS) {
         const editor = page.locator(EDITOR);
         // A rescan never changes the selection: the unplugged port stays.
         await expect(editor.locator(id("field-port"))).toHaveValue("/dev/ttyUSB7");
-        const disconnected = editor.locator(id("field-port-disconnected"));
+        const disconnected = editor.locator(id("field-port-unlisted"));
         await expect(disconnected).toBeVisible();
         await expect(disconnected).toContainText("/dev/ttyUSB7");
-        await expect(editor.locator(id("field-port-device"))).toHaveCount(0);
-        await expect(editor.locator(id("field-port-count"))).toContainText(
+        await expect(editor.locator(id("field-port-note"))).toHaveCount(0);
+        await expect(editor.locator(id("field-port-status"))).toContainText(
           String(PORT_INFOS.length)
         );
         await scrollToField(page, "dynamic-field-port");
@@ -344,7 +344,7 @@ for (const win of CAPTURE_WINDOWS) {
       test("serial: Test fails, port busy", async ({ page }) => {
         await boot(page, SCENARIO, theme);
         await openEditor(page, ROWS.serialBusy.id);
-        await expect(page.locator(`${EDITOR} ${id("field-port-device")}`)).toHaveText(
+        await expect(page.locator(`${EDITOR} ${id("field-port-note")}`)).toHaveText(
           "CH340 serial converter"
         );
         await runFailingSerialTest(page);

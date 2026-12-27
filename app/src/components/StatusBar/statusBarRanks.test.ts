@@ -105,3 +105,12 @@ describe("status bar ranks (#8717)", () => {
     expect(layout800(named).hidden).toContain("metric-mem");
   });
 });
+
+describe("the Automations chip's rank (#9552)", () => {
+  it("sits beside Schedules: shortens with the neutral counts, leaves just after Schedules", () => {
+    const { automations, schedules } = STATUS_BAR_RANKS;
+    expect(automations.compactPriority).toBe(schedules.compactPriority);
+    expect(automations.priority).toBeGreaterThan(schedules.priority);
+    expect(automations.priority).toBeLessThan(WARNING_HIDE_RANK);
+  });
+});

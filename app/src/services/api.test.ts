@@ -42,7 +42,6 @@ import {
   getSettings,
   saveSettings,
   reloadExternalConnections,
-  sftpCancelTransfer,
   getHomeDir,
   localListDir,
   localMkdir,
@@ -528,23 +527,6 @@ describe("api service", () => {
 
       expect(mockedInvoke).toHaveBeenCalledWith("reload_external_connections");
       expect(result).toEqual(sources);
-    });
-  });
-
-  // The standalone UUID `sftp_*` session commands (open/close/list/stat/…/
-  // download/upload/…) were retired in #2314; SSH file browsing/editing/transfer
-  // now goes through the `session_*` path (see "session-scoped SFTP advanced
-  // commands" below). Only the shared, protocol-agnostic transfer cancellation
-  // remains under the `sftp` name.
-  describe("SFTP transfer cancellation", () => {
-    it("sftpCancelTransfer invokes with the transfer id", async () => {
-      mockedInvoke.mockResolvedValue(undefined);
-
-      await sftpCancelTransfer("transfer-9");
-
-      expect(mockedInvoke).toHaveBeenCalledWith("sftp_cancel_transfer", {
-        transferId: "transfer-9",
-      });
     });
   });
 

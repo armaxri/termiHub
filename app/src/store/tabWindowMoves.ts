@@ -29,7 +29,7 @@ import type { LayoutCommit } from "./slices/layoutCommit";
 import { describeMoveTarget, finishTabMove } from "./tabMoveFeedback";
 import { prunedTabsState, releaseTabFromSharedRegions } from "./tabTeardown";
 import { stopAutomationsOnTabs } from "./stopTabAutomations";
-import { canCarryEditorBuffer, removeTransferSessionsFromWindow } from "./windowHelpers";
+import { canCarryEditorBuffer } from "./windowHelpers";
 import { notifyWorkflowTabDeparted } from "./workflowSessionTriggers";
 
 type StoreSet = Parameters<StateCreator<AppState>>[0];
@@ -37,8 +37,6 @@ type StoreSet = Parameters<StateCreator<AppState>>[0];
 /** A tab that left this window for another one. */
 export interface TabDeparture {
   tabId: string;
-  /** Its transfer session ids, dropped from this window's transient map (#1951). */
-  transferSessionIds: string[];
 }
 
 /** The window moves a store slice offers (#8685, #8698). */
@@ -114,12 +112,8 @@ export function createTabWindowMoves(
       ...layoutWithoutTabs(state, departed, options),
       zoomedTabId:
         state.zoomedTabId !== null && departed.has(state.zoomedTabId) ? null : state.zoomedTabId,
-      // Drop the moved tabs' transient `transfers` rows (#1951); the shared
-      // Transfer Queue region is unaffected — every window already sees it.
-      ...removeTransferSessionsFromWindow(
-        state,
-        departures.flatMap((d) => d.transferSessionIds)
-      ),
+      // Transfer rows live in the shared `transfers` region (#2229): every
+      // window already sees them, so a departure releases nothing (#9440).
     }));
   };
 
@@ -166,10 +160,7 @@ export function createTabWindowMoves(
       frontendLog("multi_window", `move tabs to window failed: ${errorMessage(result.error)}`);
     }
     departTabs(
-      batch.slice(0, result.sent).map((e) => ({
-        tabId: e.tab.id,
-        transferSessionIds: e.transferSessionIds,
-      })),
+      batch.slice(0, result.sent).map((e) => ({ tabId: e.tab.id })),
       options
     );
 

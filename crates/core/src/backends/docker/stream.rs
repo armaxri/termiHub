@@ -19,17 +19,21 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
+use std::time::Instant;
 
 use futures_util::{Stream, StreamExt};
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 use tokio::sync::mpsc::Receiver;
 use tracing::warn;
 
+use super::hook::ExecTap;
 use crate::connection::OutputSender;
 
 /// Forward the exec's `output` to the session's current output sender until
 /// the stream ends or fails, the session is no longer `alive`, or nobody can
-/// receive any more.
+/// receive any more. Each chunk goes through `tap` first (#9504): it watches
+/// for a settled prompt and, while the shell hook's echo is held back, its
+/// deadlines are served too. What it still holds is shown when output ends.
 ///
 /// The sender is looked up per chunk, so a re-subscribe takes over at once.
 /// `connect` opens the channel before this starts, so output from before the
@@ -39,34 +43,50 @@ pub(super) async fn forward_exec_output<S, E>(
     mut output: S,
     alive: &AtomicBool,
     output_tx: &Mutex<Option<OutputSender>>,
+    tap: &ExecTap,
 ) where
     S: Stream<Item = Result<Vec<u8>, E>> + Unpin,
     E: std::fmt::Display,
 {
     while alive.load(Ordering::SeqCst) {
-        match output.next().await {
-            Some(Ok(bytes)) => {
-                if bytes.is_empty() {
-                    continue;
-                }
-                // Clone the sender out of the lock before awaiting.
-                let sender = output_tx
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .clone();
-                let Some(sender) = sender else {
-                    break;
-                };
-                if sender.send(bytes).await.is_err() {
-                    break;
-                }
-            }
-            Some(Err(e)) => {
+        let next = match tap.next_deadline() {
+            // `next()` is cancel-safe: a deadline first loses no chunk.
+            Some(deadline) => tokio::select! {
+                item = output.next() => Some(item),
+                () = tokio::time::sleep_until(deadline.into()) => None,
+            },
+            None => Some(output.next().await),
+        };
+        let bytes = match next {
+            None => tap.poll(Instant::now()),
+            Some(Some(Ok(bytes))) => tap.feed(&bytes, Instant::now()),
+            Some(Some(Err(e))) => {
                 warn!("Docker exec output error: {e}");
                 break;
             }
-            None => break,
+            Some(None) => break,
+        };
+        if !send(output_tx, bytes).await {
+            return;
         }
+    }
+    let _ = send(output_tx, tap.flush()).await;
+}
+
+/// Send `bytes` (if any) to the current output sender; `false` once nobody
+/// can receive any more.
+async fn send(output_tx: &Mutex<Option<OutputSender>>, bytes: Vec<u8>) -> bool {
+    if bytes.is_empty() {
+        return true;
+    }
+    // Clone the sender out of the lock before awaiting.
+    let sender = output_tx
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    match sender {
+        Some(sender) => sender.send(bytes).await.is_ok(),
+        None => false,
     }
 }
 
@@ -132,7 +152,7 @@ mod tests {
             let output_tx = output_tx.clone();
             tokio::spawn(async move {
                 let stream = tokio_stream_of(exec_output);
-                forward_exec_output(stream, &alive, &output_tx).await;
+                forward_exec_output(stream, &alive, &output_tx, &ExecTap::new(None, 80)).await;
             })
         };
         feed.send(Ok(b"Welcome\r\n".to_vec())).await.unwrap();
@@ -163,7 +183,12 @@ mod tests {
         // `feed` stays open: only the missing sender can end the reader.
         tokio::time::timeout(
             Duration::from_secs(5),
-            forward_exec_output(tokio_stream_of(exec_output), &alive, &output_tx),
+            forward_exec_output(
+                tokio_stream_of(exec_output),
+                &alive,
+                &output_tx,
+                &ExecTap::new(None, 80),
+            ),
         )
         .await
         .expect("the reader must stop");

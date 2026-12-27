@@ -6,7 +6,9 @@
  * - the status bar: update chip, plugins chip "N plugins · 1 update", agents
  *   chip "N agents · 1 update", Services chip with its red dot;
  * - the activity bar: the Plugins count badge (amber), the Services count
- *   badge for the failed tunnel (red, #7091) and the gear's dot;
+ *   badge for the failed tunnel (red, #7091), the Automations count badge for
+ *   a run that failed unseen and a blocked schedule (red, #9496) and the
+ *   gear's dot;
  * - the gear menu: the "Updates" item repeats the dot;
  * - the Plugins view: the row's amber dot;
  * - a reconnecting tunnel: the Services chip's amber dot (#7091).
@@ -112,6 +114,16 @@ async function boot(page: Page): Promise<void> {
         },
       ],
       tunnelStates: { "shop-db": { status: "error", stats } },
+      // A run that failed this session, unseen: the Automations badge (#9496).
+      automationRuns: [
+        {
+          id: "run-backup",
+          automationId: "backup",
+          automationName: "Nightly backup",
+          status: "failed",
+          endedAt: new Date(Date.now() + 1000).toISOString(),
+        },
+      ],
       // The popup would cover the bar; its dot stays on the chip and the gear.
       updateNotificationDismissed: true,
     });
@@ -192,6 +204,16 @@ test("every attention mark uses the same dot, badge and words", async ({ page },
   await expect(page.locator("[data-testid=activity-bar-services]")).toHaveAttribute(
     "aria-label",
     "Services, 1 error"
+  );
+  // A run that failed unseen, plus the populated scenario's schedule with no
+  // target (blocked), mark the Automations button the same way (#9496).
+  const automations = page.locator("[data-testid=activity-bar-badge-automations]");
+  await expect(automations).toHaveText("2");
+  await expect(automations).toHaveAttribute("data-tone", "error");
+  await expect(automations.locator(".attention-mark")).toHaveAttribute("data-icon", "failure");
+  await expect(page.locator("[data-testid=activity-bar-automations]")).toHaveAttribute(
+    "aria-label",
+    "Automations, 1 run failed, 1 schedule blocked"
   );
   await shoot(page, activity, "activity-bar", testInfo);
 
@@ -312,4 +334,45 @@ test("a failed agent keeps the agents chip, badges Connections and toasts off-sc
   );
   await expect(page.locator("[data-testid=agent-reason-step-details-agent-lab]")).toBeVisible();
   await shoot(page, page.locator("[data-testid=sidebar]"), "agent-lost-shown", testInfo);
+});
+
+test("Zen keeps the missed count and the schedules in the top-right pill (#9500)", async ({
+  page,
+}, testInfo) => {
+  await boot(page);
+  await page.evaluate(async () => {
+    const store = window.__visual.store as unknown as {
+      setState(partial: Record<string, unknown>): void;
+    };
+    // The Zen preset: no status bar, no activity bar, no sidebar.
+    store.setState({
+      layoutConfig: {
+        activityBarPosition: "hidden",
+        sidebarPosition: "left",
+        sidebarVisible: false,
+        statusBarVisible: false,
+        hiddenActivityBarViews: [],
+      },
+    });
+    // A failure raised while the window was in the background.
+    document.hasFocus = () => false;
+    const { toast } = await import("/app/src/components/ui/Toast/toast.ts");
+    toast.error("Couldn't connect", { description: "fail.example: Connection refused." });
+  });
+  await settle(page);
+  await expect(page.locator("[data-testid=status-bar]")).toHaveCount(0);
+  const pill = page.locator("[data-testid=status-bar-pill]");
+  // The bar's own chips, with their words and marks.
+  await expect(pill.locator("[data-testid=notification-bell]")).toHaveAttribute(
+    "aria-label",
+    "Recent notifications, 1 missed — click to open"
+  );
+  // The harness's one schedule has no target, so the chip says it is blocked.
+  await expect(pill.locator("[data-testid=schedule-status]")).toContainText("1 schedule blocked");
+  await shoot(
+    page,
+    page.locator("[data-testid=terminal-view-toolbar-actions]"),
+    "zen-pill",
+    testInfo
+  );
 });

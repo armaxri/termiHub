@@ -1,4 +1,5 @@
 import type { IntentAck } from "@/services/transport";
+import { comboboxOptionValues, isComboboxInput, pickComboboxOption } from "./comboboxSelect";
 import type { SerialInputLines } from "@/types/generated/SerialInputLines";
 
 import type { ProjectionDispatchRequest, ProjectionRecordingState } from "./projectionRecorder";
@@ -1828,6 +1829,17 @@ export async function dispatchCommand(
       const el = findByTestId(deps.root, command.testId);
       if (!el) return fail("select", `no element with data-testid="${command.testId}"`);
 
+      // The shared editable combobox (the detected-target picker, #9505).
+      if (isComboboxInput(el)) {
+        const err = await pickComboboxOption(
+          el,
+          command.testId,
+          command.value,
+          selectBudgetMs(deps)
+        );
+        return err ? fail("select", err) : ok("select");
+      }
+
       // Radix `Select` primitive (the `ui/` design-system control): its testid
       // lands on the button trigger, not a native <select>. Drive it like a real
       // user — open the listbox, then click the option whose `data-value` matches.
@@ -1864,6 +1876,12 @@ export async function dispatchCommand(
     case "selectOptions": {
       const el = findByTestId(deps.root, command.testId);
       if (!el) return fail("selectOptions", `no element with data-testid="${command.testId}"`);
+      if (isComboboxInput(el)) {
+        return ok(
+          "selectOptions",
+          await comboboxOptionValues(el, command.testId, selectBudgetMs(deps))
+        );
+      }
       if (el instanceof HTMLSelectElement) {
         return ok(
           "selectOptions",

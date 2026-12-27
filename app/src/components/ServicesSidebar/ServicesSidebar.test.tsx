@@ -759,6 +759,38 @@ describe("the keys", () => {
     expect(document.activeElement).toBe(q("server-item-s"));
   });
 
+  it("Space starts a service through the list's run key, once, and not with a modifier (#9580)", async () => {
+    const startTunnel = vi.fn(() => Promise.resolve());
+    useAppStore.setState({ startTunnel });
+    const row = q("tunnel-item-a")!;
+    expect(row.getAttribute("aria-keyshortcuts")!.split(" ")).toContain("Space");
+    act(() => row.focus());
+    const press = (init: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent("keydown", {
+        key: " ",
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+      act(() => void row.dispatchEvent(event));
+      return event;
+    };
+    expect(press().defaultPrevented).toBe(true);
+    await flushAsync();
+    expect(startTunnel).toHaveBeenCalledWith("a");
+    // Held down, it runs once; with Ctrl, Cmd or Alt it is not the run key.
+    press({ repeat: true });
+    press({ ctrlKey: true });
+    press({ metaKey: true });
+    press({ altKey: true });
+    await flushAsync();
+    expect(startTunnel).toHaveBeenCalledTimes(1);
+    // A group header has no run control: Space stays its own (it folds).
+    expect(q("service-group-tunnels")!.getAttribute("aria-keyshortcuts") ?? "").not.toContain(
+      "Space"
+    );
+  });
+
   it("Enter edits a row, of either kind", async () => {
     act(() => q("tunnel-item-a")!.focus());
     key(q("tunnel-item-a")!, "Enter");

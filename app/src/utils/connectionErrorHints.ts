@@ -81,6 +81,7 @@ export type ConnectionErrorKind =
   | "helper-unavailable"
   | "security-unsupported"
   | "image-unavailable"
+  | "user-not-found"
   | "other";
 
 /**
@@ -123,6 +124,8 @@ const CODE_TO_KIND: Partial<Record<IpcErrorCode, Exclude<ConnectionErrorKind, "o
   security_unsupported: "security-unsupported",
   // A container image the runtime could not get (#8754).
   image_unavailable: "image-unavailable",
+  // A WSL / Docker shell user the target does not have (#9507).
+  user_not_found: "user-not-found",
 };
 
 /**
@@ -173,6 +176,25 @@ function wslDistributionHint(context: ConnectionErrorHintContext): ConnectionErr
         command: `wsl --install -d ${name}`,
       }
     : { text: t("connection.hint.notFound.wsl") };
+}
+
+/**
+ * The hint for a shell user the target does not have (#9507): names the user
+ * and the distribution or container, then points at the User setting.
+ */
+function shellUserHint(
+  family: BackendFamily,
+  context: ConnectionErrorHintContext
+): ConnectionErrorHint {
+  const user = context.shellUser?.trim();
+  const distribution = context.distribution?.trim();
+  if (family === "wsl" && user && distribution) {
+    return { text: tf("connection.hint.userNotFound.wslNamed", { user, distribution }) };
+  }
+  if (family === "docker" && user) {
+    return { text: tf("connection.hint.userNotFound.dockerNamed", { user }) };
+  }
+  return { text: t("connection.hint.userNotFound") };
 }
 
 /** Whether a rejected trust decision on `family` was about a certificate, not an SSH host key. */
@@ -226,6 +248,9 @@ const HINT_LED_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
   // The heading names the method and the hint what the server accepts; the
   // backend's sentence goes behind Details (#8842).
   "auth-method",
+  // The hint names the user and the User setting; the backend's sentence
+  // goes behind Details (#9507).
+  "user-not-found",
 ]);
 
 /**
@@ -269,6 +294,8 @@ export function startsAShell(sessionType: string, dockerExec = false): boolean {
 const LOCAL_START_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
   "not-found",
   "permission",
+  // The shell's user does not exist in the distribution or container (#9507).
+  "user-not-found",
   "other",
 ]);
 
@@ -626,6 +653,8 @@ export interface ConnectionErrorHintContext {
   shellProgram?: string;
   /** The distribution a WSL connection starts (#6991). */
   distribution?: string;
+  /** The user a WSL or Docker shell is set to run as (#9507). */
+  shellUser?: string;
   /** The tab was opened from a saved connection, so it has settings to edit (#6749). */
   savedConnection?: boolean;
   /** How an SSH connection signs in (`password`, `key`, …): a key gets its own hint (#7075). */
@@ -890,6 +919,8 @@ export function connectionErrorHint(
             : "connection.hint.securityUnsupported"
         ),
       };
+    case "user-not-found":
+      return shellUserHint(family, context);
     case "image-unavailable":
       // Only a new-container connect pulls an image (#8754).
       return {
@@ -952,6 +983,9 @@ export function editFieldsForFailure(
       return ["keyPath", "sshKeyPath"];
     case "runtime-unavailable":
       return family === "docker" ? ["runtime"] : defaultEditFields(family);
+    // A shell user the target does not have is fixed in the User setting (#9507).
+    case "user-not-found":
+      return ["user"];
     // An image the runtime could not get is fixed in the Image setting (#8754).
     case "image-unavailable":
       return family === "docker" ? ["image"] : defaultEditFields(family);

@@ -8,7 +8,7 @@ journeys that used to be verified only by hand:
   an empty one without any prompt;
 * move a live terminal tab into it and check the session keeps producing output
   (the #1900 re-parent — the backend PTY never restarts);
-* move a whole panel into it with "Move all to window" (#8685);
+* move a whole panel into it with "Move panel to window" (#8685);
 * move a named, colored, split tab group into another window or a new one from
   the group chip's "Move group to window" and check it arrives with the same
   name, color and panels (#8697, #8707);
@@ -289,7 +289,7 @@ class TestMultiWindow(
         self.echo_in_terminal(second, moved_tab, after)
 
     def test_move_all_moves_every_tab_of_the_panel(self):
-        # "Move all to window" hands the whole panel over in one batch (#8685):
+        # "Move panel to window" hands the whole panel over in one batch (#8685):
         # every live session arrives in the other window and leaves this one.
         second = self._second_window()
         tabs = [self._open_terminal_in_main(), self._open_terminal_in_main()]

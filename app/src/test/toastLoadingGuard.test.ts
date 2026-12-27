@@ -11,8 +11,10 @@ import { fileURLToPath } from "url";
  * an agent setup or update, a bulk reconnect) goes through the shared
  * `toast.progress` instead, which always offers Hide and offers Stop where the
  * work can be stopped. So a bare `toast.loading(` outside the toast layer is
- * allowed only for the short actions in {@link ALLOWED}, each with its reason,
- * or as work pending its move onto `toast.progress` (#9518).
+ * allowed only for the short actions in {@link ALLOWED}, each with its reason.
+ * Long file transfers (a remote-desktop upload, a transfer leg without a
+ * Transfers row, a folder walk, a drag-out staging, an interrupted folder
+ * paste) moved onto it too (#9518).
  */
 
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -35,17 +37,12 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
     count: 4,
     why: "short: install, uninstall, enable, disable a plugin",
   },
-  "store/slices/tunnelSlice.ts": { count: 4, why: "short: start, stop, delete a tunnel" },
+  "store/slices/tunnelSlice.ts": { count: 3, why: "short: start, stop a tunnel" },
+  "store/serviceDeleteUndo.ts": { count: 1, why: "short: delete a tunnel or file server" },
   "utils/connectSavedConnection.ts": {
     count: 2,
     why: "connecting: its toast carries Abort and resolves into the connect outcome",
   },
-  "components/RemoteDesktop/fileTransfer.ts": { count: 2, why: "pending #9518" },
-  "hooks/transferFeedback.ts": { count: 2, why: "pending #9518" },
-  "hooks/transferBatch.ts": { count: 1, why: "pending #9518" },
-  "hooks/useFileDragOut.ts": { count: 2, why: "pending #9518" },
-  "hooks/useInterruptedFolderPastes.ts": { count: 1, why: "pending #9518" },
-  "services/folderWalkGuard.ts": { count: 1, why: "pending #9518" },
 };
 
 /** Every production `.ts`/`.tsx` file under `app/src/`, tests and the toast layer excluded. */

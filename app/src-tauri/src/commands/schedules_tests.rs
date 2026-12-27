@@ -277,3 +277,13 @@ fn report_schedule_run_settles_the_run_and_persists_it() {
         Some(ScheduleRunOutcome::Completed)
     );
 }
+
+#[test]
+fn run_schedule_now_refuses_without_a_listening_window() {
+    let h = Harness::new();
+    let id = h.enabled_schedule();
+    let before = h.changed();
+    let e = run_schedule_now(id, h.handle(), h.manager()).unwrap_err();
+    assert!(e.to_string().contains("No termiHub window"));
+    assert_eq!(h.changed(), before);
+}
