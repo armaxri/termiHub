@@ -348,23 +348,8 @@ def agent_telnet_target(request):
     return target
 
 
-@pytest.mark.skipif(sys.platform.startswith("win"), reason=AGENT_TELNET_WINDOWS_REASON)
-@pytest.mark.usefixtures("remote_agent_fixtures", "agent_telnet_target")
-@pytest.mark.native_sshd
-class TestAgentTelnetAutoLoginRejected(
-    AgentUi, SettingsUi, PasswordPromptUi, SidebarUi, TerminalUi, TabsUi, SystemTest
-):
-    """TELNET-06: a rejected auto-login on an agent-hosted telnet session (#8768).
-
-    The agent hosts the telnet session and its backend sees the device answer
-    the wrong password with the login prompt again. The agent forwards that
-    as ``connection.autoLoginFailure`` and the desktop tab shows the same
-    "Auto-login was rejected" strip as a direct session (#8761), never the
-    password. Edit connection opens the agent's saved definition on its
-    password.
-    """
-
-    target: AgentTelnetTarget
+class AgentTelnetCase(AgentUi, SettingsUi, PasswordPromptUi, SidebarUi, TerminalUi, TabsUi):
+    """Shared steps of the agent-hosted telnet tests: a connected agent, cleanup."""
 
     @pytest.fixture(autouse=True)
     def _cleanup(self):
@@ -390,6 +375,23 @@ class TestAgentTelnetAutoLoginRejected(
         self.handle_password_prompt(SSH_PASSWORD)
         self.wait_agent_connected(name)
         return agent
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason=AGENT_TELNET_WINDOWS_REASON)
+@pytest.mark.usefixtures("remote_agent_fixtures", "agent_telnet_target")
+@pytest.mark.native_sshd
+class TestAgentTelnetAutoLoginRejected(AgentTelnetCase, SystemTest):
+    """TELNET-06: a rejected auto-login on an agent-hosted telnet session (#8768).
+
+    The agent hosts the telnet session and its backend sees the device answer
+    the wrong password with the login prompt again. The agent forwards that
+    as ``connection.autoLoginFailure`` and the desktop tab shows the same
+    "Auto-login was rejected" strip as a direct session (#8761), never the
+    password. Edit connection opens the agent's saved definition on its
+    password.
+    """
+
+    target: AgentTelnetTarget
 
     def _editor_tab_for(self, def_id: str) -> Optional[dict]:
         """The active tab when it is the agent-definition editor of ``def_id``."""
@@ -551,3 +553,100 @@ class TestTelnetSendBreak(LayoutUi, TerminalUi, TabsUi, ConnectionsUi, SystemTes
         markers = self._markers(tab_id)
         self._run_send_break_from_palette()
         self._assert_one_more_break(session, tab_id, 1, markers, "command palette")
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason=AGENT_TELNET_WINDOWS_REASON)
+@pytest.mark.usefixtures("remote_agent_fixtures", "agent_telnet_target")
+@pytest.mark.native_sshd
+class TestAgentTelnetSendBreak(LayoutUi, AgentTelnetCase, SystemTest):
+    """TELNET-08: Send break on an agent-hosted telnet tab sends ``IAC BRK`` (#9589).
+
+    The agent hosts the telnet session; **Send break** in the terminal "…" menu
+    goes to it as ``connection.telnetBreak`` (#9568, agent protocol 0.67.0) and
+    the agent writes ``IAC BRK`` to the telnet server. The scrollback gets one
+    "— break sent … —" marker, which the app writes only once the agent
+    confirms, and the session stays open.
+
+    Where the agent host reaches the in-test server (the macOS native sshd
+    lane, see :func:`agent_telnet_target`), its recorded two-byte commands
+    prove the bytes ``FF F3`` arrived exactly once. On the Linux lanes the
+    target is the Docker ``telnet-server``, whose received bytes the test
+    cannot read, so there the marker is the proof the agent sent it.
+
+    An older agent without the ``telnetBreak`` capability shows no row; that
+    needs an agent build without the capability, which the harness does not
+    deploy, so the frontend gating tests cover it (``sendBreak.test.ts``,
+    ``TerminalToolbarMore.test.tsx``).
+    """
+
+    target: AgentTelnetTarget
+
+    def reset_before_rerun(self) -> None:
+        self.driver.close_menus()
+
+    def _markers(self, tab_id: str) -> int:
+        return self.driver.read_terminal(tab_id, join_full_width_rows=True).count(BREAK_MARKER)
+
+    def test_agent_hosted_send_break_from_menu_sends_iac_brk(self):
+        target = self.target
+        self.close_all_tabs()
+        agent = self._connected_agent()
+        # The row is offered only while the agent advertises the capability.
+        self.wait(
+            lambda: ((self.find_agent(agent["name"]) or {}).get("capabilities") or {}).get(
+                "telnetBreak"
+            )
+            is True,
+            what="the agent to advertise the telnetBreak capability (#9568)",
+        )
+        definition = self.create_agent_definition(
+            agent["name"],
+            unique_name("agent-telnet-break"),
+            session_type="telnet",
+            fields={"host": target.host, "port": str(target.port)},
+        )
+        before_sessions = len(target.server.sessions) if target.server else 0
+        before_tabs = self.tab_count()
+        self.open_persistent_definition(definition["id"])
+        self.wait(lambda: self.tab_count() > before_tabs, what="the agent telnet tab")
+        tab_id = self.wait(lambda: self.active_tab(), what="the active agent telnet tab")["id"]
+        self.wait(
+            lambda: self.terminal_session_status(tab_id) == "connected",
+            timeout=45.0,
+            what="the agent telnet tab to report connected",
+        )
+        # The login prompt: the server has negotiated and reads the client.
+        self.wait(
+            lambda: self.driver.read_terminal(tab_id).rstrip().endswith("login:"),
+            timeout=45.0,
+            what="the telnet login prompt on the agent-hosted tab",
+        )
+        session: Optional[TelnetSession] = None
+        if target.server is not None:
+            srv = target.server
+            self.wait(lambda: len(srv.sessions) > before_sessions, what="the server-side session")
+            session = srv.sessions[before_sessions]
+            assert session.breaks == 0, f"a break before Send break: {session.simple_commands}"
+
+        markers = self._markers(tab_id)
+        self.invoke_terminal_toolbar_action(TELNET_BREAK_ROW)
+
+        if session is not None:
+            self.wait(
+                lambda: session.breaks > 0,
+                timeout=15.0,
+                what="the telnet server to receive IAC BRK (FF F3) from the agent",
+            )
+        self.wait(
+            lambda: self._markers(tab_id) > markers,
+            timeout=15.0,
+            what=f"the {BREAK_MARKER!r} scrollback marker on the agent-hosted tab",
+        )
+        assert self._markers(tab_id) == markers + 1, "Send break left more than one marker"
+        if session is not None:
+            assert session.breaks == 1, (
+                f"the agent sent {session.breaks} breaks, not one: {session.simple_commands}"
+            )
+        assert self.terminal_session_status(tab_id) == "connected", (
+            "the agent-hosted telnet session ended after Send break"
+        )
