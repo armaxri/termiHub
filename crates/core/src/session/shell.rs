@@ -1138,6 +1138,27 @@ fn bash_osc7_command() -> &'static str {
     )
 }
 
+/// The bash / zsh hook as a line typed into a POSIX shell that may be neither
+/// (an SSH login shell or a container shell that is dash, ash or another
+/// plain sh): the hook of `bash_osc7_command` run through `eval` only under
+/// bash or zsh, so a plain sh parses the line without error, and the
+/// setup-done mark printed with
+/// [`SETUP_DONE_PRINTF_OCTAL`](crate::output::setup_echo::SETUP_DONE_PRINTF_OCTAL),
+/// which dash's `printf` understands (#9504, #9524).
+///
+/// Like `bash_osc7_command` it starts with a space (kept out of the history
+/// where the shell ignores such lines) and always ends by printing the mark
+/// the echo filter waits for. No line terminator.
+#[must_use]
+pub fn posix_typed_setup_command() -> String {
+    use crate::output::setup_echo::SETUP_DONE_PRINTF_OCTAL;
+    let quoted = osc7_bash_prompt_hook!().replace('\'', r"'\''");
+    format!(
+        " if [ -n \"${{BASH_VERSION-}}${{ZSH_VERSION-}}\" ]; then eval '{quoted}'; fi; \
+         {SETUP_DONE_PRINTF_OCTAL}"
+    )
+}
+
 /// The hook's part that finds the Windows path of a Windows POSIX shell's
 /// directory: Git Bash's `pwd -W`, else `cygpath -m "$PWD"` (Cygwin), else
 /// `$PWD` as before. A drive path gets one leading `/` (`/C:/Users/me`), as
