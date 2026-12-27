@@ -1,4 +1,4 @@
-import { Checkbox, Field, InlineStatus, PickList, PickRow } from "@/components/ui";
+import { Checkbox, Field, InlineStatus, PickList, PickRow, ListRow } from "@/components/ui";
 import type {
   KeybindingImportItem,
   KeybindingImportPlan,
@@ -97,9 +97,8 @@ export function KeybindingImportPreview({
         <Section title="Will change" testId="keybinding-import-changes">
           <ul className="settings-panel__list">
             {changes.map((change) => (
-              <li
+              <ListRow
                 key={change.entry.action}
-                className="settings-panel__list-item"
                 data-testid={`keybinding-import-change-${change.entry.action}`}
               >
                 <span className="settings-panel__list-item-body">
@@ -110,7 +109,7 @@ export function KeybindingImportPreview({
                     </span>
                   )}
                 </span>
-              </li>
+              </ListRow>
             ))}
           </ul>
         </Section>
@@ -143,18 +142,14 @@ export function KeybindingImportPreview({
           <ul className="settings-panel__list">
             {skipped.map((skip, i) => (
               // An action may be listed twice: the position keeps them apart.
-              <li
-                key={i}
-                className="settings-panel__list-item"
-                data-testid={`keybinding-import-skip-${skip.entry.action}`}
-              >
+              <ListRow key={i} data-testid={`keybinding-import-skip-${skip.entry.action}`}>
                 <span className="settings-panel__list-item-body">
                   <span>
                     {skip.label}: {skip.after}
                   </span>
                   <span className="settings-panel__list-item-meta">{skip.text}</span>
                 </span>
-              </li>
+              </ListRow>
             ))}
           </ul>
         </Section>
@@ -164,9 +159,9 @@ export function KeybindingImportPreview({
         <Section title="Back to default" testId="keybinding-import-back-to-default">
           <ul className="settings-panel__list">
             {backToDefault.map((item) => (
-              <li key={item.entry.action} className="settings-panel__list-item">
+              <ListRow key={item.entry.action}>
                 {item.label}: {item.before} → default
-              </li>
+              </ListRow>
             ))}
           </ul>
         </Section>

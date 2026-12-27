@@ -52,6 +52,8 @@ import {
 } from "@/components/ui";
 import { useFileBookmarksStore } from "@/store/fileBookmarksStore";
 import { FileBookmarksManageDialog, FileBookmarksSubmenu } from "./FileBookmarksMenu";
+import { bookmarkNameError } from "./FileBookmarksDialog";
+import { chooseMenuItem, expectOneRowMenu, pressOnRow, rightClick } from "@/test/rowMenuContract";
 import { RAW_DIR, RAW_DIR_SHOWN as RAW_SHOWN } from "@/test/rawAddressFixture";
 
 let container: HTMLDivElement;
@@ -272,12 +274,18 @@ describe("FileBookmarksSubmenu", () => {
       return onNavigate;
     }
 
+    /** Start renaming bookmark `id` with F2 on its focused row (#9688). */
+    async function renameWithF2(id = "a") {
+      pressOnRow(q(`file-bookmark-row-${id}`)!, "F2");
+      await flush();
+    }
+
     it("renames a bookmark inline with Enter", async () => {
       api.renameFileBookmark.mockResolvedValue(
         bookmark("a", "connection:c1", "/var/log", "System logs")
       );
       await openDialog();
-      await select("file-bookmark-rename-a");
+      await renameWithF2();
       const input = q("file-bookmark-rename-input") as HTMLInputElement;
       expect(document.activeElement).toBe(input);
       typeInto(input, "System logs");
@@ -291,7 +299,7 @@ describe("FileBookmarksSubmenu", () => {
 
     it("cancels a rename with Escape without closing the dialog", async () => {
       await openDialog();
-      await select("file-bookmark-rename-a");
+      await renameWithF2();
       const input = q("file-bookmark-rename-input") as HTMLInputElement;
       await act(async () => {
         input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -300,6 +308,87 @@ describe("FileBookmarksSubmenu", () => {
       expect(api.renameFileBookmark).not.toHaveBeenCalled();
       expect(q("file-bookmark-rename-input")).toBeNull();
       expect(q("file-bookmarks-dialog")).not.toBeNull();
+    });
+
+    // #9688: leaving the field keeps the typed name, as every rename does.
+    it("keeps the typed name when the field loses focus", async () => {
+      api.renameFileBookmark.mockResolvedValue(
+        bookmark("a", "connection:c1", "/var/log", "System logs")
+      );
+      await openDialog();
+      await renameWithF2();
+      const input = q("file-bookmark-rename-input") as HTMLInputElement;
+      typeInto(input, "System logs");
+      await act(async () => {
+        input.blur();
+      });
+      await flush();
+      expect(api.renameFileBookmark).toHaveBeenCalledWith("a", "System logs");
+      expect(q("file-bookmark-row-a")?.textContent).toContain("System logs");
+      expect(q("file-bookmarks-dialog")).not.toBeNull();
+    });
+
+    it("saves nothing when the field loses focus with the name unchanged or empty", async () => {
+      await openDialog();
+      await renameWithF2();
+      const input = q("file-bookmark-rename-input") as HTMLInputElement;
+      typeInto(input, "   ");
+      await act(async () => {
+        input.blur();
+      });
+      await flush();
+      expect(api.renameFileBookmark).not.toHaveBeenCalled();
+      expect(q("file-bookmark-rename-input")).toBeNull();
+      expect(q("file-bookmark-row-a")?.textContent).toContain("logs");
+    });
+
+    it("refuses a name another bookmark of the connection has", async () => {
+      useFileBookmarksStore.setState({
+        bookmarks: [
+          bookmark("a", "connection:c1", "/var/log", "logs"),
+          bookmark("c", "connection:c1", "/srv", "Server"),
+        ],
+        loaded: true,
+      });
+      await openDialog();
+      await renameWithF2();
+      const input = q("file-bookmark-rename-input") as HTMLInputElement;
+      typeInto(input, "server");
+      await act(async () => {
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      expect(api.renameFileBookmark).not.toHaveBeenCalled();
+      expect(q("inline-rename-error")?.textContent).toBe(
+        "A bookmark named “server” already exists."
+      );
+    });
+
+    it("gives each row the shared row menu: Open, Rename, Remove", async () => {
+      await openDialog();
+      expect(expectOneRowMenu(q("file-bookmark-row-a")!)).toEqual([
+        "OpenEnter",
+        "RenameF2",
+        "---",
+        "RemoveDelete",
+      ]);
+    });
+
+    it("renames from the row menu's Rename", async () => {
+      api.renameFileBookmark.mockResolvedValue(
+        bookmark("a", "connection:c1", "/var/log", "System logs")
+      );
+      await openDialog();
+      rightClick(q("file-bookmark-row-a")!);
+      chooseMenuItem("file-bookmark-menu-rename-a");
+      await flush();
+      const input = q("file-bookmark-rename-input") as HTMLInputElement;
+      expect(input).not.toBeNull();
+      typeInto(input, "System logs");
+      await act(async () => {
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      await flush();
+      expect(api.renameFileBookmark).toHaveBeenCalledWith("a", "System logs");
     });
 
     it("removes a bookmark", async () => {
@@ -330,5 +419,14 @@ describe("FileBookmarksSubmenu", () => {
       expect(onNavigate).toHaveBeenCalledWith("/var/log");
       expect(q("file-bookmarks-dialog")).toBeNull();
     });
+  });
+});
+
+describe("bookmarkNameError (#9688)", () => {
+  it("names a taken name without case and ignores the bookmark itself", () => {
+    const list = [bookmark("a", "s", "/a", "Logs"), bookmark("b", "s", "/b", "Etc")];
+    expect(bookmarkNameError(list, "b", "logs")).toBe("A bookmark named “logs” already exists.");
+    expect(bookmarkNameError(list, "a", "LOGS")).toBeNull();
+    expect(bookmarkNameError(list, "a", "Fresh")).toBeNull();
   });
 });

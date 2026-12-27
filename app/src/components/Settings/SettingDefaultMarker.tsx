@@ -1,5 +1,5 @@
 import { RotateCcw } from "lucide-react";
-import { Button } from "@/components/ui";
+import { Badge, Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t, tf } from "@/i18n/catalog";
 import "./SettingDefaultMarker.css";
@@ -42,9 +42,9 @@ export function SettingDefaultMarker({
   const resetId = resetTestId ?? (testId ? `${testId}-reset` : undefined);
   if (isDefault) {
     return (
-      <span className="settings-default-marker__tag" data-testid={defaultId}>
+      <Badge className="settings-default-marker__tag" data-testid={defaultId}>
         {t("settings.default.tag")}
-      </span>
+      </Badge>
     );
   }
   const resetLabel =

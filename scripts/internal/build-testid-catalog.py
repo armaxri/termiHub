@@ -67,13 +67,13 @@ _EQ = re.compile(r"\s*=\s*")  # the `=` between attribute name and value
 _IDENT = re.compile(r"[A-Za-z0-9_$]")  # a JS identifier character
 
 # The coarse "this text may carry a test id" gate. Every sink form below —
-# ``data-testid``, any ``*TestId`` name, ``*TestIdPrefix``, and
-# ``setAttribute("data-testid", …)`` — contains this pattern, and
+# ``data-testid``, any ``*TestId`` name, any ``*_TEST_ID`` constant,
+# ``*TestIdPrefix``, and ``setAttribute("data-testid", …)`` — contains this pattern, and
 # ``scan_testids`` skips text without it, so a new sink that does not contain it
 # would be dropped from the catalog (and fail the harness tests). The autoformat
 # hook (``scripts/internal/regen-testid-catalog.mjs``) uses this exact pattern
 # to decide when to regenerate; a unit test pins the two together (#1526).
-_TRIGGER = re.compile(r"[Tt]est[Ii]d")
+_TRIGGER = re.compile(r"[Tt]est[Ii]d|TEST_ID")
 
 # A test-id *sink*: the literal ``data-testid`` DOM attribute, or any prop /
 # variable / object key whose name ends in ``TestId`` (``testId``, ``nameTestId``,
@@ -85,10 +85,26 @@ _TRIGGER = re.compile(r"[Tt]est[Ii]d")
 # must not continue into another identifier, so ``rowTestIdPrefix`` (handled by
 # ``_PREFIX_SINK``) and ``getByTestId(`` never match. An optional closing quote
 # admits the object-property form ``{ "data-testid": "…" }``.
+#
+# ``UPPER_SNAKE_CASE`` constants ending in ``_TEST_ID``
+# (``export const TRASH_UNDO_TEST_ID = "file-trash-undo"``) are sinks too: their
+# declaration names the id the app renders wherever the constant is passed on
+# (#9696).
+_SINK_NAME = r"""(?:[A-Za-z0-9_$]*[Tt]est[Ii]d|(?:[A-Z0-9_$]*_)?TEST_ID)"""
 _SINK = re.compile(
-    r"""(?<![A-Za-z0-9_$-])(?:data-testid|[A-Za-z0-9_$]*[Tt]est[Ii]d)"""
+    r"""(?<![A-Za-z0-9_$-])(?:data-testid|""" + _SINK_NAME + r""")"""
     r"""(?![A-Za-z0-9_$-])["']?"""
 )
+# A string constant holding a test id, in either naming form:
+# ``const undoTestId = "…"`` / ``export const TRASH_UNDO_TEST_ID = "…"``. Its value
+# resolves the constant where an id is built from it (``${TRASH_SHOW_TEST_ID}-link``,
+# ``data-testid={INDICATOR_TEST_ID}``), see :func:`resolve_constants` (#9696).
+_CONST_DECL = re.compile(
+    r"""(?<![A-Za-z0-9_$.])(export\s+)?const\s+(""" + _SINK_NAME + r""")"""
+    r"""(?![A-Za-z0-9_$])\s*(?::\s*string\s*)?=\s*(?=["'])"""
+)
+_IDENT_ONLY = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$]*$")
+_INTERP_IDENT = re.compile(r"\$\{\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*\}")
 # ``*TestIdPrefix`` props supply the static stem of per-row ids the component
 # renders as ``${prefix}-${index}`` (``rowTestIdPrefix="dns-result"`` → rows
 # ``dns-result-0``…). The rendered template collapses to the useless ``*-*``
@@ -338,6 +354,65 @@ def scan_testids(
     return out
 
 
+def testid_constants(text: str) -> "tuple[dict[str, str], dict[str, str]]":
+    """Return ``(local, exported)`` test-id string constants declared in ``text``.
+
+    Both naming forms count: ``const undoTestId = "…"`` and
+    ``export const TRASH_UNDO_TEST_ID = "…"`` (#9696). ``local`` holds every such
+    constant of the file; ``exported`` only the ``export``ed ones, which other
+    files import. A name declared twice with different values is ambiguous and
+    left out.
+    """
+    local: "dict[str, str]" = {}
+    exported: "dict[str, str]" = {}
+    clashes: "set[str]" = set()
+    if not _TRIGGER.search(text):
+        return local, exported
+    for m in _CONST_DECL.finditer(text):
+        value, _ = _read_quoted(text, m.end())
+        name = m.group(2)
+        if local.get(name, value) != value:
+            clashes.add(name)
+        local[name] = value
+        if m.group(1):
+            exported[name] = value
+    for name in clashes:
+        local.pop(name, None)
+        exported.pop(name, None)
+    return local, exported
+
+
+def resolve_constants(
+    origin: str, value: str, consts: "dict[str, str]"
+) -> "tuple[str, str] | None":
+    """Substitute known test-id constants into a scanned ``expr`` value.
+
+    ``data-testid={INDICATOR_TEST_ID}`` resolves to the constant's literal and
+    ``testId: `${TRASH_SHOW_TEST_ID}-link``` to ``file-trash-show-link``, for the
+    ``*TestId`` and ``*_TEST_ID`` forms alike (#9696). Returns the resolved
+    ``(origin, value)``, or ``None`` when nothing in ``value`` is a known constant.
+    """
+    if origin != "expr" or not consts:
+        return None
+    token = value.strip()
+    if _IDENT_ONLY.match(token):
+        return ("quoted", consts[token]) if token in consts else None
+    if not token.startswith("`"):
+        return None
+    hit = False
+
+    def _sub(m: "re.Match[str]") -> str:
+        nonlocal hit
+        name = m.group(1)
+        if name not in consts:
+            return m.group(0)
+        hit = True
+        return consts[name]
+
+    resolved = _INTERP_IDENT.sub(_sub, token)
+    return ("expr", resolved) if hit else None
+
+
 def _skip_ws(text: str, i: int) -> int:
     while i < len(text) and text[i].isspace():
         i += 1
@@ -432,14 +507,36 @@ def collect(src_dir: Path = SRC_DIR) -> "dict[str, dict]":
             continue
         sources.append((path.relative_to(REPO_ROOT).as_posix(), text))
     stem_components = stem_rendering_components(text for _, text in sources)
+    # Exported test-id constants resolve in any file (they are imported by
+    # name); a name exported with two different values resolves nowhere.
+    exported: "dict[str, str]" = {}
+    ambiguous: "set[str]" = set()
+    file_consts: "dict[str, dict[str, str]]" = {}
     for rel, text in sources:
+        local, exp = testid_constants(text)
+        file_consts[rel] = local
+        for name, value in exp.items():
+            if exported.get(name, value) != value:
+                ambiguous.add(name)
+            exported[name] = value
+    for name in ambiguous:
+        exported.pop(name)
+
+    def _add(rel: str, origin: str, value: str) -> None:
+        kind, key, template = classify_testid(origin, value)
+        entry = buckets[kind].setdefault(key, {"files": set(), "raw": set()})
+        entry["files"].add(rel)
+        entry["raw"].add(template)
+
+    for rel, text in sources:
+        consts = {**exported, **file_consts[rel]}
         for origin, value in scan_testids(text, stem_components):
             if not value:
                 continue
-            kind, key, template = classify_testid(origin, value)
-            entry = buckets[kind].setdefault(key, {"files": set(), "raw": set()})
-            entry["files"].add(rel)
-            entry["raw"].add(template)
+            _add(rel, origin, value)
+            resolved = resolve_constants(origin, value, consts)
+            if resolved is not None:
+                _add(rel, *resolved)
     return buckets
 
 

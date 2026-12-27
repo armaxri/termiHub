@@ -10,6 +10,7 @@
  * actions swallowing the error and logging).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { flushMacrotask } from "@/test/flushAsync";
 
 import type { ProjectionCacheState } from "@/services/transport";
 import type { EmbeddedServerConfig, ServerState } from "@/types/embeddedServer";
@@ -226,12 +227,53 @@ describe("embedded-servers slice", () => {
       vi.mocked(apiRestoreEmbeddedServer).mockRejectedValueOnce(new Error("too late"));
       (info.mock.calls[0][1] as { action: { onClick: () => void } }).action.onClick();
       await vi.waitFor(() =>
-        expect(error).toHaveBeenCalledWith("Couldn't restore the file server", {
-          description: "too late",
-        })
+        expect(error).toHaveBeenCalledWith(
+          "Couldn't restore the file server",
+          expect.objectContaining({ description: "too late" })
+        )
       );
       info.mockRestore();
       error.mockRestore();
+    });
+  });
+
+  describe("an undone delete puts it back as it was (#9553)", () => {
+    function undo(info: ReturnType<typeof vi.spyOn>) {
+      (info.mock.calls[0][1] as { action: { onClick: () => void } }).action.onClick();
+    }
+
+    it("starts a server again that was running when it was deleted", async () => {
+      const info = vi.spyOn(toast, "info");
+      useAppStore.setState({
+        embeddedServers: [makeServer("srv-1", "Docs")],
+        embeddedServerStates: { "srv-1": runningState("srv-1") },
+      });
+      await useAppStore.getState().deleteEmbeddedServer("srv-1");
+      undo(info);
+      await vi.waitFor(() => expect(apiStartEmbeddedServer).toHaveBeenCalledWith("srv-1"));
+      expect(vi.mocked(apiRestoreEmbeddedServer).mock.invocationCallOrder[0]).toBeLessThan(
+        vi.mocked(apiStartEmbeddedServer).mock.invocationCallOrder[0]
+      );
+      info.mockRestore();
+    });
+
+    it("leaves a server stopped that was stopped", async () => {
+      const info = vi.spyOn(toast, "info");
+      useAppStore.setState({ embeddedServers: [makeServer("srv-1", "Docs")] });
+      await useAppStore.getState().deleteEmbeddedServer("srv-1");
+      undo(info);
+      await vi.waitFor(() => expect(apiRestoreEmbeddedServer).toHaveBeenCalledWith("srv-1"));
+      await flushMacrotask();
+      expect(apiStartEmbeddedServer).not.toHaveBeenCalled();
+      info.mockRestore();
+    });
+
+    it("shows the same Deleting toast as a tunnel", async () => {
+      const loading = vi.spyOn(toast, "loading");
+      useAppStore.setState({ embeddedServers: [makeServer("srv-1", "Docs")] });
+      await useAppStore.getState().deleteEmbeddedServer("srv-1");
+      expect(loading).toHaveBeenCalledWith("Deleting Docs…");
+      loading.mockRestore();
     });
   });
 

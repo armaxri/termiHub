@@ -18,7 +18,7 @@ export function readStorageCards(group: Element): StorageCardView[] {
   return Array.from(group.querySelectorAll(".ui-radio-card")).map((card) => ({
     label: card.querySelector(".ui-radio-card__label > span:not([class])")?.textContent ?? "",
     icon: card.querySelector("[data-icon]")?.getAttribute("data-icon") ?? null,
-    badge: card.querySelector(".credential-storage-option__badge")?.textContent ?? null,
+    badge: card.querySelector(".ui-badge")?.textContent ?? null,
     description: card.querySelector(".ui-radio-card__desc")?.textContent ?? "",
   }));
 }

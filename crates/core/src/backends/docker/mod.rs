@@ -18,6 +18,7 @@ mod runtime;
 mod shell;
 mod stream;
 mod transfer;
+mod user;
 
 use crate::connection::placeholder::{blank_placeholder, example_placeholder};
 use crate::util::quote_name::quote_name;
@@ -611,6 +612,7 @@ fn parse_docker_settings(settings: &serde_json::Value) -> DockerConfig {
         compose_service: opt_str("composeService"),
         image: str_field("image"),
         shell: opt_str("shell"),
+        user: user::configured_user(settings.get("user").and_then(|v| v.as_str())),
         cols,
         rows,
         env_vars,
@@ -963,6 +965,8 @@ impl ConnectionType for Docker {
                             supports_tilde_expansion: false,
                             visible_when: None,
                         },
+                        // Who the shell runs as (#9507): `docker exec --user`.
+                        user::user_field(),
                         SettingsField {
                             // A path inside the container: typed, no host file
                             // chooser. The key stays `workingDirectory` (#8757).
@@ -1162,6 +1166,8 @@ impl ConnectionType for Docker {
                         Some(labels)
                     },
                     env: if env.is_empty() { None } else { Some(env) },
+                    // The container runs as the shell's user too (#9507).
+                    user: config.user.clone(),
                     working_dir: config.working_directory.clone(),
                     // Use `tail -f /dev/null` to keep the container alive.
                     cmd: Some(vec![
@@ -1192,7 +1198,7 @@ impl ConnectionType for Docker {
                     .create_container(Some(create_opts), container_config)
                     .await
                     .map_err(|e| {
-                        SessionError::SpawnFailed(format!("Failed to create container: {e}"))
+                        user::map_engine_error(config.user.as_deref(), "create container", e)
                     })?;
 
                 let container_id = create_response.id;
@@ -1203,9 +1209,11 @@ impl ConnectionType for Docker {
                 // running container on the host.
                 if let Err(e) = client.start_container::<String>(&container_id, None).await {
                     cleanup_container(&client, &container_id).await;
-                    return Err(SessionError::SpawnFailed(format!(
-                        "Failed to start container: {e}"
-                    )));
+                    return Err(user::map_engine_error(
+                        config.user.as_deref(),
+                        "start container",
+                        e,
+                    ));
                 }
                 info!(container_id = %container_id, "Container started");
 
@@ -1282,6 +1290,8 @@ impl ConnectionType for Docker {
                 attach_stderr: Some(true),
                 tty: Some(true),
                 cmd: Some(shell_cmd),
+                // Run as the configured user (#9507); `None` is the image's.
+                user: config.user.clone(),
                 working_dir: config.working_directory.clone(),
                 ..Default::default()
             };
@@ -1289,7 +1299,7 @@ impl ConnectionType for Docker {
             let exec_response = client
                 .create_exec(&container_id, exec_config)
                 .await
-                .map_err(|e| SessionError::SpawnFailed(format!("Failed to create exec: {e}")))?;
+                .map_err(|e| user::map_engine_error(config.user.as_deref(), "create exec", e))?;
 
             let exec_id = exec_response.id;
             debug!(exec_id = %exec_id, "Exec instance created");
@@ -1303,7 +1313,7 @@ impl ConnectionType for Docker {
             let exec_result = client
                 .start_exec(&exec_id, Some(start_config))
                 .await
-                .map_err(|e| SessionError::SpawnFailed(format!("Failed to start exec: {e}")))?;
+                .map_err(|e| user::map_engine_error(config.user.as_deref(), "start exec", e))?;
 
             // Size the exec TTY to what the frontend fitted (#4102). The exec
             // API has no create-time console size (bollard 0.18), so — like the
@@ -1869,6 +1879,7 @@ mod tests {
                     "Docker options",
                     vec![
                         "shell",
+                        "user",
                         "workingDirectory",
                         "initialCommand",
                         "shellIntegration",
@@ -2537,6 +2548,33 @@ mod tests {
         assert_eq!(config.volumes[0].host_path, "/tmp");
         assert_eq!(config.volumes[0].container_path, "/mnt/tmp");
         assert!(config.volumes[0].read_only);
+    }
+
+    #[test]
+    fn parse_user_is_trimmed_and_blank_is_the_default() {
+        // #9507: the user the shell (and a New-mode container) runs as.
+        let config = parse_docker_settings(&serde_json::json!({
+            "image": "node",
+            "user": " node ",
+        }));
+        assert_eq!(config.user.as_deref(), Some("node"));
+        let config = parse_docker_settings(&serde_json::json!({"image": "node", "user": ""}));
+        assert!(config.user.is_none());
+        let config = parse_docker_settings(&serde_json::json!({"image": "node"}));
+        assert!(config.user.is_none());
+    }
+
+    #[test]
+    fn schema_user_follows_the_shell() {
+        let schema = Docker::new().settings_schema();
+        let keys: Vec<&str> = schema
+            .groups
+            .iter()
+            .flat_map(|g| g.fields.iter())
+            .map(|f| f.key.as_str())
+            .collect();
+        let shell = keys.iter().position(|k| *k == "shell").expect("shell");
+        assert_eq!(keys.get(shell + 1), Some(&"user"));
     }
 
     #[test]

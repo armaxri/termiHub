@@ -200,6 +200,22 @@ export function monitorRunActions(monitor: HttpMonitorState, host: HostChoice): 
   };
 }
 
+/** A monitor row's run control: its one hover action and its Space (#9580). */
+export type MonitorRunControl = keyof MonitorRunActions;
+
+/**
+ * The run control of `monitor` on `host`: Resume (or Start) a paused, stopped
+ * or failed one, else Pause a running one, else Stop one that starts or whose
+ * agent is gone; none while it stops.
+ */
+export function monitorRunControl(
+  monitor: HttpMonitorState,
+  host: HostChoice
+): MonitorRunControl | null {
+  const runs = monitorRunActions(monitor, host);
+  return runs.resume ? "resume" : runs.pause ? "pause" : runs.stop ? "stop" : null;
+}
+
 /** A next step a monitor's reason comes with. */
 export interface MonitorNextStep {
   id: "connectAgent" | "setUpAgain";

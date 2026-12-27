@@ -339,6 +339,24 @@ describe("ConfirmSessionCloseDialog", () => {
       expect(text()).not.toContain("live session");
     });
 
+    it("a remote desktop names the upload the close stops (#9557)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "tab",
+          tabId: "t",
+          panelId: "p",
+          label: "desk",
+          reopen: null,
+          paneSession: "remote-desktop",
+          paneTransfer: "uploading “x.zip” (40%)",
+        })
+      );
+      expect(text()).toContain(
+        "Closing “desk” disconnects the remote desktop and stops uploading “x.zip” (40%)."
+      );
+    });
+
     it("a tab whose activity is unknown keeps the live-session copy", () => {
       render();
       act(() =>
@@ -496,7 +514,24 @@ describe("ConfirmSessionCloseDialog", () => {
         })
       );
       expect(text()).toContain(
-        "Merge them into the left panel to keep everything, or close and lose what's marked below."
+        "Merge its tabs into the left panel to keep everything, or close and lose what's marked below."
+      );
+    });
+
+    it("a one-tab panel close names its tab, not a bare 'it' (#9421)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "panel",
+          panelId: "p",
+          liveCount: 1,
+          tabCount: 1,
+          dirtyCount: 0,
+          mergeInto: { panelId: "q", place: "Left" },
+        })
+      );
+      expect(text()).toContain(
+        "Merge its tab into the left panel to keep everything, or close and lose what's marked below."
       );
     });
 

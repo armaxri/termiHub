@@ -80,18 +80,23 @@ describe("AboutSettings", () => {
       await Promise.resolve();
     });
     const isId = (id: string) =>
-      container.querySelector(`[data-testid='${id}']`)?.classList.contains("build-info__id");
+      container
+        .querySelector(`[data-testid='${id}']`)
+        ?.classList.contains("ui-details__value--mono");
     expect(isId("about-version")).toBe(true);
     expect(isId("about-git-hash")).toBe(true);
     expect(isId("about-build-info-branch")).toBe(true);
     expect(isId("about-build-info-buildDate")).toBe(false);
     expect(isId("about-build-info-os")).toBe(false);
     const license = container.querySelector("[data-testid='about-license']");
-    expect(license?.closest(".build-info__id")).toBeNull();
-    // Every value, identifier or word, is the same BuildInfoRow cell.
+    expect(license?.closest(".ui-details__value--mono")).toBeNull();
+    // Every value, identifier or word, is a row of the shared DetailsList (#9678).
     const values = container.querySelectorAll("[data-testid='about-build-info'] dd");
     expect(values).toHaveLength(6);
-    values.forEach((dd) => expect(dd.classList.contains("build-info__value")).toBe(true));
+    values.forEach((dd) => expect(dd.closest("dl")?.classList.contains("ui-details")).toBe(true));
+    values.forEach((dd) =>
+      expect(dd.parentElement?.classList.contains("ui-details__row")).toBe(true)
+    );
   });
 
   it("shows the app name", async () => {

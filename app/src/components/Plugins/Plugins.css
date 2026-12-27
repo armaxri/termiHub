@@ -201,77 +201,6 @@
   background: color-mix(in srgb, var(--color-error) 16%, transparent);
 }
 
-.plugin-detail__error {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-sm-md) var(--spacing-md);
-  margin: var(--spacing-md) 0 var(--spacing-lg);
-  border: 1px solid color-mix(in srgb, var(--color-error) 40%, var(--border-secondary));
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-error) 10%, transparent);
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
-  max-width: 560px;
-}
-
-.plugin-detail__error-icon {
-  display: inline-flex;
-  width: var(--icon-md);
-  height: var(--icon-md);
-  color: var(--color-error);
-  flex: 0 0 auto;
-  margin-top: 1px;
-}
-
-/* Why the host disabled the plugin (#6515): a warning, not the error block. */
-.plugin-detail__notice {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-sm-md) var(--spacing-md);
-  margin: 0 0 var(--spacing-md);
-  border: 1px solid color-mix(in srgb, var(--color-warning) 40%, var(--border-secondary));
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-warning) 10%, transparent);
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
-  max-width: 560px;
-}
-
-.plugin-detail__notice-icon {
-  display: inline-flex;
-  width: var(--icon-md);
-  height: var(--icon-md);
-  color: var(--color-warning);
-  flex: 0 0 auto;
-  margin-top: 1px;
-}
-
-/* A plugin the host switched off after crashes (#8286): a crash is a failure. */
-.plugin-detail__notice--failure {
-  border-color: color-mix(in srgb, var(--color-error) 40%, var(--border-secondary));
-  background: color-mix(in srgb, var(--color-error) 10%, transparent);
-}
-
-.plugin-detail__notice--failure .plugin-detail__notice-icon {
-  color: var(--color-error);
-}
-
-/* The crash banner's last exit reason (#8557), under the "Switched off" line. */
-.plugin-detail__notice-detail {
-  margin-top: var(--spacing-xs);
-  color: var(--text-primary);
-  overflow-wrap: anywhere;
-}
-
-/* The banner draws the row mark's glyph (#8227) at the banner's size. */
-.plugin-detail__error-icon > svg,
-.plugin-detail__notice-icon > svg {
-  width: 100%;
-  height: 100%;
-}
-
 .plugin-detail__actions {
   display: flex;
   gap: var(--spacing-sm);
@@ -280,65 +209,6 @@
 }
 
 /* ── Install dialog — provenance banner (four trust states) ───────────── */
-.plugin-install__banner {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-sm-md) var(--spacing-md);
-  margin-bottom: var(--spacing-md);
-  border: 1px solid var(--banner-tone);
-  border-left-width: 3px;
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--banner-tone) 12%, transparent);
-  font-size: var(--font-size-sm);
-  line-height: 1.4;
-}
-
-/* Tone drives icon colour, border and background via one custom property. */
-.plugin-install__banner--verified {
-  --banner-tone: var(--color-success);
-}
-.plugin-install__banner--warning {
-  --banner-tone: var(--color-warning);
-}
-.plugin-install__banner--danger {
-  --banner-tone: var(--color-error);
-}
-
-/* The call-out that changes the risk — an update asking for more access —
-   is the strongest one in the dialog (#6475): thicker edge, deeper tint. */
-.plugin-install__banner--emphasis {
-  border-left-width: 5px;
-  background: color-mix(in srgb, var(--banner-tone) 16%, transparent);
-}
-
-/* --text-secondary misses AA on a warning tint (#5744); this banner's prose
-   is the risk itself, so it reads in --text-primary. */
-.plugin-install__banner--emphasis .plugin-install__banner-desc {
-  color: var(--text-primary);
-}
-
-.plugin-install__banner-icon {
-  width: var(--icon-md);
-  height: var(--icon-md);
-  color: var(--banner-tone);
-  flex: 0 0 auto;
-  margin-top: 1px;
-}
-
-.plugin-install__banner-title {
-  font-weight: var(--font-weight-semibold);
-  color: var(--banner-tone);
-}
-
-/* Fixed prose about trust. `anywhere` is the deliberate last resort (#6392):
-   the text sits in a flex item without `min-width: 0`, so a long plugin name
-   in it must never set the dialog's minimum width. */
-.plugin-install__banner-desc {
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-}
-
 /* "Trust this publisher" checkbox row inside the signed banner. */
 .plugin-install__trust-check {
   display: flex;
@@ -350,53 +220,6 @@
 
 .plugin-install__trust-check-name {
   font-weight: var(--font-weight-semibold);
-}
-
-/* Native-code note — shown when the package ships a native terminal backend
-   (Rust dynamic library). A neutral note (#6475): it explains the sandbox and
-   does not change the risk, so it sits below the trust and access call-outs
-   and must not look as loud as them. */
-.plugin-install__native {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-sm-md) var(--spacing-md);
-  margin-bottom: var(--spacing-md);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-md);
-  background: var(--bg-secondary);
-  font-size: var(--font-size-sm);
-  line-height: 1.4;
-}
-
-.plugin-install__native-icon {
-  width: var(--icon-md);
-  height: var(--icon-md);
-  color: var(--text-secondary);
-  flex: 0 0 auto;
-  margin-top: 1px;
-}
-
-.plugin-install__native-title {
-  font-weight: var(--font-weight-semibold);
-  color: var(--text-primary);
-}
-
-.plugin-install__native-desc {
-  color: var(--text-secondary);
-  /* Static prose: kept as the last resort, like the banner text above (#6392). */
-  overflow-wrap: anywhere;
-}
-
-/* What else the plugin needs before it runs (#6922). */
-.plugin-install__gate-note {
-  color: var(--text-primary);
-  overflow-wrap: anywhere;
-}
-
-.plugin-install__native-desc + .plugin-install__gate-note,
-.plugin-install__banner-desc + .plugin-install__gate-note {
-  margin-top: var(--spacing-xs-sm);
 }
 
 /* Identity header (#6475): which plugin this is, before any trust question. */
@@ -542,7 +365,7 @@
   height: var(--icon-sm);
   flex: 0 0 auto;
   margin-top: 1px;
-  color: var(--banner-tone, var(--text-secondary));
+  color: var(--text-secondary);
 }
 
 .plugin-access-diff__name {
@@ -716,4 +539,16 @@
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
   color: var(--color-success);
+}
+
+/* Spacing between the install dialog's callouts (#9675): the callout itself is
+   the shared ui/Callout; this only stacks them. */
+.plugin-install__callout {
+  margin-bottom: var(--spacing-md);
+}
+
+/* The detail panel's callouts (#9675) keep the panel's readable width. */
+.plugin-detail__callout {
+  margin: 0 0 var(--spacing-md);
+  max-width: 560px;
 }

@@ -279,8 +279,7 @@
    The row's actions button stays unselectable. */
 .network-panel__table tbody td,
 .network-panel__table-footer,
-.network-panel__stats,
-.network-run-detail__meta dd {
+.network-panel__stats {
   user-select: text;
   -webkit-user-select: text;
   cursor: text;
@@ -578,7 +577,8 @@
 /* A run's row (#8435): the status cell, the summary (or a failed run's
    reason) and the row actions on the first line; when and where it ran,
    quieter, under the summary. The summary is what gives way, the actions never,
-   so View, Re-run and Delete stay reachable in a narrow panel. */
+   so View, Re-run, Remove and the "…" stay reachable in a narrow panel. The row
+   takes roving focus (#9687): Enter views the run, Delete removes it. */
 .network-history__row {
   display: grid;
   grid-template-columns: minmax(88px, max-content) minmax(0, 1fr) auto;
@@ -590,6 +590,11 @@
   padding: var(--spacing-xxs) 0;
   font-size: var(--font-size-sm);
   border-bottom: 1px solid var(--border-secondary);
+}
+
+.network-history__row:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
 }
 
 .network-history__status {
@@ -635,27 +640,9 @@
   gap: var(--spacing-xxs);
 }
 
+/* A past run's facts (#9678): the shared DetailsList, above its summary. */
 .network-run-detail__meta {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--spacing-xs) var(--spacing-md);
-  margin: 0 0 var(--spacing-sm);
-  font-size: var(--font-size-sm);
-}
-
-.network-run-detail__meta dt {
-  color: var(--text-secondary);
-}
-
-.network-run-detail__meta dd {
-  margin: 0;
-  font-family: var(--font-mono);
-  color: var(--text-primary);
-  word-break: break-all;
-}
-
-.network-run-detail__param {
-  display: contents;
+  margin-bottom: var(--spacing-sm);
 }
 
 /* A result's state in a network tool's results table (#6834, #8339): each state

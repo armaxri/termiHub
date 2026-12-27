@@ -32,6 +32,7 @@ import { localKeyShortcut } from "@/services/localKeys";
 import { rowTooltip } from "@/utils/rowTooltip";
 import { LeaveWorkspaceMenuItem } from "./LeaveWorkspaceMenuItem";
 import { MoveToFolderSubmenu } from "@/components/Sidebar/MoveToFolderSubmenu";
+import { BulkRowMenuItems } from "@/components/Sidebar/BulkRowMenuItems";
 import type { FolderMoveTarget } from "@/utils/connectionKeyboardMove";
 import { WORKSPACE_REORDER_TYPE } from "./useWorkspaceTree";
 
@@ -141,6 +142,11 @@ export interface WorkspaceListItemProps {
   onDuplicate: (workspaceId: string) => void;
   onDelete: (workspaceId: string) => void;
   /**
+   * The size of the multi-selection the row is in, 0 for none (#9685): its
+   * menu then offers the bulk Move to folder and Delete.
+   */
+  bulkCount?: number;
+  /**
    * The name of the workspace whose launch is in flight, or `null` (#1146).
    * Every row's Launch is disabled meanwhile and says why; a second launch by
    * double-click or Enter is refused by the store with a toast (#9276).
@@ -218,6 +224,7 @@ export function WorkspaceListItem({
   onRename,
   onDuplicate,
   onDelete,
+  bulkCount = 0,
   launchingName = null,
   launching = false,
   opensNothing = null,
@@ -258,72 +265,82 @@ export function WorkspaceListItem({
   // One item list for the right-click menu, "…" and Shift+F10 (#7908). The
   // active row's first item shows its tabs instead of launching it again
   // (#9152); reopening it as saved is the explicit "Revert to saved…".
-  const menu = (
-    <>
-      {active ? (
+  const menu =
+    bulkCount > 0 ? (
+      <BulkRowMenuItems
+        count={bulkCount}
+        nouns="workspaces"
+        folderTargets={folderTargets}
+        onMoveToFolder={onMoveToFolder && ((target) => onMoveToFolder(id, target))}
+        onDelete={() => onDelete(id)}
+        testIdPrefix="workspace-bulk"
+      />
+    ) : (
+      <>
+        {active ? (
+          <MenuItem
+            icon={<MEANING_ICONS.runningSessions size={ICON_SIZE.sm} />}
+            shortcut={localKeyShortcut("listRow", "activate")}
+            onSelect={onShowTabs}
+            data-testid={`workspace-menu-show-tabs-${id}`}
+          >
+            {t("workspace.showTabs")}
+          </MenuItem>
+        ) : (
+          <MenuItem
+            icon={<MEANING_ICONS.connect size={ICON_SIZE.sm} />}
+            disabledReason={launchWait}
+            description={launchWait}
+            shortcut={localKeyShortcut("listRow", "activate")}
+            onSelect={() => onLaunch(id)}
+            data-testid={`workspace-menu-launch-${id}`}
+          >
+            Launch
+          </MenuItem>
+        )}
         <MenuItem
-          icon={<MEANING_ICONS.runningSessions size={ICON_SIZE.sm} />}
-          shortcut={localKeyShortcut("listRow", "activate")}
-          onSelect={onShowTabs}
-          data-testid={`workspace-menu-show-tabs-${id}`}
+          icon={<AppWindow size={ICON_SIZE.sm} />}
+          onSelect={() => onOpenInNewWindow(id)}
+          data-testid={`workspace-menu-new-window-${id}`}
         >
-          {t("workspace.showTabs")}
+          {t("workspace.openInNewWindow")}
         </MenuItem>
-      ) : (
-        <MenuItem
-          icon={<MEANING_ICONS.connect size={ICON_SIZE.sm} />}
-          disabledReason={launchWait}
-          description={launchWait}
-          shortcut={localKeyShortcut("listRow", "activate")}
-          onSelect={() => onLaunch(id)}
-          data-testid={`workspace-menu-launch-${id}`}
-        >
-          Launch
-        </MenuItem>
-      )}
-      <MenuItem
-        icon={<AppWindow size={ICON_SIZE.sm} />}
-        onSelect={() => onOpenInNewWindow(id)}
-        data-testid={`workspace-menu-new-window-${id}`}
-      >
-        {t("workspace.openInNewWindow")}
-      </MenuItem>
-      {active && revertable && (
-        <MenuItem
-          icon={<MEANING_ICONS.runAgain size={ICON_SIZE.sm} />}
-          disabledReason={launchWait}
-          description={launchWait}
-          onSelect={() => onRevert(id)}
-          data-testid={`workspace-menu-revert-${id}`}
-        >
-          {t("workspace.revert")}
-        </MenuItem>
-      )}
-      {/* The active workspace can be left (#8543): its settings stop applying. */}
-      {active && <LeaveWorkspaceMenuItem testId={`workspace-menu-leave-${id}`} />}
-      <MenuSeparator />
-      <EditMenuItem onSelect={() => onEdit(id)} testId={`workspace-edit-${id}`} />
-      <RenameMenuItem onSelect={() => onRename(id)} testId={`workspace-rename-${id}`} />
-      <DuplicateMenuItem onSelect={() => onDuplicate(id)} testId={`workspace-duplicate-${id}`} />
-      {onMoveToFolder && folderTargets && (
-        <MoveToFolderSubmenu
-          currentFolderId={folderId}
-          targets={folderTargets}
-          onMove={(target) => onMoveToFolder(id, target)}
-          testIdPrefix={`workspace-menu-move-folder-${id}`}
-        />
-      )}
-      {onMove && (
-        <MoveMenuItems
-          onMove={(delta) => onMove(id, delta)}
-          canMoveUp={canMove?.(id, -1) ?? true}
-          canMoveDown={canMove?.(id, 1) ?? true}
-          testIdOf={(d) => `workspace-move-${d}-${id}`}
-        />
-      )}
-      <DeleteMenuItem onSelect={() => onDelete(id)} testId={`workspace-delete-${id}`} />
-    </>
-  );
+        {active && revertable && (
+          <MenuItem
+            icon={<MEANING_ICONS.runAgain size={ICON_SIZE.sm} />}
+            disabledReason={launchWait}
+            description={launchWait}
+            onSelect={() => onRevert(id)}
+            data-testid={`workspace-menu-revert-${id}`}
+          >
+            {t("workspace.revert")}
+          </MenuItem>
+        )}
+        {/* The active workspace can be left (#8543): its settings stop applying. */}
+        {active && <LeaveWorkspaceMenuItem testId={`workspace-menu-leave-${id}`} />}
+        <MenuSeparator />
+        <EditMenuItem onSelect={() => onEdit(id)} testId={`workspace-edit-${id}`} />
+        <RenameMenuItem onSelect={() => onRename(id)} testId={`workspace-rename-${id}`} />
+        <DuplicateMenuItem onSelect={() => onDuplicate(id)} testId={`workspace-duplicate-${id}`} />
+        {onMoveToFolder && folderTargets && (
+          <MoveToFolderSubmenu
+            currentFolderId={folderId}
+            targets={folderTargets}
+            onMove={(target) => onMoveToFolder(id, target)}
+            testIdPrefix={`workspace-menu-move-folder-${id}`}
+          />
+        )}
+        {onMove && (
+          <MoveMenuItems
+            onMove={(delta) => onMove(id, delta)}
+            canMoveUp={canMove?.(id, -1) ?? true}
+            canMoveDown={canMove?.(id, 1) ?? true}
+            testIdOf={(d) => `workspace-move-${d}-${id}`}
+          />
+        )}
+        <DeleteMenuItem onSelect={() => onDelete(id)} testId={`workspace-delete-${id}`} />
+      </>
+    );
 
   // The row's one hover action, as Connect is on a connection: Launch, or on
   // the active row Show tabs (#9152).

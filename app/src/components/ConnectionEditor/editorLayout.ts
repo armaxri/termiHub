@@ -31,3 +31,18 @@ export const COMPACT_EDITOR_BELOW_PX =
 export function isCompactEditorWidth(width: number | null): boolean {
   return width !== null && width < COMPACT_EDITOR_BELOW_PX;
 }
+
+/**
+ * Footers at most this wide (its content box, layout px) give any status line
+ * its own full-width row above the buttons (#6702): beside them "Still needed:
+ * a na…" was cut off, the very reason Save is off.
+ */
+export const NARROW_FOOTER_MAX_PX = 640;
+
+/**
+ * Whether a footer `width` px wide is narrow (#6702, #9671). `null` (not
+ * measured yet, or jsdom) keeps the wide, one-row footer.
+ */
+export function isNarrowFooterWidth(width: number | null): boolean {
+  return width !== null && width <= NARROW_FOOTER_MAX_PX;
+}

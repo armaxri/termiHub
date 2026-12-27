@@ -30,6 +30,7 @@ import { NewTerminalSplitButton } from "./NewTerminalSplitButton";
 import { SplitPanelButton } from "./SplitPanelButton";
 import { usePanelSplitRefusal } from "@/components/SplitView/usePanelSplitRefusal";
 import { isSerialTerminalTab, useSerialLineStore } from "@/services/serialLine";
+import { isTelnetTerminalTab } from "@/services/sendBreak";
 import { RecordingBar } from "@/components/Recording";
 import { useRecordingLabel } from "@/components/Recording/useRecordingLabel";
 import { EditorAsideBar } from "@/components/AutomationEditor/EditorAsideBar";
@@ -163,6 +164,11 @@ export function TerminalView() {
   const activeSerialSessionId = useAppStore((s) => {
     const tab = getActiveTab(s);
     return isSerialTerminalTab(tab, serialLineStates) ? tab.sessionId : null;
+  });
+  // The active tab's telnet session, for the "…" menu's Send break (#9546).
+  const activeTelnetSessionId = useAppStore((s) => {
+    const tab = getActiveTab(s);
+    return isTelnetTerminalTab(tab) ? tab.sessionId : null;
   });
   // Named by the action (#8735) with its key from the keybinding service, so the
   // hint shows the platform default and any user override (#4374).
@@ -406,6 +412,11 @@ export function TerminalView() {
               serialTab={
                 activeSerialSessionId && activeTabId
                   ? { id: activeTabId, sessionId: activeSerialSessionId }
+                  : null
+              }
+              telnetTab={
+                activeTelnetSessionId && activeTabId
+                  ? { id: activeTabId, sessionId: activeTelnetSessionId }
                   : null
               }
             />

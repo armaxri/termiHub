@@ -159,6 +159,18 @@ describe("shell start-failure wording and fields (#8753)", () => {
     expect(shellStartFixInSettings({ sessionType: "wsl", viaAgent: false }, false)).toBe(false);
   });
 
+  it("names a Docker shell's user and focuses the User setting (#9507)", () => {
+    expect(
+      shellStartFailureHint(
+        { sessionType: "docker", containerShell: "zsh", shellUser: "bob" },
+        true
+      )
+    ).toBe(
+      "The shell couldn't start as “bob”: the container may have no such user. Fix the User setting, or leave it blank for the image's default user."
+    );
+    expect(shellStartEditFields("docker", "bob")).toEqual(["user", "shell"]);
+  });
+
   it("focuses the Shell setting the connection has", () => {
     expect(shellStartEditFields("docker")).toEqual(["shell"]);
     expect(shellStartEditFields("wsl")).toEqual(["distribution"]);

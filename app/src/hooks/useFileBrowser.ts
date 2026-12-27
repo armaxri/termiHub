@@ -144,6 +144,8 @@ export function useFileBrowser() {
     return {
       ...local,
       ...paneRenderState(projected.local),
+      // This computer is no session: VS Code opens its files directly.
+      sftpCapable: false,
       navigateTo: nav.navigateTo,
       navigateUp: nav.navigateUp,
       history: nav.history,
@@ -188,6 +190,7 @@ export function useFileBrowser() {
     supportsSymlink: false,
     supportsDragOut: false,
     transferQueueCapable: false,
+    sftpCapable: false,
     openInVscode: async () => {},
     copyEntry: () => {},
     cutEntry: () => {},

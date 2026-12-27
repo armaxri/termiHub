@@ -654,6 +654,12 @@ export type SessionCloseConfirmRequest =
        */
       paneSession?: PaneSessionKind;
       /**
+       * The upload or download running through a pane session's file route,
+       * which the close stops (#9557): `uploading “x.zip” (40%)`, `3 uploads`
+       * (`paneSessionTransferPhrase`). Absent when none runs.
+       */
+      paneTransfer?: string;
+      /**
        * The automation running in the tab, which the close stops (#9028):
        * `“Deploy” (step 2 of 5)`. A running automation asks whatever the
        * close-confirm choice, as a window close with a run does.

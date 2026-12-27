@@ -14,7 +14,13 @@ import { fireAndForget, frontendLog } from "@/utils/frontendLog";
 
 import type { AppState } from "../appStore";
 import { errorMessage } from "@/utils/errorMessage";
-import { showUndoToast } from "@/utils/undoableDelete";
+import {
+  deleteServicesWithUndo,
+  deleteServiceWithUndo,
+  type ServiceRemoval,
+} from "@/store/serviceDeleteUndo";
+import { countedNouns } from "@/utils/deleteWording";
+import { isServiceActive, tunnelServiceState } from "@/utils/serviceState";
 import { clock } from "@/utils/clock";
 import {
   clearFailuresOfRunning,
@@ -267,6 +273,11 @@ export interface TunnelSlice {
    * it) under the same id (#5158); the restored tunnel starts stopped.
    */
   deleteTunnel: (tunnelId: string, options?: { undoable?: boolean }) => Promise<void>;
+  /**
+   * Delete several tunnels with one "Deleted N tunnels" toast whose one Undo
+   * brings them all back (#9698), each as {@link deleteTunnel}'s Undo does.
+   */
+  deleteTunnels: (tunnelIds: readonly string[]) => Promise<void>;
   startTunnel: (tunnelId: string) => Promise<void>;
   stopTunnel: (tunnelId: string) => Promise<void>;
   /** Force-reconnect a connected tunnel (stop + start), for a stale-but-green tunnel (#1243). */
@@ -301,26 +312,35 @@ export interface TunnelSlice {
   tunnelFolderActions: FolderListActions<ListFolder>;
 }
 
-/** Re-create deleted tunnel configs in order (the Undo of a delete, #5158). */
-async function restoreTunnels(
-  get: () => AppState,
-  configs: TunnelConfig[],
-  label: string
-): Promise<void> {
-  try {
-    for (const config of configs) await get().saveTunnel(config);
-  } catch (err) {
-    toast.failure({
-      title: `Couldn't restore ${label}`,
-      reason: err,
-      retry: () => void restoreTunnels(get, configs, label),
-    });
-  }
-}
-
 /** Dispatch a `tunnel.*` folder intent; a refusal throws its reason. */
 async function folderIntent(kind: string, payload: unknown, what: string): Promise<void> {
   throwIfRejected(await dispatchTunnelIntent(kind, payload), what);
+}
+
+/**
+ * The delete of one tunnel, for its Undo (#9553): the backend keeps the tunnel
+ * and its companion hop, with their places; `tunnel.restore` puts them back.
+ */
+function tunnelDelete(get: () => AppState, tunnelId: string): ServiceRemoval {
+  const found = get().tunnels.find((t) => t.id === tunnelId)?.name;
+  const status = get().tunnelStates[tunnelId]?.status;
+  return {
+    name: found ?? "tunnel",
+    label: quotedOr(found, "the tunnel"),
+    testId: "tunnel-delete-undo-toast",
+    wasRunning: isServiceActive(tunnelServiceState(status)),
+    remove: async () =>
+      throwIfRejected(
+        await dispatchTunnelIntent("tunnel.remove", { id: tunnelId }),
+        "delete tunnel"
+      ),
+    restore: async () =>
+      throwIfRejected(
+        await dispatchTunnelIntent("tunnel.restore", { id: tunnelId }),
+        "restore tunnel"
+      ),
+    start: () => get().startTunnel(tunnelId),
+  };
 }
 
 export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (set, get) => ({
@@ -408,36 +428,36 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
   },
 
   deleteTunnel: async (tunnelId, options) => {
-    const found = get().tunnels.find((t) => t.id === tunnelId)?.name;
-    const name = found ?? "tunnel";
-    const label = quotedOr(found, "the tunnel");
-    // The configs the delete removes: the tunnel and any companion hop chained
-    // to it, parent first so a restore re-creates the parent before its hop.
-    const removed = get().tunnels.filter((t) => t.id === tunnelId || t.companionOf === tunnelId);
-    removed.sort((a, b) => Number(a.id !== tunnelId) - Number(b.id !== tunnelId));
-    const toastId = toast.loading(`Deleting ${name}…`);
-    try {
-      const ack = await dispatchTunnelIntent("tunnel.remove", { id: tunnelId });
-      throwIfRejected(ack, "delete tunnel");
-      if (options?.undoable && removed.length > 0) {
-        showUndoToast(`Deleted ${name}`, {
+    const label = quotedOr(get().tunnels.find((t) => t.id === tunnelId)?.name, "the tunnel");
+    await deleteServiceWithUndo({
+      ...tunnelDelete(get, tunnelId),
+      undoable: options?.undoable === true,
+      failed: (err, toastId) =>
+        toast.failure({
+          title: `Couldn't delete ${label}`,
+          reason: err,
           id: toastId,
-          testId: "tunnel-delete-undo-toast",
-          onUndo: () => void restoreTunnels(get, removed, label),
+          retry: () =>
+            fireAndForget(get().deleteTunnel(tunnelId, options), "retry deleting a tunnel"),
+        }),
+    });
+  },
+
+  deleteTunnels: async (tunnelIds) => {
+    const services = tunnelIds.map((id) => tunnelDelete(get, id));
+    await deleteServicesWithUndo(services, {
+      nameOf: (count) => countedNouns("tunnel", count),
+      testId: "tunnel-delete-undo-toast",
+      failed: (err, toastId, left) => {
+        const leftIds = left.map((service) => tunnelIds[services.indexOf(service)]);
+        toast.failure({
+          title: `Couldn't delete ${left[0].label}`,
+          reason: err,
+          id: toastId,
+          retry: () => fireAndForget(get().deleteTunnels(leftIds), "retry deleting tunnels"),
         });
-        return;
-      }
-      toast.dismiss(toastId);
-    } catch (err) {
-      toast.failure({
-        title: `Couldn't delete ${label}`,
-        reason: err,
-        id: toastId,
-        retry: () =>
-          fireAndForget(get().deleteTunnel(tunnelId, options), "retry deleting a tunnel"),
-      });
-      throw err;
-    }
+      },
+    });
   },
 
   startTunnel: async (tunnelId) => {

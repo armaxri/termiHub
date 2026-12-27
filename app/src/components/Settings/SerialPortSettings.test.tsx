@@ -122,8 +122,9 @@ describe("SerialPortSettings", () => {
 
   it("shows the enabled / total badge (MT-SER-06)", async () => {
     await renderSeeded();
-    const badge = container.querySelector(".settings-panel__section-badge");
+    const badge = container.querySelector('[data-testid="settings-serial-prefixes-count"]');
     expect(badge?.textContent).toBe("3 / 4 enabled");
+    expect(badge?.classList.contains("ui-badge--neutral")).toBe(true);
   });
 
   it("renders one toggle per built-in prefix reflecting its state (MT-SER-06)", async () => {

@@ -9,7 +9,7 @@
  */
 
 import { toast } from "@/components/ui";
-import { remoteDesktopUpload } from "@/services/api";
+import { remoteDesktopUpload, transferCancel } from "@/services/api";
 import { onTransferProgress } from "@/services/events";
 import { seedTransferQueueRow } from "@/hooks/transferFeedback";
 import {
@@ -25,6 +25,7 @@ import type { TransferGroup } from "@/types/transfer";
 import { newTransferGroup } from "@/services/transferGroup";
 import { getBasename } from "@/utils/paths";
 import { clock } from "@/utils/clock";
+import { fireAndForget } from "@/utils/frontendLog";
 
 /** `1 file` / `3 files`. */
 export function countLabel(count: number, noun = "file"): string {
@@ -237,6 +238,9 @@ export function uploadGroups(
   return groups;
 }
 
+/** Numbers each upload's progress toast id. */
+let nextUploadId = 0;
+
 /** "N skipped (reason)" for the toast description, or `undefined`. */
 function skippedNote(started: RemoteDesktopUploadStarted): string | undefined {
   const skipped = started.skipped;
@@ -247,7 +251,8 @@ function skippedNote(started: RemoteDesktopUploadStarted): string | undefined {
 
 /**
  * Upload `paths` to a graphical session's side channel with feedback all the
- * way: a pending toast while the uploads are queued and run, then one summary
+ * way: a progress toast while the uploads are queued and run (Hide, and Stop
+ * once they are queued, #9518), then one summary
  * ("Uploaded 2 files to /home/arne/Desktop on tiger-box"). Each file is a
  * Transfers-queue row keyed by the session; the summary replaces the per-file
  * toasts (#4348). With `onReveal`, the summary offers **Reveal** (opens Browse
@@ -263,7 +268,10 @@ export async function uploadToRemoteDesktop(
   onReveal?: (dir: string) => void,
   signal?: AbortSignal
 ): Promise<RemoteDesktopUploadStarted | null> {
-  const toastId = toast.loading(`Uploading ${dropSubject(paths)}…`, {
+  // The shared progress toast (#9518): Hide while the uploads are queued.
+  const toastId = toast.progress({
+    id: `remote-desktop-upload-${++nextUploadId}`,
+    title: `Uploading ${dropSubject(paths)}…`,
     testId: "remote-desktop-upload-toast",
   });
   // Until the ids are known, uploads settling on this session belong to this
@@ -318,12 +326,21 @@ export async function uploadToRemoteDesktop(
     }
     return started;
   }
-  toast.loading(`Uploading ${countLabel(total)} to ${where}…`, {
+  // Hide, and Stop: it cancels every upload of the batch that has not
+  // finished (#9518). The summary then counts what landed before it.
+  toast.progress({
     id: toastId,
+    title: `Uploading ${countLabel(total)} to ${where}…`,
     testId: "remote-desktop-upload-toast",
+    onStop: () => {
+      for (const id of ids) fireAndForget(transferCancel(id), `cancel upload ${id}`);
+    },
+    stopTestId: "remote-desktop-upload-stop",
   });
   void watch.track(ids).then((result) => {
-    const description = skippedNote(started);
+    // A Stop (or a cancel in Transfers) is said, so the count reads right.
+    const stopped = result.cancelled > 0 ? `${result.cancelled} stopped` : undefined;
+    const description = [stopped, skippedNote(started)].filter(Boolean).join("; ") || undefined;
     if (result.unsettled > 0) {
       // The watch gave up (stalled, or the session closed): the rows in
       // Transfers carry on, so point there instead of spinning forever. The

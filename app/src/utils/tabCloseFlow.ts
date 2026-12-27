@@ -21,9 +21,12 @@
  *    (#6804), so that one close waits for it (bounded, see `foregroundProbe`).
  *    The opt-out stops asking for that trigger only — so nobody loses the
  *    confirm they kept for the other kind of close.
+ *    A session that has its `sessionId` but still reads `connecting` (the
+ *    `connected` fold is on its way, #9640) asks too, with an unknown activity.
  *    A live remote desktop (#9542) or file browser (#9550) asks the same way,
  *    worded as a disconnect (`paneSessionCloseCopy`); what runs there is
- *    unknown, so the "running" choice asks.
+ *    unknown, so the "running" choice asks. An upload running through its
+ *    file route is named (#9557): "… and stops uploading “x.zip” (40%)".
  * 4. Anything else (exited / failed terminal, a connect still running, a
  *    direct link reconnecting, a session another termiHub or window took over
  *    (#9027), settings, clean editor, …) closes immediately, with a Reopen
@@ -52,6 +55,7 @@ import {
   type TabSessionLiveness,
 } from "@/utils/tabLiveSession";
 import { runningAutomationOnTab, runningAutomationPhrase } from "@/utils/automationTabBadge";
+import { withPaneTransfer } from "@/utils/paneSessionTransfer";
 import { currentWorkflowRunView } from "@/store/workflowRunBridge";
 import type { SessionCloseConfirmRequest } from "@/types/terminal";
 import { routeDirtyTabClose } from "@/utils/tabCloseGuard";
@@ -160,6 +164,8 @@ export function continueTabClose(
           ...(activity.state === "running" ? { running: { program: activity.command } } : {}),
           ...(now === "agentReconnecting" ? { agentReconnecting: true } : {}),
           ...(pane ? { paneSession: pane } : {}),
+          // An upload running through its file route stops with it (#9557).
+          ...withPaneTransfer(tab),
         });
         return;
       }
@@ -183,6 +189,8 @@ function closeMaps(): CloseSessionMaps {
     sessions,
     // A session another window took over keeps running there (#9027).
     isSessionWindowEvicted: state.isSessionWindowEvicted,
+    // A created session still reading connecting is asked about (#9640).
+    startingConnects: state.startingConnects,
   };
 }
 

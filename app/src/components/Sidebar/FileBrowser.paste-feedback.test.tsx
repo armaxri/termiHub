@@ -42,6 +42,7 @@ vi.mock("@/components/ui/Toast", async () => {
       failure: (f: Parameters<typeof failureTo>[1]) => failureTo(toastError, f),
       info: (...args: unknown[]) => toastInfo(...args),
       loading: vi.fn(() => "toast-id"),
+      progress: vi.fn(() => "toast-id"),
       dismiss: vi.fn(),
     },
   };
@@ -211,7 +212,11 @@ describe("FileBrowser — plain Paste feedback (#3458)", () => {
     setClipboard("x.txt", "/src", "cut");
     await clickPaste();
     expect(calls("local_rename")).toEqual([{ oldPath: "/src/x.txt", newPath: "/home/x.txt" }]);
-    expect(toastSuccess).toHaveBeenCalledTimes(1);
+    // The move's result toast is the Undo offer (#9600).
+    expect(toastInfo).toHaveBeenCalledWith(
+      "Pasted “x.txt” to /home",
+      expect.objectContaining({ testId: "file-move-undo" })
+    );
     expect(currentFileBrowsersView().clipboard).toBeNull();
   });
 

@@ -132,6 +132,8 @@ def open_list_problems(
 
 #: The new connection editor's Shell select and its open list (#6321).
 SHELL_TRIGGER = "field-shell"
+#: The Shell picker's chevron, which opens its list (#9582).
+SHELL_TOGGLE = "field-shell-toggle"
 SHELL_LISTBOX = "field-shell-listbox"
 
 
@@ -161,7 +163,7 @@ def read_open_shell_list(
     does not reopen it; Escape is sent again until the list has closed.
     """
     if not driver.exists(SHELL_LISTBOX):
-        driver.click(SHELL_TRIGGER)
+        driver.click(SHELL_TOGGLE)
     wait(lambda: driver.exists(SHELL_LISTBOX), what="the shell list to open")
     capture()
     offered = wait(

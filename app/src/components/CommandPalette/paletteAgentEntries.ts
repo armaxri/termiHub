@@ -1,5 +1,6 @@
 import { Pencil, Plus, Server, type LucideIcon } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
+import { getActionAccelerator } from "@/services/keybindings";
 import type { AgentSetupPhase } from "@/store/agentSetupStatus";
 import type { RemoteAgentDefinition, SavedConnection } from "@/types/connection";
 import { readConfigString } from "@/utils/connectionConfigFields";
@@ -216,9 +217,10 @@ function agentFromSshEntry(connections: readonly SavedConnection[]): PaletteEntr
       kind: "command",
       key: "command:agent-from-ssh",
       label: PICKERS["agent-from-ssh"].title,
-      accelerator: null,
+      // A key the user bound to it (#9548).
+      accelerator: getActionAccelerator("agent-from-ssh"),
       available: true,
-      aliases: ["Use as remote agent", "Set up agent on this host", "Agent from SSH connection"],
+      aliases: [...(PICKERS["agent-from-ssh"].aliases ?? [])],
       icon: Server,
       agent: true,
       picker: "agent-from-ssh",

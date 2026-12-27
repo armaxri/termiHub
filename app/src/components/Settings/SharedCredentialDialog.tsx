@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Field, InlineStatus, Input, Modal, Select, toast } from "@/components/ui";
+import { Button, Field, Input, Modal, Select, toast } from "@/components/ui";
 import {
   createNamedCredential,
   isNamedCredentialError,
-  renameNamedCredential,
   rotateNamedCredential,
 } from "@/services/namedCredentials";
 import type { NamedCredential } from "@/types/generated/NamedCredential";
@@ -15,10 +14,12 @@ import { validateNewSecret, type SecretKind } from "@/utils/newSecretRules";
 import "./CredentialVault.css";
 import { quoteName } from "@/utils/joinWords";
 
-/** What the dialog does: create a credential, or rename / rotate `credential`. */
+/**
+ * What the dialog does: create a credential, or rotate the secret of
+ * `credential`. Renaming is inline in the list (#9688).
+ */
 export type SharedCredentialDialogMode =
   | { kind: "create" }
-  | { kind: "rename"; credential: NamedCredential }
   | { kind: "rotate"; credential: NamedCredential };
 
 interface SharedCredentialDialogProps {
@@ -47,8 +48,6 @@ function titleFor(mode: SharedCredentialDialogMode): string {
   switch (mode.kind) {
     case "create":
       return "New shared credential";
-    case "rename":
-      return `Rename ${quoteName(mode.credential.name)}`;
     case "rotate":
       return `Change secret of ${quoteName(mode.credential.name)}`;
   }
@@ -62,13 +61,12 @@ function validate(
   secret: string,
   confirm: string
 ): string | null {
-  if (mode.kind !== "rotate" && !name.trim()) return "Enter a name.";
-  if (mode.kind === "rename") return null;
+  if (mode.kind === "create" && !name.trim()) return "Enter a name.";
   return validateNewSecret(secret, confirm, { kind: secretKind(mode, kind) });
 }
 
 /**
- * Create, rename, or rotate a shared named credential (#3557). The secret is
+ * Create, or rotate the secret of, a shared named credential (#3557). The secret is
  * typed twice, sent to the backend once, and cleared whenever the dialog opens
  * or closes; it is never shown or read back.
  */
@@ -101,8 +99,6 @@ export function SharedCredentialDialog({ mode, onClose }: SharedCredentialDialog
     try {
       if (mode.kind === "create") {
         await createNamedCredential(name.trim(), kind, secret);
-      } else if (mode.kind === "rename") {
-        await renameNamedCredential(mode.credential.id, name.trim());
       } else {
         await rotateNamedCredential(mode.credential.id, secret);
         const message = `${quoteName(mode.credential.name)} updated for every connection that uses it.`;
@@ -143,7 +139,7 @@ export function SharedCredentialDialog({ mode, onClose }: SharedCredentialDialog
       }
     >
       <form id="shared-credential-form" className="credential-vault__form">
-        {mode.kind !== "rotate" && (
+        {mode.kind === "create" && (
           <Field label="Name" htmlFor="shared-credential-name">
             <Input
               id="shared-credential-name"
@@ -165,38 +161,26 @@ export function SharedCredentialDialog({ mode, onClose }: SharedCredentialDialog
             />
           </Field>
         )}
-        {mode.kind !== "rename" && (
-          <>
-            {mode.kind === "rotate" && (
-              <p className="credential-vault__note">
-                Every connection that uses this credential will use the new {secretLabel} from its
-                next connect.
-              </p>
-            )}
-            <NewSecretFields
-              secret={secret}
-              confirm={confirm}
-              onSecretChange={setSecret}
-              onConfirmChange={setConfirm}
-              kind={secretLabel}
-              noun={secretLabel}
-              error={error}
-              autoFocus={mode.kind === "rotate"}
-              testIdPrefix="shared-credential"
-              inputTestId="shared-credential-secret"
-              confirmTestId="shared-credential-confirm"
-              errorTestId="shared-credential-error"
-            />
-          </>
+        {mode.kind === "rotate" && (
+          <p className="credential-vault__note">
+            Every connection that uses this credential will use the new {secretLabel} from its next
+            connect.
+          </p>
         )}
-        {mode.kind === "rename" && error && (
-          <InlineStatus
-            kind="error"
-            role="alert"
-            message={error}
-            testId="shared-credential-error"
-          />
-        )}
+        <NewSecretFields
+          secret={secret}
+          confirm={confirm}
+          onSecretChange={setSecret}
+          onConfirmChange={setConfirm}
+          kind={secretLabel}
+          noun={secretLabel}
+          error={error}
+          autoFocus={mode.kind === "rotate"}
+          testIdPrefix="shared-credential"
+          inputTestId="shared-credential-secret"
+          confirmTestId="shared-credential-confirm"
+          errorTestId="shared-credential-error"
+        />
       </form>
     </Modal>
   );

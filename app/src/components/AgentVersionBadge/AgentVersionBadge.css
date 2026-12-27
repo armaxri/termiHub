@@ -5,79 +5,19 @@
   flex-shrink: 0;
 }
 
-/* Version chip — neutral, monospace, subtle. Resets the sidebar header's
-   uppercase/letter-spacing so the version reads as-is (v0.1.0). */
-.agent-version-badge__chip {
-  display: inline-flex;
-  align-items: center;
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  line-height: 1;
-  font-weight: var(--font-weight-medium);
-  letter-spacing: normal;
-  text-transform: none;
-  padding: 1px var(--spacing-xs-sm);
-  border-radius: var(--radius-sm);
-  color: var(--text-secondary);
-  background: var(--bg-tertiary);
-}
-
-/* Update-state badge — icon (+ optional label). */
-.agent-version-badge__state {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  font-size: var(--font-size-xs);
-  line-height: 1;
-  font-weight: var(--font-weight-medium);
-  letter-spacing: normal;
-  text-transform: none;
-  padding: 1px var(--spacing-xs);
-  border-radius: var(--radius-sm);
-}
-
+/* The version and the update state are the shared badge (#9674): the version
+   neutral and monospace, the state toned by meaning. This only sizes the
+   state's glyph and spins it while updating. */
 .agent-version-badge__icon {
   width: var(--icon-xs);
   height: var(--icon-xs);
   flex-shrink: 0;
 }
 
-.agent-version-badge__state--up-to-date {
-  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint keeps
-     the status cue, the label uses --text-primary. */
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--color-success) 18%, transparent);
-}
-
-.agent-version-badge__state--update-available {
-  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint keeps
-     the status cue, the label uses --text-primary. */
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--color-notice) 18%, transparent);
-}
-
-.agent-version-badge__state--incompatible {
-  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint keeps
-     the status cue, the label uses --text-primary. */
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--color-error) 18%, transparent);
-}
-
-.agent-version-badge__state--updating {
-  /* #5727: --text-accent misses AA on its own accent tint (Light, Solarized);
-     the tint keeps the accent cue, the label uses --text-primary. */
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--accent-color) 18%, transparent);
-}
-
-.agent-version-badge__state--updating .agent-version-badge__icon {
+.agent-version-badge__icon.motion-essential-spinner {
   animation: th-spin 0.8s linear infinite;
 }
 
 /* While updating, the badge icon is an essential progress cue — it carries
    `.motion-essential-spinner` (animations.css, #2603), so under reduced motion
    it renders static and the badge shows its steady "Updating…" label (#4039). */
-
-.agent-version-badge__label {
-  white-space: nowrap;
-}

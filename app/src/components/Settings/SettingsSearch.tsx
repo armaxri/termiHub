@@ -1,6 +1,5 @@
-import { forwardRef, useCallback } from "react";
+import { forwardRef } from "react";
 import { Chip, SearchInput } from "@/components/ui";
-import { isImeComposing } from "@/utils/imeComposition";
 import { searchPlaceholder } from "@/utils/searchHighlight";
 
 interface SettingsSearchProps {
@@ -24,24 +23,12 @@ export const SettingsSearch = forwardRef<HTMLInputElement, SettingsSearchProps>(
     { query, onQueryChange, changedCount, changedActive, onChangedToggle },
     ref
   ) {
-    const handleKeyDown = useCallback(
-      (e: React.KeyboardEvent) => {
-        if (isImeComposing(e)) return;
-        if (e.key === "Escape") {
-          e.preventDefault();
-          onQueryChange("");
-        }
-      },
-      [onQueryChange]
-    );
-
     return (
       <div className="settings-search" data-testid="settings-search-bar">
         <SearchInput
           ref={ref}
           value={query}
           onValueChange={onQueryChange}
-          onKeyDown={handleKeyDown}
           placeholder={searchPlaceholder("settings")}
           aria-label={searchPlaceholder("settings")}
           aria-keyshortcuts="Control+F Meta+F"

@@ -8,9 +8,14 @@ vi.mock("@/services/networkApi", () => ({
   onHttpMonitorChanged: vi.fn(() => Promise.resolve(() => {})),
 }));
 
-vi.mock("@/components/ui", () => ({
-  toast: { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() },
+// The real toast hub over a mocked sonner: what reaches sonner is on screen,
+// what reaches the history is in Recent notifications (#9498).
+const sonner = vi.hoisted(() => ({
+  success: vi.fn((_m: unknown, _o?: unknown) => "s"),
+  error: vi.fn((_m: unknown, _o?: unknown) => "e"),
+  dismiss: vi.fn(),
 }));
+vi.mock("sonner", () => ({ toast: sonner }));
 
 import { onHttpMonitorCheck } from "@/services/networkApi";
 import { toast } from "@/components/ui";
@@ -23,7 +28,7 @@ import { getToastHistory, resetToastHistory } from "@/components/ui/Toast/toastH
 import { useHttpMonitorNotifications } from "./useHttpMonitorNotifications";
 
 const mockOnCheck = vi.mocked(onHttpMonitorCheck);
-const mockToast = vi.mocked(toast);
+const mockToast = sonner;
 
 function HookConsumer() {
   useHttpMonitorNotifications();
@@ -66,6 +71,7 @@ describe("useHttpMonitorNotifications while the monitor is on screen (#9228)", (
   let checkHandler: ((r: HttpCheckResult) => void) | undefined;
 
   beforeEach(() => {
+    toast.dismiss();
     vi.clearAllMocks();
     resetToastHistory();
     useAppStore.setState({ httpMonitors: [monitor("mon-1", "Shop front page")] });
@@ -113,6 +119,16 @@ describe("useHttpMonitorNotifications while the monitor is on screen (#9228)", (
     expect(getToastHistory().entries[0].kind).toBe("success");
   });
 
+  it("records a quiet down alert with its Show monitor link (#9498)", async () => {
+    showNetworkSidebar(true);
+    await mount();
+    await emit(result(false));
+    expect(mockToast.error).not.toHaveBeenCalled();
+    const [entry] = getToastHistory().entries;
+    expect(entry).toMatchObject({ id: "http-monitor-mon-1", kind: "error" });
+    expect(entry.link?.testId).toBe("monitor-alert-open");
+  });
+
   it("takes an earlier down alert down when the recovery comes on screen", async () => {
     await mount();
     await emit(result(false));
@@ -120,7 +136,8 @@ describe("useHttpMonitorNotifications while the monitor is on screen (#9228)", (
     showNetworkSidebar(true);
     await emit(result(true));
     expect(mockToast.success).not.toHaveBeenCalled();
-    expect(mockToast.dismiss).toHaveBeenCalledWith("http-monitor-mon-1");
+    expect(mockToast.dismiss).toHaveBeenCalled();
+    expect(toast.isActive("http-monitor-mon-1")).toBe(false);
   });
 
   it("toasts again once the Monitors section is folded", async () => {

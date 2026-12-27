@@ -1,39 +1,9 @@
-/* The one build-info block (#7020). Tokens only. */
+/* The one build-info block (#7020): its facts are the shared DetailsList
+   (#9678), then the Copy button. Tokens only. */
 
 .build-info {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--spacing-sm);
-}
-
-.build-info__rows {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  column-gap: var(--spacing-md);
-  row-gap: var(--spacing-xs);
-  margin: 0;
-  font-size: var(--font-size-sm);
-}
-
-.build-info__row {
-  display: contents;
-}
-
-.build-info__label {
-  color: var(--text-secondary);
-}
-
-.build-info__value {
-  margin: 0;
-  color: var(--text-primary);
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-
-/* One rule for the value column (#8454): identifiers (version, commit hash,
-   branch) in monospace, as the app shows versions elsewhere; words (a status,
-   a date, a license, an OS name) in the text font. */
-.build-info__id {
-  font-family: var(--font-mono);
 }

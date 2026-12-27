@@ -214,14 +214,12 @@
 }
 
 /* Cut when the line has no room for it (#8076), and then only the name in
-   it: "by" / "from" stay (#6326). */
-.automation-history__tag {
-  display: flex;
+   it: "by" / "from" stay (#6326). Layout only: the look is the shared
+   badge's (#9674). */
+.ui-badge.automation-history__tag {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
   white-space: pre;
 }
 
@@ -283,26 +281,6 @@
         var(--automation-history-step)
     );
   font-size: var(--font-size-xs);
-}
-
-/* The disclosed facts: a compact label/value grid under the row. */
-.automation-history__facts {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: var(--spacing-xxs) var(--spacing-sm);
-  margin: 0;
-}
-
-.automation-history__facts dt {
-  color: var(--text-secondary);
-}
-
-/* A value never breaks inside a word (#8076): a name stays on its one line
-   and is cut (.automation-history__value); a sentence wraps between words. */
-.automation-history__facts dd {
-  min-width: 0;
-  margin: 0;
-  color: var(--text-primary);
 }
 
 /* A value that names something (who started it, when, its terminal) is a row

@@ -47,15 +47,6 @@
   gap: var(--spacing-sm);
 }
 
-.recovery-dialog__warning {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs);
-  padding: var(--spacing-sm);
-  background: var(--bg-primary);
-  border-radius: var(--radius-md);
-}
-
 .recovery-dialog__file-name {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
@@ -63,15 +54,10 @@
   font-family: var(--font-mono);
 }
 
-.recovery-dialog__message {
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
-  line-height: 1.4;
-}
-
+/* On the callout's warning tint (#9675): --text-secondary misses AA there (#5744). */
 .recovery-dialog__details {
   font-size: var(--font-size-xs);
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 
 .recovery-dialog__raw {
@@ -89,10 +75,18 @@
 /* Where a row's original was backed up (#9370). */
 .recovery-dialog__backup {
   font-size: var(--font-size-xs);
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 
 .recovery-dialog__path {
   font-family: var(--font-mono);
   word-break: break-all;
+}
+
+/* A row's name with its folder action on the right (#9667). */
+.recovery-dialog__row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
 }

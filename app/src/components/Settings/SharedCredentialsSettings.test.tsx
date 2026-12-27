@@ -2,6 +2,15 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
+import {
+  chooseMenuItem,
+  expectOneRowMenu,
+  keyDown,
+  pressOnRow,
+  renameField,
+  rightClick,
+  typeIn,
+} from "@/test/rowMenuContract";
 import type { NamedCredentialEntry } from "@/types/generated/NamedCredentialEntry";
 
 vi.mock("@/services/namedCredentials", async () => {
@@ -20,21 +29,31 @@ vi.mock("@/services/namedCredentials", async () => {
 
 vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
-  return { ...actual, toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } };
+  return {
+    ...actual,
+    toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), failure: vi.fn() },
+  };
 });
 
 import {
   createNamedCredential,
   deleteNamedCredential,
   listNamedCredentials,
+  renameNamedCredential,
   rotateNamedCredential,
 } from "@/services/namedCredentials";
-import { SharedCredentialsSettings, usageSummary } from "./SharedCredentialsSettings";
+import { TooltipProvider } from "@/components/ui";
+import {
+  SharedCredentialsSettings,
+  sharedCredentialNameError,
+  usageSummary,
+} from "./SharedCredentialsSettings";
 
 const mockedList = vi.mocked(listNamedCredentials);
 const mockedCreate = vi.mocked(createNamedCredential);
 const mockedRotate = vi.mocked(rotateNamedCredential);
 const mockedDelete = vi.mocked(deleteNamedCredential);
+const mockedRename = vi.mocked(renameNamedCredential);
 
 const BASTION: NamedCredentialEntry = {
   credential: { id: "nc-1", name: "Bastion", kind: "password", createdAt: "t" },
@@ -42,6 +61,11 @@ const BASTION: NamedCredentialEntry = {
     { ownerKind: "connection", ownerId: "Work/web", ownerName: "web" },
     { ownerKind: "agent", ownerId: "agent-1", ownerName: "Pi" },
   ],
+};
+
+const DEPLOY: NamedCredentialEntry = {
+  credential: { id: "nc-2", name: "Deploy key", kind: "key_passphrase", createdAt: "t" },
+  usages: [],
 };
 
 let container: HTMLDivElement;
@@ -72,7 +96,26 @@ async function render(mode: "master_password" | "os_keychain" | "none", status =
   useAppStore.setState({
     credentialStoreStatus: { mode, status: status as "unlocked" | "locked" | "unavailable" },
   });
-  await act(async () => root.render(<SharedCredentialsSettings />));
+  await act(async () =>
+    root.render(
+      <TooltipProvider>
+        <SharedCredentialsSettings />
+      </TooltipProvider>
+    )
+  );
+}
+
+function row(id = "nc-1"): HTMLElement {
+  return query(`shared-credential-${id}`)!;
+}
+
+/** Choose an item of the row's shared menu, opened by right-click. */
+async function chooseFromMenu(itemTestId: string, id = "nc-1") {
+  rightClick(row(id));
+  await act(async () => {
+    chooseMenuItem(itemTestId);
+    await Promise.resolve();
+  });
 }
 
 describe("SharedCredentialsSettings (#3557)", () => {
@@ -168,7 +211,7 @@ describe("SharedCredentialsSettings (#3557)", () => {
     const requestUnlock = vi.fn().mockResolvedValue(false);
     useAppStore.setState({ requestUnlock });
     await render("master_password", "locked");
-    await click("shared-credential-rotate-nc-1");
+    await chooseFromMenu("shared-credential-rotate-nc-1");
     expect(requestUnlock).toHaveBeenCalledTimes(1);
     expect(query("shared-credential-dialog-title")).toBeNull();
   });
@@ -176,7 +219,7 @@ describe("SharedCredentialsSettings (#3557)", () => {
   it("rotates the secret", async () => {
     mockedRotate.mockResolvedValue(BASTION.credential);
     await render("master_password");
-    await click("shared-credential-rotate-nc-1");
+    await chooseFromMenu("shared-credential-rotate-nc-1");
     setInputValue("shared-credential-secret", "new-secret");
     setInputValue("shared-credential-confirm", "new-secret");
     await click("shared-credential-submit");
@@ -190,12 +233,94 @@ describe("SharedCredentialsSettings (#3557)", () => {
       usages: BASTION.usages,
     });
     await render("master_password");
-    await click("shared-credential-delete-nc-1");
-    await click("shared-credential-delete-confirm");
+    await chooseFromMenu("shared-credential-delete-nc-1");
+    await click("confirm-delete-confirm");
     expect(mockedDelete).toHaveBeenCalledWith("nc-1");
     const refusal = query("shared-credentials-in-use");
     expect(refusal?.textContent).toContain("is used by 2 connections");
     expect(refusal?.textContent).toContain("web");
     expect(refusal?.textContent).toContain("Pi (remote agent)");
+  });
+
+  describe("rename and the row menu (#9688)", () => {
+    it("gives each row the shared row menu: Rename, Change secret…, Delete…", async () => {
+      await render("master_password");
+      expect(expectOneRowMenu(row())).toEqual([
+        "RenameF2",
+        "Change secret…",
+        "---",
+        "Delete…Delete",
+      ]);
+    });
+
+    it("renames in place with F2 on the row, without a dialog", async () => {
+      mockedRename.mockResolvedValue({ ...BASTION.credential, name: "Jump host" });
+      await render("master_password");
+      pressOnRow(row(), "F2");
+      const field = renameField()!;
+      expect(field).not.toBeNull();
+      expect(field.value).toBe("Bastion");
+      expect(query("shared-credential-dialog-title")).toBeNull();
+      typeIn(field, "Jump host");
+      keyDown(field, "Enter");
+      await act(async () => await Promise.resolve());
+      expect(mockedRename).toHaveBeenCalledWith("nc-1", "Jump host");
+      expect(renameField()).toBeNull();
+    });
+
+    it("renames in place from the row menu's Rename", async () => {
+      mockedRename.mockResolvedValue({ ...BASTION.credential, name: "Jump host" });
+      await render("master_password");
+      await chooseFromMenu("shared-credential-menu-rename-nc-1");
+      const field = renameField()!;
+      expect(field).not.toBeNull();
+      typeIn(field, "Jump host");
+      keyDown(field, "Enter");
+      await act(async () => await Promise.resolve());
+      expect(mockedRename).toHaveBeenCalledWith("nc-1", "Jump host");
+    });
+
+    it("cancels with Escape and keeps the name", async () => {
+      await render("master_password");
+      pressOnRow(row(), "F2");
+      typeIn(renameField()!, "Jump host");
+      keyDown(renameField()!, "Escape");
+      expect(renameField()).toBeNull();
+      expect(mockedRename).not.toHaveBeenCalled();
+      expect(row().textContent).toContain("Bastion");
+    });
+
+    it("refuses a name another credential has, under the field", async () => {
+      mockedList.mockResolvedValue([BASTION, DEPLOY]);
+      await render("master_password");
+      pressOnRow(row(), "F2");
+      typeIn(renameField()!, "deploy KEY");
+      keyDown(renameField()!, "Enter");
+      expect(mockedRename).not.toHaveBeenCalled();
+      expect(query("inline-rename-error")?.textContent).toBe(
+        "A shared credential named “deploy KEY” already exists."
+      );
+    });
+
+    it("deletes with the Delete key through the shared confirmation, always asking", async () => {
+      mockedDelete.mockResolvedValue(undefined);
+      await render("master_password");
+      pressOnRow(row(), "Delete");
+      await act(async () => await Promise.resolve());
+      const dialog = query("confirm-delete-dialog");
+      expect(dialog?.textContent).toContain("Delete shared credential “Bastion”?");
+      expect(dialog?.textContent).toContain("The saved secret is deleted. This cannot be undone.");
+      // No Undo, so no "Don't ask again".
+      expect(dialog?.textContent).not.toMatch(/ask again/i);
+      await click("confirm-delete-confirm");
+      expect(mockedDelete).toHaveBeenCalledWith("nc-1");
+    });
+  });
+
+  it("names a taken name without case", () => {
+    const entries = [BASTION, DEPLOY];
+    expect(sharedCredentialNameError(entries, "nc-1", "Deploy Key")).not.toBeNull();
+    expect(sharedCredentialNameError(entries, "nc-1", "bastion")).toBeNull();
+    expect(sharedCredentialNameError(entries, "nc-1", "Fresh")).toBeNull();
   });
 });

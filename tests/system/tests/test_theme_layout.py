@@ -69,17 +69,17 @@ class TestThemeLayout(TabsUi, SettingsUi, SystemTest):
         visible = self.driver.get_state("layoutConfig.statusBarVisible")
         assert self.driver.exists("status-bar") == visible
         # Under Visible, one line says what stays shown when it is off (#9500).
-        assert "missed notifications and active schedules" in self.driver.get_text(
+        assert "active schedules and running automations" in self.driver.get_text(
             "layout-statusbar-hint"
         )
         # The top-right pill stands in only for a hidden bar, and then carries
-        # the bar's own bell or Schedules chip, never something else (#9500).
+        # the bar's own bell, Schedules or Automations chip, never something
+        # else (#9500, #9552).
         if visible:
             assert not self.driver.exists("status-bar-pill")
         elif self.driver.exists("status-bar-pill"):
-            assert self.driver.exists("notification-bell") or self.driver.exists(
-                "schedule-status"
-            )
+            chips = ("notification-bell", "schedule-status", "automation-run-status")
+            assert any(self.driver.exists(chip) for chip in chips)
 
         self.driver.click("layout-statusbar-visible")  # restore
         self.wait(

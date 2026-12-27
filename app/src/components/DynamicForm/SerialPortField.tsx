@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import type { SettingsField } from "@/types/schema";
-import { Combobox, type ComboboxOption } from "@/components/ui";
+import { DetectedTargetPicker, type ComboboxOption } from "@/components/ui";
 import { listAgentSerialPorts } from "@/services/api";
 import {
   isSerialPortListed,
@@ -103,58 +103,49 @@ export function SerialPortField({
   // from a visible chevron (#7455), but the user can still type any device path
   // the OS doesn't enumerate (a virtual/socat PTY, an uncommon /dev path) —
   // matching the field's "or type a device path directly" intent.
-  const options: ComboboxOption[] = availablePorts.map((port) => {
-    const isNew = showDetected && detected.newPorts.has(port);
-    return {
-      value: port,
-      label: isNew ? `${port} (new)` : port,
-      description: serialDeviceName(device(port)),
-    };
-  });
+  const options: ComboboxOption[] = availablePorts.map((port) => ({
+    value: port,
+    label: port,
+    description: serialDeviceName(device(port)),
+    // A freshly plugged port carries the picker's chip (#9505).
+    chip: showDetected && detected.newPorts.has(port) ? t("serialPort.newChip") : undefined,
+  }));
+  const count = availablePorts.length;
 
+  // The ports are rescanned while the field is shown, so the picker needs no
+  // refresh button of its own: plugging a device in is the refresh (#9505).
   return (
-    <>
-      <Combobox
-        ref={inputRef}
-        id={a11y.id}
-        value={currentValue}
-        onChange={(text) => onChange(text || undefined)}
-        options={options}
-        toggleLabel={t("serialPort.showList")}
-        placeholder={field.placeholder}
-        aria-required={field.required || undefined}
-        aria-describedby={a11y.describedBy}
-        error={a11y.invalid}
-        data-testid={testIdBase}
-      />
-      {loaded && (
-        // One line: the selected port's device, then how many ports were found.
-        <p className="settings-form__hint">
-          {selectedName && (
-            <>
-              <span data-testid={`${testIdBase}-device`}>{selectedName}</span>
-              {" · "}
-            </>
-          )}
-          <span role="status" data-testid={`${testIdBase}-count`}>
-            {availablePorts.length === 0
-              ? t("serialPort.found.none")
-              : tf(availablePorts.length === 1 ? "serialPort.found.one" : "serialPort.found.many", {
-                  count: availablePorts.length,
-                })}
-          </span>
-        </p>
-      )}
-      {isDisconnected && (
-        <p className="settings-form__hint" data-testid={`${testIdBase}-disconnected`}>
-          {currentValue} (not connected)
-        </p>
-      )}
+    <DetectedTargetPicker
+      ref={inputRef}
+      id={a11y.id}
+      value={currentValue}
+      onChange={(text) => onChange(text || undefined)}
+      options={options}
+      toggleLabel={t("serialPort.showList")}
+      placeholder={field.placeholder}
+      aria-required={field.required || undefined}
+      aria-describedby={a11y.describedBy}
+      error={a11y.invalid}
+      data-testid={testIdBase}
+      note={selectedName}
+      status={
+        !loaded
+          ? undefined
+          : count === 0
+            ? { state: "empty", text: t("serialPort.found.none") }
+            : {
+                state: "found",
+                text: tf(count === 1 ? "serialPort.found.one" : "serialPort.found.many", { count }),
+              }
+      }
+      isListed={() => !isDisconnected}
+      unlistedHint={`${currentValue} (not connected)`}
+    >
       {newPorts.length > 0 && (
         <p className="settings-form__hint" role="status" data-testid={`${testIdBase}-new`}>
           Newly detected: {newPorts.join(", ")}
         </p>
       )}
-    </>
+    </DetectedTargetPicker>
   );
 }

@@ -159,7 +159,7 @@ describe("FileBrowser on a dropped session (#8930)", () => {
     expect(el("file-browser-list")?.getAttribute("data-stale")).toBeNull();
   });
 
-  it("says the connection was lost, offers Reconnect and dims the last listing", async () => {
+  it("says the connection failed, offers Retry and dims the last listing", async () => {
     const reconnectTerminal = vi.fn();
     useAppStore.setState({ reconnectTerminal } as never);
     await renderSshBrowser();
@@ -167,12 +167,32 @@ describe("FileBrowser on a dropped session (#8930)", () => {
 
     const banner = el("file-browser-link-banner")!;
     expect(banner).not.toBeNull();
+    // The terminal's heading and verb for a failed connection (#9601).
+    expect(banner.querySelector(".ui-pane-notice__heading")?.textContent).toBe("Connection failed");
     expect(banner.textContent).toContain("The connection to build.example.com was lost.");
+    expect(banner.textContent).toContain("Retry restores the session's tab and this list.");
+    expect(banner.textContent).not.toContain("Reconnect");
     expect(banner.textContent).toContain("last known contents");
     // The editor banner's glyph: the dropped link, not the unplug.
     expect(banner.querySelector("svg.lucide-wifi-off")).not.toBeNull();
     expect(el("file-browser-list")?.getAttribute("data-stale")).toBe("true");
 
+    const reconnect = el("file-browser-link-reconnect") as HTMLButtonElement;
+    expect(reconnect.textContent).toBe("Retry");
+    await act(async () => reconnect.click());
+    expect(reconnectTerminal).toHaveBeenCalledWith(OWNER_TAB);
+  });
+
+  it("says the session ended and offers Reconnect once the link is down (#9601)", async () => {
+    const reconnectTerminal = vi.fn();
+    useAppStore.setState({ reconnectTerminal } as never);
+    await renderSshBrowser();
+    await lifecycle("disconnected");
+
+    const banner = el("file-browser-link-banner")!;
+    expect(banner.querySelector(".ui-pane-notice__heading")?.textContent).toBe("Session ended");
+    expect(banner.textContent).toContain("The connection to build.example.com was lost.");
+    expect(banner.textContent).toContain("Reconnect restores the session's tab and this list.");
     const reconnect = el("file-browser-link-reconnect") as HTMLButtonElement;
     expect(reconnect.textContent).toBe("Reconnect");
     await act(async () => reconnect.click());
@@ -207,7 +227,7 @@ describe("FileBrowser on a dropped session (#8930)", () => {
     expect(backend.callsTo("session_list_files").length).toBeGreaterThan(before);
   });
 
-  it("names a lost connection once, with one Reconnect, when a listing fails (#8996)", async () => {
+  it("names a lost connection once, with one Retry, when a listing fails (#8996)", async () => {
     const reconnectTerminal = vi.fn();
     useAppStore.setState({ reconnectTerminal } as never);
     await renderSshBrowser();
@@ -218,11 +238,11 @@ describe("FileBrowser on a dropped session (#8930)", () => {
     });
     await flushAsync();
 
-    // The line is the one notice: no second block, no second Reconnect.
+    // The line is the one notice: no second block, no second Retry.
     expect(el("file-browser-link-banner")).not.toBeNull();
     expect(container.querySelectorAll(".file-browser__error")).toHaveLength(0);
     const reconnects = Array.from(container.querySelectorAll("button")).filter((b) =>
-      /Reconnect/.test(b.textContent ?? "")
+      /Retry|Reconnect/.test(b.textContent ?? "")
     );
     expect(reconnects).toHaveLength(1);
     await act(async () => reconnects[0].click());

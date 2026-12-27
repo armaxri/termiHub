@@ -27,3 +27,13 @@
   align-items: flex-end;
   margin-bottom: var(--spacing-md);
 }
+
+/* The section hint under a heading. It lives beside the heading, not in the
+   lazily loaded SettingsPanel.css, so a section drawn outside Settings (the
+   agent editor's external connection files list, #9679) gets the same look. */
+.settings-panel__description {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  margin: 0 0 var(--spacing-md);
+  line-height: 1.4;
+}

@@ -138,6 +138,8 @@ the parent's port, so `localhost:<port>` works here and nothing is exposed on th
   `Connected`, except for `NotReachable`, where the parent may still forward.
 - Stopping the parent stops the companion first; deleting the parent deletes the companion.
   Deleting the companion removes only the link.
+- A deleted tunnel, with its companion, is kept in memory for two minutes with its place, folder
+  and unknown fields; the `tunnel.restore` intent puts it back there.
 
 ## Embedded servers
 

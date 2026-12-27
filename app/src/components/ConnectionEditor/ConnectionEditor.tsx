@@ -77,6 +77,7 @@ import {
 import { SettingsNav, settingsTabId } from "@/components/Settings";
 import {
   Button,
+  Badge,
   Field,
   Input,
   Select,
@@ -87,6 +88,7 @@ import {
   Toggle,
   UnsavedChangesDialog,
   InlineStatus,
+  ModalFootStatus,
   toast,
   TOAST_AVOID_PROPS,
   TOAST_AVOID_FORM_PROPS,
@@ -156,6 +158,12 @@ import {
   toRemoteAgentConfig,
 } from "@/utils/remoteAgentConfig";
 import { AgentSettingsForm } from "./AgentSettingsForm";
+import { AgentDockerOffNote } from "./AgentDockerOffNote";
+import {
+  AGENT_DOCKER_TYPE_ID,
+  agentFeatureEnabled,
+  agentPickableTypes,
+} from "@/utils/agentFeatures";
 import { buildTypeDefaults } from "./connectionTypeDefaults";
 import {
   droppedFieldLabels,
@@ -164,7 +172,25 @@ import {
   type TypeDraft,
   type TypeSide,
 } from "./typeChange";
-import { labelLocalShellSchema } from "./localShellSchema";
+import {
+  LOCAL_SHELL_KEY,
+  detectedShellValues,
+  labelLocalShellSchema,
+  localShellDefault,
+  localShellFormValues,
+  localShellSavedValues,
+  localShellTypedValue,
+} from "./localShellSchema";
+import {
+  dockerShellTarget,
+  localShellDetectedTarget,
+  shellNotInstalledText,
+} from "./shellDetectedTargets";
+import { isShellKind } from "@/utils/shellLabels";
+import {
+  withTargetDefault,
+  type DetectedTargetSource,
+} from "@/components/DynamicForm/SchemaTargetField";
 import { NamedCredentialPicker } from "./NamedCredentialPicker";
 import { findLeafByTab } from "@/utils/panelTree";
 import { useEditorKeyboard } from "@/hooks/useEditorKeyboard";
@@ -194,12 +220,12 @@ import { requestRemoteAgentReveal } from "@/components/Sidebar/remoteAgentReveal
 import { whenAgentInView } from "@/store/agentsBridge";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import {
-  WSL_LIST_UNREADABLE_NOTICE_KEY,
-  WslNoDistributionsNotice,
-} from "./WslNoDistributionsNotice";
-import { isCompactEditorWidth } from "./editorLayout";
+import { wslDetectedTarget } from "./wslDetectedTarget";
+import { isCompactEditorWidth, isNarrowFooterWidth } from "./editorLayout";
 type EditorCategory = "connection" | "terminal" | "appearance" | "agent";
+
+/** Docker's Shell on the shared picker: suggestions, Auto marked default (#9582). */
+const DOCKER_SHELL_TARGET = dockerShellTarget();
 
 /** Under a local shell's variables: which value wins (#6995). */
 const LOCAL_ENV_PRECEDENCE_NOTE = {
@@ -665,22 +691,28 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     (!!existingAgent || (selectedType === "remote" && !existingConnection));
   /** Either agent mode (used for shared behavior like hiding Terminal/Appearance). */
   const isAnyAgentMode = isAgentTransportMode || isAgentDefinitionMode;
-  // A direct local shell's Custom... path is checked as it is typed, the same
-  // check as Settings ▸ Default shell ▸ Other shell… (#9502). A path that
-  // cannot start blocks Save. An agent's shell runs on the agent, so its path
-  // cannot be checked here.
-  const checkedShellPath =
-    selectedType === "local" && !isAnyAgentMode && connSettings.shell === "custom"
-      ? String(connSettings.customShellPath ?? "").trim()
-      : "";
-  const shellPathProblem = useShellPathCheck(checkedShellPath);
-  const fieldProblems = useMemo(
-    () =>
-      shellPathProblem
-        ? { customShellPath: shellPathProblemMessage(checkedShellPath, shellPathProblem) }
-        : undefined,
-    [checkedShellPath, shellPathProblem]
-  );
+  // The local shell's Shell is the detected-target picker (#9582): a path
+  // typed into it is saved as Custom... with its customShellPath.
+  const localShellPicker = selectedType === "local" && !isAgentTransportMode;
+  /** The detected shells while the picker shows; read when its values are saved. */
+  const detectedShellsRef = useRef<readonly string[] | null>(null);
+  /**
+   * The Shell picker's source (local or Docker), read when the settings are
+   * saved: an empty Shell is saved as the default it means (#9654).
+   */
+  const shellTargetRef = useRef<DetectedTargetSource | undefined>(undefined);
+  /**
+   * `settings` as saved: an empty Shell holds the default it means (#9654).
+   * A local Custom... shell with no path shows an empty picker, so it is read
+   * as the picker shows it first.
+   */
+  const shellSettingsToSave = (settings: Record<string, unknown>): Record<string, unknown> => {
+    const detected = detectedShellsRef.current;
+    const shown = detected
+      ? localShellSavedValues(localShellFormValues(settings), settings, detected)
+      : settings;
+    return withTargetDefault(shown, shellTargetRef.current);
+  };
   // Favorite (#7230): an existing connection is starred at once, a new one when
   // it is saved. A remote agent itself and a new agent definition have none.
   const [newFavorite, setNewFavorite] = useState(false);
@@ -748,7 +780,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // migrated old SSH tunnel, #9101). Re-merge them.
   const handleSchemaSettingsChange = useCallback((values: Record<string, unknown>) => {
     setConnSettings((prev) => {
-      const merged: Record<string, unknown> = { ...values };
+      const detectedShells = detectedShellsRef.current;
+      const merged: Record<string, unknown> = detectedShells
+        ? localShellSavedValues(values, prev, detectedShells)
+        : { ...values };
       if (prev.proxyJump !== undefined) merged.proxyJump = prev.proxyJump;
       for (const key of LEGACY_ROUTE_KEYS) {
         if (prev[key] !== undefined && merged[key] === undefined) merged[key] = prev[key];
@@ -1258,6 +1293,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // The editor body's width picks the layout (#8765): see editorLayout.ts.
   const [observeBody, bodyWidth] = useElementWidth<HTMLDivElement>();
   const isCompact = isCompactEditorWidth(bodyWidth);
+  // The footer's own width decides whether its status line needs a row (#6702).
+  const [observeActions, actionsWidth] = useElementWidth<HTMLDivElement>();
+  const narrowFooter = isNarrowFooterWidth(actionsWidth);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Build the connection-type picker from the effective registry, split into
@@ -1269,13 +1307,29 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // puzzle-badged "Plugins" separator, carrying the registry's already
   // disambiguated display names.
   const { builtinTypeOptions, pluginTypes } = useMemo(() => {
-    const registry = isAgentDefinitionMode ? agentConnectionTypes : connectionTypes;
+    // An agent's Docker type is left out while its Docker switch is off (#9472).
+    const registry = isAgentDefinitionMode
+      ? agentPickableTypes(agentConnectionTypes, existingAgent, selectedType)
+      : connectionTypes;
     const { builtins, plugins } = partitionConnectionTypes(registry);
     return {
       builtinTypeOptions: buildGatedTypeOptions(builtins, experimental, selectedType),
       pluginTypes: plugins,
     };
-  }, [isAgentDefinitionMode, agentConnectionTypes, connectionTypes, experimental, selectedType]);
+  }, [
+    isAgentDefinitionMode,
+    agentConnectionTypes,
+    existingAgent,
+    connectionTypes,
+    experimental,
+    selectedType,
+  ]);
+  // Say why an agent's Docker type is missing from the list (#9472).
+  const agentDockerOff =
+    isAgentDefinitionMode &&
+    !!existingAgent &&
+    !agentFeatureEnabled(existingAgent, "docker") &&
+    agentConnectionTypes.some((ct) => ct.typeId === AGENT_DOCKER_TYPE_ID);
   const selectedTypeIsPreview =
     builtinTypeOptions.find((opt) => opt.value === selectedType)?.preview === true;
 
@@ -1330,7 +1384,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
               nameError === BLANK_NAME_ISSUE,
               schemaErrors,
               currentTypeInfo?.schema,
-              connSettings
+              localShellPicker ? localShellFormValues(connSettings) : connSettings
             ),
             ...jumpHostStillNeededFields(
               jumpHostValidation.issues,
@@ -1338,7 +1392,15 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
               currentTypeInfo?.schema.groups.flatMap((g) => g.fields) ?? []
             ),
           ],
-    [canSave, nameError, schemaErrors, currentTypeInfo, connSettings, jumpHostValidation]
+    [
+      canSave,
+      nameError,
+      schemaErrors,
+      currentTypeInfo,
+      connSettings,
+      jumpHostValidation,
+      localShellPicker,
+    ]
   );
 
   // Shared named credentials (#3557) serve saved connections and remote agents
@@ -1549,7 +1611,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     const draft = {
       name: name.trim(),
       type: selectedType,
-      config: dropBlankEnvRowsFromSettings(connSettings, currentTypeInfo?.schema),
+      config: dropBlankEnvRowsFromSettings(
+        shellSettingsToSave(connSettings),
+        currentTypeInfo?.schema
+      ),
       persistent,
       terminalOptions: hasTerminalOptions(terminalOptions) ? terminalOptions : undefined,
       icon,
@@ -1682,7 +1747,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     // An "Add" left blank in an environment variable list is not stored (#6995).
     const connectionConfig: ConnectionConfig = {
       type: selectedType,
-      config: dropBlankEnvRowsFromSettings(connSettings, currentTypeInfo?.schema),
+      config: dropBlankEnvRowsFromSettings(
+        shellSettingsToSave(connSettings),
+        currentTypeInfo?.schema
+      ),
     };
     const opts = hasTerminalOptions(terminalOptions) ? terminalOptions : undefined;
 
@@ -1936,7 +2004,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           config: {
             agentId: existingAgent.id,
             sessionType: selectedType,
-            ...connSettings,
+            ...shellSettingsToSave(connSettings),
             persistent,
             title: name.trim(),
             // Link the session to the saved definition, as the sidebar's
@@ -2298,6 +2366,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
 
   // A failed test's line and its "Go to <field>" step (#6645).
   const shownFailure = testOutcome === "failed" ? testFailure : null;
+  // The footer's status line takes its own full-width row above the buttons in
+  // a narrow footer (#6702), and for a failed test or a blocked save at any
+  // width (#8296); a passed test stays beside Test in a wide one.
+  const statusRow = narrowFooter || shownFailure !== null || (blockedShown && saveBlocker !== null);
   const failureFieldLabel = shownFailure
     ? testFailureFieldLabel(
         isAgentTransportMode ? AGENT_SCHEMA : currentTypeInfo?.schema,
@@ -2512,13 +2584,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     if (selectedType === "docker" && !runtimesLoading) {
       schema = filterRuntimeOptions(schema, dockerAvailable, podmanAvailable);
     }
-    if (selectedType === "local") {
-      // Display names and the default marker shared with Settings and the
-      // Session Picker (#6996); an agent's shells keep the agent's own default.
-      schema = labelLocalShellSchema(
-        schema,
-        isAgentDefinitionMode ? undefined : settings.defaultShell
-      );
+    if (selectedType === "local" && !isAgentTransportMode) {
+      // The Shell picker with the display names shared with Settings and the
+      // Session Picker (#6996), and no separate custom path field (#9582).
+      schema = labelLocalShellSchema(schema);
     }
     return filterCredentialFields(
       schema,
@@ -2533,12 +2602,62 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     runtimesLoading,
     dockerAvailable,
     podmanAvailable,
-    isAgentDefinitionMode,
-    settings.defaultShell,
     credentialStoreStatus?.mode,
     credentialStorageChoose,
     isPortableMode,
   ]);
+
+  // The local Shell picker's list, its default and its saved shape (#9582).
+  // An agent's shells keep the agent's own default.
+  const detectedShells = useMemo(
+    () => (localShellPicker ? detectedShellValues(currentSchema) : null),
+    [localShellPicker, currentSchema]
+  );
+  detectedShellsRef.current = detectedShells;
+  const localShellTarget = useMemo(
+    () =>
+      localShellPicker
+        ? localShellDetectedTarget({
+            schema: currentSchema,
+            defaultValue: localShellDefault(
+              currentSchema,
+              isAgentDefinitionMode ? undefined : settings.defaultShell
+            ),
+            onRefresh: isAnyAgentMode ? undefined : () => rescanConnectionType("local"),
+            host: isAnyAgentMode ? "agent" : "local",
+          })
+        : undefined,
+    [
+      localShellPicker,
+      currentSchema,
+      isAgentDefinitionMode,
+      isAnyAgentMode,
+      settings.defaultShell,
+      rescanConnectionType,
+    ]
+  );
+  shellTargetRef.current =
+    selectedType === "docker" ? DOCKER_SHELL_TARGET : (localShellTarget ?? undefined);
+  // A direct local shell the list lacks is checked as it is typed, the same
+  // check as Settings ▸ Default shell ▸ Other shell… (#9502): a path, or a
+  // shell kind that is not installed. One that cannot start blocks Save. An
+  // agent's shell runs on the agent, so it cannot be checked here.
+  const typedShell = localShellPicker ? localShellTypedValue(connSettings) : "";
+  const checkedShellPath =
+    detectedShells && !isAnyAgentMode && !detectedShells.includes(typedShell) ? typedShell : "";
+  const shellPathProblem = useShellPathCheck(checkedShellPath);
+  const fieldProblems = useMemo(
+    () =>
+      shellPathProblem
+        ? {
+            [LOCAL_SHELL_KEY]:
+              isShellKind(checkedShellPath) && shellPathProblem === "notFound"
+                ? shellNotInstalledText(checkedShellPath, "local")
+                : shellPathProblemMessage(checkedShellPath, shellPathProblem),
+          }
+        : undefined,
+    [checkedShellPath, shellPathProblem]
+  );
 
   // A new connection's first focus (#9359): the Type at once; the first
   // still-needed field once the schema form has said what is missing.
@@ -2568,17 +2687,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // rather than this Windows host's.
   const [gitBashSetupOpen, setGitBashSetupOpen] = useState(false);
 
-  const localShellOptions = useMemo<ShellType[]>(() => {
-    if (selectedType !== "local" || !currentSchema) return [];
-    for (const group of currentSchema.groups) {
-      for (const field of group.fields) {
-        if (field.key === "shell" && field.fieldType.type === "select") {
-          return field.fieldType.options.map((o) => o.value as ShellType);
-        }
-      }
-    }
-    return [];
-  }, [selectedType, currentSchema]);
+  const localShellOptions = useMemo<ShellType[]>(
+    () => (selectedType === "local" ? (detectedShellValues(currentSchema) as ShellType[]) : []),
+    [selectedType, currentSchema]
+  );
 
   const offerGitBashSetup =
     selectedType === "local" &&
@@ -2759,8 +2871,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             // A preview (experimental) type says what that means and its known
             // limits in one line, instead of an unexplained suffix (#5873).
             hint={
-              selectedTypeIsPreview || typeDropNote ? (
+              selectedTypeIsPreview || typeDropNote || agentDockerOff ? (
                 <>
+                  {agentDockerOff && existingAgent && (
+                    <AgentDockerOffNote agentId={existingAgent.id} />
+                  )}
                   {selectedTypeIsPreview && (
                     <span data-testid="connection-editor-preview-note">
                       {previewTypeNote(selectedType)}
@@ -2797,12 +2912,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
                     />
                     {opt.label}
                     {opt.preview && (
-                      <span
-                        className="connection-editor__preview-badge"
-                        data-testid="connection-type-preview-badge"
-                      >
+                      <Badge data-testid="connection-type-preview-badge">
                         {PREVIEW_BADGE_LABEL}
-                      </span>
+                      </Badge>
                     )}
                   </span>
                 </SelectItem>
@@ -2818,10 +2930,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
                       data-testid={`connection-type-plugin-${type.typeId}`}
                     >
                       <span className="connection-editor__plugin-type">
+                        {/* A plugin type's icon, in the type icon's slot and colour:
+                            the group's "Plugins" label already names them (#9674). */}
                         <Puzzle
-                          className="connection-editor__plugin-badge"
-                          width={13}
-                          height={13}
+                          size={ICON_SIZE.xs}
+                          className="connection-editor__type-icon"
                           aria-hidden="true"
                         />
                         {type.displayName}
@@ -2888,7 +3001,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           // ssh-config host import (#9470).
           key={`${selectedType}:${handBackCount}:${importCount}`}
           schema={currentSchema}
-          settings={connSettings}
+          settings={localShellPicker ? localShellFormValues(connSettings) : connSettings}
           onChange={handleSchemaSettingsChange}
           onValidityChange={handleFormValidityChange}
           showAllErrors={saveAttempted}
@@ -2932,34 +3045,15 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           afterField={afterFieldSlots}
           beforeField={forwardingSlots}
           afterGroup={routeSlots}
-          emptySelectNotice={
-            // No distribution installed: say how to get one instead of an
-            // empty, locked select (#6991). Only this computer can re-detect.
+          detectedTarget={
+            // The distribution is picked from what WSL lists, its default
+            // marked, with Refresh where this computer can re-detect (#9505);
+            // the local and Docker shells from the same picker (#9582).
             selectedType === "wsl"
-              ? {
-                  key: "distribution",
-                  node: (
-                    <WslNoDistributionsNotice
-                      onRefresh={isAnyAgentMode ? undefined : () => rescanConnectionType("wsl")}
-                    />
-                  ),
-                }
-              : undefined
-          }
-          noticeOverride={
-            // The list could not be read: the reason plus Refresh; the
-            // Distribution field below then takes a typed name (#8848).
-            selectedType === "wsl"
-              ? {
-                  key: WSL_LIST_UNREADABLE_NOTICE_KEY,
-                  render: (message) => (
-                    <WslNoDistributionsNotice
-                      unreadableMessage={message}
-                      onRefresh={isAnyAgentMode ? undefined : () => rescanConnectionType("wsl")}
-                    />
-                  ),
-                }
-              : undefined
+              ? wslDetectedTarget(isAnyAgentMode ? undefined : () => rescanConnectionType("wsl"))
+              : selectedType === "docker"
+                ? DOCKER_SHELL_TARGET
+                : localShellTarget
           }
           leadNote={
             // Under the first connection section, where the fields that expand
@@ -3266,14 +3360,14 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           jumps while a test runs or its result appears. In a narrow pane a
           status line takes its own row above the buttons and reads in full
           (#6702); a failed test or a blocked save does so at any width
-          (#8296). */}
+          (#8296). That row is the shared ModalFootStatus, the schedule and
+          automation editors' row too (#9671). */}
       <div
         className={`connection-editor__actions${
-          shownFailure || (blockedShown && saveBlocker)
-            ? " connection-editor__actions--status-row"
-            : ""
+          statusRow ? " connection-editor__actions--status-row" : ""
         }`}
         data-testid="connection-editor-actions"
+        ref={observeActions}
         {...TOAST_AVOID_PROPS}
       >
         <div className="connection-editor__actions-test">
@@ -3303,61 +3397,69 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
               Cancel test
             </Button>
           )}
-          {/* Why a click did not save (#6079), beside the actions. While fields
+          <ModalFootStatus
+            ownRow={statusRow}
+            className="connection-editor__status"
+            data-testid="connection-editor-status"
+          >
+            {/* Why a click did not save (#6079), beside the actions. While fields
               are still needed it names every one, with its link, not just the
               first schema error (#8298). */}
-          <InlineStatus
-            kind="info"
-            message={
-              !blockedShown
-                ? null
-                : renderSaveBlocker(
-                    refusedSave.lead,
-                    goToStillNeededField,
-                    "connection-editor-still-needed-"
-                  )
-            }
-            testId="connection-editor-blocked"
-          />
-          {/* What is still missing, before any click (#6321). */}
-          <InlineStatus
-            kind="info"
-            message={
-              !blockedShown && !testOutcome && stillNeeded.length > 0 ? (
-                <StillNeededMessage
-                  fields={stillNeeded}
-                  onGoToField={goToStillNeededField}
-                  testIdPrefix="connection-editor-still-needed-"
-                />
-              ) : null
-            }
-            testId="connection-editor-still-needed"
-          />
-          {/* The test's result shows beside its button, not in a toast (#5859),
-              a failure included (#6645). */}
-          <div className="connection-editor__test-outcome">
             <InlineStatus
-              kind={testOutcome === "success" ? "success" : shownFailure ? "error" : "info"}
+              kind="info"
               message={
-                testOutcome === "success"
-                  ? testReached
-                  : testOutcome === "canceled"
-                    ? "Test canceled"
-                    : (shownFailure?.heading ?? null)
+                !blockedShown
+                  ? null
+                  : renderSaveBlocker(
+                      refusedSave.lead,
+                      goToStillNeededField,
+                      "connection-editor-still-needed-"
+                    )
               }
-              detail={
-                testOutcome === "success" ? "Nothing was saved." : (shownFailure?.hint ?? undefined)
-              }
-              testId="connection-editor-test-result"
+              testId="connection-editor-blocked"
             />
-            {shownFailure && (
-              <TestFailureActions
-                failure={shownFailure}
-                fieldLabel={failureFieldLabel}
-                onGoToField={() => focusFirstShownField(shownFailure.fields)}
+            {/* What is still missing, before any click (#6321). */}
+            <InlineStatus
+              kind="info"
+              message={
+                !blockedShown && !testOutcome && stillNeeded.length > 0 ? (
+                  <StillNeededMessage
+                    fields={stillNeeded}
+                    onGoToField={goToStillNeededField}
+                    testIdPrefix="connection-editor-still-needed-"
+                  />
+                ) : null
+              }
+              testId="connection-editor-still-needed"
+            />
+            {/* The test's result shows beside its button, not in a toast (#5859),
+              a failure included (#6645). */}
+            <div className="connection-editor__test-outcome">
+              <InlineStatus
+                kind={testOutcome === "success" ? "success" : shownFailure ? "error" : "info"}
+                message={
+                  testOutcome === "success"
+                    ? testReached
+                    : testOutcome === "canceled"
+                      ? "Test canceled"
+                      : (shownFailure?.heading ?? null)
+                }
+                detail={
+                  testOutcome === "success"
+                    ? "Nothing was saved."
+                    : (shownFailure?.hint ?? undefined)
+                }
+                testId="connection-editor-test-result"
               />
-            )}
-          </div>
+              {shownFailure && (
+                <TestFailureActions
+                  failure={shownFailure}
+                  fieldLabel={failureFieldLabel}
+                  onGoToField={() => focusFirstShownField(shownFailure.fields)}
+                />
+              )}
+            </div>
+          </ModalFootStatus>
         </div>
         <Button
           variant="secondary"

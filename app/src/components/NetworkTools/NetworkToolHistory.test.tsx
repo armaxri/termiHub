@@ -1,6 +1,6 @@
 /**
  * History section of a network-tool panel: lists only this tool's
- * recorded runs, opens one read-only, re-runs, deletes, exports and clears.
+ * recorded runs, opens one read-only, re-runs, removes, exports and clears.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -8,6 +8,8 @@ import { createRoot, Root } from "react-dom/client";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import type { NetworkToolRun } from "@/types/network";
+import { flushPendingDeletes } from "@/utils/undoableDelete";
+import { withTooltip } from "@/test/tooltip";
 
 const api = vi.hoisted(() => ({
   listNetworkToolRuns: vi.fn(),
@@ -70,7 +72,7 @@ async function flush() {
 
 async function renderExpanded() {
   await act(async () => {
-    root.render(<NetworkToolHistory tool="ping" onRerun={onRerun} />);
+    root.render(withTooltip(<NetworkToolHistory tool="ping" onRerun={onRerun} />));
   });
   await flush();
   await act(async () => q("network-history-toggle")!.click());
@@ -94,7 +96,7 @@ afterEach(() => {
 describe("NetworkToolHistory", () => {
   it("loads the history and lists only this tool's runs once expanded", async () => {
     await act(async () => {
-      root.render(<NetworkToolHistory tool="ping" onRerun={onRerun} />);
+      root.render(withTooltip(<NetworkToolHistory tool="ping" onRerun={onRerun} />));
     });
     await flush();
     expect(api.listNetworkToolRuns).toHaveBeenCalledTimes(1);
@@ -134,13 +136,15 @@ describe("NetworkToolHistory", () => {
     expect(q("network-run-detail")).toBeNull();
   });
 
-  it("deletes one run", async () => {
+  it("removes one run at once, and from the store once the Undo window ends (#9687)", async () => {
     await renderExpanded();
-    await act(async () => q("network-history-delete")!.click());
-    await flush();
-    expect(api.deleteNetworkToolRun).toHaveBeenCalledWith("ping-1");
+    await act(async () => q("network-history-remove")!.click());
+    expect(q("confirm-delete-dialog")).toBeNull();
     expect(qa("network-history-row")).toHaveLength(0);
     expect(q("network-history-empty")).not.toBeNull();
+    expect(api.deleteNetworkToolRun).not.toHaveBeenCalled();
+    await act(() => flushPendingDeletes());
+    expect(api.deleteNetworkToolRun).toHaveBeenCalledWith("ping-1");
   });
 
   it("clears this tool's history after confirmation", async () => {

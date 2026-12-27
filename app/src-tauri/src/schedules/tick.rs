@@ -57,6 +57,10 @@ fn settle_active(s: &mut Schedule, rt: &mut Runtime, ctx: &TickContext) -> bool 
     } else {
         aggregate(&active.reports, active.catch_up, active.fired_at, now)
     };
+    let settled = ScheduleRunResult {
+        manual: active.manual,
+        ..settled
+    };
     tracing::info!("scheduled run of {} closed: {:?}", s.id, settled.outcome);
     history::record(s, settled);
     rt.active = None;
@@ -148,6 +152,7 @@ pub(super) fn step<Tz: TimeZone>(
         token: token.clone(),
         fired_at: now,
         catch_up: missed,
+        manual: false,
         pending: ctx.audience.clone(),
         acked: BTreeSet::new(),
         claims: BTreeMap::new(),
@@ -162,6 +167,7 @@ pub(super) fn step<Tz: TimeZone>(
             action: s.action.clone(),
             targets: s.targets.clone(),
             catch_up: missed,
+            manual: false,
             connect_window: s
                 .connect_if_needed
                 .then(|| connect_window(&ctx.audience))
