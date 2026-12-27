@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Clock } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import type { AgentUpdateRefused, AgentUpdateWaiting } from "@/store/slices/agentsSlice";
@@ -20,14 +20,16 @@ import {
   reportAgentUpdateFailure,
 } from "./agentUpdateError";
 import { backendErrorMessage } from "@/utils/backendErrorCode";
+import { withLoggedFallback } from "@/utils/loggedFallback";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useHostSessions, useStopSessionsAndUpdate } from "./useStopSessionsAndUpdate";
 import { StopNowButton } from "./StopNowButton";
-import { WaitsForLine } from "./WaitsForLine";
+import { WaitsForLine, waitsForText } from "./WaitsForLine";
 import { t, tf } from "@/i18n/catalog";
 import "./AgentUpdateBanner.css";
 import { quoteName } from "@/utils/joinWords";
+import type { RowReasonStep } from "@/components/Sidebar/RowReasonLine";
 
 export { waitingForDetail } from "./useStopSessionsAndUpdate";
 
@@ -54,6 +56,44 @@ export interface AgentUpdateBannerProps {
    * count of the sessions the update waits for to it.
    */
   onShowRunningSessions?: () => void;
+  /**
+   * The strip stands under the agent's row of the Remote agents tree, which
+   * owns only tree items (#9377, as #9338's reason line): it is then hidden
+   * from assistive tech and its buttons are pointer-only. The agent's row says
+   * the strip's sentence in its description and its menu lists the strip's
+   * steps ({@link AgentUpdateStrip}). The look stays the same. Default `false`.
+   */
+  inTree?: boolean;
+}
+
+/** A step of the update strip, as the agent row's menu lists it (#9377). */
+export type AgentUpdateStepId =
+  | "update-apply"
+  | "update-later"
+  | "update-stop-now"
+  | "update-cancel"
+  | "update-dismiss"
+  | "update-setup";
+
+/**
+ * The update strip of an agent ({@link useAgentUpdateStrip}): the strip
+ * itself, and what its agent row says and offers for it in the tree (#9377).
+ */
+export interface AgentUpdateStrip {
+  /** The strip, or `null` when there is nothing to show. */
+  element: ReactNode;
+  /** What the strip says, for its row's description; `undefined` when hidden. */
+  text: string | undefined;
+  /** The strip's steps, for its row's menu; empty when hidden. */
+  steps: readonly RowReasonStep<AgentUpdateStepId>[];
+  /** Take one of {@link steps}. */
+  onStep: (step: AgentUpdateStepId) => void;
+}
+
+/** Props for {@link useAgentUpdateStrip}. */
+export interface UseAgentUpdateStripProps extends AgentUpdateBannerProps {
+  /** Whether the strip can show: only under a connected agent. Default `true`. */
+  enabled?: boolean;
 }
 
 /** Whether the agent has a staged update the user has not closed (#1352). */
@@ -197,13 +237,27 @@ export function useAgentUpdateMarker(agentId: string): AgentUpdateMarkerState | 
  * strip into a refused state for that version, with the one next step that
  * can work (#7882): "Set up agent…", or only Dismiss for a downgrade.
  */
-export function AgentUpdateBanner({
+export function AgentUpdateBanner(props: AgentUpdateBannerProps) {
+  return <>{useAgentUpdateStrip(props).element}</>;
+}
+
+const NO_STRIP: Omit<AgentUpdateStrip, "onStep"> = { element: null, text: undefined, steps: [] };
+
+/**
+ * The update strip of an agent ({@link AgentUpdateBanner}) with what its agent
+ * row says and offers for it (#9377): the strip's sentence for the row's
+ * description and its steps for the row's menu, the keyboard's way to them
+ * while the strip stands in the Remote agents tree.
+ */
+export function useAgentUpdateStrip({
   agentId,
   agentName,
   sessionNames = NO_SESSIONS,
   onSetupAgent,
   onShowRunningSessions,
-}: AgentUpdateBannerProps) {
+  inTree = false,
+  enabled = true,
+}: UseAgentUpdateStripProps): AgentUpdateStrip {
   const openSessions = sessionNames.length;
   const update = useVisibleUpdate(agentId);
   const refused = useRefusedUpdate(agentId, update);
@@ -341,13 +395,14 @@ export function AgentUpdateBanner({
   // Keep the row marker's session count current while the update waits.
   useEffect(() => {
     if (
+      enabled &&
       waiting?.phase === "waiting" &&
       openSessions > 0 &&
       openSessions !== waiting.activeSessions
     ) {
       setWaiting(agentId, { ...waiting, activeSessions: openSessions });
     }
-  }, [agentId, openSessions, setWaiting, waiting]);
+  }, [agentId, enabled, openSessions, setWaiting, waiting]);
 
   // "Stop sessions and update now…" (#7883). A waiting update is already asked
   // for: the last session ending runs it, so only say it is running now. An
@@ -372,7 +427,7 @@ export function AgentUpdateBanner({
   // What the waiting update waits for, by who holds each session (#7883).
   const hostSessions = useHostSessions(
     agentId,
-    isWaiting,
+    enabled && isWaiting,
     `${openSessions}:${waiting?.activeSessions ?? 0}`
   );
 
@@ -395,15 +450,54 @@ export function AgentUpdateBanner({
     setConfirming(false);
   }, [handleApply]);
 
+  // A step of the strip, as its button takes it; its agent row's menu takes
+  // the same steps (#9377).
+  const onStep = useCallback(
+    (step: AgentUpdateStepId) => {
+      switch (step) {
+        case "update-apply":
+          // A failed apply has said why in its toast already.
+          void withLoggedFallback(
+            handleApplyClick(),
+            undefined,
+            "agent_update",
+            "apply the agent update from the row menu",
+            "debug"
+          );
+          return;
+        case "update-later":
+        case "update-dismiss":
+          handleDismiss();
+          return;
+        case "update-stop-now":
+          void stopNow.request();
+          return;
+        case "update-cancel":
+          void handleCancelWait();
+          return;
+        case "update-setup":
+          onSetupAgent?.();
+      }
+    },
+    [handleApplyClick, handleDismiss, handleCancelWait, onSetupAgent, stopNow]
+  );
+
   // The agent is restarting into the new version: the progress toast says so.
-  if (waiting?.phase === "applying") return null;
+  if (!enabled || waiting?.phase === "applying") return { ...NO_STRIP, onStep };
+
+  // Under its agent's tree row the strip is hidden from assistive tech and its
+  // buttons are pointer-only: the row says it and its menu has the steps (#9377).
+  const hidden = inTree || undefined;
+  const tabIndex = inTree ? -1 : undefined;
 
   if (waiting?.phase === "waiting") {
     // A confirmed update stays visible until it runs (#7126): the note, what
     // it waits for (#7883), Cancel and the way to stop the sessions now.
-    return (
+    const waitsFor = waitsForText(hostSessions, waiting.activeSessions);
+    const element = (
       <div
         className="agent-update-banner agent-update-banner--waiting"
+        aria-hidden={hidden}
         role="region"
         aria-label={`Update for ${quoteName(agentName)}`}
         data-testid={`agent-update-banner-${agentId}`}
@@ -423,6 +517,7 @@ export function AgentUpdateBanner({
           hostSessions={hostSessions}
           activeSessions={waiting.activeSessions}
           onShowRunningSessions={onShowRunningSessions}
+          tabbable={!inTree}
         />
         <div className="agent-update-banner__actions">
           <Button
@@ -430,20 +525,30 @@ export function AgentUpdateBanner({
             size="sm"
             onClick={handleCancelWait}
             errorToast={false}
+            tabIndex={tabIndex}
             data-testid={`agent-update-banner-cancel-${agentId}`}
           >
             Cancel
           </Button>
         </div>
-        <StopNowButton agentId={agentId} onClick={stopNow.request} />
+        <StopNowButton agentId={agentId} onClick={stopNow.request} tabbable={!inTree} />
         {stopNow.dialog}
       </div>
     );
+    return {
+      element,
+      text: [waitingStripNote(waiting.version), waitsFor].filter(Boolean).join(" "),
+      steps: [
+        { id: "update-cancel", label: "Cancel the update" },
+        { id: "update-stop-now", label: t("agent.update.stopNow") },
+      ],
+      onStep,
+    };
   }
 
   // Only surface a staged, undismissed update.
   if (!update) {
-    return null;
+    return { ...NO_STRIP, onStep };
   }
 
   if (refused) {
@@ -455,9 +560,10 @@ export function AgentUpdateBanner({
     // The strip draws the meaning the toast for the same event draws (#8244).
     const meaning = agentUpdateOutcomeMeaning(refused.kind);
     const { Icon: MeaningIcon, toneClass } = AGENT_UPDATE_MEANING_LOOK[meaning];
-    return (
+    const element = (
       <div
         className="agent-update-banner agent-update-banner--refused"
+        aria-hidden={hidden}
         role="region"
         aria-label={tf("agent.update.refused.region", { agent: agentName })}
         data-testid={`agent-update-banner-${agentId}`}
@@ -493,6 +599,7 @@ export function AgentUpdateBanner({
             variant="ghost"
             size="sm"
             onClick={handleDismiss}
+            tabIndex={tabIndex}
             data-testid={`agent-update-banner-dismiss-${agentId}`}
           >
             {t("agent.update.refused.dismiss")}
@@ -503,6 +610,7 @@ export function AgentUpdateBanner({
               variant="primary"
               size="sm"
               onClick={onSetupAgent}
+              tabIndex={tabIndex}
               data-testid={`agent-update-banner-setup-${agentId}`}
             >
               {t("agent.update.refused.setup")}
@@ -511,11 +619,23 @@ export function AgentUpdateBanner({
         </div>
       </div>
     );
+    return {
+      element,
+      text: `${copy.title}. ${copy.note}`,
+      steps: [
+        ...(offerSetup
+          ? [{ id: "update-setup" as const, label: t("agent.update.refused.setup") }]
+          : []),
+        { id: "update-dismiss", label: "Dismiss the refused update" },
+      ],
+      onStep,
+    };
   }
 
-  return (
+  const element = (
     <div
       className="agent-update-banner"
+      aria-hidden={hidden}
       role="region"
       aria-label={`Update for ${quoteName(agentName)}`}
       data-testid={`agent-update-banner-${agentId}`}
@@ -545,6 +665,7 @@ export function AgentUpdateBanner({
           variant="ghost"
           size="sm"
           onClick={handleDismiss}
+          tabIndex={tabIndex}
           data-testid={`agent-update-banner-dismiss-${agentId}`}
         >
           Later
@@ -555,6 +676,7 @@ export function AgentUpdateBanner({
           size="sm"
           onClick={handleApplyClick}
           errorToast={false}
+          tabIndex={tabIndex}
           data-testid={`agent-update-banner-apply-${agentId}`}
         >
           {applyLabel(openSessions)}
@@ -566,7 +688,10 @@ export function AgentUpdateBanner({
           className="agent-update-banner__sessions"
           data-testid={`agent-update-banner-sessions-${agentId}`}
           summary={showSessionsLabel(openSessions)}
-          summaryProps={{ "data-testid": `agent-update-banner-sessions-toggle-${agentId}` }}
+          summaryProps={{
+            "data-testid": `agent-update-banner-sessions-toggle-${agentId}`,
+            tabIndex,
+          }}
         >
           <ul className="agent-update-banner__session-list">
             {sessionNames.map((name, i) => (
@@ -582,7 +707,9 @@ export function AgentUpdateBanner({
           </ul>
         </Disclosure>
       )}
-      {openSessions > 0 && <StopNowButton agentId={agentId} onClick={stopNow.request} />}
+      {openSessions > 0 && (
+        <StopNowButton agentId={agentId} onClick={stopNow.request} tabbable={!inTree} />
+      )}
       <ConfirmDialog
         open={confirming}
         title={`Update ${quoteName(agentName)}?`}
@@ -602,4 +729,17 @@ export function AgentUpdateBanner({
       {stopNow.dialog}
     </div>
   );
+  const title = `Update to v${update.availableVersion} available.`;
+  return {
+    element,
+    text: `${title} ${openSessions > 0 ? waitingNote(openSessions) : "The agent restarts and reconnects."}`,
+    steps: [
+      { id: "update-apply", label: applyLabel(openSessions) },
+      { id: "update-later", label: "Hide the update offer" },
+      ...(openSessions > 0
+        ? [{ id: "update-stop-now" as const, label: t("agent.update.stopNow") }]
+        : []),
+    ],
+    onStep,
+  };
 }

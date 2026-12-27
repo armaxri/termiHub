@@ -1,4 +1,7 @@
+import { useState } from "react";
 import { collectLiveTabs, useAppStore } from "@/store/appStore";
+import { MoreBelow } from "@/components/ui";
+import { useRowsBelow } from "@/hooks/useRowsBelow";
 import type { ComboboxListNav } from "@/hooks/useComboboxListNav";
 import { useTabActivityOf } from "@/components/Terminal/useTabActivity";
 import { useOpenTabStatus } from "./useOpenTabStatus";
@@ -19,7 +22,9 @@ interface PaletteListProps {
 
 /**
  * The palette's results listbox: its parts under their headings (#6478), each
- * a group of rows; option indices run on across the parts.
+ * a group of rows; option indices run on across the parts. Under it, the
+ * shared "12 more below" while rows end below its edge (#9474): an overlay
+ * scrollbar shows nothing at rest, so a cut list looked like the whole list.
  */
 export function PaletteList({
   sections,
@@ -33,6 +38,9 @@ export function PaletteList({
   const anyTerminal = useAppStore((s) =>
     collectLiveTabs(s).some((tab) => tab.contentType === "terminal")
   );
+  const [list, setList] = useState<HTMLUListElement | null>(null);
+  // Options only: a section's heading is not a row (#9474).
+  const rowsBelow = useRowsBelow(list, '[role="option"]', sections);
   const tabStatusOf = useOpenTabStatus();
   const activityOf = useTabActivityOf();
   const context: PaletteTrailContext = {
@@ -55,33 +63,37 @@ export function PaletteList({
     />
   );
   return (
-    <ul
-      {...nav.listboxProps}
-      className="command-palette__list"
-      aria-label="Commands and connections"
-    >
-      {sections.map((section, sectionIndex) => {
-        const offset = sections
-          .slice(0, sectionIndex)
-          .reduce((sum, previous) => sum + previous.entries.length, 0);
-        const options = section.entries.map((entry, i) => renderOption(entry, offset + i));
-        if (section.label === null) return options;
-        const labelId = `${LIST_ID}-section-${section.id}`;
-        return (
-          <li key={section.id} role="none" className="command-palette__section">
-            <div
-              id={labelId}
-              className="ui-section-label command-palette__section-label"
-              data-testid={`command-palette-section-${section.id}`}
-            >
-              {section.label}
-            </div>
-            <ul role="group" aria-labelledby={labelId} className="command-palette__group">
-              {options}
-            </ul>
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <ul
+        ref={setList}
+        {...nav.listboxProps}
+        className="command-palette__list"
+        aria-label="Commands and connections"
+      >
+        {sections.map((section, sectionIndex) => {
+          const offset = sections
+            .slice(0, sectionIndex)
+            .reduce((sum, previous) => sum + previous.entries.length, 0);
+          const options = section.entries.map((entry, i) => renderOption(entry, offset + i));
+          if (section.label === null) return options;
+          const labelId = `${LIST_ID}-section-${section.id}`;
+          return (
+            <li key={section.id} role="none" className="command-palette__section">
+              <div
+                id={labelId}
+                className="ui-section-label command-palette__section-label"
+                data-testid={`command-palette-section-${section.id}`}
+              >
+                {section.label}
+              </div>
+              <ul role="group" aria-labelledby={labelId} className="command-palette__group">
+                {options}
+              </ul>
+            </li>
+          );
+        })}
+      </ul>
+      <MoreBelow count={rowsBelow} data-testid="command-palette-more-below" />
+    </>
   );
 }

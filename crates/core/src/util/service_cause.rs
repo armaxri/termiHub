@@ -127,17 +127,48 @@ mod tests {
 
     /// The port a row offers instead of a taken one is the next one that can
     /// listen now (#9051).
+    /// Asks `next_free` for the port after `taken` and binds it with `bind`.
+    /// The offered port is free when it is found, not reserved: another test
+    /// or process can take it before the bind (run 52060321434). Such a lost
+    /// race asks again from the port it lost, a few times; every offer must
+    /// still come after `taken`.
+    fn bind_offered<S>(
+        taken: u16,
+        next_free: impl Fn(u16) -> Option<u16>,
+        bind: impl Fn(u16) -> std::io::Result<S>,
+    ) -> (u16, S) {
+        let mut after = taken;
+        for _ in 0..5 {
+            let free = next_free(after).expect("a free port");
+            assert!(free > after, "{free} after {after}");
+            match bind(free) {
+                Ok(socket) => return (free, socket),
+                Err(_) => after = free,
+            }
+        }
+        panic!("every port offered after {taken} was taken before it could be bound");
+    }
+
+    /// The port a row offers instead of a taken one is the next one that can
+    /// listen now (#9051).
     #[test]
     fn the_next_free_port_skips_taken_ones() {
         let first = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let taken = first.local_addr().unwrap().port();
-        let free = next_free_tcp_port("127.0.0.1", taken).expect("a free port");
+        let (free, _held) = bind_offered(
+            taken,
+            |after| next_free_tcp_port("127.0.0.1", after),
+            |port| std::net::TcpListener::bind(("127.0.0.1", port)),
+        );
         assert!(free > taken, "{free} after {taken}");
-        assert!(std::net::TcpListener::bind(("127.0.0.1", free)).is_ok());
         let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
         let taken = udp.local_addr().unwrap().port();
-        let free = next_free_udp_port("127.0.0.1", taken).expect("a free port");
-        assert!(free > taken && std::net::UdpSocket::bind(("127.0.0.1", free)).is_ok());
+        let (free, _held) = bind_offered(
+            taken,
+            |after| next_free_udp_port("127.0.0.1", after),
+            |port| std::net::UdpSocket::bind(("127.0.0.1", port)),
+        );
+        assert!(free > taken, "{free} after {taken}");
         // Taken ports are skipped; there is none after the last.
         assert_eq!(next_free(8080, |p| p > 8082), Some(8083));
         assert_eq!(next_free(65535, |_| true), None);

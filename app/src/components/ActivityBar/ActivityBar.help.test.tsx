@@ -17,16 +17,16 @@ import { ActivityBar } from "./ActivityBar";
 vi.mock("@/components/OpenConnections/OpenConnectionsModal", () => ({
   OpenConnectionsModal: () => null,
 }));
-vi.mock("@/hooks/useAppInfo", () => ({
-  useAppInfo: () => ({
+vi.mock("@/hooks/useAppInfo", () => {
+  const info = {
     version: "0.3.0",
     gitHash: "abc1234",
     isDev: false,
     buildBranch: "main",
     buildCommitTime: null,
-  }),
-  loadAppInfo: vi.fn(),
-}));
+  };
+  return { useAppInfo: () => info, loadAppInfo: vi.fn(() => Promise.resolve(info)) };
+});
 
 let container: HTMLDivElement;
 let root: Root;
@@ -111,7 +111,9 @@ describe("gear menu Help group (#6900)", () => {
     await act(async () => {
       item("settings-menu-docs")!.click();
     });
-    expect(openUrl).toHaveBeenCalledWith("https://github.com/armaxri/termiHub#usage-guide");
+    expect(openUrl).toHaveBeenCalledWith(
+      "https://github.com/armaxri/termiHub/blob/v0.3.0/docs/user-guide.md"
+    );
   });
 
   it("opens the installed version's release page", async () => {
