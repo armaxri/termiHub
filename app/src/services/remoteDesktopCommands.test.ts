@@ -12,9 +12,9 @@ import {
   handleRemoteDesktopShortcut,
 } from "./remoteDesktopCommands";
 import {
-  registerRemoteDesktopControls,
+  registerPaneSessionControls,
   type RemoteDesktopToolbarActions,
-} from "./remoteDesktopSessionControls";
+} from "./paneSessionControls";
 import { buildCommands } from "./commands";
 import { CONTEXT_COMMANDS } from "./contextCommands";
 import { DEFAULT_BINDINGS, clearOverrides, findMatchingAction, setOverride } from "./keybindings";
@@ -56,7 +56,7 @@ const unregister: Array<() => void> = [];
 function register(tabId: string, toolbar: RemoteDesktopToolbarActions | null) {
   const disconnect = vi.fn();
   unregister.push(
-    registerRemoteDesktopControls(tabId, { disconnect, reconnect: vi.fn(), toolbar: () => toolbar })
+    registerPaneSessionControls(tabId, { disconnect, reconnect: vi.fn(), toolbar: () => toolbar })
   );
   return disconnect;
 }

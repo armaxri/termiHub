@@ -7,7 +7,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { GraphicalSessionState } from "@/types/remoteDesktop";
-import { remoteDesktopControls } from "@/services/remoteDesktopSessionControls";
+import { paneSessionControls } from "@/services/paneSessionControls";
 import { useTabMenuSessionControls } from "./useTabMenuSessionControls";
 
 const session = {
@@ -44,28 +44,28 @@ describe("useTabMenuSessionControls (#9542)", () => {
     ["reconnecting", "cancelReconnect"],
   ] as const)("Disconnect while %s runs %s", (state, action) => {
     mount(state);
-    remoteDesktopControls("rd")!.disconnect();
+    paneSessionControls("rd")!.disconnect();
     expect(session[action]).toHaveBeenCalledOnce();
   });
 
   it("Reconnect runs the overlay's Reconnect", () => {
     mount("closed");
-    remoteDesktopControls("rd")!.reconnect();
+    paneSessionControls("rd")!.reconnect();
     expect(session.reconnect).toHaveBeenCalledOnce();
   });
 
   it("reads the latest state", () => {
     mount("connecting");
     mount("active");
-    remoteDesktopControls("rd")!.disconnect();
+    paneSessionControls("rd")!.disconnect();
     expect(session.disconnect).toHaveBeenCalledOnce();
     expect(session.cancelConnect).not.toHaveBeenCalled();
   });
 
   it("does nothing while another window controls the session", () => {
     mount("active", true);
-    remoteDesktopControls("rd")!.disconnect();
-    remoteDesktopControls("rd")!.reconnect();
+    paneSessionControls("rd")!.disconnect();
+    paneSessionControls("rd")!.reconnect();
     expect(session.disconnect).not.toHaveBeenCalled();
     expect(session.reconnect).not.toHaveBeenCalled();
   });
@@ -74,6 +74,6 @@ describe("useTabMenuSessionControls (#9542)", () => {
     mount("active");
     act(() => root!.unmount());
     root = null;
-    expect(remoteDesktopControls("rd")).toBeUndefined();
+    expect(paneSessionControls("rd")).toBeUndefined();
   });
 });

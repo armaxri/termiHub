@@ -12,7 +12,7 @@ import { requestTabClose } from "./tabCloseFlow";
 import { assessTabsLoss } from "./bulkCloseLoss";
 import { classifyWindowCloseSessions, windowCloseRowOutcome } from "./windowClose";
 import { tabSessionLiveness } from "./tabLiveSession";
-import { REMOTE_DESKTOP_CLOSE_OUTCOME } from "./remoteDesktopCloseCopy";
+import { REMOTE_DESKTOP_CLOSE_OUTCOME } from "./paneSessionCloseCopy";
 
 setupSettingsRegion();
 installSessionLifecycleHarness();
@@ -47,7 +47,7 @@ describe("single-tab close of a remote desktop (#9542)", () => {
     expect(useAppStore.getState().pendingSessionCloseConfirm).toMatchObject({
       kind: "tab",
       tabId: "rd",
-      remoteDesktop: true,
+      paneSession: "remote-desktop",
     });
   });
 

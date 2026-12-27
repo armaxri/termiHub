@@ -1,9 +1,9 @@
 import { useAppStore, getActiveTab } from "@/store/appStore";
 import { eventMatchesSingleBinding } from "@/services/keybindings";
 import {
-  remoteDesktopControls,
+  paneSessionControls,
   type RemoteDesktopToolbarActions,
-} from "@/services/remoteDesktopSessionControls";
+} from "@/services/paneSessionControls";
 import { isEventFromTextInput } from "@/utils/activeContext";
 import type { ScaleMode } from "@/types/remoteDesktop";
 import type { ContextCommand } from "@/services/contextCommands";
@@ -15,7 +15,7 @@ import type { ContextCommand } from "@/services/contextCommands";
  * category "Remote desktop"), so the command palette lists them while a remote
  * desktop tab is active and Settings ▸ Keyboard can bind them. Each one runs
  * exactly what the toolbar runs: the tab registers its toolbar's handlers in
- * the per-tab controls registry ({@link remoteDesktopControls}).
+ * the per-tab controls registry ({@link paneSessionControls}).
  *
  * A bound key works while the canvas holds the keyboard too: the canvas
  * forwards every key to the remote, so {@link handleRemoteDesktopShortcut}
@@ -55,13 +55,13 @@ function activeRemoteDesktopTabId(): string | null {
 export function activeRemoteDesktopToolbar(): RemoteDesktopToolbarActions | null {
   const tabId = activeRemoteDesktopTabId();
   if (!tabId) return null;
-  return remoteDesktopControls(tabId)?.toolbar?.() ?? null;
+  return paneSessionControls(tabId)?.toolbar?.() ?? null;
 }
 
 /** Disconnect the active remote desktop, as its toolbar's Disconnect does. */
 function disconnectActive(): void {
   const tabId = activeRemoteDesktopTabId();
-  if (tabId) remoteDesktopControls(tabId)?.disconnect();
+  if (tabId) paneSessionControls(tabId)?.disconnect();
 }
 
 const isRemoteDesktopActive = () => activeRemoteDesktopTabId() !== null;

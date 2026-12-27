@@ -13,7 +13,7 @@ import { buildCommands } from "./commands";
 import { getDefaultBindings, clearOverrides, RELEASE_CHORD_ACTION } from "./keybindings";
 import { useAppStore } from "@/store/appStore";
 import { registerEditorCommandTarget } from "./editorCommands";
-import { registerRemoteDesktopControls } from "./remoteDesktopSessionControls";
+import { registerPaneSessionControls } from "./paneSessionControls";
 import { getAllLeaves } from "@/utils/panelTree";
 import { layoutState } from "@/test/layoutState";
 import { PICKER_COMMANDS } from "@/components/CommandPalette/paletteEntry";
@@ -45,7 +45,7 @@ function activateRemoteDesktopTab(): () => void {
   const panel = getAllLeaves(layoutState().rootPanel).find((p) => p.tabs.some((t) => t.id === id))!;
   useAppStore.getState().setActiveTab(id, panel.id);
   const noop = () => {};
-  return registerRemoteDesktopControls(id, {
+  return registerPaneSessionControls(id, {
     disconnect: noop,
     reconnect: noop,
     toolbar: () => ({

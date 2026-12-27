@@ -22,7 +22,7 @@ import { withActionAccelerator } from "@/services/keybindings";
 import { networkToolIcon } from "@/components/NetworkTools/networkToolIcon";
 import { serviceKindIcon, type ServiceKindType } from "@/utils/serviceKindIcons";
 import { TabStatus } from "@/utils/tabStatus";
-import { tabKindHoldsSession } from "@/utils/tabLiveSession";
+import { paneSessionKind, tabKindHoldsSession } from "@/utils/tabLiveSession";
 import type { SessionEndKind } from "./dropCopy";
 import { TabConnectionIcon } from "./TabConnectionIcon";
 import { TabStatusMark } from "./TabStatusMark";
@@ -709,8 +709,8 @@ export function Tab({
   // menus (#7928): the shared tab-management items around a terminal's own.
   const menuEntries = terminalTabMenuItems({
     config: tab.config,
-    remoteDesktop: tab.contentType === "remote-desktop",
-    // A remote desktop gets Disconnect and Reconnect too (#9542).
+    paneSession: paneSessionKind(tab.contentType) !== null,
+    // A remote desktop and a file browser get Disconnect and Reconnect too (#9542, #9550).
     sessionAction: holdsSession ? (sessionAction ?? null) : null,
     onSessionAction,
     onRename,

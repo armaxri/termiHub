@@ -312,11 +312,29 @@ describe("ConfirmSessionCloseDialog", () => {
           panelId: "p",
           label: "desk.example",
           reopen: null,
-          remoteDesktop: true,
+          paneSession: "remote-desktop",
         })
       );
       expect(text()).toContain(
         "Closing “desk.example” disconnects the remote desktop. Programs on the remote computer keep running."
+      );
+      expect(text()).not.toContain("live session");
+    });
+
+    it("a live file browser says it only disconnects (#9550)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "tab",
+          tabId: "t",
+          panelId: "p",
+          label: "ftp.example",
+          reopen: null,
+          paneSession: "file-browser",
+        })
+      );
+      expect(text()).toContain(
+        "Closing “ftp.example” disconnects the file browser from the server."
       );
       expect(text()).not.toContain("live session");
     });

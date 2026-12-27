@@ -30,7 +30,7 @@ import { dropSubject, unavailableCopy } from "./fileTransfer";
 import { RemoteDesktopOverlay } from "./RemoteDesktopOverlay";
 import { useRemoteDesktopFailureActions } from "./useRemoteDesktopFailureActions";
 import { useTabMenuSessionControls } from "./useTabMenuSessionControls";
-import type { RemoteDesktopToolbarActions } from "@/services/remoteDesktopSessionControls";
+import type { RemoteDesktopToolbarActions } from "@/services/paneSessionControls";
 import { RemoteDesktopCertPrompt } from "./RemoteDesktopCertPrompt";
 import { RemoteDesktopClipboard } from "./RemoteDesktopClipboard";
 import { RemoteDesktopFirstFrameOverlay } from "./RemoteDesktopFirstFrameOverlay";
