@@ -15,6 +15,8 @@ import type { MoveWindowTarget, WindowInfo } from "@/types/window";
 import type { PanelMoveTarget } from "@/utils/panelTargets";
 import { hasOtherWindows } from "@/utils/windowPicker";
 import { MoveToWindowSubmenu } from "./MoveToWindowSubmenu";
+import { MoveToTabGroupSubmenu } from "./MoveToTabGroupSubmenu";
+import type { TabGroupChoice, TabGroupMoveTarget } from "@/utils/tabGroupMove";
 import { keepsPinnedHint } from "@/utils/pinnedTabs";
 import { getActionAccelerator } from "@/services/keybindings";
 import { actionLabel } from "@/services/actionLabel";
@@ -58,6 +60,10 @@ export interface TabManagementActions {
   moveTargets?: readonly PanelMoveTarget[];
   /** Move into the existing panel `panelId` (#6750). */
   onMoveToPanel?: (panelId: string) => void;
+  /** The window's other tab groups for "Move to tab group ▸" (#9418). */
+  tabGroupTargets?: readonly TabGroupChoice[];
+  /** Move to another or a new tab group (#9418); omitted where the tab cannot move. */
+  onMoveToTabGroup?: (target: TabGroupMoveTarget) => void;
   /** Tear out into a new window (#1901); omitted where the hand-off cannot carry the kind. */
   onMoveToNewWindow?: () => void;
   /** Move into the existing window `label` (#1901). */
@@ -159,9 +165,9 @@ export function MoveLeftRightItems({
 }
 
 /**
- * Moving the tab without dragging it (#4329, #6750, #1901): left/right, to a
- * new or existing panel, to a new or existing window — and the whole panel to
- * a window (#8685).
+ * Moving the tab without dragging it (#4329, #6750, #1901, #9418): left/right,
+ * to a new or existing panel, to a new or existing tab group, to a new or
+ * existing window — and the whole panel to a window (#8685).
  */
 export function TabManagementMove({
   onMoveLeft,
@@ -169,6 +175,8 @@ export function TabManagementMove({
   onMoveToNewPanel,
   moveTargets,
   onMoveToPanel,
+  tabGroupTargets = [],
+  onMoveToTabGroup,
   onMoveToNewWindow,
   onMoveToWindow,
   onMovePanelToWindow,
@@ -218,6 +226,14 @@ export function TabManagementMove({
             ))}
           </MenuSubContent>
         </MenuSub>
+      )}
+      {onMoveToTabGroup && (
+        <MoveToTabGroupSubmenu
+          testIdPrefix="tab-context-move-group"
+          groups={tabGroupTargets}
+          onMoveToGroup={(groupId) => onMoveToTabGroup({ kind: "existing", groupId })}
+          onMoveToNewGroup={() => onMoveToTabGroup({ kind: "new" })}
+        />
       )}
       {onMoveToNewWindow && (
         <MenuItem

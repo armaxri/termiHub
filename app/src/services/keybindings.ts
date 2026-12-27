@@ -110,6 +110,15 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     configurable: true,
   },
   {
+    action: "dismiss-all-notifications",
+    label: "Dismiss all notifications",
+    category: "general",
+    // Ships unbound (#9499); every toast but the loading ones, kept in Recent notifications.
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
     action: "lock-passwords",
     label: t("savedPasswords.lock.command"),
     category: "general",
@@ -869,6 +878,16 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     // Ctrl+Shift+F4 follows the Windows Ctrl+F4 "close document" convention and
     // carries modifiers, so it also works from inside a terminal.
     winLinuxDefault: { key: "F4", ctrl: true, shift: true },
+    configurable: true,
+  },
+  {
+    // Picks the group in the palette (#9418). Ships unbound: the default-key
+    // issues choose its key, and the tab menu and the palette have it.
+    action: "move-tab-to-tab-group",
+    label: "Move tab to tab group…",
+    category: "tab-groups",
+    macDefault: null,
+    winLinuxDefault: null,
     configurable: true,
   },
   {

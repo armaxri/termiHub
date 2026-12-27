@@ -62,6 +62,7 @@ import {
   OctagonPause,
   MonitorCheck,
   ToggleRight,
+  BellOff,
   type LucideIcon,
 } from "lucide-react";
 import { StopIcon } from "@/components/ui/StopIcon";
@@ -78,6 +79,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "quit-app": Power,
   "show-services": MEANING_ICONS.service,
   "stop-all-services": StopIcon,
+  "dismiss-all-notifications": BellOff,
   "lock-passwords": Lock,
   "show-shortcuts": Keyboard,
   "new-terminal": FIRST_STEP_ACTIONS.newTerminal.icon,
@@ -136,6 +138,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "zoom-out": ZoomOut,
   "zoom-reset": RotateCcw,
   "new-tab-group": Layers,
+  "move-tab-to-tab-group": Layers,
   "close-tab-group": X,
   "next-tab-group": SquareStack,
   "prev-tab-group": SquareStack,

@@ -729,6 +729,8 @@ tab to the front and focuses it. A saved connection that already has an open tab
 goes to that tab too, and says where it is; <kbd>Alt</kbd>+<kbd>Enter</kbd> (or
 <kbd>Alt</kbd>+click) opens another session instead. **Go to tab…** (unbound; bind
 it under **Settings → Keyboard**) opens the palette on the open tabs alone.
+**Move tab to tab group…** (also unbound) opens it on the window's other tab groups
+and **New tab group**; <kbd>Enter</kbd> moves the active tab there.
 
 ## File transfer list keys
 
