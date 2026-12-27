@@ -508,7 +508,7 @@ for (const win of CAPTURE_WINDOWS) {
         const list = page.locator(id("remote-desktop-files-transfers"));
         await list.waitFor();
         // The folder is one row; the failed file comes first (#8474).
-        const rows = list.locator(':scope > [role="listitem"] > [data-testid="transfer-row"]');
+        const rows = list.locator(':scope > [role="treeitem"] > [data-testid="transfer-row"]');
         await expect(rows).toHaveCount(2);
         await expect(rows.first().locator(id("transfer-row-name"))).toHaveText("report.pdf");
         const folder = list.locator(

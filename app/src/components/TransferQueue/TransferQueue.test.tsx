@@ -223,18 +223,19 @@ describe("TransferQueue panel", () => {
     });
   });
 
-  it("is a named Transfers region with its rows as a list (#6596)", () => {
+  it("is a named Transfers region with its rows as a tree (#6596, #9404)", () => {
     seed([entry({ id: "t1" }), entry({ id: "t2", name: "other.bin" })]);
     renderQueue();
     const panel = query("transfer-queue")!;
     expect(panel.tagName).toBe("SECTION");
     expect(panel.getAttribute("aria-label")).toBe("Transfers");
     const list = query("transfer-queue-list")!;
-    expect(list.getAttribute("role")).toBe("list");
+    // One tab stop with arrow keys, as the sidebar lists (#9404).
+    expect(list.getAttribute("role")).toBe("tree");
     const items = Array.from(list.children);
     expect(items).toHaveLength(2);
     for (const item of items) {
-      expect(item.getAttribute("role")).toBe("listitem");
+      expect(item.getAttribute("role")).toBe("treeitem");
       expect(item.querySelector('[data-testid="transfer-row"]')).not.toBeNull();
     }
   });
@@ -364,7 +365,7 @@ describe("TransferQueue panel", () => {
     );
     const clear = query("transfer-clear-finished") as HTMLButtonElement;
     expect(clear.textContent).toBe("Clear finished");
-    expect(clear.disabled).toBe(false);
+    expect(clear.getAttribute("aria-disabled")).toBeNull();
     act(() => clear.click());
     await flush();
     expect(transport.kinds()).toContain("transfer.clearFinished");
@@ -454,7 +455,7 @@ describe("TransferQueue panel", () => {
         </TooltipProvider>
       )
     );
-    expect((query("transfer-clear-finished") as HTMLButtonElement).disabled).toBe(false);
+    expect(query("transfer-clear-finished")?.getAttribute("aria-disabled")).toBeNull();
     seed([entry({ id: "live", state: "active" })]);
     act(() =>
       root.render(
@@ -463,7 +464,10 @@ describe("TransferQueue panel", () => {
         </TooltipProvider>
       )
     );
-    expect((query("transfer-clear-finished") as HTMLButtonElement).disabled).toBe(true);
+    // Off with a reason, still focusable (#9404).
+    const clear = query("transfer-clear-finished") as HTMLButtonElement;
+    expect(clear.getAttribute("aria-disabled")).toBe("true");
+    expect(clear.disabled).toBe(false);
   });
 
   // #8312: three failed rows retry in one click.
@@ -656,18 +660,19 @@ describe("TransferQueue panel", () => {
       vi.useRealTimers();
     });
 
-    it("is a named Transfers region with its rows as a list (#6596)", () => {
+    it("is a named Transfers region with its rows as a tree (#6596, #9404)", () => {
       seed([entry({ id: "t1" }), entry({ id: "t2", name: "other.bin" })]);
       renderQueue();
       const panel = query("transfer-queue")!;
       expect(panel.tagName).toBe("SECTION");
       expect(panel.getAttribute("aria-label")).toBe("Transfers");
       const list = query("transfer-queue-list")!;
-      expect(list.getAttribute("role")).toBe("list");
+      // One tab stop with arrow keys, as the sidebar lists (#9404).
+      expect(list.getAttribute("role")).toBe("tree");
       const items = Array.from(list.children);
       expect(items).toHaveLength(2);
       for (const item of items) {
-        expect(item.getAttribute("role")).toBe("listitem");
+        expect(item.getAttribute("role")).toBe("treeitem");
         expect(item.querySelector('[data-testid="transfer-row"]')).not.toBeNull();
       }
     });
