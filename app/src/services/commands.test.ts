@@ -6,8 +6,9 @@
  * surfaced, and running a command invokes the matching store action.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { buildCommands } from "./commands";
-import { getActionAccelerator, clearOverrides } from "./keybindings";
+import { PALETTE_COMMAND_RUNNERS, buildCommands, commandUnavailableNotice } from "./commands";
+import { APP_COMMAND_BINDINGS, getActionAccelerator, clearOverrides } from "./keybindings";
+import { buildAppCommands } from "./appCommands";
 import { useAppStore } from "@/store/appStore";
 
 describe("buildCommands", () => {
@@ -105,5 +106,36 @@ describe("buildCommands", () => {
     useAppStore.getState().addTab("Shell", "local");
     const available = buildCommands().find((c) => c.id === "close-tab")!.available;
     expect(available).toBe(true);
+  });
+});
+
+describe("app command runners (#9653)", () => {
+  beforeEach(() => {
+    clearOverrides();
+    useAppStore.setState({ ...useAppStore.getInitialState() });
+  });
+
+  it("are available exactly while the palette offers the command", () => {
+    const offered = new Set(buildAppCommands().map((command) => command.id));
+    for (const { action } of APP_COMMAND_BINDINGS) {
+      expect(PALETTE_COMMAND_RUNNERS[action].isAvailable(), action).toBe(offered.has(action));
+    }
+  });
+
+  it("give the reason the palette does not offer them", () => {
+    const leave = PALETTE_COMMAND_RUNNERS["leave-workspace"];
+    expect(leave.isAvailable()).toBe(false);
+    expect(leave.unavailableReason).toBe("You're not in a workspace");
+    const review = PALETTE_COMMAND_RUNNERS["review-plugin-updates"];
+    expect(review.isAvailable()).toBe(false);
+    expect(review.unavailableReason).toBe("No plugin updates waiting");
+    expect(PALETTE_COMMAND_RUNNERS["new-connection"].unavailableReason).toBeUndefined();
+  });
+
+  it("say a key's notice with the command's name", () => {
+    expect(commandUnavailableNotice("Leave workspace", "You're not in a workspace")).toBe(
+      "Leave workspace: you're not in a workspace"
+    );
+    expect(commandUnavailableNotice("Open", "SSH is off")).toBe("Open: SSH is off");
   });
 });
