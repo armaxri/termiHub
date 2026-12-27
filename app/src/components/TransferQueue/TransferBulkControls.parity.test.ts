@@ -26,6 +26,6 @@ describe("transfer bulk controls parity (#9651)", () => {
     const source = sourceOf(file);
     expect(source).not.toMatch(/pauseAllTransfers|resumeAllTransfers/);
     expect(source).not.toMatch(/useCancelAllConfirm\(/);
-    expect(source).not.toMatch(/killAllLabel="Cancel all"/);
+    expect(source).not.toMatch(/requestCancelAll\b/);
   });
 });

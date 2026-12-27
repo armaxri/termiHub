@@ -49,8 +49,8 @@ function cancelAllMessage(loss: CancelAllLoss): string {
  * that may be left partly written), ask once first, as Remove does for a
  * large partial (#9200). A queue that copied little goes at once.
  *
- * The Transfers panel and Open connections both cancel through it, so the
- * two Cancel all buttons ask the same question (#9406).
+ * `TransferBulkControls` cancels through it for the Transfers panel and Open
+ * connections alike, so both Cancel all buttons ask the same question (#9651).
  */
 export function useCancelAllConfirm(): CancelAllConfirm {
   const [pending, setPending] = useState<PendingCancelAll | null>(null);
