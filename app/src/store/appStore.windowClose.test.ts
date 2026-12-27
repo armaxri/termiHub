@@ -50,6 +50,8 @@ vi.mock("@/utils/frontendLog", async (importOriginal) => {
 
 import { useAppStore } from "./appStore";
 import { setWorkflowRunViewForTest } from "./workflowRunBridge";
+import { __emitSessionViewForTest } from "./sessionBridge";
+import { initialReconnectState } from "@/utils/reconnectBackoff";
 import { STARTING_CONNECT_SETTLE_MS } from "./slices/windowManagementSlice";
 import type { WindowInfo } from "@/types/window";
 
@@ -408,6 +410,37 @@ describe("appStore — close-with-live-tabs decision (#1903)", () => {
       expect(pending?.sessions).toEqual([
         expect.objectContaining({ tabId, starting: true, outcome: "terminate" }),
       ]);
+    });
+
+    // #9636: the create returned and the tab left `startingConnects` with its
+    // `sessionId`, but the `session.connected` intent is still on its way, so
+    // the projected lifecycle reads `connecting`. The quit and the close list
+    // the session and end it.
+    it("lists a created session whose connected fold has not arrived yet (#9636)", async () => {
+      const tabId = seedStartingTab("db-1");
+      useAppStore.getState().setConnectStarting(tabId, null);
+      useAppStore.getState().setTabSessionId(tabId, "s-new");
+      __emitSessionViewForTest(
+        { sessions: { [tabId]: { status: "connecting", reconnect: initialReconnectState } } },
+        1
+      );
+      try {
+        expect(useAppStore.getState().prepareAppQuit()).toBe("prompt");
+        expect(useAppStore.getState().pendingWindowClose?.sessions).toEqual([
+          expect.objectContaining({ tabId, sessionId: "s-new", outcome: "terminate" }),
+        ]);
+
+        useAppStore.getState().setPendingWindowClose(null);
+        expect(await useAppStore.getState().prepareWindowClose(OTHERS)).toBe("prompt");
+        expect(useAppStore.getState().pendingWindowClose?.sessions).toEqual([
+          expect.objectContaining({ tabId, sessionId: "s-new", outcome: "terminate" }),
+        ]);
+
+        await useAppStore.getState().endWindowSessions();
+        expect(closeTerminal).toHaveBeenCalledWith("s-new");
+      } finally {
+        __emitSessionViewForTest({ sessions: {} }, 2);
+      }
     });
 
     it("still lets a quit and a close through for a tab with no connection", async () => {
