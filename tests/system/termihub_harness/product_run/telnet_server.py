@@ -15,6 +15,9 @@ the run directory, so the telnet phase works on any macOS/Linux machine:
 * After login, a real POSIX shell on a pseudo-terminal whose size follows the
   client's NAWS reports and whose ``TERM`` is the type the client sent. The
   shell gets the run's scratch ``HOME``, no history file and no rc files.
+* Two-byte commands the client sends (``IAC BRK``, ``IAC AYT``, ...) are
+  recorded per session too (:attr:`TelnetSession.simple_commands`), so a test
+  can prove a telnet break reached the server (#9569).
 
 :meth:`TelnetServer.drop_all` closes every client socket from the server side
 (the "server went away" case). Only processes this object spawned are ever
@@ -42,6 +45,8 @@ from pathlib import Path
 from typing import Callable, Optional
 
 IAC, DONT, DO, WONT, WILL, SB, SE = 255, 254, 253, 252, 251, 250, 240
+#: Break (RFC 854): the NVT BREAK a telnet client sends as ``IAC BRK``.
+BRK = 243
 OPT_ECHO, OPT_SGA, OPT_TTYPE, OPT_NAWS = 1, 3, 24, 31
 TTYPE_IS, TTYPE_SEND = 0, 1
 
@@ -58,17 +63,21 @@ class IacFilter:
 
     :meth:`feed` returns the plain data bytes; commands go to ``on_command``
     (``(verb, option)``) and subnegotiations to ``on_subneg`` (``payload``,
-    starting with the option byte). ``IAC IAC`` is a literal 255. State carries
-    across calls, so a command split over two reads still parses.
+    starting with the option byte). Two-byte commands (``IAC BRK``, ``IAC NOP``,
+    ...) go to ``on_simple`` (the command byte) when it is given. ``IAC IAC`` is
+    a literal 255. State carries across calls, so a command split over two
+    reads still parses.
     """
 
     def __init__(
         self,
         on_command: Callable[[int, int], None],
         on_subneg: Callable[[bytes], None],
+        on_simple: Optional[Callable[[int], None]] = None,
     ) -> None:
         self._on_command = on_command
         self._on_subneg = on_subneg
+        self._on_simple = on_simple
         self._state = "data"
         self._verb = 0
         self._sb = bytearray()
@@ -92,7 +101,9 @@ class IacFilter:
                 elif byte == SB:
                     self._sb.clear()
                     self._state = "sb"
-                else:  # NOP, GA, AYT, ...: a two-byte command
+                else:  # BRK, NOP, GA, AYT, ...: a two-byte command
+                    if self._on_simple is not None:
+                        self._on_simple(byte)
                     self._state = "data"
             elif state == "option":
                 self._on_command(self._verb, byte)
@@ -133,6 +144,8 @@ class TelnetSession:
 
     peer: str
     commands: list[tuple[int, int]] = field(default_factory=list)
+    #: Two-byte commands the client sent, in order (``BRK`` for a telnet break).
+    simple_commands: list[int] = field(default_factory=list)
     naws: list[tuple[int, int]] = field(default_factory=list)
     ttype: Optional[str] = None
     logins: list[tuple[str, bool]] = field(default_factory=list)
@@ -142,6 +155,11 @@ class TelnetSession:
     @property
     def logged_in(self) -> bool:
         return any(ok for _, ok in self.logins)
+
+    @property
+    def breaks(self) -> int:
+        """How many ``IAC BRK`` the client sent."""
+        return self.simple_commands.count(BRK)
 
     def client_will(self, option: int) -> bool:
         return (WILL, option) in self.commands
@@ -280,7 +298,7 @@ class TelnetServer:
         def _send(data: bytes) -> None:
             client.sendall(data)
 
-        iac = IacFilter(on_command, on_subneg)
+        iac = IacFilter(on_command, on_subneg, session.simple_commands.append)
         try:
             _send(bytes([IAC, WILL, OPT_ECHO, IAC, WILL, OPT_SGA, IAC, DO, OPT_NAWS, IAC, DO, OPT_TTYPE]))
             reader = _LineReader(client, iac)

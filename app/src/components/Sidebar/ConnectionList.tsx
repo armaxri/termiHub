@@ -2217,7 +2217,7 @@ function ConnectionListView() {
             {/* The section's content, named by its header's aria-controls; it
                 lays out as if the wrapper were not there. */}
             <div id={savedContentId} className="connection-list__group-content">
-              {!localCollapsed && selectedConnectionIds.size > 1 && (
+              {!localCollapsed && (
                 <SelectionCountLine
                   count={selectedConnectionIds.size}
                   onClear={clearConnectionSelection}

@@ -500,15 +500,14 @@ export function WorkspaceSidebar() {
         />
       ) : nothingMatches ? null : (
         <>
-          {/* "3 selected · Clear" while workspaces are multi-selected (#9685). */}
-          {listSelection.count > 1 && (
-            <SelectionCountLine
-              count={listSelection.count}
-              onClear={clearSelection}
-              noun="workspaces"
-              testIdPrefix="workspace-selection"
-            />
-          )}
+          {/* "3 selected · Clear" while workspaces are multi-selected (#9685). Always
+              mounted, so a screen reader hears the count and the clear (#9722). */}
+          <SelectionCountLine
+            count={listSelection.count}
+            onClear={clearSelection}
+            noun="workspaces"
+            testIdPrefix="workspace-selection"
+          />
           {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys */}
           <div
             className="workspace-sidebar__list"

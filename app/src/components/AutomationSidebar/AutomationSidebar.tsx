@@ -645,15 +645,14 @@ export function AutomationSidebar() {
         </div>
       ) : (
         <>
-          {/* "3 selected · Clear" while automations are multi-selected (#9685). */}
-          {listSelection.count > 1 && (
-            <SelectionCountLine
-              count={listSelection.count}
-              onClear={clearSelection}
-              noun="automations"
-              testIdPrefix="automation-selection"
-            />
-          )}
+          {/* "3 selected · Clear" while automations are multi-selected (#9685). Always
+              mounted, so a screen reader hears the count and the clear (#9722). */}
+          <SelectionCountLine
+            count={listSelection.count}
+            onClear={clearSelection}
+            noun="automations"
+            testIdPrefix="automation-selection"
+          />
           {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys */}
           <div
             ref={listRef}
