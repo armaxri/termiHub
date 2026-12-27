@@ -1,1 +1,7 @@
-export { AgentLegacyServiceStrip, copyLegacyServiceCommand } from "./AgentLegacyServiceStrip";
+export {
+  AgentLegacyServiceStrip,
+  agentLegacyServiceSteps,
+  agentLegacyServiceText,
+  copyLegacyServiceCommand,
+} from "./AgentLegacyServiceStrip";
+export type { AgentLegacyServiceStepId } from "./AgentLegacyServiceStrip";

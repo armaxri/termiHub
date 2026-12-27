@@ -59,6 +59,20 @@ class CredentialStoreUi(HarnessMixin):
         """Whether the store is in master-password mode and currently locked."""
         return self._is_master_password("locked")
 
+    def choose_storage_card(self, card: str) -> None:
+        """Start a storage switch from the Passwords page cards, as a user does.
+
+        Picking a card has no side effect of its own (#9432): the arrow keys
+        select as they move, so only the "Switch to …" button under the cards
+        starts the switch. Clicks the card, then that button.
+        """
+        self.driver.click(card)
+        self.wait(
+            lambda: self.driver.exists("storage-mode-switch-btn"),
+            what=f"the switch button after picking {card}",
+        )
+        self.driver.click("storage-mode-switch-btn")
+
     def confirm_store_switch(self, mode: str) -> bool:
         """Confirm a storage switch to ``mode`` the Passwords page cards just started.
 
@@ -99,7 +113,7 @@ class CredentialStoreUi(HarnessMixin):
             lambda: self.driver.exists("storage-mode-master-password"),
             what="the credential storage-mode options",
         )
-        self.driver.click("storage-mode-master-password")
+        self.choose_storage_card("storage-mode-master-password")
         self.wait(
             lambda: self.driver.exists("master-password-input"),
             what="the master-password setup dialog",
@@ -220,7 +234,7 @@ class CredentialStoreUi(HarnessMixin):
             lambda: self.driver.exists("storage-mode-none"),
             what="the credential storage-mode options",
         )
-        self.driver.click("storage-mode-none")
+        self.choose_storage_card("storage-mode-none")
         self.confirm_store_switch("none")
         # The panel reports a migration result, and the store mode flips to none.
         self.wait(

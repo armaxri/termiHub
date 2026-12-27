@@ -7,6 +7,7 @@ import {
   dragOutStageSession,
   dragOutStart,
   sessionListFiles,
+  transferCancel,
 } from "@/services/api";
 import type { FileEntry } from "@/types/connection";
 import type { DragOutControl } from "@/components/Sidebar/FileBrowserDndProvider";
@@ -69,6 +70,30 @@ function rememberStaging(
   clock.setTimeout(discardExpiredStaging, STAGED_DRAG_OUT_TTL_MS + 1000);
 }
 
+/** Numbers each staging's progress toast id. */
+let nextStagingId = 0;
+
+/** The user pressed Stop on a staging's progress toast (#9518). */
+class DragOutStopped extends Error {
+  constructor() {
+    super("Drag-out staging stopped");
+  }
+}
+
+/**
+ * Show a staging in the shared progress toast (#9518): Hide takes it off the
+ * terminal while the files download, and `onStop`, when the staging can be
+ * stopped, adds Stop. Returns the toast id.
+ */
+function stagingProgress(label: string, onStop?: () => void): string | number {
+  return toast.progress({
+    id: `drag-out-staging-${++nextStagingId}`,
+    title: `Preparing ${label} to drag out…`,
+    onStop,
+    stopTestId: "drag-out-staging-stop",
+  });
+}
+
 /** Surface a staging failure (quiet on a cancelled transfer). */
 function reportStagingFailure(err: unknown, label: string, toastId: string | number): void {
   if (err instanceof TransferTerminalError) {
@@ -86,23 +111,54 @@ function reportStagingFailure(err: unknown, label: string, toastId: string | num
  * Download remote `entries` (files, and folders walked recursively) into a
  * fresh private staging directory through the transfer queue (progress /
  * cancel / retry), returning the local copy of each dragged row, or `null` when
- * staging failed or was cancelled (already surfaced to the user).
+ * staging failed, was cancelled or was stopped from its progress toast
+ * (already surfaced to the user).
  */
 async function stageRemote(sessionId: string, entries: FileEntry[]): Promise<string[] | null> {
   const label = describeEntries(entries);
-  const toastId = toast.loading(`Preparing ${label} to drag out…`);
+  // Stop ends the staging (#9518): no further download starts, and the ones
+  // already queued are cancelled, so the walk and the downloads both end.
+  let stopped = false;
+  const queued = new Set<string>();
+  const cancel = (id: string) =>
+    fireAndForget(transferCancel(id), `cancel drag-out staging download ${id}`);
+  const toastId = stagingProgress(label, () => {
+    stopped = true;
+    queued.forEach(cancel);
+  });
+  const stopIfAsked = () => {
+    if (stopped) throw new DragOutStopped();
+  };
   let dir: string | null = null;
   try {
-    const tree = await buildStagingTree(entries, (path) => sessionListFiles(sessionId, path));
+    const tree = await buildStagingTree(entries, (path) => {
+      stopIfAsked();
+      return sessionListFiles(sessionId, path);
+    });
+    stopIfAsked();
     const staging = await dragOutCreateStaging(tree.staging);
     dir = staging.dir;
+    stopIfAsked();
     // Each file is a queued leg of the shared pane transfer engine (#3913). The
     // staging copy is not where the user put the file, so its row offers no
     // "Reveal in Finder" (#5834).
-    await runBounded(tree.downloads, DRAG_OUT_DOWNLOAD_CONCURRENCY, ({ index, remotePath }) =>
+    await runBounded(tree.downloads, DRAG_OUT_DOWNLOAD_CONCURRENCY, ({ index, remotePath }) => {
+      stopIfAsked();
       // The staging folder is the app's own: nothing of the user's is there.
-      startQueuedDownload(sessionId, remotePath, staging.paths[index], true, undefined, false)
-    );
+      return startQueuedDownload(
+        sessionId,
+        remotePath,
+        staging.paths[index],
+        true,
+        (id) => {
+          queued.add(id);
+          // Queued just after a Stop: cancel it too.
+          if (stopped) cancel(id);
+        },
+        false
+      );
+    });
+    stopIfAsked();
     const roots = tree.roots.map((i) => staging.paths[i]);
     rememberStaging(sessionId, entries, staging.dir, roots);
     toast.dismiss(toastId);
@@ -112,7 +168,13 @@ async function stageRemote(sessionId: string, entries: FileEntry[]): Promise<str
       // A failed discard leaves downloaded remote files on disk: log it as an error.
       fireAndForget(dragOutDiscardStaging(dir), `discard drag-out staging dir ${dir}`, "error");
     }
-    reportStagingFailure(err, label, toastId);
+    if (stopped) {
+      // The user stopped it: nothing went wrong, so nothing more to say.
+      toast.dismiss(toastId);
+      frontendLog("file_drag_out", `Staging ${label} stopped`);
+    } else {
+      reportStagingFailure(err, label, toastId);
+    }
     return null;
   }
 }
@@ -128,7 +190,8 @@ async function stageSessionBytes(
   entries: FileEntry[]
 ): Promise<string[] | null> {
   const label = describeEntries(entries);
-  const toastId = toast.loading(`Preparing ${label} to drag out…`);
+  // The backend stages it in one call, which has no cancel: Hide only.
+  const toastId = stagingProgress(label);
   try {
     const staging = await dragOutStageSession(
       sessionId,

@@ -112,6 +112,6 @@ describe("StatusBar — plugins indicator (#5931)", () => {
     expect(item.getAttribute("aria-label")).toBe(
       "3 plugins · 1 update available, 2 on — click to open the plugin list"
     );
-    expect(dot()!.classList.contains("status-dot--notice")).toBe(true);
+    expect(dot()!.classList.contains("attention-mark--notice")).toBe(true);
   });
 });

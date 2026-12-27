@@ -70,7 +70,7 @@ vi.mock("./AgentSetupDialog", () => ({
 vi.mock("./ConnectionErrorDialog", () => ({ ConnectionErrorDialog: () => null }));
 vi.mock("./InlineFolderInput", () => ({ InlineFolderInput: () => null }));
 vi.mock("@/components/AgentUpdateBanner", () => ({
-  AgentUpdateBanner: () => null,
+  useAgentUpdateStrip: () => ({ element: null, text: undefined, steps: [], onStep: () => {} }),
   useAgentUpdateMarker: () => null,
 }));
 vi.mock("@/components/ui/Tooltip", async (importOriginal) => ({

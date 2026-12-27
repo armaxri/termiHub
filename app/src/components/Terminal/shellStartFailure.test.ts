@@ -79,6 +79,25 @@ describe("sessionEndNoticeFor a shell that exits at once (#8753)", () => {
     expect(notice.heading).toBe("Process exited (code 0)");
   });
 
+  it("reads Couldn't start the shell for an agent-hosted shell (#9506)", () => {
+    const agent = { transport: "agent" as const, startsShell: true };
+    const failed = sessionEndNoticeFor("exited", { ...agent, code: 127, uptimeMs: 300 });
+    expect(failed.startFailed).toBe(true);
+    expect(failed.heading).toBe("Couldn't start the shell");
+    expect(failed.causeLine).toBe("The process exited with code 127.");
+    expect(failed.action).toBe("restart");
+    const clean = sessionEndNoticeFor("ended", { ...agent, code: 0, uptimeMs: 300 });
+    expect(clean.startFailed).toBe(true);
+    expect(clean.startEndedClean).toBe(true);
+    // A late exit is an ordinary one, and a dropped agent link still reconnects.
+    const late = sessionEndNoticeFor("exited", { ...agent, code: 127, uptimeMs: 5_000 });
+    expect(late.startFailed).toBeUndefined();
+    expect(late.action).toBe("reconnect");
+    const dropped = sessionEndNoticeFor("network", { transport: "agent", startsShell: false });
+    expect(dropped.startFailed).toBeUndefined();
+    expect(dropped.action).toBe("reconnect");
+  });
+
   it("leaves a remote transport and a session that is no started shell unaffected", () => {
     expect(
       sessionEndNoticeFor("exited", { transport: "ssh", code: 127, uptimeMs: 100 }).startFailed
@@ -95,6 +114,12 @@ describe("shell start-failure wording and fields (#8753)", () => {
     expect(isStartedShell({ sessionType: "wsl", viaAgent: false })).toBe(true);
     expect(isStartedShell({ sessionType: "docker", viaAgent: false })).toBe(true);
     expect(isStartedShell({ sessionType: "local", viaAgent: true })).toBe(false);
+    // On an agent whose link is up (#9506).
+    expect(isStartedShell({ sessionType: "local", viaAgent: true }, true)).toBe(true);
+    expect(isStartedShell({ sessionType: "wsl", viaAgent: true }, true)).toBe(true);
+    expect(isStartedShell({ sessionType: "docker", viaAgent: true }, true)).toBe(true);
+    expect(isStartedShell({ sessionType: "ssh", viaAgent: true }, true)).toBe(false);
+    expect(isStartedShell({ sessionType: "serial", viaAgent: true }, true)).toBe(false);
     expect(isStartedShell({ sessionType: "ssh", viaAgent: false })).toBe(false);
   });
 
@@ -132,6 +157,18 @@ describe("shell start-failure wording and fields (#8753)", () => {
     expect(shellStartFixInSettings({ ...local, viaAgent: true }, false)).toBe(false);
     expect(shellStartFixInSettings({ sessionType: "docker", viaAgent: false }, false)).toBe(false);
     expect(shellStartFixInSettings({ sessionType: "wsl", viaAgent: false }, false)).toBe(false);
+  });
+
+  it("names a Docker shell's user and focuses the User setting (#9507)", () => {
+    expect(
+      shellStartFailureHint(
+        { sessionType: "docker", containerShell: "zsh", shellUser: "bob" },
+        true
+      )
+    ).toBe(
+      "The shell couldn't start as “bob”: the container may have no such user. Fix the User setting, or leave it blank for the image's default user."
+    );
+    expect(shellStartEditFields("docker", "bob")).toEqual(["user", "shell"]);
   });
 
   it("focuses the Shell setting the connection has", () => {

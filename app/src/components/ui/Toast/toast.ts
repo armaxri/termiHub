@@ -3,6 +3,7 @@ import { toast as sonnerToast } from "sonner";
 import { clock } from "@/utils/clock";
 import { failureReason } from "./failureReason";
 import { frontendError } from "@/utils/frontendLog";
+import { t } from "@/i18n/catalog";
 import { recordToast, sameNotification, type ToastHistoryKind } from "./toastHistory";
 import { boundOffer, countedTitle } from "./toastFold";
 import { toastDescription } from "./toastDescription";
@@ -127,6 +128,16 @@ export interface ToastOptions {
    */
   history?: false;
   /**
+   * Say it quietly but keep it (#9498): no toast goes on screen, and any toast
+   * up under {@link id} is taken down, but the notification is recorded in
+   * Recent notifications with its description, Details, button and link, so
+   * it can be found again and its Retry pressed there. For an outcome the
+   * subject's own strip or row already shows on screen ("say it once, where
+   * the user looks", #9169): every such branch raises its toast with this, so
+   * none loses the message (`quietOutcomes.test.ts`).
+   */
+  quiet?: boolean;
+  /**
    * A meaning glyph drawn in place of the kind's (#8561), in the toast and in
    * its Recent notifications row: `"blocked"` for something held back, such
    * as a plugin request the sandbox blocked. Only {@link TOAST_GLYPHS} names.
@@ -175,6 +186,8 @@ export interface ToastFailure {
   id?: string | number;
   /** `data-testid` rendered on the toast element. */
   testId?: string;
+  /** Record it without a toast, see {@link ToastOptions.quiet} (#9498). */
+  quiet?: boolean;
 }
 
 /** `text` ending in sentence punctuation, so a next step can follow it (#7164). */
@@ -190,6 +203,38 @@ export interface ToastPromiseMessages<T> {
   success: string | ((value: T) => string);
   /** Message shown on reject. May derive from the error. */
   error: string | ((error: unknown) => string);
+}
+
+/**
+ * Work running in the background, for {@link ToastApi.progress} (#9497): an
+ * automation run, a scheduled run, an agent setup or update, a bulk reconnect.
+ */
+export interface ToastProgress {
+  /**
+   * The toast id. Every update of the work shows under it, and its outcome
+   * toast replaces it under the same id.
+   */
+  id: string | number;
+  /** What runs: "Running automation “Deploy”…", "Setting up the agent on X…". */
+  title: string;
+  /** The current step or state, under the title. */
+  description?: string;
+  /**
+   * Stop the work. Adds a Stop button (or {@link stopLabel}); leave it out
+   * when the work cannot be stopped. The toast goes before it is called, so
+   * the outcome toast that follows under the same id stays up.
+   */
+  onStop?: () => void;
+  /** The Stop button's label when "Stop" is not the word: "Cancel", "Stop reconnecting". */
+  stopLabel?: string;
+  /** Test id of the Stop button. */
+  stopTestId?: string;
+  /** Test id of the Hide button. */
+  hideTestId?: string;
+  /** A link under the description, see {@link ToastOptions.link}. */
+  link?: ToastAction;
+  /** `data-testid` rendered on the toast element. */
+  testId?: string;
 }
 
 /**
@@ -281,6 +326,18 @@ function dismissById(id: string | number): void {
       sonnerToast.dismiss(sonnerId);
     }, 0)
   );
+}
+
+/**
+ * Ids of the progress toasts the user hid (#9497). A later update of the same
+ * work does not bring the toast back; its outcome (any other toast under the
+ * id) or a dismiss by the caller forgets the id, so the next run shows again.
+ */
+const hiddenProgress = new Set<string | number>();
+
+/** Forget that the progress toast `id` was hidden: something else shows under it now. */
+function unhideProgress(id: string | number | undefined): void {
+  if (id !== undefined) hiddenProgress.delete(id);
 }
 
 /**
@@ -651,6 +708,19 @@ function folded(kind: StackFoldKind, message: string, opts: SpecOptions): SpecOp
 }
 
 /**
+ * A toast raised {@link ToastOptions.quiet} (#9498): recorded in Recent
+ * notifications as it would have been, buttons and all, while nothing goes on
+ * screen and any toast up under its id (a progress toast, an earlier alert of
+ * the same subject) is taken down. Returns the id.
+ */
+function raiseQuiet(kind: ToastHistoryKind, message: string, given: ToastOptions): string | number {
+  const opts = withId(given);
+  toast.dismiss(opts.id);
+  recorded(kind, message, opts);
+  return opts.id;
+}
+
+/**
  * A success/info toast that is raised: recorded unless it goes to an open
  * dialog's status line (feedback the dialog shows in place, #5830).
  */
@@ -659,6 +729,8 @@ function raiseTransient(
   message: string,
   given: ToastOptions | undefined
 ): string | number {
+  if (given?.quiet) return raiseQuiet(kind, message, given);
+  unhideProgress(given?.id);
   const opts = folded(kind, message, withActionMinimum(withId(given)));
   const inline = inlineSinks.length > 0 && !opts.action && !opts.cancel;
   return showTransient({ kind, message, opts: inline ? opts : recorded(kind, message, opts) });
@@ -673,6 +745,8 @@ function raisePersistent(
   message: string,
   given: ToastOptions | undefined
 ): string | number {
+  if (given?.quiet) return raiseQuiet(kind, message, given);
+  unhideProgress(given?.id);
   cancelRedismiss(given?.id);
   forgetTransientSpec(given?.id);
   // One without an id gets one, so its history entry can dismiss it.
@@ -1046,6 +1120,16 @@ export interface ToastApi {
    */
   loading(message: string, opts?: ToastOptions): string | number;
   /**
+   * Work running in the background (#9497), the one look for it: a loading
+   * toast that always offers Hide, and Stop when `onStop` is given. A loading
+   * toast has no close button, so without Hide it would sit over the terminal
+   * until the work ends. Hide takes it off screen while the work goes on: a
+   * later update under the same id does not bring it back, and the outcome
+   * still toasts. Call it again with the same id to update the description.
+   * Returns the toast id.
+   */
+  progress(spec: ToastProgress): string | number;
+  /**
    * Drive a full loading → success/error lifecycle from a promise. The single
    * toast updates in place as the promise settles. Returns the promise so the
    * caller can still await it.
@@ -1090,7 +1174,20 @@ export const toast: ToastApi = {
     return raisePersistent("warning", message, given);
   },
 
-  failure({ title, reason, next, details, retry, action, cancel, link, retryTestId, id, testId }) {
+  failure({
+    title,
+    reason,
+    next,
+    details,
+    retry,
+    action,
+    cancel,
+    link,
+    retryTestId,
+    id,
+    testId,
+    quiet,
+  }) {
     const { description, full } = failureReason(reason);
     if (full !== undefined) frontendError("toast", `${title}: ${full}`);
     const recovery: ToastAction | undefined = retry
@@ -1107,6 +1204,7 @@ export const toast: ToastApi = {
       link,
       id,
       testId,
+      quiet,
     });
   },
 
@@ -1115,6 +1213,7 @@ export const toast: ToastApi = {
   },
 
   loading(message, opts) {
+    unhideProgress(opts?.id);
     if (opts?.id !== undefined) foldedIds.delete(opts.id);
     cancelRedismiss(opts?.id);
     forgetTransientSpec(opts?.id);
@@ -1142,6 +1241,35 @@ export const toast: ToastApi = {
     trackModalStale(id, opts?.dismissOnModal);
     stack(sonnerId, id, "loading");
     return id;
+  },
+
+  progress({ id, title, description, onStop, stopLabel, stopTestId, hideTestId, link, testId }) {
+    if (hiddenProgress.has(id)) return id;
+    return toast.loading(title, {
+      id,
+      description,
+      link,
+      testId,
+      action: onStop
+        ? {
+            label: stopLabel ?? t("toast.progress.stop"),
+            onClick: () => {
+              toast.dismiss(id);
+              onStop();
+            },
+            testId: stopTestId ?? "toast-progress-stop",
+          }
+        : undefined,
+      // toast-decline: hide — takes the toast away; the work goes on
+      cancel: {
+        label: t("toast.progress.hide"),
+        onClick: () => {
+          toast.dismiss(id);
+          hiddenProgress.add(id);
+        },
+        testId: hideTestId ?? "toast-progress-hide",
+      },
+    });
   },
 
   promise<T>(promise: Promise<T>, messages: ToastPromiseMessages<T>): Promise<T> {
@@ -1184,11 +1312,13 @@ export const toast: ToastApi = {
       }
       heldBack.clear();
       foldedIds.clear();
+      hiddenProgress.clear();
       stackClear();
       clearInline();
       sonnerToast.dismiss();
       return;
     }
+    unhideProgress(id);
     transientIds.delete(id);
     modalStaleIds.delete(id);
     forgetTransientSpec(id);

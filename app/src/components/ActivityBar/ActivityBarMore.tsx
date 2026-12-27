@@ -1,10 +1,10 @@
 import { MoreHorizontal, type LucideIcon } from "lucide-react";
 import {
+  AttentionMark,
   DropdownMenuContent,
   DropdownMenuRoot,
   DropdownMenuTrigger,
   MenuItem,
-  StatusDot,
   Tooltip,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -43,7 +43,7 @@ function worstTone(entries: MoreViewEntry[]): AttentionTone | null {
 /**
  * The "More views" item above the gear (#8762): the activity-bar items the
  * bar has no room for, in a menu, like the status bar's "N more" (#6390). A
- * count behind it puts the attention dot on it, as the gear carries its own.
+ * count behind it puts the bar's attention mark on it (#9495), as the gear carries its own.
  */
 export function ActivityBarMore({ entries, horizontal, tabIndex }: ActivityBarMoreProps) {
   if (entries.length === 0) return null;
@@ -65,11 +65,10 @@ export function ActivityBarMore({ entries, horizontal, tabIndex }: ActivityBarMo
           >
             <MoreHorizontal size={ICON_SIZE.xl} strokeWidth={1.5} />
             {tone && (
-              <StatusDot
+              <AttentionMark
                 tone={tone}
                 className="activity-bar__dot"
                 testId="activity-bar-more-dot"
-                ariaHidden
               />
             )}
           </button>

@@ -2,13 +2,13 @@
 
 use std::sync::Arc;
 
-use tauri::{AppHandle, Emitter, Runtime, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use crate::schedules::config::ScheduleRule;
 use crate::schedules::manager::{
     RunCoverage, ScheduleInput, ScheduleManager, ScheduleView, SchedulerState, WindowRunReport,
 };
-use crate::schedules::runner::EVENT_SCHEDULES_CHANGED;
+use crate::schedules::runner::{EVENT_SCHEDULES_CHANGED, EVENT_SCHEDULE_FIRE};
 use crate::utils::errors::TerminalError;
 
 fn notify<R: Runtime>(app: &AppHandle<R>) {
@@ -83,6 +83,25 @@ pub fn set_schedule_enabled<R: Runtime>(
     )?;
     notify(&app);
     Ok(view)
+}
+
+/// Run a schedule now, as the user asked with its row's "Run now…" (#9551):
+/// its automation on its targets under the unattended rules, sent to the
+/// listening windows as a `schedule-fire` and recorded as a manual run. Fails
+/// while it is already running.
+#[tauri::command]
+pub fn run_schedule_now<R: Runtime>(
+    schedule_id: String,
+    app: AppHandle<R>,
+    manager: State<'_, Arc<ScheduleManager>>,
+) -> Result<(), TerminalError> {
+    let windows: Vec<String> = app.webview_windows().keys().cloned().collect();
+    let fire = manager.run_now(&schedule_id, chrono::Utc::now(), &windows)?;
+    if let Err(e) = app.emit(EVENT_SCHEDULE_FIRE, &fire) {
+        tracing::warn!("failed to emit {EVENT_SCHEDULE_FIRE}: {e}");
+    }
+    notify(&app);
+    Ok(())
 }
 
 /// When `rule` would run next: shown in the editor before saving. `schedule_id`

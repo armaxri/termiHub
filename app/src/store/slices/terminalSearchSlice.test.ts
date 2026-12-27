@@ -28,11 +28,17 @@ describe("terminalSearchSlice", () => {
     expect(store.getState().terminalSearchVisible).toEqual({ "tab-a": false, "tab-b": false });
   });
 
-  it("toggle flips an existing tab and treats a missing tab as hidden→visible", () => {
-    // Undefined (never set) is falsy, so the first toggle turns it on.
-    store.getState().toggleTerminalSearch("tab-x");
+  it("open shows a hidden bar and never hides an open one (#9457)", () => {
+    store.getState().openTerminalSearch("tab-x");
     expect(store.getState().terminalSearchVisible["tab-x"]).toBe(true);
-    store.getState().toggleTerminalSearch("tab-x");
-    expect(store.getState().terminalSearchVisible["tab-x"]).toBe(false);
+    store.getState().openTerminalSearch("tab-x");
+    expect(store.getState().terminalSearchVisible["tab-x"]).toBe(true);
+  });
+
+  it("each open bumps the tab's focus request, so an open bar focuses again", () => {
+    store.getState().openTerminalSearch("tab-x");
+    store.getState().openTerminalSearch("tab-x");
+    store.getState().openTerminalSearch("tab-y");
+    expect(store.getState().terminalSearchFocusRequest).toEqual({ "tab-x": 2, "tab-y": 1 });
   });
 });

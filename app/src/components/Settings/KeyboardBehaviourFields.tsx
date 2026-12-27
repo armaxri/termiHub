@@ -1,5 +1,4 @@
 import { useCallback } from "react";
-import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { modKeyAccelerator } from "@/services/keybindings";
 import { Select, Toggle, type SelectOption } from "@/components/ui";
@@ -8,6 +7,7 @@ import type { CommandKeyMode } from "@/components/RemoteDesktop/keyboardInput";
 import { SettingsField } from "./SettingsField";
 import { registeredDefaultState } from "./settingDefaultRules";
 import { settingAnchor } from "./settingsAnchors";
+import { useSettingsSave } from "./settingsSave";
 
 /** What the ⌘ Command key sends to a remote desktop on macOS (#6930). */
 const COMMAND_KEY_OPTIONS: SelectOption[] = [
@@ -41,25 +41,25 @@ interface KeyboardBehaviourFieldsProps {
  * "changed" search lists exactly the ones that show Reset to default.
  */
 export function KeyboardBehaviourFields({ visibleFields }: KeyboardBehaviourFieldsProps) {
-  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
+  const saveSettings = useSettingsSave();
   const settings = useProjectedSettings();
 
   const passthroughEnabled = settings.terminalKeyPassthrough !== false;
   const handleTogglePassthrough = useCallback(() => {
-    updateSettingsWith((s) => ({ ...s, terminalKeyPassthrough: !passthroughEnabled }));
-  }, [passthroughEnabled, updateSettingsWith]);
+    saveSettings((s) => ({ ...s, terminalKeyPassthrough: !passthroughEnabled }));
+  }, [passthroughEnabled, saveSettings]);
 
   const editorDelegationEnabled = settings.editorShortcutDelegation !== false;
   const handleToggleEditorDelegation = useCallback(() => {
-    updateSettingsWith((s) => ({ ...s, editorShortcutDelegation: !editorDelegationEnabled }));
-  }, [editorDelegationEnabled, updateSettingsWith]);
+    saveSettings((s) => ({ ...s, editorShortcutDelegation: !editorDelegationEnabled }));
+  }, [editorDelegationEnabled, saveSettings]);
 
   const commandKey: CommandKeyMode = settings.remoteDesktopCommandKey ?? "ctrl";
   const handleCommandKeyChange = useCallback(
     (value: string) => {
-      updateSettingsWith((s) => ({ ...s, remoteDesktopCommandKey: value as CommandKeyMode }));
+      saveSettings((s) => ({ ...s, remoteDesktopCommandKey: value as CommandKeyMode }));
     },
-    [updateSettingsWith]
+    [saveSettings]
   );
 
   const show = (id: string) => !visibleFields || visibleFields.has(id);
@@ -75,7 +75,7 @@ export function KeyboardBehaviourFields({ visibleFields }: KeyboardBehaviourFiel
             "Common shell, tmux, vim, and SSH keys (Ctrl+letter, Ctrl+\\, Alt+letter) are sent to the terminal instead of triggering an app shortcut while a terminal pane has focus."
           }
           defaultState={registeredDefaultState("terminalKeyPassthrough", settings, () => {
-            void updateSettingsWith((s) => ({ ...s, terminalKeyPassthrough: undefined }));
+            void saveSettings((s) => ({ ...s, terminalKeyPassthrough: undefined }));
           })}
         >
           <Toggle
@@ -91,7 +91,7 @@ export function KeyboardBehaviourFields({ visibleFields }: KeyboardBehaviourFiel
           label="Let editor tabs handle their own editing shortcuts"
           hint={`When on, shortcuts like Find (${modKeyAccelerator("F")}), Replace, and Select All go to the focused editor or input instead of the global app while an editor tab is active.`}
           defaultState={registeredDefaultState("editorShortcutDelegation", settings, () => {
-            void updateSettingsWith((s) => ({ ...s, editorShortcutDelegation: undefined }));
+            void saveSettings((s) => ({ ...s, editorShortcutDelegation: undefined }));
           })}
         >
           <Toggle
@@ -110,7 +110,7 @@ export function KeyboardBehaviourFields({ visibleFields }: KeyboardBehaviourFiel
             "remoteDesktopCommandKey",
             settings,
             () => {
-              void updateSettingsWith((s) => ({ ...s, remoteDesktopCommandKey: undefined }));
+              void saveSettings((s) => ({ ...s, remoteDesktopCommandKey: undefined }));
             },
             { options: COMMAND_KEY_OPTIONS }
           )}

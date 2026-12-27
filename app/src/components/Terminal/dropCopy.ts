@@ -378,7 +378,9 @@ export interface SessionEndNotice {
  * also when it ended normally with code 0 (#5955) —, a remote session's normal
  * end reads "Session ended", and so does a dropped link: the one wording for
  * an ended session (#6159), its cause line says what ended it. A local process (transport `other`) offers Restart; a session over a link
- * offers Reconnect, since starting it again reconnects first.
+ * offers Reconnect, since starting it again reconnects first. A shell that
+ * never started — local, or on an agent whose link is up (#9506) — reads
+ * "Couldn't start the shell" and offers Restart.
  */
 export function sessionEndNoticeFor(
   cause: DisconnectCause | undefined,
@@ -386,7 +388,10 @@ export function sessionEndNoticeFor(
     transport: DropTransport;
     code?: number | null;
     device?: string;
-    /** The session is a shell termiHub starts (local, WSL, Docker; #8753). */
+    /**
+     * The session is a shell termiHub starts (local, WSL, Docker; #8753), on
+     * this machine or on an agent whose link is up (#9506).
+     */
     startsShell?: boolean;
     /** How long the session ran before it ended, when known (#8753). */
     uptimeMs?: number;
@@ -398,8 +403,10 @@ export function sessionEndNoticeFor(
   // A shell that exited at once with "not found / not executable" never
   // started (#8753): Restart would fail the same way. So did one that ended
   // with code 0 at once (#8846): its tab is kept on this strip, not closed.
+  // `startsShell` covers an agent-hosted shell whose agent link is up (#9506):
+  // the agent runs the same backends, so the same exit means the same.
   if (
-    local &&
+    (local || transport === "agent") &&
     details.startsShell &&
     (cause === "exited" || cause === "ended") &&
     isShellStartFailure({ code, uptimeMs: details.uptimeMs })

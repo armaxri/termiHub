@@ -17,7 +17,7 @@ import {
   useStackOverflow,
   VISIBLE_TOASTS,
 } from "./toastStackModel";
-import { ToastMoreRow } from "./ToastMoreRow";
+import { DISMISS_ALL_MIN, ToastMoreRow } from "./ToastMoreRow";
 import "./toast.css";
 
 /**
@@ -97,6 +97,11 @@ import "./toast.css";
  * to three in place (it says so in its name and `aria-expanded`), and focus
  * moves to the newest toast; past three it opens "Recent notifications" as
  * usual. The stack collapses again once it is empty.
+ *
+ * With two or more toasts to dismiss, the same row ends in "Dismiss all"
+ * (#9499): every toast but the loading ones goes, and all stay in "Recent
+ * notifications". Without toasts out of view the row holds only that button,
+ * shown while the pointer or keyboard focus is in the stack.
  */
 /** Gap between the toast stack and the window edge (or the banner above it). */
 const TOAST_EDGE = 16;
@@ -146,11 +151,12 @@ export function ToastProvider() {
   useToastKeyboard(wrapperRef);
   const pinned = pinnedTop !== null;
   const compact = docked || pinned;
-  const { hidden, expanded } = useStackOverflow();
+  const { hidden, expanded, dismissable } = useStackOverflow();
   const capacity = stackCapacityFor({ room, compact, expanded });
   // Short and not expanded yet (#8766): "+N more" shows the rest here.
   const collapsed = !compact && !expanded && capacity < VISIBLE_TOASTS;
-  const withMore = !compact && hidden > 0;
+  // The row under the stack: "+N more", "Dismiss all" (#9499), or both.
+  const withMore = !compact && (hidden > 0 || dismissable >= DISMISS_ALL_MIN);
   useEffect(() => setToastStackCapacity(capacity), [capacity]);
   const expand = useCallback(() => {
     setStackExpanded(true);
@@ -184,7 +190,7 @@ export function ToastProvider() {
           : "bottom-right";
   return (
     // `toast-region` lets the product run measure the stack (#5618).
-    <div data-testid="toast-region" ref={wrapperRef} {...focusPause}>
+    <div className="th-toast-region" data-testid="toast-region" ref={wrapperRef} {...focusPause}>
       <Toaster
         position={position}
         expand

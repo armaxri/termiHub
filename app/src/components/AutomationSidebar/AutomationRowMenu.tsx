@@ -54,8 +54,11 @@ export interface AutomationRowActions {
   onMoveToFolder: (automationId: string, folderId: string | null) => void;
 }
 
-/** How far a run is, without the "in <terminal>, " its Show entry already names. */
-function howFar(target: AutomationRunTarget): string {
+/**
+ * How far a run is, without the "in <terminal>, " its Show entry already names:
+ * the row menu and the status bar's Automations chip (#9552) say it alike.
+ */
+export function howFar(target: AutomationRunTarget): string {
   const where = `in ${target.label}, `;
   return target.progress.startsWith(where) ? target.progress.slice(where.length) : target.progress;
 }

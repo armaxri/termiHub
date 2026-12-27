@@ -29,6 +29,8 @@ import {
 import type { TerminalTab } from "@/types/terminal";
 import { layoutState, seedLayoutState } from "@/test/layoutState";
 import { useAppStore, type AppState } from "@/store/appStore";
+import { EMPTY_AGENTS_VIEW, setAgentsViewForTest } from "@/store/agentsBridge";
+import type { RemoteAgentDefinition } from "@/types/connection";
 
 const TAB = "tab-shell-start";
 const CONNECTION = "conn-alpine";
@@ -38,12 +40,35 @@ const DOCKER = {
 } as const;
 const LOCAL = { type: "local", config: { shell: "custom", customShellPath: "/opt/bad.sh" } };
 
+const AGENT = "agent-pi";
+const DEFINITION = "def-alpine";
+/** A Docker shell saved on an agent, opened from that definition (#9506). */
+const AGENT_DOCKER = {
+  type: "remote-session",
+  config: {
+    agentId: AGENT,
+    sessionType: "docker",
+    image: "alpine:3",
+    shell: "zsh",
+    definitionId: DEFINITION,
+  },
+} as unknown as TerminalTab["config"];
+
+/** Put the agent in the agents view, connected or not. */
+function seedAgent(connectionState: RemoteAgentDefinition["connectionState"]) {
+  setAgentsViewForTest({
+    ...EMPTY_AGENTS_VIEW,
+    remoteAgents: [{ id: AGENT, name: "Pi", connectionState } as RemoteAgentDefinition],
+  });
+}
+
 const harness = installSessionLifecycleHarness();
 let container: HTMLDivElement;
 let root: Root;
 let openEditor: ReturnType<typeof vi.fn>;
 let reconnect: ReturnType<typeof vi.fn>;
 let openSettings: ReturnType<typeof vi.fn>;
+let openAgentEditor: ReturnType<typeof vi.fn>;
 
 function seedTab(config: TerminalTab["config"], connectionId?: string) {
   const leafId = layoutState().rootPanel.id;
@@ -82,7 +107,10 @@ describe("a shell that exits at once (#8753)", () => {
     openEditor = vi.fn();
     reconnect = vi.fn();
     openSettings = vi.fn();
+    openAgentEditor = vi.fn();
     useAppStore.setState({
+      openAgentDefinitionEditorTab:
+        openAgentEditor as unknown as AppState["openAgentDefinitionEditorTab"],
       openSettingsTab: openSettings as unknown as AppState["openSettingsTab"],
       openConnectionEditorTab: openEditor as unknown as AppState["openConnectionEditorTab"],
       reconnectTerminal: reconnect as unknown as AppState["reconnectTerminal"],
@@ -93,6 +121,107 @@ describe("a shell that exits at once (#8753)", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    setAgentsViewForTest(EMPTY_AGENTS_VIEW);
+  });
+
+  it("reads Couldn't start the shell for a Docker shell on a connected agent (#9506)", async () => {
+    seedAgent("connected");
+    seedTab(AGENT_DOCKER);
+    uptime.ms = 200;
+    await showExit(127);
+    const notice = q("terminal-disconnect-overlay");
+    expect(notice?.textContent).toContain("Couldn't start the shell");
+    expect(notice?.textContent).not.toContain("Process exited (code 127)");
+    expect(q("terminal-disconnect-error-box")?.textContent).toContain(
+      "“zsh” is not in this container"
+    );
+    const restart = q("terminal-disconnect-reconnect-btn");
+    expect(restart?.textContent).toBe("Restart");
+    expect(restart?.getAttribute("data-action")).toBe("restart");
+  });
+
+  it("leads with Edit connection on the agent's saved definition (#9506)", async () => {
+    seedAgent("connected");
+    seedTab(AGENT_DOCKER);
+    uptime.ms = 200;
+    await showExit(127);
+    const edit = q("terminal-disconnect-edit-btn");
+    const restart = q("terminal-disconnect-reconnect-btn");
+    expect(q("terminal-disconnect-open-settings-btn")).toBeNull();
+    const buttons = [...container.querySelectorAll("button")].filter((b) =>
+      [edit, restart].includes(b)
+    );
+    expect(buttons).toEqual([edit, restart]);
+    expect(edit?.className).toMatch(/primary/);
+    expect(restart?.className).toMatch(/secondary/);
+
+    act(() => edit?.click());
+    expect(openAgentEditor).toHaveBeenCalledWith(
+      AGENT,
+      DEFINITION,
+      undefined,
+      expect.objectContaining({ field: "shell" })
+    );
+    expect(openEditor).not.toHaveBeenCalled();
+    act(() => restart?.click());
+    expect(reconnect).toHaveBeenCalledWith(TAB);
+  });
+
+  it("names a WSL distribution and the custom path of a local shell on an agent", async () => {
+    seedAgent("connected");
+    seedTab({
+      type: "remote-session",
+      config: { agentId: AGENT, sessionType: "wsl", distribution: "Ubuntu", definitionId: "d" },
+    } as unknown as TerminalTab["config"]);
+    uptime.ms = 100;
+    await showExit(127);
+    expect(q("terminal-disconnect-overlay")?.textContent).toContain("Couldn't start the shell");
+    expect(q("terminal-disconnect-error-box")?.textContent).toContain("Ubuntu");
+
+    seedTab({
+      type: "remote-session",
+      config: {
+        agentId: AGENT,
+        sessionType: "local",
+        shell: "custom",
+        customShellPath: "/opt/bad.sh",
+        definitionId: "d",
+      },
+    } as unknown as TerminalTab["config"]);
+    await showExit(126);
+    expect(q("terminal-disconnect-error-box")?.textContent).toContain("“/opt/bad.sh”");
+    // Its fix is the definition's Shell, never Settings ▸ Default shell.
+    expect(q("terminal-disconnect-open-settings-btn")).toBeNull();
+    act(() => q("terminal-disconnect-edit-btn")?.click());
+    expect(openAgentEditor).toHaveBeenCalledWith(
+      AGENT,
+      "d",
+      undefined,
+      expect.objectContaining({ field: "customShellPath", alternates: ["shell"] })
+    );
+  });
+
+  it("keeps Restart primary for an ad-hoc agent shell with no definition", async () => {
+    seedAgent("connected");
+    seedTab({
+      type: "remote-session",
+      config: { agentId: AGENT, sessionType: "docker", image: "alpine:3", shell: "zsh" },
+    } as unknown as TerminalTab["config"]);
+    uptime.ms = 200;
+    await showExit(127);
+    expect(q("terminal-disconnect-overlay")?.textContent).toContain("Couldn't start the shell");
+    expect(q("terminal-disconnect-edit-btn")).toBeNull();
+    expect(q("terminal-disconnect-reconnect-btn")?.className).toMatch(/primary/);
+  });
+
+  it("keeps the plain exit strip when the agent link is not up", async () => {
+    seedAgent("reconnecting");
+    seedTab(AGENT_DOCKER);
+    uptime.ms = 200;
+    await showExit(127);
+    expect(q("terminal-disconnect-overlay")?.textContent).toContain("Process exited (code 127)");
+    expect(q("terminal-disconnect-icon-start-failed")).toBeNull();
+    expect(q("terminal-disconnect-reconnect-btn")?.getAttribute("data-action")).toBe("reconnect");
   });
 
   it("reads Couldn't start the shell and names the Docker Shell", async () => {

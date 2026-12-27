@@ -14,6 +14,8 @@ import {
 import { treeRowKeyShortcuts } from "@/utils/treeRowKeys";
 import { SERVICE_ROW_SHORTCUTS } from "@/utils/serviceModel";
 import { stepKeyShortcuts } from "@/components/AutomationEditor/stepKeys";
+import { findOptionAriaKeyShortcut, type FindOption } from "@/utils/findKey";
+import { reorderKeyShortcuts } from "@/hooks/useListReorder";
 
 const SRC = resolve(__dirname, "..");
 const DOCS = resolve(SRC, "..", "..", "docs", "keyboard-shortcuts.md");
@@ -28,6 +30,9 @@ const FILE_CONTEXTS: Record<string, LocalKeyContextId[]> = {
   "components/AutomationSidebar/AutomationRow.tsx": ["treeRow"],
   // An automation step's handle (#9306).
   "components/AutomationEditor/StepRow.tsx": ["automationStep"],
+  // A jump host hop card moves with the shared list reorder keys (#9447);
+  // it offers none of the row's other keys.
+  "components/ConnectionEditor/JumpHostSection.tsx": ["listRow"],
   "components/Sidebar/AgentNode/AgentConnectionItem.tsx": ["treeRow"],
   "components/Sidebar/AgentNode/AgentFolderNode.tsx": ["treeRow"],
   "components/Sidebar/AgentNode/AgentHeader.tsx": ["treeRow"],
@@ -39,6 +44,7 @@ const FILE_CONTEXTS: Record<string, LocalKeyContextId[]> = {
   "components/Sidebar/FavoriteRow.tsx": ["treeRow"],
   "components/ServiceListItem/ServiceListItem.tsx": ["serviceRow"],
   "components/ServicesSidebar/ServiceFolderNode.tsx": ["treeRow"],
+  "components/WorkspaceSidebar/WorkspaceFolderNode.tsx": ["treeRow"],
   "components/Terminal/Tab.tsx": ["tab"],
   "components/Terminal/StripTab.tsx": ["tab"],
   "components/Terminal/TabGroupChips.tsx": ["tabGroupChip"],
@@ -64,6 +70,12 @@ const DYNAMIC_VALUES: Record<string, () => string[]> = {
   "treeRowKeyShortcuts({ delete: true })": () => [treeRowKeyShortcuts({ delete: true })],
   shortcuts: () => Object.values(SERVICE_ROW_SHORTCUTS),
   "stepKeyShortcuts()": () => [stepKeyShortcuts(true), stepKeyShortcuts(false)],
+  "findOptionAriaKeyShortcut(option, mac)": () =>
+    (["caseSensitive", "wholeWord", "regex"] as FindOption[]).flatMap((option) => [
+      findOptionAriaKeyShortcut(option, false),
+      findOptionAriaKeyShortcut(option, true),
+    ]),
+  "reorderKeyShortcuts()": () => [reorderKeyShortcuts(true), reorderKeyShortcuts(false)],
   // Checked where each surface passes its keys in as `ariaKeyShortcuts=`.
   ariaKeyShortcuts: () => [],
 };

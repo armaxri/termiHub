@@ -1,9 +1,9 @@
 /**
  * #6591: an agent whose connect failed says why in a terminal tab's words,
  * with the tab's next steps. A timeout reads "Timed out connecting to …" with
- * Edit remote agent (#8517); an SSH agent that is not ready reads "SSH agent not ready."
- * with Copy start command, and its Show error dialog carries the start command
- * to copy and Edit remote agent. An expanded agent whose host has no agent yet
+ * Edit remote agent (#8517); an SSH agent that is not ready names this computer's
+ * key agent and leads with Set up SSH agent, then Copy ssh-agent command (#9467),
+ * and its Show error dialog offers the same steps and the start command to copy. An expanded agent whose host has no agent yet
  * says so once, with one Set up agent (#7262). A failed agent's row action and
  * its menu item are one action: "Reconnect" with the refresh glyph in both
  * (#8257). F2 renames the agent in place and its menu's Rename carries F2,
@@ -79,10 +79,14 @@ interface StepLayout {
 /**
  * Where a reason line's steps sit: grouped by line, whether each line's first
  * "·" is visible (the line cuts it off left of its indent), and where its text
- * starts against the reason's indent.
+ * starts against the reason's indent. Scrolls the steps into view first.
  */
 async function stepLayout(page: Page, stepsTestId: string): Promise<StepLayout> {
-  return page.locator(id(stepsTestId)).evaluate((steps) => {
+  const stepsLocator = page.locator(id(stepsTestId));
+  // A "·" is found visible by hitting it, so the steps must be in view: at
+  // 800x600 the last agent's steps sit below the fold of the agents list.
+  await stepsLocator.scrollIntoViewIfNeeded();
+  return stepsLocator.evaluate((steps) => {
     const p = steps.closest("p")!;
     const indent = p.getBoundingClientRect().left + parseFloat(getComputedStyle(p).paddingLeft);
     const items = Array.from(steps.children).map((step) => {
@@ -190,11 +194,12 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("agent-reason-step-edit-agent-edge"))).toHaveText(
           "Edit remote agent"
         );
+        // This computer's key agent, not the termiHub agent on the host (#9467).
         await expect(page.locator(id("agent-reason-agent-down"))).toContainText(
-          "SSH agent not ready."
+          "Your SSH key agent isn't running or has no keys on this computer."
         );
         await expect(page.locator(id("agent-reason-step-copy-command-agent-down"))).toHaveText(
-          "Copy start command"
+          "Copy ssh-agent command"
         );
         // A timeout is what trying again usually fixes: Reconnect leads (#9167),
         // the rule a service row's Retry follows. Edit and Ping follow it.
@@ -205,10 +210,11 @@ for (const viewport of WINDOWS) {
           "Ping host",
           "Show error",
         ]);
-        // Starting the SSH agent fixes it: no Reconnect, three steps.
+        // Starting the SSH agent fixes it: no Reconnect; Set up SSH agent leads.
         const down = await stepLayout(page, "agent-reason-steps-agent-down");
         expect(down.lines.flat()).toEqual([
-          "Copy start command",
+          "Set up SSH agent",
+          "Copy ssh-agent command",
           "Edit remote agent",
           "Show error",
         ]);
@@ -299,6 +305,12 @@ for (const viewport of WINDOWS) {
         await boot(page, theme);
         await page.locator(id("agent-reason-step-details-agent-down")).click();
         await expect(page.locator(id("connection-error-title"))).toHaveText("SSH agent not ready");
+        await expect(page.locator(id("connection-error-message"))).toContainText(
+          "on this computer"
+        );
+        await expect(page.locator(id("connection-error-ssh-agent-setup"))).toHaveText(
+          "Set up SSH agent"
+        );
         await expect(page.locator(id("connection-error-copy-command"))).toBeVisible();
         await expect(page.locator(id("connection-error-edit"))).toBeVisible();
         await shot(page, "agent-not-ready", '[role="dialog"]');

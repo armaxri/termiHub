@@ -82,6 +82,7 @@ import {
   resolveFileBrowserPlaceholder,
   type FileBrowserStatusPlaceholder,
 } from "./fileBrowserPlaceholder";
+import { agentFeatureEnabled, EDIT_AGENT_LABEL } from "@/utils/agentFeatures";
 import { PermissionsDialog } from "./PermissionsDialog";
 import { OwnerDialog } from "./OwnerDialog";
 import type { OwnerValue } from "@/utils/fileOwner";
@@ -862,7 +863,11 @@ function useFileBrowserSync() {
         // Alias-aware: an agent shell tab says `shell`, the registry `local`.
         const agentTypeInfo = findAgentConnectionType(agentConnectionTypes, sessionType);
         const agentSupportsFileBrowser = agentTypeInfo?.capabilities?.fileBrowser ?? false;
-        if (agentSupportsFileBrowser && globalFileBrowserEnabled) {
+        if (
+          agentSupportsFileBrowser &&
+          globalFileBrowserEnabled &&
+          agentFeatureEnabled(agent, "fileBrowser")
+        ) {
           setSessionFileBrowserId(activeTab.sessionId);
           setFileBrowserMode("session");
         } else {
@@ -1125,6 +1130,8 @@ function useFileBrowserSync() {
           : !!fileBrowserEnabled,
       connectionTypes,
       agentTypeInfo,
+      agentId: agent?.id,
+      agentFileBrowserEnabled: agentFeatureEnabled(agent, "fileBrowser"),
       remoteDesktopRoute: remoteDesktopRoute?.files ?? null,
     });
   }, [
@@ -1186,6 +1193,8 @@ export function FileBrowser() {
   // The refresh spinner is static under reduced motion (#4039); the refresh
   // button then carries a steady "Refreshing…" label instead.
   const reducedMotion = usePrefersReducedMotion();
+  // The agent-off placeholder's Edit agent opens the agent's settings (#9472).
+  const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
 
   const {
     fileEntries,
@@ -1197,7 +1206,6 @@ export function FileBrowser() {
     navigateUp,
     refresh,
     dismissError,
-    downloadFile,
     downloadEntryTo,
     uploadFile,
     uploadFileFromPath,
@@ -1640,8 +1648,8 @@ export function FileBrowser() {
     [uploadFile, guardedUploadMany]
   );
 
-  // A folder or several entries, saved into one picked folder (#8801); a local
-  // browser words it as a copy, a remote one as a download (#8945).
+  // A file, a folder or several entries, saved into one picked folder (#8801,
+  // #9407); a local browser words it as a copy, a remote one as a download (#8945).
   const downloadEntries = useDownloadEntries({
     local: mode === "local",
     sessionId: mode === "session" ? sessionFileBrowserId : null,
@@ -1676,22 +1684,19 @@ export function FileBrowser() {
           }
           break;
         case "openBinary":
-          // A double-clicked binary file (#8661), the same ways on as the
-          // editor's binary-file pane: a local one is shown in its folder, a
-          // remote one is offered as a download.
+          // A double-clicked binary file (#8661): a local one is shown in its
+          // folder, a remote one is offered as a download, as Download does.
           if (mode === "local") {
             void showFileInFolder(entry.path, entry.name);
           } else {
-            void downloadFile(entryAddress(entry), entry.name);
+            void downloadEntries([entry]);
           }
           break;
         case "download":
-          // A file: Save as, with its own feedback on every backend (the
-          // transfer channel, or a loading→success/error toast for the local
-          // copy and a byte round-trip). A folder: one folder picker, then its
-          // tree is copied there like a multi-item download (#8801).
-          if (entry.isDirectory) void downloadEntries([entry]);
-          else void downloadFile(entryAddress(entry), entry.name);
+          // A file or a folder: one folder picker, then the entry is copied
+          // there like a multi-item download (#8801), with the same question
+          // when its name is taken (#9407).
+          void downloadEntries([entry]);
           break;
         case "vscode":
           openInVscode(entry.path).catch((err: unknown) => {
@@ -1767,7 +1772,6 @@ export function FileBrowser() {
       mode,
       sessionFileBrowserId,
       activeTabConnectionType,
-      downloadFile,
       downloadEntries,
       openInVscode,
       copyEntry,
@@ -2116,7 +2120,16 @@ export function FileBrowser() {
             title={fileBrowserPlaceholderTitle(placeholder)}
             description={fileBrowserPlaceholderDescription(placeholder)}
             action={
-              placeholder.kind === "remote-files-ready" ? (
+              placeholder.kind === "agent-disabled" ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => openConnectionEditorTab(placeholder.agentId)}
+                  data-testid="file-browser-placeholder-edit-agent"
+                >
+                  {EDIT_AGENT_LABEL}
+                </Button>
+              ) : placeholder.kind === "remote-files-ready" ? (
                 <Button
                   variant="secondary"
                   size="sm"

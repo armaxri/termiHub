@@ -7,6 +7,7 @@
 mod existing;
 mod exit;
 mod file_browser;
+mod hook;
 mod image;
 mod list;
 mod monitoring;
@@ -17,6 +18,7 @@ mod runtime;
 mod shell;
 mod stream;
 mod transfer;
+mod user;
 
 use crate::connection::placeholder::{blank_placeholder, example_placeholder};
 use crate::util::quote_name::quote_name;
@@ -36,8 +38,8 @@ use crate::config::{ContainerMode, ContainerRuntime, DockerConfig, VolumeMount};
 use crate::connection::editor_skeleton::{environment_group, options_group, EditorSkeleton};
 use crate::connection::shared_fields;
 use crate::connection::{
-    Capabilities, Condition, ConnectionType, FieldType, OutputReceiver, OutputSender, SelectOption,
-    SettingsField, SettingsSchema,
+    Capabilities, Condition, ConnectionType, FieldType, OutputReceiver, OutputSender, PromptProbe,
+    SelectOption, SettingsField, SettingsSchema,
 };
 use crate::errors::{ConnectFailureKind, SessionError};
 use crate::files::FileBrowser;
@@ -128,6 +130,9 @@ struct ConnectedState {
     exit_status: exit::ExitStatusSlot,
     /// Sender for writing to the exec stdin.
     stdin_tx: tokio::sync::mpsc::Sender<Vec<u8>>,
+    /// Watches the exec's output for a settled prompt (the initial command's
+    /// cue) and hides the opt-in shell hook's echo (#9504).
+    tap: Arc<hook::ExecTap>,
     /// Set to `true` by a graceful [`disconnect()`](ConnectionType::disconnect)
     /// before the state is dropped, so the [`Drop`] guard below becomes a no-op.
     /// The graceful path and the guard must never both tear the container down.
@@ -607,6 +612,7 @@ fn parse_docker_settings(settings: &serde_json::Value) -> DockerConfig {
         compose_service: opt_str("composeService"),
         image: str_field("image"),
         shell: opt_str("shell"),
+        user: user::configured_user(settings.get("user").and_then(|v| v.as_str())),
         cols,
         rows,
         env_vars,
@@ -959,6 +965,8 @@ impl ConnectionType for Docker {
                             supports_tilde_expansion: false,
                             visible_when: None,
                         },
+                        // Who the shell runs as (#9507): `docker exec --user`.
+                        user::user_field(),
                         SettingsField {
                             // A path inside the container: typed, no host file
                             // chooser. The key stays `workingDirectory` (#8757).
@@ -967,6 +975,12 @@ impl ConnectionType for Docker {
                             supports_env_expansion: false,
                             ..shared_fields::starting_directory("workingDirectory")
                         },
+                        // Literal: the container's shell expands `$VAR` / `~`.
+                        shared_fields::initial_command("initialCommand"),
+                        shared_fields::shell_integration(
+                            "shellIntegration",
+                            shared_fields::ShellHookDelivery::Docker,
+                        ),
                         SettingsField {
                             key: "removeOnExit".to_string(),
                             label: "Remove on exit".to_string(),
@@ -1092,6 +1106,11 @@ impl ConnectionType for Docker {
 
         let config = parse_docker_settings(&settings);
         let config = config.expand();
+        // Off unless asked for (#9504), as for every other shell type.
+        let shell_integration = settings
+            .get("shellIntegration")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
 
         validate_docker_config(&config)?;
 
@@ -1147,6 +1166,8 @@ impl ConnectionType for Docker {
                         Some(labels)
                     },
                     env: if env.is_empty() { None } else { Some(env) },
+                    // The container runs as the shell's user too (#9507).
+                    user: config.user.clone(),
                     working_dir: config.working_directory.clone(),
                     // Use `tail -f /dev/null` to keep the container alive.
                     cmd: Some(vec![
@@ -1177,7 +1198,7 @@ impl ConnectionType for Docker {
                     .create_container(Some(create_opts), container_config)
                     .await
                     .map_err(|e| {
-                        SessionError::SpawnFailed(format!("Failed to create container: {e}"))
+                        user::map_engine_error(config.user.as_deref(), "create container", e)
                     })?;
 
                 let container_id = create_response.id;
@@ -1188,9 +1209,11 @@ impl ConnectionType for Docker {
                 // running container on the host.
                 if let Err(e) = client.start_container::<String>(&container_id, None).await {
                     cleanup_container(&client, &container_id).await;
-                    return Err(SessionError::SpawnFailed(format!(
-                        "Failed to start container: {e}"
-                    )));
+                    return Err(user::map_engine_error(
+                        config.user.as_deref(),
+                        "start container",
+                        e,
+                    ));
                 }
                 info!(container_id = %container_id, "Container started");
 
@@ -1234,7 +1257,12 @@ impl ConnectionType for Docker {
                 info!(service = %target, "Resolving Compose service container");
                 let container_id = super::race_connect(
                     cancel.clone(),
-                    list::resolve_compose_container(&client, &target),
+                    list::resolve_compose_container(
+                        &client,
+                        &client,
+                        &target,
+                        existing::start_stopped_requested(&settings),
+                    ),
                 )
                 .await?;
                 debug!(container_id = %container_id, service = %target, "Compose container ready");
@@ -1262,6 +1290,8 @@ impl ConnectionType for Docker {
                 attach_stderr: Some(true),
                 tty: Some(true),
                 cmd: Some(shell_cmd),
+                // Run as the configured user (#9507); `None` is the image's.
+                user: config.user.clone(),
                 working_dir: config.working_directory.clone(),
                 ..Default::default()
             };
@@ -1269,7 +1299,7 @@ impl ConnectionType for Docker {
             let exec_response = client
                 .create_exec(&container_id, exec_config)
                 .await
-                .map_err(|e| SessionError::SpawnFailed(format!("Failed to create exec: {e}")))?;
+                .map_err(|e| user::map_engine_error(config.user.as_deref(), "create exec", e))?;
 
             let exec_id = exec_response.id;
             debug!(exec_id = %exec_id, "Exec instance created");
@@ -1283,7 +1313,7 @@ impl ConnectionType for Docker {
             let exec_result = client
                 .start_exec(&exec_id, Some(start_config))
                 .await
-                .map_err(|e| SessionError::SpawnFailed(format!("Failed to start exec: {e}")))?;
+                .map_err(|e| user::map_engine_error(config.user.as_deref(), "start exec", e))?;
 
             // Size the exec TTY to what the frontend fitted (#4102). The exec
             // API has no create-time console size (bollard 0.18), so — like the
@@ -1304,6 +1334,11 @@ impl ConnectionType for Docker {
 
             let alive = Arc::new(AtomicBool::new(true));
             let exit_status = exit::ExitStatusSlot::default();
+            // The hook is opt-in, for command marks only (#9504).
+            let hook_line = shell_integration
+                .then(|| hook::hook_line(config.shell.as_deref()))
+                .flatten();
+            let tap = hook::ExecTap::new(hook_line, config.cols);
 
             // Set up stdin channel.
             let (stdin_tx, stdin_rx) = tokio::sync::mpsc::channel::<Vec<u8>>(64);
@@ -1321,6 +1356,7 @@ impl ConnectionType for Docker {
                     let alive_clone = alive.clone();
                     let output_tx_clone = self.output_tx.clone();
                     let exit_slot = exit_status.clone();
+                    let reader_tap = tap.clone();
                     let inspector = exit::EngineInspector {
                         client: client.clone(),
                         exec_id: exec_id.clone(),
@@ -1328,7 +1364,13 @@ impl ConnectionType for Docker {
                     };
                     tokio::spawn(async move {
                         let chunks = output.map(|item| item.map(|log| log.into_bytes().to_vec()));
-                        stream::forward_exec_output(chunks, &alive_clone, &output_tx_clone).await;
+                        stream::forward_exec_output(
+                            chunks,
+                            &alive_clone,
+                            &output_tx_clone,
+                            &reader_tap,
+                        )
+                        .await;
                         // Ended on its own (#5783): record how, then close the
                         // output so the session owner sees the session end.
                         exit::finish_session(
@@ -1340,6 +1382,16 @@ impl ConnectionType for Docker {
                         .await;
                         alive_clone.store(false, Ordering::SeqCst);
                     });
+
+                    // Type the shell hook once the first prompt is up (#9504).
+                    let hook_tx = stdin_tx.clone();
+                    tokio::spawn(hook::type_hook_when_ready(
+                        tap.clone(),
+                        alive.clone(),
+                        move |line| async move {
+                            let _ = hook_tx.send(line).await;
+                        },
+                    ));
 
                     // Spawn stdin writer task: forwards stdin channel to exec
                     // input. A failed write marks the session dead (#7317).
@@ -1368,6 +1420,7 @@ impl ConnectionType for Docker {
                 alive,
                 exit_status,
                 stdin_tx,
+                tap,
                 disconnected: false,
             })
         }
@@ -1468,6 +1521,11 @@ impl ConnectionType for Docker {
             .as_ref()
             .ok_or_else(|| SessionError::NotRunning("Not connected".to_string()))?;
 
+        // Input typed before the hook went in takes the hook along first, so
+        // the two never interleave (#9504).
+        if let Some(line) = state.tap.take_hook(std::time::Instant::now()) {
+            crate::connection::input_queue::queue_input(&state.stdin_tx, &line)?;
+        }
         // A full queue (the container's program stopped reading its stdin) is
         // retryable, not a dead session (#7317): the caller is held back until
         // there is room instead of its input being dropped.
@@ -1488,6 +1546,7 @@ impl ConnectionType for Docker {
             .as_ref()
             .ok_or_else(|| SessionError::NotRunning("Not connected".to_string()))?;
 
+        state.tap.set_width(cols);
         let client = state.client.clone();
         let exec_id = state.exec_id.clone();
         let options = ResizeExecOptions {
@@ -1507,6 +1566,15 @@ impl ConnectionType for Docker {
 
     fn subscribe_output(&self) -> OutputReceiver {
         self.early_output.subscribe(&self.output_tx)
+    }
+
+    /// The exec's output settled at a prompt, and with the hook on only once
+    /// it has run: the initial command's cue without a prompt mark (#9504).
+    fn prompt_probe(&self) -> Option<PromptProbe> {
+        let tap = self.state.as_ref()?.tap.clone();
+        Some(Arc::new(move || {
+            tap.ready_for_command(std::time::Instant::now())
+        }))
     }
 
     fn monitoring(&self) -> Option<&dyn MonitoringProvider> {
@@ -1809,7 +1877,14 @@ mod tests {
                 (
                     "docker",
                     "Docker options",
-                    vec!["shell", "workingDirectory", "removeOnExit"]
+                    vec![
+                        "shell",
+                        "user",
+                        "workingDirectory",
+                        "initialCommand",
+                        "shellIntegration",
+                        "removeOnExit",
+                    ]
                 ),
                 ("environment", "Environment", vec!["envVars", "volumes"]),
             ]
@@ -2476,6 +2551,33 @@ mod tests {
     }
 
     #[test]
+    fn parse_user_is_trimmed_and_blank_is_the_default() {
+        // #9507: the user the shell (and a New-mode container) runs as.
+        let config = parse_docker_settings(&serde_json::json!({
+            "image": "node",
+            "user": " node ",
+        }));
+        assert_eq!(config.user.as_deref(), Some("node"));
+        let config = parse_docker_settings(&serde_json::json!({"image": "node", "user": ""}));
+        assert!(config.user.is_none());
+        let config = parse_docker_settings(&serde_json::json!({"image": "node"}));
+        assert!(config.user.is_none());
+    }
+
+    #[test]
+    fn schema_user_follows_the_shell() {
+        let schema = Docker::new().settings_schema();
+        let keys: Vec<&str> = schema
+            .groups
+            .iter()
+            .flat_map(|g| g.fields.iter())
+            .map(|f| f.key.as_str())
+            .collect();
+        let shell = keys.iter().position(|k| *k == "shell").expect("shell");
+        assert_eq!(keys.get(shell + 1), Some(&"user"));
+    }
+
+    #[test]
     fn parse_remove_on_exit_defaults_true() {
         let settings = serde_json::json!({
             "image": "alpine",
@@ -2554,6 +2656,7 @@ mod tests {
             alive: Arc::new(AtomicBool::new(true)),
             exit_status: exit::ExitStatusSlot::default(),
             stdin_tx,
+            tap: hook::ExecTap::new(None, 80),
             disconnected,
         })
     }

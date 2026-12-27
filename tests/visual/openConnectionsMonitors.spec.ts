@@ -266,8 +266,13 @@ for (const viewport of WINDOWS) {
           await settle(page);
           await page.screenshot({ path: join(DIR, `monitoring-menu--${size}.png`) });
         }
+        // No tooltip may show over the open menu: one would be the top layer
+        // and take the Escape meant for the menu (run 52060321434 lost one).
+        expect
+          .soft(await page.locator('[role="tooltip"]').count(), `${key} no tooltip over menu`)
+          .toBe(0);
         await page.keyboard.press("Escape");
-        await expect(menu).toHaveCount(0);
+        await expect(menu, `${key} menu closes on the first Escape`).toHaveCount(0);
       }
     });
 

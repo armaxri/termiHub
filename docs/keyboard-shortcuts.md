@@ -70,14 +70,15 @@ them from the command palette.
 
 Some defaults use a key that German and French keyboards type only with
 <kbd>Option</kbd>/<kbd>AltGr</kbd> (`\`, `[`, `]`) or as a dead key (`` ` ``).
-Those actions keep their key and get a second one built from a letter or a
-named key, which works on every layout:
+On French AZERTY (Windows/Linux) `-` is on the 6 key, where Shift types `6`,
+so `Alt+Shift+-` can't be pressed there. Those actions keep their key and get
+a second one built from a letter or a named key, which works on every layout:
 
 | Action                       | Default (macOS / Win+Linux)            | Also (macOS / Win+Linux)                                       |
 | ---------------------------- | -------------------------------------- | -------------------------------------------------------------- |
 | New terminal                 | `` Cmd+Shift+` `` / `` Ctrl+Shift+` `` | `Cmd+T` / `Alt+Shift+N`                                        |
 | Split right                  | `Cmd+\` / `Alt+Shift+\`                | `Cmd+D` / `Alt+Shift+D`                                        |
-| Split down                   | `Cmd+Shift+\` / `Alt+Shift+-`          | `Cmd+Shift+D` / (`Alt+Shift+-` already works)                  |
+| Split down                   | `Cmd+Shift+\` / `Alt+Shift+-`          | `Cmd+Shift+D` / `Alt+Shift+O`                                  |
 | Next / previous tab group    | `Cmd+Shift+]` `[` / `Ctrl+Shift+]` `[` | `Cmd+Shift+PageDown` `PageUp` / `Ctrl+Shift+PageDown` `PageUp` |
 | File browser: back / forward | `Cmd+[` `]` / `Alt+Left` `Right`       | `Cmd+Left` `Right` / —                                         |
 
@@ -171,18 +172,18 @@ the command palette and **Settings → Keyboard** all use it. A toggle
 row says what a click does now ("Stop broadcasting input", "Unpin tab"); typing
 an action's old name in the palette still finds it.
 
-| Toolbar control          | macOS                                                | Windows / Linux                                            |
-| ------------------------ | ---------------------------------------------------- | ---------------------------------------------------------- |
-| New terminal             | `` Cmd+Shift+` `` / `Cmd+T`                          | `` Ctrl+Shift+` `` / `Alt+Shift+N`                         |
-| Split right / Split down | `Cmd+\` / `Cmd+Shift+\` (or `Cmd+D` / `Cmd+Shift+D`) | `Alt+Shift+\` / `Alt+Shift+-` (or `Alt+Shift+D` for right) |
-| Close panel              | `Option+Cmd+W`                                       | `Alt+Shift+W`                                              |
-| Merge panels             | unbound                                              | unbound                                                    |
-| Even out panels          | unbound                                              | unbound                                                    |
-| Toggle sidebar           | `Cmd+B`                                              | `Ctrl+Shift+B`                                             |
-| Broadcast input          | `Cmd+Shift+B`                                        | `Alt+Shift+B`                                              |
-| Log session output       | unbound                                              | unbound                                                    |
-| Record automation        | unbound                                              | unbound                                                    |
-| Run automation…          | unbound                                              | unbound                                                    |
+| Toolbar control          | macOS                                                | Windows / Linux                                                  |
+| ------------------------ | ---------------------------------------------------- | ---------------------------------------------------------------- |
+| New terminal             | `` Cmd+Shift+` `` / `Cmd+T`                          | `` Ctrl+Shift+` `` / `Alt+Shift+N`                               |
+| Split right / Split down | `Cmd+\` / `Cmd+Shift+\` (or `Cmd+D` / `Cmd+Shift+D`) | `Alt+Shift+\` / `Alt+Shift+-` (or `Alt+Shift+D` / `Alt+Shift+O`) |
+| Close panel              | `Option+Cmd+W`                                       | `Alt+Shift+W`                                                    |
+| Merge panels             | unbound                                              | unbound                                                          |
+| Even out panels          | unbound                                              | unbound                                                          |
+| Toggle sidebar           | `Cmd+B`                                              | `Ctrl+Shift+B`                                                   |
+| Broadcast input          | `Cmd+Shift+B`                                        | `Alt+Shift+B`                                                    |
+| Log session output       | unbound                                              | unbound                                                          |
+| Record automation        | unbound                                              | unbound                                                          |
+| Run automation…          | unbound                                              | unbound                                                          |
 
 Session logging, recording and running ship **unbound**: no free combo reads
 naturally for them without taking a key that shells, tmux or vim use, and they
@@ -222,10 +223,10 @@ Midnight Commander. So a default bound to a function key without
 terminal**: the key goes to the program, and a modifier variant does the same
 job from inside the terminal.
 
-| Action                                                          | Bare key (outside terminals) | Also from a terminal (macOS / Win+Linux)        |
-| --------------------------------------------------------------- | ---------------------------- | ----------------------------------------------- |
-| Show keyboard shortcuts                                         | `F1`                         | `Cmd+K Cmd+S` / `Ctrl+F1`                       |
-| Focus next / previous region ([F6](#moving-between-regions-f6)) | `F6` / `Shift+F6`            | `Cmd+F6` / `Ctrl+F6` (add `Shift` for previous) |
+| Action                                                          | Bare key (outside terminals) | Also from a terminal (macOS / Win+Linux)                     |
+| --------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------ |
+| Show keyboard shortcuts                                         | `F1`                         | `Cmd+K Cmd+S` / `Ctrl+F1`                                    |
+| Focus next / previous region ([F6](#moving-between-regions-f6)) | `F6` / `Shift+F6`            | `Cmd+Esc` or `Cmd+F6` / `Ctrl+F6` (add `Shift` for previous) |
 
 The shortcuts overlay lists each pair on one row, "Show keyboard shortcuts"
 with `F1` and `Ctrl+F1` "in terminals", so no action appears twice. A key that
@@ -297,12 +298,12 @@ this order:
 | Transfers     | `region` | A failed transfer's Retry, else its first control |
 | Status bar    | `footer` | The first status-bar control                      |
 
-| Action                                     | macOS          | Windows / Linux | Works while a terminal has focus |
-| ------------------------------------------ | -------------- | --------------- | -------------------------------- |
-| Focus next region                          | `F6`           | `F6`            | No — the key goes to the program |
-| Focus previous region                      | `Shift+F6`     | `Shift+F6`      | No — the key goes to the program |
-| Focus next region (also from terminal)     | `Cmd+F6`       | `Ctrl+F6`       | Yes                              |
-| Focus previous region (also from terminal) | `Cmd+Shift+F6` | `Ctrl+Shift+F6` | Yes                              |
+| Action                                     | macOS                            | Windows / Linux | Works while a terminal has focus |
+| ------------------------------------------ | -------------------------------- | --------------- | -------------------------------- |
+| Focus next region                          | `F6`                             | `F6`            | No — the key goes to the program |
+| Focus previous region                      | `Shift+F6`                       | `Shift+F6`      | No — the key goes to the program |
+| Focus next region (also from terminal)     | `Cmd+Esc` / `Cmd+F6`             | `Ctrl+F6`       | Yes                              |
+| Focus previous region (also from terminal) | `Cmd+Shift+Esc` / `Cmd+Shift+F6` | `Ctrl+Shift+F6` | Yes                              |
 
 - **A focused terminal keeps F6.** Bare <kbd>F6</kbd> / <kbd>Shift</kbd>+<kbd>F6</kbd>
   are passed through to the program running in the terminal (Midnight
@@ -320,6 +321,19 @@ this order:
 - macOS uses <kbd>Cmd</kbd> rather than <kbd>Ctrl</kbd> for the variants that
   work in a terminal, because <kbd>Ctrl</kbd>+<kbd>F6</kbd> is the system's
   "move focus to the floating window" key.
+- **On a Mac keyboard, F-keys need <kbd>fn</kbd>.** The top row sends
+  brightness, Do Not Disturb and other media keys unless <kbd>fn</kbd> is held
+  (or **System Settings ▸ Keyboard** says otherwise), so <kbd>Cmd</kbd>+<kbd>F6</kbd>
+  alone does not reach termiHub. <kbd>Cmd</kbd>+<kbd>Esc</kbd> /
+  <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> do the same without <kbd>fn</kbd>,
+  inside a terminal and outside it, so the terminal's leave chip and its
+  screen-reader description name them on macOS ("Cmd+Esc leaves the
+  terminal"). They are no macOS shortcut (<kbd>Cmd</kbd>+<kbd>Option</kbd>+<kbd>Esc</kbd>
+  is Force Quit). <kbd>Ctrl</kbd>+<kbd>Option</kbd>+<kbd>Tab</kbd> was not
+  used: <kbd>Ctrl</kbd>+<kbd>Option</kbd> is the VoiceOver key, and
+  VO+<kbd>Tab</kbd> passes the next key through. Where a macOS hint shows an
+  F-key — the shortcuts overlay, Settings ▸ Keyboard, a leave key rebound to an
+  F-key — it adds "hold fn for F6 on a laptop keyboard".
 - Regions that are not on screen — a collapsed sidebar, a hidden activity bar
   or status bar — are skipped. Notices (a crash-report banner) and Transfers
   (the Transfers panel) are visited only while they show, and so are the
@@ -546,10 +560,14 @@ The tab strip has one Tab stop: the active tab. When a tab has focus:
 focus, and <kbd>Tab</kbd> moves into their panel. Closing a tab with a live session asks
 first, exactly as its **X** does (see [Closing tabs](#closing-tabs)).
 
-A **tab-group chip** above the strip answers to:
+The tab-group chips above the strip are a tab list too, with one Tab stop: the
+shown group's chip. **N more** and **New tab group** are their own Tab stops after
+it. When a chip has focus:
 
 | Key                                                                         | Action                          |
 | --------------------------------------------------------------------------- | ------------------------------- |
+| <kbd>←</kbd> / <kbd>→</kbd> / <kbd>Home</kbd> / <kbd>End</kbd>              | Move to another chip in view    |
+| <kbd>Enter</kbd> / <kbd>Space</kbd>                                         | Show the tab group              |
 | <kbd>F2</kbd>                                                               | Rename the tab group in place   |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd>                                    | Close the tab group             |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>→</kbd> | Move the tab group left / right |
@@ -661,6 +679,12 @@ Automations, Schedules and Workspaces keep the order you give them: drag a row o
 another, or use the move keys or the menu's **Move up** / **Move down**, as in the
 Connections tree. The order is saved.
 
+In the lists with folders (Automations, Workspaces and Services), <kbd>←</kbd> closes a
+folder and, from a row inside one, goes to its folder; <kbd>→</kbd> opens a folder. On a
+folder, <kbd>Enter</kbd> opens or closes it, <kbd>F2</kbd> renames it, <kbd>Delete</kbd>
+deletes it (what it held moves a level up) and the move keys move it among its sibling
+folders.
+
 ## Automation step keys
 
 In the automation editor, a step's handle (the grip at the start of its row) answers
@@ -766,11 +790,18 @@ while focus is in it.
 
 In the terminal's search bar:
 
-| Key                               | Action                   |
-| --------------------------------- | ------------------------ |
-| <kbd>Enter</kbd>                  | Go to the next match     |
-| <kbd>Shift</kbd>+<kbd>Enter</kbd> | Go to the previous match |
-| <kbd>Esc</kbd>                    | Close the search bar     |
+| Key                                                                                | Action                        |
+| ---------------------------------------------------------------------------------- | ----------------------------- |
+| <kbd>Enter</kbd>                                                                   | Go to the next match          |
+| <kbd>Shift</kbd>+<kbd>Enter</kbd>                                                  | Go to the previous match      |
+| <kbd>Alt</kbd>+<kbd>C</kbd> (macOS: <kbd>Option</kbd>+<kbd>Cmd</kbd>+<kbd>C</kbd>) | Toggle Match case             |
+| <kbd>Alt</kbd>+<kbd>W</kbd> (macOS: <kbd>Option</kbd>+<kbd>Cmd</kbd>+<kbd>W</kbd>) | Toggle Match whole word       |
+| <kbd>Alt</kbd>+<kbd>R</kbd> (macOS: <kbd>Option</kbd>+<kbd>Cmd</kbd>+<kbd>R</kbd>) | Toggle Use regular expression |
+| <kbd>Esc</kbd>                                                                     | Close the search bar          |
+
+The option keys are the editor's find keys; the macOS keys are in brackets. The
+Find in terminal shortcut opens the bar, or focuses it and selects the query when
+it is already open. The count stops at 5,000 matches and then reads "5,000+".
 
 ## File editor keys
 

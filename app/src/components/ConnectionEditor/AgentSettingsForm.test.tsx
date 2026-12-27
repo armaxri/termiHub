@@ -158,3 +158,101 @@ describe("AgentSettingsForm — Default shell by the agent's real state (#8518)"
     expect(titles).not.toContain("Session Defaults");
   });
 });
+
+describe("AgentSettingsForm — no inert controls (#9466)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it("shows only the settings that take effect", () => {
+    renderWith(DEFAULT_AGENT_SETTINGS);
+    const labels = Array.from(container.querySelectorAll(".settings-form__label")).map(
+      (l) => l.textContent
+    );
+    expect(labels).toEqual([
+      "System monitoring",
+      "File browser (SFTP)",
+      "Docker sessions",
+      "Default shell",
+      "Starting directory",
+      "Background session scrollback buffer",
+      "Log level",
+      "Verbose protocol tracing",
+    ]);
+  });
+});
+
+describe("AgentSettingsForm — feature switches (#9472)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  const toggle = (label: string) =>
+    container.querySelector(`[role="switch"][aria-label="${label}"]`) as HTMLButtonElement;
+
+  it.each([
+    ["System monitoring", "enableMonitoring"],
+    ["File browser (SFTP)", "enableFileBrowser"],
+    ["Docker sessions", "enableDocker"],
+  ] as const)("%s shows its saved state and turns %s off", (label, key) => {
+    const onChange = renderWith(DEFAULT_AGENT_SETTINGS);
+    expect(toggle(label).getAttribute("aria-checked")).toBe("true");
+    act(() => toggle(label).click());
+    expect(onChange).toHaveBeenCalledWith({ ...DEFAULT_AGENT_SETTINGS, [key]: false });
+  });
+
+  it("shows a switch that is off as off", () => {
+    renderWith({ ...DEFAULT_AGENT_SETTINGS, enableDocker: false });
+    expect(toggle("Docker sessions").getAttribute("aria-checked")).toBe("false");
+  });
+});
+
+describe("AgentSettingsForm — diagnostics the agent applies (#9473)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  function field(label: string): Element {
+    const el = Array.from(container.querySelectorAll(".settings-form__label")).find(
+      (l) => l.textContent === label
+    );
+    return el?.closest(".settings-form__field") as Element;
+  }
+
+  it("shows the stored log level", () => {
+    renderWith({ ...DEFAULT_AGENT_SETTINGS, logLevel: "debug" });
+    expect(field("Log level").textContent).toContain("Debug");
+  });
+
+  it("toggling Verbose protocol tracing emits the new value", () => {
+    const onChange = renderWith({ ...DEFAULT_AGENT_SETTINGS, verboseTracing: false });
+    const toggle = field("Verbose protocol tracing").querySelector(
+      '[role="switch"]'
+    ) as HTMLElement;
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    act(() => toggle.click());
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ verboseTracing: true }));
+  });
+});

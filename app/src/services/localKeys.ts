@@ -413,6 +413,24 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
     keys: [
       { id: "next", keys: ["Enter"], action: "Go to the next match" },
       { id: "previous", keys: ["Shift+Enter"], action: "Go to the previous match" },
+      {
+        id: "toggle-case",
+        keys: ["Alt+C"],
+        macKeys: ["Mod+Alt+C"],
+        action: "Toggle Match case",
+      },
+      {
+        id: "toggle-whole-word",
+        keys: ["Alt+W"],
+        macKeys: ["Mod+Alt+W"],
+        action: "Toggle Match whole word",
+      },
+      {
+        id: "toggle-regex",
+        keys: ["Alt+R"],
+        macKeys: ["Mod+Alt+R"],
+        action: "Toggle Use regular expression",
+      },
       { id: "close", keys: ["Escape"], action: "Close the search bar" },
     ],
   },

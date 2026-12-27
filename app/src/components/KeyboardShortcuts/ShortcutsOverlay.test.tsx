@@ -189,6 +189,27 @@ describe("ShortcutsOverlay", () => {
       ).toBe("Ctrl+Shift+` / Shift+Alt+N");
     });
 
+    it("on macOS notes fn next to F-keys and lists Cmd+Esc for the region keys (#9411)", () => {
+      render("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)");
+      const bare = document.querySelector('[data-testid="shortcut-key-focus-next-region"]');
+      expect(bare?.textContent).toBe("F6 hold fn for F6 on a laptop keyboard");
+      const anywhere = document.querySelector(
+        '[data-testid="shortcut-key-focus-next-region-anywhere"]'
+      );
+      expect(anywhere?.querySelector("kbd")?.textContent).toBe("Cmd+F6 / Cmd+Esc");
+      expect(anywhere?.textContent).toContain("in terminals, hold fn for F6 on a laptop keyboard");
+      expect(
+        document.querySelector('[data-testid="shortcut-key-command-palette"]')?.textContent
+      ).not.toContain("fn");
+    });
+
+    it("adds no fn note on Windows/Linux (#9411)", () => {
+      render();
+      expect(
+        document.querySelector('[data-testid="shortcut-key-focus-next-region"]')?.textContent
+      ).toBe("F6");
+    });
+
     it("shows both keys of Show keyboard shortcuts, the terminal one marked", () => {
       render();
       const row = document.querySelector('[data-testid="shortcut-row-show-shortcuts"]');

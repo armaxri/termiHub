@@ -1,22 +1,3 @@
-.update-settings__row {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-md);
-  font-size: var(--font-size-sm);
-}
-
-.update-settings__label {
-  width: 140px;
-  flex-shrink: 0;
-  color: var(--text-secondary);
-}
-
-.update-settings__actions {
-  display: flex;
-  gap: var(--spacing-sm);
-  flex-wrap: wrap;
-}
-
 .update-settings__available {
   display: inline-flex;
   align-items: center;
@@ -41,14 +22,6 @@
   color: var(--color-warning);
 }
 
-.update-settings__skipped-row {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
-}
-
 .update-settings__build-hash {
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
@@ -71,17 +44,13 @@
   display: none;
 }
 
-.update-settings__actions + .update-settings__failure {
-  margin: var(--spacing-sm) 0 0;
-}
-
 /* The word next to the status dot (#7040). */
 .update-settings__available-label {
   color: var(--text-secondary);
 }
 
 /* Same gap under the build-info block as in About (#8409). */
-.build-info + .update-settings__actions,
+.build-info + .settings-form__field,
 .build-info + .update-settings__failure {
   margin-top: var(--spacing-sm);
 }

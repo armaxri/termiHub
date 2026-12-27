@@ -944,6 +944,7 @@ describe("FileEditor — sudo host label from the session (#2424 / #2426)", () =
       restore_resolve_mode: () => "always",
       report_window_layout: () => undefined,
       get_workspaces: () => [],
+      list_workspace_folders: () => [],
       set_active_workspace: () => undefined,
       get_active_workspace: () => null,
       collect_window_layouts: () => [],

@@ -103,6 +103,8 @@ interface TerminalConnectionOverlayProps {
   keyPath?: string;
   /** The existing Docker container, named in a missing container's hint (#6631). */
   containerName?: string;
+  /** The Compose service, named when it is stopped and offered a start (#9503). */
+  composeService?: string;
   /** A Docker connection's runtime setting, named when it is unreachable (#6993). */
   containerRuntime?: string;
   /** The image a new-container Docker connection pulls, named when it fails (#8754). */
@@ -111,6 +113,8 @@ interface TerminalConnectionOverlayProps {
   shellProgram?: string;
   /** The WSL distribution, named in a missing distribution's hint (#6991). */
   distribution?: string;
+  /** The user a WSL / Docker shell runs as, named when it does not exist (#9507). */
+  shellUser?: string;
   /** The port a serial connection opens; a missing one gets quick picks (#6932). */
   serialPort?: string;
   /** The agent hosting a serial session: its host's ports are the picks (#6956). */
@@ -158,10 +162,12 @@ export function TerminalConnectionOverlay({
   connectionId,
   keyPath,
   containerName,
+  composeService,
   containerRuntime,
   containerImage,
   shellProgram,
   distribution,
+  shellUser,
   serialPort,
   serialAgentId,
 }: TerminalConnectionOverlayProps) {
@@ -326,17 +332,21 @@ export function TerminalConnectionOverlay({
     // The key a wrong passphrase did not unlock is named from the tab too (#8841).
     keyPath: keyPath ?? (reentryTarget?.keyPath || undefined),
     containerName,
+    composeService,
     containerRuntime,
     shellProgram,
     distribution,
+    shellUser,
     savedConnection: connectionId !== undefined,
     acceptedAuthMethods,
   };
-  // A stopped container attached to by name can be started from here; after
-  // a start was asked for, a container still not running means the engine
-  // refused to start it (#6993).
+  // A stopped container attached to by name can be started from here, and so
+  // can a stopped Compose service (#9503); after a start was asked for, a
+  // target still not running means the engine refused to start it (#6993).
   const canStartContainer =
-    backendFamily === "docker" && errorKind === "not-running" && containerName !== undefined;
+    backendFamily === "docker" &&
+    errorKind === "not-running" &&
+    (containerName !== undefined || composeService !== undefined);
   const startFailed = canStartContainer && startRequested;
   // Another tab already has this serial port open: name it and offer to
   // switch to it instead of retrying (#7109).
@@ -632,7 +642,8 @@ export function TerminalConnectionOverlay({
           containerRuntime,
           serialPort,
           reentryTarget?.authMethod,
-          containerImage
+          containerImage,
+          composeService
         ) ??
         connectionStateHeading("failed")),
     timeout: hopFailure?.heading ?? restingConnectHeading("timeout", errorKind),
@@ -694,7 +705,9 @@ export function TerminalConnectionOverlay({
             onClick={handleStartContainer}
             data-testid="terminal-connection-start-container-btn"
           >
-            {t("connection.action.startContainer")}
+            {composeService !== undefined
+              ? t("connection.action.startService")
+              : t("connection.action.startContainer")}
           </Button>
         )
       )}

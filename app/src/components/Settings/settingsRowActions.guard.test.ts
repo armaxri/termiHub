@@ -171,6 +171,43 @@ describe("settings row actions use the shared SettingsField slot (#8056)", () =>
     expect(offenders).toEqual([]);
   });
 
+  it("puts every button on Plugins, Appearance and Updates in a row's actions (#9434)", () => {
+    // These pages once laid out their own strips below the text, left-aligned,
+    // while every other row puts its actions right-aligned beside the label.
+    const PAGES = ["PluginCatalogSettings.tsx", "AppearanceSettings.tsx", "UpdateSettings.tsx"];
+    /** Buttons, and the shared components that render the update buttons. */
+    const isButton = (tag: string) =>
+      tag === "Button" || tag.endsWith("Button") || tag === "ReleaseNotesToggle";
+    const inRowActions = (node: ts.Node): boolean => {
+      for (let n: ts.Node | undefined = node.parent; n; n = n.parent) {
+        if (ts.isJsxAttribute(n) && n.name.getText() === "actions") {
+          const owner = n.parent.parent;
+          return (
+            (ts.isJsxOpeningElement(owner) || ts.isJsxSelfClosingElement(owner)) &&
+            owner.tagName.getText() === "SettingsField"
+          );
+        }
+      }
+      return false;
+    };
+    let found = 0;
+    const offenders: string[] = [];
+    for (const [file, sf] of files.filter(([name]) => PAGES.includes(name))) {
+      walk(sf, (n) => {
+        if (!(ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) || !isButton(tagName(n))) return;
+        found++;
+        if (!inRowActions(n)) offenders.push(`${where(file, sf, n)} ${tagName(n)}`);
+      });
+      walk(sf, (n) => {
+        if (!ts.isJsxElement(n) && !ts.isJsxSelfClosingElement(n)) return;
+        const cls = className(n);
+        if (/__[a-z-]*actions\b/.test(cls)) offenders.push(`${where(file, sf, n)} ${cls}`);
+      });
+    }
+    expect(found).toBeGreaterThanOrEqual(10);
+    expect(offenders).toEqual([]);
+  });
+
   it("gives every section header's add action the same secondary look (#8407)", () => {
     // A list's add action (a button with a plus) in a section header is a
     // secondary button on every page; External files once used a filled primary.

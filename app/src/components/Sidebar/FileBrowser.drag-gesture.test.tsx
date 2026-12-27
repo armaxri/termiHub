@@ -30,6 +30,7 @@ import { FileBrowser } from "./FileBrowser";
 import { registerTerminalFileDropTarget, type TerminalHost } from "@/components/FileList";
 
 const toastError = vi.fn();
+const toastWarning = vi.fn();
 
 vi.mock("@/components/ui/Toast", async () => {
   const actual =
@@ -39,8 +40,10 @@ vi.mock("@/components/ui/Toast", async () => {
     toast: {
       success: vi.fn(),
       error: (...args: unknown[]) => toastError(...args),
+      warning: (...args: unknown[]) => toastWarning(...args),
       info: vi.fn(),
       loading: vi.fn(() => "toast-id"),
+      progress: vi.fn(() => "toast-id"),
       dismiss: vi.fn(),
     },
   };
@@ -175,6 +178,7 @@ describe("FileBrowser — drag-to-move journeys via the bridge gesture (#4007)",
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
     toastError.mockReset();
+    toastWarning.mockReset();
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
       this: Element
     ) {
@@ -247,7 +251,12 @@ describe("FileBrowser — drag-to-move journeys via the bridge gesture (#4007)",
     expect(seen[CHIP].text).toBe(`Can't move “docs” into itself`);
     expect(seen[CHIP].attributes["data-refused"]).toBe("true");
     expect(seen[CHIP].attributes.class).toContain("ui-drag-preview--refused");
-    expect(toastError).toHaveBeenCalledWith(`Couldn't move “docs” into itself`);
+    // A slip, not a failure: a short warning out of the history (#9501).
+    expect(toastWarning).toHaveBeenCalledWith(`Couldn't move “docs” into itself`, {
+      duration: 4000,
+      history: false,
+    });
+    expect(toastError).not.toHaveBeenCalled();
     expect(calls("local_rename")).toEqual([]);
     expect(calls("local_copy_start")).toEqual([]);
   });

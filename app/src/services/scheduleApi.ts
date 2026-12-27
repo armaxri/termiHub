@@ -64,6 +64,15 @@ export async function setSchedulesPaused(paused: boolean): Promise<SchedulerStat
   return await invoke<SchedulerState>("set_schedules_paused", { paused });
 }
 
+/**
+ * Run a schedule now, as its row's "Run now…" asks (#9551): the scheduler sends
+ * it to the windows as a `schedule-fire` and records it as a manual run.
+ * Rejects while it is already running.
+ */
+export async function runScheduleNow(scheduleId: string): Promise<void> {
+  await invoke("run_schedule_now", { scheduleId });
+}
+
 /** Tell the scheduler this window listens for fired runs (boot / reload). */
 export async function registerScheduleWindow(): Promise<void> {
   await invoke("register_schedule_window");

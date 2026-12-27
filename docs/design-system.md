@@ -109,7 +109,7 @@ color alone.
 | `Disclosure`                                            | A "Details" / "Show more" control that opens content in place, see [Disclosures](#disclosures)                                                                                                                                         |
 | `Spinner`, `Progress`                                   | Indeterminate and determinate progress; `Progress` is the one bar, see [Bars](#bars)                                                                                                                                                   |
 | `TreeRow`, `TreeListRow`, `rowClassName`                | Sidebar and list rows: `TreeRow` for trees, `TreeListRow` for every sidebar list (#8114, #8147). They take hover, selected and focus from `ui/row.css`; a list never draws its own. "Active" is a marker, not a second selection style |
-| `StatusDot`, `Chip`                                     | A status dot (tone mapped to status tokens); a small icon + label pill                                                                                                                                                                 |
+| `StatusDot`, `AttentionMark`, `Chip`                    | A status dot (tone mapped to status tokens); the one attention mark of the status bar and activity bar (red octagon or amber triangle, #9495); a small icon + label pill                                                               |
 | `ShowOnlyChips`, `ShowOnlyShown`, `NewMark`             | A list's counts as "Show only" chips and the "Only …. Show all" line under them (Services, Automation History, Monitors); the one "New" mark on an unseen entry (notifications, History runs)                                          |
 | `ContentOverlay`, `ConnectProgress`                     | The centered overlay over a terminal or remote desktop; the shared connecting surface                                                                                                                                                  |
 | `DetailsList`, `DetailsRow`                             | The label / value details under a `ContentOverlay` (changed-connection prompt, deleted-connection tab) : left-aligned body text that wraps only between words (#9020)                                                                  |
@@ -247,8 +247,17 @@ colour alone: render it through `InlineStatus kind="error"` (pass `id` when a co
 (`app/src/test/inlineFailureLineGuard.test.ts`).
 
 `toast` (`app/src/components/ui/Toast/`) wraps `sonner` with `success`, `info`, `warning`, `error`,
-`failure`, `loading`, `promise` and `dismiss`. Errors and warnings persist until dismissed; success
-and info dismiss on their own; a loading toast resolves in place. A warning is for something that
+`failure`, `loading`, `progress`, `promise` and `dismiss`. Errors and warnings persist until
+dismissed; success and info dismiss on their own; a loading toast resolves in place. Work running in
+the background (an automation or scheduled run, an agent setup or update, a bulk reconnect) uses
+`toast.progress`: a loading toast that always offers Hide, which takes it away while the work goes
+on (later updates stay hidden, the outcome still toasts), and Stop or Cancel when the work can be
+stopped. A bare `toast.loading` is only for a short action on the allow-list in
+`app/src/test/toastLoadingGuard.test.ts`. An outcome the subject's own strip or row already
+shows on screen is not toasted a second time, but it is still recorded: raise the toast as usual
+with `quiet: true` (`toast.failure({ …, quiet })`). Nothing goes on screen, any toast under its id is
+taken down, and Recent notifications keeps the entry with its description, Details, buttons and
+link (`app/src/test/quietOutcomes.test.ts`). A warning is for something that
 wants a look but is not a failed action, such as unsaved text a restart could not bring back. Every `toast.success`, `toast.info` and
 `toast.promise` call carries a `// toast-policy: <reason>` comment within three lines above it, with
 one of `background`, `off-screen`, `undo`, `no-in-place-surface`, `dialog-status` or
@@ -286,6 +295,14 @@ When the stack shows fewer toasts than it holds (three, or one in a short window
 warning stays in view ahead of a plain success/info toast, and a toast with a button (Review…,
 Retry, an undo offer) stays in view ahead of one without: the toast that makes way waits behind the
 "+N more" row until there is room or the row expands the stack.
+
+"Dismiss all" ([#9499](https://github.com/armaxri/termiHub/issues/9499), `dismissAllToasts` in
+`toastDismissAll.ts`) takes every toast down except loading ones, which keep their work's toast.
+It is a button at the end of the same row under the stack: beside "+N more" while toasts are out
+of view, and alone, shown while the pointer or keyboard focus is in the stack, on a stack of two or
+more. The command palette has it as "Dismiss all notifications", unbound by default. Each toast is
+dismissed as its close button would, so all stay in the notification history, and a screen reader
+hears how many went and that they are still there.
 
 Toasts that reach the stack are kept in the session's notification history
 (`openNotificationHistory`, `useToastHistory`): errors and warnings always, success and info when
@@ -345,8 +362,10 @@ under reduced motion, beside a text label that carries the progress.
 
 A cue that must still be seen under reduced motion has a static resting form and only adds the
 fade under `prefers-reduced-motion: no-preference`. The terminal's visual bell (`terminalBell.ts`)
-is one: its edge in the bell mark's `--text-accent` fades out over `--transition-slow` with motion,
-and is a still outline for one second without it.
+is one: a wash of the terminal surface in the bell mark's `--text-accent` fades out over
+`--transition-slow` with motion, and holds still for one second without it, beside a bell chip in
+the terminal's corner stack. It is never a frame: a frame at the focus-ring width marks the active
+pane of a split. In forced colours the chip replaces the wash.
 
 ## Icons
 
@@ -709,7 +728,10 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
   down, stopped after a failed check or not started, and a failed or unlinked tunnel or file
   server (also in the connection editor's SSH tunnels section), and a blocked, failed or crashed
   plugin (#9055: the switch or trust step that frees it, Retry, or Show details; a plugin the user
-  switched off says none) use it; nothing else under a list row. A service line leads with the step that fixes it, then its other next steps, and offers
+  switched off says none), a blocked or failed automation (#9304), and a schedule that is blocked,
+  whose last run failed or did not (fully) run (#9551: Choose a connection or Edit for a blocked
+  one, Edit · History for a failure, History for a run that did not happen, in the automation
+  row's words) use it; nothing else under a list row. A service line leads with the step that fixes it, then its other next steps, and offers
   Retry only when no step fixes it. A running service that fails (#9037), counted as failing, says
   it too: its warning mark, and the line in the warning tone, led by the step that makes it work
   ("Edit what to reach"), never Retry, since it runs. An overdue monitor says it the same way
@@ -960,7 +982,8 @@ confirmation of its own.
   schedules, network monitors, favorites and services use them; a guard test fails when a list reorders
   another way.
 - **Folders exist where the collection grows**: connections, agent connections, automations
-  (#7907) and each Services group, SSH tunnels and file servers (#9278). They share one folder tree and behave identically: create, inline rename, collapse (the
+  (#7907), each Services group, SSH tunnels and file servers (#9278), and workspaces (#9419).
+  They share one folder tree and behave identically: create, inline rename, collapse (the
   state persists), nest and move by drag, collapse all, expand all, sort by name, the empty-folder
   hint, tree keyboard navigation and multi-select with the selection count line. Search shows
   matches with their folder path.
@@ -978,8 +1001,11 @@ confirmation of its own.
   Expand all sit in the agent's "…" menu (`FolderTreeMenuItems`). Every list's store goes
   through one store half, `store/folderListActions.ts` (create, rename, open and close, move,
   sort, move items in, delete), over its own backend calls; the backend side is
-  `termihub_core::util::list_folders` for automations, tunnels and file servers.
-- Workspaces, schedules and monitors have no folders.
+  `termihub_core::util::list_folders` for automations, tunnels, file servers and workspaces. A
+  list's own drop space (drop there to go to the top level) is `FolderTreeRoot`. A closed folder
+  holding the active item shows `TreeFolderRow`'s `containsActiveLabel` cue (connections,
+  workspaces) and keeps its stored state.
+- Schedules and monitors have no folders.
 - **Services keeps the user's order and folders inside each group** (#9278). A service moves and
   goes into folders only within its own group (SSH tunnels or File servers); a chained hop goes
   with its parent. An offline agent's line stays after the group's own services and folders, and

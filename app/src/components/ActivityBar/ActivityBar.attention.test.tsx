@@ -121,6 +121,8 @@ describe("activity bar attention (#6901)", () => {
     expect(badge.textContent).toBe("2");
     expect(badge.dataset.tone).toBe("notice");
     expect(badge.classList.contains("activity-bar__badge--notice")).toBe(true);
+    // Its mark is the triangle, so amber is not the only difference (#9495).
+    expect(badge.querySelector(".attention-mark")!.getAttribute("data-icon")).toBe("warning");
     // The badge is hidden from assistive tech; the button's name says it.
     expect(el("activity-bar-plugins")!.getAttribute("aria-label")).toBe(
       "Plugins, 2 updates available"
@@ -133,6 +135,7 @@ describe("activity bar attention (#6901)", () => {
     const badge = el("activity-bar-badge-network-tools")!;
     expect(badge.dataset.tone).toBe("error");
     expect(badge.classList.contains("activity-bar__badge--error")).toBe(true);
+    expect(badge.querySelector(".attention-mark")!.getAttribute("data-icon")).toBe("failure");
   });
 
   it("has no gear dot without an update", () => {
@@ -145,7 +148,7 @@ describe("activity bar attention (#6901)", () => {
     useAppStore.setState({ updateInfo: UPDATE, updateCheckState: "available" });
     render();
     const dot = el("activity-bar-settings-dot")!;
-    expect(dot.classList.contains("status-dot--notice")).toBe(true);
+    expect(dot.classList.contains("attention-mark--notice")).toBe(true);
     expect(el("activity-bar-settings")!.getAttribute("aria-label")).toBe(
       "Settings, update available"
     );
@@ -186,7 +189,7 @@ describe("activity bar attention (#6901)", () => {
         appUpdateInstall: { phase: "idle", version: null, downloaded: 0, total: null },
       })
     );
-    expect(el("activity-bar-settings-dot")!.classList.contains("status-dot--error")).toBe(true);
+    expect(el("activity-bar-settings-dot")!.classList.contains("attention-mark--error")).toBe(true);
     expect(el("activity-bar-settings")!.getAttribute("aria-label")).toBe(
       "Settings, security update available"
     );

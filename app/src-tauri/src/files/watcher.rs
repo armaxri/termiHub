@@ -426,16 +426,34 @@ mod tests {
             )
             .expect("watch starts");
 
-        std::thread::sleep(Duration::from_millis(400));
-        // Drain anything the seed write may still report.
-        while rx.try_recv().is_ok() {}
+        // Wait until the watch is quiet before reading. A fixed sleep and a
+        // non-blocking drain raced the seed write: FSEvents can deliver that
+        // write after the stream starts (on a loaded macOS runner ~200 ms in),
+        // and the 300 ms debounce then held it past the drain, so it surfaced
+        // after the read and looked like one. Quiet means no event for well
+        // over one debounce window.
+        let quiet = DEBOUNCE_TIMEOUT * 4;
+        for _ in 0..20 {
+            if rx.recv_timeout(quiet).is_err() {
+                break;
+            }
+        }
+
         let text = std::fs::read_to_string(&file).expect("read the file");
         assert_eq!(text, "before");
-
         assert!(
-            rx.recv_timeout(Duration::from_millis(1200)).is_err(),
+            rx.recv_timeout(quiet).is_err(),
             "a read must not report a change"
         );
+
+        // The silence must come from the filter, not from a dead watch: a real
+        // write after the read still reaches the sink. (FSEvents never reports
+        // reads, so on macOS this is what keeps the test meaningful.)
+        std::fs::write(&file, "after external change").expect("external write");
+        let got = rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("a write after the read should still report a change");
+        assert_eq!(got, "w1");
         manager.unwatch("w1");
     }
 

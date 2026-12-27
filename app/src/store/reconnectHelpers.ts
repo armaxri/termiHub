@@ -67,13 +67,25 @@ export function isResilientReconnectTab(tab: TerminalTab | undefined): boolean {
  * auto-reconnect turned off (#5831): a dropped link then shows the manual
  * overlay, which says so and where to turn it on. False for agent-hosted and
  * persistent tabs (they reconnect through their own machinery) and for types
- * without the setting.
+ * without the setting. A remote desktop tab counts too (#9544).
  */
 function isAutoReconnectOffTab(tab: TerminalTab | undefined): boolean {
+  if (tab?.contentType === "remote-desktop") return isGraphicalAutoReconnectOff(tab);
   if (!tab || tab.contentType !== "terminal" || tab.persistentConnectionId) return false;
   const cfg = tab.config?.config as Record<string, unknown> | undefined;
   if (!cfg || cfg.agentId) return false;
   if (!TERMINAL_AUTO_RECONNECT_TYPES.includes(tab.connectionType)) return false;
+  return !isAutoReconnectEnabled(cfg, tab.connectionType);
+}
+
+/**
+ * Whether a remote desktop tab's connection has Auto-reconnect turned off
+ * (#9544): the backend then rests a lost link on "Session ended" at once, so
+ * the ended state says so, as a terminal's strip does.
+ */
+function isGraphicalAutoReconnectOff(tab: TerminalTab): boolean {
+  const cfg = tab.config?.config as Record<string, unknown> | undefined;
+  if (!cfg) return false;
   return !isAutoReconnectEnabled(cfg, tab.connectionType);
 }
 
@@ -88,6 +100,18 @@ export function isAutoReconnectOffTabId(tabId: string): boolean {
  */
 export function savedConnectionIdForTabId(tabId: string): string | undefined {
   return findTabById(tabId)?.connectionId;
+}
+
+/**
+ * The agent definition an agent session tab was opened from (#9506), or
+ * `undefined` for a tab not run through an agent, an ad-hoc agent session or
+ * a tab that is gone. Its editor is where the session's settings are fixed.
+ */
+export function agentDefinitionIdForTabId(tabId: string): string | undefined {
+  const config = findTabById(tabId)?.config;
+  if (config?.type !== "remote-session") return undefined;
+  const id = (config.config as { definitionId?: unknown } | undefined)?.definitionId;
+  return typeof id === "string" && id !== "" ? id : undefined;
 }
 
 /**

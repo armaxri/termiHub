@@ -64,6 +64,7 @@ import {
 } from "@/services/contextCommands";
 import { tf, type MessageId } from "@/i18n/catalog";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { HiddenStatusBarPill } from "@/components/StatusBar/HiddenStatusBarPill";
 import "./TerminalView.css";
 
 /**
@@ -408,6 +409,9 @@ export function TerminalView() {
                   : null
               }
             />
+            {/* The hidden status bar's fallback (#9500): the missed count and the
+                schedules, at the window's top-right corner. */}
+            <HiddenStatusBarPill />
           </div>
         </div>
         <RecordingBar />

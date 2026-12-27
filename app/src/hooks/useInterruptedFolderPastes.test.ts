@@ -11,6 +11,7 @@ vi.mock("@/components/ui", () => ({
     success: vi.fn(),
     error: vi.fn(),
     loading: vi.fn(() => "loading-1"),
+    progress: vi.fn(() => "loading-1"),
     dismiss: vi.fn(),
   },
 }));
@@ -139,6 +140,10 @@ describe("retryFromNotice", () => {
   it("reports success only once the retry completed", async () => {
     await retryFromNotice(paste);
     expect(vi.mocked(retryInterruptedFolderPaste)).toHaveBeenCalledWith(paste);
+    // The shared progress toast (#9518): Hide while it runs; the retry has no cancel.
+    const [spec] = vi.mocked(toast.progress).mock.calls[0];
+    expect(spec.title).toBe("Finishing “photos”…");
+    expect(spec.onStop).toBeUndefined();
     expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Finished pasting “photos”", {
       id: "loading-1",
     });

@@ -42,3 +42,25 @@ export function numberedTabTitle(base: string, takenTitles: Iterable<string>): s
     if (!taken.has(candidate)) return candidate;
   }
 }
+
+/**
+ * The short name of a serial port, as a tab title shows it: the last part of
+ * its device path (`/dev/ttyUSB0` → `ttyUSB0`, `\\.\COM10` → `COM10`).
+ */
+export function serialPortShortName(port: string): string {
+  const trimmed = port.trim();
+  const parts = trimmed.split(/[/\\]/).filter(Boolean);
+  return parts[parts.length - 1] ?? trimmed;
+}
+
+/**
+ * Title of a serial tab on a remote agent (#9469): `<agent name> · ttyUSB0`,
+ * the same pattern as {@link agentShellTabTitle}, so two agents' serial tabs
+ * can be told apart.
+ */
+export function agentSerialTabTitle(agentName: string, port: string): string {
+  const name = agentName.trim();
+  const portName = serialPortShortName(port);
+  if (name && portName) return `${name}${AGENT_TAB_SEPARATOR}${portName}`;
+  return name || portName || "Serial";
+}

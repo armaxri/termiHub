@@ -1,0 +1,45 @@
+/* The shown terminal's bell chip (#9458): the text size chip's surface
+   (TerminalTextSizeIndicator.css), in the terminal's corner stack
+   (TerminalCornerStack, #8498), with the glyph in the bell mark's colour
+   (`.tab__activity--bell`). With motion the fading wash of the surface
+   (Terminal.css `.terminal-bell-flash`) is the bell, so the chip is drawn
+   only under reduced motion and in forced colours. */
+.terminal-bell-chip {
+  display: none;
+  align-items: center;
+  gap: var(--spacing-xs);
+  pointer-events: none;
+  white-space: nowrap;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
+}
+
+.terminal-bell-chip svg {
+  flex-shrink: 0;
+  color: var(--text-accent);
+}
+
+/* Two blocks, not one query list: the build rewrites only a plain
+   reduced-motion query to follow Settings ▸ Accessibility ▸ Reduce motion. */
+@media (prefers-reduced-motion: reduce) {
+  .terminal-bell-chip {
+    display: inline-flex;
+  }
+}
+
+/* Forced colours drop the theme tokens: a system-colour frame and glyph. */
+@media (forced-colors: active) {
+  .terminal-bell-chip {
+    display: inline-flex;
+    border-color: CanvasText;
+  }
+
+  .terminal-bell-chip svg {
+    color: CanvasText;
+  }
+}

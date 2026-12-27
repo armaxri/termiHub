@@ -590,6 +590,30 @@ describe("UpdateSettings", () => {
       expect(mockedInvoke).toHaveBeenCalledWith("set_update_auto_check", { enabled: false });
     });
 
+    it("puts the backend back and names the setting when storing it fails (#9431)", async () => {
+      const failure = vi.spyOn(toast, "failure");
+      mockedInvoke.mockImplementation((cmd) =>
+        cmd === "save_settings"
+          ? Promise.reject(new Error("settings file is read-only"))
+          : Promise.resolve(undefined)
+      );
+      await render();
+      await act(async () => {
+        (query("update-auto-check") as HTMLElement).click();
+      });
+      await act(async () => {
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+      });
+      expect(mockedInvoke).toHaveBeenCalledWith("set_update_auto_check", { enabled: false });
+      expect(mockedInvoke).toHaveBeenLastCalledWith("set_update_auto_check", { enabled: true });
+      expect(failure).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Couldn't save “Check for updates automatically”",
+          retry: expect.any(Function),
+        })
+      );
+    });
+
     it("says so when the setting cannot be saved (#6898)", async () => {
       const error = vi.spyOn(toast, "error");
       mockedInvoke.mockImplementation((cmd) =>
@@ -602,7 +626,7 @@ describe("UpdateSettings", () => {
         (query("update-auto-check") as HTMLElement).click();
       });
       expect(error).toHaveBeenCalledWith(
-        "Couldn't save the automatic update check setting",
+        "Couldn't save “Check for updates automatically”",
         expect.objectContaining({ description: "disk full" })
       );
       expect(query("update-auto-check")?.getAttribute("aria-checked")).toBe("true");

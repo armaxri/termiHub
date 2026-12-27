@@ -31,11 +31,53 @@ function matchNameList(names: readonly string[]): string {
   return rest > 0 ? `${shown} and ${rest} more` : shown;
 }
 
+/** "Matches on this agent: a, b." — the lead of the hint under a search (#9468). */
+function matchLead(names: readonly string[]): string {
+  const label = names.length === 1 ? "Match" : "Matches";
+  return `${label} on this agent: ${matchNameList(names)}.`;
+}
+
+/** How the matches open, for the row's description (#9354, #9468). */
+function matchOpenText(action: AgentNodeIdleHintProps["action"]): string {
+  if (action === "installing") return "They open once the agent is installed.";
+  if (action === "setup") return "Set up agent to open them.";
+  if (action === "connect") return "Connect to open them.";
+  if (action === "reconnect") return "Reconnect to open them.";
+  return "They open once the agent is connected.";
+}
+
+/**
+ * What the hint says, for the agent row's description (#9354), `undefined`
+ * where it shows none: the hint itself is hidden from assistive tech.
+ */
+export function agentIdleHintText({
+  agent,
+  action,
+  reasonOffersSetup,
+  matchNames,
+}: Pick<AgentNodeIdleHintProps, "agent" | "action" | "reasonOffersSetup" | "matchNames">):
+  | string
+  | undefined {
+  if (matchNames && matchNames.length > 0) {
+    return `${matchLead(matchNames)} ${matchOpenText(action)}`;
+  }
+  if (action === "installing") return `Installing the agent on ${agent.config.host}…`;
+  if (action === "setup") {
+    return reasonOffersSetup
+      ? undefined
+      : `The agent is not installed on ${agent.config.host} yet.`;
+  }
+  return `${connectionStateWord("notConnected")}.`;
+}
+
 /**
  * What an expanded agent that is not connected shows in place of its tree:
  * that the agent installs, that it is not installed yet, or that it is not
  * connected. Under a search it names the matches it holds and how to open
- * them (#9468).
+ * them (#9468). It stands in the agent's group of the Remote agents tree,
+ * which owns only tree items (#9354): hidden from assistive tech, its links
+ * pointer-only. The row says it ({@link agentIdleHintText}); its menu has
+ * Connect and Set up agent….
  */
 export function AgentNodeIdleHint({
   agent,
@@ -46,17 +88,19 @@ export function AgentNodeIdleHint({
   onConnect,
 }: AgentNodeIdleHintProps) {
   if (matchNames && matchNames.length > 0) {
-    const label = matchNames.length === 1 ? "Match" : "Matches";
     return (
-      <p className="agent-node__hint" data-testid={`agent-offline-matches-${agent.id}`}>
-        {`${label} on this agent: ${matchNameList(matchNames)}. `}
-        {action === "installing" ? (
-          "They open once the agent is installed."
-        ) : action === "setup" ? (
+      <p
+        className="agent-node__hint"
+        aria-hidden="true"
+        data-testid={`agent-offline-matches-${agent.id}`}
+      >
+        {`${matchLead(matchNames)} `}
+        {action === "setup" ? (
           <>
             <button
               type="button"
               className="agent-node__link"
+              tabIndex={-1}
               onClick={() => openSetupDialog()}
               data-testid={`agent-offline-matches-setup-${agent.id}`}
             >
@@ -69,6 +113,7 @@ export function AgentNodeIdleHint({
             <button
               type="button"
               className="agent-node__link"
+              tabIndex={-1}
               onClick={onConnect}
               data-testid={`agent-offline-matches-connect-${agent.id}`}
             >
@@ -77,14 +122,15 @@ export function AgentNodeIdleHint({
             {" to open them."}
           </>
         ) : (
-          "They open once the agent is connected."
+          matchOpenText(action)
         )}
       </p>
     );
   }
+  const text = agentIdleHintText({ agent, action, reasonOffersSetup });
   return action === "installing" ? (
-    <p className="agent-node__hint" data-testid={`agent-empty-${agent.id}`}>
-      Installing the agent on {agent.config.host}…
+    <p className="agent-node__hint" aria-hidden="true" data-testid={`agent-empty-${agent.id}`}>
+      {text}
     </p>
   ) : action === "setup" ? (
     // No agent on the host yet (#5851): name the host and the next step.
@@ -92,11 +138,12 @@ export function AgentNodeIdleHint({
     // (#6721), so say it once: this line only stands in without one
     // (#7262).
     reasonOffersSetup ? null : (
-      <p className="agent-node__hint" data-testid={`agent-empty-${agent.id}`}>
-        The agent is not installed on {agent.config.host} yet.{" "}
+      <p className="agent-node__hint" aria-hidden="true" data-testid={`agent-empty-${agent.id}`}>
+        {text}{" "}
         <button
           type="button"
           className="agent-node__link"
+          tabIndex={-1}
           onClick={() => openSetupDialog()}
           data-testid={`agent-empty-setup-${agent.id}`}
         >
@@ -108,8 +155,8 @@ export function AgentNodeIdleHint({
     // One connect affordance (#5980): the row's own Connect action.
     // A second "Connect" link here made the expanded row differ from
     // the collapsed one for the same state.
-    <p className="agent-node__hint" data-testid={`agent-empty-${agent.id}`}>
-      {`${connectionStateWord("notConnected")}.`}
+    <p className="agent-node__hint" aria-hidden="true" data-testid={`agent-empty-${agent.id}`}>
+      {text}
     </p>
   );
 }

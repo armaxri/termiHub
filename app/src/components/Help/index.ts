@@ -1,3 +1,3 @@
 export { ReportProblemDialog, ReportProblemModal } from "./ReportProblemDialog";
 export type { ReportProblemModalProps } from "./ReportProblemDialog";
-export { openReportProblem, useReportProblemStore } from "./reportProblemStore";
+export { openCrashReport, openReportProblem, useReportProblemStore } from "./reportProblemStore";

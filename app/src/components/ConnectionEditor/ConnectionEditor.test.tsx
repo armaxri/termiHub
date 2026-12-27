@@ -1746,6 +1746,38 @@ describe("ConnectionEditor — Set up SSH agent button", () => {
     expect(query("ssh-setup-agent")).toBeNull();
   });
 
+  // A remote agent signs in with this computer's ssh-agent too (#9467): the
+  // same button under Method, by the same slot.
+  it("shows the Set up SSH agent button in a remote agent's editor for SSH agent auth", async () => {
+    const addTabSpy = vi.fn();
+    useAppStore.setState({ addTab: addTabSpy });
+    const agent = makeAgent({
+      id: "agent-ssh-agent",
+      config: { host: "build.example", port: 22, username: "ops", authMethod: "agent" },
+    });
+    seedAgentsRegion({ remoteAgents: [agent] });
+
+    await renderFor(agent.id);
+    await flush();
+
+    const button = query("ssh-setup-agent") as HTMLButtonElement | null;
+    expect(button?.textContent).toBe("Set up SSH agent");
+    act(() => button!.click());
+    await flush();
+    expect(addTabSpy).toHaveBeenCalledTimes(1);
+    expect(addTabSpy.mock.calls[0][0]).toBe("Set up SSH agent");
+  });
+
+  it("hides the Set up SSH agent button in a remote agent's editor for password auth", async () => {
+    const agent = makeAgent({ id: "agent-password" });
+    seedAgentsRegion({ remoteAgents: [agent] });
+
+    await renderFor(agent.id);
+    await flush();
+
+    expect(query("ssh-setup-agent")).toBeNull();
+  });
+
   it("opens a 'Set up SSH agent' local tab when clicked", async () => {
     const addTabSpy = vi.fn();
     useAppStore.setState({ addTab: addTabSpy });

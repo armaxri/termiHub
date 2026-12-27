@@ -1,0 +1,10 @@
+{
+  "reason": "^Docker session container fixtures unavailable: (no container runtime available|the docker daemon runs windows containers)",
+  "nodeid": "tests/test_docker_initial_command\\.py::",
+  "lanes": ["bulk-macos", "bulk-windows"],
+  "why": "The Docker session initial command / command marks suite (#9521) opens real Linux containers (the ssh-password compose fixture, alpine:3). The hosted macOS runners ship no container runtime; on Windows the daemon runs only Windows containers. 3 tests per lane.",
+  "max_skips": {
+    "bulk-macos": 3,
+    "bulk-windows": 3
+  }
+}

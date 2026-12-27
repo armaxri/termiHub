@@ -13,6 +13,9 @@ import {
   TOGGLE_SESSION_LOGGING_EVENT,
 } from "./contextCommands";
 import { useServicesView } from "@/components/ServicesSidebar/servicesView";
+import { toast } from "@/components/ui/Toast/toast";
+import { getStackEntries } from "@/components/ui/Toast/toastStackModel";
+import { getDefaultBindings } from "./keybindings";
 import { useAppStore, getActiveTab } from "@/store/appStore";
 import { setWorkflowRunViewForTest } from "@/store/workflowRunBridge";
 import { getActiveTabGroupId } from "@/store/layoutSelectors";
@@ -100,6 +103,8 @@ describe("CONTEXT_COMMANDS registry", () => {
         "scroll-to-latest-output",
         "show-services",
         "stop-all-services",
+        // #9499
+        "dismiss-all-notifications",
         // #7141
         "lock-passwords",
         // #7187
@@ -157,6 +162,35 @@ describe("the services (#6028, slice 6)", () => {
     expect(useServicesView.getState().stopAllRequested).toBe(true);
     expect(CONTEXT_COMMANDS["stop-all-services"].isAvailable()).toBe(true);
     useServicesView.getState().takeStopAll();
+  });
+});
+
+describe("Dismiss all notifications (#9499)", () => {
+  afterEach(() => toast.dismiss());
+
+  it("is off with nothing to dismiss, and keeps a loading toast", () => {
+    toast.dismiss();
+    const cmd = CONTEXT_COMMANDS["dismiss-all-notifications"];
+    expect(cmd.isAvailable()).toBe(false);
+    expect(cmd.unavailableReason).toBe("No notifications to dismiss");
+    toast.loading("Deploying agent…", { id: "deploy" });
+    expect(cmd.isAvailable()).toBe(false);
+    toast.error("Couldn't start tunnel", { id: "e1" });
+    toast.warning("Monitor “web” is down", { id: "w1" });
+    expect(cmd.isAvailable()).toBe(true);
+    cmd.run();
+    expect(getStackEntries().map((e) => e.id)).toEqual(["deploy"]);
+    expect(cmd.isAvailable()).toBe(false);
+  });
+
+  it("is listed in the palette, unbound", () => {
+    const binding = getDefaultBindings().find((b) => b.action === "dismiss-all-notifications");
+    expect(binding).toMatchObject({
+      label: "Dismiss all notifications",
+      macDefault: null,
+      winLinuxDefault: null,
+      configurable: true,
+    });
   });
 });
 
@@ -768,16 +802,25 @@ describe("clear-terminal / find-in-terminal", () => {
     expect(events[0].detail.tabId).toBe(tabId);
   });
 
-  it("find-in-terminal toggles the terminal search for the focused terminal", () => {
+  it("find-in-terminal opens the terminal search for the focused terminal", () => {
     const tabId = addActiveTab("terminal");
-    const toggleSpy = vi.spyOn(useAppStore.getState(), "toggleTerminalSearch");
+    const openSpy = vi.spyOn(useAppStore.getState(), "openTerminalSearch");
     CONTEXT_COMMANDS["find-in-terminal"].run();
-    expect(toggleSpy).toHaveBeenCalledWith(tabId);
+    expect(openSpy).toHaveBeenCalledWith(tabId);
+  });
+
+  it("find-in-terminal keeps an open search bar open and asks it to focus (#9457)", () => {
+    const tabId = addActiveTab("terminal");
+    CONTEXT_COMMANDS["find-in-terminal"].run();
+    const firstRequest = useAppStore.getState().terminalSearchFocusRequest[tabId];
+    CONTEXT_COMMANDS["find-in-terminal"].run();
+    expect(useAppStore.getState().terminalSearchVisible[tabId]).toBe(true);
+    expect(useAppStore.getState().terminalSearchFocusRequest[tabId]).toBe(firstRequest + 1);
   });
 
   it("run() is inert on a non-terminal tab", () => {
     addActiveTab("editor");
-    const toggleSpy = vi.spyOn(useAppStore.getState(), "toggleTerminalSearch");
+    const toggleSpy = vi.spyOn(useAppStore.getState(), "openTerminalSearch");
     const events: CustomEvent[] = [];
     const listener = (e: Event) => events.push(e as CustomEvent);
     window.addEventListener("termihub:clear-terminal", listener);

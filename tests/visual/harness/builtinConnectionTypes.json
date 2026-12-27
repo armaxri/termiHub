@@ -55,7 +55,7 @@
               "key": "customShellPath",
               "label": "Shell executable path",
               "placeholder": "e.g. /usr/local/bin/myshell",
-              "required": false,
+              "required": true,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": true,
               "visibleWhen": {
@@ -95,11 +95,11 @@
             },
             {
               "default": false,
-              "description": "Add a shell hook for command marks (OSC 133) and PowerShell's directory",
+              "description": "Add a small hook to the shell for command marks (OSC 133)",
               "fieldType": {
                 "type": "boolean"
               },
-              "helpText": "The file browser follows the shell's current directory without this: termiHub reads it from the operating system, and nothing is typed into your shell.\n\nTurn this on for command marks — jumping between prompts, selecting or copying a command's output, and the success/failure marker next to each finished command. termiHub then types a small hook into bash or zsh once the prompt is up and keeps it off the screen, but the hook stays in the shell: it is in the shell's history, its functions show up in `set`, and PROMPT_COMMAND / precmd and PS1 are extended (bash also gets `shopt -s checkwinsize`). fish, cmd and PowerShell get it as a startup option instead, and Git Bash on Windows through its environment (typed only if your profile replaces PROMPT_COMMAND), so nothing is typed.\n\nPowerShell: the file browser follows PowerShell's current directory only with this on. Its location is not the directory the operating system sees, so without the hook a `cd` in PowerShell is not followed. With it on, PowerShell's `prompt` and PSConsoleHostReadLine functions are wrapped and a few `$__th_` variables are set in the session.\n\nConnections saved while this was on by default were switched off once when you updated; turn it back on here if you want it.",
+              "helpText": "Turn this on to jump between prompts, select or copy a command's output, and see whether each command succeeded. termiHub types it into bash or zsh once the prompt is up and keeps it off the screen; fish, cmd, PowerShell and Git Bash on Windows get it at start, so nothing is typed. The hook stays in the shell: it is in the history and in `set`, and it extends PROMPT_COMMAND / precmd and PS1.\n\nPowerShell: the file browser follows `cd` only with this on. The hook wraps the `prompt` and PSConsoleHostReadLine functions and sets a few `$__th_` variables.",
               "key": "shellIntegration",
               "label": "Command marks (shell hook)",
               "required": false,
@@ -707,11 +707,11 @@
             },
             {
               "default": false,
-              "description": "Type a small hook into the remote shell for command marks (OSC 133)",
+              "description": "Add a small hook to the shell for command marks (OSC 133)",
               "fieldType": {
                 "type": "boolean"
               },
-              "helpText": "The file browser follows the remote shell's current directory without this: termiHub reads it over a separate channel of the same SSH connection, and nothing is typed into your shell. That needs a Unix host with /proc (Linux) or lsof (macOS, BSD) and a login shell other than PowerShell.\n\nOn a Windows host (OpenSSH default shell cmd.exe, PowerShell or Git Bash), and with a PowerShell login shell on any host, the file browser follows cd only with this turned on: PowerShell's location (Set-Location) is not the directory the operating system sees, and Windows offers no safe way to read another shell's directory from outside it. For cmd.exe the hook adds the marks to your PROMPT; termiHub erases the typed line from the screen and clears it from the console's command history (Alt+F7), so nothing else changes.\n\nTurn this on for command marks — jumping between prompts, selecting or copying a command's output, and the success/failure marker next to each finished command. termiHub first asks the host which login shell it runs, then types a small hook into it once the prompt is up and keeps it off the screen, but the hook stays in the shell: it is in the shell's history, its functions show up in `set`, and PROMPT_COMMAND / precmd and PS1 are extended (bash also gets `shopt -s checkwinsize`). Without the hook, a remote bash 3.2 whose startup files leave `checkwinsize` off keeps its old width after a resize made while a command runs, until the next resize at a prompt; local shells do not have this problem. On a Windows PowerShell host the hook's echo cannot be filtered out, so the screen is cleared once after it, which also clears the login banner. On a PowerShell host the hook leaves one line of setup in PowerShell's history per session: it is saved to PowerShell's history file and comes back with the up arrow. PowerShell saves a typed line before it runs, so the hook cannot keep itself out.\n\nConnections saved while this was on by default were switched off once when you updated; turn it back on here if you want it.",
+              "helpText": "Turn this on to jump between prompts, select or copy a command's output, and see whether each command succeeded. termiHub types it into the remote login shell once the prompt is up and keeps it off the screen. The hook stays in the shell: it is in the history and in `set`, and it extends PROMPT_COMMAND / precmd and PS1.\n\nOn a Windows host (cmd.exe, PowerShell or Git Bash) and with a PowerShell login shell on any host, the file browser follows `cd` only with this on: PowerShell's location (Set-Location) is not the directory the system sees. For cmd.exe the typed line is erased and cleared from the command history (Alt+F7). On a PowerShell host the hook leaves one line of setup in PowerShell's history per session: it is saved to the history file and comes back with the up arrow.",
               "key": "shellIntegration",
               "label": "Command marks (shell hook)",
               "required": false,
@@ -1292,6 +1292,19 @@
               "supportsTildeExpansion": false
             },
             {
+              "description": "User the shell runs as",
+              "fieldType": {
+                "type": "text"
+              },
+              "helpText": "A user name or UID, optionally with a group: name, UID, name:group or UID:GID. In New mode the container runs as this user too.",
+              "key": "user",
+              "label": "User",
+              "placeholder": "Blank: the image's default user",
+              "required": false,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false
+            },
+            {
               "description": "Directory the shell opens in. Empty: the shell's usual directory",
               "fieldType": {
                 "type": "text"
@@ -1302,6 +1315,30 @@
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": true
+            },
+            {
+              "description": "Command to run after the shell starts",
+              "fieldType": {
+                "type": "text"
+              },
+              "key": "initialCommand",
+              "label": "Initial command",
+              "required": false,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false
+            },
+            {
+              "default": false,
+              "description": "Add a small hook to the shell for command marks (OSC 133)",
+              "fieldType": {
+                "type": "boolean"
+              },
+              "helpText": "Turn this on to jump between prompts, select or copy a command's output, and see whether each command succeeded. termiHub types it into bash or zsh in the container once the prompt is up and keeps it off the screen; other shells get nothing. The hook stays in the shell: it is in the history and in `set`, and it extends PROMPT_COMMAND / precmd and PS1.",
+              "key": "shellIntegration",
+              "label": "Command marks (shell hook)",
+              "required": false,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false
             },
             {
               "default": true,
@@ -1437,6 +1474,18 @@
               "required": true,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
+            },
+            {
+              "description": "User the shell runs as",
+              "fieldType": {
+                "type": "text"
+              },
+              "key": "user",
+              "label": "User",
+              "placeholder": "Blank: the distribution's default user",
+              "required": false,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false
             }
           ],
           "key": "connection",
@@ -1470,11 +1519,11 @@
             },
             {
               "default": false,
-              "description": "Type a small hook into the distribution's shell for command marks (OSC 133)",
+              "description": "Add a small hook to the shell for command marks (OSC 133)",
               "fieldType": {
                 "type": "boolean"
               },
-              "helpText": "The file browser follows the shell's current directory without this: termiHub reads it from the shell's process inside the distribution, and nothing is typed into your shell.\n\nTurn this on for command marks — jumping between prompts, selecting or copying a command's output, and the success/failure marker next to each finished command. termiHub then types a `source` line into bash or zsh once the prompt is up; that line and a short notice stay visible, and the hook stays in the shell: it is in the shell's history, its functions show up in `set`, and PROMPT_COMMAND / precmd and PS1 are extended (bash also gets `shopt -s checkwinsize`).\n\nWSL connections saved while this was on by default were switched off once when you updated; turn it back on here if you want it.",
+              "helpText": "Turn this on to jump between prompts, select or copy a command's output, and see whether each command succeeded. termiHub types a `source` line into bash or zsh once the prompt is up; that line and a short notice stay visible. The hook stays in the shell: it is in the history and in `set`, and it extends PROMPT_COMMAND / precmd and PS1.",
               "key": "shellIntegration",
               "label": "Command marks (shell hook)",
               "required": false,

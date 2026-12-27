@@ -196,6 +196,13 @@ describe("ConnectionEditor — tab panel and title heading (#6598)", () => {
     }
   );
 
+  it("names its tab list after the editor, not Settings (#9446)", async () => {
+    await render({ connectionId: EXISTING.id, folderId: null });
+    expect(container.querySelector('[role="tablist"]')?.getAttribute("aria-label")).toBe(
+      "Connection editor pages"
+    );
+  });
+
   it("names the panel after the newly selected tab", async () => {
     await render({ connectionId: EXISTING.id, folderId: null });
     const other = tabs().find((t) => t.getAttribute("aria-selected") !== "true")!;

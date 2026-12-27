@@ -244,6 +244,9 @@ pub enum IpcErrorCode {
     /// tag, or a registry that refused access — from a core
     /// `ConnectFailureKind::ImageUnavailable` (#8754).
     ImageUnavailable,
+    /// The user a WSL or Docker shell is set to run as does not exist in its
+    /// target, from a core `ConnectFailureKind::UserNotFound` (#9507).
+    UserNotFound,
     /// An agent update was refused because the binary's signature did not
     /// verify (the agent's `UPDATE_SIGNATURE_REJECTED`, or the desktop's own
     /// check before upload). The security failure: nothing was changed, and
@@ -328,6 +331,7 @@ impl IpcErrorCode {
             K::HelperUnavailable => Self::HelperUnavailable,
             K::SecurityUnsupported => Self::SecurityUnsupported,
             K::ImageUnavailable => Self::ImageUnavailable,
+            K::UserNotFound => Self::UserNotFound,
         }
     }
 
@@ -982,6 +986,12 @@ mod tests {
                 K::ImageUnavailable,
                 IpcErrorCode::ImageUnavailable,
                 "image_unavailable",
+            ),
+            // A shell user the target does not have (#9507).
+            (
+                K::UserNotFound,
+                IpcErrorCode::UserNotFound,
+                "user_not_found",
             ),
         ];
         // Every core kind but `AuthFailed` (its own variant) has a case.

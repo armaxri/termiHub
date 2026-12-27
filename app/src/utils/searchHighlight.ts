@@ -1,5 +1,6 @@
 import { t, tf } from "@/i18n/catalog";
 import type { MatchRange } from "@/utils/textHighlight";
+import { formatCount } from "@/utils/formatters";
 
 export type { MatchRange } from "@/utils/textHighlight";
 
@@ -78,7 +79,15 @@ export function noResultsHint(): string {
 /** `"1 match"`, `"3 matches"`, `"No matches"`: every search's count (#6840). */
 export function matchCountLabel(count: number): string {
   if (count === 0) return t("search.count.none");
-  return count === 1 ? t("search.count.one") : tf("search.count", { count: String(count) });
+  return count === 1 ? t("search.count.one") : tf("search.count", { count: formatCount(count) });
+}
+
+/**
+ * A count that stopped at `limit` and may go on (#9457): `"5,000+ matches"`,
+ * so a capped search never passes its cap off as the total.
+ */
+export function matchCountAtLeastLabel(limit: number): string {
+  return tf("search.count.atLeast", { count: formatCount(limit) });
 }
 
 /**
@@ -87,7 +96,12 @@ export function matchCountLabel(count: number): string {
  */
 export function matchPositionLabel(index: number, count: number): string {
   if (count === 0) return matchCountLabel(0);
-  return tf("search.position", { index: String(index), count: String(count) });
+  return tf("search.position", { index: formatCount(index), count: formatCount(count) });
+}
+
+/** {@link matchPositionLabel} for a count capped at `limit` (#9457): `"2 of 5,000+"`. */
+export function matchPositionAtLeastLabel(index: number, limit: number): string {
+  return tf("search.position.atLeast", { index: formatCount(index), count: formatCount(limit) });
 }
 
 /**

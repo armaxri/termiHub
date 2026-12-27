@@ -1,7 +1,8 @@
 /**
  * #7270: a background session's row action (Start, or Attach; #8148) is
  * its own control beside the tree row's button, never inside it (a button
- * holds no other), so keyboard and screen-reader users reach it.
+ * holds no other). It is pointer-only, as the row's "…" (#9377): a tree owns
+ * only tree items, so Enter on the row and its menu take it for the keyboard.
  *
  * #8148: the row follows the shared row: one hover action (Attach when
  * running, Start when stopped), Stop and the rest in the "…", and one state
@@ -18,8 +19,7 @@
  *   narrow row lets step back with the star), and the name is still cut in
  *   its middle (the nameCuts audit) and clear of every control (the layout
  *   audit, as rowActionFocus);
- * - from keyboard focus on the row, Tab reaches each action in turn, with
- *   its focus ring clear of the name;
+ * - each action is no Tab stop and hidden from assistive tech (#9377);
  * - hovered, focused and selected, the row shows the same actions in the same
  *   slots, star, actions, "…" (#8115).
  *
@@ -300,22 +300,18 @@ for (const theme of THEMES) {
           .locator(tid("sidebar"))
           .screenshot({ path: join(DIR, `${r.id}--hover--${width}--${theme}.png`) });
 
-        // Keyboard: from the focused row, Tab reaches each action in turn.
-        await page.mouse.move(0, 0);
-        await row.evaluate((el) => (el as HTMLElement).focus());
+        // Keyboard (#9377): pointer-only, as the row's "…"; a tree owns only
+        // tree items, so Enter on the row and its menu take the action.
         for (const action of r.actions) {
-          await page.keyboard.press("Tab");
-          await settle(page);
-          const focused = await page.evaluate(
-            () => (document.activeElement as HTMLElement | null)?.dataset.testid ?? null
+          const button = page.locator(tid(`persistent-${action}-${r.id}`));
+          expect(await button.getAttribute("tabindex"), `${r.id}: ${action} is no Tab stop`).toBe(
+            "-1"
           );
-          expect(focused, `${r.id}: Tab reaches ${action}`).toBe(`persistent-${action}-${r.id}`);
-          await audit(page, `${r.id} ${action} focused`);
-          await page
-            .locator(tid("sidebar"))
-            .screenshot({ path: join(DIR, `${r.id}--focus-${action}--${width}--${theme}.png`) });
+          expect(
+            await button.getAttribute("aria-hidden"),
+            `${r.id}: ${action} is hidden from assistive tech`
+          ).toBe("true");
         }
-        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       }
     });
   }

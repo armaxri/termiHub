@@ -1,5 +1,6 @@
 import type { AppSettings } from "@/types/connection";
 import type { ConnectionConfig } from "@/types/terminal";
+import { agentFeatureEnabled, type AgentFeatureSource } from "@/utils/agentFeatures";
 import { readConfigBoolean } from "@/utils/connectionConfigFields";
 
 /** A host metric that can show as a chip in the status bar (#5754). */
@@ -54,12 +55,18 @@ export interface MonitoringEnabledInput {
   globalEnabled: boolean;
   /** The "Monitor local shells" setting; unset means off (#5754). */
   monitorLocalShells: boolean | undefined;
+  /**
+   * For an agent session: the agent hosting it, whose own System monitoring
+   * switch turns its monitoring off (#9472). Absent or unknown reads as on.
+   */
+  agent?: AgentFeatureSource | null;
 }
 
 /**
  * Whether a tab that supports monitoring should collect host metrics.
  *
- * A connection's explicit `enableMonitoring` always wins. Otherwise remote
+ * An agent session whose agent turned System monitoring off never collects
+ * (#9472), whatever its own connection says. Otherwise a connection's explicit `enableMonitoring` always wins. Otherwise remote
  * sessions follow the global default and local shells stay off unless the
  * user turned on "Monitor local shells" (#5754): the machine termiHub runs on
  * has its own system monitor, so its numbers are clutter by default.
@@ -69,8 +76,12 @@ export function isMonitoringEnabledForTab({
   config,
   globalEnabled,
   monitorLocalShells,
+  agent,
 }: MonitoringEnabledInput): boolean {
   if (!config) return false;
+  if (connectionType === "remote-session" && !agentFeatureEnabled(agent, "monitoring")) {
+    return false;
+  }
   const override = readConfigBoolean(config, "enableMonitoring");
   if (override !== undefined) return override;
   if (connectionType === "local") return globalEnabled && monitorLocalShells === true;

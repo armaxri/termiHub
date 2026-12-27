@@ -29,14 +29,19 @@ const START_FAILURE_CODES: ReadonlySet<number> = new Set([126, 127, 9009, 0xc000
 const SHELL_SESSION_TYPES: ReadonlySet<string> = new Set(["local", "wsl", "docker"]);
 
 /**
- * Whether a session of `identity` is a shell termiHub starts on this machine:
- * a local shell, a WSL distribution's shell or a Docker / Podman shell, not
- * one run through an agent.
+ * Whether a session of `identity` is a shell termiHub starts: a local shell,
+ * a WSL distribution's shell or a Docker / Podman shell, on this machine or
+ * on an agent (#9506). An agent runs the same backends, so its shell that
+ * exits at once never started either, as long as `agentLinkUp`: the agent
+ * reported the exit over a live link. Once the link dropped, the session
+ * ended with it and Reconnect is the fix.
  */
 export function isStartedShell(
-  identity: Pick<ConnectOverlayIdentity, "sessionType" | "viaAgent">
+  identity: Pick<ConnectOverlayIdentity, "sessionType" | "viaAgent">,
+  agentLinkUp = false
 ): boolean {
-  return !identity.viaAgent && SHELL_SESSION_TYPES.has(identity.sessionType);
+  if (!SHELL_SESSION_TYPES.has(identity.sessionType)) return false;
+  return !identity.viaAgent || agentLinkUp;
 }
 
 /**
@@ -65,14 +70,16 @@ export function isShellStartFailure(exit: {
 /**
  * The hint for a shell that exited at once, naming the program where the
  * connection says it: the Docker Shell setting, the WSL distribution, the local
- * shell. `savedConnection`: the fix is in this connection's settings.
+ * shell. A Docker shell set to run as a user names the user (#9507): a user
+ * the container lacks fails the exec at once with 126.
+ * `savedConnection`: the fix is in this connection's settings.
  * `endedClean`: it ended with code 0, so it ran but is no interactive shell
  * (#8846).
  */
 export function shellStartFailureHint(
   identity: Pick<
     ConnectOverlayIdentity,
-    "sessionType" | "shellProgram" | "containerShell" | "distribution"
+    "sessionType" | "shellProgram" | "containerShell" | "distribution" | "shellUser"
   >,
   savedConnection: boolean,
   endedClean = false
@@ -80,6 +87,7 @@ export function shellStartFailureHint(
   if (endedClean) return cleanStartHint(identity);
   switch (identity.sessionType) {
     case "docker":
+      if (identity.shellUser) return tf("drop.shellStart.dockerUser", { user: identity.shellUser });
       return identity.containerShell
         ? tf("drop.shellStart.dockerNamed", { program: identity.containerShell })
         : t("drop.shellStart.docker");
@@ -135,11 +143,13 @@ export function shellStartFixInSettings(
  * The connection-editor fields Edit connection focuses for a shell that
  * exited at once, most likely first: a Docker connection's Shell, a WSL
  * connection's distribution, a local connection's custom path, else its shell.
+ * A Docker connection set to run as a user (`shellUser`) focuses its User
+ * first (#9507).
  */
-export function shellStartEditFields(sessionType: string): readonly string[] {
+export function shellStartEditFields(sessionType: string, shellUser?: string): readonly string[] {
   switch (sessionType) {
     case "docker":
-      return ["shell"];
+      return shellUser ? ["user", "shell"] : ["shell"];
     case "wsl":
       return ["distribution"];
     default:

@@ -51,7 +51,13 @@ import { clock } from "@/utils/clock";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { NetworkStepButton } from "@/components/Terminal/NetworkStepButton";
+import { AutoReconnectNote, reconnectGaveUpText } from "@/components/Terminal/AutoReconnectNote";
 interface RemoteDesktopOverlayProps {
+  /**
+   * The tab the session runs in (#9544): a lost link on a connection with
+   * Auto-reconnect off says so, with a link to the saved connection's switch.
+   */
+  tabId?: string;
   state: GraphicalSessionState;
   host: string;
   /** `"rdp"` or `"vnc"`, for the type chip. */
@@ -120,6 +126,9 @@ interface RemoteDesktopOverlayProps {
  * session, the user's own Disconnect, or a lost connection.
  */
 function restingCause(state: GraphicalSessionState, message: string | null, host: string): string {
+  // A spent budget (#9544): the note says how often termiHub tried, so the
+  // cause line says what was lost and the last error goes behind Details.
+  if (giveUpReason(message) !== null) return sessionEndedCause("lost", null, host);
   switch (state) {
     case "serverClosed":
       return sessionEndedCause("server", message, host);
@@ -129,6 +138,18 @@ function restingCause(state: GraphicalSessionState, message: string | null, host
     default:
       return sessionEndedCause("lost", message, host);
   }
+}
+
+/** The backend's give-up message: `Reconnect failed after N attempts[: reason]`. */
+const GIVE_UP_MESSAGE = /^Reconnect failed after \d+ attempts(?:: ([\s\S]*))?$/;
+
+/**
+ * The last attempt's error in the backend's give-up message (#9544), `""`
+ * when it named none, or `null` when `message` is not a give-up message.
+ */
+function giveUpReason(message: string | null): string | null {
+  const match = message ? GIVE_UP_MESSAGE.exec(message.trim()) : null;
+  return match ? (match[1]?.trim() ?? "") : null;
 }
 
 /**
@@ -177,6 +198,7 @@ function useWaitOpen(nextAttemptAt: number | null): boolean {
  * `null` while the session is active so the canvas shows through.
  */
 export function RemoteDesktopOverlay({
+  tabId,
   state,
   host,
   protocol = "rdp",
@@ -450,6 +472,13 @@ export function RemoteDesktopOverlay({
   const EndIcon = SESSION_END_ICONS[endKind];
   const heading = connectionStateHeading("ended");
   const cause = restingCause(state, message, host);
+  // Only a lost link can be explained by the Auto-reconnect switch or a spent
+  // budget (#9544); "You disconnected" and "The server ended the session"
+  // were never retried.
+  const lostLink = state === "disconnected";
+  const gaveUpAttempts =
+    lostLink && reconnectAttempt >= MAX_RECONNECT_ATTEMPTS ? reconnectAttempt : undefined;
+  const lastError = lostLink ? giveUpReason(message) : null;
   return (
     <div className="rd-overlay" data-testid="remote-desktop-overlay-error">
       <ConnectProgress
@@ -466,7 +495,9 @@ export function RemoteDesktopOverlay({
         // Failures the user must act on interrupt; an intentional close
         // (server logoff, closed) is a polite state change (#4514).
         announce={closed ? "polite" : "assertive"}
-        announcement={`${heading}. ${cause}`}
+        announcement={[`${heading}.`, cause, gaveUpAttempts && reconnectGaveUpText(gaveUpAttempts)]
+          .filter(Boolean)
+          .join(" ")}
         describedBy={messageId}
         autoFocusPrimaryAction={isActive}
         timeText=""
@@ -499,6 +530,13 @@ export function RemoteDesktopOverlay({
         <div id={messageId} className="rd-overlay__sub" data-testid="remote-desktop-ended-cause">
           {cause}
         </div>
+        <AutoReconnectNote
+          tabId={tabId}
+          linkDrop={lostLink}
+          gaveUpAttempts={gaveUpAttempts}
+          testIdPrefix="remote-desktop"
+        />
+        {lastError ? <ConnectErrorDetails error={lastError} /> : null}
       </ConnectProgress>
     </div>
   );

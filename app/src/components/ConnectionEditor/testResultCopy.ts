@@ -414,6 +414,8 @@ interface HeadingInputs {
   serialPort?: string;
   authMethod?: string;
   image?: string;
+  /** A stopped Compose service is headed as a service (#9503). */
+  composeService?: string;
 }
 
 /** The {@link HeadingInputs} of a Test of `typeId` with `settings`. */
@@ -431,6 +433,7 @@ function headingInputs(
     serialPort: identity.serialPort,
     authMethod,
     image: containerImageOf(config),
+    composeService: identity.composeService,
   };
 }
 
@@ -460,7 +463,8 @@ function testFailureHeading(kind: ConnectionErrorKind, inputs: HeadingInputs): s
           inputs.containerRuntime,
           inputs.serialPort,
           inputs.authMethod,
-          inputs.image
+          inputs.image,
+          inputs.composeService
         ) ?? connectionStateHeading("failed")
       );
   }

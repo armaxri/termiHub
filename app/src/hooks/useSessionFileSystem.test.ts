@@ -117,6 +117,7 @@ vi.mock("@/components/ui", () => ({
     failure: vi.fn(),
     info: vi.fn(),
     loading: vi.fn(),
+    progress: vi.fn(),
     promise: vi.fn(),
     dismiss: vi.fn(),
   },
@@ -204,6 +205,18 @@ import {
   sessionWriteFile,
 } from "@/services/api";
 import { useSessionFileSystem } from "./useSessionFileSystem";
+import { downloadSessionEntryTo } from "./sessionFileDownload";
+
+/** The remote file the download tests fetch into `/local`. */
+const REMOTE_FILE: FileEntry = {
+  name: "file.txt",
+  path: "/remote/dir/file.txt",
+  isDirectory: false,
+  size: 12,
+  modified: "",
+  permissions: null,
+  writable: null,
+};
 import { useAppStore } from "@/store/appStore";
 import { currentFileBrowsersView } from "@/store/fileBrowsersBridge";
 import { seedFileBrowsers, setupFileBrowsersRegion } from "@/test/fileBrowsersRegionTestHarness";
@@ -391,15 +404,20 @@ describe("useSessionFileSystem — SFTP-backed transport (probe resolves)", () =
     return api!;
   }
 
-  it("routes downloadFile through the dedicated session_download channel", async () => {
-    const api = await mountHook();
+  it("routes a file download through the dedicated session_download channel", async () => {
+    await mountHook();
     await act(async () => {
-      await api.downloadFile("/remote/dir/file.txt", "file.txt");
+      await downloadSessionEntryTo(
+        { sessionId: "ssh-1", queueCapable: true },
+        REMOTE_FILE,
+        "/local",
+        { overwrite: true }
+      );
     });
     expect(vi.mocked(sessionDownload)).toHaveBeenCalledWith(
       "ssh-1",
       "/remote/dir/file.txt",
-      "/local/save.txt",
+      "/local/file.txt",
       true,
       expect.any(Function)
     );
@@ -485,12 +503,22 @@ describe("useSessionFileSystem — SFTP-backed transport (probe resolves)", () =
     expect(String(refusal)).toMatch(/already exists/);
   });
 
-  it("downloads to a Save-as path the dialog already confirmed (#7734)", async () => {
-    const api = await mountHook();
+  it("downloads over an existing file only after a confirmed Replace (#7734)", async () => {
+    await mountHook();
     await act(async () => {
-      await api.downloadFile("/remote/dir/file.txt", "file.txt");
+      await downloadSessionEntryTo(
+        { sessionId: "ssh-1", queueCapable: true },
+        REMOTE_FILE,
+        "/local"
+      );
+      await downloadSessionEntryTo(
+        { sessionId: "ssh-1", queueCapable: true },
+        REMOTE_FILE,
+        "/local",
+        { overwrite: true }
+      );
     });
-    expect(vi.mocked(sessionDownload).mock.calls[0][3]).toBe(true);
+    expect(vi.mocked(sessionDownload).mock.calls.map((c) => c[3])).toEqual([false, true]);
   });
 
   it("wires openInVscode to session_vscode_open_remote", async () => {
@@ -667,15 +695,20 @@ describe("useSessionFileSystem — byte-based transport (probe rejects)", () => 
     return api!;
   }
 
-  it("falls back to a backend byte copy for downloadFile (no dedicated channel)", async () => {
-    const api = await mountHook();
+  it("falls back to a backend byte copy for a file download (no dedicated channel)", async () => {
+    await mountHook();
     await act(async () => {
-      await api.downloadFile("/remote/dir/file.txt", "file.txt");
+      await downloadSessionEntryTo(
+        { sessionId: "docker-1", queueCapable: false },
+        REMOTE_FILE,
+        "/local",
+        { overwrite: true }
+      );
     });
     expect(vi.mocked(sessionDownloadToLocalFile)).toHaveBeenCalledWith(
       "docker-1",
       "/remote/dir/file.txt",
-      "/local/save.txt",
+      "/local/file.txt",
       true
     );
     expect(vi.mocked(sessionDownload)).not.toHaveBeenCalled();
@@ -684,9 +717,14 @@ describe("useSessionFileSystem — byte-based transport (probe rejects)", () => 
   // A byte-based download is a blocking round-trip with no
   // transfer-progress event, so it must surface its own success/error toast.
   it("surfaces a success toast when a byte-based download succeeds", async () => {
-    const api = await mountHook();
+    await mountHook();
     await act(async () => {
-      await api.downloadFile("/remote/dir/file.txt", "file.txt");
+      await downloadSessionEntryTo(
+        { sessionId: "docker-1", queueCapable: false },
+        REMOTE_FILE,
+        "/local",
+        { overwrite: true }
+      );
     });
     expect(vi.mocked(toast.success)).toHaveBeenCalledTimes(1);
     expect(String(vi.mocked(toast.success).mock.calls[0][0])).toContain("file.txt");
@@ -695,9 +733,14 @@ describe("useSessionFileSystem — byte-based transport (probe rejects)", () => 
 
   it("surfaces an error toast when a byte-based download fails", async () => {
     vi.mocked(sessionDownloadToLocalFile).mockRejectedValueOnce(new Error("permission denied"));
-    const api = await mountHook();
+    await mountHook();
     await act(async () => {
-      await api.downloadFile("/remote/dir/file.txt", "file.txt");
+      await downloadSessionEntryTo(
+        { sessionId: "docker-1", queueCapable: false },
+        REMOTE_FILE,
+        "/local",
+        { overwrite: true }
+      );
     });
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
     expect(vi.mocked(toast.failure)).toHaveBeenCalledTimes(1);
@@ -1519,16 +1562,21 @@ describe("useSessionFileSystem — FTP transport (queue-capable, not SFTP)", () 
     return api!;
   }
 
-  it("routes downloadFile through the queue engine (session_download), not the byte fallback", async () => {
-    const api = await mountHook();
+  it("routes a file download through the queue engine (session_download), not the byte fallback", async () => {
+    await mountHook();
     await act(async () => {
-      await api.downloadFile("/remote/dir/file.txt", "file.txt");
+      await downloadSessionEntryTo(
+        { sessionId: "ftp-1", queueCapable: true },
+        REMOTE_FILE,
+        "/local",
+        { overwrite: true }
+      );
     });
     // Queue path, with only session id + paths — no FTP config/credentials.
     expect(vi.mocked(sessionDownload)).toHaveBeenCalledWith(
       "ftp-1",
       "/remote/dir/file.txt",
-      "/local/save.txt",
+      "/local/file.txt",
       true,
       expect.any(Function)
     );
@@ -1900,7 +1948,7 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
     vi.clearAllMocks();
-    vi.mocked(toast.loading).mockReturnValue("toast-1");
+    vi.mocked(toast.progress).mockReturnValue("toast-1");
     vi.mocked(sessionHasExecCapability).mockRejectedValue(new Error("not sftp-backed"));
     vi.mocked(sessionSupportsRemoteCopy).mockResolvedValue(false);
     // The engine hands the queue its transfer id through the start callback.
@@ -1948,19 +1996,24 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
   }
 
   describe("queue-capable session", () => {
-    it("download: pending toast, seeded download row, no success toast of its own", async () => {
-      const api = await mountHook(true);
+    it("download: no pending toast (the row shows it, #9403), seeded download row, no success toast of its own", async () => {
+      await mountHook(true);
       await act(async () => {
-        await api.downloadFile("/remote/dir/file.txt", "file.txt");
+        await downloadSessionEntryTo(
+          { sessionId: "sess-9", queueCapable: true },
+          REMOTE_FILE,
+          "/local",
+          { overwrite: true }
+        );
       });
       expect(vi.mocked(sessionDownload)).toHaveBeenCalledWith(
         "sess-9",
         "/remote/dir/file.txt",
-        "/local/save.txt",
+        "/local/file.txt",
         true,
         expect.any(Function)
       );
-      expect(vi.mocked(toast.loading)).toHaveBeenCalledWith("Downloading file.txt…");
+      expect(vi.mocked(toast.loading)).not.toHaveBeenCalled();
       expect(vi.mocked(dispatchTransferIntentBestEffort)).toHaveBeenCalledWith("transfer.seed", {
         seed: {
           id: "t-down",
@@ -1968,25 +2021,28 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
           direction: "download",
           name: "file.txt",
           path: "/remote/dir/file.txt",
-          localPath: "/local/save.txt",
+          localPath: "/local/file.txt",
         },
       });
-      expect(vi.mocked(toast.dismiss)).toHaveBeenCalledWith("toast-1");
       expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
       expect(vi.mocked(toast.failure)).not.toHaveBeenCalled();
     });
 
     it("download: an early failure raises the error toast", async () => {
       vi.mocked(sessionDownload).mockRejectedValueOnce(new Error("no such file"));
-      const api = await mountHook(true);
+      await mountHook(true);
       await act(async () => {
-        await api.downloadFile("/remote/dir/file.txt", "file.txt");
+        await downloadSessionEntryTo(
+          { sessionId: "sess-9", queueCapable: true },
+          REMOTE_FILE,
+          "/local",
+          { overwrite: true }
+        );
       });
       expect(vi.mocked(toast.failure)).toHaveBeenCalledWith(
         expect.objectContaining({
           title: "Couldn't download \u201cfile.txt\u201d",
           reason: expect.objectContaining({ message: "no such file" }),
-          id: "toast-1",
         })
       );
     });
@@ -1996,27 +2052,20 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
       vi.mocked(sessionDownload).mockRejectedValueOnce(
         new TransferTerminalError("cancelled", "cancelled")
       );
-      const api = await mountHook(true);
+      await mountHook(true);
       await act(async () => {
-        await api.downloadFile("/remote/dir/file.txt", "file.txt");
+        await downloadSessionEntryTo(
+          { sessionId: "sess-9", queueCapable: true },
+          REMOTE_FILE,
+          "/local",
+          { overwrite: true }
+        );
       });
-      expect(vi.mocked(toast.dismiss)).toHaveBeenCalledWith("toast-1");
       expect(vi.mocked(toast.failure)).not.toHaveBeenCalled();
       expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
     });
 
-    it("download: a cancelled Save-as dialog does nothing", async () => {
-      const { save } = await import("@tauri-apps/plugin-dialog");
-      vi.mocked(save).mockResolvedValueOnce(null);
-      const api = await mountHook(true);
-      await act(async () => {
-        await api.downloadFile("/remote/dir/file.txt", "file.txt");
-      });
-      expect(vi.mocked(sessionDownload)).not.toHaveBeenCalled();
-      expect(vi.mocked(toast.loading)).not.toHaveBeenCalled();
-    });
-
-    it("upload button: seeded upload row, pending toast, then refreshes the listing", async () => {
+    it("upload button: seeded upload row, no pending toast (#9403), then refreshes the listing", async () => {
       await pickForUpload("/local/data.csv");
       const api = await mountHook(true);
       await act(async () => {
@@ -2029,7 +2078,7 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
         false,
         expect.any(Function)
       );
-      expect(vi.mocked(toast.loading)).toHaveBeenCalledWith("Uploading data.csv…");
+      expect(vi.mocked(toast.loading)).not.toHaveBeenCalled();
       expect(vi.mocked(dispatchTransferIntentBestEffort)).toHaveBeenCalledWith("transfer.seed", {
         seed: {
           id: "t-up",
@@ -2039,7 +2088,6 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
           path: "/remote/dir/data.csv",
         },
       });
-      expect(vi.mocked(toast.dismiss)).toHaveBeenCalledWith("toast-1");
       expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
       expect(refreshSession).toHaveBeenCalledTimes(1);
     });
@@ -2057,7 +2105,7 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
         false,
         expect.any(Function)
       );
-      expect(vi.mocked(toast.loading)).toHaveBeenCalledWith("Uploading data.csv…");
+      expect(vi.mocked(toast.loading)).not.toHaveBeenCalled();
     });
 
     it("upload button: a failure raises the error toast and does not refresh", async () => {
@@ -2071,7 +2119,6 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
         expect.objectContaining({
           title: "Couldn't upload \u201cdata.csv\u201d",
           reason: expect.objectContaining({ message: "disk full" }),
-          id: "toast-1",
         })
       );
       expect(refreshSession).not.toHaveBeenCalled();
@@ -2099,24 +2146,31 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
         false,
         expect.any(Function)
       );
-      expect(vi.mocked(toast.loading)).toHaveBeenCalledWith("Uploading report.pdf…");
+      expect(vi.mocked(toast.loading)).not.toHaveBeenCalled();
       expect(refreshSession).toHaveBeenCalledTimes(1);
     });
   });
 
   describe("byte-based session", () => {
     it("download: writes the bytes locally with its own success toast", async () => {
-      const api = await mountHook(false);
+      await mountHook(false);
       await act(async () => {
-        await api.downloadFile("/remote/dir/file.txt", "file.txt");
+        await downloadSessionEntryTo(
+          { sessionId: "sess-9", queueCapable: false },
+          REMOTE_FILE,
+          "/local",
+          { overwrite: true }
+        );
       });
       expect(vi.mocked(sessionDownloadToLocalFile)).toHaveBeenCalledWith(
         "sess-9",
         "/remote/dir/file.txt",
-        "/local/save.txt",
+        "/local/file.txt",
         true
       );
-      expect(vi.mocked(toast.loading)).toHaveBeenCalledWith("Downloading file.txt…");
+      expect(vi.mocked(toast.progress)).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Downloading file.txt…" })
+      );
       expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Downloaded file.txt", {
         id: "toast-1",
       });
@@ -2125,9 +2179,14 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
 
     it("download: a failure names the file in the error toast", async () => {
       vi.mocked(sessionDownloadToLocalFile).mockRejectedValueOnce(new Error("permission denied"));
-      const api = await mountHook(false);
+      await mountHook(false);
       await act(async () => {
-        await api.downloadFile("/remote/dir/file.txt", "file.txt");
+        await downloadSessionEntryTo(
+          { sessionId: "sess-9", queueCapable: false },
+          REMOTE_FILE,
+          "/local",
+          { overwrite: true }
+        );
       });
       expect(vi.mocked(toast.failure)).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -2245,7 +2304,7 @@ describe("useSessionFileSystem — downloading a folder into a picked folder (#3
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
     vi.clearAllMocks();
-    vi.mocked(toast.loading).mockReturnValue("toast-1");
+    vi.mocked(toast.progress).mockReturnValue("toast-1");
     vi.mocked(sessionHasExecCapability).mockRejectedValue(new Error("not sftp-backed"));
     vi.mocked(sessionSupportsRemoteCopy).mockResolvedValue(false);
     vi.mocked(sessionListFiles).mockImplementation(async (_s, path) =>
@@ -2329,9 +2388,9 @@ describe("useSessionFileSystem — downloading a folder into a picked folder (#3
         },
       },
     });
-    expect(vi.mocked(toast.loading)).toHaveBeenCalledWith("Downloading sub…");
-    // The queued legs' event path owns the success toast.
-    expect(vi.mocked(toast.dismiss)).toHaveBeenCalledWith("toast-1");
+    // The files' Transfers rows show the progress (#9403); the queued legs'
+    // event path owns the success toast.
+    expect(vi.mocked(toast.loading)).not.toHaveBeenCalled();
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
     expect(vi.mocked(toast.failure)).not.toHaveBeenCalled();
   });
@@ -2508,7 +2567,7 @@ describe("useSessionFileSystem — dropping a local folder (#3966)", () => {
     vi.mocked(localListDir).mockImplementation(async (path) =>
       path === folder.path ? [child] : []
     );
-    vi.mocked(toast.loading).mockReturnValue("toast-1");
+    vi.mocked(toast.progress).mockReturnValue("toast-1");
     vi.mocked(sessionHasExecCapability).mockRejectedValue(new Error("not sftp-backed"));
     vi.mocked(sessionSupportsRemoteCopy).mockResolvedValue(false);
     vi.mocked(sessionUpload).mockImplementation(async (_s, _l, _r, _o, onRegistered) => {
@@ -2584,9 +2643,9 @@ describe("useSessionFileSystem — dropping a local folder (#3966)", () => {
         },
       },
     });
-    expect(vi.mocked(toast.loading)).toHaveBeenCalledWith("Uploading photos…");
-    // The queued legs' event path owns the success toast.
-    expect(vi.mocked(toast.dismiss)).toHaveBeenCalledWith("toast-1");
+    // The files' Transfers rows show the progress (#9403); the queued legs'
+    // event path owns the success toast.
+    expect(vi.mocked(toast.loading)).not.toHaveBeenCalled();
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
     expect(vi.mocked(toast.failure)).not.toHaveBeenCalled();
     expect(refreshSession).toHaveBeenCalled();
