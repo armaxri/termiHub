@@ -345,8 +345,10 @@ under reduced motion, beside a text label that carries the progress.
 
 A cue that must still be seen under reduced motion has a static resting form and only adds the
 fade under `prefers-reduced-motion: no-preference`. The terminal's visual bell (`terminalBell.ts`)
-is one: its edge in the bell mark's `--text-accent` fades out over `--transition-slow` with motion,
-and is a still outline for one second without it.
+is one: a wash of the terminal surface in the bell mark's `--text-accent` fades out over
+`--transition-slow` with motion, and holds still for one second without it, beside a bell chip in
+the terminal's corner stack. It is never a frame: a frame at the focus-ring width marks the active
+pane of a split. In forced colours the chip replaces the wash.
 
 ## Icons
 
@@ -960,7 +962,8 @@ confirmation of its own.
   schedules, network monitors, favorites and services use them; a guard test fails when a list reorders
   another way.
 - **Folders exist where the collection grows**: connections, agent connections, automations
-  (#7907) and each Services group, SSH tunnels and file servers (#9278). They share one folder tree and behave identically: create, inline rename, collapse (the
+  (#7907), each Services group, SSH tunnels and file servers (#9278), and workspaces (#9419).
+  They share one folder tree and behave identically: create, inline rename, collapse (the
   state persists), nest and move by drag, collapse all, expand all, sort by name, the empty-folder
   hint, tree keyboard navigation and multi-select with the selection count line. Search shows
   matches with their folder path.
@@ -978,8 +981,11 @@ confirmation of its own.
   Expand all sit in the agent's "…" menu (`FolderTreeMenuItems`). Every list's store goes
   through one store half, `store/folderListActions.ts` (create, rename, open and close, move,
   sort, move items in, delete), over its own backend calls; the backend side is
-  `termihub_core::util::list_folders` for automations, tunnels and file servers.
-- Workspaces, schedules and monitors have no folders.
+  `termihub_core::util::list_folders` for automations, tunnels, file servers and workspaces. A
+  list's own drop space (drop there to go to the top level) is `FolderTreeRoot`. A closed folder
+  holding the active item shows `TreeFolderRow`'s `containsActiveLabel` cue (connections,
+  workspaces) and keeps its stored state.
+- Schedules and monitors have no folders.
 - **Services keeps the user's order and folders inside each group** (#9278). A service moves and
   goes into folders only within its own group (SSH tunnels or File servers); a chained hop goes
   with its parent. An offline agent's line stays after the group's own services and folders, and

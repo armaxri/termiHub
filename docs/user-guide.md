@@ -214,13 +214,13 @@ What the agent stores on the server, and how to remove it, is in
 reaches the agent: host, port, user, authentication and the agent binary. **Agent** holds what
 the agent does once it runs:
 
-- **Features** — **System monitoring**, **File browser (SFTP)** and **Docker sessions**.
 - **Session defaults** — **Default shell** (picked from the shells the agent reports while it is
-  connected; empty means auto-detect) and **Starting directory**. While the agent is offline the
-  field says so and offers **Connect agent**.
+  connected; empty means auto-detect) and **Starting directory**. **New shell session** (agent
+  menu and command palette) opens in both. A default shell the agent does not list falls back to
+  the first shell it lists; an empty starting directory leaves the shell's own default. While the
+  agent is offline the field says so and offers **Connect agent**.
 - **Background sessions** — the scrollback buffer the agent keeps per background session
   (1–64 MiB, for sessions started after the change).
-- **Diagnostics** — the agent's **Log level** and **Verbose protocol tracing**.
 
 These settings are saved with the connection on this computer, never on the agent host, and sent
 to the agent when it connects.
@@ -389,9 +389,12 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   goes once you show the tab. A bell in a tab that is not shown is announced to screen readers,
   at most once every 30 seconds per tab. **Settings ▸ Terminal ▸ Mark background tabs with new
   output** switches the output dot off; the bell mark always shows.
-- A bell in the tab you are looking at flashes the terminal's edge once (a still outline for a
-  second when motion is reduced). If termiHub's window is in the background, the dock or taskbar
-  marks it too. Repeated bells flash at most once a second and mark the window at most once every
+- A bell in the tab you are looking at tints the terminal briefly. It is a tint, not a frame, so
+  in a split it never looks like the active pane. When motion is reduced the tint holds still
+  for a second and a **Bell** chip shows in the terminal's corner; in high-contrast (forced
+  colours) mode the chip shows instead of the tint. With screen-reader mode on, the bell is
+  announced ("Bell"), at most once every 30 seconds per tab. If termiHub's window is in the
+  background, the dock or taskbar marks it too. Repeated bells flash at most once a second and mark the window at most once every
   30 seconds. **Settings ▸ Terminal ▸ Bell** chooses **Visual** (the default) or **Off**; Off
   stops the flash and the window mark, and a tab that is not shown still gets its bell mark.
 - **Right-click** inside a terminal for Copy selection, Paste, Select all, Find in terminal, Split right and
@@ -817,6 +820,14 @@ Open the **Workspaces** view in the Activity Bar.
   **Active**. The open tabs stay open. It is in the active workspace's right-click menu, in the
   menu of the workspace item in the status bar, and in the command palette. Closing the
   workspace's tabs does not leave it.
+- **Folders** group workspaces, for example per customer or environment. They work as
+  connection and automation folders do: **New folder** in the toolbar's **⋯** creates one, F2
+  renames it, and you drag workspaces into it or use **Move to folder** in the row's menu.
+  Folders nest, open and close with the arrow keys and remember it, and the **⋯** has **Collapse
+  all**, **Expand all** and **Sort by name**. Deleting a folder asks first, can be undone, and
+  moves what it held a level up. Search finds workspaces inside closed folders. A closed folder
+  that holds the active workspace is marked with a dot. Exported workspaces carry their folder,
+  and importing them creates the folders that are missing.
 - With **Reopen last tabs on startup** on, the active workspace stays active after a restart.
 - From the [command line](#command-line): `termihub --workspace <name>` (or `-w`) opens a saved
   workspace, `termihub --workspace-file <file.json>` opens one from a file, and
@@ -913,11 +924,13 @@ them. A transfer-view side shows the same, with **New folder**.
 
 **Right-click** a file or folder for its actions (see **Editing** above).
 
-**Download…** saves one file under a name you choose (**Save as**). On a folder, or on several
-selected items (**Download… (N items)**), it asks once for a folder on this computer and copies
-everything into it, a folder with all its contents. Names the folder already holds are asked about
-in one question for all of them: skip, keep both, replace, or choose for each. Each item then runs
-in the Transfers queue where the connection supports it.
+**Download…** asks for a folder on this computer and copies the item into it: one file, a folder
+with all its contents, or several selected items (**Download… (N items)**) at once. The picker
+opens in the folder the last download went to. A name the folder already holds is asked about
+before anything is replaced: skip, keep both, or replace, with both files' size and date; several
+such names are asked about in one question, with a choice for each. Each item then runs in the
+Transfers queue where the connection supports it. On this computer the same action is **Save a
+copy…**.
 
 A name that is not valid text (UTF-8) on its system is shown dimmed, in italics and with a warning
 sign. termiHub can only show such a name approximately. On this computer and through an agent it
@@ -1267,21 +1280,21 @@ day.
 
 The most-used default shortcuts:
 
-| Action                         | macOS                                             | Windows / Linux                               |
-| ------------------------------ | ------------------------------------------------- | --------------------------------------------- |
-| New local terminal             | `` Cmd+Shift+` `` / `Cmd+T`                       | `` Ctrl+Shift+` `` / `Alt+Shift+N`            |
-| Close active tab               | `Cmd+W`                                           | `Ctrl+Shift+W`                                |
-| Next / previous tab            | `Ctrl+Tab` / `Ctrl+Shift+Tab`                     | `Ctrl+Tab` / `Ctrl+Shift+Tab`                 |
-| Reopen closed tab              | `Ctrl+Cmd+T`                                      | `Alt+Shift+T`                                 |
-| Command palette                | `Cmd+P` / `Cmd+Shift+P`                           | `Ctrl+Shift+P`                                |
-| Find in terminal               | `Cmd+F`                                           | `Ctrl+Shift+F`                                |
-| Jump to previous / next prompt | `Cmd+Up` / `Cmd+Down`                             | `Ctrl+Shift+Up` / `Ctrl+Shift+Down`           |
-| Split right / split down       | `Cmd+\` / `Cmd+D` / `Cmd+Shift+\` / `Cmd+Shift+D` | `Alt+Shift+\` / `Alt+Shift+D` / `Alt+Shift+-` |
-| Toggle sidebar                 | `Cmd+B`                                           | `Ctrl+Shift+B`                                |
-| Open settings                  | `Cmd+,`                                           | `Ctrl+,`                                      |
-| Show all keyboard shortcuts    | `Cmd+K` `Cmd+S`                                   | `Ctrl+F1`                                     |
-| … outside a terminal           | `F1`                                              | `F1`                                          |
-| Save file (in editor)          | `Cmd+S`                                           | `Ctrl+S`                                      |
+| Action                         | macOS                                             | Windows / Linux                                               |
+| ------------------------------ | ------------------------------------------------- | ------------------------------------------------------------- |
+| New local terminal             | `` Cmd+Shift+` `` / `Cmd+T`                       | `` Ctrl+Shift+` `` / `Alt+Shift+N`                            |
+| Close active tab               | `Cmd+W`                                           | `Ctrl+Shift+W`                                                |
+| Next / previous tab            | `Ctrl+Tab` / `Ctrl+Shift+Tab`                     | `Ctrl+Tab` / `Ctrl+Shift+Tab`                                 |
+| Reopen closed tab              | `Ctrl+Cmd+T`                                      | `Alt+Shift+T`                                                 |
+| Command palette                | `Cmd+P` / `Cmd+Shift+P`                           | `Ctrl+Shift+P`                                                |
+| Find in terminal               | `Cmd+F`                                           | `Ctrl+Shift+F`                                                |
+| Jump to previous / next prompt | `Cmd+Up` / `Cmd+Down`                             | `Ctrl+Shift+Up` / `Ctrl+Shift+Down`                           |
+| Split right / split down       | `Cmd+\` / `Cmd+D` / `Cmd+Shift+\` / `Cmd+Shift+D` | `Alt+Shift+\` / `Alt+Shift+D` / `Alt+Shift+-` / `Alt+Shift+O` |
+| Toggle sidebar                 | `Cmd+B`                                           | `Ctrl+Shift+B`                                                |
+| Open settings                  | `Cmd+,`                                           | `Ctrl+,`                                                      |
+| Show all keyboard shortcuts    | `Cmd+K` `Cmd+S`                                   | `Ctrl+F1`                                                     |
+| … outside a terminal           | `F1`                                              | `F1`                                                          |
+| Save file (in editor)          | `Cmd+S`                                           | `Ctrl+S`                                                      |
 
 Windows/Linux defaults use `Ctrl+Shift` or `Alt+Shift` so that common shell keys such as `Ctrl+W` and `Ctrl+B` still reach the terminal. Bare function keys such as `F1` and `F6` go to the program running in a focused terminal (htop, mc, nano, …); their `Ctrl` / `Cmd` variants work there too. Every shortcut can be rebound under **Settings → Keyboard**. See [Keyboard Shortcuts & Conflict Avoidance](keyboard-shortcuts.md) for the reasoning and the prompt-navigation and focus keys.
 
@@ -1293,11 +1306,11 @@ changes while termiHub runs), your own themes and themes installed by plugins. H
 in the list previews its colors. The theme changes every open terminal at once and never
 interrupts a session.
 
-- **New theme** opens the theme editor: a name, the theme it is **Based on**, and a color for
+- **Custom themes ▸ New theme…** opens the theme editor: a name, the theme it is **Based on**, and a color for
   each part of the interface (backgrounds, activity bar, sidebar and tabs, text, borders and
   accent, status, indicators, terminal, the 16 ANSI colors, scrollbar). Changes preview live;
   **Cancel** goes back to the previous theme.
-- With a custom theme selected, **Edit** and **Delete** appear. Deleting the theme in use
+- With a custom theme selected, **Edit…** and **Delete** appear beside it. Deleting the theme in use
   switches to Dark.
 - **Import / export themes**, the same row as on **Settings → Import & migration**:
   **Import theme…** adds the themes of a `.json` file and uses the first. A name that already

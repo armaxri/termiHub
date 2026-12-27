@@ -156,6 +156,13 @@ import {
 } from "@/utils/remoteAgentConfig";
 import { AgentSettingsForm } from "./AgentSettingsForm";
 import { buildTypeDefaults } from "./connectionTypeDefaults";
+import {
+  droppedFieldLabels,
+  dropNote,
+  settingsAfterTypeChange,
+  type TypeDraft,
+  type TypeSide,
+} from "./typeChange";
 import { labelLocalShellSchema } from "./localShellSchema";
 import { NamedCredentialPicker } from "./NamedCredentialPicker";
 import { findLeafByTab } from "@/utils/panelTree";
@@ -635,6 +642,12 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     carriedDraft?.connSettings ?? prefilled?.settings ?? initialTypeAndSettings.settings
   );
 
+  // Each type's draft for the editor's lifetime (#9446): switching back to a
+  // type restores what was typed there. Held in memory only, never persisted.
+  const [typeDrafts, setTypeDrafts] = useState<Record<string, TypeDraft>>({});
+  // What the current type was entered with; unset for the type the editor opened on.
+  const [typeEntry, setTypeEntry] = useState<Record<string, unknown> | undefined>(undefined);
+
   /** Agent transport mode: editing the SSH config to reach the agent itself. */
   const isAgentTransportMode =
     !isAgentDefinitionMode &&
@@ -859,6 +872,17 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   useConnectionIdChanges((remap, changes) => {
     initialConnSettings.current = remapJumpHostRefs(initialConnSettings.current, remap);
     setConnSettings((prev) => remapJumpHostRefs(prev, remap));
+    setTypeDrafts((prev) =>
+      Object.fromEntries(
+        Object.entries(prev).map(([typeId, draft]) => [
+          typeId,
+          {
+            settings: remapJumpHostRefs(draft.settings, remap),
+            entry: remapJumpHostRefs(draft.entry, remap),
+          },
+        ])
+      )
+    );
     if (!existingConnection && meta.folderId != null) {
       const follow = inferFolderFollow(
         meta.folderId,
@@ -1389,29 +1413,68 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     focusFirstShownField([focusField, ...(focusAlternates ? focusAlternates.split(",") : [])]);
   }, [focusField, focusAlternates, focusNonce, focusFirstShownField]);
 
+  const typeSide = useCallback(
+    (typeId: string): TypeSide => ({
+      typeId,
+      schema: typeId === "remote" ? AGENT_SCHEMA : findSchema(effectiveRegistry, typeId)?.schema,
+    }),
+    [effectiveRegistry]
+  );
+
+  const typeDefaults = useCallback(
+    (typeId: string): Record<string, unknown> => {
+      // "remote" is not in the registry; seed defaults from AGENT_SCHEMA so
+      // required fields like authMethod are present from the start.
+      if (typeId === "remote") return buildDefaults(AGENT_SCHEMA);
+      // This host's default shell does not apply to an agent's shells.
+      return buildTypeDefaults(
+        findSchema(effectiveRegistry, typeId),
+        isAgentDefinitionMode ? { ...settings, defaultShell: undefined } : settings
+      );
+    },
+    [effectiveRegistry, settings, isAgentDefinitionMode]
+  );
+
   const handleTypeChange = useCallback(
     (typeId: string) => {
+      if (typeId === selectedType) return;
       typePickedRef.current = true;
+      // The fields both types share carry over, and a type picked before
+      // comes back as it was left (#9446).
+      const next = settingsAfterTypeChange({
+        from: typeSide(selectedType),
+        fromSettings: connSettings,
+        fromEntry: typeEntry,
+        fromDefaults: typeDefaults(selectedType),
+        to: typeSide(typeId),
+        toDefaults: typeDefaults(typeId),
+        toDraft: typeDrafts[typeId],
+      });
+      setTypeDrafts((prev) => ({
+        ...prev,
+        [selectedType]: { settings: connSettings, entry: typeEntry ?? connSettings },
+      }));
+      setTypeEntry(next);
       setSelectedType(typeId);
       // Another type's fields are a fresh form: hold their errors back until the
       // user edits them or tries to save again (#5909).
       setSaveAttempted(false);
-      if (typeId === "remote") {
-        // "remote" is not in the registry; seed defaults from AGENT_SCHEMA so
-        // required fields like authMethod are present from the start.
-        setConnSettings(buildDefaults(AGENT_SCHEMA));
-        return;
-      }
-      const typeInfo = findSchema(effectiveRegistry, typeId);
-      // This host's default shell does not apply to an agent's shells.
-      const defaults = buildTypeDefaults(
-        typeInfo,
-        isAgentDefinitionMode ? { ...settings, defaultShell: undefined } : settings
-      );
-      setConnSettings(defaults);
+      setConnSettings(next);
     },
-    [effectiveRegistry, settings, isAgentDefinitionMode]
+    [selectedType, connSettings, typeEntry, typeDrafts, typeSide, typeDefaults]
   );
+
+  // Editing a saved connection, say in one line which of its values the newly
+  // picked type drops (#9446); nothing while it is back on its own type.
+  const typeDropNote = useMemo(() => {
+    if (!existingConnection || isAnyAgentMode) return null;
+    const savedType = initialSelectedType.current;
+    if (selectedType === savedType) return null;
+    const saved = typeDrafts[savedType]?.settings ?? initialConnSettings.current;
+    const labels = droppedFieldLabels(typeSide(savedType), saved, typeSide(selectedType));
+    if (labels.length === 0) return null;
+    return dropNote(labels, currentTypeInfo?.displayName ?? selectedType);
+  }, [existingConnection, isAnyAgentMode, selectedType, typeDrafts, typeSide, currentTypeInfo]);
 
   const closeThisTab = useCallback(() => {
     const leaf = findLeafByTab(rootPanel, tabId);
@@ -2663,10 +2726,22 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             // A preview (experimental) type says what that means and its known
             // limits in one line, instead of an unexplained suffix (#5873).
             hint={
-              selectedTypeIsPreview ? (
-                <span data-testid="connection-editor-preview-note">
-                  {previewTypeNote(selectedType)}
-                </span>
+              selectedTypeIsPreview || typeDropNote ? (
+                <>
+                  {selectedTypeIsPreview && (
+                    <span data-testid="connection-editor-preview-note">
+                      {previewTypeNote(selectedType)}
+                    </span>
+                  )}
+                  {typeDropNote && (
+                    <span
+                      className="connection-editor__type-drop-note"
+                      data-testid="connection-editor-type-drop-note"
+                    >
+                      {typeDropNote}
+                    </span>
+                  )}
+                </>
               ) : undefined
             }
           >
@@ -2775,8 +2850,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       {currentSchema && (
         <ConnectionSettingsForm
           // The settings form seeds itself once per type: a draft handed back
-          // from the zoom overlay (#9250) mounts it afresh on those values.
-          key={`${handBackCount}-${importCount}`}
+          // from the zoom overlay (#9250) mounts it afresh on those values, and
+          // so does a type change, on the values it carried over (#9446), and an
+          // ssh-config host import (#9470).
+          key={`${selectedType}:${handBackCount}:${importCount}`}
           schema={currentSchema}
           settings={connSettings}
           onChange={handleSchemaSettingsChange}
@@ -3137,6 +3214,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           onCategoryChange={handleCategoryChange}
           isCompact={isCompact}
           panelId={panelId}
+          ariaLabel="Connection editor pages"
         />
         <div
           id={panelId}

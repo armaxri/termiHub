@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, useId, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 
@@ -81,4 +81,33 @@ export function SettingsNotSavedMark() {
       Not saved
     </span>
   );
+}
+
+/** What {@link useSettingsSaveScope} returns. */
+export interface SettingsSaveScope {
+  /** Spread onto the section's wrapper: saves from inside it land here. */
+  scopeProps: Record<typeof SETTINGS_FIELD_ATTR, string>;
+  /** "Saved" / "Not saved" while a save from the section shows; else nothing. */
+  mark: ReactNode;
+}
+
+/**
+ * A section whose controls sit outside any field (a list of files, prefixes
+ * or shortcuts) acknowledges their saves beside its heading (#9431), as a
+ * field does beside its label, instead of in a pill over the page. Put `mark`
+ * inside the section heading; it is decorative, the panel's live region
+ * announces the save.
+ */
+export function useSettingsSaveScope(): SettingsSaveScope {
+  const id = useId();
+  const status = useSaveStatusFor(id);
+  return {
+    scopeProps: { [SETTINGS_FIELD_ATTR]: id },
+    mark:
+      status === "saved" ? (
+        <SettingsSavedMark />
+      ) : status === "failed" ? (
+        <SettingsNotSavedMark />
+      ) : null,
+  };
 }

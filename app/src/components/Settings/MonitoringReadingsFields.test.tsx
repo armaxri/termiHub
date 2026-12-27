@@ -75,7 +75,8 @@ describe("MonitoringReadingsFields", () => {
     expect(checked("toggle-monitoring-host-alerts")).toBe(true);
     act(() => q("toggle-monitoring-host-alerts")!.click());
     expect(updateSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ monitoringHostAlerts: false })
+      expect.objectContaining({ monitoringHostAlerts: false }),
+      expect.objectContaining({ retry: expect.any(Function) })
     );
   });
 });

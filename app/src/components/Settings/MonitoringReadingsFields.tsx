@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { registeredDefaultState } from "./settingDefaultRules";
-import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { Select, Toggle, type SelectOption } from "@/components/ui";
 import {
@@ -15,6 +14,7 @@ import { MONITORING_INTERVAL_OPTIONS, resolveMonitoringIntervalMs } from "@/type
 import { DefaultNumberInput } from "./DefaultNumberInput";
 import { SettingsField } from "./SettingsField";
 import { settingAnchor } from "./settingsAnchors";
+import { useSettingsSave } from "./settingsSave";
 
 /** The host menu's Refresh options, for the "Refresh every" select (#9209). */
 const REFRESH_OPTIONS: SelectOption[] = MONITORING_INTERVAL_OPTIONS.map((ms) => ({
@@ -29,7 +29,7 @@ const REFRESH_OPTIONS: SelectOption[] = MONITORING_INTERVAL_OPTIONS.map((ms) => 
  */
 export function MonitoringReadingsFields() {
   const settings = useProjectedSettings();
-  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
+  const saveSettings = useSettingsSave();
   const [warnError, setWarnError] = useState<string | undefined>();
   const [criticalError, setCriticalError] = useState<string | undefined>();
   const thresholds = resolveSeverityThresholds(settings);
@@ -42,7 +42,7 @@ export function MonitoringReadingsFields() {
         hint="Usage at which CPU, memory, disk and swap turn amber in the status bar and the host menu."
         error={warnError}
         defaultState={registeredDefaultState("monitoringWarnPercent", settings, () =>
-          updateSettingsWith((s) => ({ ...s, monitoringWarnPercent: undefined }))
+          saveSettings((s) => ({ ...s, monitoringWarnPercent: undefined }))
         )}
       >
         <DefaultNumberInput
@@ -51,7 +51,7 @@ export function MonitoringReadingsFields() {
           unit="%"
           value={settings.monitoringWarnPercent}
           defaultValue={DEFAULT_MONITORING_WARN_PERCENT}
-          onChange={(v) => updateSettingsWith((s) => ({ ...s, monitoringWarnPercent: v }))}
+          onChange={(v) => saveSettings((s) => ({ ...s, monitoringWarnPercent: v }))}
           onErrorChange={setWarnError}
           data-testid="settings-monitoring-warn-percent"
         />
@@ -69,7 +69,7 @@ export function MonitoringReadingsFields() {
         hintTestId="settings-monitoring-critical-percent-hint"
         error={criticalError}
         defaultState={registeredDefaultState("monitoringCriticalPercent", settings, () =>
-          updateSettingsWith((s) => ({ ...s, monitoringCriticalPercent: undefined }))
+          saveSettings((s) => ({ ...s, monitoringCriticalPercent: undefined }))
         )}
       >
         <DefaultNumberInput
@@ -78,7 +78,7 @@ export function MonitoringReadingsFields() {
           unit="%"
           value={settings.monitoringCriticalPercent}
           defaultValue={DEFAULT_MONITORING_CRITICAL_PERCENT}
-          onChange={(v) => updateSettingsWith((s) => ({ ...s, monitoringCriticalPercent: v }))}
+          onChange={(v) => saveSettings((s) => ({ ...s, monitoringCriticalPercent: v }))}
           onErrorChange={setCriticalError}
           data-testid="settings-monitoring-critical-percent"
         />
@@ -91,16 +91,14 @@ export function MonitoringReadingsFields() {
         defaultState={registeredDefaultState(
           "monitoringIntervalMs",
           settings,
-          () => updateSettingsWith((s) => ({ ...s, monitoringIntervalMs: undefined })),
+          () => saveSettings((s) => ({ ...s, monitoringIntervalMs: undefined })),
           { options: REFRESH_OPTIONS }
         )}
       >
         <Select
           data-testid="settings-monitoring-interval"
           value={String(resolveMonitoringIntervalMs(settings.monitoringIntervalMs))}
-          onChange={(value) =>
-            updateSettingsWith((s) => ({ ...s, monitoringIntervalMs: Number(value) }))
-          }
+          onChange={(value) => saveSettings((s) => ({ ...s, monitoringIntervalMs: Number(value) }))}
           options={REFRESH_OPTIONS}
         />
       </SettingsField>
@@ -111,13 +109,13 @@ export function MonitoringReadingsFields() {
         hint="A background tab whose memory, disk or swap stays critical, or whose monitor goes offline, gets a notification and a status-bar chip. CPU does not alert: a busy CPU is not running out."
         hintTestId="settings-monitoring-host-alerts-hint"
         defaultState={registeredDefaultState("monitoringHostAlerts", settings, () =>
-          updateSettingsWith((s) => ({ ...s, monitoringHostAlerts: undefined }))
+          saveSettings((s) => ({ ...s, monitoringHostAlerts: undefined }))
         )}
       >
         <Toggle
           checked={settings.monitoringHostAlerts ?? true}
           onCheckedChange={(checked) =>
-            updateSettingsWith((s) => ({ ...s, monitoringHostAlerts: checked }))
+            saveSettings((s) => ({ ...s, monitoringHostAlerts: checked }))
           }
           data-testid="toggle-monitoring-host-alerts"
         />

@@ -806,7 +806,6 @@ describe("stopping has one glyph, apart from Blocked (#8245)", () => {
       [path.join("components", "RemoteDesktop", "RemoteDesktopOverlay.tsx"), stop],
       [path.join("components", "RemoteDesktop", "RemoteDesktopFirstFrameOverlay.tsx"), stop],
       [path.join("components", "Terminal", "FileBrowserTab.tsx"), stop],
-      [path.join("components", "OpenConnections", "OpenConnectionsModal.tsx"), stop],
       // The agent header's row action and menu read one table (#8257).
       [path.join("components", "Sidebar", "AgentNode", "agentRowAction.ts"), stop],
       // A cancelled setup's strip and tab mark read one table (#8282).

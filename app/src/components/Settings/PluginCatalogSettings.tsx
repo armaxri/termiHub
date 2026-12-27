@@ -20,6 +20,7 @@ import { PluginIndexUrlOverride } from "./PluginIndexUrlOverride";
 import { usePluginFileInstall } from "@/components/Plugins/usePluginFileInstall";
 import "./PluginCatalogSettings.css";
 import { itemMatchesQuery } from "@/hooks/useListFilter";
+import { SettingsField } from "./SettingsField";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { PLUGIN_BROWSE_ANCHOR, settingAnchor, settingAnchorProps } from "./settingsAnchors";
 
@@ -186,47 +187,54 @@ export function PluginCatalogSettings({
           automatically.
         </p>
 
-        <div className="plugin-catalog__actions" data-testid="plugin-add-routes">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={
-              load.phase === "loaded" ? (
-                <RefreshCw size={ICON_SIZE.sm} />
-              ) : (
-                <Store size={ICON_SIZE.sm} />
-              )
-            }
-            onClick={handleLoad}
-            disabled={load.phase === "loading" || urlInvalid}
-            errorToast={false}
-            data-testid="plugin-catalog-load"
-          >
-            {load.phase === "loaded" ? "Refresh" : "Browse…"}
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<FileUp size={ICON_SIZE.sm} />}
-            onClick={pickFile}
-            {...settingAnchorProps(settingAnchor("pluginInstallFromFile"))}
-            data-testid="plugin-settings-install-from-file"
-          >
-            From file…
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<Link size={ICON_SIZE.sm} />}
-            aria-expanded={urlInstallOpen}
-            aria-controls={urlInstallId}
-            onClick={() => setUrlInstallOpen((v) => !v)}
-            {...settingAnchorProps(settingAnchor("pluginInstallFromUrl"))}
-            data-testid="plugin-url-install-toggle"
-          >
-            From URL…
-          </Button>
-        </div>
+        {/* The three routes are one row's actions, as on every page (#9434). */}
+        <SettingsField
+          label="Install a plugin"
+          hint="From the plugin index, a package file or an https:// link."
+          actions={
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={
+                  load.phase === "loaded" ? (
+                    <RefreshCw size={ICON_SIZE.sm} />
+                  ) : (
+                    <Store size={ICON_SIZE.sm} />
+                  )
+                }
+                onClick={handleLoad}
+                disabled={load.phase === "loading" || urlInvalid}
+                errorToast={false}
+                data-testid="plugin-catalog-load"
+              >
+                {load.phase === "loaded" ? "Refresh" : "Browse…"}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<FileUp size={ICON_SIZE.sm} />}
+                onClick={pickFile}
+                {...settingAnchorProps(settingAnchor("pluginInstallFromFile"))}
+                data-testid="plugin-settings-install-from-file"
+              >
+                From file…
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Link size={ICON_SIZE.sm} />}
+                aria-expanded={urlInstallOpen}
+                aria-controls={urlInstallId}
+                onClick={() => setUrlInstallOpen((v) => !v)}
+                {...settingAnchorProps(settingAnchor("pluginInstallFromUrl"))}
+                data-testid="plugin-url-install-toggle"
+              >
+                From URL…
+              </Button>
+            </>
+          }
+        />
 
         {urlInstallOpen && <PluginUrlInstall id={urlInstallId} onReady={setPending} />}
 

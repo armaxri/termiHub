@@ -54,6 +54,7 @@ import {
   registeredDefaultState,
 } from "./settingDefaultRules";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
+import { useSettingsSave } from "./settingsSave";
 
 interface SecuritySettingsProps {
   visibleFields?: Set<string>;
@@ -149,7 +150,7 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
   const requestUnlock = useAppStore((s) => s.requestUnlock);
   const isPortableMode = useAppStore((s) => s.isPortableMode);
   const settings = useProjectedSettings();
-  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
+  const saveSettings = useSettingsSave();
 
   const [switching, setSwitching] = useState(false);
   const [confirmSwitch, setConfirmSwitch] = useState<CredentialStorageMode | null>(null);
@@ -493,7 +494,8 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
         });
         return;
       }
-      await updateSettingsWith((s) => ({ ...s, credentialAutoLockMinutes: value }), {
+      // The shared save (#9431): "Saved" / "Not saved" beside the field.
+      await saveSettings((s) => ({ ...s, credentialAutoLockMinutes: value }), {
         setting: AUTO_LOCK_LABEL,
         retry,
         onFailed: () => {
@@ -503,7 +505,7 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
         },
       });
     },
-    [updateSettingsWith]
+    [saveSettings]
   );
 
   return (

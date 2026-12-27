@@ -1,0 +1,221 @@
+/**
+ * The Transfers section of Open connections (#9406) is the Transfers panel's
+ * own `TransferRows`, fed from the authoritative `transfers` region (#2229):
+ * queued, paused, waiting and failed rows are listed, a folder copy is one
+ * folder row, the row controls are the panel's, and Cancel all stops every
+ * unfinished row, queued ones too.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { act } from "react";
+import { createRoot, Root } from "react-dom/client";
+import type { ToastFailure } from "@/components/ui";
+import { TooltipProvider } from "@/components/ui";
+import { useAppStore } from "@/store/appStore";
+import { ensureTransfersSubscribed } from "@/store/transfersBridge";
+import type { TransferEntry } from "@/types/transfer";
+import {
+  fakeTransferEntry,
+  installTransferHarness,
+  transfersView,
+  type FakeTransferTransport,
+} from "@/test/transferHarness";
+import {
+  flushSessionRegion,
+  installSessionLifecycleHarness,
+} from "@/test/sessionLifecycleRegionTestHarness";
+import { flushAsync } from "@/test/flushAsync";
+
+const toastFailure = vi.fn();
+const transferCancel = vi.fn<(id: string) => Promise<boolean>>();
+
+vi.mock("@/services/api", () => ({
+  listSessionOwners: vi.fn(() => Promise.resolve({})),
+  focusWindow: vi.fn(() => Promise.resolve()),
+  listLocalSessions: vi.fn(() => Promise.resolve([])),
+  listAgentSessions: vi.fn(() => Promise.resolve([])),
+  closeTerminal: vi.fn(() => Promise.resolve()),
+  closeAgentSession: vi.fn(() => Promise.resolve()),
+  cancelConnecting: vi.fn(() => Promise.resolve(true)),
+  xServerStatus: vi.fn(() =>
+    Promise.resolve({ state: "absent", platform: "linux", managed: false, sessionCount: 0 })
+  ),
+  xServerStop: vi.fn(() => Promise.resolve()),
+  transferPause: vi.fn(() => Promise.resolve(true)),
+  transferResume: vi.fn(() => Promise.resolve(true)),
+  transferRetry: vi.fn(() => Promise.resolve(true)),
+  transferCancel: (id: string) => transferCancel(id),
+}));
+
+vi.mock("@/components/ui", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/ui")>();
+  return {
+    ...actual,
+    toast: {
+      ...actual.toast,
+      failure: (f: ToastFailure) => toastFailure(f),
+    },
+  };
+});
+
+import { OpenConnectionsModal } from "./OpenConnectionsModal";
+
+const group = { id: "g1", name: "site", destination: "/srv/site" };
+
+function entry(id: string, state: TransferEntry["state"], extra: Partial<TransferEntry> = {}) {
+  return fakeTransferEntry(id, { sessionId: "sess-a", name: `${id}.bin`, state, ...extra });
+}
+
+/** A mixed queue: one row in every state, and a folder copy of three files. */
+const MIXED: TransferEntry[] = [
+  entry("moving", "active"),
+  entry("held", "paused"),
+  entry("waiting", "queued"),
+  entry("broken", "failed", { error: "Permission denied" }),
+  entry("landed", "completed"),
+  entry("stopped", "cancelled"),
+  entry("f1", "completed", { group }),
+  entry("f2", "active", { group }),
+  entry("f3", "queued", { group }),
+];
+
+let container: HTMLDivElement;
+let root: Root;
+let transport: FakeTransferTransport;
+let teardown: () => void;
+
+const section = () =>
+  document.querySelector<HTMLElement>('[data-testid="open-connections-transfers-section"]');
+const rowNames = () =>
+  Array.from(
+    section()?.querySelectorAll<HTMLElement>('[role="treeitem"][aria-level="1"]') ?? []
+  ).map((row) => row.getAttribute("aria-label"));
+
+async function renderModal(entries: TransferEntry[]) {
+  transport.seed(transfersView(entries));
+  await act(async () => {
+    root.render(
+      <TooltipProvider delayDuration={0}>
+        <OpenConnectionsModal open={true} onOpenChange={() => {}} />
+      </TooltipProvider>
+    );
+  });
+  await flushSessionRegion();
+  await flushAsync();
+}
+
+async function click(element: Element | null) {
+  expect(element).not.toBeNull();
+  await act(async () => (element as HTMLElement).click());
+  await flushAsync();
+}
+
+installSessionLifecycleHarness();
+
+describe("OpenConnectionsModal — Transfers section (#9406)", () => {
+  beforeEach(async () => {
+    useAppStore.setState(useAppStore.getInitialState());
+    ({ transport, teardown } = installTransferHarness());
+    await ensureTransfersSubscribed();
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    transferCancel.mockReset().mockResolvedValue(true);
+    toastFailure.mockReset();
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    teardown();
+  });
+
+  it("lists the open rows with the panel's rows: queued, paused and failed too", async () => {
+    await renderModal(MIXED);
+
+    expect(rowNames()).toEqual(
+      expect.arrayContaining([
+        "moving.bin, transferring",
+        "held.bin, paused",
+        "waiting.bin, queued",
+        "broken.bin, failed",
+      ])
+    );
+    // Done and cancelled rows are not open work: the panel alone keeps them.
+    expect(rowNames().some((name) => name?.startsWith("landed.bin"))).toBe(false);
+    expect(rowNames().some((name) => name?.startsWith("stopped.bin"))).toBe(false);
+    // The panel's row, its controls and its failure line.
+    expect(section()?.querySelector('[data-testid="transfer-row-failure"]')).not.toBeNull();
+    expect(section()?.querySelector('[data-testid="transfer-retry"]')).not.toBeNull();
+    expect(section()?.querySelector('[data-testid="transfer-pause"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="open-connections-transfer"]')).toBeNull();
+  });
+
+  it("shows a folder copy as one folder row that keeps its finished files", async () => {
+    await renderModal(MIXED);
+
+    const folders = section()?.querySelectorAll('[data-testid="transfer-folder"]') ?? [];
+    expect(folders).toHaveLength(1);
+    expect(folders[0].getAttribute("aria-label")).toMatch(/^site, /);
+    // The folder's files are not listed on their own.
+    expect(rowNames().some((name) => name?.startsWith("f2.bin"))).toBe(false);
+    expect(rowNames()).toHaveLength(5);
+  });
+
+  it("counts the rows and says their states as the panel header does", async () => {
+    await renderModal(MIXED);
+
+    const header = section()!.querySelector(".oc-section__header")!;
+    expect(header.querySelector(".oc-section__count")?.textContent).toBe("5");
+    const summary = header.querySelector(".oc-section__summary")?.textContent ?? "";
+    expect(summary).toContain("1 queued");
+    expect(summary).toContain("1 paused");
+    expect(summary).toContain("1 failed");
+  });
+
+  it("cancels one row with the panel's Cancel control", async () => {
+    await renderModal([entry("moving", "active")]);
+
+    await click(section()!.querySelector('[data-testid="transfer-cancel"]'));
+
+    expect(transferCancel).toHaveBeenCalledWith("moving");
+    expect(transferCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("Cancel all stops every unfinished row, queued ones too", async () => {
+    await renderModal(MIXED);
+
+    await click(document.querySelector('[aria-label="Cancel all Transfers"]'));
+    expect(document.body.textContent).toContain("This will stop 4 items");
+    await click(document.querySelector('[data-testid="confirm-dialog-confirm"]'));
+
+    const cancelled = transferCancel.mock.calls.map(([id]) => id).sort();
+    expect(cancelled).toEqual(["f2", "f3", "held", "moving", "waiting"]);
+    expect(toastFailure).not.toHaveBeenCalled();
+  });
+
+  it("Cancel all reports the cancels that failed in one toast", async () => {
+    transferCancel.mockImplementation((id) =>
+      id === "waiting" ? Promise.reject(new Error("io error")) : Promise.resolve(true)
+    );
+    await renderModal(MIXED);
+
+    await click(document.querySelector('[aria-label="Cancel all Transfers"]'));
+    await click(document.querySelector('[data-testid="confirm-dialog-confirm"]'));
+
+    expect(toastFailure).toHaveBeenCalledTimes(1);
+    expect(toastFailure.mock.calls[0][0].title).toBe("Couldn't cancel 1 transfer");
+  });
+
+  it("offers no Cancel all when only failed rows are left", async () => {
+    await renderModal([entry("broken", "failed", { error: "Permission denied" })]);
+
+    expect(section()).not.toBeNull();
+    expect(document.querySelector('[aria-label="Cancel all Transfers"]')).toBeNull();
+  });
+
+  it("shows no Transfers section when every transfer finished", async () => {
+    await renderModal([entry("landed", "completed"), entry("stopped", "cancelled")]);
+
+    expect(section()).toBeNull();
+  });
+});
