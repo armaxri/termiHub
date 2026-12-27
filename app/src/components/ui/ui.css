@@ -3654,6 +3654,19 @@ label[data-disabled] {
   line-height: 1.4;
   color: var(--text-secondary);
 }
+/* The keeps-failing hint (#9398): the escalation that names the way out, so
+   it carries the warning glyph and primary-weight text, not the muted hint. */
+.ui-crash__hint[data-keeps-failing="true"] {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-xs);
+  color: var(--text-primary);
+  font-weight: var(--font-weight-medium);
+}
+.ui-crash__hint-icon {
+  flex-shrink: 0;
+  margin-top: var(--spacing-xxs);
+}
 .ui-crash__actions {
   display: flex;
   flex-wrap: wrap;
