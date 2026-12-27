@@ -1,5 +1,5 @@
 import { t } from "@/i18n/catalog";
-import { useCallback, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useAppStore } from "@/store/appStore";
 import type { CredentialStorageMode } from "@/types/credential";
 import { markCredentialStorageChosen, switchCredentialStore } from "@/services/api";
@@ -11,6 +11,7 @@ import {
   CREDENTIAL_STORAGE_CHOOSER_TITLE,
   CREDENTIAL_STORAGE_DISMISS_SAVE_LABEL,
   recommendedCredentialStorageMode,
+  systemStoreUnreachableText,
 } from "@/utils/credentialStorageCopy";
 import { MasterPasswordSetupFields } from "./MasterPasswordSetupFields";
 import { credentialStorageRadioOptions } from "./credentialStorageOptions";
@@ -26,6 +27,11 @@ type Step = "choose" | "master_password";
  *   and settles. On a portable copy Master password is pre-selected and
  *   badged instead, and the system store's card says it stays on this
  *   computer (#7200): a portable user's passwords must travel with the stick.
+ * - When the backend found the system store unreachable (Linux without a
+ *   Secret Service, #9477), Master password is pre-selected and badged
+ *   instead, and the system store's card says why in the same note slot. The
+ *   card stays selectable, but Continue on it re-checks and, still
+ *   unreachable, fails inline with that sentence and keeps the chooser open.
  * - Master Password first routes through the master-password setup (the same
  *   fields Settings ▸ Passwords uses); the vault is created on confirm.
  * - "Don't save passwords" records the choice and keeps storage off.
@@ -53,9 +59,13 @@ export function CredentialStorageChooser() {
   const setCredentialStoreStatus = useAppStore((s) => s.setCredentialStoreStatus);
   const purpose = useAppStore((s) => s.storageChooserPurpose);
   const portable = useAppStore((s) => s.isPortableMode);
-  const defaultChoice = recommendedCredentialStorageMode(portable);
+  const systemStoreReachable = useAppStore((s) => s.credentialStoreStatus?.systemStoreReachable);
+  const defaultChoice = recommendedCredentialStorageMode(portable, systemStoreReachable);
 
-  const [choice, setChoice] = useState<CredentialStorageMode>(defaultChoice);
+  // `null` until the user picks: the pre-selection then follows the
+  // recommendation, also when the status refresh on open changes it.
+  const [picked, setPicked] = useState<CredentialStorageMode | null>(null);
+  const choice = picked ?? defaultChoice;
   const [step, setStep] = useState<Step>("choose");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -70,13 +80,19 @@ export function CredentialStorageChooser() {
   if (open !== shownOpen) {
     setShownOpen(open);
     if (open) {
-      setChoice(defaultChoice);
+      setPicked(null);
       setStep("choose");
       setPassword("");
       setConfirm("");
       setError("");
     }
   }
+
+  // Re-read the status on open, so the recommendation follows whether the
+  // system store can be reached now, not at startup (#9477).
+  useEffect(() => {
+    if (open) void loadCredentialStoreStatus();
+  }, [open, loadCredentialStoreStatus]);
 
   const cancel = useCallback(() => resolveStorageChoice("canceled"), [resolveStorageChoice]);
 
@@ -91,6 +107,12 @@ export function CredentialStorageChooser() {
   const handleContinue = useCallback(async () => {
     setError("");
     try {
+      if (choice === "os_keychain" && systemStoreReachable === false) {
+        // The keyring may have started since; only a fresh probe may say so.
+        await loadCredentialStoreStatus();
+        const fresh = useAppStore.getState().credentialStoreStatus?.systemStoreReachable;
+        if (fresh === false) throw new Error(systemStoreUnreachableText());
+      }
       if (choice === "none") {
         setCredentialStoreStatus(await markCredentialStorageChosen());
       } else {
@@ -114,6 +136,7 @@ export function CredentialStorageChooser() {
     }
   }, [
     choice,
+    systemStoreReachable,
     password,
     confirm,
     loadCredentialStoreStatus,
@@ -227,13 +250,14 @@ export function CredentialStorageChooser() {
               value={choice}
               onValueChange={(v) => {
                 setError("");
-                setChoice(v as CredentialStorageMode);
+                setPicked(v as CredentialStorageMode);
               }}
               aria-label="Where to keep passwords"
               data-testid="credential-storage-chooser-options"
               options={credentialStorageRadioOptions(
                 (mode) => `credential-storage-chooser-option-${mode}`,
-                portable
+                portable,
+                systemStoreReachable
               )}
             />
             {error && (
