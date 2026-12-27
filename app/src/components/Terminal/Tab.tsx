@@ -17,7 +17,7 @@ import {
   ServerCrash,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { TerminalTab } from "@/types/terminal";
+import type { TerminalTab } from "@/types/terminal";
 import { isPinned, pinnedTabStem } from "@/utils/pinnedTabs";
 import { withActionAccelerator } from "@/services/keybindings";
 import { networkToolIcon } from "@/components/NetworkTools/networkToolIcon";
@@ -64,6 +64,7 @@ import { TabTitle } from "./TabTitle";
 import { editorTabFile } from "./tabMenuCapabilities";
 import { editorTabTooltip } from "./editorTabFile";
 import { TabManagementMove } from "./TabManagementMenu";
+import type { TabGroupChoice, TabGroupMoveTarget } from "@/utils/tabGroupMove";
 import {
   TabMenuEntries,
   terminalTabMenuItems,
@@ -271,6 +272,10 @@ interface TabProps {
   moveTargets?: readonly PanelMoveTarget[];
   /** Move the tab into the existing panel `panelId` (#6750). */
   onMoveToPanel?: (panelId: string) => void;
+  /** The window's other tab groups, for "Move to tab group ▸" (#9418). */
+  tabGroupTargets?: readonly TabGroupChoice[];
+  /** Move the tab to another or a new tab group (#9418). */
+  onMoveToTabGroup?: (target: TabGroupMoveTarget) => void;
   /**
    * The inline rename field while the tab is being renamed (#7929): F2,
    * double-click and the menu's Rename turn the title into it.
@@ -351,6 +356,8 @@ export function Tab({
   onMoveToNewPanel,
   moveTargets,
   onMoveToPanel,
+  tabGroupTargets,
+  onMoveToTabGroup,
   rename,
 }: TabProps) {
   const shownTitle = displayTitle ?? tab.title;
@@ -718,6 +725,8 @@ export function Tab({
         onMoveToNewPanel={onMoveToNewPanel}
         moveTargets={moveTargets}
         onMoveToPanel={onMoveToPanel}
+        tabGroupTargets={tabGroupTargets}
+        onMoveToTabGroup={onMoveToTabGroup}
         onMoveToNewWindow={onMoveToNewWindow}
         onMoveToWindow={onMoveToWindow}
         onMovePanelToWindow={onMovePanelToWindow}

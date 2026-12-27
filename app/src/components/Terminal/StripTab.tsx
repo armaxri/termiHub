@@ -8,6 +8,7 @@ import type { SessionEndKind } from "./dropCopy";
 import type { RunningAutomationInfo } from "@/utils/automationTabBadge";
 import type { ControllingWindow } from "@/utils/tabOwnership";
 import type { PanelMoveTarget } from "@/utils/panelTargets";
+import type { TabGroupChoice, TabGroupMoveTarget } from "@/utils/tabGroupMove";
 import { sessionTabPanelId } from "@/components/SplitView/paneA11y";
 import type { SessionLogInfo } from "@/store/sessionLoggingState";
 import { Tab } from "./Tab";
@@ -52,6 +53,8 @@ export interface StripTabActions {
   moveBy: (tabId: string, delta: -1 | 1) => void;
   moveToNewPanel: (tabId: string) => void;
   moveToPanel: (tabId: string, panelId: string) => void;
+  /** Move the tab to another or a new tab group (#9418). */
+  moveToTabGroup: (tabId: string, target: TabGroupMoveTarget) => void;
   stopRecording: () => void;
   /** Stop logging the tab's session output (#8817). */
   stopLogging: (tabId: string) => void;
@@ -104,6 +107,8 @@ interface StripTabProps {
   activity?: TabActivity;
   /** The group's other panels, for "Move to panel ▸" (#6750); shared by the strip. */
   moveTargets: readonly PanelMoveTarget[];
+  /** The window's other tab groups, for "Move to tab group ▸" (#9418); shared by the strip. */
+  tabGroupTargets?: readonly TabGroupChoice[];
   /** The inline rename field while this tab is being renamed (#7929). */
   rename?: InlineRenameInputProps;
 }
@@ -183,6 +188,7 @@ export const StripTab = memo(function StripTab({
       onMoveRight={last ? undefined : () => actions.moveBy(id, 1)}
       onMoveToNewPanel={alone ? undefined : () => actions.moveToNewPanel(id)}
       onMoveToPanel={(panelId) => actions.moveToPanel(id, panelId)}
+      onMoveToTabGroup={(target) => actions.moveToTabGroup(id, target)}
       onStopRecording={actions.stopRecording}
       onStopLogging={() => actions.stopLogging(id)}
       onStopAutomation={() => actions.stopAutomation(id)}

@@ -82,6 +82,8 @@ function appCommandEntries(stateLabels: Readonly<Record<string, string>>): Palet
     ...(cmd.opensExternal ? { opensExternal: true } : {}),
     // From the palette, "Go to tab…" is its sub-picker (#7930).
     ...(cmd.id === "go-to-tab" ? { picker: "tabs" as const } : {}),
+    // …and "Move tab to tab group…" its group picker (#9418).
+    ...(cmd.id === "move-tab-to-tab-group" ? { picker: "move-tab-to-group" as const } : {}),
     // Listed under "Services", after the commands that make one (#8419).
     ...(SERVICE_COMMANDS.has(cmd.id) ? { service: true } : {}),
     run: cmd.run,

@@ -81,6 +81,8 @@ describe("CONTEXT_COMMANDS registry", () => {
         // #7930
         "go-to-tab",
         "move-tab-to-new-window",
+        // #9418
+        "move-tab-to-tab-group",
         "next-tab",
         "next-tab-group",
         "paste",
