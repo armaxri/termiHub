@@ -43,6 +43,8 @@ import {
 } from "@/components/Terminal/terminalTabMenuItems";
 import { useTerminalRightClickRouting } from "./terminalRightClick";
 import { SerialLineMenuItems } from "@/components/Terminal/SerialLineMenuItems";
+import { TelnetMenuItems } from "@/components/Terminal/TelnetMenuItems";
+import { isTelnetTerminalTab } from "@/services/sendBreak";
 import type { TerminalTab } from "@/types/terminal";
 import { TerminalTabMenuSection } from "./TerminalTabMenuSection";
 
@@ -172,7 +174,8 @@ export interface TerminalContextMenuProps {
  * (Open link / Copy link address when the right-click lands on a link, #8494,
  * or Open file / Reveal in file browser / Copy path on a file path, #8834,
  * #8872;
- * Copy selection / Paste / Select all / Find…; the serial line items; Split
+ * Copy selection / Paste / Select all / Find…; the serial line items, or a
+ * telnet tab's Send break (#9546); Split
  * right / Split down; then the tab's own item list, the one its tab menu shows,
  * #7928), or Quick Copy/Paste when that is the configured behaviour. Each row
  * with a keyboard action shows its current accelerator, so the menu teaches
@@ -378,6 +381,12 @@ export function TerminalContextMenu({
           {serialSessionId && (
             <SerialLineMenuItems
               tab={{ id: tabId, sessionId: serialSessionId }}
+              testIdPrefix="terminal-context"
+            />
+          )}
+          {isTelnetTerminalTab(tab) && (
+            <TelnetMenuItems
+              tab={{ id: tabId, sessionId: tab.sessionId }}
               testIdPrefix="terminal-context"
             />
           )}

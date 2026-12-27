@@ -542,8 +542,10 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   // a serial console might send must reach the device.
   {
     action: "serial-send-break",
-    label: "Send serial break",
-    formerLabels: ["Serial: send break", "Send break"],
+    // One action for serial and telnet tabs (#9546); the id stays so a
+    // binding made for serial keeps working.
+    label: "Send break",
+    formerLabels: ["Serial: send break", "Send serial break"],
     category: "terminal",
     macDefault: null,
     winLinuxDefault: null,
