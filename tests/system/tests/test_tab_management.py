@@ -17,6 +17,15 @@ pytestmark = pytest.mark.integration
 NEW = "terminal-view-new-terminal"
 
 
+def _leaf_tab_ids(node) -> list:
+    """Every tab id in a panel tree, left to right."""
+    if not node:
+        return []
+    if node.get("type") == "leaf":
+        return [t.get("id") for t in node.get("tabs", [])]
+    return [tid for child in node.get("children", []) for tid in _leaf_tab_ids(child)]
+
+
 class TestTabManagement(TerminalUi, TabsUi, SystemTest):
     def reset_before_rerun(self) -> None:
         # A failed attempt can leave the tab context menu, the rename or colour
@@ -141,3 +150,50 @@ class TestTabManagement(TerminalUi, TabsUi, SystemTest):
         self.driver.drag_to(f"tab-{order[-1]}", f"tab-{order[0]}")
         self.wait(lambda: self.tab_ids() != order, what="the tab order to change")
         self.close_all_tabs()
+
+    def _group_tab_ids(self, group_id: str) -> list:
+        groups = self.driver.get_state("tabGroups") or []
+        group = next((g for g in groups if g.get("id") == group_id), None)
+        return _leaf_tab_ids((group or {}).get("rootPanel"))
+
+    def _move_tab_via_group_menu(self, tab: str, item: str) -> None:
+        """Right-click ``tab`` and pick ``item`` under "Move to tab group" (#9418).
+
+        With one group the menu has the lone "Move to new tab group" item; with
+        more it is a submenu that ends with "New tab group".
+        """
+        self.driver.context_menu(f"tab-{tab}")
+        self.wait(
+            lambda: self.driver.exists("tab-context-move-group")
+            or self.driver.exists("tab-context-move-group-new"),
+            what="the Move to tab group item",
+        )
+        if self.driver.exists("tab-context-move-group"):
+            self.driver.click("tab-context-move-group")
+        self.wait(lambda: self.driver.exists(item), what=f"the {item} entry")
+        self.driver.click(item)
+
+    def test_move_tab_to_another_tab_group_from_the_menu(self):
+        # #9418: a tab moves between tab groups from its menu, without a drag.
+        self._reset()
+        self.driver.click(NEW)
+        self.wait(lambda: len(self.tab_ids()) >= 2, what="a second tab")
+        first_group = self.driver.get_state("activeTabGroupId")
+        tab = self.tab_ids()[-1]
+
+        self._move_tab_via_group_menu(tab, "tab-context-move-group-new")
+        self.wait(
+            lambda: self.driver.get_state("activeTabGroupId") != first_group,
+            what="the new tab group to be shown",
+        )
+        new_group = self.driver.get_state("activeTabGroupId")
+        assert self._group_tab_ids(new_group) == [tab]
+        assert tab not in self._group_tab_ids(first_group)
+
+        self._move_tab_via_group_menu(tab, f"tab-context-move-group-{first_group}")
+        self.wait(
+            lambda: self.driver.get_state("activeTabGroupId") == first_group,
+            what="the first tab group to be shown again",
+        )
+        assert tab in self._group_tab_ids(first_group)
+        assert self.driver.get_state("rootPanel.activeTabId") == tab
