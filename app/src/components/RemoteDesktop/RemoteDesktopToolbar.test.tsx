@@ -200,7 +200,11 @@ describe("RemoteDesktopToolbar", () => {
     openMenu("remote-desktop-scale");
     const menu = document.querySelector('[data-testid="remote-desktop-scale-menu"]');
     const rows = Array.from(menu?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? []);
-    expect(rows.map((r) => r.textContent)).toEqual(["Fit to tab", "1:1 pixel", "Match window"]);
+    expect(rows.map((r) => r.textContent)).toEqual([
+      "Fit to tab",
+      "1:1 pixel",
+      "Resize remote to tab",
+    ]);
     expect(rows.map((r) => r.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
     expect(rows[0].querySelector("svg.lucide-check")).not.toBeNull();
     // The open menu keeps the hover toolbar shown.

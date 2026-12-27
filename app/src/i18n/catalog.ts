@@ -2603,6 +2603,63 @@ const en = {
   "choice.securityMode.tls.how":
     "The server starts a session and shows its own login screen before it knows who you are.",
   "choice.securityMode.tls.example": "A server that has NLA turned off, or refuses it.",
+  "choice.scaleMode.fit.summary": "Shrinks or grows the remote desktop to fit this tab",
+  "choice.scaleMode.fit.lead":
+    "The whole remote desktop is scaled to fit this tab, keeping its shape.",
+  "choice.scaleMode.fit.how":
+    "The remote keeps its own size; only the picture here is made bigger or smaller.",
+  "choice.scaleMode.fit.example": "Seeing all of a large desktop in a small tab.",
+  "choice.scaleMode.pixel.summary": "One remote pixel per screen pixel; scrolls when larger",
+  "choice.scaleMode.pixel.lead": "The remote desktop is shown at its own size, never scaled.",
+  "choice.scaleMode.pixel.how":
+    "A desktop larger than this tab scrolls; a smaller one has a border.",
+  "choice.scaleMode.pixel.example":
+    "Reading small text sharply, or checking a design pixel by pixel.",
+  "choice.scaleMode.match.summary": "The remote desktop takes this tab's size and follows it",
+  "choice.scaleMode.match.lead":
+    "termiHub asks the server to change the remote desktop to this tab's size.",
+  "choice.scaleMode.match.how":
+    "Each time the tab is resized the remote follows, if Resolution is “Dynamic” and the server allows it.",
+  "choice.scaleMode.match.example": "Working full time in the remote desktop, as if it were local.",
+  "choice.resolutionMode.server.summary": "Keeps the size the server chose",
+  "choice.resolutionMode.server.lead": "The remote desktop keeps the size its server set.",
+  "choice.resolutionMode.server.how":
+    "termiHub never asks for another size; Scale mode fits it into this tab.",
+  "choice.resolutionMode.server.example":
+    "A server that does not allow clients to change its size.",
+  "choice.resolutionMode.dynamic.summary": "Follows this tab's size",
+  "choice.resolutionMode.dynamic.lead": "The remote desktop changes its size to match this tab.",
+  "choice.resolutionMode.dynamic.how":
+    "It resizes only with Scale mode “Resize remote to tab”, on a server that allows clients to resize it.",
+  "choice.resolutionMode.dynamic.example": "A remote desktop you work in like a local one.",
+  "choice.resolutionMode.fixed.summary": "Always the width and height below",
+  "choice.resolutionMode.fixed.lead":
+    "The remote desktop always has the width and height set below.",
+  "choice.resolutionMode.fixed.how":
+    "Resizing the tab never changes it; Scale mode fits it into this tab instead.",
+  "choice.resolutionMode.fixed.example":
+    "An application that needs one exact screen size, such as 1920 × 1080.",
+  "choice.monitors.single.summary": "One monitor; the usual choice",
+  "choice.monitors.single.lead": "The remote desktop has one monitor.",
+  "choice.monitors.single.how": "Its size follows Resolution and Scale mode.",
+  "choice.monitors.single.example": "Most sessions, on one screen or many.",
+  "choice.monitors.all.summary": "One remote monitor per display of this computer",
+  "choice.monitors.all.lead":
+    "The remote desktop gets one monitor for each display of this computer.",
+  "choice.monitors.all.how":
+    "The layout keeps its size instead of following the tab; the toolbar switches between all monitors and one.",
+  "choice.monitors.all.example":
+    "Using every screen of a multi-monitor desk. A server without multi-monitor support shows one wide monitor.",
+  "choice.monitors.custom.summary": "A set number of side-by-side monitors",
+  "choice.monitors.custom.lead":
+    "The remote desktop gets the number of side-by-side monitors set below.",
+  "choice.monitors.custom.how":
+    "Each is the size of this computer's main display, and the layout does not follow the tab.",
+  "choice.monitors.custom.example":
+    "Two remote monitors on a laptop. A server without multi-monitor support shows one wide monitor.",
+  "remoteDesktop.resolutionScaleNote": "Resizes only with Scale mode “Resize remote to tab”.",
+  "remoteDesktop.resolutionScaleNote.switch": "Switch",
+  "remoteDesktop.resolutionScaleNote.switchLabel": "Switch Scale mode to “Resize remote to tab”",
   "choice.sshAuthMethod.key.summary": "A private key file on this computer; the usual choice",
   "choice.sshAuthMethod.key.lead":
     "termiHub signs in with a private key file, such as ~/.ssh/id_ed25519.",

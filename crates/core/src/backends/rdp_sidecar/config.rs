@@ -349,7 +349,7 @@ impl RdpConfig {
 
     /// The initial desktop size to request: the fixed size in the fixed mode,
     /// otherwise the dynamic default (the canvas then drives the size through
-    /// "Match window" resizes). Stale `width` / `height` values left in a config
+    /// "Resize remote to tab" resizes). Stale `width` / `height` values left in a config
     /// switched back to dynamic are deliberately ignored.
     ///
     /// A multi-monitor session (#3696) requests the bounding box of its layout.
