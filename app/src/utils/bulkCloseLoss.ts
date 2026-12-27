@@ -43,6 +43,8 @@ export interface BulkCloseMaps {
   terminalSpawnErrors: Record<string, string>;
   /** Each remote desktop's state, so a live one counts (#9542); see `LiveSessionMaps`. */
   remoteDesktopStates?: LiveSessionMaps["remoteDesktopStates"];
+  /** Each file browser's state, so a live one counts (#9550); see `LiveSessionMaps`. */
+  fileBrowserTabStates?: LiveSessionMaps["fileBrowserTabStates"];
   editorDirtyTabs: Readonly<Record<string, boolean>>;
   /** Whether another window took the session over (#9027); see `CloseSessionMaps`. */
   isSessionWindowEvicted?: (sessionId: string | null | undefined) => boolean;
@@ -74,6 +76,7 @@ export function assessTabsLoss(
   {
     terminalSpawnErrors,
     remoteDesktopStates,
+    fileBrowserTabStates,
     editorDirtyTabs,
     isSessionWindowEvicted,
     macroPlayback,
@@ -86,6 +89,7 @@ export function assessTabsLoss(
     terminalExitedTabs: effectiveExitedMap(sessions),
     terminalSpawnErrors,
     remoteDesktopStates,
+    fileBrowserTabStates,
     // Connecting, reconnecting and taken-over tabs count by the one close
     // rule (#8643, #9027).
     sessions,

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { RemoteDesktopSession } from "@/hooks/useRemoteDesktopSession";
-import { registerRemoteDesktopControls } from "@/services/remoteDesktopSessionControls";
+import { registerPaneSessionControls } from "@/services/paneSessionControls";
 
 /** The session fields the tab menus' actions run. */
 type MenuSession = Pick<
@@ -25,7 +25,7 @@ export function useTabMenuSessionControls(
   latest.current = { session, evicted };
   useEffect(
     () =>
-      registerRemoteDesktopControls(tabId, {
+      registerPaneSessionControls(tabId, {
         disconnect: () => {
           const { session: s, evicted: away } = latest.current;
           if (away) return;
