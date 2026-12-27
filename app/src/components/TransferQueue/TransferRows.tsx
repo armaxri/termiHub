@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { useTransferControls } from "@/hooks/useTransferControls";
+import { ROW_FOCUS_CLASS } from "@/components/ui";
 import type { TransferEntry } from "@/types/transfer";
 import { failureReasonText, TransferEntryRow, useTransferSiblingNames } from "./TransferEntry";
 import {
@@ -12,6 +13,7 @@ import {
 import { failureLeftoverText } from "./transferLeftover";
 import { sortTransferRows } from "./transferRowOrder";
 import { useTransferGroupControls } from "./useTransferGroupControls";
+import { useTransferRowsKeyboard } from "./useTransferRowsKeyboard";
 
 /** No host known: the rows name none. */
 const NO_HOST = () => null;
@@ -20,6 +22,48 @@ const NO_HOST = () => null;
 function filesIdOf(row: TransferGroupRow): string {
   return `transfer-files-${row.group.id}`;
 }
+
+/** One row the keyboard moves to: a top row, or an open folder row's file. */
+interface NavRow {
+  entry: TransferEntry;
+  /** The folder row, for a top row that is one. */
+  group?: TransferGroupRow;
+}
+
+/** The rows in display order, the open folder rows' files included. */
+function navRowsOf(rows: readonly TransferQueueRow[], expanded: ReadonlySet<string>): NavRow[] {
+  return rows.flatMap((row): NavRow[] => {
+    if (row.kind === "file") return [{ entry: row.entry }];
+    const head: NavRow = { entry: row.entry, group: row };
+    if (!expanded.has(row.group.id)) return [head];
+    return [head, ...sortTransferRows(row.members).map((entry) => ({ entry }))];
+  });
+}
+
+/** A file row's state as its tree item says it, after its name. */
+const STATE_WORD: Record<TransferEntry["state"], string> = {
+  queued: "queued",
+  active: "transferring",
+  paused: "paused",
+  completed: "done",
+  failed: "failed",
+  cancelled: "cancelled",
+};
+
+/**
+ * A row's accessible name (#9404): its name and its state ("report.pdf,
+ * failed"; a folder row counts its files, "site, 38 of 212 files"). The row's
+ * cells and controls say the rest; the controls name the file themselves.
+ */
+function rowLabel(entry: TransferEntry, group?: TransferGroupRow): string {
+  return `${entry.name}, ${group ? groupStatusLabel(group) : STATE_WORD[entry.state]}`;
+}
+
+/** A row's class: it takes the shared row focus ring (`ui/row.css`). */
+const ITEM_CLASS = `transfer-queue__item ${ROW_FOCUS_CLASS}`;
+
+/** The type-ahead label of a row. */
+const labelOf = (row: NavRow) => row.entry.name;
 
 /** Props for {@link TransferRows}. */
 export interface TransferRowsProps {
@@ -37,6 +81,8 @@ export interface TransferRowsProps {
   onRemoveAll: (ids: string[], name: string) => void;
   /** Class of the list element. */
   className: string;
+  /** The list's accessible name. */
+  label?: string;
   testId: string;
   /** Receives the list element (the panel counts the rows below its fold). */
   listRef?: (element: HTMLDivElement | null) => void;
@@ -49,6 +95,11 @@ export interface TransferRowsProps {
  * collapsed beneath it (#9133), and the rows that need a look come first
  * (#8474). Every row is a {@link TransferEntryRow} with the shared controls;
  * a folder row's controls act on its files only.
+ *
+ * The list is a tree with one tab stop (#9404), as the sidebar lists are: the
+ * arrow keys move between rows and reach a row's controls, a folder row's
+ * files are its group, and focus stays in the list when a row goes away (see
+ * {@link useTransferRowsKeyboard}).
  */
 export function TransferRows({
   rows,
@@ -58,6 +109,7 @@ export function TransferRows({
   onRemove,
   onRemoveAll,
   className,
+  label = "Transfer list",
   testId,
   listRef,
 }: TransferRowsProps) {
@@ -79,6 +131,24 @@ export function TransferRows({
   // {@link useTransferControls}.
   const { handlePause, handleResume, handleCancel, handleRetry } = useTransferControls();
   const groupControls = useTransferGroupControls(groups, onRemoveAll);
+  const navRows = useMemo(() => navRowsOf(rows, expanded), [rows, expanded]);
+  const navIndex = useMemo(
+    () => new Map(navRows.map((row, index) => [row.entry.id, index])),
+    [navRows]
+  );
+  const activate = useCallback(
+    (row: NavRow) => {
+      if (row.group) toggleGroup(row.group.group.id);
+    },
+    [toggleGroup]
+  );
+  const keyboard = useTransferRowsKeyboard(navRows, labelOf, activate, listRef);
+  /** The tree-item props of the row showing `entry`. */
+  const itemProps = (entry: TransferEntry, level: 1 | 2, group?: TransferGroupRow) => ({
+    ...keyboard.rowProps(navIndex.get(entry.id) ?? -1),
+    "aria-level": level,
+    "aria-label": rowLabel(entry, group),
+  });
 
   const fileRow = (entry: TransferEntry) => (
     <TransferEntryRow
@@ -92,15 +162,25 @@ export function TransferRows({
       onCancel={handleCancel}
       onRetry={handleRetry}
       onRemove={onRemove}
+      controlTabIndex={-1}
     />
   );
 
   return (
-    <div ref={listRef} className={className} role="list" data-testid={testId}>
+    // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
+    <div
+      ref={keyboard.listRef}
+      className={className}
+      role="tree"
+      aria-label={label}
+      onKeyDown={keyboard.onKeyDown}
+      onFocus={keyboard.onFocus}
+      data-testid={testId}
+    >
       {rows.map((row) => {
         if (row.kind === "file") {
           return (
-            <div key={row.entry.id} role="listitem" className="transfer-queue__item">
+            <div key={row.entry.id} {...itemProps(row.entry, 1)} className={ITEM_CLASS}>
               {fileRow(row.entry)}
             </div>
           );
@@ -109,8 +189,9 @@ export function TransferRows({
         return (
           <div
             key={row.entry.id}
-            role="listitem"
-            className="transfer-queue__item"
+            {...itemProps(row.entry, 1, row)}
+            aria-expanded={open}
+            className={ITEM_CLASS}
             data-testid="transfer-folder"
           >
             <TransferEntryRow
@@ -124,6 +205,7 @@ export function TransferRows({
               onCancel={groupControls.handleCancel}
               onRetry={groupControls.handleRetry}
               onRemove={groupControls.handleRemove}
+              controlTabIndex={-1}
               folder={{
                 status: groupStatusLabel(row),
                 reason: groupFailureText(row, (e) => failureReasonText(e, hostOf(e.sessionId))),
@@ -136,7 +218,7 @@ export function TransferRows({
             {open && (
               <div
                 id={filesIdOf(row)}
-                role="list"
+                role="group"
                 aria-label={`Files of ${row.group.name}`}
                 className="transfer-queue__files"
                 data-testid="transfer-folder-files"
@@ -144,8 +226,8 @@ export function TransferRows({
                 {sortTransferRows(row.members).map((member) => (
                   <div
                     key={member.id}
-                    role="listitem"
-                    className="transfer-queue__item transfer-queue__item--file"
+                    {...itemProps(member, 2)}
+                    className={`${ITEM_CLASS} transfer-queue__item--file`}
                   >
                     {fileRow(member)}
                   </div>
