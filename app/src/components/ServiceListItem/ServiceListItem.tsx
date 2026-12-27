@@ -67,6 +67,8 @@ import {
   type ServiceNextStepId,
 } from "@/utils/serviceModel";
 import { RowReasonLine } from "@/components/Sidebar/RowReasonLine";
+import { serviceItemKey } from "@/store/savedRows";
+import { useServiceRowRun } from "./serviceRowRun";
 import { MoveToFolderSubmenu } from "@/components/Sidebar/MoveToFolderSubmenu";
 import type { ReorderRow } from "@/hooks/useListReorder";
 import type { FolderMoveTarget } from "@/utils/connectionKeyboardMove";
@@ -328,7 +330,8 @@ function OnItsWayMark({ model, said, testId }: OnItsWayMarkProps) {
  * the fix for that reason, Copy address, Activity and the rest are its menu.
  * Everything it says and offers is in the {@link ServiceModel}.
  *
- * Keys on the focused row: Space runs the run control, Delete deletes, Enter
+ * Keys on the focused row: Space runs the run control (the list's shared
+ * `onRun`, which calls what the row registers, #9580), Delete deletes, Enter
  * edits, Shift+F10 opens the menu (the list's own navigation).
  */
 export function ServiceListItem({
@@ -380,16 +383,18 @@ export function ServiceListItem({
       fireAndForget(Promise.resolve(onNextStep(step)), `${step.id} service ${model.id}`);
   };
 
+  // Space runs the run control through the list's shared row keys (#9580):
+  // the row registers it, and the list's `onRun` calls it.
+  useServiceRowRun(
+    serviceItemKey(model.kind, model.id),
+    runStep ? () => take(runStep) : run ? () => performQuietly(run.id) : undefined
+  );
+
+  // Delete, the row's own delete flow. Space never matches: its shortcut is
+  // written "Space", and the list runs it (#9580).
   const onKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.key === "Enter") return;
-    const wanted = e.key === " " ? "Space" : e.key;
-    if (runStep && wanted === SERVICE_RUN_KEY) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (!e.repeat) take(runStep);
-      return;
-    }
-    const action = model.actions.find((a) => a.shortcut === wanted);
+    const action = model.actions.find((a) => a.shortcut === e.key);
     if (!action) return;
     e.preventDefault();
     e.stopPropagation();
