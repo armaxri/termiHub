@@ -204,7 +204,7 @@ describe("ConnectionSettingsForm — VNC linked SSH file route (#4194)", () => {
     expect(warning()?.textContent).toBe(
       "Files would go to bastion.corp, not to the desktop host office-pc."
     );
-    expect(warning()?.className).toContain("settings-form__notice--warning");
+    expect(warning()?.getAttribute("data-tone")).toBe("warning");
   });
 
   it("does not warn when the linked connection is on the VNC host", () => {

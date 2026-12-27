@@ -1,5 +1,5 @@
 import { Trash2 } from "lucide-react";
-import { Button } from "@/components/ui";
+import { Button, Callout } from "@/components/ui";
 import { tf } from "@/i18n/catalog";
 import type { SavedConnection } from "@/types/connection";
 import type { Automation } from "@/types/generated/Automation";
@@ -65,12 +65,9 @@ export function TriggerCard({
         />
       </div>
       {blocked !== null && (
-        <p
-          className="automation-step__note automation-step__note--warning"
-          data-testid={`automation-editor-trigger-blocked-${index}`}
-        >
+        <Callout tone="warning" data-testid={`automation-editor-trigger-blocked-${index}`}>
           {tf("automation.startBlocked.card", { reason: blocked })}
-        </p>
+        </Callout>
       )}
       <div className="automation-triggers__fields">
         <TriggerFields

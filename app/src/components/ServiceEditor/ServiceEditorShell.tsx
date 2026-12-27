@@ -10,7 +10,7 @@ import { BreakableToken, TOAST_AVOID_FORM_PROPS, TOAST_AVOID_PROPS } from "@/com
 import { t, tf } from "@/i18n/catalog";
 import { focusRovingTab, rovingTabIndexFromKey } from "@/utils/rovingTablist";
 import type { EditorView } from "./editorView";
-import { ICON_SIZE } from "@/components/ui/iconSize";
+import { Callout } from "@/components/ui/Callout";
 import { STILL_NEEDED_PART_SEPARATOR } from "@/components/ui/stillNeeded";
 import "./ServiceEditor.css";
 
@@ -236,14 +236,14 @@ export function ServiceEditorWarning({
   children: ReactNode;
 }) {
   return (
-    <div className="service-editor__warning" role="status" data-testid={testId}>
-      <MEANING_ICONS.warning
-        size={ICON_SIZE.sm}
-        aria-hidden="true"
-        className={`service-editor__warning-icon ${MEANING_TONE_CLASS.warning}`}
-      />
-      <span>{children}</span>
-    </div>
+    <Callout
+      tone="warning"
+      role="status"
+      icon={<MEANING_ICONS.warning aria-hidden="true" className={MEANING_TONE_CLASS.warning} />}
+      data-testid={testId}
+    >
+      {children}
+    </Callout>
   );
 }
 

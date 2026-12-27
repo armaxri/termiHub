@@ -1,6 +1,6 @@
-import { Link2, Monitor, Server, Info } from "lucide-react";
+import { Link2, Monitor, Server } from "lucide-react";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
-import { Button, Field, Modal, Select, Toggle } from "@/components/ui";
+import { Button, Callout, Field, Modal, Select, Toggle } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TunnelChainPreviewDialog.css";
 
@@ -141,13 +141,10 @@ export function TunnelChainPreviewDialog({
         <label htmlFor="tunnel-chain-start-now">Start the pair now</label>
       </div>
 
-      <p className="tunnel-chain-preview__note" data-testid="tunnel-chain-note">
-        <Info size={ICON_SIZE.xs} aria-hidden="true" />
-        <span>
-          This adds a second linked tunnel. It appears under the parent and is removed when the
-          parent is removed.
-        </span>
-      </p>
+      <Callout tone="info" data-testid="tunnel-chain-note">
+        This adds a second linked tunnel. It appears under the parent and is removed when the parent
+        is removed.
+      </Callout>
     </Modal>
   );
 }

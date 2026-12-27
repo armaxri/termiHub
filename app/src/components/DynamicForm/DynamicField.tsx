@@ -1,7 +1,6 @@
 import { useId, useState } from "react";
 import { open } from "@/services/nativeDialog";
-import { ChevronDown, Info, Plus, X } from "lucide-react";
-import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
+import { ChevronDown, Plus, X } from "lucide-react";
 import type { SettingsField, FieldType } from "@/types/schema";
 import { SshKeyActions } from "./SshKeyActions";
 import { BrowseButton, FilePathInput } from "./FilePathInput";
@@ -9,6 +8,7 @@ import { KeyPathInput } from "@/components/Settings/KeyPathInput";
 import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
 import {
   Button,
+  Callout,
   Field,
   HelpTip,
   helpTipLabel,
@@ -638,7 +638,7 @@ function renderFieldInput(
 }
 
 /**
- * Display-only informational or warning callout, rendered from a field's
+ * Display-only informational or warning `Callout` (#9718), rendered from a field's
  * `description`. Used e.g. for the plain-FTP insecure-connection warning, which
  * the schema shows only while `tlsMode === "none"` via `visibleWhen`.
  */
@@ -651,20 +651,10 @@ function NoticeField({
   severity: "info" | "warning";
   testIdBase: string;
 }) {
-  const Icon = severity === "warning" ? MEANING_ICONS.warning : Info;
   return (
-    <div
-      className={`settings-form__notice settings-form__notice--${severity}`}
-      role="note"
-      data-testid={testIdBase}
-    >
-      <Icon
-        size={ICON_SIZE.sm}
-        className={severity === "warning" ? MEANING_TONE_CLASS.warning : undefined}
-        aria-hidden="true"
-      />
-      <span>{field.description}</span>
-    </div>
+    <Callout tone={severity} role="note" className="settings-form__notice" data-testid={testIdBase}>
+      {field.description}
+    </Callout>
   );
 }
 

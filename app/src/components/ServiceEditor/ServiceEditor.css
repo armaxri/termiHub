@@ -161,25 +161,6 @@
   color: var(--text-primary);
 }
 
-.service-editor__warning {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-sm) var(--spacing-md);
-  border: 1px solid var(--border-warning);
-  border-radius: var(--radius-md);
-  background: var(--bg-warning);
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
-  line-height: 1.5;
-}
-
-.service-editor__warning-icon {
-  flex-shrink: 0;
-  margin-top: var(--spacing-xxs);
-  color: var(--color-warning);
-}
-
 .service-editor__warning-link {
   padding: 0;
   border: none;

@@ -4,6 +4,7 @@ import { useAppStore } from "@/store/appStore";
 import {
   Modal,
   Button,
+  Callout,
   SecretField,
   Disclosure,
   OffReasonNote,
@@ -19,7 +20,6 @@ import { isUnencryptedTransport } from "@/utils/unencryptedSession";
 import { countOf } from "@/utils/joinWords";
 import type { PasswordPromptKind } from "@/store/slices/passwordPromptSlice";
 
-import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
  * "1 more password prompt waiting", "2 more passphrase prompts waiting", or
  * "3 more prompts waiting" when they ask for different secrets (#8469): the
@@ -280,14 +280,13 @@ export function PasswordPrompt() {
           <DescriptionText description={description} target={target} />
         </p>
         {unencrypted && (
-          <p className="password-prompt__unencrypted" data-testid="password-prompt-unencrypted">
-            <LockOpen
-              size={ICON_SIZE.sm}
-              aria-hidden
-              className="password-prompt__unencrypted-icon"
-            />
+          <Callout
+            tone="warning"
+            icon={<LockOpen aria-hidden />}
+            data-testid="password-prompt-unencrypted"
+          >
             {t("passwordPrompt.unencrypted")}
-          </p>
+          </Callout>
         )}
         {waiting > 0 && <PromptQueueLine text={waitingText} testId="password-prompt-queue" />}
         <SecretField

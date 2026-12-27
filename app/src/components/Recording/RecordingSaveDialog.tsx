@@ -1,7 +1,16 @@
 import { useMemo, useRef, useState } from "react";
 import type React from "react";
 import { ChevronDown, ChevronRight, KeyRound } from "lucide-react";
-import { BreakableToken, Button, Field, Input, Modal, RadioGroup, Select } from "@/components/ui";
+import {
+  BreakableToken,
+  Button,
+  Callout,
+  Field,
+  Input,
+  Modal,
+  RadioGroup,
+  Select,
+} from "@/components/ui";
 import { withoutSecrets } from "@/services/inputRecorder";
 import type { RecordedTake, SaveTakeRequest } from "@/store/slices/recordingSlice";
 import { recordingPreview } from "./recordingPreview";
@@ -181,36 +190,37 @@ export function RecordingSaveDialog({
           </p>
         )}
         {hasSecrets && (
-          <div className="recording-save__secrets" data-testid="recording-save-secrets">
-            <KeyRound size={ICON_SIZE.sm} aria-hidden="true" />
-            <div>
-              <p>
-                {prompts.length > 0
-                  ? tf("recording.secretAt", {
-                      prompts: prompts.map((p) => `“${p}”`).join(", "),
-                    })
-                  : t("recording.secretUnknown")}{" "}
-                {t("recording.secretStored")}
-              </p>
-              <RadioGroup
-                value={keepSecrets ? "keep" : "leave-out"}
-                onValueChange={(value) => setKeepSecrets(value === "keep")}
-                aria-label="What was typed at the password prompt"
-                options={[
-                  {
-                    value: "leave-out",
-                    label: t("recording.leaveOut"),
-                    "data-testid": "recording-save-secrets-leave-out",
-                  },
-                  {
-                    value: "keep",
-                    label: "Store it unencrypted",
-                    "data-testid": "recording-save-secrets-keep",
-                  },
-                ]}
-              />
-            </div>
-          </div>
+          <Callout
+            tone="warning"
+            icon={<KeyRound aria-hidden="true" />}
+            data-testid="recording-save-secrets"
+          >
+            <p>
+              {prompts.length > 0
+                ? tf("recording.secretAt", {
+                    prompts: prompts.map((p) => `“${p}”`).join(", "),
+                  })
+                : t("recording.secretUnknown")}{" "}
+              {t("recording.secretStored")}
+            </p>
+            <RadioGroup
+              value={keepSecrets ? "keep" : "leave-out"}
+              onValueChange={(value) => setKeepSecrets(value === "keep")}
+              aria-label="What was typed at the password prompt"
+              options={[
+                {
+                  value: "leave-out",
+                  label: t("recording.leaveOut"),
+                  "data-testid": "recording-save-secrets-leave-out",
+                },
+                {
+                  value: "keep",
+                  label: "Store it unencrypted",
+                  "data-testid": "recording-save-secrets-keep",
+                },
+              ]}
+            />
+          </Callout>
         )}
         {nothingLeft && (
           <p className="recording-save__note" data-testid="recording-save-empty">

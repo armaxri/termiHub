@@ -1,7 +1,6 @@
 import type { KeyBinding } from "@/types/keybindings";
 import type { KeybindingCollision } from "@/services/keybindings";
-import { Button } from "@/components/ui";
-import { InlineStatus } from "@/components/ui/InlineStatus";
+import { Button, Callout } from "@/components/ui";
 import { joinWords, quoteName } from "@/utils/joinWords";
 // The note's look lives with Settings ▸ Keyboard; the shortcuts overlay shows
 // the same note (#8917), also before Settings was ever opened.
@@ -62,26 +61,11 @@ export function KeybindingCollisionNote({
   return (
     <tr className="keyboard-settings__notice-row">
       <td colSpan={colSpan}>
-        <div className="keyboard-settings__conflict" data-testid={`keybinding-collision-${action}`}>
-          {/* The notice's look and its inline "Show" link (#8406). */}
-          <InlineStatus
-            kind="warning"
-            testId={`keybinding-collision-text-${action}`}
-            message={
-              <>
-                {text}{" "}
-                <Button
-                  variant="link"
-                  size="sm"
-                  onClick={onShow}
-                  data-testid={`keybinding-collision-show-${action}`}
-                >
-                  {`Show ${quoteName(collision.others[0].label)}`}
-                </Button>
-              </>
-            }
-          />
-          <span className="keyboard-settings__conflict-actions">
+        {/* The shared warning callout and its inline "Show" link (#8406, #9718). */}
+        <Callout
+          tone="warning"
+          data-testid={`keybinding-collision-${action}`}
+          actions={
             <Button
               variant="secondary"
               size="sm"
@@ -91,8 +75,20 @@ export function KeybindingCollisionNote({
             >
               Change
             </Button>
+          }
+        >
+          <span data-testid={`keybinding-collision-text-${action}`}>
+            {text}{" "}
+            <Button
+              variant="link"
+              size="sm"
+              onClick={onShow}
+              data-testid={`keybinding-collision-show-${action}`}
+            >
+              {`Show ${quoteName(collision.others[0].label)}`}
+            </Button>
           </span>
-        </div>
+        </Callout>
       </td>
     </tr>
   );

@@ -517,19 +517,6 @@
   width: calc(100% + 2 * var(--spacing-md));
 }
 
-/* Port scan warning */
-.network-panel__warning {
-  padding: var(--spacing-xs) var(--spacing-sm);
-  /* Warning tint from the theme-tracked status token. */
-  background-color: var(--bg-warning);
-  border-left: 3px solid var(--color-warning);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-sm);
-  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint and border keeps
-     the status cue, the label uses --text-primary. */
-  color: var(--text-primary);
-}
-
 /* ===================================================================
    Run history
    =================================================================== */

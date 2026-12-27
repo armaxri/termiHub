@@ -272,7 +272,7 @@ describe("its port", () => {
     await render({ tunnelType: "local" });
     type("local-port", "15432");
     type("remote-host", "");
-    expect(field("port-taken").className).toContain("service-editor__warning");
+    expect(field("port-taken").getAttribute("data-tone")).toBe("warning");
     expect(field("port-taken").querySelector(".ui-meaning-tone--warning")).not.toBeNull();
     expect(text("note")).toContain("Still needed: what to reach");
     expect(text("note")).toMatch(/ · Port 15432 is taken$/);
