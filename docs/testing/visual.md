@@ -155,7 +155,7 @@ screenshots and `index.json` land in `tests/visual/test-results/screens/remote-d
 
 - **Screenshots.** Every surface is screenshotted to
   `tests/visual/test-results/screens/<window>/` and attached to the Playwright
-  report. CI uploads both shards' folders together as the
+  report. CI uploads all shards' folders together as the
   `visual-check-screenshots` artifact on every run, pass or fail.
 
 ## Known bugs: the allowlist
@@ -175,20 +175,20 @@ shows that its fix passes before it deletes them.
 The `Rendered Visual Checks` job in `code-quality.yml` runs post-merge only:
 on every push to `develop` and `main` and on
 `workflow_dispatch`, never on a PR, so it is not part of the `PR Gate`. A red
-`develop` run is the alarm and is fixed right away. It runs as two parallel
-Playwright shards, _Rendered Visual Checks (shard 1/2)_ and _(shard 2/2)_, and
+`develop` run is the alarm and is fixed right away. It runs as eight parallel
+Playwright shards, _Rendered Visual Checks (shard 1/8)_ to _(shard 8/8)_, and
 one merge job, _Rendered Visual Checks_, which lists every failure, writes the
 test counts and the failed and did-not-run tests to its job summary, uploads the
 complete `visual-check-screenshots` artifact and reports stale allowlist
 entries (`staleAllowlist.ts`; a single shard holds only part of the usage
-records, so it stays silent). The merge job is red when either shard is. See
-[CI lanes: rendered visual checks](ci.md#rendered-visual-checks-two-shards).
+records, so it stays silent). The merge job is red when any shard is. See
+[CI lanes: rendered visual checks](ci.md#rendered-visual-checks-eight-shards).
 Run `pnpm test:visual` locally before pushing a UI change, or dispatch Code
 Quality on the branch. The sidebar row and overflow checks are the slowest
 part, because they hover every row and boot a fresh app per overflow action.
 Each shard is time-bounded, so a degraded runner cannot hold develop's Code
-Quality for hours. Playwright's CI `globalTimeout` (100 minutes) ends the shard
-with a report, the step stops at 105 and the job at 120 minutes, and the
+Quality for hours. Playwright's CI `globalTimeout` (45 minutes) ends the shard
+with a report, the step stops at 50 and the job at 60 minutes, and the
 screenshots are still uploaded. If a shard outgrows them, add a shard rather
 than raising the bounds.
 `scripts/ci-local.sh` runs the same check as the
