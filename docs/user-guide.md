@@ -83,7 +83,7 @@ type can use one. The `${VAR}` hint sits once, at the first field that expands i
 - **Docker** — **Start from** sets how the connection gets its container; **Runtime** (Auto, Docker or Podman) comes before the container lists, because they come from that runtime:
   - **New container** (default) — pull the image, start a fresh container, and remove it on disconnect (unless turned off).
   - **Existing container** — open a shell in a container you already started. Pick it from the list of the runtime's containers (grouped by Compose project, running ones first) or type its name or ID. Stopped containers are marked **Stopped**; when you pick one, the editor notes that termiHub offers to start it when you connect (**Start container and connect**). It is never stopped or removed.
-  - **Compose service** — name a Docker Compose service as `project/service` (pick it from the list or type it). At connect time termiHub finds the service's running container by its Compose labels, so `docker compose up --force-recreate` or a scale change that renames the container does not break the connection. If the service runs several replicas, the running one with the lowest replica number (`com.docker.compose.container-number`) is used. If none is running, the connection fails with a "not found" error. This works for local and agent-hosted connections.
+  - **Compose service** — name a Docker Compose service as `project/service` (pick it from the list or type it). At connect time termiHub finds the service's running container by its Compose labels, so `docker compose up --force-recreate` or a scale change that renames the container does not break the connection. If the service runs several replicas, the running one with the lowest replica number (`com.docker.compose.container-number`) is used. A service with no running replica is marked **Stopped** in the list, and the editor notes that termiHub offers to start it when you connect. Connecting to it then shows **Compose service not running** with **Start service and connect**, which starts the replica a connect would pick (the lowest replica number) and opens the shell in it. A service with no containers at all fails with "Container not found". This works for local and agent-hosted connections.
   - **Shell** suggests Auto (bash when the container has it, else sh), bash, sh, zsh and ash; you can also type any other shell or path.
 - **WSL** — Open a session in a Windows Subsystem for Linux distribution (Windows only). Distribution lists the installed distributions. With none installed, the form shows the `wsl --install` command and a Refresh button. If termiHub cannot read the list (the WSL service fails to start, a policy blocks `wsl.exe --list`, or it does not answer within 5 seconds), the form names the reason and you can type the distribution's name instead.
 - **FTP / FTPS** — File-transfer connection with a managed transfer queue.
@@ -169,8 +169,12 @@ the agent runs as that user.
 
 1. Turn on **Settings → General → Allow experimental features**.
 2. In the **Connections** sidebar, click **New remote agent** (the **+** in the **Remote agents**
-   section header).
-3. On the **Connection** tab, enter the server's SSH host, port, user and authentication.
+   section header). For a server you already have as an SSH connection, choose **Use as remote
+   agent…** in that connection's right-click or … menu instead: the editor opens with its host,
+   port, user, sign-in method, key path and shared credential copied (never a password). A
+   connection that goes through a jump host says so: the agent connects to the server directly.
+3. On the **Connection** tab, enter the server's SSH host, port, user and authentication, or use
+   **Fill from ~/.ssh/config…** beside **Host** to copy them from one OpenSSH config entry.
    **Test** checks that this SSH sign-in works, without saving or touching the agent. Then
    click **Save and connect** (or **Save** to connect later).
 4. On a server without the agent yet, the new agent's row says the agent is not installed.
@@ -217,6 +221,10 @@ the agent does once it runs:
   agent is offline the field says so and offers **Connect agent**.
 - **Background sessions** — the scrollback buffer the agent keeps per background session
   (1–64 MiB, for sessions started after the change).
+- **Diagnostics** — the agent's **Log level** and **Verbose protocol tracing**. Both apply at once
+  while the agent is connected, and on every connect. Verbose protocol tracing logs every message
+  between termiHub and the agent, with passwords, passphrases, keys and tokens removed. A
+  `RUST_LOG` set on the agent host overrides the log level.
 
 These settings are saved with the connection on this computer, never on the agent host, and sent
 to the agent when it connects.

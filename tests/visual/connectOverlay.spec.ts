@@ -340,6 +340,24 @@ test("docker attach failures name the container or the runtime", async ({ page }
   );
   await shoot(page, "docker-container-start-failed", testInfo);
 
+  // #9503: a stopped Compose service is not "not found": it reads like a
+  // stopped container and offers to start the service.
+  await openTab(
+    page,
+    "shop/web",
+    {
+      type: "docker",
+      config: { runtime: "docker", containerMode: "compose", composeService: "shop/web" },
+    },
+    "saved-shop-web"
+  );
+  await expect(heading).toHaveText("Compose service not running");
+  await expect(page.locator(OVERLAY)).toContainText(
+    "The Compose service shop/web exists but is stopped. termiHub can start it and connect."
+  );
+  await expect(start).toHaveText("Start service and connect");
+  await shoot(page, "docker-compose-service-not-running", testInfo);
+
   await openTab(page, "docker-down", docker("docker-down"), "saved-docker-down");
   await expect(heading).toHaveText("Docker is not running");
   await expect(page.locator(OVERLAY)).toContainText(

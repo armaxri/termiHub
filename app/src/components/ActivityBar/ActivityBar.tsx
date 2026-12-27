@@ -28,6 +28,7 @@ import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { OpenConnectionsModal } from "@/components/OpenConnections/OpenConnectionsModal";
 import {
+  AttentionMark,
   Tooltip,
   ContextMenuContent,
   ContextMenuRoot,
@@ -39,7 +40,6 @@ import {
   MenuItem,
   MenuLabel,
   MenuSeparator,
-  StatusDot,
 } from "@/components/ui";
 import { useUpdateChip } from "@/components/StatusBar/useUpdateChip";
 import { usePluginUpdateCount } from "@/plugins/usePluginUpdateCount";
@@ -289,11 +289,10 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                   >
                     <Settings size={ICON_SIZE.xl} strokeWidth={1.5} />
                     {appAttention && (
-                      <StatusDot
+                      <AttentionMark
                         tone={appAttention.tone}
                         className="activity-bar__dot"
                         testId="activity-bar-settings-dot"
-                        ariaHidden
                       />
                     )}
                   </button>
@@ -331,9 +330,8 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                   <RefreshCw size={ICON_SIZE.sm} />
                   Updates
                   {appAttention && (
-                    <StatusDot
+                    <AttentionMark
                       tone={appAttention.tone}
-                      size="sm"
                       className="activity-bar__menu-dot"
                       testId="updates-menu-dot"
                       label={appAttention.label}

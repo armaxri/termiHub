@@ -48,12 +48,16 @@ vi.mock("@/services/api", () => ({
   createAgentFolder: vi.fn(),
   updateAgentFolder: vi.fn(),
   deleteAgentFolder: vi.fn(() => Promise.resolve()),
+  listAvailableShells: vi.fn(() => Promise.resolve(["zsh"])),
 }));
 
 const clipboard = vi.hoisted(() => ({ writeText: vi.fn(() => Promise.resolve()) }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => clipboard);
 
-vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
+vi.mock("@/utils/frontendLog", () => ({
+  frontendLog: vi.fn(),
+  fireAndForget: (promise: Promise<unknown>) => void promise,
+}));
 vi.mock("@/utils/resolveConnectionCredential", () => ({
   resolveConnectionCredential: vi.fn(() =>
     Promise.resolve({ usedStoredCredential: false, password: null })
@@ -196,10 +200,36 @@ describe("AgentNode — a failed agent says why in its row (#6160)", () => {
     renderAgent(
       makeAgent({ lastError: "[thub-code:agent_auth_failed] SSH agent connect failed: x" })
     );
-    expect(reasonRow()?.textContent).toContain("SSH agent not ready.");
+    expect(reasonRow()?.textContent).toContain(
+      "Your SSH key agent isn't running or has no keys on this computer."
+    );
+    expect(q(`agent-reason-step-copy-command-${AGENT_ID}`)?.textContent).toBe(
+      "Copy ssh-agent command"
+    );
     await act(async () => q(`agent-reason-step-copy-command-${AGENT_ID}`)!.click());
     expect(clipboard.writeText).toHaveBeenCalledTimes(1);
     expect(String((clipboard.writeText.mock.calls[0] as unknown[])[0])).toContain("ssh-agent");
+  });
+
+  // The local ssh-agent, set up as an SSH connection's editor does (#9467).
+  it("leads with Set up SSH agent, which opens the shared setup tab", async () => {
+    const addTab = vi.fn();
+    useAppStore.setState({ addTab });
+    renderAgent(makeAgent({ lastError: "[thub-code:agent_auth_failed] SSH agent connect failed" }));
+    const steps = q(`agent-reason-steps-${AGENT_ID}`)!.querySelectorAll("button");
+    expect(Array.from(steps, (b) => b.textContent)).toEqual([
+      "Set up SSH agent",
+      "Copy ssh-agent command",
+      "Edit remote agent",
+      "Show error",
+    ]);
+    await act(async () => q(`agent-reason-step-ssh-agent-setup-${AGENT_ID}`)!.click());
+    await act(() => flushAsync());
+    expect(addTab).toHaveBeenCalledTimes(1);
+    const [title, type, config] = addTab.mock.calls[0];
+    expect(title).toBe("Set up SSH agent");
+    expect(type).toBe("local");
+    expect(JSON.stringify(config)).toContain("ssh-add");
   });
 
   // The step that usually fixes a drop or a timeout, as a service row's Retry
