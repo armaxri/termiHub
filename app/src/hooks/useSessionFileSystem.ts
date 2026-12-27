@@ -22,7 +22,6 @@ import { FileEntry } from "@/types/connection";
 import type { FileAttributeOps } from "@/types/generated/FileAttributeOps";
 import { frontendLog } from "@/utils/frontendLog";
 import { runButtonLeg, runMaybeTrackedTransfer, pickPathsOrReport } from "./transferFeedback";
-import { downloadSessionFile } from "./sessionFileDownload";
 import { errorMessage } from "@/utils/errorMessage";
 import {
   isAlreadyExistsError,
@@ -228,18 +227,10 @@ export function useSessionFileSystem() {
   // progress, pause, cancel, retry; also an agent session with ranged slices),
   // a byte round-trip otherwise.
   //
-  // A single file keeps its Save-as dialog. A folder — and every entry of a
-  // multi-select Download — is copied into a local folder the user picked once
-  // (#8801), see `downloadEntryTo`.
-  const downloadFile = useCallback(
-    async (remotePath: string, fileName: string) => {
-      if (!sessionFileBrowserId) return;
-      const remote = { sessionId: sessionFileBrowserId, queueCapable: transferQueueCapable };
-      await downloadSessionFile(remote, remotePath, fileName);
-    },
-    [sessionFileBrowserId, transferQueueCapable]
-  );
-
+  // Every Download (one file, a folder, or a multi-select) copies its entries
+  // into a local folder the user picked once (#8801, #9407), see
+  // `downloadEntryTo`.
+  //
   // Download one entry into the local folder `targetDir` (#8801). A folder is
   // never handed to a single-file `session_download` (#3944): the engine
   // copies its tree, one queued or byte leg per file, recorded in the
@@ -686,7 +677,6 @@ export function useSessionFileSystem() {
     navigateUp,
     refresh,
     dismissError,
-    downloadFile,
     downloadEntryTo,
     uploadFile,
     uploadFileFromPath,
