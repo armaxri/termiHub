@@ -3240,6 +3240,8 @@ const en = {
   "delete.done.many": "Deleted {count} {nouns}",
   "delete.failed": "Couldn't delete {noun} “{name}”",
   "delete.already": "“{name}” was already deleted",
+  "delete.failed.many": "Couldn't delete {count} {nouns}",
+  "delete.already.many": "The {count} {nouns} were already deleted",
   "delete.noun.connection": "connection",
   "delete.nouns.connection": "connections",
   "delete.noun.folder": "folder",

@@ -17,6 +17,11 @@ import { hiddenAutomations } from "@/store/hiddenWhileDeleting";
 import { itemId, useWithoutHidden } from "@/utils/undoableDelete";
 import { useLocalProcessSwitches } from "@/hooks/useExperimentalFeatures";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
+import { useListSelection } from "@/hooks/useListSelection";
+import { SelectionCountLine } from "@/components/Sidebar/SelectionCountLine";
+import { bulkNamesList } from "@/components/Sidebar/connectionSelection";
+import { deleteTitleMany } from "@/utils/deleteWording";
+import { quoteName } from "@/utils/joinWords";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 
@@ -72,6 +77,9 @@ function rowByTestId(list: HTMLElement | null, testId: string): Element | undefi
 
 /** A tree row's name, for type-ahead. */
 const nodeName = (node: AutomationTreeNode) => node.folder?.name ?? node.item?.name ?? "";
+
+/** The id a row joins the multi-selection by (#9685); a folder joins none. */
+const selectableId = (node: AutomationTreeNode) => (node.kind === "folder" ? null : node.id);
 
 /**
  * The Automations sidebar (#5818, slice 6): the one place to find, run and
@@ -178,17 +186,41 @@ export function AutomationSidebar() {
     }
   }, [waitingIds]);
 
-  const deletion = useUndoableDelete<{ id: string; name: string }>({
+  // The multi-selection (#9685), the one Connections has: Shift/Ctrl/Cmd+click,
+  // Shift+Arrow, Ctrl/Cmd+A, and the menu's bulk Move to folder and Delete.
+  const listSelection = useListSelection(nodes, selectableId);
+  const { targetsFor, bulkCountOf } = listSelection;
+  const clearSelection = listSelection.selection.clearSelection;
+
+  const deletion = useUndoableDelete<{ ids: string[] }>({
     entity: "automation",
-    describe: ({ id, name }) => {
-      const uses = usedBy(id, automations, schedules);
-      return { name, details: [uses], alwaysAsk: uses !== "" };
+    describe: ({ ids }) => {
+      const nameOf = (id: string) => automations.find((a) => a.id === id)?.name ?? id;
+      if (ids.length === 1) {
+        const uses = usedBy(ids[0], automations, schedules);
+        return { name: nameOf(ids[0]), details: [uses], alwaysAsk: uses !== "" };
+      }
+      // A bulk delete names what goes and always asks, as Connections' does.
+      const uses = ids.map((id) =>
+        usedBy(id, automations, schedules).replace(/^It /, `${quoteName(nameOf(id))} `)
+      );
+      return {
+        name: "",
+        title: deleteTitleMany("automation", ids.length),
+        details: [`${bulkNamesList(ids.map(nameOf))}.`, ...uses],
+        alwaysAsk: true,
+      };
     },
     removal: {
       hidden: hiddenAutomations,
-      id: ({ id }) => id,
-      commit: ({ id }) => deleteAutomationFromBackend(id),
+      id: ({ ids }) => ids,
+      commit: async ({ ids }) => {
+        for (const id of ids) await deleteAutomationFromBackend(id);
+      },
       toastTestId: "automation-delete-undo-toast",
+    },
+    onDeleted: ({ ids }) => {
+      if (ids.length > 1) clearSelection();
     },
   });
   const requestDelete = deletion.request;
@@ -288,15 +320,22 @@ export function AutomationSidebar() {
       },
       onUseInNew: newFromAutomation,
       onDelete: (id) => {
-        const automation = automations.find((a) => a.id === id);
-        if (automation) requestDelete({ id: automation.id, name: automation.name });
+        const ids = targetsFor(id).filter((v) => automations.some((a) => a.id === v));
+        if (ids.length > 0) requestDelete({ ids });
       },
       onMove: tree.moveItem,
       canMove: tree.canMoveItem,
       folderTargets: tree.folderTargets,
-      onMoveToFolder: (id, folderId) => moveAutomationsToFolder([id], folderId),
+      // A row of a multi-selection moves the whole selection, as in Connections.
+      onMoveToFolder: (id, folderId) => {
+        const ids = targetsFor(id);
+        moveAutomationsToFolder(ids, folderId);
+        if (ids.length > 1) clearSelection();
+      },
     }),
     [
+      targetsFor,
+      clearSelection,
       automations,
       tree,
       moveAutomationsToFolder,
@@ -346,6 +385,7 @@ export function AutomationSidebar() {
     onDelete: (node) =>
       node.kind === "folder" ? requestFolderDelete({ id: node.id }) : actions.onDelete(node.id),
     onMove: (node, delta) => tree.moveItem(node.id, delta),
+    select: listSelection.select,
     onRun: (node) => {
       const automation = node.item;
       if (!automation) return;
@@ -450,6 +490,7 @@ export function AutomationSidebar() {
           if (blockingSetting) openSettingsTab({ category: blockingSetting });
         }}
         actions={actions}
+        bulkCount={bulkCountOf(automation.id)}
         justSaved={justSaved?.id === automation.id}
         rowProps={{ ...nav.getRowProps(index), "aria-level": level }}
         rename={renaming.fieldFor(automation.id, automation.name)}
@@ -603,50 +644,62 @@ export function AutomationSidebar() {
           />
         </div>
       ) : (
-        // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
-        <div
-          ref={listRef}
-          id={listId}
-          className="automation-sidebar__list"
-          data-testid="automation-list"
-          role="tree"
-          aria-label="Automations"
-          onKeyDown={handleListKeyDown}
-        >
-          <ReorderList
-            type={AUTOMATION_REORDER_TYPE}
-            items={allAutomations}
-            onReorder={(move) => void reorderAutomations(move.oldIndex, move.newIndex)}
-            onDrop={tree.onDrop}
-            previewTypes={[AUTOMATION_FOLDER_DRAG_TYPE]}
-            nameOf={(id) =>
-              allAutomations.find((a) => a.id === id)?.name ??
-              folders.find((f) => `folder-drag:${f.id}` === id)?.name ??
-              id
-            }
+        <>
+          {/* "3 selected · Clear" while automations are multi-selected (#9685). */}
+          {listSelection.count > 1 && (
+            <SelectionCountLine
+              count={listSelection.count}
+              onClear={clearSelection}
+              noun="automations"
+              testIdPrefix="automation-selection"
+            />
+          )}
+          {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys */}
+          <div
+            ref={listRef}
+            id={listId}
+            className="automation-sidebar__list"
+            data-testid="automation-list"
+            role="tree"
+            aria-label="Automations"
+            aria-multiselectable="true"
+            onKeyDown={handleListKeyDown}
           >
-            <FolderTreeRoot
-              dropId={AUTOMATION_ROOT_DROP_ID}
-              dropType={AUTOMATION_ROOT_DROP_TYPE}
-              enabled={folders.length > 0}
-              className="automation-sidebar__tree"
-              testId="automation-tree-root"
+            <ReorderList
+              type={AUTOMATION_REORDER_TYPE}
+              items={allAutomations}
+              onReorder={(move) => void reorderAutomations(move.oldIndex, move.newIndex)}
+              onDrop={tree.onDrop}
+              previewTypes={[AUTOMATION_FOLDER_DRAG_TYPE]}
+              nameOf={(id) =>
+                allAutomations.find((a) => a.id === id)?.name ??
+                folders.find((f) => `folder-drag:${f.id}` === id)?.name ??
+                id
+              }
             >
-              {creatingIn === null && (
-                <InlineFolderInput
-                  depth={0}
-                  validate={(name) => folderRename.validateNew(null, name)}
-                  onConfirm={(name) => {
-                    setCreatingIn(undefined);
-                    void addFolder(name, null);
-                  }}
-                  onCancel={() => setCreatingIn(undefined)}
-                />
-              )}
-              {nodes.map((node, index) => renderNode(node, index))}
-            </FolderTreeRoot>
-          </ReorderList>
-        </div>
+              <FolderTreeRoot
+                dropId={AUTOMATION_ROOT_DROP_ID}
+                dropType={AUTOMATION_ROOT_DROP_TYPE}
+                enabled={folders.length > 0}
+                className="automation-sidebar__tree"
+                testId="automation-tree-root"
+              >
+                {creatingIn === null && (
+                  <InlineFolderInput
+                    depth={0}
+                    validate={(name) => folderRename.validateNew(null, name)}
+                    onConfirm={(name) => {
+                      setCreatingIn(undefined);
+                      void addFolder(name, null);
+                    }}
+                    onCancel={() => setCreatingIn(undefined)}
+                  />
+                )}
+                {nodes.map((node, index) => renderNode(node, index))}
+              </FolderTreeRoot>
+            </ReorderList>
+          </div>
+        </>
       )}
       <SchedulesSection collapse={{ expanded: schedulesOpen, onChange: setSchedulesOpen }} />
       <HistorySection
