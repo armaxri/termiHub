@@ -204,6 +204,15 @@ describe("SettingsPanel — the changed filter (#7920)", () => {
     expect(resetButtons()).toHaveLength(CHANGED_MARKERS);
   });
 
+  it("lists a changed theme without the custom theme rows, which are not settings (#9434)", async () => {
+    await render();
+    await act(async () => seedSettings({ theme: "light" }));
+    await searchSettled("changed");
+    expect(container.querySelector("[data-testid='appearance-theme-select']")).not.toBeNull();
+    expect(container.querySelector("[data-testid='appearance-theme-new']")).toBeNull();
+    expect(container.querySelector("[data-testid='appearance-theme-import']")).toBeNull();
+  });
+
   it("narrows the changed settings by the other words", async () => {
     await render();
     await act(async () => seedSettings({ cursorBlink: false, fontSize: 16 }));

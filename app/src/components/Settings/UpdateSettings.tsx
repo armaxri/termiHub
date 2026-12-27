@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { setUpdateAutoCheck } from "@/services/api";
-import { BuildInfoBlock } from "@/components/Help/BuildInfoBlock";
+import { BuildInfoBlock, CopyBuildInfoButton } from "@/components/Help/BuildInfoBlock";
 import { BuildInfoRow } from "@/components/Help/BuildInfoRow";
 import { frontendLog } from "@/utils/frontendLog";
 import { formatDateTime } from "@/utils/formatters";
@@ -159,7 +159,7 @@ export function UpdateSettings({ visibleFields, onScreen = true }: UpdateSetting
             versionTestId="update-current-version"
             buildTestId="update-build-hash"
             buildDateTestId="update-build-date"
-            copyTestId="update-copy-build-info"
+            showCopy={false}
           >
             {/* One label column with the build facts (#8409). */}
             <BuildInfoRow label={isDevelop ? "Latest develop build" : "Latest version"}>
@@ -232,26 +232,33 @@ export function UpdateSettings({ visibleFields, onScreen = true }: UpdateSetting
             </div>
           )}
 
-          <div className="update-settings__actions">
-            <CheckForUpdatesButton data-testid="update-check-now" />
-            {inApp && <AppUpdateInstallActions testIdPrefix="update-install" />}
-            {showUpdateActions && (
-              <OpenUpdateDownloadsButton
-                primary={!inApp || rejected}
-                develop={isDevelop}
-                data-testid="update-open-downloads"
-              />
-            )}
-            {hasNotes && (
-              <ReleaseNotesToggle
-                expanded={showNotes}
-                onToggle={() => setShowNotes((v) => !v)}
-                label={notesLabel}
-                controls={NOTES_ID}
-                data-testid="update-whats-new"
-              />
-            )}
-          </div>
+          {/* Each in a settings row's actions, as on every page (#9434). */}
+          <SettingsField
+            label="Check for updates"
+            hint="Look for a newer version now."
+            actions={
+              <>
+                <CheckForUpdatesButton data-testid="update-check-now" />
+                {inApp && <AppUpdateInstallActions testIdPrefix="update-install" />}
+                {showUpdateActions && (
+                  <OpenUpdateDownloadsButton
+                    primary={!inApp || rejected}
+                    develop={isDevelop}
+                    data-testid="update-open-downloads"
+                  />
+                )}
+                {hasNotes && (
+                  <ReleaseNotesToggle
+                    expanded={showNotes}
+                    onToggle={() => setShowNotes((v) => !v)}
+                    label={notesLabel}
+                    controls={NOTES_ID}
+                    data-testid="update-whats-new"
+                  />
+                )}
+              </>
+            }
+          />
           {hasNotes && showNotes && updateInfo?.releaseNotes && (
             <div className="update-settings__notes">
               <ReleaseNotes
@@ -275,6 +282,11 @@ export function UpdateSettings({ visibleFields, onScreen = true }: UpdateSetting
               {installHint}
             </p>
           )}
+          <SettingsField
+            label="Build info"
+            hint="Copy the version, build, branch and OS above, e.g. for a bug report."
+            actions={<CopyBuildInfoButton data-testid="update-copy-build-info" />}
+          />
         </div>
       )}
 
@@ -305,10 +317,10 @@ export function UpdateSettings({ visibleFields, onScreen = true }: UpdateSetting
 
       {skippedVersion && (
         <div className="settings-panel__section">
-          <div className="update-settings__row">
-            <span className="update-settings__label">Skipped version</span>
-            <span className="update-settings__skipped-row">
-              v{skippedVersion}
+          <SettingsField
+            label="Skipped version"
+            hint={`v${skippedVersion} is not offered as an update.`}
+            actions={
               <Button
                 variant="secondary"
                 size="sm"
@@ -318,8 +330,8 @@ export function UpdateSettings({ visibleFields, onScreen = true }: UpdateSetting
                 {/* Says what clearing does: the update is offered again (#9111). */}
                 Offer again
               </Button>
-            </span>
-          </div>
+            }
+          />
         </div>
       )}
     </div>

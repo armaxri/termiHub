@@ -81,9 +81,11 @@ const defaultSettings: AppSettings = {
   fileBrowserEnabled: true,
 };
 
-function renderWith(settings: AppSettings, onChange = vi.fn()) {
+function renderWith(settings: AppSettings, visibleFields?: Set<string>, onChange = vi.fn()) {
   act(() => {
-    root.render(<AppearanceSettings settings={settings} onChange={onChange} />);
+    root.render(
+      <AppearanceSettings settings={settings} onChange={onChange} visibleFields={visibleFields} />
+    );
   });
   return onChange;
 }
@@ -308,6 +310,29 @@ describe("AppearanceSettings — custom themes", () => {
     expect((byId("appearance-theme-delete") as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it("offers New theme…, Edit… and Delete in the Custom themes row's actions (#9434)", () => {
+    renderWith({
+      ...defaultSettings,
+      theme: "custom:t1",
+      customThemes: [customTheme("t1", "Ocean")],
+    });
+    const group = container.querySelector('[role="group"][aria-label="Custom themes"]');
+    expect(group?.classList.contains("settings-form__field-actions")).toBe(true);
+    // New and Edit open the theme editor, so their labels end in an ellipsis.
+    expect([...group!.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
+      "New theme…",
+      "Edit…",
+      "Delete",
+    ]);
+  });
+
+  it("hides the custom theme rows when a search matches only the Theme field (#9434)", () => {
+    renderWith(defaultSettings, new Set(["theme"]));
+    expect(byId("appearance-theme-select")).not.toBeNull();
+    expect(byId("appearance-theme-new")).toBeNull();
+    expect(byId("appearance-theme-import")).toBeNull();
+  });
+
   it("opens the theme editor when New theme is clicked", () => {
     renderWith(defaultSettings);
     act(() => (byId("appearance-theme-new") as HTMLButtonElement).click());
@@ -458,7 +483,7 @@ describe("AppearanceSettings — theme import/export (#1880)", () => {
     mockedSave.mockResolvedValue("/tmp/dusk.json");
     mockedSaveExportFile.mockResolvedValue(undefined);
     const onChange = vi.fn();
-    renderWith(withThree, onChange);
+    renderWith(withThree, undefined, onChange);
     act(() => (byId("appearance-theme-export") as HTMLButtonElement).click());
     await flush();
     act(() => (byId("theme-export-picker-check-t2") as HTMLButtonElement).click());
@@ -702,7 +727,7 @@ describe("AppearanceSettings — font family (#5561)", () => {
       expect.objectContaining({ fontFamily: "JetBrains Mono" })
     );
 
-    renderWith({ ...defaultSettings, fontFamily: "JetBrains Mono" }, onChange);
+    renderWith({ ...defaultSettings, fontFamily: "JetBrains Mono" }, undefined, onChange);
     expect(fieldInput("Font family").value).toBe("JetBrains Mono");
     expect(byId("settings-font-family-default")).toBeNull();
     act(() => byId("settings-font-family-reset")!.click());

@@ -296,6 +296,28 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     ],
   },
   {
+    // The theme actions, not a setting: the "changed" filter never lists it (#9434).
+    id: "customThemes",
+    label: "Custom themes",
+    description: "Make, edit, delete, import or export your own color themes",
+    category: "appearance",
+    keywords: [
+      "theme",
+      "themes",
+      "custom",
+      "custom theme",
+      "new theme",
+      "theme editor",
+      "edit theme",
+      "delete theme",
+      "import",
+      "export",
+      "colors",
+      "colours",
+      "palette",
+    ],
+  },
+  {
     id: "fontFamily",
     label: "Font family",
     description: "Terminal and editor font family",
