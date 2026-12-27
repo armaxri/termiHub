@@ -638,6 +638,12 @@ Automations, Schedules and Workspaces keep the order you give them: drag a row o
 another, or use the move keys or the menu's **Move up** / **Move down**, as in the
 Connections tree. The order is saved.
 
+In the lists with folders (Automations, Workspaces and Services), <kbd>←</kbd> closes a
+folder and, from a row inside one, goes to its folder; <kbd>→</kbd> opens a folder. On a
+folder, <kbd>Enter</kbd> opens or closes it, <kbd>F2</kbd> renames it, <kbd>Delete</kbd>
+deletes it (what it held moves a level up) and the move keys move it among its sibling
+folders.
+
 ## Automation step keys
 
 In the automation editor, a step's handle (the grip at the start of its row) answers

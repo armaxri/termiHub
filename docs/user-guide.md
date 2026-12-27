@@ -811,6 +811,14 @@ Open the **Workspaces** view in the Activity Bar.
   **Active**. The open tabs stay open. It is in the active workspace's right-click menu, in the
   menu of the workspace item in the status bar, and in the command palette. Closing the
   workspace's tabs does not leave it.
+- **Folders** group workspaces, for example per customer or environment. They work as
+  connection and automation folders do: **New folder** in the toolbar's **⋯** creates one, F2
+  renames it, and you drag workspaces into it or use **Move to folder** in the row's menu.
+  Folders nest, open and close with the arrow keys and remember it, and the **⋯** has **Collapse
+  all**, **Expand all** and **Sort by name**. Deleting a folder asks first, can be undone, and
+  moves what it held a level up. Search finds workspaces inside closed folders. A closed folder
+  that holds the active workspace is marked with a dot. Exported workspaces carry their folder,
+  and importing them creates the folders that are missing.
 - With **Reopen last tabs on startup** on, the active workspace stays active after a restart.
 - From the [command line](#command-line): `termihub --workspace <name>` (or `-w`) opens a saved
   workspace, `termihub --workspace-file <file.json>` opens one from a file, and
