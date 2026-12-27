@@ -39,6 +39,8 @@ const FOLDERED_LISTS: { name: string; files: string[] }[] = [
     name: "Services",
     files: [
       "components/ServicesSidebar/ServicesSidebar.tsx",
+      "components/ServicesSidebar/servicesToolbarMenus.tsx",
+      "components/ServicesSidebar/useServiceFolderUi.ts",
       "components/ServicesSidebar/ServiceFolderNode.tsx",
       "components/ServicesSidebar/useServiceFolders.ts",
       "utils/serviceRows.ts",

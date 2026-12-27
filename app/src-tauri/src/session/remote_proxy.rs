@@ -1616,7 +1616,10 @@ impl ProcessManager for RemoteProcessProxy {
         // older than 0.66.0 sends no `ranked_by`: it ranked by CPU and did not
         // filter, so the filter is applied here to its CPU top-N (#9208).
         serde_json::from_value::<ProcessesListResult>(result)
-            .map(|r| ProcessListing::from_reply(r.processes, r.ranked_by, query))
+            .map(|r| {
+                ProcessListing::from_reply(r.processes, r.ranked_by, query)
+                    .with_cpu_is_average(r.cpu_is_average)
+            })
             .map_err(|e| ProcessError::ListFailed(e.to_string()))
     }
 

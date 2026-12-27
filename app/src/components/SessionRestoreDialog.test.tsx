@@ -6,6 +6,7 @@ import type { RestorePrompt } from "@/utils/restoreMode";
 const confirmRestorePrompt = vi.fn(() => Promise.resolve());
 const dismissRestorePrompt = vi.fn(() => Promise.resolve());
 const deferRestorePrompt = vi.fn();
+const refreshRestorePrompt = vi.fn(() => Promise.resolve());
 
 /** Mutable slice the mocked store selector reads from. */
 const storeState: {
@@ -13,6 +14,7 @@ const storeState: {
   confirmRestorePrompt: typeof confirmRestorePrompt;
   dismissRestorePrompt: typeof dismissRestorePrompt;
   deferRestorePrompt: typeof deferRestorePrompt;
+  refreshRestorePrompt: typeof refreshRestorePrompt;
   unlockDialogOpen: boolean;
   recoveryDialogOpen: boolean;
 } = {
@@ -22,6 +24,7 @@ const storeState: {
   confirmRestorePrompt,
   dismissRestorePrompt,
   deferRestorePrompt,
+  refreshRestorePrompt,
 };
 
 vi.mock("@/store/appStore", () => ({
@@ -145,6 +148,62 @@ describe("SessionRestoreDialog", () => {
       expect(byTestId("session-restore-dialog")).not.toBeNull();
     }
   );
+
+  it.each(["unlockDialogOpen", "recoveryDialogOpen"] as const)(
+    "rebuilds its list once the %s dialog closes, before showing it (#9378)",
+    async (flag) => {
+      storeState[flag] = true;
+      storeState.restorePrompt = {
+        tabCount: 1,
+        tabs: [{ title: "Built while locked", typeLabel: "SSH" }],
+      };
+      let finish: () => void = () => {};
+      refreshRestorePrompt.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            finish = () => {
+              storeState.restorePrompt = {
+                tabCount: 1,
+                tabs: [
+                  {
+                    title: "prod",
+                    typeLabel: "SSH",
+                    reachability: "unreachable",
+                    unreachableReason: "connection deleted",
+                  },
+                ],
+              };
+              resolve();
+            };
+          })
+      );
+      await render();
+      expect(refreshRestorePrompt).not.toHaveBeenCalled();
+
+      storeState[flag] = false;
+      await render();
+      expect(refreshRestorePrompt).toHaveBeenCalledTimes(1);
+      // The stale list never shows while the rebuild runs.
+      expect(byTestId("session-restore-dialog")).toBeNull();
+
+      await act(async () => finish());
+      await render();
+      expect(byTestId("session-restore-tabs")?.textContent).toContain("prod");
+      expect(byTestId("session-restore-tabs")?.textContent).not.toContain("Built while locked");
+      expect(byTestId("session-restore-tab-warning-0")?.textContent).toContain(
+        "connection deleted"
+      );
+      // The gone tab starts unticked, so nothing is chosen.
+      expect(byTestId("session-restore-confirm")?.textContent).toBe("Reopen selected");
+    }
+  );
+
+  it("does not rebuild a prompt that never had to wait (#9378)", async () => {
+    storeState.restorePrompt = { tabCount: 1, tabs: [{ title: "Shell", typeLabel: "Local" }] };
+    await render();
+    expect(byTestId("session-restore-dialog")).not.toBeNull();
+    expect(refreshRestorePrompt).not.toHaveBeenCalled();
+  });
 
   it("uses the singular 'tab' after a crash too (#8573)", async () => {
     useStartupRestoreStore.setState({ crashedLastTime: true });

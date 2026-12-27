@@ -588,6 +588,8 @@ export function ServiceListItem({
 
   const shortcuts = [...new Set(model.actions.flatMap((a) => a.shortcut ?? []))].join(" ");
   const level = rowProps["aria-level"] ?? 2;
+  // The depth its indent is placed with; its reason line follows it (#9313).
+  const depth = Math.max(0, level - 2);
   // Its kind's glyph, the one its New ▾ entry draws; a hop the link (#8198).
   const icon = <ServiceKindGlyph type={model.type} hop={hop} size={ICON_SIZE.md} />;
 
@@ -613,7 +615,7 @@ export function ServiceListItem({
       rowProps={{ ...rowProps, "aria-keyshortcuts": shortcuts || rowProps["aria-keyshortcuts"] }}
       justSaved={justSaved}
       reorder={reorder}
-      indentPx={treeItemPaddingLeft(Math.max(0, level - 2))}
+      indentPx={treeItemPaddingLeft(depth)}
       wrapperTestId={ids.wrapperTestId}
       siblingNames={siblingNames}
       searchHit={searchHit}
@@ -638,6 +640,7 @@ export function ServiceListItem({
         onStep={takeReasonStep}
         // In the roving tree the steps are reached from their row only (#8593).
         tabbable={rowProps.tabIndex === 0}
+        depth={depth}
         testId={ids.reasonLineTestId}
         stepsTestId={ids.reasonStepsTestId}
         stepTestId={ids.reasonStepTestId}

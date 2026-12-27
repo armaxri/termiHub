@@ -65,7 +65,7 @@ const ALLOWED: Record<string, string[]> = {
   // MEANING_ICONS.service / .host (#8089).
   remote: [
     path.join("components", "OpenConnections", "OpenConnectionsModal.tsx"),
-    path.join("components", "ServicesSidebar", "ServicesSidebar.tsx"),
+    path.join("components", "ServicesSidebar", "AgentHeader.tsx"),
     path.join("components", "Sidebar", "ConnectionList.tsx"),
     path.join("components", "TunnelEditor", "TunnelChainPreviewDialog.tsx"),
     path.join("components", "TunnelEditor", "TunnelEditor.tsx"),
