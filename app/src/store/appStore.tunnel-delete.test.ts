@@ -151,7 +151,7 @@ describe("appStore — undoable tunnel delete (#5158)", () => {
 
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());
-    // The companion is listed first: the restore must still re-create the parent first.
+    // The companion is listed first; the backend restores both at their places.
     useAppStore.setState({ tunnels: [companion, parent, other] });
     vi.clearAllMocks();
     dispatchMock.mockResolvedValue(ACCEPTED);
