@@ -64,13 +64,9 @@ describe("UpdateSettings", () => {
     expect(btn?.textContent).toBe("Check for updates");
   });
 
-  it("shows its heading on the settings page and drops it in the dialog (#8409)", async () => {
+  it("shows its heading on the settings page, its one home (#8409, #9373)", async () => {
     await render();
     expect(container.querySelector(".settings-section__heading")?.textContent).toBe("Updates");
-    await act(async () => {
-      root.render(<UpdateSettings showHeading={false} />);
-    });
-    expect(container.querySelector(".settings-section__heading")).toBeNull();
   });
 
   it("puts Latest version and Last checked in the build-info label column (#8409)", async () => {

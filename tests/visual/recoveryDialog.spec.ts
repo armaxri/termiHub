@@ -141,10 +141,14 @@ for (const theme of THEMES) {
       );
       await expect(page.locator(id("recovery-dialog-show-folder"))).toBeVisible();
       await shot(page, "newer");
-      // The one way forward: the manual update check, its result in the Updates view.
+      // The one way forward: the manual update check, its result in Settings ▸
+      // Updates, the one home of Updates (#9373), never a dialog.
       await page.locator(id("recovery-dialog-get-latest")).click();
       await expect(dialog).toHaveCount(0);
-      await expect(page.locator(id("overlay-view"))).toBeVisible();
+      await expect(
+        page.locator(`.settings-panel:not(.settings-panel--hidden) ${id("update-settings")}`)
+      ).toBeVisible();
+      await expect(page.locator(id("overlay-view"))).toHaveCount(0);
     });
 
     test("corrupt file reset, with its backup and folder", async ({ page }) => {
