@@ -1,22 +1,14 @@
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { open } from "@/services/nativeDialog";
-import { ChevronDown, Info, Plus, RefreshCw, X } from "lucide-react";
+import { ChevronDown, Info, Plus, X } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import type { SettingsField, FieldType } from "@/types/schema";
 import { SshKeyActions } from "./SshKeyActions";
 import { BrowseButton, FilePathInput } from "./FilePathInput";
 import { KeyPathInput } from "@/components/Settings/KeyPathInput";
-import { listAgentDockerContainers, listDockerContainers } from "@/services/api";
-import type { DockerContainerInfo } from "@/services/api";
-import {
-  composeServicesFromContainers,
-  groupContainersByComposeProject,
-  runningFirst,
-} from "./dockerContainerGroups";
 import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
 import {
   Button,
-  Chip,
   Field,
   HelpTip,
   helpTipLabel,
@@ -24,7 +16,6 @@ import {
   NumberInput,
   Select,
   Toggle,
-  Disclosure,
 } from "@/components/ui";
 import { choiceHelp, schemaChoiceTopic } from "@/utils/choiceHelp";
 import { isStaleSelectValue, staleSelectLabel, staleSelectMessage } from "@/utils/staleSelectValue";
@@ -33,6 +24,7 @@ import { SavedConnectionField, type SavedConnectionContext } from "./SavedConnec
 import { SerialPortField } from "./SerialPortField";
 import { BaudRateField } from "./BaudRateField";
 import { ComboboxField } from "./ComboboxField";
+import { DockerContainerField, type ContainerContext } from "./DockerContainerField";
 import { EnableCredentialStorageButton } from "@/components/CredentialStorage";
 import {
   STORAGE_OFF_TEXT,
@@ -42,15 +34,13 @@ import {
   storageOffPromptText,
 } from "@/utils/credentialStorageCopy";
 import { chooseCredentialStorageForSave } from "@/utils/credentialStorageChoice";
-import { backendErrorMessage } from "@/utils/backendErrorCode";
-import { runtimeUnavailableHeading } from "@/utils/connectionErrorHints";
-import { t, tf } from "@/i18n/catalog";
-import { itemMatchesQuery } from "@/hooks/useListFilter";
-import { textFieldsMatchQuery } from "@/utils/searchMatching";
+import { t } from "@/i18n/catalog";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { EnvVarList } from "@/components/EnvVarList/EnvVarList";
 import { ENV_PLAIN_TEXT_NOTE, type EnvVarRow } from "@/utils/envVars";
+export type { ContainerContext } from "./DockerContainerField";
+
 interface DynamicFieldProps {
   field: SettingsField;
   value: unknown;
@@ -1011,405 +1001,6 @@ function PortField({
         className="settings-form__input--narrow"
         data-testid={testIdBase}
       />
-    </>
-  );
-}
-
-/** See {@link DynamicFieldProps.containerContext}. */
-export interface ContainerContext {
-  /** Selected container runtime setting (`auto` / `docker` / `podman`). */
-  runtime?: string;
-  /** False when the containers cannot be listed at all (agent-hosted, no agent id). */
-  listingEnabled: boolean;
-  /**
-   * List the containers of this connected agent's host instead of the local
-   * runtime (#3424). An agent too old to list containers degrades to the
-   * typed name/ID field.
-   */
-  agentId?: string;
-}
-
-type ContainerListState =
-  | { status: "loading" }
-  | { status: "loaded"; containers: DockerContainerInfo[] }
-  | { status: "error"; message: string }
-  /** The agent predates `docker.list_containers` (#3424). */
-  | { status: "unsupported" };
-
-/** Fetch the picker's containers from the agent (when given) or the local runtime. */
-async function fetchContainers(
-  runtime: string | undefined,
-  agentId: string | undefined
-): Promise<ContainerListState> {
-  if (agentId === undefined) {
-    return { status: "loaded", containers: await listDockerContainers(runtime) };
-  }
-  const result = await listAgentDockerContainers(agentId, runtime);
-  return result.supported
-    ? { status: "loaded", containers: result.containers }
-    : { status: "unsupported" };
-}
-
-/** The substring-searchable fields of a container (its ID is prefix-matched separately). */
-function containerTextFields(c: DockerContainerInfo): ReadonlyArray<string | undefined> {
-  return [c.name, c.image, c.composeProject, c.composeService];
-}
-
-/**
- * Match of the typed text against a container's name, image, compose project or
- * compose service (case- and diacritic-insensitive substring, through the shared
- * {@link itemMatchesQuery}, #4582) or its ID. The ID stays a case-insensitive
- * **prefix** match, as `docker` accepts an ID prefix: a substring hit in the
- * middle of a hex ID would only add noise.
- */
-export function containerMatches(c: DockerContainerInfo, query: string): boolean {
-  const q = query.trim();
-  if (q === "") return true;
-  return (
-    itemMatchesQuery(c, containerTextFields, q) || c.id.toLowerCase().startsWith(q.toLowerCase())
-  );
-}
-
-/**
- * Compose services whose value matches the typed text (case- and
- * diacritic-insensitive substring, through the shared {@link textFieldsMatchQuery},
- * #4582). An empty query keeps every service.
- */
-export function filterComposeServiceGroups<G extends { services: { value: string }[] }>(
-  groups: G[],
-  query: string
-): G[] {
-  const q = query.trim();
-  return groups
-    .map((g) => ({
-      ...g,
-      services: g.services.filter((sv) => textFieldsMatchQuery([sv.value], q)),
-    }))
-    .filter((g) => g.services.length > 0);
-}
-
-/**
- * The chip on a stopped picker row: a stopped container (#8757) and a
- * Compose service with no running replica (#9503) share it.
- */
-function StoppedChip({ testId }: { testId: string }) {
-  return <Chip label={t("connection.containerList.stopped")} data-testid={testId} />;
-}
-
-/**
- * A stopped pick still works: connecting offers to start it ("Start
- * container and connect", #8757; "Start service and connect", #9503), so the
- * picker says so instead of letting it look broken.
- */
-function StoppedPickedHint({ testId }: { testId: string }) {
-  return (
-    <p className="settings-form__hint" role="status" data-testid={testId}>
-      {t("connection.containerList.stoppedPicked")}
-    </p>
-  );
-}
-
-/**
- * Container picker for the Docker connection editor.
- *
- * The text input stays the source of truth — the user can always type a
- * container name or ID — and doubles as the search box for the list of the
- * runtime's containers below it (running first, stopped ones marked). A
- * refresh button re-queries; an unreachable runtime shows its error and leaves
- * the typed fallback working. For an agent-hosted connection the list comes
- * from the agent's host (#3424); an agent too old for that keeps the typed
- * field only. Containers started by Docker Compose are grouped under their
- * project and show their service name (#3425).
- *
- * The `composeService` field uses the same picker in *service mode* (#3784):
- * it lists the Compose services (replicas collapsed) instead of containers and
- * stores `project/service`, which is resolved to the service's running
- * container at connect time. A service with no running replica is marked
- * stopped like a container, and connecting offers to start it (#9503).
- */
-function DockerContainerField({
-  field,
-  value,
-  onChange,
-  context,
-  a11y,
-  testIdBase,
-}: FieldProps & { context?: ContainerContext; a11y: FieldA11y; testIdBase: string }) {
-  const listingEnabled = context?.listingEnabled ?? true;
-  const serviceMode = field.key === "composeService";
-  const typedFallback = serviceMode ? "the service as project/service" : "the container name or ID";
-  const runtime = context?.runtime;
-  const agentId = context?.agentId;
-  const currentValue = (value as string) ?? "";
-  const [list, setList] = useState<ContainerListState>({ status: "loading" });
-  const [refreshToken, setRefreshToken] = useState(0);
-
-  useEffect(() => {
-    if (!listingEnabled) return;
-    let cancelled = false;
-    setList({ status: "loading" });
-    fetchContainers(runtime, agentId)
-      .then((next) => {
-        if (!cancelled) setList(next);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setList({ status: "error", message: backendErrorMessage(err) });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [listingEnabled, runtime, agentId, refreshToken]);
-
-  const input = (
-    <Input
-      id={a11y.id}
-      type="text"
-      value={currentValue}
-      onChange={(e) => onChange(e.target.value || undefined)}
-      placeholder={field.placeholder}
-      autoComplete="off"
-      spellCheck={false}
-      aria-required={field.required || undefined}
-      aria-describedby={a11y.describedBy}
-      error={a11y.invalid}
-      data-testid={testIdBase}
-    />
-  );
-
-  if (!listingEnabled) {
-    return (
-      <>
-        {input}
-        <p className="settings-form__hint" data-testid={`${testIdBase}-listing-unavailable`}>
-          Container listing is not available for agent connections — type {typedFallback}.
-        </p>
-      </>
-    );
-  }
-
-  if (list.status === "unsupported") {
-    return (
-      <>
-        {input}
-        <p className="settings-form__hint" data-testid={`${testIdBase}-listing-unsupported`}>
-          This agent version cannot list containers — update the agent, or type {typedFallback}.
-        </p>
-      </>
-    );
-  }
-
-  const containers = list.status === "loaded" ? list.containers : [];
-  const header = (
-    <>
-      <div className="settings-form__file-row">
-        {input}
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => setRefreshToken((n) => n + 1)}
-          disabled={list.status === "loading"}
-          title="Refresh container list"
-          aria-label="Refresh container list"
-          data-testid={`${testIdBase}-refresh`}
-        >
-          <RefreshCw size={ICON_SIZE.sm} aria-hidden="true" />
-        </Button>
-      </div>
-      {list.status === "loading" && (
-        <p className="settings-form__hint" role="status" data-testid={`${testIdBase}-loading`}>
-          Loading containers…
-        </p>
-      )}
-      {list.status === "error" && (
-        // Listing only fails when the runtime can't be reached: name it, and
-        // keep the engine's own words behind a disclosure (#6993).
-        <div data-testid={`${testIdBase}-list-error`}>
-          <p className="settings-form__hint settings-form__hint--warning">
-            {tf("connection.containerList.unavailable", {
-              heading: runtimeUnavailableHeading(runtime),
-              fallback: typedFallback,
-            })}
-          </p>
-          <Disclosure className="settings-form__hint" summary="Details">
-            <span data-testid={`${testIdBase}-list-error-detail`}>{list.message}</span>
-          </Disclosure>
-        </div>
-      )}
-    </>
-  );
-
-  if (serviceMode) {
-    const all = composeServicesFromContainers(containers);
-    const exactService = all.some((g) => g.services.some((sv) => sv.value === currentValue));
-    const shownGroups = exactService ? all : filterComposeServiceGroups(all, currentValue);
-    const pickedService = all.flatMap((g) => g.services).find((sv) => sv.value === currentValue);
-    return (
-      <>
-        {header}
-        {pickedService && pickedService.running === 0 && (
-          <StoppedPickedHint testId={`${testIdBase}-stopped-hint`} />
-        )}
-        {list.status === "loaded" && all.length === 0 && (
-          <p className="settings-form__hint" data-testid={`${testIdBase}-empty`}>
-            No Docker Compose services found.
-          </p>
-        )}
-        {list.status === "loaded" && all.length > 0 && shownGroups.length === 0 && (
-          <p className="settings-form__hint" data-testid={`${testIdBase}-no-match`}>
-            No listed service matches — it will be used as typed.
-          </p>
-        )}
-        {shownGroups.length > 0 && (
-          <ul
-            className="settings-form__container-list"
-            aria-label="Compose services"
-            data-testid={`${testIdBase}-list`}
-          >
-            {shownGroups.map((g) => {
-              const groupId = `project-${g.project}`;
-              return (
-                <li key={groupId} className="settings-form__container-group">
-                  <div
-                    className="settings-form__container-group-label"
-                    id={`${a11y.id}-${groupId}`}
-                    data-testid={`${testIdBase}-group-${groupId}`}
-                  >
-                    Compose project: {g.project}
-                  </div>
-                  <ul
-                    className="settings-form__container-group-list"
-                    aria-labelledby={`${a11y.id}-${groupId}`}
-                  >
-                    {g.services.map((sv) => {
-                      const selected = sv.value === currentValue;
-                      return (
-                        <li key={sv.value}>
-                          <button
-                            type="button"
-                            className={
-                              "settings-form__container-option" +
-                              (selected ? " settings-form__container-option--selected" : "") +
-                              (sv.running > 0 ? "" : " settings-form__container-option--stopped")
-                            }
-                            aria-pressed={selected}
-                            onClick={() => onChange(sv.value)}
-                            data-testid={`${testIdBase}-option-${sv.value}`}
-                          >
-                            <span className="settings-form__container-name">{sv.service}</span>
-                            <span className="settings-form__container-meta">
-                              {/* A stopped service is marked like a stopped
-                                  container: connecting offers to start it (#9503). */}
-                              {sv.running === 0 && (
-                                <StoppedChip testId={`${testIdBase}-stopped-${sv.value}`} />
-                              )}
-                              {`${sv.running} of ${sv.replicas} running`}
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </>
-    );
-  }
-
-  // An exact match means the user already picked one: show the full list so
-  // they can switch, rather than filtering it down to the single match.
-  const exact = containers.some((c) => c.name === currentValue || c.id === currentValue);
-  const shown = exact ? containers : containers.filter((c) => containerMatches(c, currentValue));
-  // Running containers first, so the ones a shell can open in right away
-  // lead the list; stopped ones follow, marked (#8757).
-  const groups = runningFirst(groupContainersByComposeProject(shown));
-  const picked = containers.find((c) => c.name === currentValue || c.id === currentValue);
-
-  const renderOption = (c: DockerContainerInfo) => {
-    const selected = c.name === currentValue || c.id === currentValue;
-    return (
-      <li key={c.id}>
-        <button
-          type="button"
-          className={
-            "settings-form__container-option" +
-            (selected ? " settings-form__container-option--selected" : "") +
-            (c.running ? "" : " settings-form__container-option--stopped")
-          }
-          aria-pressed={selected}
-          onClick={() => onChange(c.name)}
-          title={c.id}
-          data-testid={`${testIdBase}-option-${c.name}`}
-        >
-          <span className="settings-form__container-name">
-            {c.name}
-            {c.composeService && (
-              <span
-                className="settings-form__container-service"
-                data-testid={`${testIdBase}-service-${c.name}`}
-              >
-                service: {c.composeService}
-              </span>
-            )}
-          </span>
-          <span className="settings-form__container-meta">
-            {!c.running && <StoppedChip testId={`${testIdBase}-stopped-${c.name}`} />}
-            {c.image}
-            {c.image && " · "}
-            {c.running ? c.status || "running" : c.status || c.state}
-          </span>
-        </button>
-      </li>
-    );
-  };
-
-  return (
-    <>
-      {header}
-      {picked && !picked.running && <StoppedPickedHint testId={`${testIdBase}-stopped-hint`} />}
-      {list.status === "loaded" && containers.length === 0 && (
-        <p className="settings-form__hint" data-testid={`${testIdBase}-empty`}>
-          No containers found.
-        </p>
-      )}
-      {list.status === "loaded" && containers.length > 0 && shown.length === 0 && (
-        <p className="settings-form__hint" data-testid={`${testIdBase}-no-match`}>
-          No listed container matches — it will be used as typed.
-        </p>
-      )}
-      {shown.length > 0 && (
-        <ul
-          className="settings-form__container-list"
-          aria-label="Containers"
-          data-testid={`${testIdBase}-list`}
-        >
-          {groups.length === 1 && groups[0].project === null
-            ? groups[0].containers.map(renderOption)
-            : groups.map((g) => {
-                const label = g.project ?? "Other containers";
-                const groupId = g.project === null ? "other" : `project-${g.project}`;
-                return (
-                  <li key={groupId} className="settings-form__container-group">
-                    <div
-                      className="settings-form__container-group-label"
-                      id={`${a11y.id}-${groupId}`}
-                      data-testid={`${testIdBase}-group-${groupId}`}
-                    >
-                      {g.project === null ? label : `Compose project: ${label}`}
-                    </div>
-                    <ul
-                      className="settings-form__container-group-list"
-                      aria-labelledby={`${a11y.id}-${groupId}`}
-                    >
-                      {g.containers.map(renderOption)}
-                    </ul>
-                  </li>
-                );
-              })}
-        </ul>
-      )}
     </>
   );
 }
