@@ -25,6 +25,8 @@ const ROW_FILES = [
   // #7967: the automation history.
   "components/AutomationSidebar/HistoryRunRow.tsx",
   "components/AutomationSidebar/HistoryGapRow.tsx",
+  // #9687: a network tool's run history.
+  "components/NetworkTools/NetworkToolHistoryRow.tsx",
 ];
 
 /** Each list and the row keys it handles: F2 only where a row can be renamed. */
@@ -41,6 +43,8 @@ const LISTS: { file: string; keys: ("onRename" | "onDelete")[] }[] = [
   { file: "components/Plugins/PluginManagerView.tsx", keys: ["onDelete"] },
   // A run has no name of its own: Delete removes it from the history (#7967).
   { file: "components/AutomationSidebar/HistorySection.tsx", keys: ["onDelete"] },
+  // A network tool run has no name of its own either: Delete removes it (#9687).
+  { file: "components/NetworkTools/NetworkToolHistory.tsx", keys: ["onDelete"] },
 ];
 
 describe("one row menu in every saved-item list (#7908)", () => {

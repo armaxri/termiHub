@@ -49,6 +49,7 @@ const LISTS: Record<string, string> = {
   "file servers": "components/ServicesSidebar/useFileServerActions.ts",
   monitors: "components/NetworkTools/monitorDelete.ts",
   "recent sessions": "components/RecentSessionsSidebar/RecentSessionsSidebar.tsx",
+  "network tool history": "components/NetworkTools/NetworkToolHistory.tsx",
   "custom themes": "components/Settings/AppearanceSettings.tsx",
 };
 
