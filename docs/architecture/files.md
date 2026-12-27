@@ -140,7 +140,8 @@ there is no separate SFTP connection that could outlive its tab.
 - **Each transfer attempt** opens its own SFTP channel on that connection
   (`crates/core/src/files/transfer/sftp.rs`), so browsing stays responsive while a transfer runs, and a
   broken channel is replaced on the next attempt.
-- **Open Connections** lists every in-flight transfer with a Cancel.
+- **Open Connections** lists every open transfer (running, paused, waiting, queued and failed)
+  with the Transfers panel's own rows and controls; its Cancel all stops every unfinished row.
 - **Quit** cancels every in-flight transfer before the sessions close
   (`TransferRegistry::cancel_all`), so no half-written file keeps a channel open during teardown.
   The quit sweep marks the queue as tearing down, so the persisted records stay resumable.
