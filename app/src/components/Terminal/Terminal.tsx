@@ -15,6 +15,7 @@ import { SerializeAddon } from "@xterm/addon-serialize";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { forgetTabHost, pathLinkContextFor, rememberTabHost } from "./terminalPathLinks";
+import { TERMINAL_SEARCH_HIGHLIGHT_LIMIT } from "./terminalSearchPattern";
 import {
   createInlineImagesController,
   registerInlineImagesController,
@@ -2044,7 +2045,8 @@ export function Terminal({
     // switches to grapheme-cluster widths instead (#4177, unicodeWidth.ts).
     applyCombineEmoji(xterm, appSettings.combineEmoji === true);
 
-    const searchAddon = new SearchAddon();
+    // Count and highlight past the addon's default 1,000 matches (#9457).
+    const searchAddon = new SearchAddon({ highlightLimit: TERMINAL_SEARCH_HIGHLIGHT_LIMIT });
     xterm.loadAddon(searchAddon);
     registerSearchAddon(tabId, searchAddon);
 
