@@ -32,7 +32,9 @@ import {
   remoteDesktopPendingCertPrompt,
   remoteDesktopRequestFullFrame,
   remoteDesktopSetMonitorLayout,
+  remoteDesktopRetryReconnectNow,
 } from "@/services/api";
+import { clock } from "@/utils/clock";
 import {
   hasHeldGraphicalSecret,
   holdGraphicalSecretUntilConnected,
@@ -65,6 +67,7 @@ vi.mock("@/services/api", () => ({
   remoteDesktopPendingCertPrompt: vi.fn(() => Promise.resolve(null)),
   remoteDesktopRequestFullFrame: vi.fn(() => Promise.resolve()),
   remoteDesktopSetMonitorLayout: vi.fn(() => Promise.resolve()),
+  remoteDesktopRetryReconnectNow: vi.fn(() => Promise.resolve()),
 }));
 
 vi.mock("@/services/events", () => ({
@@ -545,6 +548,37 @@ describe("useRemoteDesktopSession", () => {
     dispatchState({ state: "reconnecting", reconnect_attempt: 2 });
     expect(h.get().state).toBe("reconnecting");
     expect(h.get().reconnectAttempt).toBe(2);
+  });
+
+  it("keeps when the waiting reconnect re-dials, and Retry now ends the wait (#9388)", async () => {
+    const tabId = addTab();
+    const h = renderSession(tabId);
+    await flush();
+    dispatchState({ state: "active" });
+    const before = clock.now();
+
+    dispatchState({
+      state: "reconnecting",
+      reconnect_attempt: 2,
+      next_attempt_in_ms: 4_000,
+      message: "connection refused",
+    });
+    const at = h.get().nextAttemptAt;
+    expect(at).not.toBeNull();
+    expect(at! - before).toBeGreaterThanOrEqual(4_000);
+    expect(at! - clock.now()).toBeLessThanOrEqual(4_000);
+    // While reconnecting, the message is why the last attempt failed.
+    expect(h.get().message).toBe("connection refused");
+
+    act(() => h.get().retryReconnectNow());
+    expect(vi.mocked(remoteDesktopRetryReconnectNow)).toHaveBeenCalledWith("rd-1");
+    expect(h.get().nextAttemptAt).toBeNull();
+
+    // Any other state carries no next attempt.
+    dispatchState({ state: "reconnecting", reconnect_attempt: 3, next_attempt_in_ms: 8_000 });
+    expect(h.get().nextAttemptAt).not.toBeNull();
+    dispatchState({ state: "active" });
+    expect(h.get().nextAttemptAt).toBeNull();
   });
 
   it("reports the session state to the store, keyed by tab (#7112)", async () => {

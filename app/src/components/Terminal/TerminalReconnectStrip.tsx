@@ -4,7 +4,7 @@ import { connectionIdentityForTabId, useAppStore } from "@/store/appStore";
 import { currentAgentsView } from "@/store/agentsBridge";
 import { useProjectedSessionLifecycle, useSessionAutoReconnect } from "@/store/useSessionLifecycle";
 import { Button, PANE_NOTICE_ICON_SIZE, Spinner } from "@/components/ui";
-import { reconnectAttemptLabel } from "@/utils/reconnectStatus";
+import { LAST_ATTEMPT_PREFIX, reconnectAttemptLabel } from "@/utils/reconnectStatus";
 import { t, tf } from "@/i18n/catalog";
 import {
   disconnectCauseOf,
@@ -36,7 +36,7 @@ interface TerminalReconnectStripProps {
 }
 
 /** Prefix of the secondary line that says why the last attempt failed (#5395). */
-export const LAST_ATTEMPT_PREFIX = "Last attempt:";
+export { LAST_ATTEMPT_PREFIX };
 
 /** What the strip says the user's typing does while the loop is running. */
 export const INPUT_PAUSED_NOTE = t("drop.note.typing");
