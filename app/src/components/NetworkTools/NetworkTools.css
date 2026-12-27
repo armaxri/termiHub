@@ -279,8 +279,7 @@
    The row's actions button stays unselectable. */
 .network-panel__table tbody td,
 .network-panel__table-footer,
-.network-panel__stats,
-.network-run-detail__meta dd {
+.network-panel__stats {
   user-select: text;
   -webkit-user-select: text;
   cursor: text;
@@ -635,27 +634,9 @@
   gap: var(--spacing-xxs);
 }
 
+/* A past run's facts (#9678): the shared DetailsList, above its summary. */
 .network-run-detail__meta {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--spacing-xs) var(--spacing-md);
-  margin: 0 0 var(--spacing-sm);
-  font-size: var(--font-size-sm);
-}
-
-.network-run-detail__meta dt {
-  color: var(--text-secondary);
-}
-
-.network-run-detail__meta dd {
-  margin: 0;
-  font-family: var(--font-mono);
-  color: var(--text-primary);
-  word-break: break-all;
-}
-
-.network-run-detail__param {
-  display: contents;
+  margin-bottom: var(--spacing-sm);
 }
 
 /* A result's state in a network tool's results table (#6834, #8339): each state

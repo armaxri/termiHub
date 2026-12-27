@@ -1,7 +1,15 @@
 import { t } from "@/i18n/catalog";
 import { useState, useEffect, useCallback } from "react";
 import { ShieldCheck } from "lucide-react";
-import { Modal, Button, Checkbox, SecretField } from "@/components/ui";
+import {
+  Modal,
+  Button,
+  Checkbox,
+  SecretField,
+  DetailsList,
+  DetailsRow,
+  BreakableToken,
+} from "@/components/ui";
 import "./SudoPromptDialog.css";
 import { isImeComposing } from "@/utils/imeComposition";
 import { useAppStore } from "@/store/appStore";
@@ -137,22 +145,19 @@ export function SudoPromptDialog({
       <p className="sudo-prompt__lead">
         Saving requires administrator (<code>sudo</code>) privileges on the remote host.
       </p>
-      <dl className="sudo-prompt__facts">
-        <div className="sudo-prompt__fact">
-          <dt className="ui-section-label">Host</dt>
-          <dd data-testid="sudo-prompt-host">{host}</dd>
-        </div>
-        <div className="sudo-prompt__fact">
-          <dt className="ui-section-label">User</dt>
-          <dd data-testid="sudo-prompt-user">{user || "(default)"}</dd>
-        </div>
-        <div className="sudo-prompt__fact">
-          <dt className="ui-section-label">File</dt>
-          <dd data-testid="sudo-prompt-target" title={targetPath}>
-            {targetPath}
-          </dd>
-        </div>
-      </dl>
+      <DetailsList className="sudo-prompt__facts">
+        <DetailsRow label="Host" mono data-testid="sudo-prompt-host">
+          <BreakableToken text={host} />
+        </DetailsRow>
+        <DetailsRow label="User" mono={Boolean(user)} data-testid="sudo-prompt-user">
+          {user || "(default)"}
+        </DetailsRow>
+        {/* The path the user approves, in full (#9678): wrapped at its joints,
+            never cut. */}
+        <DetailsRow label="File" mono data-testid="sudo-prompt-target">
+          <BreakableToken text={targetPath} />
+        </DetailsRow>
+      </DetailsList>
       <SecretField
         label="sudo password"
         id="sudo-prompt-password"

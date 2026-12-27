@@ -203,6 +203,8 @@ export { Callout } from "./Callout";
 export type { CalloutElement, CalloutProps, CalloutTone } from "./Callout";
 export { InlineStatus } from "./InlineStatus";
 export { OffReasonNote } from "./OffReasonNote";
+export { ModalFootStatus } from "./ModalFootStatus";
+export type { ModalFootStatusProps } from "./ModalFootStatus";
 export type { OffReason, OffReasonNoteProps } from "./OffReasonNote";
 export type { InlineStatusProps } from "./InlineStatus";
 

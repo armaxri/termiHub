@@ -1,5 +1,6 @@
 pub mod agent_forward;
 pub mod agent_forward_flow;
+pub mod auto_login_relay;
 pub mod connect_cancel;
 pub mod definitions;
 pub mod manager;

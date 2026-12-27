@@ -87,6 +87,7 @@ import {
   Toggle,
   UnsavedChangesDialog,
   InlineStatus,
+  ModalFootStatus,
   toast,
   TOAST_AVOID_PROPS,
   TOAST_AVOID_FORM_PROPS,
@@ -185,6 +186,10 @@ import {
   shellNotInstalledText,
 } from "./shellDetectedTargets";
 import { isShellKind } from "@/utils/shellLabels";
+import {
+  withTargetDefault,
+  type DetectedTargetSource,
+} from "@/components/DynamicForm/SchemaTargetField";
 import { NamedCredentialPicker } from "./NamedCredentialPicker";
 import { findLeafByTab } from "@/utils/panelTree";
 import { useEditorKeyboard } from "@/hooks/useEditorKeyboard";
@@ -215,7 +220,7 @@ import { whenAgentInView } from "@/store/agentsBridge";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { wslDetectedTarget } from "./wslDetectedTarget";
-import { isCompactEditorWidth } from "./editorLayout";
+import { isCompactEditorWidth, isNarrowFooterWidth } from "./editorLayout";
 type EditorCategory = "connection" | "terminal" | "appearance" | "agent";
 
 /** Docker's Shell on the shared picker: suggestions, Auto marked default (#9582). */
@@ -690,6 +695,23 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   const localShellPicker = selectedType === "local" && !isAgentTransportMode;
   /** The detected shells while the picker shows; read when its values are saved. */
   const detectedShellsRef = useRef<readonly string[] | null>(null);
+  /**
+   * The Shell picker's source (local or Docker), read when the settings are
+   * saved: an empty Shell is saved as the default it means (#9654).
+   */
+  const shellTargetRef = useRef<DetectedTargetSource | undefined>(undefined);
+  /**
+   * `settings` as saved: an empty Shell holds the default it means (#9654).
+   * A local Custom... shell with no path shows an empty picker, so it is read
+   * as the picker shows it first.
+   */
+  const shellSettingsToSave = (settings: Record<string, unknown>): Record<string, unknown> => {
+    const detected = detectedShellsRef.current;
+    const shown = detected
+      ? localShellSavedValues(localShellFormValues(settings), settings, detected)
+      : settings;
+    return withTargetDefault(shown, shellTargetRef.current);
+  };
   // Favorite (#7230): an existing connection is starred at once, a new one when
   // it is saved. A remote agent itself and a new agent definition have none.
   const [newFavorite, setNewFavorite] = useState(false);
@@ -1270,6 +1292,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // The editor body's width picks the layout (#8765): see editorLayout.ts.
   const [observeBody, bodyWidth] = useElementWidth<HTMLDivElement>();
   const isCompact = isCompactEditorWidth(bodyWidth);
+  // The footer's own width decides whether its status line needs a row (#6702).
+  const [observeActions, actionsWidth] = useElementWidth<HTMLDivElement>();
+  const narrowFooter = isNarrowFooterWidth(actionsWidth);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Build the connection-type picker from the effective registry, split into
@@ -1585,7 +1610,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     const draft = {
       name: name.trim(),
       type: selectedType,
-      config: dropBlankEnvRowsFromSettings(connSettings, currentTypeInfo?.schema),
+      config: dropBlankEnvRowsFromSettings(
+        shellSettingsToSave(connSettings),
+        currentTypeInfo?.schema
+      ),
       persistent,
       terminalOptions: hasTerminalOptions(terminalOptions) ? terminalOptions : undefined,
       icon,
@@ -1718,7 +1746,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     // An "Add" left blank in an environment variable list is not stored (#6995).
     const connectionConfig: ConnectionConfig = {
       type: selectedType,
-      config: dropBlankEnvRowsFromSettings(connSettings, currentTypeInfo?.schema),
+      config: dropBlankEnvRowsFromSettings(
+        shellSettingsToSave(connSettings),
+        currentTypeInfo?.schema
+      ),
     };
     const opts = hasTerminalOptions(terminalOptions) ? terminalOptions : undefined;
 
@@ -1972,7 +2003,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           config: {
             agentId: existingAgent.id,
             sessionType: selectedType,
-            ...connSettings,
+            ...shellSettingsToSave(connSettings),
             persistent,
             title: name.trim(),
             // Link the session to the saved definition, as the sidebar's
@@ -2334,6 +2365,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
 
   // A failed test's line and its "Go to <field>" step (#6645).
   const shownFailure = testOutcome === "failed" ? testFailure : null;
+  // The footer's status line takes its own full-width row above the buttons in
+  // a narrow footer (#6702), and for a failed test or a blocked save at any
+  // width (#8296); a passed test stays beside Test in a wide one.
+  const statusRow = narrowFooter || shownFailure !== null || (blockedShown && saveBlocker !== null);
   const failureFieldLabel = shownFailure
     ? testFailureFieldLabel(
         isAgentTransportMode ? AGENT_SCHEMA : currentTypeInfo?.schema,
@@ -2600,6 +2635,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       rescanConnectionType,
     ]
   );
+  shellTargetRef.current =
+    selectedType === "docker" ? DOCKER_SHELL_TARGET : (localShellTarget ?? undefined);
   // A direct local shell the list lacks is checked as it is typed, the same
   // check as Settings ▸ Default shell ▸ Other shell… (#9502): a path, or a
   // shell kind that is not installed. One that cannot start blocks Save. An
@@ -3324,14 +3361,14 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           jumps while a test runs or its result appears. In a narrow pane a
           status line takes its own row above the buttons and reads in full
           (#6702); a failed test or a blocked save does so at any width
-          (#8296). */}
+          (#8296). That row is the shared ModalFootStatus, the schedule and
+          automation editors' row too (#9671). */}
       <div
         className={`connection-editor__actions${
-          shownFailure || (blockedShown && saveBlocker)
-            ? " connection-editor__actions--status-row"
-            : ""
+          statusRow ? " connection-editor__actions--status-row" : ""
         }`}
         data-testid="connection-editor-actions"
+        ref={observeActions}
         {...TOAST_AVOID_PROPS}
       >
         <div className="connection-editor__actions-test">
@@ -3361,61 +3398,69 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
               Cancel test
             </Button>
           )}
-          {/* Why a click did not save (#6079), beside the actions. While fields
+          <ModalFootStatus
+            ownRow={statusRow}
+            className="connection-editor__status"
+            data-testid="connection-editor-status"
+          >
+            {/* Why a click did not save (#6079), beside the actions. While fields
               are still needed it names every one, with its link, not just the
               first schema error (#8298). */}
-          <InlineStatus
-            kind="info"
-            message={
-              !blockedShown
-                ? null
-                : renderSaveBlocker(
-                    refusedSave.lead,
-                    goToStillNeededField,
-                    "connection-editor-still-needed-"
-                  )
-            }
-            testId="connection-editor-blocked"
-          />
-          {/* What is still missing, before any click (#6321). */}
-          <InlineStatus
-            kind="info"
-            message={
-              !blockedShown && !testOutcome && stillNeeded.length > 0 ? (
-                <StillNeededMessage
-                  fields={stillNeeded}
-                  onGoToField={goToStillNeededField}
-                  testIdPrefix="connection-editor-still-needed-"
-                />
-              ) : null
-            }
-            testId="connection-editor-still-needed"
-          />
-          {/* The test's result shows beside its button, not in a toast (#5859),
-              a failure included (#6645). */}
-          <div className="connection-editor__test-outcome">
             <InlineStatus
-              kind={testOutcome === "success" ? "success" : shownFailure ? "error" : "info"}
+              kind="info"
               message={
-                testOutcome === "success"
-                  ? testReached
-                  : testOutcome === "canceled"
-                    ? "Test canceled"
-                    : (shownFailure?.heading ?? null)
+                !blockedShown
+                  ? null
+                  : renderSaveBlocker(
+                      refusedSave.lead,
+                      goToStillNeededField,
+                      "connection-editor-still-needed-"
+                    )
               }
-              detail={
-                testOutcome === "success" ? "Nothing was saved." : (shownFailure?.hint ?? undefined)
-              }
-              testId="connection-editor-test-result"
+              testId="connection-editor-blocked"
             />
-            {shownFailure && (
-              <TestFailureActions
-                failure={shownFailure}
-                fieldLabel={failureFieldLabel}
-                onGoToField={() => focusFirstShownField(shownFailure.fields)}
+            {/* What is still missing, before any click (#6321). */}
+            <InlineStatus
+              kind="info"
+              message={
+                !blockedShown && !testOutcome && stillNeeded.length > 0 ? (
+                  <StillNeededMessage
+                    fields={stillNeeded}
+                    onGoToField={goToStillNeededField}
+                    testIdPrefix="connection-editor-still-needed-"
+                  />
+                ) : null
+              }
+              testId="connection-editor-still-needed"
+            />
+            {/* The test's result shows beside its button, not in a toast (#5859),
+              a failure included (#6645). */}
+            <div className="connection-editor__test-outcome">
+              <InlineStatus
+                kind={testOutcome === "success" ? "success" : shownFailure ? "error" : "info"}
+                message={
+                  testOutcome === "success"
+                    ? testReached
+                    : testOutcome === "canceled"
+                      ? "Test canceled"
+                      : (shownFailure?.heading ?? null)
+                }
+                detail={
+                  testOutcome === "success"
+                    ? "Nothing was saved."
+                    : (shownFailure?.hint ?? undefined)
+                }
+                testId="connection-editor-test-result"
               />
-            )}
-          </div>
+              {shownFailure && (
+                <TestFailureActions
+                  failure={shownFailure}
+                  fieldLabel={failureFieldLabel}
+                  onGoToField={() => focusFirstShownField(shownFailure.fields)}
+                />
+              )}
+            </div>
+          </ModalFootStatus>
         </div>
         <Button
           variant="secondary"

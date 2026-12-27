@@ -63,7 +63,7 @@ describe("muted row hints use --text-muted-on-selection on hover/selection (#520
  */
 const CHROME_SCOPED_REDIRECTS: [string, string][] = [
   ["Terminal/TerminalSearchBar.css", ".terminal-search-bar"],
-  ["FileEditor/SudoPromptDialog.css", ".sudo-prompt__facts"],
+  ["ui/DetailsList.css", ".ui-details__row"],
   ["TransferQueue/TransferQueue.css", ".transfer-queue"],
   ["ServiceActivity/ServerAccessLog.css", ".server-activity"],
 ];

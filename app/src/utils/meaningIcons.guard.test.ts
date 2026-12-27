@@ -825,8 +825,9 @@ describe("stopping has one glyph, apart from Blocked (#8245)", () => {
         /state === "cancelled"\) \{\s*return \(\s*<MEANING_ICONS\.stop\b/,
       ],
       [
-        path.join("components", "TransferQueue", "TransferQueue.tsx"),
-        /icon=\{<MEANING_ICONS\.stop size=\{ICON_SIZE\.sm\} \/>\}\s*data-testid="transfer-cancel-all"/,
+        // The shared bulk controls' Cancel all (#9651).
+        path.join("components", "TransferQueue", "TransferBulkControls.tsx"),
+        /icon=\{<MEANING_ICONS\.stop size=\{ICON_SIZE\.sm\} \/>\}\s*data-testid=\{`\$\{testIdBase\}-cancel-all`\}/,
       ],
       // A stopped run's output panel draws the History's outcome mark, by its
       // neutral tone (#8584, #8585).

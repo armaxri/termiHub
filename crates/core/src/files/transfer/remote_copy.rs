@@ -32,8 +32,9 @@
 //! reader/writer, so a copy involving FTP keeps the byte-based fallback.
 
 use std::io;
-use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -534,6 +535,45 @@ fn copy_error(phase: CopyPhase, e: io::Error, ends: AttemptEnds<'_>) -> RemoteCo
     }
 }
 
+/// How long a failed write waits for the destination to say why it failed.
+/// Covers the container command's exit wait.
+const FAILED_WRITE_SETTLE: Duration = Duration::from_secs(10);
+
+/// Type a destination write that failed for a cause a retry may cure (or no
+/// known cause) by the destination's own close (#9629). A container `cat`
+/// that could not open its file may exit before the copy's first write
+/// reaches it; that write then fails with a bare broken pipe, and only the
+/// command's exit code and stderr ("Permission denied") say why. The close's
+/// cause wins when it is permanent, or when the write had none; otherwise the
+/// write's error is kept.
+async fn type_failed_write(
+    error: RemoteCopyError,
+    writer: Box<dyn CopyWriter>,
+    ends: AttemptEnds<'_>,
+) -> RemoteCopyError {
+    if !error.failure.retry_may_help() {
+        return error;
+    }
+    match tokio::time::timeout(FAILED_WRITE_SETTLE, writer.finish()).await {
+        Ok(Err(e)) => {
+            let closed = RemoteCopyError::stream(
+                ends.dst_prefix,
+                format!("write failed: {e}"),
+                ends.dst,
+                &e,
+            );
+            let explains = closed.failure != TransferFailure::UNTYPED
+                && (error.failure == TransferFailure::UNTYPED || !closed.failure.retry_may_help());
+            if explains {
+                closed
+            } else {
+                error
+            }
+        }
+        Ok(Ok(())) | Err(_) => error,
+    }
+}
+
 /// Which end refused an offset open, recorded by the attempt for the restart
 /// message.
 const REJECTED_NONE: u8 = 0;
@@ -586,6 +626,7 @@ where
         }
     };
 
+    let write_failed = AtomicBool::new(false);
     let copied = run_chunked_copy(
         &mut reader,
         &mut writer,
@@ -593,7 +634,12 @@ where
         offset,
         should_stop,
         on_progress,
-        |phase, e| copy_error(phase, e, ends),
+        |phase, e| {
+            if phase != CopyPhase::Read {
+                write_failed.store(true, Ordering::Relaxed);
+            }
+            copy_error(phase, e, ends)
+        },
     )
     .await;
     let settled = match copied {
@@ -633,8 +679,12 @@ where
         }
         Err(e) => {
             drop(reader);
-            drop(writer);
-            Err(e)
+            if write_failed.load(Ordering::Relaxed) {
+                Err(type_failed_write(e, writer, ends).await)
+            } else {
+                drop(writer);
+                Err(e)
+            }
         }
     };
     if settled.is_err() {

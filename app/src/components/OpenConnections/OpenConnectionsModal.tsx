@@ -2,13 +2,12 @@ import { showTabInWindow } from "@/utils/showTabInWindow";
 import {
   panelSummaryParts,
   TransferRows,
+  TransferBulkControls,
   TransferSummaryParts,
-  useCancelAllConfirm,
   useDiscardPartialConfirm,
   useTransferHosts,
 } from "@/components/TransferQueue";
 import { useProjectedTransfers } from "@/store/useProjectedTransfers";
-import { isTerminalTransferState } from "@/types/transfer";
 import { openTransferRows, transfersOfRows } from "./openTransferRows";
 import { useEffect, useState, useCallback, useMemo, useRef, type ReactNode } from "react";
 import { ServiceRemedies } from "@/components/ServiceActivity/ServiceRemedies";
@@ -266,9 +265,6 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
   const openTransfers = useMemo(() => transfersOfRows(transferRows), [transferRows]);
   const transferUnits = useMemo(() => transferRows.map((row) => row.entry), [transferRows]);
   const transferSummary = useMemo(() => panelSummaryParts(openTransfers), [openTransfers]);
-  const pendingTransferCount = transferUnits.filter(
-    (e) => !isTerminalTransferState(e.state)
-  ).length;
   const { hostOf: transferHostOf } = useTransferHosts(transferUnits);
   // Remove asks before discarding a large partial, as in the panel (#9200).
   const {
@@ -276,9 +272,6 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
     requestRemoveAll: requestRemoveTransfers,
     dialog: discardTransferDialog,
   } = useDiscardPartialConfirm(transferQueue);
-  // Cancel all asks as the panel's does (#9599).
-  const { requestCancelAll: requestCancelAllTransfers, dialog: cancelAllTransfersDialog } =
-    useCancelAllConfirm();
 
   const [localSessions, setLocalSessions] = useState<LocalSessionInfo[]>([]);
   const [proxySessions, setProxySessions] = useState<ProxySessionsState>({});
@@ -1520,14 +1513,15 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
             icon={<ArrowDownUp size={ICON_SIZE.sm} />}
             count={transferRows.length}
             summary={<TransferSummaryParts parts={transferSummary} />}
-            // Every unfinished row, queued ones too: the panel's Cancel all.
-            // It asks itself, as the panel's does, when that discards real work (#9599).
-            onKillAll={
-              pendingTransferCount > 0 ? () => requestCancelAllTransfers(openTransfers) : undefined
+            // The panel's own Pause all, Resume all and Cancel all (#9651):
+            // same rules, same confirm, same partial-failure toast.
+            actions={
+              <TransferBulkControls
+                entries={openTransfers}
+                testIdBase="open-connections-transfers"
+                data-testid="open-connections-transfers-bulk"
+              />
             }
-            killAllCount={pendingTransferCount}
-            killAllLabel="Cancel all"
-            killAllAsks
             data-testid="open-connections-transfers-section"
           >
             {/* The two-line rows of the remote desktop's Files popover: the
@@ -1543,7 +1537,6 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
               testId="open-connections-transfers"
             />
             {discardTransferDialog}
-            {cancelAllTransfersDialog}
           </Section>
         )}
 
@@ -1840,6 +1833,8 @@ interface SectionProps {
   killAllLabel?: string;
   /** `onKillAll` asks itself, so the section adds no confirm of its own (#7875). */
   killAllAsks?: boolean;
+  /** The section's own header controls, after the summary (#9651). */
+  actions?: React.ReactNode;
   /** Its rows share one grid, so their columns line up (#9040). */
   grid?: boolean;
   "data-testid"?: string;
@@ -1854,6 +1849,7 @@ function Section({
   onKillAll,
   killAllLabel = "Stop all…",
   killAllAsks = false,
+  actions,
   grid = false,
   "data-testid": testId,
   children,
@@ -1868,6 +1864,7 @@ function Section({
         <span className="ui-section-label oc-section__title">{title}</span>
         {count > 0 && <span className="oc-section__count">{count}</span>}
         {summary && <span className="oc-section__summary">{summary}</span>}
+        {actions}
         {onKillAll && killAllAsks && (
           <Tooltip content={`${action} ${title}`} side="top">
             <Button

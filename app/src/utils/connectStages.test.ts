@@ -7,6 +7,7 @@ import {
   connectTargetOf,
   connectOverlayIdentity,
   connectTypeLabel,
+  showsRestingStepper,
   stepsFor,
   tabIdFromConnectId,
 } from "./connectStages";
@@ -54,6 +55,24 @@ describe("connectStages", () => {
       "pending",
       "pending",
     ]);
+  });
+
+  it("shows a resting stepper only for two or more steps with a known stop (#9663)", () => {
+    // A single "Start session" step adds nothing to the failure heading.
+    for (const type of ["local", "wsl", "my-plugin"]) {
+      expect(showsRestingStepper(stepsFor(type), undefined)).toBe(false);
+      expect(showsRestingStepper(stepsFor(type), "start")).toBe(false);
+    }
+    expect(showsRestingStepper(stepsFor("docker"), undefined)).toBe(false);
+    expect(showsRestingStepper(stepsFor("docker"), "start")).toBe(false);
+    // Multi-step types with a known stage still mark it.
+    expect(showsRestingStepper(stepsFor("ssh"), "authenticate")).toBe(true);
+    expect(showsRestingStepper(stepsFor("telnet"), "connect")).toBe(true);
+    expect(showsRestingStepper(stepsFor("serial"), "openPort")).toBe(true);
+    expect(showsRestingStepper(stepsFor("local", true), "start")).toBe(true);
+    expect(showsRestingStepper(stepsFor("docker", false, "pullImage"), "pullImage")).toBe(true);
+    // An unknown stage on a multi-step type shows none.
+    expect(showsRestingStepper(stepsFor("ssh"), undefined)).toBe(false);
   });
 
   it("parses the tab id from a connect id", () => {
