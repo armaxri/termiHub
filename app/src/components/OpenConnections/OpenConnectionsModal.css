@@ -29,6 +29,12 @@
   flex: 1;
 }
 
+/* The Transfers section's breakdown, as the Transfers panel header says it (#9406). */
+.oc-section__summary {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
 .oc-section__count {
   font-size: var(--font-size-xs);
   /* #5459: on --bg-tertiary plain --text-muted falls below AA. */
@@ -183,8 +189,7 @@
 .oc-row:hover .oc-row__title--muted,
 .oc-row:hover .oc-row__detail,
 .oc-row:hover .oc-row__info-icon,
-.oc-row:hover .oc-row__window:not(:hover),
-.oc-row:hover .oc-transfer__meta {
+.oc-row:hover .oc-row__window:not(:hover) {
   color: var(--text-muted-on-selection);
 }
 
@@ -247,30 +252,11 @@
 
 /* Transfer row (issue 1247): the icon + Cancel button flank a stacked body that
    holds the file name, an inline progress bar, and a byte/percentage meta line. */
-.oc-transfer {
-  align-items: flex-start;
-}
-
-.oc-transfer .oc-row__icon {
-  margin-top: var(--spacing-xxs);
-}
-
-.oc-transfer__body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs);
-}
-
-.oc-transfer__progress {
-  height: 4px;
-}
-
-.oc-transfer__meta {
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
+/* The Transfers section draws the compact transfer rows (#9406). The dialog
+   is wider than the Files popover they were cut for, so a status such as
+   "Waiting for build-box to reconnect" gets room to be read whole. */
+.oc-transfers .transfer-row--compact .transfer-row__status {
+  max-width: 24em;
 }
 
 /* termiHub-managed X server: accent to signal termiHub ownership. */

@@ -31,6 +31,7 @@ const FOLDERED_LISTS: { name: string; files: string[] }[] = [
       "components/AutomationSidebar/AutomationSidebar.tsx",
       "components/AutomationSidebar/AutomationFolderRow.tsx",
       "components/AutomationSidebar/AutomationFolderNode.tsx",
+      "components/Sidebar/FolderTreeRoot.tsx",
       "components/AutomationSidebar/useAutomationFolderDelete.ts",
       "components/AutomationSidebar/useAutomationTree.ts",
     ],
@@ -44,6 +45,15 @@ const FOLDERED_LISTS: { name: string; files: string[] }[] = [
       "components/ServicesSidebar/ServiceFolderNode.tsx",
       "components/ServicesSidebar/useServiceFolders.ts",
       "utils/serviceRows.ts",
+    ],
+  },
+  {
+    name: "Workspaces",
+    files: [
+      "components/WorkspaceSidebar/WorkspaceSidebar.tsx",
+      "components/WorkspaceSidebar/WorkspaceFolderNode.tsx",
+      "components/WorkspaceSidebar/WorkspaceListItem.tsx",
+      "components/WorkspaceSidebar/useWorkspaceTree.ts",
     ],
   },
   {
@@ -85,6 +95,7 @@ const SIDEBAR_DIRS = [
   "components/Sidebar",
   "components/AutomationSidebar",
   "components/ServicesSidebar",
+  "components/WorkspaceSidebar",
 ];
 
 function sourceFiles(dir: string): string[] {
@@ -120,8 +131,38 @@ describe("one folder tree (#7907)", () => {
     }
   });
 
+  it("Workspaces builds its tree with the shared tree helpers (#9419)", () => {
+    const source = read("components/WorkspaceSidebar/useWorkspaceTree.ts");
+    for (const helper of ["flattenFolderTree", "filterFolderTree", "withoutHiddenFolders"]) {
+      expect(source).toContain(helper);
+    }
+  });
+
+  it("every foldered list's row offers the shared Move to folder submenu (#9419)", () => {
+    for (const row of [
+      "components/AutomationSidebar/AutomationRowMenu.tsx",
+      "components/WorkspaceSidebar/WorkspaceListItem.tsx",
+    ]) {
+      expect(read(row)).toContain("<MoveToFolderSubmenu");
+    }
+  });
+
+  it("the lists' own drop space is the one FolderTreeRoot (#9419)", () => {
+    for (const list of [
+      "components/AutomationSidebar/AutomationSidebar.tsx",
+      "components/WorkspaceSidebar/WorkspaceSidebar.tsx",
+    ]) {
+      expect(read(list)).toContain("<FolderTreeRoot");
+    }
+  });
+
   it("every foldered list's store goes through the one folder store half (#9278)", () => {
-    for (const slice of ["automationFolders.ts", "tunnelSlice.ts", "embedded-serversSlice.ts"]) {
+    for (const slice of [
+      "automationFolders.ts",
+      "tunnelSlice.ts",
+      "embedded-serversSlice.ts",
+      "workspacesSlice.ts",
+    ]) {
       expect(read(`store/slices/${slice}`)).toMatch(/folderListActions</);
     }
   });

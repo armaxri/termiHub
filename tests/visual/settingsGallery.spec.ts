@@ -229,6 +229,8 @@ const STATES = {
   "security--password-backup":
     "Back up the passwords saved in the system credential store: where does that happen?",
   "security--password-backup-off": "Passwords are not saved: is there anything to back up?",
+  "security--storage-picked":
+    "Hear the storage options with the arrow keys, then choose one: nothing switches until you press the button (#9432)",
   "data--backup": "Back up everything, or restore passwords from an older termiHub's export.",
   "data--import": "Bring connections over from another tool once.",
   "data--import-help":
@@ -263,6 +265,10 @@ const STATES = {
     "Report a problem or export diagnostics: each row's buttons sit in the same place (#8056).",
   "security--row-actions":
     "Lock the passwords now or change the master password: where are the buttons? (#8056)",
+  "appearance--row-actions":
+    "Make, edit or delete a custom theme with the buttons beside its row's label (#9434).",
+  "updates--row-actions":
+    "Check for updates or copy the build info with the buttons beside each row's label (#9434).",
   "security--change-master-password":
     "Change the master password: see the minimum and a mismatch while typing, before pressing Change (#8645).",
   "security--change-master-password-strength":
@@ -616,6 +622,24 @@ for (const viewport of WINDOWS) {
         await shot(page, "terminal--font-link");
       });
 
+      test("security, storage card picked with the keyboard (#9432)", async ({ page }) => {
+        await boot(page, theme, "security");
+        const keychain = page.locator(id("storage-mode-os-keychain"));
+        await keychain.focus();
+        // Held like a real key press: Radix selects when focus lands while the arrow is down.
+        await page.keyboard.press("ArrowDown", { delay: 50 });
+        // The arrow only picks Master password: no set-up form, one switch button.
+        await expect(page.locator(id("storage-mode-master-password"))).toHaveAttribute(
+          "aria-checked",
+          "true"
+        );
+        await expect(page.locator(id("master-password-setup"))).toHaveCount(0);
+        await expect(page.locator(id("storage-mode-switch-btn"))).toHaveText(
+          "Switch to Master password…"
+        );
+        await shot(page, "security--storage-picked");
+      });
+
       test("security, passwords not saved", async ({ page }) => {
         await boot(page, theme, "security");
         const section = page.locator(id("password-backup"));
@@ -637,6 +661,13 @@ for (const viewport of WINDOWS) {
         await page.locator(id("change-master-password-btn")).scrollIntoViewIfNeeded();
         await expect(page.locator(id("password-lock-now-btn"))).toBeVisible();
         await shot(page, "security--row-actions");
+        await boot(page, theme, "appearance");
+        await page.locator(id("appearance-theme-new")).scrollIntoViewIfNeeded();
+        await expect(page.locator(id("appearance-theme-new"))).toHaveText("New theme…");
+        await shot(page, "appearance--row-actions");
+        await open(page, "updates");
+        await page.locator(id("update-copy-build-info")).scrollIntoViewIfNeeded();
+        await shot(page, "updates--row-actions");
       });
 
       test("change master password: the shared new-password fields (#8645)", async ({ page }) => {

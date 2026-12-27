@@ -1,7 +1,8 @@
 import { useLockedStores } from "@/hooks/useLockedStores";
 import { lockedCreateReason } from "@/utils/lockedStores";
-import { useCallback } from "react";
-import { Plus, Save } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type React from "react";
+import { FolderPlus, Plus, Save } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
 import { useLayoutTabGroups } from "@/store/layoutSelectors";
@@ -11,7 +12,8 @@ import { isSavedInWorkspace } from "@/utils/workspaceTabKinds";
 import { loadWorkspace } from "@/services/workspaceApi";
 import { showOpenTabs } from "@/services/showOpenTabs";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
-import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
+import { handleFolderTreeKey } from "@/hooks/folderTreeKeys";
+import { useFolderRename } from "@/hooks/useFolderRename";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { useJustSavedRowOf } from "@/hooks/useJustSavedRow";
@@ -20,11 +22,28 @@ import { hiddenWorkspaces } from "@/store/hiddenWhileDeleting";
 import { itemId, useWithoutHidden } from "@/utils/undoableDelete";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { withImportExportEntry } from "@/components/Sidebar/ImportExportMenuEntry";
+import { folderTreeMenuEntries } from "@/components/Sidebar/FolderTreeMenu";
+import { FolderTreeRoot } from "@/components/Sidebar/FolderTreeRoot";
+import { InlineFolderInput } from "@/components/Sidebar/InlineFolderInput";
+import type { ToolbarMenuEntry } from "@/components/ui";
 import { IMPORT_WORKSPACES_ANCHOR } from "@/components/Settings/settingsAnchors";
 import type { WorkspaceSummary } from "@/types/workspace";
-import { WORKSPACE_REORDER_TYPE, WorkspaceListItem } from "./WorkspaceListItem";
+import { WorkspaceListItem } from "./WorkspaceListItem";
+import { WorkspaceFolderNode } from "./WorkspaceFolderNode";
+import {
+  WORKSPACE_FOLDER_DRAG_TYPE,
+  WORKSPACE_REORDER_TYPE,
+  WORKSPACE_ROOT_DROP_ID,
+  WORKSPACE_ROOT_DROP_TYPE,
+  useWorkspaceTree,
+  workspaceAncestorFolderIds,
+  workspaceSearchFields,
+  type WorkspaceTreeNode,
+} from "./useWorkspaceTree";
 import { useWorkspaceRowFacts } from "./useWorkspaceRowFacts";
-import { useListMoves } from "@/hooks/useListReorder";
+import { reorderShortcutDelta } from "@/hooks/useListReorder";
+import { itemCountsByFolder } from "@/utils/folderTree";
+import { matchCountLabel, searchHit } from "@/utils/searchHighlight";
 import { ReorderList } from "@/components/ui/ReorderList";
 import { WorkspacesEmptyState } from "./WorkspacesEmptyState";
 import { useActiveWorkspaceChanged, useActiveWorkspaceSummary } from "./activeWorkspace";
@@ -36,17 +55,53 @@ import { t } from "@/i18n/catalog";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 
-/** A workspace's name, for the move announcement. */
-const workspaceName = (workspace: WorkspaceSummary) => workspace.name;
+/** A tree row's name, for type-ahead. */
+const nodeName = (node: WorkspaceTreeNode) => node.folder?.name ?? node.item?.name ?? "";
 
 /**
- * Searchable text of a workspace (#8161): its name and description, through
- * the shared list search. Module-level so the filter memo stays stable.
+ * The toolbar "…" of the Workspaces list (#9419): New folder, then Collapse /
+ * Expand all and Sort, as in every foldered list. "Import or export…" ends it.
  */
-const workspaceSearchFields: ListFilterFields<WorkspaceSummary> = (workspace) => [
-  workspace.name,
-  workspace.description,
-];
+function workspaceMoreMenu({
+  hasFolders,
+  lockedReason,
+  onNewFolder,
+  onSetAllExpanded,
+  onSortByName,
+}: {
+  hasFolders: boolean;
+  lockedReason: string | null;
+  onNewFolder: () => void;
+  onSetAllExpanded: (expanded: boolean) => void;
+  onSortByName: () => void;
+}): ToolbarMenuEntry[] {
+  return withImportExportEntry(
+    [
+      {
+        id: "new-folder",
+        label: "New folder",
+        icon: <FolderPlus size={ICON_SIZE.sm} />,
+        onSelect: onNewFolder,
+        disabledReason: lockedReason,
+        // The name field opens once the menu has closed, or its focus return
+        // would blur and so cancel it (#5323).
+        afterClose: true,
+        testId: "workspace-new-folder",
+      },
+      { type: "separator", id: "new-folder-sep" },
+      ...folderTreeMenuEntries({
+        testIdPrefix: "workspace-list",
+        hasFolders,
+        onCollapseAll: () => onSetAllExpanded(false),
+        onExpandAll: () => onSetAllExpanded(true),
+        onSortByName,
+      }),
+    ],
+    // Import and export live on Settings ▸ Import & migration (#5195); the
+    // "…" links there, the same as in Connections and Automations (#8178).
+    { section: IMPORT_WORKSPACES_ANCHOR, testId: "workspace-import-export-btn" }
+  );
+}
 
 export function WorkspaceSidebar() {
   // A deleted workspace is hidden while its delete can be undone (#7909).
@@ -55,10 +110,15 @@ export function WorkspaceSidebar() {
     useAppStore((s) => s.workspaces),
     itemId
   );
-  // The one sidebar search (#8161): it keeps the user's order.
-  const { query, setQuery, filtered, countLabel, hitOf } = useListFilter(
-    workspaces,
-    workspaceSearchFields
+  // The list is a folder tree (#9419), the one Automations and Services have:
+  // folders, the user's order within each, and the one sidebar search (#8161),
+  // which shows matches inside their folders.
+  const [query, setQuery] = useState("");
+  const tree = useWorkspaceTree(workspaces, query);
+  const { nodes, folders } = tree;
+  const counts = useMemo(
+    () => itemCountsByFolder(folders, tree.workspaces),
+    [folders, tree.workspaces]
   );
   // Imported tabs that wait for confirmation keep their workspace marked
   // (#8545), and so does a workspace that would open nothing (#9277).
@@ -158,13 +218,26 @@ export function WorkspaceSidebar() {
   // workspace (the same action as double-click); while a launch is in flight
   // the store refuses it with a toast that says so (#9276). On the active
   // workspace it shows its tabs, as its double-click (#9152).
+  // On a folder, Enter opens or closes it (#9419).
   const activeWorkspaceId = activeWorkspace?.id;
+  const toggleFolder = tree.toggle;
   const handleActivate = useCallback(
-    (workspace: WorkspaceSummary) => {
-      if (workspace.id === activeWorkspaceId) handleShowTabs();
-      else handleLaunch(workspace.id);
+    (node: WorkspaceTreeNode) => {
+      if (node.kind === "folder") toggleFolder(node.id);
+      else if (node.id === activeWorkspaceId) handleShowTabs();
+      else handleLaunch(node.id);
     },
-    [activeWorkspaceId, handleLaunch, handleShowTabs]
+    [activeWorkspaceId, handleLaunch, handleShowTabs, toggleFolder]
+  );
+  // A closed folder holding the active workspace carries the connection
+  // tree's "contains the active" cue (#9419, #5706); its stored state is kept.
+  const activeFolderIds = useMemo(
+    () =>
+      workspaceAncestorFolderIds(
+        folders,
+        tree.workspaces.find((w) => w.id === activeWorkspaceId)?.folderId
+      ),
+    [folders, tree.workspaces, activeWorkspaceId]
   );
   // F2 and the row menu's Rename rename a workspace in place (#7908).
   const saveWorkspace = useAppStore((s) => s.saveWorkspaceToBackend);
@@ -179,33 +252,131 @@ export function WorkspaceSidebar() {
     },
     // A name another workspace has is refused in place (#8955), hidden ones too.
     validate: (id, name) => workspaceNameError(useAppStore.getState().workspaces, id, name),
-    focusRow: (id) => nav.focusRow(filtered.findIndex((w) => w.id === id)),
+    focusRow: (id) => nav.focusRow(nodes.findIndex((n) => n.id === id)),
   });
+  // Folders (#9419): created, renamed, moved and deleted as every list's are.
+  const folderActions = useAppStore((s) => s.workspaceFolderActions);
+  /** Where the new-folder input shows: `null` = the top level; `undefined` = nowhere. */
+  const [creatingIn, setCreatingIn] = useState<string | null | undefined>(undefined);
+  const folderRename = useFolderRename({
+    folders,
+    updateFolder: (folder) => folderActions.update(folder),
+    getNodeIndex: (id) => nodes.findIndex((n) => n.id === id),
+    focusRow: (index) => nav.focusRow(index),
+  });
+  const requestFolderDelete = tree.requestFolderDelete;
+  const handleMoveToFolder = useCallback(
+    (id: string, folderId: string | null) => folderActions.moveItemsToFolder([id], folderId),
+    [folderActions]
+  );
   // The user's order (#7906): drag, the move keys and the menu's Move up /
-  // down, the same as in Connections. While searching, a move steps past the
-  // shown neighbour, the same as in the other searchable lists.
+  // down, among the rows of the workspace's folder, the same as in
+  // Automations. While searching, a move steps past the shown neighbour.
   const allWorkspaces = useAppStore((s) => s.workspaces);
   // The workspace just saved from its editor shows the shared mark (#8029).
   const justSaved = useJustSavedRowOf("workspaces", (id) => workspaces.some((w) => w.id === id));
   const reorderWorkspaces = useAppStore((s) => s.reorderWorkspaces);
-  const moves = useListMoves({
-    visible: filtered,
-    all: allWorkspaces,
-    reorder: reorderWorkspaces,
-    nameOf: workspaceName,
-  });
   // The names beside each other, for the shared sibling-aware cut (#6461).
-  const workspaceNames = useSiblingNames(filtered.map((w) => w.name));
-  const nav = useFlatRovingNav<WorkspaceSummary, HTMLElement>(
-    filtered,
-    (workspace) => workspace.name,
-    handleActivate,
-    {
-      onRename: (workspace) => renaming.start(workspace.id),
-      onDelete: (workspace) => handleDelete(workspace.id),
-      onMove: (workspace, delta) => moves.moveBy(workspace.id, delta),
+  const workspaceNames = useSiblingNames(nodes.map(nodeName));
+  const nav = useFlatRovingNav<WorkspaceTreeNode, HTMLElement>(nodes, nodeName, handleActivate, {
+    onRename: (node) =>
+      node.kind === "folder" ? folderRename.start(node.id) : renaming.start(node.id),
+    onDelete: (node) =>
+      node.kind === "folder" ? requestFolderDelete(node.id) : handleDelete(node.id),
+    onMove: (node, delta) => tree.moveItem(node.id, delta),
+  });
+  // A moved folder keeps focus by its id: its rows move with it (#9419).
+  const refocusFolderRef = useRef<string | null>(null);
+  useEffect(() => {
+    const id = refocusFolderRef.current;
+    if (id === null) return;
+    const index = nodes.findIndex((n) => n.id === id);
+    if (index < 0) return;
+    refocusFolderRef.current = null;
+    nav.focusRow(index);
+  }, [nodes, nav]);
+  const handleListKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    // A row's open menu is portaled out of the list, but its key events reach
+    // here through the React tree: Enter on "Delete…" must not run the row.
+    if (!e.currentTarget.contains(target)) return;
+    const onRow = target.getAttribute("role") === "treeitem";
+    const index = Number(target.dataset?.rovingIndex);
+    const node = onRow && Number.isInteger(index) ? nodes[index] : undefined;
+    // The folder keys every foldered tree shares (#7907).
+    if (node && handleFolderTreeKey(e, { nodes, index, toggleFolder, focusRow: nav.focusRow }))
+      return;
+    // A folder moves among its sibling folders, keeping focus by its id.
+    const moveDelta = node?.kind === "folder" ? reorderShortcutDelta(e) : null;
+    if (node && moveDelta !== null) {
+      e.preventDefault();
+      e.stopPropagation();
+      refocusFolderRef.current = node.id;
+      tree.folderMoves.moveBy(node.id, moveDelta);
+      return;
     }
-  );
+    nav.onKeyDown(e);
+  };
+  const hasRows = workspaces.length > 0 || folders.length > 0;
+  const nothingMatches = hasRows && nodes.length === 0 && creatingIn === undefined;
+
+  /** One row of the tree, with what shows below a folder (#9419). */
+  const renderNode = (node: WorkspaceTreeNode, index: number) => {
+    const level = node.depth + 1;
+    if (node.kind === "folder") {
+      return (
+        <WorkspaceFolderNode
+          key={node.id}
+          node={node}
+          count={counts.get(node.id) ?? 0}
+          containsActive={activeFolderIds.has(node.id)}
+          siblingNames={workspaceNames}
+          filter={tree.filter}
+          rowProps={{ ...nav.getItemProps(index), "aria-level": level }}
+          rename={folderRename}
+          moves={tree.folderMoves}
+          creatingIn={creatingIn}
+          setCreatingIn={setCreatingIn}
+          onCreate={(name, parentId) => void folderActions.add(name, parentId)}
+          onToggle={toggleFolder}
+          onSortByName={(id) => folderActions.sortByName(id)}
+          onDelete={requestFolderDelete}
+        />
+      );
+    }
+    const workspace = node.item as WorkspaceSummary;
+    return (
+      <WorkspaceListItem
+        key={workspace.id}
+        workspace={workspace}
+        depth={node.depth}
+        onLaunch={handleLaunch}
+        onShowTabs={handleShowTabs}
+        onRevert={handleRevert}
+        onOpenInNewWindow={handleOpenInNewWindow}
+        onEdit={handleEdit}
+        onRename={renaming.start}
+        rename={renaming.fieldFor(workspace.id, workspace.name)}
+        onDuplicate={handleDuplicate}
+        onDelete={handleDelete}
+        launchingName={launchingName}
+        launching={workspace.id === launchingWorkspaceId}
+        opensNothing={opensNothing[workspace.id] ?? null}
+        active={workspace.id === activeWorkspace?.id}
+        changed={workspace.id === activeWorkspace?.id && activeChange === "changed"}
+        revertable={activeChange !== "unchanged"}
+        justSaved={workspace.id === justSaved?.id}
+        heldImports={heldImports[workspace.id] ?? 0}
+        rowProps={{ ...nav.getRowProps(index), "aria-level": level }}
+        siblingNames={workspaceNames}
+        onMove={tree.moveItem}
+        canMove={tree.canMoveItem}
+        folderTargets={tree.folderTargets}
+        onMoveToFolder={handleMoveToFolder}
+        searchHit={searchHit(workspaceSearchFields(workspace), query)}
+      />
+    );
+  };
 
   return (
     <div className="workspace-sidebar" data-testid="workspace-sidebar">
@@ -259,83 +430,86 @@ export function WorkspaceSidebar() {
             testId: "workspace-save-current-btn",
           },
         ]}
-        // Import and export live on Settings ▸ Import & migration (#5195); the
-        // "…" links there, the same as in Connections and Automations (#8178).
-        menuEntries={withImportExportEntry([], {
-          section: IMPORT_WORKSPACES_ANCHOR,
-          testId: "workspace-import-export-btn",
+        menuEntries={workspaceMoreMenu({
+          hasFolders: folders.length > 0,
+          lockedReason,
+          onNewFolder: () => {
+            setQuery("");
+            setCreatingIn(null);
+          },
+          onSetAllExpanded: (expanded) => {
+            setQuery("");
+            tree.setAllExpanded(expanded);
+          },
+          onSortByName: () => folderActions.sortByName(null),
         })}
       />
       <SidebarSearch
         things="workspaces"
-        hasItems={workspaces.length > 0}
+        hasItems={hasRows}
         value={query}
         onValueChange={setQuery}
-        matchCount={countLabel}
+        matchCount={tree.filter ? matchCountLabel(tree.filter.matchCount) : null}
         countTestId="workspace-search-count"
-        nothingMatches={workspaces.length > 0 && filtered.length === 0}
+        nothingMatches={nothingMatches}
         noResultsTestId="workspace-list-no-results"
         noResultsClearTestId="workspace-clear-search"
         data-testid="workspace-search"
         // Enter launches the top hit, the same as Enter on its row (#8576).
-        onActivateTopHit={() => filtered[0] && handleActivate(filtered[0])}
+        onActivateTopHit={() => nodes[0] && handleActivate(nodes[0])}
       />
-      {workspaces.length === 0 ? (
+      {!hasRows && creatingIn === undefined ? (
         <WorkspacesEmptyState
           hasSavableTabs={hasSavableTabs}
           onNew={handleNew}
           onSaveCurrent={saveFlow.openSaveDialog}
         />
-      ) : filtered.length === 0 ? null : (
+      ) : nothingMatches ? null : (
         // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
         <div
           className="workspace-sidebar__list"
           data-testid="workspace-list"
           role="tree"
           aria-label="Workspaces"
-          onKeyDown={nav.onKeyDown}
+          onKeyDown={handleListKeyDown}
         >
           <ReorderList
             type={WORKSPACE_REORDER_TYPE}
             items={allWorkspaces}
-            onReorder={moves.onReorder}
-            nameOf={(id) => allWorkspaces.find((w) => w.id === id)?.name ?? id}
+            onReorder={(move) => void reorderWorkspaces(move.oldIndex, move.newIndex)}
+            onDrop={tree.onDrop}
+            previewTypes={[WORKSPACE_FOLDER_DRAG_TYPE]}
+            nameOf={(id) =>
+              allWorkspaces.find((w) => w.id === id)?.name ??
+              folders.find((f) => `folder-drag:${f.id}` === id)?.name ??
+              id
+            }
           >
-            {filtered.map((workspace, index) => {
-              return (
-                <WorkspaceListItem
-                  key={workspace.id}
-                  workspace={workspace}
-                  onLaunch={handleLaunch}
-                  onShowTabs={handleShowTabs}
-                  onRevert={handleRevert}
-                  onOpenInNewWindow={handleOpenInNewWindow}
-                  onEdit={handleEdit}
-                  onRename={renaming.start}
-                  rename={renaming.fieldFor(workspace.id, workspace.name)}
-                  onDuplicate={handleDuplicate}
-                  onDelete={handleDelete}
-                  launchingName={launchingName}
-                  launching={workspace.id === launchingWorkspaceId}
-                  opensNothing={opensNothing[workspace.id] ?? null}
-                  active={workspace.id === activeWorkspace?.id}
-                  changed={workspace.id === activeWorkspace?.id && activeChange === "changed"}
-                  revertable={activeChange !== "unchanged"}
-                  justSaved={workspace.id === justSaved?.id}
-                  heldImports={heldImports[workspace.id] ?? 0}
-                  rowProps={nav.getRowProps(index)}
-                  siblingNames={workspaceNames}
-                  onMove={moves.moveBy}
-                  canMove={moves.canMoveBy}
-                  searchHit={hitOf(workspace)}
+            <FolderTreeRoot
+              dropId={WORKSPACE_ROOT_DROP_ID}
+              dropType={WORKSPACE_ROOT_DROP_TYPE}
+              enabled={folders.length > 0}
+              testId="workspace-tree-root"
+            >
+              {creatingIn === null && (
+                <InlineFolderInput
+                  depth={0}
+                  validate={(name) => folderRename.validateNew(null, name)}
+                  onConfirm={(name) => {
+                    setCreatingIn(undefined);
+                    void folderActions.add(name, null);
+                  }}
+                  onCancel={() => setCreatingIn(undefined)}
                 />
-              );
-            })}
+              )}
+              {nodes.map((node, index) => renderNode(node, index))}
+            </FolderTreeRoot>
           </ReorderList>
         </div>
       )}
       {saveFlow.dialogs}
       {workspaceDelete.dialog}
+      {tree.folderDeleteDialog}
     </div>
   );
 }

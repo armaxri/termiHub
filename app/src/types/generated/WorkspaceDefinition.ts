@@ -34,4 +34,10 @@ windows?: Array<WorkspaceWindowDef>,
  * defaults for new local shells. Absent → the workspace inherits every
  * global setting. Added in schema v2.
  */
-settings?: WorkspaceSettings, };
+settings?: WorkspaceSettings, 
+/**
+ * The folder of the Workspaces list it is in (#9419); absent at the top
+ * level. Only the folder intents move it: saving an existing workspace
+ * keeps the stored one. Added in schema v3.
+ */
+folderId?: string, };

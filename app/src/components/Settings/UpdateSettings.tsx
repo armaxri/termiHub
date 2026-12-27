@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { setUpdateAutoCheck } from "@/services/api";
-import { BuildInfoBlock } from "@/components/Help/BuildInfoBlock";
+import { BuildInfoBlock, CopyBuildInfoButton } from "@/components/Help/BuildInfoBlock";
 import { BuildInfoRow } from "@/components/Help/BuildInfoRow";
 import { frontendLog } from "@/utils/frontendLog";
 import { formatDateTime } from "@/utils/formatters";
@@ -31,9 +31,12 @@ import { SettingsField } from "./SettingsField";
 import { registeredDefaultState } from "./settingDefaultRules";
 import { CheckForUpdatesButton } from "./CheckForUpdatesButton";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
+import { useSettingsSave } from "./settingsSave";
 
 /** Id of the page's release-notes box (the toggle's `aria-controls`). */
 const NOTES_ID = "update-settings-notes";
+/** The auto-check switch's label, also named in its failure toast (#9431). */
+const AUTO_CHECK_LABEL = "Check for updates automatically";
 
 interface UpdateSettingsProps {
   visibleFields?: Set<string>;
@@ -58,7 +61,7 @@ export function UpdateSettings({ visibleFields, onScreen = true }: UpdateSetting
   const clearSkippedUpdateVersion = useAppStore((s) => s.clearSkippedUpdateVersion);
   const installFailure = useAppStore((s) => s.appUpdateFailure);
   const settings = useProjectedSettings();
-  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
+  const saveSettings = useSettingsSave();
 
   const [savingAutoCheck, setSavingAutoCheck] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
@@ -99,22 +102,37 @@ export function UpdateSettings({ visibleFields, onScreen = true }: UpdateSetting
     setShowNotes(false);
   }, [updateInfo?.latestVersion]);
 
+  /**
+   * Tell the backend first, then store the choice through the shared save
+   * (#9431), so "Saved" / "Not saved" shows beside the switch. A store that
+   * fails puts the backend back; either failure names the setting and offers
+   * Retry (#7135).
+   */
   const handleAutoCheckToggle = async (enabled: boolean) => {
+    const retry = () => void handleAutoCheckToggle(enabled);
     setSavingAutoCheck(true);
     try {
-      await setUpdateAutoCheck(enabled);
-      await updateSettingsWith((s) => ({
-        ...s,
-        updates: { ...s.updates, autoCheck: enabled },
-      }));
-    } catch (err) {
-      const reason = errorMessage(err);
-      frontendLog("update", `Failed to save auto-check preference: ${reason}`);
-      // The toggle stays where it was; say why (#6898).
-      toast.failure({
-        title: "Couldn't save the automatic update check setting",
-        reason: err,
-        testId: "update-auto-check-error-toast",
+      try {
+        await setUpdateAutoCheck(enabled);
+      } catch (err) {
+        frontendLog("update", `Failed to save auto-check preference: ${errorMessage(err)}`);
+        // The toggle stays where it was; say why (#6898).
+        toast.failure({
+          title: `Couldn't save “${AUTO_CHECK_LABEL}”`,
+          reason: err,
+          retry,
+          testId: "update-auto-check-error-toast",
+        });
+        return;
+      }
+      await saveSettings((s) => ({ ...s, updates: { ...s.updates, autoCheck: enabled } }), {
+        setting: AUTO_CHECK_LABEL,
+        retry,
+        onFailed: () => {
+          setUpdateAutoCheck(!enabled).catch((err: unknown) =>
+            frontendLog("update", `Failed to restore auto-check preference: ${errorMessage(err)}`)
+          );
+        },
       });
     } finally {
       setSavingAutoCheck(false);
@@ -141,7 +159,7 @@ export function UpdateSettings({ visibleFields, onScreen = true }: UpdateSetting
             versionTestId="update-current-version"
             buildTestId="update-build-hash"
             buildDateTestId="update-build-date"
-            copyTestId="update-copy-build-info"
+            showCopy={false}
           >
             {/* One label column with the build facts (#8409). */}
             <BuildInfoRow label={isDevelop ? "Latest develop build" : "Latest version"}>
@@ -214,26 +232,33 @@ export function UpdateSettings({ visibleFields, onScreen = true }: UpdateSetting
             </div>
           )}
 
-          <div className="update-settings__actions">
-            <CheckForUpdatesButton data-testid="update-check-now" />
-            {inApp && <AppUpdateInstallActions testIdPrefix="update-install" />}
-            {showUpdateActions && (
-              <OpenUpdateDownloadsButton
-                primary={!inApp || rejected}
-                develop={isDevelop}
-                data-testid="update-open-downloads"
-              />
-            )}
-            {hasNotes && (
-              <ReleaseNotesToggle
-                expanded={showNotes}
-                onToggle={() => setShowNotes((v) => !v)}
-                label={notesLabel}
-                controls={NOTES_ID}
-                data-testid="update-whats-new"
-              />
-            )}
-          </div>
+          {/* Each in a settings row's actions, as on every page (#9434). */}
+          <SettingsField
+            label="Check for updates"
+            hint="Look for a newer version now."
+            actions={
+              <>
+                <CheckForUpdatesButton data-testid="update-check-now" />
+                {inApp && <AppUpdateInstallActions testIdPrefix="update-install" />}
+                {showUpdateActions && (
+                  <OpenUpdateDownloadsButton
+                    primary={!inApp || rejected}
+                    develop={isDevelop}
+                    data-testid="update-open-downloads"
+                  />
+                )}
+                {hasNotes && (
+                  <ReleaseNotesToggle
+                    expanded={showNotes}
+                    onToggle={() => setShowNotes((v) => !v)}
+                    label={notesLabel}
+                    controls={NOTES_ID}
+                    data-testid="update-whats-new"
+                  />
+                )}
+              </>
+            }
+          />
           {hasNotes && showNotes && updateInfo?.releaseNotes && (
             <div className="update-settings__notes">
               <ReleaseNotes
@@ -257,6 +282,11 @@ export function UpdateSettings({ visibleFields, onScreen = true }: UpdateSetting
               {installHint}
             </p>
           )}
+          <SettingsField
+            label="Build info"
+            hint="Copy the version, build, branch and OS above, e.g. for a bug report."
+            actions={<CopyBuildInfoButton data-testid="update-copy-build-info" />}
+          />
         </div>
       )}
 
@@ -265,7 +295,7 @@ export function UpdateSettings({ visibleFields, onScreen = true }: UpdateSetting
           {/* One toggle, not two radio cards (#5846); develop defaults it on. */}
           <SettingsField
             anchor={settingAnchor("updateAutoCheck")}
-            label="Check for updates automatically"
+            label={AUTO_CHECK_LABEL}
             hint="On startup and every 24 hours. “Check for updates” always works."
             hintTestId="update-auto-check-hint"
             defaultState={registeredDefaultState("updateAutoCheck", settings, () => {
@@ -287,10 +317,10 @@ export function UpdateSettings({ visibleFields, onScreen = true }: UpdateSetting
 
       {skippedVersion && (
         <div className="settings-panel__section">
-          <div className="update-settings__row">
-            <span className="update-settings__label">Skipped version</span>
-            <span className="update-settings__skipped-row">
-              v{skippedVersion}
+          <SettingsField
+            label="Skipped version"
+            hint={`v${skippedVersion} is not offered as an update.`}
+            actions={
               <Button
                 variant="secondary"
                 size="sm"
@@ -300,8 +330,8 @@ export function UpdateSettings({ visibleFields, onScreen = true }: UpdateSetting
                 {/* Says what clearing does: the update is offered again (#9111). */}
                 Offer again
               </Button>
-            </span>
-          </div>
+            }
+          />
         </div>
       )}
     </div>

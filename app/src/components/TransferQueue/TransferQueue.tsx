@@ -5,7 +5,7 @@ import { useRowsBelow } from "@/hooks/useRowsBelow";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedTransfers } from "@/store/useProjectedTransfers";
 import { frontendLog } from "@/utils/frontendLog";
-import { transferCancel, transferRetry } from "@/services/api";
+import { transferRetry } from "@/services/api";
 import {
   formatThroughput,
   isTerminalTransferState,
@@ -23,6 +23,7 @@ import { clock } from "@/utils/clock";
 import { useTransferHosts } from "./useTransferHosts";
 import { retryableFailedRows, transferListRows } from "./transferRowOrder";
 import { TransferRows } from "./TransferRows";
+import { cancelPendingTransfers } from "./cancelPendingTransfers";
 import { useDiscardPartialConfirm } from "./useDiscardPartialConfirm";
 import { focusTransferIndicatorWhenShown } from "./TransferQueueIndicator";
 
@@ -146,23 +147,8 @@ export function TransferQueue() {
     if (hadFocus) focusTransferIndicatorWhenShown();
   }, [setMinimized]);
 
-  const handleCancelAll = async () => {
-    const pending = entries.filter((e) => !isTerminalTransferState(e.state));
-    if (pending.length === 0) return;
-    const results = await Promise.allSettled(pending.map((e) => transferCancel(e.id)));
-    const failed = results.filter((r) => r.status === "rejected").length;
-    if (failed > 0) {
-      frontendLog("transfer_queue", `cancelAll: ${failed}/${pending.length} cancels failed`);
-      const reason = results.find(
-        (r): r is PromiseRejectedResult => r.status === "rejected"
-      )?.reason;
-      toast.failure({
-        title: `Couldn't cancel ${failed} transfer${failed === 1 ? "" : "s"}`,
-        reason,
-        retry: () => void handleCancelAll(),
-      });
-    }
-  };
+  // The same rows Open connections' Cancel all stops (#9406).
+  const handleCancelAll = () => cancelPendingTransfers(entries);
 
   // Retry every failed row a retry may fix in one click (#8312, #8393); a
   // partial failure is one toast, like Cancel all. A row that says Retry won't

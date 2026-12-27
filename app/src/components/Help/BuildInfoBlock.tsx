@@ -26,10 +26,49 @@ export interface BuildInfoBlockProps {
   /** Test id of the Copy button; `<id>-copy` by default. */
   copyTestId?: string;
   /**
+   * Whether the block shows its own Copy button under the rows. Off where the
+   * page puts {@link CopyBuildInfoButton} in a settings row's actions instead
+   * (Settings ▸ Updates, #9434). Defaults to on.
+   */
+  showCopy?: boolean;
+  /**
    * More rows in the same label column, as `BuildInfoRow`s (#8409). They show
    * after the build facts and are not copied.
    */
   children?: ReactNode;
+}
+
+/** Props for {@link CopyBuildInfoButton}. */
+export interface CopyBuildInfoButtonProps {
+  /** Test id, kept per screen for the system tests. */
+  "data-testid": string;
+  className?: string;
+}
+
+/**
+ * The one "Copy build info" button (#7020, #9434): copies exactly the rows
+ * {@link BuildInfoBlock} shows. The block shows it under its rows; Settings ▸
+ * Updates shows it in a settings row's actions.
+ */
+export function CopyBuildInfoButton({
+  "data-testid": testId,
+  className,
+}: CopyBuildInfoButtonProps) {
+  const appInfo = useAppInfo();
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      icon={<Copy size={ICON_SIZE.xs} />}
+      onClick={() => copyBuildInfo(appInfo, getPlatform())}
+      errorToast={false}
+      disabled={!appInfo}
+      className={className}
+      data-testid={testId}
+    >
+      Copy build info
+    </Button>
+  );
 }
 
 /** Rows whose value is an identifier, shown in monospace (#8454). */
@@ -48,6 +87,7 @@ export function BuildInfoBlock({
   buildTestId,
   buildDateTestId,
   copyTestId,
+  showCopy = true,
   children,
 }: BuildInfoBlockProps) {
   const rowTestIds: Partial<Record<BuildInfoKey, string>> = {
@@ -82,18 +122,12 @@ export function BuildInfoBlock({
         ))}
         {children}
       </dl>
-      <Button
-        variant="secondary"
-        size="sm"
-        icon={<Copy size={ICON_SIZE.xs} />}
-        onClick={() => copyBuildInfo(appInfo, platform)}
-        errorToast={false}
-        disabled={!appInfo}
-        className="build-info__copy"
-        data-testid={copyTestId ?? `${testId}-copy`}
-      >
-        Copy build info
-      </Button>
+      {showCopy && (
+        <CopyBuildInfoButton
+          className="build-info__copy"
+          data-testid={copyTestId ?? `${testId}-copy`}
+        />
+      )}
     </div>
   );
 }

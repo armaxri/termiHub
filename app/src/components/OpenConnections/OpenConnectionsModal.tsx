@@ -1,21 +1,21 @@
 import { showTabInWindow } from "@/utils/showTabInWindow";
-import { transferControlLabel } from "@/components/TransferQueue/transferControlLabels";
+import {
+  cancelPendingTransfers,
+  panelSummaryParts,
+  TransferRows,
+  TransferSummaryParts,
+  useDiscardPartialConfirm,
+  useTransferHosts,
+} from "@/components/TransferQueue";
+import { useProjectedTransfers } from "@/store/useProjectedTransfers";
+import { isTerminalTransferState } from "@/types/transfer";
+import { openTransferRows, transfersOfRows } from "./openTransferRows";
 import { useEffect, useState, useCallback, useMemo, useRef, type ReactNode } from "react";
 import { ServiceRemedies } from "@/components/ServiceActivity/ServiceRemedies";
 import { serviceFails, serviceLeadStep, type ServiceModel } from "@/utils/serviceModel";
 import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntries";
 import { useServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
-import {
-  ArrowDownUp,
-  Download,
-  Loader2,
-  MonitorCog,
-  Package,
-  Power,
-  Server,
-  Terminal,
-  Upload,
-} from "lucide-react";
+import { ArrowDownUp, Loader2, MonitorCog, Package, Power, Server, Terminal } from "lucide-react";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { NETWORK_TOOL_ICON } from "@/components/NetworkTools/networkToolIcon";
@@ -24,13 +24,11 @@ import {
   Modal,
   Button,
   Tooltip,
-  Progress,
   ConfirmDialog,
   EmptyState,
   toast,
   StopIcon,
 } from "@/components/ui";
-import { formatBytes } from "@/utils/formatters";
 import {
   resolveTunnelHost,
   isAgentHost,
@@ -47,7 +45,6 @@ import { findCompanion, isCompanion, orderTunnelRows } from "@/utils/tunnelChain
 import { lookRank, standaloneServiceNames } from "@/utils/serviceRows";
 import { connectionStateLabel } from "@/utils/statusLabel";
 import { inKeyOrder, problemsFirstKeys } from "./serviceRowOrder";
-import type { TransferState } from "@/types/connection";
 import {
   isListedMonitor,
   monitorRowState,
@@ -118,7 +115,6 @@ import { errorMessage } from "@/utils/errorMessage";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./OpenConnectionsModal.css";
-import { CutName } from "@/components/ui/TruncatedText";
 import {
   ConnectionRow,
   ServiceCells,
@@ -197,8 +193,9 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
   // `tunnels` projection region by the tunnel slice); the panel reads it directly
   // so it never drifts from the sidebar.
   const tunnelStates = useAppStore((s) => s.tunnelStates);
-  const transfers = useAppStore((s) => s.transfers);
-  const cancelTransfer = useAppStore((s) => s.cancelTransfer);
+  // Transfers from the authoritative `transfers` region (#2229), drawn by the
+  // Transfers panel's own rows (#9406): same look, same implementation.
+  const { queue: transferQueue } = useProjectedTransfers();
   const tabGroups = useLayoutTabGroups();
   const activeTabGroupId = useActiveTabGroupId();
   // Every monitored host with a live backend subscription (#1231), one still
@@ -260,9 +257,25 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
     allTabs.filter((t) => t.spawned && t.sessionId).map((t) => t.sessionId as string)
   );
 
-  // Live in-flight SFTP transfers (#1247). The store keeps only `transferring`
-  // rows; terminal-phase transfers are auto-removed, so every value here is live.
-  const transferList = Object.values(transfers);
+  // The open transfers (#9406): running, paused, waiting, queued and failed;
+  // a folder copy is one row.
+  const transferRows = useMemo(
+    () => openTransferRows(Object.values(transferQueue)),
+    [transferQueue]
+  );
+  const openTransfers = useMemo(() => transfersOfRows(transferRows), [transferRows]);
+  const transferUnits = useMemo(() => transferRows.map((row) => row.entry), [transferRows]);
+  const transferSummary = useMemo(() => panelSummaryParts(openTransfers), [openTransfers]);
+  const pendingTransferCount = transferUnits.filter(
+    (e) => !isTerminalTransferState(e.state)
+  ).length;
+  const { hostOf: transferHostOf } = useTransferHosts(transferUnits);
+  // Remove asks before discarding a large partial, as in the panel (#9200).
+  const {
+    requestRemove: requestRemoveTransfer,
+    requestRemoveAll: requestRemoveTransfers,
+    dialog: discardTransferDialog,
+  } = useDiscardPartialConfirm(transferQueue);
 
   const [localSessions, setLocalSessions] = useState<LocalSessionInfo[]>([]);
   const [proxySessions, setProxySessions] = useState<ProxySessionsState>({});
@@ -489,7 +502,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
     Object.values(proxySessions).reduce((s, arr) => s + arr.length, 0) +
     Object.values(agentSessions).reduce((s, arr) => s + arr.length, 0) +
     activeTunnels.length +
-    transferList.length +
+    transferRows.length +
     openMonitors.length +
     httpMonitors.length +
     runningEmbeddedServers.length +
@@ -862,28 +875,6 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
         await Promise.all([handleKillAllTunnels(), handleStopAllEmbeddedServers()]);
       }
     );
-
-  const handleCancelTransfer = async (transferId: string) => {
-    try {
-      await cancelTransfer(transferId);
-    } catch (err) {
-      frontendLog("open_connections", `Failed to cancel transfer: ${errorMessage(err)}`);
-      toast.failure({
-        title: "Couldn't cancel transfer",
-        reason: err,
-        retry: () => void handleCancelTransfer(transferId),
-      });
-    }
-  };
-
-  const handleCancelAllTransfers = async () => {
-    try {
-      await Promise.all(transferList.map((t) => cancelTransfer(t.transferId)));
-    } catch (err) {
-      frontendLog("open_connections", `Failed to cancel transfers: ${errorMessage(err)}`);
-      toast.failure({ title: "Couldn't cancel transfers", reason: err });
-    }
-  };
 
   const handleStopXServer = async () => {
     try {
@@ -1518,24 +1509,35 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
           </Section>
         )}
 
-        {/* Transfers — live in-flight SFTP transfers (#1247), each with an
-            inline progress bar and a Cancel action. */}
-        {transferList.length > 0 && (
+        {/* Transfers — the Transfers panel's rows (#9406), the open ones:
+            folder rows, states, reasons and controls as in the panel. */}
+        {transferRows.length > 0 && (
           <Section
             title="Transfers"
             icon={<ArrowDownUp size={ICON_SIZE.sm} />}
-            count={transferList.length}
-            onKillAll={handleCancelAllTransfers}
+            count={transferRows.length}
+            summary={<TransferSummaryParts parts={transferSummary} />}
+            // Every unfinished row, queued ones too: the panel's Cancel all.
+            onKillAll={
+              pendingTransferCount > 0 ? () => cancelPendingTransfers(openTransfers) : undefined
+            }
+            killAllCount={pendingTransferCount}
             killAllLabel="Cancel all"
             data-testid="open-connections-transfers-section"
           >
-            {transferList.map((t) => (
-              <TransferRow
-                key={t.transferId}
-                transfer={t}
-                onCancel={() => handleCancelTransfer(t.transferId)}
-              />
-            ))}
+            {/* The two-line rows of the remote desktop's Files popover: the
+                dialog is too narrow for the docked panel's columns. */}
+            <TransferRows
+              rows={transferRows}
+              compact
+              hostOf={transferHostOf}
+              onRemove={requestRemoveTransfer}
+              onRemoveAll={requestRemoveTransfers}
+              className="oc-transfers transfer-grid transfer-grid--compact"
+              label="Open transfers"
+              testId="open-connections-transfers"
+            />
+            {discardTransferDialog}
           </Section>
         )}
 
@@ -1822,6 +1824,10 @@ interface SectionProps {
   title: string;
   icon: React.ReactNode;
   count: number;
+  /** A breakdown after the count, as the Transfers panel header says it (#9406). */
+  summary?: React.ReactNode;
+  /** How many items the bulk action stops, when not all {@link count} (#9406). */
+  killAllCount?: number;
   /** When omitted, no bulk-action button is rendered (nothing to stop). */
   onKillAll?: () => void | Promise<void>;
   /** Label for the bulk-action button (defaults to "Stop all…"). */
@@ -1837,6 +1843,8 @@ interface SectionProps {
 function Section({
   title,
   count,
+  summary,
+  killAllCount = count,
   onKillAll,
   killAllLabel = "Stop all…",
   killAllAsks = false,
@@ -1847,12 +1855,13 @@ function Section({
   // The button asks, so it ends in "…"; what the confirm does does not.
   const action = killAllLabel.replace(/…$/, "");
   // Bulk teardown is irreversible — confirm before running it (#1343).
-  const noun = count === 1 ? "item" : "items";
+  const noun = killAllCount === 1 ? "item" : "items";
   return (
     <div data-testid={testId}>
       <div className="oc-section__header">
         <span className="ui-section-label oc-section__title">{title}</span>
         {count > 0 && <span className="oc-section__count">{count}</span>}
+        {summary && <span className="oc-section__summary">{summary}</span>}
         {onKillAll && killAllAsks && (
           <Tooltip content={`${action} ${title}`} side="top">
             <Button
@@ -1872,7 +1881,7 @@ function Section({
             ariaLabel={`${action} ${title}`}
             tooltip={`${action} ${title}`}
             confirmTitle={`${action} — ${title}?`}
-            confirmMessage={`This will stop ${count} ${noun} in “${title}”. This cannot be undone.`}
+            confirmMessage={`This will stop ${killAllCount} ${noun} in “${title}”. This cannot be undone.`}
             confirmLabel={action}
             confirmTestId={testId ? `${testId}-confirm` : undefined}
             onConfirm={onKillAll}
@@ -1882,62 +1891,6 @@ function Section({
         )}
       </div>
       {grid ? <div className="oc-service-grid">{children}</div> : children}
-    </div>
-  );
-}
-
-interface TransferRowProps {
-  transfer: TransferState;
-  onCancel: () => void | Promise<void>;
-}
-
-/**
- * A single in-flight SFTP transfer row: a direction icon, the file name, an
- * inline {@link Progress} bar, a live byte/percentage label, and a Cancel
- * action. `total === 0` means an unknown size — render an indeterminate bar and
- * show only the transferred bytes (no percentage or denominator).
- */
-function TransferRow({ transfer, onCancel }: TransferRowProps) {
-  const { direction, fileName, transferred, total } = transfer;
-  const indeterminate = total <= 0;
-  const pct = indeterminate ? 0 : Math.round((transferred / total) * 100);
-  const label = indeterminate
-    ? formatBytes(transferred)
-    : `${pct}% · ${formatBytes(transferred)} / ${formatBytes(total)}`;
-
-  return (
-    <div className="oc-row oc-transfer" data-testid="open-connections-transfer">
-      <span className="oc-row__icon">
-        {direction === "download" ? (
-          <Download size={ICON_SIZE.sm} />
-        ) : (
-          <Upload size={ICON_SIZE.sm} />
-        )}
-      </span>
-      <div className="oc-transfer__body">
-        <span className="oc-row__title">
-          <CutName text={fileName} tooltip />
-        </span>
-        <Progress
-          className="oc-transfer__progress"
-          value={transferred}
-          max={total}
-          indeterminate={indeterminate}
-          label={`${direction === "download" ? "Downloading" : "Uploading"} ${fileName}`}
-        />
-        <span className="oc-transfer__meta">{label}</span>
-      </div>
-      <Button
-        variant="danger"
-        size="sm"
-        className="oc-row__kill"
-        icon={<MEANING_ICONS.stop size={ICON_SIZE.sm} />}
-        onClick={() => onCancel()}
-        // The wording every transfer row control uses (#9404).
-        aria-label={transferControlLabel("cancel", { name: fileName })}
-      >
-        Cancel
-      </Button>
     </div>
   );
 }

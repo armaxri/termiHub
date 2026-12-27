@@ -817,6 +817,9 @@ const en = {
   "savedPasswords.section.title": "Saved passwords",
   "savedPasswords.section.description":
     "Choose where termiHub saves connection passwords, SSH key passphrases, and other secrets.",
+  "savedPasswords.switch.action": "Switch to {mode}…",
+  "savedPasswords.switch.none": "Stop saving passwords…",
+  "savedPasswords.switch.chooseNone": "Don't save passwords",
   "savedPasswords.changeLater":
     "You can change this any time under Settings ▸ Passwords ▸ Saved passwords.",
   "savedPasswords.masterPassword.place": "termiHub (Master password)",
@@ -2275,6 +2278,9 @@ const en = {
   // The active workspace (#6523).
   "workspace.tooltip.active": "Active: the open tabs come from this workspace",
   "workspace.activeMarker": "Active",
+  "workspace.folder.count.one": "1 workspace",
+  "workspace.folder.count.other": "{count} workspaces",
+  "workspace.folder.containsActive": "Contains the active workspace",
   // The open tabs differ from the active workspace's saved layout (#8956).
   "workspace.changedMarker": "changed",
   "workspace.tooltip.changed": "The open tabs differ from the saved workspace",
@@ -2401,6 +2407,8 @@ const en = {
   "terminal.latestOutput.newLines": "{count} new lines",
   "terminal.latestOutput.ariaLabel": "Scroll to latest output, {lines} below",
   "terminal.latestOutput.announce": "New output below",
+  // The shown terminal's bell chip in its corner (#9458), beside the bell glyph.
+  "terminal.bell.chip": "Bell",
   // Terminal text size level (#6754), with the reset hint while it differs (#8498).
   "terminal.textSize.level": "Text {size} px",
   "terminal.textSize.resetHint": "{accelerator} resets",

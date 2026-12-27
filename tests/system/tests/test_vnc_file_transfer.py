@@ -217,7 +217,8 @@ class TestVncFileTransferOverSshTunnel(
 
             target = tmp_path / name
             self.open_file_menu(name)
-            self.driver.stub_native_dialog("save", target)
+            # One file asks for a folder, as several do (#9407).
+            self.driver.stub_native_dialog("open", tmp_path)
             self.driver.click("context-file-download")
             text = self.wait(
                 lambda: target.exists() and target.read_text(encoding="utf-8"),

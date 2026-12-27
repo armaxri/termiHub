@@ -60,7 +60,12 @@ class TestProductRunWarningTintText(ProductRunUi, ThemeUi, SettingsUi, SidebarUi
             what="the credential storage-mode options",
         )
         if not self.driver.exists(SUBJECT):
+            # Picking a card only selects it; the button starts the switch (#9432).
             self.driver.click("storage-mode-master-password")
+            self.wait(
+                lambda: self.driver.exists("storage-mode-switch-btn"), what="the switch button"
+            )
+            self.driver.click("storage-mode-switch-btn")
         self.wait(lambda: self.driver.exists(SUBJECT), what="the master-password warning")
         self.driver.scroll_into_view(SUBJECT)
 

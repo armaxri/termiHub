@@ -1,8 +1,8 @@
 /**
  * Kill / cancel paths of the Open connections panel that had no unit coverage
  * (#5275): cancel-all-connecting, cancel (all) establishing agents,
- * kill (all) proxy sessions via an agent, close (all) native agent sessions and
- * cancel (all) transfers.
+ * kill (all) proxy sessions via an agent, and close (all) native agent sessions.
+ * The Transfers section has its own file (#9406).
  *
  * Each path is driven through the rendered panel against mocked backend
  * commands and asserts both the backend calls and what the user sees: which
@@ -18,7 +18,7 @@ import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { TooltipProvider } from "@/components/ui";
 import type { AgentSessionInfo, LocalSessionInfo } from "@/services/api";
-import type { RemoteAgentDefinition, TransferState } from "@/types/connection";
+import type { RemoteAgentDefinition } from "@/types/connection";
 import type { TerminalTab } from "@/types/terminal";
 import {
   connecting,
@@ -43,7 +43,6 @@ const closeTerminal = vi.fn<(id: string, intentional?: boolean) => Promise<void>
 const closeAgentSession = vi.fn<(agentId: string, sessionId: string) => Promise<void>>();
 const cancelConnecting = vi.fn<(id: string) => Promise<boolean>>();
 const cancelConnectAgent = vi.fn<(id: string) => Promise<boolean>>();
-const sftpCancelTransfer = vi.fn<(id: string) => Promise<void>>();
 
 vi.mock("@/services/api", () => ({
   listSessionOwners: vi.fn(() => Promise.resolve({})),
@@ -54,7 +53,6 @@ vi.mock("@/services/api", () => ({
   closeAgentSession: (agentId: string, sessionId: string) => closeAgentSession(agentId, sessionId),
   cancelConnecting: (id: string) => cancelConnecting(id),
   cancelConnectAgent: (id: string) => cancelConnectAgent(id),
-  sftpCancelTransfer: (id: string) => sftpCancelTransfer(id),
   pruneDeadAgents: vi.fn(() => Promise.resolve([])),
   xServerStatus: vi.fn(() =>
     Promise.resolve({ state: "absent", platform: "linux", managed: false, sessionCount: 0 })
@@ -130,18 +128,6 @@ function agentSession(sessionId: string, title: string): AgentSessionInfo {
   } as unknown as AgentSessionInfo;
 }
 
-function transfer(transferId: string, fileName: string): TransferState {
-  return {
-    transferId,
-    sessionId: "sftp-1",
-    direction: "download",
-    fileName,
-    transferred: 512,
-    total: 1024,
-    phase: "transferring",
-  };
-}
-
 function connectingTab(id: string, title: string, panelId: string): TerminalTab {
   return {
     id,
@@ -211,7 +197,6 @@ describe("OpenConnectionsModal — kill / cancel paths", () => {
     closeAgentSession.mockReset().mockResolvedValue(undefined);
     cancelConnecting.mockReset().mockResolvedValue(true);
     cancelConnectAgent.mockReset().mockResolvedValue(true);
-    sftpCancelTransfer.mockReset().mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -576,82 +561,6 @@ describe("OpenConnectionsModal — kill / cancel paths", () => {
       expect(rowsMatching("bash ok")).toHaveLength(1);
       expect(rowsMatching("bash bad")).toHaveLength(1);
       expect(toastError).toHaveBeenCalledWith("Couldn't stop 2 sessions");
-    });
-  });
-
-  // ── Transfers ──────────────────────────────────────────────────────────
-
-  describe("Transfers section", () => {
-    async function renderTransfers() {
-      useAppStore.setState({
-        transfers: {
-          t1: transfer("t1", "big.iso"),
-          t2: transfer("t2", "notes.txt"),
-        },
-      });
-      await renderModal();
-      expect(document.querySelectorAll('[data-testid="open-connections-transfer"]')).toHaveLength(
-        2
-      );
-    }
-
-    async function cancelOne(fileName: string) {
-      const btn = document.querySelector(`[aria-label="Cancel ${fileName}"]`) as HTMLButtonElement;
-      expect(btn).not.toBeNull();
-      await act(async () => btn.click());
-      await flushAsync();
-    }
-
-    it("renders progress for each in-flight transfer", async () => {
-      await renderTransfers();
-      expect(document.body.textContent).toContain("50%");
-    });
-
-    it("cancels a single transfer via sftp_cancel_transfer without a toast", async () => {
-      await renderTransfers();
-
-      await cancelOne("big.iso");
-
-      expect(sftpCancelTransfer).toHaveBeenCalledWith("t1");
-      expect(sftpCancelTransfer).toHaveBeenCalledTimes(1);
-      expect(toastSuccess).not.toHaveBeenCalled();
-      expect(toastError).not.toHaveBeenCalled();
-    });
-
-    it("a failed single cancel toasts the reason instead of success", async () => {
-      sftpCancelTransfer.mockRejectedValue(new Error("already done"));
-      await renderTransfers();
-
-      await cancelOne("notes.txt");
-
-      expect(sftpCancelTransfer).toHaveBeenCalledWith("t2");
-      expect(toastError).toHaveBeenCalledWith("Couldn't cancel transfer — already done");
-      expect(toastSuccess).not.toHaveBeenCalled();
-    });
-
-    it("Cancel all cancels every transfer without a toast", async () => {
-      await renderTransfers();
-
-      await bulkAndConfirm("Cancel all Transfers");
-
-      expect(sftpCancelTransfer).toHaveBeenCalledWith("t1");
-      expect(sftpCancelTransfer).toHaveBeenCalledWith("t2");
-      expect(toastSuccess).not.toHaveBeenCalled();
-      expect(toastError).not.toHaveBeenCalled();
-    });
-
-    it("Cancel all reports a failure when one cancel rejects", async () => {
-      sftpCancelTransfer.mockImplementation((id) =>
-        id === "t2" ? Promise.reject(new Error("io error")) : Promise.resolve()
-      );
-      await renderTransfers();
-
-      await bulkAndConfirm("Cancel all Transfers");
-
-      expect(sftpCancelTransfer).toHaveBeenCalledWith("t1");
-      expect(sftpCancelTransfer).toHaveBeenCalledWith("t2");
-      expect(toastError).toHaveBeenCalledWith("Couldn't cancel transfers — io error");
-      expect(toastSuccess).not.toHaveBeenCalled();
     });
   });
 });

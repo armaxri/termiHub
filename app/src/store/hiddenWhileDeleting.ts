@@ -17,3 +17,5 @@ export const hiddenAutomationRuns = createHiddenSet();
 export const hiddenAutomationFolders = createHiddenSet();
 /** Services folders, of either group (#9278). */
 export const hiddenServiceFolders = createHiddenSet();
+/** Workspaces folders (#9419). */
+export const hiddenWorkspaceFolders = createHiddenSet();
