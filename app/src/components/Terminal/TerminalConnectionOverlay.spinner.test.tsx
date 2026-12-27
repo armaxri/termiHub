@@ -124,7 +124,7 @@ describe("TerminalConnectionOverlay — connecting spinner motion", () => {
       const ring = container.querySelector<HTMLElement>(".ui-connect-progress__ring");
       expect(ring?.style.getPropertyValue("--cp-progress")).not.toBe("");
       const label = statusLabel();
-      expect(label?.textContent).toBe("Connecting to my-server");
+      expect(label?.textContent).toBe("Connecting to my-server…");
       // #4512: the steady label is announced by the overlay's always-mounted
       // polite live region (mounted empty, then filled); the heading itself
       // carries no live attributes, so the state is spoken exactly once.
@@ -170,7 +170,7 @@ describe("TerminalConnectionOverlay — connecting spinner motion", () => {
       motion = mockReducedMotion(false);
       await renderConnecting();
       expect(container.querySelector(".ui-connect-progress__comet")).not.toBeNull();
-      expect(statusLabel()?.textContent).toBe("Connecting to my-server");
+      expect(statusLabel()?.textContent).toBe("Connecting to my-server…");
     });
   });
 });

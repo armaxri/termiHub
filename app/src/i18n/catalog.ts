@@ -1190,6 +1190,10 @@ const en = {
   // container) starts it rather than connecting to it (#8755).
   "connection.heading.startingTarget": "Starting {target}…",
   "connection.heading.restartingTarget": "Restarting {target}…",
+  // A busy connect's headline follows its stepper (#5836, #9389): signing in
+  // from the host key on, starting the shell at the last step.
+  "connection.heading.signingInTarget": "Signing in to {target}…",
+  "connection.heading.startingShellOn": "Starting shell on {target}…",
   "connection.heading.failed": "Connection failed",
   "connection.heading.ended": "Session ended",
   // The verbs, one per state: Abort a connect, Retry a failed one, Stop
