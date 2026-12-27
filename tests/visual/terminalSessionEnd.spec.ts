@@ -568,6 +568,10 @@ for (const win of CAPTURE_WINDOWS) {
           "aria-label",
           "Dismiss and view scrollback"
         );
+        // #9387: the status bar's shell chip says the process exited, greyed.
+        const shellChip = page.locator(id("status-bar-local-shell"));
+        await expect(shellChip).toContainText("· Process exited");
+        await expect(shellChip).toHaveAttribute("data-down", "true");
         await restPointer(page);
         await CAPTURES.shoot(page, "exited", win, theme, NOTICE);
       });
@@ -633,6 +637,12 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(mark).toHaveAttribute("aria-label", "Waiting for tty.usbserial-A10K3P2Q");
         await expect(mark.locator("svg.lucide-hourglass")).toHaveCount(1);
         await expect(page.locator(id(`tab-state-label-${tab}`))).toHaveCount(0);
+        // #9387: the status bar's serial chip says it waits too, greyed, and
+        // offers no rate menu while the port is gone.
+        const serialChip = page.locator(id("status-bar-serial"));
+        await expect(serialChip).toContainText("· Waiting for tty.usbserial-A10K3P2Q");
+        await expect(serialChip).toHaveAttribute("data-down", "true");
+        expect(await serialChip.evaluate((el) => el.tagName)).toBe("SPAN");
         await restPointer(page);
         await CAPTURES.shoot(page, "serial-unplugged", win, theme, NOTICE);
       });
