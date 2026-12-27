@@ -65,6 +65,62 @@ type LoadState<T> =
   | { status: "ready"; items: T[] }
   | { status: "error"; reason: string };
 
+/** Props for {@link SshConfigReadFailure}. */
+export interface SshConfigReadFailureProps {
+  /** Why the read failed, as the backend said it (`errorMessage(err)`). */
+  reason: string;
+  /** Reads the config again. */
+  onRetry: () => void;
+  /** Test ids: `<prefix>-error`, `<prefix>-error-reason`, `<prefix>-retry`. */
+  testIdPrefix: string;
+}
+
+/**
+ * The failure state of every `~/.ssh/config` reader (#9360, #9366): the
+ * backend's reason and Try again. The editor's {@link SshConfigHostPicker} and
+ * the Settings bulk importer both render it, so a failed read looks the same.
+ */
+export function SshConfigReadFailure({ reason, onRetry, testIdPrefix }: SshConfigReadFailureProps) {
+  return (
+    <EmptyState
+      variant="panel"
+      tone="failure"
+      icon={<MEANING_ICONS.failure size={ICON_SIZE.lg} aria-hidden />}
+      title={`Couldn't read ${SSH_CONFIG_FILE}.`}
+      description={<span data-testid={`${testIdPrefix}-error-reason`}>{reason}</span>}
+      announce="alert"
+      action={
+        <Button
+          variant="primary"
+          size="sm"
+          icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
+          onClick={onRetry}
+          data-testid={`${testIdPrefix}-retry`}
+        >
+          Try again
+        </Button>
+      }
+      data-testid={`${testIdPrefix}-error`}
+    />
+  );
+}
+
+/**
+ * The empty state of every `~/.ssh/config` reader (#9360, #9366): names the
+ * file read and says that `Include`d files count. Test id `<prefix>-empty`.
+ */
+export function SshConfigEmpty({ title, testIdPrefix }: { title: string; testIdPrefix: string }) {
+  return (
+    <EmptyState
+      variant="panel"
+      icon={<MEANING_ICONS.host size={ICON_SIZE.lg} aria-hidden />}
+      title={title}
+      description={`termiHub read ${SSH_CONFIG_FILE} and every file it pulls in with Include.`}
+      data-testid={`${testIdPrefix}-empty`}
+    />
+  );
+}
+
 /** A key that types text: one character, no shortcut modifier. */
 function isTypedChar(e: KeyboardEvent): boolean {
   return e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey;
@@ -197,36 +253,15 @@ export function SshConfigHostPicker<T extends { name: string }>({
       )}
 
       {state.status === "error" && (
-        <EmptyState
-          variant="panel"
-          tone="failure"
-          icon={<MEANING_ICONS.failure size={ICON_SIZE.lg} aria-hidden />}
-          title={`Couldn't read ${SSH_CONFIG_FILE}.`}
-          description={<span data-testid={`${testIdPrefix}-error-reason`}>{state.reason}</span>}
-          announce="alert"
-          action={
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
-              onClick={() => setAttempt((n) => n + 1)}
-              data-testid={`${testIdPrefix}-retry`}
-            >
-              Try again
-            </Button>
-          }
-          data-testid={`${testIdPrefix}-error`}
+        <SshConfigReadFailure
+          reason={state.reason}
+          onRetry={() => setAttempt((n) => n + 1)}
+          testIdPrefix={testIdPrefix}
         />
       )}
 
       {state.status === "ready" && items.length === 0 && (
-        <EmptyState
-          variant="panel"
-          icon={<MEANING_ICONS.host size={ICON_SIZE.lg} aria-hidden />}
-          title={emptyTitle}
-          description={`termiHub read ${SSH_CONFIG_FILE} and every file it pulls in with Include.`}
-          data-testid={`${testIdPrefix}-empty`}
-        />
+        <SshConfigEmpty title={emptyTitle} testIdPrefix={testIdPrefix} />
       )}
 
       {showSearch && (
