@@ -23,13 +23,16 @@ export const CREDENTIAL_STORAGE_ICONS: Record<CredentialStorageMode, LucideIcon>
  * the same order, names, descriptions and Recommended badge (#5553). Only the
  * test ids differ per surface. On a `portable` copy the badge moves to Master
  * password and the system store's card adds one line under its description
- * saying it stays on this computer (#7200).
+ * saying it stays on this computer (#7200). When the system store can't be
+ * reached (`systemStoreReachable === false`, #9477) the badge moves to Master
+ * password too and the card's line says why, in the same note slot.
  */
 export function credentialStorageRadioOptions(
   testIdFor: (mode: CredentialStorageMode) => string,
-  portable = false
+  portable = false,
+  systemStoreReachable?: boolean | null
 ): RadioGroupOption[] {
-  return credentialStorageChoices(undefined, portable).map((option) => {
+  return credentialStorageChoices(undefined, portable, systemStoreReachable).map((option) => {
     const Icon = CREDENTIAL_STORAGE_ICONS[option.mode];
     return {
       value: option.mode,
