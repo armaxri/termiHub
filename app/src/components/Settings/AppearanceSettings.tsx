@@ -192,43 +192,60 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
               </Select>
             </TooltipProvider>
           </SettingsField>
-          {/* Edit and Delete act on a custom theme, so they appear only while
-              one is selected instead of sitting there disabled (#5561). */}
-          <div className="appearance-settings__theme-actions">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={openNewTheme}
-              data-testid="appearance-theme-new"
-            >
-              New theme
-            </Button>
-            {selectedCustom && (
-              <div
-                className="appearance-settings__custom-theme-actions"
-                role="group"
-                aria-label={`Custom theme ${selectedCustom.name}`}
-                data-testid="appearance-theme-custom-actions"
-              >
+        </>
+      )}
+      {/* Not a setting, so the "changed" filter never lists it (#9434). Edit
+          and Delete act on a custom theme, so they appear only while one is
+          selected instead of sitting there disabled (#5561). */}
+      {show("customThemes") && (
+        <>
+          <SettingsField
+            anchor={settingAnchor("customThemes")}
+            label="Custom themes"
+            hint={
+              selectedCustom
+                ? `Make a new theme, or change or delete ${selectedCustom.name}.`
+                : "Make your own colors, starting from the built-in theme in use."
+            }
+            actions={
+              <>
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={openEditTheme}
-                  data-testid="appearance-theme-edit"
+                  onClick={openNewTheme}
+                  data-testid="appearance-theme-new"
                 >
-                  Edit
+                  New theme…
                 </Button>
-                <Button
-                  variant="danger"
-                  size="sm"
-                  onClick={handleDeleteTheme}
-                  data-testid="appearance-theme-delete"
-                >
-                  Delete
-                </Button>
-              </div>
-            )}
-          </div>
+                {selectedCustom && (
+                  // Names the theme these act on; lays out as part of the row.
+                  <span
+                    className="appearance-settings__custom-theme-group"
+                    role="group"
+                    aria-label={`Custom theme ${selectedCustom.name}`}
+                    data-testid="appearance-theme-custom-actions"
+                  >
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={openEditTheme}
+                      data-testid="appearance-theme-edit"
+                    >
+                      Edit…
+                    </Button>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      onClick={handleDeleteTheme}
+                      data-testid="appearance-theme-delete"
+                    >
+                      Delete
+                    </Button>
+                  </span>
+                )}
+              </>
+            }
+          />
           {/* The same row as Import & migration's (#9145). */}
           <ThemeFileTransferField
             transfer={themeFiles}
