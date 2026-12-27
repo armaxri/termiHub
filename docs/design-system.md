@@ -728,7 +728,10 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
   down, stopped after a failed check or not started, and a failed or unlinked tunnel or file
   server (also in the connection editor's SSH tunnels section), and a blocked, failed or crashed
   plugin (#9055: the switch or trust step that frees it, Retry, or Show details; a plugin the user
-  switched off says none) use it; nothing else under a list row. A service line leads with the step that fixes it, then its other next steps, and offers
+  switched off says none), a blocked or failed automation (#9304), and a schedule that is blocked,
+  whose last run failed or did not (fully) run (#9551: Choose a connection or Edit for a blocked
+  one, Edit · History for a failure, History for a run that did not happen, in the automation
+  row's words) use it; nothing else under a list row. A service line leads with the step that fixes it, then its other next steps, and offers
   Retry only when no step fixes it. A running service that fails (#9037), counted as failing, says
   it too: its warning mark, and the line in the warning tone, led by the step that makes it work
   ("Edit what to reach"), never Retry, since it runs. An overdue monitor says it the same way

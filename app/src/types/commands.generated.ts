@@ -1037,6 +1037,7 @@ export interface Commands {
     };
     result: LocalProcessOutcome;
   };
+  run_schedule_now: { args: { scheduleId: string }; result: unknown };
   save_agent_definition: {
     args: { agentId: string; definition: ConnectionCreateParams };
     result: AgentDefinitionInfo;
