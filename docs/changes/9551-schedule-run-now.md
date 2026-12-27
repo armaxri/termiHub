@@ -8,4 +8,4 @@
   or that did not run now says why under its row, with the step that fixes it, as automation
   rows do (#9551).
 
-<!-- system-test-gap: #9563 Run now/Stop/Duplicate need a real-app journey; covered by Rust manager tests, vitest and the gallery shot -->
+<!-- system-test: tests/system/tests/test_schedule_run_now.py -->
