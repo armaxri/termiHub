@@ -91,6 +91,7 @@ export const PALETTE_PICKER_BINDINGS: KeyBinding[] = [
   unboundCommand("browse-files-on", "Browse files on…", "general"),
   unboundCommand("toggle-favorite", "Toggle favorite…", "general"),
   unboundCommand("new-service", "New service…", "general"),
+  unboundCommand("agent-from-ssh", "Use SSH connection as remote agent…", "general"),
   // The tab menu called it "Move to window" before #9476.
   {
     ...unboundCommand("move-tab-to-window", "Move tab to window…", "terminal"),
