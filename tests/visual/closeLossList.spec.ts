@@ -6,13 +6,11 @@
  *   share one row; each unsaved editor row has Save, and "Save all" sits above
  *   the list.
  * - Quit: Cancel, the red quit and "Save all and quit" share one row.
- * - Quit with a live remote desktop (#9556): its row says it only disconnects
- *   and the remote programs keep running, beside a terminal that ends.
  * - Quit with two windows (#9150): one dialog, the rows grouped under each
  *   window's heading, the same footer.
- * - Quit with a live remote desktop and a file browser (#9592): their rows only
- *   disconnect (the unplug on a neutral pill, red while an upload stops), and
- *   the red quit counts them apart from the sessions it ends.
+ * - Quit with a live remote desktop and a file browser (#9556, #9592): beside
+ *   a terminal that ends, their rows only disconnect (the unplug on a neutral
+ *   pill, red while an upload stops), and the red quit counts them apart.
  * - Closing several tabs: the same rows, Save on each editor, and Cancel, the
  *   red close and "Save all and close" on one row. A save that failed offers
  *   "Show editor" on its row (#9231).
@@ -202,50 +200,6 @@ for (const [width, height] of [
         width
       );
       await page.screenshot({ path: join(DIR, `quit--${width}x${height}.png`) });
-    });
-
-    test("quit with a live remote desktop: its row only disconnects (#9556)", async ({ page }) => {
-      await boot(page);
-      const request: WindowCloseRequest = {
-        mode: "quit",
-        sessions: [
-          {
-            tabId: "rd1",
-            sessionId: "rd-s1",
-            title: "desk.example",
-            connectionType: "rdp",
-            contentType: "remote-desktop",
-            outcome: "terminate",
-          },
-          {
-            tabId: "t1",
-            sessionId: "s1",
-            title: "build",
-            connectionType: "local",
-            contentType: "terminal",
-            outcome: "terminate",
-            activity: { state: "running", program: "make" },
-          },
-        ],
-        otherWindows: [],
-        dirtyEditors: [],
-      };
-      const dialog = await raise(
-        page,
-        "pendingWindowClose",
-        request,
-        "close-window-decision-dialog"
-      );
-      const rows = dialog.locator(id("close-loss-session-row"));
-      await expect(rows).toHaveCount(2);
-      const desk = rows.filter({ hasText: "desk.example" });
-      await expect(desk.locator(id("close-loss-outcome-terminate"))).toHaveText(
-        "Disconnects — remote programs keep running"
-      );
-      await expect(
-        rows.filter({ hasText: "build" }).locator(id("close-loss-outcome-terminate"))
-      ).toContainText("Ends");
-      await page.screenshot({ path: join(DIR, `quit-remote-desktop--${width}x${height}.png`) });
     });
 
     test("quit with two windows: one dialog, grouped by window (#9150)", async ({ page }) => {
