@@ -31,6 +31,9 @@ import { t, tf } from "@/i18n/catalog";
 import { localKeyShortcut } from "@/services/localKeys";
 import { rowTooltip } from "@/utils/rowTooltip";
 import { LeaveWorkspaceMenuItem } from "./LeaveWorkspaceMenuItem";
+import { MoveToFolderSubmenu } from "@/components/Sidebar/MoveToFolderSubmenu";
+import type { FolderMoveTarget } from "@/utils/connectionKeyboardMove";
+import { WORKSPACE_REORDER_TYPE } from "./useWorkspaceTree";
 
 /**
  * What the active workspace's mark says (#6523): its word, then what it means.
@@ -190,10 +193,13 @@ export interface WorkspaceListItemProps {
   canMove?: (workspaceId: string, delta: -1 | 1) => boolean;
   /** Why the row matched the search (#8570); nothing while none runs. */
   searchHit?: SearchHit;
+  /** How deep it sits in the folder tree (#9419); 0 at the top level. */
+  depth?: number;
+  /** Every folder by its path, for "Move to folder ▸" (#9419). */
+  folderTargets?: readonly FolderMoveTarget[];
+  /** Put it into a folder (`null` = the top level) (#9419). */
+  onMoveToFolder?: (workspaceId: string, folderId: string | null) => void;
 }
-
-/** The drag type of a workspace row (#7906). */
-export const WORKSPACE_REORDER_TYPE = "workspace";
 
 /**
  * One workspace in the sidebar, on the shared tree row (#8114): its icon, its
@@ -226,6 +232,9 @@ export function WorkspaceListItem({
   onMove,
   canMove,
   searchHit,
+  depth = 0,
+  folderTargets,
+  onMoveToFolder,
 }: WorkspaceListItemProps) {
   const id = workspace.id;
   const launchDisabled = launchingName !== null;
@@ -236,9 +245,14 @@ export function WorkspaceListItem({
   const states: WorkspaceRowStates = { active, heldImports, changed, launching, opensNothing };
   // The shared reorder row (#7906): drag it onto another workspace to put it
   // there, as in Connections. Not while its name is being edited.
+  // It moves among the rows of its own folder; dropped on a row of another
+  // folder it goes into that folder (#9419).
+  const folderId = workspace.folderId ?? null;
   const reorder = useReorderRow({
     id,
     type: WORKSPACE_REORDER_TYPE,
+    data: { folderId },
+    accepts: (dragged) => ((dragged.folderId as string | null | undefined) ?? null) === folderId,
     disabled: rename !== undefined,
   });
   // One item list for the right-click menu, "…" and Shift+F10 (#7908). The
@@ -291,6 +305,14 @@ export function WorkspaceListItem({
       <EditMenuItem onSelect={() => onEdit(id)} testId={`workspace-edit-${id}`} />
       <RenameMenuItem onSelect={() => onRename(id)} testId={`workspace-rename-${id}`} />
       <DuplicateMenuItem onSelect={() => onDuplicate(id)} testId={`workspace-duplicate-${id}`} />
+      {onMoveToFolder && folderTargets && (
+        <MoveToFolderSubmenu
+          currentFolderId={folderId}
+          targets={folderTargets}
+          onMove={(target) => onMoveToFolder(id, target)}
+          testIdPrefix={`workspace-menu-move-folder-${id}`}
+        />
+      )}
       {onMove && (
         <MoveMenuItems
           onMove={(delta) => onMove(id, delta)}
@@ -386,7 +408,7 @@ export function WorkspaceListItem({
         .join(", ")}
       rowProps={rowProps}
       justSaved={justSaved}
-      indentPx={treeRowPaddingLeft(0)}
+      indentPx={treeRowPaddingLeft(depth)}
       reorder={reorder}
       rename={rename}
       // During a launch the store refuses this one and says so (#9276).

@@ -2263,6 +2263,9 @@ const en = {
   // The active workspace (#6523).
   "workspace.tooltip.active": "Active: the open tabs come from this workspace",
   "workspace.activeMarker": "Active",
+  "workspace.folder.count.one": "1 workspace",
+  "workspace.folder.count.other": "{count} workspaces",
+  "workspace.folder.containsActive": "Contains the active workspace",
   // The open tabs differ from the active workspace's saved layout (#8956).
   "workspace.changedMarker": "changed",
   "workspace.tooltip.changed": "The open tabs differ from the saved workspace",

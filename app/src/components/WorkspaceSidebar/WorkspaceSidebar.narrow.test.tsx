@@ -74,7 +74,15 @@ let container: HTMLDivElement;
 let root: Root;
 let ro: ResizeObserverMock;
 
-const ACTION_NAMES = ["New workspace", "Save current layout", "Import or export…"];
+/** The folder entries every foldered list's "…" has (#9419). */
+const FOLDER_ENTRIES = ["New folder", "Collapse all folders", "Expand all folders", "Sort by name"];
+
+const ACTION_NAMES = [
+  "New workspace",
+  "Save current layout",
+  ...FOLDER_ENTRIES,
+  "Import or export…",
+];
 
 const workspaces: WorkspaceSummary[] = [
   { id: "ws-1", name: "test", connectionCount: 1 },
@@ -161,7 +169,11 @@ describe("WorkspaceSidebar at narrow widths (#4709)", () => {
     );
     expect(await checkA11y(container)).toHaveNoViolations();
     // "Import or export…" always ends the "…" (#8178).
-    expect(overflowNames()).toEqual(["Save current layout", "Import or export…"]);
+    expect(overflowNames()).toEqual([
+      "Save current layout",
+      ...FOLDER_ENTRIES,
+      "Import or export…",
+    ]);
   });
 
   it("disables Save current layout in an empty window and says why in the '…' (#9152)", () => {
@@ -189,10 +201,11 @@ describe("WorkspaceSidebar at narrow widths (#4709)", () => {
     ro.resize(400);
     const save = document.querySelector('[data-testid="workspace-save-current-btn"]');
     expect(save?.textContent).toBe("Save current");
-    // Import and export are no toolbar buttons; they sit in the "…" (#8178).
+    // Import and export are no toolbar buttons; they sit in the "…" (#8178),
+    // after the folder entries (#9419).
     expect(document.querySelector('[data-testid="workspace-export-btn"]')).toBeNull();
     expect(document.querySelector('[data-testid="workspace-import-btn"]')).toBeNull();
-    expect(overflowNames()).toEqual(["Import or export…"]);
+    expect(overflowNames()).toEqual([...FOLDER_ENTRIES, "Import or export…"]);
   });
 
   it("renders each workspace name in full in a truncating name slot", () => {
