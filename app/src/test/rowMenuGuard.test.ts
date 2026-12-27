@@ -13,7 +13,7 @@
  * shared list row `TreeListRow` (#8114, #8147): Schedules, Workspaces,
  * Services, HTTP monitors, Recent sessions and Plugins.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -207,5 +207,33 @@ describe("one set of connect entries in every row you connect to (#8201)", () =>
     expect(source).toMatch(/<ConnectMenuItems\b/);
     expect(source).not.toContain("Connect in new panel");
     expect(source).not.toMatch(/>\s*Connect\s*</);
+  });
+});
+
+/**
+ * Every source file that draws the shared delete row(s), outside the tests.
+ * `DeleteMenuItem` / `DeleteMenuItems` are the row menu's last group.
+ */
+const DELETE_ROW_FILES = (readdirSync(SRC, { recursive: true }) as string[])
+  .map((path) => path.split("\\").join("/"))
+  .filter((path) => path.endsWith(".tsx") && !/\.test\.tsx$/.test(path))
+  .filter((path) => /<DeleteMenuItems?\b/.test(read(path)));
+
+describe("Delete is a row menu's last item (#9714)", () => {
+  it("finds the files that draw the delete rows", () => {
+    expect(DELETE_ROW_FILES).toContain("components/Sidebar/FileBrowser.tsx");
+    expect(DELETE_ROW_FILES.length).toBeGreaterThan(10);
+  });
+
+  // docs/design-system.md ▸ "Row menu and keys" and RowMenuItems.tsx: Delete…
+  // is always the menu's last item. The transfer pane once put New folder
+  // after it through the shared file menu's `trailing` rows (#9714).
+  it.each(DELETE_ROW_FILES)("%s puts nothing after the delete rows", (file) => {
+    const source = read(file);
+    for (const match of source.matchAll(/<DeleteMenuItems?\b/g)) {
+      const end = source.indexOf("/>", match.index);
+      const next = source.slice(end + 2).trimStart();
+      expect(next.startsWith("</"), `${file}: ${next.slice(0, 40)}`).toBe(true);
+    }
   });
 });

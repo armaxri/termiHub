@@ -133,6 +133,16 @@ async function key(k: string, init: KeyboardEventInit = {}) {
   });
 }
 
+/** Open the menu of the list's empty space, where New folder is (#9714). */
+async function openEmptySpaceMenu() {
+  const list = q(`transfer-pane-${pane.side}-list`)!;
+  await act(async () => {
+    list.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })
+    );
+  });
+}
+
 /**
  * Choose the open menu's "New folder". The field opens once the menu has
  * handed focus back, on Radix's own timer (#8803): that timer is faked so the
@@ -396,7 +406,7 @@ describe("TransferPane list (#6643)", () => {
     }
   });
 
-  it("offers open, rename, delete and new folder in a folder row's menu", async () => {
+  it("offers open, rename and delete in a folder row's menu, New folder in the list's", async () => {
     await render(SMALL);
     const row = q("transfer-pane-local-row-docs")!;
     await act(async () => {
@@ -405,9 +415,15 @@ describe("TransferPane list (#6643)", () => {
       );
     });
     expect(row.getAttribute("aria-selected")).toBe("true");
-    for (const item of ["open", "rename", "delete", "delete-permanently", "new-folder"]) {
+    for (const item of ["open", "rename", "delete", "delete-permanently"]) {
       expect(q(`transfer-pane-local-menu-${item}`), item).not.toBeNull();
     }
+    // New folder acts on the pane's folder, not the row (#9714).
+    expect(q("transfer-pane-local-menu-new-folder")).toBeNull();
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await openEmptySpaceMenu();
     await chooseNewFolder();
     const input = q("transfer-pane-local-new-folder-input");
     expect(input).not.toBeNull();
@@ -421,12 +437,7 @@ describe("TransferPane list (#6643)", () => {
 
   describe("new folder names (#8803)", () => {
     async function openNewFolder() {
-      const row = q(`transfer-pane-${pane.side}-row-docs`)!;
-      await act(async () => {
-        row.dispatchEvent(
-          new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })
-        );
-      });
+      await openEmptySpaceMenu();
       await chooseNewFolder();
       const input = q(`transfer-pane-${pane.side}-new-folder-input`) as HTMLInputElement;
       // The inline row of the list, on the rename field: no dialog.

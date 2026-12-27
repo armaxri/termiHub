@@ -410,7 +410,6 @@ export function TransferPane({
                 if (!refused()) list.rename.start(target.path);
               }}
               onDelete={actions.remove}
-              onNewFolder={actions.newFolder}
               rows={entryActions.rows}
             />
           }
