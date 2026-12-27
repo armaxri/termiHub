@@ -1,5 +1,5 @@
 import React from "react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Callout, ConfirmDialog, toast } from "@/components/ui";
 import { formatRelativeTime } from "@/utils/formatters";
 import { frontendLog } from "@/utils/frontendLog";
@@ -296,7 +296,11 @@ export function UpdateAgentDialog({
       </div>
 
       {hasOtherHosts ? (
-        <Callout tone="warning" data-testid="update-agent-other-hosts">
+        <Callout
+          tone="warning"
+          icon={<MEANING_ICONS.warning className={MEANING_TONE_CLASS.warning} />}
+          data-testid="update-agent-other-hosts"
+        >
           <p>
             {tf(
               otherHosts.length === 1

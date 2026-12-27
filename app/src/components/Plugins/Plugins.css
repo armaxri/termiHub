@@ -365,7 +365,7 @@
   height: var(--icon-sm);
   flex: 0 0 auto;
   margin-top: 1px;
-  color: var(--banner-tone, var(--text-secondary));
+  color: var(--text-secondary);
 }
 
 .plugin-access-diff__name {

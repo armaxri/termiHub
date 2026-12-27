@@ -1,6 +1,6 @@
 import React, { forwardRef } from "react";
-import { CheckCircle2, Info, type LucideIcon } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { CheckCircle2, Info } from "lucide-react";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import "./Callout.css";
 
 /**
@@ -14,14 +14,23 @@ export type CalloutTone = "neutral" | "info" | "success" | "warning" | "danger";
 /** The element a callout renders as: a block, a list row, or a section. */
 export type CalloutElement = "div" | "li" | "section";
 
-/** The default glyph of each tone; a warning or failure never differs by colour alone. */
-const CALLOUT_ICONS: Record<CalloutTone, LucideIcon> = {
-  neutral: Info,
-  info: Info,
-  success: CheckCircle2,
-  warning: MEANING_ICONS.warning,
-  danger: MEANING_ICONS.failure,
-};
+/**
+ * The default glyph of each tone; a warning or failure never differs by colour
+ * alone. The warning and failure glyphs come from the meaning map and carry
+ * their meaning's tone class (#8238).
+ */
+function defaultIcon(tone: CalloutTone): React.ReactElement {
+  switch (tone) {
+    case "warning":
+      return <MEANING_ICONS.warning className={MEANING_TONE_CLASS.warning} aria-hidden />;
+    case "danger":
+      return <MEANING_ICONS.failure className={MEANING_TONE_CLASS.failure} aria-hidden />;
+    case "success":
+      return <CheckCircle2 aria-hidden />;
+    default:
+      return <Info aria-hidden />;
+  }
+}
 
 /** Props of {@link Callout}. */
 export interface CalloutProps extends Omit<React.HTMLAttributes<HTMLElement>, "title" | "role"> {
@@ -82,7 +91,6 @@ export const Callout = forwardRef<HTMLElement, CalloutProps>(function Callout(
   ref
 ) {
   const Tag = as as React.ElementType;
-  const DefaultIcon = CALLOUT_ICONS[tone];
   const classes = [
     "ui-callout",
     `ui-callout--${tone}`,
@@ -94,7 +102,7 @@ export const Callout = forwardRef<HTMLElement, CalloutProps>(function Callout(
   return (
     <Tag ref={ref} className={classes} role={role} data-tone={tone} {...rest}>
       <span className="ui-callout__icon" aria-hidden="true" data-testid={iconTestId}>
-        {icon ?? <DefaultIcon aria-hidden />}
+        {icon ?? defaultIcon(tone)}
       </span>
       <div className="ui-callout__body">
         {title != null && <p className="ui-callout__title">{title}</p>}
