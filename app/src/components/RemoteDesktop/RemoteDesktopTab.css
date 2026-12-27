@@ -80,12 +80,6 @@
   opacity: 1;
 }
 
-.rd-canvas__hint kbd,
-.rd-toolbar__hint kbd {
-  font-family: var(--font-mono);
-  color: var(--text-primary);
-}
-
 .rd-canvas--fit .rd-canvas__surface,
 .rd-canvas--match .rd-canvas__surface {
   width: 100%;

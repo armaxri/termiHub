@@ -36,6 +36,11 @@ interface UseDownloadEntriesOptions {
   local: boolean;
   /** The session the entries live in, `null` for this computer's (#9154). */
   sessionId?: string | null;
+  /**
+   * The session queues its downloads (#9402): every entry is then started at
+   * once, its files as one batch the Transfers panel cancels as one row.
+   */
+  queued?: boolean;
   downloadEntryTo: (
     entry: FileEntry,
     targetDir: string,
@@ -48,11 +53,12 @@ interface UseDownloadEntriesOptions {
  * Download a folder, or several entries, into one local folder the user picks
  * once (#8801): no dialog per item. The names already there are asked about in
  * one question, as for an upload batch (#6521), and each entry is then its own
- * transfer (queued where the session can).
+ * transfer: queued where the session can, all at once (#9402).
  */
 export function useDownloadEntries({
   local,
   sessionId = null,
+  queued = false,
   downloadEntryTo,
   requestWriteBatch,
 }: UseDownloadEntriesOptions): (entries: FileEntry[]) => Promise<void> {
@@ -79,15 +85,17 @@ export function useDownloadEntries({
               ? null
               : { size: entry.size, modified: entry.modified || null },
             // Only a "Keep both" name replaces the entry's own (its raw bytes, #7853).
-            run: (destName, overwrite) =>
+            queued,
+            run: (destName, overwrite, group) =>
               downloadEntryTo(entry, targetDir, {
                 destName: destName === entry.name ? undefined : destName,
                 overwrite,
+                ...(group && { group }),
               }),
           })
         )
       );
     },
-    [local, sessionId, downloadEntryTo, requestWriteBatch]
+    [local, sessionId, queued, downloadEntryTo, requestWriteBatch]
   );
 }

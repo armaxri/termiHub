@@ -170,10 +170,11 @@ the agent runs as that user.
 1. Turn on **Settings → General → Allow experimental features**.
 2. In the **Connections** sidebar, click **New remote agent** (the **+** in the **Remote agents**
    section header).
-3. On the **Connection** tab, enter the server's SSH host, port, user and authentication, and
-   save.
-4. The new agent's row says the agent is not installed yet. Click **Set up agent** (also in the
-   agent's … menu as **Set up agent…**).
+3. On the **Connection** tab, enter the server's SSH host, port, user and authentication.
+   **Test** checks that this SSH sign-in works, without saving or touching the agent. Then
+   click **Save and connect** (or **Save** to connect later).
+4. On a server without the agent yet, the new agent's row says the agent is not installed.
+   Click **Set up agent** (also in the agent's … menu as **Set up agent…**).
 5. The setup dialog detects the server's platform. Check **Target architecture**, pick the
    **Binary source** (**Download from GitHub** fetches the build that matches this termiHub;
    **Use local file** sends a binary you already have) and the **Remote install path**, then
@@ -602,7 +603,8 @@ sessions in a hidden group keep running, so switching groups never disconnects a
   group.
 - With two or more groups, each shows as a chip on the left of the toolbar. Click a chip to switch
   to it; `Cmd+Shift+]` / `Cmd+Shift+[` (`Ctrl+Shift+]` / `Ctrl+Shift+[`) go to the next or
-  previous group.
+  previous group, and so do `Cmd+Shift+PageDown` / `Cmd+Shift+PageUp`
+  (`Ctrl+Shift+PageDown` / `Ctrl+Shift+PageUp`) on keyboards without plain bracket keys.
 - **Double-click** a chip or press <kbd>F2</kbd> on it to rename it in place, as a tab renames; an
   empty name brings back "Group N". **Right-click** it for Rename, Set color…, Move left,
   Move right, Close tab group and Close other groups. Drag chips to reorder them; chips that do not
@@ -873,7 +875,7 @@ termiHub works with files on this computer and on your servers (SSH/SFTP, FTP/FT
 - **The transfer view** puts this computer and a server side by side to copy files both ways. Open it from a connection's **Open transfer view**, the File browser's ⋯ menu, or **Open transfer view…** in the command palette. The server side's **Remote connection** picker lists the open sessions it can browse with their type icon and the name their tab shows, so two sessions of one connection read `web-01` and `web-01 (2)`, each with the account and host it browses below. A remote desktop whose file transfer is ready is listed by its route (for example `desk.example · SFTP`), so you can copy to and from it without opening a second connection. Each side looks and works like the File browser: the same rows, the same Back, Forward, Up and Refresh buttons, and the same ⋯ menu with **Bookmarks** and **Show hidden files**, and a row's menu with the same **Copy as text** (**Copy name**, **Copy path**) and, on this computer, the same item that shows the file in your system's file manager. In a small window (800×600) the sidebar steps aside while the transfer view is the active tab, so both sides stay side by side; the activity bar still opens it over the view. Where the sides must stack, each keeps its path and its Back, Forward, Up and Refresh buttons on one line, so more files show.
 - **Names that already exist:** copying, moving, pasting or uploading onto a name the folder already holds asks first, the same way everywhere: **Skip**, **Keep both** (the copy gets a free name like `report (1).txt`) or replace it. For several files one question covers them all, or **Choose for each item**. A folder copied onto a folder of the same name is merged into it: the question says how many files inside have the same name and will be replaced, and with none it is a plain **Merge**. A folder can't be moved or renamed onto a folder of the same name: the question says so, and the move needs a new name first, or a copy to merge.
 - **Naming files and folders:** **New file**, **New folder** and **Rename** open a name field in the list, in the File browser and in the transfer view alike. <kbd>Enter</kbd> or clicking elsewhere saves, <kbd>Escape</kbd> cancels. A name with `/` or `\`, `.` or `..`, or a name the folder already holds is refused under the field. On Windows, a folder on this computer also refuses the names Windows can't hold: `< > : " | ? *`, a name ending with a dot or a space, and the device names CON, PRN, AUX, NUL, COM1–COM9 and LPT1–LPT9 (with or without an extension). When the folder can't take the new file or folder (for example, you don't have permission), the field stays open on what you typed and says why.
-- **Transfers** — uploads and downloads run in the background and are listed in the docked **Transfers** panel, where you can pause, resume, cancel or retry them. Each row names the server it goes to or comes from (for example `deploy@build (SFTP) · /srv/data`), the way the File browser names it; when every row is on one server, the panel header names it once instead. Copies made in the transfer view are listed here too. A folder upload, download or paste is one folder row: it shows the whole copy's progress and how many of its files landed out of the whole folder (for example _38 of 212 files_), counted as the copy starts, and its pause, cancel and retry act on that copy's files only, never on other transfers. When a file fails, the folder row names it. Click the arrow before the folder's name to show or hide its files; the panel header and the status bar count the folder copy as one transfer. **Retry failed** retries every failed transfer at once, and **Clear finished** removes every transfer that is no longer running (done, failed or cancelled). Open the panel with **Show transfers** in the palette or the count in the status bar. Failed transfers are counted with the failure mark in the panel header, the status bar and the file browser's transfer line.
+- **Transfers** — uploads and downloads run in the background and are listed in the docked **Transfers** panel, where you can pause, resume, cancel or retry them. Each row names the server it goes to or comes from (for example `deploy@build (SFTP) · /srv/data`), the way the File browser names it; when every row is on one server, the panel header names it once instead. Copies made in the transfer view are listed here too. A folder upload, download or paste is one folder row: it shows the whole copy's progress and how many of its files landed out of the whole folder (for example _38 of 212 files_), counted as the copy starts, and its pause, cancel and retry act on that copy's files only, never on other transfers. Several files downloaded, uploaded or dropped at once are one row the same way (for example _12 files_ into `/srv/app`): every file is queued at once, so the row's Cancel, or **Cancel all**, also stops the files that have not started, pausing one file does not hold back the others, and the files still waiting are there again after a relaunch. When a file fails, the folder row names it. Such a copy reports once, when it is done, in one notification (for example _Downloaded 40 files to ~/Downloads_, or _Couldn't upload 12 files to /srv/app_ with **Retry failed** and **Show transfers**), never once per file; while it runs, its row is the progress. Click the arrow before the folder's name to show or hide its files; the panel header and the status bar count the folder copy as one transfer. **Retry failed** retries every failed transfer at once, and **Clear finished** removes every transfer that is no longer running (done, failed or cancelled). Open the panel with **Show transfers** in the palette or the count in the status bar. Failed transfers are counted with the failure mark in the panel header, the status bar and the file browser's transfer line.
 - **Bookmarks** keep the folders you visit often, per server (⋯ ▸ **Bookmarks**).
 - **A folder that won't open** stays closed and the folder you were in stays on screen. The message names the folder that failed and says why ("Couldn't open “secret”: you don't have permission."). When Retry can't help (no permission, the folder is gone), the first button is **Stay in** the folder you were in; **Retry** is still offered next to it.
 - **Editing:** double-click a file to edit it in the [built-in editor](#built-in-editor), remote files included; saving writes it back to the server. Right-click a remote file or folder to rename, delete, change its permissions or owner, or open it in VS Code.
@@ -1269,21 +1271,21 @@ day.
 
 The most-used default shortcuts:
 
-| Action                         | macOS                         | Windows / Linux                     |
-| ------------------------------ | ----------------------------- | ----------------------------------- |
-| New local terminal             | `` Cmd+Shift+` ``             | `` Ctrl+Shift+` ``                  |
-| Close active tab               | `Cmd+W`                       | `Ctrl+Shift+W`                      |
-| Next / previous tab            | `Ctrl+Tab` / `Ctrl+Shift+Tab` | `Ctrl+Tab` / `Ctrl+Shift+Tab`       |
-| Reopen closed tab              | `Ctrl+Cmd+T`                  | `Alt+Shift+T`                       |
-| Command palette                | `Cmd+P` / `Cmd+Shift+P`       | `Ctrl+Shift+P`                      |
-| Find in terminal               | `Cmd+F`                       | `Ctrl+Shift+F`                      |
-| Jump to previous / next prompt | `Cmd+Up` / `Cmd+Down`         | `Ctrl+Shift+Up` / `Ctrl+Shift+Down` |
-| Split right / split down       | `Cmd+\` / `Cmd+Shift+\`       | `Alt+Shift+\` / `Alt+Shift+-`       |
-| Toggle sidebar                 | `Cmd+B`                       | `Ctrl+Shift+B`                      |
-| Open settings                  | `Cmd+,`                       | `Ctrl+,`                            |
-| Show all keyboard shortcuts    | `Cmd+K` `Cmd+S`               | `Ctrl+F1`                           |
-| … outside a terminal           | `F1`                          | `F1`                                |
-| Save file (in editor)          | `Cmd+S`                       | `Ctrl+S`                            |
+| Action                         | macOS                                             | Windows / Linux                               |
+| ------------------------------ | ------------------------------------------------- | --------------------------------------------- |
+| New local terminal             | `` Cmd+Shift+` `` / `Cmd+T`                       | `` Ctrl+Shift+` `` / `Alt+Shift+N`            |
+| Close active tab               | `Cmd+W`                                           | `Ctrl+Shift+W`                                |
+| Next / previous tab            | `Ctrl+Tab` / `Ctrl+Shift+Tab`                     | `Ctrl+Tab` / `Ctrl+Shift+Tab`                 |
+| Reopen closed tab              | `Ctrl+Cmd+T`                                      | `Alt+Shift+T`                                 |
+| Command palette                | `Cmd+P` / `Cmd+Shift+P`                           | `Ctrl+Shift+P`                                |
+| Find in terminal               | `Cmd+F`                                           | `Ctrl+Shift+F`                                |
+| Jump to previous / next prompt | `Cmd+Up` / `Cmd+Down`                             | `Ctrl+Shift+Up` / `Ctrl+Shift+Down`           |
+| Split right / split down       | `Cmd+\` / `Cmd+D` / `Cmd+Shift+\` / `Cmd+Shift+D` | `Alt+Shift+\` / `Alt+Shift+D` / `Alt+Shift+-` |
+| Toggle sidebar                 | `Cmd+B`                                           | `Ctrl+Shift+B`                                |
+| Open settings                  | `Cmd+,`                                           | `Ctrl+,`                                      |
+| Show all keyboard shortcuts    | `Cmd+K` `Cmd+S`                                   | `Ctrl+F1`                                     |
+| … outside a terminal           | `F1`                                              | `F1`                                          |
+| Save file (in editor)          | `Cmd+S`                                           | `Ctrl+S`                                      |
 
 Windows/Linux defaults use `Ctrl+Shift` or `Alt+Shift` so that common shell keys such as `Ctrl+W` and `Ctrl+B` still reach the terminal. Bare function keys such as `F1` and `F6` go to the program running in a focused terminal (htop, mc, nano, …); their `Ctrl` / `Cmd` variants work there too. Every shortcut can be rebound under **Settings → Keyboard**. See [Keyboard Shortcuts & Conflict Avoidance](keyboard-shortcuts.md) for the reasoning and the prompt-navigation and focus keys.
 
@@ -1450,7 +1452,9 @@ On macOS and Windows, use the full path, or add the folder to your `PATH`.
 ## Updates
 
 termiHub checks for a new release on startup and every 24 hours (**Settings → Updates → Check
-for updates automatically**; **Check for updates** always works, here and in **About**). A new
+for updates automatically**; **Check for updates** always works, here and in **About**). Every
+way to Updates opens **Settings → Updates**: the status-bar chip, the gear menu's **Updates**,
+**About**'s check, the command palette and the recovery dialog's **Get the latest version**. A new
 version shows in the status bar and in a popup. **What's new** shows its release notes in place,
 the same way in the popup and in **Settings → Updates**; links in them open in your browser.
 termiHub never installs an update on its own: where the release carries the signed in-app updater

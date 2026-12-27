@@ -22,6 +22,7 @@ import {
   effectiveDisconnectErrorMap,
   effectiveExitedMap,
   effectiveEvictedMap,
+  effectiveWaitingForDeviceMap,
   effectiveReconnectingMap,
 } from "@/store/sessionBridge";
 import type { AppState } from "./appStore";
@@ -261,8 +262,17 @@ export function monitorKeyForTab(tab: TerminalTab | null | undefined): string | 
   return tab?.sessionId ?? null;
 }
 
-/** Tab statuses whose session holds its serial port open (#7109). */
-const PORT_HOLDING_STATUSES: ReadonlySet<string> = new Set(["connecting", "starting", "connected"]);
+/**
+ * Tab statuses whose session holds its serial port open (#7109). A tab
+ * waiting for its device or its agent (#9390) keeps the port too: it reopens
+ * it by itself.
+ */
+const PORT_HOLDING_STATUSES: ReadonlySet<string> = new Set([
+  "connecting",
+  "waiting",
+  "starting",
+  "connected",
+]);
 
 /**
  * The other tab that already has `tabId`'s serial port open (#7109): a serial
@@ -279,6 +289,7 @@ export function findSerialPortHolderTab(state: AppState, tabId: string): SerialP
     terminalDisconnectErrors: effectiveDisconnectErrorMap(sessionView),
     terminalExitedTabs: effectiveExitedMap(sessionView),
     terminalEvicted: effectiveEvictedMap(sessionView),
+    terminalWaitingForDevice: effectiveWaitingForDeviceMap(sessionView),
   };
   return findSerialPortHolder(
     collectLiveTabs(state),

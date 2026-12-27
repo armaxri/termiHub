@@ -24,6 +24,12 @@ describe("worstOverflowStatus (#7935)", () => {
     expect(worstOverflowStatus(["connecting", "evicted", "connected"])).toBe("evicted");
     expect(worstOverflowStatus(["connected", "connecting"])).toBe("connecting");
   });
+
+  it("counts a tab waiting for its device or agent, after a connecting one (#9390)", () => {
+    expect(worstOverflowStatus(["connected", "waiting"])).toBe("waiting");
+    expect(worstOverflowStatus(["waiting", "connecting"])).toBe("connecting");
+    expect(overflowStatusSummary(2, ["waiting", "connected"])).toBe("2 more tabs, 1 waiting");
+  });
 });
 
 describe("overflowStatusSummary (#7935)", () => {

@@ -3,8 +3,8 @@
  * connections are: one Tab stop, agent headers are tree items with
  * `aria-expanded`, Up/Down move across the headers and the rows of an
  * expanded agent (and up into the saved tree), Right expands or enters,
- * Left collapses or goes to the parent, and an agent's failure steps are
- * reached by Tab only while its own row is the stop.
+ * Left collapses or goes to the parent. An agent's failure steps are no Tab
+ * stop: its row menu lists them (#9338).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
@@ -20,6 +20,8 @@ import type { AgentDefinitionInfo } from "@/services/api";
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { useAppStore } from "@/store/appStore";
+import { checkA11y } from "@/test/axe";
+import { rightClick } from "@/test/rowMenuContract";
 
 vi.mock("@dnd-kit/sortable", () => ({
   useSortable: () => ({
@@ -186,18 +188,34 @@ describe("AgentNode — the Remote agents section is one roving tree (#8593)", (
     expect(sectionTabStops()).toEqual([header("lab")]);
   });
 
-  it("moves the Tab stop with focus, and a failed agent's steps follow its row", () => {
+  it("moves the Tab stop with focus; a failed agent's steps are no Tab stop (#9338)", () => {
     render();
     focus(header("down"));
-    const stops = sectionTabStops();
-    expect(stops[0]).toBe(header("down"));
-    // Its failure steps come after its focused row, and nothing else.
-    expect(stops.length).toBeGreaterThan(1);
-    expect(stops.slice(1).every((el) => el.closest('[data-testid="agent-reason-down"]'))).toBe(
-      true
-    );
+    // The tree owns only its tree items: the steps are reached from the row's menu.
+    expect(sectionTabStops()).toEqual([header("down")]);
     focus(header("edge"));
     expect(sectionTabStops()).toEqual([header("edge")]);
+  });
+
+  it("a failed agent's row says why and its menu lists the line's other steps (#9338)", () => {
+    render();
+    const line = q("agent-reason-down");
+    expect(line.getAttribute("aria-hidden")).toBe("true");
+    const reason = line.firstChild?.textContent ?? "";
+    expect(header("down").getAttribute("aria-description")).toContain(reason.trim().slice(0, 20));
+    rightClick(header("down"));
+    const items = Array.from(document.querySelectorAll('[role="menuitem"]')).map(
+      (el) => el.getAttribute("data-testid") ?? ""
+    );
+    expect(items.some((id) => id.startsWith("context-agent-step-details"))).toBe(true);
+  });
+
+  it("the Remote agents tree with a failed agent's reason line passes axe (#9338)", async () => {
+    // The failed and the offline agent: a connected agent's saved rows carry
+    // a favorite star of their own beside the row (#9354).
+    render(AGENTS.filter((agent) => agent.id !== "lab"));
+    expect(q("agent-reason-down")).not.toBeNull();
+    expect(await checkA11y(container.querySelector("[data-agent-list]")!)).toHaveNoViolations();
   });
 
   it("Down moves through the headers and an expanded agent's rows, Up goes back", () => {

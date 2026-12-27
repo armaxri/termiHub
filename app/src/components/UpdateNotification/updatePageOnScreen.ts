@@ -5,7 +5,9 @@ import { useEffect, useSyncExternalStore } from "react";
  * actions as the update popup, so the popup stays away while it is: at
  * 800x600 it would sit on top of the page's own buttons.
  *
- * A count, not a flag: a Settings tab and the Updates dialog can both show it.
+ * It tracks one container, the Settings tab: Updates has no other home
+ * (#9373). A count, not a flag, so a remount that mounts the new page before
+ * the old one unmounts never reads as "off screen".
  */
 let onScreen = 0;
 const listeners = new Set<() => void>();
@@ -32,7 +34,7 @@ export function useMarkUpdatePageOnScreen(active: boolean): void {
   }, [active]);
 }
 
-/** Whether any Settings ▸ Updates view is on screen. */
+/** Whether Settings ▸ Updates is on screen. */
 export function useUpdatePageOnScreen(): boolean {
   return useSyncExternalStore(
     subscribe,

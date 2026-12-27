@@ -14,7 +14,7 @@ use tauri::{Listener, Manager};
 
 use super::{
     connection_storage_unavailable, init_credentials_and_connections_with,
-    resolve_and_manage_config_dir_with, ConfigDirInputs,
+    resolve_and_manage_config_dir_with, unavailable_until_restart, ConfigDirInputs,
 };
 use crate::connection::manager::ConnectionManager;
 use crate::connection::recovery::RecoveryWarning;
@@ -304,4 +304,27 @@ fn the_connection_storage_warning_does_not_promise_a_restart_fixes_it() {
     let details = warning.details.expect("details");
     assert!(details.contains("Failed to read settings.json"));
     assert!(details.contains("permission denied"));
+    // #9370: so the startup dialog offers no Restart for it either.
+    assert_ne!(
+        warning.kind,
+        crate::connection::recovery::RecoveryWarningKind::UnavailableUntilRestart
+    );
+}
+
+/// #9370: a store whose manager failed this session is marked so the startup
+/// dialog offers "Restart termiHub" beside it.
+#[test]
+fn an_unavailable_store_is_marked_for_restart() {
+    let warning = unavailable_until_restart(
+        "tunnels.json",
+        "Tunnels are unavailable until the app is restarted.",
+        &anyhow::anyhow!("disk error"),
+    );
+    assert_eq!(
+        warning.kind,
+        crate::connection::recovery::RecoveryWarningKind::UnavailableUntilRestart
+    );
+    assert_eq!(warning.file_name, "tunnels.json");
+    assert_eq!(warning.details.as_deref(), Some("disk error"));
+    assert!(warning.backup_path.is_none());
 }

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, type Ref } from "react";
+import { useCallback, useMemo, useState, type Ref } from "react";
 import { HeartPulse, Plus } from "lucide-react";
 import { hostChoice } from "@/utils/hostChoice";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
@@ -8,19 +8,27 @@ import { useAppStore } from "@/store/appStore";
 import { networkHttpMonitorUpdate } from "@/services/networkApi";
 import type { HttpMonitorState } from "@/types/network";
 import type { SearchHit } from "@/utils/searchHighlight";
-import { SidebarEmptyState, toast } from "@/components/ui";
+import { ShowOnlyChips, ShowOnlyShown, SidebarEmptyState, toast } from "@/components/ui";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { useListMoves } from "@/hooks/useListReorder";
 import { ReorderList } from "@/components/ui/ReorderList";
 import { useJustSavedRowOf } from "@/hooks/useJustSavedRow";
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
+import { GROUP_LINE_CLASS, GroupCounts } from "@/components/Sidebar/GroupCounts";
 import type { SidebarSection } from "@/components/Sidebar/sidebarSections";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MONITOR_REORDER_TYPE, MonitorRow } from "./MonitorListRow";
 import { useMonitorEditRequest } from "./monitorEditRequest";
 import { openMonitor, openNewMonitor } from "./monitorShowRequest";
-import { monitorRowName, type MonitorNextStep } from "./monitorRow";
+import {
+  monitorOnlyLabel,
+  monitorProblems,
+  monitorRowName,
+  monitorShownBy,
+  type MonitorNextStep,
+  type MonitorProblem,
+} from "./monitorRow";
 import { MONITORS_CONTENT_ID } from "./networkSidebarSections";
 import { useSidebarMonitors } from "./useSidebarMonitors";
 
@@ -45,6 +53,8 @@ interface MonitorsSectionProps {
   shownMonitors: HttpMonitorState[];
   /** The search hid every monitor (#8175): the section hides. */
   nothingMatches: boolean;
+  /** A search runs: its matches show, not the counts (as in Services). */
+  searching: boolean;
   /** The section's fold state in the one sections store (#8162). */
   section: SidebarSection;
   /** The section's element, where focus is rescued after a delete (#6850). */
@@ -55,6 +65,9 @@ interface MonitorsSectionProps {
   hitOf: (monitor: HttpMonitorState) => SearchHit;
 }
 
+/** How many problems the header names; the rest is in its tooltip, as on a Services group's line. */
+const NAMED_PROBLEMS = 2;
+
 /**
  * The Network tools sidebar's Monitors section: its folding header, the
  * first-use empty and the live, reorderable monitor tree with its roving keys,
@@ -62,8 +75,9 @@ interface MonitorsSectionProps {
  */
 export function MonitorsSection({
   httpMonitors,
-  shownMonitors,
+  shownMonitors: searchedMonitors,
   nothingMatches,
+  searching,
   section: monitorsSection,
   sectionRef,
   requestDelete: requestMonitorDelete,
@@ -73,8 +87,6 @@ export function MonitorsSection({
   const justSaved = useJustSavedRowOf("monitors", (id) =>
     httpMonitors.some((m) => m.config.id === id)
   );
-  // The names the list shows side by side: each is cut against them (#6461).
-  const monitorNames = useSiblingNames(shownMonitors.map(monitorRowName));
   const openNetworkDiagnosticTab = useAppStore((s) => s.openNetworkDiagnosticTab);
   const { remoteAgents } = useProjectedAgents();
   const connectAgent = useConnectAgent();
@@ -87,6 +99,21 @@ export function MonitorsSection({
 
   const { now, refreshMonitors, handleStopMonitor, handlePauseMonitor, handleResumeMonitor } =
     useSidebarMonitors();
+
+  // What needs a look, as Services counts it (#9344): the same state word each
+  // row shows, so a chip always matches the rows behind it. Pressing one shows
+  // only those rows; pressing it again, or Show all, shows all of them.
+  const problems = monitorProblems(httpMonitors, now);
+  const [only, setOnly] = useState<MonitorProblem | null>(null);
+  // A count that is gone (its monitors recovered) shows all rows again.
+  const filter = only !== null && problems.some((p) => p.id === only) ? only : null;
+  const showCounts = !searching && problems.length > 0;
+  const shownMonitors = useMemo(
+    () => searchedMonitors.filter((m) => monitorShownBy(m, filter, now)),
+    [searchedMonitors, filter, now]
+  );
+  // The names the list shows side by side: each is cut against them (#6461).
+  const monitorNames = useSiblingNames(shownMonitors.map(monitorRowName));
 
   const handleRemoveMonitor = useCallback(
     (id: string) => {
@@ -208,6 +235,20 @@ export function MonitorsSection({
             controls: MONITORS_CONTENT_ID,
             testId: "network-monitors-toggle",
           }}
+          // What needs a look, in the group-line style of Services' groups
+          // (#9344): its tooltip names every count, the line the first two,
+          // open or closed; not while the chips under it say the same.
+          hint={problems.length > 0 ? problems.map((p) => p.label).join(" · ") : undefined}
+          className={GROUP_LINE_CLASS}
+          actions={
+            problems.length > 0 && !(monitorsSection.open && showCounts) ? (
+              <GroupCounts
+                parts={problems.slice(0, NAMED_PROBLEMS)}
+                problem
+                data-testid="network-monitors-problems"
+              />
+            ) : undefined
+          }
           headingTabIndex={-1}
           headingTestId="network-monitors-heading"
           data-testid="network-monitors-header"
@@ -229,6 +270,23 @@ export function MonitorsSection({
                   testId: "network-monitors-empty-new",
                 }}
                 data-testid="network-monitors-empty"
+              />
+            )}
+            {showCounts && (
+              <ShowOnlyChips<MonitorProblem>
+                chips={problems}
+                only={filter}
+                onOnly={setOnly}
+                chipTestId={(id) => `monitor-count-${id}`}
+                data-testid="network-monitors-counts"
+              />
+            )}
+            {filter !== null && shownMonitors.length > 0 && (
+              <ShowOnlyShown
+                label={monitorOnlyLabel(filter)}
+                onShowAll={() => setOnly(null)}
+                showAllTestId="network-monitors-show-all"
+                data-testid="network-monitors-shown"
               />
             )}
             {shownMonitors.length > 0 && (

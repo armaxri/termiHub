@@ -489,7 +489,7 @@ class TestTransferQueuePanel(TransferQueueReads, SystemTest):
             lambda: self.queue_entries()[0]["percent"] == 90,
             what="the row to reach 90%",
         )
-        assert "1 active" in self.driver.get_text(QUEUE_SUMMARY)
+        assert "1 transferring" in self.driver.get_text(QUEUE_SUMMARY)
 
     def test_paused_row_swaps_pause_for_resume(self):
         """`paused` swaps Pause → Resume, keeps Cancel, and Resume goes back."""
@@ -606,7 +606,7 @@ class TestTransferQueuePanel(TransferQueueReads, SystemTest):
         # The queue keeps folding events while minimized.
         self.emit_progress(phase="done", state="completed", transferred=1000)
         self.wait(
-            lambda: "1 finished" in self.driver.get_text(QUEUE_INDICATOR),
+            lambda: "1 done" in self.driver.get_text(QUEUE_INDICATOR),
             what="the indicator to report the finished transfer",
         )
 

@@ -284,6 +284,11 @@ const en = {
   // words of the pane's heading.
   "terminal.sessionLost.status": "Session lost",
   "terminal.restoring.status": "Restoring session",
+  // A tab that waits for something outside it (#9390): the mark's word, and
+  // its name while the session waits for its agent, as the pane says. A tab
+  // waiting for its serial device is named by drop.deviceWait.heading.
+  "terminal.waiting.status": "Waiting",
+  "terminal.waitingForAgent.status": "Waiting for agent",
   "terminal.evicted.detail": "This session is still running, but another termiHub now controls it.",
   // Every place that says a session is taken over says how to get it back in
   // the words of the Reclaim button (#8696): the notice, the tab mark and the
@@ -1185,6 +1190,10 @@ const en = {
   // container) starts it rather than connecting to it (#8755).
   "connection.heading.startingTarget": "Starting {target}…",
   "connection.heading.restartingTarget": "Restarting {target}…",
+  // A busy connect's headline follows its stepper (#5836, #9389): signing in
+  // from the host key on, starting the shell at the last step.
+  "connection.heading.signingInTarget": "Signing in to {target}…",
+  "connection.heading.startingShellOn": "Starting shell on {target}…",
   "connection.heading.failed": "Connection failed",
   "connection.heading.ended": "Session ended",
   // The verbs, one per state: Abort a connect, Retry a failed one, Stop
@@ -2357,6 +2366,17 @@ const en = {
   "monitor.reason.overdue": "No check since {time}.",
   "monitor.marker.paused": "Paused",
   "monitor.marker.stopped": "Stopped",
+  // The Monitors' counts and what pressing one shows (#9344), as Services'.
+  "monitor.counts.down": "{count} down",
+  "monitor.counts.notStarted": "{count} not started",
+  "monitor.counts.lastCheckFailed": "{count} failed",
+  "monitor.counts.overdue": "{count} overdue",
+  "monitor.counts.agentOffline": "{count} offline",
+  "monitor.only.down": "Only monitors that are down.",
+  "monitor.only.notStarted": "Only monitors that did not start.",
+  "monitor.only.lastCheckFailed": "Only monitors stopped after a failed check.",
+  "monitor.only.overdue": "Only overdue monitors.",
+  "monitor.only.agentOffline": "Only monitors whose agent is offline.",
   "plugin.tooltip.version": "Version {version}",
   "plugin.tooltip.author": "By {author}",
   "plugin.tooltip.id": "ID {id}",
@@ -2984,7 +3004,9 @@ const en = {
   // it in place (#7299): the Cancel control says what a cancel leaves behind.
   "transfer.cancel.inPlace.tooltip":
     "Cancel. This server can't replace the file in one step, so the remote file may be left partly written.",
-  "transfer.cancel.inPlace.label": "Cancel transfer (the remote file may be left partly written)",
+  "transfer.cancel.inPlace.label": "Cancel {name} (the remote file may be left partly written)",
+  // Clear finished with nothing finished stays focusable with its reason (#9404).
+  "transfer.clearFinished.none": "Nothing has finished yet",
   // ... and a failed in-place upload says what it left behind (#9135).
   "transfer.failed.inPlace.note":
     "This server can't replace the file in one step, so the remote file may be left partly written. Retry to finish it.",

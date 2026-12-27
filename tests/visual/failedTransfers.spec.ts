@@ -502,9 +502,9 @@ for (const viewport of [
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       await settle(page);
 
-      // #8474: a paused row is not counted as active.
+      // #8474: a paused row is not counted as active (#9405: one wording).
       const summary = page.locator("[data-testid=transfer-queue-summary]");
-      await expect(summary).toContainText("2 active · 1 paused · 5 queued");
+      await expect(summary).toContainText("2 transferring · 1 paused · 5 queued");
 
       const rows: GridRow[] = await panel.locator("[data-testid=transfer-row]").evaluateAll((els) =>
         els.map((row) => {

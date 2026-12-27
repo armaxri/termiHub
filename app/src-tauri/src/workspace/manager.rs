@@ -814,6 +814,7 @@ fn record_dangling_ref_warnings(
         for message in messages.iter() {
             warnings.push(RecoveryWarning {
                 kind: RecoveryWarningKind::Recovered,
+                backup_path: None,
                 file_name: "workspaces.json".to_string(),
                 message: message.clone(),
                 details: None,

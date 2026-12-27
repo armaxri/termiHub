@@ -241,6 +241,7 @@ where
                     .unwrap_or("unknown");
                 warnings.push(RecoveryWarning {
                     kind: RecoveryWarningKind::Recovered,
+                    backup_path: None,
                     file_name: file_name.to_string(),
                     message: format!(
                         "Removed corrupt entry at index {index} ({label}).",
@@ -418,7 +419,8 @@ fn keep_lossy_store_with<D>(
                 tracing::warn!("Could not rewrite {file_name} as valid text: {e:#}");
             }
             RecoveryWarning {
-                kind: RecoveryWarningKind::Recovered,
+                kind: RecoveryWarningKind::Repaired,
+                backup_path: Some(backup_path.display().to_string()),
                 file_name: file_name.to_string(),
                 message: format!(
                     "{file_name} contained characters that could not be read. They were \
@@ -436,6 +438,7 @@ fn keep_lossy_store_with<D>(
             protect_unbacked_corrupt(path);
             RecoveryWarning {
                 kind: RecoveryWarningKind::Recovered,
+                backup_path: None,
                 file_name: file_name.to_string(),
                 message: format!(
                     "{file_name} contains characters that could not be read and could not be \
@@ -497,6 +500,7 @@ pub fn newer_version_warning(file_name: &str, err: &NewerVersionError) -> Recove
         ),
         details: Some(err.to_string()),
         kind: RecoveryWarningKind::NewerVersion,
+        backup_path: None,
     }
 }
 
@@ -591,6 +595,8 @@ where
                         "{} The original was backed up as {backup_name}.",
                         warning.message
                     );
+                    warning.kind = RecoveryWarningKind::Repaired;
+                    warning.backup_path = Some(backup_path.display().to_string());
                 }
             } else {
                 tracing::error!(
@@ -601,7 +607,8 @@ where
                     format!("Failed to write default {file_name} after recovery")
                 })?;
                 warnings.push(RecoveryWarning {
-                    kind: RecoveryWarningKind::Recovered,
+                    kind: RecoveryWarningKind::Reset,
+                    backup_path: Some(backup_path.display().to_string()),
                     file_name: file_name.to_string(),
                     message: format!(
                         "{file_name} was corrupt and has been reset to defaults. \
@@ -628,6 +635,7 @@ where
                 0,
                 RecoveryWarning {
                     kind: RecoveryWarningKind::Recovered,
+                    backup_path: None,
                     file_name: file_name.to_string(),
                     message: format!(
                         "{file_name} is corrupt and could not be backed up, so the original \
@@ -780,6 +788,17 @@ mod tests {
             1,
             "only the corrupt entry is dropped"
         );
+        // #9370: a salvage is a repair, and its row knows the backup.
+        assert_eq!(result.warnings[0].kind, RecoveryWarningKind::Repaired);
+        assert_eq!(
+            result.warnings[0].backup_path.as_deref(),
+            Some(
+                path.with_extension("json.bak")
+                    .display()
+                    .to_string()
+                    .as_str()
+            )
+        );
         let on_disk: V2List = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(on_disk.version, "2");
     }
@@ -831,6 +850,8 @@ mod tests {
         assert_eq!(result.data.items, vec!["caf\u{FFFD}", "ok"]);
         assert_eq!(result.warnings.len(), 1);
         assert!(result.warnings[0].message.contains("v1-store.json.bak"));
+        assert_eq!(result.warnings[0].kind, RecoveryWarningKind::Repaired);
+        assert!(result.warnings[0].backup_path.is_some());
         assert!(result.warnings[0]
             .details
             .as_deref()
@@ -887,6 +908,9 @@ mod tests {
         assert!(!persisted, "nothing may be written without a backup");
         assert_eq!(fs::read(&path).unwrap(), latin1_store());
         assert!(result.warnings[0].message.contains("left untouched"));
+        // Nothing was repaired and no backup exists: the row must not say so.
+        assert_eq!(result.warnings[0].kind, RecoveryWarningKind::Recovered);
+        assert!(result.warnings[0].backup_path.is_none());
         assert!(is_unbacked_corrupt(&path));
         release_unbacked_corrupt(&path);
     }
@@ -1160,7 +1184,18 @@ mod tests {
         let result = load_store_with_recovery::<V1Store>(&path, "v1-store.json").unwrap();
         assert_eq!(result.warnings.len(), 1);
         assert!(result.warnings[0].message.contains("corrupt"));
-        assert_eq!(result.warnings[0].kind, RecoveryWarningKind::Recovered);
+        // #9370: the startup dialog words a reset as a reset and shows where
+        // the original went.
+        assert_eq!(result.warnings[0].kind, RecoveryWarningKind::Reset);
+        assert_eq!(
+            result.warnings[0].backup_path.as_deref(),
+            Some(
+                path.with_extension("json.bak")
+                    .display()
+                    .to_string()
+                    .as_str()
+            )
+        );
         assert!(result.data.items.is_empty());
         assert!(
             path.with_extension("json.bak").exists(),

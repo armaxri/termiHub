@@ -26,6 +26,7 @@ import {
   ScrollText,
 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { openUpdatesPage } from "@/components/UpdateNotification/openUpdatesPage";
 import { FIRST_STEP_ACTIONS } from "@/utils/firstStepActions";
 import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
 import { openDiagnosticsExport } from "@/components/Diagnostics/diagnosticsDialogStore";
@@ -82,7 +83,8 @@ function gearCommands(): AppCommand[] {
       id: "updates",
       label: "Updates",
       icon: RefreshCw,
-      run: () => store().openOverlayView("updates"),
+      // Updates has one home, Settings ▸ Updates (#9373).
+      run: openUpdatesPage,
     },
     {
       id: "export-diagnostics",

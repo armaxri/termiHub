@@ -89,16 +89,13 @@ describe("OverlayViewPanel", () => {
     expect(query("about-settings")).not.toBeNull();
   });
 
-  it.each(["about", "updates"] as const)(
-    "shows the %s title once: the dialog title, no inner heading (#8409)",
-    async (view) => {
-      act(() => {
-        useAppStore.setState({ overlayView: view });
-      });
-      await renderPanel();
-      expect(query("overlay-view")!.querySelector(".settings-section__heading")).toBeNull();
-    }
-  );
+  it("shows the About title once: the dialog title, no inner heading (#8409)", async () => {
+    act(() => {
+      useAppStore.setState({ overlayView: "about" });
+    });
+    await renderPanel();
+    expect(query("overlay-view")!.querySelector(".settings-section__heading")).toBeNull();
+  });
 
   it("closes the overlay when the modal close button is clicked", async () => {
     act(() => {

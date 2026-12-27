@@ -37,8 +37,6 @@ const NOTES_ID = "update-settings-notes";
 
 interface UpdateSettingsProps {
   visibleFields?: Set<string>;
-  /** Off in the Updates dialog, whose title already says "Updates" (#8409). */
-  showHeading?: boolean;
   /**
    * Whether the page is on screen (a hidden Settings tab keeps it mounted).
    * While it is, the update popup stays away (#8575).
@@ -53,11 +51,7 @@ function formatCheckTime(iso?: string): string {
 }
 
 /** Settings page section for update configuration and status. */
-export function UpdateSettings({
-  visibleFields,
-  showHeading = true,
-  onScreen = true,
-}: UpdateSettingsProps) {
+export function UpdateSettings({ visibleFields, onScreen = true }: UpdateSettingsProps) {
   const updateCheckState = useAppStore((s) => s.updateCheckState);
   const updateInfo = useAppStore((s) => s.updateInfo);
   const failureReason = useAppStore((s) => s.updateCheckFailureReason);
@@ -135,7 +129,7 @@ export function UpdateSettings({
 
   return (
     <div className="settings-panel__category" data-testid="update-settings">
-      {showHeading && <SettingsSectionHeading>Updates</SettingsSectionHeading>}
+      <SettingsSectionHeading>Updates</SettingsSectionHeading>
 
       {statusShown && (
         <div

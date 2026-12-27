@@ -568,6 +568,10 @@ for (const win of CAPTURE_WINDOWS) {
           "aria-label",
           "Dismiss and view scrollback"
         );
+        // #9387: the status bar's shell chip says the process exited, greyed.
+        const shellChip = page.locator(id("status-bar-local-shell"));
+        await expect(shellChip).toContainText("· Process exited");
+        await expect(shellChip).toHaveAttribute("data-down", "true");
         await restPointer(page);
         await CAPTURES.shoot(page, "exited", win, theme, NOTICE);
       });
@@ -627,6 +631,18 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(NOTICE)).toHaveAttribute("data-variant", "strip");
         await expect(page.locator(id("terminal-reconnect-input-paused"))).toBeVisible();
         await expectOnePaneNotice(page, NOTICE);
+        // #9390: the tab says what the strip says: a steady waiting mark named
+        // by the device, not a "Reconnecting" spinner.
+        const mark = page.locator(id(`tab-state-dot-${tab}`));
+        await expect(mark).toHaveAttribute("aria-label", "Waiting for tty.usbserial-A10K3P2Q");
+        await expect(mark.locator("svg.lucide-hourglass")).toHaveCount(1);
+        await expect(page.locator(id(`tab-state-label-${tab}`))).toHaveCount(0);
+        // #9387: the status bar's serial chip says it waits too, greyed, and
+        // offers no rate menu while the port is gone.
+        const serialChip = page.locator(id("status-bar-serial"));
+        await expect(serialChip).toContainText("· Waiting for tty.usbserial-A10K3P2Q");
+        await expect(serialChip).toHaveAttribute("data-down", "true");
+        expect(await serialChip.evaluate((el) => el.tagName)).toBe("SPAN");
         await restPointer(page);
         await CAPTURES.shoot(page, "serial-unplugged", win, theme, NOTICE);
       });
@@ -711,6 +727,26 @@ for (const win of CAPTURE_WINDOWS) {
         const dot = page.locator(id(`tab-state-dot-${tab}`));
         await expect(dot).toHaveClass(/tab__state-dot--connecting/);
         await expect(dot).toHaveAttribute("aria-label", "Reconnecting");
+      });
+
+      // #9390: a session waiting for its agent says so on the pane, so the
+      // tab's mark says "Waiting for agent" too, with the steady waiting mark.
+      test("agent wait mark", async ({ page }) => {
+        const tab = await bootTab(page, theme, "Agent shell", SSH);
+        await page.evaluate(
+          (t) =>
+            window.__visual.store.setState({
+              terminalWaitingForAgent: { [t]: "agent-1" },
+            } as never),
+          tab
+        );
+        await expect(page.locator(id("terminal-connection-overlay"))).toContainText(
+          "Waiting for the agent to connect"
+        );
+        const dot = page.locator(id(`tab-state-dot-${tab}`));
+        await expect(dot).toHaveClass(/tab__state-dot--waiting/);
+        await expect(dot).toHaveAttribute("aria-label", "Waiting for agent");
+        await expect(dot.locator("svg.lucide-hourglass")).toHaveCount(1);
       });
 
       test("background tabs", async ({ page }) => {

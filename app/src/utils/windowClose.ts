@@ -75,6 +75,12 @@ const WINDOW_CLOSE_WORDS: Record<WindowCloseMode, WindowCloseWords> = {
     doing: "restarting",
     short: "Restart",
   },
+  restartToRecover: {
+    title: "Restart termiHub?",
+    verb: "Restart",
+    doing: "restarting",
+    short: "Restart",
+  },
 };
 
 /**

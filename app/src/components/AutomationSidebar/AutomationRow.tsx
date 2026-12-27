@@ -503,8 +503,9 @@ export function AutomationRow({
       <RowReasonLine
         reason={reason}
         onStep={takeReasonStep}
-        // In the roving tree the steps are reached from their row only (#8593).
-        tabbable={tabIndex === 0}
+        // Under a tree row the line stays out of the tree's children; its
+        // steps are reached from the row menu (#9338).
+        inTree
         testId={`automation-reason-${id}`}
         stepsTestId={`automation-reason-steps-${id}`}
         stepTestId={(step) => `automation-reason-step-${step}-${id}`}

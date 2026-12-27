@@ -5,6 +5,13 @@ import { useAppStore } from "@/store/appStore";
 import { useActivePanelId, useLayoutRenderTree } from "@/store/layoutSelectors";
 import { useBroadcastRoles } from "@/store/useBroadcastRoles";
 import type { BroadcastCue } from "@/utils/broadcastRole";
+import { agentListLoad } from "@/store/agentListLoad";
+import {
+  agentErrorTabCause,
+  agentErrorTabStatus,
+  agentErrorTabStatusLabel,
+  agentHostOf,
+} from "./agentErrorTabCause";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { TerminalTab } from "@/types/terminal";
 import { focusWindowWithToast } from "@/utils/focusWindowWithToast";
@@ -89,7 +96,8 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
   // An ended agent setup tab shows its outcome (#5980, #5992).
   const setupTabs = useAgentSetupStatus((s) => s.tabs);
   // An installed agent's setup tab follows the agent's live state (#7622).
-  const { remoteAgents } = useProjectedAgents();
+  const agentsView = useProjectedAgents();
+  const { remoteAgents } = agentsView;
   const agentStateOf = (agentId: string | undefined): string | undefined =>
     agentId ? remoteAgents.find((a) => a.id === agentId)?.connectionState : undefined;
   // Broadcast roles (#1957, #9114): every member shows its role badge, active
@@ -248,7 +256,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
 
   // A terminal tab's connection status, a remote-desktop tab's session state
   // (#7112), or a service tab's state, shown by its tab and in the tab list.
-  const statusOf = (tab: TerminalTab): TabStatus | undefined =>
+  const sessionStatusOf = (tab: TerminalTab): TabStatus | undefined =>
     tab.contentType === "remote-desktop"
       ? remoteDesktopTabStatus(remoteDesktopStates[tab.id])
       : tab.contentType === "terminal"
@@ -259,6 +267,17 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
             agentStateOf(setupTabs[tab.id]?.agentId)
           )
         : serviceTabState(tab, serviceMaps)?.status;
+  // An unavailable agent's placeholder (#9386) is a failed session: the failed
+  // mark, or connecting while its agent connects. Its mark says why.
+  const agentErrorCauseOf = (tab: TerminalTab) => {
+    const meta = tab.agentErrorMeta;
+    if (tab.contentType !== "agent-error" || !meta || meta.deletedConnection) return undefined;
+    return { meta, cause: agentErrorTabCause(meta, agentsView, agentListLoad(meta.agentId)) };
+  };
+  const statusOf = (tab: TerminalTab): TabStatus | undefined => {
+    const agentError = agentErrorCauseOf(tab);
+    return agentError ? agentErrorTabStatus(agentError.cause) : sessionStatusOf(tab);
+  };
   // How an ended terminal or remote-desktop tab ended (#8279): its mark draws
   // the icon its pane's "Session ended" draws for the same cause. An agent
   // setup tab's mark follows its setup's outcome instead (#5980).
@@ -271,6 +290,11 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
   // A service tab's state in the service's own words ("Error"), not a terminal's;
   // a remote desktop's in the shared words, so a reconnect reads "Reconnecting".
   const statusLabelOf = (tab: TerminalTab): string | undefined => {
+    const agentError = agentErrorCauseOf(tab);
+    if (agentError) {
+      const { meta, cause } = agentError;
+      return agentErrorTabStatusLabel(cause, meta, agentHostOf(agentsView, meta.agentId));
+    }
     if (tab.contentType === "remote-desktop") {
       const state = remoteDesktopStates[tab.id];
       return state ? connectionStateWord(graphicalConnectionState(state)) : undefined;
@@ -501,7 +525,9 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
         endKind={endKindOf(tab)}
         activity={activityOf(tab.id)}
         statusLabel={
-          tab.contentType === "remote-desktop" || tab.contentType === "terminal"
+          tab.contentType === "remote-desktop" ||
+          tab.contentType === "terminal" ||
+          tab.contentType === "agent-error"
             ? statusLabelOf(tab)
             : undefined
         }

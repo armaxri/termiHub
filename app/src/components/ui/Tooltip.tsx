@@ -239,6 +239,13 @@ export function Tooltip({
     handleOpenChange(false);
   }, [closeNow, handleOpenChange]);
   useCloseOverOwnMenu(triggerRef, !disabled, shown, closeOverMenu);
+  // Radix closes on leave only when its last-rendered `open` was true: a leave
+  // in the same frame as the move that opened it (a row's actions revealed
+  // under the pointer shrink the name it just entered) is dropped and the
+  // tooltip stays open. Closed here, whatever Radix last saw.
+  const closeOnPointerLeave = React.useCallback(() => {
+    if (askedOpen.current) handleOpenChange(false);
+  }, [handleOpenChange]);
 
   if (disabled) {
     return children;
@@ -250,7 +257,11 @@ export function Tooltip({
       onOpenChange={handleOpenChange}
       disableHoverableContent={closeOnLeave || undefined}
     >
-      <RadixTooltip.Trigger asChild ref={triggerRef}>
+      <RadixTooltip.Trigger
+        asChild
+        ref={triggerRef}
+        onPointerLeave={closeOnLeave ? closeOnPointerLeave : undefined}
+      >
         {children}
       </RadixTooltip.Trigger>
       {/* Told to close at once: drop the content outright, whatever phase it is

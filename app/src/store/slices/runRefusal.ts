@@ -40,6 +40,7 @@ import {
   effectiveExitedMap,
   effectivePluginExit,
   effectiveReconnectingMap,
+  effectiveWaitingForDeviceMap,
 } from "../sessionBridge";
 import { filterConnectedTerminalTabIds } from "../tabQueries";
 import { RUN_AUTOMATION_AGAIN_EVENT, type AutomationEventDetail } from "./automationRunActions";
@@ -91,6 +92,7 @@ function terminalStatusMaps(state: AppState): TabStatusMaps {
     }),
     terminalAutoRetryCount: state.terminalAutoRetryCount,
     terminalWaitingForAgent: state.terminalWaitingForAgent,
+    terminalWaitingForDevice: effectiveWaitingForDeviceMap(view),
     terminalReattaching: state.terminalReattaching,
   };
 }
@@ -115,20 +117,25 @@ export function terminalRunBlock(state: AppState, tabId: string): TerminalRunBlo
   }
   const word = deriveTabStatusLabel(maps, tabId) ?? STATUS_LABELS[status];
   if (status === "evicted") return { tabId, title, word, action: "reclaim" };
-  if (status === "connecting") return { tabId, title, word, action: "show" };
+  if (status === "connecting" || status === "waiting") {
+    return { tabId, title, word, action: "show" };
+  }
   const action = sessionMenuActionFor(tab, status, !!maps.terminalSessionLost?.[tabId]);
   return { tabId, title, word, action: action ?? "show" };
 }
 
 /**
  * Whether `tabId` is on its way back on its own (#9030): its tab mark says it
- * is reconnecting, retrying, restoring its session or waiting for its agent,
+ * is reconnecting, retrying, restoring its session or waiting for its agent
+ * or its serial device (#9390),
  * so a run that failed because the link dropped says a reconnect is in
  * progress rather than "Connect the terminal again".
  */
 export function terminalReconnecting(state: AppState, tabId: string): boolean {
   const maps = terminalStatusMaps(state);
-  if (deriveTabStatus(maps, tabId) !== "connecting") return false;
+  const status = deriveTabStatus(maps, tabId);
+  if (status === "waiting") return true;
+  if (status !== "connecting") return false;
   const phase = terminalConnectPhase(maps, tabId);
   return phase === null ? !!maps.terminalReconnectingTabs[tabId] : phase !== "connecting";
 }

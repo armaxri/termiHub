@@ -233,6 +233,11 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(banner).toContainText("2 transfers wait for the connection");
         await expect(banner).toContainText(RETRYING_NAME);
         await expect(banner).toContainText(WAITING_NAME);
+        // #9405: the line says what the panel header says. Neither transfer
+        // moves while the link is down, so neither reads "in progress".
+        const line = page.locator(id("file-browser-transfer-summary"));
+        await expect(line).toHaveText("2 waiting for reconnect");
+        await expect(line).toHaveClass(/transfer-summary-chip--warning/);
         await restPointer(page);
         await CAPTURES.shoot(page, "link-down-waiting-transfers", win, theme, SIDEBAR, [
           LINK_TARGET_CUT,
@@ -240,6 +245,9 @@ for (const win of CAPTURE_WINDOWS) {
 
         const panel = page.locator(id("transfer-queue"));
         await expect(panel).toBeVisible();
+        await expect(panel.locator(id("transfer-queue-summary"))).toHaveText(
+          "2 waiting for reconnect"
+        );
         const statuses = panel.locator(id("transfer-row-status"));
         await expect(
           statuses.filter({ hasText: "Connection lost, retrying (2 of 3)…" })

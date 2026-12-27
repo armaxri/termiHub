@@ -21,6 +21,7 @@ import {
   terminalLeaveDescription,
   terminalLeaveDescriptionId,
   terminalLeaveHintText,
+  terminalLeaveKeys,
   wireTerminalLeaveHint,
 } from "./terminalLeaveKeys";
 
@@ -120,6 +121,7 @@ describe("wireTerminalLeaveHint", () => {
     expect(currentTerminalLeaveHint()).toEqual({
       tabId: "t1",
       text: terminalLeaveHintText(),
+      key: terminalLeaveKeys().next ?? terminalLeaveKeys().prev,
     });
   });
 

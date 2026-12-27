@@ -25,12 +25,19 @@ function handlers() {
 function render(
   state: TransferQueueState,
   h = handlers(),
-  extra: { retryUnavailableReason?: string | null } = {}
+  extra: {
+    retryUnavailableReason?: string | null;
+    name?: string;
+    folder?: boolean;
+    controlTabIndex?: -1;
+    onReveal?: () => void;
+    revealLabel?: string;
+  } = {}
 ) {
   act(() => {
     root.render(
       <TooltipProvider>
-        <TransferControls state={state} {...h} {...extra} />
+        <TransferControls state={state} name="report.pdf" {...h} {...extra} />
       </TooltipProvider>
     );
   });
@@ -163,7 +170,7 @@ describe("TransferControls", () => {
   it("Remove reads as 'remove from list', not as deleting the file", () => {
     render("completed");
     const remove = query("transfer-remove");
-    expect(remove?.getAttribute("aria-label")).toBe("Remove from list");
+    expect(remove?.getAttribute("aria-label")).toBe("Remove report.pdf from the list");
     expect(remove?.querySelector(".lucide-trash-2")).toBeNull();
     expect(remove?.querySelector(".lucide-list-x")).not.toBeNull();
   });
@@ -174,18 +181,69 @@ describe("TransferControls", () => {
     act(() => {
       root.render(
         <TooltipProvider>
-          <TransferControls state="active" inPlace {...handlers()} />
+          <TransferControls state="active" name="report.pdf" inPlace {...handlers()} />
         </TooltipProvider>
       );
     });
     expect(query("transfer-cancel")?.getAttribute("aria-label")).toBe(
-      "Cancel transfer (the remote file may be left partly written)"
+      "Cancel report.pdf (the remote file may be left partly written)"
     );
   });
 
   it("Cancel of a staged transfer reads plainly", () => {
     render("active");
-    expect(query("transfer-cancel")?.getAttribute("aria-label")).toBe("Cancel transfer");
+    expect(query("transfer-cancel")?.getAttribute("aria-label")).toBe("Cancel report.pdf");
+  });
+
+  // #9404: a list of rows read by a screen reader must say which file each
+  // button acts on, not "Pause transfer" on every row.
+  describe("every control names the file it acts on (#9404)", () => {
+    const label = (testId: string) => query(testId)?.getAttribute("aria-label");
+
+    it("names the file on Pause, Resume, Cancel, Retry and Remove", () => {
+      render("active");
+      expect(label("transfer-pause")).toBe("Pause report.pdf");
+      expect(label("transfer-cancel")).toBe("Cancel report.pdf");
+      render("paused");
+      expect(label("transfer-resume")).toBe("Resume report.pdf");
+      render("failed");
+      expect(label("transfer-retry")).toBe("Retry report.pdf");
+      expect(label("transfer-remove")).toBe("Remove report.pdf from the list");
+    });
+
+    it("puts the name after the reveal verb", () => {
+      render("completed", handlers(), { onReveal: vi.fn(), revealLabel: "Reveal in Finder" });
+      expect(label("transfer-reveal")).toBe("Reveal report.pdf in Finder");
+    });
+
+    it("says folder before a folder row's name", () => {
+      render("active", handlers(), { name: "site", folder: true });
+      expect(label("transfer-cancel")).toBe("Cancel folder site");
+    });
+
+    it("keeps the tooltips the short verb", () => {
+      render("active");
+      const pause = query("transfer-pause") as HTMLButtonElement;
+      act(() => {
+        pause.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      });
+      const tips = Array.from(document.querySelectorAll('[role="tooltip"]')).map(
+        (el) => el.textContent
+      );
+      expect(tips).toContain("Pause");
+    });
+  });
+
+  // #9404: in a roving list the row is the tab stop; its controls are not.
+  it("takes its controls out of the Tab order inside a roving list", () => {
+    render("failed", handlers(), { controlTabIndex: -1 });
+    const buttons = Array.from(container.querySelectorAll("button"));
+    expect(buttons).toHaveLength(2);
+    for (const button of buttons) expect(button.tabIndex).toBe(-1);
+    render("failed");
+    for (const button of Array.from(container.querySelectorAll("button"))) {
+      expect(button.tabIndex).toBe(0);
+    }
   });
 
   // #8961: a Retry that cannot help keeps its place, unavailable with a reason.

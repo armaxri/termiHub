@@ -44,6 +44,7 @@ import { graphicalStages } from "./graphicalStages";
 import {
   connectionStateHeading,
   connectionVerb,
+  connectStageHeading,
   sessionEndedCause,
 } from "@/utils/connectionStateCopy";
 import { clock } from "@/utils/clock";
@@ -216,10 +217,11 @@ export function RemoteDesktopOverlay({
         : via
           ? `Signing in to the jump host ${via}`
           : "Establishing connection";
-    // The headline follows the stepper (#5836): signing in once the
-    // handshake is done, never "Connecting to …" past the Connect step.
-    const heading =
-      state === "authenticating" ? `Signing in to ${host}…` : `Connecting to ${host}…`;
+    // The headline follows the stepper (#5836), worded like a terminal's (#9389).
+    const heading = connectStageHeading(
+      host,
+      state === "authenticating" ? "authenticate" : "connect"
+    );
     return (
       <div className="rd-overlay" data-testid="remote-desktop-overlay-connecting">
         <ConnectProgress
