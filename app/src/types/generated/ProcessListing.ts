@@ -26,4 +26,10 @@ limit: number,
  * it sent its CPU top-N, and the filter and order were applied to those
  * rows only. The UI then says the list is not the whole host's answer.
  */
-queryApplied: boolean, };
+queryApplied: boolean, 
+/**
+ * `true` when the host could not measure current CPU use and
+ * [`ProcessInfo::cpu_percent`] is `ps`'s average instead (a remote with
+ * no readable `/proc`, #9339). The UI marks the column then.
+ */
+cpuIsAverage: boolean, };

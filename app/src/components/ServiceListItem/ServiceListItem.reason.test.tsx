@@ -204,3 +204,42 @@ describe("a running row that fails says why under it (#9037)", () => {
     expect(reason?.steps.map((s) => s.id)).toEqual(["edit", "openTerminal"]);
   });
 });
+
+describe("a nested service row's reason line keeps the row's indent (#9313)", () => {
+  /** The row button's left padding and the line's extra indent, at `level`. */
+  function indentsAt(level: number) {
+    const model = { ...serverIn("error"), nextSteps: [] };
+    render(model, { rowProps: { tabIndex: 0, role: "treeitem", "aria-level": level } });
+    const row = q("server-item-s")!;
+    const line = q("server-reason-line-s")!;
+    return {
+      row: parseFloat(row.style.paddingLeft),
+      line: parseFloat(line.style.getPropertyValue("--row-reason-depth-indent") || "0"),
+    };
+  }
+
+  it("at the top level the line keeps the hints' indent", () => {
+    expect(indentsAt(2).line).toBe(0);
+    expect(q("server-reason-line-s")!.getAttribute("style")).toBeNull();
+  });
+
+  it.each([3, 4, 5])("at aria-level %i it moves right as far as its row does", (level) => {
+    const top = indentsAt(2);
+    const nested = indentsAt(level);
+    expect(nested.row - top.row).toBeGreaterThan(0);
+    expect(nested.line).toBe(nested.row - top.row);
+  });
+
+  it("the shared line's CSS adds the depth to its indent", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const css = readFileSync(
+      join(process.cwd(), "app/src/components/Sidebar/ConnectionList.css"),
+      "utf8"
+    );
+    const rule = css.match(/\.agent-node__reason \{([^}]*)\}/)?.[1] ?? "";
+    expect(rule).toContain(
+      "padding-left: calc(var(--spacing-xl) + var(--row-reason-depth-indent));"
+    );
+  });
+});

@@ -260,9 +260,14 @@ test("MT-UI-48: the refresh-interval menu opens above Open Connections", async (
   await boot(page, { monitoring: true });
   await page.locator("[data-testid=activity-bar-settings]").click();
   await page.locator("[data-testid=settings-menu-open-connections]").click();
+  // The refresh options sit in the row's shared "…" menu, a submenu as in the
+  // host menu (#9353).
+  const more = page.locator(`[data-testid="monitor-more-${MONITOR_KEY}"]`);
+  await more.waitFor();
+  await more.click();
   const trigger = page.locator(`[data-testid="monitor-interval-${MONITOR_KEY}"]`);
   await trigger.waitFor();
-  await expect(trigger).toContainText("2 s");
+  await expect(trigger).toContainText("Refresh: 2 s");
   await trigger.click();
   const option = page.locator(`[data-testid="monitor-interval-${MONITOR_KEY}-5000"]`);
   await option.waitFor();
@@ -318,5 +323,6 @@ test("MT-UI-48: the refresh-interval menu opens above Open Connections", async (
     .poll(() => page.evaluate(() => window.__VISUAL_MONITOR_INTERVALS__ ?? []))
     .toEqual([`${MONITOR_SESSION_ID}:5000`]);
   // The dialog stays open: the pick closed only the menu.
-  await expect(trigger).toBeVisible();
+  await expect(trigger).toHaveCount(0);
+  await expect(more).toBeVisible();
 });

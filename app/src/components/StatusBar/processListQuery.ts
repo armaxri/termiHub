@@ -60,3 +60,24 @@ export function processListCaption(
   if (filter) return `${matchCountLabel(shown)}.`;
   return `All ${shown} processes.`;
 }
+
+/** The CPU% header's tooltip: the per-core scale the column uses (#9339). */
+export const CPU_SCALE_TIP =
+  "Current CPU use as a percentage of one core. It can pass 100% on multi-core hosts.";
+
+/** Shown when a row passes 100%, so the number does not read as an error. */
+const PER_CORE_NOTE = "CPU% is per core, so it can pass 100% on multi-core hosts.";
+
+/** Shown when the host could only report `ps` averages, not current use. */
+const AVERAGE_NOTE =
+  "This host can't measure current use, so CPU% is an average over each process's run time.";
+
+/**
+ * The line under the caption that explains the CPU% column (#9339), or `null`
+ * when nothing needs saying: the host reports averages instead of current use,
+ * or a row passes 100% (the per-core scale).
+ */
+export function cpuColumnNote(listing: ProcessListing): string | null {
+  if (listing.cpuIsAverage) return AVERAGE_NOTE;
+  return listing.processes.some((p) => p.cpuPercent > 100) ? PER_CORE_NOTE : null;
+}

@@ -236,7 +236,8 @@ describe("RecentSessionsSidebar", () => {
       openQuickConnect();
       type("quick-connect-input", "me@example.com");
       press("quick-connect-input", "Enter");
-      expect(addTab).toHaveBeenCalledTimes(1);
+      // SSH key auth checks the key before the tab opens (#9356).
+      await vi.waitFor(() => expect(addTab).toHaveBeenCalledTimes(1));
       expect(query("quick-connect-input")).toBeNull();
       expect(query("recent-sessions-quick-connect")).not.toBeNull();
     });
@@ -247,22 +248,25 @@ describe("RecentSessionsSidebar", () => {
     openQuickConnect();
     type("quick-connect-input", "me@example.com:2200");
     act(() => (query("quick-connect-submit") as HTMLButtonElement).click());
-    expect(addTab).toHaveBeenCalledTimes(1);
+    // SSH key auth checks the key before the tab opens (#9356).
+    await vi.waitFor(() => expect(addTab).toHaveBeenCalledTimes(1));
     const [, connType, config] = addTab.mock.calls[0];
     expect(connType).toBe("ssh");
-    expect(config).toEqual({
+    expect(config).toMatchObject({
       type: "ssh",
-      config: { host: "example.com", port: 2200, username: "me" },
+      config: { host: "example.com", port: 2200, username: "me", authMethod: "key" },
     });
   });
 
-  it("shows an error toast for an invalid quick-connect entry", async () => {
+  it("shows the reason under the field for an invalid quick-connect entry", async () => {
     await render();
     openQuickConnect();
     type("quick-connect-input", "user@");
     act(() => (query("quick-connect-submit") as HTMLButtonElement).click());
+    await flushAsync();
     expect(addTab).not.toHaveBeenCalled();
-    expect(toastError).toHaveBeenCalled();
+    expect(toastError).not.toHaveBeenCalled();
+    expect(query("quick-connect-error")).not.toBeNull();
   });
 
   it("reconnects on the row Connect action", async () => {

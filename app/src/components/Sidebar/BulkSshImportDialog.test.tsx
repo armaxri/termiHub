@@ -330,8 +330,8 @@ describe("BulkSshImportDialog", () => {
     expect(document.querySelector('[data-testid="bulk-ssh-import-list"]')).toBeNull();
   });
 
-  it("shows an error state (no crash) when the query rejects", async () => {
-    mockedImport.mockRejectedValue(new Error("boom"));
+  it("says which file it read and that Included files count when it is empty (#9366)", async () => {
+    mockedImport.mockResolvedValue([]);
     render(
       <BulkSshImportDialog
         open
@@ -342,7 +342,58 @@ describe("BulkSshImportDialog", () => {
       />
     );
     await flush();
-    expect(document.querySelector('[data-testid="bulk-ssh-import-error"]')).toBeTruthy();
+    expect(text("bulk-ssh-import-empty")).toContain("No hosts were found in ~/.ssh/config.");
+    expect(text("bulk-ssh-import-empty")).toContain(
+      "termiHub read ~/.ssh/config and every file it pulls in with Include."
+    );
+  });
+
+  it("shows the backend's reason when the config can't be read (#9366)", async () => {
+    mockedImport.mockRejectedValue(
+      new Error("Could not read /home/me/.ssh/config: Permission denied (os error 13)")
+    );
+    render(
+      <BulkSshImportDialog
+        open
+        onOpenChange={() => {}}
+        folders={FOLDERS}
+        existingConnections={[]}
+        onImport={() => {}}
+      />
+    );
+    await flush();
+    const error = document.querySelector('[data-testid="bulk-ssh-import-error"]');
+    expect(error).toBeTruthy();
+    // The same title as the editor's host picker (#9360).
+    expect(error?.textContent).toContain("Couldn't read ~/.ssh/config.");
+    expect(text("bulk-ssh-import-error-reason")).toBe(
+      "Could not read /home/me/.ssh/config: Permission denied (os error 13)"
+    );
+    expect(document.querySelector('[data-testid="bulk-ssh-import-list"]')).toBeNull();
+    expect(await checkA11y()).toHaveNoViolations();
+  });
+
+  it("reads the config again on Try again (#9366)", async () => {
+    mockedImport
+      .mockRejectedValueOnce(new Error("Could not read ~/.ssh/config: Permission denied"))
+      .mockResolvedValueOnce(CONNECTIONS);
+    render(
+      <BulkSshImportDialog
+        open
+        onOpenChange={() => {}}
+        folders={FOLDERS}
+        existingConnections={[]}
+        onImport={() => {}}
+      />
+    );
+    await flush();
+    expect(mockedImport).toHaveBeenCalledTimes(1);
+    click("bulk-ssh-import-retry");
+    await flush();
+    expect(mockedImport).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('[data-testid="bulk-ssh-import-error"]')).toBeNull();
+    expect(document.querySelector('[data-testid="bulk-ssh-import-host-web"]')).toBeTruthy();
+    expect(text("bulk-ssh-import")).toBe("Import 2");
   });
 
   describe("directives termiHub can't carry (#7756)", () => {

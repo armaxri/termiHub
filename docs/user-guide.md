@@ -848,7 +848,8 @@ and the window you last worked in gets the focus again.
 After a crash, the next start says **termiHub quit unexpectedly last time** and what happened to
 the tabs: waiting in **Reopen your tabs from before the crash?** (Ask, and Always too: one of the
 tabs may have caused the crash, so termiHub asks before reopening them this once), or not
-reopened (Never). The prompt waits until an unlock or recovery dialog is closed. **View report** opens the crash report, titled with its date and the version
+reopened (Never). The prompt waits until an unlock or recovery dialog is closed, then lists the tabs against the
+connections that loaded; a tab whose connection is gone says **connection deleted**. **View report** opens the crash report, titled with its date and the version
 that crashed. **Settings → General → Crash reports** lists past reports the same way. A remote
 agent's crash reports are listed the same way from its **Crash reports…** (the connected agent's
 menu, or the command palette).
@@ -1206,6 +1207,12 @@ holds. The **Search processes** box finds processes by name, user or PID across 
 pointer is over the rows or a row has focus, the order holds and only the values update; the list
 re-sorts when you move away. A session on an older remote agent lists its top 50 by CPU only, and
 the panel says to update the agent.
+
+**CPU%** is current use, measured over about half a second on every host: local, agents, SSH,
+Docker and WSL. It is a percentage of one core, so a process busy on four cores reads 400 %; a
+line under the caption says so when a process passes 100 %. A remote host without `/proc` (a
+macOS server, for example) can only report the average over each process's run time: the header
+then reads **CPU% (avg)** and a line explains it.
 
 - **Settings → Monitoring → Host monitoring** (on by default) turns monitoring of remote sessions
   on or off; a connection's own monitoring setting overrides it.

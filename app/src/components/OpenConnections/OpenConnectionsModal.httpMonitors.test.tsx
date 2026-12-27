@@ -10,6 +10,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
+import { chooseOpenMenuItem, openRowMenuByTestId } from "@/test/monitorRowMenu";
+import { openMenuEntries } from "@/test/rowMenuContract";
 import { useAppStore } from "@/store/appStore";
 import { TooltipProvider } from "@/components/ui";
 import type { ToastFailure } from "@/components/ui";
@@ -49,7 +51,11 @@ vi.mock("@/services/api", () => ({
 const networkHttpMonitorStop = vi.fn((_id: string) => Promise.resolve());
 const networkHttpMonitorStopAll = vi.fn(() => Promise.resolve());
 const networkHttpMonitorList = vi.fn(() => Promise.resolve([] as HttpMonitorState[]));
+const networkHttpMonitorPause = vi.fn((_id: string) => Promise.resolve());
+const networkHttpMonitorResume = vi.fn((_id: string) => Promise.resolve());
 vi.mock("@/services/networkApi", () => ({
+  networkHttpMonitorPause: (id: string) => networkHttpMonitorPause(id),
+  networkHttpMonitorResume: (id: string) => networkHttpMonitorResume(id),
   networkHttpMonitorStop: (id: string) => networkHttpMonitorStop(id),
   networkHttpMonitorStopAll: () => networkHttpMonitorStopAll(),
   networkHttpMonitorList: () => networkHttpMonitorList(),
@@ -118,6 +124,8 @@ describe("OpenConnectionsModal — HTTP monitors section", () => {
     networkHttpMonitorStop.mockClear();
     networkHttpMonitorStopAll.mockClear();
     networkHttpMonitorList.mockClear();
+    networkHttpMonitorPause.mockClear();
+    networkHttpMonitorResume.mockClear();
     networkHttpMonitorStop.mockImplementation(() => Promise.resolve());
     networkHttpMonitorStopAll.mockImplementation(() => Promise.resolve());
     toastFailures.length = 0;
@@ -262,6 +270,37 @@ describe("OpenConnectionsModal — HTTP monitors section", () => {
     expect(useMonitorShowRequest.getState().showId).toBe("m1");
     expect(openNetworkDiagnosticTab).toHaveBeenCalledWith("http-monitor");
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("offers Open, Pause and Stop in the shared … menu, inside the modal (#9353)", async () => {
+    useAppStore.setState({
+      httpMonitors: [monitorState("m1", "https://up.example.com", true)],
+    });
+    await renderModal();
+
+    const more = await openRowMenuByTestId("http-monitor-more-m1");
+    expect(more.getAttribute("aria-label")).toBe("More actions for up.example.com");
+    const menu = document.querySelector('[data-testid="http-monitor-menu-m1"]');
+    expect(document.querySelector(".ui-modal")!.contains(menu)).toBe(true);
+    expect(menu!.contains(document.activeElement)).toBe(true);
+    // The run items of the monitor's sidebar row menu, in its order.
+    expect(openMenuEntries()).toEqual(["Open", "Pause", "Stop"]);
+
+    await chooseOpenMenuItem("http-monitor-menu-pause-m1");
+    expect(networkHttpMonitorPause).toHaveBeenCalledWith("m1");
+    expect(networkHttpMonitorList).toHaveBeenCalled();
+  });
+
+  it("offers Resume for a paused HTTP monitor in its … menu (#9353)", async () => {
+    useAppStore.setState({
+      httpMonitors: [{ ...monitorState("m1", "https://up.example.com", true), paused: true }],
+    });
+    await renderModal();
+
+    await openRowMenuByTestId("http-monitor-more-m1");
+    expect(openMenuEntries()).toEqual(["Open", "Resume", "Stop"]);
+    await chooseOpenMenuItem("http-monitor-menu-start-m1");
+    expect(networkHttpMonitorResume).toHaveBeenCalledWith("m1");
   });
 
   it("renders no HTTP monitors section when there are no monitors", async () => {

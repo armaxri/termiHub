@@ -57,6 +57,7 @@ function listBusyHost(query?: { sortBy?: string; filter?: string }) {
     rankedBy: sortBy,
     limit: 50,
     queryApplied: true,
+    cpuIsAverage: false,
   };
 }
 
@@ -66,7 +67,7 @@ mockIPC((cmd, args) => {
     if (surface === "process-list") {
       return listBusyHost((args as { query?: { sortBy?: string; filter?: string } }).query);
     }
-    return { processes: [], rankedBy: "cpu", limit: 50, queryApplied: true };
+    return { processes: [], rankedBy: "cpu", limit: 50, queryApplied: true, cpuIsAverage: false };
   }
   return null;
 });

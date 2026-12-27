@@ -10,6 +10,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
+import {
+  chooseOpenMenuItem,
+  openMenuItem,
+  openMonitorRefreshSubmenu,
+  openMonitorRowMenu,
+} from "@/test/monitorRowMenu";
+import { openMenuEntries } from "@/test/rowMenuContract";
 import { useAppStore } from "@/store/appStore";
 import { TooltipProvider } from "@/components/ui";
 import type { MonitoringEntry } from "@/types/monitoring";
@@ -125,15 +132,18 @@ describe("OpenConnectionsModal — per-host monitoring controls (#1233)", () => 
     await flushAsync();
   }
 
-  it("renders Pause and interval controls on a live monitoring row", async () => {
+  it("offers Pause and the refresh submenu in a live row's … menu", async () => {
     seedMonitor();
     await renderModal();
 
     expect(monitorSection()).not.toBeNull();
-    expect(document.querySelector(`[data-testid="monitor-pause-${KEY}"]`)).not.toBeNull();
-    const interval = document.querySelector(`[data-testid="monitor-interval-${KEY}"]`);
+    // The row's own controls moved into the shared row menu (#9353).
+    expect(document.querySelector(`[data-testid="monitor-pause-${KEY}"]`)).toBeNull();
+    await openMonitorRowMenu(KEY);
+    expect(openMenuItem(`monitor-pause-${KEY}`)).not.toBeNull();
+    const interval = openMenuItem(`monitor-interval-${KEY}`);
     expect(interval).not.toBeNull();
-    expect(interval!.textContent).toContain("2 s");
+    expect(interval!.textContent).toContain("Refresh: 2 s");
   });
 
   it("Pause invokes setMonitoringPaused(key, true)", async () => {
@@ -142,46 +152,39 @@ describe("OpenConnectionsModal — per-host monitoring controls (#1233)", () => 
     useAppStore.setState({ setMonitoringPaused });
     await renderModal();
 
-    const pause = document.querySelector(
-      `[data-testid="monitor-pause-${KEY}"]`
-    ) as HTMLButtonElement;
-    await act(async () => {
-      pause.click();
-    });
+    await openMonitorRowMenu(KEY);
+    await chooseOpenMenuItem(`monitor-pause-${KEY}`);
     expect(setMonitoringPaused).toHaveBeenCalledWith(KEY, true);
   });
 
-  it("shows a Resume control (not Pause) when the entry is paused", async () => {
+  it("shows a Resume item (not Pause) when the entry is paused", async () => {
     seedMonitor({ paused: true, status: "paused" });
     await renderModal();
 
-    expect(document.querySelector(`[data-testid="monitor-resume-${KEY}"]`)).not.toBeNull();
-    expect(document.querySelector(`[data-testid="monitor-pause-${KEY}"]`)).toBeNull();
+    await openMonitorRowMenu(KEY);
+    expect(openMenuItem(`monitor-resume-${KEY}`)).not.toBeNull();
+    expect(openMenuItem(`monitor-pause-${KEY}`)).toBeNull();
     const badge = monitorSection()?.querySelector(".oc-row__badge");
     expect(badge?.textContent).toBe("Paused");
   });
 
-  it("shows a Retry control and error badge when the entry is offline", async () => {
+  it("shows a Retry item and error badge when the entry is offline", async () => {
     const connectMonitoring = vi.fn(() => Promise.resolve());
     const disconnectMonitoring = vi.fn(() => Promise.resolve());
     seedMonitor({ status: "offline" });
     useAppStore.setState({ connectMonitoring, disconnectMonitoring });
     await renderModal();
 
-    const retry = document.querySelector(
-      `[data-testid="monitor-retry-${KEY}"]`
-    ) as HTMLButtonElement;
-    expect(retry).not.toBeNull();
     const badge = monitorSection()?.querySelector(".oc-row__badge");
     expect(badge?.textContent).toBe("Offline");
     expect(badge?.classList.contains("oc-row__badge--error")).toBe(true);
+    await openMonitorRowMenu(KEY);
+    expect(openMenuItem(`monitor-retry-${KEY}`)).not.toBeNull();
     // Nothing is collected while offline: no Pause, no interval (#9340).
-    expect(document.querySelector(`[data-testid="monitor-pause-${KEY}"]`)).toBeNull();
-    expect(document.querySelector(`[data-testid="monitor-interval-${KEY}"]`)).toBeNull();
+    expect(openMenuItem(`monitor-pause-${KEY}`)).toBeNull();
+    expect(openMenuItem(`monitor-interval-${KEY}`)).toBeNull();
 
-    await act(async () => {
-      retry.click();
-    });
+    await chooseOpenMenuItem(`monitor-retry-${KEY}`);
     // Retry tears down the stale subscription and re-subscribes (#1232/#1233).
     expect(disconnectMonitoring).toHaveBeenCalledWith(KEY);
     expect(connectMonitoring).toHaveBeenCalledWith(KEY, KEY);
@@ -201,41 +204,57 @@ describe("OpenConnectionsModal — per-host monitoring controls (#1233)", () => 
       const reason = monitorSection()?.querySelector('[data-testid="oc-row-reason"]');
       expect(reason?.textContent).toBe(text);
       // The Retry affordance is kept regardless of the reason.
-      expect(document.querySelector(`[data-testid="monitor-retry-${KEY}"]`)).not.toBeNull();
+      await openMonitorRowMenu(KEY);
+      expect(openMenuItem(`monitor-retry-${KEY}`)).not.toBeNull();
     }
   );
 
-  it("portals the refresh-interval menu inside the modal, above its scrim (#4347)", async () => {
+  it("renders the … menu and its refresh submenu inside the modal, with focus (#4347, #9353)", async () => {
     seedMonitor();
     await renderModal();
 
-    const trigger = document.querySelector<HTMLButtonElement>(
-      `[data-testid="monitor-interval-${KEY}"]`
-    );
-    expect(trigger).not.toBeNull();
-    await act(async () => {
-      trigger!.focus();
-      trigger!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    });
-    await flushAsync();
-
-    const menu = document.querySelector<HTMLElement>(".ui-menu__content");
-    expect(menu, "the interval menu should be open").not.toBeNull();
-    // Portaled into the modal's own content node, so the modal's pointer-events
-    // lock does not make it unclickable and it stacks with the dialog surface,
-    // not under the body-level scrim.
+    await openMonitorRowMenu(KEY);
     const modal = document.querySelector(".ui-modal");
     expect(modal).not.toBeNull();
+    const menu = document.querySelector<HTMLElement>(`[data-testid="monitor-menu-${KEY}"]`);
+    expect(menu, "the row menu should be open").not.toBeNull();
+    // Portaled into the modal's own content node, so the modal's pointer-events
+    // lock does not make it unclickable, it stacks with the dialog surface, not
+    // under the body-level scrim, and the dialog's focus trap lets it keep focus.
     expect(modal!.contains(menu)).toBe(true);
-    // The interval options are reachable inside the open menu.
-    expect(menu!.querySelectorAll('[role="menuitemradio"], [role="menuitem"]').length).toBe(
+    expect(menu!.contains(document.activeElement)).toBe(true);
+
+    await openMonitorRefreshSubmenu(KEY);
+    const sub = document.querySelector<HTMLElement>(`[data-testid="monitor-interval-menu-${KEY}"]`);
+    expect(sub, "the refresh submenu should be open").not.toBeNull();
+    expect(modal!.contains(sub)).toBe(true);
+    expect(modal!.contains(document.activeElement)).toBe(true);
+    // The interval options are reachable inside the open submenu.
+    expect(sub!.querySelectorAll('[role="menuitemradio"]').length).toBe(
       MONITORING_INTERVAL_OPTIONS.length
     );
   });
 
-  it("does not render a Retry control while live", async () => {
+  it("lists the items in the host menu's order: Retry, Pause, Refresh, Stop", async () => {
+    // Unavailable still collects, so it offers all four (#8334).
+    seedMonitor({ status: "stale", statusReason: "silent", stats: null, sampleCount: 0 });
+    await renderModal();
+
+    await openMonitorRowMenu(KEY);
+    expect(openMenuEntries().map((e) => e.replace(/(monitoring).*$/, "$1"))).toEqual([
+      "Retry",
+      "Pause monitoring",
+      "---",
+      "Refresh: 2 s",
+      "---",
+      "Stop monitoring",
+    ]);
+  });
+
+  it("does not render a Retry item while live", async () => {
     seedMonitor({ status: "live" });
     await renderModal();
+    await openMonitorRowMenu(KEY);
     expect(document.querySelector(`[data-testid="monitor-retry-${KEY}"]`)).toBeNull();
   });
 });

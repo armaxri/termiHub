@@ -1,10 +1,15 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { CornerDownLeft } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
-import { Button, Input, Tooltip, toast } from "@/components/ui";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
+import { Button, Input, Tooltip } from "@/components/ui";
 import type { ConnectionConfig } from "@/types/terminal";
 import type { SessionHistoryEntry } from "@/types/sessionHistory";
-import { parseQuickConnect, quickConnectConfig } from "@/utils/quickConnect";
+import {
+  parseQuickConnectInput,
+  quickConnectConfig,
+  quickConnectUserError,
+  type QuickConnectDefaults,
+} from "@/utils/quickConnect";
 import { sessionHistoryTitle } from "@/utils/sessionHistoryTitle";
 import { formatRelativeTime } from "@/utils/formatters";
 import { itemMatchesQuery } from "@/hooks/useListFilter";
@@ -24,8 +29,11 @@ function suggestionFields(entry: SessionHistoryEntry): string[] {
 interface QuickConnectBarProps {
   /** History used to drive the autocomplete dropdown. */
   history: SessionHistoryEntry[];
-  /** Default SSH user applied when the input omits `user@`. */
-  defaultUser?: string;
+  /**
+   * What a quick connect starts from (#9356): the SSH type and Settings'
+   * defaults. Its Default user fills in when the input omits `user@`.
+   */
+  defaults?: QuickConnectDefaults;
   /** Open a connection for the given config/title (quick-connect or a suggestion). */
   onConnect: (config: ConnectionConfig, title: string) => void;
   /** Focus the field when it mounts (it was just opened from the toolbar). */
@@ -51,14 +59,18 @@ export type QuickConnectCloseReason = "connect" | "escape" | "blur";
  */
 export function QuickConnectBar({
   history,
-  defaultUser,
+  defaults,
   onConnect,
   autoFocus,
   onClose,
 }: QuickConnectBarProps) {
   const [value, setValue] = useState("");
   const [focused, setFocused] = useState(false);
-  const listId = `${useId()}-suggestions`;
+  // Why the typed text cannot be connected to, shown under the field (#9356).
+  const [error, setError] = useState<string | null>(null);
+  const baseId = useId();
+  const listId = `${baseId}-suggestions`;
+  const errorId = `${baseId}-error`;
   const inputRef = useRef<HTMLInputElement>(null);
   // Tracks the pending blur timer so it can be cancelled on re-blur or unmount.
   const blurTimerRef = useRef<TimerHandle | null>(null);
@@ -90,14 +102,17 @@ export function QuickConnectBar({
   }, [history, value]);
 
   const submit = () => {
-    const target = parseQuickConnect(value, defaultUser);
-    if (!target) {
-      toast.error("Enter a host to connect to, e.g. user@host or host:port");
+    const parsed = parseQuickConnectInput(value, defaults?.settings.defaultUser);
+    const problem = parsed.ok ? quickConnectUserError(parsed.target) : parsed.error;
+    if (!parsed.ok || problem) {
+      setError(problem);
+      inputRef.current?.focus();
       return;
     }
-    const config = quickConnectConfig(target);
+    const config = quickConnectConfig(parsed.target, defaults);
     onConnect(config, sessionHistoryTitle("ssh", config));
     setValue("");
+    setError(null);
     setFocused(false);
     inputRef.current?.blur();
     onClose?.("connect");
@@ -106,6 +121,7 @@ export function QuickConnectBar({
   const connectSuggestion = (entry: SessionHistoryEntry) => {
     onConnect(entry.config, entry.title);
     setValue("");
+    setError(null);
     setFocused(false);
     inputRef.current?.blur();
     onClose?.("connect");
@@ -130,7 +146,10 @@ export function QuickConnectBar({
       } else if (e.key === "Escape") {
         // The first Escape clears what was typed; on an empty field it closes.
         if (value === "") onClose?.("escape");
-        else setValue("");
+        else {
+          setValue("");
+          setError(null);
+        }
       }
     },
   });
@@ -146,7 +165,10 @@ export function QuickConnectBar({
         <Input
           ref={inputRef}
           value={value}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={(e) => {
+            setValue(e.target.value);
+            setError(null);
+          }}
           onFocus={() => setFocused(true)}
           // Delay so a suggestion mousedown can register before the list unmounts.
           onBlur={() => {
@@ -165,6 +187,8 @@ export function QuickConnectBar({
           aria-label="Quick connect"
           {...nav.inputProps}
           aria-expanded={showDropdown}
+          error={error !== null}
+          aria-describedby={error !== null ? errorId : undefined}
           data-testid="quick-connect-input"
         />
         {/* Shown once there is something to connect to: the empty field keeps
@@ -183,6 +207,20 @@ export function QuickConnectBar({
           </Tooltip>
         )}
       </div>
+      {error !== null && (
+        <span
+          className="ui-field__msg recent-sessions__quick-connect-error"
+          id={errorId}
+          role="alert"
+          data-testid="quick-connect-error"
+        >
+          <MEANING_ICONS.failure
+            className={`ui-field__msg-icon ${MEANING_TONE_CLASS.failure}`}
+            aria-hidden="true"
+          />
+          {error}
+        </span>
+      )}
       {showDropdown && (
         <ul
           {...nav.listboxProps}
