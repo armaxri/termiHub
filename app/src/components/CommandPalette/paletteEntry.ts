@@ -271,7 +271,6 @@ export const PICKERS: Record<
   },
   "agent-from-ssh": {
     title: "Use SSH connection as remote agent…",
-    placeholder: "Pick the SSH connection whose host the agent runs on…",
     things: "SSH connections",
     aliases: ["Use as remote agent", "Set up agent on this host", "Agent from SSH connection"],
   },
