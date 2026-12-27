@@ -107,6 +107,8 @@ describe("DetectedTargetPicker (#9505)", () => {
     const props = { value: "Arch", unlistedHint: "Arch (not found)" };
     render({ ...props, status: { state: "loading", text: "…" } });
     expect(q("dt-unlisted")).toBeNull();
+    render({ ...props, status: { state: "empty", text: "None found" } });
+    expect(q("dt-unlisted")).toBeNull();
     render({ ...props, status: { state: "found", text: "2 found" } });
     expect(q("dt-unlisted")?.textContent).toBe("Arch (not found)");
     render({ ...props, status: { state: "found", text: "2 found" }, error: true });

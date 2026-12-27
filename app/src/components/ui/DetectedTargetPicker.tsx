@@ -42,8 +42,8 @@ export interface DetectedTargetPickerProps extends ComboboxProps {
   refreshOnShow?: boolean;
   /**
    * The line shown when the field holds a value the list does not contain
-   * (e.g. "/dev/ttyUSB1 (not connected)"). Shown only once the list is known
-   * and the field shows no error, which would say the same.
+   * (e.g. "/dev/ttyUSB1 (not connected)"). Shown only once a non-empty list
+   * is known and the field shows no error, which would say the same.
    */
   unlistedHint?: React.ReactNode;
   /** Whether `value` counts as listed; defaults to an exact option value. */
@@ -122,7 +122,8 @@ export const DetectedTargetPicker = forwardRef<HTMLInputElement, DetectedTargetP
           );
 
     const value = combobox.value;
-    const known = status?.state === "found" || status?.state === "empty";
+    // Only against a list that has entries: "none found" already says it all.
+    const known = status?.state === "found";
     const listed = isListed ? isListed(value) : options.some((o) => o.value === value);
     const showUnlisted =
       unlistedHint !== undefined && known && value !== "" && !listed && !combobox.error;
