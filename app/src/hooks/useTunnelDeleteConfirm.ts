@@ -2,6 +2,7 @@ import { useCallback, type ReactElement } from "react";
 import { t, tf } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
+import type { DeleteFocus } from "@/utils/deleteFocus";
 import { findCompanion } from "@/utils/tunnelChain";
 import { isServiceActive, tunnelServiceState } from "@/utils/serviceState";
 import { tunnelDeleteConfirmMessage } from "@/utils/tunnelSummary";
@@ -9,13 +10,16 @@ import { serviceBulkDeleteDescription } from "./serviceBulkDelete";
 
 /** State returned by {@link useTunnelDeleteConfirm}. */
 export interface TunnelDeleteConfirm {
-  /** Start deleting a tunnel: confirms first unless the user opted out. */
-  requestDelete: (tunnelId: string) => void;
+  /**
+   * Start deleting a tunnel: confirms first unless the user opted out. `focus`
+   * is where focus goes after it and its Undo (#9723).
+   */
+  requestDelete: (tunnelId: string, focus?: DeleteFocus) => void;
   /**
    * Start deleting several tunnels (#9698): always confirms, once, and one
    * Undo brings them all back. One id deletes as {@link requestDelete} does.
    */
-  requestDeleteMany: (tunnelIds: readonly string[]) => void;
+  requestDeleteMany: (tunnelIds: readonly string[], focus?: DeleteFocus) => void;
   /** The delete confirmation; render it once. */
   dialog: ReactElement;
 }
@@ -79,10 +83,13 @@ export function useTunnelDeleteConfirm(
   });
 
   const request = deletion.request;
-  const requestDelete = useCallback((tunnelId: string) => request([tunnelId]), [request]);
+  const requestDelete = useCallback(
+    (tunnelId: string, focus?: DeleteFocus) => request([tunnelId], focus),
+    [request]
+  );
   const requestDeleteMany = useCallback(
-    (tunnelIds: readonly string[]) => {
-      if (tunnelIds.length > 0) request(tunnelIds);
+    (tunnelIds: readonly string[], focus?: DeleteFocus) => {
+      if (tunnelIds.length > 0) request(tunnelIds, focus);
     },
     [request]
   );

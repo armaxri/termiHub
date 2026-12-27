@@ -13,6 +13,7 @@ import { useScheduleLabels } from "@/components/Schedules/useScheduleLabels";
 import { SchedulesSection } from "@/components/Schedules";
 import { WorkflowRunOutput } from "@/components/WorkflowSidebar/WorkflowRunOutput";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
+import { captureDeleteFocus } from "@/utils/deleteFocus";
 import { hiddenAutomations } from "@/store/hiddenWhileDeleting";
 import { itemId, useWithoutHidden } from "@/utils/undoableDelete";
 import { useLocalProcessSwitches } from "@/hooks/useExperimentalFeatures";
@@ -321,7 +322,12 @@ export function AutomationSidebar() {
       onUseInNew: newFromAutomation,
       onDelete: (id) => {
         const ids = targetsFor(id).filter((v) => automations.some((a) => a.id === v));
-        if (ids.length > 0) requestDelete({ ids });
+        // Focus goes on to the next row, and back after Undo (#9723).
+        const focus = captureDeleteFocus(
+          () => listRef.current,
+          ids.map((v) => `automation-item-${v}`)
+        );
+        if (ids.length > 0) requestDelete({ ids }, focus);
       },
       onMove: tree.moveItem,
       canMove: tree.canMoveItem,
@@ -653,7 +659,7 @@ export function AutomationSidebar() {
             noun="automations"
             testIdPrefix="automation-selection"
           />
-          {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys */}
+          {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys; a click on empty space clears the selection, as Escape on a row does (#9723) */}
           <div
             ref={listRef}
             id={listId}
@@ -663,6 +669,7 @@ export function AutomationSidebar() {
             aria-label="Automations"
             aria-multiselectable="true"
             onKeyDown={handleListKeyDown}
+            onClick={listSelection.selection.handleAreaClick}
           >
             <ReorderList
               type={AUTOMATION_REORDER_TYPE}

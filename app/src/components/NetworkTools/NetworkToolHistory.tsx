@@ -89,7 +89,7 @@ export function NetworkToolHistory({ tool, onRerun, rerunDisabled }: NetworkTool
   // Enter views a run; Delete removes it from the history. A run has no name
   // of its own to change: no F2.
   const nav = useFlatRovingNav<NetworkToolRun, HTMLLIElement>(runs, runName, setViewing, {
-    onDelete: handleRemove,
+    onDelete: (run) => handleRemove(run),
   });
 
   const handleClearError = (message: string) => {

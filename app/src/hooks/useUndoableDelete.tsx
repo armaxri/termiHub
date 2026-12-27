@@ -18,6 +18,7 @@ import {
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import { deleteWithUndo, showUndoToast, type HiddenSet } from "@/utils/undoableDelete";
+import { followDeleteFocus, type DeleteFocus } from "@/utils/deleteFocus";
 
 /** What the confirmation says about one delete. */
 export interface DeleteDescription {
@@ -91,8 +92,12 @@ export interface UndoableDeleteSpec<T> {
 
 /** What {@link useUndoableDelete} returns. */
 export interface UndoableDelete<T> {
-  /** Delete `target`: asks first unless the user opted out, then offers Undo. */
-  request: (target: T) => void;
+  /**
+   * Delete `target`: asks first unless the user opted out, then offers Undo.
+   * `focus` (from `captureDeleteFocus`, #9723) moves focus to the neighbouring
+   * row once the rows are gone, and back to the restored row after Undo.
+   */
+  request: (target: T, focus?: DeleteFocus) => void;
   /** The target awaiting confirmation, or `null`. */
   pending: T | null;
   /** The confirmation. Render it once, anywhere in the list. */
@@ -107,59 +112,70 @@ export interface UndoableDelete<T> {
  * use the confirmation alone.
  */
 export function useUndoableDelete<T>(spec: UndoableDeleteSpec<T>): UndoableDelete<T> {
-  const [pending, setPending] = useState<{ target: T; description: DeleteDescription } | null>(
-    null
-  );
+  const [pending, setPending] = useState<{
+    target: T;
+    description: DeleteDescription;
+    focus?: DeleteFocus;
+  } | null>(null);
   const optOut = useUndoableDeleteOptOut();
   // The latest spec, so `request` stays stable while callers pass inline specs.
   const specRef = useRef(spec);
   specRef.current = spec;
 
-  const run = useCallback((target: T, description: DeleteDescription, optedOut: boolean) => {
-    const { entity, removal, onDeleted } = specRef.current;
-    const name = description.name;
-    if ("removeNow" in removal) {
-      const restore = removal.removeNow(target, optedOut);
-      showUndoToast(deletedMessage(entity, name), {
-        testId: removal.toastTestId,
-        onUndo: restore,
-      });
-    } else if ("hidden" in removal) {
-      const id = removal.id(target);
-      const count = typeof id === "string" ? 1 : id.length;
-      // A bulk delete names how many went (#9685), as Connections' does.
-      const many = count > 1 && entity !== "historyEntry";
-      deleteWithUndo({
-        hidden: removal.hidden,
-        id,
-        commit: () => removal.commit(target),
-        message: many ? deletedManyMessage(entity, count) : deletedMessage(entity, name),
-        failureTitle: many ? deleteFailedManyTitle(entity, count) : deleteFailedTitle(entity, name),
-        alreadyDeleted: many
-          ? alreadyDeletedManyMessage(entity, count)
-          : alreadyDeletedMessage(entity, name),
-        testId: removal.toastTestId,
-      });
-    } else {
-      // The store reports a failure itself; this only logs it.
-      const removed = removal.removeWithUndo(target);
-      removed?.catch((err: unknown) =>
-        frontendLog("undoable_delete", `delete ${entity} ${name}: ${errorMessage(err)}`)
-      );
-    }
-    onDeleted?.(target);
-  }, []);
+  const run = useCallback(
+    (target: T, description: DeleteDescription, optedOut: boolean, focus?: DeleteFocus) => {
+      const { entity, removal, onDeleted } = specRef.current;
+      const name = description.name;
+      let settled: Promise<unknown> | void = undefined;
+      if ("removeNow" in removal) {
+        const restore = removal.removeNow(target, optedOut);
+        showUndoToast(deletedMessage(entity, name), {
+          testId: removal.toastTestId,
+          onUndo: restore,
+        });
+      } else if ("hidden" in removal) {
+        const id = removal.id(target);
+        const count = typeof id === "string" ? 1 : id.length;
+        // A bulk delete names how many went (#9685), as Connections' does.
+        const many = count > 1 && entity !== "historyEntry";
+        deleteWithUndo({
+          hidden: removal.hidden,
+          id,
+          commit: () => removal.commit(target),
+          message: many ? deletedManyMessage(entity, count) : deletedMessage(entity, name),
+          failureTitle: many
+            ? deleteFailedManyTitle(entity, count)
+            : deleteFailedTitle(entity, name),
+          alreadyDeleted: many
+            ? alreadyDeletedManyMessage(entity, count)
+            : alreadyDeletedMessage(entity, name),
+          testId: removal.toastTestId,
+        });
+      } else {
+        // The store reports a failure itself; this only logs it.
+        const removed = removal.removeWithUndo(target);
+        settled = removed ?? undefined;
+        removed?.catch((err: unknown) =>
+          frontendLog("undoable_delete", `delete ${entity} ${name}: ${errorMessage(err)}`)
+        );
+      }
+      onDeleted?.(target);
+      // The one focus path after a delete and its Undo (#9723).
+      if (focus) followDeleteFocus(focus, settled);
+    },
+    []
+  );
 
   const shouldConfirm = optOut.shouldConfirm;
   const request = useCallback(
-    (target: T) => {
+    (target: T, focus?: DeleteFocus) => {
       const description = specRef.current.describe(target);
       const asks = specRef.current.confirm !== false;
       if (!asks || (!description.alwaysAsk && !shouldConfirm)) {
-        run(target, description, false);
+        run(target, description, false, focus);
         return;
       }
-      setPending({ target, description });
+      setPending({ target, description, focus });
     },
     [run, shouldConfirm]
   );
@@ -171,7 +187,7 @@ export function useUndoableDelete<T>(spec: UndoableDeleteSpec<T>): UndoableDelet
     const optedOut = !pending.description.alwaysAsk && takeOptOut();
     // A removal that saves through the Settings draft persists it itself.
     if (optedOut && !("removeNow" in specRef.current.removal)) persistUndoableDeleteOptOut();
-    run(pending.target, pending.description, optedOut);
+    run(pending.target, pending.description, optedOut, pending.focus);
   }, [pending, takeOptOut, run]);
 
   const resetOptOut = optOut.reset;

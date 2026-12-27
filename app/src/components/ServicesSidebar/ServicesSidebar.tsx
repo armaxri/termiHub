@@ -1,7 +1,7 @@
 import { LockedStoreState } from "@/components/Settings/LockedStoreState";
 import { useLockedStores } from "@/hooks/useLockedStores";
 import { lockedCreateReason, type LockedStore } from "@/utils/lockedStores";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import {
   ServiceRowRunsContext,
@@ -125,6 +125,8 @@ export function ServicesSidebar() {
   // The multi-selection (#9698), the one every foldered list has, within one
   // group: Shift/Ctrl/Cmd+click, Shift+Arrow, Ctrl/Cmd+A, the bulk menu.
   const listSelection = useServiceSelection(rows);
+  const listRef = useRef<HTMLDivElement>(null);
+  const listElement = useCallback(() => listRef.current, []);
   const clearSelection = listSelection.selection.clearSelection;
   const lifecycle = useServiceLifecycleConfirm();
   const tunnelActions = useTunnelActions(modelOf, lifecycle.request, clearSelection);
@@ -134,6 +136,7 @@ export function ServicesSidebar() {
     tunnelActions,
     serverActions,
     folderTree,
+    list: listElement,
   });
   // The group lines and the status bar say how many run, so the counts above
   // the list do not say it a third time (#6320, #6342): they are the problems
@@ -363,14 +366,16 @@ export function ServicesSidebar() {
             testIdPrefix="service-selection"
           />
           {rows.length > 0 && (
-            // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
+            // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys; a click on empty space clears the selection, as Escape on a row does (#9723)
             <div
+              ref={listRef}
               className="services-sidebar__list"
               data-testid="services-list"
               role="tree"
               aria-label={t("service.list")}
               aria-multiselectable="true"
               onKeyDown={onListKeyDown}
+              onClick={listSelection.selection.handleAreaClick}
             >
               <ServiceRowRunsContext.Provider value={rowRuns}>
                 <ReorderList
