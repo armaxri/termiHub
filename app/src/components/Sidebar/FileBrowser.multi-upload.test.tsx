@@ -12,6 +12,7 @@ import { createRoot, Root } from "react-dom/client";
 import { fakeBackend, type FakeBackend } from "@/test/fakeBackend";
 import { FILE_BROWSER_MOUNT } from "@/test/fileBrowserBackend";
 import { useAppStore } from "@/store/appStore";
+import { sessionUpload } from "@/services/api";
 import { seedFileBrowsers, setupFileBrowsersRegion } from "@/test/fileBrowsersRegionTestHarness";
 import { setupVirtualListSizing } from "@/test/virtualListSize";
 import { FileBrowser } from "./FileBrowser";
@@ -26,6 +27,13 @@ const picked = vi.hoisted(() => ({ paths: [] as string[] }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({
   open: vi.fn(() => Promise.resolve(picked.paths)),
   save: vi.fn(() => Promise.resolve(null)),
+}));
+
+// A queued upload registers and then stays queued or running: it never
+// settles here, so the batch only moves on if it does not wait for it.
+vi.mock("@/services/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/api")>()),
+  sessionUpload: vi.fn(() => new Promise<number>(() => {})),
 }));
 
 vi.mock("@tauri-apps/api/window", () => ({
@@ -197,5 +205,21 @@ describe("FileBrowser — Upload several files at once (#6165)", () => {
         overwrite: false,
       },
     ]);
+  });
+
+  // A queue-capable session queues every file at once (#9402): the panel
+  // shows, pauses and cancels the whole batch, and a quit keeps the rest.
+  it("queues every picked file at once onto a queue-capable session", async () => {
+    picked.paths = ["/tmp/a.txt", "/tmp/b.txt", "/tmp/c.txt"];
+    backend.handle({ session_supports_transfer_queue: () => true });
+    await renderSession();
+    await click((await findFileBrowserAction("file-browser-upload"))!);
+    await vi.waitFor(() =>
+      expect(vi.mocked(sessionUpload).mock.calls.map((c) => c[1])).toEqual([
+        "/tmp/a.txt",
+        "/tmp/b.txt",
+        "/tmp/c.txt",
+      ])
+    );
   });
 });

@@ -188,6 +188,7 @@ export function useFileBrowser() {
     supportsOwner: false,
     supportsSymlink: false,
     supportsDragOut: false,
+    transferQueueCapable: false,
     openInVscode: async () => {},
     copyEntry: () => {},
     cutEntry: () => {},

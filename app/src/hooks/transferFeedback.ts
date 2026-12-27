@@ -244,8 +244,12 @@ export async function runMaybeTrackedTransfer(
 /** How a maybe-tracked leg ended, see {@link settleMaybeTracked}. */
 export type LegOutcome =
   | { ok: true }
-  /** `surfaced`: the transfer event path already reported it (or is quiet on cancel). */
-  | { ok: false; error: unknown; surfaced: boolean };
+  /**
+   * `surfaced`: the transfer event path already reported it (or is quiet on
+   * cancel). `cancelled`: the user cancelled the transfer (#9402), which is
+   * no failure.
+   */
+  | { ok: false; error: unknown; surfaced: boolean; cancelled: boolean };
 
 /**
  * Run a maybe-tracked leg under the loading toast `toastId` and settle its
@@ -271,7 +275,13 @@ export async function settleMaybeTracked(
     }
     return { ok: true };
   } catch (error) {
-    return { ok: false, error, surfaced: error instanceof TransferTerminalError };
+    const terminal = error instanceof TransferTerminalError;
+    return {
+      ok: false,
+      error,
+      surfaced: terminal,
+      cancelled: terminal && error.phase === "cancelled",
+    };
   }
 }
 
