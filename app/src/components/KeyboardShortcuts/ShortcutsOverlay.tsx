@@ -1,6 +1,6 @@
 import { Fragment, useRef, useState } from "react";
 import { Pencil } from "lucide-react";
-import { Modal, Button, SearchInput, EmptyState } from "@/components/ui";
+import { Modal, Button, SearchInput, EmptyState, Shortcut } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import { isShortcutCategoryVisible } from "@/utils/experimentalTypes";
@@ -270,7 +270,7 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
                               className="shortcuts-overlay__key"
                               data-testid={`shortcut-key-${key.action}`}
                             >
-                              <kbd>{key.text}</kbd>
+                              <Shortcut keys={key.text} />
                               {key.note && (
                                 <span className="shortcuts-overlay__key-note"> {key.note}</span>
                               )}

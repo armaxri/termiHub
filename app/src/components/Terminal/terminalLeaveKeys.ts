@@ -71,7 +71,16 @@ export function terminalLeaveDescriptionId(tabId: string): string {
 
 interface TerminalLeaveHintStore {
   /** The tab whose chip is up, with its text; `null` while none shows. */
-  shown: { tabId: string; text: string } | null;
+  shown: TerminalLeaveHintShown | null;
+}
+
+/** The chip that shows: its tab, its text, and the key the text names. */
+export interface TerminalLeaveHintShown {
+  tabId: string;
+  /** The whole line, e.g. "Ctrl+F6 leaves the terminal". */
+  text: string;
+  /** The key inside {@link text}, drawn as a key cap (#9413). */
+  key: string;
 }
 
 const useTerminalLeaveHintStore = create<TerminalLeaveHintStore>(() => ({ shown: null }));
@@ -85,10 +94,12 @@ let offeredThisSession = false;
 /** Show the chip on `tabId`, unless it was shown this session already. */
 export function offerTerminalLeaveHint(tabId: string): void {
   if (offeredThisSession) return;
-  const text = terminalLeaveHintText();
-  if (!text) return;
+  const keys = terminalLeaveKeys();
+  const key = keys.next ?? keys.prev;
+  const text = terminalLeaveHintText(keys);
+  if (!key || !text) return;
   offeredThisSession = true;
-  useTerminalLeaveHintStore.setState({ shown: { tabId, text } });
+  useTerminalLeaveHintStore.setState({ shown: { tabId, text, key } });
 }
 
 /** Take the chip down; with `tabId`, only when it shows on that tab. */
@@ -99,13 +110,13 @@ export function hideTerminalLeaveHint(tabId?: string): void {
 }
 
 /** The chip that shows now, with its tab, or `null`. */
-export function currentTerminalLeaveHint(): { tabId: string; text: string } | null {
+export function currentTerminalLeaveHint(): TerminalLeaveHintShown | null {
   return useTerminalLeaveHintStore.getState().shown;
 }
 
-/** The chip's text while it shows on `tabId`, else `null`. */
-export function useTerminalLeaveHint(tabId: string): string | null {
-  return useTerminalLeaveHintStore((s) => (s.shown?.tabId === tabId ? s.shown.text : null));
+/** The chip while it shows on `tabId`, else `null`. */
+export function useTerminalLeaveHint(tabId: string): TerminalLeaveHintShown | null {
+  return useTerminalLeaveHintStore((s) => (s.shown?.tabId === tabId ? s.shown : null));
 }
 
 /** Test-only: forget that the chip was shown, and take it down. */

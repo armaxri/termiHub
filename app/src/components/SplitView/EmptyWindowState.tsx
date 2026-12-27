@@ -5,7 +5,7 @@ import { openUpdatesPage } from "@/components/UpdateNotification/openUpdatesPage
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { useWindowInfo } from "@/hooks/useWindowInfo";
-import { Button, EmptyState, Tooltip, TruncatedText, toast } from "@/components/ui";
+import { Button, EmptyState, Shortcut, Tooltip, TruncatedText, toast } from "@/components/ui";
 import { BackupRestoreDialog } from "@/components/Settings/BackupRestoreDialog";
 import { PRIVACY_URL } from "@/components/Settings/AboutSettings";
 import { openHelpUrl } from "@/services/helpActions";
@@ -450,7 +450,7 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                   aria-label={`Open the command palette (${paletteKey})`}
                   data-testid="empty-window-palette-key"
                 >
-                  <kbd>{paletteKey}</kbd>
+                  <Shortcut keys={paletteKey} />
                 </button>
               </p>
             )}

@@ -1,5 +1,6 @@
 import { Keyboard } from "lucide-react";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { Shortcut } from "@/components/ui/KeyCap";
 import type { CommandKeyMode } from "./keyboardInput";
 
 /** The keyboard hint's ⌘ note (#6930): short in the bar, spelled out on hover. */
@@ -106,7 +107,7 @@ export function RemoteDesktopToolbarHint({
         </>
       )}
       {commandNote && !showNote && <span className="sr-only">{commandNote.label} · </span>}
-      <kbd>{releaseChord}</kbd> release
+      <Shortcut keys={releaseChord} /> release
     </span>
   );
 }
