@@ -277,6 +277,15 @@ describe("connectOverlayIdentity", () => {
     ).toBeUndefined();
   });
 
+  it("names a WSL or Docker shell's user (#9507)", () => {
+    const user = (type: string, config: Record<string, unknown>) =>
+      connectOverlayIdentity({ type, config }).shellUser;
+    expect(user("wsl", { distribution: "Ubuntu", user: " root " })).toBe("root");
+    expect(user("docker", { image: "node", user: "1000:1000" })).toBe("1000:1000");
+    expect(user("docker", { image: "node", user: "" })).toBeUndefined();
+    expect(user("ssh", { user: "root" })).toBeUndefined();
+  });
+
   it("names a WSL connection's distribution (#6991)", () => {
     const wsl = (config: Record<string, unknown>) =>
       connectOverlayIdentity({ type: "wsl", config }).distribution;

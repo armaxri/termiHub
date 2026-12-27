@@ -231,6 +231,11 @@ export interface ConnectOverlayIdentity extends ConnectTarget {
    */
   distribution?: string;
   /**
+   * The user a WSL or Docker shell is set to run as, so a user the target
+   * does not have is named in its hint (#9507). Absent: the default user.
+   */
+  shellUser?: string;
+  /**
    * The port a serial connection opens, offered alternatives for when it is
    * not found (#6932): a direct one's, or an agent-hosted one's (#6956).
    */
@@ -300,6 +305,10 @@ export function connectOverlayIdentity(config: {
     inner.distribution.trim() !== ""
       ? inner.distribution.trim()
       : undefined;
+  const shellUser =
+    sessionType === "wsl" || sessionType === "docker"
+      ? textSetting(inner, "user")?.trim()
+      : undefined;
   // An ad-hoc agent session names its port `serialPort` (#6956).
   const serialPort =
     sessionType !== "serial"
@@ -321,6 +330,7 @@ export function connectOverlayIdentity(config: {
     ...(shellProgram ? { shellProgram } : {}),
     ...(containerShell ? { containerShell } : {}),
     ...(distribution ? { distribution } : {}),
+    ...(shellUser ? { shellUser } : {}),
     ...(serialPort ? { serialPort } : {}),
     ...(serialAgentId ? { serialAgentId } : {}),
   };
