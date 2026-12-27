@@ -2021,6 +2021,8 @@ const en = {
     "It is the part of a chained tunnel on this computer. Without it localhost no longer reaches the port; the part on the agent stays.",
   "service.delete.parent": "Its part on this computer, “{name}”, is deleted, too.",
   "service.delete.folder": "The folder and its files stay.",
+  "service.delete.many.running.one": "{name} is running. Deleting stops it.",
+  "service.delete.many.running": "{names} are running. Deleting stops them.",
   // The Services sidebar (#6028).
   "service.palette.show": "Show services",
   "service.palette.start": "Start service: {name}",
@@ -3238,6 +3240,7 @@ const en = {
   "delete.file.permanent.remote": "{host} has no Trash, so this cannot be undone.",
   "delete.done": "Deleted {noun} “{name}”",
   "delete.done.many": "Deleted {count} {nouns}",
+  "delete.count.many": "{count} {nouns}",
   "delete.failed": "Couldn't delete {noun} “{name}”",
   "delete.already": "“{name}” was already deleted",
   "delete.failed.many": "Couldn't delete {count} {nouns}",

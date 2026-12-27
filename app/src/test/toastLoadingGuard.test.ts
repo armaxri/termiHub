@@ -38,7 +38,10 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
     why: "short: install, uninstall, enable, disable a plugin",
   },
   "store/slices/tunnelSlice.ts": { count: 3, why: "short: start, stop a tunnel" },
-  "store/serviceDeleteUndo.ts": { count: 1, why: "short: delete a tunnel or file server" },
+  "store/serviceDeleteUndo.ts": {
+    count: 2,
+    why: "short: delete a tunnel or file server, or several of one kind (#9698)",
+  },
   "utils/connectSavedConnection.ts": {
     count: 2,
     why: "connecting: its toast carries Abort and resolves into the connect outcome",

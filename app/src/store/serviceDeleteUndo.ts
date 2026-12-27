@@ -35,6 +35,9 @@ export interface ServiceDelete {
   failed: (err: unknown, toastId: string | number) => void;
 }
 
+/** A {@link ServiceDelete} before its caller says how a failure is told. */
+export type ServiceRemoval = Omit<ServiceDelete, "failed">;
+
 /**
  * Delete a service the one way every service kind does (#9553): a
  * "Deleting …" toast that turns into the "Deleted …" toast with Undo.
@@ -59,13 +62,73 @@ export async function deleteServiceWithUndo(service: ServiceDelete): Promise<voi
   });
 }
 
+/** What a bulk delete of services of one kind says and does (#9698). */
+export interface ServiceBulkDelete {
+  /** How the toasts name several, e.g. `3 tunnels`. */
+  nameOf: (count: number) => string;
+  /** `data-testid` of the Undo toast; its button gets `<testId>-undo`. */
+  testId: string;
+  /**
+   * Tell that a delete failed; the "Deleting …" toast `toastId` is still up.
+   * `left` are the services not deleted, the failed one first.
+   */
+  failed: (err: unknown, toastId: string | number, left: readonly ServiceRemoval[]) => void;
+}
+
+/**
+ * Delete several services of one kind the way one goes (#9698): one
+ * "Deleting …" toast, each deleted in turn, then one "Deleted …" toast whose
+ * one Undo brings them all back (and starts again what ran,
+ * {@link UNDO_RESTARTS_RUNNING}). A failure stops there: `failed` tells it
+ * with what is left, and the Undo still covers what went. Rejects then.
+ */
+export async function deleteServicesWithUndo(
+  services: readonly ServiceRemoval[],
+  bulk: ServiceBulkDelete
+): Promise<void> {
+  if (services.length === 1) {
+    return deleteServiceWithUndo({
+      ...services[0],
+      failed: (err, toastId) => bulk.failed(err, toastId, services),
+    });
+  }
+  if (services.length === 0) return;
+  const toastId = toast.loading(`Deleting ${bulk.nameOf(services.length)}…`);
+  const gone: ServiceRemoval[] = [];
+  let failure: { err: unknown } | undefined;
+  for (const [index, service] of services.entries()) {
+    try {
+      await service.remove();
+      gone.push(service);
+    } catch (err) {
+      failure = { err };
+      bulk.failed(err, toastId, services.slice(index));
+      break;
+    }
+  }
+  if (gone.length > 0) {
+    showUndoToast(`Deleted ${gone.length === 1 ? gone[0].name : bulk.nameOf(gone.length)}`, {
+      // The "Deleting …" toast turns into it, unless it tells the failure.
+      ...(failure ? {} : { id: toastId }),
+      testId: bulk.testId,
+      onUndo: () => void undoServiceDeletes(gone),
+    });
+  }
+  if (failure) throw failure.err;
+}
+
+/** The one Undo of a bulk delete: each back in the reverse order they went. */
+async function undoServiceDeletes(gone: readonly ServiceRemoval[]): Promise<void> {
+  for (const service of [...gone].reverse()) await undoServiceDelete(service);
+}
+
 /**
  * The Undo of a service delete: bring it back at its place, then start it
  * again when it was running ({@link UNDO_RESTARTS_RUNNING}; `restartsRunning`
  * only for tests of the other choice).
  */
 export async function undoServiceDelete(
-  service: ServiceDelete,
+  service: ServiceRemoval,
   restartsRunning: boolean = UNDO_RESTARTS_RUNNING
 ): Promise<void> {
   try {
