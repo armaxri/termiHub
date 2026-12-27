@@ -846,8 +846,9 @@ whose box ticks or clears that window's tabs. A window whose tabs you all untick
 and the window you last worked in gets the focus again.
 
 After a crash, the next start says **termiHub quit unexpectedly last time** and what happened to
-the tabs: reopened (Always), waiting in **Reopen your tabs from before the crash?** (Ask), or not
-reopened (Never). **View report** opens the crash report, titled with its date and the version
+the tabs: waiting in **Reopen your tabs from before the crash?** (Ask, and Always too: one of the
+tabs may have caused the crash, so termiHub asks before reopening them this once), or not
+reopened (Never). The prompt waits until an unlock or recovery dialog is closed. **View report** opens the crash report, titled with its date and the version
 that crashed. **Settings → General → Crash reports** lists past reports the same way. A remote
 agent's crash reports are listed the same way from its **Crash reports…** (the connected agent's
 menu, or the command palette).
