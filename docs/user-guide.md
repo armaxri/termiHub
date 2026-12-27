@@ -1286,11 +1286,11 @@ changes while termiHub runs), your own themes and themes installed by plugins. H
 in the list previews its colors. The theme changes every open terminal at once and never
 interrupts a session.
 
-- **New theme** opens the theme editor: a name, the theme it is **Based on**, and a color for
+- **Custom themes ▸ New theme…** opens the theme editor: a name, the theme it is **Based on**, and a color for
   each part of the interface (backgrounds, activity bar, sidebar and tabs, text, borders and
   accent, status, indicators, terminal, the 16 ANSI colors, scrollbar). Changes preview live;
   **Cancel** goes back to the previous theme.
-- With a custom theme selected, **Edit** and **Delete** appear. Deleting the theme in use
+- With a custom theme selected, **Edit…** and **Delete** appear beside it. Deleting the theme in use
   switches to Dark.
 - **Import / export themes**, the same row as on **Settings → Import & migration**:
   **Import theme…** adds the themes of a `.json` file and uses the first. A name that already
