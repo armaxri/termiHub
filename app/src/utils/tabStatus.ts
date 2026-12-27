@@ -389,3 +389,21 @@ export function remoteDesktopTabStatus(
       return "disconnected";
   }
 }
+
+/**
+ * A remote-desktop tab's full mark (#9387): its status, how its session
+ * ended, and its name in the shared words, as its tab names it, so a
+ * reconnecting desktop reads "Reconnecting", not "Connecting". `undefined`
+ * until its pane reported a state.
+ */
+export function remoteDesktopTabMark(
+  state: GraphicalSessionState | undefined
+): TabMark | undefined {
+  const status = remoteDesktopTabStatus(state);
+  if (!state || !status) return undefined;
+  return {
+    status,
+    endKind: remoteDesktopTabEndKind(state),
+    label: connectionStateWord(graphicalConnectionState(state)),
+  };
+}

@@ -89,18 +89,22 @@ describe("StatusBar — SSH chip while the session is down (#5955)", () => {
     expect(chip().dataset.down).toBeUndefined();
     expect(chip().classList).not.toContain("status-bar__item--down");
     expect(chip().getAttribute("aria-label")).not.toContain("Not connected");
+    expect(chip().textContent).not.toContain(" · ");
   });
 
   it("greys and says so once the session dropped", async () => {
     await renderWith(withExit(disconnected("unexpected"), { code: null, reason: "dropped" }));
     expect(chip().dataset.down).toBe("true");
     expect(chip().classList).toContain("status-bar__item--down");
-    expect(chip().getAttribute("aria-label")).toMatch(/^Not connected\. SSH: /);
-    expect(tooltipOf(chip())).toMatch(/^Not connected\n/);
+    // In the tab mark's word (#9387), in the name, the tooltip and the text.
+    expect(chip().getAttribute("aria-label")).toMatch(/^Session ended\. SSH: /);
+    expect(tooltipOf(chip())).toMatch(/^Session ended\n/);
+    expect(chip().textContent).toContain("SSH: arne@127.0.0.1:22400 · Session ended");
   });
 
   it("greys while a reconnect runs", async () => {
     await renderWith(reconnecting({ phase: "connecting", attempt: 1, delayMs: 0 }));
     expect(chip().dataset.down).toBe("true");
+    expect(chip().textContent).toContain("SSH: arne@127.0.0.1:22400 · Reconnecting");
   });
 });
