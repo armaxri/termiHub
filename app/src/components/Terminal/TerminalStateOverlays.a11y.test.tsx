@@ -142,7 +142,8 @@ describe("TerminalWindowEvictedOverlay announcement (#4514)", () => {
 });
 
 describe("TerminalPluginExitOverlay announcement (#4514)", () => {
-  it("announces the crash assertively with its reason, exactly once", async () => {
+  // The plain words are said; the raw reason stays behind Details (#9666).
+  it("announces the crash assertively in plain words, exactly once", async () => {
     await renderUi(
       <TerminalPluginExitOverlay
         tabId={TAB}
@@ -153,9 +154,11 @@ describe("TerminalPluginExitOverlay announcement (#4514)", () => {
     const region = liveRegion();
     expect(region.getAttribute("role")).toBe("alert");
     expect(region.textContent).toBe(
-      "The plugin stopped unexpectedly. Plugin process exited: signal SIGSEGV"
+      "The plugin stopped unexpectedly. “Acme Modbus Terminal” ran in its own sandboxed process, so termiHub and your other sessions are not affected."
     );
-    expect(description()).toContain("Plugin process exited: signal SIGSEGV");
+    expect(region.textContent).not.toContain("SIGSEGV");
+    expect(description()).toContain("not affected");
+    expect(description()).not.toContain("SIGSEGV");
   });
 
   it("focuses Restart session in the active tab only", async () => {

@@ -116,9 +116,30 @@ describe("TerminalPluginExitOverlay — a top strip (#5916)", () => {
     );
     act(() => q("terminal-plugin-exit-restart-btn")!.click());
     expect(reconnectTerminal).toHaveBeenCalledWith(TAB);
-    act(() => q("terminal-disconnect-dismiss-btn")!.click());
-    expect(dismissTerminalDisconnect).toHaveBeenCalledWith(TAB);
     expect(q("terminal-plugin-exit-close-btn")?.textContent).toBe("Close tab");
+  });
+
+  // #9666: the raw exit text is diagnostic detail, so it sits behind a
+  // collapsed Details, as on every other failure strip (#6485, #7900).
+  it("keeps the raw exit reason behind a collapsed Details", async () => {
+    const strip = await render();
+    const details = q("terminal-plugin-exit-reason-details") as HTMLDetailsElement | null;
+    expect(details?.tagName).toBe("DETAILS");
+    expect(details?.open).toBe(false);
+    expect(details?.querySelector("summary")?.textContent).toBe("Details");
+    expect(details?.contains(q("terminal-plugin-exit-reason"))).toBe(true);
+    expect(strip.querySelector(".terminal-disconnect-overlay__error-box")).toBeNull();
+  });
+
+  // #9666, as #9057 did for the agent-setup strip: the strip is the tab's
+  // outcome, so no dismiss "x" sits beside Close tab under the tab's own "x".
+  it("has no dismiss x; the next step and Close tab are its only actions", async () => {
+    const strip = await render();
+    expect(q("terminal-disconnect-dismiss-btn")).toBeNull();
+    expect(strip.querySelector(".ui-pane-notice__dismiss")).toBeNull();
+    const buttons = Array.from(strip.querySelectorAll("button")).map((b) => b.dataset.testid);
+    expect(buttons).toEqual(["terminal-plugin-exit-restart-btn", "terminal-plugin-exit-close-btn"]);
+    expect(dismissTerminalDisconnect).not.toHaveBeenCalled();
   });
 
   it("the unused full-pane error rule is gone from the stylesheet", () => {
