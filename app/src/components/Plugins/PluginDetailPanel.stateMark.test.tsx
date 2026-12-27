@@ -203,7 +203,7 @@ describe("the plugin page says its state with the row's mark (#8227)", () => {
     expect(icon?.querySelector(glyph!)).not.toBeNull();
     // Never the old circle-! or the blue "info" glyph for a plugin state.
     expect(pageHost.querySelector("svg.lucide-circle-alert, svg.lucide-info")).toBeNull();
-    expect(pageHost.querySelector(".plugin-detail__notice--info")).toBeNull();
+    expect(pageHost.querySelector(".ui-callout--info")).toBeNull();
   });
 
   it("an On plugin: no row mark, the pill keeps the green running dot", () => {

@@ -494,7 +494,7 @@ export function fingerprintShort(keyId: string | null | undefined): string {
 }
 
 /** The colour tone of the install dialog's provenance banner. */
-export type TrustBannerTone = "verified" | "warning" | "danger";
+export type TrustBannerTone = "success" | "warning" | "danger";
 
 /** The presentation of the provenance banner for one trust level. */
 export interface TrustBanner {
@@ -517,7 +517,7 @@ export function trustBanner(trust: PluginTrustInfo): TrustBanner {
   switch (trust.level) {
     case "verified":
       return {
-        tone: "verified",
+        tone: "success",
         icon: ShieldCheck,
         title: "Verified publisher",
         description: `signed by ${trust.publisher ?? "a trusted publisher"} (trusted). ${fp}`,

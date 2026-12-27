@@ -3,6 +3,7 @@ import type React from "react";
 import {
   BreakableToken,
   Button,
+  Callout,
   Checkbox,
   EmptyState,
   Field,
@@ -285,11 +286,11 @@ export function RunTargetsDialog({
 
   const body = confirming ? (
     <div className="run-targets__confirm" data-testid="run-targets-confirm-step">
-      <p className="run-targets__warning" role="alert">
+      <Callout tone="warning" role="alert" className="run-targets__callout">
         {`“${selected?.name ?? ""}” will run on ${count} terminals${
           choice.parallel ? " at the same time" : ", one after another"
         }:`}
-      </p>
+      </Callout>
       <ul className="run-targets__confirm-list" data-testid="run-targets-confirm-list">
         {tabIds.map((id) => (
           <li key={id}>

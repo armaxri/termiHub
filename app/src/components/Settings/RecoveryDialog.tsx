@@ -20,7 +20,7 @@
 import { useState } from "react";
 import { FolderOpen, RotateCcw } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { Modal, Button, Disclosure, InlineStatus } from "@/components/ui";
+import { Callout, Modal, Button, Disclosure, InlineStatus } from "@/components/ui";
 import { RecoveryWarning } from "@/types/connection";
 import type { RecoveryWarningKind } from "@/types/generated/RecoveryWarningKind";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -135,20 +135,24 @@ function WarningList({
   return (
     <ul className="recovery-dialog__warnings" data-testid={testId}>
       {warnings.map((warning, i) => (
-        <li key={i} className="recovery-dialog__warning">
-          <span className="recovery-dialog__file-name">{rowLabel(warning)}</span>
-          {showMessage && <span className="recovery-dialog__message">{warning.message}</span>}
+        <Callout
+          as="li"
+          key={i}
+          tone="warning"
+          title={<span className="recovery-dialog__file-name">{rowLabel(warning)}</span>}
+        >
+          {showMessage && <p>{warning.message}</p>}
           {warning.backupPath && (
-            <span className="recovery-dialog__backup" data-testid="recovery-dialog-backup-path">
+            <p className="recovery-dialog__backup" data-testid="recovery-dialog-backup-path">
               Backup: <code className="recovery-dialog__path">{warning.backupPath}</code>
-            </span>
+            </p>
           )}
           {warning.details && (
             <Disclosure className="recovery-dialog__details" summary="Technical details">
               <code className="recovery-dialog__raw">{warning.details}</code>
             </Disclosure>
           )}
-        </li>
+        </Callout>
       ))}
     </ul>
   );
