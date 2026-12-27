@@ -172,6 +172,8 @@ export { ShowOnlyChips, ShowOnlyShown } from "./ShowOnly";
 export type { ShowOnlyChip, ShowOnlyChipsProps, ShowOnlyShownProps } from "./ShowOnly";
 
 export { StatusDot } from "./StatusDot";
+export { AttentionMark, ATTENTION_MEANING } from "./AttentionMark";
+export type { AttentionMarkProps } from "./AttentionMark";
 export {
   ROW_ACTIONS_CLASS,
   ROW_ACTIONS_PINNED_CLASS,
