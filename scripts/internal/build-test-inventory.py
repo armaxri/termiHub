@@ -175,7 +175,9 @@ FEATURE_AREAS: "dict[str, tuple[str, ...]]" = {
     "password prompt": ("password_prompt",),
     "config recovery": ("config_recovery",),
     "terminal": ("terminal",),
-    "sidebar": ("sidebar",),
+    # list_multi_select (#9699): range, toggle, count line, bulk move and bulk
+    # delete with one Undo in Automations, Workspaces and Services (#9685, #9698).
+    "sidebar": ("sidebar", "list_multi_select"),
     "shells (windows/wsl/git bash)": ("windows_shells", "wsl", "git_bash"),
     # product_run_finder_drop (#5093): a real Finder drag onto a split pane on
     # the Retina display (and its pure helpers).

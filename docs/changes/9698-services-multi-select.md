@@ -7,4 +7,4 @@
   after one confirmation that names which services are running and will be stopped, with one
   Undo that brings them all back (#9698).
 
-<!-- system-test-gap: #9699 the real-app journey is not written yet; component tests cover range select, toggle, bulk move and bulk delete with Undo in Services as in the other lists -->
+<!-- system-test: tests/system/tests/test_list_multi_select.py -->
