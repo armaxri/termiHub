@@ -47,7 +47,9 @@ describe("the palette reaches the Help group (#6900)", () => {
   it("opens the documentation", async () => {
     byId("documentation")!.run();
     await flushAsync();
-    expect(openUrl).toHaveBeenCalledWith("https://github.com/armaxri/termiHub#usage-guide");
+    expect(openUrl).toHaveBeenCalledWith(
+      "https://github.com/armaxri/termiHub/blob/v0.4.1/docs/user-guide.md"
+    );
   });
 
   it("opens the installed version's release page", async () => {

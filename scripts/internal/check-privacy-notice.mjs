@@ -6,7 +6,7 @@
 //
 //  1. a relative link in the notice points at a file that does not exist, or at
 //     a `#heading` the target file does not have;
-//  2. the About page's privacy URL names a repo path that does not exist;
+//  2. the privacy link (app/src/services/helpLinks.ts) names a repo path that does not exist;
 //  3. an endpoint termiHub contacts on its own (ENDPOINTS: update check, in-app
 //     updater manifest, agent downloads, plugin index) is not named in
 //     docs/privacy.md, or its source constant can no longer be found;
@@ -29,7 +29,7 @@ import { isMainModule } from "./is-main-module.mjs";
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 export const NOTICE_FILE = "docs/privacy.md";
-export const ABOUT_FILE = "app/src/components/Settings/AboutSettings.tsx";
+export const HELP_LINKS_FILE = "app/src/services/helpLinks.ts";
 
 /** The repository every `{repo}` / `{GITHUB_REPO}` placeholder stands for. */
 const REPO = "armaxri/termiHub";
@@ -188,23 +188,20 @@ export function checkLinks(root, file) {
 }
 
 /**
- * Check that the About page's privacy URL names an existing repo file.
+ * Check that the privacy link (`PRIVACY_DOC` in helpLinks.ts, which Settings ▸ About
+ * and the first-run welcome open) names an existing repo file.
  *
  * @param {string} root - repository root.
  * @returns {string[]} problems.
  */
 export function checkAboutLink(root) {
-  const text = readFileSync(path.join(root, ABOUT_FILE), "utf8");
-  const m = /PRIVACY_URL = "https:\/\/github\.com\/([^/]+\/[^/]+)\/blob\/[^/]+\/([^"#]+)"/.exec(
-    text
-  );
-  if (!m) return [`${ABOUT_FILE}: no PRIVACY_URL pointing at a file in the repository`];
-  const problems = [];
-  if (m[1] !== REPO) problems.push(`${ABOUT_FILE}: PRIVACY_URL names ${m[1]}, not ${REPO}`);
-  if (!existsSync(path.join(root, m[2]))) {
-    problems.push(`${ABOUT_FILE}: PRIVACY_URL points at ${m[2]}, which does not exist`);
+  const text = readFileSync(path.join(root, HELP_LINKS_FILE), "utf8");
+  const m = /PRIVACY_DOC: DocLink = \{ path: "([^"#]+)"/.exec(text);
+  if (!m) return [`${HELP_LINKS_FILE}: no PRIVACY_DOC naming a file in the repository`];
+  if (!existsSync(path.join(root, m[1]))) {
+    return [`${HELP_LINKS_FILE}: PRIVACY_DOC points at ${m[1]}, which does not exist`];
   }
-  return problems;
+  return [];
 }
 
 /**

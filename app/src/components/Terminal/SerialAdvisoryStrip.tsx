@@ -7,8 +7,8 @@ import {
   serialAdvisoryHost,
   useSerialAdvisory,
 } from "@/store/serialAdvisoryStore";
-import { openHelpUrl } from "@/services/helpActions";
-import { SERIAL_TROUBLESHOOTING_URL } from "@/services/helpLinks";
+import { openDoc } from "@/services/helpActions";
+import { SERIAL_TROUBLESHOOTING_DOC } from "@/services/helpLinks";
 import { Button, PANE_NOTICE_ICON_SIZE } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t, tf } from "@/i18n/catalog";
@@ -73,7 +73,7 @@ export function SerialAdvisoryStrip({ tabId }: SerialAdvisoryStripProps) {
           icon={<BookOpen size={ICON_SIZE.sm} />}
           onClick={() =>
             fireAndForget(
-              openHelpUrl(SERIAL_TROUBLESHOOTING_URL),
+              openDoc(SERIAL_TROUBLESHOOTING_DOC),
               "open the serial troubleshooting docs"
             )
           }

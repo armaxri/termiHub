@@ -47,6 +47,20 @@ export const PORTABLE_SYSTEM_STORE_NOTE =
   "Stays on this computer; it doesn't travel with the portable copy.";
 
 /**
+ * The one reason line under the system-store option when the backend found
+ * that store unreachable (#9477), for example Linux with no Secret Service.
+ * Shared by every surface that renders the storage cards, and by the
+ * chooser's inline error when the user picks that store anyway.
+ */
+export function systemStoreUnreachableText(platform?: Platform): string {
+  const store = credentialStoreName(platform);
+  return (
+    `termiHub can't reach ${store.place} on this computer. ${store.unavailableHint} ` +
+    "Or use Master password."
+  );
+}
+
+/**
  * Under a connect-time prompt's save box before any storage choice exists
  * (#5187). The box ticks locally; the chooser opens only after the connect
  * succeeds, never over the prompt (#5867).
@@ -227,10 +241,15 @@ const OTHER_CHOICES: CredentialStorageChoiceCopy[] = [
  * The storage mode the first-use chooser pre-selects and badges "Recommended":
  * the system store on an installed copy (strongest, nothing extra to unlock),
  * Master password on a portable copy (#7200), whose vault travels with it
- * while the system store stays on the host computer.
+ * while the system store stays on the host computer, and Master password when
+ * the system store can't be reached (`systemStoreReachable === false`, #9477).
+ * `undefined`/`null` reachability means unknown (macOS, not probed): no change.
  */
-export function recommendedCredentialStorageMode(portable = false): CredentialStorageMode {
-  return portable ? "master_password" : "os_keychain";
+export function recommendedCredentialStorageMode(
+  portable = false,
+  systemStoreReachable?: boolean | null
+): CredentialStorageMode {
+  return portable || systemStoreReachable === false ? "master_password" : "os_keychain";
 }
 
 /**
@@ -241,20 +260,29 @@ export function recommendedCredentialStorageMode(portable = false): CredentialSt
  * (#7183): "macOS Keychain", "Windows Credential Manager" or "Secret Service
  * keyring". The "Recommended" badge sits on
  * {@link recommendedCredentialStorageMode}; on a `portable` copy the system
- * store also says that it stays on this computer (#7200).
+ * store also says that it stays on this computer (#7200). When the system store
+ * can't be reached (`systemStoreReachable === false`, #9477) its card carries
+ * {@link systemStoreUnreachableText} instead, the more urgent of the two lines.
  */
 export function credentialStorageChoices(
   platform?: Platform,
-  portable = false
+  portable = false,
+  systemStoreReachable?: boolean | null
 ): CredentialStorageChoiceCopy[] {
   const store = credentialStoreName(platform);
-  const recommended = recommendedCredentialStorageMode(portable);
+  const recommended = recommendedCredentialStorageMode(portable, systemStoreReachable);
+  const note =
+    systemStoreReachable === false
+      ? systemStoreUnreachableText(platform)
+      : portable
+        ? PORTABLE_SYSTEM_STORE_NOTE
+        : undefined;
   const choices: CredentialStorageChoiceCopy[] = [
     {
       mode: "os_keychain",
       label: store.label,
       description: store.description,
-      ...(portable ? { note: PORTABLE_SYSTEM_STORE_NOTE } : {}),
+      ...(note ? { note } : {}),
     },
     ...OTHER_CHOICES,
   ];

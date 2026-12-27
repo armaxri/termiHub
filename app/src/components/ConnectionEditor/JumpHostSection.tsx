@@ -1,9 +1,18 @@
-import { useCallback, useId, useMemo, useState } from "react";
-import { ArrowLeftRight, Plus, Trash2, FileDown } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
+import { ArrowDown, ArrowLeftRight, ArrowUp, Plus, Trash2, FileDown } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import type { JumpHostConfig } from "@/types/connection";
 import type { SettingsSchema } from "@/types/schema";
-import { Checkbox, Field, Tooltip } from "@/components/ui";
+import { Button, Checkbox, Field, HelpTip, Tooltip, toast } from "@/components/ui";
 import { jumpHostInlineFields, type SavedConnectionOption } from "@/utils/jumpHost";
 import type { StoredSecretsControl } from "@/components/DynamicForm/storedSecrets";
 import { JumpHostEntry } from "./JumpHostEntry";
@@ -11,6 +20,15 @@ import { JumpHostPathDisplay } from "./JumpHostPathDisplay";
 import { SshConfigImportDialog } from "./SshConfigImportDialog";
 import { hopLabelPrefix } from "./jumpHostFields";
 import { useRevealedErrors } from "@/hooks/useRevealedErrors";
+import {
+  announceReorder,
+  applyReorderMove,
+  reorderKeyShortcuts,
+  reorderShortcutDelta,
+  reorderShortcutHint,
+} from "@/hooks/useListReorder";
+import { showUndoToast } from "@/utils/undoableDelete";
+import { useHopIds } from "./jumpHostHopIds";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 interface JumpHostSectionProps {
@@ -73,13 +91,34 @@ function hopTitle(index: number, total: number): string {
 }
 
 /**
+ * How a hop is named in its buttons, its Undo offer and a move announcement:
+ * "Jump host" alone, "Hop 2" in a chain, with its address when it has one.
+ */
+function hopName(index: number, total: number, hop: JumpHostConfig): string {
+  const base = hopLabelPrefix(index, total);
+  const host = hop.host?.trim();
+  return host ? `${base} (${host})` : base;
+}
+
+/** Whether `target` takes typed text, where the reorder keys select text instead. */
+function isTextEntry(target: EventTarget): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target.isContentEditable
+  );
+}
+
+/**
  * "Jump host" section of the connection editor, shared by every type that
  * reaches its target through SSH hops: SSH, RDP and VNC (#9101).
  *
  * Supports one or more hops (OpenSSH `-J` style), ordered outermost →
  * innermost. Every hop, even a lone one, renders in a titled, removable card and
  * its field labels name the hop, so its fields never look like the target's
- * (#6477). The connection path comes first, then the hops, the explanation and
+ * (#6477). A card moves up or down the route and its Remove offers Undo
+ * (#9447). The connection path comes first, then the hops, the explanation and
  * the "Add another hop" action. Writes the settings' `proxyJump` array.
  */
 export function JumpHostSection({
@@ -136,6 +175,22 @@ export function JumpHostSection({
     [savedConnections]
   );
 
+  // A stable card id per hop (#9447): a card and its fields' local state
+  // follow the hop through a move, a remove or an undo.
+  const { ids, expect } = useHopIds(hops);
+  // The latest chain, for an Undo pressed after later edits.
+  const latest = useRef({ hops, ids });
+  latest.current = { hops, ids };
+
+  /** Emit `next` (with each hop's card id); an empty chain turns jump hosts off. */
+  const emit = useCallback(
+    (next: JumpHostConfig[], nextIds: string[]) => {
+      expect({ hops: next, ids: nextIds });
+      onChange(next.length > 0 ? next : undefined);
+    },
+    [expect, onChange]
+  );
+
   const toggleEnabled = useCallback(
     (checked: boolean) => {
       onChange(checked ? [defaultHop()] : undefined);
@@ -154,12 +209,74 @@ export function JumpHostSection({
     onChange([...hops, defaultHop()]);
   }, [onChange, hops]);
 
+  // The control to give focus back to once a move has re-rendered the cards:
+  // it stays on the moved hop, or on its other move button when this one is
+  // now off (moved to the top or the bottom).
+  const refocus = useRef<{ el: HTMLElement; fallback?: string } | null>(null);
+  useLayoutEffect(() => {
+    const target = refocus.current;
+    if (!target) return;
+    refocus.current = null;
+    const { el, fallback } = target;
+    const off = (el as HTMLButtonElement).disabled === true;
+    const next =
+      off && fallback
+        ? el.closest("[data-hop-id]")?.querySelector<HTMLElement>(`[data-testid="${fallback}"]`)
+        : el;
+    if (next?.isConnected && document.activeElement !== next) next.focus();
+  });
+
+  /** Move hop `index` one place up (`-1`) or down (`1`) in the route. */
+  const moveHop = useCallback(
+    (index: number, delta: -1 | 1) => {
+      const newIndex = index + delta;
+      if (newIndex < 0 || newIndex >= hops.length) return;
+      const move = { oldIndex: index, newIndex };
+      emit(applyReorderMove(hops, move), applyReorderMove(ids, move));
+      announceReorder(hopName(index, hops.length, hops[index]), newIndex + 1, hops.length);
+    },
+    [emit, hops, ids]
+  );
+
+  // Undo offers still open: closed with the editor, so an Undo never writes
+  // into a connection that is no longer being edited.
+  const undoToasts = useRef(new Set<string | number>());
+  useEffect(() => {
+    const open = undoToasts.current;
+    return () => {
+      for (const id of open) toast.dismiss(id);
+      open.clear();
+    };
+  }, []);
+
+  /** Remove hop `index`, with an Undo that puts it back with every field (#9447). */
   const removeHop = useCallback(
     (index: number) => {
-      const next = hops.filter((_, i) => i !== index);
-      onChange(next.length > 0 ? next : undefined);
+      const removed = hops[index];
+      const removedId = ids[index];
+      const host = removed.connectionId ? displayHost(removed) : removed.host?.trim();
+      emit(
+        hops.filter((_, i) => i !== index),
+        ids.filter((_, i) => i !== index)
+      );
+      // A short title that fits the toast; the hop's address goes underneath.
+      const toastId = showUndoToast(`${hopLabelPrefix(index, hops.length)} removed`, {
+        testId: "jump-host-removed-toast",
+        description: host || undefined,
+        onUndo: () => {
+          undoToasts.current.delete(toastId);
+          const { hops: now, ids: nowIds } = latest.current;
+          const at = Math.min(index, now.length);
+          const next = [...now];
+          const nextIds = [...nowIds];
+          next.splice(at, 0, removed);
+          nextIds.splice(at, 0, removedId);
+          emit(next, nextIds);
+        },
+      });
+      undoToasts.current.add(toastId);
     },
-    [onChange, hops]
+    [emit, hops, ids, displayHost]
   );
 
   const titleIdBase = useId();
@@ -192,31 +309,46 @@ export function JumpHostSection({
       {enabled && (
         <>
           {/* The same helper as "Fill from ~/.ssh/config…" beside Host, scoped
-              to the chain, so it shares the verb and shows only while the
-              chain is on (#8890). */}
-          <button
-            type="button"
-            className="jump-host__import"
+              to the chain, so it shares the verb, the look and the icon, and
+              shows only while the chain is on (#8890, #9447). */}
+          <Button
+            variant="ghost"
+            size="xs"
+            className="jump-host__action"
             title="Replaces the jump-host chain with the ProxyJump hops of one OpenSSH config entry."
+            icon={<FileDown size={ICON_SIZE.xs} aria-hidden />}
             onClick={() => setImportOpen(true)}
             data-testid="jump-host-import-open"
           >
-            <FileDown size={ICON_SIZE.xs} aria-hidden />
             Fill chain from ~/.ssh/config…
-          </button>
+          </Button>
 
           {/* The route first, so the user sees where the hops sit (#6477). */}
           <JumpHostPathDisplay hops={hops.map(displayHost)} target={targetHost ?? ""} />
 
           {hops.map((hop, i) => {
-            const titleId = `${titleIdBase}-hop-${i}`;
+            const titleId = `${titleIdBase}-hop-${ids[i]}`;
+            const name = hopName(i, hops.length, hop);
+            const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+              // The shared reorder keys, but never while typing in a field:
+              // there they select text.
+              if (isTextEntry(e.target)) return;
+              const delta = reorderShortcutDelta(e);
+              if (delta === null) return;
+              e.preventDefault();
+              if (e.target instanceof HTMLElement) refocus.current = { el: e.target };
+              moveHop(i, delta);
+            };
             return (
+              // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the hop card catches the shared reorder keys bubbling up from its controls (#9447); it is not a control itself
               <div
                 className="jump-host__card"
-                key={i}
+                key={ids[i]}
+                data-hop-id={ids[i]}
                 role="group"
                 aria-labelledby={titleId}
                 data-testid={`jump-host-card-${i}`}
+                onKeyDown={onKeyDown}
               >
                 <div className="jump-host__card-head">
                   <span
@@ -226,15 +358,60 @@ export function JumpHostSection({
                   >
                     {hopTitle(i, hops.length)}
                   </span>
-                  <button
-                    type="button"
-                    className="jump-host__card-remove"
-                    onClick={() => removeHop(i)}
-                    data-testid={`jump-host-remove-${i}`}
-                  >
-                    <Trash2 size={ICON_SIZE.xs} aria-hidden />
-                    Remove
-                  </button>
+                  <span className="jump-host__card-actions">
+                    {hops.length > 1 && (
+                      <>
+                        <Tooltip content={`Move up (${reorderShortcutHint("Up")})`}>
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            iconOnly
+                            icon={<ArrowUp size={ICON_SIZE.xs} aria-hidden />}
+                            aria-label={`Move ${name} up`}
+                            aria-keyshortcuts={reorderKeyShortcuts()}
+                            disabled={i === 0}
+                            onClick={(e) => {
+                              refocus.current = {
+                                el: e.currentTarget,
+                                fallback: "jump-host-move-down",
+                              };
+                              moveHop(i, -1);
+                            }}
+                            data-testid="jump-host-move-up"
+                          />
+                        </Tooltip>
+                        <Tooltip content={`Move down (${reorderShortcutHint("Down")})`}>
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            iconOnly
+                            icon={<ArrowDown size={ICON_SIZE.xs} aria-hidden />}
+                            aria-label={`Move ${name} down`}
+                            aria-keyshortcuts={reorderKeyShortcuts()}
+                            disabled={i === hops.length - 1}
+                            onClick={(e) => {
+                              refocus.current = {
+                                el: e.currentTarget,
+                                fallback: "jump-host-move-up",
+                              };
+                              moveHop(i, 1);
+                            }}
+                            data-testid="jump-host-move-down"
+                          />
+                        </Tooltip>
+                      </>
+                    )}
+                    <Button
+                      variant="danger"
+                      size="xs"
+                      icon={<Trash2 size={ICON_SIZE.xs} aria-hidden />}
+                      aria-label={`Remove ${name}`}
+                      onClick={() => removeHop(i)}
+                      data-testid={`jump-host-remove-${i}`}
+                    >
+                      Remove
+                    </Button>
+                  </span>
                 </div>
                 <JumpHostEntry
                   hop={hop}
@@ -254,29 +431,23 @@ export function JumpHostSection({
             termiHub signs in to the jump {hops.length > 1 ? "hosts" : "host"} first, then connects
             to the target from there. Each jump host must allow TCP forwarding.{" "}
             {targetNote && <span data-testid="jump-host-target-note">{targetNote} </span>}
-            <Tooltip
-              content="The same as OpenSSH's -J option (ProxyJump). Hops are listed from the first one you reach to the last one before the target."
-              data-testid="jump-host-hint-openssh-tooltip"
-            >
-              <button
-                type="button"
-                className="jump-host__term"
-                data-testid="jump-host-hint-openssh"
-              >
-                OpenSSH equivalent
-              </button>
-            </Tooltip>
+            {/* The OpenSSH jargon stays behind the app's one "?" help (#6477, #9447). */}
+            <HelpTip name="the OpenSSH equivalent" data-testid="jump-host-hint-openssh">
+              The same as OpenSSH&apos;s -J option (ProxyJump). Hops are listed from the first one
+              you reach to the last one before the target.
+            </HelpTip>
           </p>
 
-          <button
-            type="button"
-            className="jump-host__add-hop"
+          <Button
+            variant="secondary"
+            size="sm"
+            className="jump-host__action"
+            icon={<Plus size={ICON_SIZE.xs} aria-hidden />}
             onClick={addHop}
             data-testid="jump-host-add-hop"
           >
-            <Plus size={ICON_SIZE.xs} aria-hidden />
             Add another hop
-          </button>
+          </Button>
 
           {warnings.map((w, i) => (
             <p

@@ -5,6 +5,8 @@ import { AgentSessionInfo, AgentDefinitionInfo } from "@/services/api";
 import { focusTabAnywhere } from "@/store/focusTab";
 import { markTerminalRefocusPending } from "@/components/Terminal/terminalRefocus";
 import { openAgentShellSession } from "./openAgentShellSession";
+import { collectLiveTabs } from "@/store/layoutHelpers";
+import { agentSerialTabTitle, numberedTabTitle } from "@/utils/defaultTabTitle";
 import { sessionBoundDefinition, type OpenableAgentSession } from "@/utils/sessionBoundDefinition";
 
 /**
@@ -21,9 +23,16 @@ export function useAgentSessionActions(
   const refreshAgentSessions = useAppStore((s) => s.refreshAgentSessions);
   const handleNewShellSession = useCallback(() => openAgentShellSession(agent), [agent]);
 
+  // A serial tab names the agent and the port (`pi · ttyUSB0`, #9469), like
+  // a shell tab, numbered when taken; the session on the agent takes the same
+  // title, so its sidebar entry names the agent too.
   const handleNewSerialSession = useCallback(
     (port: string) => {
-      addTab(`Serial: ${port}`, "remote-session", {
+      const title = numberedTabTitle(
+        agentSerialTabTitle(agent.name, port),
+        collectLiveTabs(useAppStore.getState()).map((t) => t.title)
+      );
+      addTab(title, "remote-session", {
         type: "remote-session",
         config: {
           agentId: agent.id,
@@ -31,10 +40,11 @@ export function useAgentSessionActions(
           // The agent's serial backend reads `port` (#6970).
           port,
           persistent: false,
+          title,
         },
       });
     },
-    [agent.id, addTab]
+    [agent.id, agent.name, addTab]
   );
 
   const handleAttachSession = useCallback(

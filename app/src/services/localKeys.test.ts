@@ -14,6 +14,7 @@ import {
 import { treeRowKeyShortcuts } from "@/utils/treeRowKeys";
 import { SERVICE_ROW_SHORTCUTS } from "@/utils/serviceModel";
 import { stepKeyShortcuts } from "@/components/AutomationEditor/stepKeys";
+import { reorderKeyShortcuts } from "@/hooks/useListReorder";
 
 const SRC = resolve(__dirname, "..");
 const DOCS = resolve(SRC, "..", "..", "docs", "keyboard-shortcuts.md");
@@ -28,6 +29,9 @@ const FILE_CONTEXTS: Record<string, LocalKeyContextId[]> = {
   "components/AutomationSidebar/AutomationRow.tsx": ["treeRow"],
   // An automation step's handle (#9306).
   "components/AutomationEditor/StepRow.tsx": ["automationStep"],
+  // A jump host hop card moves with the shared list reorder keys (#9447);
+  // it offers none of the row's other keys.
+  "components/ConnectionEditor/JumpHostSection.tsx": ["listRow"],
   "components/Sidebar/AgentNode/AgentConnectionItem.tsx": ["treeRow"],
   "components/Sidebar/AgentNode/AgentFolderNode.tsx": ["treeRow"],
   "components/Sidebar/AgentNode/AgentHeader.tsx": ["treeRow"],
@@ -65,6 +69,7 @@ const DYNAMIC_VALUES: Record<string, () => string[]> = {
   "treeRowKeyShortcuts({ delete: true })": () => [treeRowKeyShortcuts({ delete: true })],
   shortcuts: () => Object.values(SERVICE_ROW_SHORTCUTS),
   "stepKeyShortcuts()": () => [stepKeyShortcuts(true), stepKeyShortcuts(false)],
+  "reorderKeyShortcuts()": () => [reorderKeyShortcuts(true), reorderKeyShortcuts(false)],
   // Checked where each surface passes its keys in as `ariaKeyShortcuts=`.
   ariaKeyShortcuts: () => [],
 };

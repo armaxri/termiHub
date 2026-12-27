@@ -87,18 +87,18 @@ describe("checkLinks", () => {
 });
 
 describe("checkAboutLink", () => {
-  const about = (url) => ({
-    "app/src/components/Settings/AboutSettings.tsx": `const PRIVACY_URL = "${url}";`,
+  const about = (docPath) => ({
+    "app/src/services/helpLinks.ts": `export const PRIVACY_DOC: DocLink = { path: "${docPath}" };`,
   });
   it("accepts a URL naming an existing repo file", () => {
     const root = repo({
-      ...about("https://github.com/armaxri/termiHub/blob/main/docs/privacy.md"),
+      ...about("docs/privacy.md"),
       "docs/privacy.md": "# Privacy\n",
     });
     expect(checkAboutLink(root)).toEqual([]);
   });
   it("rejects a URL naming a missing file", () => {
-    const root = repo(about("https://github.com/armaxri/termiHub/blob/main/docs/nope.md"));
+    const root = repo(about("docs/nope.md"));
     expect(checkAboutLink(root)[0]).toMatch(/docs\/nope\.md, which does not exist/);
   });
 });
