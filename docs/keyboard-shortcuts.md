@@ -721,6 +721,24 @@ Focus panel, tab reordering or, on Linux desktops, workspace switching, and
 <kbd>F6</kbd> moves between the window's regions. While the remote pane has no session
 picked, <kbd>→</kbd> lands on its session picker.
 
+## Transfers panel keys
+
+The Transfers panel's list, and the transfer list in a remote desktop's Files popover,
+is one Tab stop, like the sidebar lists. Each control names the file it acts on
+("Pause report.pdf", "Remove report.pdf from the list"). When a row has focus:
+
+| Key                              | Action                                                          |
+| -------------------------------- | --------------------------------------------------------------- |
+| <kbd>↑</kbd> / <kbd>↓</kbd>      | Move to the row above or below                                  |
+| <kbd>Home</kbd> / <kbd>End</kbd> | Move to the first or last row                                   |
+| <kbd>→</kbd> / <kbd>←</kbd>      | Move to the row's controls and along them; ← returns to the row |
+| <kbd>Enter</kbd>                 | Open or close a folder row's files                              |
+| <kbd>A–Z</kbd> / <kbd>0–9</kbd>  | Type a name to jump to the next row that starts with it         |
+
+When a removed row had focus, the row now in its place takes it. Minimizing the panel
+moves focus to the status-bar Transfers item, and the panel does not collapse by itself
+while focus is in it.
+
 ## Terminal search keys
 
 In the terminal's search bar:
