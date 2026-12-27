@@ -180,7 +180,7 @@ export function UpdateSettings({ visibleFields, onScreen = true }: UpdateSetting
                     size="sm"
                     className="update-indicator__dot"
                   />
-                  <span className="build-info__id" data-testid="update-latest-version">
+                  <span className="update-settings__version" data-testid="update-latest-version">
                     v{updateInfo.latestVersion}
                   </span>
                   <span

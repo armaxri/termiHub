@@ -3,6 +3,8 @@ import { ChevronRight, Pencil, Play } from "lucide-react";
 import {
   BreakableToken,
   Button,
+  DetailsList,
+  DetailsRow,
   MenuItem,
   RowMenu,
   rowActionsClassName,
@@ -139,24 +141,24 @@ export function HistoryGapRow({ gap, expanded, onToggle, rowRef, rowProps }: His
       </RowMenu>
       {expanded ? (
         <div className="automation-history__details" id={detailsId} data-testid={detailsId}>
-          <dl className="automation-history__facts">
-            <dt>{t("automationHistory.schedule")}</dt>
-            <dd>{gap.scheduleName}</dd>
-            <dt>Outcome</dt>
-            <dd>{label}</dd>
-            <dt>{summary.kind === "missed" ? t("automationHistory.due") : "When"}</dt>
-            <dd>{formatDayTime(summary.when)}</dd>
-            <dt>{t("automationHistory.reason")}</dt>
-            <dd data-testid={`automation-gap-reason-${gap.id}`}>
+          <DetailsList density="compact" className="automation-history__facts">
+            <DetailsRow label={t("automationHistory.schedule")}>{gap.scheduleName}</DetailsRow>
+            <DetailsRow label="Outcome">{label}</DetailsRow>
+            <DetailsRow label={summary.kind === "missed" ? t("automationHistory.due") : "When"}>
+              {formatDayTime(summary.when)}
+            </DetailsRow>
+            <DetailsRow
+              label={t("automationHistory.reason")}
+              data-testid={`automation-gap-reason-${gap.id}`}
+            >
               <BreakableToken text={summary.reason ?? t("schedule.last.unknownReason")} />
-            </dd>
+            </DetailsRow>
             {next !== null ? (
-              <>
-                <dt>What to do</dt>
-                <dd data-testid={`automation-gap-next-${gap.id}`}>{next}</dd>
-              </>
+              <DetailsRow label="What to do" data-testid={`automation-gap-next-${gap.id}`}>
+                {next}
+              </DetailsRow>
             ) : null}
-          </dl>
+          </DetailsList>
           <div className="automation-history__actions">
             <Button
               variant="secondary"
