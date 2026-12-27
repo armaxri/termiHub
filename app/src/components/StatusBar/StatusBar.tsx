@@ -7,6 +7,7 @@ import { needsLook } from "@/utils/serviceRows";
 import { showServicesView } from "@/components/ServicesSidebar/servicesView";
 import { useAppStore, getActiveTab, monitorKeyForTab } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
+import { agentIdOfConfig } from "@/utils/agentFeatures";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { useProjectedMonitors } from "@/store/useProjectedMonitors";
 import {
@@ -742,6 +743,12 @@ function MonitoringStatus() {
   const activeTabId = useAppStore((s) => getActiveTab(s)?.id ?? null);
   const activeTabConnectionType = useAppStore((s) => getActiveTab(s)?.connectionType ?? null);
   const activeTabConfig = useAppStore((s) => getActiveTab(s)?.config ?? undefined);
+  // The agent hosting an agent session, for its own monitoring switch (#9472).
+  const { remoteAgents } = useProjectedAgents();
+  const activeTabAgentId = agentIdOfConfig(activeTabConfig);
+  const activeTabAgent = activeTabAgentId
+    ? remoteAgents.find((a) => a.id === activeTabAgentId)
+    : undefined;
   // #2621 mount-gate cut: the active tab's exited state, region-derived (OR'd with
   // the local slice). The hook is called unconditionally with a stable "" key when
   // no tab is active (an empty key never matches a session, so `exited` is false).
@@ -788,6 +795,7 @@ function MonitoringStatus() {
         config: activeTabConfig,
         globalEnabled: globalMonitoringEnabled,
         monitorLocalShells,
+        agent: activeTabAgent,
       })
     : false;
 

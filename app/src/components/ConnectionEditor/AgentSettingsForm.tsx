@@ -1,6 +1,7 @@
 /**
- * Form for editing agent runtime settings that take effect: the default shell
- * and starting directory of new shell sessions, the background session
+ * Form for editing agent runtime settings that take effect: the agent's
+ * monitoring, file browser and Docker switches (#9472), the default shell and
+ * starting directory of new shell sessions, the background session
  * scrollback buffer (#9466), and the agent's log level and verbose protocol
  * tracing (#9473).
  *
@@ -95,14 +96,43 @@ export function AgentSettingsForm({
 
   return (
     <div>
-      {/*
-        NOTE (#9466): System monitoring, File browser (SFTP) and Docker sessions
-        are intentionally NOT rendered. Neither the agent nor the desktop
-        honours them yet, so a control here only persisted an inert preference
-        that silently did nothing (the same rule agentSchema.ts follows). The
-        fields stay in AgentSettings for tolerant loading; re-add each control
-        once it takes effect (#9472).
-      */}
+      <div className="settings-panel__category">
+        <h3 className="settings-panel__category-title">Features</h3>
+
+        <SettingsField
+          label="System monitoring"
+          hint="Show CPU, memory and disk usage of this agent's sessions in the status bar."
+        >
+          <Toggle
+            checked={settings.enableMonitoring}
+            onCheckedChange={(v) => update("enableMonitoring", v)}
+            aria-label="System monitoring"
+          />
+        </SettingsField>
+
+        <SettingsField
+          label="File browser (SFTP)"
+          hint="Browse and transfer the files of this agent's sessions."
+        >
+          <Toggle
+            checked={settings.enableFileBrowser}
+            onCheckedChange={(v) => update("enableFileBrowser", v)}
+            aria-label="File browser (SFTP)"
+          />
+        </SettingsField>
+
+        <SettingsField
+          label="Docker sessions"
+          hint="Open terminal sessions inside Docker containers on the remote host."
+        >
+          <Toggle
+            checked={settings.enableDocker}
+            onCheckedChange={(v) => update("enableDocker", v)}
+            aria-label="Docker sessions"
+          />
+        </SettingsField>
+      </div>
+
       <div className="settings-panel__category">
         <h3 className="settings-panel__category-title">Session defaults</h3>
 

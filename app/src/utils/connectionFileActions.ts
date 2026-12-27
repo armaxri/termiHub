@@ -15,6 +15,7 @@ import { currentSettingsView } from "@/store/settingsBridge";
 import { currentTransfersView } from "@/store/transfersBridge";
 import type { SavedConnection } from "@/types/connection";
 import type { TerminalTab } from "@/types/terminal";
+import { agentFeatureEnabled, type AgentFeatureSource } from "@/utils/agentFeatures";
 import { findAgentConnectionType } from "@/utils/agentSessionType";
 import { isAgentTunnelledGraphicalType } from "@/utils/agentGraphicalTunnel";
 import { resolveFeatureEnabled } from "@/utils/featureFlags";
@@ -59,15 +60,21 @@ export function connectionFileActions(
 
 /**
  * What a connection saved on an agent offers for files: its session type, in
- * the agent's own registry, must browse files. A VNC or RDP definition opens
- * a remote-desktop tab on this computer, never a file session.
+ * the agent's own registry, must browse files, and the agent's own File
+ * browser switch must be on (#9472). A VNC or RDP definition opens a
+ * remote-desktop tab on this computer, never a file session.
  */
 export function agentDefinitionFileActions(
   sessionType: string,
   agentTypes: ConnectionTypeInfo[],
-  globalFileBrowserEnabled: boolean
+  globalFileBrowserEnabled: boolean,
+  agent?: AgentFeatureSource | null
 ): ConnectionFileActions {
-  if (!globalFileBrowserEnabled || isAgentTunnelledGraphicalType(sessionType)) {
+  if (
+    !globalFileBrowserEnabled ||
+    !agentFeatureEnabled(agent, "fileBrowser") ||
+    isAgentTunnelledGraphicalType(sessionType)
+  ) {
     return NO_FILE_ACTIONS;
   }
   const fileBrowser = findAgentConnectionType(agentTypes, sessionType)?.capabilities.fileBrowser;
