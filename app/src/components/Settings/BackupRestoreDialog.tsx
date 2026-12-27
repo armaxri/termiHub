@@ -18,7 +18,15 @@ import type {
   OtherFileKind,
 } from "@/types/backup";
 import type { VaultConflictStrategy } from "@/types/credential";
-import { Modal, Button, Checkbox, InlineStatus, SecretField, toast } from "@/components/ui";
+import {
+  Callout,
+  Modal,
+  Button,
+  Checkbox,
+  InlineStatus,
+  SecretField,
+  toast,
+} from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import { BackupSectionRow, isNothingNew, type SectionChoice } from "./BackupSectionRow";
@@ -629,17 +637,23 @@ export function BackupRestoreDialog({
               />
               Save a safety copy first, so this restore can be undone
             </label>
-            {replacing && replacing.length > 0 && (
-              <p
-                className={safetyCopy ? "credential-vault__note" : "credential-vault__warning"}
-                data-testid="backup-restore-replace-warning"
-              >
-                {replaceWarningText(
-                  replacing.map((s) => s.label),
-                  safetyCopy
-                )}
-              </p>
-            )}
+            {replacing &&
+              replacing.length > 0 &&
+              (safetyCopy ? (
+                <p className="credential-vault__note" data-testid="backup-restore-replace-warning">
+                  {replaceWarningText(
+                    replacing.map((s) => s.label),
+                    safetyCopy
+                  )}
+                </p>
+              ) : (
+                <Callout tone="warning" data-testid="backup-restore-replace-warning">
+                  {replaceWarningText(
+                    replacing.map((s) => s.label),
+                    safetyCopy
+                  )}
+                </Callout>
+              ))}
             {willRestart && (
               <p className="credential-vault__note" data-testid="backup-restore-restart-note">
                 {copy.restartNote}

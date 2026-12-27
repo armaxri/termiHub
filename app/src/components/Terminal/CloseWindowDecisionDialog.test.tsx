@@ -148,7 +148,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
     // Its plain name, its address and its state, as in Open connections.
     expect(db.querySelector(".oc-row__name")?.textContent).toBe("Shop database");
     expect(db.textContent).toContain("localhost:15432");
-    expect(db.querySelector(".oc-row__badge")?.textContent).toBeTruthy();
+    expect(db.querySelector(".oc-row__state")?.textContent).toBeTruthy();
     // "Will be stopped" is the header's, said once, never per row.
     const dialog = q("close-window-decision-dialog");
     expect(dialog.textContent).not.toContain("Will be stopped");

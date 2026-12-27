@@ -4,6 +4,7 @@ import { KeyRound, Plus, RefreshCw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import {
   Button,
+  Callout,
   ConfirmDeleteDialog,
   DeleteMenuItem,
   InlineRenameInput,
@@ -222,12 +223,8 @@ export function SharedCredentialsSettings() {
         </ul>
       )}
       {refusal && (
-        <div
-          className="credential-vault__warning"
-          role="alert"
-          data-testid="shared-credentials-in-use"
-        >
-          <p className="shared-credentials__refusal">{refusal.message}</p>
+        <Callout tone="warning" role="alert" data-testid="shared-credentials-in-use">
+          <p>{refusal.message}</p>
           <ul className="shared-credentials__users">
             {refusal.usages.map((u) => (
               <li key={`${u.ownerKind}:${u.ownerId}`}>
@@ -236,7 +233,7 @@ export function SharedCredentialsSettings() {
               </li>
             ))}
           </ul>
-        </div>
+        </Callout>
       )}
       <SharedCredentialDialog mode={dialog} onClose={() => setDialog(null)} />
       {/* The shared delete confirmation (#9688). It always asks and offers no

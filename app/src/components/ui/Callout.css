@@ -1,0 +1,138 @@
+/* The one in-dialog callout (#9675): every warning, info or refusal box inside
+   a dialog, a settings page or a detail panel draws this. [icon | title, body,
+   actions] in a tinted box. The tints are the pane notice's (PaneNotice.css):
+   a 12% status mix for the fill, a 30% status mix for the edge. Every line of
+   text is --text-primary (#5744: --text-secondary misses AA on the tints); the
+   tint, edge and icon carry the tone. */
+.ui-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  margin: 0;
+  padding: var(--spacing-sm) var(--spacing-md);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+  list-style: none;
+  min-width: 0;
+}
+
+/* A quiet note that changes no risk (a plugin's sandbox note). */
+.ui-callout--neutral {
+  border-color: var(--border-primary);
+}
+
+.ui-callout--info {
+  border-color: color-mix(in srgb, var(--color-info) 30%, transparent);
+  background: color-mix(in srgb, var(--color-info) 12%, transparent);
+  color: var(--text-primary);
+}
+
+.ui-callout--success {
+  border-color: color-mix(in srgb, var(--color-success) 30%, transparent);
+  background: color-mix(in srgb, var(--color-success) 12%, transparent);
+  color: var(--text-primary);
+}
+
+.ui-callout--warning {
+  border-color: color-mix(in srgb, var(--color-warning) 30%, transparent);
+  background: color-mix(in srgb, var(--color-warning) 12%, transparent);
+  color: var(--text-primary);
+}
+
+.ui-callout--danger {
+  border-color: color-mix(in srgb, var(--color-error) 30%, transparent);
+  background: color-mix(in srgb, var(--color-error) 12%, transparent);
+  color: var(--text-primary);
+}
+
+/* The strongest callout in its dialog (#6475): a thick edge in the tone. */
+.ui-callout--emphasis {
+  border-left-width: var(--spacing-xs);
+}
+
+.ui-callout--emphasis.ui-callout--warning {
+  border-left-color: var(--color-warning);
+}
+
+.ui-callout--emphasis.ui-callout--danger {
+  border-left-color: var(--color-error);
+}
+
+.ui-callout--emphasis.ui-callout--info {
+  border-left-color: var(--color-info);
+}
+
+/* One icon size for every callout; the icon sits on the title line's centre. */
+.ui-callout__icon {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: calc(var(--font-size-sm) * 1.45);
+  color: var(--text-secondary);
+}
+
+.ui-callout__icon > svg,
+.ui-callout__icon > * {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+.ui-callout--info .ui-callout__icon {
+  color: var(--color-info);
+}
+
+.ui-callout--success .ui-callout__icon {
+  color: var(--color-success);
+}
+
+.ui-callout--warning .ui-callout__icon {
+  color: var(--color-warning);
+}
+
+.ui-callout--danger .ui-callout__icon {
+  color: var(--color-error);
+}
+
+.ui-callout__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
+.ui-callout__title {
+  margin: 0;
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+/* The body: prose with inline code, or block rows (a paragraph, a list, a
+   checkbox row) spaced evenly. Block flow, not flex, so inline text and code
+   stay on one line. `anywhere` is the last resort (#6392): a long name in it
+   must never set the dialog's minimum width. */
+.ui-callout__text {
+  min-width: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.ui-callout__text > :where(p, ul, ol, div, label) {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.ui-callout__text > * + * {
+  margin-top: var(--spacing-xs);
+}
+
+.ui-callout__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+}

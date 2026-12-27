@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BreakableToken, Button, ConfirmDialog } from "@/components/ui";
+import { BreakableToken, Button, ConfirmDialog, ListRow } from "@/components/ui";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { CLEAR_ACTION_LABELS } from "./clearActionLabels";
 import { ClearDataButton } from "./ClearDataButton";
@@ -228,9 +228,8 @@ export function ImportedWorkspaceConfirmations() {
             {group.rows.map((row) => {
               const label = rowLabel(row);
               return (
-                <li
+                <ListRow
                   key={`${group.id}-${row.key}-${row.usage?.tabLabel ?? ""}`}
-                  className="settings-panel__list-item"
                   data-testid={`imported-confirmation-${row.key}`}
                 >
                   <span className="settings-panel__list-item-body">
@@ -251,7 +250,7 @@ export function ImportedWorkspaceConfirmations() {
                     onClick={() => setPending({ scope: "one", key: row.key, label })}
                     data-testid={`imported-confirmation-revoke-${row.key}`}
                   />
-                </li>
+                </ListRow>
               );
             })}
           </ul>

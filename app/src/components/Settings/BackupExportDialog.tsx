@@ -12,7 +12,7 @@ import { useAppStore } from "@/store/appStore";
 import type { BackupExportResult, BackupSectionInfo } from "@/types/backup";
 import type { CredentialStorageMode, OsAuthInfo } from "@/types/credential";
 import { useOsAuthInfo } from "@/hooks/useOsAuthInfo";
-import { Modal, Button, Checkbox, toast, SecretField } from "@/components/ui";
+import { Callout, Modal, Button, Checkbox, toast, SecretField } from "@/components/ui";
 import type { ToastOptions } from "@/components/ui";
 import { MIN_EXPORT_PASSPHRASE_LENGTH } from "@/utils/passphraseStrength";
 import { NewSecretFields } from "@/components/CredentialStorage/NewSecretFields";
@@ -411,9 +411,9 @@ export function BackupExportDialog({
           {copy.lockedRule}
         </p>
       ) : (
-        <p className="credential-vault__warning" data-testid="backup-export-plain-warning">
+        <Callout tone="warning" data-testid="backup-export-plain-warning">
           {copy.plainWarning}
-        </p>
+        </Callout>
       )}
       {encrypt && (
         <>

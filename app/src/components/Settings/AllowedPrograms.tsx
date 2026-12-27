@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { Button } from "@/components/ui";
+import { Button, ListRow } from "@/components/ui";
 import { interpretersAmong } from "@/services/localProcessApi";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
@@ -44,7 +44,7 @@ export function AllowedPrograms({ programs, onRemove }: AllowedProgramsProps) {
       ) : (
         <ul className="settings-panel__list" data-testid="workflow-allowlist">
           {programs.map((program) => (
-            <li key={program} className="settings-panel__list-item">
+            <ListRow key={program}>
               <span className="settings-panel__list-item-body">
                 <code>{program}</code>
                 {interpreters.includes(program) && (
@@ -70,7 +70,7 @@ export function AllowedPrograms({ programs, onRemove }: AllowedProgramsProps) {
                 onClick={() => onRemove(program)}
                 data-testid={`workflow-allowlist-remove-${program}`}
               />
-            </li>
+            </ListRow>
           ))}
         </ul>
       )}

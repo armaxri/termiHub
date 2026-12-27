@@ -123,8 +123,8 @@ describe("PluginInstallDialog identity and wording (#6475)", () => {
     expect(before(more, provenance)).toBe(true);
     expect(before(provenance, sandbox)).toBe(true);
     // The added access is the strongest call-out; the sandbox note is neutral.
-    expect(more!.className).toContain("plugin-install__banner--emphasis");
-    expect(sandbox!.className).not.toContain("plugin-install__banner");
+    expect(more!.className).toContain("ui-callout--emphasis");
+    expect(sandbox!.getAttribute("data-tone")).toBe("neutral");
     // Every warning keeps its text.
     expect(sandbox!.textContent).toContain("only install native plugins from sources you trust");
     expect(provenance!.textContent).toContain("Signed — new publisher");

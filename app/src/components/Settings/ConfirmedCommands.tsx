@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
-import { BreakableToken, Button, ConfirmDialog, Disclosure, InlineStatus } from "@/components/ui";
+import {
+  BreakableToken,
+  Button,
+  ConfirmDialog,
+  Disclosure,
+  InlineStatus,
+  ListRow,
+} from "@/components/ui";
 import {
   listConfirmedLocalCommands,
   revokeConfirmedLocalCommands,
@@ -103,7 +110,7 @@ export function ConfirmedCommands() {
           </div>
           <ul className="settings-panel__list">
             {group.commands.map((command) => (
-              <li key={command.key} className="settings-panel__list-item">
+              <ListRow key={command.key}>
                 {command.path === undefined ? (
                   <span className="confirmed-commands__command">{commandLine(command)}</span>
                 ) : (
@@ -127,7 +134,7 @@ export function ConfirmedCommands() {
                   onClick={() => void revoke(group.automationId, command.key)}
                   data-testid={`confirmed-command-revoke-${command.key}`}
                 />
-              </li>
+              </ListRow>
             ))}
           </ul>
         </div>

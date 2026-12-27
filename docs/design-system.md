@@ -110,6 +110,7 @@ color alone.
 | `Disclosure`                                            | A "Details" / "Show more" control that opens content in place, see [Disclosures](#disclosures)                                                                                                                                         |
 | `Spinner`, `Progress`                                   | Indeterminate and determinate progress; `Progress` is the one bar, see [Bars](#bars)                                                                                                                                                   |
 | `TreeRow`, `TreeListRow`, `rowClassName`                | Sidebar and list rows: `TreeRow` for trees, `TreeListRow` for every sidebar list (#8114, #8147). They take hover, selected and focus from `ui/row.css`; a list never draws its own. "Active" is a marker, not a second selection style |
+| `ListRow`                                               | The one editable list row in Settings and the editors (#9677): a raised row with the sidebar's `--bg-hover` band (`.ui-list-row`, `ui/row.css`). A list never sets its padding, ground or hover                                        |
 | `StatusDot`, `AttentionMark`, `Chip`                    | A status dot (tone mapped to status tokens); the one attention mark of the status bar and activity bar (red octagon or amber triangle, #9495); a small icon + label pill                                                               |
 | `Badge`                                                 | The one small read-only status tag beside a name ("plugin", "Security", "Read-only", "Changed", "Default", a version), toned by meaning, see [Status badges](#status-badges)                                                           |
 | `ShowOnlyChips`, `ShowOnlyShown`, `NewMark`             | A list's counts as "Show only" chips and the "Only …. Show all" line under them (Services, Automation History, Monitors); the one "New" mark on an unseen entry (notifications, History runs)                                          |
@@ -117,6 +118,7 @@ color alone.
 | `DetailsList`, `DetailsRow`                             | The label / value details under a `ContentOverlay` (changed-connection prompt, deleted-connection tab) : left-aligned body text that wraps only between words (#9020)                                                                  |
 | `PaneNotice`                                            | The one notice pinned to the top of a pane: session ended, reconnecting, advisories                                                                                                                                                    |
 | `InlineStatus`                                          | An action's result shown beside the button                                                                                                                                                                                             |
+| `Callout`                                               | A warning, info or refusal box inside a dialog, a settings page or a detail panel                                                                                                                                                      |
 | `PickList`, `PickRow`                                   | A list of entries to tick ("which of these should come back?"): check box, name with its kind at the end of the line, details and a warning or failure line below (#8439)                                                              |
 | `LiveRegion`, `Announcer`                               | Screen-reader announcements                                                                                                                                                                                                            |
 | `ErrorBoundary`, `CrashFallback`                        | Containing a render crash to one region, with Retry                                                                                                                                                                                    |
@@ -168,6 +170,21 @@ is up (`attention`, an accent ring once; held still under reduced motion) and th
 says what was not sent. One rule decides "input is paused" for every surface
 (`Terminal/inputReady.ts`); the terminal menu's **Paste** is off then and gives the reason.
 
+A warning, info or refusal box inside a dialog, a settings page or a detail panel is a `Callout`
+(#9675): the plugin install and detail views, agent setup, agent update, the credential vault and
+backups, Run targets, portable mode, the recovery dialog and X server setup. It is a tinted box: the
+tone's 16px meaning icon (or the caller's glyph), an optional title in semibold, the body under it,
+then optional actions. The tone is `neutral` (a note that changes no risk), `info`, `success`,
+`warning` (weigh this before going on) or `danger` (refused, or failed). The tints are the
+`PaneNotice` ones: a 12% status mix for the fill and a 30% mix for the edge; `emphasis` adds a thick
+edge for the strongest callout in a dialog. All text is `--text-primary`. A host stylesheet only
+places a callout (margins); it never paints its own tinted box. `callout.guard.test.ts` enforces this.
+
+Pane notice or callout: a notice about the session of a whole pane (it ended, it reconnects, an
+advisory about the terminal) is a `PaneNotice` pinned to the pane. A box that explains something
+inside a dialog or a page's flow is a `Callout`. An action's result beside its button is an
+`InlineStatus`.
+
 A failure shown inside a panel's flow uses the same notice with `placement="inline"`: it sits
 between the form and the results, framed on every side in its tone. A network tool's failure is
 one: the failure glyph in the `error` tone (a permission limit in `warning`), the heading, one
@@ -195,21 +212,23 @@ A small boxed word beside a name is a `Badge` (#9674; `components/ui/Badge.tsx`,
 status, never a control: it has no hover and no pointer cursor. Its tone says what it means, never
 what a screen used to draw:
 
-| Tone      | Means                                     | Examples                                                                                                                                           |
-| --------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `neutral` | A plain fact or state (the default)       | "plugin", "Remote", "Unsaved", "Preview", "Default", "Changed", "overridden", a version, a count, a plugin's trust, an automation run's trigger    |
-| `info`    | Worth knowing, or a recommendation        | "Recommended" (password storage), "FTP" (its edit limits in the tooltip)                                                                           |
-| `accent`  | A mode the user turned on                 | "sudo" in the file editor, an agent update in progress                                                                                             |
-| `success` | A check that passed                       | a plugin's "Compatible" / "This computer", an agent that is up to date                                                                             |
-| `warning` | A limit, or something waiting on the user | "Read-only", "View only", "Native", "restart required", "unknown language", "Reconnecting…", an agent update available, a held-back plugin install |
-| `danger`  | A failure or something urgent             | "Security" (update), "Connection failed", "Session ended", an agent that needs an update                                                           |
+| Tone      | Means                                     | Examples                                                                                                                                                                                                   |
+| --------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `neutral` | A plain fact or state (the default)       | "plugin", "Remote", "Unsaved", "Preview", "Default", "Changed", "overridden", "Extended", "stopped", an adopted X server, a version, a count, a plugin's trust, an automation run's trigger                |
+| `info`    | Worth knowing, or a recommendation        | "Recommended" (password storage), "FTP" (its edit limits in the tooltip), "develop" (the build), a spawned session                                                                                         |
+| `accent`  | A mode the user turned on                 | "sudo" in the file editor, "Always" (a shell integration entry), a termiHub-managed X server, an agent update in progress                                                                                  |
+| `success` | A check that passed                       | a plugin's "Compatible" / "This computer", an agent that is up to date, a live connection or service ("alive", "Connected", "up")                                                                          |
+| `warning` | A limit, or something waiting on the user | "Read-only", "View only", "Native", "restart required", "unknown language", "Connecting…", "Reconnecting…", "paused", a service that runs but fails, an agent update available, a held-back plugin install |
+| `danger`  | A failure or something urgent             | "Security" (update), "Connection failed", "Session ended", "dead", "Error", an agent that needs an update                                                                                                  |
 
 A toned badge keeps its label in `--text-primary` on its tint (#5740); the outline, the tint and its
 glyph carry the tone, and the word or glyph carries the meaning, so the tone is never told by colour
 alone. A badge with a tooltip a keyboard user must reach takes `tabIndex={0}`. A component may give a
 badge a class for its place in a row (margins, flex, a cut), never for its look:
 `components/ui/badge.guard.test.ts` fails on a new badge-named rule outside `components/ui/` and on
-a look property in such a layout class. An access summary or a toggle is a `Chip`, not a badge.
+a look property in such a layout class. An access summary or a toggle is a `Chip`, not a badge. A
+status bar segment (the monitor's "Paused", "Stale", "Reconnecting…") is a `status-bar__item`, not a
+badge: it is not boxed.
 
 ## Disabled states
 
@@ -885,10 +904,11 @@ show the same items (#7908).
   in that one panel (#8464).
 - **Order**: the item's own actions first (Open, Run, Connect, Launch), a separator, then "Edit…",
   "Rename", "Duplicate", the list's own management items, and "Delete…" last after its separator.
-  In Recent and in the automation history the last item is "Remove from history"; in Plugins it is
+  In Recent, the automation history and a network tool's run history the last item is "Remove
+  from history" (#9687); in Plugins it is
   "Uninstall…", which asks first because an uninstall cannot be undone (#7967). A plugin's name is
   its manifest's and a run has no name of its own, so neither offers F2. In the automation history
-  Enter shows or hides a row's details.
+  Enter shows or hides a row's details; in a network tool's run history it opens the run.
 - **Rename** is inline: F2 or "Rename" turns the name into an inline input, Enter commits, Escape
   cancels. One inline-rename hook serves folders, connections, automations, file rows, session
   tabs and tab-group chips. Where an item has an automatic name (a tab's connection name, "Group
@@ -960,8 +980,8 @@ Exceptions:
 
 - **Remote file deletes** (File browser, Transfer) confirm only. They cannot be undone, and the
   dialog says so.
-- **Removing a history entry** ("Remove from history" in Recent) needs no confirmation; it offers
-  Undo.
+- **Removing a history entry** ("Remove from history" in Recent, the automation history and a
+  network tool's run history) needs no confirmation; it offers Undo.
 
 It is implemented once: `useUndoableDelete` (`app/src/hooks/`) renders the one `ConfirmDeleteDialog`
 (`app/src/components/ui/`) and shows the Undo toast, and the wording comes from the `delete.*`
@@ -1012,10 +1032,9 @@ confirmation of its own.
   They share one folder tree and behave identically: create, inline rename, collapse (the
   state persists), nest and move by drag, collapse all, expand all, sort by name, the empty-folder
   hint and tree keyboard navigation. Search shows matches with their folder path.
-- **Multi-select is implemented once** (#6838, #9685). Connections, agent connections,
-  automations and workspaces multi-select, and so do the file lists. Services does not yet: its
-  two groups delete through their own stores (#9698). The keys and clicks are the same
-  everywhere:
+- **Multi-select is implemented once** (#6838, #9685, #9698). Connections, agent connections,
+  automations, workspaces and services multi-select, and so do the file lists. The keys and clicks
+  are the same everywhere:
   - Ctrl/Cmd+click toggles a row, and Shift+click selects the range.
   - Shift+ArrowUp/Down extends the selection, and Ctrl/Cmd+Space toggles the focused row.
   - Ctrl/Cmd+A selects every visible row, and Escape clears the selection.
@@ -1027,6 +1046,13 @@ confirmation of its own.
   down are left out, and so is anything else that acts on one item. `useTreeSelection` holds the
   selection; a flat foldered list wires it with `useListSelection` and `useFlatRovingNav`'s
   `select`, and draws its bulk menu with `BulkRowMenuItems`.
+
+  Services selects within one group: a tunnel and a file server never share a selection, a row
+  of the other group starts a new one, and Ctrl/Cmd+A selects the selection's group
+  (`useListSelection`'s `groupOf`). A chained hop and an offline agent's services do not join.
+  Its bulk delete names which services run and are stopped; the stores delete them in turn
+  (`deleteTunnels`, `deleteEmbeddedServers`), and the one Undo brings them all back and starts
+  again what ran.
 
 - **The folder tree is implemented once.** `utils/folderTree.ts` flattens and filters folders and
   items (`flattenFolderTree`, `filterFolderTree`, `withoutHiddenFolders` while a delete waits for

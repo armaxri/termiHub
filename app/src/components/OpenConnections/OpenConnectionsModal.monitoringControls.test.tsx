@@ -164,7 +164,7 @@ describe("OpenConnectionsModal — per-host monitoring controls (#1233)", () => 
     await openMonitorRowMenu(KEY);
     expect(openMenuItem(`monitor-resume-${KEY}`)).not.toBeNull();
     expect(openMenuItem(`monitor-pause-${KEY}`)).toBeNull();
-    const badge = monitorSection()?.querySelector(".oc-row__badge");
+    const badge = monitorSection()?.querySelector(".oc-row__state");
     expect(badge?.textContent).toBe("Paused");
   });
 
@@ -175,9 +175,9 @@ describe("OpenConnectionsModal — per-host monitoring controls (#1233)", () => 
     useAppStore.setState({ connectMonitoring, disconnectMonitoring });
     await renderModal();
 
-    const badge = monitorSection()?.querySelector(".oc-row__badge");
+    const badge = monitorSection()?.querySelector(".oc-row__state");
     expect(badge?.textContent).toBe("Offline");
-    expect(badge?.classList.contains("oc-row__badge--error")).toBe(true);
+    expect(badge?.getAttribute("data-state")).toBe("error");
     await openMonitorRowMenu(KEY);
     expect(openMenuItem(`monitor-retry-${KEY}`)).not.toBeNull();
     // Nothing is collected while offline: no Pause, no interval (#9340).

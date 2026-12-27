@@ -187,7 +187,8 @@ for (const viewport of WINDOWS) {
         for (let i = 0; i < RUNS.length; i++) {
           await expectInViewport(page, id("network-history-view"), i);
           await expectInViewport(page, id("network-history-rerun"), i);
-          await expectInViewport(page, id("network-history-delete"), i);
+          await expectInViewport(page, id("network-history-remove"), i);
+          await expectInViewport(page, '[data-testid^="network-history-more-"]', i);
         }
         await shot(page, "history--list", ".network-panel");
       });

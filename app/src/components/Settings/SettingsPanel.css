@@ -537,24 +537,15 @@
 .settings-panel__list {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-xs);
+  gap: var(--spacing-xxs);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.settings-panel__list-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-xs) var(--spacing-sm);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-sm);
-  background: var(--bg-secondary);
-}
-
-.settings-panel__list-item code {
+/* Each entry is a ListRow (ui/row.css, #9677). A command or program name may
+   be one long token: it breaks anywhere rather than widen the row. */
+.settings-panel__list .ui-list-row code {
   word-break: break-all;
 }
 
