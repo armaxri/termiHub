@@ -38,6 +38,7 @@ import { createDepartedWatcher, shownIds } from "./departedState";
 import { raiseRestoreSummary } from "./restoreHelpers";
 import { focusTabAnywhere } from "./focusTab";
 import { clock } from "@/utils/clock";
+import { wireAgentErrorTabResolver } from "./agentErrorTabResolver";
 
 // The region reconnect observer is wired exactly once (it reads the live store,
 // so one listener serves every tab). Wired eagerly at store init so the backend
@@ -306,4 +307,6 @@ export function installStoreSubscriptions(): void {
   // How long each session ran before it ended (#8753): a shell that exits at
   // once reads "Couldn't start the shell", not "Process exited".
   wireSessionUptimeTracker();
+  // An agent's placeholder tabs go live once the agent connects, from any path (#9386).
+  wireAgentErrorTabResolver((agentId) => useAppStore.getState().resolveAgentErrorTabs(agentId));
 }
