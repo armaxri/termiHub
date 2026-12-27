@@ -12,6 +12,7 @@ vi.mock("@/services/keybindings", () => ({
   firesOnlyInItsOwnView: (scope: string) =>
     scope === "remote-desktop" || scope === "file-browser" || scope === "editor",
   DEFAULT_BINDINGS: [],
+  APP_COMMAND_BINDINGS: [],
   formatBindingForDisplay: vi.fn(),
   getActionScope: vi.fn((action: string) => {
     if (

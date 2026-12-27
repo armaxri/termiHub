@@ -12,6 +12,7 @@ import {
   getActionScope,
 } from "@/services/keybindings";
 import { CONTEXT_COMMANDS } from "@/services/contextCommands";
+import { PALETTE_COMMAND_RUNNERS } from "@/services/commands";
 import { handleEditorShortcut } from "@/services/editorCommands";
 import { cycleLandmarkFocus } from "@/services/landmarkFocus";
 import { toggleSidebarFocused } from "@/services/sidebarFocus";
@@ -127,6 +128,14 @@ export function useKeyboardShortcuts() {
       if (action in CONTEXT_COMMANDS) {
         e.preventDefault();
         CONTEXT_COMMANDS[action].run();
+        return;
+      }
+
+      // A palette command bound by the user (#9478): New connection…, a view,
+      // a network tool, or a picker, which opens the palette on it.
+      if (action in PALETTE_COMMAND_RUNNERS) {
+        e.preventDefault();
+        PALETTE_COMMAND_RUNNERS[action].run();
         return;
       }
 

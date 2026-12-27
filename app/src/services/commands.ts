@@ -1,10 +1,15 @@
-import { getDefaultBindings, getActionAccelerator } from "@/services/keybindings";
+import {
+  APP_COMMAND_BINDINGS,
+  getDefaultBindings,
+  getActionAccelerator,
+} from "@/services/keybindings";
 import { useAppStore } from "@/store/appStore";
 import { toggleSidebarFocused } from "@/services/sidebarFocus";
 import { splitActivePanel } from "@/services/panelFocus";
 import { CONTEXT_COMMANDS, ContextCommand } from "@/services/contextCommands";
 import type { LucideIcon } from "lucide-react";
-import { buildAppCommands } from "@/services/appCommands";
+import { appCommandAliases, buildAppCommands } from "@/services/appCommands";
+import { PICKER_COMMANDS, PICKERS } from "@/components/CommandPalette/paletteEntry";
 import { commandIcon } from "@/services/commandIcons";
 import { getActivePanelId, getLayoutRenderTree } from "@/store/layoutSelectors";
 import {
@@ -92,6 +97,50 @@ const SPLIT_RUNNERS: Record<string, ContextCommand> = {
   "split-down": splitRunner("vertical"),
 };
 
+/** Run the app command `id` if the palette offers it now; else nothing. */
+function runAppCommand(id: string): void {
+  buildAppCommands()
+    .find((command) => command.id === id)
+    ?.run();
+}
+
+/**
+ * The runners of the palette's commands that ship without a key (#9478): the
+ * app commands ({@link buildAppCommands}) and the palette's own pickers. A key
+ * bound to one runs it outside the palette; a picker's opens the palette on
+ * that picker, as "Go to tab…" does. The palette lists them itself, with their
+ * live label and availability, so {@link buildCommands} skips them in its
+ * binding loop.
+ */
+export const PALETTE_COMMAND_RUNNERS: Record<string, ContextCommand> = {
+  ...Object.fromEntries(
+    APP_COMMAND_BINDINGS.map(({ action }) => [
+      action,
+      { isAvailable: () => true, run: () => runAppCommand(action) },
+    ])
+  ),
+  ...Object.fromEntries(
+    Object.entries(PICKER_COMMANDS).map(([action, picker]) => [
+      action,
+      {
+        isAvailable: () => true,
+        run: () => useAppStore.getState().openCommandPalettePicker(picker),
+      },
+    ])
+  ),
+};
+
+/**
+ * What else Settings ▸ Keyboard finds a palette command's row by (#9478): the
+ * search words its palette row has. None for any other action.
+ */
+export function paletteCommandAliases(action: string): readonly string[] {
+  if (action in PICKER_COMMANDS) {
+    return PICKERS[PICKER_COMMANDS[action as keyof typeof PICKER_COMMANDS]].aliases ?? [];
+  }
+  return appCommandAliases(action);
+}
+
 /**
  * Resolve the runner for a keybinding action, or `undefined` when the action is
  * not surfaced in the palette. Store-only runners are wrapped so every runner
@@ -101,13 +150,13 @@ function getRunner(action: string): ContextCommand | undefined {
   if (action in CONTEXT_COMMANDS) return CONTEXT_COMMANDS[action];
   if (action in SPLIT_RUNNERS) return SPLIT_RUNNERS[action];
   if (action in STORE_RUNNERS) return { run: STORE_RUNNERS[action], isAvailable: () => true };
+  if (action in PALETTE_COMMAND_RUNNERS) return PALETTE_COMMAND_RUNNERS[action];
   return undefined;
 }
 
 /**
  * Build the list of runnable commands for the command palette, in the order
- * their bindings are declared, then the ones without a binding
- * ({@link buildAppCommands}). Labels and accelerators come from the keybinding
+ * their bindings are declared, then the app commands ({@link buildAppCommands}). Labels and accelerators come from the keybinding
  * service so the palette stays in sync with the shortcuts overlay and any user
  * overrides. Availability is resolved against live context at call time, so
  * callers rebuild whenever the focused panel/terminal changes.
@@ -115,6 +164,8 @@ function getRunner(action: string): ContextCommand | undefined {
 export function buildCommands(): PaletteCommand[] {
   const commands: PaletteCommand[] = [];
   for (const binding of getDefaultBindings()) {
+    // Listed below, or by the palette's own rows, with their live labels (#9478).
+    if (binding.action in PALETTE_COMMAND_RUNNERS) continue;
     const runner = getRunner(binding.action);
     if (!runner || runner.isShown?.() === false) continue;
     const available = runner.isAvailable();
@@ -131,9 +182,10 @@ export function buildCommands(): PaletteCommand[] {
       run: runner.run,
     });
   }
-  // What the gear menu and the activity bar reach without a key binding (#6158).
+  // What the gear menu and the activity bar reach (#6158), with the key a
+  // user bound to it (#9478).
   for (const command of buildAppCommands()) {
-    commands.push({ ...command, accelerator: null, available: true });
+    commands.push({ ...command, accelerator: getActionAccelerator(command.id), available: true });
   }
   return commands;
 }
