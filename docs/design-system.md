@@ -714,6 +714,11 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
   it too: its warning mark, and the line in the warning tone, led by the step that makes it work
   ("Edit what to reach"), never Retry, since it runs. An overdue monitor says it the same way
   (#9039): its warning mark, and "No check since 14:20." in the warning tone.
+  Under a row of a roving tree the line is for the eye and the pointer only (#9338): a
+  `role="tree"` owns only tree items, so `RowReasonLine`'s `inTree` hides the line from assistive
+  tech and takes its step buttons out of the Tab order. The row says the reason in its
+  description (`TreeListRow`'s `reason`, where its tooltip lines do not already say it), and its
+  menu lists every step (`RowReasonMenuItems` for the steps no other item takes).
 - **Launcher rows** that open a tool and hold no menu (Network tools' quick actions, "View open
   ports" the last of them) take the same tree row: its row class, `tree` density and `treeRowPaddingLeft(0)`, so
   they share one icon edge with the monitor rows below them (#8145). "New…" is never a list row;

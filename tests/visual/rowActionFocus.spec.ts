@@ -415,7 +415,7 @@ function focusedInAgents(): string {
  * #8593: the Remote agents section is one roving tree, as the saved tree is.
  * Its headers are tree items with `aria-expanded`; one Tab crosses the
  * section; Up/Down move across saved connections and agents; Right asks to
- * expand an agent; a failed agent's steps are reached by Tab from its row only.
+ * expand an agent; a failed agent's steps are no Tab stop, its menu lists them (#9338).
  */
 test("agents: the Remote agents section is one roving tree", async ({ page }) => {
   await boot(page, "dark", "connections", WIDE);
@@ -431,17 +431,15 @@ test("agents: the Remote agents section is one roving tree", async ({ page }) =>
   await page.keyboard.press("Tab");
   expect(await page.evaluate(focusedInAgents)).toMatch(/^outside:/u);
 
-  // Down walks the headers; the failed agent's steps follow its row only.
+  // Down walks the headers.
   await lab.focus();
   await page.keyboard.press("ArrowDown");
   expect(await page.evaluate(focusedInAgents)).toBe("agent-row-agent-edge");
   await page.keyboard.press("ArrowDown");
   expect(await page.evaluate(focusedInAgents)).toBe("agent-row-agent-down");
+  // Its steps are no Tab stop: the tree owns only its tree items, and the
+  // row's menu lists them (#9338). Tab leaves the section from its row.
   await page.keyboard.press("Tab");
-  expect(await page.evaluate(focusedInAgents)).toMatch(/^agent-reason-step-/u);
-  await page.keyboard.press("Shift+Tab");
-  expect(await page.evaluate(focusedInAgents)).toBe("agent-row-agent-down");
-  await page.keyboard.press("Shift+Tab");
   expect(await page.evaluate(focusedInAgents)).toMatch(/^outside:/u);
 
   // Up from the first header goes into the saved tree.
