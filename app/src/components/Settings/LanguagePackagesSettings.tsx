@@ -7,7 +7,7 @@ import {
   type LanguagePackageInfo,
 } from "@/utils/monacoLanguagePackages";
 import { registerAdditionalLanguagePackages } from "@/utils/monacoCustomLanguages";
-import { Button, Chip, Tooltip, EmptyState, SearchInput } from "@/components/ui";
+import { Badge, Button, Chip, Tooltip, EmptyState, SearchInput } from "@/components/ui";
 import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
@@ -175,10 +175,10 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
                     </span>
                     {awaitingRestart ? (
                       <Tooltip content={`${pkg.name} is uninstalled and unloads after a restart`}>
-                        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable so a keyboard user can open its tooltip (WCAG 1.4.13); the tooltip becomes its description */}
-                        <span className="settings-panel__badge" tabIndex={0}>
+                        {/* Focusable so a keyboard user can open its tooltip (WCAG 1.4.13). */}
+                        <Badge tone="warning" tabIndex={0}>
                           restart required
-                        </span>
+                        </Badge>
                       </Tooltip>
                     ) : (
                       <Tooltip content={`Uninstall ${pkg.name}`}>

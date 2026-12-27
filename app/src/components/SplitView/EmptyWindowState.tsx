@@ -274,7 +274,7 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
               <>
                 {" "}
                 You can also move a tab in from another window with{" "}
-                <strong>Tab ▸ Move to window</strong>.
+                <strong>Tab ▸ Move tab to window</strong>.
               </>
             )}
           </>

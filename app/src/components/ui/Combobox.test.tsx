@@ -197,4 +197,41 @@ describe("Combobox", () => {
     key(input(), "ArrowDown");
     expect(listbox()).toBeNull();
   });
+
+  it("shows a picked value by its name and stores the value for typed names (#9654)", () => {
+    const names: Record<string, string> = { gitbash: "Git Bash" };
+    const values: Record<string, string> = { "git bash": "gitbash" };
+    const changes: string[] = [];
+    function Named() {
+      const [value, setValue] = React.useState("");
+      return (
+        <Combobox
+          value={value}
+          onChange={(v) => {
+            setValue(v);
+            changes.push(v);
+          }}
+          options={[{ value: "gitbash", label: "Git Bash" }]}
+          toggleLabel="Show shells"
+          format={(v) => names[v] ?? v}
+          parse={(text) => values[text.toLowerCase()] ?? text}
+          data-testid="cb"
+        />
+      );
+    }
+    render(<Named />);
+    act(() => toggle().click());
+    act(() => options()[0].click());
+    expect(input().value).toBe("Git Bash");
+    expect(changes).toEqual(["gitbash"]);
+    act(() => toggle().click());
+    expect(options()[0].getAttribute("aria-selected")).toBe("true");
+    act(() => toggle().click());
+
+    typeInto(input(), "/bin/ksh");
+    expect(input().value).toBe("/bin/ksh");
+    typeInto(input(), "git bash");
+    expect(input().value).toBe("Git Bash");
+    expect(changes).toEqual(["gitbash", "/bin/ksh", "gitbash"]);
+  });
 });

@@ -1,5 +1,12 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { ConfirmDialog, FingerprintFact, InlineStatus } from "@/components/ui";
+import { useEffect, useState } from "react";
+import {
+  BreakableToken,
+  ConfirmDialog,
+  DetailsList,
+  DetailsRow,
+  FingerprintFact,
+  InlineStatus,
+} from "@/components/ui";
 import { sshKnownHostsReplacePreview, sshKnownHostsReplace } from "@/services/api";
 import type { SshKnownHostsReplacePreview } from "@/types/generated/SshKnownHostsReplacePreview";
 import { t, tf } from "@/i18n/catalog";
@@ -25,16 +32,6 @@ export interface KnownHostsReplaceConfirmProps {
   onCancel: () => void;
   /** known_hosts now holds the new key: carry on and trust it. */
   onReplaced: () => void;
-}
-
-/** One labelled row of the confirmation's facts. */
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="ssh-known-hosts-replace__fact">
-      <dt>{label}</dt>
-      <dd>{children}</dd>
-    </div>
-  );
 }
 
 /** The name known_hosts records the host under. */
@@ -133,10 +130,12 @@ export function KnownHostsReplaceConfirm({
       testIdBase="ssh-known-hosts-replace"
       data-testid="ssh-known-hosts-replace"
     >
-      <dl className="ssh-known-hosts-replace__facts">
-        <Fact label={t("sshHostKey.knownHosts.replace.host")}>
-          <span data-testid="ssh-known-hosts-replace-host">{entryName(host, port)}</span>
-        </Fact>
+      <DetailsList density="compact" className="ssh-known-hosts-replace__facts">
+        <DetailsRow label={t("sshHostKey.knownHosts.replace.host")} mono>
+          <span data-testid="ssh-known-hosts-replace-host">
+            <BreakableToken text={entryName(host, port)} />
+          </span>
+        </DetailsRow>
         {/* The same fingerprint facts as the changed-key prompt one step
             before (#9320): glyph, full value and copy, so the shape the user
             just compared is still there when they confirm the write. */}
@@ -162,15 +161,12 @@ export function KnownHostsReplaceConfirm({
           glyphTestId="ssh-known-hosts-replace-new-glyph"
           copyTestId="ssh-known-hosts-replace-new-copy"
         />
-        <Fact label={t("sshHostKey.knownHosts.replace.file")}>
-          <span
-            className="ssh-known-hosts-replace__file"
-            data-testid="ssh-known-hosts-replace-file"
-          >
-            {file}
+        <DetailsRow label={t("sshHostKey.knownHosts.replace.file")} mono>
+          <span data-testid="ssh-known-hosts-replace-file">
+            <BreakableToken text={file} />
           </span>
-        </Fact>
-      </dl>
+        </DetailsRow>
+      </DetailsList>
       {keys.length > 0 && !revoked && (
         <p className="ssh-known-hosts-replace__backup" data-testid="ssh-known-hosts-replace-backup">
           {tf("sshHostKey.knownHosts.replace.backup", { file })}

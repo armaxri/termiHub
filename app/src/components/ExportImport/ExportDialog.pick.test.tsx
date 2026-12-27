@@ -82,6 +82,15 @@ describe("ExportDialog picker (#8203)", () => {
     expect(query("export-scope")!.textContent).toContain("3 connections in 2 folders");
   });
 
+  it("draws a folder as the shared folder row, like the connection pickers (#9664)", () => {
+    const folder = query("export-picker-folder-lab")!;
+    expect(folder.classList.contains("ui-pick-folder")).toBe(true);
+    expect(folder.querySelector(".ui-pick-folder__head svg.ui-pick-folder__icon")).not.toBeNull();
+    expect(
+      query("export-picker-folder-lab-children")!.contains(query("export-picker-row-sw1"))
+    ).toBe(true);
+  });
+
   it("exports the whole list when everything is ticked", async () => {
     await submit();
     expect(exportConnectionsEncrypted).toHaveBeenCalledWith(null, null, null);
@@ -89,14 +98,14 @@ describe("ExportDialog picker (#8203)", () => {
 
   it("exports only the ticked connections", async () => {
     click("export-picker-check-sw2");
-    expect(query("export-picker-folder-check-lab")!.getAttribute("aria-checked")).toBe("mixed");
+    expect(query("export-picker-folder-lab-check")!.getAttribute("aria-checked")).toBe("mixed");
     expect(query("export-scope")!.textContent).toContain("Exports 2 connections.");
     await submit();
     expect(exportConnectionsEncrypted).toHaveBeenCalledWith(null, ["sw1", "top"], null);
   });
 
   it("unticks a whole folder with its box", async () => {
-    click("export-picker-folder-check-lab");
+    click("export-picker-folder-lab-check");
     await submit();
     expect(exportConnectionsEncrypted).toHaveBeenCalledWith(null, ["top"], null);
   });

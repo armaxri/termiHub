@@ -456,6 +456,18 @@ pub trait ConnectionType: Send + Sync {
             .map(|control| control as Arc<dyn SerialLine>)
     }
 
+    /// Send a telnet break (`IAC BRK`, RFC 854) to the server (#9546). A
+    /// console server turns it into a BREAK on the serial port it fronts, for
+    /// a router's ROMMON, a Linux SysRq or a U-Boot interrupt.
+    ///
+    /// `None` when the backend has no telnet break (the default, and every
+    /// backend but telnet). `Some(Err(..))` when it has one but the session is
+    /// not connected or the write failed. The write may block up to the
+    /// backend's write timeout, so async callers run it off the runtime.
+    fn send_telnet_break(&self) -> Option<Result<(), SessionError>> {
+        None
+    }
+
     /// The algorithms the session's SSH transport negotiated (#5896): cipher,
     /// MAC, key exchange and host-key algorithm, for the status bar's
     /// "Connection security" popover. `None` while disconnected and for every

@@ -174,13 +174,11 @@ export const SidebarSearch = forwardRef<HTMLInputElement, SidebarSearchProps>(
         event.preventDefault();
         first.focus();
       } else if (event.key === "Escape") {
-        // Explicit, not the browser's own clear of a search field, which not
-        // every WebView does (#8576).
+        // With a query, SearchInput clears it (#9684). Here only the empty
+        // field's Escape: it folds or leaves the field.
+        if (value) return;
         event.preventDefault();
-        if (value) {
-          event.stopPropagation();
-          onValueChange("");
-        } else if (foldable) {
+        if (foldable) {
           // Fold, and hand the focus to the icon where it shows (#9061);
           // where it does not, leave the field as any search does.
           const input = event.currentTarget;

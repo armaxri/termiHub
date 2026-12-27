@@ -139,6 +139,24 @@ async fn a_transient_failure_is_still_retried() {
     assert_eq!(state, TransferStateTag::Failed);
 }
 
+/// A write that raced the destination's exit fails with a broken pipe, which
+/// says nothing; the destination's close knows the real cause (a container
+/// `cat` that could not create the file, #9629), and that cause decides.
+#[tokio::test]
+async fn a_broken_write_is_typed_by_the_destinations_close() {
+    let (src, dst) = mock_copy_into(MockEndpoint::with("container", |ep| {
+        ep.fail_writes = Some(io::ErrorKind::BrokenPipe);
+        ep.fail_finish = Some(io::ErrorKind::PermissionDenied);
+    }));
+    let (events, state) = copy(src, dst, SRC, DST).await;
+    assert_eq!(
+        failure_of(&events),
+        (Some("permission_denied"), Some(TransferSide::Remote))
+    );
+    assert_eq!(attempts(&events), 1, "{events:?}");
+    assert_eq!(state, TransferStateTag::Failed);
+}
+
 // ── the SFTP end, over the in-process server ────────────────────────────────
 
 #[cfg(feature = "ssh")]

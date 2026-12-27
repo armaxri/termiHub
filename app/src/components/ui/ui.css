@@ -1857,6 +1857,21 @@ label[data-disabled] {
   color: var(--text-secondary);
 }
 /*
+ * An editor's status line, on its own full-width row above the actions
+ * (#9665): "Still needed: …", why it cannot run, what a save will do. The
+ * connection editor's footer layout (#6702, #8296): beside three buttons such
+ * a line was squeezed into a ragged 180 px column at the dialog's width. The
+ * actions stay one row, on the right, under it. Rendered by `ModalFootStatus`,
+ * the one rule for this row in every footer: the Modal editors' and the
+ * connection editor's (#9671). The footer must be a wrapping flex row.
+ */
+.ui-modal__foot-status {
+  order: -1;
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+/*
  * A leading action at the left edge of the footer (#5825, #9049): Back in a
  * stepped dialog, set apart from the dismiss and primary actions on the right.
  * The actions stay direct children of the footer, so the row reads in DOM
@@ -3047,6 +3062,90 @@ label[data-disabled] {
   color: var(--text-primary);
 }
 
+/* === Badge (read-only status tag beside a name, #9674) ===
+   The one look of a small status tag: same radius, padding and weight on every
+   surface; only the tone (chosen by meaning, see ui/Badge.tsx) changes the
+   colours. A toned label stays --text-primary on its tint (#5740); the tint and
+   the outline carry the cue, and the glyph or word carries the meaning. */
+.ui-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xxs);
+  flex-shrink: 0;
+  min-width: 0;
+  padding: 0 var(--spacing-xs-sm);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-family: var(--font-family);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  line-height: 1.4;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.ui-badge:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
+.ui-badge__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.ui-badge--mono {
+  font-family: var(--font-mono);
+}
+
+.ui-badge--info {
+  border-color: var(--color-info);
+  background-color: color-mix(in srgb, var(--color-info) 18%, transparent);
+  color: var(--text-primary);
+}
+
+.ui-badge--accent {
+  border-color: var(--accent-color);
+  background-color: color-mix(in srgb, var(--accent-color) 18%, transparent);
+  color: var(--text-primary);
+}
+
+.ui-badge--success {
+  border-color: var(--color-success);
+  background-color: color-mix(in srgb, var(--color-success) 18%, transparent);
+  color: var(--text-primary);
+}
+
+.ui-badge--warning {
+  border-color: var(--color-warning);
+  background-color: color-mix(in srgb, var(--color-warning) 18%, transparent);
+  color: var(--text-primary);
+}
+
+.ui-badge--danger {
+  border-color: var(--color-error);
+  background-color: color-mix(in srgb, var(--color-error) 18%, transparent);
+  color: var(--text-primary);
+}
+
+/* A toned badge's glyph takes the tone (a glyph only needs 3:1), so the
+   meaning shows in the glyph, the word and the outline at once. */
+.ui-badge--success .ui-badge__icon {
+  color: var(--color-success);
+}
+
+.ui-badge--warning .ui-badge__icon {
+  color: var(--color-warning);
+}
+
+.ui-badge--danger .ui-badge__icon {
+  color: var(--color-error);
+}
+
 /* === Chip (read-only label pill, #4188) === */
 .ui-chip {
   display: inline-flex;
@@ -3885,6 +3984,55 @@ label[data-disabled] {
   font-weight: var(--font-weight-semibold);
   color: var(--text-primary);
   cursor: pointer;
+}
+
+/* A folder in a pick list (#9664): icon, tri-state box, its rows indented
+   one tree step (--spacing-lg = 16px, as treeRowPaddingLeft) under it. The head carries the
+   rows' 1px border width so the boxes line up with .ui-pick-row's. */
+.ui-pick-folder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+.ui-pick-folder__head {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border: 1px solid transparent;
+}
+
+.ui-pick-folder__icon {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.ui-pick-folder__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.ui-pick-folder__label[data-disabled] {
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+.ui-pick-folder__children {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  margin: 0;
+  padding: 0 0 0 var(--spacing-lg);
+  list-style: none;
 }
 
 .ui-pick-row {

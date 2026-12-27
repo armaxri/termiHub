@@ -496,6 +496,12 @@ impl AsyncRead for ExecReader {
 /// killed, fails the next write at once with its stderr — instead of the
 /// write blocking on a stdin nobody reads until the stall watchdog fires.
 ///
+/// A write can also race the command's exit: it reaches stdin after the
+/// command died but before its output stream is seen to end, and stdin
+/// answers with a bare broken pipe. That is read as the command having
+/// exited too, so [`finish`] still reports the command's own exit code and
+/// stderr (a typed "Permission denied", #9629) rather than the pipe error.
+///
 /// [`finish`]: ExecWriter::finish
 pub struct ExecWriter {
     exit: Box<dyn ExecExit>,
@@ -503,6 +509,19 @@ pub struct ExecWriter {
     output: OutputStream,
     stderr: Mutex<Vec<u8>>,
     exited: bool,
+    /// Stdin refused a write, flush or close because its reader is gone:
+    /// the command has exited, whether or not its output has ended yet.
+    stdin_closed: bool,
+}
+
+/// Whether a stdin error means the command on the other end has gone (its
+/// end of the pipe or the exec connection is closed), rather than a
+/// transport failure of its own.
+fn stdin_reader_gone(e: &std::io::Error) -> bool {
+    matches!(
+        e.kind(),
+        std::io::ErrorKind::BrokenPipe | std::io::ErrorKind::ConnectionReset
+    )
 }
 
 impl ExecWriter {
@@ -517,6 +536,25 @@ impl ExecWriter {
             output,
             stderr: Mutex::new(Vec::new()),
             exited: false,
+            stdin_closed: false,
+        }
+    }
+
+    /// Map a stdin `result` whose error says the command has gone to the
+    /// command's early-exit error, carrying whatever stderr has arrived.
+    /// Any other result passes through.
+    fn stdin_result<T>(
+        &mut self,
+        cx: &mut Context<'_>,
+        result: Poll<std::io::Result<T>>,
+    ) -> Poll<std::io::Result<T>> {
+        match result {
+            Poll::Ready(Err(e)) if stdin_reader_gone(&e) => {
+                self.stdin_closed = true;
+                self.poll_exited(cx);
+                Poll::Ready(Err(self.exited_error()))
+            }
+            other => other,
         }
     }
 
@@ -553,15 +591,24 @@ impl ExecWriter {
 
     /// Close stdin (EOF for the command), drain its output, and confirm it
     /// exited `0` — only then have the bytes landed in the file.
+    ///
+    /// A stdin that is already gone (the command exited) is not an error of
+    /// its own: the command's exit code and stderr say why it stopped.
     pub async fn finish(mut self) -> Result<(), FileError> {
-        self.input
-            .shutdown()
-            .await
-            .map_err(|e| op_err("Failed to close stdin", e))?;
+        if !self.stdin_closed {
+            match self.input.shutdown().await {
+                Ok(()) => {}
+                Err(e) if stdin_reader_gone(&e) => self.stdin_closed = true,
+                Err(e) => return Err(op_err("Failed to close stdin", e)),
+            }
+        }
         while !self.exited {
             match self.output.next().await {
                 Some(Ok(LogOutput::StdErr { message })) => push_stderr(&self.stderr, &message),
                 Some(Ok(_)) => {}
+                // The exec connection that refused stdin may end its output
+                // with an error too: the command is gone either way.
+                Some(Err(_)) if self.stdin_closed => self.exited = true,
                 Some(Err(e)) => return Err(op_err("Exec output error", e)),
                 None => self.exited = true,
             }
@@ -580,7 +627,8 @@ impl AsyncWrite for ExecWriter {
         if this.poll_exited(cx) {
             return Poll::Ready(Err(this.exited_error()));
         }
-        this.input.as_mut().poll_write(cx, buf)
+        let written = this.input.as_mut().poll_write(cx, buf);
+        this.stdin_result(cx, written)
     }
 
     fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
@@ -588,11 +636,14 @@ impl AsyncWrite for ExecWriter {
         if this.poll_exited(cx) {
             return Poll::Ready(Err(this.exited_error()));
         }
-        this.input.as_mut().poll_flush(cx)
+        let flushed = this.input.as_mut().poll_flush(cx);
+        this.stdin_result(cx, flushed)
     }
 
-    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        self.input.as_mut().poll_shutdown(cx)
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        let this = self.get_mut();
+        let closed = this.input.as_mut().poll_shutdown(cx);
+        this.stdin_result(cx, closed)
     }
 }
 
@@ -1249,6 +1300,85 @@ mod tests {
         let err = writer.write_all(b"data").await.expect_err("exited early");
         assert_eq!(err.kind(), std::io::ErrorKind::BrokenPipe);
         assert!(err.to_string().contains("nonexistent directory"), "{err}");
+    }
+
+    /// A stdin whose reader is gone: every write, flush and close fails
+    /// with a bare broken pipe, as a pipe or exec connection does once the
+    /// command exited.
+    struct GoneStdin;
+
+    impl AsyncWrite for GoneStdin {
+        fn poll_write(
+            self: Pin<&mut Self>,
+            _cx: &mut Context<'_>,
+            _buf: &[u8],
+        ) -> Poll<std::io::Result<usize>> {
+            Poll::Ready(Err(std::io::ErrorKind::BrokenPipe.into()))
+        }
+
+        fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+            Poll::Ready(Err(std::io::ErrorKind::BrokenPipe.into()))
+        }
+
+        fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+            Poll::Ready(Err(std::io::ErrorKind::BrokenPipe.into()))
+        }
+    }
+
+    /// An exit that reports code 2, as `sh` does when its redirect fails.
+    struct ExitedTwo;
+
+    #[async_trait::async_trait]
+    impl ExecExit for ExitedTwo {
+        async fn exit_code(&self) -> Result<Option<i64>, FileError> {
+            Ok(Some(2))
+        }
+    }
+
+    /// Output whose stderr arrives only after the first poll found nothing:
+    /// the end of the command's output is noticed after its stdin broke.
+    fn late_stderr(message: &'static [u8]) -> OutputStream {
+        let mut polled = false;
+        let mut frames = vec![Ok(LogOutput::StdErr {
+            message: message.to_vec().into(),
+        })]
+        .into_iter();
+        Box::pin(futures_util::stream::poll_fn(move |cx| {
+            if !polled {
+                polled = true;
+                cx.waker().wake_by_ref();
+                return Poll::Pending;
+            }
+            Poll::Ready(frames.next())
+        }))
+    }
+
+    /// A write that races the command's exit gets a bare broken pipe from
+    /// stdin before the end of the output is seen; the copy must still fail
+    /// with the command's own typed cause, not a retryable pipe error (#9629).
+    #[tokio::test]
+    async fn exec_writer_types_a_broken_stdin_by_the_commands_exit() {
+        let output = late_stderr(b"sh: 1: cannot create /ro/x: Permission denied\n");
+        let mut writer = ExecWriter::new(Box::new(ExitedTwo), Box::pin(GoneStdin), output);
+        let write = writer.write_all(b"data").await.expect_err("stdin is gone");
+        assert_eq!(write.kind(), std::io::ErrorKind::BrokenPipe);
+        let err = writer.finish().await.expect_err("the command failed");
+        assert!(matches!(err, FileError::PermissionDenied(_)), "{err:?}");
+        let failure = crate::files::transfer::TransferFailure::from_file_error(
+            &err,
+            crate::files::transfer::TransferSide::Remote,
+        );
+        assert!(!failure.retry_may_help(), "{failure:?}");
+    }
+
+    /// Closing a stdin that is already gone is not an error of its own: the
+    /// exit code and stderr decide.
+    #[tokio::test]
+    async fn exec_writer_finish_reads_the_exit_when_closing_stdin_fails() {
+        let output = late_stderr(b"cat: /ro/x: Permission denied\n");
+        let writer = ExecWriter::new(Box::new(ExitedTwo), Box::pin(GoneStdin), output);
+        let err = writer.finish().await.expect_err("the command failed");
+        assert!(matches!(err, FileError::PermissionDenied(_)), "{err:?}");
     }
 
     #[tokio::test]

@@ -169,6 +169,8 @@ export type { SidebarNoResultsProps } from "./SidebarNoResults";
 
 export { Chip } from "./Chip";
 export type { ChipProps } from "./Chip";
+export { Badge, BADGE_TONES } from "./Badge";
+export type { BadgeProps, BadgeTone } from "./Badge";
 export { NewMark } from "./NewMark";
 export { ShowOnlyChips, ShowOnlyShown } from "./ShowOnly";
 export type { ShowOnlyChip, ShowOnlyChipsProps, ShowOnlyShownProps } from "./ShowOnly";
@@ -201,6 +203,8 @@ export type { PaneNoticeIconTone, PaneNoticeProps, PaneNoticeTone } from "./Pane
 
 export { InlineStatus } from "./InlineStatus";
 export { OffReasonNote } from "./OffReasonNote";
+export { ModalFootStatus } from "./ModalFootStatus";
+export type { ModalFootStatusProps } from "./ModalFootStatus";
 export type { OffReason, OffReasonNoteProps } from "./OffReasonNote";
 export type { InlineStatusProps } from "./InlineStatus";
 
@@ -239,6 +243,7 @@ export {
   PickRow,
   PickAllHeader,
   PickGroup,
+  PickFolder,
   pickActionLabel,
   pickCountLabel,
   countedNoun,
@@ -249,6 +254,7 @@ export type {
   PickRowStatus,
   PickAllHeaderProps,
   PickGroupProps,
+  PickFolderProps,
   PickNoun,
 } from "./PickList";
 export { MoreBelow } from "./MoreBelow";

@@ -12,7 +12,7 @@ import {
   plusKeyNote,
   fnKeyNote,
 } from "@/services/keybindings";
-import { Button, Tooltip } from "@/components/ui";
+import { Badge, Button, Tooltip } from "@/components/ui";
 import { recordModifierOnlyChord, type ModifierOnlyRejection } from "./modifierOnlyRecorder";
 import { recordedKeyFromEvent } from "./keybindingRecorder";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
@@ -336,12 +336,12 @@ export function KeybindingRow({
           {isCustomized && (
             // The one state worth a tag (#6698): the page's legend says every
             // other row uses its default, so unchanged rows stay quiet (#6561).
-            <span
+            <Badge
               className="keyboard-settings__changed-tag"
               data-testid={`keybinding-changed-${binding.action}`}
             >
               Changed
-            </span>
+            </Badge>
           )}
           {pairNote && (
             <small

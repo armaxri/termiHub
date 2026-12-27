@@ -597,7 +597,7 @@ const TONED_INDIRECTLY: Record<string, string> = {
     ".th-notification-history__row--error .th-notification-history__icon",
   [path.join("components", "ui", "Toast", "ToastProvider.tsx")]: "the toast's kind",
   [path.join("components", "Settings", "PluginCatalogEntryCard.tsx")]:
-    ".plugin-catalog__badge--warn",
+    ".ui-badge--warning .ui-badge__icon (COMPAT_BADGE_TONE)",
   [path.join("components", "Terminal", "AgentSetupTabStrip.tsx")]: "the strip row's tone",
   [path.join("components", "Terminal", "tabStatusIcons.ts")]: "the tab status's tone",
   // The setup outcome's icon, drawn by the strip and the tab mark (#8282),
@@ -825,8 +825,9 @@ describe("stopping has one glyph, apart from Blocked (#8245)", () => {
         /state === "cancelled"\) \{\s*return \(\s*<MEANING_ICONS\.stop\b/,
       ],
       [
-        path.join("components", "TransferQueue", "TransferQueue.tsx"),
-        /icon=\{<MEANING_ICONS\.stop size=\{ICON_SIZE\.sm\} \/>\}\s*data-testid="transfer-cancel-all"/,
+        // The shared bulk controls' Cancel all (#9651).
+        path.join("components", "TransferQueue", "TransferBulkControls.tsx"),
+        /icon=\{<MEANING_ICONS\.stop size=\{ICON_SIZE\.sm\} \/>\}\s*data-testid=\{`\$\{testIdBase\}-cancel-all`\}/,
       ],
       // A stopped run's output panel draws the History's outcome mark, by its
       // neutral tone (#8584, #8585).

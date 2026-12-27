@@ -13,8 +13,10 @@ import { buildCommands } from "./commands";
 import { getDefaultBindings, clearOverrides, RELEASE_CHORD_ACTION } from "./keybindings";
 import { useAppStore } from "@/store/appStore";
 import { registerEditorCommandTarget } from "./editorCommands";
+import { registerPaneSessionControls } from "./paneSessionControls";
 import { getAllLeaves } from "@/utils/panelTree";
 import { layoutState } from "@/test/layoutState";
+import { PICKER_COMMANDS } from "@/components/CommandPalette/paletteEntry";
 
 /**
  * Make a file editor tab active, with an editor behind it: the editor's
@@ -32,6 +34,30 @@ function activateEditorTab(): () => void {
     save: () => {},
     revert: () => {},
     revertUnavailableReason: () => null,
+  });
+}
+
+/** Make a connected remote desktop, whose toolbar offers every action, the active tab (#9545). */
+function activateRemoteDesktopTab(): () => void {
+  const id = useAppStore
+    .getState()
+    .addTab("Desk", "local", undefined, { contentType: "remote-desktop" });
+  const panel = getAllLeaves(layoutState().rootPanel).find((p) => p.tabs.some((t) => t.id === id))!;
+  useAppStore.getState().setActiveTab(id, panel.id);
+  const noop = () => {};
+  return registerPaneSessionControls(id, {
+    disconnect: noop,
+    reconnect: noop,
+    toolbar: () => ({
+      sendCtrlAltDel: noop,
+      sendWindowsKey: noop,
+      toggleClipboard: noop,
+      toggleFiles: noop,
+      filesUnavailableReason: null,
+      scaleModes: ["fit", "pixel", "match"],
+      setScaleMode: noop,
+      toggleFullscreen: noop,
+    }),
   });
 }
 
@@ -78,6 +104,18 @@ const PALETTE_EXCLUDED_ACTIONS: ReadonlySet<string> = new Set([
   "file-browser-undo",
 ]);
 
+/**
+ * Palette commands listed only while their state holds (#9478): each keeps its
+ * binding, and its own test covers when the palette lists it.
+ *
+ * - `review-plugin-updates` — while a plugin update waits (commands.pluginUpdates.test).
+ * - `leave-workspace` — while a workspace is active (commands.leaveWorkspace.test).
+ */
+const LISTED_WHILE_STATE_HOLDS: ReadonlySet<string> = new Set([
+  "review-plugin-updates",
+  "leave-workspace",
+]);
+
 describe("command palette action coverage", () => {
   beforeEach(() => {
     clearOverrides();
@@ -90,11 +128,23 @@ describe("command palette action coverage", () => {
       credentialStoreStatus: { mode: "master_password", status: "unlocked" },
     });
     const unregister = activateEditorTab();
-    const surfaced = new Set(buildCommands().map((c) => c.id));
+    // The palette's own pickers are its own rows (#9478), not buildCommands'.
+    const surfaced = new Set([
+      ...buildCommands().map((c) => c.id),
+      ...Object.keys(PICKER_COMMANDS),
+    ]);
     unregister();
+    const unregisterDesktop = activateRemoteDesktopTab();
+    for (const c of buildCommands()) surfaced.add(c.id);
+    unregisterDesktop();
     const missing = getDefaultBindings()
       .map((b) => b.action)
-      .filter((action) => !surfaced.has(action) && !PALETTE_EXCLUDED_ACTIONS.has(action));
+      .filter(
+        (action) =>
+          !surfaced.has(action) &&
+          !PALETTE_EXCLUDED_ACTIONS.has(action) &&
+          !LISTED_WHILE_STATE_HOLDS.has(action)
+      );
     expect(missing).toEqual([]);
   });
 

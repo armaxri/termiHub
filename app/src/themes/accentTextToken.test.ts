@@ -107,18 +107,14 @@ const MIGRATED: [string, string, string][] = [
     "--text-link-on-tint",
   ],
   ["components/Settings/PluginSettingsSection.css", ".plugin-settings__saved", "--text-accent"],
-  ["components/FileEditor/FileEditor.css", ".file-editor__remote-badge", "--text-accent"],
   ["components/LogViewer/LogViewer.css", ".log-viewer__level--INFO", "--text-accent"],
   [
     "components/OpenConnections/OpenConnectionsModal.css",
     ".oc-row__badge--managed",
     "--text-primary",
   ],
-  [
-    "components/AgentVersionBadge/AgentVersionBadge.css",
-    ".agent-version-badge__state--updating",
-    "--text-primary",
-  ],
+  // The shared badge's accent tone (#9674): primary text on its accent tint.
+  ["components/ui/ui.css", ".ui-badge--accent", "--text-primary"],
   [
     "components/WorkspaceEditor/WorkspaceEditor.css",
     ".layout-size-badge--custom",

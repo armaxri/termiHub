@@ -2,7 +2,7 @@ import { CircleCheck, Cpu, Download } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { BLOCKED_GLYPH } from "@/components/Sidebar/wordMark";
 import type { PluginIndexEntryView } from "@/types/plugin";
-import { Button } from "@/components/ui";
+import { Badge, Button, type BadgeTone } from "@/components/ui";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Props for {@link PluginCatalogEntryCard}. */
@@ -21,19 +21,19 @@ export interface PluginCatalogEntryCardProps {
  * A badge's tone: `ok` fits this computer, `warn` wants a look, `blocked`
  * holds the install back (wrong ABI, platform or toolchain).
  */
-type BadgeTone = "ok" | "warn" | "blocked";
+type CompatTone = "ok" | "warn" | "blocked";
 
-interface Badge {
+interface CompatibilityBadge {
   key: string;
-  tone: BadgeTone;
+  tone: CompatTone;
   label: string;
   title: string;
 }
 
 /** The compatibility badges for one entry: ABI, platform, toolchain, native. */
-function compatibilityBadges(view: PluginIndexEntryView): Badge[] {
+function compatibilityBadges(view: PluginIndexEntryView): CompatibilityBadge[] {
   const { entry } = view;
-  const badges: Badge[] = [
+  const badges: CompatibilityBadge[] = [
     {
       key: "abi",
       tone: view.abiCompatible ? "ok" : "blocked",
@@ -50,7 +50,7 @@ function compatibilityBadges(view: PluginIndexEntryView): Badge[] {
     },
   ];
   if (entry.native) {
-    const toolchain: Record<string, Omit<Badge, "key">> = {
+    const toolchain: Record<string, Omit<CompatibilityBadge, "key">> = {
       match: {
         tone: "ok",
         label: "Toolchain match",
@@ -106,7 +106,18 @@ const TONE_ICON = {
   ok: CircleCheck,
   warn: MEANING_ICONS.warning,
   blocked: BLOCKED_GLYPH,
-} as const satisfies Record<BadgeTone, unknown>;
+} as const satisfies Record<CompatTone, unknown>;
+
+/**
+ * A compatibility badge's shared badge tone (#9674): a fit passed, a look is
+ * wanted, or the install is held back. Held back is amber like the sidebar's
+ * Blocked mark (#8239), never the failure red.
+ */
+const COMPAT_BADGE_TONE = {
+  ok: "success",
+  warn: "warning",
+  blocked: "warning",
+} as const satisfies Record<CompatTone, BadgeTone>;
 
 /**
  * One plugin listed in the curated plugin index: name, version,
@@ -135,13 +146,14 @@ export function PluginCatalogEntryCard({
         <span className="plugin-catalog__entry-name">{entry.name}</span>
         <span className="plugin-catalog__entry-version">v{entry.version}</span>
         {entry.native && (
-          <span
-            className="plugin-catalog__badge plugin-catalog__badge--warn"
+          <Badge
+            tone="warning"
+            icon={<Cpu size={ICON_SIZE.xs} />}
             title="Runs native code in a sandboxed plugin process. Needs “Enable native plugins” turned on in “Settings ▸ Plugins” and a per-plugin trust acknowledgement."
             data-testid={`plugin-catalog-native-${entry.id}`}
           >
-            <Cpu size={ICON_SIZE.xs} aria-hidden="true" /> Native
-          </span>
+            Native
+          </Badge>
         )}
         <span className="plugin-catalog__entry-author">by {entry.author}</span>
       </div>
@@ -150,15 +162,16 @@ export function PluginCatalogEntryCard({
         {compatibilityBadges(view).map((b) => {
           const Icon = TONE_ICON[b.tone];
           return (
-            <span
+            <Badge
               key={b.key}
-              className={`plugin-catalog__badge plugin-catalog__badge--${b.tone}`}
+              tone={COMPAT_BADGE_TONE[b.tone]}
+              icon={<Icon size={ICON_SIZE.xs} />}
               title={b.title}
               data-testid={`plugin-catalog-${b.key}-${entry.id}`}
               data-tone={b.tone}
             >
-              <Icon size={ICON_SIZE.xs} aria-hidden="true" /> {b.label}
-            </span>
+              {b.label}
+            </Badge>
           );
         })}
       </div>

@@ -3640,6 +3640,14 @@ export async function serialLineControl(
 }
 
 /**
+ * Send a telnet break (`IAC BRK`) on a direct telnet session (#9546); a
+ * console server passes it on to its serial port as a BREAK.
+ */
+export async function sendTelnetBreak(sessionId: string): Promise<void> {
+  await invoke("send_telnet_break", { sessionId });
+}
+
+/**
  * List the top processes on the session's host, ranked by `query.sortBy` (CPU
  * or memory) after its optional name / user / pid filter (#9208).
  *

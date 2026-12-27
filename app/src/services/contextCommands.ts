@@ -36,9 +36,9 @@ import { requestTabClose } from "@/utils/tabCloseFlow";
 import { isPinned } from "@/utils/pinnedTabs";
 import { settingsAskBeforeClose } from "@/utils/closeConfirm";
 import type { LeafPanel, TerminalTab } from "@/types/terminal";
+import type { MoveWindowTarget } from "@/types/window";
 import { getCommandMarkTracker } from "@/services/commandMarks";
 import {
-  BREAK_MS,
   DTR_PULSE_MS,
   isSerialTerminalTab,
   refreshSerialLineState,
@@ -47,11 +47,17 @@ import {
   toggleRtsAction,
   useSerialLineStore,
 } from "@/services/serialLine";
+import { breakTargetOf, runSendBreak, type BreakTarget } from "@/services/sendBreak";
 import { SERIAL_LINE_ENDINGS, switchLineEnding } from "@/services/serialLineEnding";
 import { toggleLocalEcho } from "@/services/serialLocalEcho";
 import type { SerialLineAction } from "@/types/generated/SerialLineAction";
 import type { SerialLineState } from "@/types/generated/SerialLineState";
-import { resetTerminalTextSize, stepTerminalTextSize } from "@/services/terminalTextSize";
+import {
+  effectiveTerminalTextSize,
+  resetTerminalTextSize,
+  stepTerminalTextSize,
+  terminalTextSizeStepOffReason,
+} from "@/services/terminalTextSize";
 import { quitApp } from "@/services/quitApp";
 import { isMac } from "@/utils/platform";
 import {
@@ -60,6 +66,7 @@ import {
   hasActiveEditor,
   runOnActiveEditor,
 } from "@/services/editorCommands";
+import { REMOTE_DESKTOP_COMMANDS } from "@/services/remoteDesktopCommands";
 import { canLockPasswords, isMasterPasswordStore, lockPasswordsNow } from "@/utils/credentialLock";
 
 /**
@@ -96,6 +103,12 @@ export interface ContextCommand {
    * while this returns `false`. Listed always without it.
    */
   isShown?: () => boolean;
+  /**
+   * The key runs it even while it is unavailable (#9653): it answers in place
+   * (the text size chip says "largest") or is a quiet no-op like the system's
+   * own clipboard keys. Every other key-bound command says why it did nothing.
+   */
+  runsWhenUnavailableOnKey?: boolean;
 }
 
 /** Resolve the active leaf panel from live store state, or null when none. */
@@ -280,6 +293,28 @@ function withActiveTerminal(fn: (tabId: string) => void): void {
 }
 
 /**
+ * Bigger / Smaller text of the focused terminal (#6754): off at the end of the
+ * range with the tab menu's reason (#9652), "Already the largest text size,
+ * 32 px", as well as without a terminal.
+ */
+function textSizeStepCommand(delta: 1 | -1): ContextCommand {
+  const offReason = (): string | null => {
+    const tab = activeTerminalTab();
+    if (!tab) return NO_TERMINAL;
+    return terminalTextSizeStepOffReason(delta, effectiveTerminalTextSize(tab.id));
+  };
+  return {
+    isAvailable: () => offReason() === null,
+    run: () => withActiveTerminal((id) => stepTerminalTextSize(id, delta)),
+    // The key still steps at the limit: its size chip flashes "largest".
+    runsWhenUnavailableOnKey: true,
+    get unavailableReason() {
+      return offReason() ?? undefined;
+    },
+  };
+}
+
+/**
  * Open the focused terminal's search bar, or focus its field when it is
  * already open (#9457), the way every find bar answers its find key.
  */
@@ -313,14 +348,25 @@ function activeMovableTab(): { tab: TerminalTab; panelId: string } | null {
   return panel && tab && canMoveTabToWindow(tab) ? { tab, panelId: panel.id } : null;
 }
 
+/** Whether the active tab can move to another window (#9476). */
+export function canMoveActiveTabToWindow(): boolean {
+  return activeMovableTab() !== null;
+}
+
 /**
- * Tear the active tab out into a brand-new window (#1901), routed through the
- * same `moveTabToWindow` handoff seam as the tab context menu.
+ * Move the active tab to `target`, a new or an existing window (#1901,
+ * #9476), through the same `moveTabToWindow` hand-off as the tab menu's "Move
+ * tab to window ▸", so the live session moves with it.
  */
-function moveActiveTabToNewWindow(): void {
+export function moveActiveTabToWindow(target: MoveWindowTarget): void {
   const movable = activeMovableTab();
   if (!movable) return;
-  void useAppStore.getState().moveTabToWindow(movable.tab.id, movable.panelId, { kind: "new" });
+  void useAppStore.getState().moveTabToWindow(movable.tab.id, movable.panelId, target);
+}
+
+/** Tear the active tab out into a brand-new window (#1901). */
+function moveActiveTabToNewWindow(): void {
+  moveActiveTabToWindow({ kind: "new" });
 }
 
 /** Broadcasting can stop, or start from the active terminal (#8734). */
@@ -536,13 +582,22 @@ async function runOnActiveSerialTab(
   await runSerialLineAction(tab, build(states()[tab.sessionId]));
 }
 
+/** The active tab's break target: its serial line or telnet connection. */
+function activeBreakTarget(): BreakTarget | null {
+  return breakTargetOf(getActiveTab(useAppStore.getState()));
+}
+
 const NO_SERIAL = "No serial tab selected";
 
 const SERIAL_LINE_COMMANDS: Record<string, ContextCommand> = {
+  // One Send break for serial and telnet tabs (#9546).
   "serial-send-break": {
-    isAvailable: () => activeSerialTab() !== null,
-    run: () => void runOnActiveSerialTab(() => ({ kind: "sendBreak", durationMs: BREAK_MS })),
-    unavailableReason: NO_SERIAL,
+    isAvailable: () => activeBreakTarget() !== null,
+    run: () => {
+      const target = activeBreakTarget();
+      if (target) void runSendBreak(target);
+    },
+    unavailableReason: "No serial or telnet tab selected",
   },
   "serial-toggle-dtr": {
     isAvailable: () => activeSerialTab() !== null,
@@ -686,16 +741,8 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
     unavailableReason: NO_TERMINAL,
   },
   // Session-only text size of the focused terminal (#6754).
-  "increase-terminal-text": {
-    isAvailable: () => activeTerminalTab() !== null,
-    run: () => withActiveTerminal((id) => stepTerminalTextSize(id, 1)),
-    unavailableReason: NO_TERMINAL,
-  },
-  "decrease-terminal-text": {
-    isAvailable: () => activeTerminalTab() !== null,
-    run: () => withActiveTerminal((id) => stepTerminalTextSize(id, -1)),
-    unavailableReason: NO_TERMINAL,
-  },
+  "increase-terminal-text": textSizeStepCommand(1),
+  "decrease-terminal-text": textSizeStepCommand(-1),
   "reset-terminal-text": {
     isAvailable: () => activeTerminalTab() !== null,
     run: () => withActiveTerminal(resetTerminalTextSize),
@@ -710,16 +757,19 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
     isAvailable: () => activeTerminalTab() !== null,
     run: () => dispatchToActiveTerminal("termihub:copy-selection"),
     unavailableReason: NO_TERMINAL,
+    runsWhenUnavailableOnKey: true,
   },
   paste: {
     isAvailable: () => activeTerminalTab() !== null,
     run: () => dispatchToActiveTerminal("termihub:paste"),
     unavailableReason: NO_TERMINAL,
+    runsWhenUnavailableOnKey: true,
   },
   "select-all": {
     isAvailable: () => activeTerminalTab() !== null,
     run: () => dispatchToActiveTerminal("termihub:select-all"),
     unavailableReason: NO_TERMINAL,
+    runsWhenUnavailableOnKey: true,
   },
   // OSC 133 command marks (#3415): available only once the focused terminal's
   // shell has emitted prompt marks, so the palette greys them out otherwise.
@@ -789,6 +839,8 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
     isAvailable: () => dismissableToastCount() > 0,
     run: () => void dismissAllToasts(),
     unavailableReason: "No notifications to dismiss",
+    // A notice saying there are no notices would be one to dismiss.
+    runsWhenUnavailableOnKey: true,
   },
   // Master password mode only (#7141): the other stores have no lock.
   "lock-passwords": {
@@ -831,4 +883,6 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
     unavailableReason: ONE_GROUP,
   },
   ...EDITOR_COMMANDS,
+  // The remote desktop toolbar's actions (#9545).
+  ...REMOTE_DESKTOP_COMMANDS,
 };

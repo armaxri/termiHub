@@ -401,9 +401,14 @@ function windowTabLiveness(state: AppState): (tab: TerminalTab) => TabSessionLiv
   const maps = {
     terminalExitedTabs: effectiveExitedMap(sessions),
     terminalSpawnErrors: state.terminalSpawnErrors,
+    // A connected remote desktop (#9542) or file browser (#9550) is listed too.
+    remoteDesktopStates: state.remoteDesktopStates,
+    fileBrowserTabStates: state.fileBrowserTabStates,
     sessions,
     // A session another window took over keeps running there (#9027).
     isSessionWindowEvicted: state.isSessionWindowEvicted,
+    // A created session still reading connecting is listed (#9636, #9640).
+    startingConnects: state.startingConnects,
   };
   return (tab) => tabSessionLiveness(tab, maps);
 }

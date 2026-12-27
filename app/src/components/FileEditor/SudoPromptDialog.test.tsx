@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { SudoPromptDialog } from "./SudoPromptDialog";
 import { useAppStore } from "@/store/appStore";
 import type { CredentialStoreStatusInfo } from "@/types/credential";
@@ -61,6 +63,25 @@ describe("SudoPromptDialog", () => {
     expect(query("sudo-prompt-host")?.textContent).toContain("raspberrypi");
     expect(query("sudo-prompt-user")?.textContent).toContain("pi");
     expect(query("sudo-prompt-target")?.textContent).toContain("/etc/hosts");
+  });
+
+  it("shows the whole path it asks to approve, wrapped at its joints, never cut (#9678)", () => {
+    const longPath =
+      "/etc/systemd/system/multi-user.target.wants/very-long-service-name-for-testing.service";
+    render(<SudoPromptDialog {...BASE_PROPS} targetPath={longPath} />);
+    const target = query("sudo-prompt-target")!;
+    // The shared fact list draws it, not a one-off ellipsized cell.
+    expect(target.tagName).toBe("DD");
+    expect(target.closest("dl")?.classList.contains("ui-details")).toBe(true);
+    expect(target.textContent).toBe(longPath);
+    // Wrapped at the path's joints (BreakableToken), not clipped.
+    expect(target.querySelector(".ui-wrap-token")).not.toBeNull();
+    expect(target.querySelectorAll("wbr").length).toBeGreaterThan(3);
+    expect(target.classList.contains("ui-details__value--mono")).toBe(true);
+    // No CSS in the dialog clips a value.
+    const css = readFileSync(join(__dirname, "SudoPromptDialog.css"), "utf8");
+    expect(css).not.toMatch(/text-overflow:\s*ellipsis/);
+    expect(css).not.toMatch(/white-space:\s*nowrap/);
   });
 
   it("masks the password field by default", () => {

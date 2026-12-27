@@ -246,7 +246,8 @@ export function TabManagementMove({
       )}
       {showMoveToExisting && (
         <MoveToWindowSubmenu
-          label="Move to window"
+          // The palette's "Move tab to window…" by the same name (#9476).
+          label="Move tab to window"
           testIdPrefix="tab-context-move-window"
           windows={windows}
           currentWindowLabel={currentWindowLabel}
@@ -257,6 +258,8 @@ export function TabManagementMove({
       )}
       {onMovePanelToWindow && (
         <MoveToWindowSubmenu
+          // Every tab of this panel, named like "Move group to window": not the
+          // palette's "Move all tabs to window…", which empties the window (#9476).
           label="Move panel to window"
           testIdPrefix="tab-context-move-all-window"
           windows={windows}

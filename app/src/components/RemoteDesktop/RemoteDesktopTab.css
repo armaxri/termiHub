@@ -162,16 +162,6 @@
   white-space: nowrap;
 }
 
-.rd-toolbar__badge {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  padding: 0 var(--spacing-xs-sm);
-  border-left: 1px solid var(--border-primary);
-  color: var(--color-warning);
-  white-space: nowrap;
-}
-
 /* Connection-state overlays. The body layout (icon/heading/message/actions)
    comes from the shared `.ui-content-overlay` primitive; this is only
    the positioned backdrop that the body fills. */

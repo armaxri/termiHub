@@ -2,6 +2,8 @@ import { forwardRef } from "react";
 import { Search, X } from "lucide-react";
 import { Input, type InputProps } from "./Input";
 import { ICON_SIZE } from "./iconSize";
+import { isImeComposing } from "@/utils/imeComposition";
+import { isEscapeHeldForSearch } from "./searchEscape";
 import "./ui.css";
 
 /**
@@ -47,11 +49,40 @@ export interface SearchInputProps extends Omit<
  * browser's built-in clear affordance is suppressed via CSS in favour of the
  * token-styled clear button. Compose it wherever a list needs a filter box —
  * pair it with the `useListFilter` hook for the query state + filtered list.
+ *
+ * Escape follows one rule in every search field (#9684): with a query, it
+ * clears the query, keeps the focus in the field and stops the event, so a
+ * surrounding dialog, popover or overlay stays open; on an empty field it does
+ * nothing, so the event reaches whatever closes or leaves. It is explicit
+ * rather than the browser's own clear of a search field, which not every
+ * WebView does (#8576). A caller's `onKeyDown` runs first and can take the key
+ * with `preventDefault()`; an IME composition keeps its Escape.
  */
 export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(function SearchInput(
-  { value, onValueChange, clearLabel = "Clear search", clearTestId, className, ...rest },
+  { value, onValueChange, clearLabel = "Clear search", clearTestId, className, onKeyDown, ...rest },
   ref
 ) {
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    // An Escape held for this field (searchEscape.ts) arrives default-prevented,
+    // so see whether the caller takes the key by watching its preventDefault.
+    let callerTook = false;
+    if (onKeyDown) {
+      const preventDefault = event.preventDefault;
+      event.preventDefault = () => {
+        callerTook = true;
+        preventDefault.call(event);
+      };
+      onKeyDown(event);
+      event.preventDefault = preventDefault;
+    }
+    if (callerTook || event.key !== "Escape" || !value || isImeComposing(event)) return;
+    if (event.defaultPrevented && !isEscapeHeldForSearch(event.nativeEvent)) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onValueChange("");
+  };
+
   const wrapperClasses = [
     "ui-search-input",
     value ? "ui-search-input--clearable" : "",
@@ -68,6 +99,9 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
         type="search"
         value={value}
         onChange={(e) => onValueChange(e.target.value)}
+        onKeyDown={handleKeyDown}
+        // SEARCH_INPUT_ATTR: the Escape guard in searchEscape.ts finds the field by it.
+        data-ui-search-input=""
         {...rest}
       />
       {value ? (

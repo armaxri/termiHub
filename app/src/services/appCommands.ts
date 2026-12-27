@@ -1,7 +1,8 @@
 /**
- * Palette commands without a key binding (#6158): the gear menu's items, the
+ * Palette commands that ship without a key (#6158): the gear menu's items, the
  * activity bar's views and New connection…, so everything the gear menu and
- * the activity bar reach can be found and run from the palette.
+ * the activity bar reach can be found and run from the palette. Each is
+ * bindable in Settings ▸ Keyboard (#9478).
  *
  * Settings and Keyboard shortcuts are left out here: their key-bound commands
  * already offer them. So is Services, which has its own "Show services".
@@ -26,6 +27,7 @@ import {
   ScrollText,
 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { GENERIC_UNAVAILABLE } from "@/components/CommandPalette/paletteEntry";
 import { openUpdatesPage } from "@/components/UpdateNotification/openUpdatesPage";
 import { FIRST_STEP_ACTIONS } from "@/utils/firstStepActions";
 import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
@@ -46,9 +48,13 @@ import { currentPluginUpdateCount } from "@/plugins/usePluginUpdateCount";
 import { NETWORK_TOOL_ICON } from "@/components/NetworkTools/networkToolIcon";
 import { NETWORK_TOOL_QUICK_ACTIONS } from "@/utils/networkToolActions";
 import { openTransferViewForActiveTab, showTransfers } from "@/utils/connectionFileActions";
-import { workspaceCommands } from "@/services/workspaceCommands";
+import {
+  LEAVE_WORKSPACE_ALIASES,
+  LEAVE_WORKSPACE_UNAVAILABLE,
+  workspaceCommands,
+} from "@/services/workspaceCommands";
 
-/** A palette command that has no key binding. */
+/** A palette command that ships without a key; its binding is in `APP_COMMAND_BINDINGS`. */
 export interface AppCommand {
   id: string;
   label: string;
@@ -63,7 +69,7 @@ export interface AppCommand {
 /** The views whose key-bound command already shows them. */
 const VIEWS_WITH_THEIR_OWN_COMMAND = new Set<string>(["services"]);
 
-/** The gear menu's items that have no key binding, in its order. */
+/** The gear menu's items that ship without a key, in its order. */
 function gearCommands(): AppCommand[] {
   const store = () => useAppStore.getState();
   return [
@@ -224,17 +230,49 @@ function importCommands(): AppCommand[] {
   ];
 }
 
-/** Every palette command without a key binding. */
+/** New connection…, the first step every start surface leads with. */
+function newConnectionCommand(): AppCommand {
+  return {
+    id: "new-connection",
+    label: FIRST_STEP_ACTIONS.newConnection.commandLabel,
+    icon: FIRST_STEP_ACTIONS.newConnection.icon,
+    // What a connection can be, so "ssh" or "serial" finds it (#8536).
+    aliases: ["SSH", "Telnet", "Serial", "RDP", "VNC", "Host", "Server", "Add connection"],
+    run: () => useAppStore.getState().openConnectionEditorTab("new"),
+  };
+}
+
+/**
+ * Every app command's search words, by id, whether or not it is offered now
+ * (#9478): Settings ▸ Keyboard finds its row by them, as the palette does.
+ */
+let aliasesById: ReadonlyMap<string, readonly string[]> | null = null;
+
+/** The search words of the app command `id`; none for any other action. */
+export function appCommandAliases(id: string): readonly string[] {
+  if (aliasesById === null) {
+    const all = [
+      newConnectionCommand(),
+      ...importCommands(),
+      ...networkToolCommands(),
+      ...transferCommands(),
+      ...gearCommands(),
+    ];
+    aliasesById = new Map([
+      ...all.map((command) => [command.id, command.aliases ?? []] as const),
+      ["leave-workspace", LEAVE_WORKSPACE_ALIASES],
+    ]);
+  }
+  return aliasesById.get(id) ?? [];
+}
+
+/**
+ * Every app command the palette offers now. Each is also a key binding with no
+ * default (#9478), so the palette shows the key a user bound to it.
+ */
 export function buildAppCommands(): AppCommand[] {
   return [
-    {
-      id: "new-connection",
-      label: FIRST_STEP_ACTIONS.newConnection.commandLabel,
-      icon: FIRST_STEP_ACTIONS.newConnection.icon,
-      // What a connection can be, so "ssh" or "serial" finds it (#8536).
-      aliases: ["SSH", "Telnet", "Serial", "RDP", "VNC", "Host", "Server", "Add connection"],
-      run: () => useAppStore.getState().openConnectionEditorTab("new"),
-    },
+    newConnectionCommand(),
     ...importCommands(),
     ...viewCommands(),
     ...networkToolCommands(),
@@ -250,4 +288,21 @@ export function buildAppCommands(): AppCommand[] {
       run: openNotificationHistory,
     },
   ];
+}
+
+/** Why "Show <view>" is not offered: a setting turned the view off. */
+const VIEW_TURNED_OFF = "This view is turned off in Settings";
+
+/**
+ * Why the palette does not offer the app command `id` now (#9653), or `null`
+ * while it does. The one availability check of an app command: the palette
+ * lists it only while this is `null`, and a key bound to it says this reason
+ * instead of doing nothing.
+ */
+export function appCommandUnavailableReason(id: string): string | null {
+  if (buildAppCommands().some((command) => command.id === id)) return null;
+  if (id === "leave-workspace") return LEAVE_WORKSPACE_UNAVAILABLE;
+  if (id === "review-plugin-updates") return "No plugin updates waiting";
+  if (id.startsWith("show-view-")) return VIEW_TURNED_OFF;
+  return GENERIC_UNAVAILABLE;
 }

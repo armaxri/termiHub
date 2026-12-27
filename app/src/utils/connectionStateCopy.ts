@@ -268,4 +268,7 @@ export const CONNECTION_STATE_SURFACES = [
   "components/Automations/RunTargetsDialog.tsx",
   // The remote file editor's link badge (#7097)
   "components/FileEditor/remoteEditorSafety.ts",
+  // The session-link notice: the file browser's line, the transfer view's remote
+  // pane and the remote editor's banner (#9601)
+  "components/SessionLink/sessionLinkNotice.tsx",
 ] as const;

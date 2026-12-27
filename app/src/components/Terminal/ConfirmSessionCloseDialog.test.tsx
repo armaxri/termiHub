@@ -303,6 +303,60 @@ describe("ConfirmSessionCloseDialog", () => {
       expect(text()).not.toContain("live session");
     });
 
+    it("a live remote desktop says it only disconnects (#9542)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "tab",
+          tabId: "t",
+          panelId: "p",
+          label: "desk.example",
+          reopen: null,
+          paneSession: "remote-desktop",
+        })
+      );
+      expect(text()).toContain(
+        "Closing “desk.example” disconnects the remote desktop. Programs on the remote computer keep running."
+      );
+      expect(text()).not.toContain("live session");
+    });
+
+    it("a live file browser says it only disconnects (#9550)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "tab",
+          tabId: "t",
+          panelId: "p",
+          label: "ftp.example",
+          reopen: null,
+          paneSession: "file-browser",
+        })
+      );
+      expect(text()).toContain(
+        "Closing “ftp.example” disconnects the file browser from the server."
+      );
+      expect(text()).not.toContain("live session");
+    });
+
+    it("a remote desktop names the upload the close stops (#9557)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "tab",
+          tabId: "t",
+          panelId: "p",
+          label: "desk",
+          reopen: null,
+          paneSession: "remote-desktop",
+          paneTransfer: "uploading “x.zip” (40%)",
+        })
+      );
+      expect(text()).toContain(
+        "Closing “desk” disconnects the remote desktop and stops uploading “x.zip” (40%)."
+      );
+    });
+
     it("a tab whose activity is unknown keeps the live-session copy", () => {
       render();
       act(() =>

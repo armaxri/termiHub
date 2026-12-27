@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { CornerDownLeft, Gauge, OctagonPause, RotateCcw } from "lucide-react";
+import { CornerDownLeft, Gauge, RotateCcw } from "lucide-react";
 import {
   MenuCheckboxItem,
   MenuItem,
@@ -11,6 +11,7 @@ import {
 import { t, tf } from "@/i18n/catalog";
 import { SerialBaudRateRows } from "./SerialBaudRateRows";
 import { SerialLineEndingRows } from "./SerialLineEndingRows";
+import { SendBreakMenuItem } from "./SendBreakMenuItem";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { resolveLineEnding } from "@/utils/lineEndings";
@@ -20,7 +21,6 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { getActionAccelerator } from "@/services/keybindings";
 import { actionLabel } from "@/services/actionLabel";
 import {
-  BREAK_MS,
   DTR_PULSE_MS,
   refreshSerialLineState,
   runSerialLineAction,
@@ -38,7 +38,8 @@ export interface SerialLineMenuItemsProps {
 }
 
 /**
- * The serial-only section of a terminal menu (#6753): Send serial break, the
+ * The serial-only section of a terminal menu (#6753): Send break (the row a
+ * telnet tab shares, #9546), the
  * Assert DTR and Assert RTS checkbox rows showing the current line levels, and
  * Pulse DTR. Each row is named by its action (#8743). RTS is
  * disabled, and says why, while hardware flow control drives it. A
@@ -61,14 +62,7 @@ export function SerialLineMenuItems({ tab, testIdPrefix }: SerialLineMenuItemsPr
   return (
     <>
       <MenuSeparator />
-      <MenuItem
-        icon={<OctagonPause size={ICON_SIZE.sm} />}
-        shortcut={getActionAccelerator("serial-send-break")}
-        onSelect={() => void runSerialLineAction(tab, { kind: "sendBreak", durationMs: BREAK_MS })}
-        data-testid={`${testIdPrefix}-serial-break`}
-      >
-        {actionLabel("serial-send-break")}
-      </MenuItem>
+      <SendBreakMenuItem target={{ protocol: "serial", tab }} testIdPrefix={testIdPrefix} />
       <MenuCheckboxItem
         shortcut={getActionAccelerator("serial-toggle-dtr")}
         checked={state?.dtr ?? false}
