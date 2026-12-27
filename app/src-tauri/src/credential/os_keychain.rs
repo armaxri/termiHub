@@ -256,6 +256,18 @@ impl OsKeychainStore {
         self.observe(&result);
     }
 
+    /// Whether the platform store can be reached, for the first-use storage
+    /// chooser (#9477): `Some(false)` when the probe found it unreachable
+    /// (Linux without a Secret Service), `Some(true)` when it answered, and
+    /// `None` where the store is not probed (macOS: a lookup on a locked
+    /// login keychain would raise an unlock prompt).
+    pub fn system_store_reachable(&self) -> Option<bool> {
+        if !self.probes_reachability {
+            return None;
+        }
+        Some(self.status() != CredentialStoreStatus::Unavailable)
+    }
+
     /// Whether `key` is one the store must leave alone: not in the index, in
     /// an isolated build, on a keychain whose items trust only their writer
     /// (see [`ItemPolicy::Isolated`]).
@@ -761,6 +773,29 @@ mod tests {
         assert_eq!(store.status(), CredentialStoreStatus::Unavailable);
         // Still the chosen store: callers wait instead of dropping secrets.
         assert!(store.keeps_secrets());
+    }
+
+    #[test]
+    fn system_store_reachability_follows_the_probe() {
+        // #9477: the first-use chooser must not recommend an unreachable store.
+        let _guard = with_mock();
+        let mut store = OsKeychainStore::new();
+        store.set_probes_reachability_for_test(true);
+        assert_eq!(store.system_store_reachable(), Some(true));
+
+        let mut unreachable = OsKeychainStore::new();
+        unreachable.set_probes_reachability_for_test(true);
+        arm(&unreachable.probe_entry().unwrap(), no_storage_access());
+        assert_eq!(unreachable.system_store_reachable(), Some(false));
+    }
+
+    #[test]
+    fn system_store_reachability_is_unknown_where_the_store_is_not_probed() {
+        // macOS: probing would raise an unlock prompt, so nothing is claimed.
+        let _guard = with_mock();
+        let mut store = OsKeychainStore::new();
+        store.set_probes_reachability_for_test(false);
+        assert_eq!(store.system_store_reachable(), None);
     }
 
     #[test]
