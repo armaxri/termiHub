@@ -78,3 +78,19 @@ export function useSessionSftpCapable(sessionId: string | null): boolean {
   }, [sessionId]);
   return sftpCapable;
 }
+
+/**
+ * Whether a file menu offers the VS Code rows ("Open in VS Code", "Open folder
+ * in VS Code"): once VS Code is installed, for an entry on this computer
+ * always, for a remote entry only on an SFTP-backed session
+ * ({@link useSessionSftpCapable}), the one backend that can open it (#2421).
+ * The sidebar File browser and the transfer view's remote pane share this one
+ * rule (#9647), so no menu offers a row that does nothing.
+ */
+export function offersVscodeRows(
+  vscodeInstalled: boolean,
+  local: boolean,
+  sftpCapable: boolean
+): boolean {
+  return vscodeInstalled && (local || sftpCapable);
+}
