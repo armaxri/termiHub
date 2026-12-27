@@ -154,7 +154,12 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     label: "New terminal",
     category: "terminal",
     macDefault: { key: "`", meta: true, shift: true },
+    // "`" is a dead key on German and French keyboards, so the default can't
+    // be pressed there (#9410). Cmd+T is free; on Windows/Linux Ctrl+Shift+T
+    // is New tab group, so the alternate is Alt+Shift+N.
+    macAlternates: [{ key: "t", meta: true }],
     winLinuxDefault: { key: "`", ctrl: true, shift: true },
+    winLinuxAlternates: [{ key: "N", alt: true, shift: true }],
     configurable: true,
   },
   {
@@ -592,8 +597,12 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     formerLabels: ["Split terminal right"],
     category: "navigation",
     macDefault: { key: "\\", meta: true },
+    // "\" needs Option/AltGr on German and French keyboards (#9410): Cmd+D is
+    // iTerm2's split key, Alt+Shift+D the Windows Terminal one.
+    macAlternates: [{ key: "d", meta: true }],
     // Avoid Ctrl+\: sends SIGQUIT (force-kill) to foreground process.
     winLinuxDefault: { key: "\\", alt: true, shift: true },
+    winLinuxAlternates: [{ key: "D", alt: true, shift: true }],
     configurable: true,
   },
   {
@@ -602,6 +611,8 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     formerLabels: ["Split terminal down"],
     category: "navigation",
     macDefault: { key: "\\", meta: true, shift: true },
+    // iTerm2's split-down key; "\" needs Option on German and French (#9410).
+    macAlternates: [{ key: "D", meta: true, shift: true }],
     // Sibling to split-right; "-" reads as a horizontal divider for a downward split.
     winLinuxDefault: { key: "-", alt: true, shift: true },
     configurable: true,
@@ -854,7 +865,11 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     label: "Next tab group",
     category: "tab-groups",
     macDefault: { key: "]", meta: true, shift: true },
+    // "[" and "]" need Option/AltGr on German and French keyboards (#9410);
+    // PageDown/PageUp switch tabs this way in browsers and editors.
+    macAlternates: [{ key: "PageDown", meta: true, shift: true }],
     winLinuxDefault: { key: "]", ctrl: true, shift: true },
+    winLinuxAlternates: [{ key: "PageDown", ctrl: true, shift: true }],
     configurable: true,
   },
   {
@@ -862,7 +877,10 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     label: "Previous tab group",
     category: "tab-groups",
     macDefault: { key: "[", meta: true, shift: true },
+    // See next-tab-group (#9410).
+    macAlternates: [{ key: "PageUp", meta: true, shift: true }],
     winLinuxDefault: { key: "[", ctrl: true, shift: true },
+    winLinuxAlternates: [{ key: "PageUp", ctrl: true, shift: true }],
     configurable: true,
   },
 
@@ -1840,7 +1858,77 @@ export function getDefaultBindings(): KeyBinding[] {
  */
 export function getActionAccelerator(action: string): string | null {
   const combo = getEffectiveCombo(action);
-  return combo ? formatBindingForDisplay(combo) : null;
+  if (!combo) return null;
+  const primary = formatBindingForDisplay(combo);
+  if (isUnboundCombo(combo) || isLayoutSafeBinding(combo)) return primary;
+  // The primary key needs Option/AltGr or is a dead key on some layouts, and
+  // the layout can't be read here (#9410): name the alternate every layout can
+  // press too, e.g. "Ctrl+Shift+` / Alt+Shift+N".
+  const safe = getEffectiveAlternates(action).find(isLayoutSafeCombo);
+  return safe ? `${primary} / ${formatComboForDisplay(safe)}` : primary;
+}
+
+/**
+ * Punctuation a binding may use and still be typed without Option/AltGr on US,
+ * German and French keyboards, on macOS and on Windows/Linux (#9410). Shift is
+ * allowed: German types "=" as Shift+0, which the matcher accepts. Left out:
+ * dead keys ("`", "^", "~") and keys behind Option/AltGr there ("\", "[",
+ * "]", "{", "}", "|", "@", "#").
+ */
+export const LAYOUT_SAFE_PUNCTUATION: ReadonlySet<string> = new Set([
+  ",",
+  ".",
+  "-",
+  "_",
+  "=",
+  "+",
+  ";",
+  ":",
+  "!",
+  "?",
+  "'",
+  '"',
+  "(",
+  ")",
+  "*",
+  "/",
+  "%",
+  "&",
+  "$",
+  "<",
+  ">",
+]);
+
+/**
+ * Whether a combo can be pressed on US, German and French keyboards alike
+ * (#9410): its key is a letter or digit (matched by physical key), a named key
+ * (`Tab`, `F1`, `PageDown`, …) or {@link LAYOUT_SAFE_PUNCTUATION}. A
+ * modifier-only chord has no key and is always safe.
+ */
+export function isLayoutSafeCombo(combo: KeyCombo): boolean {
+  const { key } = combo;
+  if (key.length !== 1) return true;
+  return /^[a-z0-9]$/i.test(key) || LAYOUT_SAFE_PUNCTUATION.has(key);
+}
+
+/** {@link isLayoutSafeCombo} for a combo or every step of a chord. */
+export function isLayoutSafeBinding(binding: KeyCombo | KeyCombo[]): boolean {
+  return Array.isArray(binding) ? binding.every(isLayoutSafeCombo) : isLayoutSafeCombo(binding);
+}
+
+/**
+ * A note for an action bound to a plain `=` combo, e.g. the terminal text size
+ * (#9410): "also Cmd++ on keyboards with their own + key". On German and other layouts
+ * "=" needs Shift, and pressing Cmd+Shift+0 as written resets the interface
+ * size instead; the layout's own "+" key is the one that works there (#6754).
+ * `null` for every other action.
+ */
+export function plusKeyNote(action: string, mac: boolean = isMac()): string | null {
+  const plain = getEffectiveBindings(action).find(
+    (b): b is KeyCombo => !Array.isArray(b) && b.key === "=" && !b.shift
+  );
+  if (!plain || comboModifierCount(plain) === 0) return null;
+  return `also ${formatComboForDisplay({ ...plain, key: "+" }, mac)} on keyboards with their own + key`;
 }
 
 /**

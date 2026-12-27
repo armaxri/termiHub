@@ -9,6 +9,7 @@ import {
   getDefaultBindings,
   formatActionBindings,
   findKeybindingCollisions,
+  plusKeyNote,
 } from "@/services/keybindings";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { LocalKeysRows, matchingLocalKeyRows } from "./LocalKeysRows";
@@ -78,7 +79,8 @@ interface RowKey {
  * else the platform default (#4711), alternates included ("Cmd+P / Cmd+Shift+P",
  * #5084). When one key yields to a focused terminal and another works there too
  * (F1 and Ctrl+F1), the second says "in terminals" (#6478). Unbound keys are left
- * out; a row with none says "Not set".
+ * out; a row with none says "Not set". A plain "=" key also names the "+" key
+ * of German and other layouts (#9410).
  */
 function rowKeys({ binding, companions }: ShortcutRow): RowKey[] {
   const members = [binding, ...companions];
@@ -93,7 +95,8 @@ function rowKeys({ binding, companions }: ShortcutRow): RowKey[] {
     const text = formatActionBindings(b.action);
     if (text === null) return [];
     const note = yields && members.length > 1 && b.scope !== "yields-to-terminal";
-    return [{ action: b.action, text, note: note ? "in terminals" : null }];
+    // "=" needs Shift on German keyboards; their own "+" key works (#9410).
+    return [{ action: b.action, text, note: note ? "in terminals" : plusKeyNote(b.action) }];
   });
 }
 
