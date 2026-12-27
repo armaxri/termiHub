@@ -8,7 +8,12 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
-import { useAutomationSections } from "@/components/AutomationSidebar/automationSections";
+import {
+  useAutomationSectionOpen,
+  useAutomationSections,
+} from "@/components/AutomationSidebar/automationSections";
+import { useAutomationsBadgeSeen } from "@/components/AutomationSidebar/automationsAttention";
+import { HistorySection } from "@/components/AutomationSidebar/HistorySection";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import type { ScheduleView } from "@/types/schedule";
 import { withTooltip } from "@/test/tooltip";
@@ -59,6 +64,8 @@ beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState());
   useAppStore.setState({ sidebarView: "connections", sidebarCollapsed: false });
   useAutomationSections.setState(useAutomationSections.getInitialState());
+  useAutomationSections.getState().setHistoryOpen(false);
+  useAutomationsBadgeSeen.setState(useAutomationsBadgeSeen.getInitialState());
   trouble.blocked = 0;
 });
 
@@ -71,6 +78,19 @@ afterEach(() => {
 const el = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const button = () => el("activity-bar-automations")!;
 const badge = () => el("activity-bar-badge-automations");
+
+/** The Automations History as the sidebar shows it, closed. */
+function ClosedHistory() {
+  const open = useAutomationSectionOpen("history");
+  const setOpen = useAutomationSections((s) => s.setHistoryOpen);
+  return (
+    <HistorySection
+      automationId={null}
+      onFilterChange={() => {}}
+      collapse={{ expanded: open, onChange: setOpen }}
+    />
+  );
+}
 
 function render(): void {
   act(() => root.render(withTooltip(<ActivityBar />)));
@@ -129,44 +149,78 @@ describe("Automations activity-bar badge (#9496)", () => {
     expect(badge()).toBeNull();
   });
 
-  it("hides while the view shows, and goes once the History was open", () => {
-    useAppStore.setState({ automationRuns: [run("r1", "failed", inMinutes(1))] });
+  it("hides while the view shows, and goes once the view was looked at, History closed (#9555)", () => {
+    useAppStore.setState({ automationRuns: [run("r1", "failed", new Date().toISOString())] });
     render();
     expect(badge()).not.toBeNull();
 
     act(() => useAppStore.setState({ sidebarView: "automations" }));
     expect(badge()).toBeNull();
+    // The user read the failed row and left, the History never opened.
     act(() => useAppStore.setState({ sidebarView: "connections" }));
-    // Not seen yet: the History was never open, so "1 new failure" still stands.
-    expect(badge()!.textContent).toBe("1");
-
-    // The History was open after the run: seen, as "N new failures" is.
-    act(() => useAutomationSections.setState({ historySeenAt: inMinutes(5) }));
     expect(badge()).toBeNull();
     expect(button().getAttribute("aria-label")).toBe("Automations");
+    expect(useAutomationsBadgeSeen.getState().badgeSeenAt).not.toBeNull();
+    // The History keeps its own mark: its "1 new failure" still stands.
+    expect(useAutomationSections.getState().historySeenAt).toBeNull();
+  });
 
-    // A run that fails after that counts again.
+  it("counts a run that fails after the view was left again", () => {
+    useAppStore.setState({ automationRuns: [run("r1", "failed", new Date().toISOString())] });
+    render();
+    act(() => useAppStore.setState({ sidebarView: "automations" }));
+    act(() => useAppStore.setState({ sidebarView: "connections" }));
+    expect(badge()).toBeNull();
+
     act(() =>
       useAppStore.setState({
-        automationRuns: [run("r2", "failed", inMinutes(10)), run("r1", "failed", inMinutes(1))],
+        automationRuns: [run("r2", "failed", inMinutes(10)), run("r1", "failed", inMinutes(-1))],
       })
     );
     expect(badge()!.textContent).toBe("1");
   });
 
-  it("counts as seen when the view is left with the History open (#9519)", () => {
+  it("is not cleared by the History alone while the view was never left", () => {
+    useAppStore.setState({ automationRuns: [run("r1", "failed", inMinutes(1))] });
+    render();
+    act(() => useAutomationSections.setState({ historySeenAt: inMinutes(5) }));
+    expect(badge()!.textContent).toBe("1");
+  });
+
+  it("goes when the view is left with the History open, too (#9519)", () => {
     act(() => useAutomationSections.getState().setHistoryOpen(true));
-    // A run that ended in this session, before the History was looked at.
     useAppStore.setState({ automationRuns: [run("r1", "failed", new Date().toISOString())] });
     render();
     expect(badge()!.textContent).toBe("1");
 
-    // The History shows it, then the user goes elsewhere with it still open.
     act(() => useAppStore.setState({ sidebarView: "automations" }));
     act(() => useAppStore.setState({ sidebarView: "connections" }));
     expect(badge()).toBeNull();
-    expect(useAutomationSections.getState().historySeenAt).not.toBeNull();
-    act(() => useAutomationSections.getState().setHistoryOpen(false));
+  });
+
+  it("leaves the closed History's 'N new failures' after the badge went (#9555)", () => {
+    // The closed History names the failures before the newest run.
+    useAppStore.setState({
+      automationRuns: [
+        run("r2", "completed", inMinutes(2)),
+        run("r1", "failed", new Date().toISOString()),
+      ],
+      loadAutomationRuns: vi.fn(() => Promise.resolve()),
+    });
+    act(() =>
+      root.render(
+        withTooltip(
+          <>
+            <ActivityBar />
+            <ClosedHistory />
+          </>
+        )
+      )
+    );
+    act(() => useAppStore.setState({ sidebarView: "automations" }));
+    act(() => useAppStore.setState({ sidebarView: "connections" }));
+    expect(badge()).toBeNull();
+    expect(el("automation-history-last-failed")?.textContent).toBe("1 new failure");
   });
 
   it("puts the count on More views when the button moved there", () => {
