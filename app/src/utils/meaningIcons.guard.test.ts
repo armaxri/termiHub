@@ -597,7 +597,7 @@ const TONED_INDIRECTLY: Record<string, string> = {
     ".th-notification-history__row--error .th-notification-history__icon",
   [path.join("components", "ui", "Toast", "ToastProvider.tsx")]: "the toast's kind",
   [path.join("components", "Settings", "PluginCatalogEntryCard.tsx")]:
-    ".plugin-catalog__badge--warn",
+    ".ui-badge--warning .ui-badge__icon (COMPAT_BADGE_TONE)",
   [path.join("components", "Terminal", "AgentSetupTabStrip.tsx")]: "the strip row's tone",
   [path.join("components", "Terminal", "tabStatusIcons.ts")]: "the tab status's tone",
   // The setup outcome's icon, drawn by the strip and the tab mark (#8282),

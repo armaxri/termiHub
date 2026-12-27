@@ -75,31 +75,6 @@
   gap: var(--spacing-xs);
 }
 
-.plugin-catalog__badge {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-xxs);
-  padding: var(--spacing-xxs) var(--spacing-xs);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-full);
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-}
-
-.plugin-catalog__badge--ok {
-  color: var(--color-success);
-}
-
-.plugin-catalog__badge--warn {
-  color: var(--color-warning);
-}
-
-/* Held back, not failed (#8239): the tone of the sidebar's Blocked mark
-   (BLOCKED_TONE in Sidebar/wordMark.ts, .tree-row-mark--warning). */
-.plugin-catalog__badge--blocked {
-  color: var(--color-warning);
-}
-
 .plugin-catalog__entry-foot {
   display: flex;
   flex-wrap: wrap;

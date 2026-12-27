@@ -1152,10 +1152,10 @@ describe("ansi palettes keep their canonical values (#5309)", () => {
 /**
  * Credential-storage chooser polish (#5560, #5673). The "Recommended" badge was
  * accent text on the selected card's accent tint (~3.5:1), then a filled accent
- * pill as heavy as the primary button (#5673). It is now subtle: a `--color-info`
- * outline (`--accent-color` fell to ~2.5:1 in Solarized Dark) around a
- * `--bg-selected-hover` tint with `--text-primary` text, graded on the plain,
- * hovered, selected and hovered-selected card. The master-password warning callout puts
+ * pill as heavy as the primary button (#5673). It is now the shared badge's
+ * `info` tone (#9674): a `--color-info` outline (`--accent-color` fell to ~2.5:1
+ * in Solarized Dark) around an info tint with `--text-primary` text, graded on
+ * the plain, hovered, selected and hovered-selected card. The master-password warning callout puts
  * primary text on `--bg-warning` over the dialog surface. Both are read from
  * the shipped stylesheet so a later CSS edit cannot silently swap the tokens.
  */
@@ -1172,13 +1172,14 @@ describe("credential-storage chooser contrast (WCAG 2.2 AA, #5560)", () => {
     return m[1];
   }
 
-  it("the Recommended badge is a subtle outlined tint with primary text (#5673)", () => {
-    const badge = rule(".credential-storage-option__badge");
+  it("the Recommended badge is the shared info badge: outlined tint, primary text (#5673, #9674)", () => {
+    expect(css).not.toMatch(/__badge\b/);
+    const badge = INFO_BADGE;
     expect(badge).toMatch(/(?:^|\n)\s*color:\s*var\(--text-primary\);/);
-    expect(badge).toMatch(/background:\s*var\(--bg-selected-hover\);/);
-    expect(badge).toMatch(/border:\s*1px solid var\(--color-info\);/);
+    expect(badge).toMatch(/border-color:\s*var\(--color-info\);/);
+    expect(Number.isFinite(INFO_BADGE_ALPHA)).toBe(true);
     // Only the primary button carries solid accent on the chooser.
-    expect(badge).not.toMatch(/background:\s*var\(--accent-color\)/);
+    expect(badge).not.toMatch(/background(?:-color)?:\s*var\(--accent-color\)/);
     expect(badge).not.toMatch(/--text-on-accent/);
   });
 
@@ -1206,6 +1207,17 @@ describe("credential-storage chooser contrast (WCAG 2.2 AA, #5560)", () => {
     if (!m) throw new Error(`no accent tint on ${selector} in ui.css`);
     return Number(m[1]) / 100;
   }
+  const INFO_BADGE = (() => {
+    const m = /(?:^|\n)\.ui-badge--info\s*\{([^}]*)\}/.exec(uiCss);
+    if (!m) throw new Error("no .ui-badge--info rule in ui.css");
+    return m[1];
+  })();
+  const INFO_BADGE_ALPHA =
+    Number(
+      /background-color:\s*color-mix\(in srgb, var\(--color-info\) (\d+)%, transparent\)/.exec(
+        INFO_BADGE
+      )?.[1] ?? NaN
+    ) / 100;
   const CARD_TINTS = [
     0,
     cardTint('.ui-radio-card[data-state="checked"]'),
@@ -1224,7 +1236,7 @@ describe("credential-storage chooser contrast (WCAG 2.2 AA, #5560)", () => {
 
     it(`${theme.id} badge text meets AA on its tint on every card state`, () => {
       for (const card of cards) {
-        const badgeBg = composite(c.accentColor, card, BG_SELECTED_HOVER_ALPHA);
+        const badgeBg = composite(c.colorInfo, card, INFO_BADGE_ALPHA);
         expect(contrastRatio(c.textPrimary, badgeBg), `on ${badgeBg}`).toBeGreaterThanOrEqual(
           AA_NORMAL_TEXT
         );

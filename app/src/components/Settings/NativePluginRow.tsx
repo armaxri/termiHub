@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Power, RotateCcw, ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
-import { Button, ConfirmDialog, Tooltip } from "@/components/ui";
+import { Badge, Button, ConfirmDialog, Tooltip } from "@/components/ui";
 import { rowTooltipDescription } from "@/utils/rowTooltip";
 import { pluginIdentityLines } from "@/components/Plugins/pluginPresentation";
 import type { PluginSandboxStatus, PluginSandboxView } from "@/store/pluginSandboxBridge";
@@ -220,12 +220,7 @@ export function NativePluginRow({
           {trustMarker && (
             <>
               {" "}
-              <span
-                className="settings-panel__section-badge"
-                data-testid={`native-plugin-trust-marker-${id}`}
-              >
-                · {trustMarker}
-              </span>
+              <Badge data-testid={`native-plugin-trust-marker-${id}`}>{trustMarker}</Badge>
             </>
           )}
         </div>

@@ -1,6 +1,6 @@
 import { KeyRound, LockKeyhole, ShieldOff, type LucideIcon } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import type { RadioGroupOption } from "@/components/ui";
+import { Badge, type RadioGroupOption } from "@/components/ui";
 import type { CredentialStorageMode } from "@/types/credential";
 import { credentialStorageChoices } from "@/utils/credentialStorageCopy";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -47,12 +47,9 @@ export function credentialStorageRadioOptions(
           />
           <span>{option.label}</span>
           {option.badge && (
-            <span
-              className="credential-storage-option__badge"
-              data-testid={`${testIdFor(option.mode)}-badge`}
-            >
+            <Badge tone="info" data-testid={`${testIdFor(option.mode)}-badge`}>
               {option.badge}
-            </span>
+            </Badge>
           )}
         </>
       ),

@@ -77,6 +77,7 @@ import {
 import { SettingsNav, settingsTabId } from "@/components/Settings";
 import {
   Button,
+  Badge,
   Field,
   Input,
   Select,
@@ -2882,12 +2883,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
                     />
                     {opt.label}
                     {opt.preview && (
-                      <span
-                        className="connection-editor__preview-badge"
-                        data-testid="connection-type-preview-badge"
-                      >
+                      <Badge data-testid="connection-type-preview-badge">
                         {PREVIEW_BADGE_LABEL}
-                      </span>
+                      </Badge>
                     )}
                   </span>
                 </SelectItem>
@@ -2903,10 +2901,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
                       data-testid={`connection-type-plugin-${type.typeId}`}
                     >
                       <span className="connection-editor__plugin-type">
+                        {/* A plugin type's icon, in the type icon's slot and colour:
+                            the group's "Plugins" label already names them (#9674). */}
                         <Puzzle
-                          className="connection-editor__plugin-badge"
-                          width={13}
-                          height={13}
+                          size={ICON_SIZE.xs}
+                          className="connection-editor__type-icon"
                           aria-hidden="true"
                         />
                         {type.displayName}
