@@ -8,4 +8,4 @@
   bind one in Settings → Keyboard. A telnet tab on a remote agent offers it
   once the agent is up to date (#9570).
 
-<!-- system-test-gap: #9596 needs a harness telnet server that records IAC AYT; covered by core loopback-socket, session-manager, agent dispatch, remote proxy and component tests -->
+<!-- system-test: tests/system/tests/test_telnet.py -->
