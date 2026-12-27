@@ -409,13 +409,31 @@
      toaster's --width; the narrowed column below uses ours. */
   width: 356px;
   max-width: calc(100vw - var(--spacing-xl) * 2);
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--spacing-sm);
+}
+
+/* "+N more" and "Dismiss all" (#9499): each its own raised button. */
+.th-toast-more > .ui-btn {
   box-shadow: var(--shadow-dropdown);
   border-radius: var(--radius-sm);
 }
 
 .th-toast-more__button {
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   justify-content: center;
+}
+
+.th-toast-more__dismiss-all {
+  flex: 0 0 auto;
+}
+
+/* Only "Dismiss all", no toasts out of view (#9499): it shows while the
+   pointer or keyboard focus is in the stack, so it never adds a band of its own. */
+.th-toast-region:not(:hover, :focus-within) .th-toast-more--reveal {
+  opacity: 0;
 }
 
 :root.th-toast-narrow .th-toast-more {

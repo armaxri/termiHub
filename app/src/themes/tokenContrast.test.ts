@@ -77,6 +77,9 @@ describe("notice, broadcast and automation accents per theme", () => {
   // Both also colour status-bar text (the agent update count, the broadcast pill).
   grade("text", "colorNotice", ["bgSecondary"], TEXT);
   grade("text", "broadcastAccent", ["bgSecondary"], TEXT);
+  // The toolbar's Broadcasting chip (#9459) sits on the toolbar (bgSecondary)
+  // and keeps its colour on the ghost button's hover fill.
+  grade("chip text", "broadcastAccent", ["bgHover"], TEXT);
   grade("indicator", "colorNotice", ["bgPrimary", "sidebarBg", "bgDropdown"], NON_TEXT);
   grade("ring", "broadcastAccent", ["bgPrimary", "tabBg", "tabActiveBg"], NON_TEXT);
   grade("badge", "macroAccent", ["tabBg", "tabActiveBg"], NON_TEXT);

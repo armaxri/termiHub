@@ -27,8 +27,18 @@ function walk(dir: string, ext: string, out: string[] = []): string[] {
   return out;
 }
 
+/**
+ * Block comments and whole-line `//` comments, dropped before the scan: prose
+ * such as "inside a tree it is hidden" at a line end read as an attribute,
+ * with a `<prefix>` in an earlier doc comment taken for its tag.
+ */
+function withoutComments(tsx: string): string {
+  return tsx.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/^[ \t]*\/\/[^\n]*$/gm, "");
+}
+
 /** Classes named literally on JSX elements that carry a `hidden` attribute. */
-function hiddenToggledClasses(tsx: string): string[] {
+function hiddenToggledClasses(source: string): string[] {
+  const tsx = withoutComments(source);
   const classes: string[] = [];
   const attr = /(?<=\s)hidden(?=\{|=\{|[ \t]*(?:\n|\/?>))/g;
   for (let m = attr.exec(tsx); m; m = attr.exec(tsx)) {
@@ -128,5 +138,18 @@ describe("elements toggled with the hidden attribute hide (#8293)", () => {
     expect(hiddenDisplayViolations(classes, fixed)).toEqual([]);
     const scoped = cssRules(".more:not([hidden]) { display: block; }");
     expect(hiddenDisplayViolations(classes, scoped)).toEqual([]);
+  });
+
+  it("does not read the word hidden in a comment as the attribute", () => {
+    const tsx = [
+      "/** Its test ids are `<prefix>-count`. */",
+      "/**",
+      " * Inside a tree the line is hidden",
+      " * from assistive tech.",
+      " */",
+      "// A comment line that ends in hidden",
+      'const line = <div className="count-line">{count}</div>;',
+    ].join("\n");
+    expect(hiddenToggledClasses(tsx)).toEqual([]);
   });
 });

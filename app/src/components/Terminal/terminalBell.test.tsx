@@ -5,6 +5,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { installClock } from "@/utils/clock";
 import {
   BELL_ATTENTION_INTERVAL_MS,
@@ -18,6 +20,7 @@ import {
   ringTerminalBell,
   type AttentionWindow,
 } from "./terminalBell";
+import { TerminalBellChip } from "./TerminalBellChip";
 
 function fakeWindow(focused: boolean) {
   const request = vi.fn(() => Promise.resolve());
@@ -134,6 +137,86 @@ describe("terminal bell (#8495)", () => {
       ringTerminalBell({ onScreen: true, mode: "off", flash: createBellFlash(el), window: win });
       expect(el.classList.contains(BELL_FLASH_CLASS)).toBe(false);
       expect(request).not.toHaveBeenCalled();
+    });
+
+    it("announces the shown terminal's bell, never a hidden one's or an off bell (#9458)", () => {
+      const { win } = fakeWindow(true);
+      const announce = vi.fn();
+      ringTerminalBell({
+        onScreen: true,
+        mode: "visual",
+        flash: createBellFlash(el),
+        window: win,
+        announce,
+      });
+      expect(announce).toHaveBeenCalledTimes(1);
+      ringTerminalBell({
+        onScreen: false,
+        mode: "visual",
+        flash: createBellFlash(el),
+        window: win,
+        announce,
+      });
+      ringTerminalBell({
+        onScreen: true,
+        mode: "off",
+        flash: createBellFlash(el),
+        window: win,
+        announce,
+      });
+      expect(announce).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("the corner bell chip (#9458)", () => {
+    let container: HTMLDivElement;
+    let root: Root;
+    const chips = () => container.querySelectorAll<HTMLElement>("[data-testid=terminal-bell-chip]");
+
+    beforeEach(() => {
+      container = document.createElement("div");
+      document.body.appendChild(container);
+      root = createRoot(container);
+    });
+
+    afterEach(() => {
+      act(() => root.unmount());
+      container.remove();
+    });
+
+    it("shows for the flash of its own tab only, and goes with it", () => {
+      const flash = createBellFlash(el, "t1");
+      act(() =>
+        root.render(
+          <>
+            <TerminalBellChip tabId="t1" />
+            <TerminalBellChip tabId="t2" />
+          </>
+        )
+      );
+      expect(chips()).toHaveLength(0);
+
+      act(() => flash.flash());
+      expect(chips()).toHaveLength(1);
+      const chip = chips()[0];
+      expect(chip.className).toBe("terminal-bell-chip");
+      expect(chip.textContent).toBe("Bell");
+      // The announcer speaks the bell; the chip is not read twice.
+      expect(chip.getAttribute("aria-hidden")).toBe("true");
+
+      act(() => {
+        vi.advanceTimersByTime(BELL_FLASH_MS);
+      });
+      expect(chips()).toHaveLength(0);
+    });
+
+    it("goes when the flash is disposed", () => {
+      const flash = createBellFlash(el, "t1");
+      act(() => root.render(<TerminalBellChip tabId="t1" />));
+      act(() => flash.flash());
+      expect(chips()).toHaveLength(1);
+      act(() => flash.dispose());
+      expect(chips()).toHaveLength(0);
     });
   });
 });

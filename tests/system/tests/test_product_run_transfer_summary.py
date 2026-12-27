@@ -229,7 +229,8 @@ class TestProductRunTransferSummary(
             target = self.recorder.run_dir / "transfer-summary" / FILE_NAME
             target.parent.mkdir(parents=True, exist_ok=True)
             self.open_file_menu(FILE_NAME)
-            self.driver.stub_native_dialog("save", target)
+            # One file asks for a folder, as several do (#9407).
+            self.driver.stub_native_dialog("open", target.parent)
             self.driver.click(CTX_DOWNLOAD)
             self.wait(
                 lambda: target.is_file() and target.read_text(encoding="utf-8") == FILE_TEXT,

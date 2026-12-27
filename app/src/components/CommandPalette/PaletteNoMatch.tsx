@@ -11,19 +11,23 @@ interface PaletteNoMatchProps {
   mode: PaletteMode;
   query: string;
   fallbacks: PaletteFallbacks;
+  /** Empty the search and put focus back in the field (#9474). */
+  onClearSearch: () => void;
 }
 
 /**
  * What the palette shows when nothing matches: a root search offers a new
  * connection to a host (#6685), else a blank new connection (#9223), and the
  * Settings search when it would find something (#6675, #9223); a sub-picker
- * says it has nothing. Silent for a screen reader: the count region says the
+ * says it has nothing. A search, root or picker, ends with a quiet "Clear
+ * search", as the shortcuts overlay's (#9474). Silent for a screen reader: the count region says the
  * same line (#9230).
  */
 export function PaletteNoMatch({
   mode,
   query,
   fallbacks,
+  onClearSearch,
 }: PaletteNoMatchProps): React.ReactElement {
   const {
     offerSettingsSearch,
@@ -33,7 +37,8 @@ export function PaletteNoMatch({
     blankConnection,
     searchSettings,
   } = fallbacks;
-  const anyOffer = offerNewConnection || offerSettingsSearch || offerBlankConnection;
+  const searched = query !== "";
+  const anyOffer = offerNewConnection || offerSettingsSearch || offerBlankConnection || searched;
   return (
     <EmptyState
       title={paletteNoMatchLabel(mode, query)}
@@ -72,6 +77,16 @@ export function PaletteNoMatch({
                 data-testid="command-palette-blank-connection"
               >
                 {FIRST_STEP_ACTIONS.newConnection.commandLabel}
+              </Button>
+            )}
+            {searched && (
+              <Button
+                variant="link"
+                size="sm"
+                onClick={onClearSearch}
+                data-testid="command-palette-clear-search"
+              >
+                Clear search
               </Button>
             )}
           </>

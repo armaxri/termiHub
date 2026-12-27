@@ -163,6 +163,8 @@ describe("a blank new connection for a search that found nothing (#9223)", () =>
     expect(buttons).toEqual([
       "command-palette-search-settings",
       "command-palette-blank-connection",
+      // The last, quiet action (#9474).
+      "command-palette-clear-search",
     ]);
   });
 });
@@ -216,7 +218,7 @@ describe("a new connection to a host that found nothing (#6685)", () => {
       document.querySelectorAll('[data-testid="command-palette-empty"] button'),
       (b) => b.getAttribute("data-testid")
     );
-    expect(buttons).toEqual(["command-palette-new-connection"]);
+    expect(buttons).toEqual(["command-palette-new-connection", "command-palette-clear-search"]);
   });
 
   it("opens the connection editor with the host filled in and closes", () => {
