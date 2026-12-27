@@ -267,6 +267,23 @@ describe("RemoteDesktopTab — drop to upload (#4192)", () => {
   });
 });
 
+describe("RemoteDesktopTab — toolbar over the Files popover (#9292)", () => {
+  it("keeps the toolbar shown while the Files popover is open", async () => {
+    await render("active");
+    const toolbar = () => q("remote-desktop-toolbar");
+    expect(toolbar()?.classList.contains("rd-toolbar--revealed")).toBe(false);
+    act(() => q("remote-desktop-files-btn")?.click());
+    await flushAsync();
+    expect(q("remote-desktop-files")).not.toBeNull();
+    // Shown without hover or focus inside it: its Files toggle and
+    // Disconnect stay in reach while the pointer is away, e.g. in Finder.
+    expect(toolbar()?.classList.contains("rd-toolbar--revealed")).toBe(true);
+    act(() => q("remote-desktop-files-close")?.click());
+    expect(q("remote-desktop-files")).toBeNull();
+    expect(toolbar()?.classList.contains("rd-toolbar--revealed")).toBe(false);
+  });
+});
+
 describe("RemoteDesktopTab — browse remote files (#4193)", () => {
   async function openBrowse() {
     act(() => q("remote-desktop-files-btn")?.click());

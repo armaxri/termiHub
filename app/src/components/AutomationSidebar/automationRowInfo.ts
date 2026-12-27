@@ -316,6 +316,8 @@ export interface AutomationRunSummary {
    * did, and nothing has completed since.
    */
   failed: boolean;
+  /** The run behind the Failed marker, whose words its reason line says (#9304). */
+  failedRun?: AutomationRun;
 }
 
 /**
@@ -335,11 +337,13 @@ export function summarizeRuns(runs: readonly AutomationRun[]): Map<string, Autom
     const newestFirst = [...list].sort((a, b) => ended(b) - ended(a));
     const unattended = newestFirst.find((r) => UNATTENDED_ORIGINS.has(r.origin));
     const completed = newestFirst.find((r) => r.status === "completed");
+    const failedRun = [newestFirst[0], unattended].find(
+      (r) => r?.status === "failed" && (completed === undefined || ended(completed) < ended(r))
+    );
     out.set(id, {
       last: newestFirst[0],
-      failed: [newestFirst[0], unattended].some(
-        (r) => r?.status === "failed" && (completed === undefined || ended(completed) < ended(r))
-      ),
+      failed: failedRun !== undefined,
+      ...(failedRun ? { failedRun } : {}),
     });
   }
   return out;

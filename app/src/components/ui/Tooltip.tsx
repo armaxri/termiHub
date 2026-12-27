@@ -223,10 +223,13 @@ export function Tooltip({
       if (next && placeAt && triggerRef.current) setPlaced(placeAt(triggerRef.current));
       askedOpen.current = next;
       trackOpen(next);
-      setUncontrolledOpen(next);
+      // Held shut by its caller (`open={false}`), it remembers nothing: Radix
+      // never reports the close of an open it was refused, so a hover or
+      // focus then would leave it stuck open the moment the hold lifts (#9292).
+      setUncontrolledOpen(open === undefined ? next : false);
       onOpenChange?.(next);
     },
-    [trackOpen, onOpenChange, placeAt]
+    [trackOpen, onOpenChange, placeAt, open]
   );
   const shown = React.useCallback(() => open ?? askedOpen.current, [open]);
   const closeOverMenu = React.useCallback(() => {

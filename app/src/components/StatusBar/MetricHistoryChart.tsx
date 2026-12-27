@@ -1,13 +1,16 @@
 import { useId, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
+import { progressToneClass } from "@/components/ui/Progress";
 import { MetricSparkline } from "./MetricSparkline";
 import {
   blockSummary,
   formatAgo,
   sampleReadout,
   scaleLabel,
+  thresholdGuides,
   type MetricBlock,
 } from "./monitoringHistoryModel";
+import { DEFAULT_SEVERITY_THRESHOLDS, type SeverityThresholds } from "./monitoringSeverity";
 
 /** Props for {@link MetricHistoryChart}. */
 export interface MetricHistoryChartProps {
@@ -17,6 +20,18 @@ export interface MetricHistoryChartProps {
   intervalMs: number;
   /** Chart height in pixels. */
   height: number;
+  /** The shared severity scale the warn and critical guides sit on (#9341). */
+  thresholds?: SeverityThresholds;
+  /**
+   * The monitor is frozen (paused, stale, reconnecting, offline; #9341): the
+   * line and the guides take the neutral tone, like the host menu's sparklines.
+   */
+  frozen?: boolean;
+  /**
+   * How long ago a frozen monitor's newest reading arrived, in ms (#9341): the
+   * axis ends at that age instead of "now". `null`/omitted while live.
+   */
+  sinceLastMs?: number | null;
 }
 
 /** The sparkline's inner padding (px) each side; points sit inside it. */
@@ -27,23 +42,39 @@ function clamp(n: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, n));
 }
 
+/** Where a guide at `value` sits in the plot: the sparkline's y scale, inside its padding. */
+function guideTop(value: number, min: number, max: number): string {
+  const frac = max > min ? clamp((max - value) / (max - min), 0, 1) : 0;
+  return `calc(${PLOT_PADDING}px + (100% - ${2 * PLOT_PADDING}px) * ${frac})`;
+}
+
 /**
  * The View history chart for one metric (#9207): the shared
  * {@link MetricSparkline} with what makes it readable as history — the top of
- * its y scale (a label over a faint line at the top of the plot), a time axis from the start of the window to "now", and a
- * read-out of one point's value and age. Hover the chart, or focus it and use
+ * its y scale (a label over a faint line at the top of the plot), faint warn
+ * and critical guides at the user's thresholds on a percentage chart (#9341),
+ * a time axis from the start of the window to "now" (or, frozen, to the last
+ * reading's age), and a read-out of one point's value and age. Hover the chart, or focus it and use
  * the arrow keys (Home/End jump to the ends, Escape clears), to read a point.
  * A screen reader hears the chart's span, latest, peak and average, and the
  * read-out as the slider's value text. The host menu's compact sparklines stay
  * plain; only the panel gets this.
  */
-export function MetricHistoryChart({ block, intervalMs, height }: MetricHistoryChartProps) {
+export function MetricHistoryChart({
+  block,
+  intervalMs,
+  height,
+  thresholds = DEFAULT_SEVERITY_THRESHOLDS,
+  frozen = false,
+  sinceLastMs = null,
+}: MetricHistoryChartProps) {
   const [index, setIndex] = useState<number | null>(null);
   const summaryId = useId();
   const last = block.values.length - 1;
   const shown = index == null ? null : clamp(index, 0, last);
-  const readout = shown == null ? null : sampleReadout(block, shown, intervalMs);
-  const summary = blockSummary(block, intervalMs);
+  const readout = shown == null ? null : sampleReadout(block, shown, intervalMs, sinceLastMs);
+  const summary = blockSummary(block, intervalMs, sinceLastMs);
+  const guides = thresholdGuides(block, thresholds);
   const testId = `monitoring-history-${block.key}`;
 
   const pickFromPointer = (event: PointerEvent<HTMLDivElement>) => {
@@ -114,7 +145,20 @@ export function MetricHistoryChart({ block, intervalMs, height }: MetricHistoryC
           max={block.max}
           height={height}
           ariaLabel={summary}
+          frozen={frozen}
         />
+        {guides.map((guide) => (
+          <span
+            key={guide.severity}
+            className={`metric-history__guide metric-history__guide--${guide.severity} ${progressToneClass(frozen ? "neutral" : guide.severity)}`}
+            style={{ top: guideTop(guide.value, block.min, block.max) }}
+            aria-hidden="true"
+            data-testid={`${testId}-guide-${guide.severity}`}
+            data-value={guide.value}
+          >
+            <span className="metric-history__guide-label">{guide.value}%</span>
+          </span>
+        ))}
         {markerLeft && (
           <span
             className="metric-history__marker"
@@ -124,11 +168,13 @@ export function MetricHistoryChart({ block, intervalMs, height }: MetricHistoryC
         )}
       </div>
       <div className="metric-history__axis" aria-hidden="true">
-        <span>{formatAgo(block.values.length, intervalMs)}</span>
+        <span data-testid={`${testId}-axis-start`}>
+          {formatAgo(block.values.length, intervalMs, sinceLastMs)}
+        </span>
         <span className="metric-history__readout" data-testid={`${testId}-readout`}>
           {readout}
         </span>
-        <span>now</span>
+        <span data-testid={`${testId}-axis-end`}>{formatAgo(0, intervalMs, sinceLastMs)}</span>
       </div>
       <span id={summaryId} className="sr-only" data-testid={`${testId}-summary`}>
         {summary}

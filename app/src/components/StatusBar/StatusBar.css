@@ -500,6 +500,22 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The latest value in the bars' severity tone (#9341): the tone class sets the fill. */
+.monitoring-history__value--toned {
+  color: var(--ui-progress-fill);
+}
+
+/* A frozen monitor's numbers are muted, like the host menu's (#9341). */
+.monitoring-history__value--frozen {
+  color: var(--text-secondary);
+}
+
+/* The menu's state line and legend sit flush in the dialog (#9341). */
+.monitoring-history .monitoring-menu__state,
+.monitoring-history .monitoring-menu__thresholds {
+  padding: 0;
+}
+
 .monitoring-history__pending {
   display: flex;
   align-items: center;
@@ -534,6 +550,34 @@
   font-size: var(--font-size-xs);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
+}
+
+/* A faint warn or critical guide at the user's threshold (#9341); the tone
+   class (progressToneClass) gives it the bars' colour. */
+.metric-history__guide {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1px dashed var(--ui-progress-fill);
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.metric-history__guide-label {
+  position: absolute;
+  right: var(--spacing-xxs);
+  bottom: 0;
+  color: var(--ui-progress-fill);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* The warn line sits a few percent under the critical one: its label steps
+   left so "90%" and "95%" read side by side, never on top of each other. */
+.metric-history__guide--warning .metric-history__guide-label {
+  right: calc(var(--spacing-xxs) + 4ch);
 }
 
 .metric-history__marker {

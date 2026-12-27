@@ -24,7 +24,7 @@ import { scrollIntoViewRespectingMotion } from "@/utils/reduceMotion";
 import { useJustSavedRow } from "@/hooks/useJustSavedRow";
 import { t, tf } from "@/i18n/catalog";
 import type { Automation } from "@/types/generated/Automation";
-import { runBlockedReason } from "@/utils/runBlocked";
+import { runBlockedReason, runBlockedSetting } from "@/utils/runBlocked";
 import { AutomationRow } from "./AutomationRow";
 import { reorderShortcutDelta } from "@/hooks/useListReorder";
 import { ReorderList } from "@/components/ui/ReorderList";
@@ -410,6 +410,7 @@ export function AutomationSidebar() {
       );
     }
     const automation = node.item as Automation;
+    const blockingSetting = runBlockedSetting(automation, resolve, localSwitches);
     return (
       <AutomationRow
         key={automation.id}
@@ -429,7 +430,10 @@ export function AutomationSidebar() {
           triggerState(automation, { connectionName, resolve })?.on === false
         )}
         onSetTriggers={(id, on) => void handleSetTriggers(id, on)}
-        onOpenBlockingSetting={() => openSettingsTab({ category: "local-programs" })}
+        blockingSetting={blockingSetting}
+        onOpenBlockingSetting={() => {
+          if (blockingSetting) openSettingsTab({ category: blockingSetting });
+        }}
         actions={actions}
         justSaved={justSaved?.id === automation.id}
         rowProps={{ ...nav.getRowProps(index), "aria-level": level }}

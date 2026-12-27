@@ -460,8 +460,9 @@ export async function cancelConnectionPathProbe(probeId: string): Promise<boolea
 /**
  * Read the user's `~/.ssh/config` (plus any `Include`d files) and return the
  * hosts that declare a `ProxyJump`, with each hop resolved to editor-shaped
- * {@link SshConfigImportHost}s (#1702). Missing / empty / unparseable config
- * degrades to an empty list on the backend — never an error.
+ * {@link SshConfigImportHost}s (#1702). A missing or empty config is an empty
+ * list; one that exists but cannot be read or parsed rejects with the reason
+ * (#9360).
  */
 export async function importSshConfigHosts(): Promise<SshConfigImportHost[]> {
   return await invoke<SshConfigImportHost[]>("import_ssh_config_hosts");
@@ -470,8 +471,8 @@ export async function importSshConfigHosts(): Promise<SshConfigImportHost[]> {
 /**
  * Read the user's `~/.ssh/config` (plus any `Include`d files) and return every
  * concrete `Host` alias as a whole, editor-shaped {@link SshConfigImportConnection}
- * — direct hosts and hosts behind a `ProxyJump` alike (#1722). Missing / empty /
- * unparseable config degrades to an empty list on the backend — never an error.
+ * — direct hosts and hosts behind a `ProxyJump` alike (#1722). A missing or
+ * empty config is an empty list; an unreadable one rejects with the reason (#9360).
  */
 export async function importSshConfigConnections(): Promise<SshConfigImportConnection[]> {
   return await invoke<SshConfigImportConnection[]>("import_ssh_config_connections");

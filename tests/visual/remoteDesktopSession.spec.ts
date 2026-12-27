@@ -11,7 +11,8 @@
  *   a background desktop tab's mark while it reconnects and once it ended;
  * - the clipboard panel: empty, with a pending remote change, and with remote
  *   files and an image;
- * - the Files popover, empty and (#9287) with a dropped folder's upload as
+ * - the Files popover, empty, with the pointer gone from the desktop and the
+ *   toolbar still shown above it (#9292), and (#9287) with a dropped folder's upload as
  *   one folder row beside a failed file, listed first; the drop overlay (its words on a solid card, graded
  *   for 4.5:1 contrast, #8479) and the "Upload to folder" picker, listed and
  *   with a listing that failed;
@@ -59,6 +60,8 @@ const STATES = {
   "toolbar-files-warning": "Files is offered, but its route has a problem: do I notice, and why?",
   "toolbar-files-disabled": "Files cannot work for this connection: is it clear why it is off?",
   "files-popover": "Send files to the remote desktop: where do they go, and how do I start?",
+  "files-popover-pointer-away":
+    "I left the desktop to pick files elsewhere: can I still close Files or disconnect?",
   "files-popover-transfers":
     "I dropped a folder and a file on the desktop: how far is the folder, and which upload failed?",
   "drop-overlay": "I drag two files over the remote desktop: what happens when I let go?",
@@ -463,7 +466,18 @@ for (const win of CAPTURE_WINDOWS) {
         await page.locator(id("remote-desktop-files-btn")).click();
         await page.locator(id("remote-desktop-files")).waitFor();
         await expect(page.locator(id("remote-desktop-files-route"))).toBeVisible();
+        // The Files button's own tooltip is held shut: it would cover the
+        // popover's close button (#9292).
+        await expect(page.locator(".ui-tooltip__content")).toHaveCount(0);
         await shoot(page, "files-popover");
+
+        // The pointer leaves the desktop (to pick files in Finder, say): the
+        // toolbar stays shown above the popover, so its Files toggle and
+        // Disconnect stay in reach (#9292).
+        await restPointer(page);
+        await expect(page.locator(id("remote-desktop-toolbar"))).toHaveCSS("opacity", "1");
+        await expect(page.locator(id("remote-desktop-files"))).toBeVisible();
+        await shoot(page, "files-popover-pointer-away");
 
         await page.locator(id("remote-desktop-files-close")).click();
         await restPointer(page);

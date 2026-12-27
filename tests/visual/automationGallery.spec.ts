@@ -58,6 +58,10 @@ const STATES = {
   "sidebar--folder-menu":
     "A folder of automations: find what it can do from its … and choose it (#8022).",
   "sidebar--narrow": "The narrowest sidebar: tell the automations apart, see which failed.",
+  "sidebar--blocked-reason":
+    "An automation cannot run: read why under its row, without hovering, and open the switch (#9304).",
+  "sidebar--failed-reason":
+    "An automation's last run failed: read why under its row and take the way on (#9304).",
   "sidebar--running": "Something runs in another tab: see where and which step, get there.",
   "sidebar--two-runs": "Two automations run in three terminals: tell them apart, stop one.",
   "sidebar--waiting": "One run waits for the user, another one goes on: which needs something?",
@@ -1185,12 +1189,22 @@ for (const viewport of WINDOWS) {
         // #8143: no row is selected before the user picks one.
         expect.soft(await page.evaluate(selectedRestRows, undefined)).toEqual([]);
         // #6492: the reason ends with a full stop; "Turn it on." is a link.
-        // #8097: why it cannot run is the row's tooltip and its mark's; the way
-        // to the switch that blocks it is in its menu.
+        // #8097: why it cannot run is the row's description and its mark's; the
+        // way to the switch that blocks it is in its menu.
         await expect(page.locator(id("automation-item-full"))).toHaveAttribute(
           "aria-description",
           /Blocked · .* is off\./
         );
+        // #9304: a blocked or failed row says why under it at rest, with the
+        // step that fixes it, as services, agents and plugins do.
+        await expect(page.locator(id("automation-reason-full"))).toContainText("is off.");
+        await expect(page.locator(id("automation-reason-step-openSettings-full"))).toHaveText(
+          "Open settings"
+        );
+        await expect(page.locator(id("automation-reason-failed"))).toContainText(
+          "Last run failed."
+        );
+        await expect(page.locator(id("automation-reason-step-history-failed"))).toBeVisible();
         // #8200: the one held-back mark of every list, the amber "no" sign.
         await expect(page.locator(id("automation-blocked-full"))).toHaveAttribute(
           "aria-label",
@@ -1200,6 +1214,10 @@ for (const viewport of WINDOWS) {
           /tree-row-mark--warning/
         );
         await shot(page, "sidebar--filled", SIDEBAR);
+        await page.locator(id("automation-reason-full")).scrollIntoViewIfNeeded();
+        await shot(page, "sidebar--blocked-reason", SIDEBAR);
+        await page.locator(id("automation-reason-failed")).scrollIntoViewIfNeeded();
+        await shot(page, "sidebar--failed-reason", SIDEBAR);
         await openRowMenu(page, "full");
         await expect(page.locator(id("automation-menu-turn-on-full"))).toBeVisible();
         await page.keyboard.press("Escape");

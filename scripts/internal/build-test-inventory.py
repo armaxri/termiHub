@@ -139,10 +139,12 @@ FEATURE_AREAS: "dict[str, tuple[str, ...]]" = {
     "telnet": ("telnet",),
     "sftp": ("sftp",),
     "file browser": ("file_browser", "files_ui", "external_files", "product_run_file"),
-    "tunnels": ("tunnel",),
+    # services_order_folders (#9310): the Services list's order and folders of
+    # SSH tunnels and file servers (#9278).
+    "tunnels": ("tunnel", "services_order"),
     "monitoring": ("monitoring",),
     "credential store": ("credential",),
-    "embedded servers": ("embedded_services", "transfer", "ftp_insecure"),
+    "embedded servers": ("embedded_services", "transfer", "ftp_insecure", "services_order"),
     "network tools": ("network_tools",),
     "workspace / automation": ("workflow", "workspace", "automation", "schedule"),
     "remote agent": ("agent", "product_run_raspberry_pi"),

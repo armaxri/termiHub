@@ -224,17 +224,19 @@ function StateRow({
   icon,
   heading,
   detail,
+  testId,
 }: {
   state: MonitorMenuState;
   icon: ReactNode;
   heading: string;
   detail?: string;
+  testId: string;
 }) {
   return (
     <div
       className={`monitoring-menu__state monitoring-menu__state--${state}`}
       role="status"
-      data-testid="monitoring-menu-state"
+      data-testid={testId}
       data-state={state}
     >
       <span className="monitoring-menu__state-icon" aria-hidden="true">
@@ -248,100 +250,126 @@ function StateRow({
   );
 }
 
+/** Props for {@link MonitoringStateSummary}. */
+export interface MonitoringStateSummaryProps {
+  state: MonitorMenuState;
+  reason: MonitorStatusReason | null;
+  /** The row's test id; the host menu's is `monitoring-menu-state`. */
+  testId?: string;
+}
+
+/**
+ * The monitor's state as one row (#8334): the shared glyph and tone of the
+ * matching status-bar chip, what is wrong and how old the numbers are. The
+ * host menu leads with it, and View history repeats it word for word (#9341)
+ * so the dialog never contradicts the menu it opens from. Nothing while live.
+ */
+export function MonitoringStateSummary({
+  state,
+  reason,
+  testId = "monitoring-menu-state",
+}: MonitoringStateSummaryProps) {
+  switch (state) {
+    case "live":
+      return null;
+    case "connecting":
+      return (
+        <StateRow
+          state={state}
+          testId={testId}
+          icon={<Spinner size="xs" label={null} />}
+          heading={connectionStateHeading("connecting")}
+        />
+      );
+    case "waiting":
+      return (
+        <StateRow
+          state={state}
+          testId={testId}
+          icon={<Spinner size="xs" label={null} />}
+          heading="Waiting for stats…"
+          detail={WAITING_DETAIL}
+        />
+      );
+    case "stale":
+      return (
+        <StateRow
+          state={state}
+          testId={testId}
+          icon={
+            <MEANING_ICONS.warning size={ICON_SIZE.sm} className={MEANING_TONE_CLASS.warning} />
+          }
+          heading={`Stale · ${STALE_DETAIL}`}
+          detail={FROZEN_DETAIL}
+        />
+      );
+    case "reconnecting":
+      return (
+        <StateRow
+          state={state}
+          testId={testId}
+          icon={<Spinner size="xs" label={null} />}
+          heading={connectionStateHeading("reconnecting")}
+          detail={FROZEN_DETAIL}
+        />
+      );
+    case "paused":
+      return (
+        <StateRow
+          state={state}
+          testId={testId}
+          icon={<Pause size={ICON_SIZE.sm} />}
+          heading="Paused"
+          detail={FROZEN_DETAIL}
+        />
+      );
+    case "offline":
+      return (
+        <StateRow
+          state={state}
+          testId={testId}
+          icon={
+            <MEANING_ICONS.failure size={ICON_SIZE.sm} className={MEANING_TONE_CLASS.failure} />
+          }
+          heading={monitorOfflineLabel(reason)}
+          detail={FROZEN_DETAIL}
+        />
+      );
+    case "unsupported":
+      return (
+        <StateRow
+          state={state}
+          testId={testId}
+          icon={<Info size={ICON_SIZE.sm} />}
+          heading={monitorOfflineLabel("unsupported")}
+          detail="nothing to collect; reconnect after fixing the host"
+        />
+      );
+    case "unavailable":
+      return (
+        <StateRow
+          state={state}
+          testId={testId}
+          icon={
+            <MEANING_ICONS.warning size={ICON_SIZE.sm} className={MEANING_TONE_CLASS.warning} />
+          }
+          heading="Monitoring unavailable"
+          detail={monitorOfflineReasonText(reason)}
+        />
+      );
+  }
+}
+
 /**
  * The line the host-stats menu leads with when the monitor is not live
- * (#8334): the shared glyph and tone of the matching status-bar chip, what is
- * wrong, how old the numbers are, and Retry right under it when trying again
- * helps. Renders nothing while live.
+ * (#8334): the {@link MonitoringStateSummary} row, and Retry right under it
+ * when trying again helps. Renders nothing while live.
  */
 export function MonitoringMenuStateLine({ state, reason, onRetry }: MonitoringMenuStateLineProps) {
-  const row = (() => {
-    switch (state) {
-      case "live":
-        return null;
-      case "connecting":
-        return (
-          <StateRow
-            state={state}
-            icon={<Spinner size="xs" label={null} />}
-            heading={connectionStateHeading("connecting")}
-          />
-        );
-      case "waiting":
-        return (
-          <StateRow
-            state={state}
-            icon={<Spinner size="xs" label={null} />}
-            heading="Waiting for stats…"
-            detail={WAITING_DETAIL}
-          />
-        );
-      case "stale":
-        return (
-          <StateRow
-            state={state}
-            icon={
-              <MEANING_ICONS.warning size={ICON_SIZE.sm} className={MEANING_TONE_CLASS.warning} />
-            }
-            heading={`Stale · ${STALE_DETAIL}`}
-            detail={FROZEN_DETAIL}
-          />
-        );
-      case "reconnecting":
-        return (
-          <StateRow
-            state={state}
-            icon={<Spinner size="xs" label={null} />}
-            heading={connectionStateHeading("reconnecting")}
-            detail={FROZEN_DETAIL}
-          />
-        );
-      case "paused":
-        return (
-          <StateRow
-            state={state}
-            icon={<Pause size={ICON_SIZE.sm} />}
-            heading="Paused"
-            detail={FROZEN_DETAIL}
-          />
-        );
-      case "offline":
-        return (
-          <StateRow
-            state={state}
-            icon={
-              <MEANING_ICONS.failure size={ICON_SIZE.sm} className={MEANING_TONE_CLASS.failure} />
-            }
-            heading={monitorOfflineLabel(reason)}
-            detail={FROZEN_DETAIL}
-          />
-        );
-      case "unsupported":
-        return (
-          <StateRow
-            state={state}
-            icon={<Info size={ICON_SIZE.sm} />}
-            heading={monitorOfflineLabel("unsupported")}
-            detail="nothing to collect; reconnect after fixing the host"
-          />
-        );
-      case "unavailable":
-        return (
-          <StateRow
-            state={state}
-            icon={
-              <MEANING_ICONS.warning size={ICON_SIZE.sm} className={MEANING_TONE_CLASS.warning} />
-            }
-            heading="Monitoring unavailable"
-            detail={monitorOfflineReasonText(reason)}
-          />
-        );
-    }
-  })();
-  if (!row) return null;
+  if (state === "live") return null;
   return (
     <>
-      {row}
+      <MonitoringStateSummary state={state} reason={reason} />
       {monitorMenuActions(state).retry && <MonitorRetryMenuItem onSelect={onRetry} />}
     </>
   );
