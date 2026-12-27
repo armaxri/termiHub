@@ -839,6 +839,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::session::get_serial_line_state,
             commands::session::get_serial_input_lines,
             commands::session::serial_line_control,
+            commands::session::send_telnet_break,
             commands::session::kill_process,
             // Session output logging (#1960)
             commands::session::session_logging_start,
