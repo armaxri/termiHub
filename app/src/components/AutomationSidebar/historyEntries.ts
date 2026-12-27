@@ -155,6 +155,22 @@ export function nestCalledRuns(entries: readonly HistoryEntry[]): HistoryEntry[]
   return out;
 }
 
+/**
+ * The runs and scheduled times at which nothing ran that failed after `since`
+ * (epoch ms): what the closed History counts as unseen (#6448) and the
+ * Automations badge counts (#9496).
+ */
+export function failuresSince<R extends Pick<AutomationRun, "status" | "endedAt">>(
+  runs: readonly R[],
+  gaps: readonly ScheduleGap[],
+  since: number
+): { runs: R[]; gaps: ScheduleGap[] } {
+  return {
+    runs: runs.filter((r) => automationRunTone(r.status) === "error" && time(r.endedAt) > since),
+    gaps: gaps.filter((g) => attemptTone(g.summary.kind) === "error" && time(g.at) > since),
+  };
+}
+
 /** What the closed History says about its newest entry (#6431). */
 export interface LastHistorySummary {
   /** "Last: Failed · 01:00": its outcome and time as its row writes them. */
@@ -182,12 +198,10 @@ export function lastHistorySummary(
 ): LastHistorySummary | null {
   const run = runs[0];
   const gap = gaps[0];
-  const seen = seenAt === null ? -Infinity : time(seenAt);
-  const failedRuns = runs.filter(
-    (r) => automationRunTone(r.status) === "error" && time(r.endedAt) > seen
-  );
-  const failedGaps = gaps.filter(
-    (g) => attemptTone(g.summary.kind) === "error" && time(g.at) > seen
+  const { runs: failedRuns, gaps: failedGaps } = failuresSince(
+    runs,
+    gaps,
+    seenAt === null ? -Infinity : time(seenAt)
   );
   if (gap && (!run || time(gap.at) > time(run.endedAt))) {
     return {
