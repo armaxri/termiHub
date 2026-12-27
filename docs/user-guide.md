@@ -210,6 +210,14 @@ What the agent stores on the server, and how to remove it, is in
 reaches the agent: host, port, user, authentication and the agent binary. **Agent** holds what
 the agent does once it runs:
 
+- **Features** — each switch turns one feature off for this agent's sessions only:
+  - **System monitoring** — off: the status bar shows no CPU, memory or disk numbers for them.
+  - **File browser (SFTP)** — off: the File browser stays closed for them and says "Turned off in
+    this agent's settings." with **Edit agent**. **Browse files** and **Open transfer view** leave
+    their menus, and the transfer view does not offer them.
+  - **Docker sessions** — off: **Docker** leaves the Type list of the agent's new connections,
+    and the Type field says why, with **Edit agent**. The agent itself refuses to start a Docker
+    session while the switch is off.
 - **Session defaults** — **Default shell** (picked from the shells the agent reports while it is
   connected; empty means auto-detect) and **Starting directory**. **New shell session** (agent
   menu and command palette) opens in both. A default shell the agent does not list falls back to
