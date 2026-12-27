@@ -11,6 +11,8 @@ import {
 } from "../agentFailureReason";
 import { copyCommand } from "@/components/Terminal/ConnectFailure";
 import { focusRequestForFailure } from "@/utils/connectFailureActions";
+import { fireAndForget } from "@/utils/frontendLog";
+import { openSshAgentSetupTab } from "@/utils/sshAgentSetup";
 import { type AgentConnection } from "./useAgentConnection";
 
 /**
@@ -20,6 +22,7 @@ import { type AgentConnection } from "./useAgentConnection";
 export function useAgentFailureSteps(agent: RemoteAgentDefinition, connection: AgentConnection) {
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   const openNetworkDiagnosticTab = useAppStore((s) => s.openNetworkDiagnosticTab);
+  const addTab = useAppStore((s) => s.addTab);
   const {
     connectionError,
     setConnectionError,
@@ -69,6 +72,12 @@ export function useAgentFailureSteps(agent: RemoteAgentDefinition, connection: A
     (tool: "ping" | "dns-lookup") => openNetworkDiagnosticTab(tool, agent.config.host),
     [agent.config.host, openNetworkDiagnosticTab]
   );
+  // The shell tab that starts this computer's ssh-agent, the one the
+  // connection editor's Set up SSH agent opens (#9467).
+  const handleSshAgentSetup = useCallback(
+    () => fireAndForget(openSshAgentSetupTab(addTab), "open the SSH agent setup tab"),
+    [addTab]
+  );
   const handleFailureStep = useCallback(
     (step: AgentFailureStepId) => {
       switch (step) {
@@ -82,6 +91,9 @@ export function useAgentFailureSteps(agent: RemoteAgentDefinition, connection: A
         // Connecting again asks about the host key again (#6591).
         case "review-key":
           void handleConnect();
+          return;
+        case "ssh-agent-setup":
+          handleSshAgentSetup();
           return;
         case "copy-command":
           if (failedError?.hint?.command) void copyCommand(failedError.hint.command);
@@ -108,6 +120,7 @@ export function useAgentFailureSteps(agent: RemoteAgentDefinition, connection: A
       handleConnect,
       handleForceReconnect,
       handleNetworkStep,
+      handleSshAgentSetup,
       failedError,
       openSetupDialog,
       setConnectionError,
@@ -120,6 +133,7 @@ export function useAgentFailureSteps(agent: RemoteAgentDefinition, connection: A
     reasonOffersSetup,
     handleEditForFailure,
     handleNetworkStep,
+    handleSshAgentSetup,
     handleFailureStep,
   };
 }

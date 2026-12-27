@@ -440,6 +440,7 @@ impl StartupStorage {
 fn config_resolve_failure_warning(error: &str, fallback: &Path) -> RecoveryWarning {
     RecoveryWarning {
         kind: RecoveryWarningKind::Recovered,
+        backup_path: None,
         file_name: StartupStorage::Config.file_name().to_string(),
         message: format!(
             "Could not determine the configuration directory. Using temporary storage at {}; \
@@ -471,6 +472,7 @@ fn resolve_startup_dir(
         DirOutcome::Fallback { dir, error } => {
             let warning = RecoveryWarning {
                 kind: RecoveryWarningKind::Recovered,
+                backup_path: None,
                 file_name: kind.file_name().to_string(),
                 message: format!(
                     "Could not create the {} directory. Using temporary storage at {}; data may \
@@ -492,6 +494,7 @@ fn resolve_startup_dir(
             };
             let warning = RecoveryWarning {
                 kind: RecoveryWarningKind::Recovered,
+                backup_path: None,
                 file_name: kind.file_name().to_string(),
                 message: format!(
                     "Could not create the {} directory or a temporary fallback. Continuing \
@@ -683,6 +686,7 @@ pub fn run() -> anyhow::Result<()> {
             // Remote-desktop (graphical) commands — protocol-blind (#1680)
             commands::remote_desktop::remote_desktop_connect,
             commands::remote_desktop::remote_desktop_cancel_connect,
+            commands::remote_desktop::remote_desktop_retry_reconnect_now,
             commands::remote_desktop::remote_desktop_resize,
             commands::remote_desktop::remote_desktop_request_full_frame,
             commands::remote_desktop::remote_desktop_subscribe_frames,
@@ -989,6 +993,10 @@ pub fn run() -> anyhow::Result<()> {
             commands::workspace::save_workspace,
             commands::workspace::delete_workspace,
             commands::workspace::reorder_workspaces,
+            commands::workspace::list_workspace_folders,
+            commands::workspace::save_workspace_folders,
+            commands::workspace::delete_workspace_folder,
+            commands::workspace::move_workspaces_to_folder,
             commands::workspace::duplicate_workspace,
             commands::workspace::set_active_workspace,
             commands::workspace::get_active_workspace,
@@ -1029,6 +1037,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::window::quit_request_reason,
             commands::window::quit_lead_window,
             commands::window::request_restart_consent,
+            commands::window::restart_app,
             // Windows/Linux app chrome (#7187)
             commands::window::request_app_quit,
             commands::window::set_window_appearance,

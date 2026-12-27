@@ -44,6 +44,11 @@ export interface ConnectAttempt {
   max?: number;
   /** Seconds until the next try, while backing off. */
   nextInSeconds?: number;
+  /**
+   * Epoch ms of the next try, while backing off: counted down on the
+   * overlay's own ticking clock (#9388), in place of `nextInSeconds`.
+   */
+  nextAttemptAt?: number;
 }
 
 /** Props for {@link ConnectProgress}. */
@@ -273,8 +278,12 @@ function timeLine(
   const elapsed = `${formatElapsed(Math.floor(elapsedMs / 1000))} elapsed`;
   if (phase === "retrying" && attempt) {
     const of = attempt.max ? ` of ${attempt.max}` : "";
-    const next =
-      attempt.nextInSeconds !== undefined ? `next try in ${attempt.nextInSeconds}s` : elapsed;
+    const nextIn =
+      attempt.nextAttemptAt !== undefined
+        ? Math.ceil((attempt.nextAttemptAt - now) / 1000)
+        : attempt.nextInSeconds;
+    // Once the window is over the attempt runs: its elapsed time shows.
+    const next = nextIn !== undefined && nextIn > 0 ? `next try in ${nextIn}s` : elapsed;
     return `Attempt ${attempt.current}${of} · ${next}`;
   }
   if (deadlineAt === undefined) return elapsed;

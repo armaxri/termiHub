@@ -54,6 +54,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TerminalConnectionOverlay.css";
 import {
   busyConnectHeading,
+  connectStageHeading,
   connectionStateHeading,
   connectionVerb,
 } from "@/utils/connectionStateCopy";
@@ -102,6 +103,8 @@ interface TerminalConnectionOverlayProps {
   keyPath?: string;
   /** The existing Docker container, named in a missing container's hint (#6631). */
   containerName?: string;
+  /** The Compose service, named when it is stopped and offered a start (#9503). */
+  composeService?: string;
   /** A Docker connection's runtime setting, named when it is unreachable (#6993). */
   containerRuntime?: string;
   /** The image a new-container Docker connection pulls, named when it fails (#8754). */
@@ -114,11 +117,6 @@ interface TerminalConnectionOverlayProps {
   serialPort?: string;
   /** The agent hosting a serial session: its host's ports are the picks (#6956). */
   serialAgentId?: string;
-}
-
-/** `text` ending in one ellipsis: "Connecting to db…", "Starting Zsh…". */
-function withEllipsis(text: string): string {
-  return text.endsWith("…") ? text : `${text}…`;
 }
 
 /**
@@ -162,6 +160,7 @@ export function TerminalConnectionOverlay({
   connectionId,
   keyPath,
   containerName,
+  composeService,
   containerRuntime,
   containerImage,
   shellProgram,
@@ -330,17 +329,20 @@ export function TerminalConnectionOverlay({
     // The key a wrong passphrase did not unlock is named from the tab too (#8841).
     keyPath: keyPath ?? (reentryTarget?.keyPath || undefined),
     containerName,
+    composeService,
     containerRuntime,
     shellProgram,
     distribution,
     savedConnection: connectionId !== undefined,
     acceptedAuthMethods,
   };
-  // A stopped container attached to by name can be started from here; after
-  // a start was asked for, a container still not running means the engine
-  // refused to start it (#6993).
+  // A stopped container attached to by name can be started from here, and so
+  // can a stopped Compose service (#9503); after a start was asked for, a
+  // target still not running means the engine refused to start it (#6993).
   const canStartContainer =
-    backendFamily === "docker" && errorKind === "not-running" && containerName !== undefined;
+    backendFamily === "docker" &&
+    errorKind === "not-running" &&
+    (containerName !== undefined || composeService !== undefined);
   const startFailed = canStartContainer && startRequested;
   // Another tab already has this serial port open: name it and offer to
   // switch to it instead of retrying (#7109).
@@ -495,10 +497,11 @@ export function TerminalConnectionOverlay({
         <ConnectProgress
           {...common}
           phase="connecting"
+          heading={connectStageHeading(common.target, "agent", startsShell)}
           stages={buildStages(["agent", "start"], "agent")}
           status="Waiting for the agent to connect before starting the session."
           announcement={busyAnnouncement(
-            busyConnectHeading(common.target, false, startsShell),
+            connectStageHeading(common.target, "agent", startsShell),
             "Waiting for the agent to connect before starting the session."
           )}
           timeTestId="terminal-connection-timeout"
@@ -553,13 +556,18 @@ export function TerminalConnectionOverlay({
   }
 
   if (connectPhase === "connecting") {
-    const stages: ConnectStage[] = buildStages(steps, viaAgent ? "start" : reported);
+    const current: StepId | undefined = viaAgent ? "start" : reported;
+    const stages: ConnectStage[] = buildStages(steps, current);
+    // The headline follows the stepper, as a remote desktop's does (#9389):
+    // never "Connecting to …" while the stepper is on Authenticate.
+    const heading = connectStageHeading(common.target, current, startsShell);
     return (
       <div className={cls} data-testid="terminal-connection-overlay">
         <ConnectProgress
           {...common}
           phase="connecting"
-          announcement={withEllipsis(busyConnectHeading(common.target, false, startsShell))}
+          heading={heading}
+          announcement={heading}
           stages={stages}
           status={progress?.status ?? undefined}
           timeTestId="terminal-connection-elapsed"
@@ -630,7 +638,8 @@ export function TerminalConnectionOverlay({
           containerRuntime,
           serialPort,
           reentryTarget?.authMethod,
-          containerImage
+          containerImage,
+          composeService
         ) ??
         connectionStateHeading("failed")),
     timeout: hopFailure?.heading ?? restingConnectHeading("timeout", errorKind),
@@ -692,7 +701,9 @@ export function TerminalConnectionOverlay({
             onClick={handleStartContainer}
             data-testid="terminal-connection-start-container-btn"
           >
-            {t("connection.action.startContainer")}
+            {composeService !== undefined
+              ? t("connection.action.startService")
+              : t("connection.action.startContainer")}
           </Button>
         )
       )}

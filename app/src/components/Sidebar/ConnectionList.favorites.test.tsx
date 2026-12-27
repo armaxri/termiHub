@@ -12,6 +12,7 @@ import { ConnectionList } from "./ConnectionList";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 import { TooltipProvider } from "@/components/ui";
+import { checkA11y } from "@/test/axe";
 import type { SavedConnection, RemoteAgentDefinition } from "@/types/connection";
 
 vi.mock("@/services/api", () => ({
@@ -173,6 +174,22 @@ describe("ConnectionList — Favorites group (#7230)", () => {
       expect(star.parentElement!.closest("button")).toBeNull();
       expect(star.closest(".connection-tree__item-row")).not.toBeNull();
     }
+  });
+
+  it("passes axe with a favorite: the stars are pointer-only beside the tree items (#9354)", async () => {
+    seedConnectionsRegion({
+      connections: [makeConnection({ id: "a" }), makeConnection({ id: "b", favorite: true })],
+    });
+    await render();
+    for (const id of [
+      "connection-favorite-a",
+      "connection-favorite-b",
+      "favorite-unstar-saved:b",
+    ]) {
+      expect(q(id)!.getAttribute("aria-hidden")).toBe("true");
+      expect(q(id)!.tabIndex).toBe(-1);
+    }
+    expect(await checkA11y(container)).toHaveNoViolations();
   });
 
   it("connects on Enter and unstars on Delete from the keyboard", async () => {

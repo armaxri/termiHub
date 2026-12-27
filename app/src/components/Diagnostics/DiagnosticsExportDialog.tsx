@@ -17,6 +17,7 @@ import type {
   AgentLogRef,
   AgentLogs,
   DiagnosticsBundleEntry,
+  DiagnosticsExportResult,
 } from "@/types/diagnostics";
 import { errorMessage } from "@/utils/errorMessage";
 import { MASKED_IDENTIFIERS_NOTE } from "@/utils/exportRedaction";
@@ -25,7 +26,11 @@ import { crashReportLabel, crashReportMeta } from "@/utils/crashReportName";
 import { requestAgentRowAction } from "@/components/Sidebar/AgentNode/agentRowRequest";
 import { AgentCrashReportsSection, agentReportKey } from "./AgentCrashReportsSection";
 import { AgentLogsSection } from "./AgentLogsSection";
-import { AgentsNotListedSection, type AgentListingFailure } from "./AgentsNotListedSection";
+import {
+  AgentsNotListedSection,
+  type AgentListingFailure,
+  type NotListedAgent,
+} from "./AgentsNotListedSection";
 import { useDiagnosticsDialogStore } from "./diagnosticsDialogStore";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "./Diagnostics.css";
@@ -86,6 +91,9 @@ type PreviewResult =
   | { key: string; state: "ready"; text: string }
   | { key: string; state: "error"; message: string };
 
+/** No agents: the root crash screen's export lists this computer's files only. */
+const NO_AGENTS: readonly NotListedAgent[] = [];
+
 /** A sorted, stable key of the connected agents, to list them again when it changes. */
 function connectedAgentsKey(agents: readonly { id: string; connectionState: string }[]): string {
   return agents
@@ -96,16 +104,10 @@ function connectedAgentsKey(agents: readonly { id: string; connectionState: stri
 }
 
 /**
- * Help → "Export diagnostics". Lists exactly which files the bundle
- * will contain, and shows any of them, redacted exactly as the zip will hold
- * it, when the user clicks its row (#7020) — including crash reports of already-connected remote agents,
- * each of which the user can exclude (#3574), and those agents' log files,
- * excludable per agent (#4519). Every saved agent is accounted for (#9170):
- * one that is not connected is named with Connect agent, the agent lists are
- * fetched again whenever an agent connects or disconnects, and a listing that
- * fails says why, with Retry — then, only when the user
- * confirms and picks a destination in the save dialog, writes a redacted zip
- * there. Nothing is sent anywhere.
+ * Help → "Export diagnostics", wired to its store. The app mounts this one; see
+ * {@link DiagnosticsExportModal} for what it shows. A saved zip is announced in
+ * a toast once the dialog closed, unless a caller such as Report a problem
+ * waits for the result and names the zip itself (#7020).
  */
 export function DiagnosticsExportDialog() {
   const open = useDiagnosticsDialogStore((s) => s.exportOpen);
@@ -116,6 +118,80 @@ export function DiagnosticsExportDialog() {
   // A result raised while the dialog is open lands in its status line and
   // vanishes with it (#5830), so it is raised once the dialog closed (#6718).
   const afterClose = useToastAfterClose(open);
+  const { remoteAgents } = useProjectedAgents();
+
+  const handleSaved = useCallback(
+    (result: DiagnosticsExportResult) => {
+      if (!returnsToCaller) {
+        // toast-policy: no-in-place-surface — the bundle is a file on disk
+        afterClose(() =>
+          toast.success(`Diagnostics saved (${result.fileCount} files)`, {
+            description: result.path,
+            link: {
+              label: revealDownloadLabel(),
+              onClick: () => revealDownload(result.path),
+              testId: "diagnostics-export-reveal",
+            },
+          })
+        );
+      }
+      finishExport(result);
+    },
+    [returnsToCaller, afterClose, finishExport]
+  );
+
+  return (
+    <DiagnosticsExportModal
+      open={open}
+      onOpenChange={setOpen}
+      onSaved={handleSaved}
+      remoteAgents={remoteAgents}
+      onConnectAgent={(agentId) => requestAgentRowAction(agentId, "connect")}
+    />
+  );
+}
+
+/** Props for {@link DiagnosticsExportModal}. */
+export interface DiagnosticsExportModalProps {
+  /** Whether the dialog is open. */
+  open: boolean;
+  /** Open or close the dialog; Cancel closes it. */
+  onOpenChange: (open: boolean) => void;
+  /** The zip was saved. The caller closes the dialog and reports the result. */
+  onSaved: (result: DiagnosticsExportResult) => void;
+  /**
+   * The saved remote agents, whose crash reports and logs the bundle can
+   * include. `null` exports this computer's files only: the root crash screen
+   * (#9372), where the agents' state is gone with the app tree.
+   */
+  remoteAgents: readonly NotListedAgent[] | null;
+  /** Connect an agent that is not connected, to list its files. */
+  onConnectAgent?: (agentId: string) => void;
+}
+
+/**
+ * The "Export diagnostics" dialog without any store (#9372), so the root crash
+ * screen can show the same review after the app's tree is gone. Lists exactly
+ * which files the bundle
+ * will contain, and shows any of them, redacted exactly as the zip will hold
+ * it, when the user clicks its row (#7020) — including crash reports of already-connected remote agents,
+ * each of which the user can exclude (#3574), and those agents' log files,
+ * excludable per agent (#4519). Every saved agent is accounted for (#9170):
+ * one that is not connected is named with Connect agent, the agent lists are
+ * fetched again whenever an agent connects or disconnects, and a listing that
+ * fails says why, with Retry — then, only when the user
+ * confirms and picks a destination in the save dialog, writes a redacted zip
+ * there. Nothing is sent anywhere.
+ */
+export function DiagnosticsExportModal({
+  open,
+  onOpenChange: setOpen,
+  onSaved,
+  remoteAgents: agentsOrNull,
+  onConnectAgent,
+}: DiagnosticsExportModalProps) {
+  const localOnly = agentsOrNull === null;
+  const remoteAgents = agentsOrNull ?? NO_AGENTS;
   const [entries, setEntries] = useState<DiagnosticsBundleEntry[] | null>(null);
   const [error, setError] = useState("");
   const [agentReports, setAgentReports] = useState<AgentCrashReports[] | null>(null);
@@ -128,7 +204,6 @@ export function DiagnosticsExportDialog() {
   const [excludedLogs, setExcludedLogs] = useState<ReadonlySet<string>>(new Set());
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const [previewResult, setPreviewResult] = useState<PreviewResult | null>(null);
-  const { remoteAgents } = useProjectedAgents();
   const connectedKey = connectedAgentsKey(remoteAgents);
 
   useEffect(() => {
@@ -160,7 +235,7 @@ export function DiagnosticsExportDialog() {
   // reconnects after a rolled-back update is listed once it is back. A failed
   // listing says why instead of looking like "no agents".
   useEffect(() => {
-    if (!open) return;
+    if (!open || localOnly) return;
     let cancelled = false;
     listAgentCrashReports()
       .then((list) => {
@@ -176,10 +251,10 @@ export function DiagnosticsExportDialog() {
     return () => {
       cancelled = true;
     };
-  }, [open, connectedKey, reportsAttempt]);
+  }, [open, localOnly, connectedKey, reportsAttempt]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || localOnly) return;
     let cancelled = false;
     listAgentLogs()
       .then((list) => {
@@ -195,7 +270,7 @@ export function DiagnosticsExportDialog() {
     return () => {
       cancelled = true;
     };
-  }, [open, connectedKey, logsAttempt]);
+  }, [open, localOnly, connectedKey, logsAttempt]);
 
   const agentName = useCallback(
     (agentId: string) => remoteAgents.find((a) => a.id === agentId)?.name ?? agentId,
@@ -277,31 +352,20 @@ export function DiagnosticsExportDialog() {
     });
     if (!destination) return;
     try {
-      const result = await exportDiagnosticsBundle(
-        destination,
-        selectedAgentReports(agentReports, excluded),
-        selectedAgentLogs(agentLogs, excludedLogs)
-      );
-      if (!returnsToCaller) {
-        // toast-policy: no-in-place-surface — the bundle is a file on disk
-        afterClose(() =>
-          toast.success(`Diagnostics saved (${result.fileCount} files)`, {
-            description: result.path,
-            link: {
-              label: revealDownloadLabel(),
-              onClick: () => revealDownload(result.path),
-              testId: "diagnostics-export-reveal",
-            },
-          })
-        );
-      }
-      finishExport(result);
+      const result = localOnly
+        ? await exportDiagnosticsBundle(destination)
+        : await exportDiagnosticsBundle(
+            destination,
+            selectedAgentReports(agentReports, excluded),
+            selectedAgentLogs(agentLogs, excludedLogs)
+          );
+      onSaved(result);
     } catch (err) {
       const message = errorMessage(err);
       setError(`Export failed: ${message}`);
       throw err;
     }
-  }, [finishExport, returnsToCaller, agentReports, excluded, agentLogs, excludedLogs, afterClose]);
+  }, [onSaved, localOnly, agentReports, excluded, agentLogs, excludedLogs]);
 
   return (
     <Modal
@@ -337,6 +401,11 @@ export function DiagnosticsExportDialog() {
       <p className="diagnostics__note">
         The bundle will contain these files. Click one to see exactly what the zip will hold.
       </p>
+      {localOnly && (
+        <p className="diagnostics__note" data-testid="diagnostics-export-local-only">
+          Only this computer&apos;s files: remote agents are not included.
+        </p>
+      )}
       {entries === null && !error && <p className="diagnostics__note">Gathering files…</p>}
       {entries && (
         <ul className="diagnostics__list" data-testid="diagnostics-export-files">
@@ -380,24 +449,28 @@ export function DiagnosticsExportDialog() {
           )}
         </div>
       )}
-      <AgentCrashReportsSection
-        agents={agentReports}
-        agentName={agentName}
-        excluded={excluded}
-        onToggle={handleToggle}
-        onView={handleAgentReportView}
-      />
-      <AgentLogsSection
-        agents={agentLogs}
-        agentName={agentName}
-        excluded={excludedLogs}
-        onToggle={handleLogToggle}
-      />
-      <AgentsNotListedSection
-        agents={notListed}
-        failures={failures}
-        onConnect={(agentId) => requestAgentRowAction(agentId, "connect")}
-      />
+      {!localOnly && (
+        <>
+          <AgentCrashReportsSection
+            agents={agentReports}
+            agentName={agentName}
+            excluded={excluded}
+            onToggle={handleToggle}
+            onView={handleAgentReportView}
+          />
+          <AgentLogsSection
+            agents={agentLogs}
+            agentName={agentName}
+            excluded={excludedLogs}
+            onToggle={handleLogToggle}
+          />
+          <AgentsNotListedSection
+            agents={notListed}
+            failures={failures}
+            onConnect={(agentId) => onConnectAgent?.(agentId)}
+          />
+        </>
+      )}
       {error && (
         <InlineStatus kind="error" role="alert" message={error} testId="diagnostics-export-error" />
       )}

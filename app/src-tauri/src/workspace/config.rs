@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use termihub_core::util::list_folders::{FolderedEntry, ListFolder};
 
 use super::settings::WorkspaceSettings;
 use crate::connection::id_changes::ConnectionIdRemap;
@@ -374,6 +375,24 @@ pub struct WorkspaceDefinition {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub settings: Option<WorkspaceSettings>,
+    /// The folder of the Workspaces list it is in (#9419); absent at the top
+    /// level. Only the folder intents move it: saving an existing workspace
+    /// keeps the stored one. Added in schema v3.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub folder_id: Option<String>,
+}
+
+impl FolderedEntry for WorkspaceDefinition {
+    fn foldered_id(&self) -> &str {
+        &self.id
+    }
+    fn folder_id(&self) -> Option<&str> {
+        self.folder_id.as_deref()
+    }
+    fn set_folder_id(&mut self, folder_id: Option<String>) {
+        self.folder_id = folder_id;
+    }
 }
 
 /// Summary of a workspace for list display (without full layout details).
@@ -402,6 +421,10 @@ pub struct WorkspaceSummary {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(test, ts(as = "Option<Vec<String>>", optional))]
     pub connection_refs: Vec<String>,
+    /// The folder of the Workspaces list it is in (#9419); absent at the top level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub folder_id: Option<String>,
 }
 
 impl WorkspaceDefinition {
@@ -420,6 +443,7 @@ impl WorkspaceDefinition {
                 None
             },
             connection_refs: self.connection_refs(),
+            folder_id: self.folder_id.clone(),
         }
     }
 
@@ -465,6 +489,10 @@ pub fn count_tabs(node: &WorkspaceLayoutNode) -> usize {
 pub struct WorkspaceStore {
     pub version: String,
     pub workspaces: Vec<WorkspaceDefinition>,
+    /// The folders of the Workspaces list (#9419), in sibling order. A file
+    /// from before folders has none: every workspace is at the top level.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folders: Vec<ListFolder>,
     /// Unknown top-level keys, captured verbatim so an older app preserves
     /// fields a newer version added rather than dropping them on save.
     #[serde(flatten, default)]
@@ -478,15 +506,24 @@ impl crate::utils::migrate::VersionedStore for WorkspaceStore {
     /// bump is what makes the change downgrade-safe: an older build refuses to
     /// overwrite a v2 file instead of silently dropping every
     /// workspace's `settings` on its next save.
-    const CURRENT_VERSION: u32 = 2;
+    ///
+    /// v3 adds the Workspaces list's folders (#9419): the top-level `folders`
+    /// and each workspace's `folderId`. The v2 → v3 step changes no data: a
+    /// v2 workspace has no folder, so it stays at the top level. The bump keeps
+    /// a v2 build from saving over a v3 file, which would drop every
+    /// workspace's folder.
+    const CURRENT_VERSION: u32 = 3;
 
     fn migrate(
         mut value: serde_json::Value,
         from_version: u32,
     ) -> anyhow::Result<serde_json::Value> {
-        if from_version < 2 {
+        if from_version < Self::CURRENT_VERSION {
             if let Some(obj) = value.as_object_mut() {
-                obj.insert("version".to_string(), serde_json::json!("2"));
+                obj.insert(
+                    "version".to_string(),
+                    serde_json::json!(Self::CURRENT_VERSION.to_string()),
+                );
             }
         }
         Ok(value)
@@ -527,6 +564,10 @@ pub struct WorkspaceExportEntry {
     /// Per-workspace settings overrides; portable as-is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings: Option<WorkspaceSettings>,
+    /// The names of the folders it is in, from the top level down (#9419);
+    /// empty at the top level. An import makes the folders that are missing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folder_path: Vec<String>,
 }
 
 /// One imported tab that carries something the import file decides on its own
@@ -704,6 +745,7 @@ impl Default for WorkspaceStore {
         Self {
             version: <Self as crate::utils::migrate::VersionedStore>::CURRENT_VERSION.to_string(),
             workspaces: Vec::new(),
+            folders: Vec::new(),
             extra: serde_json::Map::new(),
         }
     }
@@ -977,6 +1019,7 @@ mod tests {
                 },
                 sample_tab_group("Deploy", "conn-3"),
             ],
+            folder_id: None,
         }
     }
 
@@ -1164,6 +1207,7 @@ mod tests {
             tab_groups: vec![sample_tab_group("Main", "conn-1")],
             windows: None,
             settings: None,
+            folder_id: None,
         };
         let summary = ws.to_summary();
         assert_eq!(summary.id, "ws-1");
@@ -1209,6 +1253,7 @@ mod tests {
             version: "1".to_string(),
             workspaces: vec![sample_workspace()],
             extra: Default::default(),
+            folders: Vec::new(),
         };
         let json = serde_json::to_string_pretty(&store).unwrap();
         let deserialized: WorkspaceStore = serde_json::from_str(&json).unwrap();
@@ -1219,7 +1264,8 @@ mod tests {
     #[test]
     fn workspace_store_default_is_empty() {
         let store = WorkspaceStore::default();
-        assert_eq!(store.version, "2");
+        assert_eq!(store.version, "3");
+        assert!(store.folders.is_empty());
         assert!(store.workspaces.is_empty());
     }
 
@@ -1314,6 +1360,7 @@ mod tests {
             tab_groups: vec![sample_tab_group("Main", "conn-1")],
             windows: None,
             settings: None,
+            folder_id: None,
         };
         let json = serde_json::to_string(&ws).unwrap();
         assert!(!json.contains("description"));

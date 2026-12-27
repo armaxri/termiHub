@@ -9,6 +9,8 @@ import {
   getEffectiveCombo,
   isActionCustomized,
   isUnboundCombo,
+  plusKeyNote,
+  fnKeyNote,
 } from "@/services/keybindings";
 import { Button, Tooltip } from "@/components/ui";
 import { recordModifierOnlyChord, type ModifierOnlyRejection } from "./modifierOnlyRecorder";
@@ -268,6 +270,10 @@ export function KeybindingRow({
       ? formatBindingForDisplay(defaultCombo)
       : undefined;
   const yieldsToTerminal = getActionScope(binding.action) === "yields-to-terminal";
+  // "=" needs Shift on German keyboards; their own "+" key works (#9410).
+  const layoutNote = plusKeyNote(binding.action);
+  // F-keys need fn on a Mac keyboard's top row (#9411).
+  const fnNote = fnKeyNote(binding.action);
 
   /**
    * Enter / Space enter record mode explicitly. Handled on keydown (and the
@@ -343,6 +349,22 @@ export function KeybindingRow({
               data-testid={`keybinding-pair-note-${binding.action}`}
             >
               {pairNote}
+            </small>
+          )}
+          {layoutNote && (
+            <small
+              className="keyboard-settings__scope-note"
+              data-testid={`keybinding-layout-note-${binding.action}`}
+            >
+              {layoutNote[0].toUpperCase() + layoutNote.slice(1)}
+            </small>
+          )}
+          {fnNote && (
+            <small
+              className="keyboard-settings__scope-note"
+              data-testid={`keybinding-fn-note-${binding.action}`}
+            >
+              {fnNote[0].toUpperCase() + fnNote.slice(1)}
             </small>
           )}
           {/* A yielding action gives its key to the terminal on purpose; any

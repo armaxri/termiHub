@@ -204,6 +204,19 @@ export function testReachedText(
   return `Reached ${name.trim() || "the target"}`;
 }
 
+/** The words after a remote agent's Test result: the Test signed in over SSH only (#9358). */
+export const AGENT_NOT_CHECKED_SUFFIX = " · agent not checked";
+
+/**
+ * The success line of a remote agent's Test (#9358): the SSH sign-in it
+ * reached, "Signed in as ops on host:22 · agent not checked". The Test checks
+ * the agent's SSH transport only, so the line says the agent itself was not
+ * checked (#9104).
+ */
+export function agentTestReachedText(settings: Record<string, unknown>, name: string): string {
+  return `${testReachedText("ssh", settings, name)}${AGENT_NOT_CHECKED_SUFFIX}`;
+}
+
 /**
  * The label of the first of `keys` the schema has, for the failure line's
  * "Go to …" action (#6645), or `null` when the form shows none of them.
@@ -401,6 +414,8 @@ interface HeadingInputs {
   serialPort?: string;
   authMethod?: string;
   image?: string;
+  /** A stopped Compose service is headed as a service (#9503). */
+  composeService?: string;
 }
 
 /** The {@link HeadingInputs} of a Test of `typeId` with `settings`. */
@@ -418,6 +433,7 @@ function headingInputs(
     serialPort: identity.serialPort,
     authMethod,
     image: containerImageOf(config),
+    composeService: identity.composeService,
   };
 }
 
@@ -447,7 +463,8 @@ function testFailureHeading(kind: ConnectionErrorKind, inputs: HeadingInputs): s
           inputs.containerRuntime,
           inputs.serialPort,
           inputs.authMethod,
-          inputs.image
+          inputs.image,
+          inputs.composeService
         ) ?? connectionStateHeading("failed")
       );
   }

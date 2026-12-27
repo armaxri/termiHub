@@ -1,3 +1,6 @@
+import { LockedStoreState } from "@/components/Settings/LockedStoreState";
+import { useLockedStores } from "@/hooks/useLockedStores";
+import { lockedCreateReason, type LockedStore } from "@/utils/lockedStores";
 import { useCallback, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import type { ServiceRowPlace } from "@/components/ServiceListItem";
@@ -50,7 +53,7 @@ import { rowLabel } from "./serviceRowNav";
 import { useServiceGroupSections } from "./serviceSections";
 import { EmptyText } from "./ServicesEmptyText";
 import { useServicesView } from "./servicesView";
-import { serviceMoreMenu, serviceNewMenu } from "./servicesToolbarMenus";
+import { GROUP_STORE, serviceMoreMenu, serviceNewMenu } from "./servicesToolbarMenus";
 import { useFileServerActions } from "./useFileServerActions";
 import { useServiceEntries } from "./useServiceEntries";
 import { useServiceFolderUi } from "./useServiceFolderUi";
@@ -215,6 +218,15 @@ export function ServicesSidebar() {
 
   const noConnection = !context.connections.some(({ config }) => config.type === "ssh");
   const groups = useMemo(() => newServiceGroups(), []);
+  // Stores a newer termiHub saved (#9368): their kinds cannot be created here.
+  const allLocked = useLockedStores();
+  const locked = useMemo<LockedStore[]>(
+    () => allLocked.filter((store) => store === "tunnels" || store === "fileServers"),
+    [allLocked]
+  );
+  const offReason = (store: LockedStore) =>
+    locked.includes(store) ? lockedCreateReason([store]) : null;
+  const openGroups = groups.filter(({ id }) => !locked.includes(GROUP_STORE[id]));
   const setOpenConnections = useServicesView((s) => s.setOpenConnections);
   const { canStopAll, stopAll, keepAll } = useServicesStopAll(entries, models, lifecycle);
   const itemSources: ServiceItemSources = {
@@ -240,7 +252,7 @@ export function ServicesSidebar() {
             icon: <Plus size={ICON_SIZE.sm} />,
             primary: true,
             testId: "service-new-btn",
-            menu: serviceNewMenu(groups, startNewFolder),
+            menu: serviceNewMenu(groups, startNewFolder, offReason),
           },
           {
             id: "stop-all",
@@ -263,16 +275,19 @@ export function ServicesSidebar() {
         overflowLabel={t("service.more")}
         overflowTestId="services-more"
       />
+      {locked.length > 0 && <LockedStoreState stores={locked} data-testid="services-locked" />}
       {entries.length === 0 ? (
         // The first step is a choice of kind, so the kinds stand in for the
-        // one primary button (#6579).
-        <SidebarEmptyState
-          icon={MEANING_ICONS.service}
-          title={t("service.empty.title")}
-          purpose={<EmptyText noConnection={noConnection} />}
-          choices={<NewButtons groups={groups} />}
-          data-testid="services-empty"
-        />
+        // one primary button (#6579). A locked kind offers none (#9368).
+        openGroups.length > 0 && (
+          <SidebarEmptyState
+            icon={MEANING_ICONS.service}
+            title={t("service.empty.title")}
+            purpose={<EmptyText noConnection={noConnection} />}
+            choices={<NewButtons groups={openGroups} />}
+            data-testid="services-empty"
+          />
+        )
       ) : (
         <>
           <SidebarSearch

@@ -213,7 +213,7 @@ import { WORKFLOW_FANOUT_CONCURRENCY } from "./slices/workflowFanout";
 import { executeScheduledRun } from "./scheduledRuns";
 import { ensureSessionSubscribed } from "./sessionBridge";
 import { activeWorkflowRunCount } from "./slices/workflowRunOnTarget";
-import { setRunWindowForTest } from "./slices/runFinishedNotice";
+import { setAttentionWindowForTest } from "@/utils/windowAttention";
 import type { ScheduleFire } from "@/types/schedule";
 
 setupSettingsRegion();
@@ -497,6 +497,7 @@ describe("appStore — workflow run slice (#1852)", () => {
       return true;
     });
     vi.spyOn(toast, "error");
+    vi.spyOn(toast, "warning");
     vi.spyOn(toast, "info");
     vi.spyOn(toast, "success");
     vi.spyOn(toast, "loading");
@@ -610,10 +611,10 @@ describe("appStore — workflow run slice (#1852)", () => {
     beforeEach(() => {
       // termiHub's window is in the background: a failure would ask for attention.
       attention = vi.fn<() => Promise<void>>(() => Promise.resolve());
-      setRunWindowForTest({ isFocused: () => false, request: attention });
+      setAttentionWindowForTest({ isFocused: () => false, request: attention });
       vi.spyOn(toast, "failure");
     });
-    afterEach(() => setRunWindowForTest(null));
+    afterEach(() => setAttentionWindowForTest(null));
 
     it("closing the tab stops the run quietly: stopped in History, no failure, no attention", async () => {
       const { done, release } = await runHeldInFirstSend();
@@ -1587,14 +1588,19 @@ describe("appStore — workflow run slice (#1852)", () => {
       expect(remaining.map((w) => w.id)).toEqual(["w2"]);
     });
 
-    it("errors when there is no active terminal at all", async () => {
+    it("warns briefly when there is no active terminal at all (#9501)", async () => {
       // No layout seeded → getActiveTab returns nothing → no default target.
       useAppStore.setState({ workflows: [workflow("w1", [cmd("x")])] });
 
       await useAppStore.getState().runWorkflow("w1");
 
       expect(injected).toEqual([]);
-      expect(toast.error).toHaveBeenCalled();
+      // A slip, not a failure: a short warning kept out of Recent notifications.
+      expect(toast.warning).toHaveBeenCalledWith("No active terminal to run the automation on", {
+        duration: 4000,
+        history: false,
+      });
+      expect(toast.error).not.toHaveBeenCalled();
       expect(transport.dispatched).toEqual([]);
     });
 
@@ -2416,7 +2422,11 @@ describe("appStore — workflow run slice (#1852)", () => {
       await useAppStore.getState().runWorkflow("w1", { targetTabIds: [] });
 
       expect(injected).toEqual([]);
-      expect(toast.error).toHaveBeenCalledWith("No terminals selected to run the automation on");
+      expect(toast.warning).toHaveBeenCalledWith("No terminals selected to run the automation on", {
+        duration: 4000,
+        history: false,
+      });
+      expect(toast.error).not.toHaveBeenCalled();
     });
 
     it("names the single selected terminal when it is not connected", async () => {
@@ -2797,6 +2807,43 @@ describe("appStore — scheduled runs", () => {
     expect(report).toMatchObject({ outcome: "completed", targetsRun: 2 });
     expect(report.runIds).toHaveLength(2);
     expect(injected.map((i) => i.tabId).sort()).toEqual(["tab-a", "tab-b"]);
+  });
+
+  it("offers Stop and Hide on its progress toast; Stop stops the runs in flight (#9497)", async () => {
+    seedSettings({
+      broadcastGroups: [{ id: "g1", name: "Web", connectionIds: ["conn-a", "conn-b"] }],
+    });
+    useAppStore.setState({ workflows: [workflow("w1", [cmd("hold"), cmd("after")])] });
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let holding = 0;
+    registerTerminalInputInjector(async (tabId, data) => {
+      injected.push({ tabId, data });
+      if (data === "hold\n") {
+        holding += 1;
+        await gate;
+      }
+      return true;
+    });
+    const loading = vi.spyOn(toast, "loading");
+
+    const done = executeScheduledRun(
+      fire({ targets: { kind: "broadcast-group", groupId: "g1" } }),
+      store
+    );
+    await vi.waitFor(() => expect(holding).toBe(2));
+    const shown = loading.mock.calls.find(([title]) => title === "Scheduled run “Health”");
+    expect(shown?.[1]?.cancel?.label).toBe("Hide");
+    expect(shown?.[1]?.action?.label).toBe("Stop");
+    shown?.[1]?.action?.onClick();
+    release();
+    const report = await done;
+
+    // Neither terminal got its second step: the unattended typing stopped.
+    expect(injected.filter((i) => i.data === "after\n")).toEqual([]);
+    expect(report.outcome).not.toBe("completed");
+    const statuses = vi.mocked(apiRecordWorkflowRun).mock.calls.map(([r]) => r.status);
+    expect(statuses).toEqual(["cancelled", "cancelled"]);
   });
 
   it("skips with a reason when no target connection is connected here", async () => {

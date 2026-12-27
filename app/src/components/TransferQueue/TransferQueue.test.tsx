@@ -223,18 +223,19 @@ describe("TransferQueue panel", () => {
     });
   });
 
-  it("is a named Transfers region with its rows as a list (#6596)", () => {
+  it("is a named Transfers region with its rows as a tree (#6596, #9404)", () => {
     seed([entry({ id: "t1" }), entry({ id: "t2", name: "other.bin" })]);
     renderQueue();
     const panel = query("transfer-queue")!;
     expect(panel.tagName).toBe("SECTION");
     expect(panel.getAttribute("aria-label")).toBe("Transfers");
     const list = query("transfer-queue-list")!;
-    expect(list.getAttribute("role")).toBe("list");
+    // One tab stop with arrow keys, as the sidebar lists (#9404).
+    expect(list.getAttribute("role")).toBe("tree");
     const items = Array.from(list.children);
     expect(items).toHaveLength(2);
     for (const item of items) {
-      expect(item.getAttribute("role")).toBe("listitem");
+      expect(item.getAttribute("role")).toBe("treeitem");
       expect(item.querySelector('[data-testid="transfer-row"]')).not.toBeNull();
     }
   });
@@ -364,7 +365,7 @@ describe("TransferQueue panel", () => {
     );
     const clear = query("transfer-clear-finished") as HTMLButtonElement;
     expect(clear.textContent).toBe("Clear finished");
-    expect(clear.disabled).toBe(false);
+    expect(clear.getAttribute("aria-disabled")).toBeNull();
     act(() => clear.click());
     await flush();
     expect(transport.kinds()).toContain("transfer.clearFinished");
@@ -454,7 +455,7 @@ describe("TransferQueue panel", () => {
         </TooltipProvider>
       )
     );
-    expect((query("transfer-clear-finished") as HTMLButtonElement).disabled).toBe(false);
+    expect(query("transfer-clear-finished")?.getAttribute("aria-disabled")).toBeNull();
     seed([entry({ id: "live", state: "active" })]);
     act(() =>
       root.render(
@@ -463,7 +464,10 @@ describe("TransferQueue panel", () => {
         </TooltipProvider>
       )
     );
-    expect((query("transfer-clear-finished") as HTMLButtonElement).disabled).toBe(true);
+    // Off with a reason, still focusable (#9404).
+    const clear = query("transfer-clear-finished") as HTMLButtonElement;
+    expect(clear.getAttribute("aria-disabled")).toBe("true");
+    expect(clear.disabled).toBe(false);
   });
 
   // #8312: three failed rows retry in one click.
@@ -589,10 +593,29 @@ describe("TransferQueue panel", () => {
       )
     );
     const summary = query("transfer-queue-summary");
-    expect(summary?.textContent).toBe("1 active · 1 failed");
+    expect(summary?.textContent).toBe("1 transferring · 1 failed");
     const failed = summary?.querySelector('[data-testid="transfer-summary-failed"]');
     expect(failed?.textContent).toBe("1 failed");
     expect(failed?.querySelector("svg.ui-meaning-tone--failure")).not.toBeNull();
+  });
+
+  // #9405: the header uses the same counts and words as the short summaries.
+  it("names a link-waiting transfer apart from the running one, in amber", () => {
+    seed([
+      entry({ id: "a", state: "active" }),
+      entry({ id: "w", state: "paused", error: "Connection lost", errorCode: "connection_lost" }),
+    ]);
+    act(() =>
+      root.render(
+        <TooltipProvider>
+          <TransferQueue />
+        </TooltipProvider>
+      )
+    );
+    const summary = query("transfer-queue-summary");
+    expect(summary?.textContent).toBe("1 transferring · 1 waiting for reconnect");
+    const waiting = summary?.querySelector('[data-testid="transfer-summary-warning"]');
+    expect(waiting?.querySelector("svg.ui-meaning-tone--warning")).not.toBeNull();
   });
 
   it("Cancel All cancels every non-terminal transfer", async () => {
@@ -656,18 +679,19 @@ describe("TransferQueue panel", () => {
       vi.useRealTimers();
     });
 
-    it("is a named Transfers region with its rows as a list (#6596)", () => {
+    it("is a named Transfers region with its rows as a tree (#6596, #9404)", () => {
       seed([entry({ id: "t1" }), entry({ id: "t2", name: "other.bin" })]);
       renderQueue();
       const panel = query("transfer-queue")!;
       expect(panel.tagName).toBe("SECTION");
       expect(panel.getAttribute("aria-label")).toBe("Transfers");
       const list = query("transfer-queue-list")!;
-      expect(list.getAttribute("role")).toBe("list");
+      // One tab stop with arrow keys, as the sidebar lists (#9404).
+      expect(list.getAttribute("role")).toBe("tree");
       const items = Array.from(list.children);
       expect(items).toHaveLength(2);
       for (const item of items) {
-        expect(item.getAttribute("role")).toBe("listitem");
+        expect(item.getAttribute("role")).toBe("treeitem");
         expect(item.querySelector('[data-testid="transfer-row"]')).not.toBeNull();
       }
     });
@@ -977,7 +1001,7 @@ describe("TransferQueueIndicator (minimized)", () => {
       expect(failed?.querySelector("svg.ui-meaning-tone--failure")).not.toBeNull();
     });
 
-    it("never says 'finished' alone when transfers failed", () => {
+    it("never says 'done' alone when transfers failed", () => {
       seed(
         [
           entry({ id: "d", state: "completed" }),
@@ -987,7 +1011,7 @@ describe("TransferQueueIndicator (minimized)", () => {
         true
       );
       renderIndicator();
-      expect(query("transfer-queue-indicator")?.textContent).toContain("1 finished · 2 failed");
+      expect(query("transfer-queue-indicator")?.textContent).toContain("1 done · 2 failed");
     });
 
     it("says only what failed when every transfer failed", () => {
@@ -995,7 +1019,7 @@ describe("TransferQueueIndicator (minimized)", () => {
       renderIndicator();
       const text = query("transfer-queue-indicator")?.textContent ?? "";
       expect(text).toContain("1 failed");
-      expect(text).not.toContain("finished");
+      expect(text).not.toContain("done");
     });
 
     it("keeps the plain tooltip and no failure glyph when nothing failed", () => {
@@ -1004,6 +1028,37 @@ describe("TransferQueueIndicator (minimized)", () => {
       const indicator = query("transfer-queue-indicator");
       expect(indicator?.getAttribute("aria-label")).toBe("Show transfers");
       expect(indicator?.querySelector('[data-testid="transfer-summary-failed"]')).toBeNull();
+    });
+
+    // #9405: a paused or link-waiting transfer is never "transferring".
+    it("names paused and link-waiting transfers apart, the waiting ones amber", () => {
+      seed(
+        [
+          entry({ id: "a", state: "active" }),
+          entry({
+            id: "w",
+            state: "paused",
+            error: "Connection lost",
+            errorCode: "connection_lost",
+          }),
+        ],
+        true
+      );
+      renderIndicator();
+      const indicator = query("transfer-queue-indicator");
+      expect(indicator?.textContent).toContain("1 transferring · 1 waiting for reconnect");
+      expect(indicator?.textContent).not.toContain("2 transferring");
+      const waiting = indicator?.querySelector('[data-testid="transfer-summary-warning"]');
+      expect(waiting?.textContent).toBe("1 waiting for reconnect");
+      expect(waiting?.querySelector("svg.ui-meaning-tone--warning")).not.toBeNull();
+    });
+
+    it("says 'paused' when the user paused everything", () => {
+      seed([entry({ id: "a", state: "paused" }), entry({ id: "b", state: "paused" })], true);
+      renderIndicator();
+      const text = query("transfer-queue-indicator")?.textContent ?? "";
+      expect(text).toContain("2 paused");
+      expect(text).not.toContain("transferring");
     });
   });
 
@@ -1068,7 +1123,7 @@ describe("TransferQueueIndicator (minimized)", () => {
     it("hides while the file browser already summarises every transfer", () => {
       seed([entry({ id: "a", state: "completed" }), entry({ id: "b", state: "completed" })], true);
       renderIndicator();
-      expect(query("transfer-queue-indicator")?.textContent).toContain("2 finished");
+      expect(query("transfer-queue-indicator")?.textContent).toContain("2 done");
 
       let hide: () => void = () => {};
       act(() => {
@@ -1078,7 +1133,7 @@ describe("TransferQueueIndicator (minimized)", () => {
 
       // The summary line goes away (the file browser closed): the count is back.
       act(() => hide());
-      expect(query("transfer-queue-indicator")?.textContent).toContain("2 finished");
+      expect(query("transfer-queue-indicator")?.textContent).toContain("2 done");
     });
 
     it("stays while another session's transfers have no summary on screen", () => {

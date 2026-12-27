@@ -1,5 +1,6 @@
 import type { TransferGroup } from "@/types/transfer";
 import { newBatchTransferGroup } from "@/services/transferGroup";
+import { holdTransferGroup } from "./batchTransferToasts";
 import type { FileWriteRequest } from "./useFileMoveTransfer";
 
 /** How one write of a batch ended; `"exists"`: a no-clobber write found the name taken. */
@@ -22,8 +23,9 @@ export type BatchWriter = (
  * the backend queue decides how many run, and Cancel all, a paused file or
  * a quit reach the files that have not started too. The batch's files share
  * one transfer group, so the panel shows them as one row its Cancel and
- * Pause act on. Any other write (a byte round-trip, a local copy) runs in
- * turn, as before.
+ * Pause act on, and they report once, in one toast, after {@link close}
+ * (#9403). Any other write (a byte round-trip, a local copy) runs in turn,
+ * as before.
  */
 export class FileWriteBatch {
   /** The batch's transfer group, when two or more of its files are queued. */
@@ -31,6 +33,8 @@ export class FileWriteBatch {
   private readonly started: Promise<void>[] = [];
   /** Started writes that found their name taken after all, in start order. */
   private readonly late: FileWriteRequest[] = [];
+  /** Releases the group's hold: it reports once the batch closed (#9403). */
+  private readonly releaseGroup: () => void;
 
   constructor(
     requests: readonly FileWriteRequest[],
@@ -39,6 +43,15 @@ export class FileWriteBatch {
   ) {
     const files = requests.filter(groupsInBatch).length;
     this.group = files >= 2 ? newBatchTransferGroup(destDir, files) : undefined;
+    this.releaseGroup = this.group ? holdTransferGroup(this.group) : () => undefined;
+  }
+
+  /**
+   * The caller starts no more writes: the batch's group reports once its
+   * started files settled (#9403), in one toast rather than one per file.
+   */
+  close(): void {
+    this.releaseGroup();
   }
 
   /**

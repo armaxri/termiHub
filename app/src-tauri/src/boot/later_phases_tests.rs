@@ -324,6 +324,7 @@ fn unusable_secondary_storage_warns_per_manager_and_boot_continues() {
 fn warning(file_name: &str) -> RecoveryWarning {
     RecoveryWarning {
         kind: RecoveryWarningKind::Recovered,
+        backup_path: None,
         file_name: file_name.to_string(),
         message: format!("{file_name} was recovered"),
         details: None,

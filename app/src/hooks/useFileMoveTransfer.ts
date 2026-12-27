@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { toast } from "@/components/ui";
+import { toastInputSlip } from "@/utils/inputSlip";
 import { localListDir, sessionListFiles, sessionUploadReplacePreview } from "@/services/api";
 import { currentFileBrowsersView } from "@/store/fileBrowsersBridge";
 import type { FileClipboard } from "@/store/appStore";
@@ -515,7 +516,7 @@ export function useFileMoveTransfer({
           "file_browser",
           `${operation} into ${destDir} refused: ${plan.message}`
         );
-        toast.error(plan.message);
+        toastInputSlip(plan.message);
         return;
       }
       if (plan.kind === "noop") {
@@ -561,7 +562,7 @@ export function useFileMoveTransfer({
       if (sameFilesystem) {
         const plan = planFileDrop(entries, destDir, operation);
         if (plan.kind === "refuse") {
-          toast.error(plan.message);
+          toastInputSlip(plan.message);
           return;
         }
         if (plan.kind === "noop") {
@@ -797,132 +798,137 @@ export function useFileMoveTransfer({
       const allowKeepBoth = requests.every((r) => r.allowKeepBoth);
       // Queued files start at once, beside each other (#9402).
       const batch = new FileWriteBatch(requests, destDir, runBatchWrite);
-      const listing = await listDestination(destDir, requests[0].localDestination);
-      const names = listing?.map((e) => e.name) ?? null;
-      if (names === null) {
-        // Asked once for the whole batch, not once per file.
-        frontendDurableInfo(
-          "file_browser",
-          `${verb} of ${total} entries into ${destDir} awaits confirmation ` +
-            "(destination not listable)"
-        );
-        const answer = await askBatch({
-          kind: "batch",
-          verb,
-          destDir,
-          total,
-          conflicts: null,
-          allowKeepBoth: false,
-        });
-        if (answer.choice === "cancel") return;
-        for (const request of requests) await batch.write(request, request.name, true);
-        await batch.settle();
-        return;
-      }
-      const existing = new Set(names);
-      const conflicts = requests.filter((r) => existing.has(r.name)).map((r) => r.name);
-      const merging = requests.filter((r) => mergesFolder(r, listing));
-      const folders = merging.map((r) => r.name);
-      let applied: "replace" | "keepBoth" | "skip" | null = null;
-      if (conflicts.length > 0) {
-        frontendDurableInfo(
-          "file_browser",
-          `${verb} of ${total} entries into ${destDir} awaits overwrite confirmation ` +
-            `(conflicts: ${conflicts.join(", ")})`
-        );
-        // A lone conflict goes straight to its per-file prompt.
-        if (conflicts.length > 1) {
+      // The batch reports once, when every file settled (#9403).
+      try {
+        const listing = await listDestination(destDir, requests[0].localDestination);
+        const names = listing?.map((e) => e.name) ?? null;
+        if (names === null) {
+          // Asked once for the whole batch, not once per file.
+          frontendDurableInfo(
+            "file_browser",
+            `${verb} of ${total} entries into ${destDir} awaits confirmation ` +
+              "(destination not listable)"
+          );
           const answer = await askBatch({
             kind: "batch",
             verb,
             destDir,
             total,
-            conflicts,
-            allowKeepBoth,
-            ...(folders.length > 0 && {
-              folders,
-              ...(await countWrites(merging, listing ?? [], requests[0])),
-            }),
+            conflicts: null,
+            allowKeepBoth: false,
           });
           if (answer.choice === "cancel") return;
-          if (answer.choice !== "perItem") applied = answer.choice;
-        }
-      }
-      // Names a "Keep both" copy must avoid: the folder's and the batch's own.
-      const taken = new Set([...names, ...requests.map((r) => r.name)]);
-      let conflictTotal = conflicts.length;
-      let conflictIndex = 0;
-      /** Ask about (or apply the answer to) one name taken; `false` once cancelled. */
-      const resolveConflict = async (request: FileWriteRequest): Promise<boolean> => {
-        conflictIndex++;
-        let choice = applied;
-        if (choice === null) {
-          const answer = await askBatch({
-            kind: "write",
-            verb,
-            destDir,
-            name: request.name,
-            conflicts: [request.name],
-            keepBothName: request.allowKeepBoth
-              ? keepBothName(request.name, [...taken], request.isDirectory)
-              : null,
-            existing: entryDetails(listing, request.name),
-            incoming: request.incoming ?? null,
-            ...(await mergeDetails(request, listing)),
-            ...(await replaceDetails(request, listing)),
-            batch: { index: conflictIndex, total: conflictTotal },
-          });
-          if (answer.choice === "cancel") {
-            frontendDurableInfo(
-              "file_browser",
-              `${verb} into ${destDir} cancelled at ${request.name}`
-            );
-            return false;
-          }
-          if (answer.choice === "perItem") return true;
-          choice = answer.choice;
-          if (answer.applyToRest) applied = choice;
-        }
-        if (choice === "skip") return true;
-        if (choice === "replace" || !request.allowKeepBoth) {
-          if (choice === "replace") await batch.write(request, request.name, true);
-          return true;
-        }
-        // Keep both: a free name, written without overwrite; a racing creator
-        // of that name only moves the copy on to the next free name.
-        await batch.alongside(request, async () => {
-          for (let attempt = 0; attempt < 5; attempt++) {
-            const free = keepBothName(request.name, [...taken], request.isDirectory);
-            taken.add(free);
-            if ((await runBatchWrite(request, free, false, batch.group)) === "done") break;
-          }
-        });
-        return true;
-      };
-      // Queued files whose name is free start first, before any question.
-      const freeQueued = requests.filter((r) => r.queued && !existing.has(r.name));
-      for (const request of freeQueued) await batch.write(request, request.name, false);
-      for (const request of requests) {
-        if (freeQueued.includes(request)) continue;
-        if (!existing.has(request.name)) {
-          const outcome = await batch.write(request, request.name, false);
-          if (outcome !== "exists") continue;
-          conflictTotal++;
-        }
-        if (!(await resolveConflict(request))) {
+          for (const request of requests) await batch.write(request, request.name, true);
           await batch.settle();
           return;
         }
-      }
-      // Started files that found their name taken after all are asked last.
-      for (let late = await batch.settle(); late.length > 0; late = await batch.settle()) {
-        conflictTotal += late.length;
-        for (const request of late) {
+        const existing = new Set(names);
+        const conflicts = requests.filter((r) => existing.has(r.name)).map((r) => r.name);
+        const merging = requests.filter((r) => mergesFolder(r, listing));
+        const folders = merging.map((r) => r.name);
+        let applied: "replace" | "keepBoth" | "skip" | null = null;
+        if (conflicts.length > 0) {
+          frontendDurableInfo(
+            "file_browser",
+            `${verb} of ${total} entries into ${destDir} awaits overwrite confirmation ` +
+              `(conflicts: ${conflicts.join(", ")})`
+          );
+          // A lone conflict goes straight to its per-file prompt.
+          if (conflicts.length > 1) {
+            const answer = await askBatch({
+              kind: "batch",
+              verb,
+              destDir,
+              total,
+              conflicts,
+              allowKeepBoth,
+              ...(folders.length > 0 && {
+                folders,
+                ...(await countWrites(merging, listing ?? [], requests[0])),
+              }),
+            });
+            if (answer.choice === "cancel") return;
+            if (answer.choice !== "perItem") applied = answer.choice;
+          }
+        }
+        // Names a "Keep both" copy must avoid: the folder's and the batch's own.
+        const taken = new Set([...names, ...requests.map((r) => r.name)]);
+        let conflictTotal = conflicts.length;
+        let conflictIndex = 0;
+        /** Ask about (or apply the answer to) one name taken; `false` once cancelled. */
+        const resolveConflict = async (request: FileWriteRequest): Promise<boolean> => {
+          conflictIndex++;
+          let choice = applied;
+          if (choice === null) {
+            const answer = await askBatch({
+              kind: "write",
+              verb,
+              destDir,
+              name: request.name,
+              conflicts: [request.name],
+              keepBothName: request.allowKeepBoth
+                ? keepBothName(request.name, [...taken], request.isDirectory)
+                : null,
+              existing: entryDetails(listing, request.name),
+              incoming: request.incoming ?? null,
+              ...(await mergeDetails(request, listing)),
+              ...(await replaceDetails(request, listing)),
+              batch: { index: conflictIndex, total: conflictTotal },
+            });
+            if (answer.choice === "cancel") {
+              frontendDurableInfo(
+                "file_browser",
+                `${verb} into ${destDir} cancelled at ${request.name}`
+              );
+              return false;
+            }
+            if (answer.choice === "perItem") return true;
+            choice = answer.choice;
+            if (answer.applyToRest) applied = choice;
+          }
+          if (choice === "skip") return true;
+          if (choice === "replace" || !request.allowKeepBoth) {
+            if (choice === "replace") await batch.write(request, request.name, true);
+            return true;
+          }
+          // Keep both: a free name, written without overwrite; a racing creator
+          // of that name only moves the copy on to the next free name.
+          await batch.alongside(request, async () => {
+            for (let attempt = 0; attempt < 5; attempt++) {
+              const free = keepBothName(request.name, [...taken], request.isDirectory);
+              taken.add(free);
+              if ((await runBatchWrite(request, free, false, batch.group)) === "done") break;
+            }
+          });
+          return true;
+        };
+        // Queued files whose name is free start first, before any question.
+        const freeQueued = requests.filter((r) => r.queued && !existing.has(r.name));
+        for (const request of freeQueued) await batch.write(request, request.name, false);
+        for (const request of requests) {
+          if (freeQueued.includes(request)) continue;
+          if (!existing.has(request.name)) {
+            const outcome = await batch.write(request, request.name, false);
+            if (outcome !== "exists") continue;
+            conflictTotal++;
+          }
           if (!(await resolveConflict(request))) {
             await batch.settle();
             return;
           }
         }
+        // Started files that found their name taken after all are asked last.
+        for (let late = await batch.settle(); late.length > 0; late = await batch.settle()) {
+          conflictTotal += late.length;
+          for (const request of late) {
+            if (!(await resolveConflict(request))) {
+              await batch.settle();
+              return;
+            }
+          }
+        }
+      } finally {
+        batch.close();
       }
     },
     [

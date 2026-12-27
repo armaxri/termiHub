@@ -99,6 +99,13 @@ none of these toast. Toasts are for:
 - **Why nothing happened** — an info toast when an action changed nothing visible ("No dead agents
   to prune").
 
+**An error toast is for something that failed, not for input the user can fix in place**
+([#9501](https://github.com/armaxri/termiHub/issues/9501)). A blank name is a field error under the
+field, with Save disabled. A drop the target refuses says so on the target while the drag is held.
+A run with no terminal asks where to run. When such a slip still reaches the code, `toastInputSlip`
+(`app/src/utils/inputSlip.ts`) shows a short warning that goes away on its own and stays out of
+Recent notifications.
+
 Inside an open dialog, success and info messages show in the dialog's own status line instead. A
 result with no other on-screen state shows in an `InlineStatus` line beside its button (the
 connection editor's "Reached web — Nothing was saved.").
@@ -574,20 +581,26 @@ The product run grades this in `tests/system/tests/test_product_run_rows_names.p
 
 - **Two tones.** Amber (`notice`) for something offered or waiting for a step: an update, a
   download, a restart. Red (`error`) for something that failed, and for a security update.
-  Each mark is a `StatusDot`, or a count badge of the same colour.
+  In the status bar and the activity bar each mark is the one `AttentionMark`: the red failure
+  octagon or the amber warning triangle, so the two tones differ by shape as well as colour
+  (#9495). A count badge draws the same glyph before its number.
 - **Activity-bar count badge:** items inside that view need action. Plugins shows the number of
   plugin updates (amber). Network tools shows the monitors that went down (red). Services shows
   the services that need a look: red when one has an error, amber when they are only not
   reachable or waiting. Connections shows the remote agents whose connection failed (red): a
-  reconnect that gave up or a drop, never one that is only not connected or not installed. The
-  button's accessible name says the count ("Plugins, 1 update available", "Services, 3 errors",
-  "Connections, 1 agent failed"). A badge for what failed goes when the item recovers or the
-  user opens it: Network tools when the monitor is opened, Services and Connections when the
-  view shows it.
-- **Gear dot:** an app-level step is pending. That means an app update is available, downloading
-  or ready to restart. The gear menu's **Updates** item repeats the dot. The gear's name then says
+  reconnect that gave up or a drop, never one that is only not connected or not installed.
+  Automations shows the runs that failed since the History was last open (the same failures as
+  its "N new failures", from this session on) plus the schedules that are on but blocked: red
+  when a run failed, amber when they are only blocked. The button's accessible name says the
+  count ("Plugins, 1 update available", "Services, 3 errors", "Connections, 1 agent failed",
+  "Automations, 1 run failed, 1 schedule blocked"). A badge for what failed goes when the item
+  recovers or the user opens it: Network tools when the monitor is opened, Services and
+  Connections when the view shows it, Automations' failed runs once the History was open and
+  its blocked schedules when they can run again. No badge shows while its view is open.
+- **Gear mark:** an app-level step is pending. That means an app update is available, downloading
+  or ready to restart. The gear menu's **Updates** item repeats the mark. The gear's name then says
   it ("Settings, update available"), so hiding the status bar never hides an update.
-- **Status-bar chips:** the same dot sits after the chip's text, and the chip's accessible name
+- **Status-bar chips:** the same mark sits after the chip's text, and the chip's accessible name
   says the count. App update: amber, or red for a security update. Plugins: "3 plugins · 1 update".
   Agents: "2 agents · 1 update"; the chip stays while an agent failed or reconnects ("1 agent ·
   1 failed" red, "1 agent reconnecting" amber), and a click reveals that agent (#7128). Services:
@@ -604,6 +617,16 @@ The product run grades this in `tests/system/tests/test_product_run_rows_names.p
   check succeeds; the failure toast names the plugins and offers Retry (#7160).
 - **Command palette:** while a plugin update waits, "Review 1 plugin update" opens the Plugins view.
 - A skipped app update has no dot. It is the user's choice, not something that waits.
+- **The window asks the OS for attention** (the dock icon bounces once, the taskbar button
+  flashes; informational, never critical) only while termiHub's window is not focused, and at
+  most once every 30 seconds for the whole window, whatever asked
+  ([#9494](https://github.com/armaxri/termiHub/issues/9494)). It asks when a terminal rings its
+  bell (unless the bell is off) and when a failure or warning toast is raised in the
+  background: a failed automation run, a monitor that went down, a host that is low on disk or
+  offline, an agent that could not reconnect, a service that failed. Success and info toasts
+  never ask. The one helper is `app/src/utils/windowAttention.ts`; the notification history
+  (`recordToast`) is the one place toasts call it. termiHub shows no native system
+  notifications.
 
 ## Empty sidebar areas
 
@@ -627,6 +650,14 @@ A group inside an area (Remote agents, Monitors, Schedules) uses the `compact` f
 same title, sentence and button. Search with no results is the one `SidebarNoResults`, which
 the search renders under its field ("No sessions match “x”." with a **Clear search** button). `app/src/components/ui/sidebarEmptyStateGuard.test.ts` checks every use for
 an icon and the title form.
+
+A list whose file a newer termiHub saved is not empty, only hidden: it shows `LockedStoreState`
+(`app/src/components/Settings/LockedStoreState.tsx`, #9368) instead, in the Connections, Services
+and Workspaces sidebars and, for connections, in place of the first-run welcome. Its title says
+what is locked ("Your connections were saved by a newer termiHub"), its line says nothing is lost,
+and it offers **Get the latest version**, **Show in folder** and **What happened?** (the recovery
+dialog again). It never offers to create or import, and the list's New entries are off with the
+same reason.
 
 ## Changing existing copy
 

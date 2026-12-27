@@ -104,11 +104,11 @@ test("appearance shows no disabled theme actions and an empty font family (#5561
 }) => {
   await boot(page);
   await openSettings(page, "appearance");
-  // With a built-in theme in use the theme row offers only New theme: Edit and
-  // Delete appear with a custom theme, never disabled.
-  const actions = page.locator(`${SETTINGS_PANEL} .appearance-settings__theme-actions button`);
+  // With a built-in theme in use the Custom themes row offers only New theme…:
+  // Edit… and Delete appear with a custom theme, never disabled (#9434).
+  const actions = page.locator(`${SETTINGS_PANEL} [role=group][aria-label="Custom themes"] button`);
   await expect(actions).toHaveCount(1);
-  await expect(actions).toHaveText("New theme");
+  await expect(actions).toHaveText("New theme…");
   expect(
     await actions.evaluateAll((buttons) =>
       buttons.filter((b) => (b as HTMLButtonElement).disabled).map((b) => b.textContent)

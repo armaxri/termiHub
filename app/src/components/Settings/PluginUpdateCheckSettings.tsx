@@ -1,11 +1,11 @@
 import { useCallback } from "react";
-import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { Toggle } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
 import { registeredDefaultState } from "./settingDefaultRules";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { settingAnchor } from "./settingsAnchors";
+import { useSettingsSave } from "./settingsSave";
 
 /**
  * Settings → Plugins → the opt-in periodic plugin update check.
@@ -20,13 +20,13 @@ import { settingAnchor } from "./settingsAnchors";
 export function PluginUpdateCheckSettings() {
   const settings = useProjectedSettings();
   const enabled = settings.pluginUpdateCheckEnabled ?? false;
-  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
+  const saveSettings = useSettingsSave();
 
   const handleToggle = useCallback(
     (checked: boolean) => {
-      void updateSettingsWith((s) => ({ ...s, pluginUpdateCheckEnabled: checked }));
+      void saveSettings((s) => ({ ...s, pluginUpdateCheckEnabled: checked }));
     },
-    [updateSettingsWith]
+    [saveSettings]
   );
 
   return (
@@ -44,7 +44,7 @@ export function PluginUpdateCheckSettings() {
           label="Check for plugin updates automatically"
           hint="Checks update URLs and the plugin index once a day while termiHub runs."
           defaultState={registeredDefaultState("pluginUpdateCheckEnabled", settings, () => {
-            void updateSettingsWith((s) => ({ ...s, pluginUpdateCheckEnabled: undefined }));
+            void saveSettings((s) => ({ ...s, pluginUpdateCheckEnabled: undefined }));
           })}
         >
           <Toggle

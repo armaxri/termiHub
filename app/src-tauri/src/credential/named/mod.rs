@@ -350,6 +350,7 @@ impl NamedCredentialRegistry {
                         NamedCredentialStore::default(),
                         vec![RecoveryWarning {
                             kind: RecoveryWarningKind::Recovered,
+                            backup_path: None,
                             file_name: FILE_NAME.to_string(),
                             message: "Could not load shared credentials.".to_string(),
                             details: Some(e.to_string()),

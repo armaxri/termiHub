@@ -86,7 +86,8 @@ const VARIANTS: Variant[] = [
     name: "connecting",
     life: connecting(),
     store: {},
-    heading: "Connecting to build-host",
+    // The headline is announced as shown (#9389).
+    heading: "Connecting to build-host…",
     announcement: "Connecting to build-host…",
   },
   {
@@ -101,9 +102,9 @@ const VARIANTS: Variant[] = [
     name: "waiting for agent",
     life: connected(),
     store: { terminalWaitingForAgent: { [TAB_ID]: "agent-1" } },
-    heading: "Connecting to build-host",
+    heading: "Connecting to build-host…",
     announcement:
-      "Connecting to build-host. Waiting for the agent to connect before starting the session.",
+      "Connecting to build-host… Waiting for the agent to connect before starting the session.",
   },
   {
     // A local shell starts rather than connects (#8755).

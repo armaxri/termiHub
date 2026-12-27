@@ -411,6 +411,7 @@ fn remap_raw_connection_ids(ids: Option<&mut Value>, remap: &ConnectionIdRemap) 
 fn unreadable_warning(entry: &UnreadableAutomation) -> RecoveryWarning {
     RecoveryWarning {
         kind: RecoveryWarningKind::Recovered,
+        backup_path: None,
         file_name: AutomationStore::FILE_NAME.to_string(),
         message: format!(
             "The automation {} cannot be read by this version of termiHub. It is kept \

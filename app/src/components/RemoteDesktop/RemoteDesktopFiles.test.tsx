@@ -284,7 +284,7 @@ describe("RemoteDesktopFiles popover (#4192, #4193)", () => {
     const rowNames = () =>
       Array.from(
         query("remote-desktop-files-transfers")?.querySelectorAll(
-          ':scope > [role="listitem"] [data-testid="transfer-row-name"]'
+          ':scope > [role="treeitem"] [data-testid="transfer-row-name"]'
         ) ?? []
       ).map((el) => el.textContent);
 
@@ -325,7 +325,7 @@ describe("RemoteDesktopFiles popover (#4192, #4193)", () => {
       };
       render(READY);
       const clear = query("remote-desktop-files-clear-finished") as HTMLButtonElement;
-      expect(clear.disabled).toBe(false);
+      expect(clear.getAttribute("aria-disabled")).toBeNull();
       act(() => clear.click());
       expect(removeTransfer.mock.calls).toEqual([["done"]]);
       expect(clearFinished).not.toHaveBeenCalled();
@@ -334,9 +334,10 @@ describe("RemoteDesktopFiles popover (#4192, #4193)", () => {
     it("disables Clear finished while nothing has finished", () => {
       hoisted.queue = { live: entry("live", "rd-1") };
       render(READY);
-      expect((query("remote-desktop-files-clear-finished") as HTMLButtonElement).disabled).toBe(
-        true
-      );
+      // Off with a reason, still focusable (#9404).
+      const clear = query("remote-desktop-files-clear-finished") as HTMLButtonElement;
+      expect(clear.getAttribute("aria-disabled")).toBe("true");
+      expect(clear.disabled).toBe(false);
     });
   });
 

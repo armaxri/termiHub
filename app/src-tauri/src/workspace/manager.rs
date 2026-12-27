@@ -18,6 +18,7 @@ use crate::connection::id_changes::ConnectionIdRemap;
 use crate::connection::recovery::{RecoveryWarning, RecoveryWarningKind};
 use crate::utils::errors::TerminalError;
 use crate::utils::reorder::reorder_by_ids;
+use termihub_core::util::list_folders::{self, ListFolder};
 
 /// Central workspace manager: CRUD for workspace definitions.
 pub struct WorkspaceManager {
@@ -88,9 +89,12 @@ impl WorkspaceManager {
     pub fn new<R: Runtime>(app_handle: &AppHandle<R>) -> Result<Self> {
         let storage =
             WorkspaceStorage::new(app_handle).context("Failed to initialize workspace storage")?;
-        let result = storage
+        let mut result = storage
             .load_with_recovery()
             .context("Failed to load workspaces")?;
+        // A hand-edited folder list cannot hide a workspace or loop (#9419).
+        let data = &mut result.data;
+        list_folders::repair_loaded(&mut data.folders, &mut data.workspaces);
 
         Ok(Self {
             store: Mutex::new(result.data),
@@ -104,10 +108,11 @@ impl WorkspaceManager {
     #[cfg(test)]
     pub(crate) fn new_for_test(dir: &std::path::Path) -> Self {
         let storage = WorkspaceStorage::new_test(dir);
-        let store = storage
+        let mut store = storage
             .load_with_recovery()
             .map(|r| r.data)
             .unwrap_or_default();
+        list_folders::repair_loaded(&mut store.folders, &mut store.workspaces);
         Self {
             store: Mutex::new(store),
             storage,
@@ -236,8 +241,18 @@ impl WorkspaceManager {
             .iter_mut()
             .find(|ws| ws.id == definition.id)
         {
+            // Only the folder intents move it (#9419): an edit keeps its folder.
+            definition.folder_id = existing.folder_id.take();
             *existing = definition;
         } else {
+            // A new workspace may name a folder; one that is gone is the top level.
+            if definition
+                .folder_id
+                .as_deref()
+                .is_some_and(|id| !store.folders.iter().any(|f| f.id == id))
+            {
+                definition.folder_id = None;
+            }
             store.workspaces.push(definition);
         }
 
@@ -281,6 +296,66 @@ impl WorkspaceManager {
             .map_err(|e| TerminalError::WorkspaceError(e.to_string()))?;
         let mut next = store.clone();
         if !reorder_by_ids(&mut next.workspaces, ids, |ws| ws.id.as_str()) {
+            return Ok(());
+        }
+        self.storage
+            .save(&next)
+            .map_err(|e| TerminalError::WorkspaceError(e.to_string()))?;
+        *store = next;
+        Ok(())
+    }
+
+    /// The folders of the Workspaces list (#9419), in sibling order.
+    pub fn folders(&self) -> Result<Vec<ListFolder>, TerminalError> {
+        let store = self
+            .store
+            .lock()
+            .map_err(|e| TerminalError::WorkspaceError(e.to_string()))?;
+        Ok(store.folders.clone())
+    }
+
+    /// Store the whole folder list (#9419): created, renamed, moved, sorted or
+    /// opened and closed folders. A list that does not hold together is refused
+    /// with the reason; a workspace whose folder is no longer in it moves to
+    /// the top level.
+    pub fn save_folders(&self, folders: Vec<ListFolder>) -> Result<(), TerminalError> {
+        self.update_store(|next| {
+            list_folders::replace_folders(&mut next.folders, &mut next.workspaces, folders)
+                .map(|()| true)
+        })
+    }
+
+    /// Delete a folder; its workspaces and subfolders move to its parent (#9419).
+    pub fn delete_folder(&self, folder_id: &str) -> Result<(), TerminalError> {
+        self.update_store(|next| {
+            list_folders::delete_folder(&mut next.folders, &mut next.workspaces, folder_id)
+                .map(|()| true)
+        })
+    }
+
+    /// Put workspaces into a folder (`None` = the top level) (#9419).
+    pub fn move_to_folder(
+        &self,
+        ids: &[String],
+        folder_id: Option<&str>,
+    ) -> Result<(), TerminalError> {
+        self.update_store(|next| {
+            list_folders::move_to_folder(&next.folders, &mut next.workspaces, ids, folder_id)
+        })
+    }
+
+    /// Apply `change` to a copy of the store and persist it when it says it
+    /// changed something; memory is updated only after the write succeeded.
+    fn update_store(
+        &self,
+        change: impl FnOnce(&mut WorkspaceStore) -> Result<bool, String>,
+    ) -> Result<(), TerminalError> {
+        let mut store = self
+            .store
+            .lock()
+            .map_err(|e| TerminalError::WorkspaceError(e.to_string()))?;
+        let mut next = store.clone();
+        if !change(&mut next).map_err(TerminalError::WorkspaceError)? {
             return Ok(());
         }
         self.storage
@@ -343,6 +418,8 @@ impl WorkspaceManager {
             tab_groups: original.tab_groups,
             windows: original.windows,
             settings: original.settings,
+            // The copy sits beside the original (#9419).
+            folder_id: original.folder_id,
         };
 
         store.workspaces.push(duplicate);
@@ -409,6 +486,7 @@ impl WorkspaceManager {
                         .collect(),
                     windows: ws.windows.clone(),
                     settings: ws.settings.clone(),
+                    folder_path: list_folders::folder_path(&store.folders, ws.folder_id.as_deref()),
                 };
                 ambiguous.sort();
                 ambiguous.dedup();
@@ -508,6 +586,7 @@ impl WorkspaceManager {
                 &uuid::Uuid::new_v4().to_string()[..6]
             )
         };
+        let new_folder_id = || format!("workspace-folder-{}", uuid::Uuid::new_v4());
         for (index, entry) in data.workspaces.into_iter().enumerate() {
             let choice = options.choices.get(index).copied().unwrap_or_default();
             // A clash is the frontend's rule (#8984): trimmed, case-insensitive.
@@ -560,6 +639,13 @@ impl WorkspaceManager {
                 ),
             };
             let file_name = entry.name;
+            // A replaced workspace without a folder in the file keeps its own.
+            let kept_folder = match (outcome, taken) {
+                (WorkspaceImportOutcome::Replaced, Some(at)) if entry.folder_path.is_empty() => {
+                    next.workspaces[at].folder_id.clone()
+                }
+                _ => None,
+            };
 
             let mut unresolved = UnresolvedRefs::default();
             let mut definition = WorkspaceDefinition {
@@ -584,7 +670,16 @@ impl WorkspaceManager {
                     .collect(),
                 windows: entry.windows,
                 settings: entry.settings,
+                // Back into the folder it had, made here when missing (#9419).
+                folder_id: list_folders::ensure_folder_path(
+                    &mut next.folders,
+                    &entry.folder_path,
+                    new_folder_id,
+                ),
             };
+            if kept_folder.is_some() {
+                definition.folder_id = kept_folder;
+            }
             if normalize_settings(&mut definition).is_err() {
                 // An imported file is untrusted input: keep the layout, drop only
                 // the invalid settings overrides, and tell the user.
@@ -719,6 +814,7 @@ fn record_dangling_ref_warnings(
         for message in messages.iter() {
             warnings.push(RecoveryWarning {
                 kind: RecoveryWarningKind::Recovered,
+                backup_path: None,
                 file_name: "workspaces.json".to_string(),
                 message: message.clone(),
                 details: None,
@@ -1094,6 +1190,7 @@ mod tests {
                 active: false,
                 active_panel_index: None,
             }],
+            folder_id: None,
         }
     }
 
@@ -1146,6 +1243,7 @@ mod tests {
                     active_panel_index: None,
                 },
             ],
+            folder_id: None,
         }
     }
 
@@ -1238,6 +1336,7 @@ mod tests {
                 active: false,
                 active_panel_index: None,
             }],
+            folder_id: None,
         };
         mgr.save_workspace(ws).unwrap();
 
@@ -2407,3 +2506,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "manager_folder_tests.rs"]
+mod folder_tests;

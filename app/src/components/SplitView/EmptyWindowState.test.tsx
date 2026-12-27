@@ -8,6 +8,7 @@ import { TooltipProvider } from "@/components/ui";
 import { withTooltip } from "@/test/tooltip";
 import { useLocalShellSources } from "@/store/localShellChoices";
 import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
+import { PRIVACY_DOC, type DocLink } from "@/services/helpLinks";
 import {
   clearOverrides,
   getActionAccelerator,
@@ -86,9 +87,9 @@ vi.mock("@/store/useProjectedSettings", async (importOriginal) => {
   };
 });
 
-const openHelpUrlSpy = vi.fn((_url: string) => Promise.resolve());
+const openDocSpy = vi.fn((_doc: DocLink) => Promise.resolve());
 vi.mock("@/services/helpActions", () => ({
-  openHelpUrl: (url: string) => openHelpUrlSpy(url),
+  openDoc: (doc: DocLink) => openDocSpy(doc),
 }));
 
 let mockMobaxterm: { path: string }[] = [];
@@ -254,7 +255,7 @@ describe("EmptyWindowState (#1902)", () => {
     mockSshHosts = [];
     mockPuttySessions = 0;
     mockSettingsPatch = {};
-    openHelpUrlSpy.mockClear();
+    openDocSpy.mockClear();
     useAppStore.setState({ ...useAppStore.getInitialState(), defaultShell: "zsh" });
     // Already read, so a render starts no detection outside act().
     useLocalShellSources.setState({
@@ -520,9 +521,8 @@ describe("EmptyWindowState (#1902)", () => {
       await act(async () => {
         q("empty-window-privacy-link")!.click();
       });
-      expect(openHelpUrlSpy).toHaveBeenCalledWith(
-        "https://github.com/armaxri/termiHub/blob/main/docs/privacy.md"
-      );
+      // Through the one docs-link builder, so it opens the build's own version (#9475).
+      expect(openDocSpy).toHaveBeenCalledWith(PRIVACY_DOC);
       clickTestId(container, "empty-window-privacy-change");
       expect(openSettingsTab).toHaveBeenCalledWith({ category: "updates" });
       expect(q("empty-window-privacy-change")!.getAttribute("aria-label")).toBe(
@@ -944,6 +944,57 @@ describe("EmptyWindowState (#1902)", () => {
       expect(getActionAccelerator("command-palette")).toBeFalsy();
       act(() => root.render(withTooltip(<EmptyWindowState />)));
       expect(q("empty-window-palette-hint")).toBeNull();
+    });
+  });
+
+  describe("connections saved by a newer termiHub (#9368)", () => {
+    const newerConnections = {
+      fileName: "connections.json",
+      message: "Saved by a newer termiHub (format 9).",
+      details: null,
+      kind: "newerVersion" as const,
+    };
+    const renderLocked = async () => {
+      useAppStore.setState({ recoveryWarnings: [newerConnections], recoveryDialogOpen: false });
+      mockPuttySessions = 3;
+      await act(async () => root.render(withTooltip(<EmptyWindowState />)));
+      await act(async () => {});
+    };
+
+    it("says why the list is empty instead of the first-run welcome", async () => {
+      await renderLocked();
+      expect(container.textContent).not.toContain(WELCOME_TITLE);
+      expect(q("empty-window-locked")?.textContent).toContain(
+        "Your connections were saved by a newer termiHub"
+      );
+    });
+
+    it("offers no new connection, import or restore, only what this version can do", async () => {
+      await renderLocked();
+      expect(q("empty-window-new-connection")).toBeNull();
+      expect(container.textContent).not.toMatch(/Import|Restore from backup/);
+      expect(buttonLabels()).toEqual([
+        "Get the latest version",
+        expect.stringMatching(/Finder|File Explorer|File Manager/),
+        "New terminal",
+        "What happened?",
+      ]);
+    });
+
+    it("reopens the recovery dialog from What happened?", async () => {
+      await renderLocked();
+      clickTestId(container, "empty-window-locked-details");
+      expect(useAppStore.getState().recoveryDialogOpen).toBe(true);
+    });
+
+    it("keeps the welcome when only another store is locked", async () => {
+      useAppStore.setState({
+        recoveryWarnings: [{ ...newerConnections, fileName: "tunnels.json" }],
+      });
+      await act(async () => root.render(withTooltip(<EmptyWindowState />)));
+      await act(async () => {});
+      expect(container.textContent).toContain(WELCOME_TITLE);
+      expect(q("empty-window-locked")).toBeNull();
     });
   });
 });

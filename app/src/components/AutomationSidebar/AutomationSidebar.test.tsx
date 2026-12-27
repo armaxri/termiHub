@@ -913,12 +913,17 @@ describe("reason line (#9304)", () => {
     expect(items.filter((id) => id === "automation-menu-edit-workflow-1")).toHaveLength(1);
   });
 
-  it("reaches the steps by Tab from their row only while it is the tree's Tab stop (#8593)", async () => {
+  it("keeps the line out of the tree: its steps are no Tab stop, its row says it (#9338)", async () => {
     await render([localProgram, typed]);
     const step = query("automation-reason-step-openSettings-workflow-1")!;
-    expect(step.tabIndex).toBe(0);
-    act(() => query("automation-item-macro-1")!.focus());
     expect(step.tabIndex).toBe(-1);
+    const line = query("automation-reason-workflow-1")!;
+    expect(line.getAttribute("aria-hidden")).toBe("true");
+    const sentence = (line.firstChild?.textContent ?? "").trim();
+    expect(sentence).not.toBe("");
+    expect(query("automation-item-workflow-1")!.getAttribute("aria-description")).toContain(
+      sentence
+    );
   });
 });
 
@@ -1478,10 +1483,8 @@ describe("keyboard and screen reader", () => {
     act(() => useAppStore.setState({ automationRuns: [failedRun("workflow-1")] }));
     click("schedules-section-toggle");
     click("automation-history-toggle");
-    // The failed row's reason line holds its step buttons beside the row, in
-    // the tree, as every list's does: tracked as one fix for all of them (#9338).
-    expect(
-      await checkA11y(container, { rules: { "aria-required-children": { enabled: false } } })
-    ).toHaveNoViolations();
+    // The failed row's reason line stands in the tree hidden, its steps
+    // pointer-only: the row says it and its menu has the steps (#9338).
+    expect(await checkA11y(container)).toHaveNoViolations();
   });
 });

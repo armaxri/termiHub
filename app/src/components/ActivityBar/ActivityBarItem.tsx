@@ -1,5 +1,5 @@
 import { LucideIcon } from "lucide-react";
-import { Tooltip } from "@/components/ui";
+import { AttentionMark, Tooltip } from "@/components/ui";
 import type { AttentionTone } from "@/utils/attention";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -18,7 +18,9 @@ interface ActivityBarItemProps {
   badgeLabel?: string;
   /**
    * The badge's attention tone (#6901): `error` (red) for what failed, such as
-   * monitors down; `notice` (amber) for what is offered, such as updates.
+   * monitors down; `notice` (amber) for what is offered, such as updates. The
+   * badge draws the bar's `AttentionMark` before its count, so the two tones
+   * differ by shape as well as colour (#9495).
    */
   badgeTone?: AttentionTone;
   /**
@@ -67,6 +69,7 @@ export function ActivityBarItem({
             data-tone={badgeTone}
             data-testid={`activity-bar-badge-${view ?? label}`}
           >
+            <AttentionMark tone={badgeTone} onFill className="activity-bar__badge-mark" />
             {badge > 99 ? "99+" : badge}
           </span>
         )}

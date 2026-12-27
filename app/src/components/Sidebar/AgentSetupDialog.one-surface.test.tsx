@@ -58,7 +58,7 @@ vi.mock("@/store/appStore", () => ({
 }));
 
 const toastMock = vi.hoisted(() => ({
-  loading: vi.fn(),
+  progress: vi.fn(),
   success: vi.fn(),
   error: vi.fn(),
   info: vi.fn(),
@@ -156,7 +156,7 @@ describe("AgentSetupDialog — one progress surface (#6721)", () => {
   it("raises no toast while the open dialog shows the progress", async () => {
     await startSetup();
     expect(byTestId("agent-setup-progress")).not.toBeNull();
-    expect(toastMock.loading).not.toHaveBeenCalled();
+    expect(toastMock.progress).not.toHaveBeenCalled();
   });
 
   it("says a failure in the open dialog only, not in a toast too", async () => {
@@ -169,10 +169,16 @@ describe("AgentSetupDialog — one progress surface (#6721)", () => {
   it("hands the report to one toast when the dialog closes mid-run", async () => {
     await startSetup();
     await act(async () => render(false));
-    expect(toastMock.loading).toHaveBeenCalledTimes(1);
-    expect(toastMock.loading).toHaveBeenCalledWith("Setting up the agent on Test Host…", {
-      id: "agent-setup-agent-1",
-    });
+    expect(toastMock.progress).toHaveBeenCalledTimes(1);
+    // The shared progress toast says the step the dialog showed (#9497).
+    expect(toastMock.progress).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "agent-setup-agent-1",
+        title: "Setting up the agent on Test Host…",
+        description: "Uploading the agent",
+        stopLabel: "Cancel",
+      })
+    );
     // The app-wide listener resolves it in place when the setup ends.
     expect(settleBackgroundSetupToast("agent-1", "done", "ok")).toBe(true);
     expect(toastMock.success).toHaveBeenCalledWith("Agent installed on Test Host", {
@@ -185,7 +191,7 @@ describe("AgentSetupDialog — one progress surface (#6721)", () => {
     act(() => progressCallback?.("agent-1", "sent", "Install commands sent"));
     expect(onOpenChange).toHaveBeenCalledWith(false);
     await act(async () => render(false));
-    expect(toastMock.loading).not.toHaveBeenCalled();
+    expect(toastMock.progress).not.toHaveBeenCalled();
   });
 
   it.each(["installed", "failed", "unknown", "ended"])(
@@ -196,7 +202,7 @@ describe("AgentSetupDialog — one progress surface (#6721)", () => {
       expect(onOpenChange).toHaveBeenCalledWith(false);
       expect(unlistenProgress).toHaveBeenCalled();
       await act(async () => render(false));
-      expect(toastMock.loading).not.toHaveBeenCalled();
+      expect(toastMock.progress).not.toHaveBeenCalled();
       // Nothing was handed to a background toast either.
       expect(settleBackgroundSetupToast("agent-1", "done", "ok")).toBe(false);
     }
@@ -206,6 +212,6 @@ describe("AgentSetupDialog — one progress surface (#6721)", () => {
     await act(async () => render(true));
     await flush();
     await act(async () => render(false));
-    expect(toastMock.loading).not.toHaveBeenCalled();
+    expect(toastMock.progress).not.toHaveBeenCalled();
   });
 });

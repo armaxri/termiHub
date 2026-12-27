@@ -109,10 +109,10 @@ color alone.
 | `Disclosure`                                            | A "Details" / "Show more" control that opens content in place, see [Disclosures](#disclosures)                                                                                                                                         |
 | `Spinner`, `Progress`                                   | Indeterminate and determinate progress; `Progress` is the one bar, see [Bars](#bars)                                                                                                                                                   |
 | `TreeRow`, `TreeListRow`, `rowClassName`                | Sidebar and list rows: `TreeRow` for trees, `TreeListRow` for every sidebar list (#8114, #8147). They take hover, selected and focus from `ui/row.css`; a list never draws its own. "Active" is a marker, not a second selection style |
-| `StatusDot`, `Chip`                                     | A status dot (tone mapped to status tokens); a small icon + label pill                                                                                                                                                                 |
-| `ShowOnlyChips`, `ShowOnlyShown`, `NewMark`             | A list's counts as "Show only" chips and the "Only …. Show all" line under them (Services, Automation History); the one "New" mark on an unseen entry (notifications, History runs)                                                    |
+| `StatusDot`, `AttentionMark`, `Chip`                    | A status dot (tone mapped to status tokens); the one attention mark of the status bar and activity bar (red octagon or amber triangle, #9495); a small icon + label pill                                                               |
+| `ShowOnlyChips`, `ShowOnlyShown`, `NewMark`             | A list's counts as "Show only" chips and the "Only …. Show all" line under them (Services, Automation History, Monitors); the one "New" mark on an unseen entry (notifications, History runs)                                          |
 | `ContentOverlay`, `ConnectProgress`                     | The centered overlay over a terminal or remote desktop; the shared connecting surface                                                                                                                                                  |
-| `DetailsList`, `DetailsRow`                             | The label / value details under a `ContentOverlay` (changed-connection prompt, agent-error and deleted-connection tabs): left-aligned body text that wraps only between words (#9020)                                                  |
+| `DetailsList`, `DetailsRow`                             | The label / value details under a `ContentOverlay` (changed-connection prompt, deleted-connection tab) : left-aligned body text that wraps only between words (#9020)                                                                  |
 | `PaneNotice`                                            | The one notice pinned to the top of a pane: session ended, reconnecting, advisories                                                                                                                                                    |
 | `InlineStatus`                                          | An action's result shown beside the button                                                                                                                                                                                             |
 | `PickList`, `PickRow`                                   | A list of entries to tick ("which of these should come back?"): check box, name with its kind at the end of the line, details and a warning or failure line below (#8439)                                                              |
@@ -247,8 +247,13 @@ colour alone: render it through `InlineStatus kind="error"` (pass `id` when a co
 (`app/src/test/inlineFailureLineGuard.test.ts`).
 
 `toast` (`app/src/components/ui/Toast/`) wraps `sonner` with `success`, `info`, `warning`, `error`,
-`failure`, `loading`, `promise` and `dismiss`. Errors and warnings persist until dismissed; success
-and info dismiss on their own; a loading toast resolves in place. A warning is for something that
+`failure`, `loading`, `progress`, `promise` and `dismiss`. Errors and warnings persist until
+dismissed; success and info dismiss on their own; a loading toast resolves in place. Work running in
+the background (an automation or scheduled run, an agent setup or update, a bulk reconnect) uses
+`toast.progress`: a loading toast that always offers Hide, which takes it away while the work goes
+on (later updates stay hidden, the outcome still toasts), and Stop or Cancel when the work can be
+stopped. A bare `toast.loading` is only for a short action on the allow-list in
+`app/src/test/toastLoadingGuard.test.ts`. A warning is for something that
 wants a look but is not a failed action, such as unsaved text a restart could not bring back. Every `toast.success`, `toast.info` and
 `toast.promise` call carries a `// toast-policy: <reason>` comment within three lines above it, with
 one of `background`, `off-screen`, `undo`, `no-in-place-surface`, `dialog-status` or
@@ -286,6 +291,14 @@ When the stack shows fewer toasts than it holds (three, or one in a short window
 warning stays in view ahead of a plain success/info toast, and a toast with a button (Review…,
 Retry, an undo offer) stays in view ahead of one without: the toast that makes way waits behind the
 "+N more" row until there is room or the row expands the stack.
+
+"Dismiss all" ([#9499](https://github.com/armaxri/termiHub/issues/9499), `dismissAllToasts` in
+`toastDismissAll.ts`) takes every toast down except loading ones, which keep their work's toast.
+It is a button at the end of the same row under the stack: beside "+N more" while toasts are out
+of view, and alone, shown while the pointer or keyboard focus is in the stack, on a stack of two or
+more. The command palette has it as "Dismiss all notifications", unbound by default. Each toast is
+dismissed as its close button would, so all stay in the notification history, and a screen reader
+hears how many went and that they are still there.
 
 Toasts that reach the stack are kept in the session's notification history
 (`openNotificationHistory`, `useToastHistory`): errors and warnings always, success and info when
@@ -345,8 +358,10 @@ under reduced motion, beside a text label that carries the progress.
 
 A cue that must still be seen under reduced motion has a static resting form and only adds the
 fade under `prefers-reduced-motion: no-preference`. The terminal's visual bell (`terminalBell.ts`)
-is one: its edge in the bell mark's `--text-accent` fades out over `--transition-slow` with motion,
-and is a still outline for one second without it.
+is one: a wash of the terminal surface in the bell mark's `--text-accent` fades out over
+`--transition-slow` with motion, and holds still for one second without it, beside a bell chip in
+the terminal's corner stack. It is never a frame: a frame at the focus-ring width marks the active
+pane of a split. In forced colours the chip replaces the wash.
 
 ## Icons
 
@@ -356,45 +371,46 @@ owns the type glyphs; a surface that shows a type draws `ConnectionIcon` or `Con
 Generic meanings take their glyph from `MEANING_ICONS` in `utils/meaningIcons.ts`, never a direct
 import of a type's glyph.
 
-| Meaning                                                                                                                                                                                           | Glyph (lucide)                                   | Owner                              |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ---------------------------------- |
-| SSH connection                                                                                                                                                                                    | `square-terminal`                                | `TYPE_ICONS.ssh`                   |
-| A shell: a local shell connection or an agent shell session                                                                                                                                       | `terminal` (`>_`)                                | `TYPE_ICONS.local`                 |
-| Serial · Telnet · Docker                                                                                                                                                                          | `cable` · `router` · `container`                 | `TYPE_ICONS`                       |
-| VNC · RDP · WSL · remote agent                                                                                                                                                                    | `screen-share` · `laptop` · `penguin` · `server` | `TYPE_ICONS`                       |
-| A terminal: Settings ▸ Terminal, New/Show terminal, exited process, cd here                                                                                                                       | `panel-bottom`                                   | `MEANING_ICONS.terminal`           |
-| A palette command without its own glyph                                                                                                                                                           | `chevrons-right`                                 | `MEANING_ICONS.command`            |
-| A command line: the "Run command" step, a workflow run's command                                                                                                                                  | `code`                                           | `MEANING_ICONS.commandLine`        |
-| A service (SSH tunnel, file server): Services view, indicator, rows, palette                                                                                                                      | `radio-tower`                                    | `MEANING_ICONS.service`            |
-| A remote host that is not an agent: SSH host import, jump host, path hop, files                                                                                                                   | `monitor-cloud`                                  | `MEANING_ICONS.host`               |
-| Ping: the tool, its tab and quick action, "Ping this host", a failed connect's step                                                                                                               | `activity`                                       | `MEANING_ICONS.ping`               |
-| The Network tools view: activity bar, a row menu's "Network tools" submenu                                                                                                                        | `stethoscope`                                    | `MEANING_ICONS.networkTools`       |
-| Open connections: gear menu, Services "…", palette                                                                                                                                                | `signal`                                         | `MEANING_ICONS.openConnections`    |
-| A service's Activity                                                                                                                                                                              | `file-clock`                                     | `MEANING_ICONS.serviceActivity`    |
-| A host's live stats: status-bar host item, Settings ▸ Monitoring                                                                                                                                  | `chart-column`                                   | `MEANING_ICONS.hostStats`          |
-| Something failed: a row's failure mark, a failed tab, a failed agent setup, a danger confirm, an error notice                                                                                     | `octagon-x`                                      | `MEANING_ICONS.failure`            |
-| Something wants a look but did not fail: a row's warning mark, a warn confirm, a caution hint                                                                                                     | `triangle-alert`                                 | `MEANING_ICONS.warning`            |
-| Connect: a connection's, favorite's, recent session's and offline agent's row action and menu, the agent setup tab, Quick connect…, Start session                                                 | `play`                                           | `MEANING_ICONS.connect`            |
-| A session that keeps running in the background: the restore prompt, the close-window dialog's detach                                                                                              | `plug`                                           | `MEANING_ICONS.keepsRunning`       |
-| Automations: activity bar, automation rows, menus and triggers, the palette's automation entries                                                                                                  | `zap`                                            | `MEANING_ICONS.automation`         |
-| Retry: a failed connect's Retry and Retry now, a crashed panel, a file load or save, a transfer, a service, a plugin, monitoring, a listing                                                       | `refresh-cw`                                     | `MEANING_ICONS.retry`              |
-| Refresh a list and Reconnect: the same deed as Retry, so the same glyph                                                                                                                           | `refresh-cw`                                     | direct import                      |
-| Disconnect and the state it leaves: a terminal tab's, an agent's, Open connections' and a remote desktop's Disconnect, the mark of a tab or session you disconnected, the "On disconnect" trigger | `unplug`                                         | `MEANING_ICONS.disconnect`         |
-| A deleted connection still named by a trigger or a schedule, a schedule blocked until you pick another                                                                                            | `link-2-off`                                     | `MEANING_ICONS.connectionGone`     |
-| Up, the parent folder of a file listing: the File browser's and each transfer pane's Up (never the upload arrow)                                                                                  | `corner-left-up`                                 | `MEANING_ICONS.upFolder`           |
-| New output in a tab that is not shown: its tab, tab-list row, palette row and tab-group chip (#8436)                                                                                              | `circle-small`                                   | `MEANING_ICONS.newOutput`          |
-| A terminal bell (BEL) in a tab that is not shown: its tab, tab-list row, palette row and tab-group chip                                                                                           | `bell-ring`                                      | `MEANING_ICONS.terminalBell`       |
-| Unsaved changes in an editor tab, after its title (never a dot: new output is the dot) (#8442)                                                                                                    | `asterisk`                                       | `MEANING_ICONS.unsavedChanges`     |
-| Copy name, the name as text: a file row's menu in the File browser and each transfer pane (never the plain copy glyph, which copies the file)                                                     | `clipboard-type`                                 | `MEANING_ICONS.copyName`           |
-| Copy path, a path as text: a file row's menu, a listing's "…" menu, the path bar's button, the folded breadcrumb, Settings' data folder                                                           | `copy-slash`                                     | `MEANING_ICONS.copyPath`           |
-| Duplicate, a copy of an item as a new item: every row menu's Duplicate, a service row's Duplicate, a file's Copy to… (never the plain copy glyph)                                                 | `copy-plus`                                      | `MEANING_ICONS.duplicate`          |
-| Restore a termiHub backup: the start screen's and the palette's Restore from backup…, Settings ▸ Backup & restore's Restore… (never the import glyph)                                             | `archive-restore`                                | `MEANING_ICONS.restoreBackup`      |
-| Update, or an update available: an agent's Update agent…, version badge, update strip and Update dialog, a plugin's update notice (never the straight up arrow)                                   | `circle-arrow-up`                                | `MEANING_ICONS.update`             |
-| An agent's running sessions: a connected agent's Running sessions… (never the shell glyph New shell session draws)                                                                                | `layout-list`                                    | `MEANING_ICONS.runningSessions`    |
-| A dropped link: a terminal's and a remote desktop's "Session ended" for a lost link, "Session lost", the tab mark of either, a remote editor's lost link                                          | `wifi-off`                                       | `SESSION_END_ICONS.link`           |
-| Power on or off: Shut down agent…, Wake, switching a plugin or a schedule on or off                                                                                                               | `power`                                          | direct import                      |
-| Restart, Reset to default and Reload (a session, plugin, service, monitor or app update; a setting, layout or zoom; a crashed window or a changed file; "Set up again")                           | `rotate-ccw`                                     | direct import, listed in the guard |
-| Run again, a past run once more: a History run's Run again… in its details and row menu, a network tool's Re-run (#8585)                                                                          | `rotate-ccw`                                     | `MEANING_ICONS.runAgain`           |
+| Meaning                                                                                                                                                                                                                                                 | Glyph (lucide)                                   | Owner                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ---------------------------------- |
+| SSH connection                                                                                                                                                                                                                                          | `square-terminal`                                | `TYPE_ICONS.ssh`                   |
+| A shell: a local shell connection or an agent shell session                                                                                                                                                                                             | `terminal` (`>_`)                                | `TYPE_ICONS.local`                 |
+| Serial · Telnet · Docker                                                                                                                                                                                                                                | `cable` · `router` · `container`                 | `TYPE_ICONS`                       |
+| VNC · RDP · WSL · remote agent                                                                                                                                                                                                                          | `screen-share` · `laptop` · `penguin` · `server` | `TYPE_ICONS`                       |
+| A terminal: Settings ▸ Terminal, New/Show terminal, exited process, cd here                                                                                                                                                                             | `panel-bottom`                                   | `MEANING_ICONS.terminal`           |
+| A palette command without its own glyph                                                                                                                                                                                                                 | `chevrons-right`                                 | `MEANING_ICONS.command`            |
+| A command line: the "Run command" step, a workflow run's command                                                                                                                                                                                        | `code`                                           | `MEANING_ICONS.commandLine`        |
+| A service (SSH tunnel, file server): Services view, indicator, rows, palette                                                                                                                                                                            | `radio-tower`                                    | `MEANING_ICONS.service`            |
+| A remote host that is not an agent: SSH host import, jump host, path hop, files                                                                                                                                                                         | `monitor-cloud`                                  | `MEANING_ICONS.host`               |
+| Ping: the tool, its tab and quick action, "Ping this host", a failed connect's step                                                                                                                                                                     | `activity`                                       | `MEANING_ICONS.ping`               |
+| The Network tools view: activity bar, a row menu's "Network tools" submenu                                                                                                                                                                              | `stethoscope`                                    | `MEANING_ICONS.networkTools`       |
+| Open connections: gear menu, Services "…", palette                                                                                                                                                                                                      | `signal`                                         | `MEANING_ICONS.openConnections`    |
+| A service's Activity                                                                                                                                                                                                                                    | `file-clock`                                     | `MEANING_ICONS.serviceActivity`    |
+| A host's live stats: status-bar host item, Settings ▸ Monitoring                                                                                                                                                                                        | `chart-column`                                   | `MEANING_ICONS.hostStats`          |
+| Something failed: a row's failure mark, a failed tab, a failed agent setup, a danger confirm, an error notice                                                                                                                                           | `octagon-x`                                      | `MEANING_ICONS.failure`            |
+| Something wants a look but did not fail: a row's warning mark, a warn confirm, a caution hint                                                                                                                                                           | `triangle-alert`                                 | `MEANING_ICONS.warning`            |
+| Connect: a connection's, favorite's, recent session's and offline agent's row action and menu, the agent setup tab, Quick connect…, Start session                                                                                                       | `play`                                           | `MEANING_ICONS.connect`            |
+| A session that keeps running in the background: the restore prompt, the close-window dialog's detach                                                                                                                                                    | `plug`                                           | `MEANING_ICONS.keepsRunning`       |
+| Automations: activity bar, automation rows, menus and triggers, the palette's automation entries                                                                                                                                                        | `zap`                                            | `MEANING_ICONS.automation`         |
+| Retry: a failed connect's Retry and Retry now, a crashed panel, a file load or save, a transfer, a service, a plugin, monitoring, a listing                                                                                                             | `refresh-cw`                                     | `MEANING_ICONS.retry`              |
+| Refresh a list and Reconnect: the same deed as Retry, so the same glyph                                                                                                                                                                                 | `refresh-cw`                                     | direct import                      |
+| Disconnect and the state it leaves: a terminal tab's, an agent's, Open connections' and a remote desktop's Disconnect, the mark of a tab or session you disconnected, the "On disconnect" trigger                                                       | `unplug`                                         | `MEANING_ICONS.disconnect`         |
+| A deleted connection still named by a trigger or a schedule, a schedule blocked until you pick another                                                                                                                                                  | `link-2-off`                                     | `MEANING_ICONS.connectionGone`     |
+| Up, the parent folder of a file listing: the File browser's and each transfer pane's Up (never the upload arrow)                                                                                                                                        | `corner-left-up`                                 | `MEANING_ICONS.upFolder`           |
+| New output in a tab that is not shown: its tab, tab-list row, palette row and tab-group chip (#8436)                                                                                                                                                    | `circle-small`                                   | `MEANING_ICONS.newOutput`          |
+| A terminal bell (BEL) in a tab that is not shown: its tab, tab-list row, palette row and tab-group chip                                                                                                                                                 | `bell-ring`                                      | `MEANING_ICONS.terminalBell`       |
+| Unsaved changes in an editor tab, after its title (never a dot: new output is the dot) (#8442)                                                                                                                                                          | `asterisk`                                       | `MEANING_ICONS.unsavedChanges`     |
+| Copy name, the name as text: a file row's menu in the File browser and each transfer pane (never the plain copy glyph, which copies the file)                                                                                                           | `clipboard-type`                                 | `MEANING_ICONS.copyName`           |
+| Copy path, a path as text: a file row's menu, a listing's "…" menu, the path bar's button, the folded breadcrumb, Settings' data folder                                                                                                                 | `copy-slash`                                     | `MEANING_ICONS.copyPath`           |
+| Duplicate, a copy of an item as a new item: every row menu's Duplicate, a service row's Duplicate, a file's Copy to… (never the plain copy glyph)                                                                                                       | `copy-plus`                                      | `MEANING_ICONS.duplicate`          |
+| Restore a termiHub backup: the start screen's and the palette's Restore from backup…, Settings ▸ Backup & restore's Restore… (never the import glyph)                                                                                                   | `archive-restore`                                | `MEANING_ICONS.restoreBackup`      |
+| Update, or an update available: an agent's Update agent…, version badge, update strip and Update dialog, a plugin's update notice (never the straight up arrow)                                                                                         | `circle-arrow-up`                                | `MEANING_ICONS.update`             |
+| An agent's running sessions: a connected agent's Running sessions… (never the shell glyph New shell session draws)                                                                                                                                      | `layout-list`                                    | `MEANING_ICONS.runningSessions`    |
+| A dropped link: a terminal's and a remote desktop's "Session ended" for a lost link, "Session lost", the tab mark of either, a remote editor's lost link                                                                                                | `wifi-off`                                       | `SESSION_END_ICONS.link`           |
+| Waiting for something outside the session (#9390): the tab mark of a terminal waiting for its unplugged serial device ("Waiting for <device>") or for its agent ("Waiting for agent"), its tab-list, palette and agent rows, and a held initial command | `hourglass`                                      | direct import                      |
+| Power on or off: Shut down agent…, Wake, switching a plugin or a schedule on or off                                                                                                                                                                     | `power`                                          | direct import                      |
+| Restart, Reset to default and Reload (a session, plugin, service, monitor or app update; a setting, layout or zoom; a crashed window or a changed file; "Set up again")                                                                                 | `rotate-ccw`                                     | direct import, listed in the guard |
+| Run again, a past run once more: a History run's Run again… in its details and row menu, a network tool's Re-run (#8585)                                                                                                                                | `rotate-ccw`                                     | `MEANING_ICONS.runAgain`           |
 
 An action that opens a page in the browser says so one way (#9112): it keeps its leading subject
 glyph and sets `opensExternal` on `Button` or `MenuItem`, which draws the shared `ExternalMark`, a
@@ -713,6 +729,11 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
   it too: its warning mark, and the line in the warning tone, led by the step that makes it work
   ("Edit what to reach"), never Retry, since it runs. An overdue monitor says it the same way
   (#9039): its warning mark, and "No check since 14:20." in the warning tone.
+  Under a row of a roving tree the line is for the eye and the pointer only (#9338): a
+  `role="tree"` owns only tree items, so `RowReasonLine`'s `inTree` hides the line from assistive
+  tech and takes its step buttons out of the Tab order. The row says the reason in its
+  description (`TreeListRow`'s `reason`, where its tooltip lines do not already say it), and its
+  menu lists every step (`RowReasonMenuItems` for the steps no other item takes).
 - **Launcher rows** that open a tool and hold no menu (Network tools' quick actions, "View open
   ports" the last of them) take the same tree row: its row class, `tree` density and `treeRowPaddingLeft(0)`, so
   they share one icon edge with the monitor rows below them (#8145). "New…" is never a list row;
@@ -954,7 +975,8 @@ confirmation of its own.
   schedules, network monitors, favorites and services use them; a guard test fails when a list reorders
   another way.
 - **Folders exist where the collection grows**: connections, agent connections, automations
-  (#7907) and each Services group, SSH tunnels and file servers (#9278). They share one folder tree and behave identically: create, inline rename, collapse (the
+  (#7907), each Services group, SSH tunnels and file servers (#9278), and workspaces (#9419).
+  They share one folder tree and behave identically: create, inline rename, collapse (the
   state persists), nest and move by drag, collapse all, expand all, sort by name, the empty-folder
   hint, tree keyboard navigation and multi-select with the selection count line. Search shows
   matches with their folder path.
@@ -972,8 +994,11 @@ confirmation of its own.
   Expand all sit in the agent's "…" menu (`FolderTreeMenuItems`). Every list's store goes
   through one store half, `store/folderListActions.ts` (create, rename, open and close, move,
   sort, move items in, delete), over its own backend calls; the backend side is
-  `termihub_core::util::list_folders` for automations, tunnels and file servers.
-- Workspaces, schedules and monitors have no folders.
+  `termihub_core::util::list_folders` for automations, tunnels, file servers and workspaces. A
+  list's own drop space (drop there to go to the top level) is `FolderTreeRoot`. A closed folder
+  holding the active item shows `TreeFolderRow`'s `containsActiveLabel` cue (connections,
+  workspaces) and keeps its stored state.
+- Schedules and monitors have no folders.
 - **Services keeps the user's order and folders inside each group** (#9278). A service moves and
   goes into folders only within its own group (SSH tunnels or File servers); a chained hop goes
   with its parent. An offline agent's line stays after the group's own services and folders, and

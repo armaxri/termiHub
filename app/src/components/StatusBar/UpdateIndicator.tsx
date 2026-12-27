@@ -1,6 +1,7 @@
 import { useAppStore } from "@/store/appStore";
+import { openUpdatesPage } from "@/components/UpdateNotification/openUpdatesPage";
 import { useAppInfo } from "@/hooks/useAppInfo";
-import { StatusDot } from "@/components/ui";
+import { AttentionMark } from "@/components/ui";
 import { appUpdateAttention } from "@/utils/attention";
 import { useUpdateChip } from "./useUpdateChip";
 import { StatusBarTip } from "./StatusBarTip";
@@ -10,7 +11,7 @@ import { StatusBarTip } from "./StatusBarTip";
  * (#5559): the installed version lives in Settings ▸ About, so the chip shows
  * nothing on an up-to-date release build. With an update available it follows
  * the update (#6899, {@link updateChipState}): "Update v<latest>" with an amber
- * or red dot, "Downloading 42%", "Restart to update", or a neutral "Skipped
+ * or red attention mark (#9495), "Downloading 42%", "Restart to update", or a neutral "Skipped
  * v<latest>". A click always opens something: the update popup (which holds
  * the explicit "Restart to update" button; a chip click never closes
  * sessions), or Settings ▸ Updates for a skipped version. A develop-branch build always shows its "develop" badge.
@@ -19,7 +20,7 @@ export function UpdateIndicator() {
   const appInfo = useAppInfo();
   const install = useAppStore((s) => s.appUpdateInstall);
   const chip = useUpdateChip();
-  // The same dot and words as the gear button's (#6901).
+  // The same mark and words as the gear button's (#6901, #9495).
   const attention = appUpdateAttention(chip);
   const isDevelop = appInfo?.buildBranch === "develop";
 
@@ -27,7 +28,7 @@ export function UpdateIndicator() {
 
   const handleClick = () => {
     if (chip?.action === "openSettings") {
-      useAppStore.getState().openSettingsTab({ category: "updates" });
+      openUpdatesPage();
     } else {
       // Un-dismiss so the popup reappears.
       useAppStore.setState({ updateNotificationDismissed: false });
@@ -49,10 +50,9 @@ export function UpdateIndicator() {
         </span>
       )}
       {attention && (
-        <StatusDot
+        <AttentionMark
           tone={attention.tone}
-          size="sm"
-          className="update-indicator__dot"
+          className="status-bar__attention-dot"
           testId="update-indicator-dot"
           label={attention.label}
         />

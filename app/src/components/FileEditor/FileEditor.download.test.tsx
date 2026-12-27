@@ -144,6 +144,18 @@ describe("FileEditor — the binary pane's Download is the file browser's (#9436
     ]);
   });
 
+  it("a cancelled folder picker does nothing", async () => {
+    rememberDownloadFolder("/home/me/Downloads");
+    vi.mocked(open).mockResolvedValueOnce(null);
+    const fake = backend([]);
+
+    await openAndDownload();
+
+    expect(vi.mocked(save)).not.toHaveBeenCalled();
+    expect(fake.callsTo("session_download_to_local_file")).toEqual([]);
+    expect(lastDownloadFolder()).toBe("/home/me/Downloads");
+  });
+
   it("asks the shared conflict question with Keep both when the name is taken", async () => {
     vi.mocked(open).mockResolvedValueOnce("/home/me/Downloads");
     const fake = backend([fileEntry("/home/me/Downloads/logo.png", 99)]);

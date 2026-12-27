@@ -319,6 +319,7 @@ mod tests {
             version: "2".to_string(),
             workspaces: Vec::new(),
             extra: Default::default(),
+            folders: Vec::new(),
         };
         let result = storage.save(&updated);
 
@@ -376,10 +377,10 @@ mod tests {
         );
     }
 
-    /// A v1 file (no per-workspace settings) migrates forward to v2 on
-    /// load, keeps every workspace, and is rewritten on disk as v2 once.
+    /// A v1 file (no per-workspace settings) migrates forward to the
+    /// current version on load, keeps every workspace, and is rewritten once.
     #[test]
-    fn v1_file_migrates_to_v2() {
+    fn v1_file_migrates_to_current() {
         let dir = TempDir::new().unwrap();
         let storage = create_test_storage(&dir);
         fs::write(
@@ -392,11 +393,79 @@ mod tests {
         assert!(result.warnings.is_empty());
         assert_eq!(result.data.workspaces.len(), 1);
         assert!(result.data.workspaces[0].settings.is_none());
-        assert_eq!(result.data.version, "2");
+        assert_eq!(result.data.version, "3");
+        assert!(result.data.workspaces[0].folder_id.is_none());
 
         let on_disk: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&storage.file_path).unwrap()).unwrap();
-        assert_eq!(on_disk["version"], "2", "migrated file is persisted as v2");
+        assert_eq!(on_disk["version"], "3", "migrated file is persisted as v3");
+    }
+
+    /// #9419: a v2 file (from before folders) migrates to v3 without losing
+    /// anything: every workspace keeps every field, in its order, and sits at
+    /// the top level. Only the version changes on disk.
+    #[test]
+    fn v2_file_migrates_to_v3_losslessly_with_every_workspace_at_the_top() {
+        const LEGACY: &str = include_str!("testdata/workspaces_legacy.json");
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+        fs::write(&storage.file_path, LEGACY).unwrap();
+        let before: serde_json::Value = serde_json::from_str(LEGACY).unwrap();
+        assert_eq!(before["version"], "2", "the fixture is a v2 file");
+
+        let loaded = storage.load_with_recovery().unwrap();
+        assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+        assert!(loaded.data.folders.is_empty());
+        assert!(loaded
+            .data
+            .workspaces
+            .iter()
+            .all(|ws| ws.folder_id.is_none()));
+
+        let after: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&storage.file_path).unwrap()).unwrap();
+        assert_eq!(after["version"], "3");
+        let mut expected = before.clone();
+        expected["version"] = serde_json::json!("3");
+        assert_eq!(after, expected, "nothing but the version changed");
+    }
+
+    /// #9419: the folders and each workspace's folder survive a save → load.
+    #[test]
+    fn folders_round_trip_through_storage() {
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+        fs::write(
+            &storage.file_path,
+            r#"{"version":"3","folders":[{"id":"f1","name":"Acme","parentId":null,"isExpanded":false}],
+               "workspaces":[{"id":"ws-1","name":"Prod","tabGroups":[],"folderId":"f1"},
+                             {"id":"ws-2","name":"Home","tabGroups":[]}]}"#,
+        )
+        .unwrap();
+        let loaded = storage.load_with_recovery().unwrap().data;
+        assert_eq!(loaded.folders.len(), 1);
+        assert!(!loaded.folders[0].is_expanded);
+        assert_eq!(loaded.workspaces[0].folder_id.as_deref(), Some("f1"));
+        assert_eq!(loaded.workspaces[1].folder_id, None);
+
+        storage.save(&loaded).unwrap();
+        let raw: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&storage.file_path).unwrap()).unwrap();
+        assert_eq!(raw["folders"][0]["name"], "Acme");
+        assert_eq!(raw["workspaces"][0]["folderId"], "f1");
+        assert!(raw["workspaces"][1].get("folderId").is_none());
+    }
+
+    /// #9419 downgrade safety: a v2 build must refuse to save over a v3
+    /// file, which would drop every workspace's folder.
+    #[test]
+    fn v2_build_refuses_to_overwrite_v3_file() {
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+        storage.save(&WorkspaceStore::default()).unwrap();
+        let err = crate::utils::migrate::guard_not_newer(&storage.file_path, "workspaces.json", 2)
+            .unwrap_err();
+        assert!(err.to_string().contains("newer version"));
     }
 
     /// Per-workspace settings survive a save → load round trip and the
@@ -428,12 +497,13 @@ mod tests {
                     }],
                     ..Default::default()
                 }),
+                folder_id: None,
             });
         storage.save(&store).unwrap();
 
         let raw: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&storage.file_path).unwrap()).unwrap();
-        assert_eq!(raw["version"], "2");
+        assert_eq!(raw["version"], "3");
         assert_eq!(raw["workspaces"][0]["settings"]["theme"], "light");
 
         let loaded = storage.load_with_recovery().unwrap().data;
@@ -473,6 +543,10 @@ mod tests {
         assert_eq!(loaded.data.workspaces.len(), 2);
         storage.save(&loaded.data).unwrap();
         let saved = fs::read_to_string(&storage.file_path).unwrap();
-        assert_eq!(saved, LEGACY.trim_end());
+        // The v2 fixture is written back as v3 (#9419); nothing else changes.
+        let expected = LEGACY
+            .trim_end()
+            .replacen(r#""version": "2""#, r#""version": "3""#, 1);
+        assert_eq!(saved, expected);
     }
 }

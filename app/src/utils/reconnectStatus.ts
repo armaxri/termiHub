@@ -14,6 +14,13 @@
 import type { MonitorStatus } from "@/types/monitoring";
 import { connectionStateHeading } from "@/utils/connectionStateCopy";
 
+/**
+ * Prefix of the line that says why a reconnect loop's last attempt failed
+ * (#5395), on the terminal reconnect strip and the remote-desktop
+ * reconnecting overlay alike (#9388).
+ */
+export const LAST_ATTEMPT_PREFIX = "Last attempt:";
+
 /** The heading shown while an automatic reconnect loop is running. */
 export const RECONNECTING_HEADING = connectionStateHeading("reconnecting");
 

@@ -197,7 +197,7 @@ class TestProductRunStorageSwitchConfirm(
     def _click_none(self) -> None:
         self.open_settings_category("security")
         self.wait(lambda: self.driver.exists(NONE_CARD), what="the storage options")
-        self.driver.click(NONE_CARD)
+        self.choose_storage_card(NONE_CARD)
 
     def test_10_confirm_names_count_and_cancel_keeps(self):
         with self.step(

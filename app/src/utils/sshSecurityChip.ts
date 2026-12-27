@@ -139,8 +139,11 @@ export function sshTrustLevel(event: SshHostKeyTrustedEvent | undefined): SshTru
 export function sshSecurityChip(
   config: ConnectionConfig | undefined | null,
   hostKeys: readonly SshHostKeyTrustedEvent[] = [],
-  /** The tab's session is down (ended, failed or reconnecting, #5955). */
-  down = false,
+  /**
+   * The tab's session is down (ended, failed or reconnecting, #5955): its
+   * state word (#9387), or `true` to say only that it is not connected.
+   */
+  downState: boolean | string = false,
   /** The session's negotiated algorithms, once asked (#5896). */
   algorithms?: SshNegotiatedAlgorithms | null,
   /** What became of the session's agent forwarding, once asked (#6966). */
@@ -172,8 +175,10 @@ export function sshSecurityChip(
     );
   }
   const ariaLabel = tf("statusBar.ssh.ariaLabel", { label: chip.label, trust: trustLabel });
-  // A down session is not a live secure one (#5955): the chip says so first.
-  const downNote = t("statusBar.ssh.down");
+  // A down session is not a live secure one (#5955): the chip says so first,
+  // in its tab mark's word when given (#9387).
+  const down = downState !== false && downState !== "";
+  const downNote = typeof downState === "string" ? downState : t("statusBar.ssh.down");
   // The shield after the port says this; the tooltip spells it out (#6415).
   const shield = `${t("statusBar.ssh.encrypted")}, ${trustLabel}`;
   // Forwarding hands the host the use of the local keys (#6966): while it is

@@ -7,10 +7,18 @@ import { SESSION_END_TONES } from "./sessionEndIcons";
  * The states a hidden tab can be in that the "N more" button shows (#7935),
  * worst first: a failed tab wins over one whose session ended (dropped), which
  * wins over one whose process exited, then one taken over by another
- * termiHub, then one still (re)connecting. Every other state (connected,
+ * termiHub, then one still (re)connecting, then one waiting for its device
+ * or its agent (#9390). Every other state (connected,
  * starting, an agent setup's outcome) needs no attention and shows no mark.
  */
-const ATTENTION_ORDER = ["failed", "disconnected", "exited", "evicted", "connecting"] as const;
+const ATTENTION_ORDER = [
+  "failed",
+  "disconnected",
+  "exited",
+  "evicted",
+  "connecting",
+  "waiting",
+] as const;
 
 type AttentionStatus = (typeof ATTENTION_ORDER)[number];
 
@@ -21,6 +29,7 @@ const ATTENTION_WORD: Record<AttentionStatus, string> = {
   exited: "exited",
   evicted: "taken over",
   connecting: "connecting",
+  waiting: "waiting",
 };
 
 function rank(status: TabStatus | undefined): number {

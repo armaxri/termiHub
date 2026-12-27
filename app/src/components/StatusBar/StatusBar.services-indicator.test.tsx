@@ -115,7 +115,7 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     expect(item?.getAttribute("aria-label")).toMatch(/^Shop database.* — click to open Services$/);
     // Down for now: the amber dot, as its row carries (#7091).
     const dot = container.querySelector('[data-testid="services-indicator-dot"]');
-    expect(dot?.classList.contains("status-dot--notice")).toBe(true);
+    expect(dot?.classList.contains("attention-mark--notice")).toBe(true);
   });
 
   it("counts tunnels, too (#6063)", async () => {
@@ -216,13 +216,13 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
         tunnelStates: { a: at("connected"), b: at("notReachable") } as never,
       })
     );
-    expect(dot()!.classList.contains("status-dot--notice")).toBe(true);
+    expect(dot()!.classList.contains("attention-mark--notice")).toBe(true);
 
     // An error outranks it: red, and the name says the count.
     act(() =>
       useAppStore.setState({ tunnelStates: { a: at("error"), b: at("notReachable") } as never })
     );
-    expect(dot()!.classList.contains("status-dot--error")).toBe(true);
+    expect(dot()!.classList.contains("attention-mark--error")).toBe(true);
     expect(indicator()!.getAttribute("aria-label")).toBe(
       "1 service error, 1 offline — click to open Services"
     );

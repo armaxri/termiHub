@@ -21,7 +21,10 @@
  * - a remote agent is found by its name with its state and what Enter does,
  *   a connection saved on it names the agent, and "New remote agent…" is a
  *   command (#8516); the empty list shows one row per agent, and its actions,
- *   found by its name, lead with that name (#8737).
+ *   found by its name, lead with that name (#8737);
+ * - the list grows with the window and says how many rows are cut off below
+ *   ("12 more below"); the search field is the shared one, and a search that
+ *   finds nothing ends with "Clear search" (#9474).
  *
  * Screenshots land in the usual screens/ folder for human review.
  */
@@ -124,6 +127,11 @@ for (const viewport of [
         await expect(
           page.locator(`${PALETTE} .command-palette__type`, { hasText: /^(ssh|local)$/ })
         ).toHaveCount(0);
+        // The list says what is cut off below its edge (#9474): the populated
+        // profile's empty list holds more rows than fit, at either size.
+        await expect(page.locator(id("command-palette-more-below"))).toHaveText(/^\d+ more below$/);
+        // The shared search field, with its glyph (#9474).
+        await expect(page.locator(`${PALETTE} .ui-search-input`)).toHaveCount(1);
         await audit(page, PALETTE, "empty");
         await shoot(page, "empty");
       });
@@ -251,6 +259,8 @@ for (const viewport of [
         await expect(page.locator(id("command-palette-blank-connection"))).toHaveText(
           "New connection…"
         );
+        // Clear search last and quiet, as the shortcuts overlay's (#9474).
+        await expect(empty.locator("button").last()).toHaveText("Clear search");
         await audit(page, PALETTE, "no-match");
         await shoot(page, "no-match");
 

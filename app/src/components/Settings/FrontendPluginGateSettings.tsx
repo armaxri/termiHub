@@ -1,5 +1,4 @@
 import { useCallback } from "react";
-import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { Toggle } from "@/components/ui";
 import { FRONTEND_PLUGIN_ACCESS } from "@/components/Plugins/pluginPresentation";
@@ -7,6 +6,7 @@ import { SettingsField } from "./SettingsField";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { FRONTEND_PLUGIN_GATE_ANCHOR } from "./settingsAnchors";
 import { registeredDefaultState } from "./settingDefaultRules";
+import { useSettingsSave } from "./settingsSave";
 
 /**
  * Settings → Plugins → the experimental frontend-plugin gate (#2048).
@@ -25,13 +25,13 @@ import { registeredDefaultState } from "./settingDefaultRules";
 export function FrontendPluginGateSettings() {
   const settings = useProjectedSettings();
   const enabled = settings.frontendPluginsEnabled ?? false;
-  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
+  const saveSettings = useSettingsSave();
 
   const handleToggle = useCallback(
     (checked: boolean) => {
-      void updateSettingsWith((s) => ({ ...s, frontendPluginsEnabled: checked }));
+      void saveSettings((s) => ({ ...s, frontendPluginsEnabled: checked }));
     },
-    [updateSettingsWith]
+    [saveSettings]
   );
 
   return (

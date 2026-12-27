@@ -471,6 +471,28 @@ svg.ui-meaning-tone--warning {
   color: var(--color-warning);
 }
 
+/* The one attention mark of the status bar and the activity bar (#9495): a
+   failure is the red octagon, something offered or waiting the amber
+   triangle, so the two differ by shape as well as colour (WCAG 1.4.1). */
+svg.attention-mark {
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+svg.attention-mark--error {
+  color: var(--color-error);
+}
+
+svg.attention-mark--notice {
+  color: var(--color-notice);
+}
+
+/* On a fill of its tone (the activity bar's count badge) the glyph takes the
+   fill's text colour; its shape still says the tone. */
+svg.attention-mark--on-fill {
+  color: currentColor;
+}
+
 .ui-field__msg {
   font-size: var(--font-size-xs);
   color: var(--color-error);
@@ -3653,6 +3675,19 @@ label[data-disabled] {
   font-size: var(--font-size-md);
   line-height: 1.4;
   color: var(--text-secondary);
+}
+/* The keeps-failing hint (#9398): the escalation that names the way out, so
+   it carries the warning glyph and primary-weight text, not the muted hint. */
+.ui-crash__hint[data-keeps-failing="true"] {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-xs);
+  color: var(--text-primary);
+  font-weight: var(--font-weight-medium);
+}
+.ui-crash__hint-icon {
+  flex-shrink: 0;
+  margin-top: var(--spacing-xxs);
 }
 .ui-crash__actions {
   display: flex;

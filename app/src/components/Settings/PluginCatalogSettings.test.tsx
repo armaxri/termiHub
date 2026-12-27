@@ -186,9 +186,10 @@ describe("PluginCatalogSettings", () => {
     expect(container.textContent).toContain("only fetched when you");
   });
 
-  it("offers Browse, From file and From URL side by side (#6678)", () => {
+  it("offers Browse, From file and From URL in one row's actions (#6678, #9434)", () => {
     render();
-    const routes = q("plugin-add-routes")!;
+    const routes = container.querySelector('[role="group"][aria-label="Install a plugin"]')!;
+    expect(routes.classList.contains("settings-form__field-actions")).toBe(true);
     expect(Array.from(routes.querySelectorAll("button")).map((b) => b.textContent)).toEqual([
       "Browse…",
       "From file…",

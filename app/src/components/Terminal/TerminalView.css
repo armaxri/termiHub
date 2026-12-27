@@ -100,11 +100,17 @@
   color: var(--text-primary);
 }
 
-.ui-btn.terminal-view__state-chip--broadcast,
-.ui-btn.terminal-view__state-chip--broadcast:hover,
 .ui-btn.terminal-view__state-chip--run,
 .ui-btn.terminal-view__state-chip--run:hover {
   color: var(--text-accent);
+}
+
+/* #9459: broadcast has one colour everywhere — the tab badges, the panel ring,
+   the target notice and the status-bar pill are --broadcast-accent, so the
+   toolbar chip is too, never the run chip's accent. */
+.ui-btn.terminal-view__state-chip--broadcast,
+.ui-btn.terminal-view__state-chip--broadcast:hover {
+  color: var(--broadcast-accent);
 }
 
 .ui-btn.terminal-view__state-chip--recording,

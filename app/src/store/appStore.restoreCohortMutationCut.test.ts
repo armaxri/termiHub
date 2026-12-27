@@ -24,6 +24,7 @@ vi.mock("@/components/ui", () => ({
     info: (m: unknown, o?: unknown) => (o === undefined ? toastInfo(m) : toastInfo(m, o)),
     warning: vi.fn(),
     loading: vi.fn(() => "toast-id"),
+    progress: vi.fn((spec: { id: string }) => spec.id),
     dismiss: vi.fn(),
   },
 }));

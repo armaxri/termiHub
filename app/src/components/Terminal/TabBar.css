@@ -577,6 +577,12 @@
   color: var(--state-disconnected);
 }
 
+/* Waits for its serial device or its agent (#9390): a steady hourglass in the
+   neutral tone a waiting service takes, since nothing is being tried. */
+.tab__state-dot--waiting {
+  color: var(--text-secondary);
+}
+
 /* A setup tab whose agent was installed (#5980): its work is done, so a calm
    success check instead of the red ended mark. */
 .tab__state-dot--finished {

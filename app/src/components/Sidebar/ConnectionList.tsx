@@ -57,6 +57,8 @@ import { BulkEditConnectionsDialog } from "./BulkEditConnectionsDialog";
 import { useBulkEditRequest } from "./bulkEditRequest";
 import { Button, Tooltip, SidebarEmptyState, SidebarSearch } from "@/components/ui";
 import { ConnectionsEmptyState } from "./ConnectionsEmptyState";
+import { useLockedStores } from "@/hooks/useLockedStores";
+import { lockedCreateReason } from "@/utils/lockedStores";
 import { HostQueryNoResultsActions } from "./HostQueryNoResultsActions";
 import { REMOTE_AGENTS_PURPOSE } from "./remoteAgentsCopy";
 import { useGuardedConnect } from "@/hooks/useGuardedConnect";
@@ -156,6 +158,7 @@ import { connectionsNewAction } from "./ConnectionsNewMenu";
 import { useLocalShellChoices } from "@/store/localShellChoices";
 import { folderTreeMenuEntries } from "./FolderTreeMenu";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
+import { canUseAsRemoteAgent, remoteAgentPrefillFromSsh } from "@/utils/remoteAgentFromSsh";
 import "./ConnectionList.css";
 import { resolveConnectionDrop } from "@/utils/connectionDropTarget";
 import { startSavedPersistentSession } from "@/utils/startSavedPersistentSession";
@@ -701,6 +704,9 @@ const ConnectionItem = memo(function ConnectionItem({
   const selectPlugin = useAppStore((s) => s.selectPlugin);
   const setSidebarView = useAppStore((s) => s.setSidebarView);
   const openTunnelEditorTab = useAppStore((s) => s.openTunnelEditorTab);
+  const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
+  // Remote agents are experimental (#8516): so is starting one from a row (#9470).
+  const experimental = useExperimentalFeatures();
   const pluginIssue = useMemo(
     () => (pluginsLoaded ? pluginConnectionIssue(connection.config.type, plugins) : null),
     [pluginsLoaded, plugins, connection.config.type]
@@ -805,6 +811,17 @@ const ConnectionItem = memo(function ConnectionItem({
       onNewTunnel={
         connectionOffersNewTunnel(connection.config.type)
           ? () => openTunnelEditorTab(null, { sshConnectionId: connection.id })
+          : null
+      }
+      onUseAsRemoteAgent={
+        experimental && canUseAsRemoteAgent(connection)
+          ? () =>
+              openConnectionEditorTab(
+                "new-remote-agent",
+                null,
+                undefined,
+                remoteAgentPrefillFromSsh(connection)
+              )
           : null
       }
       onOpenJumpHost={() => {
@@ -953,8 +970,9 @@ const ConnectionItem = memo(function ConnectionItem({
               </TreeItemRow>
               {/* Beside the row button, not in it (#7270): a button holds no other.
                 One order in every state (#8115): the star, the row's one action
-                (Connect, or a background session's Start or Attach, which Tab
-                reaches; #8148), then the "…", which holds Stop. */}
+                (Connect, or a background session's Start or Attach; #8148), then
+                the "…", which holds Stop. All pointer-only: the row's menu has
+                each of them (#9354, #9377). */}
               <TreeRowActions
                 star={
                   <FavoriteToggleButton
@@ -978,8 +996,10 @@ const ConnectionItem = memo(function ConnectionItem({
                               iconOnly
                               icon={<MEANING_ICONS.connect size={ROW_ACTION_ICON_SIZE} />}
                               aria-label="Start session"
-                              // Tab reaches only the current row's actions (#7915).
-                              tabIndex={tabStop ? undefined : -1}
+                              // Pointer-only, as the row's "…": a tree owns only its tree items
+                              // (#9377); the row's menu (Shift+F10) starts or attaches.
+                              aria-hidden="true"
+                              tabIndex={-1}
                               data-testid={`persistent-start-${connection.id}`}
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -995,8 +1015,10 @@ const ConnectionItem = memo(function ConnectionItem({
                               iconOnly
                               icon={<Link size={ROW_ACTION_ICON_SIZE} />}
                               aria-label="Attach new tab"
-                              // Tab reaches only the current row's actions (#7915).
-                              tabIndex={tabStop ? undefined : -1}
+                              // Pointer-only, as the row's "…": a tree owns only its tree items
+                              // (#9377); the row's menu (Shift+F10) starts or attaches.
+                              aria-hidden="true"
+                              tabIndex={-1}
                               data-testid={`persistent-attach-${connection.id}`}
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -1016,6 +1038,9 @@ const ConnectionItem = memo(function ConnectionItem({
                         className={`connection-tree__connect ${rowActionsClassName()}`}
                         icon={<MEANING_ICONS.connect size={ROW_ACTION_ICON_SIZE} />}
                         aria-label={`Connect to ${connection.name}`}
+                        // Pointer-only, as the row's "…": a tree owns only its tree items
+                        // (#9354); Enter on the row and its menu connect.
+                        aria-hidden="true"
                         tabIndex={-1}
                         onClick={(e) => {
                           e.stopPropagation();
@@ -1059,6 +1084,8 @@ export function ConnectionList() {
 
 function ConnectionListView() {
   const [creatingFolder, setCreatingFolder] = useState(false);
+  // A newer termiHub saved the connections: nothing new can be saved (#9368).
+  const connectionsLocked = useLockedStores().includes("connections");
   // The folder whose Appearance dialog is open (#5020).
   const [appearanceFolderId, setAppearanceFolderId] = useState<string | null>(null);
   const [filterQuery, setFilterQuery] = useState("");
@@ -2111,6 +2138,7 @@ function ConnectionListView() {
             },
             shellChoices,
             onNewTerminal: (choice) => addLocalShellTab({ shell: choice.shell }),
+            lockedReason: connectionsLocked ? lockedCreateReason(["connections"]) : null,
           }),
         ]}
         menuEntries={withImportExportEntry(

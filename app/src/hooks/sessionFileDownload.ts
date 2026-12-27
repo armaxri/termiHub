@@ -66,6 +66,8 @@ export async function downloadSessionEntryTo(
           loading: `Downloading ${name}…`,
           success: `Downloaded ${name}`,
           retry: () => void download(),
+          // Its files' Transfers rows show the progress (#9403).
+          queued: remote.queueCapable,
         }
       );
     await download();

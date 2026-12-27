@@ -117,7 +117,6 @@ describe("Tool tab icons (#6479)", () => {
   it("leaves the connection icon only to tabs that own a connection", () => {
     // Every other content type names its own kind of page.
     const ownIcon: TabContentType[] = [
-      "agent-error",
       "settings",
       "editor",
       "connection-editor",
@@ -130,9 +129,16 @@ describe("Tool tab icons (#6479)", () => {
       "transfer-view",
     ];
     for (const type of ownIcon) expect(nonTerminalTabIcon(type)).not.toBeNull();
-    for (const type of ["terminal", "file-browser", "remote-desktop"] as TabContentType[]) {
-      expect(nonTerminalTabIcon(type)).toBeNull();
-    }
+    // An unavailable agent's placeholder keeps its connection icon (#9386); a
+    // deleted connection's draws the broken link.
+    const connection: TabContentType[] = [
+      "terminal",
+      "file-browser",
+      "remote-desktop",
+      "agent-error",
+    ];
+    for (const type of connection) expect(nonTerminalTabIcon(type)).toBeNull();
+    expect(nonTerminalTabIcon("agent-error", undefined, undefined, true)).not.toBeNull();
   });
 });
 

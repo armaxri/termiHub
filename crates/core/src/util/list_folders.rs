@@ -209,6 +209,59 @@ pub fn repair_loaded<E: FolderedEntry>(folders: &mut Vec<ListFolder>, entries: &
     clear_dangling_folder_ids(folders, entries);
 }
 
+/// The names of the folders from the top level down to `folder_id` (#9419):
+/// where an entry sits, in words a file carries to another machine. Empty
+/// for the top level or an unknown folder; a looping parent chain stops.
+pub fn folder_path(folders: &[ListFolder], folder_id: Option<&str>) -> Vec<String> {
+    let mut path = Vec::new();
+    let mut current = folder_id;
+    for _ in 0..folders.len() {
+        let Some(id) = current else { break };
+        let Some(folder) = folders.iter().find(|f| f.id == id) else {
+            break;
+        };
+        path.push(folder.name.clone());
+        current = folder.parent_id.as_deref();
+    }
+    path.reverse();
+    path
+}
+
+/// The folder at `path` (names from the top level down), made where missing
+/// (#9419): an import puts an entry back into the folder it had. Each missing
+/// folder takes an id from `new_id` and opens. `None` for an empty path (the
+/// top level) or a blank name in it.
+pub fn ensure_folder_path(
+    folders: &mut Vec<ListFolder>,
+    path: &[String],
+    mut new_id: impl FnMut() -> String,
+) -> Option<String> {
+    let mut parent: Option<String> = None;
+    for name in path {
+        let name = name.trim();
+        if name.is_empty() {
+            return None;
+        }
+        let found = folders
+            .iter()
+            .find(|f| f.parent_id == parent && f.name == name)
+            .map(|f| f.id.clone());
+        let id = found.unwrap_or_else(|| {
+            let id = new_id();
+            folders.push(ListFolder {
+                id: id.clone(),
+                name: name.to_string(),
+                parent_id: parent.clone(),
+                is_expanded: true,
+                extra: serde_json::Map::new(),
+            });
+            id
+        });
+        parent = Some(id);
+    }
+    parent
+}
+
 /// Rename the later of two same-named sibling folders to `Name (1)`, `Name (2)`….
 fn dedupe_sibling_names(folders: &mut [ListFolder]) {
     let mut seen: HashSet<(Option<String>, String)> = HashSet::new();

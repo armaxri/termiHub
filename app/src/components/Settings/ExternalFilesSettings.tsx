@@ -13,6 +13,11 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
+import { useSettingsSave } from "./settingsSave";
+import { useSettingsSaveScope } from "./settingsSavedAck";
+
+/** The setting this page saves, named in a failed save's toast (#9431). */
+const FILES_SETTING = "External connection files";
 /**
  * External connection file management, extracted from SettingsPanel. Only the
  * shared connection files live here: the host-monitoring toggles moved to
@@ -21,7 +26,8 @@ import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
  */
 export function ExternalFilesSettings() {
   const settings = useProjectedSettings();
-  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
+  const saveSettings = useSettingsSave();
+  const saveScope = useSettingsSaveScope();
   const reloadExternalConnections = useAppStore((s) => s.reloadExternalConnections);
   const [reloading, setReloading] = useState(false);
   // The reload spinner is static under reduced motion (#4039); the button text
@@ -54,13 +60,16 @@ export function ExternalFilesSettings() {
 
       // Auto-add the newly created file to the list
       if (!settings.externalConnectionFiles.some((f) => f.path === filePath)) {
-        await updateSettingsWith((s) => ({
-          ...s,
-          externalConnectionFiles: [
-            ...s.externalConnectionFiles,
-            { path: filePath, enabled: true },
-          ],
-        }));
+        await saveSettings(
+          (s) => ({
+            ...s,
+            externalConnectionFiles: [
+              ...s.externalConnectionFiles,
+              { path: filePath, enabled: true },
+            ],
+          }),
+          { setting: FILES_SETTING }
+        );
         await reloadExternalConnections();
       }
     } catch (err) {
@@ -70,7 +79,7 @@ export function ExternalFilesSettings() {
       );
       setCreateError(errorMessage(err));
     }
-  }, [createName, settings, updateSettingsWith, reloadExternalConnections]);
+  }, [createName, settings, saveSettings, reloadExternalConnections]);
 
   const handleAddFile = useCallback(async () => {
     const path = await open({
@@ -82,35 +91,44 @@ export function ExternalFilesSettings() {
     // Don't add duplicates
     if (settings.externalConnectionFiles.some((f) => f.path === path)) return;
 
-    await updateSettingsWith((s) => ({
-      ...s,
-      externalConnectionFiles: [...s.externalConnectionFiles, { path, enabled: true }],
-    }));
+    await saveSettings(
+      (s) => ({
+        ...s,
+        externalConnectionFiles: [...s.externalConnectionFiles, { path, enabled: true }],
+      }),
+      { setting: FILES_SETTING }
+    );
     await reloadExternalConnections();
-  }, [settings, updateSettingsWith, reloadExternalConnections]);
+  }, [settings, saveSettings, reloadExternalConnections]);
 
   const handleRemoveFile = useCallback(
     async (path: string) => {
-      await updateSettingsWith((s) => ({
-        ...s,
-        externalConnectionFiles: s.externalConnectionFiles.filter((f) => f.path !== path),
-      }));
+      await saveSettings(
+        (s) => ({
+          ...s,
+          externalConnectionFiles: s.externalConnectionFiles.filter((f) => f.path !== path),
+        }),
+        { setting: FILES_SETTING }
+      );
       await reloadExternalConnections();
     },
-    [updateSettingsWith, reloadExternalConnections]
+    [saveSettings, reloadExternalConnections]
   );
 
   const handleToggleFile = useCallback(
     async (path: string) => {
-      await updateSettingsWith((s) => ({
-        ...s,
-        externalConnectionFiles: s.externalConnectionFiles.map((f) =>
-          f.path === path ? { ...f, enabled: !f.enabled } : f
-        ),
-      }));
+      await saveSettings(
+        (s) => ({
+          ...s,
+          externalConnectionFiles: s.externalConnectionFiles.map((f) =>
+            f.path === path ? { ...f, enabled: !f.enabled } : f
+          ),
+        }),
+        { setting: FILES_SETTING }
+      );
       await reloadExternalConnections();
     },
-    [updateSettingsWith, reloadExternalConnections]
+    [saveSettings, reloadExternalConnections]
   );
 
   // Why Reload is unavailable, or null when there is a file to reload (#5860, #8407).
@@ -126,11 +144,15 @@ export function ExternalFilesSettings() {
   return (
     <div className="settings-panel__category" data-testid="settings-external-files">
       <div
+        {...saveScope.scopeProps}
         {...settingAnchorProps(settingAnchor("externalConnectionFiles"))}
         className="settings-panel__section"
       >
         <div className="settings-panel__section-header">
-          <SettingsSectionHeading>External connection files</SettingsSectionHeading>
+          <SettingsSectionHeading>
+            External connection files
+            {saveScope.mark}
+          </SettingsSectionHeading>
           <div className="settings-panel__section-actions">
             <Tooltip content={reloadUnavailable ?? "Reload all external files"} side="bottom">
               <Button

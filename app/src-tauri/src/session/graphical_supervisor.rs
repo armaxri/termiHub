@@ -92,7 +92,7 @@
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Notify};
 use tokio::task::JoinSet;
 use tracing::{debug, info, warn};
 
@@ -109,7 +109,7 @@ use termihub_core::reconnect_backoff::{
 use crate::session::frame_guard::REJECTED_FRAMES_MESSAGE;
 use crate::session::graphical_held_input::{deliver_releases, lock_held, SharedHeldInput};
 use crate::session::graphical_manager::{
-    cert_pump, clipboard_pump, cursor_pump, emit_coded_state, emit_state, failure_code,
+    cert_pump, clipboard_pump, cursor_pump, emit_coded_state, emit_reconnecting, failure_code,
     failure_message, frame_pump, Activation, GraphicalEventSink, LastClipboard, OnReactivated,
     PendingCert,
 };
@@ -185,8 +185,9 @@ pub(crate) struct PumpEnd {
 
 /// Why a re-dial failed.
 enum DialError {
-    /// Worth another attempt (transport error, timeout).
-    Retryable(String),
+    /// Worth another attempt (transport error, timeout): why it failed and
+    /// its typed code, shown while the loop waits for the next (#9388).
+    Retryable(String, Option<IpcErrorCode>),
     /// Never retry: rest in this state with this message and typed code.
     Terminal(GraphicalState, String, Option<IpcErrorCode>),
 }
@@ -225,6 +226,8 @@ pub(crate) struct Supervisor<S: GraphicalEventSink> {
     pub(crate) on_reactivated: Option<OnReactivated>,
     /// Why the host gave up on a session that was never established (#6062).
     pub(crate) establish_failure: crate::session::graphical_manager::EstablishFailure,
+    /// Ends a backoff wait at once (#9388): the tab's Retry now.
+    pub(crate) retry_now: Arc<Notify>,
     pub(crate) sink: S,
 }
 
@@ -266,7 +269,13 @@ impl<S: GraphicalEventSink> Supervisor<S> {
             }
             // A reconnected stream that painted proved its attempt; one that
             // closed before any frame is a failed attempt, not a fresh drop.
-            let event = if retrying && !end.painted {
+            let failed_attempt = retrying && !end.painted;
+            let last_error = if failed_attempt {
+                Some(self.closed_before_paint_reason().await)
+            } else {
+                None
+            };
+            let event = if failed_attempt {
                 ReconnectEvent::Failure
             } else {
                 if retrying {
@@ -275,7 +284,7 @@ impl<S: GraphicalEventSink> Supervisor<S> {
                 ReconnectEvent::Drop
             };
             engine = self.step(&engine, event, &mut jitter);
-            match self.reconnect(engine).await {
+            match self.reconnect(engine, last_error).await {
                 Some((next, state)) => {
                     generation = next;
                     engine = state;
@@ -424,20 +433,51 @@ impl<S: GraphicalEventSink> Supervisor<S> {
         end
     }
 
+    /// Why a re-dial whose stream closed before its first frame failed: the
+    /// backend's typed reason when it gave one, else the tunnel's, else that
+    /// it closed (#9388).
+    async fn closed_before_paint_reason(&self) -> (String, Option<IpcErrorCode>) {
+        let fatal = {
+            let slot = self.connection.lock().await;
+            slot.graphical().and_then(|backend| backend.fatal_error())
+        };
+        match fatal {
+            Some(e) => (failure_message(&e), failure_code(&e)),
+            None => (
+                self.explain("The connection closed before the remote desktop appeared.".into()),
+                None,
+            ),
+        }
+    }
+
     /// Walk the backoff schedule from `engine` (which a drop or failure just
-    /// armed), re-dialling until one attempt connects. Returns the new
-    /// generation plus the engine state to resolve once it paints, or `None`
-    /// when the session came to rest (budget spent, terminal error, closed).
-    async fn reconnect(&self, mut engine: ReconnectState) -> Option<(Generation, ReconnectState)> {
+    /// armed), re-dialling until one attempt connects. `last_error` is why the
+    /// attempt that armed it failed, if one did. Returns the new generation
+    /// plus the engine state to resolve once it paints, or `None` when the
+    /// session came to rest (budget spent, terminal error, closed).
+    ///
+    /// Each backoff wait ends early on [`retry_now`](Self::retry_now) (#9388).
+    async fn reconnect(
+        &self,
+        mut engine: ReconnectState,
+        mut last_error: Option<(String, Option<IpcErrorCode>)>,
+    ) -> Option<(Generation, ReconnectState)> {
         let mut jitter = self.jitter;
-        let mut last_error: Option<String> = None;
         while engine.phase == ReconnectPhase::Waiting {
             let delay = Duration::from_millis(engine.delay_ms.max(0) as u64);
             engine = self.step(&engine, ReconnectEvent::Attempt, &mut jitter);
-            if !self.begin_attempt(engine.attempt).await {
+            if !self
+                .begin_attempt(engine.attempt, delay, last_error.clone())
+                .await
+            {
                 return None;
             }
-            tokio::time::sleep(delay).await;
+            tokio::select! {
+                () = tokio::time::sleep(delay) => {}
+                () = self.retry_now.notified() => {
+                    debug!(session_id = %self.session_id, attempt = engine.attempt, "graphical re-dial brought forward by Retry now");
+                }
+            }
             match self.dial().await {
                 Ok(generation) => {
                     info!(session_id = %self.session_id, attempt = engine.attempt, "graphical re-dial connected");
@@ -448,37 +488,37 @@ impl<S: GraphicalEventSink> Supervisor<S> {
                     self.rest_coded(state, Some(message), code).await;
                     return None;
                 }
-                Err(DialError::Retryable(message)) => {
+                Err(DialError::Retryable(message, code)) => {
                     debug!(session_id = %self.session_id, attempt = engine.attempt, %message, "graphical re-dial failed");
-                    last_error = Some(message);
+                    last_error = Some((message, code));
                     engine = self.step(&engine, ReconnectEvent::Failure, &mut jitter);
                 }
             }
         }
         let message = match last_error {
-            Some(err) => format!("Reconnect failed after {} attempts: {err}", engine.attempt),
+            Some((err, _)) => format!("Reconnect failed after {} attempts: {err}", engine.attempt),
             None => format!("Reconnect failed after {} attempts", engine.attempt),
         };
         self.rest(GraphicalState::Disconnected, Some(message)).await;
         None
     }
 
-    /// Enter `Reconnecting` for the engine's `attempt` and tell the frontend.
+    /// Enter `Reconnecting` for the engine's `attempt` and tell the frontend
+    /// when it re-dials and why the previous attempt failed (#9388).
     /// Returns `false` when the user closed the session meanwhile — a Stop is
     /// never overridden by Auto-Reconnect.
-    async fn begin_attempt(&self, attempt: i64) -> bool {
+    async fn begin_attempt(
+        &self,
+        attempt: i64,
+        delay: Duration,
+        last_error: Option<(String, Option<IpcErrorCode>)>,
+    ) -> bool {
         let mut sm = self.state.lock().await;
         let attempt = u32::try_from(attempt).unwrap_or(u32::MAX);
         if sm.enter_reconnecting(attempt) != GraphicalState::Reconnecting {
             return false;
         }
-        emit_state(
-            &self.sink,
-            &self.session_id,
-            GraphicalState::Reconnecting,
-            attempt,
-            None,
-        );
+        emit_reconnecting(&self.sink, &self.session_id, attempt, delay, last_error);
         true
     }
 
@@ -541,10 +581,13 @@ impl<S: GraphicalEventSink> Supervisor<S> {
             .map_err(|e| DialError::Terminal(GraphicalState::ConnectFailed, e.to_string(), None))?;
         match tokio::time::timeout(RECONNECT_DIAL_TIMEOUT, fresh.connect(settings)).await {
             Err(_) => {
-                return Err(DialError::Retryable(format!(
-                    "connect timed out after {}s",
-                    RECONNECT_DIAL_TIMEOUT.as_secs()
-                )))
+                return Err(DialError::Retryable(
+                    format!(
+                        "connect timed out after {}s",
+                        RECONNECT_DIAL_TIMEOUT.as_secs()
+                    ),
+                    Some(IpcErrorCode::Timeout),
+                ))
             }
             Ok(Err(e)) if e.is_auth_failed() => {
                 return Err(DialError::Terminal(
@@ -567,10 +610,18 @@ impl<S: GraphicalEventSink> Supervisor<S> {
                     failure_code(&e),
                 ))
             }
-            Ok(Err(e)) => return Err(DialError::Retryable(self.explain(e.to_string()))),
+            Ok(Err(e)) => {
+                return Err(DialError::Retryable(
+                    // A typed failure without its `Spawn failed:` prefix:
+                    // the tab shows it as the last attempt's reason (#9388).
+                    self.explain(failure_message(&e)),
+                    failure_code(&e),
+                ));
+            }
             Ok(Ok(())) => {}
         }
-        let generation = Generation::subscribe(fresh.as_ref()).map_err(DialError::Retryable)?;
+        let generation = Generation::subscribe(fresh.as_ref())
+            .map_err(|message| DialError::Retryable(message, None))?;
 
         let mut dead = {
             let mut slot = self.connection.lock().await;

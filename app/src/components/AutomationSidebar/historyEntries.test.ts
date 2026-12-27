@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import type { ScheduleRunResult, ScheduleView } from "@/types/schedule";
 import {
+  failuresSince,
   gapOutcome,
   historyOutcomeCounts,
   lastHistorySummary,
@@ -235,5 +236,31 @@ describe("the History by outcome (#9308)", () => {
     it("is never a run that only warned", () => {
       expect(newestUnseenFailure([ok, tolerated, stopped], [])).toBeNull();
     });
+  });
+});
+
+describe("failuresSince (#9496)", () => {
+  const failed = (id: string, hour: number) =>
+    ({ ...run(id, hour), status: "failed" }) as AutomationRun;
+  const done = (id: string, hour: number) =>
+    ({ ...run(id, hour), status: "completed" }) as AutomationRun;
+  const failedToStart = (hour: number): ScheduleRunResult => ({
+    at: at(hour),
+    outcome: "failed",
+    message: "no",
+  });
+
+  it("counts the runs and missed times that failed after the mark, nothing else", () => {
+    const gaps = scheduleGaps(
+      [schedule("s1", [failedToStart(7), skipped(6), failedToStart(2)])],
+      names
+    );
+    const out = failuresSince(
+      [failed("r1", 9), done("r2", 8), failed("r3", 3)],
+      gaps,
+      Date.parse(at(5))
+    );
+    expect(out.runs.map((r) => r.id)).toEqual(["r1"]);
+    expect(out.gaps.map((g) => g.at)).toEqual([at(7)]);
   });
 });

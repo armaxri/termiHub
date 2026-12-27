@@ -9,6 +9,8 @@ vi.mock("@/services/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/api")>()),
   getConfigDir: vi.fn(() => Promise.resolve("/home/me/.config/termihub")),
   localOpenFolder: vi.fn(() => Promise.resolve()),
+  requestRestartConsent: vi.fn(() => Promise.resolve(true)),
+  restartApp: vi.fn(() => Promise.resolve()),
 }));
 
 const NEWER: RecoveryWarning = {
@@ -21,7 +23,36 @@ const CORRUPT: RecoveryWarning = {
   fileName: "settings.json",
   message: "Settings file was corrupt.",
   details: null,
-  kind: "recovered",
+  kind: "repaired",
+};
+// The rows #9370 found under a lead that contradicted them.
+const DEFAULTS: RecoveryWarning = {
+  fileName: "settings.json",
+  message: "Could not load settings, using defaults.",
+  details: "permission denied",
+  kind: "reset",
+};
+const UNAVAILABLE: RecoveryWarning = {
+  fileName: "tunnels.json",
+  message:
+    "Could not initialize tunnel storage. Tunnels are unavailable until the app is restarted.",
+  details: "disk error",
+  kind: "unavailableUntilRestart",
+};
+const RESTORE_FAILED: RecoveryWarning = {
+  fileName: "backup restore",
+  message: "Restoring the backup failed. Your previous data was kept unchanged.",
+  details: "swap failed",
+  kind: "restoreFailed",
+};
+const BACKED_UP: RecoveryWarning = {
+  fileName: "workspaces.json",
+  message:
+    "workspaces.json was corrupt and has been reset to defaults. " +
+    "The original was backed up as workspaces.json.bak.",
+  details: "expected value",
+  kind: "reset",
+  backupPath: "/home/me/.config/termihub/workspaces.json.bak",
 };
 
 let container: HTMLDivElement;
@@ -132,10 +163,11 @@ describe("RecoveryDialog", () => {
       expect(query("recovery-dialog-icon-failure")).toBeNull();
     });
 
-    it("Get the latest version runs the update check and shows the Updates view", () => {
+    it("Get the latest version runs the update check and opens Settings ▸ Updates (#9373)", () => {
       const checkForUpdates = vi.fn(() => Promise.resolve());
+      const openSettingsTab = vi.fn();
       const openOverlayView = vi.fn();
-      useAppStore.setState({ checkForUpdates, openOverlayView });
+      useAppStore.setState({ checkForUpdates, openSettingsTab, openOverlayView });
       const onOpenChange = vi.fn();
       act(() => {
         root.render(<RecoveryDialog open={true} onOpenChange={onOpenChange} warnings={[NEWER]} />);
@@ -144,7 +176,9 @@ describe("RecoveryDialog", () => {
       expect(button.textContent).toBe("Get the latest version");
       act(() => button.click());
       expect(checkForUpdates).toHaveBeenCalledWith(true);
-      expect(openOverlayView).toHaveBeenCalledWith("updates");
+      // Updates has one home, the Settings tab, never a dialog (#9373).
+      expect(openSettingsTab).toHaveBeenCalledWith({ category: "updates" });
+      expect(openOverlayView).not.toHaveBeenCalled();
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
@@ -182,6 +216,107 @@ describe("RecoveryDialog", () => {
       expect(repaired).toContain("Repaired");
       expect(repaired).toContain("settings.json");
       expect(query("recovery-dialog-get-latest")).not.toBeNull();
+    });
+  });
+
+  describe("the lead matches the rows (#9370)", () => {
+    function render(warnings: RecoveryWarning[]) {
+      act(() => {
+        root.render(<RecoveryDialog open={true} onOpenChange={vi.fn()} warnings={warnings} />);
+      });
+      return query("recovery-dialog-recovered-lead")!.textContent!;
+    }
+
+    it("a settings reset to defaults is not called repaired, and no backup is claimed", () => {
+      const lead = render([DEFAULTS]);
+      expect(lead).toBe("Some configuration files could not be used and were reset to defaults.");
+      const text = query("recovery-dialog")!.textContent!;
+      expect(text).not.toContain("repaired");
+      expect(text).not.toContain("backup");
+      expect(query("recovery-dialog-show-folder")).toBeNull();
+      expect(query("recovery-dialog-restart")).toBeNull();
+    });
+
+    it("an unavailable store says so and offers Restart through the restart guard", async () => {
+      const api = await import("@/services/api");
+      const lead = render([UNAVAILABLE]);
+      expect(lead).toBe(
+        "Some features could not start and stay unavailable until termiHub restarts."
+      );
+      expect(query("recovery-dialog")!.textContent).not.toContain("repaired");
+      const restart = query("recovery-dialog-restart")!;
+      expect(restart.textContent).toBe("Restart termiHub");
+      await act(async () => restart.click());
+      expect(api.requestRestartConsent).toHaveBeenCalledWith("restartToRecover");
+      expect(api.restartApp).toHaveBeenCalledTimes(1);
+    });
+
+    it("a cancelled restart does not restart", async () => {
+      const api = await import("@/services/api");
+      vi.mocked(api.requestRestartConsent).mockResolvedValueOnce(false);
+      vi.mocked(api.restartApp).mockClear();
+      render([UNAVAILABLE]);
+      await act(async () => query("recovery-dialog-restart")!.click());
+      expect(api.restartApp).not.toHaveBeenCalled();
+    });
+
+    it("a failed relaunch is said in the dialog", async () => {
+      const api = await import("@/services/api");
+      vi.mocked(api.restartApp).mockRejectedValueOnce(new Error("spawn failed"));
+      render([UNAVAILABLE]);
+      await act(async () => query("recovery-dialog-restart")!.click());
+      expect(query("recovery-dialog-action-error")!.textContent).toContain(
+        "Couldn't restart termiHub: spawn failed"
+      );
+    });
+
+    it("a failed backup restore reads as one, with a readable label", () => {
+      const lead = render([RESTORE_FAILED]);
+      expect(lead).toBe("Restoring a backup did not complete.");
+      const list = query("recovery-dialog-recovered-list")!.textContent!;
+      expect(list).toContain("Backup restore");
+      expect(list).not.toContain("backup restore");
+      expect(query("recovery-dialog")!.textContent).not.toContain("corrupt");
+    });
+
+    it("mixed outcomes get a neutral lead and each row says its own", () => {
+      const lead = render([CORRUPT, DEFAULTS, UNAVAILABLE]);
+      expect(lead).toBe("Some files needed attention while termiHub started.");
+      expect(query("recovery-dialog-restart")).not.toBeNull();
+    });
+
+    it("a backup shows where it is and Show folder opens its folder", async () => {
+      const api = await import("@/services/api");
+      const lead = render([BACKED_UP]);
+      expect(lead).toContain("The original was backed up first; the file below shows where.");
+      expect(query("recovery-dialog-backup-path")!.textContent).toBe(
+        "Backup: /home/me/.config/termihub/workspaces.json.bak"
+      );
+      await act(async () => query("recovery-dialog-show-folder")!.click());
+      expect(api.localOpenFolder).toHaveBeenCalledWith("/home/me/.config/termihub");
+    });
+
+    it("the newer-version summary is not repeated in the row under it", () => {
+      act(() => {
+        root.render(<RecoveryDialog open={true} onOpenChange={vi.fn()} warnings={[NEWER]} />);
+      });
+      const list = query("recovery-dialog-newer-list")!.textContent!;
+      expect(list).toContain("connections.json");
+      expect(list).not.toContain(NEWER.message);
+    });
+
+    it("both sections: the attention heading follows its rows", () => {
+      act(() => {
+        root.render(
+          <RecoveryDialog open={true} onOpenChange={vi.fn()} warnings={[NEWER, UNAVAILABLE]} />
+        );
+      });
+      const section = query("recovery-dialog-recovered")!.textContent!;
+      expect(section).toContain("Unavailable until restart");
+      expect(section).not.toContain("Repaired");
+      // The update stays the primary way forward; Restart is offered beside it.
+      expect(query("recovery-dialog-get-latest")).not.toBeNull();
+      expect(query("recovery-dialog-restart")).not.toBeNull();
     });
   });
 });

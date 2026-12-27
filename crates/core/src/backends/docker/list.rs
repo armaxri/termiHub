@@ -23,6 +23,9 @@ use serde::{Deserialize, Serialize};
 use crate::config::ContainerRuntime;
 use crate::errors::{ConnectFailureKind, SessionError};
 use crate::session::docker::ComposeTarget;
+use tracing::info;
+
+use super::existing::ExistingContainerEngine;
 
 /// One container as shown in the connection-editor picker.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,26 +85,40 @@ pub fn compose_labels(
 /// Label Docker Compose stamps with a container's replica number (`1`, `2`, …).
 pub const COMPOSE_CONTAINER_NUMBER_LABEL: &str = "com.docker.compose.container-number";
 
-/// Pick the container a Compose-service target connects to (#3784).
+/// What a Compose-service target's containers look like (#3784, #9503).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ComposePick {
+    /// The running replica a connect attaches to.
+    Running(String),
+    /// The service exists but none of its containers runs: `start` is the
+    /// replica a "Start service and connect" starts, and `stopped` how many
+    /// containers the service has.
+    Stopped {
+        /// The ID of the replica to start.
+        start: String,
+        /// How many (stopped) containers belong to the service.
+        stopped: usize,
+    },
+}
+
+/// Classify a Compose-service target's containers (#3784, #9503).
 ///
 /// Only containers whose `com.docker.compose.project` and
 /// `com.docker.compose.service` labels equal the target are considered;
-/// containers without Compose labels never match. Of those, only running
-/// ones qualify. When the service is scaled to several running replicas the
-/// one with the **lowest** `com.docker.compose.container-number` wins
-/// (a missing or non-numeric number sorts last), then the name, then the ID —
-/// so the choice is deterministic and stable across reconnects.
-///
-/// Returns the chosen container's ID.
+/// containers without Compose labels never match. When some of them run, the
+/// one with the **lowest** `com.docker.compose.container-number` wins (a
+/// missing or non-numeric number sorts last), then the name, then the ID — so
+/// the choice is deterministic and stable across reconnects. When none runs,
+/// the replica picked by the same order is the one to start.
 ///
 /// # Errors
 ///
 /// A [`ConnectFailureKind::NotFound`] failure when no container belongs to the
-/// service, or when none of its containers is running.
-pub fn pick_compose_container(
+/// service at all.
+pub(crate) fn classify_compose_containers(
     raw: &[bollard::models::ContainerSummary],
     target: &ComposeTarget,
-) -> Result<String, SessionError> {
+) -> Result<ComposePick, SessionError> {
     let members: Vec<&bollard::models::ContainerSummary> = raw
         .iter()
         .filter(|c| c.id.as_deref().is_some_and(|id| !id.is_empty()))
@@ -134,30 +151,63 @@ pub fn pick_compose_container(
             .map(|n| n.trim_start_matches('/').to_string())
             .unwrap_or_default()
     };
-    members
-        .iter()
-        .filter(|c| {
-            c.state
-                .as_deref()
-                .is_some_and(|s| s.eq_ignore_ascii_case("running"))
-        })
-        .min_by(|a, b| {
-            replica(a)
-                .cmp(&replica(b))
-                .then_with(|| name(a).cmp(&name(b)))
-                .then_with(|| a.id.cmp(&b.id))
-        })
-        .and_then(|c| c.id.clone())
-        .ok_or_else(|| {
-            SessionError::classified(
-                ConnectFailureKind::NotFound,
-                format!(
-                    "Compose service {target} has no running container ({} stopped)",
-                    members.len(),
-                    target = quote_name(&target)
-                ),
-            )
-        })
+    let first = |candidates: &mut dyn Iterator<Item = &&bollard::models::ContainerSummary>| {
+        candidates
+            .min_by(|a, b| {
+                replica(a)
+                    .cmp(&replica(b))
+                    .then_with(|| name(a).cmp(&name(b)))
+                    .then_with(|| a.id.cmp(&b.id))
+            })
+            .and_then(|c| c.id.clone())
+    };
+    let running = first(&mut members.iter().filter(|c| {
+        c.state
+            .as_deref()
+            .is_some_and(|s| s.eq_ignore_ascii_case("running"))
+    }));
+    if let Some(id) = running {
+        return Ok(ComposePick::Running(id));
+    }
+    // Every member has a non-empty ID (filtered above), so one is picked.
+    let start = first(&mut members.iter()).unwrap_or_default();
+    Ok(ComposePick::Stopped {
+        start,
+        stopped: members.len(),
+    })
+}
+
+/// Pick the container a Compose-service target connects to (#3784).
+///
+/// The running replica `classify_compose_containers` picks. Returns the
+/// chosen container's ID.
+///
+/// # Errors
+///
+/// A [`ConnectFailureKind::NotFound`] failure when no container belongs to the
+/// service, and a [`ConnectFailureKind::NotRunning`] failure, naming the
+/// service, when none of its containers is running (#9503) — the failure
+/// screen then offers to start it.
+pub fn pick_compose_container(
+    raw: &[bollard::models::ContainerSummary],
+    target: &ComposeTarget,
+) -> Result<String, SessionError> {
+    match classify_compose_containers(raw, target)? {
+        ComposePick::Running(id) => Ok(id),
+        ComposePick::Stopped { stopped, .. } => Err(compose_not_running(target, stopped)),
+    }
+}
+
+/// The Compose service `target` exists but none of its `stopped` containers
+/// runs (#9503).
+fn compose_not_running(target: &ComposeTarget, stopped: usize) -> SessionError {
+    SessionError::classified(
+        ConnectFailureKind::NotRunning,
+        format!(
+            "Compose service {target} is not running ({stopped} stopped)",
+            target = quote_name(&target)
+        ),
+    )
 }
 
 /// The container listing a Compose-service resolution needs (#3784) — a seam
@@ -193,19 +243,51 @@ impl ContainerLister for bollard::Docker {
 /// Resolve a Compose-service target to its running container's ID (#3784).
 ///
 /// Asks the daemon for the service's containers by label, then applies
-/// [`pick_compose_container`] (which re-checks the labels, so a daemon that
-/// ignores the filter still resolves correctly).
+/// [`classify_compose_containers`] (which re-checks the labels, so a daemon
+/// that ignores the filter still resolves correctly).
+///
+/// A service whose containers are all stopped is
+/// [`ConnectFailureKind::NotRunning`] unless `start_if_stopped` is set (#9503):
+/// then the replica a connect would pick is started and the service listed
+/// again. A start the engine refuses, or a replica that stops again at once,
+/// stays `NotRunning` and carries the runtime's words, like a stopped existing
+/// container (#6993).
 pub(crate) async fn resolve_compose_container(
     lister: &dyn ContainerLister,
+    engine: &dyn ExistingContainerEngine,
     target: &ComposeTarget,
+    start_if_stopped: bool,
 ) -> Result<String, SessionError> {
-    let raw = lister
-        .list_by_labels(vec![
-            format!("{COMPOSE_PROJECT_LABEL}={}", target.project),
-            format!("{COMPOSE_SERVICE_LABEL}={}", target.service),
-        ])
-        .await?;
-    pick_compose_container(&raw, target)
+    let labels = vec![
+        format!("{COMPOSE_PROJECT_LABEL}={}", target.project),
+        format!("{COMPOSE_SERVICE_LABEL}={}", target.service),
+    ];
+    let raw = lister.list_by_labels(labels.clone()).await?;
+    let (start, stopped) = match classify_compose_containers(&raw, target)? {
+        ComposePick::Running(id) => return Ok(id),
+        ComposePick::Stopped { start, stopped } => (start, stopped),
+    };
+    if !start_if_stopped {
+        return Err(compose_not_running(target, stopped));
+    }
+
+    info!(service = %target, container = %start, "Starting the stopped Compose service the user asked to start");
+    let started = engine.start(&start).await;
+    // List again either way: a start that raced another one reports an error
+    // although the service now runs, and a replica whose command exits at
+    // once is stopped again although its start succeeded.
+    let raw = lister.list_by_labels(labels).await?;
+    if let ComposePick::Running(id) = classify_compose_containers(&raw, target)? {
+        return Ok(id);
+    }
+    let service = quote_name(&target);
+    Err(SessionError::classified(
+        ConnectFailureKind::NotRunning,
+        match started {
+            Err(e) => format!("Could not start Compose service {service}: {e}"),
+            Ok(()) => format!("Compose service {service} started but stopped again right away"),
+        },
+    ))
 }
 
 /// Wire form for the agent's `docker.list_containers` result (#3424).
@@ -641,17 +723,42 @@ mod tests {
     }
 
     #[test]
-    fn compose_none_running_is_not_found() {
+    fn compose_none_running_is_not_running() {
+        // The service exists, only stopped (#9503): not running, naming the
+        // service — never "not found".
         let raw = vec![
             replica("r1", "shop", "web", "1", "exited"),
             replica("r2", "shop", "web", "2", "paused"),
         ];
-        let msg = not_found(pick_compose_container(&raw, &target("shop", "web")).unwrap_err());
+        let err = pick_compose_container(&raw, &target("shop", "web")).unwrap_err();
+        assert_eq!(
+            err.connect_failure_kind(),
+            Some(ConnectFailureKind::NotRunning),
+            "{err}"
+        );
+        let msg = err.to_string();
         assert!(
-            msg.contains("shop/web") && msg.contains("no running container"),
+            msg.contains("“shop/web”") && msg.contains("is not running"),
             "{msg}"
         );
         assert!(msg.contains("2 stopped"), "{msg}");
+    }
+
+    #[test]
+    fn compose_all_stopped_carries_the_replica_connect_would_pick() {
+        let raw = vec![
+            replica("r10", "shop", "web", "10", "exited"),
+            replica("r2", "shop", "web", "2", "exited"),
+            replica("r3", "shop", "web", "3", "exited"),
+            replica("db", "shop", "db", "1", "exited"),
+        ];
+        assert_eq!(
+            classify_compose_containers(&raw, &target("shop", "web")).unwrap(),
+            ComposePick::Stopped {
+                start: "r2".to_string(),
+                stopped: 3,
+            }
+        );
     }
 
     #[test]
@@ -671,9 +778,26 @@ mod tests {
         assert!(msg.contains("shop/web"), "{msg}");
     }
 
+    /// A runtime holding one Compose service: listing returns `before` until
+    /// a start, `after` once one was asked for.
     struct FakeLister {
-        raw: Vec<ContainerSummary>,
+        before: Vec<ContainerSummary>,
+        after: Vec<ContainerSummary>,
+        start_result: Result<(), String>,
         seen: std::sync::Mutex<Vec<Vec<String>>>,
+        started: std::sync::Mutex<Vec<String>>,
+    }
+
+    impl FakeLister {
+        fn new(before: Vec<ContainerSummary>) -> Self {
+            Self {
+                after: before.clone(),
+                before,
+                start_result: Ok(()),
+                seen: std::sync::Mutex::new(Vec::new()),
+                started: std::sync::Mutex::new(Vec::new()),
+            }
+        }
     }
 
     #[async_trait::async_trait]
@@ -683,23 +807,39 @@ mod tests {
             labels: Vec<String>,
         ) -> Result<Vec<ContainerSummary>, SessionError> {
             self.seen.lock().unwrap().push(labels);
-            Ok(self.raw.clone())
+            Ok(if self.started.lock().unwrap().is_empty() {
+                self.before.clone()
+            } else {
+                self.after.clone()
+            })
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl ExistingContainerEngine for FakeLister {
+        async fn inspect_status(
+            &self,
+            _name: &str,
+        ) -> Result<super::super::existing::ContainerStatus, bollard::errors::Error> {
+            unreachable!("a Compose resolution lists, it does not inspect")
+        }
+
+        async fn start(&self, name: &str) -> Result<(), String> {
+            self.started.lock().unwrap().push(name.to_string());
+            self.start_result.clone()
         }
     }
 
     #[tokio::test]
     async fn resolve_filters_by_compose_labels_and_picks() {
-        let lister = FakeLister {
-            // The fake ignores the filter, as an old daemon might: the pick
-            // still re-checks the labels.
-            raw: vec![
-                replica("db", "shop", "db", "1", "running"),
-                replica("w2", "shop", "web", "2", "running"),
-                replica("w1", "shop", "web", "1", "running"),
-            ],
-            seen: std::sync::Mutex::new(Vec::new()),
-        };
-        let id = resolve_compose_container(&lister, &target("shop", "web"))
+        // The fake ignores the filter, as an old daemon might: the pick
+        // still re-checks the labels.
+        let lister = FakeLister::new(vec![
+            replica("db", "shop", "db", "1", "running"),
+            replica("w2", "shop", "web", "2", "running"),
+            replica("w1", "shop", "web", "1", "running"),
+        ]);
+        let id = resolve_compose_container(&lister, &lister, &target("shop", "web"), false)
             .await
             .unwrap();
         assert_eq!(id, "w1");
@@ -710,5 +850,84 @@ mod tests {
                 "com.docker.compose.service=web".to_string(),
             ]]
         );
+        assert!(lister.started.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn resolve_stopped_service_is_not_running_without_a_start() {
+        let lister = FakeLister::new(vec![replica("w1", "shop", "web", "1", "exited")]);
+        let err = resolve_compose_container(&lister, &lister, &target("shop", "web"), false)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            err.connect_failure_kind(),
+            Some(ConnectFailureKind::NotRunning)
+        );
+        assert!(
+            lister.started.lock().unwrap().is_empty(),
+            "nothing starts unless asked"
+        );
+    }
+
+    #[tokio::test]
+    async fn resolve_starts_the_lowest_stopped_replica_when_asked() {
+        let mut lister = FakeLister::new(vec![
+            replica("w2", "shop", "web", "2", "exited"),
+            replica("w1", "shop", "web", "1", "exited"),
+        ]);
+        lister.after = vec![
+            replica("w2", "shop", "web", "2", "exited"),
+            replica("w1", "shop", "web", "1", "running"),
+        ];
+        let id = resolve_compose_container(&lister, &lister, &target("shop", "web"), true)
+            .await
+            .unwrap();
+        assert_eq!(id, "w1");
+        assert_eq!(*lister.started.lock().unwrap(), vec!["w1".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn resolve_refused_start_stays_not_running_with_the_engine_words() {
+        let mut lister = FakeLister::new(vec![replica("w1", "shop", "web", "1", "exited")]);
+        lister.start_result = Err("port is already allocated".to_string());
+        let err = resolve_compose_container(&lister, &lister, &target("shop", "web"), true)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            err.connect_failure_kind(),
+            Some(ConnectFailureKind::NotRunning)
+        );
+        let msg = err.to_string();
+        assert!(
+            msg.contains("Could not start Compose service “shop/web”")
+                && msg.contains("port is already allocated"),
+            "{msg}"
+        );
+    }
+
+    #[tokio::test]
+    async fn resolve_replica_that_stops_again_stays_not_running() {
+        let lister = FakeLister::new(vec![replica("w1", "shop", "web", "1", "exited")]);
+        let err = resolve_compose_container(&lister, &lister, &target("shop", "web"), true)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            err.connect_failure_kind(),
+            Some(ConnectFailureKind::NotRunning)
+        );
+        assert!(err.to_string().contains("stopped again"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn resolve_missing_service_never_starts_anything() {
+        let lister = FakeLister::new(vec![]);
+        let err = resolve_compose_container(&lister, &lister, &target("shop", "web"), true)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            err.connect_failure_kind(),
+            Some(ConnectFailureKind::NotFound)
+        );
+        assert!(lister.started.lock().unwrap().is_empty());
     }
 }

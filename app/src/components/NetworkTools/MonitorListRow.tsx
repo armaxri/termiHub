@@ -305,6 +305,9 @@ export function MonitorRow({
       <RowReasonLine
         reason={reason}
         onStep={onReasonStep}
+        // Under a tree row (#9338): its menu lists every step, and its
+        // description already says the reason, in its mark's words.
+        inTree
         testId={`monitor-reason-${id}`}
         stepsTestId={`monitor-reason-steps-${id}`}
         stepTestId={(step) => `monitor-reason-step-${step}-${id}`}

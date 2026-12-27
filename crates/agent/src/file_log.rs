@@ -116,15 +116,33 @@ pub const FILE_LOG_FILTER_FILE: &str = "log-filter";
 /// Most bytes of [`FILE_LOG_FILTER_FILE`] read.
 const FILE_LOG_FILTER_MAX_BYTES: u64 = 4096;
 
-/// Build the [`EnvFilter`] for the file sink: [`FILE_LOG_ENV`] (russh-clamped)
-/// when set, else [`FILE_LOG_FILTER_FILE`] when present, else INFO with russh
-/// at WARN.
-pub fn file_env_filter() -> EnvFilter {
+/// Build the [`EnvFilter`] for the file sink under the desktop's log settings
+/// (#9473). An override ([`FILE_LOG_ENV`], else [`FILE_LOG_FILTER_FILE`]) wins,
+/// else the settings' level (russh-clamped), else INFO with russh at WARN.
+/// Verbose tracing lets the protocol trace through either way. The override is
+/// re-read on every settings change.
+pub fn file_env_filter_with(settings: crate::log_control::LogSettings) -> EnvFilter {
     let directive = file_log_directive(
         std::env::var(FILE_LOG_ENV).ok(),
         &crate::state::persistence::AgentState::config_dir(),
     );
-    shared::file_env_filter(directive.as_deref())
+    EnvFilter::new(file_filter_directive(directive.as_deref(), settings))
+}
+
+/// The file sink's directive string: see [`file_env_filter_with`]. An
+/// unparsable override falls back to the settings' level.
+pub(crate) fn file_filter_directive(
+    override_directive: Option<&str>,
+    settings: crate::log_control::LogSettings,
+) -> String {
+    let base = override_directive
+        .map(str::trim)
+        .filter(|d| !d.is_empty())
+        .map(shared::russh_clamped)
+        .filter(|d| EnvFilter::try_new(d).is_ok())
+        .or_else(|| settings.level.map(shared::russh_clamped))
+        .unwrap_or_else(|| shared::DEFAULT_FILE_DIRECTIVE.to_owned());
+    crate::log_control::with_rpc_trace(base, settings.verbose)
 }
 
 /// The file sink's override directive: a non-blank `env` value, else the

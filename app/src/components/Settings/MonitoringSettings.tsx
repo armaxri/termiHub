@@ -1,5 +1,4 @@
 import { registeredDefaultState } from "./settingDefaultRules";
-import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { Toggle } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
@@ -7,6 +6,7 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { MonitoringSettingsFields } from "./MonitoringSettingsFields";
 import { MonitoringReadingsFields } from "./MonitoringReadingsFields";
 import { settingAnchor } from "./settingsAnchors";
+import { useSettingsSave } from "./settingsSave";
 
 /**
  * One line: what the toggle does, for which connections (#5930: not only the
@@ -30,7 +30,7 @@ export const POWER_MONITORING_HELP =
  */
 export function MonitoringSettings() {
   const settings = useProjectedSettings();
-  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
+  const saveSettings = useSettingsSave();
 
   return (
     <div className="settings-panel__category" data-testid="settings-monitoring">
@@ -52,13 +52,13 @@ export function MonitoringSettings() {
           hintTestId="settings-power-monitoring-hint"
           helpTestId="settings-power-monitoring-help"
           defaultState={registeredDefaultState("powerMonitoring", settings, () =>
-            updateSettingsWith((s) => ({ ...s, powerMonitoringEnabled: true }))
+            saveSettings((s) => ({ ...s, powerMonitoringEnabled: true }))
           )}
         >
           <Toggle
             checked={settings.powerMonitoringEnabled}
             onCheckedChange={() =>
-              updateSettingsWith((s) => ({
+              saveSettings((s) => ({
                 ...s,
                 powerMonitoringEnabled: !s.powerMonitoringEnabled,
               }))

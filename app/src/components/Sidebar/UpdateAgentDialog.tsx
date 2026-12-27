@@ -211,8 +211,10 @@ export function UpdateAgentDialog({
       });
       if (applying) {
         afterClose(() =>
-          toast.loading(updatingMessage(agentName), {
+          // The shared progress toast (#9497): Hide, while the agent restarts.
+          toast.progress({
             id: agentUpdateProgressToastId(agentId),
+            title: updatingMessage(agentName),
             description:
               n > 0
                 ? tf(n === 1 ? "agent.update.othersTold.one" : "agent.update.othersTold.other", {

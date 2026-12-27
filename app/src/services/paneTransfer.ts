@@ -47,6 +47,7 @@ import {
   sessionUploadLocalFile,
 } from "@/services/api";
 import { seedTransferQueueRow } from "@/hooks/transferFeedback";
+import { holdTransferGroup, startGrouped } from "@/hooks/batchTransferToasts";
 import { copyBatchWords, runTransferBatch, type TransferBatch } from "@/hooks/transferBatch";
 import {
   linkToFolderPaste,
@@ -125,10 +126,13 @@ function startQueuedUpload(
   onRegistered?: (transferId: string) => void,
   group?: TransferGroup
 ): Promise<number> {
-  return sessionUpload(sessionId, localPath, remotePath, overwrite, (transferId) => {
-    seedTransferQueueRow({ transferId, sessionId, direction: "upload", remotePath, group });
-    onRegistered?.(transferId);
-  });
+  return startGrouped(sessionId, "upload", group, (registerInGroup) =>
+    sessionUpload(sessionId, localPath, remotePath, overwrite, (transferId) => {
+      registerInGroup(transferId);
+      seedTransferQueueRow({ transferId, sessionId, direction: "upload", remotePath, group });
+      onRegistered?.(transferId);
+    })
+  );
 }
 
 /**
@@ -154,17 +158,20 @@ export function startQueuedDownload(
   showDestination = true,
   group?: TransferGroup
 ): Promise<number> {
-  return sessionDownload(sessionId, remotePath, localPath, overwrite, (transferId) => {
-    seedTransferQueueRow({
-      transferId,
-      sessionId,
-      direction: "download",
-      remotePath,
-      ...(showDestination ? { localPath } : {}),
-      group,
-    });
-    onRegistered?.(transferId);
-  });
+  return startGrouped(sessionId, "download", group, (registerInGroup) =>
+    sessionDownload(sessionId, remotePath, localPath, overwrite, (transferId) => {
+      registerInGroup(transferId);
+      seedTransferQueueRow({
+        transferId,
+        sessionId,
+        direction: "download",
+        remotePath,
+        ...(showDestination ? { localPath } : {}),
+        group,
+      });
+      onRegistered?.(transferId);
+    })
+  );
 }
 
 /**
@@ -478,8 +485,10 @@ export async function copyPaneFolder(
   remote: PaneRemote,
   options: PaneCopyOptions = {}
 ): Promise<boolean> {
-  // One folder copy, one group (#9133): the panel shows it as one row.
+  // One folder copy, one group (#9133): the panel shows it as one row, and
+  // it reports once, when the copy is done (#9403).
   const group = options.group ?? newTransferGroup(destPath);
+  const releaseGroup = options.group ? () => undefined : holdTransferGroup(group);
   const plannedGroup = { current: group };
   let listings: SharedFolderListings | undefined;
   let ended = false;
@@ -508,6 +517,7 @@ export async function copyPaneFolder(
     );
   } finally {
     ended = true;
+    releaseGroup();
   }
 }
 

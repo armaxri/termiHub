@@ -24,6 +24,7 @@ import { ConnectionList } from "./ConnectionList";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
 import { TooltipProvider } from "@/components/ui";
 import { treeRowActionSlots } from "@/test/treeRowActionSlots";
+import { checkA11y } from "@/test/axe";
 import type {
   SavedConnection,
   ConnectionTypeInfo,
@@ -167,6 +168,32 @@ describe("ConnectionList — desktop-local persistent controls", () => {
     expect(q("connection-connect-ssh-1")).toBeNull();
   });
 
+  it.each([
+    ["stopped", {}, "persistent-start-ssh-1", "context-connection-start-persistent"],
+    [
+      "running",
+      { "ssh-1": entry("running") },
+      "persistent-attach-ssh-1",
+      "context-connection-attach-persistent",
+    ],
+  ] as const)(
+    "a %s background session's row action stays out of the tree's children (#9377)",
+    async (_state, sessions, actionId, menuId) => {
+      await render(sessions);
+      // Pointer-only, as the row's "…": the tree owns only tree items.
+      const action = q(actionId)!;
+      expect(action.getAttribute("aria-hidden")).toBe("true");
+      expect(action.tabIndex).toBe(-1);
+      expect(await checkA11y(container)).toHaveNoViolations();
+      // The keyboard's way to it: the row's menu (Shift+F10).
+      act(() => {
+        q("connection-item-ssh-1")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+      });
+      await flushAsync();
+      expect(document.querySelector(`[data-testid="${menuId}"]`)).not.toBeNull();
+    }
+  );
+
   it("shows Start when stopped and calls startPersistentSession", async () => {
     const startPersistentSession = vi.fn(() => Promise.resolve());
     await render({}, { startPersistentSession });
@@ -205,12 +232,13 @@ describe("ConnectionList — desktop-local persistent controls", () => {
   });
 
   // #7270: a button holds no other. Each action is its own control beside the
-  // row button, in the tab order, so keyboard and screen-reader users reach it.
+  // row button, pointer-only: a tree owns only tree items, so the row menu (and,
+  // on an agent, Enter on the row) takes it for the keyboard (#9377).
   it.each([
     ["stopped", {}, ["start"]],
     ["running", { "ssh-1": entry("running") }, ["attach"]],
   ] as const)(
-    "keeps the %s row's actions beside the row button, each in the tab order",
+    "keeps the %s row's actions beside the row button, each pointer-only (#9377)",
     async (_state, sessions, actions) => {
       await render(sessions);
       const rowEl = q("connection-item-ssh-1")!;
@@ -220,7 +248,9 @@ describe("ConnectionList — desktop-local persistent controls", () => {
         expect(button.tagName).toBe("BUTTON");
         expect(button.parentElement!.closest("button")).toBeNull();
         expect(button.closest(".connection-tree__item-row")).toBe(rowEl.parentElement);
-        expect(button.tabIndex).toBe(0);
+        // A tree owns only tree items: the row menu takes it (#9377).
+        expect(button.tabIndex).toBe(-1);
+        expect(button.getAttribute("aria-hidden")).toBe("true");
       }
       expect(container.querySelector("button button")).toBeNull();
     }

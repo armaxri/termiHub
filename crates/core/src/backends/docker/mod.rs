@@ -1234,7 +1234,12 @@ impl ConnectionType for Docker {
                 info!(service = %target, "Resolving Compose service container");
                 let container_id = super::race_connect(
                     cancel.clone(),
-                    list::resolve_compose_container(&client, &target),
+                    list::resolve_compose_container(
+                        &client,
+                        &client,
+                        &target,
+                        existing::start_stopped_requested(&settings),
+                    ),
                 )
                 .await?;
                 debug!(container_id = %container_id, service = %target, "Compose container ready");

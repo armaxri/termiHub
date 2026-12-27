@@ -53,7 +53,7 @@ import {
   MenuSeparator,
   MenuTick,
   TOAST_AVOID_PROPS,
-  StatusDot,
+  AttentionMark,
 } from "@/components/ui";
 import { MonitoringHistoryPanel } from "./MonitoringHistoryPanel";
 import { ProcessTablePanel } from "./ProcessTablePanel";
@@ -79,6 +79,8 @@ import { ScheduleStatus } from "./ScheduleStatus";
 import { WorkspaceStatus } from "./WorkspaceStatus";
 import { PluginStatusBarWidgets } from "./PluginStatusBarWidgets";
 import { LocalShellStatus, SerialStatus, SshStatus, TelnetStatus } from "./SessionChips";
+import { useActiveSessionChipState } from "./useSessionChipState";
+import { sessionChipDownClass, withSessionChipState } from "@/utils/sessionChipState";
 import { MonitoringMetricRows } from "./MonitoringMetricRows";
 import { MonitoringRefreshSubmenu } from "./MonitoringRefreshSubmenu";
 import { MonitorPauseMenuItem, MonitorStopMenuItem } from "./MonitorMenuItems";
@@ -398,7 +400,8 @@ function effectiveColorDepth(type: string, value: unknown): string | undefined {
  * (`remoteDesktopResolutions`, keyed by session id) once a frame painted —
  * the depth shows only with it (#5626). While the session is not up
  * (`remoteDesktopStates`, keyed by tab id) it shows `host:port · <state>`
- * instead, such as "Reconnecting" or "Session ended" (#7112). Renders nothing for any
+ * instead, such as "Reconnecting" or "Session ended" (#7112), the suffix every
+ * session chip shows while down (#9387), greyed like them. Renders nothing for any
  * other active tab, so it disappears the moment a non-graphical tab is focused.
  */
 function RemoteDesktopStatus() {
@@ -413,6 +416,7 @@ function RemoteDesktopStatus() {
   const sessionState = useAppStore((s) =>
     activeTab ? s.remoteDesktopStates[activeTab.id] : undefined
   );
+  const state = useActiveSessionChipState();
 
   if (!activeTab) return null;
 
@@ -428,27 +432,26 @@ function RemoteDesktopStatus() {
   if (via) parts.push(`via SSH ${via}`);
   // The live session details (resolution, depth) show only once the canvas
   // painted a frame — the tab surfaces the resolution no earlier (#5626) — and
-  // only while the session is up (#7112). Otherwise the segment says the
-  // session's state, in the words its tab uses, instead of a stale size.
+  // only while the session is up (#7112). Otherwise the chip says the
+  // session's state, in the words its tab uses, instead of a stale size: the
+  // shared session-chip suffix (#9387).
   const shared = sessionState ? graphicalConnectionState(sessionState) : undefined;
-  if (shared === "connected") {
-    if (resolution) {
-      parts.push(`${resolution.width}×${resolution.height}`);
-      if (colorDepth !== undefined) parts.push(`${colorDepth}-bit`);
-    }
-  } else if (shared) {
-    parts.push(connectionStateWord(shared));
+  if (shared === "connected" && resolution) {
+    parts.push(`${resolution.width}×${resolution.height}`);
+    if (colorDepth !== undefined) parts.push(`${colorDepth}-bit`);
   }
-  const label = parts.join(" · ");
+  const facts = parts.join(" · ");
+  const chip = withSessionChipState({ label: facts, tooltip: `Remote desktop: ${facts}` }, state);
 
   return (
-    <StatusBarTip content={`Remote desktop: ${label}`}>
+    <StatusBarTip content={chip.tooltip}>
       <span
-        className="status-bar__item status-bar__item--with-icon"
+        className={`status-bar__item status-bar__item--with-icon${sessionChipDownClass(chip.down)}`}
         data-testid="status-bar-remote-desktop"
+        data-down={chip.down ? "true" : undefined}
       >
         <ConnectionTypeIcon type={activeTab.config.type} size={ICON_SIZE.xs} aria-hidden />
-        <StatusBarName text={label} />
+        <StatusBarName text={chip.label} />
       </span>
     </StatusBarTip>
   );
@@ -598,12 +601,10 @@ function ServicesIndicator() {
       >
         <StatusBarCount icon={<MEANING_ICONS.service size={ICON_SIZE.xs} />} text={text} />
         {tone && (
-          <StatusDot
+          <AttentionMark
             tone={tone}
-            size="sm"
             className="status-bar__attention-dot"
             testId="services-indicator-dot"
-            ariaHidden
           />
         )}
       </button>
@@ -640,12 +641,10 @@ function PluginsIndicator() {
       >
         <StatusBarCount icon={<Puzzle size={ICON_SIZE.xs} aria-hidden="true" />} text={text} />
         {updates > 0 && (
-          <StatusDot
+          <AttentionMark
             tone="notice"
-            size="sm"
             className="status-bar__attention-dot"
             testId="plugins-indicator-dot"
-            ariaHidden
           />
         )}
       </button>
@@ -706,12 +705,10 @@ function AgentUpdatesIndicator() {
           text={copy.text}
         />
         {copy.tone && (
-          <StatusDot
+          <AttentionMark
             tone={copy.tone}
-            size="sm"
             className="status-bar__attention-dot"
             testId="agent-updates-dot"
-            ariaHidden
           />
         )}
       </button>

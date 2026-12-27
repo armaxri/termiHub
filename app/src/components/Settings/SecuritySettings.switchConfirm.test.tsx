@@ -27,6 +27,7 @@ vi.mock("@/components/ui", async () => {
 });
 
 import { toast } from "@/components/ui";
+import { switchStorageTo } from "@/test/storageSwitch";
 
 const mockedInvoke = vi.mocked(invoke);
 const mockedToast = vi.mocked(toast);
@@ -114,7 +115,7 @@ describe("SecuritySettings — storage switch confirmation (#5837)", () => {
   it("asks before deleting saved passwords and says how many and from where", async () => {
     fakeBackend("master_password", { count: 2 });
     await render();
-    await click("storage-mode-none");
+    await switchStorageTo(container, "storage-mode-none");
 
     const dialog = query("confirm-switch-dialog")!;
     expect(dialog).not.toBeNull();
@@ -130,7 +131,7 @@ describe("SecuritySettings — storage switch confirmation (#5837)", () => {
   it("asks before moving saved passwords to the OS Keychain and names the count", async () => {
     fakeBackend("master_password", { count: 1 });
     await render();
-    await click("storage-mode-os-keychain");
+    await switchStorageTo(container, "storage-mode-os-keychain");
 
     const dialog = query("confirm-switch-dialog")!;
     expect(dialog.querySelector("h4")!.textContent).toBe(
@@ -145,7 +146,7 @@ describe("SecuritySettings — storage switch confirmation (#5837)", () => {
   it("names the count in the move into Master password", async () => {
     fakeBackend("os_keychain", { count: 3 });
     await render();
-    await click("storage-mode-master-password");
+    await switchStorageTo(container, "storage-mode-master-password");
 
     expect(query("master-password-setup")!.querySelector("h4")!.textContent).toBe(
       "Move 3 saved passwords to Master password"
@@ -155,7 +156,7 @@ describe("SecuritySettings — storage switch confirmation (#5837)", () => {
   it("switches at once, without a confirmation, when the vault holds no passwords", async () => {
     fakeBackend("master_password", { count: 0 });
     await render();
-    await click("storage-mode-none");
+    await switchStorageTo(container, "storage-mode-none");
 
     expect(query("confirm-switch-dialog")).toBeNull();
     expect(switchCalls()).toHaveLength(1);
@@ -167,7 +168,7 @@ describe("SecuritySettings — storage switch confirmation (#5837)", () => {
     // empty keychain count does not prove nothing is deleted.
     fakeBackend("os_keychain", { count: 0 });
     await render();
-    await click("storage-mode-none");
+    await switchStorageTo(container, "storage-mode-none");
 
     const dialog = query("confirm-switch-dialog")!;
     expect(dialog).not.toBeNull();
@@ -178,7 +179,7 @@ describe("SecuritySettings — storage switch confirmation (#5837)", () => {
   it("asks without a count when the count cannot be read", async () => {
     fakeBackend("master_password", { count: new Error("Store is locked") });
     await render();
-    await click("storage-mode-os-keychain");
+    await switchStorageTo(container, "storage-mode-os-keychain");
 
     expect(query("confirm-switch-dialog")!.querySelector("h4")!.textContent).toBe(
       "Move saved passwords to the Secret Service keyring?"
@@ -188,7 +189,7 @@ describe("SecuritySettings — storage switch confirmation (#5837)", () => {
   it("keeps the storage unchanged when the confirmation is cancelled", async () => {
     fakeBackend("master_password", { count: 2 });
     await render();
-    await click("storage-mode-none");
+    await switchStorageTo(container, "storage-mode-none");
     await click("confirm-switch-cancel-btn");
 
     expect(query("confirm-switch-dialog")).toBeNull();
@@ -203,7 +204,7 @@ describe("SecuritySettings — storage switch confirmation (#5837)", () => {
     const hold = new Promise<void>((resolve) => (release = resolve));
     fakeBackend("master_password", { count: 2, migratedCount: 2, hold });
     await render();
-    await click("storage-mode-os-keychain");
+    await switchStorageTo(container, "storage-mode-os-keychain");
     await click("confirm-switch-confirm-btn");
 
     // Still running: the cards already show the target and the vault's
@@ -223,7 +224,7 @@ describe("SecuritySettings — storage switch confirmation (#5837)", () => {
   it("reports the move in plain words and keeps no toast on top", async () => {
     fakeBackend("master_password", { count: 1, migratedCount: 1 });
     await render();
-    await click("storage-mode-os-keychain");
+    await switchStorageTo(container, "storage-mode-os-keychain");
     await click("confirm-switch-confirm-btn");
 
     const result = query("migration-result")!;
@@ -238,7 +239,7 @@ describe("SecuritySettings — storage switch confirmation (#5837)", () => {
   it("reports stopping in plain words with the number removed", async () => {
     fakeBackend("master_password", { count: 1, removedCount: 1 });
     await render();
-    await click("storage-mode-none");
+    await switchStorageTo(container, "storage-mode-none");
     await click("confirm-switch-confirm-btn");
 
     expect(query("migration-result")!.textContent).toBe(
@@ -250,7 +251,7 @@ describe("SecuritySettings — storage switch confirmation (#5837)", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     fakeBackend("master_password", { count: 0 });
     await render();
-    await click("storage-mode-none");
+    await switchStorageTo(container, "storage-mode-none");
     const result = query("migration-result")!;
     expect(result.className).not.toContain("--fading");
 

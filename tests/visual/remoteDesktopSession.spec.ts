@@ -6,7 +6,8 @@
  * - the hover toolbar: keyboard released and captured, view-only, a
  *   two-monitor session, and the Files button in its warning and disabled
  *   states;
- * - Reconnecting (attempt n of N) and the Session ended states, and (#7112)
+ * - Reconnecting (attempt n of N, the countdown, the last attempt's reason and
+ *   Retry now, #9388) and the Session ended states, and (#7112)
  *   the whole window once a session ended, with the status bar's segment, and
  *   a background desktop tab's mark while it reconnects and once it ended;
  * - the clipboard panel: empty, with a pending remote change, and with remote
@@ -508,7 +509,7 @@ for (const win of CAPTURE_WINDOWS) {
         const list = page.locator(id("remote-desktop-files-transfers"));
         await list.waitFor();
         // The folder is one row; the failed file comes first (#8474).
-        const rows = list.locator(':scope > [role="listitem"] > [data-testid="transfer-row"]');
+        const rows = list.locator(':scope > [role="treeitem"] > [data-testid="transfer-row"]');
         await expect(rows).toHaveCount(2);
         await expect(rows.first().locator(id("transfer-row-name"))).toHaveText("report.pdf");
         const folder = list.locator(
@@ -639,9 +640,34 @@ for (const win of CAPTURE_WINDOWS) {
         await live(page);
         await restPointer(page);
 
-        await state(page, { state: "reconnecting", reconnect_attempt: 2 });
-        await page.locator(id("remote-desktop-overlay-reconnecting")).waitFor();
+        // #9388: a waiting reconnect counts down to its next attempt, says why
+        // the last one failed and offers Retry now, like a terminal's strip.
+        await state(page, {
+          state: "reconnecting",
+          reconnect_attempt: 2,
+          next_attempt_in_ms: 30_000,
+          message: `RDP TCP connect to ${HOST}:3389 failed: Connection refused (os error 61)`,
+          code: "refused",
+        });
+        const reconnecting = page.locator(id("remote-desktop-overlay-reconnecting"));
+        await reconnecting.waitFor();
+        await expect(page.locator(id("remote-desktop-reconnect-countdown"))).toHaveText(
+          /^Attempt 2 of 10 · next try in (30|29)s$/
+        );
+        await expect(
+          page.locator(id("remote-desktop-reconnect-last-attempt-reason"))
+        ).toContainText("Last attempt:");
+        await expect(page.locator(id("remote-desktop-retry-now"))).toBeVisible();
+        await expect(page.locator(id("remote-desktop-stop-reconnecting"))).toBeVisible();
         await shoot(page, "reconnecting");
+        await page.locator(id("remote-desktop-retry-now")).click();
+        await expect
+          .poll(() =>
+            page.evaluate(() =>
+              (window.__VISUAL_INVOKED__ ?? []).includes("remote_desktop_retry_reconnect_now")
+            )
+          )
+          .toBe(true);
 
         await state(page, {
           state: "disconnected",
