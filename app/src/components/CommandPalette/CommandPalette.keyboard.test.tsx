@@ -118,13 +118,13 @@ describe("CommandPalette", () => {
       useAppStore.getState().setActivePanel(panel.id);
       useAppStore.getState().setActiveTab(id, panel.id);
     });
-    const toggleSpy = vi.spyOn(useAppStore.getState(), "toggleTerminalSearch");
+    const openSpy = vi.spyOn(useAppStore.getState(), "openTerminalSearch");
 
     typeInto("find in terminal");
     expect(activeLabel()).toBe("Find in terminal");
     keydown("Enter");
 
-    expect(toggleSpy).toHaveBeenCalledTimes(1);
+    expect(openSpy).toHaveBeenCalledTimes(1);
     expect(useAppStore.getState().commandPaletteOpen).toBe(false);
   });
 

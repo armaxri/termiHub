@@ -278,11 +278,14 @@ function withActiveTerminal(fn: (tabId: string) => void): void {
   if (tab) fn(tab.id);
 }
 
-/** Toggle the search bar of the focused terminal. */
+/**
+ * Open the focused terminal's search bar, or focus its field when it is
+ * already open (#9457), the way every find bar answers its find key.
+ */
 function findInActiveTerminal(): void {
   const tab = activeTerminalTab();
   if (!tab) return;
-  useAppStore.getState().toggleTerminalSearch(tab.id);
+  useAppStore.getState().openTerminalSearch(tab.id);
 }
 
 /**

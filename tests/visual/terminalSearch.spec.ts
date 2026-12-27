@@ -1,8 +1,8 @@
 /**
  * The terminal search bar's states (#6543, after #6527), in the rendered app at
  * the minimum window and the usual one, in dark and light: empty, a found match
- * (`x of N`), "Invalid pattern" after an incomplete regex `(`, and "No matches"
- * (#6621).
+ * (`x of N`), "Invalid pattern" after an incomplete regex `(`, "No matches"
+ * (#6621), and a count capped at the match limit, "N of 5,000+" (#9457).
  *
  * While the bar is open the terminal starts below it, so it never covers the
  * first rows, nor a match on them (#6621).
@@ -146,7 +146,7 @@ for (const viewport of [
         await test.info().attach(`${name} (${size}, ${theme})`, { path, contentType: "image/png" });
       }
 
-      test("empty, found, invalid pattern and no results, with the field held in place", async ({
+      test("empty, found, invalid pattern, no results and capped, with the field held in place", async ({
         page,
       }) => {
         const tabId = await bootTerminal(page, theme);
@@ -222,6 +222,22 @@ for (const viewport of [
           .soft(await page.evaluate(auditLayout, { root: BAR, styledClasses: STYLED_CLASSES }))
           .toEqual([]);
         await shoot(page, "no-results");
+
+        // More matches than the bar counts: the count says so (#9457). 1,300
+        // lines of five "x" each are 6,500 matches, past the 5,000 limit.
+        const many = "\x1b[H\x1b[2J\x1b[3J" + Array(1300).fill("x x x x x").join("\r\n");
+        await page.evaluate(
+          ([session, data]) =>
+            window.__visual.emit("terminal-output", { session_id: session, data: btoa(data) }),
+          [VISUAL_SESSION_ID, many] as const
+        );
+        await input.fill("x");
+        await expect(count).toHaveText(/^(\d+ of 5,000\+|5,000\+ matches)$/);
+        expect.soft(await count.evaluate((el) => el.scrollWidth > el.clientWidth + 1)).toBe(false);
+        expect
+          .soft(await page.evaluate(auditLayout, { root: BAR, styledClasses: STYLED_CLASSES }))
+          .toEqual([]);
+        await shoot(page, "capped-count");
       });
     });
   }

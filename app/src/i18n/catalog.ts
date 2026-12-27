@@ -2027,6 +2027,9 @@ const en = {
   "search.count.one": "1 match",
   "search.count": "{count} matches",
   "search.position": "{index} of {count}",
+  // A find bar whose count stopped at its cap says so (#9457): "2 of 5,000+".
+  "search.count.atLeast": "{count}+ matches",
+  "search.position.atLeast": "{index} of {count}+",
   // A Connections search that reads as a host it has not saved (#8467): the
   // no-results block offers the quick connect and a prefilled new connection.
   "sidebar.noResults.connectTo": "Connect to {target}",
