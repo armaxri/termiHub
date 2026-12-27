@@ -9,7 +9,7 @@ import { describeEntries } from "@/utils/fileDragMove";
 import { entryNameError, nameTargetFor } from "@/utils/fileNameRules";
 import { describeFileOpFailure, hasSeparateDetail } from "@/utils/fileOpError";
 import { frontendLog } from "@/utils/frontendLog";
-import { offerFileUndo, renamedMessage } from "@/utils/fileMoveUndo";
+import { offerRenameUndo } from "@/utils/fileMoveUndo";
 import { joinPath } from "@/utils/paths";
 import type { PaneListing } from "./usePaneListing";
 
@@ -122,10 +122,7 @@ export function usePaneFileActions(
           await ops.rename(step.from, step.to);
           // The renamed row is the feedback; the toast offers Undo (#9600).
           if (undoPlace) {
-            offerFileUndo(
-              { kind: "rename", place: undoPlace, steps: [step], onUndone: () => void refresh() },
-              renamedMessage(step)
-            );
+            offerRenameUndo(undoPlace, step, () => void refresh());
           }
         });
       },
