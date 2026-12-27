@@ -3,6 +3,8 @@ import { EmptyState, SidebarEmptyState, type SidebarEmptyAction } from "@/compon
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useConnectionTypesList } from "@/utils/connectionTypeWords";
 import { FIRST_STEP_ACTIONS } from "@/utils/firstStepActions";
+import { LockedStoreState } from "@/components/Settings/LockedStoreState";
+import { useLockedStores } from "@/hooks/useLockedStores";
 
 /**
  * What the Connections area is for (#6579), naming what a connection can be
@@ -61,6 +63,10 @@ export interface ConnectionsEmptyStateProps {
  * shows the first-run welcome, which already makes the pitch and offers the
  * first steps (#9106). That line carries no link of its own: the header's
  * "New ▾" menu sits right above it (#5848).
+ *
+ * When a newer termiHub saved the connections, the list is empty because this
+ * version cannot show them, not because there are none: it shows the shared
+ * locked state instead, with no create or import offer (#9368).
  */
 export function ConnectionsEmptyState({
   onNewConnection,
@@ -69,6 +75,10 @@ export function ConnectionsEmptyState({
   primaryInWindow = false,
 }: ConnectionsEmptyStateProps) {
   const types = useConnectionTypesList();
+  const locked = useLockedStores().includes("connections");
+  if (locked) {
+    return <LockedStoreState stores={["connections"]} data-testid="connections-locked" />;
+  }
   if (compact || primaryInWindow) {
     return (
       <EmptyState

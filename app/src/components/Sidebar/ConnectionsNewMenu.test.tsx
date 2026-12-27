@@ -64,12 +64,13 @@ async function openTerminalSubmenu(): Promise<void> {
   }
 }
 
-function render(shellChoices: LocalShellChoices = SHELLS) {
+function render(shellChoices: LocalShellChoices = SHELLS, lockedReason: string | null = null) {
   const handlers = {
     onNewConnection: vi.fn(),
     onNewFolder: vi.fn(),
     onNewTerminal: vi.fn(),
     shellChoices,
+    lockedReason,
   };
   act(() =>
     root.render(
@@ -180,5 +181,29 @@ describe("ConnectionsNewMenu (#5848)", () => {
     await pickConnectionsNewMenuItem("connection-list-new-folder");
     expect(handlers.onNewFolder).toHaveBeenCalledTimes(1);
     expect(document.querySelector('[data-testid="connection-list-new-menu-content"]')).toBeNull();
+  });
+
+  it("with the connections locked, says why New connection and New folder are off (#9368)", async () => {
+    const reason =
+      "Your connections were saved by a newer termiHub. Get the latest version to add more.";
+    const handlers = render(SHELLS, reason);
+    await openConnectionsNewMenu();
+    for (const id of ["connection-list-new-connection", "connection-list-new-folder"]) {
+      const row = document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+      expect(row.getAttribute("aria-disabled")).toBe("true");
+      expect(row.textContent).toContain(reason);
+    }
+    // New terminal needs no saved file and stays on.
+    expect(
+      document
+        .querySelector('[data-testid="connection-list-new-terminal"]')
+        ?.getAttribute("aria-disabled")
+    ).toBeNull();
+    await act(async () => {
+      document
+        .querySelector<HTMLElement>('[data-testid="connection-list-new-connection"]')
+        ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(handlers.onNewConnection).not.toHaveBeenCalled();
   });
 });

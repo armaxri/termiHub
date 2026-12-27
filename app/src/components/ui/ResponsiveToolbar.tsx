@@ -34,6 +34,11 @@ export type ToolbarMenuEntry =
       /** Run once the menu has closed: the action opens a field to type in (#7907). */
       afterClose?: boolean;
       disabled?: boolean;
+      /**
+       * Off with a reason (#9023): the row stays reachable, does nothing and
+       * says why (a store a newer termiHub saved, #9368).
+       */
+      disabledReason?: string | null;
       /** A destructive entry (e.g. Clear history…): drawn in the danger tone. */
       danger?: boolean;
       testId?: string;
@@ -245,6 +250,7 @@ function renderEntries(
         key={entry.id}
         icon={entry.icon}
         disabled={entry.disabled}
+        disabledReason={entry.disabledReason}
         danger={entry.danger}
         onSelect={select(entry.onSelect, entry.afterClose)}
         data-testid={entry.testId}

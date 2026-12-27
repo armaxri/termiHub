@@ -36,6 +36,7 @@ import { getAllLeaves, updateLeaf } from "@/utils/panelTree";
 import { currentAgentsView } from "@/store/agentsBridge";
 import { currentConnectionsView } from "@/store/connectionsBridge";
 import { createLayoutCommit } from "./layoutCommit";
+import { refuseLockedCreate } from "./lockedCreate";
 import {
   agentContextFrom,
   deletedConnectionRefOf,
@@ -810,7 +811,9 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         };
       }),
 
-    openConnectionEditorTab: (connectionId, folderId, focusRequest, prefill) =>
+    openConnectionEditorTab: (connectionId, folderId, focusRequest, prefill) => {
+      // A new connection cannot be saved over a newer termiHub's file (#9368).
+      if (connectionId === "new" && refuseLockedCreate(get(), "connections")) return;
       setAndReseed((state) => {
         const allLeaves = getAllLeaves(state.rootPanel);
         const prefillKey = JSON.stringify(prefill ?? null);
@@ -894,7 +897,8 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           // Track the new tab's content (incl. connectionEditorMeta) in the map (#2283).
           tabContent: setTabContentEntry(state.tabContent, newTab),
         };
-      }),
+      });
+    },
 
     openAgentDefinitionEditorTab: (agentId, definitionId, folderId, focusRequest) =>
       setAndReseed((state) => {
@@ -1039,7 +1043,8 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
       return replaced;
     },
 
-    openServerEditorTab: (serverId, options) =>
+    openServerEditorTab: (serverId, options) => {
+      if (serverId === null && refuseLockedCreate(get(), "fileServers")) return;
       setAndReseed((state) => {
         const meta: ServerEditorMeta = {
           serverId,
@@ -1086,9 +1091,11 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           activePanelId: targetPanelId,
           tabContent: setTabContentEntry(state.tabContent, newTab),
         };
-      }),
+      });
+    },
 
-    openTunnelEditorTab: (tunnelId, options) =>
+    openTunnelEditorTab: (tunnelId, options) => {
+      if (tunnelId === null && refuseLockedCreate(get(), "tunnels")) return;
       setAndReseed((state) => {
         const allLeaves = getAllLeaves(state.rootPanel);
         // A new tunnel pre-bound to a connection is only the "same"
@@ -1148,7 +1155,8 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           // Track the new tab's content (incl. tunnelEditorMeta) in the map (#2283).
           tabContent: setTabContentEntry(state.tabContent, newTab),
         };
-      }),
+      });
+    },
 
     selectPlugin: (pluginId) =>
       setAndReseed((state) => {
@@ -1206,7 +1214,8 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         };
       }),
 
-    openWorkspaceEditorTab: (workspaceId, focusRequest) =>
+    openWorkspaceEditorTab: (workspaceId, focusRequest) => {
+      if (workspaceId === null && refuseLockedCreate(get(), "workspaces")) return;
       setAndReseed((state) => {
         const allLeaves = getAllLeaves(state.rootPanel);
 
@@ -1261,6 +1270,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           // Track the new tab's content (incl. workspaceEditorMeta) in the map (#2283).
           tabContent: setTabContentEntry(state.tabContent, newTab),
         };
-      }),
+      });
+    },
   };
 };
