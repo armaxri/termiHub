@@ -2701,9 +2701,13 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
                       {previewTypeNote(selectedType)}
                     </span>
                   )}
-                  {selectedTypeIsPreview && typeDropNote && " "}
                   {typeDropNote && (
-                    <span data-testid="connection-editor-type-drop-note">{typeDropNote}</span>
+                    <span
+                      className="connection-editor__type-drop-note"
+                      data-testid="connection-editor-type-drop-note"
+                    >
+                      {typeDropNote}
+                    </span>
                   )}
                 </>
               ) : undefined

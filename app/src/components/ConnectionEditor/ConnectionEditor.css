@@ -540,3 +540,9 @@
 .connection-editor__automation-link {
   font-size: inherit;
 }
+
+/* What a saved connection's new type drops (#9446): its own line under Type,
+   below a preview type's note. */
+.connection-editor__type-drop-note {
+  display: block;
+}
