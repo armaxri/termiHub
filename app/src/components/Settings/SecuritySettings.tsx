@@ -47,6 +47,7 @@ import { credentialStorageNeedsChoice } from "@/utils/credentialStorageChoice";
 import {
   CREDENTIAL_STORAGE_NOT_CHOSEN_TEXT,
   credentialStorageChoices,
+  systemStoreUnreachableText,
 } from "@/utils/credentialStorageCopy";
 import { PasswordLockState } from "./PasswordLockState";
 import {
@@ -181,6 +182,9 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
     : null;
 
   const currentMode = credentialStoreStatus?.mode ?? "none";
+  // Reported only before a choice: `false` when the system store can't be
+  // reached, so the cards badge Master password and say why (#9484, as #9477).
+  const systemStoreReachable = credentialStoreStatus?.systemStoreReachable;
   // No choice made yet (#6695): storage is off by default, but no card is
   // selected, so "Don't save passwords" is not shown as the user's choice while
   // the first save still asks where to keep passwords.
@@ -283,6 +287,9 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
    * A switch that moves or deletes saved passwords asks first, naming how many and
    * from where (#5837); one with nothing saved switches at once. A master password
    * always shows its setup form.
+   *
+   * A system store the backend found unreachable (#9484) is probed again first;
+   * still unreachable, the switch stops with the same reason line its card shows.
    */
   const handleModeSelect = useCallback(
     async (mode: CredentialStorageMode) => {
@@ -298,6 +305,15 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
         return;
       }
       if (mode === currentMode) return;
+      if (mode === "os_keychain" && systemStoreReachable === false) {
+        // The keyring may have started since; only a fresh probe may say so.
+        await loadCredentialStoreStatus();
+        const fresh = useAppStore.getState().credentialStoreStatus?.systemStoreReachable;
+        if (fresh === false) {
+          setDirectSwitchError(systemStoreUnreachableText());
+          return;
+        }
+      }
       if (
         currentMode === "master_password" &&
         mode !== "master_password" &&
@@ -329,6 +345,8 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
     [
       currentMode,
       needsChoice,
+      systemStoreReachable,
+      loadCredentialStoreStatus,
       setCredentialStoreStatus,
       switching,
       credentialStoreStatus?.status,
@@ -347,6 +365,7 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
   const handleModePick = useCallback(
     (mode: CredentialStorageMode) => {
       setPicked({ mode, from: shownMode });
+      setDirectSwitchError("");
       if (confirmSwitch && confirmSwitch !== mode) resetSwitchDialogs();
     },
     [shownMode, confirmSwitch, resetSwitchDialogs]
@@ -526,7 +545,11 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
             disabled={switching}
             aria-label="Storage mode"
             data-testid="storage-mode-group"
-            options={credentialStorageRadioOptions(storageModeTestId, isPortableMode)}
+            options={credentialStorageRadioOptions(
+              storageModeTestId,
+              isPortableMode,
+              systemStoreReachable
+            )}
           />
           {chosenMode !== "" && chosenMode !== shownMode && !confirmSwitch && !switching && (
             <div className="settings-panel__inline-dialog-actions">
