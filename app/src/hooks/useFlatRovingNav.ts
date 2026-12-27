@@ -284,6 +284,13 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
       onFocus: () => {
         setActiveIndex(index);
         setPicked(true);
+        // A row that cannot be selected (a folder) takes a single selection
+        // with it, so only the picked row shows selected (#9685).
+        const select = actionsRef.current.select;
+        const item = items[index];
+        if (select && item !== undefined && select.idOf(item) === null) {
+          if (select.selection.selectedIds.size === 1) select.selection.clearSelection();
+        }
       },
       role: "treeitem",
       "aria-level": 1,
@@ -299,21 +306,23 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
         .join(" "),
       "data-roving-index": index,
     }),
-    [getRowRef, activeIndex, setActiveIndex, canRename, canDelete, canMove, hasRun, runsAt]
+    [getRowRef, activeIndex, setActiveIndex, canRename, canDelete, canMove, hasRun, runsAt, items]
   );
 
   const selectedIndex = picked ? activeIndex : -1;
   // The row that was picked before a press, for a click that extends from it.
   const pickedBeforePressRef = useRef<T | undefined>(undefined);
-  // A multi-selection draws its rows selected; otherwise the picked row is.
-  const multi = selection !== undefined && selection.selectedIds.size > 1;
+  // A list with a selection draws its selected rows; with none (focus came by
+  // Tab, or a single-select list) the picked row is drawn selected.
+  const hasSelection = selection !== undefined && selection.selectedIds.size > 0;
   const getRowProps = useCallback(
     (index: number): FlatRovingRowProps<E> => {
       const item = items[index];
       const id = item !== undefined && idOf ? idOf(item) : null;
       const props: FlatRovingRowProps<E> = {
         ...getItemProps(index),
-        selected: multi && id !== null ? selection.selectedIds.has(id) : index === selectedIndex,
+        selected:
+          hasSelection && id !== null ? selection.selectedIds.has(id) : index === selectedIndex,
         onPointerDown: () => {
           pickedBeforePressRef.current = selectedIndex >= 0 ? items[selectedIndex] : undefined;
           setActiveIndex(index);
@@ -336,7 +345,7 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
       }
       return props;
     },
-    [getItemProps, selectedIndex, setActiveIndex, items, idOf, multi, selection]
+    [getItemProps, selectedIndex, setActiveIndex, items, idOf, hasSelection, selection]
   );
   return { activeIndex, selectedIndex, onKeyDown, getItemProps, getRowProps, focusRow };
 }
