@@ -4,10 +4,29 @@ import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, Tooltip } from "@/components/ui";
 import type { TransferQueueState } from "@/types/transfer";
 import { t } from "@/i18n/catalog";
-
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import {
+  transferCancelInPlaceLabel,
+  transferControlLabel,
+  transferRevealLabel,
+} from "./transferControlLabels";
+
 /** Props for {@link TransferControls}. */
 export interface TransferControlsProps {
+  /**
+   * The name of the file the row moves, or of the folder for a folder row
+   * (#9404): every control names it ("Pause report.pdf"), so a screen reader
+   * says which row a button acts on. See `transferControlLabel`.
+   */
+  name: string;
+  /** A folder row (#9133): the controls say "folder <name>". */
+  folder?: boolean;
+  /**
+   * `-1` inside a roving list (#9404): the row is the list's one tab stop and
+   * the arrow keys reach its controls, so they stay out of the Tab order.
+   * Omitted, each control is its own tab stop.
+   */
+  controlTabIndex?: -1;
   /** Current lifecycle state, driving which controls are shown. */
   state: TransferQueueState;
   /** Pause an active transfer. */
@@ -64,7 +83,7 @@ const ICON = ICON_SIZE.sm;
  * transfer stops it, and the `X` means Close or Dismiss elsewhere.
  *
  * Remove only drops the row from the list, so it is a "list ×" icon labelled
- * "Remove from list" — never a trash can, which reads as deleting the file
+ * "Remove <name> from the list" — never a trash can, which reads as deleting the file
  * (#5625).
  *
  * Every Transfer Queue row is a queued transfer on the backend's transfer queue
@@ -73,6 +92,9 @@ const ICON = ICON_SIZE.sm;
  * retry, so these controls
  * render for every row (#3304). Byte-based remote-agent transfers never create
  * a row.
+ *
+ * Every control's accessible name says which file it acts on ("Pause
+ * report.pdf", #9404); the tooltips stay the short verb.
  *
  * Each button composes the shared {@link Button} primitive (ghost, icon-only);
  * async control handlers drive the primitive's pending → error/success
@@ -94,9 +116,13 @@ export const TransferControls = memo(function TransferControls({
   retryDescribedBy,
   retryUnavailableReason = null,
   inPlace = false,
+  name,
+  folder = false,
+  controlTabIndex,
 }: TransferControlsProps) {
   const canRetry = state === "failed" || state === "cancelled";
   const retryUnavailable = state === "failed" && !!retryUnavailableReason;
+  const target = { name, folder };
   return (
     <span className="transfer-row__actions">
       {state === "active" && (
@@ -105,7 +131,8 @@ export const TransferControls = memo(function TransferControls({
             iconOnly
             variant="ghost"
             size="sm"
-            aria-label="Pause transfer"
+            aria-label={transferControlLabel("pause", target)}
+            tabIndex={controlTabIndex}
             data-testid="transfer-pause"
             icon={<Pause size={ICON} />}
             onClick={onPause}
@@ -119,7 +146,8 @@ export const TransferControls = memo(function TransferControls({
             iconOnly
             variant="ghost"
             size="sm"
-            aria-label="Resume transfer"
+            aria-label={transferControlLabel("resume", target)}
+            tabIndex={controlTabIndex}
             data-testid="transfer-resume"
             icon={<Play size={ICON} />}
             onClick={onResume}
@@ -135,7 +163,8 @@ export const TransferControls = memo(function TransferControls({
           iconOnly
           variant="ghost"
           size="sm"
-          aria-label="Retry transfer"
+          aria-label={transferControlLabel("retry", target)}
+          tabIndex={controlTabIndex}
           aria-describedby={retryDescribedBy}
           tooltip="Retry"
           disabledReason={retryUnavailable ? retryUnavailableReason : null}
@@ -152,7 +181,10 @@ export const TransferControls = memo(function TransferControls({
             iconOnly
             variant="ghost"
             size="sm"
-            aria-label={inPlace ? t("transfer.cancel.inPlace.label") : "Cancel transfer"}
+            aria-label={
+              inPlace ? transferCancelInPlaceLabel(target) : transferControlLabel("cancel", target)
+            }
+            tabIndex={controlTabIndex}
             data-testid="transfer-cancel"
             icon={<MEANING_ICONS.stop size={ICON} />}
             onClick={onCancel}
@@ -166,7 +198,8 @@ export const TransferControls = memo(function TransferControls({
             iconOnly
             variant="ghost"
             size="sm"
-            aria-label={revealLabel}
+            aria-label={transferRevealLabel(revealLabel, target)}
+            tabIndex={controlTabIndex}
             data-testid="transfer-reveal"
             icon={<FolderOpen size={ICON} />}
             onClick={onReveal}
@@ -180,7 +213,8 @@ export const TransferControls = memo(function TransferControls({
             iconOnly
             variant="ghost"
             size="sm"
-            aria-label="Remove from list"
+            aria-label={transferControlLabel("remove", target)}
+            tabIndex={controlTabIndex}
             data-testid="transfer-remove"
             icon={<ListX size={ICON} />}
             onClick={onRemove}

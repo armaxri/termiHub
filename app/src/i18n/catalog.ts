@@ -3001,7 +3001,9 @@ const en = {
   // it in place (#7299): the Cancel control says what a cancel leaves behind.
   "transfer.cancel.inPlace.tooltip":
     "Cancel. This server can't replace the file in one step, so the remote file may be left partly written.",
-  "transfer.cancel.inPlace.label": "Cancel transfer (the remote file may be left partly written)",
+  "transfer.cancel.inPlace.label": "Cancel {name} (the remote file may be left partly written)",
+  // Clear finished with nothing finished stays focusable with its reason (#9404).
+  "transfer.clearFinished.none": "Nothing has finished yet",
   // ... and a failed in-place upload says what it left behind (#9135).
   "transfer.failed.inPlace.note":
     "This server can't replace the file in one step, so the remote file may be left partly written. Retry to finish it.",
