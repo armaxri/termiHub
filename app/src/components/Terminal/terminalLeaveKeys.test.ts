@@ -163,3 +163,42 @@ describe("offer / hide", () => {
     expect(currentTerminalLeaveHint()).toBeNull();
   });
 });
+
+describe("the leave keys on a Mac keyboard (#9411)", () => {
+  const originalUserAgent = Object.getOwnPropertyDescriptor(window.navigator, "userAgent");
+
+  beforeEach(() => {
+    Object.defineProperty(window.navigator, "userAgent", {
+      configurable: true,
+      get: () => "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+  });
+
+  afterEach(() => {
+    if (originalUserAgent) Object.defineProperty(window.navigator, "userAgent", originalUserAgent);
+    else delete (window.navigator as { userAgent?: string }).userAgent;
+  });
+
+  it("names Cmd+Esc, which needs no fn, in the description and the chip", () => {
+    expect(terminalLeaveDescription()).toBe(
+      "Press Cmd+Esc to move to the next area, Shift+Cmd+Esc to go back."
+    );
+    expect(terminalLeaveHintText()).toBe("Cmd+Esc leaves the terminal");
+  });
+
+  it("says to hold fn when only an F-key is left after a rebind", () => {
+    setOverride(LEAVE_NEXT_ACTION, { key: "F7", meta: true });
+    unbindAction(LEAVE_PREV_ACTION);
+    expect(terminalLeaveDescription()).toBe(
+      "Press Cmd+F7 to move to the next area. On a laptop keyboard, hold fn with the F-key."
+    );
+    expect(terminalLeaveHintText()).toBe(
+      "Cmd+F7 leaves the terminal (hold fn on a laptop keyboard)"
+    );
+  });
+
+  it("a rebind to a key without an F-key carries no fn note", () => {
+    setOverride(LEAVE_NEXT_ACTION, { key: "j", meta: true, alt: true });
+    expect(terminalLeaveHintText()).toBe("Option+Cmd+J leaves the terminal");
+  });
+});

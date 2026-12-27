@@ -788,6 +788,12 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     sameActionAs: "focus-next-region",
     // Cmd on macOS: Ctrl+F6 is the system "move focus to floating window" key.
     macDefault: { key: "F6", meta: true },
+    // A Mac keyboard's top row sends media keys unless fn is held, so Cmd+F6
+    // toggles Do Not Disturb there (#9411). Cmd+Esc needs no fn, is a named key
+    // on every layout, and is no macOS shortcut (Cmd+Option+Esc is Force
+    // Quit). Not Ctrl+Option+Tab: that is VoiceOver's "pass the next key".
+    // Being global, it also cycles the landmarks outside a terminal.
+    macAlternates: [{ key: "Escape", meta: true }],
     winLinuxDefault: { key: "F6", ctrl: true },
     configurable: true,
   },
@@ -797,6 +803,8 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     category: "navigation",
     sameActionAs: "focus-prev-region",
     macDefault: { key: "F6", meta: true, shift: true },
+    // See focus-next-region-anywhere (#9411).
+    macAlternates: [{ key: "Escape", meta: true, shift: true }],
     winLinuxDefault: { key: "F6", ctrl: true, shift: true },
     configurable: true,
   },
@@ -1860,12 +1868,64 @@ export function getActionAccelerator(action: string): string | null {
   const combo = getEffectiveCombo(action);
   if (!combo) return null;
   const primary = formatBindingForDisplay(combo);
-  if (isUnboundCombo(combo) || isLayoutSafeBinding(combo)) return primary;
+  if (isUnboundCombo(combo)) return primary;
+  const mac = isMac();
+  const needsFn = mac && bindingNeedsFn(combo);
+  if (isLayoutSafeBinding(combo) && !needsFn) return primary;
   // The primary key needs Option/AltGr or is a dead key on some layouts, and
   // the layout can't be read here (#9410): name the alternate every layout can
-  // press too, e.g. "Ctrl+Shift+` / Alt+Shift+N".
-  const safe = getEffectiveAlternates(action).find(isLayoutSafeCombo);
+  // press too, e.g. "Ctrl+Shift+` / Alt+Shift+N". An F-key needs fn on a Mac
+  // keyboard (#9411), so there the alternate also avoids F-keys.
+  const safe = getEffectiveAlternates(action).find(
+    (c) => isLayoutSafeCombo(c) && !(mac && isFunctionKey(c.key))
+  );
   return safe ? `${primary} / ${formatComboForDisplay(safe)}` : primary;
+}
+
+/** Whether `key` is a function key, `F1` to `F24`. */
+export function isFunctionKey(key: string): boolean {
+  return /^F([1-9]|1\d|2[0-4])$/.test(key);
+}
+
+/**
+ * Whether pressing `binding` on a Mac keyboard takes fn (#9411): a step of it
+ * is a function key, which the top row sends as a media key (brightness, Do
+ * Not Disturb, …) unless fn is held or the user switched that off in System
+ * Settings. The app can't read that setting.
+ */
+export function bindingNeedsFn(binding: KeyCombo | KeyCombo[]): boolean {
+  return normalizeSequence(binding).some((c) => isFunctionKey(c.key));
+}
+
+/**
+ * The key to name for `action` where only one fits, e.g. the terminal leave
+ * chip (#9411), with whether it takes fn. On macOS the first effective binding
+ * that is no F-key wins ("Cmd+Esc" over "Cmd+F6"); otherwise, and on
+ * Windows/Linux, the primary. `null` when the action is unbound.
+ */
+export function getFnFreeAccelerator(
+  action: string,
+  mac: boolean = isMac()
+): { text: string; needsFn: boolean } | null {
+  const bindings = getEffectiveBindings(action);
+  if (bindings.length === 0) return null;
+  const chosen = (mac && bindings.find((b) => !bindingNeedsFn(b))) || bindings[0];
+  return { text: formatBindingForDisplay(chosen, mac), needsFn: mac && bindingNeedsFn(chosen) };
+}
+
+/**
+ * A note for an action with a function key on macOS (#9411): "hold fn for F6
+ * on a laptop keyboard", naming the first F-key among its effective bindings.
+ * `null` on Windows/Linux, where F-keys mostly reach apps directly, and for an
+ * action with no F-key.
+ */
+export function fnKeyNote(action: string, mac: boolean = isMac()): string | null {
+  if (!mac) return null;
+  for (const b of getEffectiveBindings(action)) {
+    const fkey = normalizeSequence(b).find((c) => isFunctionKey(c.key));
+    if (fkey) return `hold fn for ${fkey.key} on a laptop keyboard`;
+  }
+  return null;
 }
 
 /**
