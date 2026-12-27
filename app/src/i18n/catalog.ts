@@ -250,6 +250,10 @@ const en = {
   "connection.containerList.stoppedPicked":
     "Stopped. termiHub offers to start it when you connect.",
   "combobox.showSuggestions": "Show suggestions for {label}",
+  // The one detected-target picker (#9505).
+  "targetPicker.default": "default",
+  "targetPicker.details": "Details",
+  "targetPicker.notListed": "{value} (not found)",
   // An unusable SSH key, no shared SSH algorithm, a refusing proxy and a
   // refused shell (#6589).
   "connection.heading.keyUnusable": "The SSH key file can't be read",
@@ -1308,6 +1312,7 @@ const en = {
   "serialPort.found.one": "1 port found",
   "serialPort.found.many": "{count} ports found",
   "serialPort.showList": "Show detected serial ports",
+  "serialPort.newChip": "new",
   "serialPort.pick.heading": "Ports found now",
   "serialPort.pick.use": "Use {port}",
   "serialPort.pick.sameDevice": "Same device",

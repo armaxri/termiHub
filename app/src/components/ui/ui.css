@@ -744,7 +744,47 @@ svg.attention-mark--on-fill {
 }
 
 .ui-combobox__option-label {
+  /* A state chip ("Stopped", "default") sits beside the label (#9505). */
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-xs);
   overflow-wrap: anywhere;
+}
+
+/* Grouped options (a Compose project, #9505): a quiet heading per run. */
+.ui-combobox__section {
+  list-style: none;
+}
+
+.ui-combobox__section + .ui-combobox__section,
+.ui-combobox__option + .ui-combobox__section {
+  margin-top: var(--spacing-xs);
+}
+
+.ui-combobox__group {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-combobox__group-label {
+  padding: var(--spacing-xxs) var(--spacing-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* ── Detected-target picker (#9505): combobox + refresh + one status line ── */
+.ui-target-picker__row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.ui-target-picker__row .ui-combobox {
+  flex: 1;
+  min-width: 0;
 }
 
 .ui-combobox__option-desc {

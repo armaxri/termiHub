@@ -1,6 +1,7 @@
 import React, { forwardRef, useId, useRef, useState } from "react";
 import * as RadixPopover from "@radix-ui/react-popover";
 import { ChevronDown } from "lucide-react";
+import { Chip } from "./Chip";
 import { Input } from "./Input";
 import { useModalPortalContainer } from "./Modal";
 import "./ui.css";
@@ -13,6 +14,17 @@ export interface ComboboxOption {
   label: string;
   /** A second, quieter line under the label (e.g. the device behind a port). */
   description?: string;
+  /**
+   * A short state chip beside the label, e.g. "Stopped" or "default" (#9505).
+   * It is part of the option's accessible name.
+   */
+  chip?: string;
+  /**
+   * The heading this option is listed under, e.g. a Compose project (#9505).
+   * Consecutive options with the same group share one heading; options
+   * without a group are listed without one.
+   */
+  group?: string;
 }
 
 /**
@@ -41,22 +53,53 @@ export interface ComboboxProps {
   /** Disable the whole control. */
   disabled?: boolean;
   /**
+   * Whether `option` matches the typed `query`. Defaults to a case-insensitive
+   * substring match on the value or label; a field can widen it, e.g. a
+   * container matched by its image or an ID prefix (#9505).
+   */
+  filter?: (option: ComboboxOption, query: string) => boolean;
+  /**
    * Test hook on the input. The chevron gets `<testid>-toggle`, the open list
    * `<testid>-listbox`.
    */
   "data-testid"?: string;
 }
 
-/** The options whose value or label contains `query` (case-insensitive). */
+/** Whether `option`'s value or label contains `query` (case-insensitive). */
+function defaultFilter(option: ComboboxOption, query: string): boolean {
+  const needle = query.toLowerCase();
+  return option.value.toLowerCase().includes(needle) || option.label.toLowerCase().includes(needle);
+}
+
+/** The options matching `query`; `null` keeps them all. */
 function filterOptions(
   options: readonly ComboboxOption[],
-  query: string | null
+  query: string | null,
+  matches: (option: ComboboxOption, query: string) => boolean
 ): readonly ComboboxOption[] {
   if (!query) return options;
-  const needle = query.toLowerCase();
-  return options.filter(
-    (o) => o.value.toLowerCase().includes(needle) || o.label.toLowerCase().includes(needle)
-  );
+  return options.filter((o) => matches(o, query));
+}
+
+/** One run of consecutive options sharing a group, with its first index. */
+interface OptionSection {
+  group: string | undefined;
+  start: number;
+  options: readonly ComboboxOption[];
+}
+
+/** `options` cut into runs of the same {@link ComboboxOption.group}. */
+function sectionsOf(options: readonly ComboboxOption[]): OptionSection[] {
+  const sections: OptionSection[] = [];
+  options.forEach((option, index) => {
+    const last = sections[sections.length - 1];
+    if (last && last.group === option.group) {
+      (last.options as ComboboxOption[]).push(option);
+    } else {
+      sections.push({ group: option.group, start: index, options: [option] });
+    }
+  });
+  return sections;
 }
 
 /**
@@ -78,6 +121,7 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
     placeholder,
     error = false,
     disabled = false,
+    filter = defaultFilter,
     ...rest
   },
   ref
@@ -91,7 +135,7 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
   const portalContainer = useModalPortalContainer();
   const listId = useId();
   const testid = rest["data-testid"];
-  const shown = filterOptions(options, query);
+  const shown = filterOptions(options, query, filter);
   const isOpen = open && shown.length > 0;
   const optionId = (index: number) => `${listId}-opt-${index}`;
 
@@ -102,7 +146,7 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
   };
 
   const openList = (nextQuery: string | null, from: "first" | "last" = "first") => {
-    const list = filterOptions(options, nextQuery);
+    const list = filterOptions(options, nextQuery, filter);
     if (list.length === 0) return;
     const current = list.findIndex((o) => o.value === value);
     setQuery(nextQuery);
@@ -150,7 +194,7 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
       setQuery(null);
       return;
     }
-    const list = filterOptions(options, text);
+    const list = filterOptions(options, text, filter);
     setQuery(text);
     setActive(-1);
     setOpen(list.length > 0);
@@ -161,6 +205,33 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
     else openList(null);
     inputRef.current?.focus();
   };
+
+  const renderOption = (option: ComboboxOption, index: number) => (
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events -- WAI-ARIA combobox: focus stays in the input, whose arrow/Enter keys drive these options via aria-activedescendant
+    <li
+      key={option.value}
+      id={optionId(index)}
+      role="option"
+      className="ui-combobox__option"
+      aria-selected={option.value === value}
+      data-active={index === active || undefined}
+      data-value={option.value}
+      onMouseDown={(e) => e.preventDefault()}
+      onMouseEnter={() => setActive(index)}
+      onClick={() => pick(option)}
+    >
+      <span className="ui-combobox__option-label">
+        {option.label}
+        {option.chip && (
+          <Chip
+            label={option.chip}
+            data-testid={testid ? `${testid}-chip-${option.value}` : undefined}
+          />
+        )}
+      </span>
+      {option.description && <span className="ui-combobox__option-desc">{option.description}</span>}
+    </li>
+  );
 
   return (
     <RadixPopover.Root open={isOpen} onOpenChange={(next) => (next ? openList(null) : close())}>
@@ -227,26 +298,31 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
             aria-label={toggleLabel}
             data-testid={testid ? `${testid}-listbox` : undefined}
           >
-            {shown.map((option, index) => (
-              // eslint-disable-next-line jsx-a11y/click-events-have-key-events -- WAI-ARIA combobox: focus stays in the input, whose arrow/Enter keys drive these options via aria-activedescendant
-              <li
-                key={option.value}
-                id={optionId(index)}
-                role="option"
-                className="ui-combobox__option"
-                aria-selected={option.value === value}
-                data-active={index === active || undefined}
-                data-value={option.value}
-                onMouseDown={(e) => e.preventDefault()}
-                onMouseEnter={() => setActive(index)}
-                onClick={() => pick(option)}
-              >
-                <span className="ui-combobox__option-label">{option.label}</span>
-                {option.description && (
-                  <span className="ui-combobox__option-desc">{option.description}</span>
-                )}
-              </li>
-            ))}
+            {sectionsOf(shown).map((section) => {
+              const items = section.options.map((option, offset) =>
+                renderOption(option, section.start + offset)
+              );
+              if (section.group === undefined) return items;
+              const groupLabelId = `${listId}-group-${section.start}`;
+              return (
+                <li
+                  key={`group-${section.start}`}
+                  role="presentation"
+                  className="ui-combobox__section"
+                >
+                  <div
+                    id={groupLabelId}
+                    className="ui-combobox__group-label"
+                    data-testid={testid ? `${testid}-group` : undefined}
+                  >
+                    {section.group}
+                  </div>
+                  <ul role="group" className="ui-combobox__group" aria-labelledby={groupLabelId}>
+                    {items}
+                  </ul>
+                </li>
+              );
+            })}
           </ul>
         </RadixPopover.Content>
       </RadixPopover.Portal>
