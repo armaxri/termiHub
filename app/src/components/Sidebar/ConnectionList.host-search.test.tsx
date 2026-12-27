@@ -11,7 +11,7 @@ import { useAppStore } from "@/store/appStore";
 import { ConnectionList } from "./ConnectionList";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
-import { TooltipProvider } from "@/components/ui";
+import { TooltipProvider, toast } from "@/components/ui";
 import type { SavedConnection, RemoteAgentDefinition } from "@/types/connection";
 import { flushAsync } from "@/test/flushAsync";
 
@@ -60,6 +60,8 @@ async function render() {
     powerMonitoringEnabled: false,
     fileBrowserEnabled: false,
     experimentalFeaturesEnabled: false,
+    defaultUser: undefined,
+    defaultSshKeyPath: undefined,
   });
   seedConnectionsRegion({ connections: [saved] });
   await act(async () => {
@@ -144,10 +146,47 @@ describe("ConnectionList — search for an unsaved host (#8467)", () => {
     expect(connect).toHaveBeenCalledTimes(1);
     const synthetic = connect.mock.calls[0][0];
     expect(synthetic.id).toBe("");
-    expect(synthetic.config).toEqual({
+    expect(synthetic.config).toMatchObject({
       type: "ssh",
-      config: { host: "newhost.example", port: 2200, username: "ops" },
+      config: { host: "newhost.example", port: 2200, username: "ops", authMethod: "key" },
     });
+  });
+
+  // #9356: the connect gets the defaults a new SSH connection gets.
+  it("Connect uses Settings' Default user and Default SSH key", async () => {
+    await render();
+    seedSettings({ defaultUser: "deploy", defaultSshKeyPath: "~/.ssh/id_work" });
+    search("newhost.example:2200");
+    await act(async () => {
+      q("connections-filter-empty-connect")!.click();
+    });
+    expect(connect).toHaveBeenCalledTimes(1);
+    expect(connect.mock.calls[0][0].config).toMatchObject({
+      type: "ssh",
+      config: {
+        host: "newhost.example",
+        port: 2200,
+        username: "deploy",
+        authMethod: "key",
+        keyPath: "~/.ssh/id_work",
+      },
+    });
+  });
+
+  it("Connect without a user or Default user says so and does not connect", async () => {
+    const failureSpy = vi.spyOn(toast, "failure").mockImplementation(() => "id");
+    await render();
+    search("newhost.example:2200");
+    await act(async () => {
+      q("connections-filter-empty-connect")!.click();
+    });
+    expect(connect).not.toHaveBeenCalled();
+    expect(failureSpy).toHaveBeenCalledWith({
+      title: "Couldn't connect to newhost.example",
+      reason: "No user name to sign in with.",
+      next: "Add user@ or set a default user in Settings.",
+    });
+    failureSpy.mockRestore();
   });
 
   it("Save as new connection opens the editor filled in", async () => {

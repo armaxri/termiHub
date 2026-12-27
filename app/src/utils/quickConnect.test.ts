@@ -1,10 +1,54 @@
 import { describe, it, expect } from "vitest";
+import type { ConnectionTypeInfo } from "@/services/api";
 import {
   hostQueryConfig,
   parseHostQuery,
   parseQuickConnect,
+  parseQuickConnectInput,
   quickConnectConfig,
+  quickConnectUserError,
 } from "./quickConnect";
+
+/** The parts of the SSH schema the new-connection defaults read (#9356). */
+const SSH_TYPE = {
+  typeId: "ssh",
+  displayName: "SSH",
+  icon: "ssh",
+  schema: {
+    groups: [
+      {
+        key: "connection",
+        label: "Connection",
+        fields: [
+          { key: "host", label: "Host", fieldType: { type: "text" }, required: true },
+          { key: "username", label: "Username", fieldType: { type: "text" }, required: false },
+        ],
+      },
+      {
+        key: "authentication",
+        label: "Authentication",
+        fields: [
+          {
+            key: "authMethod",
+            label: "Method",
+            fieldType: {
+              type: "select",
+              options: [
+                { value: "key", label: "SSH key" },
+                { value: "password", label: "Password" },
+                { value: "agent", label: "SSH agent" },
+              ],
+            },
+            required: true,
+            default: "key",
+          },
+          { key: "keyPath", label: "Key path", fieldType: { type: "text" }, required: false },
+        ],
+      },
+    ],
+  },
+  capabilities: { monitoring: true, fileBrowser: true, resize: true, persistent: false },
+} as unknown as ConnectionTypeInfo;
 
 describe("parseQuickConnect", () => {
   it("parses user@host", () => {
@@ -58,19 +102,102 @@ describe("parseQuickConnect", () => {
   });
 });
 
+describe("parseQuickConnectInput (#9356)", () => {
+  it.each([
+    ["db01:99999", "Port must be a number from 1 to 65535"],
+    ["db01:0", "Port must be a number from 1 to 65535"],
+    ["db01:abc", "Port must be a number from 1 to 65535"],
+    ["ops@db01:", "Port must be a number from 1 to 65535"],
+    ["[::1]:70000", "Port must be a number from 1 to 65535"],
+    ["db 01", "A host can't contain spaces"],
+    ["my user@db01", "A user name can't contain spaces"],
+    ["", "Enter a host to connect to, e.g. user@host or host:port"],
+    ["ops@", "Enter a host to connect to, e.g. user@host or host:port"],
+  ])("refuses %j with a reason", (text, error) => {
+    expect(parseQuickConnectInput(text)).toEqual({ ok: false, error });
+    expect(parseQuickConnect(text)).toBeNull();
+  });
+
+  it("never folds a bad port into the host", () => {
+    expect(parseQuickConnect("db01:99999")).toBeNull();
+  });
+
+  it("keeps a bare IPv6 address whole", () => {
+    expect(parseQuickConnectInput("ops@fe80::1")).toEqual({
+      ok: true,
+      target: { username: "ops", host: "fe80::1", port: 22 },
+    });
+  });
+});
+
+describe("quickConnectUserError (#9356)", () => {
+  it("asks for a user when neither user@ nor a default user gives one", () => {
+    expect(quickConnectUserError({ host: "db01", port: 22 })).toBe(
+      "Add user@ or set a default user in Settings"
+    );
+  });
+
+  it("is null when there is a user", () => {
+    expect(quickConnectUserError({ username: "ops", host: "db01", port: 22 })).toBeNull();
+  });
+});
+
 describe("quickConnectConfig", () => {
   it("builds an SSH config with user, host and port", () => {
-    expect(quickConnectConfig({ username: "admin", host: "h", port: 22 })).toEqual({
-      type: "ssh",
-      config: { host: "h", port: 22, username: "admin" },
-    });
+    const { config } = quickConnectConfig({ username: "admin", host: "h", port: 22 });
+    expect(config).toMatchObject({ host: "h", port: 22, username: "admin" });
   });
 
   it("omits the username when absent", () => {
-    expect(quickConnectConfig({ host: "h", port: 22 })).toEqual({
-      type: "ssh",
-      config: { host: "h", port: 22 },
-    });
+    const { type, config } = quickConnectConfig({ host: "h", port: 22 });
+    expect(type).toBe("ssh");
+    expect(config).not.toHaveProperty("username");
+  });
+
+  // #9356: without a method the backend fell back to password auth with an
+  // empty secret, so keys and the default identities were never tried.
+  it("carries an auth method even before the SSH type is known", () => {
+    const { config } = quickConnectConfig({ username: "ops", host: "db01", port: 22 });
+    expect(config.authMethod).toBe("key");
+  });
+
+  it("starts from the new-connection defaults of the SSH type", () => {
+    const { config } = quickConnectConfig(
+      { username: "ops", host: "db01", port: 2222 },
+      { sshType: SSH_TYPE, settings: {} }
+    );
+    expect(config).toMatchObject({ host: "db01", port: 2222, username: "ops", authMethod: "key" });
+    expect(config.keyPath).toBeUndefined();
+  });
+
+  it("applies Settings' Default SSH key", () => {
+    const settings = { defaultSshKeyPath: "~/.ssh/id_work" };
+    for (const sshType of [SSH_TYPE, undefined]) {
+      const { config } = quickConnectConfig(
+        { username: "ops", host: "db01", port: 22 },
+        {
+          sshType,
+          settings,
+        }
+      );
+      expect(config).toMatchObject({ authMethod: "key", keyPath: "~/.ssh/id_work" });
+    }
+  });
+
+  it("applies Settings' Default user when the target has none", () => {
+    const { config } = quickConnectConfig(
+      { host: "db01", port: 22 },
+      { sshType: SSH_TYPE, settings: { defaultUser: "deploy" } }
+    );
+    expect(config.username).toBe("deploy");
+  });
+
+  it("lets a typed user win over the Default user", () => {
+    const { config } = quickConnectConfig(
+      { username: "ops", host: "db01", port: 22 },
+      { sshType: SSH_TYPE, settings: { defaultUser: "deploy" } }
+    );
+    expect(config.username).toBe("ops");
   });
 });
 
