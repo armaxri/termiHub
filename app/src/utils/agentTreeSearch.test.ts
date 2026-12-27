@@ -4,6 +4,7 @@ import {
   filterAgentTree,
   agentDefinitionMatchesQuery,
   agentNameMatchesQuery,
+  agentTreeMatchNames,
 } from "./agentTreeSearch";
 import type { AgentDefinitionInfo, AgentFolderInfo } from "@/services/api";
 
@@ -136,5 +137,22 @@ describe("filterAgentTree", () => {
     expect(result!.matchCount).toBe(0);
     expect(agentTreeHasMatch(result)).toBe(false);
     expect(agentTreeHasMatch(null)).toBe(false);
+  });
+});
+
+describe("agentTreeMatchNames (#9468)", () => {
+  it("names one row per counted match: matched folders, then own-matching definitions", () => {
+    const folders = [folder("f1", "web racks"), folder("f2", "Other")];
+    const defs = [
+      def("d1", "inside", "f1"),
+      def("d2", "web prod", "f2"),
+      def("d3", "db"),
+      def("d4", "web dev"),
+    ];
+    const filter = filterAgentTree("web", folders, defs)!;
+    const names = agentTreeMatchNames(filter, folders, defs);
+    // "inside" shows only because its folder matched, so it is not counted.
+    expect(names).toEqual(["web racks", "web prod", "web dev"]);
+    expect(names).toHaveLength(filter.matchCount);
   });
 });

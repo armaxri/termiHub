@@ -147,3 +147,21 @@ export function filterAgentTree(
 export function agentTreeHasMatch(filter: AgentTreeFilter | null): boolean {
   return !!filter && (filter.matchingDefinitionIds.size > 0 || filter.matchedFolderIds.size > 0);
 }
+
+/**
+ * The names of the rows `filter` counts (#9468): its matched folders and the
+ * definitions that match on their own, in list order, so one name per
+ * {@link AgentTreeFilter.matchCount}. An agent that cannot show its tree
+ * (offline) names its matches with these instead of hiding them.
+ */
+export function agentTreeMatchNames(
+  filter: AgentTreeFilter,
+  folders: AgentFolderInfo[],
+  definitions: AgentDefinitionInfo[]
+): string[] {
+  const folderNames = folders.filter((f) => filter.matchedFolderIds.has(f.id)).map((f) => f.name);
+  const definitionNames = definitions
+    .filter((d) => agentDefinitionMatchesQuery(d, filter.query))
+    .map((d) => d.name);
+  return [...folderNames, ...definitionNames];
+}

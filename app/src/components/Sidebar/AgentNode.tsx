@@ -31,6 +31,7 @@ import {
 } from "@/utils/treeRowKeys";
 import { useOpenAfterMenuClose } from "./useOpenAfterMenuClose";
 import { findMatchRange } from "@/utils/searchHighlight";
+import { agentTreeMatchNames } from "@/utils/agentTreeSearch";
 import { useAgentReconnectCause } from "@/store/agentReconnectCause";
 import {
   AGENT_ROW_SELECTOR,
@@ -101,6 +102,14 @@ export function AgentNode({
   onMoveBy,
 }: AgentNodeProps) {
   const highlightQuery = (highlightQueryProp ?? filterQuery).trim().toLowerCase();
+  // An agent surfaced by a matching child shows expanded under the filter, as
+  // a matching folder does (#9468); clearing the filter restores its stored
+  // state, which the header's toggle keeps changing meanwhile.
+  const expanded = filterQuery.trim() !== "" || agent.isExpanded;
+  const shownAgent = useMemo(
+    () => (expanded === agent.isExpanded ? agent : { ...agent, isExpanded: expanded }),
+    [agent, expanded]
+  );
   // The shared reorder row (#7906): the agent node drags, and an agent
   // dragged onto it takes its place, like a connection on a connection.
   const reorder = useReorderRow({ id: agent.id, type: "agent" });
@@ -221,7 +230,16 @@ export function AgentNode({
     ownsTabStop: !section.inSection || section.stop === "tree",
     onRowFocus: onTreeRowFocus,
   });
-  const hasTreeRows = agent.isExpanded && tree.rowCount > 0;
+  // The rows the search matched here, named while the agent cannot show its
+  // tree (#9468): its saved connections stay known while it is offline.
+  const offlineMatchNames = useMemo(
+    () =>
+      tree.filter && !treeActive
+        ? agentTreeMatchNames(tree.filter, agentFolders, agentDefinitions)
+        : undefined,
+    [tree.filter, treeActive, agentFolders, agentDefinitions]
+  );
+  const hasTreeRows = expanded && tree.rowCount > 0;
   useEffect(() => {
     setTreeRows(hasTreeRows);
     return () => setTreeRows(false);
@@ -267,7 +285,7 @@ export function AgentNode({
       if (
         handleAgentHeaderTreeKey(event, {
           agentId: agent.id,
-          expanded: agent.isExpanded,
+          expanded,
           toggle: () => toggleRemoteAgent(agent.id),
         })
       )
@@ -278,7 +296,7 @@ export function AgentNode({
       event.stopPropagation();
       onMoveBy(agent.id, delta);
     },
-    [onMoveBy, agent.id, agent.isExpanded, toggleRemoteAgent, startRename]
+    [onMoveBy, agent.id, expanded, toggleRemoteAgent, startRename]
   );
 
   // The header's actions: its hover action, its menu, and what the command
@@ -340,7 +358,7 @@ export function AgentNode({
   return (
     <div
       ref={combinedRef}
-      className={`connection-list__group${agent.isExpanded ? " connection-list__group--expanded" : ""}`}
+      className={`connection-list__group${expanded ? " connection-list__group--expanded" : ""}`}
       style={style}
       data-testid={`agent-node-${agent.id}`}
       {...{ [AGENT_NODE_ATTRIBUTE]: agent.id }}
@@ -348,7 +366,7 @@ export function AgentNode({
       role={section.inSection ? "none" : undefined}
     >
       <AgentHeader
-        agent={agent}
+        agent={shownAgent}
         reorder={headerReorder}
         onKeyDown={handleHeaderKeyDown}
         details={headerDetails}
@@ -439,7 +457,7 @@ export function AgentNode({
         definitionActions={definitionActions}
       />
 
-      {agent.isExpanded && (
+      {expanded && (
         // The rows read whether the agent refuses changes right now (#7346).
         <AgentChangesBlockedContext.Provider value={isReconnecting}>
           <AgentRootDropZone
@@ -475,6 +493,8 @@ export function AgentNode({
                 action={rowPresentation.action}
                 reasonOffersSetup={reasonOffersSetup}
                 openSetupDialog={openSetupDialog}
+                matchNames={offlineMatchNames}
+                onConnect={() => void handleConnect()}
               />
             )}
           </AgentRootDropZone>
