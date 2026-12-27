@@ -14,6 +14,7 @@ import {
   remoteDesktopCertDecision,
   remoteDesktopPendingCertPrompt,
   remoteDesktopRequestFullFrame,
+  remoteDesktopRetryReconnectNow,
 } from "@/services/api";
 import { remoteDesktopDispatcher } from "@/services/remoteDesktopDispatcher";
 import type {
@@ -48,6 +49,7 @@ import {
 import { fireAndForget, frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { graphicalConnectionState } from "@/utils/connectionStateCopy";
+import { clock } from "@/utils/clock";
 import {
   discardGraphicalSecret,
   graphicalConnectFailed,
@@ -70,8 +72,16 @@ export interface RemoteDesktopSession {
   state: GraphicalSessionState;
   /** Auto-reconnect attempt number (for the reconnecting overlay). */
   reconnectAttempt: number;
-  /** Human-readable failure message, when the state carries one. */
+  /**
+   * Human-readable failure message, when the state carries one. While
+   * reconnecting, why the previous attempt failed (#9388).
+   */
   message: string | null;
+  /**
+   * Epoch ms of the auto-reconnect loop's next re-dial while it waits out its
+   * backoff (#9388), else `null`: the reconnecting overlay counts down to it.
+   */
+  nextAttemptAt: number | null;
   /**
    * Typed category of the last connect failure (#5377): from the backend's
    * error code when the connect rejected, `auth` for an `authFailed` state,
@@ -148,6 +158,11 @@ export interface RemoteDesktopSession {
    * and rests on the manual-reconnect prompt instead of dialling again.
    */
   cancelReconnect: () => void;
+  /**
+   * Skip the rest of the auto-reconnect loop's backoff and re-dial now
+   * (#9388): the reconnecting overlay's Retry now.
+   */
+  retryReconnectNow: () => void;
   /**
    * End the session on the user's request (the toolbar's Disconnect, #5836):
    * tears the session down without dialling again, and the tab rests on the
@@ -230,6 +245,7 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [state, setState] = useState<GraphicalSessionState>("connecting");
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
+  const [nextAttemptAt, setNextAttemptAt] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [errorKind, setErrorKind] = useState<ConnectionErrorKind>("other");
   const [aborted, setAborted] = useState(false);
@@ -309,6 +325,12 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
       }
       setState(payload.state);
       setReconnectAttempt(payload.reconnect_attempt);
+      // When the waiting loop re-dials (#9388), on this computer's clock.
+      setNextAttemptAt(
+        payload.state === "reconnecting" && payload.next_attempt_in_ms !== undefined
+          ? clock.now() + payload.next_attempt_in_ms
+          : null
+      );
       setMessage(payload.message ?? null);
       // A failure state carries the typed envelope code (#5380): a refused /
       // unreachable / unresolvable / timed-out host gets the terminal's heading
@@ -779,6 +801,17 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
     }
   }, [tabId, setTabSessionId]);
 
+  const retryReconnectNow = useCallback(() => {
+    const id = sessionIdRef.current;
+    if (!id) return;
+    // The wait is over: the overlay stops counting down at once.
+    setNextAttemptAt(null);
+    fireAndForget(
+      remoteDesktopRetryReconnectNow(id),
+      `retry reconnect of remote-desktop session ${id} now`
+    );
+  }, []);
+
   const disconnect = useCallback(() => {
     const id = sessionIdRef.current;
     sessionIdRef.current = null;
@@ -836,6 +869,7 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
     state,
     reconnectAttempt,
     message,
+    nextAttemptAt,
     errorKind,
     aborted,
     remoteClipboard,
@@ -855,6 +889,7 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
     reconnect,
     cancelConnect,
     cancelReconnect,
+    retryReconnectNow,
     disconnect,
     awaitingFirstFrame,
     noteFirstFrame,

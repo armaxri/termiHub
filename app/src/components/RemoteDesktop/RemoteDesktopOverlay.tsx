@@ -1,4 +1,4 @@
-import { useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { RefreshCw, ShieldCheck, X } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button } from "@/components/ui";
@@ -6,7 +6,11 @@ import { ConnectProgress } from "@/components/ui/ConnectProgress";
 import { connectTypeLabel } from "@/utils/connectStages";
 import type { GraphicalSessionState } from "@/types/remoteDesktop";
 import { MAX_RECONNECT_ATTEMPTS } from "@/types/remoteDesktop";
-import { RECONNECTING_HEADING, reconnectAttemptLabel } from "@/utils/reconnectStatus";
+import {
+  LAST_ATTEMPT_PREFIX,
+  RECONNECTING_HEADING,
+  reconnectAttemptLabel,
+} from "@/utils/reconnectStatus";
 import {
   backendFamilyFromSessionType,
   connectionErrorHint,
@@ -22,7 +26,9 @@ import { getPlatform } from "@/utils/platform";
 import {
   ConnectErrorDetails,
   ConnectFailureActions,
+  ConnectFailureCause,
   ConnectFailureHint,
+  connectFailureCauseOf,
   restingConnectHeading,
   restingConnectPhase,
 } from "@/components/Terminal/ConnectFailure";
@@ -55,9 +61,21 @@ interface RemoteDesktopOverlayProps {
    */
   via?: string | null;
   reconnectAttempt: number;
+  /**
+   * Epoch ms of the auto-reconnect loop's next re-dial while it waits out its
+   * backoff (#9388), else `null`: the reconnecting overlay counts down to it
+   * and offers Retry now.
+   */
+  nextAttemptAt?: number | null;
+  /**
+   * The failure message of a resting state; while reconnecting, why the
+   * previous attempt failed (#9388).
+   */
   message: string | null;
   /** Cancel an in-progress auto-reconnect (tears the session down). */
   onCancel: () => void;
+  /** Skip the auto-reconnect loop's backoff and re-dial now (#9388). */
+  onRetryNow?: () => void;
   /** Abort the initial connect while connecting / authenticating (#4298). */
   onCancelConnect: () => void;
   /** Manually (re)connect from a failed / dropped state. */
@@ -126,11 +144,28 @@ function endedSessionEndKind(state: GraphicalSessionState): SessionEndKind {
 }
 
 /**
+ * Whether the backoff window ending at `nextAttemptAt` is still open: it
+ * closes on its own when the time comes, so Retry now goes once the attempt
+ * runs, as on the terminal reconnect strip (#9388).
+ */
+function useWaitOpen(nextAttemptAt: number | null): boolean {
+  const [closedFor, setClosedFor] = useState<number | null>(null);
+  useEffect(() => {
+    if (nextAttemptAt === null) return;
+    const close = () => setClosedFor(nextAttemptAt);
+    const id = clock.setTimeout(close, Math.max(0, nextAttemptAt - clock.now()));
+    return () => clock.clearTimeout(id);
+  }, [nextAttemptAt]);
+  return nextAttemptAt !== null && closedFor !== nextAttemptAt;
+}
+
+/**
  * The one shared set of connection-state overlays for graphical remote-desktop
- * sessions (#1680): connecting (with Cancel, #4298), reconnecting (with attempt counter + Cancel)
- * while the backend auto-reconnect loop is retrying (#3364) — worded like a
- * terminal tab's reconnect (#3730, #6159: "Reconnecting…",
- * "Attempt n of N") — a failed or aborted connect, which rests on the
+ * sessions (#1680): connecting (with Cancel, #4298), reconnecting while the
+ * backend auto-reconnect loop is retrying (#3364) — worded and equipped like a
+ * terminal tab's reconnect strip (#3730, #6159, #9388: "Reconnecting…",
+ * "Attempt n of N · next try in Ns", the last attempt's reason, Retry now,
+ * Stop reconnecting and Edit connection) — a failed or aborted connect, which rests on the
  * terminal's failure screen (#5377: humanised reason, Retry, Edit connection,
  * Close tab, and credential re-entry for a rejected password) — and the
  * dropped / close resting states (Reconnect and Close tab).
@@ -146,8 +181,10 @@ export function RemoteDesktopOverlay({
   protocol = "rdp",
   via = null,
   reconnectAttempt,
+  nextAttemptAt = null,
   message,
   onCancel,
+  onRetryNow,
   onCancelConnect,
   onReconnect,
   onCloseTab,
@@ -161,6 +198,7 @@ export function RemoteDesktopOverlay({
   const messageId = useId();
   // The ring's elapsed readout counts from when this overlay first showed.
   const startedAt = useRef(clock.now()).current;
+  const waiting = useWaitOpen(state === "reconnecting" ? nextAttemptAt : null);
   if (state === "active" || state === "resizing") return null;
 
   const common = {
@@ -211,26 +249,84 @@ export function RemoteDesktopOverlay({
   }
 
   if (state === "reconnecting") {
+    // The terminal reconnect strip's content and actions (#9388): when the
+    // next attempt comes, why the last one failed, and Retry now, Stop
+    // reconnecting and Edit connection, in that order.
     const attempt = reconnectAttemptLabel(reconnectAttempt, MAX_RECONNECT_ATTEMPTS);
+    const family = backendFamilyFromSessionType(protocol);
+    const lastAttempt = message
+      ? connectFailureCauseOf(message, family, errorKind === "other" ? {} : { kind: errorKind })
+      : null;
+    // Announced in the words it is shown in, with each attempt.
+    const reasonNote = lastAttempt
+      ? `${LAST_ATTEMPT_PREFIX} ${lastAttempt.hint?.text ?? lastAttempt.message}`
+      : null;
     return (
       <div className="rd-overlay" data-testid="remote-desktop-overlay-reconnecting">
         <ConnectProgress
           {...common}
           phase="retrying"
           heading={RECONNECTING_HEADING}
-          attempt={{ current: Math.max(1, reconnectAttempt), max: MAX_RECONNECT_ATTEMPTS }}
-          announcement={`${RECONNECTING_HEADING} ${attempt}`}
+          attempt={{
+            current: Math.max(1, reconnectAttempt),
+            max: MAX_RECONNECT_ATTEMPTS,
+            ...(waiting && nextAttemptAt !== null ? { nextAttemptAt } : {}),
+          }}
+          announcement={[`${RECONNECTING_HEADING} ${attempt}`, reasonNote]
+            .filter(Boolean)
+            .join(". ")}
+          timeTestId="remote-desktop-reconnect-countdown"
           actions={
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<MEANING_ICONS.stop size={ICON_SIZE.sm} />}
-              onClick={onCancel}
-            >
-              {connectionVerb("stopReconnecting")}
-            </Button>
+            <ConnectFailureActions
+              lead={
+                <>
+                  {/* Retry now resolves the wait, so it is the primary action. */}
+                  {waiting && onRetryNow && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
+                      onClick={onRetryNow}
+                      data-testid="remote-desktop-retry-now"
+                    >
+                      {t("drop.retryNow")}
+                    </Button>
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<MEANING_ICONS.stop size={ICON_SIZE.sm} />}
+                    onClick={onCancel}
+                    data-testid="remote-desktop-stop-reconnecting"
+                  >
+                    {connectionVerb("stopReconnecting")}
+                  </Button>
+                </>
+              }
+              // After a failed attempt the connect screen's Ping host and
+              // Edit connection follow, for the same failure kind.
+              afterRetry={
+                lastAttempt && !via ? (
+                  <NetworkStepButton
+                    errorKind={lastAttempt.kind}
+                    host={host}
+                    testId="remote-desktop-reconnect-network-step"
+                  />
+                ) : undefined
+              }
+              onEdit={lastAttempt ? onEditConnection : undefined}
+              testIds={{ edit: "remote-desktop-reconnect-edit" }}
+            />
           }
-        />
+        >
+          {lastAttempt && (
+            <ConnectFailureCause
+              cause={lastAttempt}
+              lead={LAST_ATTEMPT_PREFIX}
+              testId="remote-desktop-reconnect-last-attempt-reason"
+            />
+          )}
+        </ConnectProgress>
       </div>
     );
   }
