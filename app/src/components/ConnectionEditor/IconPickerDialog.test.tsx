@@ -81,4 +81,33 @@ describe("IconPickerDialog", () => {
     expect(onIconChange).toHaveBeenCalledWith(null);
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
+
+  it("Escape clears the search first and closes the dialog only once it is empty (#9684)", () => {
+    function Harness() {
+      const [open, setOpen] = React.useState(true);
+      return <IconPickerDialog {...baseProps} open={open} onOpenChange={setOpen} />;
+    }
+    render(<Harness />);
+    const search = () =>
+      document.querySelector('[data-testid="icon-picker-search"]') as HTMLInputElement | null;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    act(() => {
+      setValue.call(search()!, "server");
+      search()!.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(search()!.value).toBe("server");
+    const escape = () =>
+      act(() => {
+        search()!.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+        );
+      });
+
+    escape();
+    expect(search()).not.toBeNull();
+    expect(search()!.value).toBe("");
+
+    escape();
+    expect(search()).toBeNull();
+  });
 });

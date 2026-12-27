@@ -1,4 +1,8 @@
+import { useEffect } from "react";
 import { toast } from "@/components/ui";
+import { vscodeEditUpload } from "@/services/api";
+import { onVscodeEditComplete } from "@/services/events";
+import type { FileEntry } from "@/types/connection";
 import { revealContainingFolder } from "@/components/TransferQueue/revealDownload";
 import type { VscodeEditCompleteEvent } from "@/types/generated/VscodeEditCompleteEvent";
 import { errorMessage } from "@/utils/errorMessage";
@@ -107,4 +111,61 @@ function uploadAgain(
         next: event.localPath ? `Your edits are kept in ${event.localPath}.` : undefined,
       });
     });
+}
+
+/**
+ * Open `entry` in VS Code with `open` (a file, or a folder as a workspace),
+ * saying a failure (#9610): the sidebar File browser's and the transfer
+ * panes' "Open in VS Code" rows run this one action.
+ */
+export function openEntryInVscode(
+  open: (path: string) => Promise<void>,
+  entry: FileEntry,
+  logArea: string
+): void {
+  open(entry.path).catch((err: unknown) => {
+    const what = entry.isDirectory ? "Open folder in VS Code" : "Open in VS Code";
+    frontendLog(logArea, `${what} failed: ${errorMessage(err)}`);
+    toast.failure({ title: `Couldn't open ${quoteName(entry.name)} in VS Code`, reason: err });
+  });
+}
+
+/** The listings that reload after a VS Code save, one per mounted listener. */
+const refreshers = new Set<() => void>();
+/** The one edit-complete subscription while any listener is mounted. */
+let subscription: Promise<(() => void) | null> | null = null;
+
+const refreshAll = () => refreshers.forEach((refresh) => refresh());
+
+/**
+ * Tell how the upload of a remote file edited in VS Code ended
+ * ({@link showVscodeEditOutcome}) while the caller is mounted, and reload its
+ * listing after a save. The sidebar File browser and the transfer view's
+ * remote pane (#9610) both listen: the outcome is said once, however many
+ * listen, and each listing reloads.
+ */
+export function useVscodeEditFeedback(refresh: () => void, enabled = true): void {
+  useEffect(() => {
+    if (!enabled) return;
+    const own = () => refresh();
+    refreshers.add(own);
+    if (!subscription) {
+      subscription = onVscodeEditComplete((event) => {
+        showVscodeEditOutcome(event, { refresh: refreshAll, upload: vscodeEditUpload });
+      }).catch((err: unknown) => {
+        frontendLog(
+          "file_browser",
+          `VS Code edit listener failed to register: ${errorMessage(err)}`
+        );
+        return null;
+      });
+    }
+    return () => {
+      refreshers.delete(own);
+      if (refreshers.size > 0 || !subscription) return;
+      const ending = subscription;
+      subscription = null;
+      void ending.then((unlisten) => unlisten?.());
+    };
+  }, [refresh, enabled]);
 }

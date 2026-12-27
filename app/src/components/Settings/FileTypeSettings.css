@@ -70,9 +70,8 @@
   color: var(--text-secondary-on-selection);
 }
 
-.file-type-settings__badge {
+.file-type-settings__mark {
   margin-left: var(--spacing-sm);
-  font-family: var(--font-family);
 }
 
 @media (prefers-reduced-motion: reduce) {

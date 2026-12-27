@@ -85,6 +85,7 @@ describe("window close and quit list a live remote desktop (#9542)", () => {
     tabSessionLiveness(tab, {
       terminalExitedTabs: {},
       terminalSpawnErrors: {},
+      startingConnects: {},
       sessions: {},
       remoteDesktopStates: { rd: state },
     });

@@ -4,6 +4,7 @@ import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { BUILT_IN_FILENAME_MAPPINGS, BUILT_IN_EXTENSION_MAPPINGS } from "@/utils/languageMapping";
 import { getAvailableLanguages } from "@/utils/monacoLanguages";
 import {
+  Badge,
   Button,
   ConfirmDialog,
   InlineStatus,
@@ -287,12 +288,13 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
                       → {language}
                     </span>
                     {!languageIds.has(language) && (
-                      <span
-                        className="settings-panel__badge file-type-settings__badge"
+                      <Badge
+                        tone="warning"
+                        className="file-type-settings__mark"
                         data-testid={`file-type-unknown-language-${pattern}`}
                       >
                         unknown language
-                      </span>
+                      </Badge>
                     )}
                     <Tooltip content={`Remove mapping for ${pattern}`}>
                       <Button

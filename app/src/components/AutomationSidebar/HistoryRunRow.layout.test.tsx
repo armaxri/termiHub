@@ -126,7 +126,7 @@ describe("the trigger has priority on a narrow row (#6326, hist-r1)", () => {
     expect(rule(".automation-history__tag .automation-history__tag-name")).toMatch(
       /flex:\s*0 1 auto/
     );
-    const tag = rule(".automation-history__tag");
+    const tag = rule(".ui-badge.automation-history__tag");
     expect(tag).toMatch(/min-width:\s*0/);
     expect(tag).toMatch(/overflow:\s*hidden/);
     render(NESTED);

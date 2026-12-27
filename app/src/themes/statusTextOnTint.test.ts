@@ -263,9 +263,7 @@ describe("status text never sits on a status tint (#5740)", () => {
   it("finds the tinted chips, badges and banners", () => {
     expect(PAIRS.length).toBeGreaterThan(25);
     const keys = PAIRS.map((p) => p.key);
-    expect(keys).toContain(
-      "components/AgentVersionBadge/AgentVersionBadge.css :: .agent-version-badge__state--up-to-date"
-    );
+    expect(keys).toContain("components/ui/ui.css :: .ui-badge--success");
     expect(keys).toContain(
       "components/LogViewer/LogViewer.css :: .log-viewer__level-filter--active.log-viewer__level-filter--error"
     );
