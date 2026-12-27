@@ -34,19 +34,18 @@ import {
 import {
   pasteFileLeg,
   pasteFolderRecorded,
-  pasteRemoteFolderToLocal,
   probeRemoteCopy,
   uploadLocalFolderToSession,
   type PasteTransport,
 } from "./sessionFolderPaste";
-import { downloadToLocal, probeKeepsRawNames, uploadLocalFile } from "@/services/paneTransfer";
-import { entryAddress } from "@/utils/undecodableName";
-import { localKeepsRawNames, RemoteNameGuard } from "@/services/remoteNameGuard";
+import { probeKeepsRawNames, uploadLocalFile } from "@/services/paneTransfer";
+import { RemoteNameGuard } from "@/services/remoteNameGuard";
 import { getBasename, joinPath, joinRemotePath, normalizeDirPath, parentDir } from "@/utils/paths";
 import { appendToName, isRawAddress, joinEntryName } from "@/utils/rawPath";
 import { clock } from "@/utils/clock";
 import type { OwnerValue } from "@/utils/fileOwner";
 import { quoteName } from "@/utils/joinWords";
+import { useSessionEntryDownload } from "./sessionFileDownload";
 
 /** No attribute op offered — before the capability probe resolves, or on error. */
 const NO_ATTRIBUTE_OPS: FileAttributeOps = { permissions: false, owner: false, symlink: false };
@@ -229,73 +228,8 @@ export function useSessionFileSystem() {
   //
   // Every Download (one file, a folder, or a multi-select) copies its entries
   // into a local folder the user picked once (#8801, #9407), see
-  // `downloadEntryTo`.
-  //
-  // Download one entry into the local folder `targetDir` (#8801). A folder is
-  // never handed to a single-file `session_download` (#3944): the engine
-  // copies its tree, one queued or byte leg per file, recorded in the
-  // interrupted-paste manifest (#3983) so a download cut short by a quit is
-  // listed and resumable after a restart.
-  //
-  // The conflict check happens before this is called (the file browser's
-  // `requestWriteBatch`); `options.destName` is its "Keep both" name. Only
-  // `options.overwrite` — the user's confirmed Replace — writes over an
-  // existing entry; without it a refusal is handed back so the prompt can ask.
-  const downloadEntryTo = useCallback(
-    async (entry: FileEntry, targetDir: string, options?: UploadTargetOptions) => {
-      if (!sessionFileBrowserId) return;
-      const overwrite = !!options?.overwrite;
-      let refusal: unknown = null;
-      const noClobber =
-        <T>(leg: () => Promise<T>) =>
-        async (): Promise<T> => {
-          try {
-            return await leg();
-          } catch (err) {
-            if (overwrite || !isAlreadyExistsError(err)) throw err;
-            refusal = err;
-            // Quiet: the caller re-opens its prompt instead.
-            throw new TransferTerminalError("cancelled", errorMessage(err));
-          }
-        };
-      const name = options?.destName ?? entry.name;
-      const remotePath = entryAddress(entry);
-      // A name that is not valid UTF-8 keeps its bytes where this computer can
-      // hold them (#7853); elsewhere it lands under its text.
-      const destPath =
-        options?.destName || !localKeepsRawNames()
-          ? joinPath(targetDir, name)
-          : joinEntryName(targetDir, { name, path: remotePath }, joinPath);
-      const remote = { sessionId: sessionFileBrowserId, queueCapable: transferQueueCapable };
-      const label = `Download ${quoteName(name)}`;
-      if (entry.isDirectory) {
-        const download = async (): Promise<boolean> =>
-          runMaybeTrackedTransfer(
-            label,
-            noClobber(() =>
-              pasteRemoteFolderToLocal("copy", remote, remotePath, destPath, false, overwrite)
-            ),
-            {
-              loading: `Downloading ${name}…`,
-              success: `Downloaded ${name}`,
-              retry: () => void download(),
-            }
-          );
-        await download();
-      } else {
-        await runButtonLeg(
-          transferQueueCapable,
-          "Download",
-          name,
-          noClobber(() =>
-            downloadToLocal(remote, remotePath, destPath, overwrite, undefined, options?.group)
-          )
-        );
-      }
-      if (refusal !== null) throw refusal;
-    },
-    [sessionFileBrowserId, transferQueueCapable]
-  );
+  // `downloadSessionEntryTo`, which the editor's binary-file pane shares (#9436).
+  const downloadEntryTo = useSessionEntryDownload(sessionFileBrowserId, transferQueueCapable);
 
   // A dropped local folder (#3966) is copied into the current folder by the
   // same engine, one queued or byte leg per file, instead of a single-file
