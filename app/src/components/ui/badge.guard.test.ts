@@ -36,7 +36,7 @@ function rules(css: string): [string, string][] {
   return out;
 }
 
-/** The per-component badge classes #9674 replaced. None may come back. */
+/** The per-component badge classes #9674 and #9683 replaced. None may come back. */
 const REPLACED = [
   "settings-panel__badge",
   "settings-panel__section-badge",
@@ -55,6 +55,12 @@ const REPLACED = [
   "agent-version-badge__chip",
   "agent-version-badge__state",
   "agent-version-badge__label",
+  "oc-row__badge",
+  "shell-integration__badge",
+  "monitoring-status__paused-badge",
+  "monitoring-status__reconnecting-badge",
+  "monitoring-status__stale-badge",
+  "update-indicator__develop-badge",
 ];
 
 /**
@@ -66,6 +72,9 @@ const LAYOUT_HOOKS = [
   "settings-default-marker__tag",
   "automation-history__tag",
   "file-type-settings__mark",
+  "oc-row__state",
+  "shell-integration__visibility",
+  "update-indicator__channel",
 ];
 
 /** Properties that make a badge's look: the shared rule owns them. */
@@ -74,8 +83,8 @@ const LOOK_PROPS =
 
 /**
  * Badge-named rules outside `components/ui/` that stay for now, with the
- * reason. A tab mark or a count is not a text tag; the rest are text tags
- * outside #9674's table, left for a follow-up. Must shrink, never grow.
+ * reason: a tab mark, a count, a control or a layout wrapper, never a text tag
+ * (#9683 moved the last text tags onto `Badge`). Must shrink, never grow.
  */
 const OWN_BADGES: Record<string, string> = {
   "activity-bar__badge": "count on an activity-bar icon",
@@ -102,16 +111,8 @@ const OWN_BADGES: Record<string, string> = {
   "tab__unencrypted-badge": "tab icon mark",
   "unencrypted-badge": "own component with its own contrast grade (#5749)",
   "unencrypted-badge--compact": "own component with its own contrast grade (#5749)",
-  "layout-size-badge": "outside #9674's table: follow-up",
-  "layout-size-badge--custom": "outside #9674's table: follow-up",
-  "monitoring-status__paused-badge": "outside #9674's table: follow-up",
-  "monitoring-status__reconnecting-badge": "outside #9674's table: follow-up",
-  "monitoring-status__stale-badge": "outside #9674's table: follow-up",
-  "oc-row__badge": "outside #9674's table: follow-up",
-  "shell-integration__badge": "outside #9674's table: follow-up",
-  "shell-integration__badge--always": "outside #9674's table: follow-up",
-  "shell-integration__badge--extended": "outside #9674's table: follow-up",
-  "update-indicator__develop-badge": "outside #9674's table: follow-up",
+  "layout-size-badge": "the split's size button (click to edit), a control",
+  "layout-size-badge--custom": "the split's size button (click to edit), a control",
 };
 
 /** A badge-named class: `…badge`, `…-badge…`, `…__badge…`. */
@@ -132,7 +133,7 @@ function ownBadgeClasses(): [string, string][] {
       for (const m of selector.matchAll(BADGE_CLASS)) {
         // The shared badge itself, compounded with a layout hook.
         if (m[1].startsWith("ui-badge")) continue;
-        // `oc-row__badge--up` etc. are tones of `oc-row__badge`.
+        // `tab__logging-badge--failing` etc. are states of their base mark.
         const base = m[1] in OWN_BADGES ? m[1] : m[1].replace(/--[\w-]+$/, "");
         out.push([sheet, base]);
       }
