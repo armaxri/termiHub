@@ -238,8 +238,10 @@ export function AgentUpdateBanner({
         activeSessions: 0,
         phase: "applying",
       });
-      toast.loading(updatingMessage(agentName), {
+      // The shared progress toast (#9497): Hide, while the agent restarts.
+      toast.progress({
         id: agentUpdateProgressToastId(agentId),
+        title: updatingMessage(agentName),
         description:
           notifiedHosts > 0
             ? tf(
