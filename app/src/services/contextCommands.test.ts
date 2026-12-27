@@ -6,6 +6,7 @@
  * current context, and `run()` acts on that target (and is inert when none
  * applies). The same registry backs both the keyboard handler and the palette.
  */
+import { REMOTE_DESKTOP_COMMAND_ACTIONS } from "./remoteDesktopCommands";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   CONTEXT_COMMANDS,
@@ -151,6 +152,8 @@ describe("CONTEXT_COMMANDS registry", () => {
         // #9233
         "editor-revert",
         ...Array.from({ length: 9 }, (_, i) => `switch-to-tab-${i + 1}`),
+        // #9545
+        ...REMOTE_DESKTOP_COMMAND_ACTIONS,
       ].sort()
     );
   });

@@ -8,6 +8,7 @@ import {
   ShortcutScope,
 } from "@/types/keybindings";
 import { getPlatform, isMac } from "@/utils/platform";
+import { SCALE_MODE_LABELS } from "@/types/remoteDesktop";
 import { clock } from "@/utils/clock";
 
 /**
@@ -39,6 +40,15 @@ export const MIN_MODIFIER_ONLY_MODIFIERS = 2;
 /** A palette command that ships with no key: Settings ▸ Keyboard lists it as "Not set" (#9478). */
 function unboundCommand(action: string, label: string, category: ShortcutCategory): KeyBinding {
   return { action, label, category, macDefault: null, winLinuxDefault: null, configurable: true };
+}
+
+/**
+ * A remote desktop toolbar action (#9545): no default key, matched by the
+ * remote desktop tab itself (scope `remote-desktop`), so a terminal never
+ * loses a key bound to it. Returned as a one-item list to spread.
+ */
+function remoteDesktopCommand(action: string, label: string): KeyBinding[] {
+  return [{ ...unboundCommand(action, label, "remote-desktop"), scope: "remote-desktop" }];
 }
 
 /**
@@ -1090,6 +1100,17 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     scope: "remote-desktop",
     modifierOnly: true,
   },
+  // The toolbar's actions (#9545), unbound so every key still reaches the
+  // remote machine. A bound key works while the canvas holds the keyboard.
+  ...remoteDesktopCommand("remote-desktop-send-ctrl-alt-del", "Send Ctrl+Alt+Del"),
+  ...remoteDesktopCommand("remote-desktop-send-windows-key", "Send Windows key"),
+  ...remoteDesktopCommand("remote-desktop-toggle-clipboard", "Remote desktop clipboard"),
+  ...remoteDesktopCommand("remote-desktop-toggle-files", "Remote desktop files"),
+  ...remoteDesktopCommand("remote-desktop-scale-fit", `Scaling: ${SCALE_MODE_LABELS.fit}`),
+  ...remoteDesktopCommand("remote-desktop-scale-pixel", `Scaling: ${SCALE_MODE_LABELS.pixel}`),
+  ...remoteDesktopCommand("remote-desktop-scale-match", `Scaling: ${SCALE_MODE_LABELS.match}`),
+  ...remoteDesktopCommand("remote-desktop-toggle-fullscreen", "Full screen"),
+  ...remoteDesktopCommand("remote-desktop-disconnect", "Disconnect remote desktop"),
 
   // Palette commands without a default key (#9478)
   ...APP_COMMAND_BINDINGS,

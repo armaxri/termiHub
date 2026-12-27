@@ -63,6 +63,11 @@ import {
   MonitorCheck,
   ToggleRight,
   BellOff,
+  Clipboard,
+  FolderOpen,
+  Grid2x2,
+  Maximize,
+  Proportions,
   type LucideIcon,
 } from "lucide-react";
 import { StopIcon } from "@/components/ui/StopIcon";
@@ -152,6 +157,16 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "serial-line-ending-cr": CornerDownLeft,
   "serial-line-ending-lf": CornerDownLeft,
   "serial-line-ending-crlf": CornerDownLeft,
+  // The remote desktop toolbar's actions, with the toolbar's icons (#9545).
+  "remote-desktop-send-ctrl-alt-del": MEANING_ICONS.ctrlAltDel,
+  "remote-desktop-send-windows-key": Grid2x2,
+  "remote-desktop-toggle-clipboard": Clipboard,
+  "remote-desktop-toggle-files": FolderOpen,
+  "remote-desktop-scale-fit": Proportions,
+  "remote-desktop-scale-pixel": Proportions,
+  "remote-desktop-scale-match": Proportions,
+  "remote-desktop-toggle-fullscreen": Maximize,
+  "remote-desktop-disconnect": MEANING_ICONS.disconnect,
 };
 
 /** The palette icon of keybinding `action`. */

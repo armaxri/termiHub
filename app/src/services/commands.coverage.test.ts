@@ -13,6 +13,7 @@ import { buildCommands } from "./commands";
 import { getDefaultBindings, clearOverrides, RELEASE_CHORD_ACTION } from "./keybindings";
 import { useAppStore } from "@/store/appStore";
 import { registerEditorCommandTarget } from "./editorCommands";
+import { registerRemoteDesktopControls } from "./remoteDesktopSessionControls";
 import { getAllLeaves } from "@/utils/panelTree";
 import { layoutState } from "@/test/layoutState";
 import { PICKER_COMMANDS } from "@/components/CommandPalette/paletteEntry";
@@ -33,6 +34,30 @@ function activateEditorTab(): () => void {
     save: () => {},
     revert: () => {},
     revertUnavailableReason: () => null,
+  });
+}
+
+/** Make a connected remote desktop, whose toolbar offers every action, the active tab (#9545). */
+function activateRemoteDesktopTab(): () => void {
+  const id = useAppStore
+    .getState()
+    .addTab("Desk", "local", undefined, { contentType: "remote-desktop" });
+  const panel = getAllLeaves(layoutState().rootPanel).find((p) => p.tabs.some((t) => t.id === id))!;
+  useAppStore.getState().setActiveTab(id, panel.id);
+  const noop = () => {};
+  return registerRemoteDesktopControls(id, {
+    disconnect: noop,
+    reconnect: noop,
+    toolbar: () => ({
+      sendCtrlAltDel: noop,
+      sendWindowsKey: noop,
+      toggleClipboard: noop,
+      toggleFiles: noop,
+      filesUnavailableReason: null,
+      scaleModes: ["fit", "pixel", "match"],
+      setScaleMode: noop,
+      toggleFullscreen: noop,
+    }),
   });
 }
 
@@ -106,6 +131,9 @@ describe("command palette action coverage", () => {
       ...Object.keys(PICKER_COMMANDS),
     ]);
     unregister();
+    const unregisterDesktop = activateRemoteDesktopTab();
+    for (const c of buildCommands()) surfaced.add(c.id);
+    unregisterDesktop();
     const missing = getDefaultBindings()
       .map((b) => b.action)
       .filter(

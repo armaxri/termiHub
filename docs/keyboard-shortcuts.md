@@ -521,6 +521,30 @@ key** in **Settings → Keyboard → ⌘ Command key in remote desktops sends**.
 setting applies to every remote desktop and takes effect at once. Other
 platforms have no ⌘ key, so the setting is not shown there.
 
+## Remote desktop actions
+
+| Action                    | macOS             | Windows / Linux   |
+| ------------------------- | ----------------- | ----------------- |
+| Send Ctrl+Alt+Del         | unbound (palette) | unbound (palette) |
+| Send Windows key          | unbound (palette) | unbound (palette) |
+| Remote desktop clipboard  | unbound (palette) | unbound (palette) |
+| Remote desktop files      | unbound (palette) | unbound (palette) |
+| Scaling: Fit to tab       | unbound (palette) | unbound (palette) |
+| Scaling: 1:1 pixel        | unbound (palette) | unbound (palette) |
+| Scaling: Match window     | unbound (palette) | unbound (palette) |
+| Full screen               | unbound (palette) | unbound (palette) |
+| Disconnect remote desktop | unbound (palette) | unbound (palette) |
+
+The remote desktop toolbar's actions also run from the command palette while
+a connected remote desktop tab is active, and each one does exactly what its
+toolbar button does. Send Windows key is listed only where the toolbar offers
+it (macOS, with ⌘ sent as Ctrl), and Remote desktop files only where the
+toolbar shows Files. They ship **unbound**, so every key still
+reaches the remote machine; bind them in **Settings → Keyboard → Remote
+desktop**. A key you bind works while the canvas holds the keyboard too: it
+runs the action and is not sent to the remote. It never fires in a terminal
+or any other tab.
+
 ## Keys inside lists and tabs
 
 Besides the global shortcuts, many widgets answer to their own keys while they

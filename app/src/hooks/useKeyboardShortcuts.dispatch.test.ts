@@ -12,6 +12,7 @@
  * without an entry in {@link DISPATCH} (or an explicit {@link NOT_DISPATCHED}
  * reason), so a new binding cannot ship without a dispatch test.
  */
+import { REMOTE_DESKTOP_COMMAND_ACTIONS } from "@/services/remoteDesktopCommands";
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -158,6 +159,9 @@ const NOT_DISPATCHED: Record<string, string> = {
   "editor-replace": "matched by the focused file editor (#8666)",
   "editor-go-to-line": "matched by the focused file editor (#8666)",
   "editor-revert": "matched by the focused file editor (#9233)",
+  ...Object.fromEntries(
+    REMOTE_DESKTOP_COMMAND_ACTIONS.map((a) => [a, "matched by the remote desktop tab (#9545)"])
+  ),
 };
 
 /**

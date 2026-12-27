@@ -61,6 +61,7 @@ import {
   hasActiveEditor,
   runOnActiveEditor,
 } from "@/services/editorCommands";
+import { REMOTE_DESKTOP_COMMANDS } from "@/services/remoteDesktopCommands";
 import { canLockPasswords, isMasterPasswordStore, lockPasswordsNow } from "@/utils/credentialLock";
 
 /**
@@ -849,4 +850,6 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
     unavailableReason: ONE_GROUP,
   },
   ...EDITOR_COMMANDS,
+  // The remote desktop toolbar's actions (#9545).
+  ...REMOTE_DESKTOP_COMMANDS,
 };
