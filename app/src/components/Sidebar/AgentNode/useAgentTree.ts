@@ -4,7 +4,7 @@ import { folderMoveTargets } from "@/utils/connectionKeyboardMove";
 import { handleFolderTreeKey } from "@/hooks/folderTreeKeys";
 import { useFolderRename, type FolderRenameActions } from "@/hooks/useFolderRename";
 import type { FolderMoveActions } from "../FolderMoveMenuItems";
-import { extendSelectionDelta, isToggleSelectKey } from "../connectionSelection";
+import { extendSelectionDelta, isForeignEscape, isToggleSelectKey } from "../connectionSelection";
 import {
   folderDropRefusal,
   folderMoveTargetsFor,
@@ -360,6 +360,8 @@ export function useAgentTree({
   // shared roving-nav handler.
   const handleTreeKeyDown = useCallback(
     (event: React.KeyboardEvent, nodeId: string) => {
+      // An Escape a dialog, menu or field handled is not the tree's (#9721).
+      if (isForeignEscape(event)) return;
       const index = getNodeIndex(nodeId);
       const node = visibleNodes[index];
       if (!node) return;

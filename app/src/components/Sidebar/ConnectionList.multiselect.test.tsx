@@ -15,6 +15,7 @@ import { TooltipProvider } from "@/components/ui";
 import type { SavedConnection, ConnectionFolder } from "@/types/connection";
 import type { RemoteAgentDefinition } from "@/types/connection";
 import { flushAsync } from "@/test/flushAsync";
+import { pressEscapeInDialog } from "@/test/escapeInDialog";
 
 vi.mock("@/services/api", () => ({
   listAvailableShells: vi.fn(() => Promise.resolve([])),
@@ -288,10 +289,62 @@ describe("ConnectionList — multi-select", () => {
     expect(container.querySelectorAll(".connection-tree__item--selected").length).toBe(2);
 
     act(() => {
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      item2.focus();
+      item2.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+      );
     });
 
     expect(container.querySelectorAll(".connection-tree__item--selected").length).toBe(0);
+  });
+
+  it("Escape outside the list never clears its selection (#9721)", async () => {
+    seedConnectionsRegion({
+      connections: [makeConnection({ id: "conn-1" }), makeConnection({ id: "conn-2" })],
+    });
+    await renderList(root);
+    const item1 = container.querySelector('[data-testid="connection-item-conn-1"]') as HTMLElement;
+    const item2 = container.querySelector('[data-testid="connection-item-conn-2"]') as HTMLElement;
+    act(() => item1.click());
+    act(() => {
+      item2.dispatchEvent(new MouseEvent("click", { ctrlKey: true, bubbles: true }));
+    });
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(container.querySelectorAll(".connection-tree__item--selected").length).toBe(2);
+  });
+
+  it("Escape in the bulk-delete confirm keeps the selection (#9721)", async () => {
+    seedConnectionsRegion({
+      connections: [
+        makeConnection({ id: "conn-1" }),
+        makeConnection({ id: "conn-2" }),
+        makeConnection({ id: "conn-3" }),
+      ],
+    });
+    await renderList(root);
+    const q = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+    const item1 = q("connection-item-conn-1")!;
+    const item3 = q("connection-item-conn-3")!;
+    act(() => item1.click());
+    act(() => {
+      item3.dispatchEvent(new MouseEvent("click", { shiftKey: true, bubbles: true }));
+    });
+    expect(container.querySelectorAll(".connection-tree__item--selected").length).toBe(3);
+
+    act(() => {
+      item3.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    });
+    act(() => q("context-connection-delete")!.click());
+    const dialog = q("confirm-delete-dialog")!;
+    expect(dialog.textContent).toContain("Delete 3 connections?");
+
+    pressEscapeInDialog(dialog);
+    await flushAsync();
+
+    expect(q("confirm-delete-dialog")).toBeNull();
+    expect(container.querySelectorAll(".connection-tree__item--selected").length).toBe(3);
   });
 
   it("clicking on empty space in the tree clears selection", async () => {

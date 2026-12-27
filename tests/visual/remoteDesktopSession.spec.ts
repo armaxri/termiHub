@@ -17,6 +17,8 @@
  *   one folder row beside a failed file, listed first; the drop overlay (its words on a solid card, graded
  *   for 4.5:1 contrast, #8479) and the "Upload to folder" picker, listed and
  *   with a listing that failed;
+ * - (#9556) the tab menu while the session is live (Disconnect) and once it
+ *   ended (Reconnect);
  * - the first-frame wait and its timeout;
  * - (#9289) a tab moved in from another window: its picture wait, its
  *   timeout, and a full-frame request that failed;
@@ -87,6 +89,9 @@ const STATES = {
     "A desktop in a background tab ended: can I tell from its tab, without clicking through?",
   "session-ended-by-user":
     "I disconnected the remote desktop myself: is it clear I ended it, and can I reconnect?",
+  "tab-menu-live":
+    "I want to leave this remote desktop but keep its tab: does the tab menu offer Disconnect?",
+  "tab-menu-ended": "My remote desktop session ended: can I reconnect it from the tab menu?",
   "first-frame-wait": "Signed in, but no picture yet: is it still working, can I give up?",
   "first-frame-timed-out": "No picture after 20 s: what went wrong, what can I try?",
   "moved-view-wait":
@@ -800,6 +805,36 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(mark.locator("svg")).toHaveClass(/\blucide-wifi-off\b/);
         await restPointer(page);
         await shoot(page, "background-session-ended", "body");
+      });
+
+      test("the tab menu offers Disconnect while live and Reconnect once ended (#9556)", async ({
+        page,
+      }) => {
+        await openDesktop(page, theme, scenario({}, DESKTOP));
+        await live(page);
+        await restPointer(page);
+        const tab = page.locator("[role=tab]", { hasText: HOST });
+        const disconnect = page.locator(id("tab-context-disconnect"));
+        const reconnect = page.locator(id("tab-context-session-action"));
+
+        await tab.click({ button: "right" });
+        await expect(disconnect).toBeVisible();
+        await expect(disconnect).toContainText("Disconnect");
+        await expect(reconnect).toHaveCount(0);
+        await shoot(page, "tab-menu-live", "body");
+        await page.keyboard.press("Escape");
+        await expect(disconnect).toHaveCount(0);
+
+        await state(page, { state: "closed" });
+        await expect(page.locator(id("remote-desktop-ended-cause"))).toHaveText(
+          `You disconnected from ${HOST}.`
+        );
+        await tab.click({ button: "right" });
+        await expect(reconnect).toBeVisible();
+        await expect(reconnect).toContainText("Reconnect");
+        await expect(disconnect).toHaveCount(0);
+        await shoot(page, "tab-menu-ended", "body");
+        await page.keyboard.press("Escape");
       });
 
       test("first-frame wait and its timeout", async ({ page }) => {

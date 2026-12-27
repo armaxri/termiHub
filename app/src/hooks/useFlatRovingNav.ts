@@ -3,7 +3,11 @@ import { reorderKeyShortcuts, reorderShortcutDelta } from "./useListReorder";
 import { useRovingListNav } from "./useRovingListNav";
 import { handleTreeRowActionKey, treeRowKeyShortcuts } from "@/utils/treeRowKeys";
 import type { TreeSelectionResult } from "./useTreeSelection";
-import { extendSelectionDelta, isToggleSelectKey } from "@/components/Sidebar/connectionSelection";
+import {
+  extendSelectionDelta,
+  isForeignEscape,
+  isToggleSelectKey,
+} from "@/components/Sidebar/connectionSelection";
 
 /**
  * Roving-tabindex props for a single row, spread-friendly for the row element.
@@ -209,6 +213,8 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
       const target = e.target as HTMLElement;
       // A row's menu is portaled out of the list; its keys are its own.
       if (!(e.currentTarget as Node).contains(target)) return;
+      // So is an Escape a dialog, menu or field handled (#9721).
+      if (isForeignEscape(e)) return;
       const index = Number(target.dataset?.rovingIndex);
       const item = Number.isInteger(index) ? items[index] : undefined;
       if (item !== undefined) {

@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
+import { pressEscapeInDialog } from "@/test/escapeInDialog";
 import { withTooltip } from "@/test/tooltip";
 import { installResizeObserverMock, type ResizeObserverMock } from "@/test/resizeObserver";
 import type { ListFolder } from "@/types/generated/ListFolder";
@@ -203,6 +204,35 @@ describe("workspace multi-select (#9685)", () => {
     expect(calls("move_workspaces_to_folder")).toEqual([
       { workspaceIds: ["b", "c"], folderId: "acme" },
     ]);
+    expect(q("workspace-selection-count")).toBeNull();
+  });
+
+  it("Escape in the bulk-delete confirm keeps the selection (#9721)", async () => {
+    await render();
+    click("workspace-item-a");
+    click("workspace-item-c", { shiftKey: true });
+    expect(q("workspace-selection-count")!.textContent).toContain("3 selected");
+    key(q("workspace-item-c")!, { key: "Delete" });
+    const dialog = q("confirm-delete-dialog")!;
+    expect(dialog.textContent).toContain("Delete 3 workspaces?");
+    pressEscapeInDialog(dialog);
+    await flushAsync();
+    expect(q("confirm-delete-dialog")).toBeNull();
+    expect(selected()).toEqual(["a", "b", "c"]);
+    expect(q("workspace-selection-count")!.textContent).toContain("3 selected");
+  });
+
+  it("Escape on a list row clears the selection, Escape elsewhere does not (#9721)", async () => {
+    await render();
+    click("workspace-item-a");
+    click("workspace-item-c", { shiftKey: true });
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(selected()).toEqual(["a", "b", "c"]);
+    key(q("workspace-item-c")!, { key: "Escape" });
+    // The bulk is gone; only the focused row stays drawn picked (#8143).
+    expect(selected()).toEqual(["c"]);
     expect(q("workspace-selection-count")).toBeNull();
   });
 });

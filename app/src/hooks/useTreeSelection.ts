@@ -1,5 +1,4 @@
 import { useState, useCallback, useEffect, useMemo } from "react";
-import { isImeComposing } from "@/utils/imeComposition";
 
 export interface TreeSelectionResult {
   /**
@@ -41,8 +40,13 @@ function visibleOnly(ids: Set<string>, visible: ReadonlySet<string>): Set<string
 
 /**
  * Manages multi-select state for a connection tree (Ctrl/Cmd+Click toggle,
- * Shift+Click range, Escape deselect, click-on-empty deselect), plus the
- * keyboard equivalents the caller binds (#6838).
+ * Shift+Click range, click-on-empty deselect), plus the keyboard equivalents
+ * the caller binds (#6838).
+ *
+ * Escape is not handled here (#9721). The list's own row key handler
+ * (`useRovingListNav`'s `onClearSelection`, shared by every list) clears on
+ * Escape, so only an Escape pressed in the list clears it. An Escape that
+ * closes a dialog, a menu or a field elsewhere leaves the selection alone.
  *
  * @param flatVisibleIds - Item IDs in current visual order, used for ranges and
  *   to drop rows that left the view from a multi-selection.
@@ -138,19 +142,13 @@ export function useTreeSelection(flatVisibleIds: string[]): TreeSelectionResult 
   const handleAreaClick = useCallback(
     (e: React.MouseEvent) => {
       const target = e.target as HTMLElement;
+      // A click in a menu or dialog portaled out of the tree bubbles here
+      // through React, but it is not a click on the tree's empty space (#9721).
+      if (!(e.currentTarget as Node).contains(target)) return;
       if (!target.closest(".connection-tree__item")) clearSelection();
     },
     [clearSelection]
   );
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (isImeComposing(e)) return;
-      if (e.key === "Escape") clearSelection();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [clearSelection]);
 
   return {
     selectedIds,
