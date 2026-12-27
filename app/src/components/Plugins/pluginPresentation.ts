@@ -99,7 +99,7 @@ export const FRONTEND_PLUGIN_RISK_TITLE = "JavaScript — weakly isolated";
 
 /** The install dialog's JavaScript call-out text (#6923). */
 export const FRONTEND_PLUGIN_RISK_DESCRIPTION =
-  `this plugin runs JavaScript inside termiHub with ${FRONTEND_PLUGIN_ACCESS}, ` +
+  `This plugin runs JavaScript inside termiHub with ${FRONTEND_PLUGIN_ACCESS}, ` +
   "whatever it lists below. Frontend plugins are experimental, so only install them from " +
   "sources you trust.";
 
@@ -520,14 +520,14 @@ export function trustBanner(trust: PluginTrustInfo): TrustBanner {
         tone: "success",
         icon: ShieldCheck,
         title: "Verified publisher",
-        description: `signed by ${trust.publisher ?? "a trusted publisher"} (trusted). ${fp}`,
+        description: `Signed by ${trust.publisher ?? "a trusted publisher"} (trusted). ${fp}`,
       };
     case "signed":
       return {
         tone: "warning",
         icon: KeyRound,
         title: "Signed — new publisher",
-        description: `valid signature from an unrecognised key. ${fp}`,
+        description: `Valid signature from an unrecognised key. ${fp}`,
       };
     case "tampered":
       return {
