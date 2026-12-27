@@ -358,6 +358,36 @@ describe("ConnectionErrorDialog", () => {
       expect(q("connection-error-edit")).not.toBeNull();
     });
 
+    // This computer's ssh-agent, set up first as on the row (#9467).
+    it("leads with Set up SSH agent and names the local side when the agent is not ready", () => {
+      const onSshAgentSetup = vi.fn();
+      const onOpenChange = vi.fn();
+      render(
+        <ConnectionErrorDialog
+          open={true}
+          onOpenChange={onOpenChange}
+          error={makeError("agent-auth", {
+            kind: "agent-auth",
+            title: "SSH agent not ready",
+            hint: { title: "SSH agent not ready", text: "run:", command: "eval $(ssh-agent)" },
+          })}
+          onEditConnection={vi.fn()}
+          onSshAgentSetup={onSshAgentSetup}
+        />
+      );
+      expect(q("connection-error-message")?.textContent).toBe(
+        "Your SSH key agent isn't running or has no keys on this computer. " +
+          "Use “Set up SSH agent”, or run this in a terminal:"
+      );
+      expect(q("connection-error-edit")?.className).not.toContain("primary");
+      const setUp = q("connection-error-ssh-agent-setup");
+      expect(setUp?.textContent).toBe("Set up SSH agent");
+      expect(document.activeElement).toBe(setUp);
+      act(() => setUp?.click());
+      expect(onSshAgentSetup).toHaveBeenCalledTimes(1);
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+
     it("offers no Edit connection for an unknown failure or without a handler", () => {
       render(
         <ConnectionErrorDialog
