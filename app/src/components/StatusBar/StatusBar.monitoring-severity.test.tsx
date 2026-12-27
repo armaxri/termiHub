@@ -154,14 +154,16 @@ describe("StatusBar — severity, disk mount and host attention", () => {
   }
 
   const dotTone = (tone: string) =>
-    q("monitoring-attention-dot")!.classList.contains(`status-dot--${tone}`);
+    q("monitoring-attention-dot")!.classList.contains(`attention-mark--${tone}`);
 
   it("shows an offline host as a warning on the dot and its menu line, as its toast (#9342)", async () => {
     useHostMonitorAlerts.setState({
       hosts: [{ key: "other", host: "build-box-01", reason: "offline" }],
     });
     await render({}, {});
-    expect(dotTone("warning")).toBe(true);
+    // The chip's AttentionMark: the amber triangle, never a dot told by colour (#9495).
+    expect(dotTone("notice")).toBe(true);
+    expect(q("monitoring-attention-dot")!.getAttribute("data-icon")).toBe("warning");
     expect(attentionMenuGlyph("other")).toBe("warning");
   });
 
@@ -173,6 +175,7 @@ describe("StatusBar — severity, disk mount and host attention", () => {
     });
     await render({}, {});
     expect(dotTone("error")).toBe(true);
+    expect(q("monitoring-attention-dot")!.getAttribute("data-icon")).toBe("failure");
     expect(attentionMenuGlyph("other")).toBe("failure");
   });
 

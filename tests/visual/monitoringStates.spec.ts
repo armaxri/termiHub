@@ -516,7 +516,7 @@ for (const viewport of WINDOWS) {
       await expect(alert).toContainText("deploy@build-box-01: host monitoring is offline");
       await expect(alert).toHaveAttribute("data-type", "warning");
       await expect(page.locator(inBar("monitoring-attention-dot"))).toHaveClass(
-        /status-dot--warning/
+        /attention-mark--notice/
       );
       await settle(page);
       await page.screenshot({ path: join(DIR, `background-attention--bar--${size}.png`) });

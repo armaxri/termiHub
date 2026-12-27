@@ -147,16 +147,25 @@ test("every attention mark uses the same dot, badge and words", async ({ page },
   // Status bar: each chip's dot, its count in words.
   const bar = page.locator("[data-testid=status-bar]");
   await expect(page.locator("[data-testid=update-indicator-dot]")).toHaveClass(
-    /status-dot--notice/
+    /attention-mark--notice/
   );
   const plugins = page.locator("[data-testid=plugins-indicator]").first();
   await expect(plugins).toContainText("3 plugins · 1 update");
   await expect(plugins).toHaveAttribute("aria-label", /^3 plugins · 1 update available/);
   await expect(page.locator("[data-testid=plugins-indicator-dot]").first()).toHaveClass(
-    /status-dot--notice/
+    /attention-mark--notice/
   );
   await expect(page.locator("[data-testid=services-indicator-dot]").first()).toHaveClass(
-    /status-dot--error/
+    /attention-mark--error/
+  );
+  // Each mark has its shape, never a colour alone (#9495).
+  await expect(page.locator("[data-testid=update-indicator-dot]")).toHaveAttribute(
+    "data-icon",
+    "warning"
+  );
+  await expect(page.locator("[data-testid=services-indicator-dot]").first()).toHaveAttribute(
+    "data-icon",
+    "failure"
   );
   await shoot(page, bar, "status-bar", testInfo);
 
@@ -165,6 +174,7 @@ test("every attention mark uses the same dot, badge and words", async ({ page },
   const badge = page.locator("[data-testid=activity-bar-badge-plugins]");
   await expect(badge).toHaveText("1");
   await expect(badge).toHaveAttribute("data-tone", "notice");
+  await expect(badge.locator(".attention-mark")).toHaveAttribute("data-icon", "warning");
   await expect(page.locator("[data-testid=activity-bar-plugins]")).toHaveAttribute(
     "aria-label",
     "Plugins, 1 update available"
@@ -178,6 +188,7 @@ test("every attention mark uses the same dot, badge and words", async ({ page },
   const services = page.locator("[data-testid=activity-bar-badge-services]");
   await expect(services).toHaveText("1");
   await expect(services).toHaveAttribute("data-tone", "error");
+  await expect(services.locator(".attention-mark")).toHaveAttribute("data-icon", "failure");
   await expect(page.locator("[data-testid=activity-bar-services]")).toHaveAttribute(
     "aria-label",
     "Services, 1 error"
@@ -211,7 +222,7 @@ test("an outdated agent's chip uses the amber dot, not an arrow", async ({ page 
   await expect(agents.locator("svg.lucide-server")).toHaveCount(1);
   await expect(agents.locator("svg.lucide-hard-drive")).toHaveCount(0);
   await expect(page.locator("[data-testid=agent-updates-dot]").first()).toHaveClass(
-    /status-dot--notice/
+    /attention-mark--notice/
   );
   await shoot(page, page.locator("[data-testid=status-bar]"), "agents-chip", testInfo);
 });
@@ -231,7 +242,7 @@ test("a reconnecting tunnel puts the amber dot on the Services chip", async ({
   const chip = page.locator("[data-testid=services-indicator]").first();
   await expect(chip).toHaveText("1 file server running · 1 reconnecting");
   await expect(page.locator("[data-testid=services-indicator-dot]").first()).toHaveClass(
-    /status-dot--notice/
+    /attention-mark--notice/
   );
   // Reconnecting needs no action: no badge on the activity bar.
   await expect(page.locator("[data-testid=activity-bar-badge-services]")).toHaveCount(0);
@@ -271,7 +282,7 @@ test("a failed agent keeps the agents chip, badges Connections and toasts off-sc
   await expect(chip).toHaveText("2 agents failed");
   await expect(chip).toHaveAttribute("aria-label", "2 agents failed — click to open Connections");
   await expect(page.locator("[data-testid=agent-updates-dot]").first()).toHaveClass(
-    /status-dot--error/
+    /attention-mark--error/
   );
   // Connections counts the one not seen yet, red.
   const badge = page.locator("[data-testid=activity-bar-badge-connections]");
