@@ -247,6 +247,7 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
           {!updateRequired && (
             <AgentNewSerialSessionItem
               agentId={agent.id}
+              agentName={agent.name}
               snapshot={agent.capabilities?.availableSerialPorts ?? NO_SERIAL_PORTS}
               canRescan={agent.capabilities?.serialPortRescan === true}
               onSelectPort={handleNewSerialSession}

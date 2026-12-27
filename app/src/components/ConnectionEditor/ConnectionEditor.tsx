@@ -612,12 +612,23 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // carried draft it seeds the form while the baseline stays the default, so
   // the editor is dirty: nothing is saved yet.
   // Captured once at mount (a lazy state initializer), like the baseline above.
+  // A new agent definition takes one too, from the agent's own registry: the
+  // agent menu's serial "Other…" opens on the Serial type with its port (#9469).
   const [prefilled] = useState(() => {
     const prefill = meta.prefill;
-    if (!prefill || editingConnectionId !== "new" || carriedDraft) return null;
-    const typeInfo = findSchema(connectionTypes, prefill.type);
-    const defaults = typeInfo ? buildTypeDefaults(typeInfo, settings) : {};
-    return { typeId: prefill.type, settings: { ...defaults, ...prefill.config } };
+    const newAgentDefinition = isAgentDefinitionMode && meta.agentDefinitionId === "new";
+    if (!prefill || carriedDraft) return null;
+    if (editingConnectionId !== "new" && !newAgentDefinition) return null;
+    const typeId = newAgentDefinition
+      ? normalizeAgentTypeId(prefill.type, agentConnectionTypes)
+      : prefill.type;
+    const typeInfo = findSchema(effectiveRegistry, typeId);
+    const defaults = !typeInfo
+      ? {}
+      : newAgentDefinition
+        ? buildDefaults(typeInfo.schema)
+        : buildTypeDefaults(typeInfo, settings);
+    return { typeId, settings: { ...defaults, ...prefill.config } };
   });
   const [selectedType, setSelectedType] = useState(
     carriedDraft?.selectedType ?? prefilled?.typeId ?? initialTypeAndSettings.typeId
@@ -903,7 +914,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   const agentOwnTypes = existingAgent?.capabilities?.connectionTypes;
   useEffect(() => {
     const first = agentOwnTypes?.[0];
-    if (!isAgentDefinitionMode || existingAgentDef || carriedDraft || !first) return;
+    if (!isAgentDefinitionMode || existingAgentDef || carriedDraft || prefilled || !first) return;
     if (typePickedRef.current || agentOwnTypes.some((t) => t.typeId === selectedType)) return;
     const untouched =
       JSON.stringify({ ...connSettingsSchemaDefaultsRef.current, ...connSettings }) ===
@@ -923,6 +934,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     isAgentDefinitionMode,
     existingAgentDef,
     carriedDraft,
+    prefilled,
     selectedType,
     connSettings,
   ]);
