@@ -6,6 +6,7 @@ import {
 } from "@/types/connection";
 import type { AgentFavoriteCandidate } from "@/utils/connectionFavorites";
 import { useAppStore } from "@/store/appStore";
+import { clearOverrides, getActionAccelerator, setOverride } from "@/services/keybindings";
 import { searchSections, emptyQuerySections } from "./paletteRanking";
 import type { PaletteEntry } from "./paletteEntry";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
@@ -321,6 +322,21 @@ describe("Use SSH connection as remote agent… (#9470)", () => {
     const pick = entries[1] as Extract<PaletteEntry, { kind: "command" }>;
     expect(pick.picker).toBe("agent-from-ssh");
     expect(pick.agent).toBe(true);
+  });
+
+  it("shows the key a user bound to it (#9548)", () => {
+    const row = () =>
+      remoteAgentEntries(sources([], { connections: [ssh] })).find(
+        (e) => e.key === "command:agent-from-ssh"
+      ) as Extract<PaletteEntry, { kind: "command" }>;
+    expect(row().accelerator).toBeNull();
+    setOverride("agent-from-ssh", { key: "k", ctrl: true, alt: true, shift: true });
+    try {
+      expect(row().accelerator).toBe(getActionAccelerator("agent-from-ssh"));
+      expect(row().accelerator).toMatch(/K$/);
+    } finally {
+      clearOverrides();
+    }
   });
 
   it("is not listed without an SSH connection", () => {
