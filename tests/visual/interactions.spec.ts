@@ -262,7 +262,7 @@ test("MT-UI-48: the refresh-interval menu opens above Open Connections", async (
   await page.locator("[data-testid=settings-menu-open-connections]").click();
   const trigger = page.locator(`[data-testid="monitor-interval-${MONITOR_KEY}"]`);
   await trigger.waitFor();
-  await expect(trigger).toContainText("2s");
+  await expect(trigger).toContainText("2 s");
   await trigger.click();
   const option = page.locator(`[data-testid="monitor-interval-${MONITOR_KEY}-5000"]`);
   await option.waitFor();

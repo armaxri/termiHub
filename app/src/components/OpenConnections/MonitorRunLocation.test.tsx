@@ -23,8 +23,9 @@ vi.mock("@/store/useProjectedAgents", () => ({
   useProjectedAgents: () => ({ remoteAgents: [{ id: "build", name: "Build box" }] }),
 }));
 
+const toastFailure = vi.fn();
 vi.mock("@/components/ui", () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), failure: (f: unknown) => toastFailure(f) },
 }));
 
 // Expose the selector's onChange as a click that chooses the first agent.
@@ -80,6 +81,7 @@ describe("MonitorRunLocation", () => {
     connectMonitoring = vi.fn(() => Promise.resolve()) as typeof connectMonitoring;
     disconnectMonitoring = vi.fn(() => Promise.resolve()) as typeof disconnectMonitoring;
     useAppStore.setState({ connectMonitoring, disconnectMonitoring });
+    toastFailure.mockReset();
   });
 
   afterEach(() => {
@@ -139,5 +141,51 @@ describe("MonitorRunLocation", () => {
 
     expect(disconnectMonitoring).not.toHaveBeenCalled();
     expect(connectMonitoring).not.toHaveBeenCalled();
+  });
+
+  async function pickAgent() {
+    await act(async () => {
+      root.render(<MonitorRunLocation entry={entry} />);
+    });
+    await flush();
+    const btn = container.querySelector<HTMLButtonElement>('[data-testid="mock-select-agent"]')!;
+    await act(async () => {
+      btn.click();
+    });
+    await flush();
+  }
+
+  it("a failed change opens the monitor again where it ran and says so (#9340)", async () => {
+    connectMonitoring.mockImplementation((_key: string, _host: string, location: unknown) =>
+      location && (location as { kind: string }).kind === "agent"
+        ? Promise.reject(new Error("agent gone"))
+        : Promise.resolve()
+    );
+    await pickAgent();
+
+    // Reconnected on the previous vantage, so the rolled-back selector is true.
+    expect(connectMonitoring).toHaveBeenLastCalledWith("sess-1", "host-a", {
+      kind: "thisComputer",
+    });
+    expect(useRunLocationStore.getState().systemMonitorLocations["sess-1"]).toEqual({
+      kind: "thisComputer",
+    });
+    expect(toastFailure).toHaveBeenCalledTimes(1);
+    expect(toastFailure.mock.calls[0][0]).toMatchObject({
+      title: "Couldn't change run location",
+      next: "Monitoring still runs where it did.",
+    });
+  });
+
+  it("says plainly that monitoring stopped when it cannot run where it did either", async () => {
+    connectMonitoring.mockImplementation(() => Promise.reject(new Error("host down")));
+    await pickAgent();
+
+    expect(connectMonitoring).toHaveBeenCalledTimes(2);
+    expect(toastFailure.mock.calls[0][0]).toMatchObject({
+      title: "Couldn't change run location",
+      next: "Monitoring stopped.",
+    });
+    expect(typeof (toastFailure.mock.calls[0][0] as { retry?: unknown }).retry).toBe("function");
   });
 });

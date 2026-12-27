@@ -7,7 +7,6 @@ import { useRunLocationStore } from "@/store/runLocationStore";
 import { useAppStore } from "@/store/appStore";
 import { encodeRunLocation, THIS_COMPUTER, type RunLocation } from "@/utils/runLocation";
 import type { MonitoringEntry } from "@/types/monitoring";
-import { errorMessage } from "@/utils/errorMessage";
 
 /** Props for {@link MonitorRunLocation}. */
 interface MonitorRunLocationProps {
@@ -29,7 +28,8 @@ interface MonitorRunLocationProps {
  * current subscription is torn down and re-opened on the newly chosen host. The
  * choice is recorded in {@link useRunLocationStore} so the selector keeps
  * showing the chosen vantage and a later reconnect keeps it; the update is
- * optimistic and rolls back on failure.
+ * optimistic and rolls back on failure, opening the monitor again where it
+ * ran; when that fails too the toast says monitoring stopped (#9340).
  */
 export function MonitorRunLocation({ entry }: MonitorRunLocationProps) {
   const { remoteAgents: agents } = useProjectedAgents();
@@ -39,7 +39,7 @@ export function MonitorRunLocation({ entry }: MonitorRunLocationProps) {
   const disconnectMonitoring = useAppStore((s) => s.disconnectMonitoring);
 
   const handleChange = useCallback(
-    async (location: RunLocation) => {
+    async (location: RunLocation): Promise<void> => {
       // No-op when the vantage is unchanged so an idle re-select never churns a
       // live subscription.
       if (encodeRunLocation(location) === encodeRunLocation(value)) return;
@@ -52,10 +52,27 @@ export function MonitorRunLocation({ entry }: MonitorRunLocationProps) {
         await disconnectMonitoring(entry.key);
         await connectMonitoring(entry.key, entry.host, location);
       } catch (err: unknown) {
-        setLocation(entry.key, previous); // roll back on failure
-        toast.error("Couldn't change run location", {
-          description: errorMessage(err),
-        });
+        // The old subscription is already gone (#9340): open it again where it
+        // ran, so the selector's rolled-back value is true, or say plainly
+        // that monitoring stopped.
+        setLocation(entry.key, previous);
+        const retry = () => void handleChange(location);
+        try {
+          await connectMonitoring(entry.key, entry.host, previous);
+          toast.failure({
+            title: "Couldn't change run location",
+            reason: err,
+            next: "Monitoring still runs where it did.",
+            retry,
+          });
+        } catch {
+          toast.failure({
+            title: "Couldn't change run location",
+            reason: err,
+            next: "Monitoring stopped.",
+            retry,
+          });
+        }
       }
     },
     [entry.key, entry.host, value, setLocation, connectMonitoring, disconnectMonitoring]

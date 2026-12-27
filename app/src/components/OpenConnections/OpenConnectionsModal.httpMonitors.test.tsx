@@ -71,6 +71,7 @@ vi.mock("@/components/ui", async (importOriginal) => {
 });
 
 import { OpenConnectionsModal } from "./OpenConnectionsModal";
+import { useMonitorShowRequest } from "@/components/NetworkTools/monitorShowRequest";
 
 function monitorState(id: string, url: string, ok: boolean): HttpMonitorState {
   return {
@@ -148,9 +149,10 @@ describe("OpenConnectionsModal — HTTP monitors section", () => {
 
     await renderModal();
 
+    // An unnamed monitor is titled by its URL without the scheme (#9340).
     const titles = monitorRows().map((r) => r.querySelector(".oc-row__title")?.textContent);
-    expect(titles.some((t) => t?.includes("https://up.example.com"))).toBe(true);
-    expect(titles.some((t) => t?.includes("https://down.example.com"))).toBe(true);
+    expect(titles.some((t) => t?.includes("up.example.com"))).toBe(true);
+    expect(titles.some((t) => t?.includes("down.example.com"))).toBe(true);
   });
 
   it("shows an up/down badge derived from the last result", async () => {
@@ -164,8 +166,8 @@ describe("OpenConnectionsModal — HTTP monitors section", () => {
     await renderModal();
 
     const badges = monitorRows().map((r) => r.querySelector(".oc-row__badge")?.textContent);
-    expect(badges).toContain("up");
-    expect(badges).toContain("down");
+    expect(badges).toContain("Up");
+    expect(badges).toContain("Down");
   });
 
   it("stops a single monitor via networkHttpMonitorStop", async () => {
@@ -175,7 +177,9 @@ describe("OpenConnectionsModal — HTTP monitors section", () => {
 
     await renderModal();
 
-    const killBtn = monitorRows()[0]?.querySelector("button") as HTMLButtonElement;
+    const killBtn = document.querySelector(
+      '[data-testid="http-monitor-stop-m1"]'
+    ) as HTMLButtonElement;
     await act(async () => {
       killBtn.click();
     });
@@ -210,6 +214,56 @@ describe("OpenConnectionsModal — HTTP monitors section", () => {
     expect(networkHttpMonitorStopAll).toHaveBeenCalledTimes(1);
   });
 
+  it("titles a row with the monitor's name and says why a down one fails (#9340)", async () => {
+    const down = monitorState("m2", "http://127.0.0.1:65381/health", false);
+    down.config.name = "Shop health";
+    useAppStore.setState({
+      httpMonitors: [monitorState("m1", "https://up.example.com", true), down],
+    });
+
+    await renderModal();
+
+    const row = document.querySelector('[data-testid="open-connections-http-monitor-m2"]');
+    expect(row?.querySelector(".oc-row__name")?.textContent).toBe("Shop health");
+    expect(row?.textContent).not.toContain("127.0.0.1");
+    expect(row?.querySelector('[data-testid="oc-row-reason"]')?.textContent).toBe(
+      "HTTP 503, expected 200"
+    );
+    // An up one says all in its chip: no reason line.
+    const up = document.querySelector('[data-testid="open-connections-http-monitor-m1"]');
+    expect(up?.querySelector('[data-testid="oc-row-reason"]')).toBeNull();
+  });
+
+  it("Stop is secondary and Open shows the monitor's page (#9340)", async () => {
+    const onOpenChange = vi.fn();
+    const openNetworkDiagnosticTab = vi.fn();
+    useAppStore.setState({
+      httpMonitors: [monitorState("m1", "https://up.example.com", true)],
+      openNetworkDiagnosticTab,
+    });
+    await act(async () => {
+      root.render(
+        <TooltipProvider delayDuration={0}>
+          <OpenConnectionsModal open={true} onOpenChange={onOpenChange} />
+        </TooltipProvider>
+      );
+    });
+    await flushAsync();
+
+    const stop = document.querySelector('[data-testid="http-monitor-stop-m1"]');
+    expect(stop?.classList.contains("ui-btn--danger")).toBe(false);
+
+    const open = document.querySelector(
+      '[data-testid="http-monitor-open-m1"]'
+    ) as HTMLButtonElement;
+    expect(open.textContent).toBe("Open");
+    await act(async () => open.click());
+
+    expect(useMonitorShowRequest.getState().showId).toBe("m1");
+    expect(openNetworkDiagnosticTab).toHaveBeenCalledWith("http-monitor");
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
   it("renders no HTTP monitors section when there are no monitors", async () => {
     await renderModal();
     expect(monitorSection()).toBeNull();
@@ -221,7 +275,9 @@ describe("OpenConnectionsModal — HTTP monitors section", () => {
     networkHttpMonitorStop.mockImplementationOnce(() => Promise.reject(new Error("busy")));
     await renderModal();
 
-    const killBtn = monitorRows()[0]?.querySelector("button") as HTMLButtonElement;
+    const killBtn = document.querySelector(
+      '[data-testid="http-monitor-stop-m1"]'
+    ) as HTMLButtonElement;
     await act(async () => {
       killBtn.click();
     });

@@ -226,15 +226,18 @@ describe("OpenConnectionsModal — monitoring row actions reach the backend", ()
     expect(toastSuccess).not.toHaveBeenCalled();
   });
 
-  it("each monitoring row offers exactly one Kill button beside its controls (#5277)", async () => {
-    seed([monitorEntry(KEY), monitorEntry(OTHER, { status: "offline" })]);
+  it("each monitoring row offers exactly one Stop button beside its controls (#5277, #9340)", async () => {
+    seed([monitorEntry(KEY), monitorEntry(OTHER, { paused: true, status: "paused" })]);
     await renderModal();
 
     for (const key of [KEY, OTHER]) {
       const kill = document.querySelector<HTMLButtonElement>(`[data-testid="monitor-kill-${key}"]`);
       expect(kill, `kill button for ${key}`).not.toBeNull();
-      expect(kill!.textContent).toBe("Kill");
-      expect(kill!.getAttribute("aria-label")).toBe(`Kill monitoring of ${key}`);
+      // "Stop", secondary, as the host menu's Stop monitoring (#5750) and the
+      // HTTP monitor rows say it; never a red Kill (#9340).
+      expect(kill!.textContent).toBe("Stop");
+      expect(kill!.classList.contains("ui-btn--danger")).toBe(false);
+      expect(kill!.getAttribute("aria-label")).toBe(`Stop monitoring ${key}`);
       const row = kill!.closest(".oc-row")!;
       expect(row.querySelectorAll(".oc-row__kill")).toHaveLength(1);
       // The per-host controls stay alongside it.
