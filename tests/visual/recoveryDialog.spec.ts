@@ -1,6 +1,7 @@
 /**
- * The startup recovery dialog (#8571): a file saved by a newer termiHub, a
- * repaired corrupt file, and both at once, at the minimum window in dark, light
+ * The startup recovery dialog (#8571, #9370): a file saved by a newer
+ * termiHub, a corrupt file reset with a backup, a store unavailable until
+ * restart, and newer plus reset at once, at the minimum window in dark, light
  * and both high-contrast themes. The shots land in
  * `test-results/screens/recovery-dialog/`, with `index.json` beside them: what
  * the user has to understand in each.
@@ -39,23 +40,35 @@ const NEWER = {
 };
 const CORRUPT = {
   fileName: "settings.json",
-  message: "The settings file was corrupt and has been reset to defaults.",
+  message:
+    "settings.json was corrupt and has been reset to defaults. " +
+    "The original was backed up as settings.json.bak.",
   details: "expected value at line 1 column 1",
-  kind: "recovered",
+  kind: "reset",
+  backupPath: "/home/me/.config/termihub/settings.json.bak",
+};
+const UNAVAILABLE = {
+  fileName: "tunnels.json",
+  message:
+    "Could not initialize tunnel storage. Tunnels are unavailable until the app is restarted.",
+  details: "Permission denied (os error 13)",
+  kind: "unavailableUntilRestart",
 };
 
 const STATES = {
   newer:
     "An older termiHub opened data a newer one saved: is my data safe, why is the sidebar " +
     "empty, and how do I get the newer version?",
-  corrupt: "A corrupt file was repaired: what was done, and is there a backup?",
-  both: "Both at once: which file is merely too new, and which one was repaired?",
+  corrupt: "A corrupt file was reset to defaults: what was done, and where is the backup?",
+  unavailable: "A feature could not start: what is off, and how do I get it back?",
+  both: "Both at once: which file is merely too new, and which one was reset?",
 } as const;
 type State = keyof typeof STATES;
 
 const WARNINGS: Record<State, unknown[]> = {
   newer: [NEWER],
   corrupt: [CORRUPT],
+  unavailable: [UNAVAILABLE],
   both: [NEWER, CORRUPT],
 };
 
@@ -134,23 +147,48 @@ for (const theme of THEMES) {
       await expect(page.locator(id("overlay-view"))).toBeVisible();
     });
 
-    test("corrupt file repaired", async ({ page }) => {
+    test("corrupt file reset, with its backup and folder", async ({ page }) => {
       await boot(page, theme, WARNINGS.corrupt);
       const dialog = page.locator(DIALOG);
       await expect(dialog).toContainText("Configuration recovery");
-      await expect(dialog).toContainText("A backup of the original files has been saved.");
+      // The lead says what the row says (#9370), never "repaired" over a reset.
+      await expect(page.locator(id("recovery-dialog-recovered-lead"))).toContainText(
+        "reset to defaults"
+      );
+      await expect(dialog).not.toContainText("repaired");
+      await expect(page.locator(id("recovery-dialog-backup-path"))).toContainText(
+        "/home/me/.config/termihub/settings.json.bak"
+      );
+      await expect(page.locator(id("recovery-dialog-show-folder"))).toBeVisible();
       await expect(page.locator(id("recovery-dialog-icon-failure"))).toBeVisible();
       await expect(page.locator(id("recovery-dialog-get-latest"))).toHaveCount(0);
+      await expect(page.locator(id("recovery-dialog-restart"))).toHaveCount(0);
       await shot(page, "corrupt");
+    });
+
+    test("a store unavailable until restart offers Restart", async ({ page }) => {
+      await boot(page, theme, WARNINGS.unavailable);
+      const dialog = page.locator(DIALOG);
+      await expect(page.locator(id("recovery-dialog-recovered-lead"))).toContainText(
+        "unavailable until termiHub restarts"
+      );
+      await expect(dialog).not.toContainText("repaired");
+      await expect(dialog).not.toContainText("backup");
+      await expect(page.locator(id("recovery-dialog-restart"))).toHaveText("Restart termiHub");
+      await expect(page.locator(id("recovery-dialog-show-folder"))).toHaveCount(0);
+      await shot(page, "unavailable");
     });
 
     test("both kinds under their own headings", async ({ page }) => {
       await boot(page, theme, WARNINGS.both);
-      await expect(page.locator(id("recovery-dialog-newer"))).toContainText(
-        "Saved by a newer termiHub"
+      const newer = page.locator(id("recovery-dialog-newer"));
+      await expect(newer).toContainText("Saved by a newer termiHub");
+      await expect(page.locator(id("recovery-dialog-recovered"))).toContainText(
+        "Reset to defaults"
       );
-      await expect(page.locator(id("recovery-dialog-recovered"))).toContainText("Repaired");
-      await expect(page.locator(id("recovery-dialog-newer"))).not.toContainText("corrupt");
+      await expect(newer).not.toContainText("corrupt");
+      // The summary is said once, not again in the row under it (#9370).
+      await expect(newer).not.toContainText(NEWER.message);
       await shot(page, "both");
     });
   });
