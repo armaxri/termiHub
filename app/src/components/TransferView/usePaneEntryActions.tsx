@@ -6,7 +6,11 @@ import {
 } from "@/components/Sidebar/useFileAttributeDialogs";
 import type { OpenTerminalHereSource } from "@/components/Sidebar/openTerminalHere";
 import { openEntryInVscode, useVscodeEditFeedback } from "@/components/Sidebar/vscodeEditFeedback";
-import { useSessionAttributeOps, useSessionSftpCapable } from "@/hooks/sessionFileCapabilities";
+import {
+  offersVscodeRows,
+  useSessionAttributeOps,
+  useSessionSftpCapable,
+} from "@/hooks/sessionFileCapabilities";
 import type { PaneSide } from "@/services/paneTransfer";
 import { useAppStore } from "@/store/appStore";
 import type { FileEntry } from "@/types/connection";
@@ -99,7 +103,7 @@ export function usePaneEntryActions(side: PaneSide, listing: PaneListing): PaneE
       canChangePermissions: (entry) => canPermissions && !!entry.permissions,
       canChangeOwner: (entry) => canOwner && !!entry.permissions,
       canCreateSymlink: supports.symlink && !!ops.createSymlink,
-      vscodeAvailable: vscodeInstalled && !!openInVscode && (local || sftpCapable),
+      vscodeAvailable: !!openInVscode && offersVscodeRows(vscodeInstalled, local, sftpCapable),
       terminalSource: local ? { mode: "local", sessionId: null } : { mode: "session", sessionId },
       openAttribute: dialogs.open,
       openInVscode: (entry) => {

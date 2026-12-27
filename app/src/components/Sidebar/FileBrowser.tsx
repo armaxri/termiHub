@@ -46,6 +46,7 @@ import {
 } from "@/components/ui";
 import { TransferSummaryChip } from "@/components/TransferQueue";
 import { useFileBrowser } from "@/hooks/useFileBrowser";
+import { offersVscodeRows } from "@/hooks/sessionFileCapabilities";
 import { openEntryInVscode, useVscodeEditFeedback } from "./vscodeEditFeedback";
 import { getHomeDir, localMoveToTrash, localOpenFolder } from "@/services/api";
 import { sendInputDetached } from "@/services/detachedSessionInput";
@@ -1275,6 +1276,7 @@ export function FileBrowser() {
     supportsSymlink,
     supportsDragOut,
     transferQueueCapable,
+    sftpCapable,
     openInVscode,
     copyEntry,
     cutEntry,
@@ -1317,7 +1319,10 @@ export function FileBrowser() {
     [refresh]
   );
 
-  const vscodeAvailable = useAppStore((s) => s.vscodeAvailable);
+  const vscodeInstalled = useAppStore((s) => s.vscodeAvailable);
+  // The VS Code rows follow the transfer panes' rule (#9647): a remote file
+  // only on an SFTP-backed session, the one backend that opens it.
+  const vscodeAvailable = offersVscodeRows(vscodeInstalled, mode === "local", sftpCapable);
   // The copy-cut clipboard is sourced from the authoritative client-scoped
   // file-browser region (#2228).
   const fileClipboard = useProjectedFileBrowsers().clipboard;

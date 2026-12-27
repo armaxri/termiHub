@@ -587,6 +587,9 @@ export function useSessionFileSystem() {
     supportsDragOut: transferQueueCapable,
     // A multi-file upload or download queues every file at once (#9402).
     transferQueueCapable,
+    // Only an SFTP-backed session opens a remote file in VS Code (#2421), so
+    // the File browser offers its VS Code rows only then (#9647).
+    sftpCapable,
     openInVscode,
     copyEntry,
     cutEntry,
