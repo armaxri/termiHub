@@ -1,4 +1,5 @@
 import { FolderOpen } from "lucide-react";
+import { useEffect, useState } from "react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { openDiagnosticsExport } from "@/components/Diagnostics/diagnosticsDialogStore";
 import { revealDownload, revealDownloadLabel } from "@/components/TransferQueue/revealDownload";
@@ -7,6 +8,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAppInfo } from "@/hooks/useAppInfo";
 import { openHelpUrl } from "@/services/helpActions";
 import { bugReportUrl, reportIssueEnvironment } from "@/services/helpLinks";
+import { crashReportText, type CrashDetails } from "@/utils/crashDetails";
 import { MASKED_IDENTIFIERS_NOTE, redactForExport } from "@/utils/exportRedaction";
 import { getBasename } from "@/utils/paths";
 import { getPlatform } from "@/utils/platform";
@@ -25,6 +27,7 @@ export function ReportProblemDialog() {
   const setOpen = useReportProblemStore((s) => s.setOpen);
   const savedExport = useReportProblemStore((s) => s.savedExport);
   const setSavedExport = useReportProblemStore((s) => s.setSavedExport);
+  const crash = useReportProblemStore((s) => s.crash);
 
   const handleExportDiagnostics = () => {
     setOpen(false);
@@ -41,6 +44,7 @@ export function ReportProblemDialog() {
       onExportDiagnostics={handleExportDiagnostics}
       savedExport={savedExport}
       onRevealExport={revealDownload}
+      crash={crash}
     />
   );
 }
@@ -57,7 +61,15 @@ export interface ReportProblemModalProps {
   savedExport?: SavedDiagnosticsExport | null;
   /** Show the saved zip in the OS file manager. */
   onRevealExport?: (path: string) => void;
+  /**
+   * The crash a crash screen opened the report for (#9372). The report then
+   * includes its redacted error: shown in step 1 and prefilled as what happened.
+   */
+  crash?: CrashDetails | null;
 }
+
+/** The redacted crash text as step 1 shows it, for the crash it was made for. */
+type CrashPreview = { crash: CrashDetails; text: string | null };
 
 /**
  * The Report a problem dialog without any store (#7018), so the root crash
@@ -65,7 +77,8 @@ export interface ReportProblemModalProps {
  * (#7020), in three steps:
  *
  * 1. Describe: the build-info block the issue form is prefilled with, shown
- *    before anything leaves the dialog, with its one Copy.
+ *    before anything leaves the dialog, with its one Copy; from a crash
+ *    screen also the crash's redacted error (#9372).
  * 2. Attach (optional): export diagnostics and come back; the saved zip is
  *    named here with Show in folder.
  * 3. Open the tracker's issue form in the browser.
@@ -79,13 +92,33 @@ export function ReportProblemModal({
   onExportDiagnostics,
   savedExport = null,
   onRevealExport,
+  crash = null,
 }: ReportProblemModalProps) {
   const appInfo = useAppInfo();
   const platform = getPlatform();
+  const [crashPreview, setCrashPreview] = useState<CrashPreview | null>(null);
+
+  // Step 1 shows the crash exactly as the issue form gets it: redacted.
+  useEffect(() => {
+    if (!crash) return;
+    let cancelled = false;
+    crashReportText(crash)
+      .then((text) => {
+        if (!cancelled) setCrashPreview({ crash, text });
+      })
+      .catch(() => {
+        if (!cancelled) setCrashPreview({ crash, text: null });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [crash]);
+  const shownCrash = crash && crashPreview?.crash === crash ? crashPreview : null;
 
   const handleOpenIssue = async () => {
     const environment = await redactForExport(reportIssueEnvironment(appInfo, platform));
-    await openHelpUrl(bugReportUrl(environment));
+    const whatHappened = crash ? await crashReportText(crash) : undefined;
+    await openHelpUrl(bugReportUrl(environment, whatHappened));
   };
 
   return (
@@ -130,6 +163,16 @@ export function ReportProblemModal({
           data-testid="report-problem-preview"
           copyTestId="report-problem-copy-build-info"
         />
+        {crash && (
+          <div className="report-problem__crash" data-testid="report-problem-crash">
+            <p className="report-problem__note">
+              The error, as “What happened?” in the form. {MASKED_IDENTIFIERS_NOTE}
+            </p>
+            <pre className="ui-crash__stack" data-testid="report-problem-crash-text">
+              {shownCrash ? (shownCrash.text ?? "The error could not be redacted.") : "Loading…"}
+            </pre>
+          </div>
+        )}
       </section>
 
       <section className="report-problem__step" aria-labelledby="report-problem-step-attach">

@@ -1,7 +1,8 @@
 import { useMemo, useState, type RefObject } from "react";
 import { Download, FolderOpen, ShieldCheck, Upload } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { Button, Spinner, Tooltip } from "@/components/ui";
+import { Button, Spinner } from "@/components/ui";
+import { t } from "@/i18n/catalog";
 import {
   TransferRows,
   transferListRows,
@@ -222,20 +223,17 @@ export function RemoteDesktopFiles({
             testId="remote-desktop-files-transfers"
           />
           <div className="rd-files__transfers-footer">
-            <Tooltip
-              content="Remove this session's transfers that are no longer running"
-              side="top"
+            {/* Off with a reason, as in the Transfers panel (#9404): focus stays. */}
+            <Button
+              variant="secondary"
+              size="xs"
+              tooltip="Remove this session's transfers that are no longer running"
+              disabledReason={hasFinished ? null : t("transfer.clearFinished.none")}
+              data-testid="remote-desktop-files-clear-finished"
+              onClick={requestClearFinished}
             >
-              <Button
-                variant="secondary"
-                size="xs"
-                disabled={!hasFinished}
-                data-testid="remote-desktop-files-clear-finished"
-                onClick={requestClearFinished}
-              >
-                Clear finished
-              </Button>
-            </Tooltip>
+              Clear finished
+            </Button>
           </div>
         </>
       )}

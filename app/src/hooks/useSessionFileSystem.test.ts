@@ -1948,7 +1948,7 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
   }
 
   describe("queue-capable session", () => {
-    it("download: pending toast, seeded download row, no success toast of its own", async () => {
+    it("download: no pending toast (the row shows it, #9403), seeded download row, no success toast of its own", async () => {
       const api = await mountHook(true);
       await act(async () => {
         await api.downloadFile("/remote/dir/file.txt", "file.txt");
@@ -1960,7 +1960,7 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
         true,
         expect.any(Function)
       );
-      expect(vi.mocked(toast.loading)).toHaveBeenCalledWith("Downloading file.txt…");
+      expect(vi.mocked(toast.loading)).not.toHaveBeenCalled();
       expect(vi.mocked(dispatchTransferIntentBestEffort)).toHaveBeenCalledWith("transfer.seed", {
         seed: {
           id: "t-down",
@@ -1971,7 +1971,6 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
           localPath: "/local/save.txt",
         },
       });
-      expect(vi.mocked(toast.dismiss)).toHaveBeenCalledWith("toast-1");
       expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
       expect(vi.mocked(toast.failure)).not.toHaveBeenCalled();
     });
@@ -1986,7 +1985,6 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
         expect.objectContaining({
           title: "Couldn't download \u201cfile.txt\u201d",
           reason: expect.objectContaining({ message: "no such file" }),
-          id: "toast-1",
         })
       );
     });
@@ -2000,7 +1998,6 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
       await act(async () => {
         await api.downloadFile("/remote/dir/file.txt", "file.txt");
       });
-      expect(vi.mocked(toast.dismiss)).toHaveBeenCalledWith("toast-1");
       expect(vi.mocked(toast.failure)).not.toHaveBeenCalled();
       expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
     });
@@ -2016,7 +2013,7 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
       expect(vi.mocked(toast.loading)).not.toHaveBeenCalled();
     });
 
-    it("upload button: seeded upload row, pending toast, then refreshes the listing", async () => {
+    it("upload button: seeded upload row, no pending toast (#9403), then refreshes the listing", async () => {
       await pickForUpload("/local/data.csv");
       const api = await mountHook(true);
       await act(async () => {
@@ -2029,7 +2026,7 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
         false,
         expect.any(Function)
       );
-      expect(vi.mocked(toast.loading)).toHaveBeenCalledWith("Uploading data.csv…");
+      expect(vi.mocked(toast.loading)).not.toHaveBeenCalled();
       expect(vi.mocked(dispatchTransferIntentBestEffort)).toHaveBeenCalledWith("transfer.seed", {
         seed: {
           id: "t-up",
@@ -2039,7 +2036,6 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
           path: "/remote/dir/data.csv",
         },
       });
-      expect(vi.mocked(toast.dismiss)).toHaveBeenCalledWith("toast-1");
       expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
       expect(refreshSession).toHaveBeenCalledTimes(1);
     });
@@ -2057,7 +2053,7 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
         false,
         expect.any(Function)
       );
-      expect(vi.mocked(toast.loading)).toHaveBeenCalledWith("Uploading data.csv…");
+      expect(vi.mocked(toast.loading)).not.toHaveBeenCalled();
     });
 
     it("upload button: a failure raises the error toast and does not refresh", async () => {
@@ -2071,7 +2067,6 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
         expect.objectContaining({
           title: "Couldn't upload \u201cdata.csv\u201d",
           reason: expect.objectContaining({ message: "disk full" }),
-          id: "toast-1",
         })
       );
       expect(refreshSession).not.toHaveBeenCalled();
@@ -2099,7 +2094,7 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
         false,
         expect.any(Function)
       );
-      expect(vi.mocked(toast.loading)).toHaveBeenCalledWith("Uploading report.pdf…");
+      expect(vi.mocked(toast.loading)).not.toHaveBeenCalled();
       expect(refreshSession).toHaveBeenCalledTimes(1);
     });
   });
@@ -2329,9 +2324,9 @@ describe("useSessionFileSystem — downloading a folder into a picked folder (#3
         },
       },
     });
-    expect(vi.mocked(toast.loading)).toHaveBeenCalledWith("Downloading sub…");
-    // The queued legs' event path owns the success toast.
-    expect(vi.mocked(toast.dismiss)).toHaveBeenCalledWith("toast-1");
+    // The files' Transfers rows show the progress (#9403); the queued legs'
+    // event path owns the success toast.
+    expect(vi.mocked(toast.loading)).not.toHaveBeenCalled();
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
     expect(vi.mocked(toast.failure)).not.toHaveBeenCalled();
   });
@@ -2584,9 +2579,9 @@ describe("useSessionFileSystem — dropping a local folder (#3966)", () => {
         },
       },
     });
-    expect(vi.mocked(toast.loading)).toHaveBeenCalledWith("Uploading photos…");
-    // The queued legs' event path owns the success toast.
-    expect(vi.mocked(toast.dismiss)).toHaveBeenCalledWith("toast-1");
+    // The files' Transfers rows show the progress (#9403); the queued legs'
+    // event path owns the success toast.
+    expect(vi.mocked(toast.loading)).not.toHaveBeenCalled();
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
     expect(vi.mocked(toast.failure)).not.toHaveBeenCalled();
     expect(refreshSession).toHaveBeenCalled();

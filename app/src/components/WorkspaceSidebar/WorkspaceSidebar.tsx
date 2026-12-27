@@ -246,7 +246,9 @@ export function WorkspaceSidebar() {
             label: activeWorkspace ? "Save as new workspace" : "Save current layout",
             shortLabel: activeWorkspace ? "Save as new" : "Save current",
             icon: <Save size={ICON_SIZE.sm} />,
-            onClick: saveFlow.openSaveDialog,
+            // With an active workspace this saves a new one only: Update has
+            // its own button, so the dialog never offers it (#9417).
+            onClick: () => saveFlow.openSaveDialog(activeWorkspace ? "new" : "new-or-update"),
             // An empty layout saves a workspace with nothing to launch (#9152).
             disabled: !hasSavableTabs || lockedReason !== null,
             ...(lockedReason

@@ -141,7 +141,9 @@ describe("Transfers panel row — reveal a finished download", () => {
   it("shows the platform-named action on a finished download and reveals it", () => {
     render(<TransferEntryRow entry={row("t1")} {...handlers} />);
     const reveal = byTestId("transfer-reveal");
-    expect(reveal?.getAttribute("aria-label")).toBe(fileManagerActionLabel());
+    // The platform's verb with the file in it (#9404): "Reveal copy-me.txt in Finder".
+    const [verb, ...rest] = fileManagerActionLabel().split(" ");
+    expect(reveal?.getAttribute("aria-label")).toBe([verb, row("t1").name, ...rest].join(" "));
     act(() => reveal?.click());
     expect(localOpenFolder).toHaveBeenCalledWith("/Users/me/Downloads");
   });

@@ -41,6 +41,12 @@ export const BUG_REPORT_TEMPLATE = "bug_report.yml";
 export const ENVIRONMENT_FIELD_ID = "environment";
 
 /**
+ * The id of the bug report form's "What happened?" field, which a report from
+ * a crash screen prefills with the redacted error (#9372).
+ */
+export const WHAT_HAPPENED_FIELD_ID = "what-happened";
+
+/**
  * The release page of the installed version. A development build has no tag of
  * its own (its version carries `-dev`), so it links to the list of releases.
  */
@@ -116,14 +122,16 @@ export function reportIssueEnvironment(info: AppInfo | null, platform: Platform)
 }
 
 /**
- * The tracker's bug report form with the Environment field prefilled (#7214).
- * Issue forms take one query parameter per field id next to `template`.
+ * The tracker's bug report form with the Environment field prefilled (#7214),
+ * and "What happened?" too when the report is about a crash (#9372). Issue forms
+ * take one query parameter per field id next to `template`.
  */
-export function bugReportUrl(environment: string): string {
+export function bugReportUrl(environment: string, whatHappened?: string): string {
   const params = new URLSearchParams({
     template: BUG_REPORT_TEMPLATE,
     [ENVIRONMENT_FIELD_ID]: environment,
   });
+  if (whatHappened) params.set(WHAT_HAPPENED_FIELD_ID, whatHappened);
   return `${NEW_ISSUE_URL}?${params.toString()}`;
 }
 

@@ -1,4 +1,5 @@
 import { showTabInWindow } from "@/utils/showTabInWindow";
+import { transferControlLabel } from "@/components/TransferQueue/transferControlLabels";
 import { useEffect, useState, useCallback, useMemo, useRef, type ReactNode } from "react";
 import { ServiceRemedies } from "@/components/ServiceActivity/ServiceRemedies";
 import { serviceFails, serviceLeadStep, type ServiceModel } from "@/utils/serviceModel";
@@ -1932,7 +1933,8 @@ function TransferRow({ transfer, onCancel }: TransferRowProps) {
         className="oc-row__kill"
         icon={<MEANING_ICONS.stop size={ICON_SIZE.sm} />}
         onClick={() => onCancel()}
-        aria-label={`Cancel transfer of ${fileName}`}
+        // The wording every transfer row control uses (#9404).
+        aria-label={transferControlLabel("cancel", { name: fileName })}
       >
         Cancel
       </Button>
