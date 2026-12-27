@@ -17,8 +17,8 @@ export interface TerminalTabStatusSources {
 /**
  * The one source of a terminal tab's status mark: the tab strip and the agent
  * sidebar's session rows (#7498) both derive it from these maps, so a row
- * shows the mark its tab shows (a spinner while it waits for a device, a stop
- * sign once its process exited).
+ * shows the mark its tab shows (the waiting mark while it waits for a device,
+ * a stop sign once its process exited).
  */
 export function useTerminalTabStatusMaps(): TerminalTabStatusSources {
   // Shells with integration on stay "starting" until their first prompt (#5891).
@@ -34,6 +34,7 @@ export function useTerminalTabStatusMaps(): TerminalTabStatusSources {
     terminalEvicted,
     terminalPluginExits,
     terminalExitedTabs,
+    terminalWaitingForDevice,
     terminalEnds,
   } = useProjectedSessionLifecycleMaps();
   // Each ended tab's kind of end, the one the session-end strip names (#8279):
@@ -51,7 +52,8 @@ export function useTerminalTabStatusMaps(): TerminalTabStatusSources {
   const terminalSpawnErrors = useAppStore((s) => s.terminalSpawnErrors);
   // What the pane reads besides the region (#8641), so the mark says what the
   // pane says: an agent-spawn retry, a wait for the agent, a reattach and a
-  // take-over by another window of this app.
+  // take-over by another window of this app. A wait for an unplugged serial
+  // device comes from the region (#9390).
   const terminalAutoRetryCount = useAppStore((s) => s.terminalAutoRetryCount);
   const terminalWaitingForAgent = useAppStore((s) => s.terminalWaitingForAgent);
   const terminalReattaching = useAppStore((s) => s.terminalReattaching);
@@ -72,6 +74,7 @@ export function useTerminalTabStatusMaps(): TerminalTabStatusSources {
       terminalWindowEvicted,
       terminalAutoRetryCount,
       terminalWaitingForAgent,
+      terminalWaitingForDevice,
       terminalReattaching,
     }),
     [
@@ -89,6 +92,7 @@ export function useTerminalTabStatusMaps(): TerminalTabStatusSources {
       terminalWindowEvicted,
       terminalAutoRetryCount,
       terminalWaitingForAgent,
+      terminalWaitingForDevice,
       terminalReattaching,
     ]
   );

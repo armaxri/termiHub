@@ -25,6 +25,8 @@ export interface AgentHeaderProps {
   details: readonly string[];
   /** Its one mark (#8251). */
   mark: AgentHeaderMarkState;
+  /** What the reason line under it says: read with the row (#9338). */
+  reason?: string;
   /** What the filter matched in the agent's name (#6848). */
   agentNameHighlight: MatchRange | null;
   /** The inline rename field while the agent is renamed in place (#8468). */
@@ -52,6 +54,7 @@ export function AgentHeader({
   reorder,
   onKeyDown,
   details,
+  reason,
   mark,
   agentNameHighlight,
   rename,
@@ -75,6 +78,7 @@ export function AgentHeader({
       mark={<AgentHeaderMark agentId={agent.id} state={mark} />}
       action={<AgentHeaderAction agent={agent} view={view} actions={actions} />}
       details={details}
+      reason={reason}
       ariaLabel={`${agent.name}, ${mark.text}`}
       rowProps={{
         ref: rowRef,

@@ -288,6 +288,8 @@ export function useSessionFileSystem() {
               loading: `Downloading ${name}…`,
               success: `Downloaded ${name}`,
               retry: () => void download(),
+              // Its files' Transfers rows show the progress (#9403).
+              queued: transferQueueCapable,
             }
           );
         await download();
@@ -296,7 +298,9 @@ export function useSessionFileSystem() {
           transferQueueCapable,
           "Download",
           name,
-          noClobber(() => downloadToLocal(remote, remotePath, destPath, overwrite))
+          noClobber(() =>
+            downloadToLocal(remote, remotePath, destPath, overwrite, undefined, options?.group)
+          )
         );
       }
       if (refusal !== null) throw refusal;
@@ -379,6 +383,8 @@ export function useSessionFileSystem() {
               loading: `Uploading ${fileName}…`,
               success: `Uploaded ${fileName}`,
               retry: () => void upload().then(refreshIfDone),
+              // Its files' Transfers rows show the progress (#9403).
+              queued: transferQueueCapable,
             }
           );
         ok = await upload();
@@ -387,7 +393,9 @@ export function useSessionFileSystem() {
           transferQueueCapable,
           "Upload",
           fileName,
-          noClobber(() => uploadLocalFile(remote, localPath, destPath, overwrite)),
+          noClobber(() =>
+            uploadLocalFile(remote, localPath, destPath, overwrite, undefined, options?.group)
+          ),
           refreshIfDone
         );
       }
@@ -703,6 +711,8 @@ export function useSessionFileSystem() {
     // Docker) session stages through the transfer queue (#3457); byte-based
     // (agent) sessions are staged by the backend instead (#3491).
     supportsDragOut: transferQueueCapable,
+    // A multi-file upload or download queues every file at once (#9402).
+    transferQueueCapable,
     openInVscode,
     copyEntry,
     cutEntry,

@@ -435,6 +435,8 @@ export function useLocalFileSystem() {
     supportsSymlink: true,
     // Local rows have real paths, so they can always be dragged out (#3457).
     supportsDragOut: true,
+    // Local copies are not queued transfers (#9402).
+    transferQueueCapable: false,
     openInVscode,
     copyEntry,
     cutEntry,

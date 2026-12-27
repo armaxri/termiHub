@@ -46,16 +46,24 @@ describe("the palette reaches the gear menu and the activity bar (#6158)", () =>
 
   it("runs each gear-menu item as the menu does", () => {
     const openOverlayView = vi.fn();
+    const openSettingsTab = vi.fn();
     const setLayoutDialogOpen = vi.fn();
     const openLogViewerTab = vi.fn();
-    useAppStore.setState({ openOverlayView, setLayoutDialogOpen, openLogViewerTab });
+    useAppStore.setState({
+      openOverlayView,
+      openSettingsTab,
+      setLayoutDialogOpen,
+      openLogViewerTab,
+    });
     byLabel("Updates")!.run();
     byLabel("About termiHub")!.run();
     byLabel("Customize layout…")!.run();
     byLabel("Export diagnostics…")!.run();
     byLabel("Log viewer")!.run();
     byLabel("Open connections")!.run();
-    expect(openOverlayView).toHaveBeenCalledWith("updates");
+    // Updates has one home, Settings ▸ Updates (#9373); About stays a dialog.
+    expect(openSettingsTab).toHaveBeenCalledWith({ category: "updates" });
+    expect(openOverlayView).toHaveBeenCalledTimes(1);
     expect(openOverlayView).toHaveBeenCalledWith("about");
     expect(setLayoutDialogOpen).toHaveBeenCalledWith(true);
     expect(openDiagnosticsExport).toHaveBeenCalled();

@@ -1,7 +1,7 @@
 /**
  * Accessibility regressions for the tab-group chips (#4351).
  *
- * The chip is a <button>; it used to contain a `<span role="button">` close
+ * The chip is a <button> (a `role="tab"` since #9420); it used to contain a `<span role="button">` close
  * control (nested buttons are invalid, and that span was neither focusable nor
  * keyboard-operable). The close glyph is now a pointer-only, aria-hidden
  * affordance and Delete/Backspace on the focused chip closes the group through
@@ -62,7 +62,7 @@ describe("TabGroupChips — no nested interactive controls", () => {
   it("names each chip by its group and nests no button inside it", async () => {
     const { first, firstName } = seedTwoGroups();
     await render();
-    const chip = getByRole("button", firstName, container);
+    const chip = getByRole("tab", firstName, container);
     expect(chip).toBe(chipOf(first));
     expect(queryAllByRole("button", undefined, chip)).toHaveLength(0);
     expect(chip.querySelector("[role='button'], button, [tabindex]")).toBeNull();

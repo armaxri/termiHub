@@ -554,6 +554,11 @@
   color: var(--color-error);
 }
 
+/* A transfer waits for its link or for credentials (#9405): amber, as its row's bar. */
+.transfer-summary-chip--warning {
+  color: var(--color-warning);
+}
+
 /* "Reveal in Finder" beside the line (#5834): never squeezed, the count gives way. */
 .transfer-summary-chip__reveal {
   flex-shrink: 0;
@@ -594,6 +599,23 @@
 }
 
 .status-bar__item .transfer-summary__failed {
+  color: inherit;
+}
+
+/*
+ * A waiting count in a transfer summary (#9405): transfers that wait for their
+ * link to reconnect or for credentials. The warning triangle before the count,
+ * in the amber tone, as their rows' bars are amber (#8474).
+ */
+.transfer-summary__warning {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  color: var(--color-warning);
+  vertical-align: bottom;
+}
+
+.status-bar__item .transfer-summary__warning {
   color: inherit;
 }
 

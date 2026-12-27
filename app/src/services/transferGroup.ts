@@ -1,5 +1,6 @@
 import type { FileEntry } from "@/types/generated/FileEntry";
 import type { TransferGroup } from "@/types/transfer";
+import { countOf } from "@/utils/joinWords";
 import { displayAddress } from "@/utils/rawPath";
 import {
   isLinkedFolder,
@@ -20,6 +21,15 @@ export function newTransferGroup(destination: string): TransferGroup {
     name: parts[parts.length - 1] ?? shown,
     destination,
   };
+}
+
+/**
+ * Start the transfer group of a multi-file upload or download (#9402): its
+ * `files` share it, so the Transfers panel shows them as one row,
+ * "12 files" into `destination`, whose Cancel and Pause reach every file.
+ */
+export function newBatchTransferGroup(destination: string, files: number): TransferGroup {
+  return { id: crypto.randomUUID(), name: countOf(files, "file"), destination };
 }
 
 /** What a folder copy plans to copy (#9215): its files and their summed size. */

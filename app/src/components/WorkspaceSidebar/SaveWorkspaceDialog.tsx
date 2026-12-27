@@ -11,7 +11,17 @@ const NEW_NAME_HINT_ID = "save-workspace-new-name-hint";
 
 export type SaveWorkspaceScope = "all" | "active";
 
+/**
+ * What the dialog offers (#9417). `"new"` saves a new workspace only: the
+ * toolbar's "Save as new workspace" opens it, so it never offers Update.
+ * `"new-or-update"` also offers Update of the active workspace, for the routes
+ * that want both (the launch confirm's "Save layout first…").
+ */
+export type SaveWorkspaceMode = "new" | "new-or-update";
+
 interface SaveWorkspaceDialogProps {
+  /** What the dialog offers; defaults to `"new-or-update"` (#9417). */
+  mode?: SaveWorkspaceMode;
   /** Number of live tab groups — shows scope selector when > 1. */
   tabGroupCount: number;
   /** Name of the currently active tab group (shown in "active only" label). */
@@ -37,6 +47,7 @@ interface SaveWorkspaceDialogProps {
 }
 
 export function SaveWorkspaceDialog({
+  mode = "new-or-update",
   tabGroupCount,
   activeGroupName,
   onSave,
@@ -45,17 +56,19 @@ export function SaveWorkspaceDialog({
   onUpdate,
   onCancel,
 }: SaveWorkspaceDialogProps) {
-  const canUpdate = updateName !== undefined && onUpdate !== undefined;
+  // "Save as new" never offers Update, nor the active workspace's description
+  // (#9417): a new workspace starts with empty fields.
+  const canUpdate = mode === "new-or-update" && updateName !== undefined && onUpdate !== undefined;
   const [name, setName] = useState("");
   const [description, setDescription] = useState(canUpdate ? (updateDescription ?? "") : "");
   const [scope, setScope] = useState<SaveWorkspaceScope>("all");
 
   const showScopeSelector = tabGroupCount > 1;
   const hasName = name.trim() !== "";
-  // With an active workspace and no new name yet, "Update" is the one action
-  // that works, so it carries the primary emphasis and a hint says why
-  // "Save as new" is disabled. Typing a name hands the emphasis back.
-  const updateIsPrimary = canUpdate && !hasName;
+  // Save (as new) is the one primary and the one submit button, so Enter only
+  // ever saves a new workspace, and only once a name is typed (#9417). Update
+  // overwrites the active workspace's saved layout, so it takes an explicit
+  // click. Without a name a hint says why "Save as new" is disabled.
   const showNewNameHint = canUpdate && !hasName;
 
   // The single action for both entry points. Returning onSave's promise lets the
@@ -80,7 +93,7 @@ export function SaveWorkspaceDialog({
     <Modal
       open
       onOpenChange={(isOpen) => !isOpen && onCancel()}
-      title="Save current layout as workspace"
+      title={mode === "new" ? "Save as new workspace" : "Save current layout as workspace"}
       data-testid="save-workspace-dialog"
       footer={
         <>
@@ -88,15 +101,11 @@ export function SaveWorkspaceDialog({
             Cancel
           </Button>
           {canUpdate && (
-            // While Update is the primary action it is also the form's submit
-            // button, so Enter in any field runs it (#6558). It precedes
-            // "Save as new" in tree order, which makes it the form's default
-            // button. Once a name is typed it turns into a plain button and
-            // Enter runs "Save as new" instead.
+            // A plain button, never the form's submit: Enter must not
+            // overwrite the active workspace (#9417).
             <Button
-              type={updateIsPrimary ? "submit" : "button"}
-              form={updateIsPrimary ? FORM_ID : undefined}
-              variant={updateIsPrimary ? "primary" : "secondary"}
+              type="button"
+              variant="secondary"
               onClick={handleUpdate}
               errorToast={false}
               data-testid="save-workspace-update"
@@ -107,7 +116,7 @@ export function SaveWorkspaceDialog({
           <Button
             type="submit"
             form={FORM_ID}
-            variant={updateIsPrimary ? "secondary" : "primary"}
+            variant="primary"
             disabled={!hasName}
             aria-describedby={showNewNameHint ? NEW_NAME_HINT_ID : undefined}
             onClick={handleSave}

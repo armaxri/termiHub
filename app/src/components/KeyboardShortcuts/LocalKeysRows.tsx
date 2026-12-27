@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { KeyCap } from "@/components/ui";
 import {
   LOCAL_KEY_CONTEXTS,
   formatLocalKeys,
@@ -65,7 +66,7 @@ export function LocalKeysRows({ rows }: LocalKeysRowsProps) {
           <td className="shortcuts-overlay__binding">
             {caps.map((cap) => (
               <span key={cap} className="shortcuts-overlay__key">
-                <kbd>{cap}</kbd>
+                <KeyCap>{cap}</KeyCap>
               </span>
             ))}
           </td>

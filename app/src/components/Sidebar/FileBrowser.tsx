@@ -1212,6 +1212,7 @@ export function FileBrowser() {
     supportsOwner,
     supportsSymlink,
     supportsDragOut,
+    transferQueueCapable,
     openInVscode,
     copyEntry,
     cutEntry,
@@ -1567,16 +1568,25 @@ export function FileBrowser() {
   // replace?" prompt as a move/paste, with Replace / Keep both / Skip (#5157).
   // Several files are checked as one batch: one question covers all their
   // existing names, with Cancel stopping the rest (#6521).
+  // Onto a queue-capable session every file is queued at once, as one batch
+  // the Transfers panel shows, pauses and cancels as one row (#9402).
   const buildUploadRequest = useCallback(
-    (localPath: string, destDir: string): Promise<FileWriteRequest | null> =>
-      osDropWriteRequest(localPath, destDir, mode === "local", (destName, overwrite) =>
-        uploadFileFromPath(localPath, {
-          destName,
-          overwrite,
-          ...(destDir !== currentPath && { destDir }),
-        })
-      ),
-    [mode, currentPath, uploadFileFromPath]
+    async (localPath: string, destDir: string): Promise<FileWriteRequest | null> => {
+      const request = await osDropWriteRequest(
+        localPath,
+        destDir,
+        mode === "local",
+        (destName, overwrite, group) =>
+          uploadFileFromPath(localPath, {
+            destName,
+            overwrite,
+            ...(destDir !== currentPath && { destDir }),
+            ...(group && { group }),
+          })
+      );
+      return request && { ...request, queued: mode === "session" && transferQueueCapable };
+    },
+    [mode, currentPath, uploadFileFromPath, transferQueueCapable]
   );
 
   const guardedUploadMany = useCallback(
@@ -1635,6 +1645,7 @@ export function FileBrowser() {
   const downloadEntries = useDownloadEntries({
     local: mode === "local",
     sessionId: mode === "session" ? sessionFileBrowserId : null,
+    queued: mode === "session" && transferQueueCapable,
     downloadEntryTo,
     requestWriteBatch,
   });

@@ -167,7 +167,7 @@ describe("FileBrowser — transfer summary instead of a second list (#5625)", ()
 
   it("shows a one-line summary instead of a second transfer list", async () => {
     await renderSessionWithTransfers([activeTransfer()]);
-    expect(chip()?.textContent).toContain("1 transfer in progress");
+    expect(chip()?.textContent).toContain("1 transferring");
     expect(container.querySelector('[data-testid="file-browser-transfers"]')).toBeNull();
     expect(container.querySelector('[data-testid="transfer-row"]')).toBeNull();
     expect(container.querySelector('[data-testid="transfer-cancel"]')).toBeNull();
@@ -179,7 +179,7 @@ describe("FileBrowser — transfer summary instead of a second list (#5625)", ()
       fakeTransferEntry("t2", { sessionId: "ssh-sess-1", name: "two.bin", state: "completed" }),
       fakeTransferEntry("t3", { sessionId: "other-sess", name: "elsewhere.bin", state: "active" }),
     ]);
-    expect(chip()?.textContent).toContain("2 transfers done");
+    expect(chip()?.textContent).toContain("2 done");
   });
 
   it("says when a finished transfer failed", async () => {
@@ -187,7 +187,7 @@ describe("FileBrowser — transfer summary instead of a second list (#5625)", ()
       activeTransfer({ state: "completed", percent: 100, transferred: 100 }),
       fakeTransferEntry("t2", { sessionId: "ssh-sess-1", name: "two.bin", state: "failed" }),
     ]);
-    expect(chip()?.textContent).toContain("1 transfer failed");
+    expect(chip()?.textContent).toContain("1 done · 1 failed");
   });
 
   it("opens the Transfers panel when clicked", async () => {

@@ -713,6 +713,24 @@ pub async fn request_restart_consent(app: AppHandle, reason: QuitReason) -> Resu
     Ok(answer.await.unwrap_or(false))
 }
 
+/// Restart termiHub after every window agreed (#9370), for the startup
+/// recovery dialog's "Restart termiHub": a store that could not start this
+/// session is tried again. Call it only after [`request_restart_consent`]
+/// resolved `true` for `"restartToRecover"`.
+///
+/// Relaunches the current executable with this instance's environment and
+/// arguments ([`crate::utils::relaunch`]), like the backup-restore restart, so
+/// a dev or test instance comes back on its own profile. A relaunch that
+/// cannot be started is returned as an error and the app keeps running.
+#[tauri::command]
+pub fn restart_app(app: AppHandle) -> Result<(), String> {
+    tracing::info!("Restarting at the user's request from the recovery dialog");
+    crate::utils::relaunch::relaunch_app(&app, &crate::utils::relaunch::OsSpawner).map_err(|e| {
+        tracing::error!("Could not relaunch termiHub: {e}");
+        format!("termiHub could not restart itself ({e}). Quit and start termiHub again.")
+    })
+}
+
 /// The user cancelled a pending explicit quit in some window (#4296). The app
 /// keeps running and every other window drops its quit dialog.
 #[tauri::command]

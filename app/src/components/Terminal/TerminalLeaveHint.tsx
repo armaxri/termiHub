@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { Shortcut } from "@/components/ui/KeyCap";
 import { clock } from "@/utils/clock";
 import {
   hideTerminalLeaveHint,
@@ -23,18 +24,29 @@ interface TerminalLeaveHintProps {
  * `wireTerminalLeaveHint`), so announcing the chip too would say it twice.
  */
 export function TerminalLeaveHint({ tabId }: TerminalLeaveHintProps) {
-  const text = useTerminalLeaveHint(tabId);
+  const shown = useTerminalLeaveHint(tabId);
+  const up = shown !== null;
 
   useEffect(() => {
-    if (!text) return;
+    if (!up) return;
     const timer = clock.setTimeout(() => hideTerminalLeaveHint(tabId), TERMINAL_LEAVE_HINT_MS);
     return () => clock.clearTimeout(timer);
-  }, [text, tabId]);
+  }, [up, tabId]);
 
-  if (!text) return null;
+  if (!shown) return null;
+  // The key inside the line is a key cap (#9413); the rest stays text.
+  const at = shown.text.indexOf(shown.key);
   return (
     <div className="terminal-leave-hint" aria-hidden="true" data-testid="terminal-leave-hint">
-      {text}
+      {at < 0 ? (
+        shown.text
+      ) : (
+        <>
+          {shown.text.slice(0, at)}
+          <Shortcut keys={shown.key} />
+          {shown.text.slice(at + shown.key.length)}
+        </>
+      )}
     </div>
   );
 }

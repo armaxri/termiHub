@@ -69,18 +69,19 @@ export function seedTransferQueueRow(seed: {
 }
 
 /**
- * Run a file transfer with user feedback: a pending toast shown while the
- * transfer runs (transfers must never fail silently).
+ * Run a queued file transfer with user feedback (transfers must never fail
+ * silently).
+ *
+ * No pending toast (#9403): the transfer's start seeds its Transfers panel row
+ * (#1632) and the panel opens on it, so the row is the progress, with its
+ * Cancel. A toast beside it would only repeat it, for every file of a batch.
  *
  * The **terminal** success/error toast is owned exclusively by the
  * `transfer-progress` event path (`useTransferEvents`, #1286) so a single
- * transfer produces exactly one terminal toast. This helper therefore does not
- * emit its own success/error toast for a transfer that reached the backend:
- *   - success → dismiss the pending toast (the event path raises the "Downloaded
- *     …/Uploaded …" success toast);
- *   - a {@link TransferTerminalError} (`done`/`cancelled`/`error` from the
- *     transfer channel) → dismiss the pending toast; the event path already
- *     surfaced the outcome (and stays quiet on cancel).
+ * transfer produces exactly one terminal toast (a grouped file none: its group
+ * reports once). This helper therefore does not emit its own success/error
+ * toast for a transfer that reached the backend; a {@link TransferTerminalError}
+ * (`done`/`cancelled`/`error` from the transfer channel) was surfaced there.
  *
  * An **early** failure that never produced a transfer event (invalid session,
  * permission error thrown before the transfer starts, a copy temp-file paste leg
@@ -94,27 +95,21 @@ export function seedTransferQueueRow(seed: {
 export async function runTransfer(
   label: string,
   action: () => Promise<unknown>,
-  messages: { loading: string; retry?: () => void }
+  messages: { retry?: () => void } = {}
 ): Promise<boolean> {
-  const toastId = toast.loading(messages.loading);
   try {
     await action();
     // Success toast is raised by the transfer-progress event path (#1286).
-    toast.dismiss(toastId);
     return true;
   } catch (error) {
-    if (error instanceof TransferTerminalError) {
-      // The event path already surfaced this (success/error toast) or is
-      // intentionally quiet (cancel) — just clear the pending toast.
-      toast.dismiss(toastId);
-      return false;
-    }
+    // The event path already surfaced this (success/error toast) or is
+    // intentionally quiet (cancel).
+    if (error instanceof TransferTerminalError) return false;
     frontendLog("sftp_transfer", `${label} failed: ${transferErrorMessage(error)}`);
     toast.failure({
       title: `Couldn't ${failedAction(label)}`,
       reason: error,
       retry: messages.retry,
-      id: toastId,
     });
     return false;
   }
@@ -221,14 +216,16 @@ export async function runBlockingTransfer(
 export async function runMaybeTrackedTransfer(
   label: string,
   action: () => Promise<boolean>,
-  messages: { loading: string; success: string; retry?: () => void }
+  messages: { loading: string; success: string; retry?: () => void; queued?: boolean }
 ): Promise<boolean> {
-  const toastId = toast.loading(messages.loading);
+  // A leg on a queue-capable session shows its progress in its Transfers row
+  // (#9403), so it raises no pending toast.
+  const toastId = messages.queued ? undefined : toast.loading(messages.loading);
   const outcome = await settleMaybeTracked(action, toastId, messages.success);
   if (outcome.ok) return true;
   if (outcome.surfaced) {
     // The event path already surfaced this (or is quiet on cancel).
-    toast.dismiss(toastId);
+    if (toastId !== undefined) toast.dismiss(toastId);
     return false;
   }
   frontendLog("file_transfer", `${label} failed: ${transferErrorMessage(outcome.error)}`);
@@ -244,18 +241,23 @@ export async function runMaybeTrackedTransfer(
 /** How a maybe-tracked leg ended, see {@link settleMaybeTracked}. */
 export type LegOutcome =
   | { ok: true }
-  /** `surfaced`: the transfer event path already reported it (or is quiet on cancel). */
-  | { ok: false; error: unknown; surfaced: boolean };
+  /**
+   * `surfaced`: the transfer event path already reported it (or is quiet on
+   * cancel). `cancelled`: the user cancelled the transfer (#9402), which is
+   * no failure.
+   */
+  | { ok: false; error: unknown; surfaced: boolean; cancelled: boolean };
 
 /**
- * Run a maybe-tracked leg under the loading toast `toastId` and settle its
- * success feedback ({@link runMaybeTrackedTransfer}): a tracked leg leaves the
- * success toast to the event path, a byte-based one turns the loading toast
- * into `success`. A failure is handed back for the caller to report.
+ * Run a maybe-tracked leg under the loading toast `toastId` (none for a leg
+ * whose Transfers row shows its progress, #9403) and settle its success
+ * feedback ({@link runMaybeTrackedTransfer}): a tracked leg leaves the success
+ * toast to the event path, a byte-based one turns the loading toast into
+ * `success`. A failure is handed back for the caller to report.
  */
 export async function settleMaybeTracked(
   action: () => Promise<boolean>,
-  toastId: string | number,
+  toastId: string | number | undefined,
   success: string
 ): Promise<LegOutcome> {
   try {
@@ -263,15 +265,21 @@ export async function settleMaybeTracked(
     if (tracked) {
       // Dedicated channel: the transfer-progress event path raises the success
       // toast, so avoid a second one here.
-      toast.dismiss(toastId);
+      if (toastId !== undefined) toast.dismiss(toastId);
     } else {
       // Byte-based round-trip: no event will cover it, so own the success toast.
       // toast-policy: background — a byte-based transfer finished; no transfer event reports it
-      toast.success(success, { id: toastId });
+      toast.success(success, toastId === undefined ? undefined : { id: toastId });
     }
     return { ok: true };
   } catch (error) {
-    return { ok: false, error, surfaced: error instanceof TransferTerminalError };
+    const terminal = error instanceof TransferTerminalError;
+    return {
+      ok: false,
+      error,
+      surfaced: terminal,
+      cancelled: terminal && error.phase === "cancelled",
+    };
   }
 }
 
@@ -283,7 +291,8 @@ const LEG_LABELS = {
 
 /**
  * Run one Upload / Download leg of the shared pane transfer engine (#3913)
- * with the feedback its transport needs. A queued leg defers its success toast
+ * with the feedback its transport needs. A queued leg raises no pending toast
+ * (its Transfers row shows the progress, #9403) and defers its success toast
  * to the transfer-progress event path (`runTransfer`); a byte-based leg emits
  * no event, so it owns its loading → success / error toast (#2906).
  * Its failure toast offers Retry, which runs the leg again with the same
@@ -299,7 +308,7 @@ export function runButtonLeg(
   const labels = LEG_LABELS[verb];
   const loading = `${labels.pending} ${fileName}…`;
   const retry = () => void runButtonLeg(queued, verb, fileName, leg, onDone).then(onDone);
-  if (queued) return runTransfer(`${verb} ${quoteName(fileName)}`, leg, { loading, retry });
+  if (queued) return runTransfer(`${verb} ${quoteName(fileName)}`, leg, { retry });
   return runBlockingTransfer(leg, {
     loading,
     success: `${labels.done} ${fileName}`,

@@ -243,6 +243,7 @@ pub fn failure_warning(report: &SchedulesReport) -> Option<RecoveryWarning> {
     let details = report.error.clone()?;
     Some(RecoveryWarning {
         kind: RecoveryWarningKind::Recovered,
+        backup_path: None,
         file_name: SCHEDULES_FILE.to_string(),
         message: "Could not update all schedules to automations. The update runs again on the \
                   next start."

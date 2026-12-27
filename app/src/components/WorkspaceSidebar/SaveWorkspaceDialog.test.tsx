@@ -86,16 +86,17 @@ describe("SaveWorkspaceDialog", () => {
     expect(document.querySelector('[data-testid="save-workspace-scope"]')).toBeTruthy();
   });
 
-  it("with an active workspace, Update leads and a hint explains the disabled Save as new (#6523)", () => {
+  it("with an active workspace, Save as new leads and a hint explains why it is disabled (#6523, #9417)", () => {
     const onUpdate = vi.fn();
     render(<SaveWorkspaceDialog {...baseProps} updateName="sshtest" onUpdate={onUpdate} />);
     const q = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
     const update = q("save-workspace-update") as HTMLButtonElement;
     const saveNew = q("save-workspace-confirm") as HTMLButtonElement;
 
-    // No name yet: Update is the primary action, Save as new is disabled with a reason.
-    expect(update.classList.contains("ui-btn--primary")).toBe(true);
-    expect(saveNew.classList.contains("ui-btn--primary")).toBe(false);
+    // No name yet: Save as new is the disabled primary with a reason; Update
+    // is never the primary, since it overwrites the active workspace (#9417).
+    expect(update.classList.contains("ui-btn--primary")).toBe(false);
+    expect(saveNew.classList.contains("ui-btn--primary")).toBe(true);
     expect(saveNew.disabled).toBe(true);
     const hint = q("save-workspace-new-name-hint");
     expect(hint?.textContent).toBe("Enter a new name to save a copy");
@@ -174,7 +175,7 @@ describe("SaveWorkspaceDialog", () => {
       expect(onUpdate).toHaveBeenCalledWith("all", undefined);
     });
 
-    it("Enter runs Update while no new name is typed", () => {
+    it("Enter does not run Update while no new name is typed (#9417)", () => {
       const onUpdate = vi.fn();
       const onSave = vi.fn();
       render(
@@ -187,10 +188,9 @@ describe("SaveWorkspaceDialog", () => {
         />
       );
       const update = q("save-workspace-update") as HTMLButtonElement;
-      expect(update.type).toBe("submit");
+      expect(update.type).toBe("button");
       submitForm();
-      expect(onUpdate).toHaveBeenCalledTimes(1);
-      expect(onUpdate).toHaveBeenCalledWith("all", "Lab hosts");
+      expect(onUpdate).not.toHaveBeenCalled();
       expect(onSave).not.toHaveBeenCalled();
     });
 
@@ -209,6 +209,57 @@ describe("SaveWorkspaceDialog", () => {
       expect((q("save-workspace-update") as HTMLButtonElement).type).toBe("button");
       submitForm();
       expect(onSave).toHaveBeenCalledTimes(1);
+      expect(onSave).toHaveBeenCalledWith("copy", "all", undefined);
+      expect(onUpdate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('"new" mode: Save as new workspace (#9417)', () => {
+    const q = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+
+    function submitForm() {
+      const form = q("save-workspace-form") as HTMLFormElement;
+      act(() => {
+        form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      });
+    }
+
+    function renderNew(onSave = vi.fn(), onUpdate = vi.fn()) {
+      render(
+        <SaveWorkspaceDialog
+          {...baseProps}
+          mode="new"
+          onSave={onSave}
+          updateName="sshtest"
+          updateDescription="Lab hosts"
+          onUpdate={onUpdate}
+        />
+      );
+      return { onSave, onUpdate };
+    }
+
+    it("offers no Update, starts with empty fields and says what it does", () => {
+      renderNew();
+      expect(q("save-workspace-update")).toBeNull();
+      expect((q("save-workspace-name") as HTMLInputElement).value).toBe("");
+      expect((q("save-workspace-description") as HTMLInputElement).value).toBe("");
+      expect(q("save-workspace-dialog")!.textContent).toContain("Save as new workspace");
+      const save = q("save-workspace-confirm") as HTMLButtonElement;
+      expect(save.textContent).toBe("Save");
+      expect(save.classList.contains("ui-btn--primary")).toBe(true);
+    });
+
+    it("Enter with an empty name does nothing", () => {
+      const { onSave, onUpdate } = renderNew();
+      submitForm();
+      expect(onSave).not.toHaveBeenCalled();
+      expect(onUpdate).not.toHaveBeenCalled();
+    });
+
+    it("Enter with a name saves a new workspace", () => {
+      const { onSave, onUpdate } = renderNew();
+      typeInto(q("save-workspace-name") as HTMLInputElement, "copy");
+      submitForm();
       expect(onSave).toHaveBeenCalledWith("copy", "all", undefined);
       expect(onUpdate).not.toHaveBeenCalled();
     });

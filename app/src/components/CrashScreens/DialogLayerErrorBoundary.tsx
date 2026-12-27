@@ -1,7 +1,7 @@
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { openDiagnosticsExport } from "@/components/Diagnostics/diagnosticsDialogStore";
-import { openReportProblem } from "@/components/Help/reportProblemStore";
+import { openCrashReport } from "@/components/Help/reportProblemStore";
 import { CrashFallback, ErrorBoundary, Modal } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { LOG_VIEWER_NOTE } from "./RegionErrorBoundary";
@@ -38,7 +38,7 @@ export function DialogLayerErrorBoundary({ children }: { children: ReactNode }) 
             componentStack={info.componentStack}
             failedRetries={info.failedRetries}
             action={{ label: "Close", icon: <X size={ICON_SIZE.xs} />, onClick: reset }}
-            onReport={openReportProblem}
+            onReport={openCrashReport}
             onExportDiagnostics={openDiagnosticsExport}
             data-testid="dialog-crash"
           />

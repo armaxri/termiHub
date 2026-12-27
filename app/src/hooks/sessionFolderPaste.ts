@@ -61,6 +61,7 @@ import {
 import { FolderWalkGuard, isLinkedFolder } from "@/services/folderWalkGuard";
 import { RemoteNameGuard } from "@/services/remoteNameGuard";
 import { seedTransferQueueRow } from "./transferFeedback";
+import { holdTransferGroup, startGrouped } from "./batchTransferToasts";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import { joinRemotePath } from "@/utils/paths";
 import { displayAddress, joinEntryName } from "@/utils/rawPath";
@@ -79,16 +80,19 @@ function startSessionRemoteCopy(
   pasteId?: string,
   group?: TransferGroup
 ): Promise<number> {
-  return sessionCopyRemote(srcSession, srcPath, dstSession, dstPath, overwrite, (transferId) => {
-    seedTransferQueueRow({
-      transferId,
-      sessionId: dstSession,
-      direction: "upload",
-      remotePath: dstPath,
-      group,
-    });
-    linkToFolderPaste(pasteId, transferId);
-  });
+  return startGrouped(dstSession, "upload", group, (registerInGroup) =>
+    sessionCopyRemote(srcSession, srcPath, dstSession, dstPath, overwrite, (transferId) => {
+      registerInGroup(transferId);
+      seedTransferQueueRow({
+        transferId,
+        sessionId: dstSession,
+        direction: "upload",
+        remotePath: dstPath,
+        group,
+      });
+      linkToFolderPaste(pasteId, transferId);
+    })
+  );
 }
 
 /** Everything a paste needs to know about its two endpoints. */
@@ -391,7 +395,13 @@ export async function pasteFolderTree(
     const group = newTransferGroup(destPath);
     const planned = t.continueExisting ? group : withPlannedTotals(group, planOfTree(nodes));
     const grouped = t.group ? t : { ...t, group: planned };
-    return await copySnapshot(grouped, srcDir, nodes, destPath, sourceKept);
+    // The paste reports once, when it is done (#9403).
+    const release = t.group ? () => undefined : holdTransferGroup(planned);
+    try {
+      return await copySnapshot(grouped, srcDir, nodes, destPath, sourceKept);
+    } finally {
+      release();
+    }
   } finally {
     nameGuard.report(sourceKept);
     walk.report(sourceKept);

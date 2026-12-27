@@ -1,69 +1,161 @@
 /**
- * Regression test for #4104: a failed reconnect rejects with a structured
- * `{ code, message }` IPC envelope; the tab must show its message, not the
- * "[object Object]" that `String(err)` produced.
+ * The unavailable agent's placeholder tab (#9386) rests on the shared
+ * connect-failure screen: the agent row's words for why, only the actions that
+ * can help, and a busy state that always ends with the attempt. Also the
+ * structured IPC error of #4104: never "[object Object]".
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
+import { EMPTY_AGENTS_VIEW, setAgentsViewForTest, type AgentsView } from "@/store/agentsBridge";
+import type { AgentErrorMeta } from "@/types/terminal";
 import { AgentErrorTab } from "./AgentErrorTab";
 
-vi.mock("@/store/agentsBridge", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/store/agentsBridge")>()),
-  currentAgentsView: () => ({ remoteAgents: [] }),
+// The credential plumbing has its own tests; here the attempt goes straight
+// to the store's connect, as it does for an agent with a key.
+vi.mock("@/utils/connectAgent", () => ({
+  connectAgentWithCredentials: async (
+    agent: { id: string },
+    deps: { connectRemoteAgent: (id: string) => Promise<void> }
+  ) => {
+    await deps.connectRemoteAgent(agent.id);
+    return true;
+  },
 }));
 
-describe("AgentErrorTab — structured IPC error (#4104)", () => {
-  let container: HTMLDivElement;
-  let root: Root;
+const META: AgentErrorMeta = {
+  agentId: "agent-1",
+  agentName: "Build box",
+  definitionId: "def-1",
+  definitionName: "shell",
+  error: "Agent “Build box” is not connected.",
+};
 
-  beforeEach(() => {
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
+function agentsView(
+  connectionState: string,
+  options: { lastError?: string; defs?: string[] } = {}
+): AgentsView {
+  return {
+    ...EMPTY_AGENTS_VIEW,
+    remoteAgents: [
+      {
+        id: "agent-1",
+        name: "Build box",
+        config: { host: "agent-down.example.com", port: 22, username: "u", authMethod: "key" },
+        connectionState,
+        lastError: options.lastError ?? null,
+      } as never,
+    ],
+    agentDefinitions: options.defs
+      ? { "agent-1": options.defs.map((id) => ({ id, name: id, sessionType: "shell" }) as never) }
+      : {},
+  };
+}
+
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  setAgentsViewForTest(EMPTY_AGENTS_VIEW);
+  useAppStore.setState(useAppStore.getInitialState());
+});
+
+async function render(meta: AgentErrorMeta = META): Promise<void> {
+  await act(async () => {
+    root.render(<AgentErrorTab tabId="tab-1" isVisible meta={meta} />);
+  });
+}
+
+function byTestId(id: string): HTMLElement | null {
+  return container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+}
+
+async function clickRetry(): Promise<void> {
+  await act(async () => {
+    byTestId("agent-error-reconnect-btn")!.click();
+  });
+  await act(async () => {
+    await Promise.resolve();
+  });
+}
+
+describe("AgentErrorTab — the shared connect-failure screen (#9386)", () => {
+  it("says why in the agent row's words, with the raw error behind Details", async () => {
+    setAgentsViewForTest(
+      agentsView("disconnected", { lastError: "Host unreachable: agent-down.example.com" })
+    );
+    await render();
+    expect(byTestId("agent-error-screen")).not.toBeNull();
+    expect(byTestId("agent-error-cause")?.textContent).toContain("agent-down.example.com");
+    // The cause sits in the placeholder's shared details list (#9020).
+    expect(byTestId("agent-error-cause")?.closest("dl.ui-details")).not.toBeNull();
+    expect(byTestId("agent-error-reconnect-btn")).not.toBeNull();
+    expect(byTestId("agent-error-edit-btn")?.textContent).toBe("Edit remote agent");
+    expect(byTestId("agent-error-close-btn")).not.toBeNull();
   });
 
-  afterEach(() => {
-    act(() => root.unmount());
-    container.remove();
-    useAppStore.setState(useAppStore.getInitialState());
+  it("offers no Retry for an agent that is gone", async () => {
+    setAgentsViewForTest(EMPTY_AGENTS_VIEW);
+    await render();
+    expect(container.textContent).toContain("Agent not found");
+    expect(byTestId("agent-error-reconnect-btn")).toBeNull();
+    expect(byTestId("agent-error-edit-btn")).toBeNull();
+    expect(byTestId("agent-error-close-btn")).not.toBeNull();
   });
 
-  it("renders the envelope's message when reconnect fails", async () => {
+  it("says the connection is not found, without Retry, on a connected agent", async () => {
+    setAgentsViewForTest(agentsView("connected", { defs: ["other"] }));
+    await render();
+    expect(container.textContent).toContain("Connection not found");
+    expect(byTestId("agent-error-cause")?.textContent).toBe(
+      "Connection “shell” was not found on agent “Build box”."
+    );
+    expect(byTestId("agent-error-reconnect-btn")).toBeNull();
+  });
+
+  it("never stays busy after an attempt that connects without the definition", async () => {
+    setAgentsViewForTest(agentsView("disconnected"));
+    useAppStore.setState({
+      connectRemoteAgent: vi.fn(async () => {
+        setAgentsViewForTest(agentsView("connected", { defs: [] }));
+      }),
+    } as never);
+    await render();
+    await clickRetry();
+    expect(container.textContent).not.toContain("Reconnecting");
+    expect(container.querySelector("[data-phase='connecting']")).toBeNull();
+    expect(container.textContent).toContain("Connection not found");
+    expect(byTestId("agent-error-reconnect-btn")).toBeNull();
+  });
+
+  it("shows the connecting screen while its agent connects from elsewhere", async () => {
+    setAgentsViewForTest(agentsView("connecting"));
+    await render();
+    expect(container.querySelector("[data-phase='connecting']")).not.toBeNull();
+    expect(byTestId("agent-error-reconnect-btn")).toBeNull();
+  });
+
+  it("renders a structured IPC error's message, never [object Object] (#4104)", async () => {
+    setAgentsViewForTest(agentsView("disconnected"));
     useAppStore.setState({
       connectRemoteAgent: vi.fn(() =>
         Promise.reject({ code: "agent_unreachable", message: "agent host refused the connection" })
       ),
     } as never);
-
-    await act(async () => {
-      root.render(
-        <AgentErrorTab
-          tabId="tab-1"
-          isVisible
-          meta={
-            {
-              agentId: "agent-1",
-              agentName: "Build box",
-              definitionName: "shell",
-              error: "initial failure",
-            } as never
-          }
-        />
-      );
-    });
-    await act(async () => {
-      container
-        .querySelector<HTMLButtonElement>('[data-testid="agent-error-reconnect-btn"]')!
-        .click();
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    const error = container.querySelector(".agent-error-tab__reconnect-error");
-    expect(error?.textContent).toBe("agent host refused the connection");
+    await render();
+    await clickRetry();
+    expect(container.textContent).toContain("agent host refused the connection");
     expect(container.textContent).not.toContain("[object Object]");
+    // The attempt settled: Retry is back.
+    expect(byTestId("agent-error-reconnect-btn")).not.toBeNull();
   });
 });

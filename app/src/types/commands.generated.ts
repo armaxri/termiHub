@@ -997,6 +997,7 @@ export interface Commands {
     result: ShellSpawn;
   };
   restart_after_backup_restore: { args: undefined; result: unknown };
+  restart_app: { args: undefined; result: unknown };
   restore_credential_reset_backup: {
     args: { name: string; password: string; strategy: ConflictStrategy };
     result: VaultImportResult;

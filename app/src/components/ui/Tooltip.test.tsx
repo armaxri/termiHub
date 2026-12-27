@@ -161,4 +161,39 @@ describe("Tooltip", () => {
     act(() => trigger.focus());
     expect(document.querySelector(".ui-tooltip__content")?.textContent).toContain("Files");
   });
+  it("closes on a leave in the same frame as the move that opened it", () => {
+    // A row's actions revealed under the pointer shrink the name it just
+    // entered: the leave comes before React renders the open, and Radix,
+    // comparing with the `open` it last rendered, drops the close.
+    function Controlled() {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <Tooltip content="Release" closeOnLeave open={open} onOpenChange={setOpen}>
+          <span data-testid="name">Release</span>
+        </Tooltip>
+      );
+    }
+    vi.useFakeTimers();
+    try {
+      render(withProvider(<Controlled />));
+      const trigger = document.querySelector("[data-testid=name]") as HTMLElement;
+      act(() => {
+        trigger.dispatchEvent(
+          new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" })
+        );
+        vi.runOnlyPendingTimers();
+        // React builds onPointerLeave from pointerout.
+        trigger.dispatchEvent(
+          new PointerEvent("pointerout", {
+            bubbles: true,
+            pointerType: "mouse",
+            relatedTarget: document.body,
+          })
+        );
+      });
+      expect(document.querySelector(".ui-tooltip__content")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -4,6 +4,7 @@ import { agentFailureReason } from "@/components/Sidebar/agentFailureReason";
 import { useAppStore } from "@/store/appStore";
 import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
+import type { RemoteAgentDefinition } from "@/types/connection";
 import { classifyAgentError } from "@/utils/classifyAgentError";
 import { connectAgentWithCredentials } from "@/utils/connectAgent";
 import { connectFailureTitle } from "@/utils/failureTitles";
@@ -52,12 +53,27 @@ export function connectFailureToastId(agentId: string): string {
  */
 export function useConnectAgent(): (agentId: string) => Promise<boolean> {
   const { remoteAgents } = useProjectedAgents();
-  const requestPassword = useAppStore((s) => s.requestPassword);
-  const connectRemoteAgent = useAppStore((s) => s.connectRemoteAgent);
+  const connectDefinition = useConnectAgentDefinition();
   return useCallback(
     async (agentId) => {
       const agent = remoteAgents.find((a) => a.id === agentId);
       if (!agent) return false;
+      return connectDefinition(agent);
+    },
+    [remoteAgents, connectDefinition]
+  );
+}
+
+/**
+ * {@link useConnectAgent} for an agent the caller holds: the connection editor's
+ * Save and connect (#9358) connects the agent it just saved, before the sidebar
+ * has rendered it.
+ */
+export function useConnectAgentDefinition(): (agent: RemoteAgentDefinition) => Promise<boolean> {
+  const requestPassword = useAppStore((s) => s.requestPassword);
+  const connectRemoteAgent = useAppStore((s) => s.connectRemoteAgent);
+  return useCallback(
+    async (agent) => {
       const attempt = async (): Promise<boolean> => {
         try {
           const connected = await connectAgentWithCredentials(agent, {
@@ -85,6 +101,6 @@ export function useConnectAgent(): (agentId: string) => Promise<boolean> {
       };
       return attempt();
     },
-    [remoteAgents, requestPassword, connectRemoteAgent]
+    [requestPassword, connectRemoteAgent]
   );
 }

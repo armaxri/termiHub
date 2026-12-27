@@ -6,6 +6,7 @@ import {
   CONNECTION_STATE_SURFACES,
   RETIRED_CONNECTION_STATE_WORDS,
   busyConnectHeading,
+  connectStageHeading,
   connectionStateHeading,
   connectionStateWord,
   connectionVerb,
@@ -206,6 +207,34 @@ describe("busyConnectHeading (#8755)", () => {
   it("starts a shell", () => {
     expect(busyConnectHeading("Zsh", false, true)).toBe("Starting Zsh…");
     expect(busyConnectHeading("Ubuntu-22.04", true, true)).toBe("Restarting Ubuntu-22.04…");
+  });
+});
+
+describe("connectStageHeading (#5836, #9389)", () => {
+  it.each([
+    // SSH
+    ["resolve", "Connecting to db…"],
+    ["connect", "Connecting to db…"],
+    ["hostKey", "Signing in to db…"],
+    ["authenticate", "Signing in to db…"],
+    ["shell", "Starting shell on db…"],
+    // Telnet and serial
+    ["session", "Connecting to db…"],
+    ["openPort", "Connecting to db…"],
+    // An agent-hosted session
+    ["agent", "Connecting to db…"],
+    ["start", "Connecting to db…"],
+    // A remote desktop through a jump host
+    ["tunnel", "Connecting to db…"],
+    [undefined, "Connecting to db…"],
+  ] as const)("on %s reads %s", (stage, heading) => {
+    expect(connectStageHeading("db", stage)).toBe(heading);
+  });
+
+  it("a session that starts a shell reads Starting on every stage", () => {
+    expect(connectStageHeading("Zsh", undefined, true)).toBe("Starting Zsh…");
+    expect(connectStageHeading("Zsh", "start", true)).toBe("Starting Zsh…");
+    expect(connectStageHeading("Ubuntu", "shell", true)).toBe("Starting Ubuntu…");
   });
 });
 

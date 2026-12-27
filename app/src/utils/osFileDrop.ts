@@ -41,7 +41,7 @@ export async function osDropWriteRequest(
   localPath: string,
   destDir: string,
   local: boolean,
-  upload: (destName: string, overwrite: boolean) => Promise<void>
+  upload: FileWriteRequest["run"]
 ): Promise<FileWriteRequest | null> {
   const name = getBasename(localPath) || (local ? "file" : "upload");
   if (local && normalizeDirPath(localPath) === joinPath(destDir, name)) return null;

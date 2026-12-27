@@ -18,7 +18,7 @@ import { useAgentListLoad } from "@/store/agentListLoad";
 import { RemoteAgentDefinition } from "@/types/connection";
 import { AgentSetupStallLine } from "./AgentSetupStallLine";
 import { AgentReasonLine } from "./AgentReasonLine";
-import { agentUpdateRequiredReason } from "./agentFailureReason";
+import { agentReasonMenuSteps, agentUpdateRequiredReason } from "./agentFailureReason";
 import "@/components/ServiceListItem/ServiceListItem.css";
 import { useDesktopVersion } from "@/hooks/useDesktopVersion";
 import { AgentUpdateBanner } from "@/components/AgentUpdateBanner";
@@ -227,8 +227,6 @@ export function AgentNode({
     return () => setTreeRows(false);
   }, [setTreeRows, hasTreeRows]);
   const onHeaderFocus = useCallback(() => setSectionActive("header"), [setSectionActive]);
-  // Failure steps are reached by Tab from the agent's focused row only (#8593).
-  const headerHoldsStop = section.stop === "header";
 
   // Ctrl/Cmd+Shift+ArrowUp/Down on the focused agent header reorders the agent
   // (#4641), mirroring the shortcut on connection rows (#4528).
@@ -305,6 +303,7 @@ export function AgentNode({
     startRename: () => startRename(agent.id),
     setConfirmingDelete,
     setAllFoldersExpanded: tree.setAllFoldersExpanded,
+    takeReasonStep: handleFailureStep,
   };
   const runRequest = useCallback(
     (kind: AgentRowRequestKind) => {
@@ -353,6 +352,7 @@ export function AgentNode({
         reorder={headerReorder}
         onKeyDown={handleHeaderKeyDown}
         details={headerDetails}
+        reason={[failureReason?.text, updateReason?.text].filter(Boolean).join(" ") || undefined}
         mark={headerMark}
         agentNameHighlight={agentNameHighlight}
         rename={renaming.fieldFor(agent.id, agent.name)}
@@ -374,27 +374,18 @@ export function AgentNode({
           canMoveUp,
           canMoveDown,
           hasFolders: agentFolders.length > 0,
+          reasonSteps: agentReasonMenuSteps(failureReason),
         }}
         actions={headerActions}
       />
 
       {failureReason && (
-        <AgentReasonLine
-          agentId={agent.id}
-          reason={failureReason}
-          onStep={handleFailureStep}
-          tabbable={headerHoldsStop}
-        />
+        <AgentReasonLine agentId={agent.id} reason={failureReason} onStep={handleFailureStep} />
       )}
 
       {/* Why a connected agent is red and the fix, as a failed connect's line (#8268). */}
       {updateReason && (
-        <AgentReasonLine
-          agentId={agent.id}
-          reason={updateReason}
-          onStep={handleUpdateStep}
-          tabbable={headerHoldsStop}
-        />
+        <AgentReasonLine agentId={agent.id} reason={updateReason} onStep={handleUpdateStep} />
       )}
 
       {isDisconnected && rowPresentation.action === "installing" && setupElapsed?.stalled && (

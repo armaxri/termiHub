@@ -23,6 +23,7 @@ import { openDocumentation, openReleaseNotes, runHelpAction } from "@/services/h
 import { releaseNotesLabel } from "@/services/helpLinks";
 import { openDiagnosticsExport } from "@/components/Diagnostics/diagnosticsDialogStore";
 import { useAppStore } from "@/store/appStore";
+import { openUpdatesPage } from "@/components/UpdateNotification/openUpdatesPage";
 import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { OpenConnectionsModal } from "@/components/OpenConnections/OpenConnectionsModal";
@@ -326,10 +327,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                   Open connections
                 </MenuItem>
                 <MenuSeparator />
-                <MenuItem
-                  onSelect={() => openOverlayView("updates")}
-                  data-testid="settings-menu-updates"
-                >
+                <MenuItem onSelect={openUpdatesPage} data-testid="settings-menu-updates">
                   <RefreshCw size={ICON_SIZE.sm} />
                   Updates
                   {appAttention && (

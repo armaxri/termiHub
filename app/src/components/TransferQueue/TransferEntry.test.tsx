@@ -392,7 +392,7 @@ describe("TransferEntryRow", () => {
   it("shows an unhelpful Retry unavailable, described by the reason", () => {
     render(entry({ state: "failed", error: "Permission denied", speedBytesPerSec: null }));
     const retry = query("transfer-retry")!;
-    expect(retry.getAttribute("aria-label")).toBe("Retry transfer");
+    expect(retry.getAttribute("aria-label")).toBe("Retry report.pdf");
     expect(retry.getAttribute("aria-disabled")).toBe("true");
     expect(retry.hasAttribute("disabled")).toBe(false);
     const described = (retry.getAttribute("aria-describedby") ?? "")
@@ -405,7 +405,7 @@ describe("TransferEntryRow", () => {
   it("keeps a Retry that may help available", () => {
     render(entry({ state: "failed", error: "Connection reset by peer", speedBytesPerSec: null }));
     const retry = query("transfer-retry")!;
-    expect(retry.getAttribute("aria-label")).toBe("Retry transfer");
+    expect(retry.getAttribute("aria-label")).toBe("Retry report.pdf");
     expect(retry.hasAttribute("aria-disabled")).toBe(false);
   });
 
