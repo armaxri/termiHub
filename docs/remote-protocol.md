@@ -2,7 +2,7 @@
 
 Protocol specification for communication between the termiHub desktop app and remote agents.
 
-**Protocol version**: 0.66.0 (see [Protocol Versioning](#protocol-versioning))
+**Protocol version**: 0.67.0 (see [Protocol Versioning](#protocol-versioning))
 
 ---
 
@@ -355,7 +355,7 @@ Notifications have **no `id` field** and do not expect a response.
 
 ## Protocol Versioning
 
-The current protocol version is **0.66.0**: `AGENT_PROTOCOL_VERSION` in
+The current protocol version is **0.67.0**: `AGENT_PROTOCOL_VERSION` in
 `crates/agent/src/handler/dispatch.rs`. Versions follow [Semantic Versioning](https://semver.org/)
 (`MAJOR.MINOR.PATCH`).
 
@@ -518,6 +518,7 @@ On a successful `initialize`, the agent records the client (`client`, `client_ve
 | `capabilities.hostAddresses`              | `boolean`              | [`host.addresses`](#hostaddresses) lists the host's IPv4 addresses (absent = `false`, the desktop lets the address of a file server be typed)                                                 |
 | `capabilities.requestCancel`              | `boolean`              | [`request.cancel`](#requestcancel) cancels a `connection.create` in flight, and `agent.shutdown` cancels every one (absent = `false`, never send it)                                          |
 | `capabilities.sshRawPaths`                | `boolean`              | [`connection.files.*`](#connectionfileslist) of an agent-hosted SSH session take a raw address and send its bytes to the server (absent = `false`, never send one there)                      |
+| `capabilities.telnetBreak`                | `boolean`              | [`connection.telnetBreak`](#connectiontelnetbreak) sends a telnet break on an agent-hosted telnet session (absent = `false`, the desktop offers no Send break on its telnet tabs)             |
 | `capabilities.fileReplace`                | `boolean`              | [`connection.files.rename`](#connectionfilesrename) honors `replace` / `plan`: an upload is staged and swapped into place (absent = `false`, never send them)                                 |
 | `capabilities.fileTruncate`               | `boolean`              | [`connection.files.truncate`](#connectionfilestruncate) shortens a file so a crashed upload resumes from its checkpoint (absent = `false`)                                                    |
 | `capabilities.fileCreateNew`              | `boolean`              | [`write_range`](#connectionfileswrite_range) honors `create_new` as an exclusive create on the agent host's own file system (absent = `false`, never send the flag)                           |
@@ -3571,6 +3572,38 @@ and `-32001` / `-32006` / `-32023` as for [`connection.serialLineState`](#connec
 
 ---
 
+### `connection.telnetBreak`
+
+Send a telnet break (`IAC BRK`, RFC 854) to the server of a telnet session (0.67.0). A console
+server passes it on to its serial port as a BREAK. The agent writes it in the session's own
+connection, between whole writes of typed input; text a line-mode session still holds stays
+unsent. The session must exist, be running and be held by the calling client. Send it only to an
+agent that advertises `capabilities.telnetBreak`.
+
+**Request:**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "connection.telnetBreak",
+  "params": { "session_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890" },
+  "id": 37
+}
+```
+
+**Response:**
+
+```json
+{ "jsonrpc": "2.0", "result": {}, "id": 37 }
+```
+
+**Errors:** `-32034` when the break could not be written (the session is not connected, or the
+write to the server failed), `-32035` for a session that cannot send a telnet break (not a telnet
+session), and `-32001` / `-32006` / `-32023` as for
+[`connection.serialLineState`](#connectionseriallinestate).
+
+---
+
 ### `connection.sshAlgorithms`
 
 Report the algorithms a session's SSH transport negotiated, by their SSH wire
@@ -5330,6 +5363,8 @@ The file lives in the agent's config directory: `$XDG_CONFIG_HOME/termihub-agent
 | `-32031` | Serial line failed          | A `connection.serialLine` action reached the port and it refused it, or the port is being reopened                                                                     |
 | `-32032` | Serial line not supported   | `connection.serialLine` named a session without a serial line: not serial, or its session daemon serves no serial line                                                 |
 | `-32033` | Request cancelled           | A `connection.create` was cancelled in flight (`request.cancel`, `agent.shutdown`); nothing of it is left. Also a `service.start` cancelled by a stop or a newer start |
+| `-32034` | Telnet break failed         | A `connection.telnetBreak` could not be written: the session is not connected, or the write to the server failed                                                       |
+| `-32035` | Telnet break not supported  | `connection.telnetBreak` named a session that cannot send a telnet break: not a telnet session                                                                         |
 
 #### File failure data
 

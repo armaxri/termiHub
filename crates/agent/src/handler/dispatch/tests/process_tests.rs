@@ -81,7 +81,12 @@ struct ProcessSessionManager {
     algorithms: StdMutex<HashMap<String, AlgorithmsResolution>>,
     /// Scripted `session_serial_line` answers (#6761).
     serial_lines: StdMutex<HashMap<String, SerialLineResolution>>,
+    /// Scripted `session_telnet_break` answers (#9568).
+    telnet_breaks: StdMutex<HashMap<String, TelnetBreakResolution>>,
 }
+
+type TelnetBreakResolution =
+    Result<Result<(), termihub_core::errors::SessionError>, SessionProcessError>;
 
 type SerialLineResolution = Result<Arc<dyn SerialLine>, SessionProcessError>;
 
@@ -94,6 +99,7 @@ impl ProcessSessionManager {
             resolutions: StdMutex::new(HashMap::new()),
             algorithms: StdMutex::new(HashMap::new()),
             serial_lines: StdMutex::new(HashMap::new()),
+            telnet_breaks: StdMutex::new(HashMap::new()),
         })
     }
 
@@ -139,6 +145,13 @@ impl SessionManagerApi for ProcessSessionManager {
             .unwrap()
             .get(session_id)
             .cloned()
+            .unwrap_or(Err(SessionProcessError::Unknown))
+    }
+    async fn session_telnet_break(&self, session_id: &str) -> TelnetBreakResolution {
+        self.telnet_breaks
+            .lock()
+            .unwrap()
+            .remove(session_id)
             .unwrap_or(Err(SessionProcessError::Unknown))
     }
     async fn session_ssh_algorithms(&self, session_id: &str) -> AlgorithmsResolution {
@@ -679,4 +692,43 @@ async fn serial_line_failures_keep_their_codes() {
         port.calls.lock().unwrap().is_empty(),
         "nothing reached the port"
     );
+}
+
+/// `connection.telnetBreak` (#9568): a sent break answers `{}`, and every
+/// refusal keeps its JSON-RPC code.
+#[tokio::test]
+async fn telnet_break_answers_and_keeps_its_failure_codes() {
+    use termihub_core::errors::SessionError;
+    let sessions = ProcessSessionManager::new();
+    {
+        let mut breaks = sessions.telnet_breaks.lock().unwrap();
+        breaks.insert("telnet".into(), Ok(Ok(())));
+        breaks.insert(
+            "dropped".into(),
+            Ok(Err(SessionError::NotRunning("Not connected".into()))),
+        );
+        breaks.insert(
+            "ssh".into(),
+            Err(SessionProcessError::Unsupported("not telnet".into())),
+        );
+        breaks.insert("theirs".into(), Err(SessionProcessError::HeldElsewhere));
+        breaks.insert("ended".into(), Err(SessionProcessError::Exited));
+    }
+    let handler = handler_with(sessions).await;
+    let call = |session: &str| json!({ "session_id": session });
+
+    let r = dispatch(&handler, pm::CONNECTION_TELNET_BREAK, call("telnet"), 2).await;
+    assert_eq!(r["result"], json!({}), "{r}");
+    for (id, session, code) in [
+        (3, "dropped", errors::TELNET_BREAK_FAILED),
+        (4, "ssh", errors::TELNET_BREAK_NOT_SUPPORTED),
+        (5, "theirs", errors::SESSION_HELD_BY_OTHER),
+        (6, "ended", errors::SESSION_NOT_RUNNING),
+        (7, "nobody", errors::SESSION_NOT_FOUND),
+    ] {
+        let r = dispatch(&handler, pm::CONNECTION_TELNET_BREAK, call(session), id).await;
+        assert_eq!(r["error"]["code"], code, "{session}: {r}");
+    }
+    let r = dispatch(&handler, pm::CONNECTION_TELNET_BREAK, json!({}), 8).await;
+    assert_eq!(r["error"]["code"], errors::INVALID_PARAMS, "{r}");
 }
