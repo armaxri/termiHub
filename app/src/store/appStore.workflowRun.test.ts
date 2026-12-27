@@ -213,7 +213,7 @@ import { WORKFLOW_FANOUT_CONCURRENCY } from "./slices/workflowFanout";
 import { executeScheduledRun } from "./scheduledRuns";
 import { ensureSessionSubscribed } from "./sessionBridge";
 import { activeWorkflowRunCount } from "./slices/workflowRunOnTarget";
-import { setRunWindowForTest } from "./slices/runFinishedNotice";
+import { setAttentionWindowForTest } from "@/utils/windowAttention";
 import type { ScheduleFire } from "@/types/schedule";
 
 setupSettingsRegion();
@@ -610,10 +610,10 @@ describe("appStore — workflow run slice (#1852)", () => {
     beforeEach(() => {
       // termiHub's window is in the background: a failure would ask for attention.
       attention = vi.fn<() => Promise<void>>(() => Promise.resolve());
-      setRunWindowForTest({ isFocused: () => false, request: attention });
+      setAttentionWindowForTest({ isFocused: () => false, request: attention });
       vi.spyOn(toast, "failure");
     });
-    afterEach(() => setRunWindowForTest(null));
+    afterEach(() => setAttentionWindowForTest(null));
 
     it("closing the tab stops the run quietly: stopped in History, no failure, no attention", async () => {
       const { done, release } = await runHeldInFirstSend();
