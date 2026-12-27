@@ -958,17 +958,21 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
 
     resolveAgentErrorTabs: (agentId) => {
       const defs = currentAgentsView().agentDefinitions[agentId] ?? [];
-
+      // Nothing to convert leaves the store untouched: the resolver runs on
+      // every agents view change (#9386), so it must not churn the layout.
+      const converts = (tab: TerminalTab) =>
+        tab.contentType === "agent-error" &&
+        tab.agentErrorMeta?.agentId === agentId &&
+        !tab.agentErrorMeta.deletedConnection &&
+        defs.some((d) => d.id === tab.agentErrorMeta!.definitionId);
       const convertPanel = (panel: PanelNode): PanelNode => {
         if (panel.type === "split") {
           return { ...panel, children: panel.children.map(convertPanel) };
         }
         const updatedTabs = panel.tabs.map((tab) => {
-          if (tab.contentType !== "agent-error" || tab.agentErrorMeta?.agentId !== agentId) {
-            return tab;
-          }
+          if (!converts(tab)) return tab; // another agent's, or its definition is missing
           const def = defs.find((d) => d.id === tab.agentErrorMeta!.definitionId);
-          if (!def) return tab; // definition still missing — keep error tab
+          if (!def) return tab;
           const config: ConnectionConfig = {
             type: "remote-session",
             config: {
@@ -995,6 +999,10 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
       };
 
       setAndReseed((s) => {
+        const anyConverts = layoutPanels(s).some((p) =>
+          getAllLeaves(p).some((leaf) => leaf.tabs.some(converts))
+        );
+        if (!anyConverts) return s;
         const rootPanel = convertPanel(s.rootPanel);
         const tabGroups = s.tabGroups.map((g) => ({ ...g, rootPanel: convertPanel(g.rootPanel) }));
         return {
