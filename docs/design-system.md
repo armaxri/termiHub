@@ -1011,8 +1011,23 @@ confirmation of its own.
   (#7907), each Services group, SSH tunnels and file servers (#9278), and workspaces (#9419).
   They share one folder tree and behave identically: create, inline rename, collapse (the
   state persists), nest and move by drag, collapse all, expand all, sort by name, the empty-folder
-  hint, tree keyboard navigation and multi-select with the selection count line. Search shows
-  matches with their folder path.
+  hint and tree keyboard navigation. Search shows matches with their folder path.
+- **Multi-select is implemented once** (#6838, #9685). Connections, agent connections,
+  automations and workspaces multi-select, and so do the file lists. Services does not yet: its
+  two groups delete through their own stores (#9698). The keys and clicks are the same
+  everywhere:
+  - Ctrl/Cmd+click toggles a row, and Shift+click selects the range.
+  - Shift+ArrowUp/Down extends the selection, and Ctrl/Cmd+Space toggles the focused row.
+  - Ctrl/Cmd+A selects every visible row, and Escape clears the selection.
+  - Plain arrow keys move focus and leave a multi-selection alone.
+
+  A folder never joins a selection. While one is held, `SelectionCountLine` shows "N selected ·
+  Clear". The row menu of a selected row acts on the whole selection: "Move N to folder" and
+  "Delete N …", which asks once, always, and offers one Undo for all of them. Move up and Move
+  down are left out, and so is anything else that acts on one item. `useTreeSelection` holds the
+  selection; a flat foldered list wires it with `useListSelection` and `useFlatRovingNav`'s
+  `select`, and draws its bulk menu with `BulkRowMenuItems`.
+
 - **The folder tree is implemented once.** `utils/folderTree.ts` flattens and filters folders and
   items (`flattenFolderTree`, `filterFolderTree`, `withoutHiddenFolders` while a delete waits for
   Undo); `TreeFolderRow` draws the folder row; `useFolderRowDnd` makes it a drop target and drags
