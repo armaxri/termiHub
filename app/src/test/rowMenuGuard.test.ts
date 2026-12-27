@@ -39,6 +39,8 @@ const LISTS: { file: string; keys: ("onRename" | "onDelete")[] }[] = [
   // A service row answers Delete with its own run keys (localKeys "serviceRow").
   { file: "components/ServicesSidebar/ServicesSidebar.tsx", keys: ["onRename"] },
   { file: "components/NetworkTools/MonitorsSection.tsx", keys: ["onRename", "onDelete"] },
+  // #9686: the Wake-on-LAN panel's saved devices.
+  { file: "components/NetworkTools/WolDeviceList.tsx", keys: ["onRename", "onDelete"] },
   // A plugin's name is its manifest's: Delete uninstalls (#7967).
   { file: "components/Plugins/PluginManagerView.tsx", keys: ["onDelete"] },
   // A run has no name of its own: Delete removes it from the history (#7967).
@@ -82,6 +84,8 @@ const LIST_ROW_FILES = [
   "components/WorkspaceSidebar/WorkspaceListItem.tsx",
   "components/ServiceListItem/ServiceListItem.tsx",
   "components/NetworkTools/MonitorListRow.tsx",
+  // #9686: the Wake-on-LAN panel's saved devices.
+  "components/NetworkTools/WolDeviceRow.tsx",
   // #8147: Recent sessions and Plugins.
   "components/RecentSessionsSidebar/RecentSessionItem.tsx",
   "components/Plugins/PluginRow.tsx",

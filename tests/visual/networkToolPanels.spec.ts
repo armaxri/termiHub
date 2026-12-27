@@ -701,15 +701,18 @@ for (const viewport of WINDOWS) {
         await expect(sent.locator("svg.ui-inline-status__icon")).toHaveCount(1);
         // A finished send in the shown tab leaves no mark; never a failed one.
         await expectToolTabMark(page, null);
-        await expect(page.locator(".wol-device-row")).toHaveCount(2);
-        // Wake draws the power glyph, as Send and the tool do; the bolt is
-        // Automations only (#8267).
-        for (const wake of await page
-          .locator(".wol-device-row")
-          .getByRole("button", { name: /^Wake / })
-          .all())
+        // The saved devices are shared list rows, as the monitors (#9686).
+        const rows = page.locator('[role="tree"] [data-testid^="wol-device-row-"]');
+        await expect(rows).toHaveCount(2);
+        // Wake (the rows' hover action) draws the power glyph, as Send and the
+        // tool do; the bolt is Automations only (#8267).
+        const wakes = page.locator('[data-testid^="wol-device-wake-"]');
+        await expect(wakes).toHaveCount(2);
+        for (const wake of await wakes.all())
           await expect(wake.locator("svg.lucide-power")).toHaveCount(1);
-        await expect(page.locator(".wol-device-row svg.lucide-zap")).toHaveCount(0);
+        await expect(page.locator('[data-testid="wol-devices-list"] svg.lucide-zap')).toHaveCount(
+          0
+        );
         await shot(page, "wol--results");
       });
 

@@ -48,6 +48,7 @@ const LISTS: Record<string, string> = {
   tunnels: "hooks/useTunnelDeleteConfirm.ts",
   "file servers": "components/ServicesSidebar/useFileServerActions.ts",
   monitors: "components/NetworkTools/monitorDelete.ts",
+  "wake-on-lan devices": "components/NetworkTools/WolDeviceList.tsx",
   "recent sessions": "components/RecentSessionsSidebar/RecentSessionsSidebar.tsx",
   "network tool history": "components/NetworkTools/NetworkToolHistory.tsx",
   "custom themes": "components/Settings/AppearanceSettings.tsx",
