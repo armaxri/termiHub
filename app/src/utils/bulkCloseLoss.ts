@@ -22,6 +22,7 @@ import type { TerminalTab } from "@/types/terminal";
 import type { CloseLossRows, WindowCloseSessionRow } from "@/types/window";
 import type { CommandActivity } from "@/services/commandMarks";
 import { sessionActivity } from "@/utils/windowClose";
+import { withPaneTransfer } from "@/utils/paneSessionTransfer";
 import { currentWorkflowRunView } from "@/store/workflowRunBridge";
 import { runningAutomationsOnTabs } from "@/utils/automationTabBadge";
 import type { MacroPlaybackState } from "@/store/appStore";
@@ -133,7 +134,7 @@ export function assessTabsLoss(
 
 /**
  * The loss list's row for a session a bulk close ends (#9148), with what runs
- * in it when known.
+ * in it when known and the upload it stops in a pane session (#9557).
  */
 export function endedSessionRow(
   tab: TerminalTab,
@@ -147,5 +148,6 @@ export function endedSessionRow(
     contentType: tab.contentType,
     outcome: "terminate",
     ...(activity ? { activity: sessionActivity(activity) } : {}),
+    ...withPaneTransfer(tab),
   };
 }
