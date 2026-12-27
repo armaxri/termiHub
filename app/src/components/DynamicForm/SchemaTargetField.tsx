@@ -23,16 +23,32 @@ export interface DetectedTargetSource {
   unavailableNoticeKey?: string;
   /** Detect again. Absent where this computer cannot (an agent's form). */
   onRefresh?: () => Promise<void>;
-  /** Accessible name of the refresh button. */
-  refreshLabel: string;
+  /** Accessible name of the refresh button (only shown with `onRefresh`). */
+  refreshLabel?: string;
   /** Accessible name of the list's chevron. */
   toggleLabel: string;
-  /** The "N found" text for `count` (never 0). */
-  countText: (count: number) => string;
+  /**
+   * Run {@link onRefresh} once when the field is shown. Defaults to whether
+   * `onRefresh` is set; a list that rarely changes (the local shells) opts out.
+   */
+  refreshOnShow?: boolean;
+  /**
+   * The "N found" text for `count` (never 0). Absent: no status line, for
+   * suggestions nothing detected (the Docker shells, #9582).
+   */
+  countText?: (count: number) => string;
   /** The "None found — what to do" text. */
-  emptyText: React.ReactNode;
+  emptyText?: React.ReactNode;
   /** Shapes the unreadable-list message (e.g. a command shown as code). */
   formatReason?: (message: string) => React.ReactNode;
+  /** The option to mark "default"; defaults to the schema field's default. */
+  defaultValue?: string;
+  /** A short fact about the picked value, leading the status line. */
+  note?: (value: string) => React.ReactNode;
+  /** Whether a value counts as listed; defaults to an exact option value. */
+  isListed?: (value: string) => boolean;
+  /** The line for a value the list lacks; defaults to the stale-select message. */
+  unlistedHint?: (value: string) => React.ReactNode;
 }
 
 /** Props for {@link SchemaTargetField}. */
@@ -49,10 +65,11 @@ interface SchemaTargetFieldProps {
 }
 
 /**
- * A schema `select` (or, when the list could not be read, `text`) field shown
- * as the shared detected-target picker (#9505): the listed values to pick
- * from, the schema default marked "default", one refresh button that is also
- * run once when the field is shown, and one status line.
+ * A schema `select` or `combobox` (or, when the list could not be read,
+ * `text`) field shown as the shared detected-target picker (#9505, #9582): the
+ * listed values to pick from, the default marked "default", one refresh button
+ * that is also run once when the field is shown (unless the source opts out),
+ * and one status line when the source counts what it found.
  */
 export function SchemaTargetField({
   field,
@@ -63,22 +80,30 @@ export function SchemaTargetField({
   a11y,
   testIdBase,
 }: SchemaTargetFieldProps) {
-  const listed = field.fieldType.type === "select" ? field.fieldType.options : [];
+  const ft = field.fieldType;
+  const listed = ft.type === "select" || ft.type === "combobox" ? ft.options : [];
   const options: ComboboxOption[] = listed.map((o) => ({
     value: o.value,
     label: o.label,
     description: o.description,
   }));
   const currentValue = typeof value === "string" ? value : "";
-  const status: DetectedTargetStatus =
+  const status: DetectedTargetStatus | undefined =
     unavailableReason !== undefined
       ? {
           state: "unavailable",
           text: source.formatReason ? source.formatReason(unavailableReason) : unavailableReason,
         }
-      : options.length === 0
-        ? { state: "empty", text: source.emptyText }
-        : { state: "found", text: source.countText(options.length) };
+      : !source.countText
+        ? undefined
+        : options.length === 0
+          ? { state: "empty", text: source.emptyText }
+          : { state: "found", text: source.countText(options.length) };
+  const unlistedHint = !currentValue
+    ? undefined
+    : source.unlistedHint
+      ? source.unlistedHint(currentValue)
+      : staleSelectMessage(currentValue);
 
   return (
     <DetectedTargetPicker
@@ -86,7 +111,9 @@ export function SchemaTargetField({
       value={currentValue}
       onChange={(text) => onChange(text || undefined)}
       options={options}
-      defaultValue={typeof field.default === "string" ? field.default : undefined}
+      defaultValue={
+        source.defaultValue ?? (typeof field.default === "string" ? field.default : undefined)
+      }
       toggleLabel={source.toggleLabel}
       placeholder={field.placeholder}
       aria-required={field.required || undefined}
@@ -94,10 +121,12 @@ export function SchemaTargetField({
       error={a11y.invalid}
       data-testid={testIdBase}
       status={status}
+      note={currentValue && source.note ? source.note(currentValue) : undefined}
       onRefresh={source.onRefresh}
       refreshLabel={source.refreshLabel}
-      refreshOnShow={source.onRefresh !== undefined}
-      unlistedHint={currentValue ? staleSelectMessage(currentValue) : undefined}
+      refreshOnShow={source.refreshOnShow ?? source.onRefresh !== undefined}
+      unlistedHint={unlistedHint}
+      isListed={source.isListed}
     />
   );
 }

@@ -2,7 +2,7 @@
  * #9107: connection-editor states the usability review could only read from
  * code, beside the per-type pages of `connectionEditorTypes.spec.ts`:
  *
- * - the local-shell editor;
+ * - the local-shell editor, its Shell picker list and a custom shell's path (#9582);
  * - the unsaved-changes dialog over the editor, saveable and blocked;
  * - serial with no ports found, a saved port that is not connected, and a
  *   Test that fails because the port is busy or permission is denied;
@@ -77,6 +77,10 @@ const ROWS = {
     startingDirectory: "~/src/shop",
     initialCommand: "nvm use",
   }),
+  localCustom: row("Xonsh", "local", {
+    shell: "custom",
+    customShellPath: "/opt/homebrew/bin/xonsh",
+  }),
   telnet: row("Core switch", "telnet", {
     host: "switch-core.lab.example",
     port: 23,
@@ -122,6 +126,8 @@ type LowerState = keyof typeof LOWER_HALF;
 
 type State =
   | "local"
+  | "local-shell-list"
+  | "local-custom-shell"
   | "unsaved-saveable"
   | "unsaved-blocked"
   | "serial-no-ports"
@@ -133,6 +139,10 @@ type State =
 
 const STATES: Record<State, string> = {
   local: "Edit a local shell connection: which shell, where it starts and what it runs first.",
+  "local-shell-list":
+    "Pick a local connection's shell: which shells this computer has, which is the default and what each runs.",
+  "local-custom-shell":
+    "Edit a local connection that runs a shell the list lacks: the program's path, typed into the same field.",
   "unsaved-saveable":
     "Close a connection editor with a changed host: can I save, discard or keep editing?",
   "unsaved-blocked":
@@ -248,15 +258,40 @@ for (const win of CAPTURE_WINDOWS) {
         await boot(page, SCENARIO, theme);
         await openEditor(page, ROWS.local.id);
         const editor = page.locator(EDITOR);
-        await expect(editor.locator(id("field-shell"))).toContainText(/bash/i);
+        // The Shell is the detected-target picker (#9582): the picked shell,
+        // the program it runs and how many shells were found.
+        await expect(editor.locator(id("field-shell"))).toHaveValue("bash");
+        await expect(editor.locator(id("field-shell-note"))).toHaveText("Runs /bin/bash");
+        await expect(editor.locator(id("field-shell-status"))).toHaveText("3 shells found");
         await expect(editor.locator(id("field-startingDirectory"))).toHaveValue("~/src/shop");
         await expect(editor.locator(id("field-initialCommand"))).toHaveValue("nvm use");
-        // Only "Custom..." asks for a shell program path.
+        // No separate shell program path field any more.
         await expect(editor.locator(id("dynamic-field-customShellPath"))).toHaveCount(0);
         await scrollToField(page, "dynamic-field-shell");
         await expect(editor.locator(id("dynamic-field-shell"))).toBeInViewport();
         await restPointer(page);
         await CAPTURES.shoot(page, "local", win, theme, EDITOR);
+
+        // Its list: the detected shells, the default marked, each binary muted.
+        await editor.locator(id("field-shell-toggle")).click();
+        const list = page.locator(id("field-shell-listbox"));
+        await expect(list.getByRole("option")).toHaveCount(3);
+        await expect(page.locator(id("field-shell-chip-zsh"))).toHaveText("default");
+        await expect(list).not.toContainText("Custom");
+        await CAPTURES.shoot(page, "local-shell-list", win, theme, EDITOR);
+      });
+
+      test("local shell: a custom shell's path", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await openEditor(page, ROWS.localCustom.id);
+        const editor = page.locator(EDITOR);
+        // A saved Custom... shell opens with its path in the Shell picker (#9582).
+        await expect(editor.locator(id("field-shell"))).toHaveValue("/opt/homebrew/bin/xonsh");
+        await expect(editor.locator(id("dynamic-field-customShellPath"))).toHaveCount(0);
+        await expect(editor.locator(id("field-shell-error"))).toHaveCount(0);
+        await scrollToField(page, "dynamic-field-shell");
+        await restPointer(page);
+        await CAPTURES.shoot(page, "local-custom-shell", win, theme, EDITOR);
       });
 
       test("unsaved changes: saveable", async ({ page }) => {
