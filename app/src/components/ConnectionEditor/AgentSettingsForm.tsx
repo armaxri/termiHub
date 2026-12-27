@@ -108,6 +108,7 @@ export function AgentSettingsForm({
             checked={settings.enableMonitoring}
             onCheckedChange={(v) => update("enableMonitoring", v)}
             aria-label="System monitoring"
+            data-testid="agent-settings-monitoring-toggle"
           />
         </SettingsField>
 
@@ -119,6 +120,7 @@ export function AgentSettingsForm({
             checked={settings.enableFileBrowser}
             onCheckedChange={(v) => update("enableFileBrowser", v)}
             aria-label="File browser (SFTP)"
+            data-testid="agent-settings-file-browser-toggle"
           />
         </SettingsField>
 
@@ -130,6 +132,7 @@ export function AgentSettingsForm({
             checked={settings.enableDocker}
             onCheckedChange={(v) => update("enableDocker", v)}
             aria-label="Docker sessions"
+            data-testid="agent-settings-docker-toggle"
           />
         </SettingsField>
       </div>
