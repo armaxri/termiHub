@@ -2692,6 +2692,9 @@ const en = {
   "restore.prompt.crash.title": "Reopen your tabs from before the crash?",
   "restore.prompt.crash.message.one": "termiHub quit unexpectedly with 1 tab open:",
   "restore.prompt.crash.message.other": "termiHub quit unexpectedly with {count} tabs open:",
+  // "Always" asks instead after a crash, and says why (#9369).
+  "restore.prompt.crash.askedInstead":
+    "termiHub quit unexpectedly last time, so it asks before reopening. Choose which tabs to reopen.",
   // ── Crash notice on the next start (CrashReportNotice, #8573) ──────────
   // It says plainly what happened and what became of the tabs, per restore mode.
   "crash.notice.title": "termiHub quit unexpectedly last time.",
@@ -2718,7 +2721,7 @@ const en = {
   "restore.setting.hint":
     "What happens to the tabs and layout from last time when termiHub starts.",
   "restore.setting.help":
-    "Never starts with no tabs; Ask each time lets you choose which tabs to reopen; Always reopens them without asking. Shells start fresh; background sessions on a remote agent reattach. Tabs that can no longer connect show as disconnected.",
+    "Never starts with no tabs; Ask each time lets you choose which tabs to reopen; Always reopens them without asking, except after a crash. Shells start fresh; background sessions on a remote agent reattach. Tabs that can no longer connect show as disconnected.",
   "restore.setting.description":
     "Never, ask, or always reopen the tabs and layout from last time when termiHub starts. Shells start fresh; background sessions reattach",
   // ── Copying network tool results (#7087) ───────────────────────────────

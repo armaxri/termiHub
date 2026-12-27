@@ -63,7 +63,7 @@ describe("one store for every sidebar section's open state (#7945)", () => {
       expect.arrayContaining([
         "components/AutomationSidebar/AutomationSidebar.tsx",
         "components/Sidebar/ConnectionList.tsx",
-        "components/ServicesSidebar/ServicesSidebar.tsx",
+        "components/ServicesSidebar/GroupHeader.tsx",
       ])
     );
   });

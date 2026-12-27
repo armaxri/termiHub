@@ -7,10 +7,11 @@
 
 import { loadLastSession } from "@/services/lastSessionApi";
 import { currentConnectionsView } from "@/store/connectionsBridge";
+import { currentSettingsView } from "@/store/settingsBridge";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import { summarizeLastSession, type RestoreLastSessionMode } from "@/utils/restoreMode";
-import { useStartupRestoreStore } from "@/utils/startupRestore";
+import { detectCrashedLastTime, useStartupRestoreStore } from "@/utils/startupRestore";
 import { useAppStore } from "./appStore";
 
 /**
@@ -32,7 +33,9 @@ async function storedTabCount(): Promise<number> {
  * Apply the restore mode at startup and record the outcome.
  *
  * - `never`: drop any stored session; record how many tabs were not reopened.
- * - `always`: reopen the stored tabs; record how many came back.
+ * - `always`: reopen the stored tabs; record how many came back. After a crash
+ *   it asks instead, for this start only (#9369): a reopened tab may have
+ *   caused the crash, and reopening it silently could repeat it.
  * - `ask`: raise the "Reopen your tabs" prompt; record how many it offers.
  *
  * A workspace opened from the command line takes precedence over the last
@@ -46,7 +49,9 @@ export async function runStartupRestore(
   handledByCli: boolean
 ): Promise<void> {
   const store = useAppStore.getState();
-  const { setOutcome } = useStartupRestoreStore.getState();
+  const { setOutcome, setAskedAfterCrash } = useStartupRestoreStore.getState();
+  // #9369: known before any mode runs, whether or not the crash notice is shown.
+  const crashed = await detectCrashedLastTime(currentSettingsView().showCrashReportNotice ?? true);
   if (mode === "never") {
     // Never restore: drop any stale stored session from a previous run.
     const count = await storedTabCount();
@@ -58,13 +63,15 @@ export async function runStartupRestore(
     setOutcome({ kind: "none" });
     return;
   }
-  if (mode === "always") {
+  if (mode === "always" && !crashed) {
     const count = await storedTabCount();
     const reopened = (await store.restoreLastSession()) && count > 0;
     setOutcome(reopened ? { kind: "reopened", tabCount: count } : { kind: "none" });
     return;
   }
-  // "ask": raise the restore dialog when a session is stored.
+  // "ask", or "always" after a crash: raise the restore dialog when a session
+  // is stored.
+  if (mode === "always") setAskedAfterCrash(true);
   await store.promptRestore();
   const prompt = useAppStore.getState().restorePrompt;
   setOutcome(prompt ? { kind: "asked", tabCount: prompt.tabCount } : { kind: "none" });

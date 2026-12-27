@@ -38,6 +38,13 @@ type MenuKind = "context" | "dropdown";
 
 const MenuKindContext = createContext<MenuKind | null>(null);
 
+/**
+ * The portal target of the enclosing content (#9353): a submenu opened from a
+ * menu portaled into a dialog portals there too, or the dialog, which blocks
+ * pointer events outside itself, would leave it unclickable.
+ */
+const MenuContainerContext = createContext<HTMLElement | null | undefined>(undefined);
+
 /** Reads the enclosing menu kind; throws when a part is used outside a content. */
 function useMenuKind(part: string): MenuKind {
   const kind = useContext(MenuKindContext);
@@ -195,8 +202,10 @@ export const ContextMenuContent = React.forwardRef<
       >
         <OpeningReleaseGuardContext.Provider value={guard}>
           <MenuKindContext.Provider value="context">
-            <CloseTooltipsOnOpen />
-            <MenuScrollCues>{children}</MenuScrollCues>
+            <MenuContainerContext.Provider value={container}>
+              <CloseTooltipsOnOpen />
+              <MenuScrollCues>{children}</MenuScrollCues>
+            </MenuContainerContext.Provider>
           </MenuKindContext.Provider>
         </OpeningReleaseGuardContext.Provider>
       </RadixContextMenu.Content>
@@ -235,8 +244,10 @@ export const DropdownMenuContent = React.forwardRef<
         {...rest}
       >
         <MenuKindContext.Provider value="dropdown">
-          <CloseTooltipsOnOpen />
-          <MenuScrollCues>{children}</MenuScrollCues>
+          <MenuContainerContext.Provider value={container}>
+            <CloseTooltipsOnOpen />
+            <MenuScrollCues>{children}</MenuScrollCues>
+          </MenuContainerContext.Provider>
         </MenuKindContext.Provider>
       </RadixDropdownMenu.Content>
     </RadixDropdownMenu.Portal>
@@ -717,11 +728,21 @@ export type MenuSubContentProps = React.ComponentPropsWithoutRef<
 
 /** The portaled surface of a submenu, styled like its parent content. */
 export const MenuSubContent = React.forwardRef<HTMLDivElement, MenuSubContentProps>(
-  function MenuSubContent({ className, container, width, style, children, ...rest }, ref) {
+  function MenuSubContent(
+    { className, container: ownContainer, width, style, children, ...rest },
+    ref
+  ) {
     const kind = useMenuKind("MenuSubContent");
+    // Where its parent menu portals, unless the caller chose (#9353).
+    const inherited = useContext(MenuContainerContext);
+    const container = ownContainer !== undefined ? ownContainer : inherited;
     const modalBody = useModalBody();
     const classes = cx("ui-menu__content", width === "wide" && "ui-menu__content--wide", className);
-    const body = <MenuScrollCues>{children}</MenuScrollCues>;
+    const body = (
+      <MenuContainerContext.Provider value={container}>
+        <MenuScrollCues>{children}</MenuScrollCues>
+      </MenuContainerContext.Provider>
+    );
     return kind === "context" ? (
       <RadixContextMenu.Portal container={container}>
         <RadixContextMenu.SubContent

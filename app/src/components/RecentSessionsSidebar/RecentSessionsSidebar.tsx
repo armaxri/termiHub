@@ -4,11 +4,10 @@ import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
-import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { toast, SidebarEmptyState, SidebarSearch } from "@/components/ui";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { useConnectInNewPanel } from "@/components/Sidebar/ConnectMenuItems";
-import { useOpenUnsavedConnection } from "@/hooks/useQuickConnect";
+import { useOpenUnsavedConnection, useQuickConnectDefaults } from "@/hooks/useQuickConnect";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useListFilter } from "@/hooks/useListFilter";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
@@ -56,7 +55,7 @@ export function RecentSessionsSidebar() {
     historyKey
   );
   const { folders } = useProjectedConnections();
-  const defaultUser = useProjectedSettings().defaultUser;
+  const quickConnectDefaults = useQuickConnectDefaults();
   const setSidebarView = useAppStore((s) => s.setSidebarView);
   const addConnection = useAppStore((s) => s.addConnection);
   const pinHistoryEntry = useAppStore((s) => s.pinHistoryEntry);
@@ -179,7 +178,7 @@ export function RecentSessionsSidebar() {
           quickConnectOpen ? (
             <QuickConnectBar
               history={history}
-              defaultUser={defaultUser}
+              defaults={quickConnectDefaults}
               onConnect={openConnection}
               autoFocus
               onClose={closeQuickConnect}

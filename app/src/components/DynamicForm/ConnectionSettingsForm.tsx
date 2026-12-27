@@ -6,7 +6,8 @@ import { ChevronRight } from "lucide-react";
 import type { SettingsSchema, SettingsGroup } from "@/types/schema";
 import type { ConnectionFolder, SavedConnection } from "@/types/connection";
 import { interpolateSettings, isFieldVisible, withSchemaDefaults } from "@/utils/schemaDefaults";
-import { parseHostPort } from "@/utils/parseHostPort";
+import { splitHostField } from "@/utils/quickConnect";
+import { HostSplitNote } from "./HostSplitNote";
 import { ftpPortForTlsMode } from "@/utils/ftpSecurity";
 import { vncPortForDisplay } from "@/utils/vncDisplayPort";
 import { settingsSchemaToZod } from "./settingsSchemaToZod";
@@ -353,19 +354,38 @@ export function ConnectionSettingsForm({
     [hasVncDisplay, getValues, setValue]
   );
 
-  // Auto-extract `host:port` typed into the Host field on blur (PR #195 / #895).
-  // `192.168.0.2:2222` → host `192.168.0.2` + port `2222`; `[::1]:22` → IPv6
-  // host + port; a bare host or bare IPv6 is left untouched.
+  // Whether this schema has a sibling `username` field — gates the user@ split.
+  const hasUsernameField = useMemo(
+    () => schema.groups.some((g) => g.fields.some((f) => f.key === "username")),
+    [schema]
+  );
+
+  // The typed user the last Host split did not take, because Username already
+  // named another (#9357): said under Username, never dropped silently.
+  const [keptUser, setKeptUser] = useState<{ kept: string; typed: string } | null>(null);
+
+  // Split a target typed into the Host field on blur (PR #195 / #895, #9357),
+  // with the one target parser quick connect reads (`splitHostField`):
+  // `ops@db01:2222` → host `db01`, port `2222`, and user `ops` when Username is
+  // empty; `ssh://ops@db01` drops the scheme; `[::1]:22` → IPv6 host + port; a
+  // bare host or bare IPv6 is left untouched.
   const handleFieldBlur = useCallback(
     (fieldKey: string, value: unknown) => {
       if (fieldKey !== "host" || !hasPortField) return;
       if (typeof value !== "string") return;
-      const { host, port } = parseHostPort(value);
-      if (port === null) return;
-      setValue("host", host, { shouldValidate: true, shouldDirty: true });
-      setValue("port", port, { shouldValidate: true, shouldDirty: true });
+      const split = splitHostField(value, {
+        hasPort: hasPortField,
+        hasUsername: hasUsernameField,
+        currentUsername: getValues("username"),
+      });
+      if (!split) return;
+      const opts = { shouldValidate: true, shouldDirty: true };
+      setValue("host", split.patch.host, opts);
+      if (split.patch.port !== undefined) setValue("port", split.patch.port, opts);
+      if (split.patch.username !== undefined) setValue("username", split.patch.username, opts);
+      setKeptUser(split.keptUser ?? null);
     },
-    [hasPortField, setValue]
+    [hasPortField, hasUsernameField, getValues, setValue]
   );
 
   // Snapshot of the values most recently seeded into the form or propagated to
@@ -659,6 +679,7 @@ export function ConnectionSettingsForm({
                                 onChange={(value: unknown) => {
                                   rhfField.onChange(value);
                                   syncDisplayPort(field.key, value);
+                                  if (field.key === "username") setKeptUser(null);
                                 }}
                                 onBlur={() => handleFieldBlur(field.key, rhfField.value)}
                                 labelAction={
@@ -670,7 +691,13 @@ export function ConnectionSettingsForm({
                                     ? leadNote
                                     : undefined,
                                   fieldNote?.key === field.key ? fieldNote.text : undefined,
-                                  field.key
+                                  field.key,
+                                  field.key === "username" && keptUser ? (
+                                    <HostSplitNote
+                                      keptUser={keptUser}
+                                      testIdBase="field-username"
+                                    />
+                                  ) : undefined
                                 )}
                                 error={
                                   revealedKeys.has(field.key)
@@ -857,21 +884,26 @@ function CollapsibleGroupSection({
 
 /**
  * The extra lines under one field's hint: the lead note when it goes with this
- * field, and the caller's field note (#6995). `undefined` when there are none,
- * so the field renders no empty details block.
+ * field, the caller's field note (#6995) and the form's own `extra` line (the
+ * kept-user note, #9357). `undefined` when there are none, so the field renders
+ * no empty details block.
  */
 function fieldExtraHint(
   leadNote: React.ReactNode,
   note: string | undefined,
-  fieldKey: string
+  fieldKey: string,
+  extra?: React.ReactNode
 ): React.ReactNode {
-  if (!note) return leadNote ?? undefined;
+  if (!note && !extra) return leadNote ?? undefined;
   return (
     <>
       {leadNote}
-      <p className="settings-form__hint" data-testid={`field-${fieldKey}-field-note`}>
-        {note}
-      </p>
+      {note && (
+        <p className="settings-form__hint" data-testid={`field-${fieldKey}-field-note`}>
+          {note}
+        </p>
+      )}
+      {extra}
     </>
   );
 }
