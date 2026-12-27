@@ -7,4 +7,4 @@
   a key in Settings. Loading toasts stay. Every dismissed toast stays in Recent
   notifications with its buttons (#9499).
 
-<!-- system-test-gap: #9512 a real-app bridge test of Dismiss all; covered by vitest and the toast stack visual check -->
+<!-- system-test: tests/system/tests/test_toast_dismiss_all.py -->
