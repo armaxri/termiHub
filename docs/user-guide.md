@@ -1345,8 +1345,10 @@ passphrases. The first time you tick a save box, termiHub asks.
   can also unlock with Touch ID or Windows Hello.
 - **Don't save passwords** — you are asked for passwords each time you connect.
 
-Switching between the system store and a master password moves the saved passwords; switching
-to **Don't save passwords** deletes them, after asking. To move saved passwords to another
+Choosing a card only selects it; the arrow keys move between the cards without changing
+anything. The **Switch to …** button under the cards starts the switch. Switching between the
+system store and a master password moves the saved passwords; switching to **Don't save
+passwords** deletes them, after asking. To move saved passwords to another
 computer, include them in **Settings → Backup & restore** (the backup is passphrase-protected).
 
 ## Backup and Restore

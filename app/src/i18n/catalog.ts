@@ -324,6 +324,9 @@ const en = {
   "terminal.leaveKeys.descriptionNext": "Press {next} to move to the next area.",
   "terminal.leaveKeys.descriptionPrev": "Press {prev} to move to the previous area.",
   "terminal.leaveKeys.hint": "{key} leaves the terminal",
+  // An F-key on a Mac keyboard takes fn unless the user changed that (#9411).
+  "terminal.leaveKeys.hintFn": "{key} leaves the terminal (hold fn on a laptop keyboard)",
+  "terminal.leaveKeys.fnNote": "On a laptop keyboard, hold fn with the F-key.",
   // A program in the terminal turned mouse reporting on (#8831): the one-time
   // chip naming the selection modifier and the menu. {select} is "Alt+drag" on
   // macOS (the Option key; German Macs print "alt" on it), "Shift+drag" elsewhere.
@@ -814,6 +817,9 @@ const en = {
   "savedPasswords.section.title": "Saved passwords",
   "savedPasswords.section.description":
     "Choose where termiHub saves connection passwords, SSH key passphrases, and other secrets.",
+  "savedPasswords.switch.action": "Switch to {mode}…",
+  "savedPasswords.switch.none": "Stop saving passwords…",
+  "savedPasswords.switch.chooseNone": "Don't save passwords",
   "savedPasswords.changeLater":
     "You can change this any time under Settings ▸ Passwords ▸ Saved passwords.",
   "savedPasswords.masterPassword.place": "termiHub (Master password)",
