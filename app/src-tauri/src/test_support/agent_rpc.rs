@@ -538,6 +538,7 @@ impl AgentRpcClient for FakeAgent {
             file_replace: false,
             request_cancel: false,
             ssh_raw_paths: false,
+            telnet_break: false,
             host_addresses: false,
             agent_version: "0.8.1".to_string(),
         })

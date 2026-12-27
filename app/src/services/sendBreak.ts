@@ -4,7 +4,9 @@
  * passes on to its serial port as a BREAK. One action, one menu row and one
  * binding (`serial-send-break`) serve both.
  */
+import { useSyncExternalStore } from "react";
 import { sendTelnetBreak } from "@/services/api";
+import { currentAgentsView, onAgentsView } from "@/store/agentsBridge";
 import { toast } from "@/components/ui";
 import { formatClock } from "@/components/Terminal/dropCopy";
 import { t, tf } from "@/i18n/catalog";
@@ -16,7 +18,12 @@ import {
   type TerminalNoteDetail,
 } from "@/services/serialLine";
 import type { SerialLineState } from "@/types/generated/SerialLineState";
+import type { RemoteAgentDefinition } from "@/types/connection";
 import type { TerminalTab } from "@/types/terminal";
+import { readConfigString } from "@/utils/connectionConfigFields";
+
+/** What the telnet check reads of an agent: its id and capabilities. */
+export type BreakAgent = Pick<RemoteAgentDefinition, "id" | "capabilities">;
 
 /** A terminal tab and its session. */
 export interface BreakTab {
@@ -34,29 +41,52 @@ export interface BreakTarget {
 }
 
 /**
- * Whether a tab is a connected, direct telnet terminal. A telnet session on a
- * remote agent is not: the agent cannot send a telnet break yet, so its tab
- * keeps the menus without the row.
+ * Whether a tab is a connected telnet terminal that can send a telnet break:
+ * a direct telnet tab always; an agent-hosted one (#9568) only while its
+ * agent advertises `telnetBreak` — an older agent cannot send one, so its tab
+ * keeps the menus without the row. Pass the agents from a subscription to
+ * re-render when an agent connects or is updated.
  */
 export function isTelnetTerminalTab(
-  tab: TerminalTab | null | undefined
+  tab: TerminalTab | null | undefined,
+  agents: readonly BreakAgent[] = currentAgentsView().remoteAgents
 ): tab is TerminalTab & { sessionId: string } {
-  return !!tab && tab.contentType === "terminal" && !!tab.sessionId && tab.config.type === "telnet";
+  if (!tab || tab.contentType !== "terminal" || !tab.sessionId) return false;
+  if (tab.config.type === "telnet") return true;
+  if (
+    tab.config.type !== "remote-session" ||
+    readConfigString(tab.config, "sessionType") !== "telnet"
+  ) {
+    return false;
+  }
+  const agentId = readConfigString(tab.config, "agentId");
+  return agents.find((a) => a.id === agentId)?.capabilities?.telnetBreak === true;
+}
+
+/**
+ * The remote agents, re-rendering when the agents view changes, for
+ * {@link isTelnetTerminalTab}: an agent that connects or is updated may start
+ * offering the telnet break (#9568).
+ */
+export function useBreakAgents(): readonly BreakAgent[] {
+  return useSyncExternalStore(onAgentsView, currentAgentsView).remoteAgents;
 }
 
 /**
  * The break target of a tab: its serial line, or its telnet connection;
- * `null` for any other tab. Pass the serial store's `states` from a
- * subscription to re-render when an agent reports its line levels.
+ * `null` for any other tab. Pass the serial store's `states` and the agents
+ * from a subscription to re-render when an agent reports its line levels or
+ * its capabilities.
  */
 export function breakTargetOf(
   tab: TerminalTab | null | undefined,
-  serialStates?: Record<string, SerialLineState>
+  serialStates?: Record<string, SerialLineState>,
+  agents?: readonly BreakAgent[]
 ): BreakTarget | null {
   if (isSerialTerminalTab(tab, serialStates)) {
     return { protocol: "serial", tab: { id: tab.id, sessionId: tab.sessionId } };
   }
-  if (isTelnetTerminalTab(tab)) {
+  if (isTelnetTerminalTab(tab, agents)) {
     return { protocol: "telnet", tab: { id: tab.id, sessionId: tab.sessionId } };
   }
   return null;
