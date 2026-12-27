@@ -957,6 +957,22 @@ impl NetworkManager {
         wol_storage::save_wol_devices(&self.config_dir, &guard)
             .map_err(|e| TerminalError::InternalError(e.to_string()))
     }
+
+    /// Put the saved WoL devices in the given id order, the user's order in
+    /// the Wake-on-LAN panel (#9686), and persist it through the shared
+    /// `reorder_by_ids` (#7906). Unknown ids are skipped; a device the order
+    /// does not name keeps its place after the named ones.
+    pub fn reorder_wol_devices(&self, ids: &[String]) -> Result<(), TerminalError> {
+        let mut guard = self
+            .wol_devices
+            .lock()
+            .map_err(|_| TerminalError::InternalError("wol devices lock poisoned".into()))?;
+        if !crate::utils::reorder::reorder_by_ids(&mut guard, ids, |d| d.id.as_str()) {
+            return Ok(());
+        }
+        wol_storage::save_wol_devices(&self.config_dir, &guard)
+            .map_err(|e| TerminalError::InternalError(e.to_string()))
+    }
 }
 
 impl Default for NetworkManager {
@@ -1789,6 +1805,27 @@ mod tests {
             .data;
         assert_eq!(on_disk.len(), 1);
         assert_eq!(on_disk[0].name, "NAS (renamed)");
+    }
+
+    #[test]
+    fn reordering_wol_devices_lists_and_persists_the_new_order() {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let mgr = manager_with_config_dir(dir.path());
+        for (id, name) in [("a", "A"), ("b", "B"), ("c", "C")] {
+            mgr.save_wol_device(wol_device(id, name)).unwrap();
+        }
+        // An unknown id is skipped; an unnamed device keeps its place after the named ones.
+        mgr.reorder_wol_devices(&["c".to_string(), "ghost".to_string(), "a".to_string()])
+            .unwrap();
+        let ids: Vec<String> = mgr.list_wol_devices().into_iter().map(|d| d.id).collect();
+        assert_eq!(ids, ["c", "a", "b"]);
+        let on_disk: Vec<String> = wol_storage::load_wol_devices_with_recovery(dir.path())
+            .expect("load")
+            .data
+            .into_iter()
+            .map(|d| d.id)
+            .collect();
+        assert_eq!(on_disk, ["c", "a", "b"]);
     }
 
     #[test]

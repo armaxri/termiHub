@@ -1,14 +1,12 @@
-import { useState, useCallback, useEffect, useMemo } from "react";
-import { Power, Save, Trash2 } from "lucide-react";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { Pencil, Power, Save } from "lucide-react";
 import {
   Button,
-  Tooltip,
   toast,
   ConfirmDialog,
   Field,
   Input,
   NumberInput,
-  EmptyState,
   InlineStatus,
 } from "@/components/ui";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
@@ -17,6 +15,7 @@ import {
   networkWolDevicesList,
   networkWolDeviceSave,
   networkWolDeviceDelete,
+  networkWolDeviceReorder,
 } from "@/services/networkApi";
 import type {
   DiagnosticStatus,
@@ -30,8 +29,7 @@ import { paramNumber, paramString, recordToolRun, useRerunAfterUpdate } from "./
 import { validatePort, validateHost, validateMac } from "@/utils/fieldValidation";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
-import { showUndoToast } from "@/utils/undoableDelete";
-import { tf } from "@/i18n/catalog";
+import { reorderAndPersist } from "@/store/listReorder";
 import { newId } from "@/services/transport/ids";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -42,6 +40,7 @@ import { useReportNetworkRunState } from "./networkToolRunState";
 import { quoteName } from "@/utils/joinWords";
 import { useAppStore } from "@/store/appStore";
 import { NETWORK_TOOL_ICON } from "./networkToolIcon";
+import { WolDeviceList } from "./WolDeviceList";
 
 /**
  * Wake-on-LAN gets no answer, so a send only means the packet left (#8818):
@@ -72,6 +71,18 @@ function pingLabel(host: string): string {
 }
 const PingIcon = NETWORK_TOOL_ICON.ping;
 
+/** The ids of `devices` with `copyId` moved right after `originalId`. */
+export function orderWithCopyAfter(
+  devices: readonly WolDevice[],
+  originalId: string,
+  copyId: string
+): string[] {
+  const ids = devices.map((d) => d.id).filter((id) => id !== copyId);
+  const at = ids.indexOf(originalId);
+  if (at < 0) return [...ids, copyId];
+  return [...ids.slice(0, at + 1), copyId, ...ids.slice(at + 1)];
+}
+
 /** Wake-on-LAN diagnostic tab content. */
 export function WolPanel() {
   const [mac, setMac] = useState("");
@@ -97,15 +108,29 @@ export function WolPanel() {
   // A send's run state, shown on the tab like every network tool's (#8438).
   const [status, setStatus] = useState<DiagnosticStatus>("idle");
   useReportNetworkRunState(status);
+  // The save dialog: a new device from the form, or a saved one to edit (#9686).
   const [saveModalOpen, setSaveModalOpen] = useState(false);
+  const [editing, setEditing] = useState<WolDevice | null>(null);
   const [saveName, setSaveName] = useState("");
   const [saveHost, setSaveHost] = useState("");
+  const [saveMac, setSaveMac] = useState("");
+  const [saveBroadcast, setSaveBroadcast] = useState("");
+  const [savePort, setSavePort] = useState<number | "">(9);
+  const saveMacError = validateMac(saveMac);
+  const savePortError = editing ? validatePort(savePort) : null;
+  const saveBroadcastError = editing ? validateHost(saveBroadcast, "Broadcast address") : null;
 
-  const canSaveDevice = saveName.trim().length > 0 && !macError;
+  const canSaveDevice =
+    saveName.trim().length > 0 && !saveMacError && !savePortError && !saveBroadcastError;
+
+  // The stored order, read by the shared reorder (#9686).
+  const devicesRef = useRef<WolDevice[]>(savedDevices);
+  devicesRef.current = savedDevices;
 
   const loadDevices = useCallback(async () => {
     try {
       const devices = await networkWolDevicesList();
+      devicesRef.current = devices;
       setSavedDevices(devices);
     } catch (err) {
       frontendLog("wol_panel", `Failed to load WoL devices: ${errorMessage(err)}`);
@@ -188,22 +213,39 @@ export function WolPanel() {
   // Saving a device does not send anything: it needs only valid fields.
   const openSaveModal = useCallback(() => {
     if (!fieldsValid) return;
+    setEditing(null);
     setSaveName("");
     setSaveHost(savedHostFor(savedDevices, mac) ?? "");
+    setSaveMac(mac);
+    setSaveBroadcast(broadcast);
+    setSavePort(port);
     setSaveModalOpen(true);
-  }, [fieldsValid, savedDevices, mac]);
+  }, [fieldsValid, savedDevices, mac, broadcast, port]);
+
+  /** Edit…: the save dialog with the saved device in it (#9686). */
+  const openEditModal = useCallback((device: WolDevice) => {
+    setEditing(device);
+    setSaveName(device.name);
+    setSaveHost(device.host ?? "");
+    setSaveMac(device.mac);
+    setSaveBroadcast(device.broadcast);
+    setSavePort(device.port);
+    setSaveModalOpen(true);
+  }, []);
 
   const handleConfirmSave = useCallback(async () => {
     const name = saveName.trim();
-    if (!name || macError) return;
+    if (!canSaveDevice) return;
     const host = saveHost.trim();
+    const { host: _oldHost, ...kept } = editing ?? { host: undefined };
     try {
       await networkWolDeviceSave({
-        id: newId("wol"),
+        ...kept,
+        id: editing?.id ?? newId("wol"),
         name,
-        mac,
-        broadcast,
-        port: Number(port),
+        mac: saveMac,
+        broadcast: saveBroadcast,
+        port: Number(savePort),
         ...(host ? { host } : {}),
       });
       await loadDevices();
@@ -214,33 +256,68 @@ export function WolPanel() {
       toast.failure({ title: "Couldn't save device", reason: err });
       throw err; // keep the async Button in its error path (no success flash)
     }
-  }, [saveName, saveHost, macError, mac, broadcast, port, loadDevices]);
+  }, [saveName, saveHost, canSaveDevice, editing, saveMac, saveBroadcast, savePort, loadDevices]);
 
-  /** Delete a saved device with Undo (#6831): Undo saves it back as it was. */
-  const handleDeleteDevice = useCallback(
-    async (device: WolDevice) => {
+  /** Rename a saved device in place (F2, the menu's Rename; #9686). */
+  const handleRenameDevice = useCallback(
+    async (device: WolDevice, name: string) => {
       try {
-        await networkWolDeviceDelete(device.id);
+        await networkWolDeviceSave({ ...device, name });
         await loadDevices();
-        showUndoToast(tf("wol.deleted", { name: device.name }), {
-          testId: "wol-delete-undo-toast",
-          onUndo: () => {
-            networkWolDeviceSave(device)
-              .then(loadDevices)
-              .catch((err) => toast.failure({ title: "Couldn't undo the delete", reason: err }));
-          },
-        });
       } catch (err) {
-        setError(errorMessage(err));
-        frontendLog("wol_panel", `WoL device delete failed: ${errorMessage(err)}`);
-        toast.failure({ title: `Couldn't delete ${quoteName(device.name)}`, reason: err });
+        frontendLog("wol_panel", `WoL device rename failed: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't rename ${quoteName(device.name)}`, reason: err });
       }
     },
     [loadDevices]
   );
 
+  /** Duplicate: a copy named "Copy of …", right after its original (#9686). */
+  const handleDuplicateDevice = useCallback(
+    async (device: WolDevice) => {
+      const copy: WolDevice = { ...device, id: newId("wol"), name: `Copy of ${device.name}` };
+      try {
+        await networkWolDeviceSave(copy);
+        await networkWolDeviceReorder(orderWithCopyAfter(devicesRef.current, device.id, copy.id));
+      } catch (err) {
+        frontendLog("wol_panel", `WoL device duplicate failed: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't duplicate ${quoteName(device.name)}`, reason: err });
+      }
+      // The copy's row is the confirmation (#5859).
+      await loadDevices();
+    },
+    [loadDevices]
+  );
+
+  /** Remove a deleted device once its Undo window has ended (#7909). */
+  const commitDeleteDevice = useCallback(
+    async (device: WolDevice) => {
+      await networkWolDeviceDelete(device.id);
+      await loadDevices();
+    },
+    [loadDevices]
+  );
+
+  /** Move a device in the user's order: shown at once, then stored (#7906). */
+  const reorderDevices = useCallback(
+    (oldIndex: number, newIndex: number) =>
+      reorderAndPersist<WolDevice>(
+        {
+          current: () => devicesRef.current,
+          apply: (items) => {
+            devicesRef.current = items;
+            setSavedDevices(items);
+          },
+          persist: networkWolDeviceReorder,
+          thing: "device",
+        },
+        { oldIndex, newIndex }
+      ),
+    []
+  );
+
   // A saved device's Wake says why it is unavailable (#8337).
-  const wakeTip = runPlace.block ? `${runPlace.block.heading} ${runPlace.block.reason}` : "Wake";
+  const wakeBlocked = runPlace.block ? `${runPlace.block.heading} ${runPlace.block.reason}` : null;
 
   return (
     <form className="network-panel" data-testid="wol-panel">
@@ -333,35 +410,16 @@ export function WolPanel() {
 
       {/* Saved Devices */}
       <div className="ui-section-label network-panel__section-title">Saved devices</div>
-      {savedDevices.length === 0 && (
-        <EmptyState variant="panel" title="No saved devices" data-testid="wol-devices-empty" />
-      )}
-      {savedDevices.map((device) => (
-        <div key={device.id} className="wol-device-row">
-          <span className="wol-device-row__name">{device.name}</span>
-          <span className="wol-device-row__mac">{device.mac}</span>
-          {device.host && <span className="wol-device-row__host">{device.host}</span>}
-          <Tooltip content={wakeTip} side="top">
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={<Power size={ICON_SIZE.xs} />}
-              onClick={() => handleWakeDevice(device)}
-              {...runPlace.startProps}
-              aria-label={`Wake ${device.name}`}
-            />
-          </Tooltip>
-          <Tooltip content="Delete" side="top">
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={<Trash2 size={ICON_SIZE.xs} />}
-              onClick={() => handleDeleteDevice(device)}
-              aria-label={`Delete ${device.name}`}
-            />
-          </Tooltip>
-        </div>
-      ))}
+      <WolDeviceList
+        devices={savedDevices}
+        onWake={(device) => void handleWakeDevice(device)}
+        wakeBlocked={wakeBlocked}
+        onEdit={openEditModal}
+        onRename={handleRenameDevice}
+        onDuplicate={(device) => void handleDuplicateDevice(device)}
+        commitDelete={commitDeleteDevice}
+        reorder={reorderDevices}
+      />
 
       <Button
         variant="secondary"
@@ -377,8 +435,8 @@ export function WolPanel() {
 
       <ConfirmDialog
         open={saveModalOpen}
-        title="Save Wake-on-LAN device"
-        icon={<Save size={ICON_SIZE.md} />}
+        title={editing ? "Edit Wake-on-LAN device" : "Save Wake-on-LAN device"}
+        icon={editing ? <Pencil size={ICON_SIZE.md} /> : <Save size={ICON_SIZE.md} />}
         confirmLabel="Save"
         confirmVariant="primary"
         confirmDisabled={!canSaveDevice}
@@ -397,9 +455,43 @@ export function WolPanel() {
             data-testid="wol-save-name"
           />
         </Field>
-        <Field label="MAC address" htmlFor="wol-save-mac" error={macError ?? undefined}>
-          <Input id="wol-save-mac" value={mac} readOnly data-testid="wol-save-mac" />
+        <Field label="MAC address" htmlFor="wol-save-mac" error={saveMacError ?? undefined}>
+          <Input
+            id="wol-save-mac"
+            value={saveMac}
+            // A new device takes the form's MAC; a saved one's can change.
+            readOnly={!editing}
+            onChange={(e) => setSaveMac(e.target.value)}
+            error={!!saveMacError}
+            data-testid="wol-save-mac"
+          />
         </Field>
+        {editing && (
+          <>
+            <Field
+              label="Broadcast"
+              htmlFor="wol-save-broadcast"
+              error={saveBroadcastError ?? undefined}
+            >
+              <Input
+                id="wol-save-broadcast"
+                value={saveBroadcast}
+                onChange={(e) => setSaveBroadcast(e.target.value)}
+                error={!!saveBroadcastError}
+                data-testid="wol-save-broadcast"
+              />
+            </Field>
+            <Field label="Port" htmlFor="wol-save-port" error={savePortError ?? undefined}>
+              <NumberInput
+                id="wol-save-port"
+                value={savePort}
+                onValueChange={setSavePort}
+                error={!!savePortError}
+                data-testid="wol-save-port"
+              />
+            </Field>
+          </>
+        )}
         <Field
           label="Host (optional)"
           htmlFor="wol-save-host"

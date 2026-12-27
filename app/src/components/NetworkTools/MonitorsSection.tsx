@@ -5,7 +5,12 @@ import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useAppStore } from "@/store/appStore";
-import { networkHttpMonitorUpdate } from "@/services/networkApi";
+import {
+  networkHttpMonitorReorder,
+  networkHttpMonitorStart,
+  networkHttpMonitorUpdate,
+} from "@/services/networkApi";
+import { quoteName } from "@/utils/joinWords";
 import type { HttpMonitorState } from "@/types/network";
 import type { SearchHit } from "@/utils/searchHighlight";
 import { ShowOnlyChips, ShowOnlyShown, SidebarEmptyState, toast } from "@/components/ui";
@@ -158,6 +163,45 @@ export function MonitorsSection({
       openNetworkDiagnosticTab("http-monitor");
     },
     [openNetworkDiagnosticTab]
+  );
+
+  /**
+   * Duplicate (#9686): a new monitor with the same settings, named "Copy of
+   * …" as every list names a copy, right after its original. Like any new
+   * monitor it starts checking; its row is the confirmation (#5859).
+   */
+  const handleDuplicateMonitor = useCallback(
+    async (id: string) => {
+      const original = httpMonitors.find((m) => m.config.id === id);
+      if (!original) return;
+      const c = original.config;
+      const label = monitorRowName(original);
+      const name = `Copy of ${label}`;
+      try {
+        const copyId = await networkHttpMonitorStart(
+          c.url,
+          c.intervalMs,
+          c.method,
+          c.expectedStatus,
+          c.timeoutMs,
+          c.host,
+          c.allowPrivateNetwork,
+          name,
+          c.description
+        );
+        const ids = useAppStore
+          .getState()
+          .httpMonitors.map((m) => m.config.id)
+          .filter((other) => other !== copyId);
+        const at = ids.indexOf(id);
+        ids.splice(at < 0 ? ids.length : at + 1, 0, copyId);
+        await networkHttpMonitorReorder(ids);
+      } catch (err) {
+        toast.failure({ title: `Couldn't duplicate ${quoteName(label)}`, reason: err });
+      }
+      await refreshMonitors();
+    },
+    [httpMonitors, refreshMonitors]
   );
 
   // F2 and the row menu's Rename rename a monitor in place (#7908): the same
@@ -329,6 +373,7 @@ export function MonitorsSection({
                         rowProps={monitorNav.getRowProps(index)}
                         rename={monitorRename.fieldFor(m.config.id, monitorRowName(m))}
                         onRename={monitorRename.start}
+                        onDuplicate={(id) => void handleDuplicateMonitor(id)}
                         monitor={m}
                         justSaved={m.config.id === justSaved?.id}
                         host={hostChoice(m.config.host)}
