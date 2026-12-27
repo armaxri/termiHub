@@ -646,42 +646,42 @@ pub fn local_shell_settings_schema(
     // connection target; where and how it starts are Shell options.
     EditorSkeleton {
         connection: vec![
-                    SettingsField {
-                        key: "shell".to_string(),
-                        label: "Shell".to_string(),
-                        description: None,
-                        help_text: None,
-                        field_type: FieldType::Select {
-                            options: shell_options,
-                        },
-                        required: true,
-                        default: default_shell.map(|s| serde_json::json!(s)),
-                        placeholder: None,
-                        supports_env_expansion: false,
-                        supports_tilde_expansion: false,
-                        visible_when: None,
-                    },
-                    SettingsField {
-                        key: "customShellPath".to_string(),
-                        label: "Shell executable path".to_string(),
-                        description: None,
-                        help_text: None,
-                        // A file, with a Choose file… button (#7896).
-                        field_type: FieldType::FilePath {
-                            kind: FilePathKind::File,
-                        },
-                        required: false,
-                        default: None,
-                        placeholder: example_placeholder("/usr/local/bin/myshell"),
-                        supports_env_expansion: true,
-                        supports_tilde_expansion: true,
-                        visible_when: Some(Condition {
-                            field: "shell".to_string(),
-                            equals: serde_json::json!("custom"),
-                            ..Default::default()
-                        }),
-                    },
-                    ],
+            SettingsField {
+                key: "shell".to_string(),
+                label: "Shell".to_string(),
+                description: None,
+                help_text: None,
+                field_type: FieldType::Select {
+                    options: shell_options,
+                },
+                required: true,
+                default: default_shell.map(|s| serde_json::json!(s)),
+                placeholder: None,
+                supports_env_expansion: false,
+                supports_tilde_expansion: false,
+                visible_when: None,
+            },
+            SettingsField {
+                key: "customShellPath".to_string(),
+                label: "Shell executable path".to_string(),
+                description: None,
+                help_text: None,
+                // A file, with a Choose file… button (#7896).
+                field_type: FieldType::FilePath {
+                    kind: FilePathKind::File,
+                },
+                required: false,
+                default: None,
+                placeholder: example_placeholder("/usr/local/bin/myshell"),
+                supports_env_expansion: true,
+                supports_tilde_expansion: true,
+                visible_when: Some(Condition {
+                    field: "shell".to_string(),
+                    equals: serde_json::json!("custom"),
+                    ..Default::default()
+                }),
+            },
+        ],
         options: vec![
             options_group(
                 "shell",
@@ -689,58 +689,14 @@ pub fn local_shell_settings_schema(
                 vec![
                     shared_fields::starting_directory("startingDirectory"),
                     SettingsField {
-                        key: "initialCommand".to_string(),
-                        label: "Initial command".to_string(),
-                        description: Some("Command to run after the shell starts".to_string()),
-                        help_text: None,
-                        field_type: FieldType::Text,
-                        required: false,
-                        default: None,
-                        placeholder: None,
+                        // Expanded on the host: the local shell's `${VAR}`.
                         supports_env_expansion: true,
-                        supports_tilde_expansion: false,
-                        visible_when: None,
+                        ..shared_fields::initial_command("initialCommand")
                     },
-                    SettingsField {
-                        key: "shellIntegration".to_string(),
-                        label: "Command marks (shell hook)".to_string(),
-                        description: Some(
-                            "Add a shell hook for command marks (OSC 133) and PowerShell's directory"
-                                .to_string(),
-                        ),
-                        help_text: Some(
-                            concat!(
-                        "The file browser follows the shell's current directory without ",
-                        "this: termiHub reads it from the operating system, and nothing is ",
-                        "typed into your shell.\n\n",
-                        "Turn this on for command marks — jumping between prompts, selecting ",
-                        "or copying a command's output, and the success/failure marker next ",
-                        "to each finished command. termiHub then types a small hook into ",
-                        "bash or zsh once the prompt is up and keeps it off the screen, but ",
-                        "the hook stays in the shell: it is in the shell's history, its ",
-                        "functions show up in `set`, and PROMPT_COMMAND / precmd and PS1 are ",
-                        "extended (bash also gets `shopt -s checkwinsize`). fish, cmd and PowerShell get it as a startup option ",
-                        "instead, and Git Bash on Windows through its environment (typed ",
-                        "only if your profile replaces PROMPT_COMMAND), so nothing is typed.\n\n",
-                        "PowerShell: the file browser follows PowerShell's current directory ",
-                        "only with this on. Its location is not the directory the operating ",
-                        "system sees, so without the hook a `cd` in PowerShell is not ",
-                        "followed. With it on, PowerShell's `prompt` and ",
-                        "PSConsoleHostReadLine functions are wrapped and a few `$__th_` ",
-                        "variables are set in the session.\n\n",
-                        "Connections saved while this was on by default were switched off ",
-                        "once when you updated; turn it back on here if you want it.",
-                    )
-                            .to_string(),
-                        ),
-                        field_type: FieldType::Boolean,
-                        required: false,
-                        default: Some(serde_json::json!(false)),
-                        placeholder: None,
-                        supports_env_expansion: false,
-                        supports_tilde_expansion: false,
-                        visible_when: None,
-                    },
+                    shared_fields::shell_integration(
+                        "shellIntegration",
+                        shared_fields::ShellHookDelivery::Local,
+                    ),
                 ],
             ),
             environment_group(vec![shared_fields::environment_variables("envVars")]),
