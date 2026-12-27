@@ -162,11 +162,15 @@ describe("issuesEnabled: tracking issues are off unless the variable says true",
     try {
       const log = path.join(bin, "calls");
       const run = { ...red0, name: "Code Quality", event: "push" };
-      // A fake gh: logs its arguments, answers the runs and jobs listings.
+      // A fake gh: logs its arguments, answers the runs and jobs listings. Like the
+      // real gh it reads the body the tracker pipes in (`-F -`): a fake that exits
+      // without reading can close the pipe before the tracker writes, and the
+      // tracker's write then fails with EPIPE, a FAILED action and exit 2.
       writeFileSync(
         path.join(bin, "gh"),
         [
           "#!/usr/bin/env bash",
+          "cat > /dev/null",
           `echo "$*" >> "${log}"`,
           'case "$*" in',
           `  *"/jobs?"*) echo '${JSON.stringify({ jobs: run.jobs })}' ;;`,
@@ -191,7 +195,7 @@ describe("issuesEnabled: tracking issues are off unless the variable says true",
         );
 
       const off = exec({ [ISSUES_SWITCH]: "" });
-      expect(off.status, off.stderr).toBe(0);
+      expect(off.status, off.stderr || off.stdout).toBe(0);
       expect(off.stdout).toContain("### Still red");
       expect(off.stdout).toContain("**Tests**");
       expect(off.stdout).toContain("Report only: no issue is opened, edited or closed");
@@ -200,7 +204,7 @@ describe("issuesEnabled: tracking issues are off unless the variable says true",
 
       writeFileSync(log, "");
       const on = exec({ [ISSUES_SWITCH]: "true" });
-      expect(on.status, on.stderr).toBe(0);
+      expect(on.status, on.stderr || on.stdout).toBe(0);
       const onCalls = readFileSync(log, "utf8");
       // Closed issues too, so a hand-closed one is not filed again.
       expect(onCalls).toMatch(/issues\?labels=ci-red&state=all/);
