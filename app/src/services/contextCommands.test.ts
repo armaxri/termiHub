@@ -6,6 +6,7 @@
  * current context, and `run()` acts on that target (and is inert when none
  * applies). The same registry backs both the keyboard handler and the palette.
  */
+import { REMOTE_DESKTOP_COMMAND_ACTIONS } from "./remoteDesktopCommands";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   CONTEXT_COMMANDS,
@@ -151,6 +152,8 @@ describe("CONTEXT_COMMANDS registry", () => {
         // #9233
         "editor-revert",
         ...Array.from({ length: 9 }, (_, i) => `switch-to-tab-${i + 1}`),
+        // #9545
+        ...REMOTE_DESKTOP_COMMAND_ACTIONS,
       ].sort()
     );
   });
@@ -804,16 +807,25 @@ describe("clear-terminal / find-in-terminal", () => {
     expect(events[0].detail.tabId).toBe(tabId);
   });
 
-  it("find-in-terminal toggles the terminal search for the focused terminal", () => {
+  it("find-in-terminal opens the terminal search for the focused terminal", () => {
     const tabId = addActiveTab("terminal");
-    const toggleSpy = vi.spyOn(useAppStore.getState(), "toggleTerminalSearch");
+    const openSpy = vi.spyOn(useAppStore.getState(), "openTerminalSearch");
     CONTEXT_COMMANDS["find-in-terminal"].run();
-    expect(toggleSpy).toHaveBeenCalledWith(tabId);
+    expect(openSpy).toHaveBeenCalledWith(tabId);
+  });
+
+  it("find-in-terminal keeps an open search bar open and asks it to focus (#9457)", () => {
+    const tabId = addActiveTab("terminal");
+    CONTEXT_COMMANDS["find-in-terminal"].run();
+    const firstRequest = useAppStore.getState().terminalSearchFocusRequest[tabId];
+    CONTEXT_COMMANDS["find-in-terminal"].run();
+    expect(useAppStore.getState().terminalSearchVisible[tabId]).toBe(true);
+    expect(useAppStore.getState().terminalSearchFocusRequest[tabId]).toBe(firstRequest + 1);
   });
 
   it("run() is inert on a non-terminal tab", () => {
     addActiveTab("editor");
-    const toggleSpy = vi.spyOn(useAppStore.getState(), "toggleTerminalSearch");
+    const toggleSpy = vi.spyOn(useAppStore.getState(), "openTerminalSearch");
     const events: CustomEvent[] = [];
     const listener = (e: Event) => events.push(e as CustomEvent);
     window.addEventListener("termihub:clear-terminal", listener);

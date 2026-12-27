@@ -16,6 +16,10 @@ import {
   MAX_TERMINAL_TEXT_SIZE,
   MIN_TERMINAL_TEXT_SIZE,
   effectiveTerminalTextSize,
+  stepTerminalTextSize,
+  terminalTextSizeLimit,
+  terminalTextSizeMenuActions,
+  terminalTextSizeStepOffReason,
 } from "./terminalTextSize";
 
 setupSettingsRegion();
@@ -102,6 +106,59 @@ describe("terminal text size shortcuts", () => {
     expect(sizeOf(tab)).toBe(MAX_TERMINAL_TEXT_SIZE);
     for (let i = 0; i < 40; i++) run("decrease-terminal-text");
     expect(sizeOf(tab)).toBe(MIN_TERMINAL_TEXT_SIZE);
+  });
+
+  it("report the limit a step lands on, so the chip can say so (#9460)", () => {
+    const tab = addActiveTab();
+    expect(stepTerminalTextSize(tab, 17)).toBeNull();
+    expect(stepTerminalTextSize(tab, 1)).toBe("largest");
+    expect(stepTerminalTextSize(tab, 1)).toBe("largest");
+    expect(sizeOf(tab)).toBe(MAX_TERMINAL_TEXT_SIZE);
+    expect(stepTerminalTextSize(tab, -23)).toBe(null);
+    expect(stepTerminalTextSize(tab, -1)).toBe("smallest");
+    expect(stepTerminalTextSize(tab, -1)).toBe("smallest");
+    expect(sizeOf(tab)).toBe(MIN_TERMINAL_TEXT_SIZE);
+  });
+
+  it("name the range's ends (#9460)", () => {
+    expect(terminalTextSizeLimit(MAX_TERMINAL_TEXT_SIZE)).toBe("largest");
+    expect(terminalTextSizeLimit(MIN_TERMINAL_TEXT_SIZE)).toBe("smallest");
+    expect(terminalTextSizeLimit(14)).toBeNull();
+  });
+
+  it("give the menus the size at a limit, from the override or the setting (#9460)", () => {
+    expect(terminalTextSizeMenuActions("t", 32).textSizeAtLimit).toEqual({
+      limit: "largest",
+      size: 32,
+    });
+    expect(terminalTextSizeMenuActions("t", 20).textSizeAtLimit).toBeUndefined();
+    seedSettings({ fontSize: 8 });
+    expect(terminalTextSizeMenuActions("t", undefined).textSizeAtLimit).toEqual({
+      limit: "smallest",
+      size: 8,
+    });
+  });
+
+  it("turn the palette's Bigger / Smaller text off at the limits, with the menu's reason (#9652)", () => {
+    const tab = addActiveTab();
+    const bigger = CONTEXT_COMMANDS["increase-terminal-text"];
+    const smaller = CONTEXT_COMMANDS["decrease-terminal-text"];
+    useAppStore.getState().setTabTextSize(tab, MAX_TERMINAL_TEXT_SIZE);
+    expect(bigger.isAvailable()).toBe(false);
+    expect(bigger.unavailableReason).toBe("Already the largest text size, 32 px");
+    expect(smaller.isAvailable()).toBe(true);
+    useAppStore.getState().setTabTextSize(tab, MIN_TERMINAL_TEXT_SIZE);
+    expect(smaller.isAvailable()).toBe(false);
+    expect(smaller.unavailableReason).toBe("Already the smallest text size, 8 px");
+    expect(bigger.isAvailable()).toBe(true);
+  });
+
+  it("give one reason per end, and none inside the range (#9652)", () => {
+    expect(terminalTextSizeStepOffReason(1, 32)).toBe("Already the largest text size, 32 px");
+    expect(terminalTextSizeStepOffReason(-1, 8)).toBe("Already the smallest text size, 8 px");
+    expect(terminalTextSizeStepOffReason(-1, 32)).toBeNull();
+    expect(terminalTextSizeStepOffReason(1, 8)).toBeNull();
+    expect(terminalTextSizeStepOffReason(1, 14)).toBeNull();
   });
 
   it("signal every press, even a reset that changes nothing, so the level shows", () => {

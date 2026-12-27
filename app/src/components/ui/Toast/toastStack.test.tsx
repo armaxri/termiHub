@@ -73,6 +73,40 @@ describe("toast stack layout (#6693)", () => {
   });
 });
 
+/** The declarations of the top-level rules whose whole selector is `selector`, commas and all. */
+function declarationsOfExact(selector: string): string[] {
+  const withoutComments = CSS.replace(/\/\*[\s\S]*?\*\//g, "");
+  return Array.from(withoutComments.matchAll(/([^{}]+)\{([^{}]*)\}/g))
+    .filter(([, selectors]) => selectors.trim() === selector)
+    .map(([, , body]) => body);
+}
+
+describe("the toast row under the stack takes no clicks it does not show (#9615)", () => {
+  const HIDDEN_REVEAL = ".th-toast-region:not(:hover, :focus-within) .th-toast-more--reveal";
+
+  it("hides the 'Dismiss all'-only row from hit testing, not only from sight", () => {
+    const rules = declarationsOfExact(HIDDEN_REVEAL);
+    expect(rules.length).toBeGreaterThan(0);
+    for (const rule of rules.filter((r) => /opacity:\s*0\b/.test(r))) {
+      // `opacity: 0` alone leaves an invisible button over the page below.
+      expect(rule).toMatch(/visibility:\s*hidden/);
+    }
+    expect(rules.join("\n")).toMatch(/visibility:\s*hidden/);
+  });
+
+  it("hides it after a delay that also holds when motion is reduced", () => {
+    const rules = declarationsOfExact(HIDDEN_REVEAL);
+    expect(rules.join("\n")).toMatch(/visibility 0s linear var\(--toast-reveal-hide-delay\)/);
+    expect(rules.some((r) => /!important/.test(r))).toBe(true);
+    expect(declarationsOf(":root")).toMatch(/--toast-reveal-hide-delay:\s*\d+ms/);
+  });
+
+  it("lets only the row's buttons take clicks, not the empty strip beside them", () => {
+    expect(declarationsOf(".th-toast-more")).toMatch(/pointer-events:\s*none/);
+    expect(declarationsOf(".th-toast-more > .ui-btn")).toMatch(/pointer-events:\s*auto/);
+  });
+});
+
 let container: HTMLDivElement;
 let root: Root;
 

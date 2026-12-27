@@ -39,6 +39,11 @@ message?: string,
  */
 catchUp?: boolean, 
 /**
+ * `true` when the user started it with the row's "Run now…" (#9551),
+ * not its rule.
+ */
+manual?: boolean, 
+/**
  * Present only for a skipped slot that was missed (termiHub was closed or
  * the computer was asleep, #6024): RFC 3339 time the run was due.
  */

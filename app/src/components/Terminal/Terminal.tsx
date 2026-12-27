@@ -15,6 +15,7 @@ import { SerializeAddon } from "@xterm/addon-serialize";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { forgetTabHost, pathLinkContextFor, rememberTabHost } from "./terminalPathLinks";
+import { TERMINAL_SEARCH_HIGHLIGHT_LIMIT } from "./terminalSearchPattern";
 import {
   createInlineImagesController,
   registerInlineImagesController,
@@ -205,6 +206,7 @@ import {
   terminalLineHeight,
 } from "./terminalDefaults";
 import { clock } from "@/utils/clock";
+import { isFocusInOpenMenu } from "@/utils/focusGuard";
 import { readConfigString } from "@/utils/connectionConfigFields";
 import { terminalInputLabel } from "@/components/SplitView/paneA11y";
 
@@ -2049,7 +2051,8 @@ export function Terminal({
     // switches to grapheme-cluster widths instead (#4177, unicodeWidth.ts).
     applyCombineEmoji(xterm, appSettings.combineEmoji === true);
 
-    const searchAddon = new SearchAddon();
+    // Count and highlight past the addon's default 1,000 matches (#9457).
+    const searchAddon = new SearchAddon({ highlightLimit: TERMINAL_SEARCH_HIGHLIGHT_LIMIT });
     xterm.loadAddon(searchAddon);
     registerSearchAddon(tabId, searchAddon);
 
@@ -2901,7 +2904,8 @@ export function Terminal({
           );
         }
       }
-      xtermRef.current.focus();
+      // Not from an open menu (#9627): it would close the menu's open submenu.
+      if (!isFocusInOpenMenu()) xtermRef.current.focus();
     }
   }, [isVisible, tabId]);
 

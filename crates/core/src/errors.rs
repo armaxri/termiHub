@@ -423,11 +423,16 @@ pub enum ConnectFailureKind {
     /// without `docker login`), or the pull failed for another reason that
     /// is not the network. The fix is usually the connection's image name.
     ImageUnavailable,
+    /// The user a shell is set to run as does not exist in its target
+    /// (#9507): a WSL distribution or a container has no such user. The fix
+    /// is the connection's User setting, or leaving it blank for the default
+    /// user.
+    UserNotFound,
 }
 
 impl ConnectFailureKind {
     /// Every kind, for consumers that map a wire slug back to its kind.
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Timeout,
         Self::AgentAuthFailed,
         Self::NotFound,
@@ -451,6 +456,7 @@ impl ConnectFailureKind {
         Self::HelperUnavailable,
         Self::SecurityUnsupported,
         Self::ImageUnavailable,
+        Self::UserNotFound,
     ];
 
     /// The stable machine slug for this kind, as carried in the
@@ -481,6 +487,7 @@ impl ConnectFailureKind {
             Self::HelperUnavailable => "helper_unavailable",
             Self::SecurityUnsupported => "security_unsupported",
             Self::ImageUnavailable => "image_unavailable",
+            Self::UserNotFound => "user_not_found",
         }
     }
 
@@ -1204,6 +1211,8 @@ mod tests {
             ConnectFailureKind::ImageUnavailable.code(),
             "image_unavailable"
         );
+        // A shell user the target does not have (#9507).
+        assert_eq!(ConnectFailureKind::UserNotFound.code(), "user_not_found");
         assert_eq!(with_code("busy", "held"), "[thub-code:busy] held");
     }
 

@@ -65,6 +65,11 @@ pub const SETUP_DONE_MARK: &[u8] = b"\x1b]6973;termihub-setup-done\x07";
 /// The same mark as a POSIX `printf` statement, for the setup snippets.
 pub const SETUP_DONE_PRINTF: &str = r"printf '\e]6973;termihub-setup-done\a'";
 
+/// The same mark as a `printf` every POSIX shell understands, fish included:
+/// dash's `printf` knows no `\e` or `\a`, so the escapes are spelled in
+/// octal (#9504, #9524). For lines typed into a shell that may be dash.
+pub const SETUP_DONE_PRINTF_OCTAL: &str = r"printf '\033]6973;termihub-setup-done\007'";
+
 /// Upper bound on holding output back while waiting for the setup's end mark.
 /// The setup runs in milliseconds once typed at a prompt; this only matters
 /// when the shell never runs it.

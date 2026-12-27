@@ -2,7 +2,7 @@ import { useState, useCallback, useMemo, useId } from "react";
 import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { SerialPortScanPrefix } from "@/types/connection";
-import { Button, InlineStatus, Input, Toggle, Tooltip } from "@/components/ui";
+import { Badge, Button, InlineStatus, Input, Toggle, Tooltip, ListRow } from "@/components/ui";
 import { isImeComposing } from "@/utils/imeComposition";
 import { getPlatform, type Platform } from "@/utils/platform";
 import { t, tf } from "@/i18n/catalog";
@@ -135,12 +135,9 @@ export function SerialPortSettings({
         </SettingsSectionHeading>
         {/* The count only means something where the scan runs (#5844). */}
         {isLinux && (
-          <span
-            className="settings-panel__section-badge"
-            data-testid="settings-serial-prefixes-count"
-          >
+          <Badge data-testid="settings-serial-prefixes-count">
             {enabledCount} / {prefixes.length} enabled
-          </span>
+          </Badge>
         )}
       </div>
       {isLinux ? (
@@ -195,7 +192,7 @@ export function SerialPortSettings({
               <h4 className="settings-panel__subsection-title">Custom</h4>
               <ul className="settings-panel__file-list">
                 {custom.map((p) => (
-                  <li key={p.prefix} className="settings-panel__file-item">
+                  <ListRow key={p.prefix}>
                     {prefixToggle(p)}
                     {prefixLabel(p)}
                     <Tooltip content="Remove custom prefix">
@@ -208,7 +205,7 @@ export function SerialPortSettings({
                         aria-label="Remove custom prefix"
                       />
                     </Tooltip>
-                  </li>
+                  </ListRow>
                 ))}
               </ul>
             </>

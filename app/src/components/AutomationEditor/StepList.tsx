@@ -4,6 +4,7 @@ import { arrayMove } from "@dnd-kit/sortable";
 import { Button } from "@/components/ui";
 import { DROP_LIST_OVER_CLASS } from "@/hooks/useListReorder";
 import { AddStepMenu } from "./AddStepMenu";
+import { addBelowScroll } from "./addBelowRoom";
 import { duplicateStepDraft, toStepDraft, type StepDraft } from "./automationDraft";
 import { useStepEditor, type StepListProps } from "./stepEditorContext";
 import { newStep, stepKindLabel, type AutomationStepKind } from "./stepMeta";
@@ -77,6 +78,35 @@ export function StepList({ steps, onChange, nested }: StepListProps) {
     setPendingFocus(null);
     focusStep(pendingFocus.uid, pendingFocus.target);
   }, [pendingFocus, focusStep]);
+
+  // "Add step below…": make room for its kinds under the gap, so they do not
+  // flip over the row that asked (#8299, #9665).
+  useEffect(() => {
+    if (gap?.below === undefined) return;
+    const { at, below } = gap;
+    const markerPlace = base === undefined ? "" : `-${base}`;
+    const frame = requestAnimationFrame(() => {
+      const root = rootRef.current;
+      const row = root?.querySelector(`[data-testid="automation-editor-step-${below}"]`);
+      const marker = root?.querySelector(
+        `[data-testid="automation-editor-insert-marker${markerPlace}-${at}"]`
+      );
+      const body = row?.closest(".ui-modal__body");
+      const menu = document
+        .querySelector(`[data-testid^="automation-editor-step-add-below-${below}-"]`)
+        ?.closest('[role="menu"]');
+      if (!row || !marker || !body || !menu) return;
+      const box = body.getBoundingClientRect();
+      body.scrollTop += addBelowScroll({
+        rowTop: row.getBoundingClientRect().top,
+        gapBottom: marker.getBoundingClientRect().bottom,
+        bodyTop: box.top,
+        bodyBottom: box.bottom,
+        menuHeight: menu.scrollHeight,
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [gap, base]);
 
   /** Add a step before the one at `index`. */
   const addStepAt = (kind: AutomationStepKind, index: number) => {

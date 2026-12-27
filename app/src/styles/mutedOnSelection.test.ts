@@ -63,14 +63,13 @@ describe("muted row hints use --text-muted-on-selection on hover/selection (#520
  */
 const CHROME_SCOPED_REDIRECTS: [string, string][] = [
   ["Terminal/TerminalSearchBar.css", ".terminal-search-bar"],
-  ["FileEditor/SudoPromptDialog.css", ".sudo-prompt__facts"],
+  ["ui/DetailsList.css", ".ui-details__row"],
   ["TransferQueue/TransferQueue.css", ".transfer-queue"],
   ["ServiceActivity/ServerAccessLog.css", ".server-activity"],
 ];
 
 const CHROME_DIRECT_OVERRIDES: [string, string][] = [
   ["OpenConnections/OpenConnectionsModal.css", ".oc-section__count"],
-  ["OpenConnections/OpenConnectionsModal.css", ".oc-row__badge--external"],
 ];
 
 describe("muted text on raised chrome uses --text-muted-on-selection (#5459)", () => {

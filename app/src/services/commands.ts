@@ -8,8 +8,17 @@ import { toggleSidebarFocused } from "@/services/sidebarFocus";
 import { splitActivePanel } from "@/services/panelFocus";
 import { CONTEXT_COMMANDS, ContextCommand } from "@/services/contextCommands";
 import type { LucideIcon } from "lucide-react";
-import { appCommandAliases, buildAppCommands } from "@/services/appCommands";
-import { PICKER_COMMANDS, PICKERS } from "@/components/CommandPalette/paletteEntry";
+import {
+  appCommandAliases,
+  appCommandUnavailableReason,
+  buildAppCommands,
+} from "@/services/appCommands";
+import {
+  GENERIC_UNAVAILABLE,
+  PICKER_COMMANDS,
+  PICKERS,
+} from "@/components/CommandPalette/paletteEntry";
+import { toast } from "@/components/ui/Toast";
 import { commandIcon } from "@/services/commandIcons";
 import { getActivePanelId, getLayoutRenderTree } from "@/store/layoutSelectors";
 import {
@@ -105,6 +114,20 @@ function runAppCommand(id: string): void {
 }
 
 /**
+ * An app command's runner: available exactly while the palette offers the
+ * command (#9653), with the reason it is not offered otherwise.
+ */
+function appCommandRunner(action: string): ContextCommand {
+  return {
+    isAvailable: () => appCommandUnavailableReason(action) === null,
+    run: () => runAppCommand(action),
+    get unavailableReason() {
+      return appCommandUnavailableReason(action) ?? undefined;
+    },
+  };
+}
+
+/**
  * The runners of the palette's commands that ship without a key (#9478): the
  * app commands ({@link buildAppCommands}) and the palette's own pickers. A key
  * bound to one runs it outside the palette; a picker's opens the palette on
@@ -114,10 +137,7 @@ function runAppCommand(id: string): void {
  */
 export const PALETTE_COMMAND_RUNNERS: Record<string, ContextCommand> = {
   ...Object.fromEntries(
-    APP_COMMAND_BINDINGS.map(({ action }) => [
-      action,
-      { isAvailable: () => true, run: () => runAppCommand(action) },
-    ])
+    APP_COMMAND_BINDINGS.map(({ action }) => [action, appCommandRunner(action)])
   ),
   ...Object.fromEntries(
     Object.entries(PICKER_COMMANDS).map(([action, picker]) => [
@@ -152,6 +172,42 @@ function getRunner(action: string): ContextCommand | undefined {
   if (action in STORE_RUNNERS) return { run: STORE_RUNNERS[action], isAvailable: () => true };
   if (action in PALETTE_COMMAND_RUNNERS) return PALETTE_COMMAND_RUNNERS[action];
   return undefined;
+}
+
+/** Toast id of a bound key's "not available" notice: a second press replaces the first. */
+export const COMMAND_UNAVAILABLE_TOAST_ID = "command-unavailable-on-key";
+
+/**
+ * What a bound key says when its command is unavailable (#9653): the command's
+ * name and the palette's reason, "Leave workspace: you're not in a workspace".
+ */
+export function commandUnavailableNotice(label: string, reason: string): string {
+  // Lowercase the reason's first word unless it is an acronym ("SSH ...").
+  const lowered = /^[A-Z][a-z']/.test(reason) ? reason[0].toLowerCase() + reason.slice(1) : reason;
+  return `${label}: ${lowered}`;
+}
+
+/**
+ * Run the command a key is bound to (#9653), with the palette's availability
+ * check: a command the palette would show as unavailable does not run, and
+ * the key says why in one short notice instead of doing nothing. A command the
+ * palette does not list at all stays quiet. Returns `false` when `action` has
+ * no shared runner, so the caller handles it.
+ */
+export function runBoundCommand(action: string): boolean {
+  const runner = getRunner(action);
+  if (!runner) return false;
+  if (runner.runsWhenUnavailableOnKey || runner.isAvailable()) {
+    runner.run();
+    return true;
+  }
+  if (runner.isShown?.() === false) return true;
+  const binding = getDefaultBindings().find((b) => b.action === action);
+  const label = binding ? (binding.displayLabel ?? binding.label) : action;
+  const reason = runner.unavailableReason ?? GENERIC_UNAVAILABLE;
+  // toast-policy: explains-outcome — a bound key did nothing; this says why
+  toast.info(commandUnavailableNotice(label, reason), { id: COMMAND_UNAVAILABLE_TOAST_ID });
+  return true;
 }
 
 /**

@@ -83,6 +83,8 @@ beforeEach(async () => {
             listing={makeListing()}
             onSelectionChange={vi.fn()}
             onCopy={vi.fn()}
+            otherTitle="Other"
+            onOpenFile={vi.fn()}
             copyBlocker={{ kind: "none" }}
             bookmarkScope="connection:c1"
           />
@@ -245,6 +247,7 @@ describe("transfer pane offers the sidebar's path and name actions (#8390)", () 
     await act(async () => copyPath!.click());
     expect(writeText).toHaveBeenCalledWith("/srv/a.txt");
     const menu = readFileSync("app/src/components/TransferView/PaneRowMenu.tsx", "utf8");
-    expect(menu).toMatch(/<FileCopyTextSubmenu\b/);
+    // The pane draws the sidebar's own file menu (#9598), which holds the row.
+    expect(menu).toMatch(/<FileMenuItems\b/);
   });
 });

@@ -288,7 +288,11 @@ pub const CONNECTION_MONITORING_STATUS: &str = "connection.monitoring.status";
 /// `AgentSettings` into this wire DTO when it builds [`InitializeParams`]
 /// (#3226). `defaultShell` is omitted when unset, matching the
 /// desktop's historical wire shape.
-#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+///
+/// [`Default`] matches the serde field defaults, so an `initialize` without
+/// `agentSettings` keeps every feature on (the agent refuses a Docker session
+/// only while `enableDocker` is `false`, #9472).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSettings {
     #[serde(default = "default_true")]
@@ -308,6 +312,21 @@ pub struct AgentSettings {
     /// Ring-buffer size for persistent sessions in MiB (default: 1).
     #[serde(default = "default_persistent_buffer_mb")]
     pub persistent_scrollback_buffer_size_mb: u32,
+}
+
+impl Default for AgentSettings {
+    fn default() -> Self {
+        Self {
+            enable_monitoring: true,
+            enable_file_browser: true,
+            enable_docker: true,
+            default_shell: None,
+            starting_directory: String::new(),
+            log_level: default_log_level(),
+            verbose_tracing: false,
+            persistent_scrollback_buffer_size_mb: default_persistent_buffer_mb(),
+        }
+    }
 }
 
 fn default_true() -> bool {
@@ -5941,6 +5960,20 @@ mod tests {
         // And the agent reads it back unchanged.
         let back: InitializeParams = serde_json::from_value(v).unwrap();
         assert_eq!(back, params);
+    }
+
+    /// #9472: `Default` keeps every feature on, as an absent `agentSettings`
+    /// (or an empty object) deserializes.
+    #[test]
+    fn agent_settings_default_matches_the_serde_defaults() {
+        let from_empty: AgentSettings = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(AgentSettings::default(), from_empty);
+        assert!(AgentSettings::default().enable_docker);
+        let init: InitializeParams = serde_json::from_value(json!({
+            "protocolVersion": "0.1.0", "client": "c", "clientVersion": "1"
+        }))
+        .unwrap();
+        assert!(init.agent_settings.enable_docker);
     }
 
     #[test]

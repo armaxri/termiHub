@@ -80,6 +80,7 @@ RETRY = "transfer-retry"
 REMOVE = "transfer-remove"
 CLEAR_FINISHED = "transfer-clear-finished"
 CANCEL_ALL = "transfer-cancel-all"
+CANCEL_ALL_CONFIRM = "transfer-cancel-all-dialog-confirm"
 MINIMIZE = "transfer-minimize"
 
 
@@ -559,7 +560,9 @@ class TestTransferQueuePanel(TransferQueueReads, SystemTest):
         assert self.driver.exists(CANCEL_ALL)
         assert self.driver.get_attribute(CANCEL_ALL, "disabled") is None
 
+        # Little copied: no confirm, the rows are cancelled at once (#9599, #9604).
         self.driver.click(CANCEL_ALL)
+        assert not self.driver.exists(CANCEL_ALL_CONFIRM)
         for tid in ("t-1", "t-2"):
             self.emit_progress(transferId=tid, phase="cancelled", state="cancelled")
         self.wait(
@@ -571,6 +574,7 @@ class TestTransferQueuePanel(TransferQueueReads, SystemTest):
         # rows keep it open).
         self.wait(lambda: not self.driver.exists(CANCEL_ALL), what="Cancel All to hide")
         assert self.driver.exists(QUEUE)
+        assert not self.driver.exists(CANCEL_ALL_CONFIRM)
 
     def test_clear_completed_keeps_unfinished_rows(self):
         """Clear finished drops done, failed and cancelled rows, keeps an active one (#8312)."""

@@ -98,8 +98,15 @@ fn distribution_fields(list: &WslDistroList) -> Vec<SettingsField> {
     }
 }
 
+/// Placeholder meaning of a blank User (#9507).
+pub const DEFAULT_USER_MEANING: &str = "the distribution's default user";
+
 /// The WSL settings schema for what listing the distributions found (#8848).
 pub fn settings_schema_for(list: &WslDistroList) -> SettingsSchema {
+    // Who the shell runs as sits under the distribution (#9507): `wsl -u`.
+    // Literal, like every WSL value: the name is resolved inside the guest.
+    let mut connection = distribution_fields(list);
+    connection.push(shared_fields::shell_user("user", DEFAULT_USER_MEANING));
     let options = vec![
         SettingsField {
             // WSL paths are literal: values are handed to `wsl --cd`
@@ -133,7 +140,7 @@ pub fn settings_schema_for(list: &WslDistroList) -> SettingsSchema {
     // The shared editor skeleton (#9102): the distribution is the connection
     // target; where and how its shell starts are WSL options.
     EditorSkeleton {
-        connection: distribution_fields(list),
+        connection,
         options: vec![
             options_group("wsl", "WSL", options),
             environment_group(environment),
@@ -294,6 +301,31 @@ mod tests {
         let hook = field(&schema, "shellIntegration");
         assert_eq!(hook.default, Some(serde_json::json!(false)));
         assert_eq!(hook.label, "Command marks (shell hook)");
+    }
+
+    #[test]
+    fn user_follows_the_distribution_and_is_optional() {
+        // #9507: blank keeps the distribution's default user.
+        for schema in [
+            settings_schema(&["Ubuntu".to_string()]),
+            settings_schema_for(&WslDistroList::Unreadable("x".to_string())),
+        ] {
+            let connection = &schema.groups[0].fields;
+            let at = connection.iter().position(|f| f.key == "user");
+            let distribution = connection.iter().position(|f| f.key == "distribution");
+            assert_eq!(
+                at,
+                distribution.map(|d| d + 1),
+                "user sits under distribution"
+            );
+            let user = field(&schema, "user");
+            assert!(!user.required);
+            assert!(matches!(user.field_type, FieldType::Text));
+            assert_eq!(
+                user.placeholder.as_deref(),
+                Some("Blank: the distribution's default user")
+            );
+        }
     }
 
     #[test]

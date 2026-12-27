@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Braces, ChevronDown, ChevronRight, Eye, Trash2 } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { Braces, ChevronDown, ChevronRight, Trash2 } from "lucide-react";
+import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
+import { useUndoableDelete } from "@/hooks/useUndoableDelete";
+import { hiddenNetworkToolRuns } from "@/store/hiddenWhileDeleting";
+import { itemId, useWithoutHidden } from "@/utils/hiddenItems";
 import { Button, toast, EmptyState } from "@/components/ui";
 import { useNetworkToolHistoryStore } from "@/store/networkToolHistoryStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
@@ -10,10 +13,21 @@ import { exportNetworkResults } from "./exportResults";
 import { ClearNetworkToolHistoryDialog } from "./ClearNetworkToolHistoryDialog";
 import { NetworkRunDetailDialog } from "./NetworkRunDetailDialog";
 import { runsToJson } from "./runHistory";
-import { RunStatusBadge } from "./ResultStateBadge";
-import { formatRunTime, runFailureReason, runLocationLabel } from "./runHistoryFormat";
+import { NetworkToolHistoryRow } from "./NetworkToolHistoryRow";
+import { formatRunTime, runTargetHost } from "./runHistoryFormat";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+
+/**
+ * A run's name in its menu label, its type-ahead and its Undo toast: the host
+ * it targeted and when, else when alone.
+ */
+function runName(run: NetworkToolRun): string {
+  const time = formatRunTime(run.startedAt);
+  const host = runTargetHost(run);
+  return host ? `${host}, ${time}` : time;
+}
+
 interface NetworkToolHistoryProps {
   tool: NetworkHistoryTool;
   /**
@@ -28,7 +42,7 @@ interface NetworkToolHistoryProps {
 /**
  * Collapsible "History" section at the foot of a network-tool panel:
  * the tool's recorded runs, newest first, each openable read-only, re-runnable
- * with the same params, and deletable; plus export-all (JSON) and clear.
+ * with the same params, and removable with Undo (#9687); plus export-all (JSON) and clear.
  *
  * History is stored locally only (it can contain hostnames and IP addresses);
  * recording can be turned off in Settings → Sessions.
@@ -49,23 +63,34 @@ export function NetworkToolHistory({ tool, onRerun, rerunDisabled }: NetworkTool
     if (!loaded) void load();
   }, [loaded, load]);
 
-  const runs = useMemo(() => allRuns.filter((r) => r.tool === tool), [allRuns, tool]);
+  // A run removed from the history is gone at once, and back on Undo (#9687).
+  const shownRuns = useWithoutHidden(hiddenNetworkToolRuns, allRuns, itemId);
+  const runs = useMemo(() => shownRuns.filter((r) => r.tool === tool), [shownRuns, tool]);
   const agentNames = useMemo(
     () => Object.fromEntries(remoteAgents.map((a) => [a.id, a.name])),
     [remoteAgents]
   );
 
-  const handleDelete = async (run: NetworkToolRun) => {
-    try {
-      await remove(run.id);
-    } catch (err) {
-      toast.failure({
-        title: "Couldn't delete the run",
-        reason: err,
-        retry: () => void handleDelete(run),
-      });
-    }
-  };
+  // The one delete flow (#7909), without the confirmation: the row going
+  // away is the confirmation (#5859), and the toast offers Undo (#9687), as
+  // in Recent and the automation history.
+  const runRemoval = useUndoableDelete<NetworkToolRun>({
+    entity: "historyEntry",
+    confirm: false,
+    describe: (run) => ({ name: runName(run) }),
+    removal: {
+      hidden: hiddenNetworkToolRuns,
+      id: (run) => run.id,
+      commit: (run) => remove(run.id),
+      toastTestId: "network-history-remove-undo-toast",
+    },
+  });
+  const handleRemove = runRemoval.request;
+  // Enter views a run; Delete removes it from the history. A run has no name
+  // of its own to change: no F2.
+  const nav = useFlatRovingNav<NetworkToolRun, HTMLLIElement>(runs, runName, setViewing, {
+    onDelete: handleRemove,
+  });
 
   const handleClearError = (message: string) => {
     toast.failure({ title: "Couldn't clear the history", reason: message });
@@ -124,72 +149,28 @@ export function NetworkToolHistory({ tool, onRerun, rerunDisabled }: NetworkTool
               data-testid="network-history-empty"
             />
           ) : (
-            <ul className="network-history__list">
-              {runs.map((run) => {
-                // A failed run says why in place of its summary (#8435), in the
-                // words the tool panel used for the same failure.
-                const reason = runFailureReason(run);
-                const summary = reason ?? (run.summary || "—");
+            <ul
+              className="network-history__list"
+              role="tree"
+              aria-label="Recorded runs"
+              onKeyDown={nav.onKeyDown}
+              data-testid="network-history-list"
+            >
+              {runs.map((run, index) => {
+                const { ref, ...rovingProps } = nav.getItemProps(index);
                 return (
-                  <li
+                  <NetworkToolHistoryRow
                     key={run.id}
-                    className="network-history__row"
-                    data-testid="network-history-row"
-                    data-status={run.status}
-                  >
-                    <span className="network-history__status">
-                      <RunStatusBadge status={run.status} />
-                    </span>
-                    <span
-                      className="network-history__summary"
-                      title={reason ? (run.error ?? reason) : run.summary || undefined}
-                      data-testid="network-history-summary"
-                    >
-                      {summary}
-                    </span>
-                    <span className="network-history__meta">
-                      <span className="network-history__time">{formatRunTime(run.startedAt)}</span>
-                      <span className="network-history__location">
-                        {runLocationLabel(run.runLocation, agentNames)}
-                      </span>
-                    </span>
-                    <span className="network-history__actions">
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        iconOnly
-                        icon={<Eye size={ICON_SIZE.xs} />}
-                        aria-label="View run"
-                        title="View run"
-                        onClick={() => setViewing(run)}
-                        data-testid="network-history-view"
-                      />
-                      {onRerun && (
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          iconOnly
-                          icon={<MEANING_ICONS.runAgain size={ICON_SIZE.xs} />}
-                          aria-label="Re-run with the same parameters"
-                          title="Re-run with the same parameters"
-                          disabled={rerunDisabled}
-                          onClick={() => onRerun(run)}
-                          data-testid="network-history-rerun"
-                        />
-                      )}
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        iconOnly
-                        icon={<Trash2 size={ICON_SIZE.xs} />}
-                        aria-label="Delete run"
-                        title="Delete run"
-                        errorToast={false}
-                        onClick={() => handleDelete(run)}
-                        data-testid="network-history-delete"
-                      />
-                    </span>
-                  </li>
+                    run={run}
+                    name={runName(run)}
+                    agentNames={agentNames}
+                    onView={setViewing}
+                    onRerun={onRerun}
+                    rerunDisabled={rerunDisabled}
+                    onRemove={handleRemove}
+                    rowRef={ref}
+                    rowProps={rovingProps}
+                  />
                 );
               })}
             </ul>

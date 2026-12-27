@@ -79,7 +79,7 @@ import {
 import { consumeTerminalRefocusPending } from "@/components/Terminal/terminalRefocus";
 import { AgentSetupTabStrip, agentSetupTabNotice } from "@/components/Terminal/AgentSetupTabStrip";
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
-import { isFocusUnclaimed } from "@/utils/focusGuard";
+import { isFocusInOpenMenu, isFocusUnclaimed } from "@/utils/focusGuard";
 import { TerminalFilesOnlyPanel } from "@/components/Terminal/TerminalFilesOnlyPanel";
 import {
   TerminalEvictedOverlay,
@@ -1348,6 +1348,9 @@ export function TerminalSlot({ tabId, isVisible }: { tabId: string; isVisible: b
       if (slotRef.current && isFocusUnclaimed(slotRef.current)) focusTerminal(tabId);
       return;
     }
+    // A menu the user opened while this tab was still mounting keeps focus
+    // (#9627): taking it would close the menu's open submenu.
+    if (isFocusInOpenMenu()) return;
     focusTerminal(tabId);
   }, [isVisible, tabId, focusTerminal]);
 

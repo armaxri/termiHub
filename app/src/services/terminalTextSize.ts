@@ -2,6 +2,12 @@ import { useAppStore } from "@/store/appStore";
 import { currentEffectiveSettings } from "@/services/workspaceSettings";
 import { DEFAULT_FONT_SIZE } from "@/components/Terminal/terminalDefaults";
 import { showUndoToast } from "@/utils/undoableDelete";
+import {
+  MAX_TERMINAL_TEXT_SIZE,
+  MIN_TERMINAL_TEXT_SIZE,
+  terminalTextSizeLimit,
+  type TerminalTextSizeLimit,
+} from "@/services/terminalTextSizeLimits";
 
 /**
  * Terminal text size shortcuts (#6754): Cmd/Ctrl + = / - / 0 step the focused
@@ -10,10 +16,13 @@ import { showUndoToast } from "@/utils/undoableDelete";
  * applies it and refits.
  */
 
-/** Smallest terminal text size, as in Settings ▸ Appearance ▸ Font size. */
-export const MIN_TERMINAL_TEXT_SIZE = 8;
-/** Largest terminal text size, as in Settings ▸ Appearance ▸ Font size. */
-export const MAX_TERMINAL_TEXT_SIZE = 32;
+export {
+  MAX_TERMINAL_TEXT_SIZE,
+  MIN_TERMINAL_TEXT_SIZE,
+  terminalTextSizeLimit,
+  terminalTextSizeStepOffReason,
+  type TerminalTextSizeLimit,
+} from "@/services/terminalTextSizeLimits";
 
 /**
  * The size a tab has without a shortcut override: its connection's font size,
@@ -32,14 +41,17 @@ export function effectiveTerminalTextSize(tabId: string): number {
 /**
  * Step a tab's text size by `delta` px within the Settings range. Landing on
  * the base size drops the override, so the tab follows the setting again.
+ * Returns the limit the tab now sits at, or `null` (#9460); the terminal's
+ * size chip says so ("Text 32 px · largest").
  */
-export function stepTerminalTextSize(tabId: string, delta: number): void {
+export function stepTerminalTextSize(tabId: string, delta: number): TerminalTextSizeLimit | null {
   const base = baseTerminalTextSize(tabId);
   const next = Math.min(
     MAX_TERMINAL_TEXT_SIZE,
     Math.max(MIN_TERMINAL_TEXT_SIZE, effectiveTerminalTextSize(tabId) + delta)
   );
   useAppStore.getState().setTabTextSize(tabId, next === base ? null : next);
+  return terminalTextSizeLimit(next);
 }
 
 /** Drop a tab's text size override so it follows the effective setting. */
@@ -70,6 +82,8 @@ export interface TerminalTextSizeMenuActions {
   onResetTextSize?: () => void;
   /** The tab's own size in px while it differs from the setting (#8978). */
   textSizeOverride?: number;
+  /** The tab's size, while it sits at a limit (#9460): Bigger or Smaller is off. */
+  textSizeAtLimit?: { limit: TerminalTextSizeLimit; size: number };
 }
 
 /**
@@ -80,10 +94,13 @@ export function terminalTextSizeMenuActions(
   tabId: string,
   override: number | undefined
 ): TerminalTextSizeMenuActions {
+  const size = override ?? baseTerminalTextSize(tabId);
+  const limit = terminalTextSizeLimit(size);
   return {
     onIncreaseTextSize: () => stepTerminalTextSize(tabId, 1),
     onDecreaseTextSize: () => stepTerminalTextSize(tabId, -1),
     onResetTextSize: override != null ? () => resetTerminalTextSizeWithUndo(tabId) : undefined,
     textSizeOverride: override ?? undefined,
+    textSizeAtLimit: limit ? { limit, size } : undefined,
   };
 }

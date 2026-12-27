@@ -5,6 +5,7 @@ import {
   fileBrowserPlaceholderTitle,
   resolveFileBrowserPlaceholder,
   type FileBrowserPlaceholderInput,
+  type FileBrowserStatusPlaceholder,
 } from "./fileBrowserPlaceholder";
 
 function type(typeId: string, displayName: string, fileBrowser: boolean): ConnectionTypeInfo {
@@ -71,6 +72,28 @@ describe("resolveFileBrowserPlaceholder (#5299)", () => {
       input({ connectionType: "remote-session", agentTypeInfo: type("serial", "Serial", false) })
     );
     expect(p).toEqual({ kind: "unsupported", typeLabel: "Serial" });
+  });
+
+  it("says the agent turned its file browser off, naming the agent (#9472)", () => {
+    const agentInput = {
+      connectionType: "remote-session",
+      agentTypeInfo: type("ssh", "SSH", true),
+      agentId: "agent-1",
+    };
+    const off = resolveFileBrowserPlaceholder(
+      input({ ...agentInput, agentFileBrowserEnabled: false })
+    );
+    expect(off).toEqual({ kind: "agent-disabled", agentId: "agent-1" });
+    expect(fileBrowserPlaceholderTitle(off as FileBrowserStatusPlaceholder)).toBe(
+      "File browsing is turned off for this agent"
+    );
+    expect(fileBrowserPlaceholderDescription(off as FileBrowserStatusPlaceholder)).toBe(
+      "Turned off in this agent's settings."
+    );
+    const on = resolveFileBrowserPlaceholder(
+      input({ ...agentInput, agentFileBrowserEnabled: true })
+    );
+    expect(on.kind).not.toBe("agent-disabled");
   });
 
   it("reports unavailable for a remote desktop without a side channel", () => {

@@ -206,7 +206,7 @@ export function TerminalContextMenu({
     selectAllInTerminal,
     isMouseReportingActive,
   } = useTerminalRegistry();
-  const setTerminalSearchVisible = useAppStore((s) => s.setTerminalSearchVisible);
+  const openTerminalSearch = useAppStore((s) => s.openTerminalSearch);
   const setActivePanel = useAppStore((s) => s.setActivePanel);
   // An agent-hosted telnet tab has Send break while its agent can send it (#9568).
   const breakAgents = useBreakAgents();
@@ -372,9 +372,10 @@ export function TerminalContextMenu({
             icon={<Search size={ICON_SIZE.sm} />}
             shortcut={getActionAccelerator("find-in-terminal")}
             onSelect={() => {
-              // The search bar pre-fills a single-line selection on open (#6527).
+              // The search bar pre-fills a single-line selection on open (#6527),
+              // and an already open bar takes focus again (#9457).
               keepFocusOnCloseRef.current = true;
-              setTerminalSearchVisible(tabId, true);
+              openTerminalSearch(tabId);
             }}
             data-testid="terminal-context-find"
           >

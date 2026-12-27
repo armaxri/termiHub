@@ -1,10 +1,27 @@
-import { t } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 import { useCallback, useState } from "react";
-import { KeyRound, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { KeyRound, Plus, RefreshCw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { Button, ConfirmDialog, toast } from "@/components/ui";
+import {
+  Button,
+  Callout,
+  ConfirmDeleteDialog,
+  DeleteMenuItem,
+  InlineRenameInput,
+  MenuItem,
+  RenameMenuItem,
+  RowMenu,
+  toast,
+  type InlineRenameInputProps,
+} from "@/components/ui";
 import { useNamedCredentials } from "@/hooks/useNamedCredentials";
-import { deleteNamedCredential, isNamedCredentialError } from "@/services/namedCredentials";
+import { useFlatRovingNav, type FlatRovingItemProps } from "@/hooks/useFlatRovingNav";
+import { useInlineRename } from "@/hooks/useInlineRename";
+import {
+  deleteNamedCredential,
+  isNamedCredentialError,
+  renameNamedCredential,
+} from "@/services/namedCredentials";
 import type { NamedCredential } from "@/types/generated/NamedCredential";
 import type { NamedCredentialEntry } from "@/types/generated/NamedCredentialEntry";
 import type { NamedCredentialUsage } from "@/types/generated/NamedCredentialUsage";
@@ -20,11 +37,28 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
 import { quoteName } from "@/utils/joinWords";
+import { deleteMessage, deleteTitle } from "@/utils/deleteWording";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 /** "Used by 2 connections" / "Not used". */
 export function usageSummary(usages: NamedCredentialUsage[]): string {
   if (usages.length === 0) return "Not used";
   return `Used by ${usages.length} connection${usages.length === 1 ? "" : "s"}`;
+}
+
+/**
+ * Why `name` cannot be the new name of credential `id`: another credential
+ * already has it (compared without case), or `null` when it is free.
+ */
+export function sharedCredentialNameError(
+  entries: readonly NamedCredentialEntry[],
+  id: string,
+  name: string
+): string | null {
+  const lower = name.trim().toLowerCase();
+  const taken = entries.some(
+    (e) => e.credential.id !== id && e.credential.name.trim().toLowerCase() === lower
+  );
+  return taken ? tf("savedPasswords.shared.nameTaken", { name: quoteName(name.trim()) }) : null;
 }
 
 /** A refused delete: the credential and who still uses it. */
@@ -38,6 +72,11 @@ interface InUseRefusal {
  * password or key passphrase that many connections use and that is rotated in
  * one place. Deleting a credential that connections still use is refused, and
  * the refusal lists them.
+ *
+ * Its rows are a saved-item list like any other (#9688): F2 or the row menu's
+ * Rename renames in place, the menu also changes the secret (a dialog, since
+ * it asks for the secret) and deletes, and Delete on a row deletes. A delete
+ * always asks and has no Undo: the secret cannot be put back.
  */
 export function SharedCredentialsSettings() {
   const credentialStoreStatus = useAppStore((s) => s.credentialStoreStatus);
@@ -67,7 +106,7 @@ export function SharedCredentialsSettings() {
   const open = useCallback(
     async (next: SharedCredentialDialogMode) => {
       setRefusal(null);
-      if (next.kind === "rename" || (await ensureUnlocked())) setDialog(next);
+      if (await ensureUnlocked()) setDialog(next);
     },
     [ensureUnlocked]
   );
@@ -83,11 +122,10 @@ export function SharedCredentialsSettings() {
   const confirmDelete = useCallback(async () => {
     const credential = pendingDelete;
     if (!credential) return;
+    setPendingDelete(null);
     try {
       await deleteNamedCredential(credential.id);
-      setPendingDelete(null);
     } catch (err) {
-      setPendingDelete(null);
       if (isNamedCredentialError(err) && err.kind === "inUse") {
         setRefusal({ message: err.message, usages: err.usages });
         return;
@@ -95,6 +133,34 @@ export function SharedCredentialsSettings() {
       toast.failure({ title: "Couldn't delete the credential", reason: err });
     }
   }, [pendingDelete]);
+
+  // F2 and the row menu's Rename rename in place (#9688), as in every other
+  // saved-item list. A name another credential has is refused under the field.
+  const renaming = useInlineRename({
+    rename: async (id, name) => {
+      setRefusal(null);
+      try {
+        await renameNamedCredential(id, name);
+      } catch (err) {
+        toast.failure({
+          title: "Couldn't rename the credential",
+          reason: isNamedCredentialError(err) ? err.message : err,
+        });
+      }
+    },
+    validate: (id, name) => sharedCredentialNameError(entries, id, name),
+    focusRow: (id) => nav.focusRow(entries.findIndex((e) => e.credential.id === id)),
+  });
+  const nav = useFlatRovingNav<NamedCredentialEntry, HTMLLIElement>(
+    entries,
+    (e) => e.credential.name,
+    // A credential has nothing to open: its actions are in its menu.
+    () => {},
+    {
+      onRename: (e) => renaming.start(e.credential.id),
+      onDelete: (e) => void askDelete(e.credential),
+    }
+  );
 
   return (
     <div
@@ -135,13 +201,21 @@ export function SharedCredentialsSettings() {
         </p>
       )}
       {entries.length > 0 && (
-        <ul className="shared-credentials__list" data-testid="shared-credentials-list">
-          {entries.map((entry) => (
+        <ul
+          role="tree"
+          aria-label="Shared credentials"
+          className="shared-credentials__list"
+          data-testid="shared-credentials-list"
+          onKeyDown={nav.onKeyDown}
+        >
+          {entries.map((entry, index) => (
             <SharedCredentialRow
               key={entry.credential.id}
               entry={entry}
-              disabled={unavailable !== null}
-              onRename={() => void open({ kind: "rename", credential: entry.credential })}
+              rotateDisabledReason={unavailable}
+              rowProps={nav.getItemProps(index)}
+              rename={renaming.fieldFor(entry.credential.id, entry.credential.name)}
+              onRename={() => renaming.start(entry.credential.id)}
               onRotate={() => void open({ kind: "rotate", credential: entry.credential })}
               onDelete={() => void askDelete(entry.credential)}
             />
@@ -149,12 +223,8 @@ export function SharedCredentialsSettings() {
         </ul>
       )}
       {refusal && (
-        <div
-          className="credential-vault__warning"
-          role="alert"
-          data-testid="shared-credentials-in-use"
-        >
-          <p className="shared-credentials__refusal">{refusal.message}</p>
+        <Callout tone="warning" role="alert" data-testid="shared-credentials-in-use">
+          <p>{refusal.message}</p>
           <ul className="shared-credentials__users">
             {refusal.usages.map((u) => (
               <li key={`${u.ownerKind}:${u.ownerId}`}>
@@ -163,20 +233,17 @@ export function SharedCredentialsSettings() {
               </li>
             ))}
           </ul>
-        </div>
+        </Callout>
       )}
       <SharedCredentialDialog mode={dialog} onClose={() => setDialog(null)} />
-      <ConfirmDialog
-        confirmVariant="danger"
+      {/* The shared delete confirmation (#9688). It always asks and offers no
+          Undo: a deleted secret cannot be put back. */}
+      <ConfirmDeleteDialog
         open={pendingDelete !== null}
-        variant="danger"
-        title={`Delete ${quoteName(pendingDelete?.name ?? "")}?`}
-        message={t("savedPasswords.shared.removeMessage")}
-        confirmLabel="Delete"
-        confirmErrorToast={false}
-        onConfirm={confirmDelete}
+        title={pendingDelete ? deleteTitle("credential", pendingDelete.name) : ""}
+        message={deleteMessage([t("savedPasswords.shared.removeDetail")], false)}
+        onConfirm={() => void confirmDelete()}
         onCancel={() => setPendingDelete(null)}
-        testIdBase="shared-credential-delete"
       />
     </div>
   );
@@ -184,62 +251,88 @@ export function SharedCredentialsSettings() {
 
 interface SharedCredentialRowProps {
   entry: NamedCredentialEntry;
-  disabled: boolean;
+  /** Why "Change secret…" is off (no store to save it in), or `null`. */
+  rotateDisabledReason: string | null;
+  /** The list's roving-focus props for this row (ref included). */
+  rowProps: FlatRovingItemProps<HTMLLIElement>;
+  /** The inline rename field while the row is being renamed. */
+  rename?: InlineRenameInputProps;
   onRename: () => void;
   onRotate: () => void;
   onDelete: () => void;
 }
 
-/** One shared credential: name, kind, usage, and its actions. */
+/**
+ * One shared credential: name, kind and usage, and the shared row menu
+ * (#9688) with Rename (F2), Change secret… and Delete… (Delete), on
+ * right-click, its "…" button and Shift+F10.
+ */
 function SharedCredentialRow({
   entry,
-  disabled,
+  rotateDisabledReason,
+  rowProps,
+  rename,
   onRename,
   onRotate,
   onDelete,
 }: SharedCredentialRowProps) {
   const { credential, usages } = entry;
+  const tid = `shared-credential-${credential.id}`;
+  const meta = `${kindLabel(credential.kind)} · ${usageSummary(usages)}`;
+  const { ref, ...focusProps } = rowProps;
+  const items = (
+    <>
+      <RenameMenuItem
+        onSelect={onRename}
+        testId={`shared-credential-menu-rename-${credential.id}`}
+      />
+      <MenuItem
+        icon={<RefreshCw size={ICON_SIZE.sm} />}
+        onSelect={onRotate}
+        disabledReason={rotateDisabledReason}
+        data-testid={`shared-credential-rotate-${credential.id}`}
+      >
+        {t("savedPasswords.shared.rotateItem")}
+      </MenuItem>
+      <DeleteMenuItem onSelect={onDelete} testId={`shared-credential-delete-${credential.id}`} />
+    </>
+  );
   return (
-    <li className="shared-credentials__row" data-testid={`shared-credential-${credential.id}`}>
-      <KeyRound size={ICON_SIZE.sm} className="shared-credentials__icon" aria-hidden />
-      <div className="shared-credentials__text">
-        <span className="shared-credentials__name">
-          <CutName text={credential.name} tooltip />
-        </span>
-        <span
-          className="shared-credentials__meta"
-          title={usages.map((u) => u.ownerName).join(", ") || undefined}
+    <RowMenu
+      items={items}
+      label={tf("rowMenu.more", { name: credential.name })}
+      disabled={rename !== undefined}
+      buttonTestId={`${tid}-menu`}
+      contextTestId={`${tid}-context-menu`}
+      dropdownTestId={`${tid}-dropdown`}
+    >
+      {(more) => (
+        <li
+          ref={ref}
+          {...focusProps}
+          className="shared-credentials__row"
+          data-testid={tid}
+          aria-label={`${credential.name}, ${meta}`}
         >
-          {kindLabel(credential.kind)} · {usageSummary(usages)}
-        </span>
-      </div>
-      <div className="shared-credentials__row-actions">
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<Pencil size={ICON_SIZE.xs} />}
-          onClick={onRename}
-          aria-label={`Rename ${credential.name}`}
-          data-testid={`shared-credential-rename-${credential.id}`}
-        />
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<RefreshCw size={ICON_SIZE.xs} />}
-          disabled={disabled}
-          onClick={onRotate}
-          aria-label={`Change the secret of ${credential.name}`}
-          data-testid={`shared-credential-rotate-${credential.id}`}
-        />
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<Trash2 size={ICON_SIZE.xs} />}
-          onClick={onDelete}
-          aria-label={`Delete ${credential.name}`}
-          data-testid={`shared-credential-delete-${credential.id}`}
-        />
-      </div>
-    </li>
+          <KeyRound size={ICON_SIZE.sm} className="shared-credentials__icon" aria-hidden />
+          <div className="shared-credentials__text">
+            {rename ? (
+              <InlineRenameInput {...rename} testId={`shared-credential-rename-${credential.id}`} />
+            ) : (
+              <span className="shared-credentials__name">
+                <CutName text={credential.name} tooltip />
+              </span>
+            )}
+            <span
+              className="shared-credentials__meta"
+              title={usages.map((u) => u.ownerName).join(", ") || undefined}
+            >
+              {meta}
+            </span>
+          </div>
+          {!rename && <div className="shared-credentials__row-actions">{more}</div>}
+        </li>
+      )}
+    </RowMenu>
   );
 }

@@ -169,7 +169,8 @@ function noop(): void {}
 export interface DeleteWithUndoOptions {
   /** Hides the item at once (an Undo or a failed commit shows it again). */
   hidden: HiddenSet;
-  id: string;
+  /** The item, or the items of a bulk delete (#9685): one Undo brings all back. */
+  id: string | readonly string[];
   /** Deletes it for good, once the Undo window ended. */
   commit: () => Promise<void>;
   /** The Undo toast's text. */
@@ -185,21 +186,26 @@ export interface DeleteWithUndoOptions {
 /**
  * Delete an item with Undo (#7909): hide it, commit the delete only once the
  * Undo window ends, and offer Undo meanwhile, which shows it again untouched.
+ * A bulk delete (#9685) hides every item and its one Undo shows them all.
  * A commit that fails shows the item again and says why.
  */
 export function deleteWithUndo(opts: DeleteWithUndoOptions): DeferredDelete {
-  const { hidden, id } = opts;
-  hidden.getState().hide(id);
+  const { hidden } = opts;
+  const ids = typeof opts.id === "string" ? [opts.id] : opts.id;
+  const showAll = () => {
+    for (const id of ids) hidden.getState().show(id);
+  };
+  for (const id of ids) hidden.getState().hide(id);
   const deferred = deferDelete(opts.commit);
   deferred.promise.catch((err: unknown) => {
     if (isDeleteUndone(err)) return;
-    hidden.getState().show(id);
+    showAll();
     toast.failure({ title: opts.failureTitle, reason: err });
   });
   showUndoToast(opts.message, {
     testId: opts.testId,
     onUndo: () => {
-      if (deferred.cancel()) hidden.getState().show(id);
+      if (deferred.cancel()) showAll();
       else toast.error(opts.alreadyDeleted);
     },
   });

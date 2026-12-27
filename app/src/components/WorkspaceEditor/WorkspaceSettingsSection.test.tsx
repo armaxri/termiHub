@@ -147,7 +147,7 @@ describe("WorkspaceSettingsSection", () => {
       const trigger = q("workspace-settings-theme");
       expect(trigger?.textContent).toContain("Deep Ocean");
       expect(trigger?.querySelector('[data-testid="theme-swatch-strip"]')).not.toBeNull();
-      expect(trigger?.querySelector(".theme-option__plugin-badge")).not.toBeNull();
+      expect(trigger?.querySelector(".ui-badge")?.textContent).toBe("plugin");
     });
 
     it("names the inherited global plugin theme", () => {

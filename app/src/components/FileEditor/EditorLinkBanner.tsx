@@ -6,13 +6,14 @@ import {
   SessionLinkIcon,
   SessionNewShellButton,
   SessionReconnectButton,
+  sessionLinkAction,
   sessionLinkHeading,
   sessionLinkTone,
   sessionLostHeading,
 } from "@/components/SessionLink/sessionLinkNotice";
 
 import { EditorNotice } from "./EditorNotice";
-import type { RemoteLink } from "./remoteEditorSafety";
+import { connectionLostReason, type RemoteLink } from "./remoteEditorSafety";
 
 /** Props for {@link EditorLinkBanner}. */
 export interface EditorLinkBannerProps {
@@ -41,8 +42,9 @@ export interface EditorLinkBannerProps {
  * The banner under the toolbar while a remote editor tab's session is down or
  * reconnecting (#7097). It says the edits are kept, that Save waits for the
  * connection, and offers to keep a copy on this computer, which needs no
- * session. Once the link is down it offers Reconnect (#8314), the terminal's
- * session-end action, so Save works again in place. A session lost for good
+ * session. Once the link is down it offers the terminal's action for the
+ * state (#8314, #9601): "Connection failed" with Retry, "Session ended" with
+ * Reconnect, so Save works again in place. A session lost for good
  * (#9004) says it can't be resumed and offers "Start new shell" instead, as the
  * file browser does (#8996); the local copy stays on offer either way, so the
  * edits are never stranded. Renders nothing while the link is up. It is the
@@ -59,15 +61,18 @@ export function EditorLinkBanner({
   if (link === "up") return null;
   // Lost for good: the new shell is the way back, so it replaces Reconnect.
   const newShell = link !== "reconnecting" ? (onStartNewShell ?? null) : null;
-  const reconnect = link !== "reconnecting" && !newShell ? (onReconnect ?? null) : null;
+  const down = link !== "reconnecting" ? link : null;
+  const reconnect = down && !newShell ? (onReconnect ?? null) : null;
+  // A down link names the host under the state heading, as the file browser does.
+  const lostReason = down && !newShell ? `${connectionLostReason(host)} ` : "";
   const kept = dirty ? " Your changes are kept here." : "";
   const next =
-    link === "reconnecting"
+    down === null
       ? " You can save once it is back."
       : newShell
         ? " Start a new shell to save."
         : reconnect
-          ? " Reconnect the session to save."
+          ? ` ${sessionLinkAction(down)} to save.`
           : " You can save once it is back.";
   const saveCopy = dirty ? (
     <Button
@@ -89,7 +94,7 @@ export function EditorLinkBanner({
       data-testid="file-editor-link-banner"
       icon={<SessionLinkIcon testId="file-editor-link-banner-icon" />}
       heading={newShell ? sessionLostHeading(host) : sessionLinkHeading(link, host)}
-      subheading={`${kept}${next}`.trim()}
+      subheading={`${lostReason}${kept}${next}`.replace(/\s+/g, " ").trim()}
       announce="polite"
       actions={
         newShell || reconnect ? (
@@ -101,10 +106,12 @@ export function EditorLinkBanner({
                 testId="file-editor-link-new-shell"
               />
             ) : (
-              reconnect && (
+              reconnect &&
+              down && (
                 <SessionReconnectButton
+                  link={down}
                   onClick={reconnect}
-                  title="Reconnect the session so you can save"
+                  purpose="save"
                   testId="file-editor-link-reconnect"
                 />
               )

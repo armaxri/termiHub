@@ -42,21 +42,26 @@ vi.mock("@/services/api", () => ({
   takePendingHandoffs: (...args: unknown[]) => takePendingHandoffs(...args),
 }));
 
+const dispatchTransferIntentBestEffort = vi.fn();
+vi.mock("@/store/transfersBridge", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/store/transfersBridge")>()),
+  dispatchTransferIntentBestEffort: (...args: unknown[]) =>
+    dispatchTransferIntentBestEffort(...args),
+}));
+
 import { useAppStore } from "./appStore";
 import { getAllLeaves } from "@/utils/panelTree";
 import type { TabHandoffRecord } from "@/types/window";
-import type { TransferState } from "@/types/connection";
 import { layoutState } from "@/test/layoutState";
 
 /**
- * Transfer-Queue ownership across a window move (#2229, region-authoritative).
+ * Transfer ownership across a window move (#2229, region-authoritative).
  *
- * The persistent Transfer Queue lives in the shared, authoritative `transfers`
- * region since #2229, so it is **no longer carried** across the window boundary —
- * every window already sees the same rows. These tests cover what remains
- * per-window: the tab hand-off still releases the moved session's **transient**
- * `transfers` map rows (#1951 / #1964), and hydrate un-releases the session so the
- * destination resumes folding its live progress into the transient map.
+ * Transfer rows live in the shared, authoritative `transfers` region since #2229,
+ * so they are **not carried** across the window boundary — every window already
+ * sees the same rows. Since #9440 `appStore` keeps no per-window transfer state
+ * either, so a hand-off neither releases nor re-adopts anything: these tests pin
+ * that the move leaves the region alone and leaves no transfer state behind.
  */
 
 /** Seed one live terminal tab (with a backend session id) and return its ids. */
@@ -68,20 +73,14 @@ function seedLiveTab(sessionId: string): { tabId: string; panelId: string } {
   return { tabId, panelId: leaf.id };
 }
 
-function liveTransfer(overrides: Partial<TransferState> = {}): TransferState {
-  return {
-    transferId: "t1",
-    sessionId: "sess-1",
-    direction: "download",
-    fileName: "file.txt",
-    transferred: 10,
-    total: 100,
-    phase: "transferring",
-    ...overrides,
-  };
+/** Whether the store holds any of the retired per-window transfer state. */
+function expectNoTransferState(): void {
+  const state = useAppStore.getState() as unknown as Record<string, unknown>;
+  expect(state).not.toHaveProperty("transfers");
+  expect(state).not.toHaveProperty("releasedTransferSessions");
 }
 
-describe("appStore — transient transfer ownership follows a moved tab (#1951 / #2229)", () => {
+describe("appStore — transfers follow a moved tab through the shared region (#1951 / #2229)", () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());
     openWindow.mockReset();
@@ -89,6 +88,7 @@ describe("appStore — transient transfer ownership follows a moved tab (#1951 /
     claimSession.mockReset();
     releaseSession.mockReset();
     takePendingHandoffs.mockReset();
+    dispatchTransferIntentBestEffort.mockReset();
     openWindow.mockResolvedValue("win-1");
     sendHandoffToWindow.mockResolvedValue(undefined);
     claimSession.mockResolvedValue(null);
@@ -107,53 +107,19 @@ describe("appStore — transient transfer ownership follows a moved tab (#1951 /
       expect((record.tab as { transfers?: unknown }).transfers).toBeUndefined();
     });
 
-    it("releases the moved session and suppresses its transient rows from a later event", async () => {
+    it("leaves the shared region alone and no transfer state behind (#9440)", async () => {
       const { tabId, panelId } = seedLiveTab("sess-1");
 
       await useAppStore.getState().moveTabToWindow(tabId, panelId, { kind: "new" });
 
-      expect(useAppStore.getState().releasedTransferSessions).toContain("sess-1");
-
-      // The transient in-flight map is suppressed for the moved session.
-      useAppStore
-        .getState()
-        .applyTransferProgress(liveTransfer({ transferId: "t1", sessionId: "sess-1" }));
-      expect(useAppStore.getState().transfers["t1"]).toBeUndefined();
-    });
-
-    it("removes the moved session's transient in-flight rows from the source", async () => {
-      const { tabId, panelId } = seedLiveTab("sess-1");
-      useAppStore
-        .getState()
-        .applyTransferProgress(liveTransfer({ transferId: "t1", sessionId: "sess-1" }));
-      useAppStore
-        .getState()
-        .applyTransferProgress(liveTransfer({ transferId: "keep", sessionId: "sess-other" }));
-      expect(useAppStore.getState().transfers["t1"]).toBeDefined();
-
-      await useAppStore.getState().moveTabToWindow(tabId, panelId, { kind: "new" });
-
-      expect(useAppStore.getState().transfers["t1"]).toBeUndefined();
-      expect(useAppStore.getState().transfers["keep"]).toBeDefined();
-    });
-
-    it("still releases the session when the tab has no transfers", async () => {
-      const { tabId, panelId } = seedLiveTab("sess-1");
-
-      await useAppStore.getState().moveTabToWindow(tabId, panelId, { kind: "new" });
-
-      const record = openWindow.mock.calls[0][0] as TabHandoffRecord;
-      expect((record.tab as { transfers?: unknown }).transfers).toBeUndefined();
-      // The session left this window, so a transfer that starts on it later
-      // (in the destination) must not be adopted here from a broadcast event.
-      expect(useAppStore.getState().releasedTransferSessions).toEqual(["sess-1"]);
+      // The moved session's rows stay in the region for the destination to show.
+      expect(dispatchTransferIntentBestEffort).not.toHaveBeenCalled();
+      expectNoTransferState();
     });
   });
 
   describe("destination side — hydrateHandoffTab", () => {
-    it("un-releases the moved session so the transient map resumes folding", () => {
-      // Simulate the destination window having previously released this session.
-      useAppStore.setState({ releasedTransferSessions: ["sess-1"] });
+    it("adopts the tab without seeding any per-window transfer state", () => {
       const record: TabHandoffRecord = {
         tab: {
           sessionId: "sess-1",
@@ -166,13 +132,8 @@ describe("appStore — transient transfer ownership follows a moved tab (#1951 /
 
       useAppStore.getState().hydrateHandoffTab(record);
 
-      expect(useAppStore.getState().releasedTransferSessions).not.toContain("sess-1");
-
-      // A live progress event for the un-released session now folds again.
-      useAppStore
-        .getState()
-        .applyTransferProgress(liveTransfer({ transferId: "t1", sessionId: "sess-1" }));
-      expect(useAppStore.getState().transfers["t1"]).toBeDefined();
+      expect(dispatchTransferIntentBestEffort).not.toHaveBeenCalled();
+      expectNoTransferState();
     });
   });
 
@@ -192,6 +153,7 @@ describe("appStore — transient transfer ownership follows a moved tab (#1951 /
       for (const r of [firstRecord, ...restRecords]) {
         expect((r.tab as { transfers?: unknown }).transfers).toBeUndefined();
       }
+      expect(dispatchTransferIntentBestEffort).not.toHaveBeenCalled();
     });
   });
 });

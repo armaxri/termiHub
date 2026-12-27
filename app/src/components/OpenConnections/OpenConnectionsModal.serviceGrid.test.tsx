@@ -182,12 +182,17 @@ describe("OpenConnectionsModal — service rows on one grid (#9040)", () => {
       // Name, chip, lead step, Activity, run control: each kind in its column,
       // whatever the row offers (an empty cell keeps the column).
       const cells = Array.from(r.children)
-        .map((child) => child.className.split(" ")[0])
+        // The state chip is the shared badge; its column hook names it.
+        .map((child) =>
+          child.classList.contains("oc-row__state")
+            ? "oc-row__state"
+            : child.className.split(" ")[0]
+        )
         .filter((name) => name !== "oc-row__main" && name !== "oc-row__more");
       expect(cells).toEqual([
         "oc-row__icon",
         "oc-row__title",
-        "oc-row__badge",
+        "oc-row__state",
         "oc-row__lead",
         "oc-row__activity",
         "oc-row__run",
@@ -243,11 +248,11 @@ describe("OpenConnectionsModal — service rows on one grid (#9040)", () => {
   it("gives an Error chip the crossed octagon of its row, as Failing has its triangle", async () => {
     seedMix();
     await renderModal();
-    const chip = row("open-connections-tunnel-kibana").querySelector(".oc-row__badge");
+    const chip = row("open-connections-tunnel-kibana").querySelector(".oc-row__state");
     expect(chip?.textContent).toBe("Error");
     expect(chip?.querySelector('[data-icon="failure"]')).not.toBeNull();
     // Offline says its word only, as its row in Services does.
-    const offline = row("open-connections-embedded-server-ftp").querySelector(".oc-row__badge");
+    const offline = row("open-connections-embedded-server-ftp").querySelector(".oc-row__state");
     expect(offline?.querySelector("svg")).toBeNull();
   });
 });

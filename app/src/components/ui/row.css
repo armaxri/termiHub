@@ -248,3 +248,48 @@
     transition: none;
   }
 }
+
+/* Editable list row (#9677): one look for every list of editable entries in
+   Settings and the editors (allowed programs, confirmed commands, trusted
+   identities and publishers, serial port prefixes, language packages, custom
+   grammars, external files, file type mappings, syntax highlighting rules and
+   a connection's additional rules), given by ListRow. A raised --bg-tertiary
+   ground with the --bg-hover band of the sidebar rows on hover and while a
+   control inside holds keyboard focus. Its secondary text takes the
+   on-selection variant, which passes AA on both grounds. The layout is in
+   :where() so a list may lay out its contents (align to the top for a
+   multi-line entry); no list sets its own row padding, ground, radius or hover
+   (styles/settingsListRow.test.ts). */
+:where(.ui-list-row) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+}
+
+.ui-list-row {
+  --text-secondary: var(--text-secondary-on-selection);
+  padding: var(--spacing-xs-sm) var(--spacing-sm);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-tertiary);
+  transition: background-color var(--transition-fast);
+}
+
+.ui-list-row:hover,
+.ui-list-row:has(:focus-visible),
+.ui-list-row-hover:hover,
+.ui-list-row-hover:has(:focus-visible) {
+  --text-secondary: var(--text-secondary-on-selection);
+  background-color: var(--bg-hover);
+}
+
+.ui-list-row-hover {
+  transition: background-color var(--transition-fast);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-list-row,
+  .ui-list-row-hover {
+    transition: none;
+  }
+}

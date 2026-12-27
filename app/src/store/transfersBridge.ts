@@ -40,9 +40,9 @@
  * not the viewer (Open Design Decision #4, "like tunnels"). This intentionally
  * drops the panel's former per-window scoping (#1964) and the tab-handoff carrying
  * of queue rows (#1951): single-window behavior is unchanged; in multi-window
- * every window sees every transfer. The transient `transfers` map (Open
- * Connections, the file-browser footer, the status-bar aggregate) keeps its
- * per-window scoping — it is separate from this projection.
+ * every window sees every transfer. Every transfer view (the panel, Open
+ * connections, the status bar) reads this region; `appStore` keeps no transfer
+ * map of its own (#9440).
  */
 
 import {

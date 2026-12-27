@@ -187,7 +187,7 @@ describe("OpenConnectionsModal — errored tunnels (#1240)", () => {
     const reason = row.querySelector<HTMLElement>("[data-testid='oc-row-reason']");
     expect(reason?.textContent).toBeTruthy();
     expect(reason?.getAttribute("title")).toBe(reason?.textContent);
-    expect(row.querySelector(".oc-row__badge")?.textContent).toBe("Error");
+    expect(row.querySelector(".oc-row__state")?.textContent).toBe("Error");
   });
 
   it("offers the same remedy as the tunnel's row (#6028, slice 10)", async () => {
@@ -264,8 +264,8 @@ describe("OpenConnectionsModal — errored tunnels (#1240)", () => {
     );
     // #8499: an amber "Failing" chip with its row's triangle, never a green "Running";
     // its fix is the button and Stop the quiet one.
-    const chip = tunnelRows()[0].querySelector<HTMLElement>(".oc-row__badge")!;
-    expect(chip.className).toContain("oc-row__badge--failing");
+    const chip = tunnelRows()[0].querySelector<HTMLElement>(".oc-row__state")!;
+    expect(chip.getAttribute("data-state")).toBe("failing");
     expect(chip.textContent).toBe("Failing");
     expect(chip.querySelector("[data-icon=warning]")).not.toBeNull();
     expect(tunnelRows()[0].querySelectorAll(".ui-btn--secondary")).toHaveLength(1);

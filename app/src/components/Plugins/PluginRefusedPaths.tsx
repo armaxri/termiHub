@@ -1,5 +1,5 @@
 import { FolderX } from "lucide-react";
-import { BreakableToken } from "@/components/ui";
+import { BreakableToken, Callout } from "@/components/ui";
 import type { RefusedFilesystemPath, ResolvedFilesystemPath } from "@/types/plugin";
 import { describeFilesystemPath } from "./pluginPresentation";
 
@@ -22,27 +22,25 @@ export interface PluginRefusedPathsProps {
  */
 export function PluginRefusedPaths({ pluginName, refused, resolved }: PluginRefusedPathsProps) {
   return (
-    <div
-      className="plugin-install__banner plugin-install__banner--danger"
+    <Callout
+      tone="danger"
+      icon={<FolderX />}
+      title={`${pluginName} cannot be installed`}
+      className="plugin-install__callout"
       data-testid="plugin-install-refused-paths"
     >
-      <FolderX className="plugin-install__banner-icon" aria-hidden="true" />
-      <div>
-        <span className="plugin-install__banner-title">{pluginName} cannot be installed</span>{" "}
-        <span className="plugin-install__banner-desc">
-          — it asks for file access to {refused.length === 1 ? "a folder" : "folders"} termiHub
-          never grants to a plugin, so it would not load. Ask the publisher for a version without{" "}
-          {refused.length === 1 ? "it" : "them"}.
-        </span>
-        <ul className="plugin-install__perm-paths" aria-label="Refused folders">
-          {refused.map(({ declared, reason }) => (
-            <li key={declared} data-testid="plugin-install-refused-path">
-              <BreakableToken text={describeFilesystemPath(declared, resolved)} />{" "}
-              <span className="plugin-install__banner-desc">— it {reason}.</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
+      <p>
+        It asks for file access to {refused.length === 1 ? "a folder" : "folders"} termiHub never
+        grants to a plugin, so it would not load. Ask the publisher for a version without{" "}
+        {refused.length === 1 ? "it" : "them"}.
+      </p>
+      <ul className="plugin-install__perm-paths" aria-label="Refused folders">
+        {refused.map(({ declared, reason }) => (
+          <li key={declared} data-testid="plugin-install-refused-path">
+            <BreakableToken text={describeFilesystemPath(declared, resolved)} /> — it {reason}.
+          </li>
+        ))}
+      </ul>
+    </Callout>
   );
 }

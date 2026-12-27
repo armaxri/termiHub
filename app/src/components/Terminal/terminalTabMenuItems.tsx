@@ -27,8 +27,13 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { actionMenuEntry } from "@/services/actionLabel";
 import { commandIcon } from "@/services/commandIcons";
+import {
+  terminalTextSizeStepOffReason,
+  type TerminalTextSizeLimit,
+} from "@/services/terminalTextSizeLimits";
 import type { TerminalTab } from "@/types/terminal";
 import type { TabStatus } from "@/utils/tabStatus";
+import { paneSessionKind } from "@/utils/tabLiveSession";
 import { endSessionMenuLabel, isLocalProcessTab, sessionEndActionLabel } from "./dropCopy";
 import {
   TabManagementClose,
@@ -69,13 +74,17 @@ export const START_NEW_SHELL_LABEL = "Start new shell";
  * The session action a terminal tab's menus offer, from its status mark: one
  * for an ended (`disconnected`, `exited`) or failed session, or an agent setup
  * tab whose setup was cancelled (#8282), none while it is live, connecting or
- * controlled elsewhere.
+ * controlled elsewhere. A remote desktop (#9542) or a file browser (#9550)
+ * that ended or failed offers Reconnect.
  */
 export function sessionMenuActionFor(
   tab: Pick<TerminalTab, "contentType" | "config">,
   status: TabStatus | undefined,
   sessionLost = false
 ): SessionMenuAction | null {
+  if (paneSessionKind(tab.contentType)) {
+    return status === "disconnected" || status === "failed" ? "reconnect" : null;
+  }
   if (tab.contentType !== "terminal") return null;
   if (sessionLost) return "new-shell";
   if (
@@ -168,6 +177,11 @@ export interface TerminalTabMenuInput extends Pick<
   onClose?: () => void;
   /** The tab's connection, for the wording of End session / Disconnect. */
   config: TerminalTab["config"];
+  /**
+   * A tab whose pane owns its session, a remote desktop (#9542) or a file
+   * browser (#9550): its session is disconnected, never ended.
+   */
+  paneSession?: boolean;
   /** What the menus offer for an ended or failed session; `null` while it is live. */
   sessionAction: SessionMenuAction | null;
   /** Run {@link sessionAction}. */
@@ -214,6 +228,8 @@ export interface TerminalTabMenuInput extends Pick<
   onResetTextSize?: () => void;
   /** The tab's own text size in px while it differs from the setting (#8978). */
   textSizeOverride?: number;
+  /** The tab's size while at a limit (#9460): Bigger or Smaller is shown disabled. */
+  textSizeAtLimit?: { limit: TerminalTextSizeLimit; size: number };
   horizontalScrolling?: boolean;
   onToggleHorizontalScrolling?: () => void;
   /** Maximize the tab over the window, or restore it (#8864). */
@@ -345,9 +361,10 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
     entries.push({
       kind: "item",
       testId: "tab-context-disconnect",
-      label: endSessionMenuLabel(input.config),
+      label: input.paneSession ? t("drop.menu.disconnect") : endSessionMenuLabel(input.config),
       // A local shell is ended, not disconnected (#7077).
-      icon: isLocalProcessTab(input.config) ? StopIcon : MEANING_ICONS.disconnect,
+      icon:
+        !input.paneSession && isLocalProcessTab(input.config) ? StopIcon : MEANING_ICONS.disconnect,
       onSelect: input.onEndSession,
     });
   }
@@ -374,7 +391,8 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
         input.onIncreaseTextSize,
         input.onDecreaseTextSize,
         input.onResetTextSize,
-        input.textSizeOverride
+        input.textSizeOverride,
+        input.textSizeAtLimit
       )
     );
   }
@@ -388,8 +406,11 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
     });
   }
 
+  // The strip's move items share the view group rather than a group of their
+  // own: Maximize panel and the moves both place the tab in the window, and
+  // with "Move to tab group" (#9418) the strip's menu still fits the minimum
+  // window whole. The in-terminal menu has no move items, so it is unchanged.
   if (input.moveSection) {
-    sep();
     entries.push({ kind: "node", key: "move", node: input.moveSection });
   }
 
@@ -497,14 +518,23 @@ export const TEXT_SIZE_SUBMENU_ROWS = [
  * "Text size ▸" (#8978): the Cmd/Ctrl + = / - / 0 actions of one tab, named
  * and keyed as in the palette. The row names the tab's own size while it
  * differs from the setting; Reset stays in place, disabled, while it does not.
+ * At a limit of the range, Bigger or Smaller is off the same way (#9460).
  */
 function textSizeSubmenu(
   onIncrease: () => void,
   onDecrease: () => void,
   onReset: (() => void) | undefined,
-  override: number | undefined
+  override: number | undefined,
+  atLimit: { limit: TerminalTextSizeLimit; size: number } | undefined
 ): TabMenuEntry {
-  const handlers = [onIncrease, onDecrease, onReset];
+  // The palette's Bigger / Smaller text read the same reason (#9652).
+  const biggerOff = atLimit ? terminalTextSizeStepOffReason(1, atLimit.size) : null;
+  const smallerOff = atLimit ? terminalTextSizeStepOffReason(-1, atLimit.size) : null;
+  const rows: { onSelect: (() => void) | undefined; offReason: string }[] = [
+    { onSelect: biggerOff ? undefined : onIncrease, offReason: biggerOff ?? "" },
+    { onSelect: smallerOff ? undefined : onDecrease, offReason: smallerOff ?? "" },
+    { onSelect: onReset, offReason: t("terminal.textSize.resetOff") },
+  ];
   return {
     kind: "submenu",
     testId: "tab-context-text-size",
@@ -512,13 +542,13 @@ function textSizeSubmenu(
     icon: ALargeSmall,
     hint: override != null ? tf("terminal.textSize.badge", { size: override }) : undefined,
     items: TEXT_SIZE_SUBMENU_ROWS.map(({ testId, action }, i) => {
-      const onSelect = handlers[i];
+      const { onSelect, offReason } = rows[i];
       return {
         kind: "item",
         testId,
         icon: commandIcon(action),
         ...actionMenuEntry(action),
-        disabledReason: onSelect ? null : t("terminal.textSize.resetOff"),
+        disabledReason: onSelect ? null : offReason,
         onSelect: () => onSelect?.(),
       };
     }),

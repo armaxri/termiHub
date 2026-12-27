@@ -1,0 +1,9 @@
+{
+  "why": "TestWslShellUser (test_wsl_docker_shell_user.py) opens WSL shells as a chosen user and runs on the wsl-live lane; on the bulk lanes its two tests skip with the existing windows-shells-off-windows / no-wsl2 reasons",
+  "max_skips": {
+    "bulk-linux": 2,
+    "bulk-linux-arm64": 2,
+    "bulk-macos": 2,
+    "bulk-windows": 2
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "reason": "^Docker shell user container fixture unavailable: (no container runtime available|the docker daemon runs windows containers)",
+  "nodeid": "tests/test_wsl_docker_shell_user\\.py::TestDockerShellUser::",
+  "lanes": ["bulk-macos", "bulk-windows"],
+  "why": "TestDockerShellUser (test_wsl_docker_shell_user.py) opens a shell as a chosen user in the ssh-password Linux container. The hosted macOS runners ship no container runtime; on Windows the daemon runs only Windows containers. 2 tests per lane.",
+  "max_skips": {
+    "bulk-macos": 2,
+    "bulk-windows": 2
+  }
+}

@@ -37,6 +37,7 @@ import { useRunLocationStore } from "@/store/runLocationStore";
 import { PingPanel } from "./PingPanel";
 import { DnsLookupPanel } from "./DnsLookupPanel";
 import { WolPanel } from "./WolPanel";
+import { withTooltip } from "@/test/tooltip";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -139,7 +140,7 @@ describe("PingPanel run history", () => {
       summary: "old run",
     };
     historyApi.listNetworkToolRuns.mockResolvedValue([past] as never);
-    await act(async () => root.render(<PingPanel />));
+    await act(async () => root.render(withTooltip(<PingPanel />)));
     await flush();
     await act(async () => q("network-history-toggle")!.click());
     await act(async () => q("network-history-rerun")!.click());

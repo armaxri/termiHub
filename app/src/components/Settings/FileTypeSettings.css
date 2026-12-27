@@ -32,14 +32,6 @@
   text-align: right;
 }
 
-.file-type-settings__row {
-  transition: background-color var(--transition-fast);
-}
-
-.file-type-settings__row:hover {
-  background-color: var(--bg-hover);
-}
-
 .file-type-settings__pattern,
 .file-type-settings__language {
   font-family: var(--font-mono);
@@ -52,13 +44,11 @@
   color: var(--text-primary);
 }
 
-/* Secondary-text token: >= 4.5:1 on the panel, unlike the old disabled grey. */
+/* Secondary-text token: >= 4.5:1 on the panel, unlike the old disabled grey.
+   The row's hover band (ListRow's LIST_ROW_HOVER_CLASS, row.css) turns it into
+   the on-selection variant. */
 .file-type-settings__language {
   color: var(--text-secondary);
-}
-
-.file-type-settings__row:hover .file-type-settings__language {
-  color: var(--text-secondary-on-selection);
 }
 
 /* Custom mappings list (#5722): never the disabled grey (< 4.5:1). Each item
@@ -70,15 +60,8 @@
   color: var(--text-secondary-on-selection);
 }
 
-.file-type-settings__badge {
+.file-type-settings__mark {
   margin-left: var(--spacing-sm);
-  font-family: var(--font-family);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .file-type-settings__row {
-    transition: none;
-  }
 }
 
 /* Language picker (#5841): a select-skinned trigger in the add form that

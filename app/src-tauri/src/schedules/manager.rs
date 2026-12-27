@@ -64,6 +64,8 @@ pub(super) struct ActiveRun {
     pub(super) token: String,
     pub(super) fired_at: DateTime<Utc>,
     pub(super) catch_up: bool,
+    /// Started by the user's "Run now…" (#9551), not by its rule.
+    pub(super) manual: bool,
     /// Windows that still owe a report.
     pub(super) pending: BTreeSet<String>,
     /// Windows that acknowledged receiving the fire.
@@ -540,7 +542,8 @@ impl ScheduleManager {
         if !active.pending.is_empty() {
             return Ok(false);
         }
-        let result = aggregate(&active.reports, active.catch_up, active.fired_at, now);
+        let mut result = aggregate(&active.reports, active.catch_up, active.fired_at, now);
+        result.manual = active.manual;
         rt.active = None;
         tracing::info!(
             "scheduled run of {id} settled: {:?} ({})",
@@ -615,6 +618,65 @@ impl ScheduleManager {
         }
     }
 
+    /// Start schedule `id` now, as the user asked with its row's "Run now…"
+    /// (#9551), and return the fire to emit to the windows.
+    ///
+    /// It runs the schedule's automation on its targets under the same
+    /// unattended rules as a due run, to the windows that listen, and is
+    /// recorded in its history as a manual run. It does not need the schedule
+    /// to be on (the user confirms the run in the dialog) and ignores the
+    /// global pause, but never overlaps a run in flight. Its rule's timing is
+    /// left alone: the next due run and the interval's anchor do not move.
+    pub fn run_now(
+        &self,
+        id: &str,
+        now: DateTime<Utc>,
+        live_windows: &[String],
+    ) -> Result<ScheduleFire, TerminalError> {
+        let mut inner = self.lock()?;
+        let inner = &mut *inner;
+        let live: BTreeSet<String> = live_windows.iter().cloned().collect();
+        inner.ready.retain(|w| live.contains(w));
+        let s = inner
+            .store
+            .schedules
+            .iter()
+            .find(|s| s.id == id)
+            .ok_or_else(|| err(format!("Schedule not found: {id}")))?;
+        let rt = inner.runtime.entry(id.to_string()).or_default();
+        if rt.active.is_some() {
+            return Err(err("It is already running"));
+        }
+        if inner.ready.is_empty() {
+            return Err(err("No termiHub window is ready to run it"));
+        }
+        let token = uuid::Uuid::new_v4().to_string();
+        tracing::info!("schedule {id} runs now at the user's request (run {token})");
+        rt.active = Some(ActiveRun {
+            token: token.clone(),
+            fired_at: now,
+            catch_up: false,
+            manual: true,
+            pending: inner.ready.clone(),
+            acked: BTreeSet::new(),
+            claims: BTreeMap::new(),
+            reports: Vec::new(),
+        });
+        Ok(ScheduleFire {
+            token,
+            schedule_id: s.id.clone(),
+            schedule_name: s.name.clone(),
+            action: s.action.clone(),
+            targets: s.targets.clone(),
+            catch_up: false,
+            manual: true,
+            connect_window: s
+                .connect_if_needed
+                .then(|| tick::connect_window(&inner.ready))
+                .flatten(),
+        })
+    }
+
     /// Advance the scheduler to `now`. `live_windows` are the labels of the
     /// open app windows; a run goes to those that also registered as ready.
     /// Pure apart from persistence.
@@ -675,3 +737,7 @@ mod description_tests;
 #[cfg(test)]
 #[path = "manager_edit_tests.rs"]
 mod edit_tests;
+
+#[cfg(test)]
+#[path = "manager_run_now_tests.rs"]
+mod run_now_tests;

@@ -227,7 +227,7 @@ afterEach(() => {
 });
 
 const RECONNECTING = "Reconnecting to build.example.com… Changes wait until it is back.";
-const LOST = "The connection to build.example.com was lost. Reconnect to make changes.";
+const LOST = "The connection to build.example.com was lost. Retry to make changes.";
 
 describe("FileBrowser — a drag while the session's link is down (#8997)", () => {
   it("offers the move into a folder while the link is up", async () => {

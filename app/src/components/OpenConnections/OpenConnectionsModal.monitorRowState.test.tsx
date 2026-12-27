@@ -164,7 +164,7 @@ describe("OpenConnectionsModal — monitoring row state (#9340)", () => {
   ] as const)("a %s monitor's chip and reason", async (_name, entry, word, variant, why) => {
     await renderModal(entry);
     expect(chip()?.textContent).toBe(word);
-    expect(chip()?.classList.contains(`oc-row__badge--${variant}`)).toBe(true);
+    expect(chip()?.getAttribute("data-state")).toBe(variant);
     expect(reason()).toBe(why);
   });
 
@@ -175,7 +175,7 @@ describe("OpenConnectionsModal — monitoring row state (#9340)", () => {
       { status: "stale" as const, statusReason: "silent" as const, stats: null },
     ]) {
       await renderModal(entry);
-      expect(chip()?.classList.contains("oc-row__badge--connected")).toBe(false);
+      expect(chip()?.getAttribute("data-state")).not.toBe("connected");
     }
   });
 
@@ -198,7 +198,7 @@ describe("OpenConnectionsModal — monitoring row state (#9340)", () => {
 
     expect(row()).not.toBeNull();
     expect(chip()?.textContent).toBe("Failed");
-    expect(chip()?.classList.contains("oc-row__badge--error")).toBe(true);
+    expect(chip()?.getAttribute("data-state")).toBe("error");
     expect(reason()).toBe("sign-in refused");
     // Nothing is collected: no Pause, no interval.
     await openMonitorRowMenu(KEY);

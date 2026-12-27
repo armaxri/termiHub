@@ -22,6 +22,7 @@ import type { AutomationRunTarget } from "./AutomationRow";
 import type { AutomationReasonStepId, AutomationRowReason } from "./automationRowReason";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { localKeyShortcut } from "@/services/localKeys";
 /** Everything a row's menus can do with one automation. */
 export interface AutomationRowActions {
   /** Run on the active terminal (or ask where, without one). */
@@ -54,8 +55,11 @@ export interface AutomationRowActions {
   onMoveToFolder: (automationId: string, folderId: string | null) => void;
 }
 
-/** How far a run is, without the "in <terminal>, " its Show entry already names. */
-function howFar(target: AutomationRunTarget): string {
+/**
+ * How far a run is, without the "in <terminal>, " its Show entry already names:
+ * the row menu and the status bar's Automations chip (#9552) say it alike.
+ */
+export function howFar(target: AutomationRunTarget): string {
   const where = `in ${target.label}, `;
   return target.progress.startsWith(where) ? target.progress.slice(where.length) : target.progress;
 }
@@ -154,6 +158,7 @@ export function AutomationRowMenu({
       {running ? (
         <MenuItem
           icon={<StopIcon size={ICON_SIZE.sm} />}
+          shortcut={localKeyShortcut("listRow", "run")}
           onSelect={() => actions.onStop(id)}
           data-testid={`automation-menu-stop-${id}`}
         >
@@ -163,6 +168,7 @@ export function AutomationRowMenu({
         <MenuItem
           icon={<Play size={ICON_SIZE.sm} />}
           disabledReason={blockedReason}
+          shortcut={localKeyShortcut("listRow", "run")}
           onSelect={() => actions.onRun(id)}
           data-testid={`automation-menu-run-${id}`}
         >

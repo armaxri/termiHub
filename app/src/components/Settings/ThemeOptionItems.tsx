@@ -1,6 +1,14 @@
 import { Puzzle } from "lucide-react";
-import { SelectGroup, SelectItem, SelectLabel, SelectSeparator, Tooltip } from "@/components/ui";
+import {
+  Badge,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectSeparator,
+  Tooltip,
+} from "@/components/ui";
 // Direct module imports: callers' tests often stub the "@/themes" barrel.
+import { ICON_SIZE } from "@/components/ui/iconSize";
 import { resolveTheme } from "@/themes/engine";
 import type { ThemeDefinition } from "@/themes/types";
 import { ThemePreview } from "./ThemePreview";
@@ -48,15 +56,8 @@ export function ThemeOptionItems({
         <SelectItem value={value}>
           <span className="theme-option">
             <ThemeSwatchStrip theme={theme} />
-            {plugin && (
-              <Puzzle
-                className="theme-option__plugin-badge"
-                width={13}
-                height={13}
-                aria-hidden="true"
-              />
-            )}
             {label}
+            {plugin && <Badge icon={<Puzzle size={ICON_SIZE.xs} />}>plugin</Badge>}
           </span>
         </SelectItem>
       </Tooltip>

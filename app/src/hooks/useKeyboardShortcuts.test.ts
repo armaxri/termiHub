@@ -13,6 +13,7 @@ vi.mock("@/services/keybindings", () => ({
     scope === "remote-desktop" || scope === "file-browser" || scope === "editor",
   DEFAULT_BINDINGS: [],
   APP_COMMAND_BINDINGS: [],
+  getDefaultBindings: () => [],
   formatBindingForDisplay: vi.fn(),
   getActionScope: vi.fn((action: string) => {
     if (
@@ -85,6 +86,7 @@ import {
 import { matchHotkeyAutomation } from "@/services/workflowTriggers";
 import { cycleLandmarkFocus } from "@/services/landmarkFocus";
 import { useAppStore } from "@/store/appStore";
+import { CONTEXT_COMMANDS } from "@/services/contextCommands";
 import { getAllLeaves } from "@/utils/panelTree";
 import { useKeyboardShortcuts } from "./useKeyboardShortcuts";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
@@ -350,6 +352,10 @@ describe("useKeyboardShortcuts", () => {
         root.render(createElement(KeyboardHarness));
       });
       const spy = vi.spyOn(useAppStore.getState(), "toggleBroadcast");
+      // The key checks availability first (#9653); this is about where it goes.
+      const available = vi
+        .spyOn(CONTEXT_COMMANDS["toggle-broadcast"], "isAvailable")
+        .mockReturnValue(true);
       mockProcessKeyEvent.mockReturnValue("toggle-broadcast");
 
       const prevented = fireKey("B", { altKey: true, shiftKey: true });
@@ -359,6 +365,7 @@ describe("useKeyboardShortcuts", () => {
       // is therefore never itself broadcast (chord-safety, #1958).
       expect(prevented).toBe(true);
       spy.mockRestore();
+      available.mockRestore();
     });
   });
 
@@ -659,6 +666,8 @@ describe("useKeyboardShortcuts", () => {
         root.render(createElement(KeyboardHarness));
       });
       mockProcessKeyEvent.mockReturnValue(action);
+      // As if the shell sent prompt marks: the key checks them first (#9653).
+      const marks = vi.spyOn(CONTEXT_COMMANDS[action], "isAvailable").mockReturnValue(true);
 
       const events: CustomEvent[] = [];
       const listener = (e: Event) => events.push(e as CustomEvent);
@@ -671,6 +680,7 @@ describe("useKeyboardShortcuts", () => {
         expect(events[0].detail.tabId).toBeDefined();
       } finally {
         window.removeEventListener(`termihub:${action}`, listener);
+        marks.mockRestore();
       }
     });
 
@@ -705,7 +715,7 @@ describe("useKeyboardShortcuts", () => {
 
     it("does NOT swallow find-in-terminal on an editor tab (regression for #787, MT-KB-13)", () => {
       addActiveTab("editor");
-      const toggleSpy = vi.spyOn(useAppStore.getState(), "toggleTerminalSearch");
+      const openSpy = vi.spyOn(useAppStore.getState(), "openTerminalSearch");
 
       act(() => {
         root.render(createElement(KeyboardHarness));
@@ -716,12 +726,12 @@ describe("useKeyboardShortcuts", () => {
 
       // The global handler must step aside so Monaco receives Cmd+F natively.
       expect(prevented).toBe(false);
-      expect(toggleSpy).not.toHaveBeenCalled();
+      expect(openSpy).not.toHaveBeenCalled();
     });
 
     it("opens the terminal search bar for find-in-terminal on a terminal tab (MT-KB-13)", () => {
       addActiveTab("terminal");
-      const toggleSpy = vi.spyOn(useAppStore.getState(), "toggleTerminalSearch");
+      const openSpy = vi.spyOn(useAppStore.getState(), "openTerminalSearch");
 
       act(() => {
         root.render(createElement(KeyboardHarness));
@@ -731,7 +741,7 @@ describe("useKeyboardShortcuts", () => {
       const prevented = fireKey("f", { metaKey: true });
 
       expect(prevented).toBe(true);
-      expect(toggleSpy).toHaveBeenCalledTimes(1);
+      expect(openSpy).toHaveBeenCalledTimes(1);
     });
 
     it("still fires a global action (split-right) while an editor tab is active", () => {

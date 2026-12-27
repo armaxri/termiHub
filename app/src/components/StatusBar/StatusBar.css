@@ -107,6 +107,12 @@
   color: var(--color-warning);
 }
 
+/* A running automation (#9552) in its run state's one tone (#8062): the
+   waiting tone while a run waits for the user. */
+.status-bar__item.status-bar__item--automation.run-tone--waiting {
+  color: var(--run-tone);
+}
+
 /* An item counting failures nobody saw (the bell, #8553): the failure tone. */
 .status-bar__item.status-bar__item--failure {
   color: var(--color-error);
@@ -360,28 +366,6 @@
 */
 .monitoring-status__stat.monitoring-status__stat--stale {
   color: var(--text-secondary);
-}
-
-/* Warning badge shown alongside the frozen numbers while stale. */
-.monitoring-status__stale-badge {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  color: var(--color-warning);
-}
-
-/*
-  Reconnecting: the transport dropped and the loop is re-dialling. The
-  numbers are frozen and dimmed like stale, but this badge signals the recovery
-  is in progress with a spinner. Warning tone matches the stale family — the
-  data is not live — while the spinner + label distinguish it from a settled
-  stale state.
-*/
-.monitoring-status__reconnecting-badge {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  color: var(--color-warning);
 }
 
 .monitoring-status__loading {
@@ -649,14 +633,6 @@
   text-align: right;
 }
 
-/* Neutral "Paused" badge in the status bar — collection stopped, link kept (1233). */
-.monitoring-status__paused-badge {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  color: var(--text-secondary);
-}
-
 /* Sentence-case header for a refresh-interval radio group (1233, #5628). */
 .monitoring-menu__interval-label {
   padding: var(--spacing-xs) var(--spacing-md) var(--spacing-xxs);
@@ -700,24 +676,15 @@
   margin-left: var(--spacing-xs);
 }
 
+/* The develop build's shared badge (#9683): its place beside the version only. */
+.update-indicator__channel {
+  margin-left: var(--spacing-xs);
+}
+
 /* Only a restart is left (#6899): the chip takes the accent colour. */
 .update-indicator--ready {
   color: var(--text-accent);
   font-weight: var(--font-weight-semibold);
-}
-
-.update-indicator__develop-badge {
-  display: inline-block;
-  margin-left: var(--spacing-xs);
-  padding: 0 var(--spacing-xs);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  line-height: 14px;
-  vertical-align: middle;
-  background: var(--color-badge-dev);
-  color: var(--text-on-accent);
-  letter-spacing: var(--letter-spacing-label);
 }
 
 /* Process table: the process list + kill panel. Grid rows keep the
@@ -880,28 +847,10 @@
   color: var(--text-primary);
 }
 
-/* The SSH details popover: label / value rows. */
+/* The SSH details popover's facts: the shared DetailsList (#9678), inset
+   like the menu's items. */
 .status-bar__ssh-details {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--spacing-xxs) var(--spacing-sm);
-  margin: 0;
   padding: var(--spacing-xs) var(--spacing-sm);
-  font-size: var(--font-size-sm);
-}
-
-.status-bar__ssh-row {
-  display: contents;
-}
-
-.status-bar__ssh-row dt {
-  color: var(--text-secondary);
-}
-
-.status-bar__ssh-row dd {
-  margin: 0;
-  color: var(--text-primary);
-  overflow-wrap: anywhere;
 }
 
 /* Host menu heading: the host as the user configured it (#5840). */

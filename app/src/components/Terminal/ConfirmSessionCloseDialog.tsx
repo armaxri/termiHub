@@ -12,6 +12,7 @@ import type { SessionCloseConfirmRequest } from "@/types/terminal";
 import { joinWordsCapped, quoteName } from "@/utils/joinWords";
 import { windowCloseEndLabel } from "@/utils/windowClose";
 import { showEditorTab } from "@/utils/showEditorTab";
+import { paneSessionCloseMessage } from "@/utils/paneSessionCloseCopy";
 import { CloseLossList } from "./CloseLossList";
 import { useCloseLossSaves } from "./useCloseLossSaves";
 import { SavesIncompleteError, saveAllLabel } from "./closeLossSaveAll";
@@ -208,7 +209,7 @@ function dialogCopy(request: SessionCloseConfirmRequest): {
         title: "Close panel?",
         message: closeMessage(
           request.mergeInto
-            ? `Merge ${request.tabCount === 1 ? "it" : "them"} into ${panelName(request.mergeInto.place)}`
+            ? `Merge ${request.tabCount === 1 ? "its tab" : "its tabs"} into ${panelName(request.mergeInto.place)}`
             : undefined,
           request.automationCount
         ),
@@ -252,11 +253,15 @@ function dialogCopy(request: SessionCloseConfirmRequest): {
  * last saw before the drop. An automation running in the tab is named too
  * (#9028): "Closing “Bash 2” stops “Deploy” (step 2 of 5)". When the close
  * ends no session (`keeps`), the body is about the automation only and says
- * what happens to the session instead (#9027).
+ * what happens to the session instead (#9027). A live remote desktop's or
+ * file browser's body says it only disconnects (#9542, #9550,
+ * {@link paneSessionCloseMessage}), and names an upload it stops (#9557).
  */
 function tabMessage(request: Extract<SessionCloseConfirmRequest, { kind: "tab" }>): string {
-  const { label, running, agentReconnecting, automation, keeps } = request;
+  const { label, running, agentReconnecting, automation, keeps, paneSession, paneTransfer } =
+    request;
   const name = quoteName(label);
+  if (paneSession && !keeps) return paneSessionCloseMessage(paneSession, label, paneTransfer);
   const andStops = automation ? ` and stops ${automation}` : "";
   if (keeps && automation) {
     return `Closing ${name} stops ${automation}.${keepsNote(keeps)}`;
@@ -291,7 +296,7 @@ function keepsNote(
 
 /**
  * The one sentence of every multi-tab close dialog (#8440, #9148): with a way
- * out, "Merge them into the left panel to keep everything, or close and lose
+ * out, "Merge its tabs into the left panel to keep everything, or close and lose
  * what's marked below."; without one, "Closing loses what's marked below."
  * Automations are not rows of the list, so the stop is said here (#9028).
  */

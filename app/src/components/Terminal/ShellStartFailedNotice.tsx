@@ -106,7 +106,7 @@ export function ShellStartFailedNotice({
           tabId={tabId}
           kind="other"
           editPrimary={canEdit && !fixInSettings}
-          editFields={shellStartEditFields(sessionType)}
+          editFields={shellStartEditFields(sessionType, identity?.shellUser)}
           editAgentDefinition
           // Restart starts the process again, as the exited strip's does.
           lead={

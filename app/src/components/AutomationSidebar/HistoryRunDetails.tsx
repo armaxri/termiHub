@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { Pencil } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
-import { BreakableToken, Button, TruncatedText } from "@/components/ui";
+import { BreakableToken, Button, DetailsList, DetailsRow, TruncatedText } from "@/components/ui";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 import { editStepLabel } from "@/store/slices/automationRunActions";
 import { t } from "@/i18n/catalog";
@@ -69,32 +69,27 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
 
   return (
     <div className="automation-history__details" id={id} data-testid={id}>
-      <dl className="automation-history__facts">
+      <DetailsList density="compact" className="automation-history__facts">
         {outcomeSaysMore ? (
-          <>
-            <dt>Outcome</dt>
-            <dd data-testid={`automation-run-status-${run.id}`}>{outcome}</dd>
-          </>
+          <DetailsRow label="Outcome" data-testid={`automation-run-status-${run.id}`}>
+            {outcome}
+          </DetailsRow>
         ) : null}
         {why !== null ? (
-          <>
-            <dt>Why</dt>
-            <dd
-              className="automation-history__error"
-              data-testid={`automation-run-error-${run.id}`}
-            >
-              <BreakableToken text={why} />
-            </dd>
-          </>
+          <DetailsRow
+            label="Why"
+            valueClassName="automation-history__error"
+            data-testid={`automation-run-error-${run.id}`}
+          >
+            <BreakableToken text={why} />
+          </DetailsRow>
         ) : null}
         {next !== null ? (
-          <>
-            <dt>What to do</dt>
-            <dd data-testid={`automation-run-next-${run.id}`}>{next}</dd>
-          </>
+          <DetailsRow label="What to do" data-testid={`automation-run-next-${run.id}`}>
+            {next}
+          </DetailsRow>
         ) : null}
-        <dt>Started by</dt>
-        <dd data-testid={`automation-run-origin-${run.id}`}>
+        <DetailsRow label="Started by" data-testid={`automation-run-origin-${run.id}`}>
           <span className="automation-history__value">
             <span className="automation-history__piece">
               {run.origin === "run-by-automation" && run.startedByName ? (
@@ -134,17 +129,13 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
               </span>
             ) : null}
           </span>
-        </dd>
+        </DetailsRow>
         {run.status !== "failed" ? (
-          <>
-            <dt>Steps</dt>
-            <dd data-testid={`automation-run-steps-${run.id}`}>
-              {automationRunProgress(run, automation)}
-            </dd>
-          </>
+          <DetailsRow label="Steps" data-testid={`automation-run-steps-${run.id}`}>
+            {automationRunProgress(run, automation)}
+          </DetailsRow>
         ) : null}
-        <dt>Started</dt>
-        <dd data-testid={`automation-run-when-${run.id}`}>
+        <DetailsRow label="Started" data-testid={`automation-run-when-${run.id}`}>
           <span className="automation-history__value">
             <span className="automation-history__piece">
               <TruncatedText>
@@ -158,22 +149,22 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
               </span>
             ) : null}
           </span>
-        </dd>
+        </DetailsRow>
         {targets.length > 0 ? (
-          <>
-            <dt>{targets.length === 1 ? "Terminal" : "Terminals"}</dt>
-            <dd data-testid={`automation-run-target-${run.id}`}>
-              <span className="automation-history__value">
-                <span className="automation-history__piece">
-                  <TruncatedText keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}>
-                    {targets.join(", ")}
-                  </TruncatedText>
-                </span>
+          <DetailsRow
+            label={targets.length === 1 ? "Terminal" : "Terminals"}
+            data-testid={`automation-run-target-${run.id}`}
+          >
+            <span className="automation-history__value">
+              <span className="automation-history__piece">
+                <TruncatedText keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}>
+                  {targets.join(", ")}
+                </TruncatedText>
               </span>
-            </dd>
-          </>
+            </span>
+          </DetailsRow>
         ) : null}
-      </dl>
+      </DetailsList>
       {run.output && run.output.length > 0 ? (
         // What its program printed last (#8584), in the output panel's look.
         <div className="automation-history__output" data-testid={`automation-run-output-${run.id}`}>

@@ -61,6 +61,34 @@ async function edit(page: Page, automationId: string): Promise<void> {
   await page.locator(DIALOG).waitFor();
 }
 
+/**
+ * A footer status line has its own full-width row above the actions (#9665),
+ * the connection editor's layout: beside three buttons it was squeezed into a
+ * 180 px column and wrapped to four ragged lines.
+ */
+async function expectStatusRow(page: Page, dialog: string, status: string): Promise<void> {
+  const foot = page.locator(`${dialog} .ui-modal__foot`);
+  // The footer's item that holds the line: its row, whatever wraps the text.
+  const line = await page.locator(status).evaluate((el) => {
+    let item: Element = el;
+    while (item.parentElement && !item.parentElement.classList.contains("ui-modal__foot")) {
+      item = item.parentElement;
+    }
+    const { y, width, height } = item.getBoundingClientRect();
+    return { y, width, height };
+  });
+  const room = await foot.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  });
+  const buttons = await foot.locator(":scope > button, :scope > * > button").all();
+  const tops = await Promise.all(buttons.map(async (b) => (await b.boundingBox())!.y));
+  expect(line.width, `${status} takes the footer's full width`).toBeGreaterThanOrEqual(room * 0.95);
+  expect(line.y + line.height, `${status} sits above the actions`).toBeLessThanOrEqual(
+    Math.min(...tops)
+  );
+}
+
 for (const viewport of [
   { width: 800, height: 600 },
   { width: 1280, height: 800 },
@@ -101,6 +129,8 @@ for (const viewport of [
         expect(box.height).toBeLessThanOrEqual(48);
         expect(box.y + box.height).toBeLessThanOrEqual(save.y);
       }
+      // Why it cannot run (a local program, switched off) reads above the actions.
+      await expectStatusRow(page, DIALOG, id("automation-editor-footer-note"));
       await check(page, "steps");
       await page.locator(id("automation-editor-add-step")).click();
       await page.locator(id("automation-editor-add-step-loop")).waitFor();
@@ -126,6 +156,8 @@ for (const viewport of [
       await edit(page, "wf-2");
       await page.locator(id("automation-editor-when-toggle")).click();
       await page.locator(id("automation-trigger-pattern-0")).scrollIntoViewIfNeeded();
+      await expect(page.locator(id("automation-editor-footer-note"))).toBeVisible();
+      await expectStatusRow(page, DIALOG, id("automation-editor-footer-note"));
       await check(page, "triggers");
     });
 
@@ -141,6 +173,7 @@ for (const viewport of [
       await expect(page.locator(id("automation-editor-still-needed"))).toContainText(
         "Still needed:"
       );
+      await expectStatusRow(page, DIALOG, id("automation-editor-still-needed"));
       // The line has its own row above the actions; the actions stay one row (#8080).
       const line = (await page.locator(id("automation-editor-still-needed")).boundingBox())!;
       const tops = await Promise.all(
@@ -205,6 +238,8 @@ for (const viewport of [
       );
       await expect(schedule.locator(".ui-field__required")).toHaveCount(4);
       await settle(page);
+      await expect(page.locator(id("schedule-editor-still-needed"))).toContainText("Still needed:");
+      await expectStatusRow(page, id("schedule-editor-dialog"), id("schedule-editor-summary"));
       await page.screenshot({
         path: join(SCREENS, "automation-editor", `schedule-new-${size}.png`),
       });

@@ -5,8 +5,10 @@
 import { describe, it, expect } from "vitest";
 import {
   alreadyDeletedMessage,
+  countedNouns,
   deletedManyMessage,
   deletedMessage,
+  deleteFailedManyTitle,
   deleteFailedTitle,
   deleteMessage,
   deleteTitle,
@@ -24,6 +26,7 @@ const NOUNS: DeleteNoun[] = [
   "tunnel",
   "fileServer",
   "monitor",
+  "credential",
 ];
 const ENTITIES: DeleteEntity[] = [...NOUNS, "historyEntry"];
 
@@ -52,6 +55,14 @@ describe("delete wording (#7909)", () => {
         expect(text).not.toContain('"');
       }
     }
-    for (const noun of NOUNS) expect(deleteTitle(noun, "X")).not.toContain("{");
+    for (const noun of NOUNS) {
+      expect(deleteTitle(noun, "X")).not.toContain("{");
+      expect(deleteFailedManyTitle(noun, 2)).toMatch(/^Couldn't delete 2 /);
+    }
+  });
+
+  it("counts what a bulk delete's toasts name (#9698)", () => {
+    expect(countedNouns("tunnel", 3)).toBe("3 tunnels");
+    expect(countedNouns("fileServer", 2)).toBe("2 file servers");
   });
 });

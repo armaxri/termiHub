@@ -303,3 +303,74 @@ describe("notification history (#6904)", () => {
     expect(entries()).toHaveLength(0);
   });
 });
+
+// #9498: an outcome its own strip shows on screen is said quietly but kept:
+// no toast, any toast under its id taken down, and the entry recorded with
+// its description, Details, button and link, so Retry still stands there.
+describe("quiet toasts: recorded, never on screen (#9498)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    toast.dismiss();
+    resetToastHistory();
+  });
+
+  it("records a quiet failure with its words and Retry, and shows no toast", () => {
+    const retry = vi.fn();
+    const link = { label: "Export diagnostics…", onClick: vi.fn() };
+    toast.failure({
+      title: "Couldn't update the agent",
+      reason: "The host refused it.",
+      next: "Set the agent up again.",
+      details: ["line 1", "line 2"],
+      retry,
+      link,
+      id: "agent-update-a",
+      quiet: true,
+    });
+    expect(sonner.error).not.toHaveBeenCalled();
+    expect(toast.isActive("agent-update-a")).toBe(false);
+    expect(entries()).toHaveLength(1);
+    const [entry] = entries();
+    expect(entry).toMatchObject({
+      id: "agent-update-a",
+      kind: "error",
+      message: "Couldn't update the agent",
+      description: "The host refused it. Set the agent up again.",
+      details: ["line 1", "line 2"],
+      link,
+    });
+    expect(entry.action?.label).toBe("Retry");
+    runHistoryAction(entry.key);
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(entries()[0].action).toBeUndefined();
+  });
+
+  it("takes down the toast already up under its id", () => {
+    toast.progress({ id: "agent-setup-a", title: "Setting up the agent on a…" });
+    expect(sonner.loading).toHaveBeenCalledTimes(1);
+    toast.failure({ title: "Couldn't set up the agent", id: "agent-setup-a", quiet: true });
+    expect(sonner.dismiss).toHaveBeenCalled();
+    expect(sonner.error).not.toHaveBeenCalled();
+    expect(entries().map((e) => e.message)).toEqual(["Couldn't set up the agent"]);
+  });
+
+  it("records quiet success, info and warning toasts without showing them", () => {
+    toast.success("Shop is up again", { id: "m", quiet: true });
+    toast.info("Nothing to update", { quiet: true });
+    toast.warning("Look at this", { quiet: true });
+    expect(sonner.success).not.toHaveBeenCalled();
+    expect(sonner.info).not.toHaveBeenCalled();
+    expect(sonner.warning).not.toHaveBeenCalled();
+    expect(entries().map((e) => [e.kind, e.message])).toEqual([
+      ["warning", "Look at this"],
+      ["info", "Nothing to update"],
+      ["success", "Shop is up again"],
+    ]);
+  });
+
+  it("raises the toast as usual when quiet is false", () => {
+    toast.failure({ title: "Couldn't set up the agent", quiet: false });
+    expect(sonner.error).toHaveBeenCalledTimes(1);
+    expect(entries()).toHaveLength(1);
+  });
+});

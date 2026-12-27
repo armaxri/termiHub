@@ -52,6 +52,11 @@ FILLED_BEFORE_ABORT = 0.05
 #: Most a just-restarted ring may show (~2.7 s): a reused ring would be above
 #: :data:`FILLED_BEFORE_ABORT`.
 FRESH_RING_MAX = 0.03
+#: The connecting screen's headline follows its stepper (#9423): "Connecting to
+#: host…" up to Connect, "Signing in to host…" on Host key and Authenticate.
+#: The silent SSH host takes the TCP connect, so its stepper is on Host key by
+#: the time the screen is read; the SYN-blackholed telnet host stays on Connect.
+CONNECTING_HEADLINES = ("Connecting to", "Signing in to")
 #: Skip reason when the OS answers every SYN (allowlisted per lane).
 NO_SYN_BLACKHOLE = (
     "this OS completes or refuses a loopback TCP connect that should stay pending, "
@@ -114,7 +119,11 @@ class _ConnectingScreenGrade(TerminalUi, TabsUi, ConnectionsUi, SystemTest):
         # The cancelled connect's own timeout runs from about here (the
         # attempt started a moment before the screen showed).
         started = time.monotonic()
-        assert "Connecting to" in self.overlay_text()
+        headline = self.overlay_text()
+        assert any(h in headline for h in CONNECTING_HEADLINES), (
+            f"the {self.kind} connecting screen heads neither "
+            f"{' nor '.join(map(repr, CONNECTING_HEADLINES))}: {headline!r}"
+        )
         first = self.wait_progress(lambda v: v >= 0.0, timeout=10, what="the progress ring")
         filled = self.wait_progress(
             lambda v: v >= max(FILLED_BEFORE_ABORT, first + 0.01),

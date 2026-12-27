@@ -196,13 +196,23 @@ pub(crate) fn auto_login_failure_notification(
     payload: &[u8],
 ) -> Option<JsonRpcNotification> {
     let failure: AutoLoginFailure = serde_json::from_slice(payload).ok()?;
-    Some(JsonRpcNotification::new(
+    Some(auto_login_failure_notification_of(session_id, failure))
+}
+
+/// Build the `connection.autoLoginFailure` notification (#8761) from the
+/// backend's report itself — the in-process session path (#9622) and, via
+/// [`auto_login_failure_notification`], the daemon path share it.
+pub(crate) fn auto_login_failure_notification_of(
+    session_id: &str,
+    failure: AutoLoginFailure,
+) -> JsonRpcNotification {
+    JsonRpcNotification::new(
         CONNECTION_AUTO_LOGIN_FAILURE,
         to_params(&ConnectionAutoLoginFailureNotification {
             session_id: session_id.to_owned(),
             failure,
         }),
-    ))
+    )
 }
 
 /// Build the `connection.reconnect` notification (#5396) from a daemon's

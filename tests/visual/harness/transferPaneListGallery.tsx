@@ -24,6 +24,8 @@ import {
 } from "../../../app/src/components/FileList";
 import { otherPaneOnly } from "../../../app/src/components/TransferView/paneDrop";
 import type { PaneListing } from "../../../app/src/components/TransferView/usePaneListing";
+import type { PaneFileOps } from "../../../app/src/components/TransferView/paneFileOps";
+import { useAppStore } from "../../../app/src/store/appStore";
 import type { FileEntry } from "../../../app/src/types/connection";
 
 const THEMES = ["dark", "light", "solarized-dark", "solarized-light"];
@@ -41,7 +43,8 @@ function file(dir: string, name: string, i: number): FileEntry {
     isDirectory: false,
     size: 1024 * ((i * 7919) % 50_000),
     modified: new Date(NOW - (i % 400) * DAY).toISOString(),
-    permissions: null,
+    // A mode, so a local row's menu offers Change permissions with it (#9610).
+    permissions: "rw-r--r--",
   } as FileEntry;
 }
 
@@ -78,7 +81,25 @@ const REMOTE: FileEntry[] = [
 const noopAsync = () => Promise.resolve();
 const noop = () => {};
 
-function listing(path: string, entries: FileEntry[]): PaneListing {
+// VS Code is installed, so the rows that open it show (#9610).
+useAppStore.setState({ vscodeAvailable: true });
+
+/**
+ * The local pane changes attributes and opens VS Code on this computer
+ * (#9610); the remote pane, with no session, offers neither.
+ */
+const LOCAL_EXTRA_OPS: Partial<PaneFileOps> = {
+  setPermissions: noopAsync,
+  setOwner: noopAsync,
+  createSymlink: noopAsync,
+  openInVscode: noopAsync,
+};
+
+function listing(
+  path: string,
+  entries: FileEntry[],
+  extraOps: Partial<PaneFileOps> = {}
+): PaneListing {
   return {
     path,
     entries,
@@ -98,6 +119,7 @@ function listing(path: string, entries: FileEntry[]): PaneListing {
       mkdir: noopAsync,
       rename: noopAsync,
       remove: noopAsync,
+      ...extraOps,
     },
   };
 }
@@ -105,7 +127,7 @@ function listing(path: string, entries: FileEntry[]): PaneListing {
 /** A name long enough that a title beside the picker would be cut (#6662). */
 const REMOTE_TITLE = "build.example.com";
 
-const LOCAL_LISTING = listing(LOCAL_DIR, LOCAL);
+const LOCAL_LISTING = listing(LOCAL_DIR, LOCAL, LOCAL_EXTRA_OPS);
 const REMOTE_LISTING = listing(REMOTE_DIR, REMOTE);
 
 function Gallery() {
@@ -127,6 +149,8 @@ function Gallery() {
             listing={LOCAL_LISTING}
             onSelectionChange={noop}
             onCopy={() => {}}
+            otherTitle={REMOTE_TITLE}
+            onOpenFile={() => {}}
             copyBlocker={{ kind: "none" }}
             bookmarkScope={null}
           />
@@ -136,6 +160,8 @@ function Gallery() {
             listing={REMOTE_LISTING}
             onSelectionChange={noop}
             onCopy={() => {}}
+            otherTitle="Local"
+            onOpenFile={() => {}}
             copyBlocker={{ kind: "none" }}
             bookmarkScope={null}
             headerControls={

@@ -59,6 +59,18 @@ export function stepsFor(sessionType: string, viaAgent = false, reported?: StepI
 }
 
 /**
+ * Whether a resting connect (failed, timed out or aborted) shows its stepper:
+ * only when there are two or more steps and the one it stopped at is known.
+ * A single step ("Start session" for a local shell, WSL, a plugin or a
+ * cached-image Docker container) says nothing the heading has not, and would
+ * repeat the failure icon (#9663). While connecting, the one-step row stays:
+ * there it shows that something is happening.
+ */
+export function showsRestingStepper(steps: StepId[], failedAt: StepId | undefined): boolean {
+  return steps.length >= 2 && failedAt !== undefined && steps.includes(failedAt);
+}
+
+/**
  * Build the stepper for `steps` with `current` reached. Steps before it are
  * done, `current` is active (or failed when `failed`), later ones pending. An
  * unknown / absent `current` makes the first step the active one.
@@ -231,6 +243,11 @@ export interface ConnectOverlayIdentity extends ConnectTarget {
    */
   distribution?: string;
   /**
+   * The user a WSL or Docker shell is set to run as, so a user the target
+   * does not have is named in its hint (#9507). Absent: the default user.
+   */
+  shellUser?: string;
+  /**
    * The port a serial connection opens, offered alternatives for when it is
    * not found (#6932): a direct one's, or an agent-hosted one's (#6956).
    */
@@ -300,6 +317,10 @@ export function connectOverlayIdentity(config: {
     inner.distribution.trim() !== ""
       ? inner.distribution.trim()
       : undefined;
+  const shellUser =
+    sessionType === "wsl" || sessionType === "docker"
+      ? textSetting(inner, "user")?.trim()
+      : undefined;
   // An ad-hoc agent session names its port `serialPort` (#6956).
   const serialPort =
     sessionType !== "serial"
@@ -321,6 +342,7 @@ export function connectOverlayIdentity(config: {
     ...(shellProgram ? { shellProgram } : {}),
     ...(containerShell ? { containerShell } : {}),
     ...(distribution ? { distribution } : {}),
+    ...(shellUser ? { shellUser } : {}),
     ...(serialPort ? { serialPort } : {}),
     ...(serialAgentId ? { serialAgentId } : {}),
   };

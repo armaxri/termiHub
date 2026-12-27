@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Copy } from "lucide-react";
-import { Button } from "@/components/ui";
+import { Button, DetailsList } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAppInfo } from "@/hooks/useAppInfo";
 import { copyBuildInfo } from "@/services/helpActions";
@@ -108,7 +108,7 @@ export function BuildInfoBlock({
 
   return (
     <div className="build-info" data-testid={testId}>
-      <dl className="build-info__rows">
+      <DetailsList density="compact" className="build-info__rows">
         {rows.map((row) => (
           <BuildInfoRow
             key={row.key}
@@ -121,7 +121,7 @@ export function BuildInfoBlock({
           </BuildInfoRow>
         ))}
         {children}
-      </dl>
+      </DetailsList>
       {showCopy && (
         <CopyBuildInfoButton
           className="build-info__copy"

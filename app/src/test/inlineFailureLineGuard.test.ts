@@ -87,7 +87,9 @@ describe("one failure line (#8616)", () => {
       "components/Diagnostics/CrashReportViewer.tsx",
       "components/DynamicForm/GenerateSshKeyDialog.tsx",
       "components/DynamicForm/InstallSshKeyDialog.tsx",
-      "components/Settings/SharedCredentialDialog.tsx",
+      // SharedCredentialDialog's failure line is NewSecretFields' since its
+      // rename moved inline (#9688).
+      "components/CredentialStorage/NewSecretFields.tsx",
       "components/Settings/CredentialVaultImportDialog.tsx",
       "components/Settings/ConfirmedCommands.tsx",
       "components/Settings/SerialPortSettings.tsx",

@@ -62,7 +62,11 @@ export const ALLOWED = [
   { file: "app/src-tauri/src/terminal/agent_deploy_fake_host.rs", reason: "fake coreutils output" },
   { file: "app/src-tauri/src/terminal/backend.rs", match: "cmd /c", reason: "cmd command line" },
   { file: "app/src-tauri/src/utils/installer_identity.rs", reason: "msiexec property syntax" },
-  { file: "crates/core/src/backends/docker/hook.rs", reason: "POSIX shell hook line" },
+  {
+    file: "crates/core/src/session/shell.rs",
+    match: "eval",
+    reason: "POSIX shell hook line",
+  },
   { file: "crates/core/src/backends/ssh/remote_shell.rs", reason: "shell quoting and env lines" },
   { file: "crates/core/src/backends/ssh/sftp_ops.rs", reason: "sudo/sh command lines" },
   // ── JSON, CSS, HTTP, sandbox profiles and other machine text ───────────────

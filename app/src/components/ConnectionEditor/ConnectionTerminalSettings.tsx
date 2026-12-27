@@ -18,6 +18,7 @@ import {
   Select,
   Toggle,
   EmptyState,
+  ListRow,
 } from "@/components/ui";
 import { CustomRuleEditor } from "@/components/Settings/CustomRuleEditor";
 import { SettingsField } from "@/components/Settings/SettingsField";
@@ -150,11 +151,7 @@ function ConnectionAdditionalRules({ options, onChange }: ConnectionTerminalSett
           const isEditing = editor?.mode === "edit" && editor.id === rule.id;
           if (isEditing) return null;
           return (
-            <div
-              className="connection-additional-rule"
-              key={rule.id}
-              data-testid={`connection-additional-rule-${rule.id}`}
-            >
+            <ListRow as="div" key={rule.id} data-testid={`connection-additional-rule-${rule.id}`}>
               <Checkbox
                 checked={rule.enabled}
                 onCheckedChange={(checked) =>
@@ -213,7 +210,7 @@ function ConnectionAdditionalRules({ options, onChange }: ConnectionTerminalSett
                   data-testid={`connection-additional-rule-delete-${rule.id}`}
                 />
               </div>
-            </div>
+            </ListRow>
           );
         })}
 

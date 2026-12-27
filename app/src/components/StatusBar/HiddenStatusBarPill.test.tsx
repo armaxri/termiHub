@@ -103,6 +103,17 @@ describe("HiddenStatusBarPill (#9500)", () => {
     expect(find("status-bar-pill")).toBeNull();
   });
 
+  it("shows a running automation with the bar's own chip (#9552)", () => {
+    useAppStore.setState({
+      macroPlayback: { macroId: "keys", macroName: "Keys", tabId: "t", total: 10, played: 4 },
+    });
+    render();
+    expect(find("status-bar-pill")).not.toBeNull();
+    expect(find("notification-bell")).toBeNull();
+    expect(find("schedule-status")).toBeNull();
+    expect(find("automation-run-status")?.textContent).toBe("1 automation running · 40 % typed");
+  });
+
   it("renders nothing while the status bar is shown: the bar carries both", () => {
     useAppStore.setState({
       layoutConfig: { ...DEFAULT_LAYOUT },

@@ -1034,7 +1034,7 @@ describe("row actions", () => {
   it("opens the same menu by right-click, … and Shift+F10, in the shared words (#7908)", async () => {
     await render();
     const entries = expectOneRowMenu(query("automation-item-macro-1")!);
-    const hint = /(Enter|F2|Delete|Ctrl\+Shift\+[↑↓]|⌘⇧[↑↓])$/;
+    const hint = /(Enter|Space|F2|Delete|Ctrl\+Shift\+[↑↓]|⌘⇧[↑↓])$/;
     expect(entries.map((e) => e.replace(hint, ""))).toEqual([
       "Run",
       "Run on…",
@@ -1432,6 +1432,46 @@ describe("keyboard and screen reader", () => {
     expect(document.activeElement).toBe(query("automation-item-workflow-2"));
     key(document.activeElement!, "d");
     expect(document.activeElement).toBe(query("automation-item-workflow-1"));
+  });
+
+  it("runs the focused automation with Space, as a connection or a service (#9554)", async () => {
+    await render();
+    const row = query("automation-item-workflow-1")!;
+    // Announced with the row's other keys.
+    expect(row.getAttribute("aria-keyshortcuts")!.split(" ")).toContain("Space");
+    act(() => row.focus());
+    key(row, " ");
+    expect(storeFns.runAutomation).toHaveBeenCalledWith("workflow-1");
+    // A held-down Space runs it once.
+    key(row, " ", { repeat: true });
+    expect(storeFns.runAutomation).toHaveBeenCalledTimes(1);
+    // The menu lists the key on Run, where every other row lists its keys.
+    openAutomationRowMenu("workflow-1");
+    const run = query("automation-menu-run-workflow-1")!;
+    expect(run.querySelector(".ui-menu__shortcut")?.textContent).toBe("Space");
+  });
+
+  it("stops a running automation with Space, and shows the key on Stop (#9554)", async () => {
+    setWorkflowRunViewForTest({
+      run: {
+        runId: "r1",
+        workflowId: "workflow-1",
+        workflowName: "Deploy prep",
+        tabId: "tab-a",
+        total: 1,
+        completed: 0,
+      },
+      output: null,
+    });
+    await render();
+    const row = query("automation-item-workflow-1")!;
+    act(() => row.focus());
+    key(row, " ");
+    expect(storeFns.cancelWorkflowRun).toHaveBeenCalledWith();
+    expect(storeFns.runAutomation).not.toHaveBeenCalled();
+    openAutomationRowMenu("workflow-1");
+    const stop = query("automation-menu-stop-workflow-1")!;
+    expect(stop.querySelector(".ui-menu__shortcut")?.textContent).toBe("Space");
   });
 
   it("leaves Enter and letters on a row's button to the button", async () => {

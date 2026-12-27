@@ -22,6 +22,7 @@ import { withActionAccelerator } from "@/services/keybindings";
 import { networkToolIcon } from "@/components/NetworkTools/networkToolIcon";
 import { serviceKindIcon, type ServiceKindType } from "@/utils/serviceKindIcons";
 import { TabStatus } from "@/utils/tabStatus";
+import { paneSessionKind, tabKindHoldsSession } from "@/utils/tabLiveSession";
 import type { SessionEndKind } from "./dropCopy";
 import { TabConnectionIcon } from "./TabConnectionIcon";
 import { TabStatusMark } from "./TabStatusMark";
@@ -416,6 +417,7 @@ export function Tab({
     !!tab.agentErrorMeta?.deletedConnection
   );
   const isTerminalTab = tab.contentType === "terminal";
+  const holdsSession = tabKindHoldsSession(tab.contentType);
   // A text size override (#8835): its Reset item and the tab's size badge.
   const textSizeOverride = useAppStore((s) => (isTerminalTab ? s.tabTextSize[tab.id] : undefined));
   // A saved tunnel's or file server's tab shows its service's state (#6777),
@@ -707,7 +709,9 @@ export function Tab({
   // menus (#7928): the shared tab-management items around a terminal's own.
   const menuEntries = terminalTabMenuItems({
     config: tab.config,
-    sessionAction: isTerminalTab ? (sessionAction ?? null) : null,
+    paneSession: paneSessionKind(tab.contentType) !== null,
+    // A remote desktop and a file browser get Disconnect and Reconnect too (#9542, #9550).
+    sessionAction: holdsSession ? (sessionAction ?? null) : null,
     onSessionAction,
     onRename,
     onPin,
@@ -717,7 +721,7 @@ export function Tab({
     onStopAutomation: runningAutomation ? onStopAutomation : undefined,
     onRunAutomation: isTerminalTab && !runningAutomation ? onRunAutomation : undefined,
     broadcastSection: isTerminalTab ? <TerminalBroadcastMenuItems tabId={tab.id} /> : undefined,
-    onEndSession: isTerminalTab ? onDisconnect : undefined,
+    onEndSession: holdsSession ? onDisconnect : undefined,
     onToggleMaximize,
     onRevealInFileBrowser,
     onCopyPath,

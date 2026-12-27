@@ -1,4 +1,5 @@
 import type { GraphicalSessionState } from "@/types/remoteDesktop";
+import type { FileBrowserTabState } from "@/types/terminal";
 import { connectionStateWord, graphicalConnectionState } from "@/utils/connectionStateCopy";
 import {
   graphicalEndCause,
@@ -406,4 +407,37 @@ export function remoteDesktopTabMark(
     endKind: remoteDesktopTabEndKind(state),
     label: connectionStateWord(graphicalConnectionState(state)),
   };
+}
+
+/**
+ * The tab mark of a terminal-less file-browser tab (#9550), with the marks a
+ * terminal tab uses: connecting spins, a failed connect shows the failed
+ * mark, and a session its Disconnect ended shows the ended mark. `undefined`
+ * (the tab's pane has not reported a state yet) draws none.
+ */
+export function fileBrowserTabStatus(
+  state: FileBrowserTabState | undefined
+): TabStatus | undefined {
+  switch (state) {
+    case "connecting":
+      return "connecting";
+    case "connected":
+      return "connected";
+    case "failed":
+      return "failed";
+    case "ended":
+      return "disconnected";
+    case undefined:
+      return undefined;
+  }
+}
+
+/**
+ * How an ended file-browser tab ended (#9550): only its Disconnect ends it,
+ * so the user's own end. `undefined` while the session has not ended.
+ */
+export function fileBrowserTabEndKind(
+  state: FileBrowserTabState | undefined
+): SessionEndKind | undefined {
+  return state === "ended" ? "user" : undefined;
 }
