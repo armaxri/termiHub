@@ -2799,6 +2799,43 @@ describe("appStore — scheduled runs", () => {
     expect(injected.map((i) => i.tabId).sort()).toEqual(["tab-a", "tab-b"]);
   });
 
+  it("offers Stop and Hide on its progress toast; Stop stops the runs in flight (#9497)", async () => {
+    seedSettings({
+      broadcastGroups: [{ id: "g1", name: "Web", connectionIds: ["conn-a", "conn-b"] }],
+    });
+    useAppStore.setState({ workflows: [workflow("w1", [cmd("hold"), cmd("after")])] });
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let holding = 0;
+    registerTerminalInputInjector(async (tabId, data) => {
+      injected.push({ tabId, data });
+      if (data === "hold\n") {
+        holding += 1;
+        await gate;
+      }
+      return true;
+    });
+    const loading = vi.spyOn(toast, "loading");
+
+    const done = executeScheduledRun(
+      fire({ targets: { kind: "broadcast-group", groupId: "g1" } }),
+      store
+    );
+    await vi.waitFor(() => expect(holding).toBe(2));
+    const shown = loading.mock.calls.find(([title]) => title === "Scheduled run “Health”");
+    expect(shown?.[1]?.cancel?.label).toBe("Hide");
+    expect(shown?.[1]?.action?.label).toBe("Stop");
+    shown?.[1]?.action?.onClick();
+    release();
+    const report = await done;
+
+    // Neither terminal got its second step: the unattended typing stopped.
+    expect(injected.filter((i) => i.data === "after\n")).toEqual([]);
+    expect(report.outcome).not.toBe("completed");
+    const statuses = vi.mocked(apiRecordWorkflowRun).mock.calls.map(([r]) => r.status);
+    expect(statuses).toEqual(["cancelled", "cancelled"]);
+  });
+
   it("skips with a reason when no target connection is connected here", async () => {
     useAppStore.setState({ workflows: [workflow("w1", [cmd("uptime")])] });
 
