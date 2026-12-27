@@ -186,6 +186,7 @@ import {
   renamedConnectionTarget,
   type RenamedConnectionFocus,
 } from "./renamedConnectionFocus";
+import { revealSidebarView } from "@/services/sidebarFocus";
 
 /** Whether the saved connections hold a match for `filter` (a folder name counts, #6840). */
 function savedMatch(filter: ConnectionTreeFilter): boolean {
@@ -703,7 +704,6 @@ const ConnectionItem = memo(function ConnectionItem({
   const plugins = useAppStore((s) => s.plugins);
   const pluginsLoaded = useAppStore((s) => s.pluginsLoaded);
   const selectPlugin = useAppStore((s) => s.selectPlugin);
-  const setSidebarView = useAppStore((s) => s.setSidebarView);
   const openTunnelEditorTab = useAppStore((s) => s.openTunnelEditorTab);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   // Remote agents are experimental (#8516): so is starting one from a row (#9470).
@@ -717,8 +717,8 @@ const ConnectionItem = memo(function ConnectionItem({
   const handleManagePlugin = useCallback(() => {
     if (!pluginIssue) return;
     if (pluginIssue.installed) selectPlugin(pluginIssue.pluginId);
-    else setSidebarView("plugins");
-  }, [pluginIssue, selectPlugin, setSidebarView]);
+    else revealSidebarView("plugins");
+  }, [pluginIssue, selectPlugin]);
 
   const jumpHosts = getJumpHosts(connection.config);
   // Where the connection connects to, for its "Network tools" submenu (#6833).
