@@ -1,5 +1,4 @@
 import { registeredDefaultState } from "./settingDefaultRules";
-import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { Checkbox, Toggle } from "@/components/ui";
 import {
@@ -12,6 +11,7 @@ import {
 import { SettingsField } from "./SettingsField";
 import "./MonitoringSettingsFields.css";
 import { settingAnchor } from "./settingsAnchors";
+import { useSettingsSave } from "./settingsSave";
 
 /**
  * Host-monitoring defaults (#5754): whether local shell tabs collect host
@@ -20,13 +20,13 @@ import { settingAnchor } from "./settingsAnchors";
  */
 export function MonitoringSettingsFields() {
   const settings = useProjectedSettings();
-  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
+  const saveSettings = useSettingsSave();
   const shown = resolveStatusBarMetrics(settings.statusBarMetrics);
 
   /** Persist the chip set as an explicit list, kept in display order. */
   const toggleMetric = (metric: StatusBarMetric, checked: boolean) => {
     const next = STATUS_BAR_METRICS.filter((m) => (m === metric ? checked : shown.has(m)));
-    updateSettingsWith((s) => ({ ...s, statusBarMetrics: next }));
+    saveSettings((s) => ({ ...s, statusBarMetrics: next }));
   };
 
   return (
@@ -39,13 +39,13 @@ export function MonitoringSettingsFields() {
         hintTestId="settings-monitor-local-shells-hint"
         helpTestId="settings-monitor-local-shells-help"
         defaultState={registeredDefaultState("monitorLocalShells", settings, () =>
-          updateSettingsWith((s) => ({ ...s, monitorLocalShells: undefined }))
+          saveSettings((s) => ({ ...s, monitorLocalShells: undefined }))
         )}
       >
         <Toggle
           checked={settings.monitorLocalShells ?? false}
           onCheckedChange={(checked) =>
-            updateSettingsWith((s) => ({ ...s, monitorLocalShells: checked }))
+            saveSettings((s) => ({ ...s, monitorLocalShells: checked }))
           }
           data-testid="toggle-monitor-local-shells"
         />
@@ -60,7 +60,7 @@ export function MonitoringSettingsFields() {
         defaultState={registeredDefaultState(
           "statusBarMetrics",
           settings,
-          () => updateSettingsWith((s) => ({ ...s, statusBarMetrics: undefined })),
+          () => saveSettings((s) => ({ ...s, statusBarMetrics: undefined })),
           {
             defaultText: DEFAULT_STATUS_BAR_METRICS.map((m) => STATUS_BAR_METRIC_LABELS[m]).join(
               ", "

@@ -257,6 +257,11 @@ fn failed_startup_swap_leaves_keychain_credentials_unchanged() {
 
     assert!(warning.message.contains(UNCHANGED), "{}", warning.message);
     assert!(!warning.message.contains(KEPT));
+    // #9370: the startup dialog words it as a failed restore, not a repair.
+    assert_eq!(
+        warning.kind,
+        crate::connection::recovery::RecoveryWarningKind::RestoreFailed
+    );
     assert!(!dst.path().join(PENDING_DIR).exists());
     assert!(!dst.path().join(DEFERRED_IMPORT_FILE).exists());
 
@@ -374,6 +379,10 @@ fn credential_changed_after_the_restore_is_not_overwritten() {
     let warning = apply_deferred_import(dst.path(), &store).expect("the skip is reported");
 
     assert!(warning.message.contains("changed after the restore"));
+    assert_eq!(
+        warning.kind,
+        crate::connection::recovery::RecoveryWarningKind::RestoreFailed
+    );
     assert_eq!(store.value("Local").as_deref(), Some("saved-after-restore"));
     assert_eq!(store.value("Other").as_deref(), Some(ADDED_SECRET));
     assert_eq!(store.seal_key_count(), 0);

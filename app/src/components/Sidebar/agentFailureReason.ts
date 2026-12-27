@@ -6,6 +6,7 @@
 import { t } from "@/i18n/catalog";
 import { connectionVerb } from "@/utils/connectionStateCopy";
 import { LOOK_UP_HOST_LABEL, PING_HOST_LABEL } from "@/utils/networkToolActions";
+import { SSH_AGENT_SETUP_LABEL } from "@/utils/sshAgentSetup";
 import { offersRetry } from "./rowReasonRetry";
 import { setupFailureReasonText, setupFailureView } from "./agentSetupProgress";
 import type { AgentSetupFailure } from "@/store/agentSetupStatus";
@@ -20,6 +21,7 @@ export type AgentFailureStepId =
   | "reconnect"
   | "edit"
   | "review-key"
+  | "ssh-agent-setup"
   | "copy-command"
   | "setup"
   | "update"
@@ -65,8 +67,12 @@ const STEP_LABELS: Record<AgentFailureStepId, string> = {
   edit: t("agent.action.edit"),
   // Reconnecting asks about the host key again, as on a terminal tab (#6591).
   "review-key": t("connection.action.reviewKey"),
-  // The ssh-agent start command a terminal tab shows (#6591).
-  "copy-command": "Copy start command",
+  // Opens the shell tab that starts this computer's ssh-agent and adds the
+  // keys, as the connection editor's button does (#9467).
+  "ssh-agent-setup": SSH_AGENT_SETUP_LABEL,
+  // The ssh-agent start command a terminal tab shows (#6591), named for what
+  // it copies (#9467).
+  "copy-command": "Copy ssh-agent command",
   setup: "Set up agent",
   update: "Update agent",
   "force-reconnect": "Force reconnect",
@@ -76,6 +82,13 @@ const STEP_LABELS: Record<AgentFailureStepId, string> = {
   // Says what it opens: the full error, not a log or the settings (#6526).
   details: "Show error",
 };
+
+/**
+ * What a remote agent's row says when this computer's ssh-agent is not running
+ * or holds no keys (#9467): the local side, so it never reads as the termiHub
+ * agent on the host failing.
+ */
+export const AGENT_AUTH_TEXT = "Your SSH key agent isn't running or has no keys on this computer.";
 
 /** What an agent too old for this termiHub says, on a failed connect or a connected row. */
 function outdatedAgentText(host: string): string {
@@ -110,9 +123,11 @@ const BY_CATEGORY: Record<
     steps: ["edit"],
     fixes: true,
   },
+  // The SSH key agent on this computer, not the termiHub agent on the host
+  // (#9467): Set up SSH agent leads, as in the connection editor.
   "agent-auth": {
-    text: (_host, error) => `${error.title}.`,
-    steps: ["copy-command", "edit"],
+    text: () => AGENT_AUTH_TEXT,
+    steps: ["ssh-agent-setup", "copy-command", "edit"],
     fixes: true,
   },
   // Review host key connects again itself (#6591).
@@ -182,7 +197,7 @@ function fixableSteps(error: ClassifiedAgentError): { id: AgentFailureStepId; fi
 
 /**
  * The next steps for `error`, without Show error (#6591): the row and the
- * error dialog offer the same ones. Copy start command only while there is a
+ * error dialog offer the same ones. Copy ssh-agent command only while there is a
  * command to copy. Reconnect leads when no step fixes the failure (#9167).
  */
 export function agentFailureSteps(error: ClassifiedAgentError): AgentFailureStepId[] {
@@ -282,4 +297,25 @@ export function agentSetupFailureError(failure: AgentSetupFailure): ClassifiedAg
  */
 export function isAgentNotInstalledError(lastError: string | null | undefined): boolean {
   return !!lastError && classifyAgentError(lastError).category === "agent-missing";
+}
+
+/**
+ * The steps a failed agent's row menu already takes another way (#9338):
+ * Reconnect and Review key are its Reconnect, Set up is its Set up agent…,
+ * Edit its Edit….
+ */
+const MENU_TAKES: ReadonlySet<AgentFailureStepId> = new Set<AgentFailureStepId>([
+  "reconnect",
+  "review-key",
+  "setup",
+  "edit",
+]);
+
+/**
+ * The steps of an agent's reason line its row menu lists too (#9338): every
+ * step no other item of the menu takes, so the keyboard reaches each one while
+ * the line's own buttons are pointer-only in the Remote agents tree.
+ */
+export function agentReasonMenuSteps(reason: AgentFailureReason | null): AgentFailureStep[] {
+  return reason ? reason.steps.filter((step) => !MENU_TAKES.has(step.id)) : [];
 }

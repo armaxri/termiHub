@@ -1,5 +1,6 @@
 import type { FileEntry } from "@/types/connection";
 import type { FileClipboard } from "@/store/appStore";
+import type { TransferGroup } from "@/types/transfer";
 import { normalizeDirPath, parentDir } from "@/utils/paths";
 import { entryNameKey, isRawAddress, pathBytes } from "@/utils/rawPath";
 import { errorMessage } from "@/utils/errorMessage";
@@ -198,6 +199,11 @@ export interface UploadTargetOptions {
   overwrite?: boolean;
   /** The folder to upload into; the current folder when left out (#8932). */
   destDir?: string;
+  /**
+   * The multi-file batch the file is one of (#9402): its queued transfer
+   * carries the group, so the Transfers panel shows the batch as one row.
+   */
+  group?: TransferGroup;
 }
 
 /**

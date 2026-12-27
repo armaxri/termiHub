@@ -83,7 +83,7 @@ type can use one. The `${VAR}` hint sits once, at the first field that expands i
 - **Docker** — **Start from** sets how the connection gets its container; **Runtime** (Auto, Docker or Podman) comes before the container lists, because they come from that runtime:
   - **New container** (default) — pull the image, start a fresh container, and remove it on disconnect (unless turned off).
   - **Existing container** — open a shell in a container you already started. Pick it from the list of the runtime's containers (grouped by Compose project, running ones first) or type its name or ID. Stopped containers are marked **Stopped**; when you pick one, the editor notes that termiHub offers to start it when you connect (**Start container and connect**). It is never stopped or removed.
-  - **Compose service** — name a Docker Compose service as `project/service` (pick it from the list or type it). At connect time termiHub finds the service's running container by its Compose labels, so `docker compose up --force-recreate` or a scale change that renames the container does not break the connection. If the service runs several replicas, the running one with the lowest replica number (`com.docker.compose.container-number`) is used. If none is running, the connection fails with a "not found" error. This works for local and agent-hosted connections.
+  - **Compose service** — name a Docker Compose service as `project/service` (pick it from the list or type it). At connect time termiHub finds the service's running container by its Compose labels, so `docker compose up --force-recreate` or a scale change that renames the container does not break the connection. If the service runs several replicas, the running one with the lowest replica number (`com.docker.compose.container-number`) is used. A service with no running replica is marked **Stopped** in the list, and the editor notes that termiHub offers to start it when you connect. Connecting to it then shows **Compose service not running** with **Start service and connect**, which starts the replica a connect would pick (the lowest replica number) and opens the shell in it. A service with no containers at all fails with "Container not found". This works for local and agent-hosted connections.
   - **Shell** suggests Auto (bash when the container has it, else sh), bash, sh, zsh and ash; you can also type any other shell or path.
 - **WSL** — Open a session in a Windows Subsystem for Linux distribution (Windows only). Distribution lists the installed distributions. With none installed, the form shows the `wsl --install` command and a Refresh button. If termiHub cannot read the list (the WSL service fails to start, a policy blocks `wsl.exe --list`, or it does not answer within 5 seconds), the form names the reason and you can type the distribution's name instead.
 - **FTP / FTPS** — File-transfer connection with a managed transfer queue.
@@ -169,11 +169,16 @@ the agent runs as that user.
 
 1. Turn on **Settings → General → Allow experimental features**.
 2. In the **Connections** sidebar, click **New remote agent** (the **+** in the **Remote agents**
-   section header).
-3. On the **Connection** tab, enter the server's SSH host, port, user and authentication, and
-   save.
-4. The new agent's row says the agent is not installed yet. Click **Set up agent** (also in the
-   agent's … menu as **Set up agent…**).
+   section header). For a server you already have as an SSH connection, choose **Use as remote
+   agent…** in that connection's right-click or … menu instead: the editor opens with its host,
+   port, user, sign-in method, key path and shared credential copied (never a password). A
+   connection that goes through a jump host says so: the agent connects to the server directly.
+3. On the **Connection** tab, enter the server's SSH host, port, user and authentication, or use
+   **Fill from ~/.ssh/config…** beside **Host** to copy them from one OpenSSH config entry.
+   **Test** checks that this SSH sign-in works, without saving or touching the agent. Then
+   click **Save and connect** (or **Save** to connect later).
+4. On a server without the agent yet, the new agent's row says the agent is not installed.
+   Click **Set up agent** (also in the agent's … menu as **Set up agent…**).
 5. The setup dialog detects the server's platform. Check **Target architecture**, pick the
    **Binary source** (**Download from GitHub** fetches the build that matches this termiHub;
    **Use local file** sends a binary you already have) and the **Remote install path**, then
@@ -209,13 +214,17 @@ What the agent stores on the server, and how to remove it, is in
 reaches the agent: host, port, user, authentication and the agent binary. **Agent** holds what
 the agent does once it runs:
 
-- **Features** — **System monitoring**, **File browser (SFTP)** and **Docker sessions**.
 - **Session defaults** — **Default shell** (picked from the shells the agent reports while it is
-  connected; empty means auto-detect) and **Starting directory**. While the agent is offline the
-  field says so and offers **Connect agent**.
+  connected; empty means auto-detect) and **Starting directory**. **New shell session** (agent
+  menu and command palette) opens in both. A default shell the agent does not list falls back to
+  the first shell it lists; an empty starting directory leaves the shell's own default. While the
+  agent is offline the field says so and offers **Connect agent**.
 - **Background sessions** — the scrollback buffer the agent keeps per background session
   (1–64 MiB, for sessions started after the change).
-- **Diagnostics** — the agent's **Log level** and **Verbose protocol tracing**.
+- **Diagnostics** — the agent's **Log level** and **Verbose protocol tracing**. Both apply at once
+  while the agent is connected, and on every connect. Verbose protocol tracing logs every message
+  between termiHub and the agent, with passwords, passphrases, keys and tokens removed. A
+  `RUST_LOG` set on the agent host overrides the log level.
 
 These settings are saved with the connection on this computer, never on the agent host, and sent
 to the agent when it connects.
@@ -384,9 +393,12 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   goes once you show the tab. A bell in a tab that is not shown is announced to screen readers,
   at most once every 30 seconds per tab. **Settings ▸ Terminal ▸ Mark background tabs with new
   output** switches the output dot off; the bell mark always shows.
-- A bell in the tab you are looking at flashes the terminal's edge once (a still outline for a
-  second when motion is reduced). If termiHub's window is in the background, the dock or taskbar
-  marks it too. Repeated bells flash at most once a second and mark the window at most once every
+- A bell in the tab you are looking at tints the terminal briefly. It is a tint, not a frame, so
+  in a split it never looks like the active pane. When motion is reduced the tint holds still
+  for a second and a **Bell** chip shows in the terminal's corner; in high-contrast (forced
+  colours) mode the chip shows instead of the tint. With screen-reader mode on, the bell is
+  announced ("Bell"), at most once every 30 seconds per tab. If termiHub's window is in the
+  background, the dock or taskbar marks it too. Repeated bells flash at most once a second and mark the window at most once every
   30 seconds. **Settings ▸ Terminal ▸ Bell** chooses **Visual** (the default) or **Off**; Off
   stops the flash and the window mark, and a tab that is not shown still gets its bell mark.
 - **Right-click** inside a terminal for Copy selection, Paste, Select all, Find in terminal, Split right and
@@ -602,7 +614,8 @@ sessions in a hidden group keep running, so switching groups never disconnects a
   group.
 - With two or more groups, each shows as a chip on the left of the toolbar. Click a chip to switch
   to it; `Cmd+Shift+]` / `Cmd+Shift+[` (`Ctrl+Shift+]` / `Ctrl+Shift+[`) go to the next or
-  previous group.
+  previous group, and so do `Cmd+Shift+PageDown` / `Cmd+Shift+PageUp`
+  (`Ctrl+Shift+PageDown` / `Ctrl+Shift+PageUp`) on keyboards without plain bracket keys.
 - **Double-click** a chip or press <kbd>F2</kbd> on it to rename it in place, as a tab renames; an
   empty name brings back "Group N". **Right-click** it for Rename, Set color…, Move left,
   Move right, Close tab group and Close other groups. Drag chips to reorder them; chips that do not
@@ -766,8 +779,10 @@ Open the **Workspaces** view in the Activity Bar.
 
 - **Save current layout** saves the open tabs and splits as a new workspace. With several tab
   groups you choose **All tab groups** or **Active group only**. While a workspace is active,
-  **Update "name"** replaces its saved layout with the open tabs, and **Save as new workspace**
-  keeps it as a copy. Once you open, close or move tabs, the workspace item in the status bar
+  **Update "name"** replaces its saved layout with the open tabs; its notification offers
+  **Undo**, which puts the previous layout back. **Save as new workspace** keeps the open tabs
+  as a new workspace with its own name and description; it never updates the active one, and
+  Enter saves only once a name is typed. Once you open, close or move tabs, the workspace item in the status bar
   reads "name · changed" and the workspace's row is marked **Active · changed**; **Update
   "name"** is also in the status-bar item's menu. While the open tabs match the saved
   workspace, Update is disabled ("Matches the saved workspace"). Settings tabs are never saved
@@ -814,6 +829,14 @@ Open the **Workspaces** view in the Activity Bar.
   **Active**. The open tabs stay open. It is in the active workspace's right-click menu, in the
   menu of the workspace item in the status bar, and in the command palette. Closing the
   workspace's tabs does not leave it.
+- **Folders** group workspaces, for example per customer or environment. They work as
+  connection and automation folders do: **New folder** in the toolbar's **⋯** creates one, F2
+  renames it, and you drag workspaces into it or use **Move to folder** in the row's menu.
+  Folders nest, open and close with the arrow keys and remember it, and the **⋯** has **Collapse
+  all**, **Expand all** and **Sort by name**. Deleting a folder asks first, can be undone, and
+  moves what it held a level up. Search finds workspaces inside closed folders. A closed folder
+  that holds the active workspace is marked with a dot. Exported workspaces carry their folder,
+  and importing them creates the folders that are missing.
 - With **Reopen last tabs on startup** on, the active workspace stays active after a restart.
 - From the [command line](#command-line): `termihub --workspace <name>` (or `-w`) opens a saved
   workspace, `termihub --workspace-file <file.json>` opens one from a file, and
@@ -868,7 +891,7 @@ termiHub works with files on this computer and on your servers (SSH/SFTP, FTP/FT
 - **The transfer view** puts this computer and a server side by side to copy files both ways. Open it from a connection's **Open transfer view**, the File browser's ⋯ menu, or **Open transfer view…** in the command palette. The server side's **Remote connection** picker lists the open sessions it can browse with their type icon and the name their tab shows, so two sessions of one connection read `web-01` and `web-01 (2)`, each with the account and host it browses below. A remote desktop whose file transfer is ready is listed by its route (for example `desk.example · SFTP`), so you can copy to and from it without opening a second connection. Each side looks and works like the File browser: the same rows, the same Back, Forward, Up and Refresh buttons, and the same ⋯ menu with **Bookmarks** and **Show hidden files**, and a row's menu with the same **Copy as text** (**Copy name**, **Copy path**) and, on this computer, the same item that shows the file in your system's file manager. In a small window (800×600) the sidebar steps aside while the transfer view is the active tab, so both sides stay side by side; the activity bar still opens it over the view. Where the sides must stack, each keeps its path and its Back, Forward, Up and Refresh buttons on one line, so more files show.
 - **Names that already exist:** copying, moving, pasting or uploading onto a name the folder already holds asks first, the same way everywhere: **Skip**, **Keep both** (the copy gets a free name like `report (1).txt`) or replace it. For several files one question covers them all, or **Choose for each item**. A folder copied onto a folder of the same name is merged into it: the question says how many files inside have the same name and will be replaced, and with none it is a plain **Merge**. A folder can't be moved or renamed onto a folder of the same name: the question says so, and the move needs a new name first, or a copy to merge.
 - **Naming files and folders:** **New file**, **New folder** and **Rename** open a name field in the list, in the File browser and in the transfer view alike. <kbd>Enter</kbd> or clicking elsewhere saves, <kbd>Escape</kbd> cancels. A name with `/` or `\`, `.` or `..`, or a name the folder already holds is refused under the field. On Windows, a folder on this computer also refuses the names Windows can't hold: `< > : " | ? *`, a name ending with a dot or a space, and the device names CON, PRN, AUX, NUL, COM1–COM9 and LPT1–LPT9 (with or without an extension). When the folder can't take the new file or folder (for example, you don't have permission), the field stays open on what you typed and says why.
-- **Transfers** — uploads and downloads run in the background and are listed in the docked **Transfers** panel, where you can pause, resume, cancel or retry them. Each row names the server it goes to or comes from (for example `deploy@build (SFTP) · /srv/data`), the way the File browser names it; when every row is on one server, the panel header names it once instead. Copies made in the transfer view are listed here too. A folder upload, download or paste is one folder row: it shows the whole copy's progress and how many of its files landed out of the whole folder (for example _38 of 212 files_), counted as the copy starts, and its pause, cancel and retry act on that copy's files only, never on other transfers. When a file fails, the folder row names it. Click the arrow before the folder's name to show or hide its files; the panel header and the status bar count the folder copy as one transfer. **Retry failed** retries every failed transfer at once, and **Clear finished** removes every transfer that is no longer running (done, failed or cancelled). Open the panel with **Show transfers** in the palette or the count in the status bar. Failed transfers are counted with the failure mark in the panel header, the status bar and the file browser's transfer line.
+- **Transfers** — uploads and downloads run in the background and are listed in the docked **Transfers** panel, where you can pause, resume, cancel or retry them. Each row names the server it goes to or comes from (for example `deploy@build (SFTP) · /srv/data`), the way the File browser names it; when every row is on one server, the panel header names it once instead. Copies made in the transfer view are listed here too. A folder upload, download or paste is one folder row: it shows the whole copy's progress and how many of its files landed out of the whole folder (for example _38 of 212 files_), counted as the copy starts, and its pause, cancel and retry act on that copy's files only, never on other transfers. Several files downloaded, uploaded or dropped at once are one row the same way (for example _12 files_ into `/srv/app`): every file is queued at once, so the row's Cancel, or **Cancel all**, also stops the files that have not started, pausing one file does not hold back the others, and the files still waiting are there again after a relaunch. When a file fails, the folder row names it. Such a copy reports once, when it is done, in one notification (for example _Downloaded 40 files to ~/Downloads_, or _Couldn't upload 12 files to /srv/app_ with **Retry failed** and **Show transfers**), never once per file; while it runs, its row is the progress. Click the arrow before the folder's name to show or hide its files; the panel header and the status bar count the folder copy as one transfer. **Retry failed** retries every failed transfer at once, and **Clear finished** removes every transfer that is no longer running (done, failed or cancelled). Open the panel with **Show transfers** in the palette or the count in the status bar. Failed transfers are counted with the failure mark in the panel header, the status bar and the file browser's transfer line.
 - **Bookmarks** keep the folders you visit often, per server (⋯ ▸ **Bookmarks**).
 - **A folder that won't open** stays closed and the folder you were in stays on screen. The message names the folder that failed and says why ("Couldn't open “secret”: you don't have permission."). When Retry can't help (no permission, the folder is gone), the first button is **Stay in** the folder you were in; **Retry** is still offered next to it.
 - **Editing:** double-click a file to edit it in the [built-in editor](#built-in-editor), remote files included; saving writes it back to the server. Right-click a remote file or folder to rename, delete, change its permissions or owner, or open it in VS Code.
@@ -910,11 +933,13 @@ them. A transfer-view side shows the same, with **New folder**.
 
 **Right-click** a file or folder for its actions (see **Editing** above).
 
-**Download…** saves one file under a name you choose (**Save as**). On a folder, or on several
-selected items (**Download… (N items)**), it asks once for a folder on this computer and copies
-everything into it, a folder with all its contents. Names the folder already holds are asked about
-in one question for all of them: skip, keep both, replace, or choose for each. Each item then runs
-in the Transfers queue where the connection supports it.
+**Download…** asks for a folder on this computer and copies the item into it: one file, a folder
+with all its contents, or several selected items (**Download… (N items)**) at once. The picker
+opens in the folder the last download went to. A name the folder already holds is asked about
+before anything is replaced: skip, keep both, or replace, with both files' size and date; several
+such names are asked about in one question, with a choice for each. Each item then runs in the
+Transfers queue where the connection supports it. On this computer the same action is **Save a
+copy…**.
 
 A name that is not valid text (UTF-8) on its system is shown dimmed, in italics and with a warning
 sign. termiHub can only show such a name approximately. On this computer and through an agent it
@@ -1264,21 +1289,21 @@ day.
 
 The most-used default shortcuts:
 
-| Action                         | macOS                         | Windows / Linux                     |
-| ------------------------------ | ----------------------------- | ----------------------------------- |
-| New local terminal             | `` Cmd+Shift+` ``             | `` Ctrl+Shift+` ``                  |
-| Close active tab               | `Cmd+W`                       | `Ctrl+Shift+W`                      |
-| Next / previous tab            | `Ctrl+Tab` / `Ctrl+Shift+Tab` | `Ctrl+Tab` / `Ctrl+Shift+Tab`       |
-| Reopen closed tab              | `Ctrl+Cmd+T`                  | `Alt+Shift+T`                       |
-| Command palette                | `Cmd+P` / `Cmd+Shift+P`       | `Ctrl+Shift+P`                      |
-| Find in terminal               | `Cmd+F`                       | `Ctrl+Shift+F`                      |
-| Jump to previous / next prompt | `Cmd+Up` / `Cmd+Down`         | `Ctrl+Shift+Up` / `Ctrl+Shift+Down` |
-| Split right / split down       | `Cmd+\` / `Cmd+Shift+\`       | `Alt+Shift+\` / `Alt+Shift+-`       |
-| Toggle sidebar                 | `Cmd+B`                       | `Ctrl+Shift+B`                      |
-| Open settings                  | `Cmd+,`                       | `Ctrl+,`                            |
-| Show all keyboard shortcuts    | `Cmd+K` `Cmd+S`               | `Ctrl+F1`                           |
-| … outside a terminal           | `F1`                          | `F1`                                |
-| Save file (in editor)          | `Cmd+S`                       | `Ctrl+S`                            |
+| Action                         | macOS                                             | Windows / Linux                                               |
+| ------------------------------ | ------------------------------------------------- | ------------------------------------------------------------- |
+| New local terminal             | `` Cmd+Shift+` `` / `Cmd+T`                       | `` Ctrl+Shift+` `` / `Alt+Shift+N`                            |
+| Close active tab               | `Cmd+W`                                           | `Ctrl+Shift+W`                                                |
+| Next / previous tab            | `Ctrl+Tab` / `Ctrl+Shift+Tab`                     | `Ctrl+Tab` / `Ctrl+Shift+Tab`                                 |
+| Reopen closed tab              | `Ctrl+Cmd+T`                                      | `Alt+Shift+T`                                                 |
+| Command palette                | `Cmd+P` / `Cmd+Shift+P`                           | `Ctrl+Shift+P`                                                |
+| Find in terminal               | `Cmd+F`                                           | `Ctrl+Shift+F`                                                |
+| Jump to previous / next prompt | `Cmd+Up` / `Cmd+Down`                             | `Ctrl+Shift+Up` / `Ctrl+Shift+Down`                           |
+| Split right / split down       | `Cmd+\` / `Cmd+D` / `Cmd+Shift+\` / `Cmd+Shift+D` | `Alt+Shift+\` / `Alt+Shift+D` / `Alt+Shift+-` / `Alt+Shift+O` |
+| Toggle sidebar                 | `Cmd+B`                                           | `Ctrl+Shift+B`                                                |
+| Open settings                  | `Cmd+,`                                           | `Ctrl+,`                                                      |
+| Show all keyboard shortcuts    | `Cmd+K` `Cmd+S`                                   | `Ctrl+F1`                                                     |
+| … outside a terminal           | `F1`                                              | `F1`                                                          |
+| Save file (in editor)          | `Cmd+S`                                           | `Ctrl+S`                                                      |
 
 Windows/Linux defaults use `Ctrl+Shift` or `Alt+Shift` so that common shell keys such as `Ctrl+W` and `Ctrl+B` still reach the terminal. Bare function keys such as `F1` and `F6` go to the program running in a focused terminal (htop, mc, nano, …); their `Ctrl` / `Cmd` variants work there too. Every shortcut can be rebound under **Settings → Keyboard**. See [Keyboard Shortcuts & Conflict Avoidance](keyboard-shortcuts.md) for the reasoning and the prompt-navigation and focus keys.
 
@@ -1290,11 +1315,11 @@ changes while termiHub runs), your own themes and themes installed by plugins. H
 in the list previews its colors. The theme changes every open terminal at once and never
 interrupts a session.
 
-- **New theme** opens the theme editor: a name, the theme it is **Based on**, and a color for
+- **Custom themes ▸ New theme…** opens the theme editor: a name, the theme it is **Based on**, and a color for
   each part of the interface (backgrounds, activity bar, sidebar and tabs, text, borders and
   accent, status, indicators, terminal, the 16 ANSI colors, scrollbar). Changes preview live;
   **Cancel** goes back to the previous theme.
-- With a custom theme selected, **Edit** and **Delete** appear. Deleting the theme in use
+- With a custom theme selected, **Edit…** and **Delete** appear beside it. Deleting the theme in use
   switches to Dark.
 - **Import / export themes**, the same row as on **Settings → Import & migration**:
   **Import theme…** adds the themes of a `.json` file and uses the first. A name that already
@@ -1346,8 +1371,10 @@ passphrases. The first time you tick a save box, termiHub asks.
   can also unlock with Touch ID or Windows Hello.
 - **Don't save passwords** — you are asked for passwords each time you connect.
 
-Switching between the system store and a master password moves the saved passwords; switching
-to **Don't save passwords** deletes them, after asking. To move saved passwords to another
+Choosing a card only selects it; the arrow keys move between the cards without changing
+anything. The **Switch to …** button under the cards starts the switch. Switching between the
+system store and a master password moves the saved passwords; switching to **Don't save
+passwords** deletes them, after asking. To move saved passwords to another
 computer, include them in **Settings → Backup & restore** (the backup is passphrase-protected).
 
 ## Backup and Restore
@@ -1445,7 +1472,9 @@ On macOS and Windows, use the full path, or add the folder to your `PATH`.
 ## Updates
 
 termiHub checks for a new release on startup and every 24 hours (**Settings → Updates → Check
-for updates automatically**; **Check for updates** always works, here and in **About**). A new
+for updates automatically**; **Check for updates** always works, here and in **About**). Every
+way to Updates opens **Settings → Updates**: the status-bar chip, the gear menu's **Updates**,
+**About**'s check, the command palette and the recovery dialog's **Get the latest version**. A new
 version shows in the status bar and in a popup. **What's new** shows its release notes in place,
 the same way in the popup and in **Settings → Updates**; links in them open in your browser.
 termiHub never installs an update on its own: where the release carries the signed in-app updater

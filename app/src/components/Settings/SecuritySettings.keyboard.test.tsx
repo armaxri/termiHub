@@ -8,6 +8,7 @@ import { createRoot, Root } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { useAppStore } from "@/store/appStore";
 import { SecuritySettings } from "./SecuritySettings";
+import { switchStorageTo } from "@/test/storageSwitch";
 
 vi.mock("@/themes", () => ({
   applyTheme: vi.fn(),
@@ -75,7 +76,7 @@ describe("SecuritySettings — keyboard (#1341)", () => {
     act(() => root.render(<SecuritySettings />));
 
     // Open the master-password setup dialog.
-    act(() => el<HTMLButtonElement>("storage-mode-master-password").click());
+    await switchStorageTo(container, "storage-mode-master-password");
 
     act(() => setInputValue(el<HTMLInputElement>("master-password-input"), "supersecret1"));
     act(() => setInputValue(el<HTMLInputElement>("master-password-confirm-input"), "supersecret1"));

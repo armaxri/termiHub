@@ -1,14 +1,18 @@
 import type React from "react";
 import { Power, PowerOff, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
-import { Button, DeleteMenuItem, MenuItem, Tooltip } from "@/components/ui";
+import { Button, DeleteMenuItem, MenuItem, MenuSeparator, Tooltip } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import {
   ROW_ACTION_BUTTON_SIZE,
   ROW_ACTION_ICON_SIZE,
   rowActionsClassName,
 } from "@/components/ui/rowState";
-import { RowReasonLine } from "@/components/Sidebar/RowReasonLine";
+import {
+  RowReasonLine,
+  RowReasonMenuItems,
+  rowReasonDescription,
+} from "@/components/Sidebar/RowReasonLine";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { failureMark, updateMark } from "@/components/Sidebar/wordMark";
@@ -155,8 +159,23 @@ export function PluginRow({
     else if (gateWait) onOpenSettings(pluginGateSection(gateWait, id));
   };
 
+  // The line's steps its menu has no item for (#9338): Retry is Switch on,
+  // the update check's Retry is Check for update, Show details is the row's
+  // own Enter. Only a gate's step to Settings is left; it leads, as the fix.
+  const lineOnlySteps = why?.steps.filter((step) => step.id === "openSettings") ?? [];
+
   const menu = (
     <>
+      {lineOnlySteps.length > 0 && (
+        <>
+          <RowReasonMenuItems
+            steps={lineOnlySteps}
+            onStep={takeStep}
+            testIdOf={(step) => `plugin-menu-step-${step}-${id}`}
+          />
+          <MenuSeparator />
+        </>
+      )}
       <MenuItem
         icon={
           enabled ? (
@@ -265,6 +284,7 @@ export function PluginRow({
         updateAvailable,
         updateCheckFailed,
       })}
+      reason={rowReasonDescription(why)}
       ariaLabel={mark ? `${manifest.name}, ${mark.text}` : manifest.name}
       rowProps={rowProps}
       selected={selected}
@@ -286,8 +306,8 @@ export function PluginRow({
       <RowReasonLine
         reason={why}
         onStep={takeStep}
-        // In the roving tree the steps are reached from their row only (#8593).
-        tabbable={rowProps?.tabIndex === 0}
+        // Under a tree row: its menu offers the steps (#9338).
+        inTree
         testId={`plugin-reason-${id}`}
         stepsTestId={`plugin-reason-steps-${id}`}
         stepTestId={(step) => `plugin-reason-step-${step}-${id}`}

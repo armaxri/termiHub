@@ -1,4 +1,4 @@
-import { Circle, CircleDashed, CircleStop, LoaderCircle, MonitorX } from "lucide-react";
+import { Circle, CircleDashed, CircleStop, Hourglass, LoaderCircle, MonitorX } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { LucideIcon } from "lucide-react";
 import type { TabStatus } from "@/utils/tabStatus";
@@ -15,6 +15,8 @@ import { t } from "@/i18n/catalog";
  */
 export const STATUS_LABELS: Record<TabStatus, string> = {
   connecting: connectionStateWord("connecting"),
+  // Named by what it waits for (`tabWaitingLabel`, #9390); this is the word.
+  waiting: t("terminal.waiting.status"),
   starting: "Waiting for the shell's first prompt",
   connected: connectionStateWord("connected"),
   degraded: t("service.tab.targetRefused"),
@@ -41,6 +43,9 @@ export const STATUS_LABELS: Record<TabStatus, string> = {
  */
 export const STATUS_ICON: Record<TabStatus, LucideIcon> = {
   connecting: LoaderCircle,
+  // Waits for its device or its agent (#9390): steady, since nothing is
+  // being tried; the hourglass, as a held initial command's notice draws.
+  waiting: Hourglass,
   starting: CircleDashed,
   connected: Circle,
   // Runs but does not work (#8414): the warning triangle, as its row's mark.

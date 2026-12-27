@@ -140,16 +140,16 @@ describe("a finished transfer is reported once (#7425)", () => {
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
 
     await regionDelivers(SESSION);
-    expect(reports()).toEqual(["line: 1 transfer done"]);
+    expect(reports()).toEqual(["line: 1 done"]);
   });
 
   it("region first, event second: only the summary line reports it", async () => {
     await render(SESSION);
     await regionDelivers(SESSION);
-    expect(reports()).toEqual(["line: 1 transfer done"]);
+    expect(reports()).toEqual(["line: 1 done"]);
 
     eventDelivers();
-    expect(reports()).toEqual(["line: 1 transfer done"]);
+    expect(reports()).toEqual(["line: 1 done"]);
   });
 
   it("with no file browser of that session on screen, the toast is the one report", async () => {

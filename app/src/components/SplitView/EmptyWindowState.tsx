@@ -1,13 +1,14 @@
 import { useId, useMemo, useState } from "react";
 import { AppWindow, Network, X } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
+import { openUpdatesPage } from "@/components/UpdateNotification/openUpdatesPage";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { useWindowInfo } from "@/hooks/useWindowInfo";
-import { Button, EmptyState, Tooltip, TruncatedText, toast } from "@/components/ui";
+import { Button, EmptyState, Shortcut, Tooltip, TruncatedText, toast } from "@/components/ui";
 import { BackupRestoreDialog } from "@/components/Settings/BackupRestoreDialog";
-import { PRIVACY_URL } from "@/components/Settings/AboutSettings";
-import { openHelpUrl } from "@/services/helpActions";
+import { openDoc } from "@/services/helpActions";
+import { PRIVACY_DOC } from "@/services/helpLinks";
 import { ConnectionIcon } from "@/utils/connectionIcons";
 import { connectSavedConnection } from "@/utils/connectSavedConnection";
 import { agentDefinitionLastUsed, pickRecentEntries } from "@/utils/recentConnections";
@@ -178,7 +179,6 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const sessionHistory = useAppStore((s) => s.sessionHistory);
-  const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   const autoCheckUpdates = useProjectedSettings().updates?.autoCheck ?? true;
   const { connections } = useProjectedConnections();
   const experimental = useExperimentalFeatures();
@@ -450,7 +450,7 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                   aria-label={`Open the command palette (${paletteKey})`}
                   data-testid="empty-window-palette-key"
                 >
-                  <kbd>{paletteKey}</kbd>
+                  <Shortcut keys={paletteKey} />
                 </button>
               </p>
             )}
@@ -463,7 +463,7 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                     size="sm"
                     aria-label="Privacy notice"
                     onClick={() => {
-                      openHelpUrl(PRIVACY_URL).catch((err: unknown) => {
+                      openDoc(PRIVACY_DOC).catch((err: unknown) => {
                         toast.failure({ title: "Couldn't open the privacy notice", reason: err });
                       });
                     }}
@@ -477,7 +477,7 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                     variant="link"
                     size="sm"
                     aria-label="Change update checks"
-                    onClick={() => openSettingsTab({ category: "updates" })}
+                    onClick={openUpdatesPage}
                     data-testid="empty-window-privacy-change"
                   >
                     Change

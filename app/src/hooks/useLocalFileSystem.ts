@@ -1,5 +1,4 @@
 import { useCallback } from "react";
-import { save } from "@/services/nativeDialog";
 import { useAppStore } from "@/store/appStore";
 import { currentFileBrowsersView } from "@/store/fileBrowsersBridge";
 import { useProjectedFileBrowsers } from "@/store/useProjectedFileBrowsers";
@@ -21,11 +20,7 @@ import { copyPaneEntry, probePaneRemote } from "@/services/paneTransfer";
 import { RemoteNameGuard } from "@/services/remoteNameGuard";
 import { pasteRemoteFolderToLocal } from "./sessionFolderPaste";
 import { FileEntry } from "@/types/connection";
-import {
-  pickPathOrReport,
-  runMaybeTrackedTransfer,
-  seedTransferQueueRow,
-} from "./transferFeedback";
+import { runMaybeTrackedTransfer, seedTransferQueueRow } from "./transferFeedback";
 import { toast } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import {
@@ -221,30 +216,8 @@ export function useLocalFileSystem() {
     [currentPath, refreshLocal]
   );
 
-  const downloadFile = useCallback(async (filePath: string, fileName: string) => {
-    const localPath = await pickPathOrReport(`Save ${quoteName(fileName)}`, () =>
-      save({ title: "Save file as…", defaultPath: fileName })
-    );
-    if (!localPath) return;
-    // A local Save-as: a large file is a queued copy (the backend also detects a
-    // folder and copies it directly); a direct copy owns its feedback.
-    const saveCopy = async (): Promise<void> => {
-      // The Save dialog already asked before an existing file is replaced.
-      await runMaybeTrackedTransfer(
-        `Save ${quoteName(fileName)}`,
-        () => copyLocal(filePath, localPath, true),
-        {
-          loading: `Saving ${fileName}…`,
-          success: `Saved ${fileName}`,
-          retry: () => void saveCopy(),
-        }
-      );
-    };
-    await saveCopy();
-  }, []);
-
   // Copy one entry into the folder `targetDir` the user picked for a
-  // "Save a copy…" of a folder or of several items (#8801). As for an OS drop, only
+  // "Save a copy…" of a file, a folder or several items (#8801, #9407). As for an OS drop, only
   // `options.overwrite` writes over an existing entry; a refusal is handed back
   // so the caller's prompt can ask.
   const downloadEntryTo = useCallback(
@@ -413,7 +386,6 @@ export function useLocalFileSystem() {
     navigateUp,
     refresh,
     dismissError,
-    downloadFile,
     downloadEntryTo,
     uploadFile: async () => {
       /* no-op: files are already local */
@@ -435,6 +407,8 @@ export function useLocalFileSystem() {
     supportsSymlink: true,
     // Local rows have real paths, so they can always be dragged out (#3457).
     supportsDragOut: true,
+    // Local copies are not queued transfers (#9402).
+    transferQueueCapable: false,
     openInVscode,
     copyEntry,
     cutEntry,

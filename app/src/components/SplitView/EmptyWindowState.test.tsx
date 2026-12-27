@@ -8,6 +8,7 @@ import { TooltipProvider } from "@/components/ui";
 import { withTooltip } from "@/test/tooltip";
 import { useLocalShellSources } from "@/store/localShellChoices";
 import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
+import { PRIVACY_DOC, type DocLink } from "@/services/helpLinks";
 import {
   clearOverrides,
   getActionAccelerator,
@@ -86,9 +87,9 @@ vi.mock("@/store/useProjectedSettings", async (importOriginal) => {
   };
 });
 
-const openHelpUrlSpy = vi.fn((_url: string) => Promise.resolve());
+const openDocSpy = vi.fn((_doc: DocLink) => Promise.resolve());
 vi.mock("@/services/helpActions", () => ({
-  openHelpUrl: (url: string) => openHelpUrlSpy(url),
+  openDoc: (doc: DocLink) => openDocSpy(doc),
 }));
 
 let mockMobaxterm: { path: string }[] = [];
@@ -254,7 +255,7 @@ describe("EmptyWindowState (#1902)", () => {
     mockSshHosts = [];
     mockPuttySessions = 0;
     mockSettingsPatch = {};
-    openHelpUrlSpy.mockClear();
+    openDocSpy.mockClear();
     useAppStore.setState({ ...useAppStore.getInitialState(), defaultShell: "zsh" });
     // Already read, so a render starts no detection outside act().
     useLocalShellSources.setState({
@@ -520,9 +521,8 @@ describe("EmptyWindowState (#1902)", () => {
       await act(async () => {
         q("empty-window-privacy-link")!.click();
       });
-      expect(openHelpUrlSpy).toHaveBeenCalledWith(
-        "https://github.com/armaxri/termiHub/blob/main/docs/privacy.md"
-      );
+      // Through the one docs-link builder, so it opens the build's own version (#9475).
+      expect(openDocSpy).toHaveBeenCalledWith(PRIVACY_DOC);
       clickTestId(container, "empty-window-privacy-change");
       expect(openSettingsTab).toHaveBeenCalledWith({ category: "updates" });
       expect(q("empty-window-privacy-change")!.getAttribute("aria-label")).toBe(

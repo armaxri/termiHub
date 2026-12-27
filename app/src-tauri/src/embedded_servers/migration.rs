@@ -39,6 +39,7 @@ pub(crate) fn load_and_migrate(
     if outcome.moved_to_session > 0 {
         result.warnings.push(RecoveryWarning {
             kind: RecoveryWarningKind::Recovered,
+            backup_path: None,
             file_name: "embedded_servers.json".to_string(),
             message: format!(
                 "{} embedded server password(s) were removed from embedded_servers.json. \

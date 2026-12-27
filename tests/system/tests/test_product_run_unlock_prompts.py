@@ -400,7 +400,7 @@ class TestProductRunUnlockPrompts(
                 self.unlock_credential_store(MASTER_PASSWORD)
             self.open_settings_category("security")
             self.wait(lambda: self.driver.exists("storage-mode-none"), what="the storage options")
-            self.driver.click("storage-mode-none")
+            self.choose_storage_card("storage-mode-none")
             self.confirm_store_switch("none")
             self.wait(
                 lambda: (self.credential_store_status() or {}).get("mode") == "none",

@@ -33,7 +33,11 @@ import {
   type PaletteServiceStep,
 } from "./paletteServiceEntries";
 import { usePaletteServiceStep } from "./usePaletteServiceStep";
-import { agentConnectionEntries, remoteAgentEntries } from "./paletteAgentEntries";
+import {
+  agentConnectionEntries,
+  agentFromSshEntries,
+  remoteAgentEntries,
+} from "./paletteAgentEntries";
 import { useAgentSources } from "./useAgentSources";
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { useDesktopVersion } from "@/hooks/useDesktopVersion";
@@ -124,6 +128,7 @@ function buildPaletteEntries(mode: PaletteMode, src: PaletteSources): PaletteEnt
       (target) => void moveActiveTabToTabGroup(target)
     );
   }
+  if (mode === "agent-from-ssh") return agentFromSshEntries(src.connections);
   if (mode === "move-all-tabs") {
     return moveAllTabsEntries(src.windows, src.windowLabel, src.moveAllTabs);
   }

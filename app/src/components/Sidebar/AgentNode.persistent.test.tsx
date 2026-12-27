@@ -210,12 +210,13 @@ describe("AgentNode — persistent-session row actions (#5322)", () => {
   });
 
   // #7270: a button holds no other. Each action is its own control beside the
-  // row button, in the tab order, so keyboard and screen-reader users reach it.
+  // row button, pointer-only: a tree owns only tree items, so the row menu (and,
+  // on an agent, Enter on the row) takes it for the keyboard (#9377).
   it.each([
     ["stopped", undefined, ["start"]],
     ["running", runningEntry(), ["attach"]],
   ] as const)(
-    "keeps the %s row's actions beside the row button, each in the tab order",
+    "keeps the %s row's actions beside the row button, each pointer-only (#9377)",
     async (_state, entry, actions) => {
       seed(entry);
       await render();
@@ -226,7 +227,9 @@ describe("AgentNode — persistent-session row actions (#5322)", () => {
         expect(button.tagName).toBe("BUTTON");
         expect(button.parentElement!.closest("button")).toBeNull();
         expect(button.closest(".connection-tree__item-row")).toBe(rowEl.parentElement);
-        expect(button.tabIndex).toBe(0);
+        // A tree owns only tree items: Enter on the row and its menu take it (#9377).
+        expect(button.tabIndex).toBe(-1);
+        expect(button.getAttribute("aria-hidden")).toBe("true");
         expect(button.getAttribute("aria-label")).not.toBe("");
       }
       // Keys on an action stay with it: the row's Delete (confirm delete) does not fire.

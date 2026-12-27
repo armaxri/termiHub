@@ -352,6 +352,7 @@ mod tests {
                 tab_groups: groups(),
                 windows: None,
                 settings: None,
+                folder_id: None,
             })
             .unwrap();
         app.state::<LastSessionManager>()

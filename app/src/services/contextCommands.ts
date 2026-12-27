@@ -1,5 +1,6 @@
 import { stopAllServices } from "@/components/ServicesSidebar/servicesView";
 import { showSidebarView } from "@/services/sidebarFocus";
+import { dismissAllToasts, dismissableToastCount } from "@/components/ui/Toast/toastDismissAll";
 import { focusActivePanelWhenShown } from "@/services/panelFocus";
 import { hasClosedTab } from "@/utils/closedTabStack";
 import { reopenLastClosedTab } from "@/utils/reopenTab";
@@ -780,6 +781,12 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
   // The Services (#6028, slice 6).
   "show-services": { isAvailable: () => true, run: () => showSidebarView("services") },
   "stop-all-services": { isAvailable: () => true, run: stopAllServices },
+  // Every toast but the loading ones; all stay in Recent notifications (#9499).
+  "dismiss-all-notifications": {
+    isAvailable: () => dismissableToastCount() > 0,
+    run: () => void dismissAllToasts(),
+    unavailableReason: "No notifications to dismiss",
+  },
   // Master password mode only (#7141): the other stores have no lock.
   "lock-passwords": {
     isShown: () => isMasterPasswordStore(useAppStore.getState().credentialStoreStatus),

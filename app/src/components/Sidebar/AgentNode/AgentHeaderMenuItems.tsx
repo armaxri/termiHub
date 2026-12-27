@@ -7,6 +7,7 @@ import { FolderTreeMenuItems } from "../FolderTreeMenu";
 import { t } from "@/i18n/catalog";
 import { openAgentCrashReports } from "@/components/Diagnostics/diagnosticsDialogStore";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { RowReasonMenuItems } from "../RowReasonLine";
 import type { AgentHeaderActions, AgentHeaderView } from "./agentHeaderTypes";
 import {
   AGENT_CONNECTED_ITEMS,
@@ -93,6 +94,7 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
     canMoveDown,
     hasFolders,
     rowPresentation,
+    reasonSteps,
   } = view;
   const {
     toggleRemoteAgent,
@@ -114,6 +116,7 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
     startRename,
     setConfirmingDelete,
     setAllFoldersExpanded,
+    takeReasonStep,
   } = actions;
   /**
    * The item's test hook in this menu: `context-agent-<name>` in the context
@@ -188,6 +191,18 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
     setupPhase === "installing" ? AGENT_SETUP_INSTALLING : null
   );
   const setupItem = actionItem("setup", () => openSetupDialog());
+  // The steps of the lines and strips under the row, after the state action
+  // (#9338, #9377): Show error, Ping host, the update strip's, … Their own
+  // buttons are pointer-only in the tree.
+  const reasonItems = reasonSteps && reasonSteps.length > 0 && takeReasonStep && (
+    <RowReasonMenuItems
+      steps={reasonSteps}
+      onStep={takeReasonStep}
+      testIdOf={(step) =>
+        menu === "context" ? `context-agent-step-${step}` : `agent-step-${step}-${agent.id}`
+      }
+    />
+  );
   return (
     <>
       {isConnecting || isReconnecting ? (
@@ -195,16 +210,20 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
         // A reconnecting one refuses Shut down and Running sessions…, and its
         // sessions cannot do anything until the link is back: only Stop
         // reconnecting, besides Edit and Delete below (#7125).
-        actionItem(
-          isConnecting ? "cancel-connect" : "stop-reconnecting",
-          isConnecting ? handleCancelConnect : handleStopReconnecting
-        )
+        <>
+          {actionItem(
+            isConnecting ? "cancel-connect" : "stop-reconnecting",
+            isConnecting ? handleCancelConnect : handleStopReconnecting
+          )}
+          {reasonItems}
+        </>
       ) : !isConnected ? (
         // The row's action first, named and drawn as on the row (#8257):
         // Reconnect after a failure, Connect, or Set up agent… on a host
         // without one; then the other of Connect and Set up.
         <>
           {rowPresentation.action === "setup" ? [setupItem, connectItem] : [connectItem, setupItem]}
+          {reasonItems}
           {canReplaceUnverified && replaceItem}
         </>
       ) : (
@@ -220,6 +239,15 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
               <MenuSeparator />
             </>
           )}
+          {reasonItems && (
+            // The steps of the strips under the row (#9377): the update
+            // strip's and the root-service strip's, whose buttons are
+            // pointer-only in the tree.
+            <>
+              {reasonItems}
+              <MenuSeparator />
+            </>
+          )}
           {/* The work first (#8522): new sessions, then new connections and
               folders. */}
           {connectedItem("newShell", "new-shell", handleNewShellSession, {
@@ -229,6 +257,7 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
           {!updateRequired && (
             <AgentNewSerialSessionItem
               agentId={agent.id}
+              agentName={agent.name}
               snapshot={agent.capabilities?.availableSerialPorts ?? NO_SERIAL_PORTS}
               canRescan={agent.capabilities?.serialPortRescan === true}
               onSelectPort={handleNewSerialSession}

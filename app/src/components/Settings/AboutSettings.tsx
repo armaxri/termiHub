@@ -6,9 +6,10 @@ import { Button } from "@/components/ui";
 import { BuildInfoBlock } from "@/components/Help/BuildInfoBlock";
 import { BuildInfoRow } from "@/components/Help/BuildInfoRow";
 import { openReportProblem } from "@/components/Help/reportProblemStore";
-import { openDocumentation, openHelpUrl, openReleaseNotes } from "@/services/helpActions";
-import { REPO_URL, releaseNotesLabel } from "@/services/helpLinks";
+import { openDoc, openDocumentation, openHelpUrl, openReleaseNotes } from "@/services/helpActions";
+import { LICENSE_DOC, PRIVACY_DOC, REPO_URL, releaseNotesLabel } from "@/services/helpLinks";
 import { useAppStore } from "@/store/appStore";
+import { openUpdatesPage } from "@/components/UpdateNotification/openUpdatesPage";
 import { productSentence } from "@/utils/productCopy";
 import { useConnectionTypesList } from "@/utils/connectionTypeWords";
 import { ThirdPartyNoticesDialog } from "./ThirdPartyNoticesDialog";
@@ -17,13 +18,6 @@ import { CheckForUpdatesButton } from "./CheckForUpdatesButton";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 const GITHUB_URL = REPO_URL;
-const LICENSE_URL = "https://github.com/armaxri/termiHub/blob/main/LICENSE";
-/**
- * The privacy notice (`docs/privacy.md`).
- * Kept a literal: `scripts/internal/check-privacy-notice.mjs` reads it. The
- * first-run welcome's privacy line links here too (#7198).
- */
-export const PRIVACY_URL = "https://github.com/armaxri/termiHub/blob/main/docs/privacy.md";
 
 /**
  * The About view: app version, project links and license info. It only shows
@@ -33,7 +27,7 @@ export const PRIVACY_URL = "https://github.com/armaxri/termiHub/blob/main/docs/p
 export function AboutSettings() {
   const appInfo = useAppInfo();
   const connectionTypes = useConnectionTypesList();
-  const openOverlayView = useAppStore((s) => s.openOverlayView);
+  const closeOverlayView = useAppStore((s) => s.closeOverlayView);
   const [noticesOpen, setNoticesOpen] = useState(false);
 
   const handleThirdPartyLicenses = () => {
@@ -60,11 +54,15 @@ export function AboutSettings() {
             <span data-testid="about-license">MIT</span>
           </BuildInfoRow>
         </BuildInfoBlock>
-        {/* The same check as Updates; the Updates view then shows its result (#8409). */}
+        {/* The same check as Updates; Settings ▸ Updates, its one home, then
+            shows its result (#8409, #9373). About closes on the way there. */}
         <div className="about-settings__updates">
           <CheckForUpdatesButton
             data-testid="about-check-updates"
-            onStarted={() => openOverlayView("updates")}
+            onStarted={() => {
+              closeOverlayView();
+              openUpdatesPage();
+            }}
           />
         </div>
       </div>
@@ -88,7 +86,7 @@ export function AboutSettings() {
             variant="secondary"
             size="sm"
             icon={<BookOpen size={ICON_SIZE.xs} />}
-            onClick={openDocumentation}
+            onClick={() => openDocumentation(appInfo)}
             opensExternal
             data-testid="about-docs-link"
           >
@@ -143,7 +141,7 @@ export function AboutSettings() {
             variant="secondary"
             size="sm"
             icon={<Scale size={ICON_SIZE.xs} />}
-            onClick={() => openHelpUrl(LICENSE_URL)}
+            onClick={() => openDoc(LICENSE_DOC, appInfo)}
             opensExternal
             data-testid="about-license-link"
           >
@@ -162,7 +160,7 @@ export function AboutSettings() {
             variant="secondary"
             size="sm"
             icon={<Shield size={ICON_SIZE.xs} />}
-            onClick={() => openHelpUrl(PRIVACY_URL)}
+            onClick={() => openDoc(PRIVACY_DOC, appInfo)}
             opensExternal
             data-testid="about-privacy-link"
           >

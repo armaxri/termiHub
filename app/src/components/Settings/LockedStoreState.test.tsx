@@ -40,8 +40,8 @@ describe("LockedStoreState (#9368)", () => {
 
   it("offers the recovery dialog's two ways forward and reopens it", async () => {
     const checkForUpdates = vi.fn(() => Promise.resolve());
-    const openOverlayView = vi.fn();
-    useAppStore.setState({ checkForUpdates, openOverlayView });
+    const openSettingsTab = vi.fn();
+    useAppStore.setState({ checkForUpdates, openSettingsTab });
     act(() => root.render(<LockedStoreState stores={["workspaces"]} />));
     const state = q("locked-store-state")!;
     expect(state.textContent).toContain("Your workspaces were saved by a newer termiHub");
@@ -50,7 +50,7 @@ describe("LockedStoreState (#9368)", () => {
 
     act(() => q("locked-store-state-get-latest")!.click());
     expect(checkForUpdates).toHaveBeenCalledWith(true);
-    expect(openOverlayView).toHaveBeenCalledWith("updates");
+    expect(openSettingsTab).toHaveBeenCalledWith({ category: "updates" });
 
     await act(async () => q("locked-store-state-show-folder")!.click());
     expect(getConfigDir).toHaveBeenCalled();

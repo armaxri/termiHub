@@ -95,7 +95,7 @@ def report_places(capture: Capture, file_name: str) -> list[str]:
         places.append("toast")
     if capture.summary and "done" in capture.summary:
         places.append("sidebar")
-    if capture.indicator and "finished" in capture.indicator:
+    if capture.indicator and "done" in capture.indicator:
         places.append("status bar")
     return places
 
@@ -117,7 +117,7 @@ def summary_problems(capture: Capture, file_name: str, platform: str = sys.platf
 
 # ── app-free grade tests ──────────────────────────────────────────────────
 def test_grade_one_place_with_reveal_passes():
-    capture = Capture(summary="1 transfer done", reveal="Reveal in Finder")
+    capture = Capture(summary="1 done", reveal="Reveal in Finder")
     assert summary_problems(capture, FILE_NAME, "darwin") == []
 
 
@@ -125,8 +125,8 @@ def test_grade_the_r033_shape_fails():
     # The review's capture: toast, sidebar and status bar all report it.
     capture = Capture(
         toasts=[f"Downloaded {FILE_NAME}"],
-        summary="3 transfers done",
-        indicator="3 finished 3",
+        summary="3 done",
+        indicator="3 done 3",
     )
     assert report_places(capture, FILE_NAME) == ["toast", "sidebar", "status bar"]
     problems = summary_problems(capture, FILE_NAME, "darwin")
@@ -135,7 +135,7 @@ def test_grade_the_r033_shape_fails():
 
 
 def test_grade_a_status_bar_duplicate_alone_fails():
-    capture = Capture(summary="1 transfer done", indicator="1 finished 1", reveal="Reveal in Finder")
+    capture = Capture(summary="1 done", indicator="1 done 1", reveal="Reveal in Finder")
     assert summary_problems(capture, FILE_NAME, "darwin") == [
         "the finished download is reported in: sidebar, status bar (want only the sidebar line)"
     ]
@@ -150,7 +150,7 @@ def test_grade_other_toasts_do_not_count():
     # A failure of another file, or another file's download, is not this report.
     capture = Capture(
         toasts=["Couldn't download \u201cother.txt\u201d EIO", "Downloaded other.txt"],
-        summary="1 transfer done",
+        summary="1 done",
         reveal="Open in File Manager",
     )
     assert summary_problems(capture, FILE_NAME, "linux") == []
@@ -160,7 +160,7 @@ def test_grade_reveal_wording_follows_the_platform():
     assert expected_reveal_label("darwin") == "Reveal in Finder"
     assert expected_reveal_label("win32") == "Show in File Explorer"
     assert expected_reveal_label("linux") == "Open in File Manager"
-    capture = Capture(summary="1 transfer done", reveal="Reveal in Finder")
+    capture = Capture(summary="1 done", reveal="Reveal in Finder")
     assert summary_problems(capture, FILE_NAME, "win32") == [
         "the reveal action reads 'Reveal in Finder', not 'Show in File Explorer'"
     ]
@@ -221,15 +221,16 @@ class TestProductRunTransferSummary(
             "transfers.summary.one-place",
             "A finished download is reported once, by the file sidebar's line, which "
             "offers the file-manager action (#5834)",
-            expect="#5834: the Files sidebar's '1 transfer done' line with "
+            expect="#5834: the Files sidebar's '1 done' line with "
             f"'{expected_reveal_label()}' beside it; no 'Downloaded …' toast and no "
-            "'finished' count in the status bar",
+            "'done' count in the status bar",
         ):
             self._open_browser()
             target = self.recorder.run_dir / "transfer-summary" / FILE_NAME
             target.parent.mkdir(parents=True, exist_ok=True)
             self.open_file_menu(FILE_NAME)
-            self.driver.stub_native_dialog("save", target)
+            # One file asks for a folder, as several do (#9407).
+            self.driver.stub_native_dialog("open", target.parent)
             self.driver.click(CTX_DOWNLOAD)
             self.wait(
                 lambda: target.is_file() and target.read_text(encoding="utf-8") == FILE_TEXT,

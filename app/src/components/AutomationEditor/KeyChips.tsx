@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from "react";
+import { KeyCap } from "@/components/ui/KeyCap";
 import { keyTokens } from "./keysFormat";
 
 /** Props of {@link KeyChips}. */
@@ -35,7 +36,7 @@ export function KeyChips({ data, maxLength = 80, className, ...rest }: KeyChipsP
     }
     left -= token.name.length;
     shown.push(
-      <kbd key={i} className="key-chip" data-key={token.name}>
+      <KeyCap key={i} className="key-chip" data-key={token.name}>
         {/* Spaces apart for a screen reader; the chip's margin parts them on screen. */}
         <span className="sr-only"> </span>
         {token.spoken === token.name ? (
@@ -47,7 +48,7 @@ export function KeyChips({ data, maxLength = 80, className, ...rest }: KeyChipsP
           </>
         )}
         <span className="sr-only"> </span>
-      </kbd>
+      </KeyCap>
     );
   }
   return (

@@ -283,15 +283,16 @@ class TestSftpOnlyHostLive(
         )
 
     def test_file_browser_download_saves_the_file_locally(self):
-        """The context-menu Download writes the remote file to the picked path."""
+        """The context-menu Download writes the remote file into the picked folder (#9407)."""
         self._connect_files_only("sftp-only-browser-download")
         self._open_files()
         self._browse_to_etc()
 
-        target = Path(tempfile.mkdtemp(prefix="thub-sftp-browser-download-")) / ROOT_OWNED_NAME
+        folder = Path(tempfile.mkdtemp(prefix="thub-sftp-browser-download-"))
+        target = folder / ROOT_OWNED_NAME
         self.open_file_menu(ROOT_OWNED_NAME)
         self.wait(lambda: self.driver.exists(CTX_FILE_DOWNLOAD), what="the Download menu item")
-        self.driver.stub_native_dialog("save", target)
+        self.driver.stub_native_dialog("open", folder)
         self.driver.click(CTX_FILE_DOWNLOAD)
         self._wait_local_file(target, _container_read(_root_owned_path()))
 

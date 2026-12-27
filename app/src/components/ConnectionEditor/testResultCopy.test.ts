@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   SIGN_IN_UNCHECKED_SUFFIX,
+  agentTestReachedText,
   classifyTestFailure,
   schemaFieldLabel,
   testReachedText,
@@ -344,5 +345,13 @@ describe("classifyTestFailure — sign-in method not offered (#8842)", () => {
     );
     expect(failure.heading).toBe("Wrong passphrase");
     expect(failure.hint).toContain("id_ed25519");
+  });
+});
+
+describe("agentTestReachedText (#9358)", () => {
+  it("names the SSH sign-in and says the agent was not checked", () => {
+    expect(agentTestReachedText({ host: "lab", port: 22, username: "ops" }, "Lab Agent")).toBe(
+      "Signed in as ops on lab:22 · agent not checked"
+    );
   });
 });

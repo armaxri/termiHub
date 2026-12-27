@@ -9,16 +9,19 @@ import { useEffect, useRef } from "react";
  * selection run once on mount — panels that mount only when their tab becomes
  * visible (the Network Tools panels) therefore focus exactly when opened.
  *
+ * @param enabled - whether to focus on mount; read once, at mount. A form that
+ *   picks another first field for some modes passes `false` for those.
  * @returns a ref to place on the primary input element.
  */
 export function useAutofocusSelect<
   T extends HTMLInputElement | HTMLTextAreaElement = HTMLInputElement,
->() {
+>(enabled = true) {
   const ref = useRef<T>(null);
+  const enabledAtMount = useRef(enabled);
 
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || !enabledAtMount.current) return;
     el.focus();
     // Select any prefilled text so typing overwrites it rather than appending.
     if (el.value) el.select();

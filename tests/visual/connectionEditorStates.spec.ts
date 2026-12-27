@@ -6,7 +6,9 @@
  * - the unsaved-changes dialog over the editor, saveable and blocked;
  * - serial with no ports found, a saved port that is not connected, and a
  *   Test that fails because the port is busy or permission is denied;
- * - the lower half of the long Telnet (Login) and RDP/VNC (Display) pages.
+ * - the lower half of the long Telnet (Login) and RDP/VNC (Display) pages;
+ * - a new remote agent after a passing Test: the shared footer with Test,
+ *   Save and a primary Save and connect (#9358).
  *
  * Each at the default and the minimum window, in dark and light, audited for
  * layout. Run `pnpm exec playwright test -c tests/visual/playwright.config.ts
@@ -126,6 +128,7 @@ type State =
   | "serial-not-connected"
   | "serial-test-busy"
   | "serial-test-denied"
+  | "remote-agent-tested"
   | LowerState;
 
 const STATES: Record<State, string> = {
@@ -140,6 +143,8 @@ const STATES: Record<State, string> = {
     "Edit a serial connection whose device is unplugged: is the saved port still shown?",
   "serial-test-busy": "Test a serial port another program holds open: what went wrong?",
   "serial-test-denied": "Test a serial port I may not open: what went wrong and how do I fix it?",
+  "remote-agent-tested":
+    "Add a remote agent and test its SSH sign-in before saving: did it work, and how do I save and connect it?",
   "telnet-lower":
     "Scroll down a Telnet connection to the end of Authentication: the prompts and the login timeout.",
   "rdp-lower": "Scroll down an RDP connection to the end of its Display settings.",
@@ -355,6 +360,34 @@ for (const win of CAPTURE_WINDOWS) {
         await restPointer(page);
         await CAPTURES.shoot(page, "serial-test-denied", win, theme, EDITOR);
         await expectDetailsNamePort(page, TEST_SERIAL_PORTS.denied);
+      });
+
+      test("new remote agent: Test passed", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await store(page, "openConnectionEditorTab", "new-remote-agent");
+        const editor = page.locator(EDITOR);
+        await editor.locator(id("field-host")).waitFor();
+        await editor.locator(id("connection-editor-name-input")).fill("Build agent");
+        await editor.locator(id("field-host")).fill("build.example.com");
+        await editor.locator(id("field-username")).fill("builder");
+        await editor.locator(id("field-password")).fill("secret");
+        const testButton = editor.locator(id("connection-editor-test"));
+        await testButton.click();
+        await expect(testButton).toHaveAttribute("data-test-outcome", "success");
+        const result = editor.locator(id("connection-editor-test-result"));
+        await expect(result).toContainText(
+          "Signed in as builder on build.example.com:22 · agent not checked"
+        );
+        // The shared footer: Save and connect is the one primary, on the right.
+        const actions = editor.locator(id("connection-editor-actions"));
+        await expect(actions.locator("button.ui-btn--primary")).toHaveCount(1);
+        await expect(actions.locator(id("connection-editor-save-connect"))).toHaveClass(
+          /ui-btn--primary/
+        );
+        await expect(actions.locator(id("connection-editor-save"))).toBeVisible();
+        await expect(actions).toBeInViewport();
+        await restPointer(page);
+        await CAPTURES.shoot(page, "remote-agent-tested", win, theme, EDITOR);
       });
 
       test("the lower half of the long pages", async ({ page }) => {

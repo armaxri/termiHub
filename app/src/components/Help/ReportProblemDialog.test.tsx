@@ -7,7 +7,7 @@ import { useDiagnosticsDialogStore } from "@/components/Diagnostics/diagnosticsD
 import { localOpenFolder, redactDiagnosticText } from "@/services/api";
 import { withTooltip } from "@/test/tooltip";
 import { ReportProblemDialog } from "./ReportProblemDialog";
-import { openReportProblem, useReportProblemStore } from "./reportProblemStore";
+import { openCrashReport, openReportProblem, useReportProblemStore } from "./reportProblemStore";
 
 const appInfo = vi.hoisted(() => ({
   current: {
@@ -55,7 +55,7 @@ beforeEach(() => {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
-  useReportProblemStore.setState({ open: false, savedExport: null });
+  useReportProblemStore.setState({ open: false, savedExport: null, crash: null });
   useDiagnosticsDialogStore.setState({ exportOpen: false, onExportDone: null });
   mockedRedact.mockReset();
   mockedRedact.mockImplementation(fakeRedact);
@@ -252,5 +252,72 @@ describe("Report a problem ⇄ Export diagnostics round trip (#7020)", () => {
     });
 
     expect(useReportProblemStore.getState().open).toBe(false);
+  });
+});
+
+describe("Report a problem from a crash screen (#9372)", () => {
+  /** A crash whose message holds a secret shape the frontend pass masks. */
+  function crash(): { title: string; error: Error } {
+    const error = new Error("connect failed: password=hunter2");
+    error.stack = "Error: connect failed\n    at Terminal (Terminal.tsx:10:5)";
+    return { title: "The terminal panel crashed", error };
+  }
+
+  async function renderCrashReport(): Promise<void> {
+    await act(async () => {
+      root.render(withTooltip(<ReportProblemDialog />));
+    });
+    await act(async () => {
+      openCrashReport(crash());
+    });
+  }
+
+  it("shows the crash's redacted error as a line the report includes", async () => {
+    await renderCrashReport();
+    const text = byId("report-problem-crash-text")!.textContent ?? "";
+    expect(text).toContain("The terminal panel crashed");
+    expect(text).toContain("Error: connect failed");
+    expect(text).toContain("at Terminal (Terminal.tsx:10:5)");
+    expect(text).toContain("[redacted]");
+    expect(text).not.toContain("hunter2");
+  });
+
+  it("prefills What happened? with the redacted crash", async () => {
+    await renderCrashReport();
+    await act(async () => {
+      byId("report-problem-open-issue")!.click();
+    });
+    const url = new URL(mockedOpenUrl.mock.calls[0][0] as string);
+    const whatHappened = url.searchParams.get("what-happened") ?? "";
+    expect(whatHappened).toContain("The terminal panel crashed");
+    expect(whatHappened).toContain("Error: connect failed");
+    expect(whatHappened).toContain("[redacted]");
+    expect(whatHappened).not.toContain("hunter2");
+    expect(url.searchParams.get("environment")).toContain("- Version: v0.1.0");
+  });
+
+  it("opens nothing when the crash cannot be redacted", async () => {
+    await renderCrashReport();
+    mockedRedact.mockRejectedValue(new Error("redactor unavailable"));
+    await act(async () => {
+      byId("report-problem-open-issue")!.click();
+    });
+    expect(mockedOpenUrl).not.toHaveBeenCalled();
+  });
+
+  it("leaves the crash out of a report opened from elsewhere", async () => {
+    await renderCrashReport();
+    await act(async () => {
+      useReportProblemStore.getState().setOpen(false);
+    });
+    await act(async () => {
+      openReportProblem();
+    });
+    expect(byId("report-problem-crash")).toBeNull();
+    await act(async () => {
+      byId("report-problem-open-issue")!.click();
+    });
+    const url = new URL(mockedOpenUrl.mock.calls[0][0] as string);
+    expect(url.searchParams.has("what-happened")).toBe(false);
   });
 });

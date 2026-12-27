@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { ChevronDown, ChevronRight, RotateCcw } from "lucide-react";
-import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { Button, Input } from "@/components/ui";
 import { isImeComposing } from "@/utils/imeComposition";
@@ -8,6 +7,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { SettingsField } from "./SettingsField";
 import { urlFieldError } from "./PluginUrlInstall";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
+import { useSettingsSave } from "./settingsSave";
 
 /** Shown when the index URL setting is unset — mirrors the backend default. */
 export const DEFAULT_PLUGIN_INDEX_URL =
@@ -34,7 +34,7 @@ export function PluginIndexUrlOverride({
   onSaved,
 }: PluginIndexUrlOverrideProps) {
   const settings = useProjectedSettings();
-  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
+  const saveSettings = useSettingsSave();
   const savedUrl = settings.pluginIndexUrl ?? "";
   const [urlDraft, setUrlDraft] = useState(savedUrl);
   const [open, setOpen] = useState(savedUrl !== "");
@@ -54,13 +54,13 @@ export function PluginIndexUrlOverride({
     (next: string) => {
       const trimmed = next.trim();
       if (urlFieldError(trimmed) || trimmed === savedUrl) return;
-      void updateSettingsWith((s) => ({
+      void saveSettings((s) => ({
         ...s,
         pluginIndexUrl: trimmed === "" ? undefined : trimmed,
       }));
       onSaved();
     },
-    [savedUrl, updateSettingsWith, onSaved]
+    [savedUrl, saveSettings, onSaved]
   );
 
   return (

@@ -51,7 +51,7 @@ for (const viewport of [
       // The copy counts once: it and the lone download both run. Its failed
       // file still counts as a failure while it runs (#9293).
       const summary = panel.locator("[data-testid=transfer-queue-summary]");
-      await expect(summary).toHaveText("2 active · 1 failed");
+      await expect(summary).toHaveText("2 transferring · 1 failed");
       await expect(summary.locator("[data-testid=transfer-summary-failed]")).toHaveText("1 failed");
       const folder = panel.locator("[data-testid=transfer-folder] > [data-testid=transfer-row]");
       await expect(folder.locator("[data-testid=transfer-row-name]")).toHaveText("site");

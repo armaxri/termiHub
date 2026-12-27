@@ -273,13 +273,17 @@ export interface TabOpenersSlice {
 
   /**
    * Open (or focus) the editor for an agent's saved connection definition.
-   * `focusRequest` focuses one of its fields once shown (#6757).
+   * `focusRequest` focuses one of its fields once shown (#6757). `prefill`
+   * starts a new definition from that type and settings, e.g. a serial port
+   * the agent menu offered (#9469); an open new-definition editor is reused
+   * only when it was opened with the same prefill.
    */
   openAgentDefinitionEditorTab: (
     agentId: string,
     definitionId: string,
     folderId?: string | null,
-    focusRequest?: ConnectionEditorFocusRequest
+    focusRequest?: ConnectionEditorFocusRequest,
+    prefill?: ConnectionEditorPrefill
   ) => void;
 
   // Remote agents — the ordered agent list plus each agent's live sessions, saved
@@ -900,17 +904,22 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
       });
     },
 
-    openAgentDefinitionEditorTab: (agentId, definitionId, folderId, focusRequest) =>
+    openAgentDefinitionEditorTab: (agentId, definitionId, folderId, focusRequest, prefill) =>
       setAndReseed((state) => {
         const allLeaves = getAllLeaves(state.rootPanel);
+        const prefillKey = JSON.stringify(prefill ?? null);
 
-        // Look for an existing editor tab for this agent definition
+        // Look for an existing editor tab for this agent definition. A new
+        // definition's editor is the same one only when it started from the
+        // same prefill (#9469), as for a local connection (#6685).
         for (const leaf of allLeaves) {
           const existing = leaf.tabs.find(
             (t) =>
               t.contentType === "connection-editor" &&
               t.connectionEditorMeta?.connectionId === agentId &&
-              t.connectionEditorMeta?.agentDefinitionId === definitionId
+              t.connectionEditorMeta?.agentDefinitionId === definitionId &&
+              (definitionId !== "new" ||
+                JSON.stringify(t.connectionEditorMeta?.prefill ?? null) === prefillKey)
           );
           if (existing) {
             // A focus request reaches the already-open editor through its meta.
@@ -943,6 +952,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           agentDefinitionId: definitionId,
           agentFolderId: folderId ?? null,
           ...(focusRequest ? { focusRequest } : {}),
+          ...(prefill && definitionId === "new" ? { prefill } : {}),
         };
         const newTab = createTab(title, "local", dummyConfig, targetPanelId, "connection-editor");
         newTab.connectionEditorMeta = meta;
@@ -962,17 +972,21 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
 
     resolveAgentErrorTabs: (agentId) => {
       const defs = currentAgentsView().agentDefinitions[agentId] ?? [];
-
+      // Nothing to convert leaves the store untouched: the resolver runs on
+      // every agents view change (#9386), so it must not churn the layout.
+      const converts = (tab: TerminalTab) =>
+        tab.contentType === "agent-error" &&
+        tab.agentErrorMeta?.agentId === agentId &&
+        !tab.agentErrorMeta.deletedConnection &&
+        defs.some((d) => d.id === tab.agentErrorMeta!.definitionId);
       const convertPanel = (panel: PanelNode): PanelNode => {
         if (panel.type === "split") {
           return { ...panel, children: panel.children.map(convertPanel) };
         }
         const updatedTabs = panel.tabs.map((tab) => {
-          if (tab.contentType !== "agent-error" || tab.agentErrorMeta?.agentId !== agentId) {
-            return tab;
-          }
+          if (!converts(tab)) return tab; // another agent's, or its definition is missing
           const def = defs.find((d) => d.id === tab.agentErrorMeta!.definitionId);
-          if (!def) return tab; // definition still missing — keep error tab
+          if (!def) return tab;
           const config: ConnectionConfig = {
             type: "remote-session",
             config: {
@@ -999,6 +1013,10 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
       };
 
       setAndReseed((s) => {
+        const anyConverts = layoutPanels(s).some((p) =>
+          getAllLeaves(p).some((leaf) => leaf.tabs.some(converts))
+        );
+        if (!anyConverts) return s;
         const rootPanel = convertPanel(s.rootPanel);
         const tabGroups = s.tabGroups.map((g) => ({ ...g, rootPanel: convertPanel(g.rootPanel) }));
         return {

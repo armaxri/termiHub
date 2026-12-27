@@ -20,6 +20,8 @@ import {
   seedAgentsRegion,
   setAgentTransportForTest,
   stopAgentsSubscription,
+  whenAgentInView,
+  __emitAgentsViewForTest,
   type AgentsView,
 } from "./agentsBridge";
 
@@ -204,5 +206,24 @@ describe("FakeAgentsTransport", () => {
     expect(transport.kinds()).toContain("agent.status");
     // Unchanged: granular intents drive nothing in this harness.
     expect(transport.regionView().remoteAgents[0].connectionState).toBe("disconnected");
+  });
+});
+
+describe("whenAgentInView (#9358)", () => {
+  it("resolves at once with an agent the view already holds", async () => {
+    __emitAgentsViewForTest(view({ remoteAgents: [agent("w1")] }), 1);
+    await expect(whenAgentInView((a) => a.id === "w1")).resolves.toMatchObject({ id: "w1" });
+  });
+
+  it("waits for the diff that brings the agent", async () => {
+    __emitAgentsViewForTest(view(), 1);
+    const pending = whenAgentInView((a) => a.id === "w2");
+    __emitAgentsViewForTest(view({ remoteAgents: [agent("w2")] }), 2);
+    await expect(pending).resolves.toMatchObject({ id: "w2" });
+  });
+
+  it("gives up with null when the agent never arrives", async () => {
+    __emitAgentsViewForTest(view(), 1);
+    await expect(whenAgentInView((a) => a.id === "never", 10)).resolves.toBeNull();
   });
 });

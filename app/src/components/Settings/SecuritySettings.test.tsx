@@ -27,6 +27,7 @@ vi.mock("@/components/ui", async () => {
 });
 
 import { toast } from "@/components/ui";
+import { switchStorageTo } from "@/test/storageSwitch";
 
 let backend: FakeBackend;
 const mockedToast = vi.mocked(toast);
@@ -143,10 +144,7 @@ describe("SecuritySettings", () => {
 
     await render();
 
-    const option = query("storage-mode-os-keychain") as HTMLElement;
-    await act(async () => {
-      option.click();
-    });
+    await switchStorageTo(container, "storage-mode-os-keychain");
 
     // No master-password setup dialog for the OS keychain mode, and no
     // confirmation: nothing is saved without storage, so nothing moves (#5837).
@@ -351,10 +349,7 @@ describe("SecuritySettings", () => {
     });
 
     await render();
-    const noneOption = query("storage-mode-none") as HTMLElement;
-    await act(async () => {
-      noneOption.click();
-    });
+    await switchStorageTo(container, "storage-mode-none");
 
     expect(query("confirm-switch-dialog")).not.toBeNull();
     expect(query("confirm-switch-confirm-btn")).not.toBeNull();
@@ -383,10 +378,7 @@ describe("SecuritySettings", () => {
     await render();
 
     // Click the master password option to open the setup dialog
-    const mpOption = query("storage-mode-master-password") as HTMLElement;
-    await act(async () => {
-      mpOption.click();
-    });
+    await switchStorageTo(container, "storage-mode-master-password");
 
     expect(query("master-password-setup")).not.toBeNull();
 
@@ -440,10 +432,7 @@ describe("SecuritySettings", () => {
 
     await render();
 
-    const noneOption = query("storage-mode-none") as HTMLElement;
-    await act(async () => {
-      noneOption.click();
-    });
+    await switchStorageTo(container, "storage-mode-none");
 
     const confirmBtn = query("confirm-switch-confirm-btn") as HTMLElement;
     await act(async () => {
@@ -469,10 +458,7 @@ describe("SecuritySettings", () => {
 
     await render();
 
-    const noneOption = query("storage-mode-none") as HTMLElement;
-    await act(async () => {
-      noneOption.click();
-    });
+    await switchStorageTo(container, "storage-mode-none");
 
     const confirmBtn = query("confirm-switch-confirm-btn") as HTMLElement;
     await act(async () => {
@@ -595,10 +581,7 @@ describe("SecuritySettings", () => {
 
     await render();
 
-    const noneOption = query("storage-mode-none") as HTMLElement;
-    await act(async () => {
-      noneOption.click();
-    });
+    await switchStorageTo(container, "storage-mode-none");
 
     expect(requestUnlock).toHaveBeenCalledTimes(1);
     // The switch confirm stays closed until the store is unlocked.
@@ -614,10 +597,7 @@ describe("SecuritySettings", () => {
 
     await render();
 
-    const noneOption = query("storage-mode-none") as HTMLElement;
-    await act(async () => {
-      noneOption.click();
-    });
+    await switchStorageTo(container, "storage-mode-none");
 
     expect(requestUnlock).toHaveBeenCalledTimes(1);
     expect(query("confirm-switch-dialog")).not.toBeNull();
@@ -632,10 +612,7 @@ describe("SecuritySettings", () => {
 
     await render();
 
-    const noneOption = query("storage-mode-none") as HTMLElement;
-    await act(async () => {
-      noneOption.click();
-    });
+    await switchStorageTo(container, "storage-mode-none");
 
     expect(requestUnlock).toHaveBeenCalledTimes(1);
     expect(query("confirm-switch-dialog")).toBeNull();
@@ -650,10 +627,7 @@ describe("SecuritySettings", () => {
 
     await render();
 
-    const noneOption = query("storage-mode-none") as HTMLElement;
-    await act(async () => {
-      noneOption.click();
-    });
+    await switchStorageTo(container, "storage-mode-none");
 
     expect(requestUnlock).not.toHaveBeenCalled();
     expect(query("confirm-switch-dialog")).not.toBeNull();
@@ -666,10 +640,7 @@ describe("SecuritySettings", () => {
 
     await render();
 
-    const noneOption = query("storage-mode-none") as HTMLElement;
-    await act(async () => {
-      noneOption.click();
-    });
+    await switchStorageTo(container, "storage-mode-none");
 
     const dialog = query("confirm-switch-dialog") as HTMLElement;
     expect(dialog.textContent).toMatch(/permanently/i);
@@ -733,9 +704,7 @@ describe("SecuritySettings", () => {
     async function openSwitch(from: "master_password" | "os_keychain" | "none", to: string) {
       useAppStore.setState({ credentialStoreStatus: { mode: from, status: "unlocked" } });
       await render();
-      await act(async () => {
-        (query(to) as HTMLElement).click();
-      });
+      await switchStorageTo(container, to);
     }
 
     it("names the move to the OS Keychain and says the vault is kept", async () => {
@@ -801,9 +770,7 @@ describe("SecuritySettings", () => {
         switch_credential_store: () => result,
       });
       await render();
-      await act(async () => {
-        (query("storage-mode-os-keychain") as HTMLElement).click();
-      });
+      await switchStorageTo(container, "storage-mode-os-keychain");
       await act(async () => {
         (query("confirm-switch-confirm-btn") as HTMLElement).click();
       });
@@ -884,9 +851,7 @@ describe("SecuritySettings", () => {
         switch_credential_store: () => result,
       });
       await render();
-      await act(async () => {
-        (query("storage-mode-none") as HTMLElement).click();
-      });
+      await switchStorageTo(container, "storage-mode-none");
       await act(async () => {
         (query("confirm-switch-confirm-btn") as HTMLElement).click();
       });
@@ -989,9 +954,7 @@ describe("SecuritySettings", () => {
 
     it("calls out that the master password cannot be recovered (#5560)", async () => {
       await render();
-      await act(async () => {
-        (query("storage-mode-master-password") as HTMLElement).click();
-      });
+      await switchStorageTo(container, "storage-mode-master-password");
       const warning = query("master-password-warning")!;
       expect(warning.getAttribute("role")).toBe("note");
       expect(warning.textContent).toBe(
@@ -1014,19 +977,95 @@ describe("SecuritySettings", () => {
       expect(query("storage-mode-none")?.getAttribute("aria-checked")).toBe("true");
     });
 
-    it("starts the switch flow for the option reached with an arrow key", async () => {
+    const invokedCommands = () => vi.mocked(invoke).mock.calls.map(([cmd]) => cmd);
+
+    // #9432: Radix selects as the arrow keys move, so arrowing through the
+    // cards to hear them must not act on any of them. Only the switch button does.
+    it("only picks a card with the arrow keys; the switch button starts the switch", async () => {
       mockSwitchBackend();
       await render();
       // Shared order (#5553): OS Keychain, Master password, None.
+      const keychain = query("storage-mode-os-keychain") as HTMLElement;
+      act(() => keychain.focus());
+      await pressRadioArrow(keychain, "ArrowDown");
+      expect(document.activeElement).toBe(query("storage-mode-master-password"));
+      expect(query("storage-mode-master-password")?.getAttribute("aria-checked")).toBe("true");
+      // Arrowing onto Master password opens no set-up form.
+      expect(query("master-password-setup")).toBeNull();
+      await pressRadioArrow(document.activeElement as HTMLElement, "ArrowUp");
+      expect(document.activeElement).toBe(keychain);
+      // Nothing is saved without storage, yet the switch still waits for the button.
+      expect(invokedCommands()).not.toContain("switch_credential_store");
+      expect(query("confirm-switch-dialog")).toBeNull();
+
+      const button = query("storage-mode-switch-btn") as HTMLElement;
+      expect(button.textContent).toBe("Switch to Secret Service keyring…");
+      await act(async () => {
+        button.click();
+      });
+      const switches = vi
+        .mocked(invoke)
+        .mock.calls.filter(([cmd]) => cmd === "switch_credential_store");
+      expect(switches).toHaveLength(1);
+      expect(switches[0][1]).toMatchObject({ newMode: "os_keychain" });
+    });
+
+    it("never switches to 'Don't save passwords' on an arrow key alone", async () => {
+      mockSwitchBackend();
+      useAppStore.setState({ credentialStoreStatus: { mode: "os_keychain", status: "unlocked" } });
+      await render();
+      const masterPassword = query("storage-mode-master-password") as HTMLElement;
+      act(() => masterPassword.focus());
+      await pressRadioArrow(masterPassword, "ArrowDown");
+      expect(query("storage-mode-none")?.getAttribute("aria-checked")).toBe("true");
+      expect(invokedCommands()).not.toContain("switch_credential_store");
+      expect(invokedCommands()).not.toContain("count_saved_credentials");
+      expect(query("confirm-switch-dialog")).toBeNull();
+      expect(query("storage-mode-switch-btn")?.textContent).toBe("Stop saving passwords…");
+    });
+
+    it("never asks to unlock a locked master password on an arrow key alone", async () => {
+      const requestUnlock = vi.fn(() => Promise.resolve(true));
+      useAppStore.setState({
+        credentialStoreStatus: { mode: "master_password", status: "locked" },
+        requestUnlock,
+      });
+      await render();
       const masterPassword = query("storage-mode-master-password") as HTMLElement;
       act(() => masterPassword.focus());
       await pressRadioArrow(masterPassword, "ArrowUp");
-      expect(document.activeElement).toBe(query("storage-mode-os-keychain"));
-      // Nothing is saved without storage, so the switch starts at once (#5837).
-      expect(invoke).toHaveBeenCalledWith(
-        "switch_credential_store",
-        expect.objectContaining({ newMode: "os_keychain" })
-      );
+      await pressRadioArrow(document.activeElement as HTMLElement, "ArrowDown");
+      await pressRadioArrow(document.activeElement as HTMLElement, "ArrowDown");
+      expect(requestUnlock).not.toHaveBeenCalled();
+      expect(query("confirm-switch-dialog")).toBeNull();
+    });
+
+    it("shows no switch button while the chosen card is the current storage", async () => {
+      await render();
+      expect(query("storage-mode-switch-btn")).toBeNull();
+      await act(async () => {
+        (query("storage-mode-os-keychain") as HTMLElement).click();
+      });
+      expect(query("storage-mode-switch-btn")).not.toBeNull();
+      await act(async () => {
+        (query("storage-mode-none") as HTMLElement).click();
+      });
+      expect(query("storage-mode-switch-btn")).toBeNull();
+    });
+
+    it("puts the cards back on the current storage when a switch is cancelled", async () => {
+      useAppStore.setState({ credentialStoreStatus: { mode: "none", status: "unlocked" } });
+      await render();
+      await switchStorageTo(container, "storage-mode-master-password");
+      expect(query("master-password-setup")).not.toBeNull();
+      await act(async () => {
+        Array.from(query("master-password-setup")!.querySelectorAll("button"))
+          .find((b) => b.textContent === "Cancel")!
+          .click();
+      });
+      expect(query("master-password-setup")).toBeNull();
+      expect(query("storage-mode-none")?.getAttribute("aria-checked")).toBe("true");
+      expect(query("storage-mode-switch-btn")).toBeNull();
     });
 
     it("has no a11y violations", async () => {
@@ -1060,9 +1099,7 @@ describe("SecuritySettings", () => {
         }),
       });
       await render();
-      await act(async () => {
-        (query("storage-mode-none") as HTMLElement).click();
-      });
+      await switchStorageTo(container, "storage-mode-none");
       expect(backend.callsTo("mark_credential_storage_chosen")).toHaveLength(1);
       expect(backend.callsTo("switch_credential_store")).toHaveLength(0);
       expect(query("storage-mode-none")?.getAttribute("aria-checked")).toBe("true");

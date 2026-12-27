@@ -52,7 +52,8 @@ describe("StatusBar — remote-desktop segment", () => {
     container.remove();
   });
 
-  const query = () => container.querySelector('[data-testid="status-bar-remote-desktop"]');
+  const query = () =>
+    container.querySelector<HTMLElement>('[data-testid="status-bar-remote-desktop"]');
 
   it("shows host:port and colour depth for an active RDP tab", async () => {
     setActiveTab({
@@ -212,7 +213,11 @@ describe("StatusBar — remote-desktop segment", () => {
 
       const item = query()!;
       expect(item.textContent).toBe(`desk.example:3389 · ${word}`);
-      expect(tooltipOf(item)).toBe(`Remote desktop: desk.example:3389 · ${word}`);
+      // The shared session-chip suffix (#9387): the state leads the tooltip,
+      // and the chip greys as every down session chip does.
+      expect(tooltipOf(item)).toBe(`${word}\nRemote desktop: desk.example:3389`);
+      expect(item.dataset.down).toBe("true");
+      expect(item.classList).toContain("status-bar__item--down");
     }
   );
 

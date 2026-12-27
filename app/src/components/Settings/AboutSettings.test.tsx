@@ -157,7 +157,7 @@ describe("AboutSettings", () => {
       btn.click();
     });
     expect(mockedOpenUrl).toHaveBeenCalledWith(
-      "https://github.com/armaxri/termiHub/blob/main/LICENSE"
+      "https://github.com/armaxri/termiHub/blob/v1.2.3/LICENSE"
     );
   });
 
@@ -175,7 +175,7 @@ describe("AboutSettings", () => {
       btn.click();
     });
     expect(mockedOpenUrl).toHaveBeenCalledWith(
-      "https://github.com/armaxri/termiHub/blob/main/docs/privacy.md"
+      "https://github.com/armaxri/termiHub/blob/v1.2.3/docs/privacy.md"
     );
   });
 
@@ -255,15 +255,18 @@ describe("AboutSettings", () => {
       expect(button.className).toContain("ui-btn--secondary");
     });
 
-    it("runs the check and shows its result in Updates (#8409)", async () => {
+    it("runs the check and shows its result in Settings ▸ Updates (#8409, #9373)", async () => {
       const checkForUpdates = vi.fn().mockResolvedValue(undefined);
-      useAppStore.setState({ checkForUpdates });
+      const openSettingsTab = vi.fn();
+      useAppStore.setState({ checkForUpdates, openSettingsTab, overlayView: "about" });
       await render();
       await act(async () => {
         byId("about-check-updates")!.click();
       });
       expect(checkForUpdates).toHaveBeenCalledWith(true);
-      expect(useAppStore.getState().overlayView).toBe("updates");
+      // Updates has one home: About closes and the Settings tab opens (#9373).
+      expect(openSettingsTab).toHaveBeenCalledWith({ category: "updates" });
+      expect(useAppStore.getState().overlayView).toBeNull();
     });
 
     it("opens the documentation", async () => {
@@ -271,7 +274,10 @@ describe("AboutSettings", () => {
       await act(async () => {
         byId("about-docs-link")!.click();
       });
-      expect(mockedOpenUrl).toHaveBeenCalledWith("https://github.com/armaxri/termiHub#usage-guide");
+      // The installed version's own user guide (#9475), not the README.
+      expect(mockedOpenUrl).toHaveBeenCalledWith(
+        "https://github.com/armaxri/termiHub/blob/v1.2.3/docs/user-guide.md"
+      );
     });
 
     it("opens the installed version's release notes", async () => {

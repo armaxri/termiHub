@@ -9,25 +9,17 @@
  *   (design-system rule 4: what finishes off-screen gets a toast), with
  *   "Show <terminal>" when it ran in one terminal.
  * - **Failed** (or a stop that needs the user): the failure toast is the
- *   caller's; on top of it, a window in the background asks the OS for
- *   attention, informationally, the way the terminal bell does
- *   ({@link requestBellAttention}).
+ *   caller's. A window in the background asks the OS for attention through
+ *   that toast, like every background failure (`recordToast`, #9494).
  */
 import { toast } from "@/components/ui";
-import {
-  defaultAttentionWindow,
-  requestBellAttention,
-  type AttentionWindow,
-} from "@/components/Terminal/terminalBell";
 import { tf } from "@/i18n/catalog";
 import { findLeafByTab } from "@/utils/panelTree";
+import { attentionWindow } from "@/utils/windowAttention";
 
 import type { AppState } from "../appStore";
 import { getComposedLayout } from "../layoutHelpers";
 import { collapseWorkflowRunOutcome } from "./workflowRunToasts";
-
-/** The window seam this module reads; the Tauri window by default, replaced in tests. */
-let runWindow: AttentionWindow = defaultAttentionWindow;
 
 /**
  * Whether the terminal tab `tabId` is on screen: the active tab of its panel,
@@ -68,7 +60,7 @@ export function terminalShower(get: () => AppState, tabId: string): (() => void)
 export function watchingRun(state: AppState, tabIds: readonly string[]): boolean {
   return (
     tabIds.length > 0 &&
-    runWindow.isFocused() &&
+    attentionWindow().isFocused() &&
     tabIds.every((tabId) => isTerminalOnScreen(state, tabId))
   );
 }
@@ -113,21 +105,4 @@ export function noticeRunFinished({ id, watched, title, show }: RunFinishedNotic
 /** "Ran “Deploy” in Bash 2": a clean run on one terminal. */
 export function ranInTerminal(name: string, where: string): string {
   return tf("automation.finished.ranIn", { name, tab: where });
-}
-
-/**
- * A run failed: when termiHub's window is in the background, ask the OS for
- * attention like the terminal bell does (rate-limited with it).
- */
-export function noticeRunFailed(): void {
-  requestBellAttention(runWindow);
-}
-
-/**
- * Replace the window seam (tests).
- *
- * @internal Test-only hook; no production code calls it.
- */
-export function setRunWindowForTest(win: AttentionWindow | null): void {
-  runWindow = win ?? defaultAttentionWindow;
 }

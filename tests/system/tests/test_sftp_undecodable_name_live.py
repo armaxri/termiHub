@@ -180,12 +180,13 @@ class TestSftpUndecodableName(
         self._browse_workspace()
         target_dir = Path(tempfile.mkdtemp(prefix="e2e_sftp_raw_dl_"))
         try:
-            target = target_dir / "cafe-download.txt"
+            # One file asks for a folder, as several do (#9407).
             self._open_flagged_menu(CTX_DOWNLOAD)
-            self.driver.stub_native_dialog("save", target)
+            self.driver.stub_native_dialog("open", target_dir)
             self.driver.click(CTX_DOWNLOAD)
             self.wait(
-                lambda: target.is_file() and target.read_bytes() == RAW_BYTES,
+                lambda: [p.read_bytes() for p in target_dir.iterdir() if p.is_file()]
+                == [RAW_BYTES],
                 what="the Latin-1 file's bytes downloaded",
             )
         finally:

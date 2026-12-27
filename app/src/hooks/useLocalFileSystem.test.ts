@@ -348,7 +348,6 @@ describe("useLocalFileSystem — uploadFileFromPath API call", () => {
 // ── Full hook-surface coverage: each action wires the right api call ───────────
 // These render the real hook (not the extracted pure helpers above) so the
 // useCallback closures and their store/api plumbing are exercised end-to-end.
-import { save } from "@tauri-apps/plugin-dialog";
 import type { FileEntry } from "@/types/connection";
 import {
   folderPasteBegin,
@@ -504,31 +503,6 @@ describe("useLocalFileSystem — action wiring", () => {
     expect(vi.mocked(vscodeOpenLocal)).toHaveBeenCalledWith("/home/user/file.ts");
   });
 
-  it("downloadFile copies to the chosen save target (the backend detects a folder)", async () => {
-    vi.mocked(save).mockResolvedValueOnce("/dest/copy");
-    const api = await mountHook("/home/user", [
-      {
-        name: "docs",
-        path: "/home/user/docs",
-        isDirectory: true,
-        size: 0,
-        modified: "",
-        permissions: null,
-        writable: null,
-      },
-    ]);
-    await act(async () => {
-      await api.downloadFile("/home/user/docs", "docs");
-    });
-    expect(vi.mocked(localCopyStart)).toHaveBeenCalledWith(
-      "/home/user/docs",
-      "/dest/copy",
-      true,
-      expect.any(Function),
-      expect.any(Function)
-    );
-  });
-
   it("downloadEntryTo words its feedback as a saved copy (#8945)", async () => {
     const api = await mountHook();
     const sub: FileEntry = {
@@ -552,15 +526,6 @@ describe("useLocalFileSystem — action wiring", () => {
     );
     expect(toastMock.loading).toHaveBeenCalledWith("Saving a copy of sub…");
     expect(toastMock.success).toHaveBeenCalledWith("Saved a copy of sub", { id: "toast-id" });
-  });
-
-  it("downloadFile is a no-op when the save dialog is cancelled", async () => {
-    vi.mocked(save).mockResolvedValueOnce(null);
-    const api = await mountHook();
-    await act(async () => {
-      await api.downloadFile("/home/user/file.txt", "file.txt");
-    });
-    expect(vi.mocked(localCopyStart)).not.toHaveBeenCalled();
   });
 
   it("copyEntry stores a local copy clipboard", async () => {
@@ -1031,21 +996,6 @@ describe("useLocalFileSystem — action wiring", () => {
         "/elsewhere/big.iso",
         "/dest/big.iso",
       ]);
-    });
-
-    it("downloadFile reports a Save-as picker that fails to open", async () => {
-      vi.mocked(save).mockRejectedValueOnce(new Error("dialog unavailable"));
-      const api = await mountHook("/home/user");
-      await act(async () => {
-        await expect(api.downloadFile("/home/user/a.txt", "a.txt")).resolves.toBeUndefined();
-      });
-      expect(toastMock.failure).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: "Couldn't save \u201ca.txt\u201d",
-          reason: expect.objectContaining({ message: "dialog unavailable" }),
-        })
-      );
-      expect(vi.mocked(localCopyStart)).not.toHaveBeenCalled();
     });
   });
   describe("session → local paste (#3563)", () => {

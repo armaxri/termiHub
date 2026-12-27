@@ -3,6 +3,7 @@
  */
 
 import { invoke } from "@tauri-apps/api/core";
+import type { ListFolder } from "@/types/generated/ListFolder";
 import {
   ActiveWorkspaceInfo,
   WorkspaceDefinition,
@@ -43,6 +44,29 @@ export async function getActiveWorkspace(): Promise<ActiveWorkspaceInfo | null> 
 /** Store the workspaces in this id order, the user's order (#7906). */
 export async function reorderWorkspaces(workspaceIds: string[]): Promise<void> {
   await invoke("reorder_workspaces", { workspaceIds });
+}
+
+/** The Workspaces list's folders, in sibling order (#9419). */
+export async function listWorkspaceFolders(): Promise<ListFolder[]> {
+  return await invoke<ListFolder[]>("list_workspace_folders");
+}
+
+/** Store the whole folder list of the Workspaces list (#9419). */
+export async function saveWorkspaceFolders(folders: ListFolder[]): Promise<void> {
+  await invoke("save_workspace_folders", { folders });
+}
+
+/** Delete a workspace folder; what is in it moves to its parent (#9419). */
+export async function deleteWorkspaceFolder(folderId: string): Promise<void> {
+  await invoke("delete_workspace_folder", { folderId });
+}
+
+/** Put workspaces into a folder; `null` is the top level (#9419). */
+export async function moveWorkspacesToFolder(
+  workspaceIds: string[],
+  folderId: string | null
+): Promise<void> {
+  await invoke("move_workspaces_to_folder", { workspaceIds, folderId });
 }
 
 /** Delete a workspace by ID. */

@@ -1,6 +1,6 @@
 /**
- * #9020: the deleted-connection placeholder tab (#8957, #9001) and the
- * agent-error tab show their details in the shared details list of the
+ * #9020: the deleted-connection placeholder tab (#8957, #9001) shows its
+ * details in the shared details list of the
  * changed-connection prompt (#8466): left-aligned body text that never breaks
  * a word. The deleted connection's workspace note is a body line under it.
  * Shots land in `test-results/screens/deleted-connection/`.
@@ -136,30 +136,6 @@ for (const viewport of [
       await settle(page);
       await tab.screenshot({
         path: join(SCREENS, "deleted-connection", `tab-${size}-${theme}.png`),
-      });
-    }
-  });
-
-  test(`an unreachable agent's tab never breaks a word (${size})`, async ({ page }) => {
-    await page.setViewportSize(viewport);
-    await boot(page);
-    await openPlaceholder(page, {
-      agentId: "agent-lab",
-      agentName: "Build box in the basement lab",
-      definitionId: "def-1",
-      definitionName: LONG_NAME,
-      error: "The agent host refused the connection after several attempts to reach it",
-    });
-    const tab = page.locator("[data-testid=agent-error-tab]");
-    await expect(tab.locator("dl.ui-details")).toBeVisible();
-    await expect(tab.locator(".ui-details__row dt")).toHaveText(["Agent", "Connection", "Reason"]);
-    await expectBodyTextValues(tab);
-    expect(await splitWords(tab)).toEqual([]);
-    for (const theme of ["dark", "light"] as const) {
-      await page.evaluate((t) => window.__visual.applyTheme(t), theme);
-      await settle(page);
-      await tab.screenshot({
-        path: join(SCREENS, "deleted-connection", `agent-error-${size}-${theme}.png`),
       });
     }
   });

@@ -18,4 +18,12 @@ status: "unlocked" | "locked" | "unavailable",
  * attempt to save a secret then shows the one-time storage chooser. Any
  * active store counts as chosen, so existing users are never asked.
  */
-storageChosen?: boolean, };
+storageChosen?: boolean, 
+/**
+ * Whether the system credential store can be reached, reported only
+ * before any storage choice exists (#9477): `false` on Linux without a
+ * Secret Service, so the first-use chooser recommends Master password
+ * instead. Absent once a choice exists and where the store is not
+ * probed (macOS, where a lookup would raise an unlock prompt).
+ */
+systemStoreReachable?: boolean, };

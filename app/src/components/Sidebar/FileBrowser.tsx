@@ -1197,7 +1197,6 @@ export function FileBrowser() {
     navigateUp,
     refresh,
     dismissError,
-    downloadFile,
     downloadEntryTo,
     uploadFile,
     uploadFileFromPath,
@@ -1212,6 +1211,7 @@ export function FileBrowser() {
     supportsOwner,
     supportsSymlink,
     supportsDragOut,
+    transferQueueCapable,
     openInVscode,
     copyEntry,
     cutEntry,
@@ -1567,16 +1567,25 @@ export function FileBrowser() {
   // replace?" prompt as a move/paste, with Replace / Keep both / Skip (#5157).
   // Several files are checked as one batch: one question covers all their
   // existing names, with Cancel stopping the rest (#6521).
+  // Onto a queue-capable session every file is queued at once, as one batch
+  // the Transfers panel shows, pauses and cancels as one row (#9402).
   const buildUploadRequest = useCallback(
-    (localPath: string, destDir: string): Promise<FileWriteRequest | null> =>
-      osDropWriteRequest(localPath, destDir, mode === "local", (destName, overwrite) =>
-        uploadFileFromPath(localPath, {
-          destName,
-          overwrite,
-          ...(destDir !== currentPath && { destDir }),
-        })
-      ),
-    [mode, currentPath, uploadFileFromPath]
+    async (localPath: string, destDir: string): Promise<FileWriteRequest | null> => {
+      const request = await osDropWriteRequest(
+        localPath,
+        destDir,
+        mode === "local",
+        (destName, overwrite, group) =>
+          uploadFileFromPath(localPath, {
+            destName,
+            overwrite,
+            ...(destDir !== currentPath && { destDir }),
+            ...(group && { group }),
+          })
+      );
+      return request && { ...request, queued: mode === "session" && transferQueueCapable };
+    },
+    [mode, currentPath, uploadFileFromPath, transferQueueCapable]
   );
 
   const guardedUploadMany = useCallback(
@@ -1630,11 +1639,12 @@ export function FileBrowser() {
     [uploadFile, guardedUploadMany]
   );
 
-  // A folder or several entries, saved into one picked folder (#8801); a local
-  // browser words it as a copy, a remote one as a download (#8945).
+  // A file, a folder or several entries, saved into one picked folder (#8801,
+  // #9407); a local browser words it as a copy, a remote one as a download (#8945).
   const downloadEntries = useDownloadEntries({
     local: mode === "local",
     sessionId: mode === "session" ? sessionFileBrowserId : null,
+    queued: mode === "session" && transferQueueCapable,
     downloadEntryTo,
     requestWriteBatch,
   });
@@ -1665,22 +1675,19 @@ export function FileBrowser() {
           }
           break;
         case "openBinary":
-          // A double-clicked binary file (#8661), the same ways on as the
-          // editor's binary-file pane: a local one is shown in its folder, a
-          // remote one is offered as a download.
+          // A double-clicked binary file (#8661): a local one is shown in its
+          // folder, a remote one is offered as a download, as Download does.
           if (mode === "local") {
             void showFileInFolder(entry.path, entry.name);
           } else {
-            void downloadFile(entryAddress(entry), entry.name);
+            void downloadEntries([entry]);
           }
           break;
         case "download":
-          // A file: Save as, with its own feedback on every backend (the
-          // transfer channel, or a loading→success/error toast for the local
-          // copy and a byte round-trip). A folder: one folder picker, then its
-          // tree is copied there like a multi-item download (#8801).
-          if (entry.isDirectory) void downloadEntries([entry]);
-          else void downloadFile(entryAddress(entry), entry.name);
+          // A file or a folder: one folder picker, then the entry is copied
+          // there like a multi-item download (#8801), with the same question
+          // when its name is taken (#9407).
+          void downloadEntries([entry]);
           break;
         case "vscode":
           openInVscode(entry.path).catch((err: unknown) => {
@@ -1756,7 +1763,6 @@ export function FileBrowser() {
       mode,
       sessionFileBrowserId,
       activeTabConnectionType,
-      downloadFile,
       downloadEntries,
       openInVscode,
       copyEntry,

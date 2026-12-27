@@ -192,6 +192,10 @@ test("the wired connect overlay renders telnet, SSH, failed and timed-out in Dar
       "Authenticate:active",
       "Shell:pending",
     ]);
+  // The headline follows the stepper (#9389), as a remote desktop's does.
+  await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
+    "Signing in to db.internal…"
+  );
   await shoot(page, "ssh-authenticating", testInfo);
 
   // From here on the connects fail: let the overlays leave Connecting.
@@ -335,6 +339,24 @@ test("docker attach failures name the container or the runtime", async ({ page }
     "port is already allocated"
   );
   await shoot(page, "docker-container-start-failed", testInfo);
+
+  // #9503: a stopped Compose service is not "not found": it reads like a
+  // stopped container and offers to start the service.
+  await openTab(
+    page,
+    "shop/web",
+    {
+      type: "docker",
+      config: { runtime: "docker", containerMode: "compose", composeService: "shop/web" },
+    },
+    "saved-shop-web"
+  );
+  await expect(heading).toHaveText("Compose service not running");
+  await expect(page.locator(OVERLAY)).toContainText(
+    "The Compose service shop/web exists but is stopped. termiHub can start it and connect."
+  );
+  await expect(start).toHaveText("Start service and connect");
+  await shoot(page, "docker-compose-service-not-running", testInfo);
 
   await openTab(page, "docker-down", docker("docker-down"), "saved-docker-down");
   await expect(heading).toHaveText("Docker is not running");

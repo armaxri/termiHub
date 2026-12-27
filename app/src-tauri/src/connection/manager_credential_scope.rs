@@ -592,6 +592,7 @@ fn file_label(path: &str) -> String {
 fn notice_warning(notice: ScopeNotice) -> RecoveryWarning {
     RecoveryWarning {
         kind: RecoveryWarningKind::Recovered,
+        backup_path: None,
         file_name: file_label(&notice.file_path),
         message: format!(
             "Saved passwords are now kept separately per connection file. These connections \

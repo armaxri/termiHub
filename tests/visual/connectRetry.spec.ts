@@ -84,7 +84,7 @@ test("Abort, Retry and the timeout each end in a final state with a fresh, filli
   const tabId = await openTelnet(page, "10.255.255.1");
 
   // First attempt: connecting, ring filling.
-  await expect(heading(page)).toHaveText("Connecting to 10.255.255.1");
+  await expect(heading(page)).toHaveText("Connecting to 10.255.255.1…");
   await expectRingFilling(page, "first attempt");
 
   // Abort ends the attempt: its connect is cancelled and the overlay settles.
@@ -96,7 +96,7 @@ test("Abort, Retry and the timeout each end in a final state with a fresh, filli
 
   // Retry after Abort: a fresh ring (near empty), filling again.
   await page.locator(`${OVERLAY} [data-testid=terminal-connection-retry-btn]`).click();
-  await expect(heading(page)).toHaveText("Connecting to 10.255.255.1");
+  await expect(heading(page)).toHaveText("Connecting to 10.255.255.1…");
   expect(await ringProgress(page)).toBeLessThan(0.05);
   await expectRingFilling(page, "retry after Abort");
 
@@ -107,7 +107,7 @@ test("Abort, Retry and the timeout each end in a final state with a fresh, filli
 
   // Retry after the timeout: again a fresh ring that fills.
   await page.locator(`${OVERLAY} [data-testid=terminal-connection-retry-btn]`).click();
-  await expect(heading(page)).toHaveText("Connecting to 10.255.255.1");
+  await expect(heading(page)).toHaveText("Connecting to 10.255.255.1…");
   expect(await ringProgress(page)).toBeLessThan(0.05);
   await expectRingFilling(page, "retry after timeout");
 });

@@ -13,6 +13,8 @@
  */
 import { t, tf } from "@/i18n/catalog";
 import type { GraphicalSessionState } from "@/types/remoteDesktop";
+import type { GraphicalStep } from "@/components/RemoteDesktop/graphicalStages";
+import type { StepId } from "@/utils/connectStages";
 
 /** The states a connection or session can be in, as the user reads them. */
 export type ConnectionState =
@@ -107,6 +109,35 @@ export function busyConnectHeading(target: string, retrying: boolean, startsShel
     );
   }
   return `${connectionStateWord(retrying ? "reconnecting" : "connecting")} to ${target}`;
+}
+
+/** A connect stage a busy screen can be on: a terminal's or a remote desktop's. */
+export type ConnectHeadingStage = StepId | GraphicalStep;
+
+/**
+ * The headline of a first connect on `stage`, so it never contradicts the
+ * stepper beneath it (#5836, #9389): "Connecting to db…" up to and including
+ * the Connect step, "Signing in to db…" on Host key and Authenticate, and
+ * "Starting shell on db…" on Shell. A session that starts a shell itself
+ * (`startsShell`) reads "Starting Zsh…" throughout (#8755). Terminals and
+ * remote desktops both head their connect screen and announce it with this.
+ */
+export function connectStageHeading(
+  target: string,
+  stage: ConnectHeadingStage | undefined,
+  startsShell = false
+): string {
+  if (!startsShell) {
+    switch (stage) {
+      case "hostKey":
+      case "authenticate":
+        return tf("connection.heading.signingInTarget", { target });
+      case "shell":
+        return tf("connection.heading.startingShellOn", { target });
+    }
+  }
+  const heading = busyConnectHeading(target, false, startsShell);
+  return heading.endsWith("…") ? heading : `${heading}…`;
 }
 
 /** A verb's label. */
@@ -217,7 +248,9 @@ export const CONNECTION_STATE_SURFACES = [
   "components/Terminal/TerminalDisconnectOverlay.tsx",
   "components/Terminal/TerminalViewModeBanner.tsx",
   "components/Terminal/ConnectFailure.tsx",
-  "components/Terminal/AgentErrorTab.tsx",
+  // The agent placeholder tab (#9386) says its state through agentErrorTabCause.ts
+  // and the shared failure screen; AgentErrorTab.tsx itself names no state.
+  "components/Terminal/agentErrorTabCause.ts",
   "components/Terminal/AgentSetupTabStrip.tsx",
   "components/Terminal/FileBrowserTab.tsx",
   "components/Terminal/dropCopy.ts",

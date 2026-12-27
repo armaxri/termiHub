@@ -1265,7 +1265,7 @@ function dotsThatSayMore(): string[] {
  */
 function cutCountParts(): string[] {
   const out: string[] = [];
-  for (const count of Array.from(document.querySelectorAll(".services-sidebar__group-count"))) {
+  for (const count of Array.from(document.querySelectorAll(".sidebar-group-count"))) {
     const clip = [count, count.closest(".sidebar-section-header__actions")]
       .filter((el): el is Element => el !== null)
       .map((el) => el.getBoundingClientRect());
@@ -1276,7 +1276,7 @@ function cutCountParts(): string[] {
     // A line wider than its room was cut at its end, inside a word.
     if (count.scrollWidth > count.clientWidth + 1)
       out.push(`"${(count.textContent ?? "").trim()}" is cut at its end`);
-    for (const part of Array.from(count.querySelectorAll(".services-sidebar__count-part"))) {
+    for (const part of Array.from(count.querySelectorAll(".sidebar-group-count__part"))) {
       const r = part.getBoundingClientRect();
       const seen = r.right > left && r.left < right && r.bottom > top && r.top < bottom;
       const whole =
@@ -1536,7 +1536,7 @@ for (const viewport of WINDOWS) {
             await expect(
               sidebar
                 .locator(
-                  `${id("service-count-failing")}, .services-sidebar__problem--failing [data-icon=warning]`
+                  `${id("service-count-failing")}, .sidebar-group-count__problem--failing [data-icon=warning]`
                 )
                 .first()
             ).toBeVisible();

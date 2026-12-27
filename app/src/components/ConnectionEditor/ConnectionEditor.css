@@ -351,77 +351,24 @@
 .jump-host__card-title {
 }
 
-.jump-host__card-remove {
+/* Move up / Move down and Remove: shared Buttons, laid out in a row (#9447). */
+.jump-host__card-actions {
   display: inline-flex;
   align-items: center;
   gap: var(--spacing-xs);
-  background: none;
-  border: none;
-  color: var(--color-error);
-  cursor: pointer;
-  font-size: var(--font-size-xs);
-  padding: 0;
 }
 
-.jump-host__card-remove:hover {
-  text-decoration: underline;
-}
-
-.jump-host__add-hop {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  background: none;
-  border: none;
-  color: var(--text-accent, var(--focus-border));
-  cursor: pointer;
-  font-size: var(--font-size-sm);
-  padding: var(--spacing-xs) 0;
+/* The section's own actions (the chain import, "Add another hop") each take
+   their own line at their own width. */
+.jump-host__action {
+  display: flex;
+  width: fit-content;
   margin-bottom: var(--spacing-sm);
 }
 
 /* The plain explanation sits between the hop cards and "Add another hop" (#6477). */
 .jump-host__hint {
   margin-bottom: var(--spacing-xs);
-}
-
-/* The OpenSSH jargon lives in a tooltip on this term (#6477). */
-.jump-host__term {
-  background: none;
-  border: none;
-  padding: 0;
-  font: inherit;
-  color: inherit;
-  text-decoration: underline dotted;
-  text-underline-offset: 2px;
-  cursor: help;
-}
-
-.jump-host__term:focus-visible {
-  outline: 1px solid var(--focus-border);
-  outline-offset: 1px;
-}
-
-.jump-host__add-hop:hover {
-  text-decoration: underline;
-}
-
-.jump-host__import {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  background: none;
-  border: none;
-  color: var(--text-accent, var(--focus-border));
-  cursor: pointer;
-  font-size: var(--font-size-sm);
-  padding: var(--spacing-xs) 0;
-}
-
-.jump-host__import:hover {
-  text-decoration: underline;
 }
 
 .jump-host__errors {
@@ -539,4 +486,10 @@
 /* An automation named in the "When it connects" hint (#7159): the hint's size. */
 .connection-editor__automation-link {
   font-size: inherit;
+}
+
+/* What a saved connection's new type drops (#9446): its own line under Type,
+   below a preview type's note. */
+.connection-editor__type-drop-note {
+  display: block;
 }

@@ -166,14 +166,28 @@ export interface ConnectionEditorMeta {
    * local shell — e.g. the host a palette search named (#6685). Unsaved: the
    * editor opens dirty, as if the user had typed them.
    */
-  prefill?: ConnectionConfig;
+  prefill?: ConnectionEditorPrefill;
 }
 
 /**
  * The starting type and settings of a new connection's editor (#6833, #6685):
  * a connection config laid over the type's defaults, e.g. `{ host, port }`.
  */
-export type ConnectionEditorPrefill = ConnectionConfig;
+export type ConnectionEditorPrefill = ConnectionConfig & {
+  /**
+   * Where a new remote agent's settings were copied from (#9470), said in its
+   * editor. A copy, not a link: the agent's settings stay its own.
+   */
+  from?: ConnectionEditorPrefillSource;
+};
+
+/** The source a prefilled new remote agent names in its editor (#9470). */
+export interface ConnectionEditorPrefillSource {
+  /** The line naming it, e.g. `From SSH connection “Build Box”`. */
+  label: string;
+  /** How the source reaches its host other than directly; the agent connects directly. */
+  route: "jump host" | "proxy" | null;
+}
 
 /** A request to focus one field of the connection editor (#5183). */
 export interface ConnectionEditorFocusRequest {

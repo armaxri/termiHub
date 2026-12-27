@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
-import { ThirdPartyNoticesDialog, THIRD_PARTY_LICENSES_URL } from "./ThirdPartyNoticesDialog";
+import { ThirdPartyNoticesDialog } from "./ThirdPartyNoticesDialog";
 
 vi.mock("@/utils/frontendLog", () => ({
   frontendLog: vi.fn(),
@@ -83,6 +83,9 @@ describe("ThirdPartyNoticesDialog", () => {
     await act(async () => {
       btn.click();
     });
-    expect(mockedOpenUrl).toHaveBeenCalledWith(THIRD_PARTY_LICENSES_URL);
+    // No build info here (get_app_info answers null): the develop branch's page (#9475).
+    expect(mockedOpenUrl).toHaveBeenCalledWith(
+      "https://github.com/armaxri/termiHub/blob/develop/licenses/THIRD_PARTY_LICENSES.md"
+    );
   });
 });

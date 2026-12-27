@@ -157,6 +157,14 @@ pub struct CredentialStoreStatusInfo {
     /// active store counts as chosen, so existing users are never asked.
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub storage_chosen: bool,
+    /// Whether the system credential store can be reached, reported only
+    /// before any storage choice exists (#9477): `false` on Linux without a
+    /// Secret Service, so the first-use chooser recommends Master password
+    /// instead. Absent once a choice exists and where the store is not
+    /// probed (macOS, where a lookup would raise an unlock prompt).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub system_store_reachable: Option<bool>,
 }
 
 /// Whether a credential-storage choice has been made (#5187).
@@ -183,10 +191,17 @@ pub fn status_to_string(status: &CredentialStoreStatus) -> &'static str {
 pub fn build_status_info(manager: &super::CredentialManager) -> CredentialStoreStatusInfo {
     use super::CredentialStore;
     let mode = manager.get_mode();
+    let storage_chosen = storage_choice_made(manager.storage_choice_recorded(), false, &mode);
     CredentialStoreStatusInfo {
         mode: mode.to_settings_str().to_string(),
         status: status_to_string(&manager.status()).to_string(),
-        storage_chosen: storage_choice_made(manager.storage_choice_recorded(), false, &mode),
+        storage_chosen,
+        // Probe only while the first-use chooser may still open.
+        system_store_reachable: if storage_chosen {
+            None
+        } else {
+            manager.system_store_reachable()
+        },
     }
 }
 
@@ -223,6 +238,34 @@ mod tests {
         assert_eq!(info.mode, "none");
         let json = serde_json::to_value(&info).unwrap();
         assert_eq!(json["storageChosen"], true);
+    }
+
+    #[test]
+    fn status_info_reports_an_unreachable_system_store_before_the_choice() {
+        // #9477: the chooser must not recommend a store it cannot reach.
+        let dir = tempfile::tempdir().unwrap();
+        let manager = super::super::CredentialManager::new(StorageMode::None, dir.path().into())
+            .with_system_store_probe(Box::new(|| Some(false)));
+        let info = build_status_info(&manager);
+        assert_eq!(info.system_store_reachable, Some(false));
+        let json = serde_json::to_value(&info).unwrap();
+        assert_eq!(json["systemStoreReachable"], false);
+
+        // Once a choice exists the chooser never opens, so nothing is probed.
+        manager.set_storage_choice_recorded(true);
+        let info = build_status_info(&manager);
+        assert_eq!(info.system_store_reachable, None);
+        let json = serde_json::to_value(&info).unwrap();
+        assert!(json.get("systemStoreReachable").is_none());
+    }
+
+    #[test]
+    fn status_info_leaves_out_an_unprobed_system_store() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = super::super::CredentialManager::new(StorageMode::None, dir.path().into())
+            .with_system_store_probe(Box::new(|| None));
+        let json = serde_json::to_value(build_status_info(&manager)).unwrap();
+        assert!(json.get("systemStoreReachable").is_none());
     }
 
     #[test]

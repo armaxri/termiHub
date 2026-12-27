@@ -99,6 +99,13 @@ none of these toast. Toasts are for:
 - **Why nothing happened** — an info toast when an action changed nothing visible ("No dead agents
   to prune").
 
+**An error toast is for something that failed, not for input the user can fix in place**
+([#9501](https://github.com/armaxri/termiHub/issues/9501)). A blank name is a field error under the
+field, with Save disabled. A drop the target refuses says so on the target while the drag is held.
+A run with no terminal asks where to run. When such a slip still reaches the code, `toastInputSlip`
+(`app/src/utils/inputSlip.ts`) shows a short warning that goes away on its own and stays out of
+Recent notifications.
+
 Inside an open dialog, success and info messages show in the dialog's own status line instead. A
 result with no other on-screen state shows in an `InlineStatus` line beside its button (the
 connection editor's "Reached web — Nothing was saved.").
@@ -604,6 +611,16 @@ The product run grades this in `tests/system/tests/test_product_run_rows_names.p
   check succeeds; the failure toast names the plugins and offers Retry (#7160).
 - **Command palette:** while a plugin update waits, "Review 1 plugin update" opens the Plugins view.
 - A skipped app update has no dot. It is the user's choice, not something that waits.
+- **The window asks the OS for attention** (the dock icon bounces once, the taskbar button
+  flashes; informational, never critical) only while termiHub's window is not focused, and at
+  most once every 30 seconds for the whole window, whatever asked
+  ([#9494](https://github.com/armaxri/termiHub/issues/9494)). It asks when a terminal rings its
+  bell (unless the bell is off) and when a failure or warning toast is raised in the
+  background: a failed automation run, a monitor that went down, a host that is low on disk or
+  offline, an agent that could not reconnect, a service that failed. Success and info toasts
+  never ask. The one helper is `app/src/utils/windowAttention.ts`; the notification history
+  (`recordToast`) is the one place toasts call it. termiHub shows no native system
+  notifications.
 
 ## Empty sidebar areas
 

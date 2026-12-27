@@ -310,18 +310,20 @@ describe("JumpHostSection", () => {
     }
   });
 
-  it("explains jump hosts in plain words and keeps the OpenSSH jargon in a tooltip", () => {
+  it("explains jump hosts in plain words and keeps the OpenSSH jargon behind its help", () => {
     render([HOP], vi.fn());
     const hint = query("jump-host-hint")?.textContent ?? "";
     expect(hint).toContain("signs in to the jump host first");
     expect(hint).toContain("TCP forwarding");
     expect(hint).not.toContain("ProxyJump");
     expect(hint).not.toContain("outermost");
-    const term = query("jump-host-hint-openssh") as HTMLElement;
+    // The app's one "?" help (#9447), not a hand-built dotted term.
+    const help = query("jump-host-hint-openssh") as HTMLButtonElement;
+    expect(help.getAttribute("aria-label")).toBe("More about the OpenSSH equivalent");
     act(() => {
-      term.focus();
+      help.click();
     });
-    const tip = document.querySelector('[data-testid="jump-host-hint-openssh-tooltip"]');
+    const tip = document.querySelector('[data-testid="jump-host-hint-openssh-content"]');
     expect(tip?.textContent).toContain("ProxyJump");
   });
 

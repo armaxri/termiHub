@@ -3,25 +3,48 @@ import { Tooltip } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedTransfers } from "@/store/useProjectedTransfers";
 import { isTransferSummaryShown, useTransferSummariesVersion } from "./transferSummaryVisibility";
-import { countTransfers, indicatorSummaryParts } from "./transferSummary";
+import { countTransfers, shortSummaryParts } from "./transferSummary";
 import { TransferSummaryParts } from "./TransferSummaryParts";
 import { useTransferHosts } from "./useTransferHosts";
 import { transferIndicatorTooltip } from "@/utils/transferHost";
+import { onEachFrame } from "@/services/frameFocus";
+import { isFocusLost } from "@/utils/focusGuard";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+/** The indicator's test id, also how focus finds it once the panel collapses. */
+const INDICATOR_TEST_ID = "transfer-queue-indicator";
+
+/**
+ * Hand focus to the indicator once the panel it stands for has collapsed
+ * (#9404): Minimize, or the auto-collapse, with focus in the panel would
+ * otherwise drop it on the page. Acts only while focus is lost; when the
+ * indicator stays away (a file browser's summary line says the same), the
+ * app's focus recovery takes it to the terminal area instead.
+ */
+export function focusTransferIndicatorWhenShown(): void {
+  onEachFrame(() => {
+    if (!isFocusLost()) return true;
+    const indicator = document.querySelector<HTMLElement>(`[data-testid="${INDICATOR_TEST_ID}"]`);
+    if (!indicator) return false;
+    indicator.focus();
+    return true;
+  });
+}
+
 /**
  * Minimized status-bar indicator for the Transfer Queue panel (#1337).
  *
- * Renders only while the panel is minimized and the queue is non-empty. Shows a
- * live count of in-progress transfers (active/queued/paused, falling back to the
- * total when all rows are terminal) and re-expands the panel on click.
+ * Renders only while the panel is minimized and the queue is non-empty. Shows the
+ * short transfer summary, the same counts and words as the panel header and the
+ * file browser's line (#9405), and re-expands the panel on click. A transfer
+ * that is paused or waits for its link is never called "transferring".
  *
  * It stays away while it would only repeat what is on screen (#5834): when every
  * queued transfer belongs to a session whose file browser already shows its
- * "N transfers done" line, that line is the one transfer summary. A transfer of
+ * "N done" line, that line is the one transfer summary. A transfer of
  * any other session (or a local copy) brings the count back.
  *
- * A failure always shows (#8310): "1 transferring · 2 failed", "1 finished ·
+ * A failure always shows (#8310): "1 transferring · 2 failed", "1 done ·
  * 2 failed", with the failure glyph, and the tooltip says how many failed.
  *
  * When every transfer is on one server, the tooltip names it with the label the
@@ -52,7 +75,7 @@ export function TransferQueueIndicator() {
         onClick={() => setMinimized(false)}
       >
         <ArrowDownUp size={ICON_SIZE.xs} />
-        <TransferSummaryParts parts={indicatorSummaryParts(entries)} />
+        <TransferSummaryParts parts={shortSummaryParts(entries)} />
         <span className="transfer-queue-indicator__count" aria-hidden="true">
           {count}
         </span>

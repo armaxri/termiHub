@@ -9,6 +9,7 @@ import type { SetupElapsedView } from "../agentSetupElapsed";
 import type { OpenAfterMenuClose } from "../useOpenAfterMenuClose";
 import type { AgentRowPresentation } from "./agentRowPresentation";
 import type { AgentSetupDialogMode, AgentSetupSource } from "../AgentSetupDialog";
+import type { RowReasonStep } from "../RowReasonLine";
 
 /** The agent's state as its header shows it. */
 export interface AgentHeaderView {
@@ -37,6 +38,13 @@ export interface AgentHeaderView {
   canMoveDown: boolean;
   /** The agent has saved folders (Collapse/Expand all, #7986). */
   hasFolders: boolean;
+  /**
+   * The steps of the lines under the row that no other item of its menu takes
+   * (#9338): a failed connect's reason line and a stalled setup's line (#9354).
+   * The menu lists them after its state action, the keyboard's way to them, as
+   * the lines' own buttons are pointer-only in the tree.
+   */
+  reasonSteps?: readonly RowReasonStep[];
 }
 
 /** What the agent's header actions and context menu do. */
@@ -64,4 +72,6 @@ export interface AgentHeaderActions {
   setConfirmingDelete: (confirming: boolean) => void;
   /** Collapse all / Expand all of the agent's folders (#7986). */
   setAllFoldersExpanded: (expanded: boolean) => void;
+  /** Take a step of a line under the row (#9338, #9354). */
+  takeReasonStep?: (step: string) => void;
 }

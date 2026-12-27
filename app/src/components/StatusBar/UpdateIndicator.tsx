@@ -1,4 +1,5 @@
 import { useAppStore } from "@/store/appStore";
+import { openUpdatesPage } from "@/components/UpdateNotification/openUpdatesPage";
 import { useAppInfo } from "@/hooks/useAppInfo";
 import { StatusDot } from "@/components/ui";
 import { appUpdateAttention } from "@/utils/attention";
@@ -27,7 +28,7 @@ export function UpdateIndicator() {
 
   const handleClick = () => {
     if (chip?.action === "openSettings") {
-      useAppStore.getState().openSettingsTab({ category: "updates" });
+      openUpdatesPage();
     } else {
       // Un-dismiss so the popup reappears.
       useAppStore.setState({ updateNotificationDismissed: false });

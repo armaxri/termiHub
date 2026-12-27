@@ -43,10 +43,13 @@ export interface CommandPaletteSlice {
   /** Open the palette on its root list with `query` typed in (#9223). */
   openCommandPaletteWithQuery: (query: string) => void;
 
-  /** The active standalone overlay view (updates / about), or null when none. */
-  overlayView: "updates" | "about" | null;
+  /**
+   * The active standalone overlay view, or null when none. Only About is one:
+   * Updates lives in Settings ▸ Updates alone (#9373).
+   */
+  overlayView: "about" | null;
   /** Open a standalone overlay view. */
-  openOverlayView: (view: "updates" | "about") => void;
+  openOverlayView: (view: "about") => void;
   /** Close the active standalone overlay view. */
   closeOverlayView: () => void;
 }

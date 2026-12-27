@@ -45,3 +45,7 @@
 .report-problem__file {
   font-family: var(--font-mono);
 }
+
+.report-problem__crash {
+  align-self: stretch;
+}

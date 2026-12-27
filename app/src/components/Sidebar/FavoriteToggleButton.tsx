@@ -21,9 +21,12 @@ export interface FavoriteToggleButtonProps {
 
 /**
  * The star a connection row reveals with its other actions (#7230, #7915): filled while the
- * connection is a favorite. Out of the tab order like the row's Connect
- * button; the keyboard reaches the same action through the row's menu
- * (Shift+F10) and the command palette.
+ * connection is a favorite. Pointer-only, like the row's "…": it stands
+ * beside the row's tree item, and a tree owns only its tree items (#9354), so
+ * it is out of the tab order and hidden from assistive tech. The keyboard
+ * reaches the same action through the row's menu (Shift+F10), whose "Add to
+ * favorites" or "Remove from favorites" also says whether the row is starred,
+ * and the command palette.
  */
 export function FavoriteToggleButton({
   starred,
@@ -46,6 +49,7 @@ export function FavoriteToggleButton({
           icon={<Star size={ICON_SIZE.xs} fill={starred ? "currentColor" : "none"} />}
           aria-label={label}
           aria-pressed={starred}
+          aria-hidden="true"
           tabIndex={-1}
           data-testid={testId}
           data-starred={starred || undefined}

@@ -36,10 +36,12 @@ import { InlineFolderInput } from "@/components/Sidebar/InlineFolderInput";
 import { itemCountsByFolder } from "@/utils/folderTree";
 import { AutomationFolderNode } from "./AutomationFolderNode";
 import { useAutomationFolderDelete } from "./useAutomationFolderDelete";
-import { AutomationTreeRoot } from "./AutomationTreeRoot";
+import { FolderTreeRoot } from "@/components/Sidebar/FolderTreeRoot";
 import {
   AUTOMATION_FOLDER_DRAG_TYPE,
   AUTOMATION_REORDER_TYPE,
+  AUTOMATION_ROOT_DROP_ID,
+  AUTOMATION_ROOT_DROP_TYPE,
   automationSearchFields,
   useAutomationTree,
   type AutomationTreeNode,
@@ -610,7 +612,13 @@ export function AutomationSidebar() {
               id
             }
           >
-            <AutomationTreeRoot enabled={folders.length > 0}>
+            <FolderTreeRoot
+              dropId={AUTOMATION_ROOT_DROP_ID}
+              dropType={AUTOMATION_ROOT_DROP_TYPE}
+              enabled={folders.length > 0}
+              className="automation-sidebar__tree"
+              testId="automation-tree-root"
+            >
               {creatingIn === null && (
                 <InlineFolderInput
                   depth={0}
@@ -623,7 +631,7 @@ export function AutomationSidebar() {
                 />
               )}
               {nodes.map((node, index) => renderNode(node, index))}
-            </AutomationTreeRoot>
+            </FolderTreeRoot>
           </ReorderList>
         </div>
       )}
