@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
+import { pressEscapeInDialog } from "@/test/escapeInDialog";
 import { withTooltip } from "@/test/tooltip";
 import { installResizeObserverMock, type ResizeObserverMock } from "@/test/resizeObserver";
 import { openAutomationRowMenu } from "@/test/automationRowMenu";
@@ -224,5 +225,34 @@ describe("automation multi-select (#9685)", () => {
     openAutomationRowMenu("a");
     expect(q("automation-bulk-delete")).toBeNull();
     expect(q("automation-menu-delete-a")).not.toBeNull();
+  });
+
+  it("Escape in the bulk-delete confirm keeps the selection (#9721)", async () => {
+    await render();
+    click("automation-item-a");
+    click("automation-item-c", { shiftKey: true });
+    expect(q("automation-selection-count")!.textContent).toContain("3 selected");
+    key(q("automation-item-c")!, { key: "Delete" });
+    const dialog = q("confirm-delete-dialog")!;
+    expect(dialog.textContent).toContain("Delete 3 automations?");
+    pressEscapeInDialog(dialog);
+    await flushAsync();
+    expect(q("confirm-delete-dialog")).toBeNull();
+    expect(selected()).toEqual(["a", "b", "c"]);
+    expect(q("automation-selection-count")!.textContent).toContain("3 selected");
+  });
+
+  it("Escape on a list row clears the selection, Escape elsewhere does not (#9721)", async () => {
+    await render();
+    click("automation-item-a");
+    click("automation-item-c", { shiftKey: true });
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(selected()).toEqual(["a", "b", "c"]);
+    key(q("automation-item-c")!, { key: "Escape" });
+    // The bulk is gone; only the focused row stays drawn picked (#8143).
+    expect(selected()).toEqual(["c"]);
+    expect(q("automation-selection-count")).toBeNull();
   });
 });
