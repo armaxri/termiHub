@@ -15,4 +15,4 @@
 - Connection editor: **Fill from ~/.ssh/config…** now shows the imported host, user
   and port in the form; before, the fields kept their old values (#9470).
 
-<!-- system-test-gap: #9490 real-app test of Use as remote agent… and the agent editor's ~/.ssh/config import -->
+<!-- system-test: tests/system/tests/test_agent_from_ssh.py -->

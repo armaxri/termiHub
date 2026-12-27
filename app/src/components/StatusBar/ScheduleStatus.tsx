@@ -13,12 +13,23 @@ import { countOf } from "@/utils/joinWords";
 import { StatusBarCount } from "./StatusBarLabel";
 import { StatusBarTip } from "./StatusBarTip";
 /**
+ * Whether {@link ScheduleStatus} draws anything: while any schedule is
+ * enabled. The hidden status bar's fallback pill (#9500) asks this, so the
+ * chip shows there exactly when it would show in the bar.
+ */
+export function useScheduleStatusShown(): boolean {
+  return useScheduleTrouble().on.length > 0;
+}
+
+/**
  * Status-bar indicator for scheduled runs: "N schedules on"
  * while any schedule is enabled ("1 of 3 schedules blocked" when some cannot
  * start, #8539) — scheduled runs type into remote hosts
  * unattended, so their existence must always be visible — or "Schedules
  * paused" under the global pause. Clicking it opens the Schedules section of
  * the Automations sidebar, where the schedules are managed. Renders nothing when no schedule is enabled.
+ * With the status bar hidden it shows in the fallback pill at the top right
+ * (`HiddenStatusBarPill`, #9500), so its existence stays visible there too.
  * Its tooltip and accessible name also say what runs next and which schedules
  * failed or did not run (#8586); a failed last run draws the bar's failure
  * mark (the red octagon), one that did not run its notice mark (the amber
