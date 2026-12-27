@@ -62,7 +62,7 @@ vi.mock("@/utils/fileDragMove", async (importOriginal) => {
 });
 
 import {
-  FILE_MOVE_UNDO_TEST_ID,
+  fileMoveUndoTestId,
   canOfferFileUndo,
   fileUndoPlace,
   offerFileUndo,
@@ -78,7 +78,7 @@ const LOCAL = { kind: "local" } as const;
 function undoButton(): ToastAction {
   expect(info).toHaveBeenCalledTimes(1);
   const [, options] = info.mock.calls[0] as [string, { action: ToastAction; testId?: string }];
-  expect(options.testId).toBe(FILE_MOVE_UNDO_TEST_ID);
+  expect(options.testId).toBe(fileMoveUndoTestId);
   expect(options.action.label).toBe("Undo");
   return options.action;
 }

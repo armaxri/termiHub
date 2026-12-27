@@ -26,7 +26,7 @@ import { settleEach } from "@/utils/settleFileDeletes";
 import { showUndoToast } from "@/utils/undoableDelete";
 
 /** `data-testid` of the toast; its Undo button is `<id>-undo`. */
-export const FILE_MOVE_UNDO_TEST_ID = "file-move-undo";
+export const fileMoveUndoTestId = "file-move-undo";
 
 /** The file system an operation ran on: this computer, or one session. */
 export type FileUndoPlace = { kind: "local" } | { kind: "session"; sessionId: string };
@@ -121,7 +121,7 @@ export function offerFileUndo(
   last = entry;
   showUndoToast(message, {
     id: options.id,
-    testId: FILE_MOVE_UNDO_TEST_ID,
+    testId: fileMoveUndoTestId,
     onUndo: () => void runUndo(entry),
   });
   return true;

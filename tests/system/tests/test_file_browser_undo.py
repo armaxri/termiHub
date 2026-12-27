@@ -50,7 +50,7 @@ from termihub_harness.native_ssh import NativeSshExecError
 
 pytestmark = pytest.mark.integration
 
-#: The toast a move or rename raises (``FILE_MOVE_UNDO_TEST_ID``) and its Undo button.
+#: The toast a move or rename raises (``fileMoveUndoTestId``) and its Undo button.
 UNDO_TOAST = "file-move-undo"
 UNDO_BUTTON = f"{UNDO_TOAST}-undo"
 #: The toast stack, read for the failure Undo raises when it refuses.
