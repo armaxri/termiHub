@@ -222,64 +222,55 @@ export type PaletteMode =
   | "agent-from-ssh";
 
 /**
- * A sub-picker's back button, search hint and what it lists, plural and
- * lowercase, for its no-results line ("No tabs match “x”.", #8578). A picker
+ * A sub-picker's back button and what it lists, plural and lowercase, for
+ * its search hint and no-results line ("No tabs match “x”.", #8578). A picker
  * the palette's own command opens has that command's search words too, which
  * Settings ▸ Keyboard finds it by as well (#9478).
  */
 export const PICKERS: Record<
   Exclude<PaletteMode, "root">,
-  { title: string; placeholder: string; things: string; aliases?: readonly string[] }
+  { title: string; things: string; aliases?: readonly string[] }
 > = {
   broadcast: {
     title: "Run automation on broadcast group",
-    placeholder: "Pick an automation to run on the broadcast group…",
     things: "automations",
   },
   "browse-files": {
     title: "Browse files on…",
-    placeholder: "Pick a connection to browse its files…",
     things: "connections",
     aliases: ["Files", "SFTP", "FTP", "Open files on a server", "Remote files"],
   },
   favorite: {
     title: "Toggle favorite…",
-    placeholder: "Pick a connection to add to or remove from favorites…",
     things: "connections",
     aliases: ["Favourite", "Star", "Unstar", ADD_TO_FAVORITES, REMOVE_FROM_FAVORITES],
   },
   tabs: {
     title: "Go to tab…",
-    placeholder: "Type part of an open tab's name…",
     things: "tabs",
   },
   "new-service": {
     title: "New service…",
-    placeholder: "Pick what the new service does…",
     things: "kinds of service",
     aliases: ["Add service", "Tunnel", "File server", "Share a folder"],
   },
   "move-tab": {
     title: "Move tab to window…",
-    placeholder: "Pick the window this tab moves to…",
     things: "windows",
     // The tab menu's former name for it (#9476).
     aliases: ["Move to window", "Send tab to window", "Move tab to another window"],
   },
   "move-all-tabs": {
     title: "Move all tabs to window…",
-    placeholder: "Pick the window this window's tabs move to…",
     things: "windows",
     aliases: ["Merge windows", "Merge into window", "Move tabs to window", "Combine windows"],
   },
   "move-tab-to-group": {
     title: "Move tab to tab group…",
-    placeholder: "Pick the tab group this tab moves to…",
     things: "tab groups",
   },
   "agent-from-ssh": {
     title: "Use SSH connection as remote agent…",
-    placeholder: "Pick the SSH connection whose host the agent runs on…",
     things: "SSH connections",
     aliases: ["Use as remote agent", "Set up agent on this host", "Agent from SSH connection"],
   },
