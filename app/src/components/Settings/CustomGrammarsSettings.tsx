@@ -2,7 +2,6 @@ import { useState, useCallback, useMemo } from "react";
 import { FileCode, Trash2 } from "lucide-react";
 import { open } from "@/services/nativeDialog";
 import { readTextFile } from "@tauri-apps/plugin-fs";
-import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { registerCustomGrammars } from "@/utils/monacoCustomLanguages";
 import type { CustomLanguageGrammar } from "@/types/connection";
@@ -13,6 +12,11 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { quoteName } from "@/utils/joinWords";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
+import { useSettingsSave } from "./settingsSave";
+import { useSettingsSaveScope } from "./settingsSavedAck";
+
+/** The setting this page saves, named in a failed save's toast (#9431). */
+const GRAMMARS_SETTING = "Custom language grammars";
 interface CustomGrammarsSettingsProps {
   visibleFields?: Set<string>;
 }
@@ -49,7 +53,8 @@ interface ImportDraft {
  */
 export function CustomGrammarsSettings({ visibleFields }: CustomGrammarsSettingsProps) {
   const settings = useProjectedSettings();
-  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
+  const saveSettings = useSettingsSave();
+  const saveScope = useSettingsSaveScope();
 
   const [draft, setDraft] = useState<ImportDraft | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
@@ -146,9 +151,9 @@ export function CustomGrammarsSettings({ visibleFields }: CustomGrammarsSettings
       return;
     }
     const updated = [...existing, entry];
-    updateSettingsWith((s) => ({ ...s, customLanguageGrammars: updated }));
+    saveSettings((s) => ({ ...s, customLanguageGrammars: updated }), { setting: GRAMMARS_SETTING });
     setDraft(null);
-  }, [draft, existing, existingIds, updateSettingsWith]);
+  }, [draft, existing, existingIds, saveSettings]);
 
   const handleDraftCancel = useCallback(() => {
     setDraft(null);
@@ -158,19 +163,29 @@ export function CustomGrammarsSettings({ visibleFields }: CustomGrammarsSettings
   const handleRemove = useCallback(
     (id: string) => {
       const updated = existing.filter((g) => g.id !== id);
-      updateSettingsWith((s) => ({
-        ...s,
-        customLanguageGrammars: updated.length > 0 ? updated : undefined,
-      }));
+      saveSettings(
+        (s) => ({
+          ...s,
+          customLanguageGrammars: updated.length > 0 ? updated : undefined,
+        }),
+        { setting: GRAMMARS_SETTING }
+      );
     },
-    [existing, updateSettingsWith]
+    [existing, saveSettings]
   );
 
   return (
-    <div className="settings-panel__category" data-testid="custom-grammars-settings">
+    <div
+      {...saveScope.scopeProps}
+      className="settings-panel__category"
+      data-testid="custom-grammars-settings"
+    >
       {show("customLanguageGrammars") && (
         <>
-          <SettingsSectionHeading>Custom language grammars</SettingsSectionHeading>
+          <SettingsSectionHeading>
+            Custom language grammars
+            {saveScope.mark}
+          </SettingsSectionHeading>
 
           <div
             {...settingAnchorProps(settingAnchor("customLanguageGrammars"))}

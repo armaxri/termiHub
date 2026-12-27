@@ -89,6 +89,11 @@ import {
   type SettingsSaveAck,
   type SettingsSaveStatus,
 } from "./settingsSavedAck";
+import {
+  SettingsSaveContext,
+  type SaveSettings,
+  type SharedSettingsSaveOptions,
+} from "./settingsSave";
 import { GeneralSettings, type SettingsUpdate } from "./GeneralSettings";
 import { ConnectionDefaultsSettings } from "./ConnectionDefaultsSettings";
 import { SessionSettings } from "./SessionSettings";
@@ -390,30 +395,36 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
    * Save the fields `patch` changed on top of the freshest document. A failure
    * puts them back to `stored` and offers a Retry that saves them again
    * (#7135). `acknowledge` shows "Saved" / "Not saved" on `fieldId` once the
-   * save has finished; a flush on close skips it. Resolves whether it saved.
+   * save has finished; a flush on close skips it. `extra` names the setting
+   * or replaces the Retry for a control that saves through
+   * {@link saveSettingsNow}. Resolves whether it saved.
    */
   const savePatch = useCallback(
     (
       patch: SettingsPatch,
       stored: AppSettings,
       fieldId: string | null,
-      acknowledge: boolean
+      acknowledge: boolean,
+      extra: SharedSettingsSaveOptions = {}
     ): Promise<boolean> => {
       let failed = false;
-      const retry = () => {
-        void savePatch(patch, stored, fieldId, true).then((saved) => {
-          // The retried value is stored now: it is the clean baseline.
-          if (saved) {
-            savedSettingsRef.current = applySettingsPatch(savedSettingsRef.current, patch);
-          }
+      const retry =
+        extra.retry ??
+        (() => {
+          void savePatch(patch, stored, fieldId, true, extra).then((saved) => {
+            // The retried value is stored now: it is the clean baseline.
+            if (saved) {
+              savedSettingsRef.current = applySettingsPatch(savedSettingsRef.current, patch);
+            }
+          });
         });
-      };
       return updateSettingsWith((latest) => applySettingsPatch(latest, patch), {
-        setting: settingNameFor(contentRef.current, fieldId, patch),
+        setting: extra.setting ?? settingNameFor(contentRef.current, fieldId, patch),
         retry,
-        onFailed: () => {
+        onFailed: (err) => {
           failed = true;
           revertFailedSave(patch, stored);
+          extra.onFailed?.(err);
         },
       }).then(() => {
         if (acknowledge) acknowledgeSave(fieldId, failed ? "failed" : "saved");
@@ -439,6 +450,36 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
       savedSettingsRef.current = toSave;
       dirtyRef.current = false;
       void savePatch(patch, stored, fieldId, acknowledge);
+    },
+    [savePatch]
+  );
+
+  /**
+   * The shared save of a control that saves at once rather than after the
+   * debounce (#9431): a switch with a side effect, a list edit, a select. It
+   * shows the edit at once, saves only the fields it changed on top of the
+   * freshest document, and acknowledges it beside its field like any other
+   * edit; a failure puts the field back and offers Retry (#7135).
+   */
+  const saveSettingsNow = useCallback<SaveSettings>(
+    (update, options = {}) => {
+      const fieldId =
+        settingsFieldIdFor(document.activeElement, contentRef.current) ??
+        interactedFieldRef.current;
+      // The pending edits are on screen already: build on them, save only this change.
+      const base = applySettingsPatch(currentSettingsView(), pendingPatchRef.current ?? {});
+      const next = update(base);
+      const patch = diffSettings(base, next);
+      if (Object.keys(patch).length === 0) return Promise.resolve(true);
+      if (patchRemovesField(patch)) {
+        mirrorSettingsIntent("settings.replace", { settings: next });
+      } else {
+        mirrorSettingsIntent("settings.patch", { patch });
+      }
+      return savePatch(patch, base, fieldId, true, options).then((saved) => {
+        if (saved) savedSettingsRef.current = applySettingsPatch(savedSettingsRef.current, patch);
+        return saved;
+      });
     },
     [savePatch]
   );
@@ -1116,9 +1157,11 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
               : (CATEGORIES.find((c) => c.id === activeCategory)?.label ?? "Settings")}
           </h2>
           <SettingsResetContext.Provider value={resetApi}>
-            <SettingsSavedFieldContext.Provider value={saveAckValue}>
-              {renderContent()}
-            </SettingsSavedFieldContext.Provider>
+            <SettingsSaveContext.Provider value={saveSettingsNow}>
+              <SettingsSavedFieldContext.Provider value={saveAckValue}>
+                {renderContent()}
+              </SettingsSavedFieldContext.Provider>
+            </SettingsSaveContext.Provider>
           </SettingsResetContext.Provider>
           {/* Persistent live region announcing each save. Visible only when no
               field shows the tick itself; otherwise it is read out but hidden. */}
