@@ -94,6 +94,14 @@ describe("StatusBar — plugins indicator (#5931)", () => {
     expect(setSidebarView).toHaveBeenCalledWith("plugins");
   });
 
+  // #9606: the click toggled the view, so Plugins already showing collapsed.
+  it("leaves the Plugins sidebar open when it already shows", async () => {
+    useAppStore.setState({ sidebarView: "plugins", sidebarCollapsed: false });
+    await renderWith([plugin("a", "active")]);
+    act(() => indicator()!.click());
+    expect(setSidebarView).not.toHaveBeenCalled();
+  });
+
   it("says a waiting update on the chip, with the amber dot (#6901)", async () => {
     await renderWith([plugin("a", "active"), plugin("b", "active"), plugin("c", "disabled")]);
     const dot = () => container.querySelector('[data-testid="plugins-indicator-dot"]');

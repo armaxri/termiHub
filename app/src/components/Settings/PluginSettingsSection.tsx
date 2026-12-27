@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Puzzle } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { useKeyedDebouncedCallback } from "@/hooks/useDebounce";
 import type { InstalledPlugin, JsonValue } from "@/types/plugin";
 import { Button, EmptyState } from "@/components/ui";
@@ -18,6 +17,7 @@ import { scrollIntoViewRespectingMotion } from "@/utils/reduceMotion";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
+import { revealSidebarView } from "@/services/sidebarFocus";
 /** Debounce before a plugin's edited settings are persisted. */
 const SAVE_DEBOUNCE_MS = 300;
 /** How long the inline per-plugin "Saved" acknowledgment stays visible. */
@@ -186,9 +186,7 @@ export function PluginSettingsSection({ focusPluginId }: PluginSettingsSectionPr
  */
 function OpenPluginsViewButton() {
   const showPluginsView = useCallback(() => {
-    const { sidebarView, setSidebarView } = useAppStore.getState();
-    const sidebarHidden = !sidebarShown(useAppStore.getState());
-    if (sidebarView !== "plugins" || sidebarHidden) setSidebarView("plugins");
+    revealSidebarView("plugins");
   }, []);
   return (
     <Button

@@ -24,6 +24,7 @@ import { connectionString } from "./connectionString";
 import "./RecentSessionsSidebar.css";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { revealSidebarView } from "@/services/sidebarFocus";
 /**
  * Searchable text of a recent session: its title, dedup key, and connection
  * type. Passed to {@link useListFilter} — the recent-sessions entries carry
@@ -56,7 +57,6 @@ export function RecentSessionsSidebar() {
   );
   const { folders } = useProjectedConnections();
   const quickConnectDefaults = useQuickConnectDefaults();
-  const setSidebarView = useAppStore((s) => s.setSidebarView);
   const addConnection = useAppStore((s) => s.addConnection);
   const pinHistoryEntry = useAppStore((s) => s.pinHistoryEntry);
   const removeHistoryEntry = useAppStore((s) => s.removeHistoryEntry);
@@ -233,7 +233,7 @@ export function RecentSessionsSidebar() {
           primaryAction={{
             label: "Show connections",
             icon: <Network size={ICON_SIZE.sm} />,
-            onClick: () => setSidebarView("connections"),
+            onClick: () => revealSidebarView("connections"),
             testId: "recent-sessions-empty-show-connections",
           }}
           data-testid="recent-sessions-empty"

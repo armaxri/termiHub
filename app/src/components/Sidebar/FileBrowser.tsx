@@ -192,6 +192,7 @@ import { FileEntryIcon, FileRowCells, fileRowAccessibleName } from "./FileRowCel
 import { quoteName } from "@/utils/joinWords";
 import { displayAddress } from "@/utils/rawPath";
 import { useDownloadEntries } from "@/hooks/useDownloadEntries";
+import { revealSidebarView } from "@/services/sidebarFocus";
 interface FileRowProps {
   entry: FileEntry;
   vscodeAvailable: boolean;
@@ -1271,7 +1272,6 @@ export function FileBrowser() {
   // file-browser region (#2228).
   const fileClipboard = useProjectedFileBrowsers().clipboard;
   const openServerEditorTab = useAppStore((s) => s.openServerEditorTab);
-  const setSidebarView = useAppStore((s) => s.setSidebarView);
   // The kind of entry whose inline name field is open (#8803), or `null`.
   const [newEntry, setNewEntry] = useState<FileNewEntryKind | null>(null);
   // The empty space's menu opens that field once it has closed: opened at
@@ -1839,9 +1839,9 @@ export function FileBrowser() {
     // Asks who and what in the editor tab, for this session (#6028, slice 12).
     (path: string, protocol: "http" | "ftp" | "tftp") => {
       openServerEditorTab(null, { serverType: protocol, folder: path });
-      setSidebarView("services");
+      revealSidebarView("services");
     },
-    [openServerEditorTab, setSidebarView]
+    [openServerEditorTab]
   );
 
   const handlePaste = useCallback(() => {

@@ -136,6 +136,7 @@ import {
 import { StatusBarTip } from "./StatusBarTip";
 import { countOf } from "@/utils/joinWords";
 import { StatusBarMenu } from "./StatusBarMenu";
+import { revealSidebarView } from "@/services/sidebarFocus";
 
 /**
  * Format a kB count (as reported by the system monitor) into a human-readable,
@@ -622,7 +623,6 @@ function ServicesIndicator() {
  */
 function PluginsIndicator() {
   const plugins = useAppStore((s) => s.plugins);
-  const setSidebarView = useAppStore((s) => s.setSidebarView);
   const updates = usePluginUpdateCount();
 
   const total = plugins.length;
@@ -637,7 +637,7 @@ function PluginsIndicator() {
         className="status-bar__item status-bar__item--interactive status-bar__item--with-icon"
         aria-label={label}
         data-testid="plugins-indicator"
-        onClick={() => setSidebarView("plugins")}
+        onClick={() => revealSidebarView("plugins")}
       >
         <StatusBarCount icon={<Puzzle size={ICON_SIZE.xs} aria-hidden="true" />} text={text} />
         {updates > 0 && (
@@ -664,7 +664,6 @@ function PluginsIndicator() {
  */
 function AgentUpdatesIndicator() {
   const { remoteAgents } = useProjectedAgents();
-  const setSidebarView = useAppStore((s) => s.setSidebarView);
   const desktopVersion = useDesktopVersion();
   const failed = useFailedAgents();
 
@@ -696,7 +695,7 @@ function AgentUpdatesIndicator() {
         aria-label={copy.label}
         data-testid="agent-updates-indicator"
         data-status-warning={failed.length > 0 ? "true" : undefined}
-        onClick={() => (lookAt ? showRemoteAgent(lookAt.id) : setSidebarView("connections"))}
+        onClick={() => (lookAt ? showRemoteAgent(lookAt.id) : revealSidebarView("connections"))}
       >
         {/* An agent is the server glyph, the one the Remote agents rows draw;
             the count in words and the dot every attention mark uses (#6901). */}

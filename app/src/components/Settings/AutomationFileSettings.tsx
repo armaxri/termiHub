@@ -11,11 +11,11 @@ import {
 import { ExportPickerDialog } from "@/components/ExportImport/ExportPickerDialog";
 import type { PickItem } from "@/utils/exportPick";
 import { useAppStore } from "@/store/appStore";
-import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { FileTransferActions } from "./FileTransferActions";
 import { FileTransferHint } from "./FileTransferHint";
 import { SettingsField } from "./SettingsField";
 import { IMPORT_AUTOMATIONS_ANCHOR, settingAnchorProps } from "./settingsAnchors";
+import { revealSidebarView } from "@/services/sidebarFocus";
 
 const AUTOMATION_NOUN = { one: "automation", many: "automations" };
 
@@ -86,10 +86,7 @@ export function AutomationFileSettings() {
 
   const showInSidebar = () => {
     setImported(null);
-    // Selecting the view that already shows would close the sidebar.
-    const { sidebarView, setSidebarView } = useAppStore.getState();
-    const sidebarHidden = !sidebarShown(useAppStore.getState());
-    if (sidebarView !== "automations" || sidebarHidden) setSidebarView("automations");
+    revealSidebarView("automations");
   };
 
   return (

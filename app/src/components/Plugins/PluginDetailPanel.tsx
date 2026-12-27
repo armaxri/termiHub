@@ -1,7 +1,6 @@
 import { Power, PowerOff, Settings2, Shield, SlidersHorizontal, Trash2 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
-import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { t } from "@/i18n/catalog";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { PluginDetailMeta } from "@/types/terminal";
@@ -36,6 +35,7 @@ import { currentIndexOffer, usePluginUpdateStore } from "@/plugins/pluginUpdateS
 import { usePluginHostPlatform } from "@/hooks/usePluginHostPlatform";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./Plugins.css";
+import { revealSidebarView } from "@/services/sidebarFocus";
 
 /** Props for {@link PluginDetailPanel}. */
 export interface PluginDetailPanelProps {
@@ -74,7 +74,6 @@ export interface PluginDetailPanelProps {
 export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
   const plugin = useAppStore((s) => s.plugins.find((p) => p.manifest.id === meta.pluginId));
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
-  const setSidebarView = useAppStore((s) => s.setSidebarView);
   const frontendPluginsEnabled = useProjectedSettings().frontendPluginsEnabled ?? false;
 
   // The same questions as the Plugins list's row menu and keys (#7967).
@@ -99,12 +98,7 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => {
-                const state = useAppStore.getState();
-                // setSidebarView folds an open view, so only switch when needed.
-                if (state.sidebarView !== "plugins" || !sidebarShown(state))
-                  setSidebarView("plugins");
-              }}
+              onClick={() => revealSidebarView("plugins")}
               data-testid="plugin-detail-missing-show-plugins"
             >
               Show plugins
