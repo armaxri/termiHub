@@ -43,15 +43,6 @@ function unboundCommand(action: string, label: string, category: ShortcutCategor
 }
 
 /**
- * A remote desktop toolbar action (#9545): no default key, matched by the
- * remote desktop tab itself (scope `remote-desktop`), so a terminal never
- * loses a key bound to it. Returned as a one-item list to spread.
- */
-function remoteDesktopCommand(action: string, label: string): KeyBinding[] {
-  return [{ ...unboundCommand(action, label, "remote-desktop"), scope: "remote-desktop" }];
-}
-
-/**
  * The palette's app commands (`buildAppCommands`, #6158), bindable with no
  * default key (#9478). Their icon, aliases and runner stay with the command;
  * this is only what Settings ▸ Keyboard lists and a key binds to. A view a
@@ -1101,16 +1092,61 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     modifierOnly: true,
   },
   // The toolbar's actions (#9545), unbound so every key still reaches the
-  // remote machine. A bound key works while the canvas holds the keyboard.
-  ...remoteDesktopCommand("remote-desktop-send-ctrl-alt-del", "Send Ctrl+Alt+Del"),
-  ...remoteDesktopCommand("remote-desktop-send-windows-key", "Send Windows key"),
-  ...remoteDesktopCommand("remote-desktop-toggle-clipboard", "Remote desktop clipboard"),
-  ...remoteDesktopCommand("remote-desktop-toggle-files", "Remote desktop files"),
-  ...remoteDesktopCommand("remote-desktop-scale-fit", `Scaling: ${SCALE_MODE_LABELS.fit}`),
-  ...remoteDesktopCommand("remote-desktop-scale-pixel", `Scaling: ${SCALE_MODE_LABELS.pixel}`),
-  ...remoteDesktopCommand("remote-desktop-scale-match", `Scaling: ${SCALE_MODE_LABELS.match}`),
-  ...remoteDesktopCommand("remote-desktop-toggle-fullscreen", "Full screen"),
-  ...remoteDesktopCommand("remote-desktop-disconnect", "Disconnect remote desktop"),
+  // remote machine. Matched by the remote desktop tab itself (scope
+  // `remote-desktop`), so a bound key works while the canvas holds the
+  // keyboard and a terminal never loses it.
+  {
+    ...unboundCommand("remote-desktop-send-ctrl-alt-del", "Send Ctrl+Alt+Del", "remote-desktop"),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand("remote-desktop-send-windows-key", "Send Windows key", "remote-desktop"),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand(
+      "remote-desktop-toggle-clipboard",
+      "Remote desktop clipboard",
+      "remote-desktop"
+    ),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand("remote-desktop-toggle-files", "Remote desktop files", "remote-desktop"),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand(
+      "remote-desktop-scale-fit",
+      `Scaling: ${SCALE_MODE_LABELS.fit}`,
+      "remote-desktop"
+    ),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand(
+      "remote-desktop-scale-pixel",
+      `Scaling: ${SCALE_MODE_LABELS.pixel}`,
+      "remote-desktop"
+    ),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand(
+      "remote-desktop-scale-match",
+      `Scaling: ${SCALE_MODE_LABELS.match}`,
+      "remote-desktop"
+    ),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand("remote-desktop-toggle-fullscreen", "Full screen", "remote-desktop"),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand("remote-desktop-disconnect", "Disconnect remote desktop", "remote-desktop"),
+    scope: "remote-desktop",
+  },
 
   // Palette commands without a default key (#9478)
   ...APP_COMMAND_BINDINGS,
