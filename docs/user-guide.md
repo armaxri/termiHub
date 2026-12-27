@@ -169,8 +169,12 @@ the agent runs as that user.
 
 1. Turn on **Settings → General → Allow experimental features**.
 2. In the **Connections** sidebar, click **New remote agent** (the **+** in the **Remote agents**
-   section header).
-3. On the **Connection** tab, enter the server's SSH host, port, user and authentication.
+   section header). For a server you already have as an SSH connection, choose **Use as remote
+   agent…** in that connection's right-click or … menu instead: the editor opens with its host,
+   port, user, sign-in method, key path and shared credential copied (never a password). A
+   connection that goes through a jump host says so: the agent connects to the server directly.
+3. On the **Connection** tab, enter the server's SSH host, port, user and authentication, or use
+   **Fill from ~/.ssh/config…** beside **Host** to copy them from one OpenSSH config entry.
    **Test** checks that this SSH sign-in works, without saving or touching the agent. Then
    click **Save and connect** (or **Save** to connect later).
 4. On a server without the agent yet, the new agent's row says the agent is not installed.
