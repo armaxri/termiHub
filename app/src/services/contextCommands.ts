@@ -102,6 +102,12 @@ export interface ContextCommand {
    * while this returns `false`. Listed always without it.
    */
   isShown?: () => boolean;
+  /**
+   * The key runs it even while it is unavailable (#9653): it answers in place
+   * (the text size chip says "largest") or is a quiet no-op like the system's
+   * own clipboard keys. Every other key-bound command says why it did nothing.
+   */
+  runsWhenUnavailableOnKey?: boolean;
 }
 
 /** Resolve the active leaf panel from live store state, or null when none. */
@@ -299,6 +305,8 @@ function textSizeStepCommand(delta: 1 | -1): ContextCommand {
   return {
     isAvailable: () => offReason() === null,
     run: () => withActiveTerminal((id) => stepTerminalTextSize(id, delta)),
+    // The key still steps at the limit: its size chip flashes "largest".
+    runsWhenUnavailableOnKey: true,
     get unavailableReason() {
       return offReason() ?? undefined;
     },
@@ -748,16 +756,19 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
     isAvailable: () => activeTerminalTab() !== null,
     run: () => dispatchToActiveTerminal("termihub:copy-selection"),
     unavailableReason: NO_TERMINAL,
+    runsWhenUnavailableOnKey: true,
   },
   paste: {
     isAvailable: () => activeTerminalTab() !== null,
     run: () => dispatchToActiveTerminal("termihub:paste"),
     unavailableReason: NO_TERMINAL,
+    runsWhenUnavailableOnKey: true,
   },
   "select-all": {
     isAvailable: () => activeTerminalTab() !== null,
     run: () => dispatchToActiveTerminal("termihub:select-all"),
     unavailableReason: NO_TERMINAL,
+    runsWhenUnavailableOnKey: true,
   },
   // OSC 133 command marks (#3415): available only once the focused terminal's
   // shell has emitted prompt marks, so the palette greys them out otherwise.
@@ -827,6 +838,8 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
     isAvailable: () => dismissableToastCount() > 0,
     run: () => void dismissAllToasts(),
     unavailableReason: "No notifications to dismiss",
+    // A notice saying there are no notices would be one to dismiss.
+    runsWhenUnavailableOnKey: true,
   },
   // Master password mode only (#7141): the other stores have no lock.
   "lock-passwords": {

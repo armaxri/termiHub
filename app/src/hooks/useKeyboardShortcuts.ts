@@ -12,7 +12,7 @@ import {
   getActionScope,
 } from "@/services/keybindings";
 import { CONTEXT_COMMANDS } from "@/services/contextCommands";
-import { PALETTE_COMMAND_RUNNERS } from "@/services/commands";
+import { PALETTE_COMMAND_RUNNERS, runBoundCommand } from "@/services/commands";
 import { handleEditorShortcut } from "@/services/editorCommands";
 import { cycleLandmarkFocus } from "@/services/landmarkFocus";
 import { toggleSidebarFocused } from "@/services/sidebarFocus";
@@ -123,19 +123,13 @@ export function useKeyboardShortcuts() {
       }
 
       // Context-bound actions (focus-panel, tab close/next/prev, terminal
-      // find/clear) run through the shared registry so palette and keyboard
-      // behaviour stay identical. Availability is resolved inside run().
-      if (action in CONTEXT_COMMANDS) {
+      // find/clear) and the palette commands a user bound (#9478: New
+      // connection…, a view, a network tool, a picker) run through the shared
+      // registry with the palette's own availability check, so palette and
+      // keyboard behave the same: an unavailable one says why (#9653).
+      if (action in CONTEXT_COMMANDS || action in PALETTE_COMMAND_RUNNERS) {
         e.preventDefault();
-        CONTEXT_COMMANDS[action].run();
-        return;
-      }
-
-      // A palette command bound by the user (#9478): New connection…, a view,
-      // a network tool, or a picker, which opens the palette on it.
-      if (action in PALETTE_COMMAND_RUNNERS) {
-        e.preventDefault();
-        PALETTE_COMMAND_RUNNERS[action].run();
+        runBoundCommand(action);
         return;
       }
 

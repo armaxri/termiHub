@@ -67,7 +67,8 @@ import {
   setOverride,
   unbindAction,
 } from "@/services/keybindings";
-import { CONTEXT_COMMANDS } from "@/services/contextCommands";
+import { CONTEXT_COMMANDS, type ContextCommand } from "@/services/contextCommands";
+import { toast } from "@/components/ui/Toast";
 import { PALETTE_COMMAND_RUNNERS } from "@/services/commands";
 import { cycleLandmarkFocus } from "@/services/landmarkFocus";
 import { useAppStore, type AppState } from "@/store/appStore";
@@ -99,21 +100,28 @@ function store(name: keyof AppState, ...args: unknown[]): Effect {
   };
 }
 
-/** Spy on a shared context command's `run` (palette and keyboard share it). */
-function context(action: string): Effect {
+/**
+ * Spy on a shared runner's `run`, made available: the key checks availability
+ * first (#9653), and this table is about which runner a key reaches.
+ */
+function runnerEffect(runner: ContextCommand): Effect {
   return {
-    install: () => vi.spyOn(CONTEXT_COMMANDS[action], "run").mockImplementation(() => {}) as Mock,
+    install: () => {
+      vi.spyOn(runner, "isAvailable").mockReturnValue(true);
+      return vi.spyOn(runner, "run").mockImplementation(() => {}) as Mock;
+    },
     args: [],
   };
 }
 
+/** Spy on a shared context command's `run` (palette and keyboard share it). */
+function context(action: string): Effect {
+  return runnerEffect(CONTEXT_COMMANDS[action]);
+}
+
 /** Spy on a palette command's runner (#9478): an app command or a picker. */
 function paletteCommand(action: string): Effect {
-  return {
-    install: () =>
-      vi.spyOn(PALETTE_COMMAND_RUNNERS[action], "run").mockImplementation(() => {}) as Mock,
-    args: [],
-  };
+  return runnerEffect(PALETTE_COMMAND_RUNNERS[action]);
 }
 
 /** Landmark focus cycling (F6 family). */
@@ -283,6 +291,64 @@ describe.each([
         expect(spy).toHaveBeenCalledTimes(yieldsInTerminal ? 0 : 1);
       }
     );
+  });
+
+  describe("a bound key for an unavailable command (#9653)", () => {
+    // All four modifiers: no default or test binding uses them.
+    const key: KeyCombo = { key: "q", ctrl: true, alt: true, shift: true, meta: true };
+
+    it("Leave workspace outside a workspace says why, once, and leaves nothing", () => {
+      setOverride("leave-workspace", key);
+      const info = vi.spyOn(toast, "info").mockReturnValue("id");
+      const run = vi.spyOn(PALETTE_COMMAND_RUNNERS["leave-workspace"], "run");
+
+      expect(press(key)).toBe(true);
+
+      expect(PALETTE_COMMAND_RUNNERS["leave-workspace"].isAvailable()).toBe(false);
+      expect(run).not.toHaveBeenCalled();
+      expect(info).toHaveBeenCalledTimes(1);
+      expect(info).toHaveBeenCalledWith("Leave workspace: you're not in a workspace", {
+        id: "command-unavailable-on-key",
+      });
+    });
+
+    it("a context command says the palette's reason", () => {
+      setOverride("next-tab", key);
+      const info = vi.spyOn(toast, "info").mockReturnValue("id");
+
+      press(key);
+
+      expect(info).toHaveBeenCalledWith("Next tab: only one tab open", {
+        id: "command-unavailable-on-key",
+      });
+    });
+
+    it("an available command runs and says nothing", () => {
+      setOverride("new-connection", key);
+      const info = vi.spyOn(toast, "info").mockReturnValue("id");
+      const open = vi.fn();
+      useAppStore.setState({ openConnectionEditorTab: open } as unknown as Partial<AppState>);
+
+      press(key);
+
+      expect(open).toHaveBeenCalledWith("new");
+      expect(info).not.toHaveBeenCalled();
+    });
+
+    it("Bigger text at the largest size still steps on the key, with no notice", () => {
+      const tab = useAppStore.getState().addTab("Big", "local");
+      useAppStore.getState().setActiveTab(tab, getAllLeaves(layoutState().rootPanel)[0].id);
+      useAppStore.getState().setTabTextSize(tab, 32);
+      setOverride("increase-terminal-text", key);
+      const info = vi.spyOn(toast, "info").mockReturnValue("id");
+      const notices = useAppStore.getState().tabTextSizeNotice[tab] ?? 0;
+
+      press(key);
+
+      expect(CONTEXT_COMMANDS["increase-terminal-text"].isAvailable()).toBe(false);
+      expect(info).not.toHaveBeenCalled();
+      expect(useAppStore.getState().tabTextSizeNotice[tab]).toBe(notices + 1);
+    });
   });
 
   describe("chord cancel", () => {

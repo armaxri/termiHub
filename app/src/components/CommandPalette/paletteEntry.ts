@@ -309,7 +309,7 @@ export interface PaletteSection {
 }
 
 /** Said when a command has no reason of its own. */
-const GENERIC_UNAVAILABLE = "Not available here";
+export const GENERIC_UNAVAILABLE = "Not available here";
 
 /** Whether an entry is shown but inert in the current context. */
 export function isDisabled(entry: PaletteEntry): boolean {
