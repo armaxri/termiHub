@@ -574,7 +574,9 @@ The product run grades this in `tests/system/tests/test_product_run_rows_names.p
 
 - **Two tones.** Amber (`notice`) for something offered or waiting for a step: an update, a
   download, a restart. Red (`error`) for something that failed, and for a security update.
-  Each mark is a `StatusDot`, or a count badge of the same colour.
+  In the status bar and the activity bar each mark is the one `AttentionMark`: the red failure
+  octagon or the amber warning triangle, so the two tones differ by shape as well as colour
+  (#9495). A count badge draws the same glyph before its number.
 - **Activity-bar count badge:** items inside that view need action. Plugins shows the number of
   plugin updates (amber). Network tools shows the monitors that went down (red). Services shows
   the services that need a look: red when one has an error, amber when they are only not
@@ -584,10 +586,10 @@ The product run grades this in `tests/system/tests/test_product_run_rows_names.p
   "Connections, 1 agent failed"). A badge for what failed goes when the item recovers or the
   user opens it: Network tools when the monitor is opened, Services and Connections when the
   view shows it.
-- **Gear dot:** an app-level step is pending. That means an app update is available, downloading
-  or ready to restart. The gear menu's **Updates** item repeats the dot. The gear's name then says
+- **Gear mark:** an app-level step is pending. That means an app update is available, downloading
+  or ready to restart. The gear menu's **Updates** item repeats the mark. The gear's name then says
   it ("Settings, update available"), so hiding the status bar never hides an update.
-- **Status-bar chips:** the same dot sits after the chip's text, and the chip's accessible name
+- **Status-bar chips:** the same mark sits after the chip's text, and the chip's accessible name
   says the count. App update: amber, or red for a security update. Plugins: "3 plugins · 1 update".
   Agents: "2 agents · 1 update"; the chip stays while an agent failed or reconnects ("1 agent ·
   1 failed" red, "1 agent reconnecting" amber), and a click reveals that agent (#7128). Services:
