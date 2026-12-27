@@ -4,6 +4,7 @@ import { localListDir, sessionListFiles, sessionUploadReplacePreview } from "@/s
 import { currentFileBrowsersView } from "@/store/fileBrowsersBridge";
 import type { FileClipboard } from "@/store/appStore";
 import type { FileEntry } from "@/types/connection";
+import type { TransferGroup } from "@/types/transfer";
 import { frontendDurableInfo, frontendLog } from "@/utils/frontendLog";
 import {
   describeEntries,
@@ -28,6 +29,7 @@ import {
   type FolderSource,
   type MergePair,
 } from "./folderMergeCount";
+import { FileWriteBatch } from "./fileWriteBatch";
 
 /** A move/copy waiting on the user's overwrite confirmation. */
 export interface PendingFileMoveConflict {
@@ -119,7 +121,13 @@ export interface FileWriteRequest {
    * create), and a rejection that says the target already exists re-opens the
    * prompt instead of failing.
    */
-  run: (name: string, overwrite: boolean) => Promise<void>;
+  run: (name: string, overwrite: boolean, group?: TransferGroup) => Promise<void>;
+  /**
+   * `run` registers a backend-queued transfer (#9402): a batch starts it
+   * beside its other files instead of awaiting it, and hands it the batch's
+   * transfer `group`. Without it the batch runs the write in turn.
+   */
+  queued?: boolean;
   /** Called after a successful `run`, with the name actually written. */
   onDone?: (name: string) => void;
   /** Called when `run` rejects (other than the already-exists race above). */
@@ -764,9 +772,9 @@ export function useFileMoveTransfer({
    * listing missed it — e.g. a case-insensitive filesystem).
    */
   const runBatchWrite = useCallback(
-    async (request: FileWriteRequest, name: string, overwrite: boolean) => {
+    async (request: FileWriteRequest, name: string, overwrite: boolean, group?: TransferGroup) => {
       try {
-        await request.run(name, overwrite);
+        await request.run(name, overwrite, group);
         request.onDone?.(name);
         return "done" as const;
       } catch (err) {
@@ -787,6 +795,8 @@ export function useFileMoveTransfer({
       const { verb, destDir } = requests[0];
       const total = requests.length;
       const allowKeepBoth = requests.every((r) => r.allowKeepBoth);
+      // Queued files start at once, beside each other (#9402).
+      const batch = new FileWriteBatch(requests, destDir, runBatchWrite);
       const listing = await listDestination(destDir, requests[0].localDestination);
       const names = listing?.map((e) => e.name) ?? null;
       if (names === null) {
@@ -805,7 +815,8 @@ export function useFileMoveTransfer({
           allowKeepBoth: false,
         });
         if (answer.choice === "cancel") return;
-        for (const request of requests) await runBatchWrite(request, request.name, true);
+        for (const request of requests) await batch.write(request, request.name, true);
+        await batch.settle();
         return;
       }
       const existing = new Set(names);
@@ -841,12 +852,8 @@ export function useFileMoveTransfer({
       const taken = new Set([...names, ...requests.map((r) => r.name)]);
       let conflictTotal = conflicts.length;
       let conflictIndex = 0;
-      for (const request of requests) {
-        if (!existing.has(request.name)) {
-          const outcome = await runBatchWrite(request, request.name, false);
-          if (outcome === "done") continue;
-          conflictTotal++;
-        }
+      /** Ask about (or apply the answer to) one name taken; `false` once cancelled. */
+      const resolveConflict = async (request: FileWriteRequest): Promise<boolean> => {
         conflictIndex++;
         let choice = applied;
         if (choice === null) {
@@ -870,23 +877,51 @@ export function useFileMoveTransfer({
               "file_browser",
               `${verb} into ${destDir} cancelled at ${request.name}`
             );
-            return;
+            return false;
           }
-          if (answer.choice === "perItem") continue;
+          if (answer.choice === "perItem") return true;
           choice = answer.choice;
           if (answer.applyToRest) applied = choice;
         }
-        if (choice === "skip") continue;
+        if (choice === "skip") return true;
         if (choice === "replace" || !request.allowKeepBoth) {
-          if (choice === "replace") await runBatchWrite(request, request.name, true);
-          continue;
+          if (choice === "replace") await batch.write(request, request.name, true);
+          return true;
         }
         // Keep both: a free name, written without overwrite; a racing creator
         // of that name only moves the copy on to the next free name.
-        for (let attempt = 0; attempt < 5; attempt++) {
-          const free = keepBothName(request.name, [...taken], request.isDirectory);
-          taken.add(free);
-          if ((await runBatchWrite(request, free, false)) === "done") break;
+        await batch.alongside(request, async () => {
+          for (let attempt = 0; attempt < 5; attempt++) {
+            const free = keepBothName(request.name, [...taken], request.isDirectory);
+            taken.add(free);
+            if ((await runBatchWrite(request, free, false, batch.group)) === "done") break;
+          }
+        });
+        return true;
+      };
+      // Queued files whose name is free start first, before any question.
+      const freeQueued = requests.filter((r) => r.queued && !existing.has(r.name));
+      for (const request of freeQueued) await batch.write(request, request.name, false);
+      for (const request of requests) {
+        if (freeQueued.includes(request)) continue;
+        if (!existing.has(request.name)) {
+          const outcome = await batch.write(request, request.name, false);
+          if (outcome !== "exists") continue;
+          conflictTotal++;
+        }
+        if (!(await resolveConflict(request))) {
+          await batch.settle();
+          return;
+        }
+      }
+      // Started files that found their name taken after all are asked last.
+      for (let late = await batch.settle(); late.length > 0; late = await batch.settle()) {
+        conflictTotal += late.length;
+        for (const request of late) {
+          if (!(await resolveConflict(request))) {
+            await batch.settle();
+            return;
+          }
         }
       }
     },

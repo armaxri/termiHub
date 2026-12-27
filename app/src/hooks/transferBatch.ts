@@ -23,6 +23,9 @@ import {
  * was copied, what failed and what was not tried. A batch of one item fails
  * as `runMaybeTrackedTransfer` does.
  *
+ * A user's Cancel is no failure (#9402): the batch ends there quietly, with
+ * no interruption toast and no Continue; the items after it are not tried.
+ *
  * The batch is an object rather than a loop so that a caller which runs its
  * items through another engine (the transfer view's conflict questions,
  * #8039) can still hand each item to it, then finish it once that engine is
@@ -54,7 +57,7 @@ export interface TransferBatchTally {
 }
 
 /** How one item of a batch ended. */
-export type TransferBatchOutcome = "done" | "failed" | "notTried";
+export type TransferBatchOutcome = "done" | "failed" | "cancelled" | "notTried";
 
 /**
  * The summary of a batch that did not copy every item:
@@ -94,6 +97,8 @@ export class TransferBatch {
   /** What the batch did so far. */
   readonly tally: TransferBatchTally = { done: [], failed: [], notTried: [] };
   private stop: StopPoint | null = null;
+  /** The user cancelled an item (#9402): the batch ends without trying the rest. */
+  private cancelled = false;
 
   constructor(private readonly words: TransferBatchWords) {}
 
@@ -102,7 +107,7 @@ export class TransferBatch {
    * then not tried. Never rejects.
    */
   async run(name: string, leg: () => Promise<boolean>): Promise<TransferBatchOutcome> {
-    if (this.stop) {
+    if (this.stop || this.cancelled) {
       this.tally.notTried.push(name);
       return "notTried";
     }
@@ -111,6 +116,13 @@ export class TransferBatch {
     if (outcome.ok) {
       this.tally.done.push(name);
       return "done";
+    }
+    if (outcome.cancelled) {
+      // The panel already shows the cancelled row; nothing went wrong.
+      toast.dismiss(toastId);
+      frontendLog("file_transfer", `${this.label(name)} cancelled; the batch ends here`);
+      this.cancelled = true;
+      return "cancelled";
     }
     this.tally.failed.push(name);
     frontendLog(
@@ -127,6 +139,13 @@ export class TransferBatch {
    * caller to run them in this batch and finish it again.
    */
   finish(onContinue: (notTried: string[]) => void): void {
+    if (this.cancelled) {
+      // Ended by the user's Cancel: quiet, and nothing left to continue.
+      this.cancelled = false;
+      this.stop = null;
+      this.tally.notTried.splice(0);
+      return;
+    }
     const stop = this.stop;
     this.stop = null;
     if (!stop) {

@@ -444,6 +444,22 @@ describe("useSessionFileSystem — SFTP-backed transport (probe resolves)", () =
     );
   });
 
+  it("seeds an upload of a multi-file batch under the batch's group (#9402)", async () => {
+    const group = { id: "batch-1", name: "2 files", destination: "/remote/dir" };
+    vi.mocked(sessionUpload).mockImplementationOnce(async (_s, _l, _r, _o, onRegistered) => {
+      onRegistered?.("t-up");
+      return 0;
+    });
+    const api = await mountHook();
+    await act(async () => {
+      await api.uploadFileFromPath("/local/data.csv", { group });
+    });
+    expect(vi.mocked(dispatchTransferIntentBestEffort)).toHaveBeenCalledWith(
+      "transfer.seed",
+      expect.objectContaining({ seed: expect.objectContaining({ id: "t-up", group }) })
+    );
+  });
+
   // An upload replaces an existing file only once the user confirmed it
   // (#7734); a refusal reaches the caller, whose prompt then re-opens.
   it("uploads without replacing unless Replace was confirmed (#7734)", async () => {
@@ -2394,6 +2410,22 @@ describe("useSessionFileSystem — downloading a folder into a picked folder (#3
       "/local/target/notes.txt",
       false,
       expect.any(Function)
+    );
+  });
+
+  it("seeds a download of a multi-file batch under the batch's group (#9402)", async () => {
+    const group = { id: "batch-1", name: "2 files", destination: "/local/target" };
+    vi.mocked(sessionDownload).mockImplementationOnce(async (_s, _r, _l, _o, onRegistered) => {
+      onRegistered?.("t-down");
+      return 0;
+    });
+    const api = await mountHook(true);
+    await act(async () => {
+      await api.downloadEntryTo(child, "/local/target", { group });
+    });
+    expect(vi.mocked(dispatchTransferIntentBestEffort)).toHaveBeenCalledWith(
+      "transfer.seed",
+      expect.objectContaining({ seed: expect.objectContaining({ id: "t-down", group }) })
     );
   });
 
