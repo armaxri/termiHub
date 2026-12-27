@@ -904,11 +904,13 @@ them. A transfer-view side shows the same, with **New folder**.
 
 **Right-click** a file or folder for its actions (see **Editing** above).
 
-**Download…** saves one file under a name you choose (**Save as**). On a folder, or on several
-selected items (**Download… (N items)**), it asks once for a folder on this computer and copies
-everything into it, a folder with all its contents. Names the folder already holds are asked about
-in one question for all of them: skip, keep both, replace, or choose for each. Each item then runs
-in the Transfers queue where the connection supports it.
+**Download…** asks for a folder on this computer and copies the item into it: one file, a folder
+with all its contents, or several selected items (**Download… (N items)**) at once. The picker
+opens in the folder the last download went to. A name the folder already holds is asked about
+before anything is replaced: skip, keep both, or replace, with both files' size and date; several
+such names are asked about in one question, with a choice for each. Each item then runs in the
+Transfers queue where the connection supports it. On this computer the same action is **Save a
+copy…**.
 
 A name that is not valid text (UTF-8) on its system is shown dimmed, in italics and with a warning
 sign. termiHub can only show such a name approximately. On this computer and through an agent it
