@@ -22,6 +22,7 @@ use serde::Serialize;
 use ssh2_config::{ParseRule, SshConfig};
 
 use termihub_core::config::JumpHostConfig;
+use termihub_core::errors::FileErrorKind;
 
 use super::ssh_config_proxy_command::{
     translate_proxy_command, ImportedProxy, JumpHop, ProxyCommandRoute,
@@ -161,13 +162,14 @@ fn default_ssh_config_path() -> Option<PathBuf> {
 /// Parse the OpenSSH client config at `path`, or `Ok(None)` when the file does
 /// not exist (the friendly empty state — a missing config is not an error).
 ///
-/// A genuine parse failure returns `Err`; the callers degrade that to an empty
-/// list at the command layer so the UI never shows an error toast.
+/// A file that exists but cannot be opened or parsed (no permission, an
+/// unreadable `Include`) returns `Err` with the reason; the picker shows it
+/// with Try again (#9360).
 fn parse_config(path: &Path) -> Result<Option<SshConfig>, String> {
     if !path.exists() {
         return Ok(None);
     }
-    let file = File::open(path).map_err(|e| format!("open {}: {e}", path.display()))?;
+    let file = File::open(path).map_err(|e| format!("Couldn't open {}: {e}", path.display()))?;
     let mut reader = BufReader::new(file);
     // Permissive parsing: a real `~/.ssh/config` routinely carries directives
     // ssh2-config doesn't model. STRICT would reject the whole file, so allow
@@ -177,7 +179,7 @@ fn parse_config(path: &Path) -> Result<Option<SshConfig>, String> {
             &mut reader,
             ParseRule::ALLOW_UNKNOWN_FIELDS | ParseRule::ALLOW_UNSUPPORTED_FIELDS,
         )
-        .map_err(|e| format!("parse {}: {e}", path.display()))?;
+        .map_err(|e| format!("Couldn't parse {}: {e}", path.display()))?;
     Ok(Some(config))
 }
 
@@ -185,8 +187,7 @@ fn parse_config(path: &Path) -> Result<Option<SshConfig>, String> {
 /// declare an importable `ProxyJump` chain.
 ///
 /// A missing file is not an error — it yields an empty list (the friendly empty
-/// state). A genuine parse failure returns `Err`; the command layer degrades
-/// that to an empty list as well so the UI never shows an error toast.
+/// state). A file that cannot be opened or parsed returns `Err` with the reason.
 pub fn parse_ssh_config_hosts(path: &Path) -> Result<Vec<ImportableHost>, String> {
     Ok(parse_config(path)?
         .as_ref()
@@ -196,8 +197,8 @@ pub fn parse_ssh_config_hosts(path: &Path) -> Result<Vec<ImportableHost>, String
 
 /// Parse the OpenSSH client config at `path` and return every concrete `Host`
 /// alias as a whole, importable SSH connection (#1722) — direct hosts and hosts
-/// behind a `ProxyJump` alike. Missing / unparseable config degrades exactly as
-/// [`parse_ssh_config_hosts`] does.
+/// behind a `ProxyJump` alike. A missing file and an unreadable one behave
+/// exactly as in [`parse_ssh_config_hosts`].
 pub fn parse_ssh_config_connections(path: &Path) -> Result<Vec<ImportableConnection>, String> {
     Ok(parse_config(path)?
         .as_ref()
@@ -531,29 +532,51 @@ fn importable_connection(
     }
 }
 
+/// The failure of reading the user's OpenSSH config: the reason, for the picker.
+fn read_failure(message: String) -> TerminalError {
+    TerminalError::FileOperation {
+        backend: "ssh_config",
+        kind: FileErrorKind::Failed,
+        message,
+    }
+}
+
+/// The jump-host chains of the config at `path`; no path (no home dir) is an
+/// empty list.
+fn import_hosts_at(path: Option<&Path>) -> Result<Vec<ImportableHost>, TerminalError> {
+    match path {
+        Some(path) => parse_ssh_config_hosts(path).map_err(read_failure),
+        None => Ok(Vec::new()),
+    }
+}
+
+/// The whole connections of the config at `path`; no path (no home dir) is an
+/// empty list.
+fn import_connections_at(path: Option<&Path>) -> Result<Vec<ImportableConnection>, TerminalError> {
+    match path {
+        Some(path) => parse_ssh_config_connections(path).map_err(read_failure),
+        None => Ok(Vec::new()),
+    }
+}
+
 /// Read the default `~/.ssh/config` and return its importable jump-host chains.
 ///
-/// Missing / empty / unparseable config all degrade to an empty list — the
-/// picker shows a friendly empty state and never crashes or toasts.
+/// A missing or empty config is an empty list (the picker's empty state). A
+/// config that exists but cannot be read or parsed is an error carrying the
+/// reason, which the picker shows with Try again (#9360).
 #[tauri::command]
 pub fn import_ssh_config_hosts() -> Result<Vec<ImportableHost>, TerminalError> {
-    let Some(path) = default_ssh_config_path() else {
-        return Ok(Vec::new());
-    };
-    Ok(parse_ssh_config_hosts(&path).unwrap_or_default())
+    import_hosts_at(default_ssh_config_path().as_deref())
 }
 
 /// Read the default `~/.ssh/config` and return every concrete `Host` alias as a
 /// whole, importable SSH connection (#1722).
 ///
-/// Missing / empty / unparseable config all degrade to an empty list — the
-/// picker shows a friendly empty state and never crashes or toasts.
+/// A missing or empty config is an empty list; an unreadable one is an error
+/// carrying the reason, as in [`import_ssh_config_hosts`].
 #[tauri::command]
 pub fn import_ssh_config_connections() -> Result<Vec<ImportableConnection>, TerminalError> {
-    let Some(path) = default_ssh_config_path() else {
-        return Ok(Vec::new());
-    };
-    Ok(parse_ssh_config_connections(&path).unwrap_or_default())
+    import_connections_at(default_ssh_config_path().as_deref())
 }
 
 #[cfg(test)]
@@ -568,6 +591,35 @@ mod tests {
         let mut f = File::create(&path).expect("create fixture");
         f.write_all(contents.as_bytes()).expect("write fixture");
         path
+    }
+
+    #[test]
+    fn missing_config_is_an_empty_list_not_an_error() {
+        let missing = Path::new("/nonexistent/does/not/exist/ssh_config");
+        assert!(import_hosts_at(Some(missing)).unwrap().is_empty());
+        assert!(import_connections_at(Some(missing)).unwrap().is_empty());
+        assert!(import_hosts_at(None).unwrap().is_empty());
+        assert!(import_connections_at(None).unwrap().is_empty());
+    }
+
+    /// A config path that exists but cannot be read (here a folder) is an
+    /// error naming the file, not a silent empty list (#9360).
+    #[test]
+    fn unreadable_config_is_an_error_with_the_reason() {
+        let dir = TempDir::new().expect("tempdir");
+        let path = dir.path().join("config");
+        std::fs::create_dir(&path).expect("create folder in place of the config");
+        for err in [
+            import_hosts_at(Some(&path)).map(|_| ()).unwrap_err(),
+            import_connections_at(Some(&path)).map(|_| ()).unwrap_err(),
+        ] {
+            let message = err.display_message();
+            assert!(
+                message.contains(&path.display().to_string()),
+                "reason names the file: {message}"
+            );
+            assert!(message.starts_with("Couldn't "), "reason: {message}");
+        }
     }
 
     #[test]
