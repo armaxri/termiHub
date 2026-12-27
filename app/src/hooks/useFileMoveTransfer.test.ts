@@ -10,7 +10,14 @@ vi.mock("@/services/api", () => ({
 }));
 
 vi.mock("@/components/ui", () => ({
-  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), loading: vi.fn(), dismiss: vi.fn() },
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+    warning: vi.fn(),
+    info: vi.fn(),
+    loading: vi.fn(),
+    dismiss: vi.fn(),
+  },
 }));
 
 const durableInfo = vi.fn();
@@ -32,6 +39,9 @@ vi.mock("@/store/fileBrowsersBridge", () => ({
 }));
 
 import { toast } from "@/components/ui";
+
+/** A refused drop is a slip: a short warning kept out of the history (#9501). */
+const SLIP = { duration: 4000, history: false };
 import { RAW_DIR, RAW_DIR_SHOWN, RAW_FILE } from "@/test/rawAddressFixture";
 import { localListDir, sessionListFiles, sessionUploadReplacePreview } from "@/services/api";
 import type { FileEntry } from "@/types/connection";
@@ -146,7 +156,8 @@ describe("useFileMoveTransfer", () => {
     await act(async () => {
       await api.requestTransfer([d], "/home/u/docs/sub", "move");
     });
-    expect(toast.error).toHaveBeenCalledWith(`Couldn't move “docs” into itself`);
+    expect(toast.warning).toHaveBeenCalledWith(`Couldn't move “docs” into itself`, SLIP);
+    expect(toast.error).not.toHaveBeenCalled();
     expect(localListDir).not.toHaveBeenCalled();
     expect(pasteEntry).not.toHaveBeenCalled();
   });
@@ -157,7 +168,11 @@ describe("useFileMoveTransfer", () => {
     await act(async () => {
       await api.requestTransfer([entry("/pub/a.txt")], dest.path, "move", dest);
     });
-    expect(toast.error).toHaveBeenCalledWith(`Couldn't move into “locked”: it is read-only`);
+    expect(toast.warning).toHaveBeenCalledWith(
+      `Couldn't move into “locked”: it is read-only`,
+      SLIP
+    );
+    expect(toast.error).not.toHaveBeenCalled();
     expect(pasteEntry).not.toHaveBeenCalled();
   });
 
@@ -359,7 +374,8 @@ describe("useFileMoveTransfer", () => {
       await act(async () => {
         await api.requestPaste("/srv/app/sub");
       });
-      expect(toast.error).toHaveBeenCalledWith(`Couldn't move “app” into itself`);
+      expect(toast.warning).toHaveBeenCalledWith(`Couldn't move “app” into itself`, SLIP);
+      expect(toast.error).not.toHaveBeenCalled();
       expect(sessionListFiles).not.toHaveBeenCalled();
       expect(pasteEntry).not.toHaveBeenCalled();
     });
