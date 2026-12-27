@@ -8,11 +8,12 @@ import { flushMacrotask } from "@/test/flushAsync";
 
 const hoisted = vi.hoisted(() => ({
   upload: vi.fn(),
+  cancel: vi.fn((_id: string) => Promise.resolve(true)),
   progress: null as ((p: TransferProgress) => void) | null,
   unlisten: vi.fn(),
   seed: vi.fn(),
   toast: {
-    loading: vi.fn(() => "t1"),
+    progress: vi.fn((_spec: { onStop?: () => void }) => "t1"),
     success: vi.fn(),
     error: vi.fn(),
     failure(f: ToastFailure) {
@@ -23,7 +24,10 @@ const hoisted = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/services/api", () => ({ remoteDesktopUpload: hoisted.upload }));
+vi.mock("@/services/api", () => ({
+  remoteDesktopUpload: hoisted.upload,
+  transferCancel: hoisted.cancel,
+}));
 vi.mock("@/services/events", () => ({
   onTransferProgress: vi.fn((cb: (p: TransferProgress) => void) => {
     hoisted.progress = cb;
@@ -154,9 +158,13 @@ describe("uploadToRemoteDesktop", () => {
     expect(hoisted.seed).toHaveBeenCalledWith(
       expect.objectContaining({ transferId: "a", sessionId: "rd-1", direction: "upload" })
     );
-    expect(hoisted.toast.loading).toHaveBeenLastCalledWith(
-      "Uploading 2 files to /home/arne/Desktop on tiger-box…",
-      expect.objectContaining({ id: "t1" })
+    // The shared progress toast (#9518), with Stop once the files are queued.
+    expect(hoisted.toast.progress).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        id: "t1",
+        title: "Uploading 2 files to /home/arne/Desktop on tiger-box…",
+        onStop: expect.any(Function),
+      })
     );
     settle("a", "done");
     expect(hoisted.toast.success).not.toHaveBeenCalled();
@@ -167,6 +175,39 @@ describe("uploadToRemoteDesktop", () => {
       expect.objectContaining({ id: "t1" })
     );
     expect(hoisted.unlisten).toHaveBeenCalled();
+  });
+
+  it("shows Hide only while the upload starts: nothing is queued to stop yet (#9518)", async () => {
+    let first: unknown;
+    hoisted.upload.mockImplementation(async () => {
+      first = hoisted.toast.progress.mock.calls[0]?.[0];
+      return started(["a"]);
+    });
+    await uploadToRemoteDesktop("rd-1", ["/l/a", "/l/b"]);
+    expect(first).toEqual(
+      expect.objectContaining({
+        title: "Uploading 2 files…",
+        testId: "remote-desktop-upload-toast",
+      })
+    );
+    expect((first as { onStop?: unknown }).onStop).toBeUndefined();
+  });
+
+  it("Stop cancels every upload of the batch and the summary counts what landed (#9518)", async () => {
+    hoisted.upload.mockResolvedValue(started(["a", "b", "c"]));
+    await uploadToRemoteDesktop("rd-1", ["/l/a", "/l/b", "/l/c"]);
+    settle("a", "done");
+    const calls = hoisted.toast.progress.mock.calls;
+    const spec = calls[calls.length - 1]?.[0];
+    spec?.onStop?.();
+    expect(hoisted.cancel.mock.calls.map((c) => c[0])).toEqual(["a", "b", "c"]);
+    settle("b", "cancelled");
+    settle("c", "cancelled");
+    await flushMacrotask();
+    expect(hoisted.toast.success).toHaveBeenCalledWith(
+      "Uploaded 1 file to /home/arne/Desktop on tiger-box",
+      expect.objectContaining({ id: "t1", description: "2 stopped" })
+    );
   });
 
   it("seeds a dropped folder's files with one folder group, a lone file with none (#9287)", async () => {
@@ -348,7 +389,7 @@ describe("uploadToRemoteDesktop", () => {
       expect(vi.getTimerCount()).toBe(0);
     });
 
-    it("resolves the loading toast when the progress listener cannot register", async () => {
+    it("resolves the progress toast when the progress listener cannot register", async () => {
       vi.mocked(onTransferProgress).mockRejectedValueOnce(new Error("no event bridge"));
       expect(await uploadToRemoteDesktop("rd-1", ["/l/a"])).toBeNull();
       expect(hoisted.upload).not.toHaveBeenCalled();

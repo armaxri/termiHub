@@ -43,6 +43,7 @@ vi.mock("@/components/ui/Toast", async () => {
       warning: (...args: unknown[]) => toastWarning(...args),
       info: vi.fn(),
       loading: vi.fn(() => "toast-id"),
+      progress: vi.fn(() => "toast-id"),
       dismiss: vi.fn(),
     },
   };
