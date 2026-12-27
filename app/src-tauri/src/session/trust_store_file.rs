@@ -241,6 +241,7 @@ fn refused(
             message: message.to_string(),
             details: Some(reason.clone()),
             kind,
+            backup_path: None,
         }],
         write_refused: Some(reason),
     }
@@ -250,11 +251,15 @@ fn refused(
 /// then salvage what `parsed` still holds, or start empty if it is not JSON.
 fn recover_corrupt(path: &Path, file_name: &str, parsed: Result<Value, String>) -> LoadedTrustFile {
     let mut out = LoadedTrustFile::empty();
+    let mut backup_path = None;
     let backup_note = match backup_corrupt_file(path) {
-        Ok(p) => format!(
-            "The original was backed up to {}.",
-            p.file_name().unwrap_or_default().to_string_lossy()
-        ),
+        Ok(p) => {
+            backup_path = Some(p.display().to_string());
+            format!(
+                "The original was backed up to {}.",
+                p.file_name().unwrap_or_default().to_string_lossy()
+            )
+        }
         Err(e) => {
             let reason = format!("{file_name} is corrupt and could not be backed up: {e}");
             error!("{reason}; refusing to overwrite it");
@@ -269,7 +274,7 @@ fn recover_corrupt(path: &Path, file_name: &str, parsed: Result<Value, String>) 
         }
     };
 
-    let (message, details) = match parsed {
+    let (kind, message, details) = match parsed {
         Ok(value) => {
             let (entries, dropped) = salvage(&value);
             let kept = entries.len();
@@ -286,6 +291,7 @@ fn recover_corrupt(path: &Path, file_name: &str, parsed: Result<Value, String>) 
                 }
             }
             (
+                RecoveryWarningKind::Repaired,
                 format!(
                     "Your remembered host keys contained invalid entries. {kept} host(s) were \
                      kept; the invalid entries were removed, so those hosts will ask for \
@@ -297,6 +303,7 @@ fn recover_corrupt(path: &Path, file_name: &str, parsed: Result<Value, String>) 
         Err(detail) => {
             error!("{file_name} is unreadable JSON ({detail}); starting empty");
             (
+                RecoveryWarningKind::Reset,
                 format!(
                     "Your remembered host keys were corrupt and could not be read, so hosts you \
                      trusted will ask for confirmation again. {backup_note}"
@@ -306,7 +313,8 @@ fn recover_corrupt(path: &Path, file_name: &str, parsed: Result<Value, String>) 
         }
     };
     out.warnings.push(RecoveryWarning {
-        kind: RecoveryWarningKind::Recovered,
+        kind,
+        backup_path,
         file_name: file_name.to_string(),
         message,
         details: Some(details),

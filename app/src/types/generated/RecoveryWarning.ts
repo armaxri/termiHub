@@ -22,4 +22,9 @@ details: string | null,
 /**
  * What kind of warning this is; decides the startup dialog's wording.
  */
-kind: RecoveryWarningKind, };
+kind: RecoveryWarningKind, 
+/**
+ * Where the original file was backed up before it was changed, when it
+ * was (#9370). The startup dialog shows it and offers to open its folder.
+ */
+backupPath?: string, };

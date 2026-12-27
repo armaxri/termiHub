@@ -440,6 +440,7 @@ impl StartupStorage {
 fn config_resolve_failure_warning(error: &str, fallback: &Path) -> RecoveryWarning {
     RecoveryWarning {
         kind: RecoveryWarningKind::Recovered,
+        backup_path: None,
         file_name: StartupStorage::Config.file_name().to_string(),
         message: format!(
             "Could not determine the configuration directory. Using temporary storage at {}; \
@@ -471,6 +472,7 @@ fn resolve_startup_dir(
         DirOutcome::Fallback { dir, error } => {
             let warning = RecoveryWarning {
                 kind: RecoveryWarningKind::Recovered,
+                backup_path: None,
                 file_name: kind.file_name().to_string(),
                 message: format!(
                     "Could not create the {} directory. Using temporary storage at {}; data may \
@@ -492,6 +494,7 @@ fn resolve_startup_dir(
             };
             let warning = RecoveryWarning {
                 kind: RecoveryWarningKind::Recovered,
+                backup_path: None,
                 file_name: kind.file_name().to_string(),
                 message: format!(
                     "Could not create the {} directory or a temporary fallback. Continuing \

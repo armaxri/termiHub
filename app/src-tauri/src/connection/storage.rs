@@ -254,6 +254,7 @@ pub(crate) fn salvage_connection_store(
                         .unwrap_or("unknown");
                     warnings.push(RecoveryWarning {
                         kind: RecoveryWarningKind::Recovered,
+                        backup_path: None,
                         file_name: file_name.to_string(),
                         message: format!(
                             "Removed corrupt agent entry at index {i} ({name}).",
@@ -271,6 +272,7 @@ pub(crate) fn salvage_connection_store(
     if warnings.is_empty() {
         warnings.push(RecoveryWarning {
             kind: RecoveryWarningKind::Recovered,
+            backup_path: None,
             file_name: file_name.to_string(),
             message: "Connections file had an invalid structure and has been repaired.".to_string(),
             details: None,
@@ -368,6 +370,7 @@ fn recover_nodes_recursive(
                     Err(e) => {
                         warnings.push(RecoveryWarning {
                             kind: RecoveryWarningKind::Recovered,
+                            backup_path: None,
                             file_name: FILE_NAME.to_string(),
                             message: format!(
                                 "Removed corrupt connection at index {i} ({node_path}).",
@@ -384,6 +387,7 @@ fn recover_nodes_recursive(
             _ => {
                 warnings.push(RecoveryWarning {
                     kind: RecoveryWarningKind::Recovered,
+                    backup_path: None,
                     file_name: FILE_NAME.to_string(),
                     message: format!(
                         "Removed unrecognized entry at index {i} ({node_path}).",
