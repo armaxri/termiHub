@@ -10,7 +10,7 @@
  * It takes the store state from its caller instead of importing the root
  * store, so the layout-persistence slice can call it (#2881).
  */
-import { assessTabsLoss, endedSessionRow, type BulkCloseMaps } from "@/utils/bulkCloseLoss";
+import { assessTabsLoss, type BulkCloseMaps } from "@/utils/bulkCloseLoss";
 import type { TerminalTab } from "@/types/terminal";
 import type { CloseLossRows } from "@/types/window";
 
@@ -32,17 +32,10 @@ export interface LayoutLoss {
  * session detaches and keeps running, so it is not counted.
  */
 export function assessLayoutReplace(tabs: TerminalTab[], maps: BulkCloseMaps): LayoutLoss | null {
+  // Every kind holding a session (terminals, remote desktops and file
+  // browsers, #9542, #9550) is counted by the close rule.
   const assessed = assessTabsLoss(tabs, "pointer", maps);
-  // A non-terminal tab holding a session (a file browser) ends with the layout
-  // too, though a tab close does not count it as a terminal session.
-  const otherSessions = tabs.filter(
-    (tab) => tab.contentType !== "terminal" && tab.sessionId && !tab.persistentConnectionId
-  );
-  const liveCount = assessed.liveCount + otherSessions.length;
-  if (liveCount === 0 && assessed.dirtyCount === 0) return null;
-  const rows: CloseLossRows = {
-    sessions: [...assessed.rows.sessions, ...otherSessions.map((tab) => endedSessionRow(tab))],
-    editors: assessed.rows.editors,
-  };
-  return { liveCount, runningCount: assessed.runningCount, rows };
+  const { liveCount, runningCount, dirtyCount, rows } = assessed;
+  if (liveCount === 0 && dirtyCount === 0) return null;
+  return { liveCount, runningCount, rows };
 }

@@ -42,7 +42,7 @@ pub use auto_login::{
 };
 use line_editor::{prepare_input, LineEditor};
 pub use negotiation::{InputMode, DEFAULT_TERMINAL_TYPE};
-use negotiation::{Negotiator, DO, DONT, IAC, SB, SE, WILL, WONT};
+use negotiation::{Negotiator, BRK, DO, DONT, IAC, SB, SE, WILL, WONT};
 
 /// Read timeout for the reader thread (allows periodic alive checks and the
 /// auto-login prompt timeout).
@@ -834,6 +834,16 @@ impl ConnectionType for Telnet {
     fn auto_login_watch(&self) -> Option<tokio::sync::watch::Receiver<Option<AutoLoginFailure>>> {
         self.auto_login_rx.clone()
     }
+
+    /// Write `IAC BRK` to the server (#9546), under the same write lock as
+    /// typed input so it never lands inside another write. Text a line-mode
+    /// editor still holds stays there: the break is not a line.
+    fn send_telnet_break(&self) -> Option<Result<(), SessionError>> {
+        let Some(state) = self.state.as_ref() else {
+            return Some(Err(SessionError::NotRunning("Not connected".to_string())));
+        };
+        Some(write_locked(&state.writer, &[IAC, BRK]))
+    }
 }
 
 #[cfg(test)]
@@ -866,3 +876,7 @@ mod end_cause_tests;
 #[cfg(test)]
 #[path = "route_tests.rs"]
 mod route_tests;
+
+#[cfg(test)]
+#[path = "break_tests.rs"]
+mod break_tests;

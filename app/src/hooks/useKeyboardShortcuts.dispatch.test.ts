@@ -12,6 +12,7 @@
  * without an entry in {@link DISPATCH} (or an explicit {@link NOT_DISPATCHED}
  * reason), so a new binding cannot ship without a dispatch test.
  */
+import { REMOTE_DESKTOP_COMMAND_ACTIONS } from "@/services/remoteDesktopCommands";
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -68,6 +69,7 @@ import {
   unbindAction,
 } from "@/services/keybindings";
 import { CONTEXT_COMMANDS } from "@/services/contextCommands";
+import { PALETTE_COMMAND_RUNNERS } from "@/services/commands";
 import { cycleLandmarkFocus } from "@/services/landmarkFocus";
 import { useAppStore, type AppState } from "@/store/appStore";
 import { getAllLeaves } from "@/utils/panelTree";
@@ -106,6 +108,15 @@ function context(action: string): Effect {
   };
 }
 
+/** Spy on a palette command's runner (#9478): an app command or a picker. */
+function paletteCommand(action: string): Effect {
+  return {
+    install: () =>
+      vi.spyOn(PALETTE_COMMAND_RUNNERS[action], "run").mockImplementation(() => {}) as Mock,
+    args: [],
+  };
+}
+
 /** Landmark focus cycling (F6 family). */
 function landmark(delta: 1 | -1): Effect {
   return { install: () => vi.mocked(cycleLandmarkFocus) as unknown as Mock, args: [delta] };
@@ -134,6 +145,7 @@ const DISPATCH: Record<string, Effect> = {
   "zoom-reset": store("zoomReset"),
   "new-tab-group": store("addTabGroup"),
   ...Object.fromEntries(Object.keys(CONTEXT_COMMANDS).map((a) => [a, context(a)])),
+  ...Object.fromEntries(Object.keys(PALETTE_COMMAND_RUNNERS).map((a) => [a, paletteCommand(a)])),
 };
 
 /** Registry actions that deliberately never fire through the global engine. */
@@ -148,6 +160,9 @@ const NOT_DISPATCHED: Record<string, string> = {
   "editor-replace": "matched by the focused file editor (#8666)",
   "editor-go-to-line": "matched by the focused file editor (#8666)",
   "editor-revert": "matched by the focused file editor (#9233)",
+  ...Object.fromEntries(
+    REMOTE_DESKTOP_COMMAND_ACTIONS.map((a) => [a, "matched by the remote desktop tab (#9545)"])
+  ),
 };
 
 /**

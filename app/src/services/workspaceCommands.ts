@@ -12,6 +12,13 @@ import {
   leaveActiveWorkspace,
 } from "@/components/WorkspaceSidebar/LeaveWorkspaceMenuItem";
 
+/** What else finds "Leave workspace", in the palette and Settings ▸ Keyboard (#9478). */
+export const LEAVE_WORKSPACE_ALIASES: readonly string[] = [
+  "Close workspace",
+  "Exit workspace",
+  "Stop using workspace settings",
+];
+
 /** "Leave workspace: <name>" while a workspace is active, else nothing. */
 export function workspaceCommands(): AppCommand[] {
   const name = getActiveWorkspace()?.name ?? useAppStore.getState().activeWorkspaceName;
@@ -21,7 +28,7 @@ export function workspaceCommands(): AppCommand[] {
       id: "leave-workspace",
       label: tf("workspace.leave.palette", { name }),
       icon: LEAVE_WORKSPACE_ICON,
-      aliases: ["Close workspace", "Exit workspace", "Stop using workspace settings"],
+      aliases: LEAVE_WORKSPACE_ALIASES,
       run: leaveActiveWorkspace,
     },
   ];

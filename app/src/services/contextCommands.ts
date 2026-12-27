@@ -36,9 +36,9 @@ import { requestTabClose } from "@/utils/tabCloseFlow";
 import { isPinned } from "@/utils/pinnedTabs";
 import { settingsAskBeforeClose } from "@/utils/closeConfirm";
 import type { LeafPanel, TerminalTab } from "@/types/terminal";
+import type { MoveWindowTarget } from "@/types/window";
 import { getCommandMarkTracker } from "@/services/commandMarks";
 import {
-  BREAK_MS,
   DTR_PULSE_MS,
   isSerialTerminalTab,
   refreshSerialLineState,
@@ -47,6 +47,7 @@ import {
   toggleRtsAction,
   useSerialLineStore,
 } from "@/services/serialLine";
+import { breakTargetOf, runSendBreak, type BreakTarget } from "@/services/sendBreak";
 import { SERIAL_LINE_ENDINGS, switchLineEnding } from "@/services/serialLineEnding";
 import { toggleLocalEcho } from "@/services/serialLocalEcho";
 import type { SerialLineAction } from "@/types/generated/SerialLineAction";
@@ -60,6 +61,7 @@ import {
   hasActiveEditor,
   runOnActiveEditor,
 } from "@/services/editorCommands";
+import { REMOTE_DESKTOP_COMMANDS } from "@/services/remoteDesktopCommands";
 import { canLockPasswords, isMasterPasswordStore, lockPasswordsNow } from "@/utils/credentialLock";
 
 /**
@@ -313,14 +315,25 @@ function activeMovableTab(): { tab: TerminalTab; panelId: string } | null {
   return panel && tab && canMoveTabToWindow(tab) ? { tab, panelId: panel.id } : null;
 }
 
+/** Whether the active tab can move to another window (#9476). */
+export function canMoveActiveTabToWindow(): boolean {
+  return activeMovableTab() !== null;
+}
+
 /**
- * Tear the active tab out into a brand-new window (#1901), routed through the
- * same `moveTabToWindow` handoff seam as the tab context menu.
+ * Move the active tab to `target`, a new or an existing window (#1901,
+ * #9476), through the same `moveTabToWindow` hand-off as the tab menu's "Move
+ * tab to window ▸", so the live session moves with it.
  */
-function moveActiveTabToNewWindow(): void {
+export function moveActiveTabToWindow(target: MoveWindowTarget): void {
   const movable = activeMovableTab();
   if (!movable) return;
-  void useAppStore.getState().moveTabToWindow(movable.tab.id, movable.panelId, { kind: "new" });
+  void useAppStore.getState().moveTabToWindow(movable.tab.id, movable.panelId, target);
+}
+
+/** Tear the active tab out into a brand-new window (#1901). */
+function moveActiveTabToNewWindow(): void {
+  moveActiveTabToWindow({ kind: "new" });
 }
 
 /** Broadcasting can stop, or start from the active terminal (#8734). */
@@ -536,13 +549,22 @@ async function runOnActiveSerialTab(
   await runSerialLineAction(tab, build(states()[tab.sessionId]));
 }
 
+/** The active tab's break target: its serial line or telnet connection. */
+function activeBreakTarget(): BreakTarget | null {
+  return breakTargetOf(getActiveTab(useAppStore.getState()));
+}
+
 const NO_SERIAL = "No serial tab selected";
 
 const SERIAL_LINE_COMMANDS: Record<string, ContextCommand> = {
+  // One Send break for serial and telnet tabs (#9546).
   "serial-send-break": {
-    isAvailable: () => activeSerialTab() !== null,
-    run: () => void runOnActiveSerialTab(() => ({ kind: "sendBreak", durationMs: BREAK_MS })),
-    unavailableReason: NO_SERIAL,
+    isAvailable: () => activeBreakTarget() !== null,
+    run: () => {
+      const target = activeBreakTarget();
+      if (target) void runSendBreak(target);
+    },
+    unavailableReason: "No serial or telnet tab selected",
   },
   "serial-toggle-dtr": {
     isAvailable: () => activeSerialTab() !== null,
@@ -831,4 +853,6 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
     unavailableReason: ONE_GROUP,
   },
   ...EDITOR_COMMANDS,
+  // The remote desktop toolbar's actions (#9545).
+  ...REMOTE_DESKTOP_COMMANDS,
 };

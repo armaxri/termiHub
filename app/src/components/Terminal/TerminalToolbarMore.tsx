@@ -19,6 +19,7 @@ import { actionLabel, actionTitle } from "@/services/actionLabel";
 import { useAppStore } from "@/store/appStore";
 import { selectRunTarget } from "@/hooks/useCommandStateLabels";
 import { SerialLineMenuItems } from "./SerialLineMenuItems";
+import { TelnetMenuItems } from "./TelnetMenuItems";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -82,6 +83,8 @@ export interface TerminalToolbarMoreProps {
   maximized?: boolean;
   /** The active tab when it is a connected, direct serial terminal (#6753). */
   serialTab?: { id: string; sessionId: string } | null;
+  /** The active tab when it is a connected, direct telnet terminal (#9546). */
+  telnetTab?: { id: string; sessionId: string } | null;
 }
 
 /**
@@ -218,6 +221,7 @@ function MoreMenuItems({
   onToggleMaximize,
   maximized = false,
   serialTab,
+  telnetTab,
 }: TerminalToolbarMoreProps) {
   // Every row is named by its action (#8735), as the palette and Keyboard
   // settings name it; a toggle by what a click does now.
@@ -301,6 +305,7 @@ function MoreMenuItems({
         {actionLabel("play-macro", { runningAutomation: run?.chipLabel ?? null })}
       </MenuItem>
       {serialTab && <SerialLineMenuItems tab={serialTab} testIdPrefix="terminal-view" />}
+      {telnetTab && <TelnetMenuItems tab={telnetTab} testIdPrefix="terminal-view" />}
     </>
   );
 }

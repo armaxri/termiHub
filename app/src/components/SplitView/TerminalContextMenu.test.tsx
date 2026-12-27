@@ -64,6 +64,8 @@ const store = {
   toggleZoomTab: vi.fn(),
   zoomedTabId: null as string | null,
   tabTextSize: {} as Record<string, number>,
+  // The Text size rows (#9460) read the tab's connection font size for its limits.
+  tabTerminalOptions: {} as Record<string, { fontSize?: number }>,
 };
 // The Broadcast rows (#9116) read the live broadcast region; here they show
 // their idle row through the real entry builder and row.
@@ -85,7 +87,10 @@ vi.mock("@/components/Terminal/TerminalBroadcastMenuItems", async (importOrigina
 });
 
 vi.mock("@/store/appStore", () => ({
-  useAppStore: <T,>(selector: (s: typeof store) => T) => selector(store),
+  useAppStore: Object.assign(<T,>(selector: (s: typeof store) => T) => selector(store), {
+    // The Text size rows read the tab's size when the menu opens (#9460).
+    getState: () => store,
+  }),
 }));
 
 // The split runs through the keyboard-command path, which focuses the new panel (#8592).

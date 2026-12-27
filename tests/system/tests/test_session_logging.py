@@ -4,8 +4,9 @@ The real-app half of #8816 / #8817. A local shell tab starts logging from the
 terminal toolbar's "…" menu; the start toast names the transcript, a file in
 the ``sessions`` folder beside the app log. With another tab shown, the logging
 tab still carries its mark, and its context menu offers **Stop logging
-output**. The mark's menu (#9073) stops the log: the mark goes, the saved toast names
-the same file, and the file on disk holds what the shell printed.
+output**. The mark's menu (#9073) stops the log, and the click on the mark
+selects its tab: the mark goes, the saved toast names the same file, and the
+file on disk holds what the shell printed.
 
 Vitest pins the store, the chip, the mark and the toasts against a mocked
 backend; only this suite proves the backend writes the transcript the UI names.
@@ -119,6 +120,9 @@ class TestSessionLogging(SessionLogUi, LayoutUi, TerminalUi, TabsUi, SystemTest)
 
     def test_log_marks_the_background_tab_and_saves_the_transcript(self):
         self.reset_tabs()
+        # A failed attempt's start and saved toasts may still be up: a rerun
+        # reads only the ones naming its own transcript.
+        self.dismiss_session_log_toasts()
         self.ensure_terminal()
         logged = self._active_tab_id()
         self.wait(self._active_terminal_ready, what="the first terminal's prompt")
@@ -171,8 +175,9 @@ class TestSessionLogging(SessionLogUi, LayoutUi, TerminalUi, TabsUi, SystemTest)
             lambda: not self.tab_is_marked_logging(logged),
             what="the logging mark to go once logging stopped",
         )
-        if (self.active_tab() or {}).get("id") != shown:
-            problems.append("clicking the mark also switched to the logging tab")
+        # A click on the mark selects its tab as it opens the menu (#9073).
+        if (self.active_tab() or {}).get("id") != logged:
+            problems.append("clicking the mark did not select the logging tab")
 
         text = transcript.read_text(encoding="utf-8", errors="replace")
         if MARKER not in text:

@@ -12,7 +12,9 @@ import {
   getActionScope,
 } from "@/services/keybindings";
 import { CONTEXT_COMMANDS } from "@/services/contextCommands";
+import { PALETTE_COMMAND_RUNNERS } from "@/services/commands";
 import { handleEditorShortcut } from "@/services/editorCommands";
+import { handleRemoteDesktopShortcut } from "@/services/remoteDesktopCommands";
 import { cycleLandmarkFocus } from "@/services/landmarkFocus";
 import { toggleSidebarFocused } from "@/services/sidebarFocus";
 import { splitActivePanel } from "@/services/panelFocus";
@@ -61,6 +63,21 @@ export function useKeyboardShortcuts() {
     };
     window.addEventListener("keydown", handleEditorCapture, { capture: true });
     return () => window.removeEventListener("keydown", handleEditorCapture, { capture: true });
+  }, []);
+
+  // Capture-phase interception for the remote desktop toolbar's actions
+  // (#9545): a key the user bound to one runs on the active remote desktop
+  // even while its canvas holds the keyboard, before the canvas forwards it.
+  useEffect(() => {
+    const handleRemoteDesktopCapture = (e: KeyboardEvent) => {
+      if (handleRemoteDesktopShortcut(e)) cancelChord();
+    };
+    window.addEventListener("keydown", handleRemoteDesktopCapture, { capture: true });
+    window.addEventListener("keyup", handleRemoteDesktopCapture, { capture: true });
+    return () => {
+      window.removeEventListener("keydown", handleRemoteDesktopCapture, { capture: true });
+      window.removeEventListener("keyup", handleRemoteDesktopCapture, { capture: true });
+    };
   }, []);
 
   useEffect(() => {
@@ -127,6 +144,14 @@ export function useKeyboardShortcuts() {
       if (action in CONTEXT_COMMANDS) {
         e.preventDefault();
         CONTEXT_COMMANDS[action].run();
+        return;
+      }
+
+      // A palette command bound by the user (#9478): New connection…, a view,
+      // a network tool, or a picker, which opens the palette on it.
+      if (action in PALETTE_COMMAND_RUNNERS) {
+        e.preventDefault();
+        PALETTE_COMMAND_RUNNERS[action].run();
         return;
       }
 

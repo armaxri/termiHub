@@ -236,7 +236,7 @@ describe("TransferView — a row drag while the remote link is down (#8997)", ()
     ]);
 
     expect(seen[CHIP].text).toBe(
-      "The connection to build.example.com was lost. Reconnect to make changes."
+      "The connection to build.example.com was lost. Retry to make changes."
     );
     expect(seen[CHIP].attributes["data-refused"]).toBe("true");
     expect(engine.copyBetweenPanes).not.toHaveBeenCalled();

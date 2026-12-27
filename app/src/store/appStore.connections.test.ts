@@ -555,6 +555,40 @@ describe("appStore — connections, folders, and special tabs", () => {
       }
     });
 
+    it("opens an agent's own editor even when one of its definition editors is open (#9617)", () => {
+      const lab: RemoteAgentDefinition = {
+        id: "agent-lab",
+        name: "lab",
+        config: { host: "lab.example.com", port: 22, username: "pi", authMethod: "agent" },
+        isExpanded: false,
+        connectionState: "connected",
+        agentSettings: DEFAULT_AGENT_SETTINGS,
+      };
+      setAgentsViewForTest({ ...EMPTY_AGENTS_VIEW, remoteAgents: [lab] });
+      try {
+        useAppStore.getState().openAgentDefinitionEditorTab("agent-lab", "new");
+        useAppStore.getState().openConnectionEditorTab("agent-lab");
+
+        const editorTabs = getAllLeaves(layoutState().rootPanel).flatMap((l) =>
+          l.tabs.filter((t) => t.contentType === "connection-editor")
+        );
+        expect(editorTabs).toHaveLength(2);
+        const active = editorTabs.find((t) => t.isActive);
+        expect(active?.connectionEditorMeta?.connectionId).toBe("agent-lab");
+        expect(active?.connectionEditorMeta?.agentDefinitionId).toBeUndefined();
+
+        // Opening the definition editor again still finds the definition editor.
+        useAppStore.getState().openAgentDefinitionEditorTab("agent-lab", "new");
+        const again = getAllLeaves(layoutState().rootPanel).flatMap((l) =>
+          l.tabs.filter((t) => t.contentType === "connection-editor")
+        );
+        expect(again).toHaveLength(2);
+        expect(again.find((t) => t.isActive)?.connectionEditorMeta?.agentDefinitionId).toBe("new");
+      } finally {
+        setAgentsViewForTest(EMPTY_AGENTS_VIEW);
+      }
+    });
+
     it("reuses the new-remote-agent tab when opened twice", () => {
       useAppStore.getState().openConnectionEditorTab("new-remote-agent");
       useAppStore.getState().addTab("Shell", "local");

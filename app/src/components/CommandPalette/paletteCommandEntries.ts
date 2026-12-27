@@ -1,6 +1,6 @@
 import { AppWindow, FolderOpen, Pencil, Plus, Star } from "lucide-react";
 import { buildCommands } from "@/services/commands";
-import { ADD_TO_FAVORITES, REMOVE_FROM_FAVORITES } from "@/utils/connectionFavorites";
+import { getActionAccelerator } from "@/services/keybindings";
 import { bulkEditLabel } from "@/components/Sidebar/bulkEditRequest";
 import { PICKERS, type PaletteEntry } from "./paletteEntry";
 
@@ -59,6 +59,8 @@ export interface PaletteCommandContext {
   canBrowseFiles: boolean;
   /** Some connection, saved here or on an agent, can be starred (#7230). */
   canToggleFavorite: boolean;
+  /** The active tab can move to another window (#9476). */
+  canMoveTab: boolean;
   /** This window holds a tab to move to another window (#8698). */
   canMoveAllTabs: boolean;
   /** The connection tree's multi-selection (#7231). */
@@ -90,7 +92,7 @@ function appCommandEntries(stateLabels: Readonly<Record<string, string>>): Palet
   }));
 }
 
-/** The commands only the palette offers: four sub-pickers and the bulk editor. */
+/** The commands only the palette offers: five sub-pickers and the bulk editor. */
 function paletteOnlyEntries(context: PaletteCommandContext): PaletteEntry[] {
   const { bulkSelection, openBulkEdit } = context;
   return [
@@ -99,10 +101,11 @@ function paletteOnlyEntries(context: PaletteCommandContext): PaletteEntry[] {
       kind: "command",
       key: "command:browse-files-on",
       label: PICKERS["browse-files"].title,
-      accelerator: null,
+      // A key the user bound to it (#9478).
+      accelerator: getActionAccelerator("browse-files-on"),
       available: context.canBrowseFiles,
       unavailableReason: "No saved connection can browse files",
-      aliases: ["Files", "SFTP", "FTP", "Open files on a server", "Remote files"],
+      aliases: [...(PICKERS["browse-files"].aliases ?? [])],
       icon: FolderOpen,
       picker: "browse-files",
       run: () => {},
@@ -112,10 +115,11 @@ function paletteOnlyEntries(context: PaletteCommandContext): PaletteEntry[] {
       kind: "command",
       key: "command:toggle-favorite",
       label: PICKERS.favorite.title,
-      accelerator: null,
+      // A key the user bound to it (#9478).
+      accelerator: getActionAccelerator("toggle-favorite"),
       available: context.canToggleFavorite,
       unavailableReason: "No saved connections",
-      aliases: ["Favourite", "Star", "Unstar", ADD_TO_FAVORITES, REMOVE_FROM_FAVORITES],
+      aliases: [...(PICKERS.favorite.aliases ?? [])],
       icon: Star,
       picker: "favorite",
       run: () => {},
@@ -126,12 +130,27 @@ function paletteOnlyEntries(context: PaletteCommandContext): PaletteEntry[] {
       kind: "command",
       key: "command:new-service",
       label: PICKERS["new-service"].title,
-      accelerator: null,
+      // A key the user bound to it (#9478).
+      accelerator: getActionAccelerator("new-service"),
       available: true,
-      aliases: ["Add service", "Tunnel", "File server", "Share a folder"],
+      aliases: [...(PICKERS["new-service"].aliases ?? [])],
       icon: Plus,
       service: true,
       picker: "new-service",
+      run: () => {},
+    },
+    // "Move tab to window…" sends the active tab to a new or open window (#9476).
+    {
+      kind: "command",
+      key: "command:move-tab-to-window",
+      label: PICKERS["move-tab"].title,
+      // A key the user bound to it (#9478).
+      accelerator: getActionAccelerator("move-tab-to-window"),
+      available: context.canMoveTab,
+      unavailableReason: "This tab can't move to another window",
+      aliases: [...(PICKERS["move-tab"].aliases ?? [])],
+      icon: AppWindow,
+      picker: "move-tab",
       run: () => {},
     },
     // "Move all tabs to window…" merges this window into another (#8698).
@@ -139,10 +158,11 @@ function paletteOnlyEntries(context: PaletteCommandContext): PaletteEntry[] {
       kind: "command",
       key: "command:move-all-tabs-to-window",
       label: PICKERS["move-all-tabs"].title,
-      accelerator: null,
+      // A key the user bound to it (#9478).
+      accelerator: getActionAccelerator("move-all-tabs-to-window"),
       available: context.canMoveAllTabs,
       unavailableReason: "This window has no tabs",
-      aliases: ["Merge windows", "Merge into window", "Move tabs to window", "Combine windows"],
+      aliases: [...(PICKERS["move-all-tabs"].aliases ?? [])],
       icon: AppWindow,
       picker: "move-all-tabs",
       run: () => {},

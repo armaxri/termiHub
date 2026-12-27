@@ -206,6 +206,7 @@ import {
   terminalLineHeight,
 } from "./terminalDefaults";
 import { clock } from "@/utils/clock";
+import { isFocusInOpenMenu } from "@/utils/focusGuard";
 import { readConfigString } from "@/utils/connectionConfigFields";
 import { terminalInputLabel } from "@/components/SplitView/paneA11y";
 
@@ -2903,7 +2904,8 @@ export function Terminal({
           );
         }
       }
-      xtermRef.current.focus();
+      // Not from an open menu (#9627): it would close the menu's open submenu.
+      if (!isFocusInOpenMenu()) xtermRef.current.focus();
     }
   }, [isVisible, tabId]);
 

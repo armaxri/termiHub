@@ -198,7 +198,7 @@ typing keys, or a step-by-step run in the active terminal.
 
 | Action                    | macOS             | Windows / Linux   |
 | ------------------------- | ----------------- | ----------------- |
-| Send serial break         | unbound (palette) | unbound (palette) |
+| Send break                | unbound (palette) | unbound (palette) |
 | Assert DTR                | unbound (palette) | unbound (palette) |
 | Assert RTS                | unbound (palette) | unbound (palette) |
 | Pulse DTR (reset board)   | unbound (palette) | unbound (palette) |
@@ -210,7 +210,8 @@ typing keys, or a step-by-step run in the active terminal.
 The serial line actions ship **unbound**, so every key reaches the
 device on the other end of the line. They run from the terminal "…" menu, the
 terminal context menu and the command palette while a serial tab is active;
-bind them in Settings → Keyboard. Echo input locally and the line ending switch
+bind them in Settings → Keyboard. Send break also runs on a telnet tab, where
+it sends a telnet break (`IAC BRK`), so one binding serves both. Echo input locally and the line ending switch
 the active serial tab only; the connection editor's **Local echo** switch and
 **Terminal ▸ Line ending** set where a new tab starts.
 
@@ -520,6 +521,30 @@ key** in **Settings → Keyboard → ⌘ Command key in remote desktops sends**.
 setting applies to every remote desktop and takes effect at once. Other
 platforms have no ⌘ key, so the setting is not shown there.
 
+## Remote desktop actions
+
+| Action                    | macOS             | Windows / Linux   |
+| ------------------------- | ----------------- | ----------------- |
+| Send Ctrl+Alt+Del         | unbound (palette) | unbound (palette) |
+| Send Windows key          | unbound (palette) | unbound (palette) |
+| Remote desktop clipboard  | unbound (palette) | unbound (palette) |
+| Remote desktop files      | unbound (palette) | unbound (palette) |
+| Scaling: Fit to tab       | unbound (palette) | unbound (palette) |
+| Scaling: 1:1 pixel        | unbound (palette) | unbound (palette) |
+| Scaling: Match window     | unbound (palette) | unbound (palette) |
+| Full screen               | unbound (palette) | unbound (palette) |
+| Disconnect remote desktop | unbound (palette) | unbound (palette) |
+
+The remote desktop toolbar's actions also run from the command palette while
+a connected remote desktop tab is active, and each one does exactly what its
+toolbar button does. Send Windows key is listed only where the toolbar offers
+it (macOS, with ⌘ sent as Ctrl), and Remote desktop files only where the
+toolbar shows Files. They ship **unbound**, so every key still
+reaches the remote machine; bind them in **Settings → Keyboard → Remote
+desktop**. A key you bind works while the canvas holds the keyboard too: it
+runs the action and is not sent to the remote. It never fires in a terminal
+or any other tab.
+
 ## Keys inside lists and tabs
 
 Besides the global shortcuts, many widgets answer to their own keys while they
@@ -738,6 +763,24 @@ goes to that tab too, and says where it is; <kbd>Alt</kbd>+<kbd>Enter</kbd> (or
 it under **Settings → Keyboard**) opens the palette on the open tabs alone.
 **Move tab to tab group…** (also unbound) opens it on the window's other tab groups
 and **New tab group**; <kbd>Enter</kbd> moves the active tab there.
+
+### Palette commands you can give a key
+
+Every command the palette runs can get a key. The ones below ship with **no
+key**: **Settings → Keyboard** lists each as "Not set" in its group, and finds
+it by the same words the palette does ("ssh" finds New connection…). Once
+bound, the key runs the command from anywhere, and the palette row shows it. A
+picker's key opens the palette on that picker, as **Go to tab…** does.
+
+| Group              | Commands                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| General            | New connection…, Import from another tool…, Restore from backup…, Ping host…, Traceroute…, Ping sweep…, Port check…, DNS lookup…, Wake-on-LAN…, View open ports, Review plugin updates, Leave workspace, Customize layout…, Open connections, Updates, Export diagnostics…, Documentation, Release notes for this version, Report a problem…, About termiHub, Log viewer, Recent notifications |
+| General (pickers)  | Browse files on…, Toggle favorite…, New service…, Use SSH connection as remote agent…                                                                                                                                                                                                                                                                                                          |
+| Navigation / split | Show connections, Show file browser, Show recent sessions, Show workspaces, Show automations, Show network tools, Show plugins, Open transfer view…, Show transfers                                                                                                                                                                                                                            |
+| Terminal (pickers) | Move tab to window…, Move all tabs to window…                                                                                                                                                                                                                                                                                                                                                  |
+
+A key bound to a view a setting turned off, to **Review plugin updates** while
+none waits, or to **Leave workspace** outside a workspace does nothing.
 
 ## File transfer list keys
 

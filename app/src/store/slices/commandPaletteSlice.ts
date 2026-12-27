@@ -1,6 +1,10 @@
 import { StateCreator } from "zustand";
 
 import type { AppState } from "../appStore";
+import type { PaletteMode } from "@/components/CommandPalette/paletteEntry";
+
+/** A sub-picker the palette can open on, from a key or another surface. */
+export type PalettePicker = Exclude<PaletteMode, "root">;
 
 /**
  * Command palette / overlay-views domain slice (extracted under #2077 via
@@ -29,11 +33,13 @@ export interface CommandPaletteSlice {
    * The sub-picker the palette opens on, `null` for the root list: "Go to
    * tab…" opens it on the open tabs (#7930).
    */
-  commandPalettePicker: "tabs" | "move-tab-to-group" | null;
+  commandPalettePicker: PalettePicker | null;
   /** Open the palette on its open tabs ("Go to tab…", #7930). */
   openGoToTab: () => void;
   /** Open the palette on the tab groups the active tab can move to (#9418). */
   openMoveTabToGroup: () => void;
+  /** Open the palette on one of its sub-pickers, as a bound key does (#9478). */
+  openCommandPalettePicker: (picker: PalettePicker) => void;
   /**
    * A search to fill in when the palette opens, read once and cleared by the
    * palette (#9223): Settings' "Open the command palette" carries its search
@@ -66,6 +72,8 @@ export const createCommandPaletteSlice: StateCreator<AppState, [], [], CommandPa
   openGoToTab: () => set({ commandPaletteOpen: true, commandPalettePicker: "tabs" }),
   openMoveTabToGroup: () =>
     set({ commandPaletteOpen: true, commandPalettePicker: "move-tab-to-group" }),
+  openCommandPalettePicker: (picker) =>
+    set({ commandPaletteOpen: true, commandPalettePicker: picker }),
   pendingPaletteQuery: null,
   openCommandPaletteWithQuery: (query) =>
     set({ commandPaletteOpen: true, commandPalettePicker: null, pendingPaletteQuery: query }),

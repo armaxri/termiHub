@@ -290,10 +290,11 @@ class ConnectionsUi(HarnessMixin):
         self.driver.type("field-startingDirectory", value)
 
     def select_shell(self, shell: str) -> None:
-        """Choose a shell in the open Local editor's ``field-shell`` dropdown.
+        """Choose a shell in the open Local editor's ``field-shell`` picker.
 
-        The shell ``<select>``'s options come from the backend ``settings_schema``
-        (the detected shells, e.g. ``powershell``/``cmd``/``gitbash`` on Windows).
+        The picker (an editable combobox, #9582) lists the detected shells from
+        the backend ``settings_schema`` (e.g. ``powershell``/``cmd``/``gitbash``
+        on Windows); the bridge ``select`` verb opens its list and picks.
         """
         self._select_when_available(
             "field-shell", shell, what=f"the {shell!r} shell option to load"
