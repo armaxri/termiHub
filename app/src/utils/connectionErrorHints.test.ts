@@ -234,6 +234,8 @@ describe("connectionErrorHint — every kind for every family", () => {
     "security-unsupported": FAMILIES,
     // A container image the runtime could not get (#8754); family-neutral.
     "image-unavailable": FAMILIES,
+    // A shell user the target does not have (#9507); family-neutral copy.
+    "user-not-found": FAMILIES,
     other: [],
   };
 
@@ -1046,5 +1048,38 @@ describe("connectionErrorHints — SSH sign-in failure causes", () => {
   it("opens the editor at the auth method for an unoffered method", () => {
     expect(editFieldsForFailure("auth-method", "ssh")[0]).toBe("authMethod");
     expect(isHintLedErrorKind("auth-method", { text: "x" })).toBe(true);
+  });
+});
+
+describe("a shell user the target does not have (#9507)", () => {
+  it("maps user_not_found and heads it as a shell that could not start", () => {
+    expect(connectionErrorKindFromCode("user_not_found")).toBe("user-not-found");
+    expect(connectionErrorHeading("user-not-found", "wsl", startsAShell("wsl"))).toBe(
+      "Couldn't start the shell"
+    );
+    expect(connectionErrorHeading("user-not-found", "docker", startsAShell("docker", true))).toBe(
+      "Couldn't start the shell"
+    );
+  });
+
+  it("names the user and the distribution or container, and leads with it", () => {
+    const wsl = connectionErrorHint("wsl", "user-not-found", "windows", {
+      shellUser: "bob",
+      distribution: "Ubuntu",
+    });
+    expect(wsl?.text).toBe(
+      "“Ubuntu” has no user “bob”. Fix the connection's User setting, or leave it blank for the distribution's default user."
+    );
+    const docker = connectionErrorHint("docker", "user-not-found", "linux", { shellUser: "node" });
+    expect(docker?.text).toBe(
+      "The container has no user “node”. Fix the connection's User setting, or leave it blank for the image's default user."
+    );
+    expect(connectionErrorHint("wsl", "user-not-found")?.text).toMatch(/User setting/);
+    expect(isHintLedErrorKind("user-not-found", docker, "docker")).toBe(true);
+  });
+
+  it("opens the editor at the User setting", () => {
+    expect(editFieldsForFailure("user-not-found", "wsl")).toEqual(["user"]);
+    expect(editFieldsForFailure("user-not-found", "docker")).toEqual(["user"]);
   });
 });

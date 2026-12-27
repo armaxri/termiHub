@@ -156,6 +156,12 @@ import {
   toRemoteAgentConfig,
 } from "@/utils/remoteAgentConfig";
 import { AgentSettingsForm } from "./AgentSettingsForm";
+import { AgentDockerOffNote } from "./AgentDockerOffNote";
+import {
+  AGENT_DOCKER_TYPE_ID,
+  agentFeatureEnabled,
+  agentPickableTypes,
+} from "@/utils/agentFeatures";
 import { buildTypeDefaults } from "./connectionTypeDefaults";
 import {
   droppedFieldLabels,
@@ -164,7 +170,21 @@ import {
   type TypeDraft,
   type TypeSide,
 } from "./typeChange";
-import { labelLocalShellSchema } from "./localShellSchema";
+import {
+  LOCAL_SHELL_KEY,
+  detectedShellValues,
+  labelLocalShellSchema,
+  localShellDefault,
+  localShellFormValues,
+  localShellSavedValues,
+  localShellTypedValue,
+} from "./localShellSchema";
+import {
+  dockerShellTarget,
+  localShellDetectedTarget,
+  shellNotInstalledText,
+} from "./shellDetectedTargets";
+import { isShellKind } from "@/utils/shellLabels";
 import { NamedCredentialPicker } from "./NamedCredentialPicker";
 import { findLeafByTab } from "@/utils/panelTree";
 import { useEditorKeyboard } from "@/hooks/useEditorKeyboard";
@@ -194,12 +214,12 @@ import { requestRemoteAgentReveal } from "@/components/Sidebar/remoteAgentReveal
 import { whenAgentInView } from "@/store/agentsBridge";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import {
-  WSL_LIST_UNREADABLE_NOTICE_KEY,
-  WslNoDistributionsNotice,
-} from "./WslNoDistributionsNotice";
+import { wslDetectedTarget } from "./wslDetectedTarget";
 import { isCompactEditorWidth } from "./editorLayout";
 type EditorCategory = "connection" | "terminal" | "appearance" | "agent";
+
+/** Docker's Shell on the shared picker: suggestions, Auto marked default (#9582). */
+const DOCKER_SHELL_TARGET = dockerShellTarget();
 
 /** Under a local shell's variables: which value wins (#6995). */
 const LOCAL_ENV_PRECEDENCE_NOTE = {
@@ -665,22 +685,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     (!!existingAgent || (selectedType === "remote" && !existingConnection));
   /** Either agent mode (used for shared behavior like hiding Terminal/Appearance). */
   const isAnyAgentMode = isAgentTransportMode || isAgentDefinitionMode;
-  // A direct local shell's Custom... path is checked as it is typed, the same
-  // check as Settings ▸ Default shell ▸ Other shell… (#9502). A path that
-  // cannot start blocks Save. An agent's shell runs on the agent, so its path
-  // cannot be checked here.
-  const checkedShellPath =
-    selectedType === "local" && !isAnyAgentMode && connSettings.shell === "custom"
-      ? String(connSettings.customShellPath ?? "").trim()
-      : "";
-  const shellPathProblem = useShellPathCheck(checkedShellPath);
-  const fieldProblems = useMemo(
-    () =>
-      shellPathProblem
-        ? { customShellPath: shellPathProblemMessage(checkedShellPath, shellPathProblem) }
-        : undefined,
-    [checkedShellPath, shellPathProblem]
-  );
+  // The local shell's Shell is the detected-target picker (#9582): a path
+  // typed into it is saved as Custom... with its customShellPath.
+  const localShellPicker = selectedType === "local" && !isAgentTransportMode;
+  /** The detected shells while the picker shows; read when its values are saved. */
+  const detectedShellsRef = useRef<readonly string[] | null>(null);
   // Favorite (#7230): an existing connection is starred at once, a new one when
   // it is saved. A remote agent itself and a new agent definition have none.
   const [newFavorite, setNewFavorite] = useState(false);
@@ -748,7 +757,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // migrated old SSH tunnel, #9101). Re-merge them.
   const handleSchemaSettingsChange = useCallback((values: Record<string, unknown>) => {
     setConnSettings((prev) => {
-      const merged: Record<string, unknown> = { ...values };
+      const detectedShells = detectedShellsRef.current;
+      const merged: Record<string, unknown> = detectedShells
+        ? localShellSavedValues(values, prev, detectedShells)
+        : { ...values };
       if (prev.proxyJump !== undefined) merged.proxyJump = prev.proxyJump;
       for (const key of LEGACY_ROUTE_KEYS) {
         if (prev[key] !== undefined && merged[key] === undefined) merged[key] = prev[key];
@@ -1269,13 +1281,29 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // puzzle-badged "Plugins" separator, carrying the registry's already
   // disambiguated display names.
   const { builtinTypeOptions, pluginTypes } = useMemo(() => {
-    const registry = isAgentDefinitionMode ? agentConnectionTypes : connectionTypes;
+    // An agent's Docker type is left out while its Docker switch is off (#9472).
+    const registry = isAgentDefinitionMode
+      ? agentPickableTypes(agentConnectionTypes, existingAgent, selectedType)
+      : connectionTypes;
     const { builtins, plugins } = partitionConnectionTypes(registry);
     return {
       builtinTypeOptions: buildGatedTypeOptions(builtins, experimental, selectedType),
       pluginTypes: plugins,
     };
-  }, [isAgentDefinitionMode, agentConnectionTypes, connectionTypes, experimental, selectedType]);
+  }, [
+    isAgentDefinitionMode,
+    agentConnectionTypes,
+    existingAgent,
+    connectionTypes,
+    experimental,
+    selectedType,
+  ]);
+  // Say why an agent's Docker type is missing from the list (#9472).
+  const agentDockerOff =
+    isAgentDefinitionMode &&
+    !!existingAgent &&
+    !agentFeatureEnabled(existingAgent, "docker") &&
+    agentConnectionTypes.some((ct) => ct.typeId === AGENT_DOCKER_TYPE_ID);
   const selectedTypeIsPreview =
     builtinTypeOptions.find((opt) => opt.value === selectedType)?.preview === true;
 
@@ -1330,7 +1358,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
               nameError === BLANK_NAME_ISSUE,
               schemaErrors,
               currentTypeInfo?.schema,
-              connSettings
+              localShellPicker ? localShellFormValues(connSettings) : connSettings
             ),
             ...jumpHostStillNeededFields(
               jumpHostValidation.issues,
@@ -1338,7 +1366,15 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
               currentTypeInfo?.schema.groups.flatMap((g) => g.fields) ?? []
             ),
           ],
-    [canSave, nameError, schemaErrors, currentTypeInfo, connSettings, jumpHostValidation]
+    [
+      canSave,
+      nameError,
+      schemaErrors,
+      currentTypeInfo,
+      connSettings,
+      jumpHostValidation,
+      localShellPicker,
+    ]
   );
 
   // Shared named credentials (#3557) serve saved connections and remote agents
@@ -2512,13 +2548,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     if (selectedType === "docker" && !runtimesLoading) {
       schema = filterRuntimeOptions(schema, dockerAvailable, podmanAvailable);
     }
-    if (selectedType === "local") {
-      // Display names and the default marker shared with Settings and the
-      // Session Picker (#6996); an agent's shells keep the agent's own default.
-      schema = labelLocalShellSchema(
-        schema,
-        isAgentDefinitionMode ? undefined : settings.defaultShell
-      );
+    if (selectedType === "local" && !isAgentTransportMode) {
+      // The Shell picker with the display names shared with Settings and the
+      // Session Picker (#6996), and no separate custom path field (#9582).
+      schema = labelLocalShellSchema(schema);
     }
     return filterCredentialFields(
       schema,
@@ -2533,12 +2566,60 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     runtimesLoading,
     dockerAvailable,
     podmanAvailable,
-    isAgentDefinitionMode,
-    settings.defaultShell,
     credentialStoreStatus?.mode,
     credentialStorageChoose,
     isPortableMode,
   ]);
+
+  // The local Shell picker's list, its default and its saved shape (#9582).
+  // An agent's shells keep the agent's own default.
+  const detectedShells = useMemo(
+    () => (localShellPicker ? detectedShellValues(currentSchema) : null),
+    [localShellPicker, currentSchema]
+  );
+  detectedShellsRef.current = detectedShells;
+  const localShellTarget = useMemo(
+    () =>
+      localShellPicker
+        ? localShellDetectedTarget({
+            schema: currentSchema,
+            defaultValue: localShellDefault(
+              currentSchema,
+              isAgentDefinitionMode ? undefined : settings.defaultShell
+            ),
+            onRefresh: isAnyAgentMode ? undefined : () => rescanConnectionType("local"),
+            host: isAnyAgentMode ? "agent" : "local",
+          })
+        : undefined,
+    [
+      localShellPicker,
+      currentSchema,
+      isAgentDefinitionMode,
+      isAnyAgentMode,
+      settings.defaultShell,
+      rescanConnectionType,
+    ]
+  );
+  // A direct local shell the list lacks is checked as it is typed, the same
+  // check as Settings ▸ Default shell ▸ Other shell… (#9502): a path, or a
+  // shell kind that is not installed. One that cannot start blocks Save. An
+  // agent's shell runs on the agent, so it cannot be checked here.
+  const typedShell = localShellPicker ? localShellTypedValue(connSettings) : "";
+  const checkedShellPath =
+    detectedShells && !isAnyAgentMode && !detectedShells.includes(typedShell) ? typedShell : "";
+  const shellPathProblem = useShellPathCheck(checkedShellPath);
+  const fieldProblems = useMemo(
+    () =>
+      shellPathProblem
+        ? {
+            [LOCAL_SHELL_KEY]:
+              isShellKind(checkedShellPath) && shellPathProblem === "notFound"
+                ? shellNotInstalledText(checkedShellPath, "local")
+                : shellPathProblemMessage(checkedShellPath, shellPathProblem),
+          }
+        : undefined,
+    [checkedShellPath, shellPathProblem]
+  );
 
   // A new connection's first focus (#9359): the Type at once; the first
   // still-needed field once the schema form has said what is missing.
@@ -2568,17 +2649,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // rather than this Windows host's.
   const [gitBashSetupOpen, setGitBashSetupOpen] = useState(false);
 
-  const localShellOptions = useMemo<ShellType[]>(() => {
-    if (selectedType !== "local" || !currentSchema) return [];
-    for (const group of currentSchema.groups) {
-      for (const field of group.fields) {
-        if (field.key === "shell" && field.fieldType.type === "select") {
-          return field.fieldType.options.map((o) => o.value as ShellType);
-        }
-      }
-    }
-    return [];
-  }, [selectedType, currentSchema]);
+  const localShellOptions = useMemo<ShellType[]>(
+    () => (selectedType === "local" ? (detectedShellValues(currentSchema) as ShellType[]) : []),
+    [selectedType, currentSchema]
+  );
 
   const offerGitBashSetup =
     selectedType === "local" &&
@@ -2759,8 +2833,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             // A preview (experimental) type says what that means and its known
             // limits in one line, instead of an unexplained suffix (#5873).
             hint={
-              selectedTypeIsPreview || typeDropNote ? (
+              selectedTypeIsPreview || typeDropNote || agentDockerOff ? (
                 <>
+                  {agentDockerOff && existingAgent && (
+                    <AgentDockerOffNote agentId={existingAgent.id} />
+                  )}
                   {selectedTypeIsPreview && (
                     <span data-testid="connection-editor-preview-note">
                       {previewTypeNote(selectedType)}
@@ -2888,7 +2965,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           // ssh-config host import (#9470).
           key={`${selectedType}:${handBackCount}:${importCount}`}
           schema={currentSchema}
-          settings={connSettings}
+          settings={localShellPicker ? localShellFormValues(connSettings) : connSettings}
           onChange={handleSchemaSettingsChange}
           onValidityChange={handleFormValidityChange}
           showAllErrors={saveAttempted}
@@ -2932,34 +3009,15 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           afterField={afterFieldSlots}
           beforeField={forwardingSlots}
           afterGroup={routeSlots}
-          emptySelectNotice={
-            // No distribution installed: say how to get one instead of an
-            // empty, locked select (#6991). Only this computer can re-detect.
+          detectedTarget={
+            // The distribution is picked from what WSL lists, its default
+            // marked, with Refresh where this computer can re-detect (#9505);
+            // the local and Docker shells from the same picker (#9582).
             selectedType === "wsl"
-              ? {
-                  key: "distribution",
-                  node: (
-                    <WslNoDistributionsNotice
-                      onRefresh={isAnyAgentMode ? undefined : () => rescanConnectionType("wsl")}
-                    />
-                  ),
-                }
-              : undefined
-          }
-          noticeOverride={
-            // The list could not be read: the reason plus Refresh; the
-            // Distribution field below then takes a typed name (#8848).
-            selectedType === "wsl"
-              ? {
-                  key: WSL_LIST_UNREADABLE_NOTICE_KEY,
-                  render: (message) => (
-                    <WslNoDistributionsNotice
-                      unreadableMessage={message}
-                      onRefresh={isAnyAgentMode ? undefined : () => rescanConnectionType("wsl")}
-                    />
-                  ),
-                }
-              : undefined
+              ? wslDetectedTarget(isAnyAgentMode ? undefined : () => rescanConnectionType("wsl"))
+              : selectedType === "docker"
+                ? DOCKER_SHELL_TARGET
+                : localShellTarget
           }
           leadNote={
             // Under the first connection section, where the fields that expand

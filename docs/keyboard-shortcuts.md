@@ -664,14 +664,21 @@ Network monitors and Plugins) act on the focused row. Every row has one menu: th
 right-click menu, the row's **…** button and <kbd>Shift</kbd>+<kbd>F10</kbd> open
 the same items, in the same words in every list.
 
-| Key                                                                         | Action                                                                        |
-| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd>              | Move to another row                                                           |
-| <kbd>Enter</kbd>                                                            | Open the item's editor, or launch it where launching is its main action       |
-| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                              | Open the row's menu (the same menu as right-click and its … button)           |
-| <kbd>F2</kbd>                                                               | Rename the item in place                                                      |
-| <kbd>Delete</kbd> / <kbd>Backspace</kbd>                                    | Delete the item, after the same confirmation (and Undo) as the menu's Delete… |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Move the item up / down, where the list keeps your order                      |
+| Key                                                                         | Action                                                                                     |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd>              | Move to another row                                                                        |
+| <kbd>Enter</kbd>                                                            | Open the item's editor, or launch it where launching is its main action                    |
+| <kbd>Space</kbd>                                                            | Run or stop an automation, switch a schedule on or off, or pause, resume or stop a monitor |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Enter</kbd>                             | Automations: run the automation, as Space does                                             |
+| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                              | Open the row's menu (the same menu as right-click and its … button)                        |
+| <kbd>F2</kbd>                                                               | Rename the item in place                                                                   |
+| <kbd>Delete</kbd> / <kbd>Backspace</kbd>                                    | Delete the item, after the same confirmation (and Undo) as the menu's Delete…              |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Move the item up / down, where the list keeps your order                                   |
+
+<kbd>Space</kbd> runs the row's run control, as on a connection or a service: it runs an
+automation, or stops it while it runs, switches a schedule on or off (switching one on
+the first time still asks you to confirm it), and starts, pauses, resumes or stops a network
+monitor, as its hover button does. The menu shows the key on that item.
 
 <kbd>F2</kbd> works wherever the item has a name you can change; <kbd>Delete</kbd> and
 the menu's **Delete…** ask first (unless you chose not to be asked) and offer Undo.
@@ -810,11 +817,18 @@ while focus is in it.
 
 In the terminal's search bar:
 
-| Key                               | Action                   |
-| --------------------------------- | ------------------------ |
-| <kbd>Enter</kbd>                  | Go to the next match     |
-| <kbd>Shift</kbd>+<kbd>Enter</kbd> | Go to the previous match |
-| <kbd>Esc</kbd>                    | Close the search bar     |
+| Key                                                                                | Action                        |
+| ---------------------------------------------------------------------------------- | ----------------------------- |
+| <kbd>Enter</kbd>                                                                   | Go to the next match          |
+| <kbd>Shift</kbd>+<kbd>Enter</kbd>                                                  | Go to the previous match      |
+| <kbd>Alt</kbd>+<kbd>C</kbd> (macOS: <kbd>Option</kbd>+<kbd>Cmd</kbd>+<kbd>C</kbd>) | Toggle Match case             |
+| <kbd>Alt</kbd>+<kbd>W</kbd> (macOS: <kbd>Option</kbd>+<kbd>Cmd</kbd>+<kbd>W</kbd>) | Toggle Match whole word       |
+| <kbd>Alt</kbd>+<kbd>R</kbd> (macOS: <kbd>Option</kbd>+<kbd>Cmd</kbd>+<kbd>R</kbd>) | Toggle Use regular expression |
+| <kbd>Esc</kbd>                                                                     | Close the search bar          |
+
+The option keys are the editor's find keys; the macOS keys are in brackets. The
+Find in terminal shortcut opens the bar, or focuses it and selects the query when
+it is already open. The count stops at 5,000 matches and then reads "5,000+".
 
 ## File editor keys
 

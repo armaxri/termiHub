@@ -9,7 +9,7 @@
  * - `restoreWindowedLayout`: spawns each secondary window (empty or seeded),
  *   survives a failed spawn, and returns the main window's groups (or every
  *   group for a plan with no main entry);
- * - `buildTransferAwareHandoff`: carries the optional tab fields only when set.
+ * - `buildTabHandoffRecord`: carries the optional tab fields only when set.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -20,7 +20,7 @@ import { onFrontendLog } from "@/utils/frontendLog";
 
 import type { AppState } from "./appStore";
 import { probeRestorePromptReachability } from "./restoreHelpers";
-import { buildTransferAwareHandoff, restoreWindowedLayout } from "./windowHelpers";
+import { buildTabHandoffRecord, restoreWindowedLayout } from "./windowHelpers";
 
 const api = vi.hoisted(() => ({
   openWindow: vi.fn(),
@@ -203,7 +203,7 @@ describe("restoreWindowedLayout", () => {
   });
 });
 
-describe("buildTransferAwareHandoff", () => {
+describe("buildTabHandoffRecord", () => {
   const base = {
     id: "tab-1",
     title: "shell",
@@ -214,8 +214,8 @@ describe("buildTransferAwareHandoff", () => {
     isActive: true,
   } as unknown as TerminalTab;
 
-  it("omits the optional fields and transfer ids of a bare tab", () => {
-    const { record, transferSessionIds } = buildTransferAwareHandoff(base);
+  it("omits the optional fields of a bare tab", () => {
+    const record = buildTabHandoffRecord(base);
 
     expect(record.tab).toEqual({
       sessionId: undefined,
@@ -224,10 +224,9 @@ describe("buildTransferAwareHandoff", () => {
       contentType: "terminal",
       config: base.config,
     });
-    expect(transferSessionIds).toEqual([]);
   });
 
-  it("carries every optional field that is set, and the session's transfers", () => {
+  it("carries every optional field that is set", () => {
     const tab = {
       ...base,
       sessionId: "s1",
@@ -237,7 +236,7 @@ describe("buildTransferAwareHandoff", () => {
       spawned: true,
     } as TerminalTab;
 
-    const { record, transferSessionIds } = buildTransferAwareHandoff(tab);
+    const record = buildTabHandoffRecord(tab);
 
     expect(record.tab).toMatchObject({
       sessionId: "s1",
@@ -247,12 +246,11 @@ describe("buildTransferAwareHandoff", () => {
       spawned: true,
     });
     expect(record.tab).not.toHaveProperty("panelId");
-    expect(transferSessionIds).toEqual(["s1"]);
   });
 
   it("keeps a changed saved connection held in the other window (#6065)", () => {
     const tab = { ...base, pendingImportedConnection: true, pendingConnectionChanged: true };
-    expect(buildTransferAwareHandoff(tab as TerminalTab).record.tab).toMatchObject({
+    expect(buildTabHandoffRecord(tab as TerminalTab).tab).toMatchObject({
       pendingImportedConnection: true,
       pendingConnectionChanged: true,
     });

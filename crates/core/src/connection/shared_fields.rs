@@ -35,6 +35,12 @@ pub const ENVIRONMENT_VARIABLES_LABEL: &str = "Environment variables";
 pub const ENVIRONMENT_VARIABLES_DESCRIPTION: &str =
     "Extra variables set for the shell. They replace an inherited value of the same name";
 
+/// Label of the user a shell runs as (#9507).
+pub const SHELL_USER_LABEL: &str = "User";
+
+/// Description of the user a shell runs as (#9507).
+pub const SHELL_USER_DESCRIPTION: &str = "User the shell runs as";
+
 /// Label of the command a shell runs once it is up.
 pub const INITIAL_COMMAND_LABEL: &str = "Initial command";
 
@@ -161,6 +167,26 @@ pub fn shell_integration(key: &str, delivery: ShellHookDelivery) -> SettingsFiel
     }
 }
 
+/// The shared "User" field under `key` (#9507): an optional user name the
+/// shell runs as. Blank keeps the target's default user, which `default_user`
+/// names in the placeholder ("the distribution's default user"). Literal: the
+/// name is passed to the target verbatim, never expanded on the host.
+pub fn shell_user(key: &str, default_user: &str) -> SettingsField {
+    SettingsField {
+        key: key.to_string(),
+        label: SHELL_USER_LABEL.to_string(),
+        description: Some(SHELL_USER_DESCRIPTION.to_string()),
+        help_text: None,
+        field_type: FieldType::Text,
+        required: false,
+        default: None,
+        placeholder: blank_placeholder(default_user),
+        supports_env_expansion: false,
+        supports_tilde_expansion: false,
+        visible_when: None,
+    }
+}
+
 /// The shared "Starting directory" field under `key`: an optional directory
 /// path with `~` and `${VAR}` expansion and a home-directory placeholder.
 pub fn starting_directory(key: &str) -> SettingsField {
@@ -235,6 +261,22 @@ mod tests {
         assert_eq!(f.description.as_deref(), Some(INITIAL_COMMAND_DESCRIPTION));
         assert!(matches!(f.field_type, FieldType::Text));
         assert!(!f.required);
+        assert!(!f.supports_env_expansion && !f.supports_tilde_expansion);
+    }
+
+    #[test]
+    fn shell_user_is_optional_literal_text_saying_what_blank_does() {
+        let f = shell_user("user", "the image's default user");
+        assert_eq!(f.key, "user");
+        assert_eq!(f.label, SHELL_USER_LABEL);
+        assert_eq!(f.description.as_deref(), Some(SHELL_USER_DESCRIPTION));
+        assert!(matches!(f.field_type, FieldType::Text));
+        assert!(!f.required);
+        assert_eq!(f.default, None);
+        assert_eq!(
+            f.placeholder.as_deref(),
+            Some("Blank: the image's default user")
+        );
         assert!(!f.supports_env_expansion && !f.supports_tilde_expansion);
     }
 
@@ -321,6 +363,21 @@ mod tests {
                 f.description.as_deref(),
                 Some(ENVIRONMENT_VARIABLES_DESCRIPTION)
             );
+        }
+        // The user a shell runs as (#9507): WSL and Docker, one definition.
+        for (name, schema, blank) in [
+            ("wsl", &wsl, "Blank: the distribution's default user"),
+            ("docker", &docker, "Blank: the image's default user"),
+        ] {
+            let user = field(schema, "user");
+            assert_eq!(user.label, SHELL_USER_LABEL, "{name}");
+            assert_eq!(
+                user.description.as_deref(),
+                Some(SHELL_USER_DESCRIPTION),
+                "{name}"
+            );
+            assert_eq!(user.placeholder.as_deref(), Some(blank), "{name}");
+            assert!(!user.required, "{name}");
         }
         // Initial command and the shell hook (#9504): Docker too.
         for (name, schema) in [

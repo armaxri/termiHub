@@ -13,11 +13,20 @@ import { clock } from "@/utils/clock";
  *   macOS does neither natively, see {@link openContextMenuFromKeyboard});
  * - F2 starts the row's rename flow, where it has one;
  * - Delete / Backspace start the row's delete flow — the same confirm (and
- *   Undo) path as the menu's Delete item.
+ *   Undo) path as the menu's Delete item;
+ * - Space ({@link ROW_RUN_KEY}) runs the row's run control, where it has one:
+ *   Run or Stop an automation, switch a schedule on or off (#9554).
  *
  * The keys are bound on the row element itself, so they only ever act while a
  * tree row has focus: a focused terminal keeps its function keys (#5194).
  */
+
+/**
+ * The key of a row's run control in every list (#9554): whatever the row's
+ * hover action does now — Connect, Start / Stop, Run / Stop, Switch on / off.
+ * Written the way `aria-keyshortcuts` writes it.
+ */
+export const ROW_RUN_KEY = "Space";
 
 /** The row actions a key can start. Each receives the focused row element. */
 export interface TreeRowKeyActions {
@@ -25,6 +34,11 @@ export interface TreeRowKeyActions {
   onRename?: (row: HTMLElement) => void;
   /** Start the confirmed delete (Delete / Backspace). Omit when not deletable. */
   onDelete?: (row: HTMLElement) => void;
+  /**
+   * Run the row's run control (Space, {@link ROW_RUN_KEY}). Omit when the row
+   * has none. A held-down Space is consumed but runs it only once.
+   */
+  onRun?: (row: HTMLElement) => void;
 }
 
 /**
@@ -54,10 +68,14 @@ export function handleTreeRowActionKey(
       ? actions.onRename
       : e.key === "Delete" || e.key === "Backspace"
         ? actions.onDelete
-        : undefined;
+        : e.key === " "
+          ? actions.onRun
+          : undefined;
   if (!action) return false;
   e.preventDefault();
   e.stopPropagation();
+  // Holding Space down must not run, stop and run the row again.
+  if (e.key === " " && e.repeat) return true;
   action(row);
   return true;
 }
@@ -66,10 +84,15 @@ export function handleTreeRowActionKey(
  * The `aria-keyshortcuts` value for a row offering `actions` — announces the
  * keys to screen-reader users. The context-menu key is always available.
  */
-export function treeRowKeyShortcuts(actions: { rename?: boolean; delete?: boolean }): string {
+export function treeRowKeyShortcuts(actions: {
+  rename?: boolean;
+  delete?: boolean;
+  run?: boolean;
+}): string {
   const keys = ["Shift+F10"];
   if (actions.rename) keys.push("F2");
   if (actions.delete) keys.push("Delete");
+  if (actions.run) keys.push(ROW_RUN_KEY);
   return keys.join(" ");
 }
 

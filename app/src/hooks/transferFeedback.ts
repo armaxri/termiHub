@@ -15,6 +15,19 @@ import { quoteName } from "@/utils/joinWords";
  * — over their respective dedicated-channel commands (`sftp_*` vs `session_*`).
  */
 
+/** Numbers the progress toasts of {@link transferProgress}. */
+let nextTransferToastId = 0;
+
+/**
+ * Show a transfer leg that reports no Transfers row (#9518) in the shared
+ * progress toast: Hide takes it off the terminal while the leg runs, and its
+ * outcome still toasts under the returned id. Such a leg (a byte-based
+ * round-trip) has no cancel, so it offers no Stop.
+ */
+export function transferProgress(title: string): string | number {
+  return toast.progress({ id: `transfer-leg-${++nextTransferToastId}`, title });
+}
+
 /** Extract a human-readable message from an unknown transfer error. */
 export function transferErrorMessage(error: unknown): string {
   return errorMessage(error);
@@ -164,7 +177,7 @@ export async function pickPathsOrReport(
  *
  * Unlike {@link runTransfer}, which defers the terminal *success* toast to the
  * event path (`useTransferEvents`), this helper owns the whole
- * `loading → success/error` lifecycle itself, because no `transfer-progress`
+ * `progress → success/error` lifecycle itself, because no `transfer-progress`
  * event will ever cover a blocking round-trip — so deferring would leave the
  * action silent on success. The single toast updates in place as the action
  * settles; a failure reads "Couldn't <errorLabel>", with Retry when the caller
@@ -175,7 +188,7 @@ export async function runBlockingTransfer(
   action: () => Promise<unknown>,
   messages: { loading: string; success: string; errorLabel: string; retry?: () => void }
 ): Promise<boolean> {
-  const toastId = toast.loading(messages.loading);
+  const toastId = transferProgress(messages.loading);
   try {
     await action();
     // toast-policy: background — a blocking transfer finished; no transfer event reports it
@@ -220,7 +233,7 @@ export async function runMaybeTrackedTransfer(
 ): Promise<boolean> {
   // A leg on a queue-capable session shows its progress in its Transfers row
   // (#9403), so it raises no pending toast.
-  const toastId = messages.queued ? undefined : toast.loading(messages.loading);
+  const toastId = messages.queued ? undefined : transferProgress(messages.loading);
   const outcome = await settleMaybeTracked(action, toastId, messages.success);
   if (outcome.ok) return true;
   if (outcome.surfaced) {

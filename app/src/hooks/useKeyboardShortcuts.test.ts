@@ -705,7 +705,7 @@ describe("useKeyboardShortcuts", () => {
 
     it("does NOT swallow find-in-terminal on an editor tab (regression for #787, MT-KB-13)", () => {
       addActiveTab("editor");
-      const toggleSpy = vi.spyOn(useAppStore.getState(), "toggleTerminalSearch");
+      const openSpy = vi.spyOn(useAppStore.getState(), "openTerminalSearch");
 
       act(() => {
         root.render(createElement(KeyboardHarness));
@@ -716,12 +716,12 @@ describe("useKeyboardShortcuts", () => {
 
       // The global handler must step aside so Monaco receives Cmd+F natively.
       expect(prevented).toBe(false);
-      expect(toggleSpy).not.toHaveBeenCalled();
+      expect(openSpy).not.toHaveBeenCalled();
     });
 
     it("opens the terminal search bar for find-in-terminal on a terminal tab (MT-KB-13)", () => {
       addActiveTab("terminal");
-      const toggleSpy = vi.spyOn(useAppStore.getState(), "toggleTerminalSearch");
+      const openSpy = vi.spyOn(useAppStore.getState(), "openTerminalSearch");
 
       act(() => {
         root.render(createElement(KeyboardHarness));
@@ -731,7 +731,7 @@ describe("useKeyboardShortcuts", () => {
       const prevented = fireKey("f", { metaKey: true });
 
       expect(prevented).toBe(true);
-      expect(toggleSpy).toHaveBeenCalledTimes(1);
+      expect(openSpy).toHaveBeenCalledTimes(1);
     });
 
     it("still fires a global action (split-right) while an editor tab is active", () => {

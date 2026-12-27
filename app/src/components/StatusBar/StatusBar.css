@@ -107,6 +107,12 @@
   color: var(--color-warning);
 }
 
+/* A running automation (#9552) in its run state's one tone (#8062): the
+   waiting tone while a run waits for the user. */
+.status-bar__item.status-bar__item--automation.run-tone--waiting {
+  color: var(--run-tone);
+}
+
 /* An item counting failures nobody saw (the bell, #8553): the failure tone. */
 .status-bar__item.status-bar__item--failure {
   color: var(--color-error);

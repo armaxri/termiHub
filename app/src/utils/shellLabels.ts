@@ -31,6 +31,29 @@ export const SHELL_LABELS: Record<string, string> = {
 };
 
 /**
+ * Shell values that name a shell kind rather than a program path: the kinds
+ * the backend resolves itself (`crates/core/src/session/shell.rs`,
+ * `shell_to_command`). The connection editor saves a typed one as the kind,
+ * not as a custom path (#9582).
+ */
+const SHELL_KINDS: ReadonlySet<string> = new Set([
+  "zsh",
+  "bash",
+  "sh",
+  "cmd",
+  "powershell",
+  "pwsh",
+  "gitbash",
+  "fish",
+  "nushell",
+]);
+
+/** Whether `value` names a shell kind (`zsh`, `gitbash`, `wsl:Ubuntu`), not a path. */
+export function isShellKind(value: string): boolean {
+  return SHELL_KINDS.has(value) || value.startsWith("wsl:");
+}
+
+/**
  * Program names that name a shell kind under another id: the Nushell binary is
  * `nu`. Every other kind's program is its id (`zsh`, `pwsh`, `cmd`).
  */

@@ -32,6 +32,11 @@ targets: ScheduleTargets,
  */
 catchUp: boolean, 
 /**
+ * `true` when the user started it with the row's "Run now…" (#9551): the
+ * window records its runs as the user's, under the same unattended rules.
+ */
+manual?: boolean, 
+/**
  * For a schedule with "Connect if not connected" (#3527): the one window
  * that connects the targets not connected there — unattended — before it
  * runs, and closes the tabs it opened afterwards. Every other window runs

@@ -19,7 +19,7 @@ export interface FlatRovingItemProps<E extends HTMLElement> {
   role: "treeitem";
   /** Flat list, so every row is a top-level tree node. */
   "aria-level": number;
-  /** The row's keys for screen readers: Shift+F10, and F2 / Delete where offered. */
+  /** The row's keys for screen readers: Shift+F10, and F2 / Delete / Space where offered. */
   "aria-keyshortcuts": string;
   /** The row's index, so the list's key handler knows which row a key is on. */
   "data-roving-index": number;
@@ -46,13 +46,26 @@ export interface FlatRovingRowProps<E extends HTMLElement> extends FlatRovingIte
  *
  * - Shift+F10 / the Menu key open the row's menu (always);
  * - F2 starts the inline rename, where the item has a name to change;
- * - Delete / Backspace start the shared delete flow (confirm, then Undo).
+ * - Delete / Backspace start the shared delete flow (confirm, then Undo);
+ * - Space runs the row's run control, where it has one (#9554).
  */
 export interface FlatRowKeyActions<T> {
   /** Start renaming the item in place (F2). Omit where it has no name to change. */
   onRename?: (item: T, index: number, row: HTMLElement) => void;
   /** Start the item's delete flow (Delete / Backspace). Omit where it cannot be deleted. */
   onDelete?: (item: T, index: number, row: HTMLElement) => void;
+  /**
+   * Run the item's run control (Space, `ROW_RUN_KEY`): whatever its hover
+   * action does now — Run / Stop, Switch on / off (#9554). Omit in a list
+   * whose rows have none.
+   */
+  onRun?: (item: T, index: number, row: HTMLElement) => void;
+  /**
+   * Whether the item has a run control, where only some rows do (a folder has
+   * none). Space passes on, and the row does not announce it, where it has not.
+   * Defaults to every item when {@link onRun} is given.
+   */
+  canRun?: (item: T) => boolean;
   /**
    * Move the item one row up (`-1`) or down (`1`): Ctrl/Cmd+Shift+ArrowUp/Down,
    * the shared reorder keys (#7906). Omit in a list without a user order. The
@@ -125,6 +138,7 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
   const canRename = actions.onRename !== undefined;
   const canDelete = actions.onDelete !== undefined;
   const canMove = actions.onMove !== undefined;
+  const hasRun = actions.onRun !== undefined;
   // The row a move left focus for: it keeps focus at its new place once the
   // re-ordered list renders.
   const refocusIndexRef = useRef<number | null>(null);
@@ -160,12 +174,14 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
       const index = Number(target.dataset?.rovingIndex);
       const item = Number.isInteger(index) ? items[index] : undefined;
       if (item !== undefined) {
-        const { onRename, onDelete } = actionsRef.current;
+        const { onRename, onDelete, onRun, canRun } = actionsRef.current;
+        const runs = onRun !== undefined && (canRun?.(item) ?? true);
         const handled = handleTreeRowActionKey(
           e as React.KeyboardEvent<HTMLElement>,
           {
             onRename: onRename && ((row) => onRename(item, index, row)),
             onDelete: onDelete && ((row) => onDelete(item, index, row)),
+            onRun: runs ? (row) => onRun(item, index, row) : undefined,
           },
           target
         );
@@ -191,6 +207,16 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
     [items, navKeyDown]
   );
 
+  // Whether the row at `index` has a run control, for its aria-keyshortcuts.
+  // Read from the ref, so an inline `canRun` does not re-create every row's props.
+  const runsAt = useCallback(
+    (index: number) => {
+      const item = items[index];
+      return item !== undefined && (actionsRef.current.canRun?.(item) ?? true);
+    },
+    [items]
+  );
+
   const getItemProps = useCallback(
     (index: number): FlatRovingItemProps<E> => ({
       ref: getRowRef(index),
@@ -202,14 +228,18 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
       role: "treeitem",
       "aria-level": 1,
       "aria-keyshortcuts": [
-        treeRowKeyShortcuts({ rename: canRename, delete: canDelete }),
+        treeRowKeyShortcuts({
+          rename: canRename,
+          delete: canDelete,
+          run: hasRun && runsAt(index),
+        }),
         canMove ? reorderKeyShortcuts() : "",
       ]
         .filter(Boolean)
         .join(" "),
       "data-roving-index": index,
     }),
-    [getRowRef, activeIndex, setActiveIndex, canRename, canDelete, canMove]
+    [getRowRef, activeIndex, setActiveIndex, canRename, canDelete, canMove, hasRun, runsAt]
   );
 
   const selectedIndex = picked ? activeIndex : -1;

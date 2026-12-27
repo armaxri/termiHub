@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   effectiveDefaultShell,
   getShellLabel,
+  isShellKind,
   labelShellOptions,
   localShellDisplayName,
   SHELL_LABELS,
@@ -122,5 +123,16 @@ describe("labelShellOptions (#6996)", () => {
       { value: "gitbash", label: "Git Bash (default)" },
       { value: "custom", label: "Custom..." },
     ]);
+  });
+});
+
+describe("isShellKind (#9582)", () => {
+  it("tells a shell kind from a program path", () => {
+    expect(isShellKind("gitbash")).toBe(true);
+    expect(isShellKind("sh")).toBe(true);
+    expect(isShellKind("wsl:Ubuntu")).toBe(true);
+    expect(isShellKind("/opt/bin/xonsh")).toBe(false);
+    expect(isShellKind("xonsh")).toBe(false);
+    expect(isShellKind("custom")).toBe(false);
   });
 });

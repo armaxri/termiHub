@@ -211,6 +211,7 @@ import {
 import { toast } from "@/components/ui";
 import { WORKFLOW_FANOUT_CONCURRENCY } from "./slices/workflowFanout";
 import { executeScheduledRun } from "./scheduledRuns";
+import { canStopScheduledRun } from "./scheduledRunStops";
 import { ensureSessionSubscribed } from "./sessionBridge";
 import { activeWorkflowRunCount } from "./slices/workflowRunOnTarget";
 import { setAttentionWindowForTest } from "@/utils/windowAttention";
@@ -2780,6 +2781,25 @@ describe("appStore — scheduled runs", () => {
     expect(run.tabId).toBe("tab-a");
     // The report links the schedule attempt to the run-history record (#3528).
     expect(report).toEqual({ outcome: "completed", targetsRun: 1, runIds: [run.id] });
+  });
+
+  it("records a Run now… as the user's run, stoppable from the row while it runs (#9551)", async () => {
+    useAppStore.setState({ workflows: [workflow("w1", [cmd("uptime")])] });
+    const stoppable: boolean[] = [];
+    registerTerminalInputInjector(async (tabId, data) => {
+      stoppable.push(canStopScheduledRun("sch-1"));
+      injected.push({ tabId, data });
+      return true;
+    });
+
+    const report = await executeScheduledRun(fire({ manual: true }), store);
+
+    expect(report).toMatchObject({ outcome: "completed", targetsRun: 1 });
+    await vi.waitFor(() => expect(apiRecordWorkflowRun).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(apiRecordWorkflowRun).mock.calls[0][0].origin).toBe("manual");
+    // The row's Stop reaches the run while it types, and not after.
+    expect(stoppable).toEqual([true]);
+    expect(canStopScheduledRun("sch-1")).toBe(false);
   });
 
   it("skips an automation that waits for the user: nobody is there (#6025)", async () => {

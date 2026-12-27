@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { opensInBrowserLabel } from "@/components/ui/ExternalMark";
 import type { ToastFailure } from "@/components/ui/Toast/toast";
 import { failureTo } from "@/test/toastFailure";
-import { act } from "react";
+import { act, type ReactNode } from "react";
 import { createRoot, Root } from "react-dom/client";
 
 const { writeText, openUrl, toastError, toastSuccess } = vi.hoisted(() => ({
@@ -34,6 +34,8 @@ import { withTooltip } from "@/test/tooltip";
 import type { EmbeddedServerConfig, ServerStatus } from "@/types/embeddedServer";
 import type { TunnelConfig, TunnelStatus } from "@/types/tunnel";
 import { fileServerModel, tunnelModel, type ServiceModel } from "@/utils/serviceModel";
+import { serviceItemKey } from "@/store/savedRows";
+import { ServiceRunList } from "@/test/serviceRunList";
 import { ServiceListItem, type ServiceListItemProps } from "./ServiceListItem";
 
 const CONTEXT = {
@@ -82,6 +84,11 @@ const ROW = { tabIndex: 0, role: "treeitem", "aria-level": 2 };
 /** What the kind adds to the tooltip (#8199). */
 const KIND = { type: "HTTP", listen: "http://localhost:8080", facts: ["Serves /srv"] };
 
+/** The list around a row, wired as `ServicesSidebar` wires its Space (#9580). */
+function RunList({ model, children }: { model: ServiceModel; children: ReactNode }) {
+  return <ServiceRunList rowKey={serviceItemKey(model.kind, model.id)}>{children}</ServiceRunList>;
+}
+
 let container: HTMLDivElement;
 let root: Root;
 const onAction = vi.fn<ServiceListItemProps["onAction"]>();
@@ -90,13 +97,15 @@ function render(model: ServiceModel, props: Partial<ServiceListItemProps> = {}) 
   act(() => {
     root.render(
       withTooltip(
-        <ServiceListItem
-          model={model}
-          tooltip={KIND}
-          onAction={onAction}
-          rowProps={ROW}
-          {...props}
-        />
+        <RunList model={model}>
+          <ServiceListItem
+            model={model}
+            tooltip={KIND}
+            onAction={onAction}
+            rowProps={ROW}
+            {...props}
+          />
+        </RunList>
       )
     );
   });
@@ -480,7 +489,9 @@ describe("keys on the focused row", () => {
       root.render(
         withTooltip(
           <div onKeyDown={list}>
-            <ServiceListItem model={model} tooltip={KIND} onAction={onAction} rowProps={ROW} />
+            <RunList model={model}>
+              <ServiceListItem model={model} tooltip={KIND} onAction={onAction} rowProps={ROW} />
+            </RunList>
           </div>
         )
       );
@@ -499,7 +510,9 @@ describe("keys on the focused row", () => {
       root.render(
         withTooltip(
           <div onKeyDown={list}>
-            <ServiceListItem model={model} tooltip={KIND} onAction={onAction} rowProps={ROW} />
+            <RunList model={model}>
+              <ServiceListItem model={model} tooltip={KIND} onAction={onAction} rowProps={ROW} />
+            </RunList>
           </div>
         )
       );
@@ -509,6 +522,24 @@ describe("keys on the focused row", () => {
     press(rowOf(model), " ", { ctrlKey: true });
     press(rowOf(model), "Delete", { metaKey: true });
     expect(list).toHaveBeenCalledTimes(4);
+    expect(onAction).not.toHaveBeenCalled();
+  });
+
+  it("has no Space of its own: the list runs it (#9580)", () => {
+    const list = vi.fn();
+    const model = tunnelIn("disconnected");
+    act(() => {
+      root.render(
+        withTooltip(
+          <div onKeyDown={list}>
+            <ServiceListItem model={model} tooltip={KIND} onAction={onAction} rowProps={ROW} />
+          </div>
+        )
+      );
+    });
+    const event = press(rowOf(model), " ");
+    expect(event.defaultPrevented).toBe(false);
+    expect(list).toHaveBeenCalledTimes(1);
     expect(onAction).not.toHaveBeenCalled();
   });
 

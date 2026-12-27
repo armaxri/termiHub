@@ -129,9 +129,8 @@ function retryFailedTransfer(transferId: string): void {
  * Coalesce ownership-map refreshes (#1964). `transfer-progress` events fire once
  * per chunk, so a naive refetch-per-event would spam the IPC bridge; this
  * collapses a burst into at most one refresh per window, keeping
- * {@link useAppStore}'s `sessionOwners` fresh during active transfers (so the
- * fold gate scopes each transfer to its owning window) without flooding the
- * backend. Module-scoped because the timer is a shared imperative resource.
+ * {@link useAppStore}'s `sessionOwners` fresh during active transfers without
+ * flooding the backend. Module-scoped because the timer is a shared imperative resource.
  */
 let ownersRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 const OWNERS_REFRESH_DEBOUNCE_MS = 150;
@@ -159,25 +158,20 @@ function cancelOwnersRefresh(): void {
 }
 
 /**
- * Hook that listens for `transfer-progress` events from the backend (#1245) and
- * folds them into the store's transient `transfers` map (#1247), driving the Open
- * Connections "Transfers" section, the file-browser footer, and the status-bar
- * aggregate. On a terminal phase it also raises the one success/error toast for
- * the transfer (#1286).
+ * Hook that listens for `transfer-progress` events from the backend (#1245). On
+ * a terminal phase it raises the one success/error toast for the transfer
+ * (#1286).
  *
- * The **Transfer Queue panel** slice is no longer folded here: since #2229 the
- * shared `transfers` projection region is authoritative and the backend folds the
- * same `transfer-progress` stream into it **at the source** (#2387), so the queue
- * rows arrive via the region diff without any client-side fold.
+ * The rows are not folded here: since #2229 the shared `transfers` projection
+ * region is authoritative and the backend folds the `transfer-progress` stream
+ * into it **at the source** (#2387), so every transfer view reads the rows from
+ * the region diff without any client-side fold (#9440).
  *
  * It also keeps the backend `session → window` ownership map mirrored in the
  * store fresh (#1964): once on mount, and coalesced while transfers flow. That
- * lets a window learn which of its sibling windows owns a session so a broadcast
- * transfer is folded (into the transient `transfers` map) only in the owning
- * window, even without a tab move.
+ * lets a window learn which of its sibling windows owns a session.
  */
 export function useTransferEvents(): void {
-  const applyTransferProgress = useAppStore((s) => s.applyTransferProgress);
   const refreshSessionOwners = useAppStore((s) => s.refreshSessionOwners);
 
   useEffect(() => {
@@ -217,11 +211,8 @@ export function useTransferEvents(): void {
             // Keep the ownership map fresh while transfers flow (coalesced) so a
             // session claimed by a sibling window is scoped out here (#1964).
             scheduleOwnersRefresh(() => void refreshSessionOwners());
-            // Fold the event into the transient #1247 `transfers` map (clears
-            // terminal rows) that drives Open Connections / the footer / the status
-            // bar. The persistent #1337 Transfer Queue panel is fed server-side into
-            // the authoritative `transfers` region (#2229 / #2387) — no fold here.
-            applyTransferProgress(progress);
+            // The rows themselves are folded server-side into the authoritative
+            // `transfers` region (#2229 / #2387) — no client fold here (#9440).
             toastTerminalPhase(progress);
           }),
         "transfers",
@@ -234,5 +225,5 @@ export function useTransferEvents(): void {
       // Drop any coalesced refresh still pending so it cannot fire post-unmount.
       cancelOwnersRefresh();
     };
-  }, [applyTransferProgress, refreshSessionOwners]);
+  }, [refreshSessionOwners]);
 }

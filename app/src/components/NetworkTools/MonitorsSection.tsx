@@ -25,6 +25,7 @@ import {
   monitorOnlyLabel,
   monitorProblems,
   monitorRowName,
+  monitorRunControl,
   monitorShownBy,
   type MonitorNextStep,
   type MonitorProblem,
@@ -197,7 +198,14 @@ export function MonitorsSection({
     reorder: reorderHttpMonitors,
     nameOf: monitorItemName,
   });
-  // Roving keys over the monitors (#7908): Enter opens, F2 renames, Delete deletes.
+  // The row's run control, its hover action: Space does it too (#9580).
+  const runHandlers = {
+    resume: handleResumeMonitor,
+    pause: handlePauseMonitor,
+    stop: handleStopMonitor,
+  } as const;
+  // Roving keys over the monitors (#7908): Enter opens, F2 renames, Delete
+  // deletes, Space resumes, pauses or stops it, as its hover action (#9580).
   const monitorNav = useFlatRovingNav<HttpMonitorState, HTMLElement>(
     shownMonitors,
     monitorRowName,
@@ -206,6 +214,11 @@ export function MonitorsSection({
       onRename: (m) => monitorRename.start(m.config.id),
       onDelete: (m) => handleRemoveMonitor(m.config.id),
       onMove: (m, delta) => moves.moveBy(m.config.id, delta),
+      onRun: (m) => {
+        const control = monitorRunControl(m, hostChoice(m.config.host));
+        if (control) void runHandlers[control](m.config.id);
+      },
+      canRun: (m) => monitorRunControl(m, hostChoice(m.config.host)) !== null,
     }
   );
 
