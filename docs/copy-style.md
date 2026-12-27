@@ -604,6 +604,16 @@ The product run grades this in `tests/system/tests/test_product_run_rows_names.p
   check succeeds; the failure toast names the plugins and offers Retry (#7160).
 - **Command palette:** while a plugin update waits, "Review 1 plugin update" opens the Plugins view.
 - A skipped app update has no dot. It is the user's choice, not something that waits.
+- **The window asks the OS for attention** (the dock icon bounces once, the taskbar button
+  flashes; informational, never critical) only while termiHub's window is not focused, and at
+  most once every 30 seconds for the whole window, whatever asked
+  ([#9494](https://github.com/armaxri/termiHub/issues/9494)). It asks when a terminal rings its
+  bell (unless the bell is off) and when a failure or warning toast is raised in the
+  background: a failed automation run, a monitor that went down, a host that is low on disk or
+  offline, an agent that could not reconnect, a service that failed. Success and info toasts
+  never ask. The one helper is `app/src/utils/windowAttention.ts`; the notification history
+  (`recordToast`) is the one place toasts call it. termiHub shows no native system
+  notifications.
 
 ## Empty sidebar areas
 
