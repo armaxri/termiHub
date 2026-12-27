@@ -27,6 +27,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { actionMenuEntry } from "@/services/actionLabel";
 import { commandIcon } from "@/services/commandIcons";
+import type { TerminalTextSizeLimit } from "@/services/terminalTextSize";
 import type { TerminalTab } from "@/types/terminal";
 import type { TabStatus } from "@/utils/tabStatus";
 import { endSessionMenuLabel, isLocalProcessTab, sessionEndActionLabel } from "./dropCopy";
@@ -214,6 +215,8 @@ export interface TerminalTabMenuInput extends Pick<
   onResetTextSize?: () => void;
   /** The tab's own text size in px while it differs from the setting (#8978). */
   textSizeOverride?: number;
+  /** The tab's size while at a limit (#9460): Bigger or Smaller is shown disabled. */
+  textSizeAtLimit?: { limit: TerminalTextSizeLimit; size: number };
   horizontalScrolling?: boolean;
   onToggleHorizontalScrolling?: () => void;
   /** Maximize the tab over the window, or restore it (#8864). */
@@ -374,7 +377,8 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
         input.onIncreaseTextSize,
         input.onDecreaseTextSize,
         input.onResetTextSize,
-        input.textSizeOverride
+        input.textSizeOverride,
+        input.textSizeAtLimit
       )
     );
   }
@@ -497,14 +501,28 @@ export const TEXT_SIZE_SUBMENU_ROWS = [
  * "Text size ▸" (#8978): the Cmd/Ctrl + = / - / 0 actions of one tab, named
  * and keyed as in the palette. The row names the tab's own size while it
  * differs from the setting; Reset stays in place, disabled, while it does not.
+ * At a limit of the range, Bigger or Smaller is off the same way (#9460).
  */
 function textSizeSubmenu(
   onIncrease: () => void,
   onDecrease: () => void,
   onReset: (() => void) | undefined,
-  override: number | undefined
+  override: number | undefined,
+  atLimit: { limit: TerminalTextSizeLimit; size: number } | undefined
 ): TabMenuEntry {
-  const handlers = [onIncrease, onDecrease, onReset];
+  const limit = atLimit?.limit;
+  const size = atLimit?.size ?? 0;
+  const rows: { onSelect: (() => void) | undefined; offReason: string }[] = [
+    {
+      onSelect: limit === "largest" ? undefined : onIncrease,
+      offReason: tf("terminal.textSize.biggerOff", { size }),
+    },
+    {
+      onSelect: limit === "smallest" ? undefined : onDecrease,
+      offReason: tf("terminal.textSize.smallerOff", { size }),
+    },
+    { onSelect: onReset, offReason: t("terminal.textSize.resetOff") },
+  ];
   return {
     kind: "submenu",
     testId: "tab-context-text-size",
@@ -512,13 +530,13 @@ function textSizeSubmenu(
     icon: ALargeSmall,
     hint: override != null ? tf("terminal.textSize.badge", { size: override }) : undefined,
     items: TEXT_SIZE_SUBMENU_ROWS.map(({ testId, action }, i) => {
-      const onSelect = handlers[i];
+      const { onSelect, offReason } = rows[i];
       return {
         kind: "item",
         testId,
         icon: commandIcon(action),
         ...actionMenuEntry(action),
-        disabledReason: onSelect ? null : t("terminal.textSize.resetOff"),
+        disabledReason: onSelect ? null : offReason,
         onSelect: () => onSelect?.(),
       };
     }),

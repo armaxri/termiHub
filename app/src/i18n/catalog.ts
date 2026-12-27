@@ -2389,6 +2389,12 @@ const en = {
   "terminal.textSize.menu": "Text size",
   // Why the Text size ▸ Reset row is off (#9023): nothing differs to reset.
   "terminal.textSize.resetOff": "Already at the text size in Settings",
+  // The size chip's word at a limit of the 8-32 px range (#9460).
+  "terminal.textSize.largest": "largest",
+  "terminal.textSize.smallest": "smallest",
+  // Why Text size ▸ Bigger or Smaller is off at a limit (#9460).
+  "terminal.textSize.biggerOff": "Already the largest text size, {size} px",
+  "terminal.textSize.smallerOff": "Already the smallest text size, {size} px",
   // The tab menus' one Output ▸ row (#8978): Copy all, Save to file…, Open in editor.
   "terminal.output.menu": "Output",
 
