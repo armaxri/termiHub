@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import type { UpdateChip } from "@/components/StatusBar/updateChipState";
 import {
   agentsBadge,
+  automationsBadge,
   agentsChipCopy,
   appUpdateAttention,
   keychainAttention,
@@ -147,6 +148,22 @@ describe("agents that failed (#7128)", () => {
     reconnecting,
     failed,
     updates,
+  });
+
+  it("badges failed runs and blocked schedules on Automations (#9496)", () => {
+    expect(automationsBadge(0, 0)).toBeNull();
+    expect(automationsBadge(1, 0)).toEqual({ count: 1, tone: "error", label: "1 run failed" });
+    expect(automationsBadge(0, 2)).toEqual({
+      count: 2,
+      tone: "notice",
+      label: "2 schedules blocked",
+    });
+    expect(automationsBadge(1, 1)).toEqual({
+      count: 2,
+      tone: "error",
+      label: "1 run failed, 1 schedule blocked",
+    });
+    expect(automationsBadge(3, 0)?.label).toBe("3 runs failed");
   });
 
   it("badges failed agents in red on Connections", () => {

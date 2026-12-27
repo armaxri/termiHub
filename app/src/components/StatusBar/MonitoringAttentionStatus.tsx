@@ -1,4 +1,4 @@
-import { MenuItem, StatusDot } from "@/components/ui";
+import { AttentionMark, MenuItem } from "@/components/ui";
 import type { HttpMonitorState } from "@/types/network";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAppStore, getActiveTab } from "@/store/appStore";
@@ -32,7 +32,7 @@ import { StatusBarMenu } from "./StatusBarMenu";
  *
  * One tone per reason (#9342), the one its toast has: a critical host and a
  * down monitor are failures (red octagon), a host whose monitor went offline
- * is a warning (amber triangle). The dot takes the worst tone listed.
+ * is a warning (amber triangle). The chip's attention mark takes the worst tone listed (#9495).
  */
 export function MonitoringAttentionStatus() {
   const { monitoringHostAlerts } = useProjectedSettings();
@@ -67,12 +67,10 @@ export function MonitoringAttentionStatus() {
       value={
         <>
           <StatusBarCount icon={<MEANING_ICONS.hostStats size={ICON_SIZE.xs} />} text={text} />
-          <StatusDot
-            tone={warningOnly ? "warning" : "error"}
-            size="sm"
+          <AttentionMark
+            tone={warningOnly ? "notice" : "error"}
             className="status-bar__attention-dot"
             testId="monitoring-attention-dot"
-            ariaHidden
           />
         </>
       }

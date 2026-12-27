@@ -64,6 +64,10 @@ vi.mock("./BroadcastScopeDialog", () => ({
   },
 }));
 vi.mock("@/components/SplitView", () => ({ SplitView: () => null }));
+// The pill's own suite covers what it shows; here only where it sits (#9500).
+vi.mock("@/components/StatusBar/HiddenStatusBarPill", () => ({
+  HiddenStatusBarPill: () => <div data-testid="status-bar-pill-probe" />,
+}));
 vi.mock("@/services/events", () => ({ terminalDispatcher: { init: vi.fn() } }));
 vi.mock("@/services/api", () => ({
   listAgentSessions: vi.fn(() => Promise.resolve([])),
@@ -629,5 +633,20 @@ describe("TerminalView — agent-hosted serial tab (#6761)", () => {
       useSerialLineStore.getState().setState("sess-t1", levels);
     });
     expect(serialRow()).not.toBeNull();
+  });
+});
+
+describe("TerminalView — hidden status bar pill (#9500)", () => {
+  it("puts the pill last in the toolbar, the window's top-right corner", async () => {
+    seed(leaf("p1", [tab("t1", "p1")]), "p1");
+    await renderView();
+    const actions = button("terminal-view-toolbar-actions")!;
+    expect(actions.lastElementChild?.getAttribute("data-testid")).toBe("status-bar-pill-probe");
+  });
+
+  it("keeps it in an empty window, which has no tab bar", async () => {
+    seed(leaf("p1", []), "p1");
+    await renderView();
+    expect(button("status-bar-pill-probe")).not.toBeNull();
   });
 });

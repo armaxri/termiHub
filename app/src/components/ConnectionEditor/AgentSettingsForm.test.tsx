@@ -183,10 +183,9 @@ describe("AgentSettingsForm — no inert controls (#9466)", () => {
       "Default shell",
       "Starting directory",
       "Background session scrollback buffer",
+      "Log level",
+      "Verbose protocol tracing",
     ]);
-    for (const inert of ["Log level", "Verbose protocol tracing"]) {
-      expect(container.textContent).not.toContain(inert);
-    }
   });
 });
 
@@ -219,5 +218,41 @@ describe("AgentSettingsForm — feature switches (#9472)", () => {
   it("shows a switch that is off as off", () => {
     renderWith({ ...DEFAULT_AGENT_SETTINGS, enableDocker: false });
     expect(toggle("Docker sessions").getAttribute("aria-checked")).toBe("false");
+  });
+});
+
+describe("AgentSettingsForm — diagnostics the agent applies (#9473)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  function field(label: string): Element {
+    const el = Array.from(container.querySelectorAll(".settings-form__label")).find(
+      (l) => l.textContent === label
+    );
+    return el?.closest(".settings-form__field") as Element;
+  }
+
+  it("shows the stored log level", () => {
+    renderWith({ ...DEFAULT_AGENT_SETTINGS, logLevel: "debug" });
+    expect(field("Log level").textContent).toContain("Debug");
+  });
+
+  it("toggling Verbose protocol tracing emits the new value", () => {
+    const onChange = renderWith({ ...DEFAULT_AGENT_SETTINGS, verboseTracing: false });
+    const toggle = field("Verbose protocol tracing").querySelector(
+      '[role="switch"]'
+    ) as HTMLElement;
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    act(() => toggle.click());
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ verboseTracing: true }));
   });
 });

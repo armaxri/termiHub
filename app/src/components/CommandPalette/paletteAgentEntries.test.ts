@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/connection";
+import {
+  DEFAULT_AGENT_SETTINGS,
+  type RemoteAgentDefinition,
+  type SavedConnection,
+} from "@/types/connection";
 import type { AgentFavoriteCandidate } from "@/utils/connectionFavorites";
 import { useAppStore } from "@/store/appStore";
 import { searchSections, emptyQuerySections } from "./paletteRanking";
@@ -22,6 +26,7 @@ import {
 } from "@/components/Sidebar/AgentNode/agentRowAction";
 import {
   agentConnectionEntries,
+  agentFromSshEntries,
   agentPaletteState,
   remoteAgentEntries,
   runAgentRowEntry,
@@ -293,5 +298,47 @@ describe("agentConnectionEntries (#8516)", () => {
         "agent-connection:pi:d1",
       ]);
     }
+  });
+});
+
+describe("Use SSH connection as remote agent… (#9470)", () => {
+  const ssh: SavedConnection = {
+    id: "build",
+    name: "Build Box",
+    folderId: null,
+    config: { type: "ssh", config: { host: "build.example.com", username: "builder" } },
+  };
+  const telnet: SavedConnection = {
+    id: "sw1",
+    name: "Switch",
+    folderId: null,
+    config: { type: "telnet", config: { host: "sw1" } },
+  };
+
+  it("follows New remote agent when there is an SSH connection, as a picker", () => {
+    const entries = remoteAgentEntries(sources([], { connections: [ssh, telnet] }));
+    expect(keys(entries)).toEqual(["command:new-remote-agent", "command:agent-from-ssh"]);
+    const pick = entries[1] as Extract<PaletteEntry, { kind: "command" }>;
+    expect(pick.picker).toBe("agent-from-ssh");
+    expect(pick.agent).toBe(true);
+  });
+
+  it("is not listed without an SSH connection", () => {
+    expect(keys(remoteAgentEntries(sources([], { connections: [telnet] })))).toEqual([
+      "command:new-remote-agent",
+    ]);
+  });
+
+  it("picks among the SSH connections and opens New remote agent copied from one", () => {
+    const openConnectionEditorTab = vi.fn();
+    useAppStore.setState({ openConnectionEditorTab });
+    const picks = agentFromSshEntries([ssh, telnet]);
+    expect(picks.map((e) => e.label)).toEqual(["Build Box"]);
+    (picks[0] as Extract<PaletteEntry, { kind: "command" }>).run();
+    expect(openConnectionEditorTab).toHaveBeenCalledWith("new-remote-agent", null, undefined, {
+      type: "remote",
+      config: { host: "build.example.com", username: "builder" },
+      from: { label: "From SSH connection “Build Box”", route: null },
+    });
   });
 });

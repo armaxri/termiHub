@@ -110,6 +110,15 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     configurable: true,
   },
   {
+    action: "dismiss-all-notifications",
+    label: "Dismiss all notifications",
+    category: "general",
+    // Ships unbound (#9499); every toast but the loading ones, kept in Recent notifications.
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
     action: "lock-passwords",
     label: t("savedPasswords.lock.command"),
     category: "general",

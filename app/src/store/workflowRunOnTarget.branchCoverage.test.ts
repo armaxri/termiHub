@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
     error: vi.fn(),
     // As the real one: an error toast with the reason and next step (#7158).
     failure: vi.fn(),
-    loading: vi.fn(),
+    progress: vi.fn(),
     dismiss: vi.fn(),
   },
   outputListeners: [] as Array<(sessionId: string, data: Uint8Array) => void>,
@@ -532,7 +532,7 @@ describe("runWorkflowOnTarget — fan-out retry reporting", () => {
 
     expect(result.status).toBe("completed");
     expect(onProgress).toHaveBeenCalledWith(0, "Retrying step 1 (attempt 2 of 2)");
-    expect(mocks.toast.loading).not.toHaveBeenCalled();
+    expect(mocks.toast.progress).not.toHaveBeenCalled();
   });
 });
 
@@ -666,7 +666,7 @@ describe("runWorkflowOnTarget — a step that waits for the user (#6025)", () =>
       message: "Type your password",
     });
     // No spinner while it waits: the bar says it, and the next step brings it back.
-    const texts = mocks.toast.loading.mock.calls.map(([, options]) => options.description);
+    const texts = mocks.toast.progress.mock.calls.map(([spec]) => spec.description);
     expect(texts[0]).toBe("Step 1 of 3 in prod-web");
     expect(texts).not.toContain("Waiting for you");
     expect(dismissed).toBe(1);

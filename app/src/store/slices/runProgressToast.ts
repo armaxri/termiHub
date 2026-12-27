@@ -1,9 +1,9 @@
 /**
  * The toast that shows a running automation's progress (#8581), one for every
  * kind: a step-by-step run, a run that types keys, on one terminal or several.
+ * It is the shared progress toast (`toast.progress`, #9497) with Stop.
  */
 import { toast, type ToastOptions } from "@/components/ui";
-import { t } from "@/i18n/catalog";
 
 /** What a run's progress toast says and how it stops the run. */
 export interface RunProgressToastSpec {
@@ -24,41 +24,21 @@ export interface RunProgressToastSpec {
 type ToastLink = NonNullable<ToastOptions["link"]>;
 
 /**
- * Show a run's progress toast, and return the function that updates it.
- *
- * A loading toast has no close button, so a long run, or two side by side,
- * would keep it over the terminal. It offers Stop, which stops the run (the
- * outcome toast then says how far it got), and Hide, which takes the toast off
- * screen while the run goes on: no later step brings it back, and the outcome
- * still toasts. Both take it down by id first, so the outcome toast that
- * follows under the same id is not caught by the closing one.
+ * Show a run's progress toast, and return the function that updates it with
+ * the current step. Its Stop stops the run (the outcome toast then says how
+ * far it got); its Hide takes it off screen while the run goes on, and no
+ * later step brings it back (`toast.progress`).
  */
 export function runProgressToast(spec: RunProgressToastSpec): (description?: string) => void {
-  let hidden = false;
   return (description) => {
-    if (hidden) return;
-    const link = spec.link?.();
-    toast.loading(spec.title, {
+    toast.progress({
       id: spec.id,
+      title: spec.title,
       description,
-      ...(link ? { link } : {}),
-      action: {
-        label: t("automation.toast.stop"),
-        onClick: () => {
-          toast.dismiss(spec.id);
-          spec.onStop();
-        },
-        testId: "automation-progress-stop",
-      },
-      // toast-decline: hide — takes the toast away; the run goes on
-      cancel: {
-        label: t("automation.toast.hide"),
-        onClick: () => {
-          hidden = true;
-          toast.dismiss(spec.id);
-        },
-        testId: "automation-progress-hide",
-      },
+      link: spec.link?.(),
+      onStop: spec.onStop,
+      stopTestId: "automation-progress-stop",
+      hideTestId: "automation-progress-hide",
     });
   };
 }

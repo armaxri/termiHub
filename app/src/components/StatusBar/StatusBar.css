@@ -275,8 +275,8 @@
   display: none;
 }
 
-/* Update-available count next to the connected-agents indicator (issue 1347). */
-/* A chip's attention dot (#6901): the same StatusDot tones everywhere. */
+/* A chip's attention mark (#6901, #9495): the one AttentionMark, a red octagon
+   for a failure and an amber triangle for what waits, on every chip. */
 .status-bar__attention-dot {
   margin-left: var(--spacing-xs);
 }
@@ -695,8 +695,7 @@
   color: var(--text-muted-on-selection);
 }
 
-/* Layout-only placement for the shared StatusDot in the status bar; its size
-   and tone->token colour come from the StatusDot primitive. */
+/* Placement for the update dot Settings ▸ Updates draws beside its status. */
 .update-indicator__dot {
   margin-left: var(--spacing-xs);
 }
@@ -1002,4 +1001,24 @@
   margin: var(--spacing-xs) 0 0;
   padding: 0;
   list-style: none;
+}
+
+/* The hidden status bar's fallback (#9500): the bell's missed count and the
+   Schedules chip, the same items as in the bar, at the trailing end of the
+   terminal toolbar. It takes the bar's type and colours so the chips look as
+   they do there. */
+.status-bar-pill {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--spacing-xs);
+  margin-left: var(--spacing-xs);
+  padding: var(--spacing-xxs) var(--spacing-xs);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--letter-spacing-ui);
+  color: var(--text-secondary);
 }

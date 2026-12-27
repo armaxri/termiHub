@@ -1,8 +1,9 @@
 /**
  * Form for editing agent runtime settings that take effect: the agent's
  * monitoring, file browser and Docker switches (#9472), the default shell and
- * starting directory of new shell sessions, and the background session
- * scrollback buffer (#9466).
+ * starting directory of new shell sessions, the background session
+ * scrollback buffer (#9466), and the agent's log level and verbose protocol
+ * tracing (#9473).
  *
  * Shown in the "Agent" tab of the connection editor when editing a remote agent
  * transport config. The default shell is picked from the shells a connected
@@ -23,6 +24,9 @@ import { t, tf } from "@/i18n/catalog";
  * mapped back to `null` (auto-detect) at the call site.
  */
 const AUTO_DETECT_SHELL = "__auto__";
+
+/** Log levels the agent applies to its tracing filter (#9473). */
+const LOG_LEVELS = ["error", "warn", "info", "debug", "trace"] as const;
 
 interface AgentSettingsFormProps {
   settings: AgentSettings;
@@ -62,6 +66,7 @@ export function AgentSettingsForm({
   const shellId = `${fieldIdBase}-shell`;
   const startDirId = `${fieldIdBase}-start-dir`;
   const scrollbackId = `${fieldIdBase}-scrollback`;
+  const logLevelId = `${fieldIdBase}-log-level`;
   const shellWhyId = `${fieldIdBase}-shell-why`;
   const availableShells = capabilities?.availableShells ?? [];
   const source = shellSource(agent, availableShells);
@@ -91,12 +96,6 @@ export function AgentSettingsForm({
 
   return (
     <div>
-      {/*
-        NOTE (#9466): Log level and Verbose protocol tracing are intentionally
-        NOT rendered: the agent does not honour them yet, so a control would
-        only persist an inert preference (the same rule agentSchema.ts
-        follows). Re-add them once they take effect (#9473).
-      */}
       <div className="settings-panel__category">
         <h3 className="settings-panel__category-title">Features</h3>
 
@@ -227,6 +226,36 @@ export function AgentSettingsForm({
             step={1}
             value={scrollbackMb}
             onValueChange={handleScrollbackChange}
+          />
+        </SettingsField>
+      </div>
+
+      <div className="settings-panel__category">
+        <h3 className="settings-panel__category-title">Diagnostics</h3>
+
+        <SettingsField
+          label="Log level"
+          htmlFor={logLevelId}
+          hint="Verbosity of the agent's own log. Applies at once while the agent is connected."
+        >
+          <Select
+            id={logLevelId}
+            value={settings.logLevel}
+            onChange={(v) => update("logLevel", v as AgentSettings["logLevel"])}
+            options={LOG_LEVELS.map((level) => ({
+              value: level,
+              label: level.charAt(0).toUpperCase() + level.slice(1),
+            }))}
+          />
+        </SettingsField>
+
+        <SettingsField
+          label="Verbose protocol tracing"
+          hint="Log every message between termiHub and the agent, with passwords and keys removed. Useful for debugging connection issues."
+        >
+          <Toggle
+            checked={settings.verboseTracing}
+            onCheckedChange={(v) => update("verboseTracing", v)}
           />
         </SettingsField>
       </div>
