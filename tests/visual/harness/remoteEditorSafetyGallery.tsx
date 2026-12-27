@@ -23,7 +23,7 @@ import { Globe, Save } from "lucide-react";
 import "../../../app/src/styles/global.css";
 import "../../../app/src/components/FileEditor/FileEditor.css";
 import { applyTheme } from "../../../app/src/themes/engine";
-import { Button, TooltipProvider } from "../../../app/src/components/ui";
+import { Badge, Button, TooltipProvider } from "../../../app/src/components/ui";
 import { ICON_SIZE } from "../../../app/src/components/ui/iconSize";
 import { EditorLinkBadge } from "../../../app/src/components/FileEditor/EditorLinkBadge";
 import { EditorLinkBanner } from "../../../app/src/components/FileEditor/EditorLinkBanner";
@@ -78,10 +78,7 @@ function Frame({
     <div className="file-editor" data-testid="remote-editor-frame">
       <div className="file-editor__toolbar">
         <div className="file-editor__path">
-          <span className="file-editor__remote-badge">
-            <Globe size={ICON_SIZE.xs} />
-            Remote
-          </span>
+          <Badge icon={<Globe size={ICON_SIZE.xs} />}>Remote</Badge>
           <EditorLinkBadge link={link} />
           <EditorFilePath path={PATH} />
         </div>
