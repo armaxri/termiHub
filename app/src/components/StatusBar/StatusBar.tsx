@@ -77,6 +77,7 @@ import { UpdateIndicator } from "./UpdateIndicator";
 import { NotificationBell } from "./NotificationBell";
 import { BroadcastStatus } from "./BroadcastStatus";
 import { ScheduleStatus } from "./ScheduleStatus";
+import { AutomationRunStatus } from "./AutomationRunStatus";
 import { WorkspaceStatus } from "./WorkspaceStatus";
 import { PluginStatusBarWidgets } from "./PluginStatusBarWidgets";
 import { LocalShellStatus, SerialStatus, SshStatus, TelnetStatus } from "./SessionChips";
@@ -213,6 +214,10 @@ export function StatusBar() {
           </StatusBarSlot>
           <StatusBarSlot id="schedules" {...statusBarRank("schedules")} label="Schedules">
             <ScheduleStatus />
+          </StatusBarSlot>
+          {/* Running automations (#9552), next to the schedules that start some. */}
+          <StatusBarSlot id="automations" {...statusBarRank("automations")} label="Automations">
+            <AutomationRunStatus />
           </StatusBarSlot>
           <StatusBarSlot id="portable" {...statusBarRank("portable")} label="Portable mode">
             <PortableBadge />

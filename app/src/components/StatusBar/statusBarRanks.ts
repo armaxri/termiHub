@@ -47,6 +47,9 @@ export const STATUS_BAR_RANKS = {
   workspace: { priority: 39, compactPriority: 24 },
   broadcast: { priority: 86, compactPriority: 70 },
   schedules: { priority: 35, compactPriority: 24 },
+  // A running automation types into your hosts (#9552): it stays a step
+  // longer than the schedules beside it; one that waits for you is a warning.
+  automations: { priority: 36, compactPriority: 24 },
   portable: { priority: 20 },
   // The interface size (#6754) is the only feedback for its shortcut, so
   // "Interface 110 %" keeps its words past the warnings' words and Disk
