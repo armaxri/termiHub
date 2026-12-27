@@ -241,6 +241,7 @@ export {
   PickRow,
   PickAllHeader,
   PickGroup,
+  PickFolder,
   pickActionLabel,
   pickCountLabel,
   countedNoun,
@@ -251,6 +252,7 @@ export type {
   PickRowStatus,
   PickAllHeaderProps,
   PickGroupProps,
+  PickFolderProps,
   PickNoun,
 } from "./PickList";
 export { MoreBelow } from "./MoreBelow";
