@@ -43,7 +43,7 @@ import { onConnectionTestCertPrompt } from "@/services/events";
 import { RemoteDesktopCertPrompt } from "@/components/RemoteDesktop/RemoteDesktopCertPrompt";
 import type { RemoteDesktopCertPromptPayload } from "@/types/remoteDesktop";
 import { fireAndForget, frontendLog } from "@/utils/frontendLog";
-import { openSshAgentSetupTab } from "@/utils/sshAgentSetup";
+import { openSshAgentSetupTab, SSH_AGENT_SETUP_LABEL } from "@/utils/sshAgentSetup";
 import { persistSecretOnceConnected } from "@/utils/persistSecretOnceConnected";
 import { resolveConnectSecret } from "@/utils/resolveConnectSecret";
 import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlocked";
@@ -695,9 +695,14 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   /** Whether the SSH "Agent Forwarding" toggle applies (same gate as jump hosts). */
   const showAgentForwarding = selectedType === "ssh" && !isAnyAgentMode;
 
-  /** Whether the SSH "Set up SSH agent" helper applies (SSH + agent auth). */
+  /**
+   * Whether the "Set up SSH agent" helper applies: agent auth on an SSH
+   * connection or on a remote agent, whose sign-in uses this computer's
+   * ssh-agent too (#9467). Not an agent-side connection: its agent is remote.
+   */
   const showSshAgentSetup =
-    selectedType === "ssh" && !isAnyAgentMode && connSettings.authMethod === "agent";
+    (isAgentTransportMode || (selectedType === "ssh" && !isAnyAgentMode)) &&
+    connSettings.authMethod === "agent";
 
   // The schema-driven form only tracks its own fields, so its onChange would drop
   // sibling keys the editor manages directly (`proxyJump` from JumpHostSection,
@@ -2573,7 +2578,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
               onClick={handleSetupSshAgent}
               data-testid="ssh-setup-agent"
             >
-              Set up SSH agent
+              {SSH_AGENT_SETUP_LABEL}
             </Button>
             <p className="settings-form__hint">
               Opens a terminal that starts your SSH agent and adds your keys (<code>ssh-add</code>),
