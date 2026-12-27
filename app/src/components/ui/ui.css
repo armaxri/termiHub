@@ -1857,6 +1857,19 @@ label[data-disabled] {
   color: var(--text-secondary);
 }
 /*
+ * An editor's status line, on its own full-width row above the actions
+ * (#9665): "Still needed: …", why it cannot run, what a save will do. The
+ * connection editor's footer layout (#6702, #8296): beside three buttons such
+ * a line was squeezed into a ragged 180 px column at the dialog's width. The
+ * actions stay one row, on the right, under it. Rendered by `ModalFootStatus`.
+ */
+.ui-modal__foot > .ui-modal__foot-status {
+  order: -1;
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+/*
  * A leading action at the left edge of the footer (#5825, #9049): Back in a
  * stepped dialog, set apart from the dismiss and primary actions on the right.
  * The actions stay direct children of the footer, so the row reads in DOM

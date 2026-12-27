@@ -201,6 +201,8 @@ export type { PaneNoticeIconTone, PaneNoticeProps, PaneNoticeTone } from "./Pane
 
 export { InlineStatus } from "./InlineStatus";
 export { OffReasonNote } from "./OffReasonNote";
+export { ModalFootStatus } from "./ModalFootStatus";
+export type { ModalFootStatusProps } from "./ModalFootStatus";
 export type { OffReason, OffReasonNoteProps } from "./OffReasonNote";
 export type { InlineStatusProps } from "./InlineStatus";
 
