@@ -8,6 +8,7 @@ import {
   deriveTabStatusLabel,
   remoteDesktopTabEndKind,
   remoteDesktopTabStatus,
+  tabWaitingLabel,
   terminalConnectPhase,
   type TabStatusMaps,
   type TerminalConnectPhase,
@@ -350,7 +351,8 @@ describe("the tab mark says what the pane says (#8641)", () => {
     expect(deriveTabStatusLabel(maps, "a")).toBe(connectionStateWord("reconnecting"));
   });
 
-  it("waiting for the agent reads Connecting, whatever the failed create left behind", () => {
+  it("waiting for the agent reads Waiting for agent, whatever the failed create left behind", () => {
+    // #9390: the pane says "Waiting for the agent to connect", not "Connecting".
     const withError = makeMaps({
       terminalSpawnErrors: { a: "Agent not connected" },
       terminalWaitingForAgent: { a: "agent-1" },
@@ -358,10 +360,51 @@ describe("the tab mark says what the pane says (#8641)", () => {
     const without = makeMaps({ terminalWaitingForAgent: { a: "agent-1" } });
     for (const maps of [withError, without]) {
       expect(terminalConnectPhase(maps, "a")).toBe("waitingForAgent");
-      expect(deriveTabStatus(maps, "a")).toBe("connecting");
-      expect(deriveTabStatusLabel(maps, "a")).toBeUndefined();
-      expect(STATUS_LABELS.connecting).toBe(connectionStateWord("connecting"));
+      expect(deriveTabStatus(maps, "a")).toBe("waiting");
+      expect(deriveTabStatusLabel(maps, "a")).toBe("Waiting for agent");
+      expect(tabWaitingLabel(maps, "a")).toBe("Waiting for agent");
+      expect(deriveTabMark(maps, "a")).toEqual({
+        status: "waiting",
+        endKind: undefined,
+        label: "Waiting for agent",
+      });
     }
+    expect(STATUS_LABELS.waiting).toBe("Waiting");
+  });
+
+  it("a reconnect waiting for its unplugged serial device reads Waiting for the device (#9390)", () => {
+    const maps = makeMaps({
+      terminalReconnectingTabs: { a: true, b: true },
+      terminalWaitingForDevice: { a: "/dev/tty.usbserial-A10K3P2Q" },
+    });
+    // The strip's heading: "Waiting for tty.usbserial-A10K3P2Q", never "Reconnecting".
+    expect(deriveTabStatus(maps, "a")).toBe("waiting");
+    expect(deriveTabStatusLabel(maps, "a")).toBe("Waiting for tty.usbserial-A10K3P2Q");
+    expect(deriveTabMark(maps, "a")).toMatchObject({
+      status: "waiting",
+      label: "Waiting for tty.usbserial-A10K3P2Q",
+    });
+    // A reconnect that is not waiting for a device still reads Reconnecting.
+    expect(deriveTabStatus(maps, "b")).toBe("connecting");
+    expect(deriveTabStatusLabel(maps, "b")).toBe(connectionStateWord("reconnecting"));
+    expect(tabWaitingLabel(maps, "b")).toBeUndefined();
+  });
+
+  it("a stale device port without a reconnect waits for nothing", () => {
+    const maps = makeMaps({ terminalWaitingForDevice: { a: "/dev/ttyUSB0" } });
+    expect(tabWaitingLabel(maps, "a")).toBeUndefined();
+    expect(deriveTabStatus(maps, "a")).toBe("connected");
+  });
+
+  it("a session lost or taken over wins over a device wait", () => {
+    const maps = makeMaps({
+      terminalReconnectingTabs: { a: true, b: true },
+      terminalWaitingForDevice: { a: "/dev/ttyUSB0", b: "/dev/ttyUSB1" },
+      terminalSessionLost: { a: true },
+      terminalEvicted: { b: true },
+    });
+    expect(deriveTabStatus(maps, "a")).toBe("disconnected");
+    expect(deriveTabStatus(maps, "b")).toBe("evicted");
   });
 
   it("a reattaching tab reads Restoring session, not Connected", () => {

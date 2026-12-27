@@ -7,6 +7,7 @@ import {
 } from "@/components/Terminal/dropCopy";
 import { pluginExitHeading, type PluginExitKind } from "@/components/Terminal/pluginExitCopy";
 import { t, tf } from "@/i18n/catalog";
+import { serialDeviceName } from "@/utils/serialDeviceName";
 
 /**
  * Per-tab connection status derived from the real terminal-lifecycle maps.
@@ -17,6 +18,13 @@ import { t, tf } from "@/i18n/catalog";
  */
 export type TabStatus =
   | "connecting"
+  /**
+   * The session waits for something outside it before it goes on by itself
+   * (#9390): its serial device to be plugged back in, or its agent to
+   * connect. Nothing is being tried, so its mark is steady, not a spinner,
+   * and it never reads "Reconnecting" or "Connecting".
+   */
+  | "waiting"
   | "starting"
   | "connected"
   /**
@@ -134,6 +142,12 @@ export interface TabStatusMaps {
    */
   terminalWaitingForAgent?: Record<string, string>;
   /**
+   * The port of each tab whose reconnect loop waits for its unplugged serial
+   * device (#7111, #9390): the strip shows "Waiting for <device>". Sourced
+   * from the region, so optional like `terminalSessionLost`.
+   */
+  terminalWaitingForDevice?: Record<string, string>;
+  /**
    * True while a tab reattaches to its background session (#8641): the pane
    * shows "Restoring session…". Client-side, so optional.
    */
@@ -188,10 +202,11 @@ export function terminalConnectPhase(
  *     as `connected` (and input, e.g. broadcast, must skip it).
  *  1. `disconnected` (session lost) — the live session is unrecoverable (#2512);
  *     this is terminal, so it wins over a lingering in-flight connect flag.
- *  2. `connecting`   — the connect pane shows a phase in progress
- *     ({@link terminalConnectPhase}: restoring, waiting for the agent, an
- *     agent-spawn retry even during its backoff, a connect), or a reconnect is
- *     in flight (#8641).
+ *  2. `waiting`      — the pane says "Waiting for …" (#9390): its agent to
+ *     connect, or its unplugged serial device during a reconnect.
+ *     `connecting`   — the connect pane shows a phase in progress
+ *     ({@link terminalConnectPhase}: restoring, an agent-spawn retry even
+ *     during its backoff, a connect), or a reconnect is in flight (#8641).
  *  3. `failed`       — a spawn or reconnect attempt errored out, or the
  *     session's sandboxed plugin process failed (#8286).
  *  4. `exited`       — the session's process exited on its own (#5955).
@@ -216,6 +231,7 @@ export function deriveTabStatus(maps: TabStatusMaps, tabId: string): TabStatus {
   // The connect pane's phase, in its own order (#8641): a retry's backoff keeps
   // the last attempt's spawn error set, but the pane says "Reconnecting".
   const phase = terminalConnectPhase(maps, tabId);
+  if (tabWaitingLabel(maps, tabId) !== undefined) return "waiting";
   if ((phase !== null && phase !== "failed") || maps.terminalReconnectingTabs[tabId]) {
     return "connecting";
   }
@@ -236,9 +252,42 @@ export function deriveTabStatus(maps: TabStatusMaps, tabId: string): TabStatus {
 }
 
 /**
+ * What a terminal tab waits for, in its pane's words (#9390), or `undefined`
+ * when it waits for nothing: "Waiting for agent" while its session waits for
+ * its agent to connect, and "Waiting for <device>" (the reconnect strip's
+ * heading) while its reconnect waits for its unplugged serial device. The
+ * tab's `waiting` mark is named by it, and so is every place that says the
+ * tab's state (the tab list, the palette, the agent's session rows).
+ */
+export function tabWaitingLabel(
+  maps: Pick<
+    TabStatusMaps,
+    | "terminalConnecting"
+    | "terminalSpawnErrors"
+    | "terminalAutoRetryCount"
+    | "terminalWaitingForAgent"
+    | "terminalReattaching"
+    | "terminalReconnectingTabs"
+    | "terminalWaitingForDevice"
+  >,
+  tabId: string
+): string | undefined {
+  const phase = terminalConnectPhase(maps, tabId);
+  if (phase === "waitingForAgent") return t("terminal.waitingForAgent.status");
+  const port = maps.terminalWaitingForDevice?.[tabId];
+  // The device wait is a reconnect: a connect pane phase in progress wins,
+  // as it wins over the reconnect's "Reconnecting".
+  if (port && maps.terminalReconnectingTabs[tabId] && (phase === null || phase === "failed")) {
+    return tf("drop.deviceWait.heading", { device: serialDeviceName(port) });
+  }
+  return undefined;
+}
+
+/**
  * The name of a terminal tab's mark when its status word would not say it
  * (#8288), in its pane's words (#8641): a reconnecting or retrying tab reads
- * "Reconnecting" (#8496); a reattaching tab "Restoring session"; a tab another
+ * "Reconnecting" (#8496); a waiting tab what it waits for
+ * ({@link tabWaitingLabel}, #9390); a reattaching tab "Restoring session"; a tab another
  * window took over names that window; a lost session reads "Session lost",
  * not "Session ended"; a tab whose plugin process failed reads its crash
  * strip's heading ("The plugin stopped unexpectedly"), not "Connection
@@ -255,6 +304,7 @@ export function deriveTabStatusLabel(maps: TabStatusMaps, tabId: string): string
       : maps.terminalWindowEvicted?.[tabId];
     return windowName ? tf("terminal.evicted.windowStatus", { window: windowName }) : undefined;
   }
+  if (status === "waiting") return tabWaitingLabel(maps, tabId);
   if (status === "disconnected" && maps.terminalSessionLost?.[tabId]) {
     return t("terminal.sessionLost.status");
   }
