@@ -253,7 +253,11 @@ the background (an automation or scheduled run, an agent setup or update, a bulk
 `toast.progress`: a loading toast that always offers Hide, which takes it away while the work goes
 on (later updates stay hidden, the outcome still toasts), and Stop or Cancel when the work can be
 stopped. A bare `toast.loading` is only for a short action on the allow-list in
-`app/src/test/toastLoadingGuard.test.ts`. A warning is for something that
+`app/src/test/toastLoadingGuard.test.ts`. An outcome the subject's own strip or row already
+shows on screen is not toasted a second time, but it is still recorded: raise the toast as usual
+with `quiet: true` (`toast.failure({ …, quiet })`). Nothing goes on screen, any toast under its id is
+taken down, and Recent notifications keeps the entry with its description, Details, buttons and
+link (`app/src/test/quietOutcomes.test.ts`). A warning is for something that
 wants a look but is not a failed action, such as unsaved text a restart could not bring back. Every `toast.success`, `toast.info` and
 `toast.promise` call carries a `// toast-policy: <reason>` comment within three lines above it, with
 one of `background`, `off-screen`, `undo`, `no-in-place-surface`, `dialog-status` or

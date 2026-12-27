@@ -401,7 +401,8 @@ export interface AgentUpdateFailureOptions {
   /**
    * The agent the update was for. While its update strip shows the refusal on
    * screen, no toast repeats it (#9169): a toast `id` (a progress toast) is
-   * only taken down.
+   * taken down, and the refusal is only recorded in Recent notifications,
+   * with its buttons (#9498).
    */
   agentId?: string;
 }
@@ -417,18 +418,16 @@ export interface AgentUpdateFailureOptions {
  * which bundles it (#7882), beside "Set up agent…" when both apply. Never the async Button's generic
  * "Couldn't complete that action". An info outcome (a downgrade: nothing to
  * do) is a neutral {@link toast.info} with its sentence and next step. With
- * `agentId`, nothing is raised while that agent's update strip shows the
- * refusal on screen (#9169).
+ * `agentId`, no toast is raised while that agent's update strip shows the
+ * refusal on screen (#9169); it is recorded quietly (#9498).
  */
 export function reportAgentUpdateFailure(
   kind: AgentUpdateFailureKind,
   context: AgentUpdateFailureContext,
   options: AgentUpdateFailureOptions
 ): void {
-  if (options.agentId !== undefined && outcomeSurfaceShowing("update", options.agentId)) {
-    if (options.id !== undefined) toast.dismiss(options.id);
-    return;
-  }
+  // Its strip shows it: no toast, but Recent notifications keeps it (#9498).
+  const quiet = options.agentId !== undefined && outcomeSurfaceShowing("update", options.agentId);
   const copy = describeAgentUpdateFailure(kind, context);
   if (agentUpdateOutcomeMeaning(kind) === "info") {
     // toast-policy: explains-outcome — the update did not run: nothing to do
@@ -436,6 +435,7 @@ export function reportAgentUpdateFailure(
       id: options.id,
       description: `${copy.summary} ${copy.nextStep}`,
       testId: `${options.testId}-${kind}`,
+      quiet,
     });
     return;
   }
@@ -464,6 +464,7 @@ export function reportAgentUpdateFailure(
     // The next step's own action leads; the log is the link under it (#9110).
     action: setup ?? diagnostics,
     link: setup ? diagnostics : undefined,
+    quiet,
   });
 }
 

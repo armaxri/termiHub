@@ -141,13 +141,14 @@ describe("useAgentUpdateOutcome (#7126)", () => {
   });
 
   // #9169: the strip under the agent's row says the rollback, with Set up
-  // agent…; while it shows on screen, no toast repeats it.
+  // agent…; while it shows on screen, no toast repeats it. #9498: it is still
+  // raised once, quiet, so Recent notifications keeps it.
   it.each([
-    ["shows", "connections", 0],
-    ["is off screen", "services", 1],
+    ["shows", "connections", true],
+    ["is off screen", "services", false],
   ] as const)(
     "toasts a rollback only when the refused strip is off screen: it %s",
-    (_label, sidebarView, toasts) => {
+    (_label, sidebarView, quiet) => {
       act(() => {
         useAppStore.setState({ sidebarView, sidebarCollapsed: false });
         useAppStore.getState().setAgentUpdateAvailable(AGENT_ID, {
@@ -161,8 +162,8 @@ describe("useAgentUpdateOutcome (#7126)", () => {
       agentOn("disconnected");
       agentOn("connected", "0.3.0");
       expect(useAppStore.getState().agentUpdatesRefused[AGENT_ID]?.kind).toBe("rolledBack");
-      expect(toastMocks.failure).toHaveBeenCalledTimes(toasts);
-      if (toasts === 0) expect(toastMocks.dismiss).toHaveBeenCalledWith(TOAST_ID);
+      expect(toastMocks.failure).toHaveBeenCalledTimes(1);
+      expect(toastMocks.failure.mock.calls[0][0]).toMatchObject({ id: TOAST_ID, quiet });
     }
   );
 
