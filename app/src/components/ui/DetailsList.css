@@ -51,6 +51,11 @@
   }
 }
 
+/* A full-width fact (a FingerprintFact) starts where the rows' labels do. */
+.ui-details > :not(.ui-details__row) {
+  padding-inline: var(--spacing-sm);
+}
+
 .ui-details__row dt {
   color: var(--text-secondary);
   white-space: nowrap;
@@ -75,7 +80,8 @@
   color: var(--color-error);
 }
 
-/* Compact: small text and tighter rows, for a popover or a sidebar's details. */
+/* Compact: small text in plain, tight rows (no tint, no inset), for a
+   popover, a sidebar's disclosed details or a dense dialog. */
 .ui-details--compact {
   gap: var(--spacing-xxs);
   font-size: var(--font-size-sm);
@@ -83,7 +89,12 @@
 
 .ui-details--compact > .ui-details__row {
   gap: var(--spacing-sm);
-  padding: var(--spacing-xxs) var(--spacing-xs);
+  padding: 0;
+  background-color: transparent;
+}
+
+.ui-details--compact > :not(.ui-details__row) {
+  padding-inline: 0;
 }
 
 @supports (grid-template-columns: subgrid) {

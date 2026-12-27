@@ -130,7 +130,7 @@ export function KnownHostsReplaceConfirm({
       testIdBase="ssh-known-hosts-replace"
       data-testid="ssh-known-hosts-replace"
     >
-      <DetailsList className="ssh-known-hosts-replace__facts">
+      <DetailsList density="compact" className="ssh-known-hosts-replace__facts">
         <DetailsRow label={t("sshHostKey.knownHosts.replace.host")} mono>
           <span data-testid="ssh-known-hosts-replace-host">
             <BreakableToken text={entryName(host, port)} />
