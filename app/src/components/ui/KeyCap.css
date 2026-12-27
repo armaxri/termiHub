@@ -1,0 +1,20 @@
+/* The one key cap (#9413): a key name shown as a small boxed chip, the same
+   in the shortcuts overlay, the empty window, the remote desktop hints, the
+   automation key chips and the terminal leave chip. */
+.ui-keycap {
+  display: inline-block;
+  padding: 1px var(--spacing-xs-sm);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-tertiary);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--text-primary);
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+
+/* A chord's steps sit on one line: "Cmd+K, then Cmd+S". */
+.ui-shortcut {
+  white-space: nowrap;
+}

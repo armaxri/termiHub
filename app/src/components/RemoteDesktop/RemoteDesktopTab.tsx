@@ -630,8 +630,10 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
           protocol={protocol}
           via={via}
           reconnectAttempt={session.reconnectAttempt}
+          nextAttemptAt={session.nextAttemptAt}
           message={session.message}
           onCancel={session.cancelReconnect}
+          onRetryNow={session.retryReconnectNow}
           onCancelConnect={session.cancelConnect}
           onReconnect={session.reconnect}
           errorKind={session.errorKind}

@@ -54,6 +54,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TerminalConnectionOverlay.css";
 import {
   busyConnectHeading,
+  connectStageHeading,
   connectionStateHeading,
   connectionVerb,
 } from "@/utils/connectionStateCopy";
@@ -114,11 +115,6 @@ interface TerminalConnectionOverlayProps {
   serialPort?: string;
   /** The agent hosting a serial session: its host's ports are the picks (#6956). */
   serialAgentId?: string;
-}
-
-/** `text` ending in one ellipsis: "Connecting to db…", "Starting Zsh…". */
-function withEllipsis(text: string): string {
-  return text.endsWith("…") ? text : `${text}…`;
 }
 
 /**
@@ -495,10 +491,11 @@ export function TerminalConnectionOverlay({
         <ConnectProgress
           {...common}
           phase="connecting"
+          heading={connectStageHeading(common.target, "agent", startsShell)}
           stages={buildStages(["agent", "start"], "agent")}
           status="Waiting for the agent to connect before starting the session."
           announcement={busyAnnouncement(
-            busyConnectHeading(common.target, false, startsShell),
+            connectStageHeading(common.target, "agent", startsShell),
             "Waiting for the agent to connect before starting the session."
           )}
           timeTestId="terminal-connection-timeout"
@@ -553,13 +550,18 @@ export function TerminalConnectionOverlay({
   }
 
   if (connectPhase === "connecting") {
-    const stages: ConnectStage[] = buildStages(steps, viaAgent ? "start" : reported);
+    const current: StepId | undefined = viaAgent ? "start" : reported;
+    const stages: ConnectStage[] = buildStages(steps, current);
+    // The headline follows the stepper, as a remote desktop's does (#9389):
+    // never "Connecting to …" while the stepper is on Authenticate.
+    const heading = connectStageHeading(common.target, current, startsShell);
     return (
       <div className={cls} data-testid="terminal-connection-overlay">
         <ConnectProgress
           {...common}
           phase="connecting"
-          announcement={withEllipsis(busyConnectHeading(common.target, false, startsShell))}
+          heading={heading}
+          announcement={heading}
           stages={stages}
           status={progress?.status ?? undefined}
           timeTestId="terminal-connection-elapsed"

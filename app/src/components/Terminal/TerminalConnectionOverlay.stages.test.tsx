@@ -108,6 +108,57 @@ describe("TerminalConnectionOverlay — connect stages", () => {
     expect(container.textContent).toContain("port 22");
   });
 
+  /** The headline and what the live region announces (#9389). */
+  const headline = () => container.querySelector(".ui-content-overlay__heading")?.textContent;
+  const announced = () =>
+    container.querySelector("[data-testid=content-overlay-live]")?.textContent;
+
+  it.each([
+    ["resolve", "Connecting to db.internal…"],
+    ["connect", "Connecting to db.internal…"],
+    ["hostKey", "Signing in to db.internal…"],
+    ["authenticate", "Signing in to db.internal…"],
+    ["shell", "Starting shell on db.internal…"],
+  ] as const)("heads an SSH connect on %s with %s (#9389)", async (stage, heading) => {
+    harness.transport.setSession(TAB_ID, connecting());
+    render();
+    await flushSessionRegion();
+    act(() => recordConnectProgress({ connectId: `${TAB_ID}:0`, stage, status: null }));
+    await flushSessionRegion();
+    expect(headline()).toBe(heading);
+    expect(announced()).toBe(heading);
+  });
+
+  it("heads an SSH connect through a jump host by its stage (#9389)", async () => {
+    harness.transport.setSession(TAB_ID, connecting());
+    render({ details: ["port 22", "via bastion"] });
+    await flushSessionRegion();
+    act(() =>
+      recordConnectProgress({ connectId: `${TAB_ID}:0`, stage: "authenticate", status: null })
+    );
+    await flushSessionRegion();
+    expect(headline()).toBe("Signing in to db.internal…");
+    expect(announced()).toBe("Signing in to db.internal…");
+  });
+
+  it("heads a telnet connect with Connecting on every stage (#9389)", async () => {
+    harness.transport.setSession(TAB_ID, connecting());
+    render({ sessionType: "telnet", details: [] });
+    await flushSessionRegion();
+    expect(headline()).toBe("Connecting to db.internal…");
+    act(() => recordConnectProgress({ connectId: `${TAB_ID}:0`, stage: "session", status: null }));
+    await flushSessionRegion();
+    expect(headline()).toBe("Connecting to db.internal…");
+  });
+
+  it("heads an agent-hosted connect with Connecting (#9389)", async () => {
+    harness.transport.setSession(TAB_ID, connecting());
+    render({ viaAgent: true });
+    await flushSessionRegion();
+    expect(headline()).toBe("Connecting to db.internal…");
+    expect(announced()).toBe("Connecting to db.internal…");
+  });
+
   it("marks the reported stage failed when the connect fails", () => {
     recordConnectProgress({ connectId: `${TAB_ID}:0`, stage: "hostKey", status: null });
     useAppStore.setState({ terminalSpawnErrors: { [TAB_ID]: "SSH handshake failed" } });

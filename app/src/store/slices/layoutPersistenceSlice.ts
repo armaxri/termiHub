@@ -56,6 +56,7 @@ import { toast } from "@/components/ui";
 import { getAllLeaves } from "@/utils/panelTree";
 import { currentAgentsView } from "@/store/agentsBridge";
 import { currentConnectionsView } from "@/store/connectionsBridge";
+import { loadConnections } from "@/services/storage";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { errorMessage } from "@/utils/errorMessage";
 import { createLayoutCommit } from "./layoutCommit";
@@ -213,6 +214,18 @@ export interface LayoutPersistenceSlice {
    * no-op when nothing is stored.
    */
   promptRestore: () => Promise<void>;
+
+  /**
+   * Rebuild the pending {@link restorePrompt} from the connections that are
+   * loaded now (#9378). The prompt waits while the unlock or recovery dialog is
+   * open (#9369), but it was built before that dialog closed, so it may list
+   * tabs against connections that had not loaded or were reset. The
+   * {@link SessionRestoreDialog} calls this once that dialog closes: it reloads
+   * the connections from disk and summarizes the stored session again, so a
+   * tab whose connection is gone reads "connection deleted" (#8957) instead of
+   * failing on reopen. A no-op when no prompt is pending.
+   */
+  refreshRestorePrompt: () => Promise<void>;
 
   /**
    * Resolve the restore prompt with "Restore": optionally persist
@@ -921,6 +934,40 @@ export const createLayoutPersistenceSlice: StateCreator<
         // failed restore and start fresh.
         frontendLog("workspace", `Failed to load last session for prompt: ${errorMessage(err)}`);
         toast.failure({ title: "Couldn't load the previous session", reason: err });
+      }
+    },
+
+    refreshRestorePrompt: async () => {
+      const pending = get().restorePrompt;
+      if (!pending) return;
+      // The connections as they are now on disk: after an unlock or a reset the
+      // region may still lag behind, and a failed reload keeps what it holds.
+      let connections = currentConnectionsView().connections;
+      try {
+        connections = (await loadConnections()).connections;
+      } catch (err) {
+        frontendLog("workspace", `Reload before the restore prompt failed: ${errorMessage(err)}`);
+      }
+      try {
+        const session = await apiLoadLastSession();
+        // The prompt was answered or replaced meanwhile.
+        if (get().restorePrompt !== pending) return;
+        const summary =
+          session && session.tabGroups.length > 0
+            ? await summarizeLastSession(session, connections)
+            : null;
+        if (get().restorePrompt !== pending) return;
+        // Nothing left to reopen: close the prompt the same way as when no
+        // session was stored.
+        if (!summary || summary.tabCount === 0) {
+          set({ restorePrompt: null });
+          return;
+        }
+        set({ restorePrompt: summary });
+        void probeRestorePromptReachability(summary, get, set);
+      } catch (err) {
+        // Keep the prompt as it was: it still reopens what it can.
+        frontendLog("workspace", `Failed to rebuild the restore prompt: ${errorMessage(err)}`);
       }
     },
 

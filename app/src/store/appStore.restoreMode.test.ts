@@ -74,7 +74,7 @@ import { saveLastSession, loadLastSession, clearLastSession } from "@/services/l
 setupConnectionsRegion();
 setupSettingsRegion();
 setupAgentsRegion();
-import { saveSettings } from "@/services/storage";
+import { loadConnections, saveSettings } from "@/services/storage";
 import { summarizeLastSession } from "@/utils/restoreMode";
 import type { LastSession } from "@/types/lastSession";
 import type { SavedConnection } from "@/types/connection";
@@ -201,6 +201,114 @@ describe("startup restore mode", () => {
       await useAppStore.getState().promptRestore();
 
       expect(useAppStore.getState().restorePrompt).toBeNull();
+    });
+  });
+
+  describe("refreshRestorePrompt (#9378)", () => {
+    const prod = {
+      id: "conn-prod",
+      name: "prod",
+      config: { type: "ssh", config: { host: "prod", port: 22, username: "me" } },
+    } as unknown as SavedConnection;
+    const sshSession: LastSession = {
+      version: "1",
+      activeGroupIndex: 0,
+      tabGroups: [
+        {
+          name: "Restored",
+          layout: { type: "leaf", tabs: [{ connectionRef: "conn-prod", title: "prod" }] },
+        },
+      ],
+    };
+    const builtWhileLocked = {
+      tabCount: 1,
+      tabs: [{ title: "prod", typeLabel: "SSH" }],
+    };
+
+    it("rebuilds the list from the connections loaded after the unlock", async () => {
+      // Locked store: the prompt is built before any connection has loaded.
+      mockLoad.mockResolvedValue(sshSession);
+      mockSummarize.mockResolvedValueOnce(builtWhileLocked);
+      await useAppStore.getState().promptRestore();
+      expect(mockSummarize).toHaveBeenLastCalledWith(sshSession, []);
+
+      // Unlocked: the reload finds the connection; the list is built from it.
+      vi.mocked(loadConnections).mockResolvedValueOnce({
+        connections: [prod],
+        folders: [],
+        agents: [],
+        externalErrors: [],
+      });
+      const rebuilt = {
+        tabCount: 1,
+        tabs: [
+          {
+            title: "prod",
+            typeLabel: "SSH",
+            target: { kind: "host" as const, host: "prod", port: 22 },
+          },
+        ],
+      };
+      mockSummarize.mockResolvedValueOnce(rebuilt);
+      await useAppStore.getState().refreshRestorePrompt();
+
+      expect(mockSummarize).toHaveBeenLastCalledWith(sshSession, [prod]);
+      expect(useAppStore.getState().restorePrompt?.tabs[0].target).toEqual(rebuilt.tabs[0].target);
+    });
+
+    it("marks a tab whose connection is gone after a reset", async () => {
+      mockLoad.mockResolvedValue(sshSession);
+      useAppStore.setState({ restorePrompt: builtWhileLocked });
+      const gone = {
+        tabCount: 1,
+        tabs: [
+          {
+            title: "prod",
+            typeLabel: "SSH",
+            reachability: "unreachable" as const,
+            unreachableReason: "connection deleted",
+          },
+        ],
+      };
+      mockSummarize.mockResolvedValueOnce(gone);
+
+      await useAppStore.getState().refreshRestorePrompt();
+
+      expect(mockSummarize).toHaveBeenLastCalledWith(sshSession, []);
+      expect(useAppStore.getState().restorePrompt?.tabs[0]).toMatchObject({
+        reachability: "unreachable",
+        unreachableReason: "connection deleted",
+      });
+    });
+
+    it("closes the prompt when nothing is left to reopen", async () => {
+      mockLoad.mockResolvedValue(null);
+      useAppStore.setState({ restorePrompt: builtWhileLocked });
+
+      await useAppStore.getState().refreshRestorePrompt();
+
+      expect(useAppStore.getState().restorePrompt).toBeNull();
+    });
+
+    it("does nothing when no prompt is pending", async () => {
+      await useAppStore.getState().refreshRestorePrompt();
+
+      expect(mockSummarize).not.toHaveBeenCalled();
+      expect(useAppStore.getState().restorePrompt).toBeNull();
+    });
+
+    it("leaves a prompt answered meanwhile alone", async () => {
+      mockLoad.mockResolvedValue(sshSession);
+      useAppStore.setState({ restorePrompt: builtWhileLocked });
+      vi.mocked(loadConnections).mockImplementationOnce(async () => {
+        useAppStore.setState({ restorePrompt: null });
+        return { connections: [prod], folders: [], agents: [], externalErrors: [] };
+      });
+
+      await useAppStore.getState().refreshRestorePrompt();
+
+      expect(useAppStore.getState().restorePrompt).toBeNull();
+      expect(mockSummarize).not.toHaveBeenCalled();
     });
   });
 

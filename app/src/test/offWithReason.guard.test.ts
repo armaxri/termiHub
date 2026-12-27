@@ -59,7 +59,7 @@ const PLAIN_DISABLED_ROWS: Record<string, number> = {
   "components/Terminal/SerialLineMenuItems.tsx": 1,
   "components/Terminal/TabManagementMenu.tsx": 2,
   "components/Terminal/WindowPickerItems.tsx": 1,
-  "components/ui/ResponsiveToolbar.tsx": 2,
+  "components/ui/ResponsiveToolbar.tsx": 1,
   "components/ui/RowMenuItems.tsx": 2,
 };
 

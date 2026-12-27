@@ -1,16 +1,29 @@
 import { useState, useCallback, useId } from "react";
-import { WifiOff, RefreshCw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { currentAgentsView } from "@/store/agentsBridge";
-import { Button, ContentOverlay, DetailsList, DetailsRow, Spinner } from "@/components/ui";
+import { useProjectedAgents } from "@/store/useProjectedAgents";
+import { useAgentListLoad } from "@/store/agentListLoad";
+import { ConnectProgress } from "@/components/ui/ConnectProgress";
+import { DetailsList, DetailsRow } from "@/components/ui";
 import { AgentErrorMeta } from "@/types/terminal";
-import { resolveConnectionCredential } from "@/utils/resolveConnectionCredential";
-import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlocked";
-import { errorMessage } from "@/utils/errorMessage";
-import { ICON_SIZE } from "@/components/ui/iconSize";
+import { connectAgentWithCredentials } from "@/utils/connectAgent";
+import { classifyAgentError, type ClassifiedAgentError } from "@/utils/classifyAgentError";
+import { focusRequestForFailure } from "@/utils/connectFailureActions";
+import { findLeafByTab } from "@/utils/panelTree";
+import { getLayoutRenderTree } from "@/store/layoutSelectors";
+import { clock } from "@/utils/clock";
+import { t } from "@/i18n/catalog";
 import "./AgentErrorTab.css";
-import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
+import { ConnectFailureActions, ConnectFailureCause } from "./ConnectFailure";
+import { ConnectTypeIcon } from "./ConnectTypeIcon";
+import { NetworkStepButton } from "./NetworkStepButton";
 import { DeletedConnectionTab } from "./DeletedConnectionTab";
+import {
+  agentErrorTabCanRetry,
+  agentErrorTabCause,
+  agentErrorTabHeading,
+  agentErrorTabReason,
+  agentHostOf,
+} from "./agentErrorTabCause";
 
 interface AgentErrorTabProps {
   tabId: string;
@@ -18,11 +31,15 @@ interface AgentErrorTabProps {
   isVisible: boolean;
 }
 
+/** The connect screen's type chip for an agent's placeholder. */
+const AGENT_TYPE_LABEL = "Remote agent";
+
 /**
  * Shown in place of a terminal when a workspace agent connection cannot be established.
- * Styled like a terminal so it fits naturally in split panels and the zoom overlay.
- * The reconnect button re-attempts the full agent session and, on success, replaces
- * all error tabs for that agent with live terminal tabs.
+ * It rests on the shared connect-failure screen (#9386): the agent row's words
+ * for why, the backend's behind Details, and only the actions that can help.
+ * The tab turns into a live session as soon as its agent connects, from here
+ * or anywhere else (`wireAgentErrorTabResolver`).
  */
 export function AgentErrorTab({ tabId, meta, isVisible }: AgentErrorTabProps) {
   // A deleted saved connection's placeholder (#8957) shares this tab's look.
@@ -36,111 +53,145 @@ export function AgentErrorTab({ tabId, meta, isVisible }: AgentErrorTabProps) {
       />
     );
   }
-  return <AgentUnavailableTab meta={meta} isVisible={isVisible} />;
+  return <AgentUnavailableTab tabId={tabId} meta={meta} isVisible={isVisible} />;
 }
 
-/** The unreachable agent's placeholder, with its reconnect button. */
-function AgentUnavailableTab({ meta, isVisible }: Omit<AgentErrorTabProps, "tabId">) {
-  const [isReconnecting, setIsReconnecting] = useState(false);
-  const [reconnectError, setReconnectError] = useState<string | null>(null);
+/** The unreachable agent's placeholder, on the shared connect-failure screen. */
+function AgentUnavailableTab({ tabId, meta, isVisible }: AgentErrorTabProps) {
+  const [attempting, setAttempting] = useState(false);
+  const [lastAttempt, setLastAttempt] = useState<ClassifiedAgentError | null>(null);
+  const [startedAt, setStartedAt] = useState(() => clock.now());
   const detailsId = useId();
-  const reconnectErrorId = useId();
 
+  const view = useProjectedAgents();
+  const listLoad = useAgentListLoad(meta.agentId);
   const connectRemoteAgent = useAppStore((s) => s.connectRemoteAgent);
+  const requestPassword = useAppStore((s) => s.requestPassword);
   const resolveAgentErrorTabs = useAppStore((s) => s.resolveAgentErrorTabs);
+  const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
+  const closeTab = useAppStore((s) => s.closeTab);
 
-  const handleReconnect = useCallback(async () => {
-    setIsReconnecting(true);
-    setReconnectError(null);
+  const agent = view.remoteAgents.find((a) => a.id === meta.agentId);
+  const cause = agentErrorTabCause(meta, view, listLoad, lastAttempt);
+  const host = agentHostOf(view, meta.agentId);
+
+  const handleRetry = useCallback(async () => {
+    if (!agent) return;
+    setStartedAt(clock.now());
+    setAttempting(true);
+    setLastAttempt(null);
     try {
-      const agent = currentAgentsView().remoteAgents.find((a) => a.id === meta.agentId);
-      let password: string | undefined;
-
-      if (agent) {
-        // Unlock the credential store first if it's a locked master-password
-        // store and this agent uses a stored credential (no-op otherwise).
-        const proceed = await ensureCredentialStoreUnlocked({
-          authMethod: agent.config.authMethod,
-          savePassword: agent.config.savePassword === true,
-          credentialRef: agent.config.credentialRef,
-        });
-        if (!proceed) {
-          setIsReconnecting(false);
-          return;
-        }
-        const resolution = await resolveConnectionCredential(
-          meta.agentId,
-          agent.config.authMethod,
-          agent.config.savePassword === true,
-          agent.config.credentialRef
-        );
-        if (resolution.usedStoredCredential && resolution.password) {
-          password = resolution.password;
-        }
-      }
-
-      await connectRemoteAgent(meta.agentId, password);
-      resolveAgentErrorTabs(meta.agentId);
+      const connected = await connectAgentWithCredentials(agent, {
+        requestPassword,
+        connectRemoteAgent,
+      });
+      if (connected) resolveAgentErrorTabs(meta.agentId);
     } catch (err) {
-      setReconnectError(errorMessage(err));
-      setIsReconnecting(false);
+      setLastAttempt(classifyAgentError(err));
+    } finally {
+      // The attempt has settled: the screen follows the agent from here (#9386).
+      setAttempting(false);
     }
-  }, [meta.agentId, connectRemoteAgent, resolveAgentErrorTabs]);
+  }, [agent, meta.agentId, connectRemoteAgent, requestPassword, resolveAgentErrorTabs]);
 
-  // A failure the user must act on (#4514): the reason lives in the details rows,
-  // and a failed manual reconnect changes the announcement so it is spoken too.
-  const announcement = reconnectError
-    ? `${connectionStateHeading("failed")}. ${reconnectError}`
-    : `Agent connection unavailable. ${meta.agentName}, ${meta.definitionName}: ${meta.error}`;
+  const handleClose = useCallback(() => {
+    const leaf = findLeafByTab(getLayoutRenderTree(), tabId);
+    if (leaf) closeTab(tabId, leaf.id);
+  }, [closeTab, tabId]);
 
+  const failedError = cause.kind === "not-connected" ? cause.error : null;
+  const handleEdit = useCallback(() => {
+    openConnectionEditorTab(
+      meta.agentId,
+      undefined,
+      failedError ? focusRequestForFailure(failedError.kind, "ssh") : undefined
+    );
+  }, [meta.agentId, openConnectionEditorTab, failedError]);
+
+  const common = {
+    target: meta.agentName,
+    typeLabel: AGENT_TYPE_LABEL,
+    typeIcon: <ConnectTypeIcon type="remote-session" />,
+    startedAt,
+  };
+  const closeAction = (
+    <ConnectFailureActions onClose={handleClose} testIds={{ close: "agent-error-close-btn" }} />
+  );
+
+  if (attempting || cause.kind === "connecting") {
+    return (
+      <div className={rootClass(isVisible)} data-testid="agent-error-tab">
+        <ConnectProgress
+          {...common}
+          details={[meta.definitionName]}
+          phase="connecting"
+          actions={closeAction}
+        />
+      </div>
+    );
+  }
+
+  const heading = agentErrorTabHeading(cause);
+  const reason = agentErrorTabReason(cause, meta, host);
+  const canRetry = agentErrorTabCanRetry(cause) && agent !== undefined;
   return (
-    <div
-      className={`agent-error-tab${isVisible ? "" : " agent-error-tab--hidden"}`}
-      data-testid="agent-error-tab"
-    >
-      <ContentOverlay
-        icon={<WifiOff size={ICON_SIZE.hero} className="agent-error-tab__icon" />}
-        heading="Agent connection unavailable"
-        announce="assertive"
-        announcement={announcement}
-        describedBy={reconnectError ? `${detailsId} ${reconnectErrorId}` : detailsId}
+    <div className={rootClass(isVisible)} data-testid="agent-error-tab">
+      <ConnectProgress
+        {...common}
+        phase="failed"
+        heading={heading}
+        timeText=""
+        announcement={`${heading}. ${reason}`}
+        describedBy={detailsId}
         autoFocusPrimaryAction={isVisible}
+        data-testid="agent-error-screen"
         actions={
-          <div className="agent-error-tab__actions">
-            <Button
-              variant="primary"
-              size="sm"
-              icon={
-                isReconnecting ? (
-                  <Spinner icon={RefreshCw} size={ICON_SIZE.sm} label={null} />
-                ) : (
-                  <RefreshCw size={ICON_SIZE.sm} />
-                )
-              }
-              onClick={() => void handleReconnect()}
-              disabled={isReconnecting}
-              data-testid="agent-error-reconnect-btn"
-            >
-              {isReconnecting
-                ? connectionStateHeading("reconnecting")
-                : connectionVerb("reconnect")}
-            </Button>
-            {reconnectError && (
-              <span id={reconnectErrorId} className="agent-error-tab__reconnect-error">
-                {reconnectError}
-              </span>
-            )}
-          </div>
+          <ConnectFailureActions
+            onRetry={canRetry ? () => void handleRetry() : undefined}
+            onEdit={canRetry ? handleEdit : undefined}
+            editLabel={t("agent.action.edit")}
+            onClose={handleClose}
+            afterRetry={
+              failedError && (
+                <NetworkStepButton
+                  errorKind={failedError.kind}
+                  host={host}
+                  testId="agent-error-network-step-btn"
+                />
+              )
+            }
+            testIds={{
+              retry: "agent-error-reconnect-btn",
+              edit: "agent-error-edit-btn",
+              close: "agent-error-close-btn",
+            }}
+          />
         }
       >
-        <DetailsList id={detailsId}>
-          <DetailsRow label="Agent">{meta.agentName}</DetailsRow>
-          <DetailsRow label="Connection">{meta.definitionName}</DetailsRow>
-          <DetailsRow label="Reason" tone="error">
-            {meta.error}
-          </DetailsRow>
-        </DetailsList>
-      </ContentOverlay>
+        {/* The shared details list of a placeholder tab (#9020); the reason is
+            the shared failure cause, with the backend's words behind Details. */}
+        <div className="agent-error-tab__details">
+          <DetailsList id={detailsId}>
+            <DetailsRow label="Agent">{meta.agentName}</DetailsRow>
+            <DetailsRow label="Connection">{meta.definitionName}</DetailsRow>
+            <DetailsRow label="Reason" tone="error">
+              <ConnectFailureCause
+                cause={{
+                  kind: failedError?.kind ?? "other",
+                  message: failedError?.rawError ?? "",
+                  hint: { text: reason },
+                }}
+                testId="agent-error-cause"
+              />
+            </DetailsRow>
+          </DetailsList>
+        </div>
+      </ConnectProgress>
     </div>
   );
+}
+
+/** The root's class: hidden while another tab of the panel is shown. */
+function rootClass(isVisible: boolean): string {
+  return `agent-error-tab${isVisible ? "" : " agent-error-tab--hidden"}`;
 }

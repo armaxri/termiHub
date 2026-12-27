@@ -252,3 +252,6 @@ export type { MoreBelowProps } from "./MoreBelow";
 
 export { DetailsList, DetailsRow } from "./DetailsList";
 export type { DetailsListProps, DetailsRowProps } from "./DetailsList";
+
+export { KeyCap, Shortcut, shortcutSteps } from "./KeyCap";
+export type { KeyCapProps, ShortcutProps } from "./KeyCap";

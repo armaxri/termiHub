@@ -1188,3 +1188,7 @@ mod side_channel_lifecycle;
 /// Failures that wait on the user stop auto-reconnect (#6756).
 #[path = "graphical_supervisor_decision_tests.rs"]
 mod user_decision;
+
+/// The reconnecting tab's countdown, last-attempt reason and Retry now (#9388).
+#[path = "graphical_reconnect_progress_tests.rs"]
+mod reconnect_progress;

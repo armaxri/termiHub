@@ -45,10 +45,3 @@
   gap: var(--spacing-sm);
   min-height: 48px;
 }
-
-.agent-error-tab__reconnect-error {
-  color: var(--color-error);
-  font-size: var(--font-size-xs, var(--font-size-sm));
-  max-width: 480px;
-  text-align: center;
-}

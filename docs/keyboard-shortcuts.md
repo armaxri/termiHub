@@ -66,6 +66,28 @@ Windows/Linux they ship unbound: `Alt+Shift+<Arrow>` is Focus panel,
 `Ctrl+Alt+<Arrow>` switches workspaces. Bind them in Settings → Keyboard or run
 them from the command palette.
 
+### Keys every keyboard layout can press
+
+Some defaults use a key that German and French keyboards type only with
+<kbd>Option</kbd>/<kbd>AltGr</kbd> (`\`, `[`, `]`) or as a dead key (`` ` ``).
+Those actions keep their key and get a second one built from a letter or a
+named key, which works on every layout:
+
+| Action                       | Default (macOS / Win+Linux)            | Also (macOS / Win+Linux)                                       |
+| ---------------------------- | -------------------------------------- | -------------------------------------------------------------- |
+| New terminal                 | `` Cmd+Shift+` `` / `` Ctrl+Shift+` `` | `Cmd+T` / `Alt+Shift+N`                                        |
+| Split right                  | `Cmd+\` / `Alt+Shift+\`                | `Cmd+D` / `Alt+Shift+D`                                        |
+| Split down                   | `Cmd+Shift+\` / `Alt+Shift+-`          | `Cmd+Shift+D` / (`Alt+Shift+-` already works)                  |
+| Next / previous tab group    | `Cmd+Shift+]` `[` / `Ctrl+Shift+]` `[` | `Cmd+Shift+PageDown` `PageUp` / `Ctrl+Shift+PageDown` `PageUp` |
+| File browser: back / forward | `Cmd+[` `]` / `Alt+Left` `Right`       | `Cmd+Left` `Right` / —                                         |
+
+Menus, tooltips and the command palette name the second key next to the
+first, e.g. ``Ctrl+Shift+` / Shift+Alt+N``; the shortcuts overlay and Settings →
+Keyboard list every key. `` Cmd+Shift+` `` is also macOS's "previous window"
+key on US layouts, so `Cmd+T` is the dependable New terminal key on a Mac.
+Rebinding an action replaces both keys. A test keeps every default pressable
+on US, German and French layouts.
+
 ### Chords termiHub keeps clear of
 
 - **Close tab group is `Ctrl+Shift+F4`** on Windows/Linux, not `Ctrl+Shift+Q`.
@@ -113,7 +135,8 @@ terminal**; the same keys with <kbd>Shift</kbd> change the **interface size**
   it is not 100 %, the status bar shows it ("Interface 120 %"); click it for a menu of sizes
   with the current one ticked, **Increase interface size**, **Decrease interface size** and **Reset interface size**.
 - **German and other layouts**: <kbd>Ctrl</kbd>+<kbd>+</kbd> (the unshifted "+"
-  key) increases the text size, and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>0</kbd>
+  key) increases the text size — the shortcuts overlay and Settings → Keyboard
+  say so next to `Ctrl+=` — and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>0</kbd>
   resets the interface size even though it types "=". When two bindings differ
   only by Shift, the exact match wins over the Shift-tolerant one.
 - **Increase interface size on a layout with its own "+" key** (German, Austrian,
@@ -148,18 +171,18 @@ the command palette and **Settings → Keyboard** all use it. A toggle
 row says what a click does now ("Stop broadcasting input", "Unpin tab"); typing
 an action's old name in the palette still finds it.
 
-| Toolbar control          | macOS                   | Windows / Linux               |
-| ------------------------ | ----------------------- | ----------------------------- |
-| New terminal             | `` Cmd+Shift+` ``       | `` Ctrl+Shift+` ``            |
-| Split right / Split down | `Cmd+\` / `Cmd+Shift+\` | `Alt+Shift+\` / `Alt+Shift+-` |
-| Close panel              | `Option+Cmd+W`          | `Alt+Shift+W`                 |
-| Merge panels             | unbound                 | unbound                       |
-| Even out panels          | unbound                 | unbound                       |
-| Toggle sidebar           | `Cmd+B`                 | `Ctrl+Shift+B`                |
-| Broadcast input          | `Cmd+Shift+B`           | `Alt+Shift+B`                 |
-| Log session output       | unbound                 | unbound                       |
-| Record automation        | unbound                 | unbound                       |
-| Run automation…          | unbound                 | unbound                       |
+| Toolbar control          | macOS                                                | Windows / Linux                                            |
+| ------------------------ | ---------------------------------------------------- | ---------------------------------------------------------- |
+| New terminal             | `` Cmd+Shift+` `` / `Cmd+T`                          | `` Ctrl+Shift+` `` / `Alt+Shift+N`                         |
+| Split right / Split down | `Cmd+\` / `Cmd+Shift+\` (or `Cmd+D` / `Cmd+Shift+D`) | `Alt+Shift+\` / `Alt+Shift+-` (or `Alt+Shift+D` for right) |
+| Close panel              | `Option+Cmd+W`                                       | `Alt+Shift+W`                                              |
+| Merge panels             | unbound                                              | unbound                                                    |
+| Even out panels          | unbound                                              | unbound                                                    |
+| Toggle sidebar           | `Cmd+B`                                              | `Ctrl+Shift+B`                                             |
+| Broadcast input          | `Cmd+Shift+B`                                        | `Alt+Shift+B`                                              |
+| Log session output       | unbound                                              | unbound                                                    |
+| Record automation        | unbound                                              | unbound                                                    |
+| Run automation…          | unbound                                              | unbound                                                    |
 
 Session logging, recording and running ship **unbound**: no free combo reads
 naturally for them without taking a key that shells, tmux or vim use, and they
@@ -523,10 +546,14 @@ The tab strip has one Tab stop: the active tab. When a tab has focus:
 focus, and <kbd>Tab</kbd> moves into their panel. Closing a tab with a live session asks
 first, exactly as its **X** does (see [Closing tabs](#closing-tabs)).
 
-A **tab-group chip** above the strip answers to:
+The tab-group chips above the strip are a tab list too, with one Tab stop: the
+shown group's chip. **N more** and **New tab group** are their own Tab stops after
+it. When a chip has focus:
 
 | Key                                                                         | Action                          |
 | --------------------------------------------------------------------------- | ------------------------------- |
+| <kbd>←</kbd> / <kbd>→</kbd> / <kbd>Home</kbd> / <kbd>End</kbd>              | Move to another chip in view    |
+| <kbd>Enter</kbd> / <kbd>Space</kbd>                                         | Show the tab group              |
 | <kbd>F2</kbd>                                                               | Rename the tab group in place   |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd>                                    | Close the tab group             |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>→</kbd> | Move the tab group left / right |
@@ -720,6 +747,24 @@ mean Back / Forward (<kbd>Alt</kbd>+<kbd>←</kbd>, <kbd>Cmd</kbd>+<kbd>←</kbd
 Focus panel, tab reordering or, on Linux desktops, workspace switching, and
 <kbd>F6</kbd> moves between the window's regions. While the remote pane has no session
 picked, <kbd>→</kbd> lands on its session picker.
+
+## Transfers panel keys
+
+The Transfers panel's list, and the transfer list in a remote desktop's Files popover,
+is one Tab stop, like the sidebar lists. Each control names the file it acts on
+("Pause report.pdf", "Remove report.pdf from the list"). When a row has focus:
+
+| Key                              | Action                                                          |
+| -------------------------------- | --------------------------------------------------------------- |
+| <kbd>↑</kbd> / <kbd>↓</kbd>      | Move to the row above or below                                  |
+| <kbd>Home</kbd> / <kbd>End</kbd> | Move to the first or last row                                   |
+| <kbd>→</kbd> / <kbd>←</kbd>      | Move to the row's controls and along them; ← returns to the row |
+| <kbd>Enter</kbd>                 | Open or close a folder row's files                              |
+| <kbd>A–Z</kbd> / <kbd>0–9</kbd>  | Type a name to jump to the next row that starts with it         |
+
+When a removed row had focus, the row now in its place takes it. Minimizing the panel
+moves focus to the status-bar Transfers item, and the panel does not collapse by itself
+while focus is in it.
 
 ## Terminal search keys
 

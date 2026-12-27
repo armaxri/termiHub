@@ -4,7 +4,7 @@ import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { t } from "@/i18n/catalog";
 import { useEditorSave } from "@/hooks/useEditorSave";
 import { SAVE_FAILED, SAVE_NEEDS_FIELDS } from "@/utils/editorSave";
-import { useConnectAgent } from "@/hooks/useConnectAgent";
+import { useConnectAgent, useConnectAgentDefinition } from "@/hooks/useConnectAgent";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { useState, useCallback, useEffect, useRef, useMemo, useId } from "react";
 import type { ReactNode } from "react";
@@ -117,6 +117,7 @@ import { saveUnlessRefused, useRefusedSave } from "@/components/ui/useRefusedSav
 import { deriveConnectionName, uniqueName } from "./derivedName";
 import { TestFailureActions } from "./TestFailureActions";
 import {
+  agentTestReachedText,
   classifyTestFailure,
   testFailureFieldLabel,
   testReachedText,
@@ -144,7 +145,12 @@ import {
   migrateLegacySshTunnel,
   routeConditionValues,
 } from "@/utils/sshRoute";
-import { remoteAgentConfigToRecord, toRemoteAgentConfig } from "@/utils/remoteAgentConfig";
+import {
+  agentSshTestConfig,
+  remoteAgentConfigToRecord,
+  sameAgentTransport,
+  toRemoteAgentConfig,
+} from "@/utils/remoteAgentConfig";
 import { AgentSettingsForm } from "./AgentSettingsForm";
 import { buildTypeDefaults } from "./connectionTypeDefaults";
 import { labelLocalShellSchema } from "./localShellSchema";
@@ -174,6 +180,7 @@ import "./ConnectionEditor.css";
 import { errorMessage } from "@/utils/errorMessage";
 import { connectFailureTitle } from "@/utils/failureTitles";
 import { requestRemoteAgentReveal } from "@/components/Sidebar/remoteAgentReveal";
+import { whenAgentInView } from "@/store/agentsBridge";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import {
@@ -400,6 +407,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   const renameTab = useAppStore((s) => s.renameTab);
   // The Agent page's Connect agent, as on the agent's row (#8518).
   const connectAgent = useConnectAgent();
+  // Save and connect of the remote-agent editor connects the saved agent (#9358).
+  const connectAgentDefinition = useConnectAgentDefinition();
   const retargetConnectionEditorFolder = useAppStore((s) => s.retargetConnectionEditorFolder);
   const retargetConnectionEditor = useAppStore((s) => s.retargetConnectionEditor);
   const openTunnelEditorTab = useAppStore((s) => s.openTunnelEditorTab);
@@ -1136,9 +1145,12 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // a connect-time backend error.
   const [schemaValid, setSchemaValid] = useState(true);
   const [schemaErrors, setSchemaErrors] = useState<Record<string, string>>({});
+  // Whether the schema form has reported once, so `stillNeeded` is known (#9359).
+  const [schemaValidityReported, setSchemaValidityReported] = useState(false);
   const handleFormValidityChange = useCallback((valid: boolean, errors: Record<string, string>) => {
     setSchemaValid(valid);
     setSchemaErrors(errors);
+    setSchemaValidityReported(true);
   }, []);
 
   /** Whether the connection can be saved: named, unique, valid form + jump hosts. */
@@ -1812,7 +1824,26 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     }
 
     const result = await saveConnection();
-    if (!result || "connectionState" in result.entry) return;
+    if (!result) return;
+    if ("connectionState" in result.entry) {
+      // A remote agent (#9358): saved and revealed in the sidebar, it connects
+      // the way the row's Connect does, prompts and failure toast included. A
+      // host without the agent says so, and its row offers Set up agent.
+      const saved = result.entry;
+      closeThisTab();
+      // The connect reads the agent from the store, so wait for the save there.
+      const agent = await whenAgentInView(
+        (a) => a.id === saved.id && sameAgentTransport(a.config, saved.config)
+      );
+      if (!agent) {
+        frontendLog("connection_editor", `Saved agent ${saved.id} did not appear to connect`);
+        // toast-policy: explains-outcome — the agent was saved but not connected
+        toast.info(`${saved.name} was saved. Connect it from its row in the sidebar.`);
+        return;
+      }
+      if (agent.connectionState === "disconnected") await connectAgentDefinition(agent);
+      return;
+    }
     const saved = result.entry;
     // Bind the tab to the saved connection the way a sidebar connect does
     // (#5257, #5258): schedules find their targets and a transfer's resume
@@ -1930,6 +1961,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     canSave,
     focusFirstInvalidField,
     generatedKey,
+    connectAgentDefinition,
   ]);
 
   // The Button shows no error of its own (`errorToast={false}`): a failure the
@@ -2078,21 +2110,25 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       return null;
     });
     try {
-      // An SSH host-key prompt of the test names the connection (#5943).
-      const outcome = await testTerminal(config, connectId, {
+      // An SSH host-key prompt of the test names the connection (#5943). A
+      // remote agent's Test probes its SSH transport only (#9358).
+      const probe = isAgentTransportMode ? agentSshTestConfig(config.config) : config;
+      const outcome = await testTerminal(probe, connectId, {
         reviewCert: unlistenCertPrompt !== null,
         connectionName: name,
       });
       // A jump host that references a saved connection is named by it (#8889);
       // an RDP line reads the security the server negotiated (#9119).
       setTestReached(
-        testReachedText(
-          selectedType,
-          connSettings,
-          name,
-          (id) => connections.find((c) => c.id === id)?.name,
-          outcome
-        )
+        isAgentTransportMode
+          ? agentTestReachedText(connSettings, name)
+          : testReachedText(
+              selectedType,
+              connSettings,
+              name,
+              (id) => connections.find((c) => c.id === id)?.name,
+              outcome
+            )
       );
       setTestFailure(null);
       setTestOutcome("success");
@@ -2100,7 +2136,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       // A failure shows beside the Test button, classified like the connect
       // overlay's (#6645); a cancel says so there too (#5859). No toast.
       const canceled = testCanceledRef.current;
-      setTestFailure(canceled ? null : classifyTestFailure(err, selectedType, connSettings));
+      setTestFailure(
+        canceled
+          ? null
+          : classifyTestFailure(err, isAgentTransportMode ? "ssh" : selectedType, connSettings)
+      );
       setTestOutcome(canceled ? "canceled" : "failed");
       // Rethrow so the async Button leaves its pending state to idle rather than
       // flashing success on a failed or canceled test (its own error toast is
@@ -2131,7 +2171,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // A failed test's line and its "Go to <field>" step (#6645).
   const shownFailure = testOutcome === "failed" ? testFailure : null;
   const failureFieldLabel = shownFailure
-    ? testFailureFieldLabel(currentTypeInfo?.schema, shownFailure)
+    ? testFailureFieldLabel(
+        isAgentTransportMode ? AGENT_SCHEMA : currentTypeInfo?.schema,
+        shownFailure
+      )
     : null;
 
   // The user's verdict on the test's certificate review (#4510): close the
@@ -2175,9 +2218,12 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
 
   // Which footer action is primary (#5755): a new connection or agent
   // connection is saved to be used, so "Save and connect" is primary; editing
-  // an existing one keeps "Save". The remote-agent editor has no connect action.
-  const saveAndConnectIsPrimary =
-    !isAgentTransportMode && (isAgentDefinitionMode ? !existingAgentDef : !existingConnection);
+  // an existing one keeps "Save". A new remote agent too (#9358).
+  const saveAndConnectIsPrimary = isAgentTransportMode
+    ? !existingAgent
+    : isAgentDefinitionMode
+      ? !existingAgentDef
+      : !existingConnection;
   // The primary footer Button. Enter clicks it, so the keyboard runs the same
   // action — with the same pending state and error handling — as the button
   // the user sees highlighted.
@@ -2192,8 +2238,27 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     exemptSelector: '[data-testid="jump-host-section"]',
   });
 
-  // Autofocus (and select any prefilled name when editing) the primary field.
-  const nameRef = useAutofocusSelect<HTMLInputElement>();
+  // Where the caret starts (#9359), decided once at mount:
+  // - editing: the Name, selected, for a rename;
+  // - a new connection whose type the caller did not choose: the Type, the
+  //   decision every field below depends on;
+  // - a new connection opened on a type or target (a prefill, a carried draft,
+  //   a new remote agent): the first still-needed field, else the primary
+  //   action.
+  // A failed connect's focus request (#5183) wins over all three.
+  const [initialFocus] = useState<"name" | "type" | "still-needed" | null>(() => {
+    if (meta.focusRequest) return null;
+    const isEditing = isAgentDefinitionMode
+      ? !!existingAgentDef
+      : editingConnectionId !== "new" && editingConnectionId !== "new-remote-agent";
+    if (isEditing) return "name";
+    if (prefilled || carriedDraft || editingConnectionId === "new-remote-agent") {
+      return "still-needed";
+    }
+    return "type";
+  });
+  // Autofocus (and select any prefilled name when editing) the Name.
+  const nameRef = useAutofocusSelect<HTMLInputElement>(initialFocus === "name");
 
   // A "Still needed" link: the Name is a top-level input, the rest are schema
   // fields (#7912).
@@ -2346,6 +2411,25 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     credentialStorageChoose,
     isPortableMode,
   ]);
+
+  // A new connection's first focus (#9359): the Type at once; the first
+  // still-needed field once the schema form has said what is missing.
+  const initialFocusDoneRef = useRef(false);
+  useEffect(() => {
+    if (initialFocusDoneRef.current || !initialFocus || initialFocus === "name") return;
+    if (initialFocus === "type") {
+      initialFocusDoneRef.current = true;
+      containerRef.current
+        ?.querySelector<HTMLElement>('[data-testid="connection-editor-type-select"]')
+        ?.focus();
+      return;
+    }
+    if (currentSchema && !schemaValidityReported) return;
+    initialFocusDoneRef.current = true;
+    const first = stillNeeded[0];
+    if (first) goToStillNeededField(first.key);
+    else primaryButtonRef.current?.focus();
+  }, [initialFocus, currentSchema, schemaValidityReported, stillNeeded, goToStillNeededField]);
 
   // Guided Git-for-Windows setup for the local-shell picker (#1692), mirroring
   // the Settings → Default Shell affordance (#1672). The local schema's `shell`
@@ -3039,8 +3123,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         {...TOAST_AVOID_PROPS}
       >
         <div className="connection-editor__actions-test">
-          {/* No agent-session test for a tunnelled VNC/RDP connection (#3241). */}
-          {!isAgentTransportMode && !isAgentTunnelledGraphical && (
+          {/* No agent-session test for a tunnelled VNC/RDP connection (#3241).
+              A remote agent's Test checks its SSH transport (#9358). */}
+          {!isAgentTunnelledGraphical && (
             // A bordered button (#6732): a ghost "Test" read as plain text.
             <Button
               variant="secondary"
@@ -3055,7 +3140,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
               Test
             </Button>
           )}
-          {!isAgentTransportMode && testConnectId && (
+          {testConnectId && (
             <Button
               variant="ghost"
               onClick={handleCancelTest}
@@ -3129,9 +3214,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           Cancel
         </Button>
         {/* One primary per footer, on the right (copy style guide). */}
-        {!isAgentTransportMode && !saveAndConnectIsPrimary && saveAndConnectButton}
+        {!saveAndConnectIsPrimary && saveAndConnectButton}
         {saveButton}
-        {!isAgentTransportMode && saveAndConnectIsPrimary && saveAndConnectButton}
+        {saveAndConnectIsPrimary && saveAndConnectButton}
       </div>
       <UnsavedChangesDialog
         open={pendingCloseRequest?.tabId === tabId}

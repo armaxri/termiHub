@@ -20,6 +20,7 @@ import { isCursorShapeValid, isFramebufferSizeValid } from "./frameBounds";
 import type { Viewport } from "./monitorLayout";
 import { errorMessage } from "@/utils/errorMessage";
 import { LiveRegion } from "@/components/ui/LiveRegion";
+import { Shortcut } from "@/components/ui/KeyCap";
 import { isReleaseChord, useReleaseChordLabel } from "./releaseChord";
 import { KeyTranslator } from "./keyboardInput";
 import {
@@ -602,7 +603,7 @@ export function RemoteDesktopCanvas({
           aria-hidden="true"
           data-testid="remote-desktop-capture-hint"
         >
-          Keyboard captured · <kbd>{chord}</kbd> to release
+          Keyboard captured · <Shortcut keys={chord} /> to release
         </div>
       )}
       {!captured && !viewOnly && (

@@ -14,7 +14,6 @@ import {
   AppWindow,
   LayoutGrid,
   Pin,
-  ServerCrash,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { TerminalTab } from "@/types/terminal";
@@ -89,9 +88,10 @@ export function nonTerminalTabIcon(
   // Every tool tab gets its own icon, never the terminal's `>_` (#6479).
   if (contentType === "network-diagnostic") return networkToolIcon(networkTool);
   if (contentType === "workspace-editor") return LayoutGrid;
-  // A deleted saved connection's placeholder (#8957) shows the broken link.
+  // A deleted saved connection's placeholder (#8957) shows the broken link; an
+  // unavailable agent's keeps its connection icon, as any failed session (#9386).
   if (contentType === "agent-error") {
-    return deletedConnection ? MEANING_ICONS.connectionGone : ServerCrash;
+    return deletedConnection ? MEANING_ICONS.connectionGone : null;
   }
   return contentType === "settings"
     ? SettingsIcon
@@ -418,6 +418,9 @@ export function Tab({
   const statusLabel =
     shownStatus && (statusLabelProp ?? serviceState?.word ?? STATUS_LABELS[shownStatus]);
   const pinned = isPinned(tab);
+  // An unavailable agent's placeholder says why it has no session (#9386).
+  const agentErrorTooltip =
+    tab.contentType === "agent-error" && statusLabel ? `${tabTooltip}\n${statusLabel}` : tabTooltip;
   // The shown tab's output is in view: it never carries the mark (#8360).
   const shownActivity = tab.isActive ? undefined : activity;
   const pinHint = pinned ? pinnedTabHint() : "";
@@ -507,7 +510,7 @@ export function Tab({
                 .filter(Boolean)
                 .join(", ") || undefined
             )
-          : tabTooltip
+          : agentErrorTooltip
       }
       data-testid={`tab-${tab.id}`}
       data-title-floor={titleFloor > 0 ? titleFloor : undefined}

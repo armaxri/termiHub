@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ArrowDownUp, Minus } from "lucide-react";
 import { Button, MoreBelow, Tooltip, toast, TOAST_AVOID_PROPS } from "@/components/ui";
 import { useRowsBelow } from "@/hooks/useRowsBelow";
@@ -17,12 +17,14 @@ import { panelSummaryParts } from "./transferSummary";
 import { TransferSummaryParts } from "./TransferSummaryParts";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { t } from "@/i18n/catalog";
 import "./TransferQueue.css";
 import { clock } from "@/utils/clock";
 import { useTransferHosts } from "./useTransferHosts";
 import { retryableFailedRows, transferListRows } from "./transferRowOrder";
 import { TransferRows } from "./TransferRows";
 import { useDiscardPartialConfirm } from "./useDiscardPartialConfirm";
+import { focusTransferIndicatorWhenShown } from "./TransferQueueIndicator";
 
 // The row order is shared with every transfer list (#9287).
 export { retryableFailedRows, sortQueueRows, sortTransferRows } from "./transferRowOrder";
@@ -44,11 +46,17 @@ export const TRANSFER_PANEL_AUTO_COLLAPSE_MS = 3000;
  * the user minimized stays minimized. Each finished set of transfers collapses at
  * most once, so a user who reopens it from the indicator to look at the rows is
  * not shut out again.
+ *
+ * It never collapses while focus is in the panel (#9404): that would drop a
+ * keyboard user's focus on the page. The collapse waits until focus leaves,
+ * then counts its moment again from there.
  */
 function useAutoCollapse(
   entries: TransferEntry[],
   minimized: boolean,
-  setMinimized: (minimized: boolean) => void
+  setMinimized: (minimized: boolean) => void,
+  panel: RefObject<HTMLElement | null>,
+  focusInside: boolean
 ) {
   const handledSignature = useRef<string | null>(null);
   const autoCollapsed = useRef(false);
@@ -81,12 +89,14 @@ function useAutoCollapse(
     }
     if (handledSignature.current === signature) return;
     const timer = clock.setTimeout(() => {
+      // Focus in the panel: wait until it leaves (this effect runs again).
+      if (panel.current?.contains(document.activeElement)) return;
       handledSignature.current = signature;
       autoCollapsed.current = true;
       setMinimized(true);
     }, TRANSFER_PANEL_AUTO_COLLAPSE_MS);
     return () => clock.clearTimeout(timer);
-  }, [signature, minimized, setMinimized]);
+  }, [signature, minimized, setMinimized, panel, focusInside]);
 }
 
 /**
@@ -122,8 +132,19 @@ export function TransferQueue() {
   const summary = useMemo(() => panelSummaryParts(entries), [entries]);
   const throughput = useMemo(() => summarizeQueueThroughput(entries), [entries]);
   const { hostOf, sharedHost } = useTransferHosts(units);
+  const panel = useRef<HTMLElement | null>(null);
+  // Whether focus is in the panel: the auto-collapse waits for it to leave.
+  const [focusInside, setFocusInside] = useState(false);
 
-  useAutoCollapse(entries, minimized, setMinimized);
+  useAutoCollapse(entries, minimized, setMinimized, panel, focusInside);
+
+  // Minimize with focus in the panel hands it to the status-bar indicator
+  // the panel collapses into (#9404), instead of dropping it on the page.
+  const minimize = useCallback(() => {
+    const hadFocus = panel.current?.contains(document.activeElement) ?? false;
+    setMinimized(true);
+    if (hadFocus) focusTransferIndicatorWhenShown();
+  }, [setMinimized]);
 
   const handleCancelAll = async () => {
     const pending = entries.filter((e) => !isTerminalTransferState(e.state));
@@ -177,9 +198,14 @@ export function TransferQueue() {
     // A named region landmark (#6596): screen-reader landmark navigation and the
     // F6 region cycle both reach it.
     <section
+      ref={panel}
       className="transfer-queue"
       aria-label="Transfers"
       data-testid="transfer-queue"
+      onFocus={() => setFocusInside(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusInside(false);
+      }}
       {...TOAST_AVOID_PROPS}
     >
       <div className="transfer-queue__header">
@@ -205,7 +231,7 @@ export function TransferQueue() {
               aria-label="Minimize transfer panel"
               data-testid="transfer-minimize"
               icon={<Minus size={ICON_SIZE.sm} />}
-              onClick={() => setMinimized(true)}
+              onClick={minimize}
             />
           </Tooltip>
         </div>
@@ -254,17 +280,18 @@ export function TransferQueue() {
             </Button>
           </Tooltip>
         )}
-        <Tooltip content="Remove every transfer that is no longer running from the list" side="top">
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={!hasFinished}
-            data-testid="transfer-clear-finished"
-            onClick={requestClearFinished}
-          >
-            Clear finished
-          </Button>
-        </Tooltip>
+        {/* Off with a reason, never natively disabled (#9404): a cleared list
+            keeps focus on the button instead of dropping it on the page. */}
+        <Button
+          variant="secondary"
+          size="sm"
+          tooltip="Remove every transfer that is no longer running from the list"
+          disabledReason={hasFinished ? null : t("transfer.clearFinished.none")}
+          data-testid="transfer-clear-finished"
+          onClick={requestClearFinished}
+        >
+          Clear finished
+        </Button>
         {hasPending && (
           <Button
             variant="secondary"

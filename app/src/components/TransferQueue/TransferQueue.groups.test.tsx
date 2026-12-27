@@ -131,7 +131,7 @@ describe("folder copies in the Transfers panel (#9133)", () => {
     expect(folderRow().querySelector('[data-testid="transfer-row-bytes"]')?.textContent).toContain(
       "150"
     );
-    expect(query("transfer-queue-summary")?.textContent).toBe("2 active");
+    expect(query("transfer-queue-summary")?.textContent).toBe("2 transferring");
     expect(query("transfer-folder-files")).toBeNull();
   });
 

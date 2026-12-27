@@ -37,9 +37,7 @@ describe("commandPaletteSlice", () => {
     expect(store.getState().commandPaletteOpen).toBe(false);
   });
 
-  it("opens each standalone overlay view and closes back to null", () => {
-    store.getState().openOverlayView("updates");
-    expect(store.getState().overlayView).toBe("updates");
+  it("opens the About overlay view and closes back to null", () => {
     store.getState().openOverlayView("about");
     expect(store.getState().overlayView).toBe("about");
     store.getState().closeOverlayView();

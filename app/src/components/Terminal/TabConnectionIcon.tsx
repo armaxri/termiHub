@@ -6,7 +6,7 @@ import { readConfigString } from "@/utils/connectionConfigFields";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 interface TabConnectionIconProps {
-  tab: Pick<TerminalTab, "config" | "connectionId">;
+  tab: Pick<TerminalTab, "config" | "connectionId"> & Partial<Pick<TerminalTab, "agentErrorMeta">>;
   size?: number;
   className?: string;
 }
@@ -20,14 +20,21 @@ interface TabConnectionIconProps {
 export function TabConnectionIcon({ tab, size = ICON_SIZE.sm, className }: TabConnectionIconProps) {
   const saved = useSavedConnection(tab.connectionId);
   const isAgentSession = tab.config.type === "remote-session";
+  // An unavailable agent's placeholder (#9386) names its definition in its meta.
+  const placeholder = tab.agentErrorMeta?.deletedConnection ? undefined : tab.agentErrorMeta;
   const agentDef = useAgentDefinition(
-    isAgentSession ? readConfigString(tab.config, "agentId") : undefined,
-    isAgentSession ? readConfigString(tab.config, "definitionId") : undefined
+    placeholder?.agentId ?? (isAgentSession ? readConfigString(tab.config, "agentId") : undefined),
+    placeholder?.definitionId ??
+      (isAgentSession ? readConfigString(tab.config, "definitionId") : undefined)
   );
   const source = saved ?? agentDef;
   return (
     <ConnectionIcon
-      config={tab.config}
+      config={
+        agentDef && placeholder
+          ? { type: "remote-session", config: { sessionType: agentDef.sessionType } }
+          : tab.config
+      }
       customIcon={source?.icon}
       iconColor={source?.iconColor}
       iconEmoji={source?.iconEmoji}

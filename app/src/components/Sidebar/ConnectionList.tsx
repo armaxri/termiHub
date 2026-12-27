@@ -57,6 +57,8 @@ import { BulkEditConnectionsDialog } from "./BulkEditConnectionsDialog";
 import { useBulkEditRequest } from "./bulkEditRequest";
 import { Button, Tooltip, SidebarEmptyState, SidebarSearch } from "@/components/ui";
 import { ConnectionsEmptyState } from "./ConnectionsEmptyState";
+import { useLockedStores } from "@/hooks/useLockedStores";
+import { lockedCreateReason } from "@/utils/lockedStores";
 import { HostQueryNoResultsActions } from "./HostQueryNoResultsActions";
 import { REMOTE_AGENTS_PURPOSE } from "./remoteAgentsCopy";
 import { useGuardedConnect } from "@/hooks/useGuardedConnect";
@@ -1059,6 +1061,8 @@ export function ConnectionList() {
 
 function ConnectionListView() {
   const [creatingFolder, setCreatingFolder] = useState(false);
+  // A newer termiHub saved the connections: nothing new can be saved (#9368).
+  const connectionsLocked = useLockedStores().includes("connections");
   // The folder whose Appearance dialog is open (#5020).
   const [appearanceFolderId, setAppearanceFolderId] = useState<string | null>(null);
   const [filterQuery, setFilterQuery] = useState("");
@@ -2111,6 +2115,7 @@ function ConnectionListView() {
             },
             shellChoices,
             onNewTerminal: (choice) => addLocalShellTab({ shell: choice.shell }),
+            lockedReason: connectionsLocked ? lockedCreateReason(["connections"]) : null,
           }),
         ]}
         menuEntries={withImportExportEntry(
