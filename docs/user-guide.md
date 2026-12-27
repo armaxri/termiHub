@@ -256,9 +256,11 @@ last. A view-only session shows **View only** next to the host name. When the Fi
 problem, the Files button carries a warning triangle.
 
 - **Scaling** — the toolbar names the current mode; its menu lists **Fit to tab** (scale, keep
-  the aspect ratio), **1:1 pixel** (native size, scroll when larger) and **Match window** (ask
-  the server for the tab's size, and again when the tab resizes, where the server supports it),
-  with the current one ticked.
+  the aspect ratio), **1:1 pixel** (native size, scroll when larger) and **Resize remote to tab**
+  (ask the server for the tab's size, and again when the tab resizes, where the server supports
+  it), with the current one ticked. In the editor, Resolution **Dynamic (follow tab)** resizes only
+  with **Resize remote to tab**; with another scale mode a line under Resolution says so, and
+  **Switch** sets it.
 - **Monitors** — **Single**, **All local displays** (one remote monitor per display of this
   computer) or **Custom count**. A multi-monitor session shows the whole desktop in one tab; the
   toolbar switches between all monitors and one monitor at a time.

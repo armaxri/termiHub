@@ -65,8 +65,9 @@ per backend.
   framebuffer side at 8192 pixels (`MAX_FRAMEBUFFER_DIMENSION`, at most 256 MiB RGBA) for every
   backend, so a hostile or broken server cannot exhaust memory.
 - **Scale modes** (`ScaleMode`: `fit`, `pixel`, `match`): Fit to tab keeps the aspect ratio, 1:1
-  pixel scrolls, Match window asks the server for the tab's size and follows resizes (RDP Display
-  Control, VNC desktop resize). A server that cannot resize keeps its size and the canvas scales.
+  pixel scrolls, Resize remote to tab asks the server for the tab's size and follows resizes (RDP
+  Display Control, VNC desktop resize). A server that cannot resize keeps its size and the canvas
+  scales.
   Pointer coordinates are mapped back through one helper (`canvasGeometry.ts`) in every mode.
 - **Keyboard.** While the canvas has focus, keys go to the remote and termiHub's own shortcuts are
   off, except the release chord (default Ctrl+Alt+Shift, rebindable, `releaseChord.ts`), which
