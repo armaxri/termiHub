@@ -176,6 +176,7 @@ import type { SshKnownHostsReplacePreview } from "@/types/generated/SshKnownHost
 import type { SshNegotiatedAlgorithms } from "@/types/generated/SshNegotiatedAlgorithms";
 import type { SshTrustedHost } from "@/types/generated/SshTrustedHost";
 import type { StoredConnectionSecrets } from "@/types/generated/StoredConnectionSecrets";
+import type { TelnetCommand } from "@/types/generated/TelnetCommand";
 import type { TestConnectionOutcome } from "@/types/generated/TestConnectionOutcome";
 import type { TrashReceipt } from "@/types/generated/TrashReceipt";
 import type { TrustedPublisher } from "@/types/generated/TrustedPublisher";
@@ -1070,7 +1071,7 @@ export interface Commands {
   };
   send_held_initial_command: { args: { sessionId: string }; result: boolean };
   send_input: { args: { sessionId: string; data: string }; result: unknown };
-  send_telnet_break: { args: { sessionId: string }; result: unknown };
+  send_telnet_command: { args: { sessionId: string; command: TelnetCommand }; result: unknown };
   serial_line_control: {
     args: { sessionId: string; action: SerialLineAction };
     result: SerialLineState;

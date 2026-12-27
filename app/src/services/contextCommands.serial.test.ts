@@ -14,7 +14,7 @@ vi.mock("@/store/appStore", async (importOriginal) => ({
 const api = vi.hoisted(() => ({
   getSerialLineState: vi.fn(),
   serialLineControl: vi.fn(),
-  sendTelnetBreak: vi.fn(),
+  sendTelnetCommand: vi.fn(),
 }));
 vi.mock("@/services/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/api")>()),
@@ -100,7 +100,7 @@ describe("serial line commands", () => {
 describe("Send break on a telnet tab (#9546)", () => {
   it("is available on a direct telnet tab and sends the telnet break", async () => {
     active.tab = serialTab("telnet");
-    api.sendTelnetBreak.mockResolvedValue(undefined);
+    api.sendTelnetCommand.mockResolvedValue(undefined);
     expect(CONTEXT_COMMANDS["serial-send-break"].isAvailable()).toBe(true);
     for (const id of SERIAL.filter((id) => id !== "serial-send-break")) {
       expect(CONTEXT_COMMANDS[id].isAvailable(), id).toBe(false);
@@ -109,7 +109,7 @@ describe("Send break on a telnet tab (#9546)", () => {
     CONTEXT_COMMANDS["serial-send-break"].run();
     await settle();
 
-    expect(api.sendTelnetBreak).toHaveBeenCalledWith("s1");
+    expect(api.sendTelnetCommand).toHaveBeenCalledWith("s1", "break");
     expect(api.serialLineControl).not.toHaveBeenCalled();
   });
 
@@ -127,6 +127,29 @@ describe("Send break on a telnet tab (#9546)", () => {
       expect(CONTEXT_COMMANDS["serial-send-break"].isAvailable()).toBe(false);
       expect(CONTEXT_COMMANDS["serial-send-break"].unavailableReason).toBe(
         "No serial or telnet tab selected"
+      );
+    }
+  });
+});
+
+describe("Are you there on a telnet tab (#9570)", () => {
+  it("is available on a direct telnet tab and sends IAC AYT", async () => {
+    active.tab = serialTab("telnet");
+    api.sendTelnetCommand.mockResolvedValue(undefined);
+    expect(CONTEXT_COMMANDS["telnet-are-you-there"].isAvailable()).toBe(true);
+
+    CONTEXT_COMMANDS["telnet-are-you-there"].run();
+    await settle();
+
+    expect(api.sendTelnetCommand).toHaveBeenCalledWith("s1", "areYouThere");
+  });
+
+  it("is unavailable on a serial tab and a disconnected telnet tab", () => {
+    for (const tab of [serialTab("serial"), serialTab("telnet", null)]) {
+      active.tab = tab;
+      expect(CONTEXT_COMMANDS["telnet-are-you-there"].isAvailable()).toBe(false);
+      expect(CONTEXT_COMMANDS["telnet-are-you-there"].unavailableReason).toBe(
+        "No telnet tab selected"
       );
     }
   });

@@ -59,6 +59,7 @@ import {
   Undo2,
   ZoomOut,
   RotateCcw,
+  MessageCircleQuestion,
   OctagonPause,
   MonitorCheck,
   ToggleRight,
@@ -144,6 +145,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "prev-tab-group": SquareStack,
   // Serial line control (#6753).
   "serial-send-break": OctagonPause,
+  "telnet-are-you-there": MessageCircleQuestion,
   "serial-toggle-dtr": MonitorCheck,
   "serial-toggle-rts": ToggleRight,
   "serial-pulse-dtr": RotateCcw,

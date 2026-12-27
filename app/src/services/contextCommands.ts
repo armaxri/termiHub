@@ -47,7 +47,14 @@ import {
   toggleRtsAction,
   useSerialLineStore,
 } from "@/services/serialLine";
-import { breakTargetOf, runSendBreak, type BreakTarget } from "@/services/sendBreak";
+import {
+  breakTargetOf,
+  isTelnetTerminalTab,
+  runSendBreak,
+  runTelnetCommand,
+  type BreakTab,
+  type BreakTarget,
+} from "@/services/sendBreak";
 import { SERIAL_LINE_ENDINGS, switchLineEnding } from "@/services/serialLineEnding";
 import { toggleLocalEcho } from "@/services/serialLocalEcho";
 import type { SerialLineAction } from "@/types/generated/SerialLineAction";
@@ -545,6 +552,12 @@ async function runOnActiveSerialTab(
   await runSerialLineAction(tab, build(states()[tab.sessionId]));
 }
 
+/** The active tab when it can send telnet commands, as a {@link BreakTab}. */
+function activeTelnetTab(): BreakTab | null {
+  const tab = getActiveTab(useAppStore.getState());
+  return isTelnetTerminalTab(tab) ? { id: tab.id, sessionId: tab.sessionId } : null;
+}
+
 /** The active tab's break target: its serial line or telnet connection. */
 function activeBreakTarget(): BreakTarget | null {
   return breakTargetOf(getActiveTab(useAppStore.getState()));
@@ -561,6 +574,15 @@ const SERIAL_LINE_COMMANDS: Record<string, ContextCommand> = {
       if (target) void runSendBreak(target);
     },
     unavailableReason: "No serial or telnet tab selected",
+  },
+  // A telnet tab's Are You There (#9570), on the same path as its break.
+  "telnet-are-you-there": {
+    isAvailable: () => activeTelnetTab() !== null,
+    run: () => {
+      const tab = activeTelnetTab();
+      if (tab) void runTelnetCommand(tab, "areYouThere");
+    },
+    unavailableReason: "No telnet tab selected",
   },
   "serial-toggle-dtr": {
     isAvailable: () => activeSerialTab() !== null,

@@ -2,14 +2,15 @@
  * "Send break" for the tabs that can send one (#9546): a serial tab holds its
  * line in BREAK (#6753); a telnet tab sends `IAC BRK`, which a console server
  * passes on to its serial port as a BREAK. One action, one menu row and one
- * binding (`serial-send-break`) serve both.
+ * binding (`serial-send-break`) serve both. A telnet tab's "Are you there"
+ * (`IAC AYT`, #9570) goes the same way as its break: one telnet command path.
  */
 import { useSyncExternalStore } from "react";
-import { sendTelnetBreak } from "@/services/api";
+import { sendTelnetCommand } from "@/services/api";
 import { currentAgentsView, onAgentsView } from "@/store/agentsBridge";
 import { toast } from "@/components/ui";
 import { formatClock } from "@/components/Terminal/dropCopy";
-import { t, tf } from "@/i18n/catalog";
+import { t, tf, type MessageId } from "@/i18n/catalog";
 import {
   BREAK_MS,
   isSerialTerminalTab,
@@ -18,6 +19,7 @@ import {
   type TerminalNoteDetail,
 } from "@/services/serialLine";
 import type { SerialLineState } from "@/types/generated/SerialLineState";
+import type { TelnetCommand } from "@/types/generated/TelnetCommand";
 import type { RemoteAgentDefinition } from "@/types/connection";
 import type { TerminalTab } from "@/types/terminal";
 import { readConfigString } from "@/utils/connectionConfigFields";
@@ -41,10 +43,10 @@ export interface BreakTarget {
 }
 
 /**
- * Whether a tab is a connected telnet terminal that can send a telnet break:
- * a direct telnet tab always; an agent-hosted one (#9568) only while its
- * agent advertises `telnetBreak` — an older agent cannot send one, so its tab
- * keeps the menus without the row. Pass the agents from a subscription to
+ * Whether a tab is a connected telnet terminal that can send telnet commands
+ * (break, Are you there): a direct telnet tab always; an agent-hosted one
+ * (#9568) only while its agent advertises `telnetCommands` — an older agent
+ * cannot send them, so its tab keeps the menus without the rows. Pass the agents from a subscription to
  * re-render when an agent connects or is updated.
  */
 export function isTelnetTerminalTab(
@@ -60,13 +62,13 @@ export function isTelnetTerminalTab(
     return false;
   }
   const agentId = readConfigString(tab.config, "agentId");
-  return agents.find((a) => a.id === agentId)?.capabilities?.telnetBreak === true;
+  return agents.find((a) => a.id === agentId)?.capabilities?.telnetCommands === true;
 }
 
 /**
  * The remote agents, re-rendering when the agents view changes, for
  * {@link isTelnetTerminalTab}: an agent that connects or is updated may start
- * offering the telnet break (#9568).
+ * offering the telnet commands (#9568).
  */
 export function useBreakAgents(): readonly BreakAgent[] {
   return useSyncExternalStore(onAgentsView, currentAgentsView).remoteAgents;
@@ -92,6 +94,31 @@ export function breakTargetOf(
   return null;
 }
 
+/** Each telnet command's scrollback marker and failure title. */
+const TELNET_COMMAND_TEXT: Record<TelnetCommand, { marker: MessageId; failed: MessageId }> = {
+  break: { marker: "serialLine.marker.break", failed: "sendBreak.failed" },
+  areYouThere: { marker: "telnetAyt.marker", failed: "telnetAyt.failed" },
+};
+
+/**
+ * Send a telnet command on a telnet tab: `IAC BRK` (#9546) or `IAC AYT`
+ * (#9570). The scrollback gets its marker on success ("— break sent 12:04:31
+ * —"), and a failure toasts.
+ */
+export async function runTelnetCommand(tab: BreakTab, command: TelnetCommand): Promise<void> {
+  const text = TELNET_COMMAND_TEXT[command];
+  try {
+    await sendTelnetCommand(tab.sessionId, command);
+    const detail: TerminalNoteDetail = {
+      tabId: tab.id,
+      text: tf(text.marker, { time: formatClock(new Date()) }),
+    };
+    window.dispatchEvent(new CustomEvent(TERMINAL_NOTE_EVENT, { detail }));
+  } catch (err) {
+    toast.failure({ title: t(text.failed), reason: err });
+  }
+}
+
 /**
  * Send a break: on a serial tab through its line control, on a telnet tab as
  * `IAC BRK`. Either way the scrollback gets the "— break sent 12:04:31 —"
@@ -102,14 +129,5 @@ export async function runSendBreak({ protocol, tab }: BreakTarget): Promise<void
     await runSerialLineAction(tab, { kind: "sendBreak", durationMs: BREAK_MS });
     return;
   }
-  try {
-    await sendTelnetBreak(tab.sessionId);
-    const detail: TerminalNoteDetail = {
-      tabId: tab.id,
-      text: tf("serialLine.marker.break", { time: formatClock(new Date()) }),
-    };
-    window.dispatchEvent(new CustomEvent(TERMINAL_NOTE_EVENT, { detail }));
-  } catch (err) {
-    toast.failure({ title: t("sendBreak.failed"), reason: err });
-  }
+  await runTelnetCommand(tab, "break");
 }

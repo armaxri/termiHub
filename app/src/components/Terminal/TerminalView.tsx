@@ -165,7 +165,7 @@ export function TerminalView() {
     const tab = getActiveTab(s);
     return isSerialTerminalTab(tab, serialLineStates) ? tab.sessionId : null;
   });
-  // The active tab's telnet session, for the "…" menu's Send break (#9546);
+  // The active tab's telnet session, for the "…" menu's telnet rows (#9546, #9570);
   // an agent-hosted one while its agent advertises the break (#9568).
   const breakAgents = useBreakAgents();
   const activeTelnetSessionId = useAppStore((s) => {

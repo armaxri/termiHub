@@ -80,7 +80,7 @@ vi.mock("@/utils/platform", async (importOriginal) => ({
 const api = vi.hoisted(() => ({
   getSerialLineState: vi.fn(),
   serialLineControl: vi.fn(),
-  sendTelnetBreak: vi.fn(),
+  sendTelnetCommand: vi.fn(),
 }));
 vi.mock("@/services/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/api")>()),
@@ -284,7 +284,7 @@ describe("TerminalContextMenu telnet section (#9546)", () => {
   };
 
   it("offers Send break on a telnet tab and sends the telnet break", async () => {
-    api.sendTelnetBreak.mockResolvedValue(undefined);
+    api.sendTelnetCommand.mockResolvedValue(undefined);
     act(() => root.render(<Harness serialSessionId={null} tab={TELNET} />));
     openMenu();
     await flush();
@@ -297,8 +297,24 @@ describe("TerminalContextMenu telnet section (#9546)", () => {
     });
     await flush();
 
-    expect(api.sendTelnetBreak).toHaveBeenCalledWith("sess-1");
+    expect(api.sendTelnetCommand).toHaveBeenCalledWith("sess-1", "break");
     expect(api.serialLineControl).not.toHaveBeenCalled();
+  });
+
+  it("offers Are you there on a telnet tab and sends IAC AYT (#9570)", async () => {
+    api.sendTelnetCommand.mockResolvedValue(undefined);
+    act(() => root.render(<Harness serialSessionId={null} tab={TELNET} />));
+    openMenu();
+    await flush();
+
+    const row = q("terminal-context-telnet-are-you-there")!;
+    expect(row.textContent).toContain("Are you there");
+    act(() => {
+      row.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    });
+    await flush();
+
+    expect(api.sendTelnetCommand).toHaveBeenCalledWith("sess-1", "areYouThere");
   });
 
   it("is absent on a telnet tab with no session", () => {
@@ -306,6 +322,7 @@ describe("TerminalContextMenu telnet section (#9546)", () => {
     openMenu();
     expect(q("terminal-context-paste")).not.toBeNull();
     expect(q("terminal-context-telnet-break")).toBeNull();
+    expect(q("terminal-context-telnet-are-you-there")).toBeNull();
   });
 });
 
@@ -319,11 +336,13 @@ describe("TerminalContextMenu on an agent-hosted telnet tab (#9568)", () => {
     },
   };
 
-  function agentAdvertising(telnetBreak: boolean) {
+  function agentAdvertising(telnetCommands: boolean) {
     act(() =>
       setAgentsViewForTest({
         ...EMPTY_AGENTS_VIEW,
-        remoteAgents: [{ id: "agent-1", capabilities: { telnetBreak } } as RemoteAgentDefinition],
+        remoteAgents: [
+          { id: "agent-1", capabilities: { telnetCommands } } as RemoteAgentDefinition,
+        ],
       })
     );
   }
@@ -331,7 +350,7 @@ describe("TerminalContextMenu on an agent-hosted telnet tab (#9568)", () => {
   afterEach(() => act(() => setAgentsViewForTest(EMPTY_AGENTS_VIEW)));
 
   it("offers Send break when the agent can send it", async () => {
-    api.sendTelnetBreak.mockResolvedValue(undefined);
+    api.sendTelnetCommand.mockResolvedValue(undefined);
     agentAdvertising(true);
     act(() => root.render(<Harness serialSessionId={null} tab={AGENT_TELNET} />));
     openMenu();
@@ -342,7 +361,7 @@ describe("TerminalContextMenu on an agent-hosted telnet tab (#9568)", () => {
       row.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     });
     await flush();
-    expect(api.sendTelnetBreak).toHaveBeenCalledWith("sess-1");
+    expect(api.sendTelnetCommand).toHaveBeenCalledWith("sess-1", "break");
   });
 
   it("shows no Send break on an older agent", () => {
@@ -351,5 +370,6 @@ describe("TerminalContextMenu on an agent-hosted telnet tab (#9568)", () => {
     openMenu();
     expect(q("terminal-context-paste")).not.toBeNull();
     expect(q("terminal-context-telnet-break")).toBeNull();
+    expect(q("terminal-context-telnet-are-you-there")).toBeNull();
   });
 });

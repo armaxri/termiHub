@@ -15,6 +15,7 @@ import { XServerConsentDecision, XServerStatusReport } from "@/types/xserver";
 import type { RemoteDesktopFileChannel } from "@/types/generated/RemoteDesktopFileChannel";
 import type { WslDistributionListing } from "@/types/generated/WslDistributionListing";
 import type { TrashReceipt } from "@/types/generated/TrashReceipt";
+import type { TelnetCommand } from "@/types/generated/TelnetCommand";
 import type { TestConnectionOutcome } from "@/types/generated/TestConnectionOutcome";
 import type { RemoteDesktopUploadStarted } from "@/types/generated/RemoteDesktopUploadStarted";
 import type { RemoteDesktopFileBrowser } from "@/types/generated/RemoteDesktopFileBrowser";
@@ -3645,11 +3646,12 @@ export async function serialLineControl(
 }
 
 /**
- * Send a telnet break (`IAC BRK`) on a direct telnet session (#9546); a
- * console server passes it on to its serial port as a BREAK.
+ * Send a telnet command on a telnet session: a break (`IAC BRK`, #9546), which
+ * a console server passes on to its serial port as a BREAK, or an Are You
+ * There (`IAC AYT`, #9570), which a live server answers with visible text.
  */
-export async function sendTelnetBreak(sessionId: string): Promise<void> {
-  await invoke("send_telnet_break", { sessionId });
+export async function sendTelnetCommand(sessionId: string, command: TelnetCommand): Promise<void> {
+  await invoke("send_telnet_command", { sessionId, command });
 }
 
 /**

@@ -175,7 +175,7 @@ export interface TerminalContextMenuProps {
  * or Open file / Reveal in file browser / Copy path on a file path, #8834,
  * #8872;
  * Copy selection / Paste / Select all / Find…; the serial line items, or a
- * telnet tab's Send break (#9546); Split
+ * telnet tab's Send break and Are you there (#9546, #9570); Split
  * right / Split down; then the tab's own item list, the one its tab menu shows,
  * #7928), or Quick Copy/Paste when that is the configured behaviour. Each row
  * with a keyboard action shows its current accelerator, so the menu teaches
@@ -208,7 +208,7 @@ export function TerminalContextMenu({
   } = useTerminalRegistry();
   const setTerminalSearchVisible = useAppStore((s) => s.setTerminalSearchVisible);
   const setActivePanel = useAppStore((s) => s.setActivePanel);
-  // An agent-hosted telnet tab has Send break while its agent can send it (#9568).
+  // An agent-hosted telnet tab has the telnet rows while its agent can send them (#9568).
   const breakAgents = useBreakAgents();
   // Find… opens the search bar, which focuses its own field; the menu must not
   // pull focus back to the terminal as it closes.
