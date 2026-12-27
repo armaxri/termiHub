@@ -15,6 +15,7 @@ import { useAppStore } from "@/store/appStore";
 import { registerEditorCommandTarget } from "./editorCommands";
 import { getAllLeaves } from "@/utils/panelTree";
 import { layoutState } from "@/test/layoutState";
+import { PICKER_COMMANDS } from "@/components/CommandPalette/paletteEntry";
 
 /**
  * Make a file editor tab active, with an editor behind it: the editor's
@@ -75,6 +76,18 @@ const PALETTE_EXCLUDED_ACTIONS: ReadonlySet<string> = new Set([
   "file-browser-forward",
 ]);
 
+/**
+ * Palette commands listed only while their state holds (#9478): each keeps its
+ * binding, and its own test covers when the palette lists it.
+ *
+ * - `review-plugin-updates` — while a plugin update waits (commands.pluginUpdates.test).
+ * - `leave-workspace` — while a workspace is active (commands.leaveWorkspace.test).
+ */
+const LISTED_WHILE_STATE_HOLDS: ReadonlySet<string> = new Set([
+  "review-plugin-updates",
+  "leave-workspace",
+]);
+
 describe("command palette action coverage", () => {
   beforeEach(() => {
     clearOverrides();
@@ -87,11 +100,20 @@ describe("command palette action coverage", () => {
       credentialStoreStatus: { mode: "master_password", status: "unlocked" },
     });
     const unregister = activateEditorTab();
-    const surfaced = new Set(buildCommands().map((c) => c.id));
+    // The palette's own pickers are its own rows (#9478), not buildCommands'.
+    const surfaced = new Set([
+      ...buildCommands().map((c) => c.id),
+      ...Object.keys(PICKER_COMMANDS),
+    ]);
     unregister();
     const missing = getDefaultBindings()
       .map((b) => b.action)
-      .filter((action) => !surfaced.has(action) && !PALETTE_EXCLUDED_ACTIONS.has(action));
+      .filter(
+        (action) =>
+          !surfaced.has(action) &&
+          !PALETTE_EXCLUDED_ACTIONS.has(action) &&
+          !LISTED_WHILE_STATE_HOLDS.has(action)
+      );
     expect(missing).toEqual([]);
   });
 

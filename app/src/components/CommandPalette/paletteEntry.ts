@@ -5,6 +5,7 @@ import type { FavoriteConnectionDetails, SavedConnection } from "@/types/connect
 import type { SettingsCategory } from "@/components/Settings/settingsRegistry";
 import type { AgentRowActionKind } from "@/components/Sidebar/AgentNode/agentRowAction";
 import { noResultsLabel } from "@/utils/searchHighlight";
+import { ADD_TO_FAVORITES, REMOVE_FROM_FAVORITES } from "@/utils/connectionFavorites";
 
 /**
  * DOM id of the results listbox the combobox input controls. Option ids are
@@ -221,11 +222,13 @@ export type PaletteMode =
 
 /**
  * A sub-picker's back button, search hint and what it lists, plural and
- * lowercase, for its no-results line ("No tabs match “x”.", #8578).
+ * lowercase, for its no-results line ("No tabs match “x”.", #8578). A picker
+ * the palette's own command opens has that command's search words too, which
+ * Settings ▸ Keyboard finds it by as well (#9478).
  */
 export const PICKERS: Record<
   Exclude<PaletteMode, "root">,
-  { title: string; placeholder: string; things: string }
+  { title: string; placeholder: string; things: string; aliases?: readonly string[] }
 > = {
   broadcast: {
     title: "Run automation on broadcast group",
@@ -236,11 +239,13 @@ export const PICKERS: Record<
     title: "Browse files on…",
     placeholder: "Pick a connection to browse its files…",
     things: "connections",
+    aliases: ["Files", "SFTP", "FTP", "Open files on a server", "Remote files"],
   },
   favorite: {
     title: "Toggle favorite…",
     placeholder: "Pick a connection to add to or remove from favorites…",
     things: "connections",
+    aliases: ["Favourite", "Star", "Unstar", ADD_TO_FAVORITES, REMOVE_FROM_FAVORITES],
   },
   tabs: {
     title: "Go to tab…",
@@ -251,11 +256,13 @@ export const PICKERS: Record<
     title: "New service…",
     placeholder: "Pick what the new service does…",
     things: "kinds of service",
+    aliases: ["Add service", "Tunnel", "File server", "Share a folder"],
   },
   "move-all-tabs": {
     title: "Move all tabs to window…",
     placeholder: "Pick the window this window's tabs move to…",
     things: "windows",
+    aliases: ["Merge windows", "Merge into window", "Move tabs to window", "Combine windows"],
   },
   "move-tab-to-group": {
     title: "Move tab to tab group…",
@@ -268,6 +275,20 @@ export const PICKERS: Record<
     things: "SSH connections",
   },
 };
+
+/**
+ * The palette's own picker commands, by action id (#9478): each is a key
+ * binding with no default, and a bound key opens the palette on its picker.
+ */
+export const PICKER_COMMANDS = {
+  "browse-files-on": "browse-files",
+  "toggle-favorite": "favorite",
+  "new-service": "new-service",
+  "move-all-tabs-to-window": "move-all-tabs",
+} as const satisfies Record<string, Exclude<PaletteMode, "root">>;
+
+/** The action id of one of the palette's own picker commands. */
+export type PickerCommandId = keyof typeof PICKER_COMMANDS;
 
 /** A labelled part of the list; `label` is null for a ranked, unlabelled list. */
 export interface PaletteSection {

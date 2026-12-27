@@ -6,6 +6,7 @@ import {
 import type { KeyBinding, ShortcutCategory } from "@/types/keybindings";
 import { textFieldsMatchQuery } from "@/utils/searchMatching";
 import { isMac } from "@/utils/platform";
+import { paletteCommandAliases } from "@/services/commands";
 
 /**
  * The one shortcut search (#6905, #9143): "what does this key do?" and "where
@@ -296,7 +297,8 @@ const ACTION_ALIASES: Record<string, string[]> = {
 /**
  * The words a shortcut is found by: its name (and the shorter name the
  * overlay shows), its former names (#8735), its id (also with spaces), its
- * group and the group's name, and its aliases. Not its keys: those match as keys
+ * group and the group's name, and its aliases, a palette command's included.
+ * Not its keys: those match as keys
  * ({@link shortcutMatchesQuery}), never as text.
  */
 export function shortcutNameFields(binding: KeyBinding): string[] {
@@ -309,6 +311,8 @@ export function shortcutNameFields(binding: KeyBinding): string[] {
     binding.category,
     SHORTCUT_CATEGORY_LABELS[binding.category],
     ...(ACTION_ALIASES[binding.action] ?? []),
+    // A palette command's search words find its row too (#9478).
+    ...paletteCommandAliases(binding.action),
   ];
 }
 

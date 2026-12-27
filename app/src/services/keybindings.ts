@@ -4,6 +4,7 @@ import {
   KeyBinding,
   KeybindingOverride,
   KeybindingOverrideEntry,
+  ShortcutCategory,
   ShortcutScope,
 } from "@/types/keybindings";
 import { getPlatform, isMac } from "@/utils/platform";
@@ -34,6 +35,64 @@ const DEFAULT_RELEASE_CHORD: KeyCombo = { key: "", ctrl: true, alt: true, shift:
  * stay deliberate yet always reachable, so a rebind can never trap the user.
  */
 export const MIN_MODIFIER_ONLY_MODIFIERS = 2;
+
+/** A palette command that ships with no key: Settings ▸ Keyboard lists it as "Not set" (#9478). */
+function unboundCommand(action: string, label: string, category: ShortcutCategory): KeyBinding {
+  return { action, label, category, macDefault: null, winLinuxDefault: null, configurable: true };
+}
+
+/**
+ * The palette's app commands (`buildAppCommands`, #6158), bindable with no
+ * default key (#9478). Their icon, aliases and runner stay with the command;
+ * this is only what Settings ▸ Keyboard lists and a key binds to. A view a
+ * setting turned off, "Review plugin updates" with none waiting and "Leave
+ * workspace" outside a workspace keep their binding and do nothing on the key.
+ * Which keys they get, New connection first, is its own decision.
+ */
+export const APP_COMMAND_BINDINGS: KeyBinding[] = [
+  unboundCommand("new-connection", "New connection…", "general"),
+  unboundCommand("import-from-tool", "Import from another tool…", "general"),
+  unboundCommand("restore-backup", "Restore from backup…", "general"),
+  unboundCommand("show-view-connections", "Show connections", "navigation"),
+  unboundCommand("show-view-files", "Show file browser", "navigation"),
+  unboundCommand("show-view-recent-sessions", "Show recent sessions", "navigation"),
+  unboundCommand("show-view-workspaces", "Show workspaces", "navigation"),
+  unboundCommand("show-view-automations", "Show automations", "navigation"),
+  unboundCommand("show-view-network-tools", "Show network tools", "navigation"),
+  unboundCommand("show-view-plugins", "Show plugins", "navigation"),
+  unboundCommand("network-tool-ping", "Ping host…", "general"),
+  unboundCommand("network-tool-traceroute", "Traceroute…", "general"),
+  unboundCommand("network-tool-ping-sweep", "Ping sweep…", "general"),
+  unboundCommand("network-tool-port-scanner", "Port check…", "general"),
+  unboundCommand("network-tool-dns-lookup", "DNS lookup…", "general"),
+  unboundCommand("network-tool-wol", "Wake-on-LAN…", "general"),
+  unboundCommand("network-tool-open-ports", "View open ports", "general"),
+  unboundCommand("open-transfer-view", "Open transfer view…", "navigation"),
+  unboundCommand("show-transfers", "Show transfers", "navigation"),
+  unboundCommand("review-plugin-updates", "Review plugin updates", "general"),
+  unboundCommand("leave-workspace", "Leave workspace", "general"),
+  unboundCommand("customize-layout", "Customize layout…", "general"),
+  unboundCommand("open-connections", "Open connections", "general"),
+  unboundCommand("updates", "Updates", "general"),
+  unboundCommand("export-diagnostics", "Export diagnostics…", "general"),
+  unboundCommand("documentation", "Documentation", "general"),
+  unboundCommand("release-notes", "Release notes for this version", "general"),
+  unboundCommand("report-problem", "Report a problem…", "general"),
+  unboundCommand("about", "About termiHub", "general"),
+  unboundCommand("log-viewer", "Log viewer", "general"),
+  unboundCommand("recent-notifications", "Recent notifications", "general"),
+];
+
+/**
+ * The palette's own sub-picker commands (#9478), bindable with no default key.
+ * A key opens the palette on that picker, as Go to tab… does.
+ */
+export const PALETTE_PICKER_BINDINGS: KeyBinding[] = [
+  unboundCommand("browse-files-on", "Browse files on…", "general"),
+  unboundCommand("toggle-favorite", "Toggle favorite…", "general"),
+  unboundCommand("new-service", "New service…", "general"),
+  unboundCommand("move-all-tabs-to-window", "Move all tabs to window…", "terminal"),
+];
 
 export const DEFAULT_BINDINGS: KeyBinding[] = [
   // General
@@ -1024,6 +1083,10 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     scope: "remote-desktop",
     modifierOnly: true,
   },
+
+  // Palette commands without a default key (#9478)
+  ...APP_COMMAND_BINDINGS,
+  ...PALETTE_PICKER_BINDINGS,
 ];
 
 /** Active user overrides. */
