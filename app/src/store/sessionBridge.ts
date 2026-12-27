@@ -1242,6 +1242,28 @@ export function effectiveReconnectingMap(
   return out;
 }
 
+/**
+ * The `tabId → port` map of tabs whose reconnect loop waits for their unplugged
+ * serial device (#7111, #9390): the condition the reconnect strip shows its
+ * device wait for ({@link projectedToAutoReconnect}: a reconnecting session
+ * whose loop waits), so the tab mark says "Waiting for <device>" with it.
+ */
+export function effectiveWaitingForDeviceMap(
+  view: Record<string, ProjectedSessionLifecycle>
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [id, life] of Object.entries(view)) {
+    if (
+      effectiveReconnecting(life) &&
+      life.reconnect.phase === "waiting" &&
+      life.waitingForDevice
+    ) {
+      out[id] = life.waitingForDevice;
+    }
+  }
+  return out;
+}
+
 /** Effective `terminalDisconnectErrors` map (#2625), sourced purely from the
  * region through {@link effectiveDisconnectError} — a key per `failed` session
  * carrying its error. */

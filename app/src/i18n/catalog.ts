@@ -284,6 +284,11 @@ const en = {
   // words of the pane's heading.
   "terminal.sessionLost.status": "Session lost",
   "terminal.restoring.status": "Restoring session",
+  // A tab that waits for something outside it (#9390): the mark's word, and
+  // its name while the session waits for its agent, as the pane says. A tab
+  // waiting for its serial device is named by drop.deviceWait.heading.
+  "terminal.waiting.status": "Waiting",
+  "terminal.waitingForAgent.status": "Waiting for agent",
   "terminal.evicted.detail": "This session is still running, but another termiHub now controls it.",
   // Every place that says a session is taken over says how to get it back in
   // the words of the Reclaim button (#8696): the notice, the tab mark and the
