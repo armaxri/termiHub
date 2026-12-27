@@ -158,3 +158,38 @@ describe("AgentSettingsForm — Default shell by the agent's real state (#8518)"
     expect(titles).not.toContain("Session Defaults");
   });
 });
+
+describe("AgentSettingsForm — no inert controls (#9466)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it("shows only the settings that take effect", () => {
+    renderWith(DEFAULT_AGENT_SETTINGS);
+    const labels = Array.from(container.querySelectorAll(".settings-form__label")).map(
+      (l) => l.textContent
+    );
+    expect(labels).toEqual([
+      "Default shell",
+      "Starting directory",
+      "Background session scrollback buffer",
+    ]);
+    for (const inert of [
+      "System monitoring",
+      "File browser (SFTP)",
+      "Docker sessions",
+      "Log level",
+      "Verbose protocol tracing",
+    ]) {
+      expect(container.textContent).not.toContain(inert);
+    }
+    expect(container.querySelector('[role="switch"]')).toBeNull();
+  });
+});
