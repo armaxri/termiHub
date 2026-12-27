@@ -25,6 +25,8 @@ use termihub_core::util::service_host::HostChoice;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
+// How long a deleted tunnel can be brought back (#9553): the file servers' window.
+use crate::embedded_servers::server_manager::UNDO_KEPT;
 use crate::terminal::backend::SshConfig;
 
 use super::applied::{AppliedTunnel, AppliedTunnels};
@@ -518,6 +520,22 @@ pub struct TunnelManager<R: Runtime = Wry> {
     /// What each running tunnel was started with (#6774), so its row shows
     /// where it really listens and whether saved changes wait for a restart.
     applied: AppliedTunnels,
+    /// The tunnels deleted within the undo window, by the id that was deleted
+    /// (#9553): their configs, unknown fields and folder included, and their
+    /// places, so the Undo puts them back where they were.
+    deleted: Mutex<HashMap<String, DeletedTunnels>>,
+}
+
+/// A delete that can still be undone (#9553): the tunnel and its chained
+/// companion hop, each with its place in the list, in list order.
+struct DeletedTunnels {
+    tunnels: Vec<(usize, TunnelConfig)>,
+    at: Instant,
+}
+
+/// Drop the deletes that can no longer be undone at `now`.
+fn forget_expired(deleted: &mut HashMap<String, DeletedTunnels>, now: Instant) {
+    deleted.retain(|_, kept| now.saturating_duration_since(kept.at) < UNDO_KEPT);
 }
 
 impl<R: Runtime> TunnelManager<R> {
@@ -551,6 +569,7 @@ impl<R: Runtime> TunnelManager<R> {
             tasks,
             connection_refs: ConnectionRefs::default(),
             applied: AppliedTunnels::default(),
+            deleted: Mutex::new(HashMap::new()),
         }
     }
 
@@ -724,7 +743,8 @@ impl<R: Runtime> TunnelManager<R> {
         Ok(true)
     }
 
-    /// Delete a tunnel configuration. Stops the tunnel first if active.
+    /// Delete a tunnel configuration. Stops the tunnel first if active. For
+    /// [`UNDO_KEPT`] it can be [brought back](Self::restore_deleted).
     ///
     /// Deleting a chained parent **cascades**: its companion desktop hop is
     /// stopped (by `stop_tunnel` below) and its config is removed too, so no
@@ -743,6 +763,13 @@ impl<R: Runtime> TunnelManager<R> {
 
         // Remove the target plus its companion (if any) — a parent-delete cascade.
         let companion_id = find_companion(&store.tunnels, tunnel_id).map(|c| c.id.clone());
+        let removed: Vec<(usize, TunnelConfig)> = store
+            .tunnels
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.id == tunnel_id || Some(&t.id) == companion_id.as_ref())
+            .map(|(index, t)| (index, t.clone()))
+            .collect();
         store
             .tunnels
             .retain(|t| t.id != tunnel_id && Some(&t.id) != companion_id.as_ref());
@@ -750,8 +777,66 @@ impl<R: Runtime> TunnelManager<R> {
         self.storage
             .save(&store)
             .map_err(|e| TerminalError::TunnelError(format!("Failed to save tunnels: {}", e)))?;
+        drop(store);
 
+        if !removed.is_empty() {
+            self.keep_for_undo(tunnel_id, removed, Instant::now());
+        }
         Ok(())
+    }
+
+    fn lock_deleted(&self) -> std::sync::MutexGuard<'_, HashMap<String, DeletedTunnels>> {
+        self.deleted.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Keep what a delete removed for the undo, and drop what can no longer be
+    /// brought back. Tunnels hold no secrets, so what expired goes at the next
+    /// delete or restore rather than on a timer.
+    fn keep_for_undo(&self, tunnel_id: &str, tunnels: Vec<(usize, TunnelConfig)>, at: Instant) {
+        let mut deleted = self.lock_deleted();
+        forget_expired(&mut deleted, at);
+        deleted.insert(tunnel_id.to_string(), DeletedTunnels { tunnels, at });
+    }
+
+    /// Bring back a tunnel that was just deleted, with its chained companion
+    /// hop, at its place in the list and in its folder (#9553). Its unknown
+    /// fields come back as they were stored. It is not started: the caller
+    /// decides whether to start what was running.
+    pub fn restore_deleted(&self, tunnel_id: &str) -> Result<(), TerminalError> {
+        self.restore_deleted_at(tunnel_id, Instant::now())
+    }
+
+    /// [`Self::restore_deleted`] at `now`, so a test can step past the window.
+    fn restore_deleted_at(&self, tunnel_id: &str, now: Instant) -> Result<(), TerminalError> {
+        let kept = {
+            let mut deleted = self.lock_deleted();
+            forget_expired(&mut deleted, now);
+            deleted.remove(tunnel_id)
+        };
+        let Some(kept) = kept else {
+            return Err(TerminalError::TunnelError(
+                "It can no longer be brought back.".to_string(),
+            ));
+        };
+        let result = self.update_store(|next| {
+            let mut changed = false;
+            // In list order, so each index is where it was among the others.
+            for (index, config) in &kept.tunnels {
+                if next.tunnels.iter().any(|t| t.id == config.id) {
+                    continue;
+                }
+                let index = (*index).min(next.tunnels.len());
+                next.tunnels.insert(index, config.clone());
+                changed = true;
+            }
+            // Its folder may have been deleted meanwhile: then the top level.
+            list_folders::clear_dangling_folder_ids(&next.folders, &mut next.tunnels);
+            changed
+        });
+        if result.is_err() {
+            self.lock_deleted().insert(tunnel_id.to_string(), kept);
+        }
+        result
     }
 
     /// Reconcile the tunnels against the live saved-connection ids (#2850):
@@ -4352,3 +4437,7 @@ mod desktop_tests;
 #[cfg(test)]
 #[path = "tunnel_manager_order_tests.rs"]
 mod order_tests;
+
+#[cfg(test)]
+#[path = "tunnel_manager_restore_tests.rs"]
+mod restore_tests;

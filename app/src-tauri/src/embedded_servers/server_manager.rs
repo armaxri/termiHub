@@ -1301,7 +1301,8 @@ fn forget_temporary(
 
 /// How long a deleted server can be brought back. Longer than the Undo is
 /// offered (`UNDO_WINDOW_MS`), which waits while the pointer is on it.
-const UNDO_KEPT: Duration = Duration::from_secs(120);
+/// Deleted tunnels are kept as long (#9553).
+pub(crate) const UNDO_KEPT: Duration = Duration::from_secs(120);
 
 /// A server whose delete can still be undone.
 struct Deleted {
