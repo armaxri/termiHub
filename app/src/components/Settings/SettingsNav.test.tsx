@@ -28,7 +28,7 @@ function query(testId: string): HTMLElement | null {
 function render(
   activeCategory: CatId,
   onChange = vi.fn(),
-  extras: { highlighted?: Set<CatId>; isCompact?: boolean } = {}
+  extras: { highlighted?: Set<CatId>; isCompact?: boolean; ariaLabel?: string } = {}
 ) {
   act(() => {
     root.render(
@@ -39,6 +39,7 @@ function render(
         onCategoryChange={onChange}
         highlightedCategories={extras.highlighted}
         isCompact={extras.isCompact ?? false}
+        ariaLabel={extras.ariaLabel}
       />
     );
   });
@@ -65,6 +66,20 @@ describe("SettingsNav", () => {
     expect(query("settings-nav-general")?.textContent).toContain("General");
     expect(query("settings-nav-terminal")?.textContent).toContain("Terminal");
     expect(query("settings-nav-safety")?.textContent).toContain("Safety");
+  });
+
+  it("names the tab list Settings categories by default", () => {
+    render("general");
+    expect(container.querySelector('[role="tablist"]')?.getAttribute("aria-label")).toBe(
+      "Settings categories"
+    );
+  });
+
+  it.each([false, true])("names the tab list after its host (compact: %s)", (isCompact) => {
+    render("general", vi.fn(), { isCompact, ariaLabel: "Connection editor pages" });
+    expect(container.querySelector('[role="tablist"]')?.getAttribute("aria-label")).toBe(
+      "Connection editor pages"
+    );
   });
 
   it("marks only the active category selected and focusable", () => {

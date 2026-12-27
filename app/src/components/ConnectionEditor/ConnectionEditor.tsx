@@ -3167,6 +3167,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           onCategoryChange={handleCategoryChange}
           isCompact={isCompact}
           panelId={panelId}
+          ariaLabel="Connection editor pages"
         />
         <div
           id={panelId}
