@@ -324,6 +324,7 @@ export type DefaultedSettingId = keyof typeof SETTING_DEFAULT_RULES;
 export const SETTINGS_WITHOUT_DEFAULT: readonly string[] = [
   "defaultUser",
   "defaultSshKeyPath",
+  "customThemes",
   "a11yCursorStyle",
   "a11yTextSize",
   "a11yTheme",

@@ -11,6 +11,7 @@ import { pressRadioArrow } from "@/test/radioKeyboard";
 import {
   MASTER_PASSWORD_NOT_RECOVERABLE_TEXT,
   PORTABLE_SYSTEM_STORE_NOTE,
+  systemStoreUnreachableText,
 } from "@/utils/credentialStorageCopy";
 
 vi.mock("@/components/ui", async () => {
@@ -30,6 +31,8 @@ let root: Root;
 /** The store mode the fake backend reports; switched by `switch_credential_store`. */
 let backendMode: CredentialStorageMode;
 let switchSucceeds: boolean;
+/** What the fake backend's probe says about the system store (#9477). */
+let reachable: boolean | undefined;
 
 function query(testId: string): HTMLElement | null {
   return document.querySelector(`[data-testid="${testId}"]`);
@@ -48,6 +51,8 @@ const status = (mode: CredentialStorageMode, chosen: boolean): CredentialStoreSt
   mode,
   status: mode === "none" ? "unavailable" : "unlocked",
   storageChosen: chosen,
+  // Like the backend: reported only before a choice, and only when probed.
+  ...(chosen || reachable === undefined ? {} : { systemStoreReachable: reachable }),
 });
 
 function calls(cmd: string) {
@@ -79,6 +84,7 @@ describe("CredentialStorageChooser (#5187)", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
+    reachable = undefined;
     useAppStore.setState(useAppStore.getInitialState());
     useAppStore.setState({ credentialStoreStatus: status("none", false) });
     backendMode = "none";
@@ -199,6 +205,81 @@ describe("CredentialStorageChooser (#5187)", () => {
     it("still lets the user pick the system store", async () => {
       const { outcome } = await openChooser();
       await click("credential-storage-chooser-option-os_keychain");
+      await click("credential-storage-chooser-continue");
+
+      expect(calls("switch_credential_store")[0]?.[1]).toMatchObject({ newMode: "os_keychain" });
+      expect(outcome()).toBe("os_keychain");
+    });
+  });
+
+  describe("system store unreachable (#9477)", () => {
+    beforeEach(() => {
+      reachable = false;
+      act(() => {
+        useAppStore.setState({ credentialStoreStatus: status("none", false) });
+      });
+    });
+
+    it("pre-selects and recommends Master password", async () => {
+      await openChooser();
+
+      expect(
+        query("credential-storage-chooser-option-master_password")?.getAttribute("aria-checked")
+      ).toBe("true");
+      expect(
+        query("credential-storage-chooser-option-os_keychain")?.getAttribute("aria-checked")
+      ).toBe("false");
+      expect(query("credential-storage-chooser-option-master_password-badge")?.textContent).toBe(
+        "Recommended"
+      );
+      expect(query("credential-storage-chooser-option-os_keychain-badge")).toBeNull();
+    });
+
+    it("says under the system store why, in the shared note slot", async () => {
+      await openChooser();
+
+      const note = query("credential-storage-chooser-option-os_keychain-note");
+      expect(note?.textContent).toContain(systemStoreUnreachableText());
+      expect(note?.classList.contains("credential-storage-option__note")).toBe(true);
+      expect(query("credential-storage-chooser-option-master_password-note")).toBeNull();
+      // Still selectable: the card is not disabled.
+      expect(query("credential-storage-chooser-option-os_keychain")?.hasAttribute("disabled")).toBe(
+        false
+      );
+    });
+
+    it("follows the status refreshed on open", async () => {
+      // Startup saw a reachable store; the probe on open finds it gone.
+      act(() => {
+        useAppStore.setState({
+          credentialStoreStatus: { ...status("none", false), systemStoreReachable: true },
+        });
+      });
+      await openChooser();
+
+      expect(calls("get_credential_store_status").length).toBeGreaterThan(0);
+      expect(
+        query("credential-storage-chooser-option-master_password")?.getAttribute("aria-checked")
+      ).toBe("true");
+    });
+
+    it("fails Continue on the system store inline and stays open", async () => {
+      const { outcome } = await openChooser();
+      await click("credential-storage-chooser-option-os_keychain");
+      await click("credential-storage-chooser-continue");
+
+      expect(query("credential-storage-chooser-error")?.textContent).toContain(
+        systemStoreUnreachableText()
+      );
+      expect(calls("switch_credential_store")).toHaveLength(0);
+      expect(outcome()).toBeUndefined();
+      expect(useAppStore.getState().storageChooserOpen).toBe(true);
+    });
+
+    it("switches once a fresh probe reaches the store again", async () => {
+      const { outcome } = await openChooser();
+      await click("credential-storage-chooser-option-os_keychain");
+      reachable = true;
       await click("credential-storage-chooser-continue");
 
       expect(calls("switch_credential_store")[0]?.[1]).toMatchObject({ newMode: "os_keychain" });

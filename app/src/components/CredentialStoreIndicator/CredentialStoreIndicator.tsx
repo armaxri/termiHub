@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { KeyRound, Lock, LockOpen } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { StatusDot } from "@/components/ui";
+import { AttentionMark } from "@/components/ui";
 import { lockPasswordsNow, openUnlockPasswords } from "@/utils/credentialLock";
 import { keychainAttention } from "@/utils/attention";
 import { openPasswordsSettings } from "@/utils/credentialSaveFailure";
@@ -56,12 +56,10 @@ export function CredentialStoreIndicator() {
           >
             <KeyRound size={ICON_SIZE.xs} data-icon="key-round" aria-hidden />
             {attention.label}
-            <StatusDot
+            <AttentionMark
               tone={attention.tone}
-              size="sm"
               className="status-bar__attention-dot"
               testId="credential-store-indicator-dot"
-              ariaHidden
             />
           </button>
         </StatusBarTip>

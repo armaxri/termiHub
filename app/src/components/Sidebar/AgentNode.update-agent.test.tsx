@@ -82,6 +82,7 @@ vi.mock("@/components/ui", async (importOriginal) => {
       failure: (f: ToastFailure) => failureTo(toastError, f),
       info: vi.fn(),
       loading: vi.fn(),
+      progress: vi.fn(),
       dismiss: vi.fn(),
       promise: vi.fn(),
     },
@@ -104,7 +105,7 @@ vi.mock("./AgentSetupDialog", () => ({ AgentSetupDialog: () => null }));
 vi.mock("./ConnectionErrorDialog", () => ({ ConnectionErrorDialog: () => null }));
 vi.mock("./InlineFolderInput", () => ({ InlineFolderInput: () => null }));
 vi.mock("@/components/AgentUpdateBanner", () => ({
-  AgentUpdateBanner: () => null,
+  useAgentUpdateStrip: () => ({ element: null, text: undefined, steps: [], onStep: () => {} }),
   useAgentUpdateMarker: () => null,
 }));
 

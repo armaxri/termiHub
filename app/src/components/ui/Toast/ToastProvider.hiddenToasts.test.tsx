@@ -41,6 +41,9 @@ function visibleTitles(): string[] {
 const moreButton = () =>
   document.querySelector<HTMLButtonElement>('[data-testid="toast-more-button"]');
 
+const dismissAllButton = () =>
+  document.querySelector<HTMLButtonElement>('[data-testid="toast-dismiss-all"]');
+
 afterAll(drainSonnerRemovalTimers);
 
 describe("hidden toasts (#8553)", () => {
@@ -138,5 +141,50 @@ describe("hidden toasts (#8553)", () => {
     await waitFor(() => visibleTitles().length === 2);
     expect(moreButton()).toBeNull();
     expect(getToastHistory().missed).toBe(0);
+  });
+
+  it("ends the '+N more' row in Dismiss all, which keeps only the loading toast (#9499)", async () => {
+    act(() => {
+      toast.loading("Deploying agent…");
+      toast.failure({ title: "Couldn't connect to “prod”", retry: () => {} });
+      toast.failure({ title: "Couldn't save “notes.md”", retry: () => {} });
+      toast.warning("Tunnel “db” stopped");
+      toast.warning("Monitor “web” is down");
+    });
+    await waitFor(() => moreButton() !== null && dismissAllButton() !== null);
+    const row = document.querySelector('[data-testid="toast-more"]')!;
+    expect(row.contains(moreButton())).toBe(true);
+    expect(row.contains(dismissAllButton())).toBe(true);
+    // Shown with the row, not only on hover.
+    expect(row.classList.contains("th-toast-more--reveal")).toBe(false);
+    const button = dismissAllButton()!;
+    expect(button.textContent).toBe("Dismiss all");
+    expect(button.getAttribute("title")).toContain("stay in Recent notifications");
+    expect(button.getAttribute("data-dismissable")).toBe("4");
+    const recorded = getToastHistory().entries.length;
+
+    act(() => button.click());
+    await waitFor(() => visibleTitles().length === 1);
+    expect(visibleTitles()).toEqual(["Deploying agent…"]);
+    expect(moreButton()).toBeNull();
+    expect(dismissAllButton()).toBeNull();
+    expect(getToastHistory().entries).toHaveLength(recorded);
+  });
+
+  it("offers Dismiss all on hover or focus of a stack of two, with nothing out of view", async () => {
+    act(() => {
+      toast.failure({ title: "Couldn't connect to “prod”" });
+    });
+    await waitFor(() => visibleTitles().length === 1);
+    // One toast has its own close button.
+    expect(dismissAllButton()).toBeNull();
+    act(() => {
+      toast.warning("Tunnel “db” stopped");
+    });
+    await waitFor(() => dismissAllButton() !== null);
+    expect(moreButton()).toBeNull();
+    const row = document.querySelector('[data-testid="toast-more"]')!;
+    expect(row.classList.contains("th-toast-more--reveal")).toBe(true);
+    expect(row.closest(".th-toast-region")).not.toBeNull();
   });
 });

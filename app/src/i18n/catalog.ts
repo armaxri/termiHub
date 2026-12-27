@@ -206,6 +206,10 @@ const en = {
     "The container exists but is stopped. termiHub can start it and connect.",
   "connection.hint.notRunning.dockerNamed":
     "The container {name} exists but is stopped. termiHub can start it and connect.",
+  // A Compose service whose containers are all stopped (#9503).
+  "connection.heading.notRunning.composeService": "Compose service not running",
+  "connection.hint.notRunning.composeServiceNamed":
+    "The Compose service {name} exists but is stopped. termiHub can start it and connect.",
   // A new-container connect that could not get its image (#8754).
   "connection.heading.imageUnavailable": "Couldn't get the image",
   "connection.heading.imageUnavailableNamed": "Couldn't get image “{image}”",
@@ -228,6 +232,7 @@ const en = {
     "termiHub can reach neither Docker nor Podman. Start the one you use, then retry. To start Podman's virtual machine:",
   // Start container and connect, and a start the engine refused (#6993).
   "connection.action.startContainer": "Start container and connect",
+  "connection.action.startService": "Start service and connect",
   "connection.heading.startFailed": "Couldn't start the container",
   "connection.hint.startFailed.docker":
     "The container engine refused to start the container. Its reply is below.",
@@ -324,6 +329,9 @@ const en = {
   "terminal.leaveKeys.descriptionNext": "Press {next} to move to the next area.",
   "terminal.leaveKeys.descriptionPrev": "Press {prev} to move to the previous area.",
   "terminal.leaveKeys.hint": "{key} leaves the terminal",
+  // An F-key on a Mac keyboard takes fn unless the user changed that (#9411).
+  "terminal.leaveKeys.hintFn": "{key} leaves the terminal (hold fn on a laptop keyboard)",
+  "terminal.leaveKeys.fnNote": "On a laptop keyboard, hold fn with the F-key.",
   // A program in the terminal turned mouse reporting on (#8831): the one-time
   // chip naming the selection modifier and the menu. {select} is "Alt+drag" on
   // macOS (the Option key; German Macs print "alt" on it), "Shift+drag" elsewhere.
@@ -473,6 +481,7 @@ const en = {
   "schedule.gone.automation": "its automation was deleted",
   "schedule.gone.pick": "All chosen connections were deleted. Pick another one.",
   "schedule.blocked": "Blocked · {reason}.",
+  "schedule.run.stopped": "Stopped from the scheduled run “{name}”",
   "schedule.unattended.missing":
     "Blocked · on a schedule it asks for “{name}”, which has no default value. Give it one in the automation.",
   "schedule.unattended.defaults": "Does not ask, it uses the default values: {list}.",
@@ -814,6 +823,9 @@ const en = {
   "savedPasswords.section.title": "Saved passwords",
   "savedPasswords.section.description":
     "Choose where termiHub saves connection passwords, SSH key passphrases, and other secrets.",
+  "savedPasswords.switch.action": "Switch to {mode}…",
+  "savedPasswords.switch.none": "Stop saving passwords…",
+  "savedPasswords.switch.chooseNone": "Don't save passwords",
   "savedPasswords.changeLater":
     "You can change this any time under Settings ▸ Passwords ▸ Saved passwords.",
   "savedPasswords.masterPassword.place": "termiHub (Master password)",
@@ -1425,8 +1437,6 @@ const en = {
   "automation.stop.allLabel": "Stop {name} on every terminal",
   "automation.stop.all": "Stop all ({count})",
   "automation.stop.target": "Stop on {target}",
-  "automation.toast.stop": "Stop",
-  "automation.toast.hide": "Hide",
   "automation.triggers.on": "Triggers on · {triggers}",
   "automation.triggers.off": "Triggers off · {triggers}",
   "automation.triggers.blocked": "Triggers are on but cannot start it · {triggers}",
@@ -2275,6 +2285,9 @@ const en = {
   // The active workspace (#6523).
   "workspace.tooltip.active": "Active: the open tabs come from this workspace",
   "workspace.activeMarker": "Active",
+  "workspace.folder.count.one": "1 workspace",
+  "workspace.folder.count.other": "{count} workspaces",
+  "workspace.folder.containsActive": "Contains the active workspace",
   // The open tabs differ from the active workspace's saved layout (#8956).
   "workspace.changedMarker": "changed",
   "workspace.tooltip.changed": "The open tabs differ from the saved workspace",
@@ -2340,6 +2353,15 @@ const en = {
   "agent.shells.unsaved":
     "Save and connect the agent to pick from its shells; empty means auto-detect.",
   "agent.shells.none": "This agent lists no shells; type one or leave Auto-detect.",
+  // The agent menu's New serial session ▸ (#9469): one row per port the agent
+  // reports, then Other… for the line settings; off with a reason when the
+  // agent reports no port.
+  "agent.serial.new": "New serial session",
+  "agent.serial.other": "Other…",
+  "agent.serial.otherDescription": "Choose the port, baud rate and line settings",
+  "agent.serial.none": "No serial port found on {agent}. Plug one in; the list refreshes.",
+  "agent.serial.noneOldAgent":
+    "No serial port found on {agent} when it connected. This agent is too old to look again: update it, or reconnect after plugging a port in.",
   // A remote agent in the command palette (#8516): its row, its actions and
   // the connections saved on it.
   "agent.palette.kind": "Remote agent",
@@ -2401,6 +2423,8 @@ const en = {
   "terminal.latestOutput.newLines": "{count} new lines",
   "terminal.latestOutput.ariaLabel": "Scroll to latest output, {lines} below",
   "terminal.latestOutput.announce": "New output below",
+  // The shown terminal's bell chip in its corner (#9458), beside the bell glyph.
+  "terminal.bell.chip": "Bell",
   // Terminal text size level (#6754), with the reset hint while it differs (#8498).
   "terminal.textSize.level": "Text {size} px",
   "terminal.textSize.resetHint": "{accelerator} resets",
@@ -2907,6 +2931,8 @@ const en = {
   "agent.legacyService.showCommand": "Or remove it as root",
   "agent.legacyService.setup": "Set up agent…",
   "agent.legacyService.copy": "Copy command",
+  // The strip's Copy command in its agent row's menu, away from the strip (#9377).
+  "agent.legacyService.copyCommand": "Copy the root command",
   "agent.legacyService.copied": "Root command copied to clipboard",
   "agent.legacyService.copyFailed": "Couldn't copy the root command",
   "runningSessions.stopAll.confirm": "Stop all",
@@ -2976,6 +3002,8 @@ const en = {
   // ── Failure toasts that list what failed (#7197) ─────────────────────────
   // The disclosure under the description that lists each item and its reason.
   "toast.details": "Details",
+  "toast.progress.stop": "Stop",
+  "toast.progress.hide": "Hide",
   // ── The row under a toast stack that holds toasts out of view (#8553) ────
   "toast.more": "+{count} more",
   "toast.more.failed": "+{count} more, {failed} failed",
@@ -2984,6 +3012,13 @@ const en = {
   // In a short window's one-toast stack (#8766) the row shows the rest in place.
   "toast.more.expand.one": "1 more notification — click to show it here",
   "toast.more.expand.other": "{count} more notifications — click to show them here",
+  // "Dismiss all" on the stack's row and in the palette (#9499): loading toasts stay.
+  "toast.dismissAll": "Dismiss all",
+  "toast.dismissAll.label":
+    "Dismiss all notifications. They stay in Recent notifications with their buttons.",
+  "toast.dismissAll.announce.one": "1 notification dismissed, still in Recent notifications",
+  "toast.dismissAll.announce.other":
+    "{count} notifications dismissed, still in Recent notifications",
   // The names shown in the description before the rest go behind Details.
   "failureList.more": "{names} and {count} more",
   // A connection import where some connections were saved and some were not:
@@ -3004,7 +3039,9 @@ const en = {
   // it in place (#7299): the Cancel control says what a cancel leaves behind.
   "transfer.cancel.inPlace.tooltip":
     "Cancel. This server can't replace the file in one step, so the remote file may be left partly written.",
-  "transfer.cancel.inPlace.label": "Cancel transfer (the remote file may be left partly written)",
+  "transfer.cancel.inPlace.label": "Cancel {name} (the remote file may be left partly written)",
+  // Clear finished with nothing finished stays focusable with its reason (#9404).
+  "transfer.clearFinished.none": "Nothing has finished yet",
   // ... and a failed in-place upload says what it left behind (#9135).
   "transfer.failed.inPlace.note":
     "This server can't replace the file in one step, so the remote file may be left partly written. Retry to finish it.",

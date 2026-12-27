@@ -12,10 +12,15 @@ import { errorMessage } from "@/utils/errorMessage";
 import { quoteName } from "@/utils/joinWords";
 import { itemId, useWithoutHidden } from "@/utils/undoableDelete";
 import { hiddenWorkspaces } from "@/store/hiddenWhileDeleting";
-import type { WorkspaceSummary } from "@/types/workspace";
+import type { WorkspaceDefinition, WorkspaceSummary } from "@/types/workspace";
+import { loadWorkspace } from "@/services/workspaceApi";
 import { savedTabCount, updateDropsTabs, useActiveWorkspaceSummary } from "./activeWorkspace";
 import { confirmWorkspaceSaved, type WorkspaceSaveResult } from "./workspaceSaveConfirm";
-import { SaveWorkspaceDialog, type SaveWorkspaceScope } from "./SaveWorkspaceDialog";
+import {
+  SaveWorkspaceDialog,
+  type SaveWorkspaceMode,
+  type SaveWorkspaceScope,
+} from "./SaveWorkspaceDialog";
 import { findWorkspaceByName } from "@/utils/workspaceName";
 
 /** What an update of the active workspace captures and saves (#6558). */
@@ -34,8 +39,11 @@ export interface SaveCurrentWorkspaceOptions {
 
 /** What {@link useSaveCurrentWorkspace} hands its caller. */
 export interface SaveCurrentWorkspaceFlow {
-  /** Open the save dialog. */
-  openSaveDialog: () => void;
+  /**
+   * Open the save dialog. `"new"` saves a new workspace only (the toolbar's
+   * "Save as new workspace", #9417); the default also offers Update.
+   */
+  openSaveDialog: (mode?: SaveWorkspaceMode) => void;
   /**
    * Save the open layout back into the active workspace (#6523), confirming
    * first when it would drop tabs. Without `edits` it captures every group and
@@ -44,6 +52,21 @@ export interface SaveCurrentWorkspaceFlow {
   updateActive: (edits?: UpdateEdits) => void | Promise<void>;
   /** The save dialog and its overwrite / update confirmations, to render. */
   dialogs: ReactNode;
+}
+
+/**
+ * Undo an Update (#9417): store the workspace's previous definition again and
+ * refresh the list. Through the store, so the active workspace's "changed"
+ * state compares the open tabs with the restored layout.
+ */
+async function restoreWorkspace(previous: WorkspaceDefinition): Promise<void> {
+  try {
+    // The definition was read from storage just before the update, so it is
+    // the stored workspace itself, never an unloaded editor draft.
+    await useAppStore.getState().saveWorkspaceToBackend(previous, { replaceUnloaded: true });
+  } catch (err) {
+    toast.failure({ title: "Couldn't undo the workspace update", reason: err });
+  }
 }
 
 /**
@@ -67,7 +90,8 @@ export function useSaveCurrentWorkspace({
   // The workspace the open tabs come from (#6523).
   const activeWorkspace = useActiveWorkspaceSummary();
 
-  const [showSaveDialog, setShowSaveDialog] = useState(false);
+  // The open save dialog's mode, or null while it is closed.
+  const [saveDialogMode, setSaveDialogMode] = useState<SaveWorkspaceMode | null>(null);
   // The save that is waiting on an overwrite confirmation because its name
   // collides with an existing workspace. `id` is the existing
   // workspace's id, reused so overwriting is a true in-place update.
@@ -92,7 +116,8 @@ export function useSaveCurrentWorkspace({
       name: string,
       scope: SaveWorkspaceScope,
       description?: string,
-      overwriteId?: string
+      overwriteId?: string,
+      previous?: WorkspaceDefinition
     ): Promise<boolean> => {
       let saved: WorkspaceSaveResult;
       try {
@@ -107,9 +132,13 @@ export function useSaveCurrentWorkspace({
         return false;
       }
       setPendingOverwrite(null);
-      setShowSaveDialog(false);
-      // Every save path confirms the same way (#8953).
-      confirmWorkspaceSaved(saved);
+      setSaveDialogMode(null);
+      // Every save path confirms the same way (#8953); an Update offers Undo
+      // of what it replaced (#9417).
+      confirmWorkspaceSaved(
+        saved,
+        previous ? { onUndo: () => void restoreWorkspace(previous) } : undefined
+      );
       onSaved?.();
       return true;
     },
@@ -137,9 +166,28 @@ export function useSaveCurrentWorkspace({
   // id and name so no near-duplicate is created. From the save dialog the
   // Capture choice and the edited description come along (#6558); the toolbar
   // button captures every group and keeps the saved description.
+  //
+  // Update replaces the saved layout without asking (unless it drops tabs), so
+  // it reads the saved definition first and its toast offers Undo (#9417).
   const commitUpdate = useCallback(
     async (workspace: WorkspaceSummary, edits: UpdateEdits) => {
-      await persistWorkspace(workspace.name, edits.scope, edits.description, workspace.id);
+      let previous: WorkspaceDefinition | undefined;
+      try {
+        previous = await loadWorkspace(workspace.id);
+      } catch (err) {
+        // Still update; there is just nothing to undo to.
+        frontendLog(
+          "workspace",
+          `Couldn't read workspace "${workspace.name}" before updating it: ${errorMessage(err)}`
+        );
+      }
+      await persistWorkspace(
+        workspace.name,
+        edits.scope,
+        edits.description,
+        workspace.id,
+        previous
+      );
       setPendingUpdate(null);
     },
     [persistWorkspace]
@@ -177,15 +225,21 @@ export function useSaveCurrentWorkspace({
     return persistWorkspace(name, scope, description, id).then(() => undefined);
   }, [pendingOverwrite, persistWorkspace]);
 
-  const openSaveDialog = useCallback(() => setShowSaveDialog(true), []);
+  // Anything but "new" (e.g. a click event passed straight through) opens the
+  // combined dialog.
+  const openSaveDialog = useCallback(
+    (mode?: SaveWorkspaceMode) => setSaveDialogMode(mode === "new" ? "new" : "new-or-update"),
+    []
+  );
 
   const activeGroup = tabGroups.find((g) => g.id === activeTabGroupId);
   const activeGroupName = activeGroup?.name ?? "Main";
 
   const dialogs = (
     <>
-      {showSaveDialog && (
+      {saveDialogMode !== null && (
         <SaveWorkspaceDialog
+          mode={saveDialogMode}
           tabGroupCount={tabGroups.length}
           activeGroupName={activeGroupName}
           onSave={handleSaveCurrent}
@@ -197,7 +251,7 @@ export function useSaveCurrentWorkspace({
               : undefined
           }
           onCancel={() => {
-            setShowSaveDialog(false);
+            setSaveDialogMode(null);
             onCancel?.();
           }}
         />

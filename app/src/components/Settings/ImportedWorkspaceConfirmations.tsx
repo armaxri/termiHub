@@ -20,6 +20,11 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { quoteName } from "@/utils/joinWords";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
+import { useSettingsSave } from "./settingsSave";
+import { useSettingsSaveScope } from "./settingsSavedAck";
+
+/** The setting this page saves, named in a failed save's toast (#9431). */
+const CONFIRMATIONS_SETTING = "Imported workspace confirmations";
 /** Where a confirmed key is held in a saved workspace. */
 interface KeyUsage {
   workspaceName: string;
@@ -139,7 +144,8 @@ function rowLabel(row: ConfirmationRow): string {
  */
 export function ImportedWorkspaceConfirmations() {
   const settings = useProjectedSettings();
-  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
+  const saveSettings = useSettingsSave();
+  const saveScope = useSettingsSaveScope();
   const workspaces = useAppStore((s) => s.workspaces);
   const allowlist = useMemo(
     () => settings.workspaceImportAllowlist ?? [],
@@ -165,23 +171,30 @@ export function ImportedWorkspaceConfirmations() {
   const revoke = useCallback(async () => {
     if (!pending) return;
     const keys = pending.scope === "all" ? allowlist : [pending.key];
-    await updateSettingsWith((s) => ({
-      ...s,
-      workspaceImportAllowlist: withImportsRevoked(allowlist, keys),
-    }));
+    await saveSettings(
+      (s) => ({
+        ...s,
+        workspaceImportAllowlist: withImportsRevoked(allowlist, keys),
+      }),
+      { setting: CONFIRMATIONS_SETTING }
+    );
     setPending(null);
-  }, [pending, allowlist, updateSettingsWith]);
+  }, [pending, allowlist, saveSettings]);
 
   const count = allowlist.length;
 
   return (
     <div
+      {...saveScope.scopeProps}
       {...settingAnchorProps(settingAnchor("workspaceImportConfirmations"))}
       className="settings-panel__section"
       data-testid="imported-confirmations"
     >
       <div className="settings-panel__section-header">
-        <SettingsSectionHeading>Imported workspace confirmations</SettingsSectionHeading>
+        <SettingsSectionHeading>
+          Imported workspace confirmations
+          {saveScope.mark}
+        </SettingsSectionHeading>
         {hasEntries && (
           <div className="settings-panel__section-actions">
             <ClearDataButton

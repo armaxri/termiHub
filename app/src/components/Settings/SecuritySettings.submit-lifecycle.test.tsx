@@ -16,6 +16,7 @@ import { createRoot, Root } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { useAppStore } from "@/store/appStore";
 import { SecuritySettings } from "./SecuritySettings";
+import { switchStorageTo } from "@/test/storageSwitch";
 
 vi.mock("@/themes", () => ({
   applyTheme: vi.fn(),
@@ -116,7 +117,7 @@ describe("SecuritySettings — submit lifecycle parity (#1469)", () => {
   async function openMasterPasswordSetup() {
     useAppStore.setState({ credentialStoreStatus: { mode: "none", status: "unlocked" } });
     await act(async () => root.render(<SecuritySettings />));
-    await act(async () => el<HTMLButtonElement>("storage-mode-master-password").click());
+    await switchStorageTo(container, "storage-mode-master-password");
     await flush();
     fill("master-password-input", "supersecret1");
     fill("master-password-confirm-input", "supersecret1");

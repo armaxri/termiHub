@@ -49,19 +49,8 @@
 
 .shortcuts-overlay__binding {
   width: 40%;
-  font-family: monospace;
+  font-family: var(--font-mono);
   color: var(--text-secondary);
-}
-
-.shortcuts-overlay__binding kbd {
-  display: inline-block;
-  padding: 1px var(--spacing-xs-sm);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-sm);
-  background-color: var(--bg-tertiary);
-  font-family: monospace;
-  font-size: var(--font-size-xs);
-  color: var(--text-primary);
 }
 
 /* An action with two keys lists both on its row (#6478). */

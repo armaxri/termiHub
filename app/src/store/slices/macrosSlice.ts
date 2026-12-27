@@ -4,6 +4,7 @@ import { tf } from "@/i18n/catalog";
 import { markAutomationInput } from "@/services/automationTypingMarks";
 import { newId } from "@/services/transport/ids";
 import { toast } from "@/components/ui";
+import { toastInputSlip } from "@/utils/inputSlip";
 import {
   getTerminalInputInjector,
   type MacroInjector,
@@ -378,7 +379,7 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
 
       const targetTabId = requested?.[0] ?? opts?.targetTabId ?? getActiveTab(state)?.id ?? null;
       if (!targetTabId) {
-        toast.error("No active terminal to run the automation on");
+        toastInputSlip("No active terminal to run the automation on");
         return null;
       }
 

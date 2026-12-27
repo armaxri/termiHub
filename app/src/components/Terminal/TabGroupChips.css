@@ -205,3 +205,11 @@
 .tab-group-chip--renaming .ui-inline-rename__input {
   height: var(--control-height-sm);
 }
+
+/* The chips' tablist (#9420): a row inside the strip, spaced like the strip,
+   so the chips, "N more" and the add control keep their places. */
+.tab-group-chips__list {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xxs);
+}

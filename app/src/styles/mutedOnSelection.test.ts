@@ -22,7 +22,6 @@ const ROW_HINT_OVERRIDES: [string, string][] = [
   ["OpenConnections/OpenConnectionsModal.css", ".oc-row:hover .oc-row__title--muted"],
   ["OpenConnections/OpenConnectionsModal.css", ".oc-row:hover .oc-row__detail"],
   ["OpenConnections/OpenConnectionsModal.css", ".oc-row:hover .oc-row__window:not(:hover)"],
-  ["OpenConnections/OpenConnectionsModal.css", ".oc-row:hover .oc-transfer__meta"],
   ["TransferQueue/TransferQueue.css", ".transfer-row:hover .transfer-row__status--cancelled"],
   ["LogViewer/LogViewer.css", ".log-viewer__entry:hover .log-viewer__timestamp"],
   ["LogViewer/LogViewer.css", ".log-viewer__entry:hover .log-viewer__target"],

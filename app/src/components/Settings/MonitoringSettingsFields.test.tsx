@@ -55,7 +55,8 @@ describe("MonitoringSettingsFields (#5754)", () => {
     render();
     act(() => q("status-bar-metric-swap")!.click());
     expect(updateSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ statusBarMetrics: ["cpu", "memory", "disk", "swap", "network"] })
+      expect.objectContaining({ statusBarMetrics: ["cpu", "memory", "disk", "swap", "network"] }),
+      expect.objectContaining({ retry: expect.any(Function) })
     );
   });
 
@@ -69,7 +70,8 @@ describe("MonitoringSettingsFields (#5754)", () => {
     render();
     act(() => q("toggle-monitor-local-shells")!.click());
     expect(updateSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ monitorLocalShells: true })
+      expect.objectContaining({ monitorLocalShells: true }),
+      expect.objectContaining({ retry: expect.any(Function) })
     );
   });
 });

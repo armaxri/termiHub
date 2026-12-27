@@ -247,7 +247,7 @@ describe("FileBrowser — multi-download", () => {
     await vi.waitFor(() => expect(copies()).toEqual(["/home/sub -> /downloads/sub"]));
   });
 
-  it("keeps Save as for a single file", async () => {
+  it("asks for a folder for a single file too, never Save as (#9407)", async () => {
     listings();
     await renderLocal();
     await act(async () => {
@@ -258,8 +258,13 @@ describe("FileBrowser — multi-download", () => {
     });
     await flushAsync();
 
-    expect(saveMock).toHaveBeenCalledTimes(1);
-    expect(openMock).not.toHaveBeenCalled();
-    await vi.waitFor(() => expect(copies()).toEqual(["/home/a.txt -> /downloads/out"]));
+    expect(saveMock).not.toHaveBeenCalled();
+    expect(openMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Save a copy of \u201ca.txt\u201d to\u2026",
+        directory: true,
+      })
+    );
+    await vi.waitFor(() => expect(copies()).toEqual(["/home/a.txt -> /downloads/a.txt"]));
   });
 });

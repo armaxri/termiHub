@@ -9,7 +9,7 @@ import {
   rowActionsClassName,
 } from "@/components/ui/rowState";
 import { TREE_ROW_MARK_WORD_CLASS } from "@/components/Sidebar/TreeListRow";
-import { RowReasonLine } from "@/components/Sidebar/RowReasonLine";
+import { RowReasonLine, rowReasonDescription } from "@/components/Sidebar/RowReasonLine";
 import { TreeItemRenameRow, TreeRowMenu } from "@/components/Sidebar/TreeRowMenu";
 import { TreeRowActions } from "@/components/Sidebar/TreeRowActions";
 import { TreeRowMark } from "@/components/Sidebar/TreeListRow";
@@ -327,6 +327,13 @@ export function AutomationRow({
       ],
     });
   const description = detailsSaying(undefined);
+  // The reason line is hidden from assistive tech under the tree row (#9338),
+  // so the row's description says its sentence first, unless it says it already.
+  const reasonText = rowReasonDescription(reason);
+  const spoken =
+    reasonText && !description.some((line) => line?.includes(reasonText))
+      ? [reasonText, ...description]
+      : description;
   const details = reason ? detailsSaying(reason.kind) : description;
   const title = [name, ...details].join("\n");
   const markNode =
@@ -472,7 +479,7 @@ export function AutomationRow({
             dragListeners={reorder.listeners}
             title={title}
             // The lines also as the row's description, as every sidebar row has (#5757).
-            aria-description={description.join("\n")}
+            aria-description={spoken.join("\n")}
             testId={`automation-item-${id}`}
             aria-label={rowLabel}
             data-roving-index={rowProps["data-roving-index"]}
@@ -503,8 +510,7 @@ export function AutomationRow({
       <RowReasonLine
         reason={reason}
         onStep={takeReasonStep}
-        // Under a tree row the line stays out of the tree's children; its
-        // steps are reached from the row menu (#9338).
+        // Under a tree row: its description says it, its menu has the steps (#9338).
         inTree
         testId={`automation-reason-${id}`}
         stepsTestId={`automation-reason-steps-${id}`}

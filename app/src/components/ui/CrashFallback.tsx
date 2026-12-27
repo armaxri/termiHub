@@ -3,7 +3,7 @@ import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Disclosure } from "./Disclosure";
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { copyCrashDetails, CrashCopyError } from "@/utils/crashDetails";
+import { copyCrashDetails, CrashCopyError, type CrashDetails } from "@/utils/crashDetails";
 import { errorMessage } from "@/utils/errorMessage";
 import { MASKED_IDENTIFIERS_NOTE } from "@/utils/exportRedaction";
 import { frontendError } from "@/utils/frontendLog";
@@ -52,8 +52,11 @@ export interface CrashFallbackProps {
    * reopening tabs" (#9371). The keeps-failing hint should name it.
    */
   keepsFailingAction?: CrashFallbackAction;
-  /** Open Report a problem. Omitted, the button is not shown. */
-  onReport?: () => void;
+  /**
+   * Open Report a problem for this crash: it gets the crash, which the report
+   * includes redacted (#9372). Omitted, the button is not shown.
+   */
+  onReport?: (crash: CrashDetails) => void;
   /** Open Export diagnostics. Omitted, the button is not shown. */
   onExportDiagnostics?: () => void | Promise<void>;
   /** Extra in-place content under the actions, e.g. an export's result line. */
@@ -139,9 +142,22 @@ export function CrashFallback({
         <p className="ui-crash__message" data-testid={`${testId}-message`}>
           {error.message || "Unknown error"}
         </p>
-        <p className="ui-crash__hint" data-testid={`${testId}-hint`}>
-          {keepsFailing ? keepsFailingHint : hint}
-        </p>
+        {keepsFailing ? (
+          // The escalation names the way out, so it carries the warning glyph
+          // and reads stronger than the first-crash hint (#9398).
+          <p className="ui-crash__hint" data-keeps-failing="true" data-testid={`${testId}-hint`}>
+            <MEANING_ICONS.warning
+              className={`ui-crash__hint-icon ${MEANING_TONE_CLASS.warning}`}
+              size={ICON_SIZE.sm}
+              aria-hidden="true"
+            />
+            {keepsFailingHint}
+          </p>
+        ) : (
+          <p className="ui-crash__hint" data-testid={`${testId}-hint`}>
+            {hint}
+          </p>
+        )}
         {note && <p className="ui-crash__note">{note}</p>}
         <div className="ui-crash__actions">
           <Button
@@ -175,7 +191,7 @@ export function CrashFallback({
             <Button
               variant="secondary"
               icon={<MEANING_ICONS.reportProblem size={ICON_SIZE.xs} />}
-              onClick={onReport}
+              onClick={() => onReport({ title, error, componentStack })}
               data-testid={`${testId}-report`}
             >
               Report a problem…

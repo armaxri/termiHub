@@ -117,7 +117,8 @@ for (const viewport of [
   });
 }
 
-test("the save dialog offers Update beside Save as new (1280x800)", async ({ page }) => {
+// "Save as new workspace" saves a new workspace only (#9417): no Update, empty fields.
+test("Save as new workspace opens a save-as-new dialog (1280x800)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openWithActiveWorkspace(page);
   // An empty window has no layout to save (#9152): open a tab first.
@@ -136,8 +137,10 @@ test("the save dialog offers Update beside Save as new (1280x800)", async ({ pag
   await save.click();
   const dialog = page.locator(id("save-workspace-dialog"));
   await expect(dialog).toBeVisible();
-  await expect(page.locator(id("save-workspace-update"))).toHaveText("Update “sshtest”");
-  await expect(page.locator(id("save-workspace-confirm"))).toHaveText("Save as new");
+  await expect(dialog).toContainText("Save as new workspace");
+  await expect(page.locator(id("save-workspace-update"))).toHaveCount(0);
+  await expect(page.locator(id("save-workspace-description"))).toHaveValue("");
+  await expect(page.locator(id("save-workspace-confirm"))).toHaveText("Save");
   for (const theme of ["dark", "light"] as const) {
     await page.evaluate((t) => window.__visual.applyTheme(t), theme);
     await settle(page);
@@ -280,3 +283,74 @@ for (const viewport of [
     }
   });
 }
+
+/**
+ * Workspace folders (#9419): the list draws its folders with the one folder
+ * tree's rows, a workspace inside indented under its folder, and a closed
+ * folder holding the active workspace carries the shared "contains the
+ * active" cue. Shots: `active-workspace/folders-*`.
+ */
+test("the workspaces list shows its folders (1280x800)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(() => {
+    window.__VISUAL_SCENARIO__ = {
+      populated: true,
+      answers: {
+        get_active_workspace: { id: "ws-2", name: "sshtest" },
+        get_workspaces: [
+          { id: "ws-1", name: "acme-prod", connectionCount: 3, folderId: "f-acme" },
+          { id: "ws-2", name: "sshtest", connectionCount: 1, folderId: "f-lab" },
+          { id: "ws-3", name: "home", connectionCount: 2 },
+        ],
+        list_workspace_folders: [
+          { id: "f-acme", name: "Acme", parentId: null, isExpanded: true },
+          { id: "f-lab", name: "Lab", parentId: null, isExpanded: false },
+          { id: "f-empty", name: "Beta", parentId: null, isExpanded: true },
+        ],
+      },
+    };
+  });
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator("[data-testid=sidebar]").waitFor();
+  await page.evaluate(() => {
+    const state = window.__visual.store.getState() as unknown as {
+      sidebarView: string;
+      setSidebarView(view: string): void;
+    };
+    if (state.sidebarView !== "workspaces") state.setSidebarView("workspaces");
+  });
+  await page.locator(id("workspace-list")).waitFor();
+
+  const acme = page.locator(id("workspace-folder-toggle-f-acme"));
+  await expect(acme).toHaveAttribute("aria-expanded", "true");
+  // The workspace inside sits one level under its folder, indented further.
+  const inside = page.locator(id("workspace-item-ws-1"));
+  await expect(inside).toHaveAttribute("aria-level", "2");
+  const top = page.locator(id("workspace-item-ws-3"));
+  await expect(top).toHaveAttribute("aria-level", "1");
+  const insideName = (await page.locator(id("workspace-name-ws-1")).boundingBox())!;
+  const topName = (await page.locator(id("workspace-name-ws-3")).boundingBox())!;
+  expect(insideName.x).toBeGreaterThan(topName.x);
+  // The closed folder holding the active workspace carries the shared cue.
+  const lab = page.locator(id("workspace-folder-toggle-f-lab"));
+  await expect(lab).toHaveAttribute("aria-expanded", "false");
+  await expect(lab).toHaveClass(/connection-tree__folder--contains-active/);
+  // An empty open folder says how to fill it.
+  await expect(page.locator(id("folder-empty-hint-f-empty"))).toBeVisible();
+
+  for (const theme of ["dark", "light"] as const) {
+    await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+    await page.mouse.move(1000, 700);
+    await settle(page);
+    expect.soft(await page.evaluate(busyRestRows, undefined), theme).toEqual([]);
+    await page.locator(id("workspace-sidebar")).screenshot({
+      path: join(SCREENS, "active-workspace", `folders-${theme}.png`),
+    });
+  }
+
+  // The row menu offers the shared "Move to folder ▸".
+  await top.click({ button: "right" });
+  await expect(page.locator(id("workspace-menu-move-folder-ws-3"))).toBeVisible();
+  await page.keyboard.press("Escape");
+});

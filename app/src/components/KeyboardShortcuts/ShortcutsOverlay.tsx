@@ -1,6 +1,6 @@
 import { Fragment, useRef, useState } from "react";
 import { Pencil } from "lucide-react";
-import { Modal, Button, SearchInput, EmptyState } from "@/components/ui";
+import { Modal, Button, SearchInput, EmptyState, Shortcut } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import { isShortcutCategoryVisible } from "@/utils/experimentalTypes";
@@ -10,6 +10,7 @@ import {
   formatActionBindings,
   findKeybindingCollisions,
   plusKeyNote,
+  fnKeyNote,
 } from "@/services/keybindings";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { LocalKeysRows, matchingLocalKeyRows } from "./LocalKeysRows";
@@ -80,7 +81,8 @@ interface RowKey {
  * #5084). When one key yields to a focused terminal and another works there too
  * (F1 and Ctrl+F1), the second says "in terminals" (#6478). Unbound keys are left
  * out; a row with none says "Not set". A plain "=" key also names the "+" key
- * of German and other layouts (#9410).
+ * of German and other layouts (#9410), and on macOS an F-key says it takes fn
+ * on a laptop keyboard (#9411).
  */
 function rowKeys({ binding, companions }: ShortcutRow): RowKey[] {
   const members = [binding, ...companions];
@@ -96,7 +98,9 @@ function rowKeys({ binding, companions }: ShortcutRow): RowKey[] {
     if (text === null) return [];
     const note = yields && members.length > 1 && b.scope !== "yields-to-terminal";
     // "=" needs Shift on German keyboards; their own "+" key works (#9410).
-    return [{ action: b.action, text, note: note ? "in terminals" : plusKeyNote(b.action) }];
+    // A Mac keyboard's top row needs fn for F-keys (#9411).
+    const notes = [note ? "in terminals" : plusKeyNote(b.action), fnKeyNote(b.action)];
+    return [{ action: b.action, text, note: notes.filter(Boolean).join(", ") || null }];
   });
 }
 
@@ -270,7 +274,7 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
                               className="shortcuts-overlay__key"
                               data-testid={`shortcut-key-${key.action}`}
                             >
-                              <kbd>{key.text}</kbd>
+                              <Shortcut keys={key.text} />
                               {key.note && (
                                 <span className="shortcuts-overlay__key-note"> {key.note}</span>
                               )}

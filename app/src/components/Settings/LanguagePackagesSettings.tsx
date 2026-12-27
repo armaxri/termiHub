@@ -1,6 +1,5 @@
 import { useState, useMemo, useCallback } from "react";
 import { PackagePlus, PackageMinus } from "lucide-react";
-import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import {
   ALL_LANGUAGE_PACKAGES,
@@ -15,6 +14,11 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
+import { useSettingsSave } from "./settingsSave";
+import { useSettingsSaveScope } from "./settingsSavedAck";
+
+/** The setting this page saves, named in a failed save's toast (#9431). */
+const PACKAGES_SETTING = "Language packages";
 interface LanguagePackagesSettingsProps {
   visibleFields?: Set<string>;
 }
@@ -52,7 +56,8 @@ export function resetPendingLanguagePackageUninstalls(): void {
  */
 export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSettingsProps) {
   const settings = useProjectedSettings();
-  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
+  const saveSettings = useSettingsSave();
+  const saveScope = useSettingsSaveScope();
 
   const [pendingUninstall, setPendingUninstall] = useState<ReadonlySet<string>>(
     () => new Set(pendingUninstallIds)
@@ -72,27 +77,33 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
 
   const handleInstall = useCallback(
     (id: string) => {
-      updateSettingsWith((s) => ({
-        ...s,
-        installedLanguagePackages: [...(s.installedLanguagePackages ?? []), id],
-      }));
+      saveSettings(
+        (s) => ({
+          ...s,
+          installedLanguagePackages: [...(s.installedLanguagePackages ?? []), id],
+        }),
+        { setting: PACKAGES_SETTING }
+      );
       void registerAdditionalLanguagePackages([id]);
       // Reinstalling cancels a pending uninstall: the grammar never left.
       if (pendingUninstallIds.delete(id)) setPendingUninstall(new Set(pendingUninstallIds));
     },
-    [updateSettingsWith]
+    [saveSettings]
   );
 
   const handleUninstall = useCallback(
     (id: string) => {
-      updateSettingsWith((s) => {
-        const updated = (s.installedLanguagePackages ?? []).filter((p) => p !== id);
-        return { ...s, installedLanguagePackages: updated.length > 0 ? updated : undefined };
-      });
+      saveSettings(
+        (s) => {
+          const updated = (s.installedLanguagePackages ?? []).filter((p) => p !== id);
+          return { ...s, installedLanguagePackages: updated.length > 0 ? updated : undefined };
+        },
+        { setting: PACKAGES_SETTING }
+      );
       pendingUninstallIds.add(id);
       setPendingUninstall(new Set(pendingUninstallIds));
     },
-    [updateSettingsWith]
+    [saveSettings]
   );
 
   // Installed packages plus uninstalled-but-still-loaded ones (pending restart).
@@ -102,10 +113,17 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
   );
 
   return (
-    <div className="settings-panel__category" data-testid="language-packages-settings">
+    <div
+      {...saveScope.scopeProps}
+      className="settings-panel__category"
+      data-testid="language-packages-settings"
+    >
       {show("installedLanguagePackages") && (
         <>
-          <SettingsSectionHeading>Language packages</SettingsSectionHeading>
+          <SettingsSectionHeading>
+            Language packages
+            {saveScope.mark}
+          </SettingsSectionHeading>
 
           {/* Installed packages */}
           <div

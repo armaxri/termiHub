@@ -8,6 +8,8 @@ To attach logs to a bug report, use the gear menu at the bottom of the Activity 
 
 The dialog also lists every saved remote agent. A connected agent's crash reports and log files can be included; an agent that is not connected is named with **Connect agent**, and is listed as soon as it connects. A listing that fails says why, with **Retry**.
 
+Every crash screen offers **Report a problem…** and **Export diagnostics…**. A report opened there includes the crash's error message and the top of its stack, redacted the same way, as "What happened?" in the issue form; the report shows it before anything opens. After the whole window crashed, Export diagnostics shows the same file list, for this computer only: remote agents are not included.
+
 ## The in-app Log Viewer
 
 Click the **Log viewer** icon (the text-file icon at the bottom of the Activity Bar) to open a live log tab. From there you can:

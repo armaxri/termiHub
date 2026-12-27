@@ -853,6 +853,26 @@ describe("Docker recovery copy names the runtime and the container (#6993)", () 
     ).toBe("The container web exists but is stopped. termiHub can start it and connect.");
     expect(connectionErrorHint("ssh", "not-running")).toBeNull();
   });
+
+  it("heads and hints a stopped Compose service as a service (#9503)", () => {
+    expect(
+      connectionErrorHint("docker", "not-running", "linux", { composeService: "shop/web" })?.text
+    ).toBe(
+      "The Compose service shop/web exists but is stopped. termiHub can start it and connect."
+    );
+    expect(
+      connectionErrorHeading(
+        "not-running",
+        "docker",
+        false,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        "shop/web"
+      )
+    ).toBe("Compose service not running");
+  });
 });
 
 describe("busy serial port (#7109)", () => {

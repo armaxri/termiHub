@@ -497,7 +497,8 @@ describe("TerminalConnectionOverlay — failed state", () => {
     kind: ConnectionErrorKind | undefined,
     sessionType: string,
     containerName?: string,
-    containerRuntime?: string
+    containerRuntime?: string,
+    composeService?: string
   ): Promise<string> {
     // Later calls re-render an already-mounted overlay, so the store update is in act.
     act(() => {
@@ -514,6 +515,7 @@ describe("TerminalConnectionOverlay — failed state", () => {
           sessionType={sessionType}
           containerName={containerName}
           containerRuntime={containerRuntime}
+          composeService={composeService}
         />
       );
     });
@@ -607,7 +609,7 @@ describe("TerminalConnectionOverlay — failed state", () => {
 
   it("gives a Compose service's missing container the unnamed hint (#3784)", async () => {
     const text = await renderFailure(
-      "Compose service “shop/web” has no running container (1 stopped)",
+      "No container belongs to Compose service “shop/web”",
       "not-found",
       "docker"
     );
@@ -792,6 +794,45 @@ describe("TerminalConnectionOverlay — failed state", () => {
       await renderFailure("Container “web” is not running", "not-running", "docker", "web");
       act(() => startBtn()?.click());
       expect(startFn).toHaveBeenCalledWith(TAB_ID);
+    });
+
+    // #9503: a stopped Compose service is not "not found": it is headed as a
+    // stopped service and offered "Start service and connect".
+    it("offers to start a stopped Compose service", async () => {
+      const startFn = vi.fn();
+      act(() => useAppStore.setState({ startContainerAndConnect: startFn }));
+      const text = await renderFailure(
+        "Compose service “shop/web” is not running (1 stopped)",
+        "not-running",
+        "docker",
+        undefined,
+        "docker",
+        "shop/web"
+      );
+      expect(text).toContain("Compose service not running");
+      expect(text).not.toContain("Container not found");
+      expect(text).toContain("The Compose service shop/web exists but is stopped.");
+      expect(startBtn()?.textContent).toContain("Start service and connect");
+      expect(startBtn()?.className).toContain("primary");
+      expect(retryBtn()?.className).toContain("secondary");
+      act(() => startBtn()?.click());
+      expect(startFn).toHaveBeenCalledWith(TAB_ID);
+    });
+
+    it("shows a refused service start on the start-failed screen", async () => {
+      const raw = "Could not start Compose service “shop/web”: port is already allocated";
+      act(() => useAppStore.setState({ terminalStartContainerOnConnect: { [TAB_ID]: true } }));
+      const text = await renderFailure(
+        raw,
+        "not-running",
+        "docker",
+        undefined,
+        "docker",
+        "shop/web"
+      );
+      expect(text).toContain("Couldn't start the container");
+      expect(rawErrorBox()?.textContent).toContain("port is already allocated");
+      expect(startBtn()).not.toBeNull();
     });
 
     it("says the start failed and shows the engine's reply inline", async () => {

@@ -19,6 +19,7 @@ function render(props: {
   view?: string;
   badge?: number;
   badgeLabel?: string;
+  badgeTone?: "error" | "notice";
 }) {
   act(() => {
     root.render(
@@ -65,6 +66,27 @@ describe("ActivityBarItem", () => {
     expect(query("activity-bar-network-tools")?.getAttribute("aria-label")).toBe(
       "Network tools, 2 monitors down"
     );
+  });
+
+  // #9495: a failed and a waiting count differ by shape, not by colour alone.
+  it.each([
+    ["error", "failure"],
+    ["notice", "warning"],
+  ] as const)("draws the %s badge with the %s glyph before its count", (tone, glyph) => {
+    render({
+      label: "Services",
+      view: "services",
+      isActive: false,
+      onClick: vi.fn(),
+      badge: 2,
+      badgeTone: tone,
+    });
+    const badge = query("activity-bar-badge-services")!;
+    expect(badge.textContent).toBe("2");
+    const mark = badge.querySelector("svg.attention-mark")!;
+    expect(mark.getAttribute("data-icon")).toBe(glyph);
+    expect(mark.classList.contains("attention-mark--on-fill")).toBe(true);
+    expect(badge.firstElementChild).toBe(mark);
   });
 
   it("shows no badge for a zero count", () => {

@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { agentShellTabTitle, numberedTabTitle } from "./defaultTabTitle";
+import {
+  agentSerialTabTitle,
+  agentShellTabTitle,
+  numberedTabTitle,
+  serialPortShortName,
+} from "./defaultTabTitle";
 
 describe("agentShellTabTitle (#5829)", () => {
   it("names the agent and the shell, never 'Shell:' or 'local'", () => {
@@ -35,5 +40,32 @@ describe("numberedTabTitle (#5829)", () => {
 
   it("numbers agent tabs the same way", () => {
     expect(numberedTabTitle("pi · bash", ["pi · bash"])).toBe("pi · bash 2");
+  });
+});
+
+describe("agentSerialTabTitle (#9469)", () => {
+  it("names the agent and the port's short name", () => {
+    expect(agentSerialTabTitle("pi", "/dev/ttyUSB0")).toBe("pi · ttyUSB0");
+    expect(agentSerialTabTitle("bench", "COM3")).toBe("bench · COM3");
+    expect(agentSerialTabTitle("bench", "\\\\.\\COM10")).toBe("bench · COM10");
+  });
+
+  it("tells two agents' tabs on the same port apart", () => {
+    expect(agentSerialTabTitle("pi", "/dev/ttyACM0")).not.toBe(
+      agentSerialTabTitle("bench", "/dev/ttyACM0")
+    );
+  });
+
+  it("keeps whichever half has a name", () => {
+    expect(agentSerialTabTitle("  ", "/dev/ttyS0")).toBe("ttyS0");
+    expect(agentSerialTabTitle("pi", "  ")).toBe("pi");
+    expect(agentSerialTabTitle("", "")).toBe("Serial");
+  });
+});
+
+describe("serialPortShortName (#9469)", () => {
+  it("keeps the last part of the device path", () => {
+    expect(serialPortShortName("/dev/serial/by-id/usb-FTDI-if00")).toBe("usb-FTDI-if00");
+    expect(serialPortShortName("COM4")).toBe("COM4");
   });
 });

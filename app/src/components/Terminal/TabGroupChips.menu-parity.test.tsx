@@ -139,18 +139,19 @@ describe("TabGroupChips — the chip menu matches the tab menu (#8362)", () => {
 });
 
 describe("TabGroupChips — the shown group is announced (#8362)", () => {
-  it("marks only the active chip aria-current, and follows a switch", async () => {
+  // A tab of the chips' tablist since #9420: selected, as in the tab strip.
+  it("marks only the active chip selected, and follows a switch", async () => {
     const ids = seedGroups(3);
     await render();
     const active = getActiveTabGroupId();
     for (const id of ids) {
-      expect(chipOf(id).getAttribute("aria-current")).toBe(id === active ? "true" : null);
+      expect(chipOf(id).getAttribute("aria-selected")).toBe(String(id === active));
     }
     const other = ids.find((id) => id !== active)!;
     await act(async () => chipOf(other).click());
     await flushAsync();
-    expect(chipOf(other).getAttribute("aria-current")).toBe("true");
-    expect(chipOf(active!).hasAttribute("aria-current")).toBe(false);
+    expect(chipOf(other).getAttribute("aria-selected")).toBe("true");
+    expect(chipOf(active!).getAttribute("aria-selected")).toBe("false");
   });
 });
 

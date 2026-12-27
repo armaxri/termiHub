@@ -55,6 +55,41 @@ export function formatCrashDetails(details: CrashDetails, buildInfo: string | nu
   return sections.join("\n\n");
 }
 
+/** Stack lines a problem report keeps, so the issue form's link stays short. */
+export const REPORT_STACK_LINES = 12;
+
+/**
+ * Lay the crash out for a problem report (#9372), unredacted: what crashed, the
+ * error message and the top of its stack. The build info goes in the report's
+ * own Environment field. Only {@link crashReportText} may let it leave the app.
+ *
+ * @param details - The crash.
+ * @returns The lines the report's description is prefilled with.
+ */
+export function formatCrashReport(details: CrashDetails): string {
+  const { title, error } = details;
+  const sections = [title, `Error: ${error.message || error.name || "Unknown error"}`];
+  const stack = error.stack?.trim().split("\n") ?? [];
+  if (stack.length > 0) {
+    const kept = stack.slice(0, REPORT_STACK_LINES);
+    if (stack.length > kept.length) kept.push("…");
+    sections.push(`Stack:\n${kept.join("\n")}`);
+  }
+  return sections.join("\n\n");
+}
+
+/**
+ * The crash as a problem report includes it (#9372), through the same
+ * redaction as {@link copyCrashDetails}. There is no unredacted fallback.
+ *
+ * @param details - The crash.
+ * @returns The redacted report text.
+ * @throws When redaction fails.
+ */
+export async function crashReportText(details: CrashDetails): Promise<string> {
+  return await redactForExport(formatCrashReport(details));
+}
+
 /**
  * The build-info block every screen shows and copies (#7020), or `null` when
  * the build info cannot be read.

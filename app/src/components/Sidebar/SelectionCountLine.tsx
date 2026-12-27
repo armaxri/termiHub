@@ -14,25 +14,35 @@ export interface SelectionCountLineProps {
    * `<prefix>-clear`.
    */
   testIdPrefix?: string;
+  /**
+   * The line stands inside a roving `role="tree"` (#9354), which owns only its
+   * tree items: it is then hidden from assistive tech and its Clear is
+   * pointer-only. The rows' `aria-selected` says what is selected, and Escape
+   * on a row clears it. The look stays the same. Default `false`.
+   */
+  inTree?: boolean;
 }
 
 /**
  * The slim "3 selected · Clear" line shown while a list holds a
  * multi-selection (#6838): the Connections tree and the file lists (#7911),
  * so the user can see what a bulk action will act on. A polite live region,
- * so a screen reader hears the count change.
+ * so a screen reader hears the count change; inside a tree it is hidden
+ * instead ({@link SelectionCountLineProps.inTree}).
  */
 export function SelectionCountLine({
   count,
   onClear,
   noun = "connections",
   testIdPrefix = "connection-selection",
+  inTree = false,
 }: SelectionCountLineProps) {
   return (
     <div
       className="connection-list__selection"
-      role="status"
-      aria-live="polite"
+      role={inTree ? undefined : "status"}
+      aria-live={inTree ? undefined : "polite"}
+      aria-hidden={inTree || undefined}
       data-testid={`${testIdPrefix}-count`}
     >
       <span>{count} selected</span>
@@ -41,6 +51,7 @@ export function SelectionCountLine({
         variant="link"
         size="xs"
         onClick={onClear}
+        tabIndex={inTree ? -1 : undefined}
         data-testid={`${testIdPrefix}-clear`}
         aria-label={`Clear selection of ${count} ${noun}`}
       >

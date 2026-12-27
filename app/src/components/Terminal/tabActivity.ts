@@ -88,11 +88,17 @@ export function reportTabActivity(
   if (kind === "bell") announceBell(tabId, title);
 }
 
-function announceBell(tabId: string, title: string | undefined): void {
+/** Whether tab `tabId`'s bell may be spoken now; if so, start its interval. */
+function takeBellAnnouncement(tabId: string): boolean {
   const now = clock.now();
   const last = lastBellAnnounced.get(tabId);
-  if (last !== undefined && now - last < BELL_ANNOUNCE_INTERVAL_MS) return;
+  if (last !== undefined && now - last < BELL_ANNOUNCE_INTERVAL_MS) return false;
   lastBellAnnounced.set(tabId, now);
+  return true;
+}
+
+function announceBell(tabId: string, title: string | undefined): void {
+  if (!takeBellAnnouncement(tabId)) return;
   const name = title?.trim() || "a background tab";
   enqueueAnnouncement({
     text: `Bell in ${name}`,
@@ -101,6 +107,17 @@ function announceBell(tabId: string, title: string | undefined): void {
     // Several tabs ringing at once are one sentence.
     group: { noun: "background tab", verb: "rang the bell", name },
   });
+}
+
+/**
+ * Announce the bell of the terminal the user is looking at (#9458): "Bell",
+ * politely, with the same per-tab {@link BELL_ANNOUNCE_INTERVAL_MS} limit as a
+ * background tab's bell. The caller passes it only in screen-reader mode
+ * (`terminalBell.ts`'s `ringTerminalBell`).
+ */
+export function announceShownBell(tabId: string): void {
+  if (!takeBellAnnouncement(tabId)) return;
+  enqueueAnnouncement({ text: "Bell", politeness: "polite", key: `tab-bell:${tabId}` });
 }
 
 /** The slice of an xterm instance {@link watchTabActivity} needs. */

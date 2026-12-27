@@ -13,6 +13,9 @@
  * #8890: SSH agent picked as the method: "Set up SSH agent" right under it,
  * then the route (Jump host, SSH tunnels), Advanced, Proxy and Details last.
  *
+ * #9446: a Type change keeps what was typed: host and user typed for SSH, then
+ * Telnet picked; and a saved connection's new type names what it drops.
+ *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts connectionEditorTypes --workers=1`.
  * The shots land in `test-results/screens/editor-types/`, named
  * `<state>--<window>--<theme>.png`, with `index.json` beside them.
@@ -145,6 +148,7 @@ type TestState = "test-reached" | "test-refused" | "test-canceled";
 type WslState = "wsl-no-distributions" | "wsl-distribution-missing";
 type SshState = "ssh-new" | "ssh-auth-open" | "ssh-agent-method";
 type DockerState = "docker-stopped-picked";
+type TypeChangeState = "ssh-to-telnet" | "type-drop-note";
 
 /** A Docker connection to the listed container that is stopped (#8757). */
 const STOPPED_DOCKER_ROW = row("Old database", "docker", {
@@ -152,7 +156,10 @@ const STOPPED_DOCKER_ROW = row("Old database", "docker", {
   existingContainer: "postgres",
 });
 
-const STATES: Record<TypeState | TestState | WslState | SshState | DockerState, string> = {
+const STATES: Record<
+  TypeState | TestState | WslState | SshState | DockerState | TypeChangeState,
+  string
+> = {
   serial: "Edit a serial connection: port, speed and framing.",
   telnet: "Edit a Telnet connection that signs in with a password.",
   "docker-new": "Edit a Docker connection that starts a new container from an image.",
@@ -175,6 +182,8 @@ const STATES: Record<TypeState | TestState | WslState | SshState | DockerState, 
   "ssh-auth-open": "Which sign-in method does my server want?",
   "ssh-agent-method":
     "I picked SSH agent: what do I set up, and where do the jump host and tunnels go?",
+  "ssh-to-telnet": "I typed host and user for SSH, then picked Telnet: do I have to retype them?",
+  "type-drop-note": "I changed a saved Telnet connection to VNC: what will it lose?",
 };
 
 const CAPTURES = new CaptureSet("editor-types", STATES);
@@ -547,6 +556,48 @@ for (const win of CAPTURE_WINDOWS) {
         });
         await restPointer(page);
         await CAPTURES.shoot(page, "ssh-new", win, theme, EDITOR);
+      });
+
+      // #9446: host and user typed for SSH survive picking Telnet; the port
+      // follows the type.
+      test("Type change: SSH to Telnet keeps host and user", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await openNewSshEditor(page);
+        const editor = page.locator(EDITOR);
+        await editor.locator(id("field-host")).fill("switch-core.lab.example");
+        await editor.locator(id("field-username")).fill("admin");
+        await editor.locator(id("connection-editor-type-select")).click();
+        await page.getByRole("option", { name: /^Telnet/ }).click();
+        await expect(editor.locator(id("field-host"))).toHaveValue("switch-core.lab.example");
+        await expect(editor.locator(id("field-port"))).toHaveValue("23");
+        await expect(editor.locator(id("connection-editor-name-input"))).toHaveAttribute(
+          "placeholder",
+          "admin@switch-core.lab.example"
+        );
+        await editor.locator(id("connection-editor-type-select")).evaluate((el) => {
+          (document.activeElement as HTMLElement | null)?.blur();
+          for (let node = el.parentElement; node; node = node.parentElement) node.scrollTop = 0;
+        });
+        await restPointer(page);
+        await CAPTURES.shoot(page, "ssh-to-telnet", win, theme, EDITOR);
+      });
+
+      // #9446: a saved connection switched to a type without its fields says
+      // in one line under Type what will not be saved.
+      test("Type change: a saved connection names what it drops", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await openEditor(page, ROWS.telnet.id);
+        const editor = page.locator(EDITOR);
+        await editor.locator(id("connection-editor-type-select")).click();
+        await page.getByRole("option", { name: /^VNC/ }).click();
+        const note = editor.locator(id("connection-editor-type-drop-note"));
+        await expect(note).toContainText("apply to VNC and won't be saved.");
+        await editor.locator(id("connection-editor-type-select")).evaluate((el) => {
+          (document.activeElement as HTMLElement | null)?.blur();
+          for (let node = el.parentElement; node; node = node.parentElement) node.scrollTop = 0;
+        });
+        await restPointer(page);
+        await CAPTURES.shoot(page, "type-drop-note", win, theme, EDITOR);
       });
 
       // #8298: a blocked save names every field still needed, each a link,

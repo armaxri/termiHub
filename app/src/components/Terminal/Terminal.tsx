@@ -60,7 +60,12 @@ import {
 } from "@/store/appStore";
 import { currentBroadcastView } from "@/store/broadcastBridge";
 import { currentSettingsView } from "@/store/settingsBridge";
-import { forgetTabActivity, markTabActivitySeen, watchTabActivity } from "./tabActivity";
+import {
+  announceShownBell,
+  forgetTabActivity,
+  markTabActivitySeen,
+  watchTabActivity,
+} from "./tabActivity";
 import { createBellFlash, resolveTerminalBell, ringTerminalBell } from "./terminalBell";
 import { wireTerminalLeaveHint } from "./terminalLeaveKeys";
 import { wireTerminalMouseModeHint } from "./terminalMouseMode";
@@ -2132,17 +2137,21 @@ export function Terminal({
     // Mark the tab while it is not shown and prints output or rings (#8360);
     // a bell also flashes the shown terminal and asks an unfocused window for
     // attention, per Settings ▸ Terminal ▸ Bell (#8495).
-    const bellFlash = createBellFlash(el);
+    // In screen-reader mode the shown terminal's bell is also spoken (#9458).
+    const bellFlash = createBellFlash(el, tabId);
     const activityWatch = watchTabActivity(xterm, {
       tabId,
       isOnScreen: () => isOnScreenRef.current,
       title: () => titleRef.current,
-      onBell: (onScreen) =>
+      onBell: (onScreen) => {
+        const settings = currentEffectiveSettings();
         ringTerminalBell({
           onScreen,
-          mode: resolveTerminalBell(currentEffectiveSettings()),
+          mode: resolveTerminalBell(settings),
           flash: bellFlash,
-        }),
+          announce: settings.screenReaderMode ? () => announceShownBell(tabId) : undefined,
+        });
+      },
     });
 
     // GPU-accelerated rendering (#2078). The WebGL addon replaces xterm's DOM
