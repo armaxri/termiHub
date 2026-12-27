@@ -4,12 +4,8 @@ import { createRoot, Root } from "react-dom/client";
 import type { SettingsField } from "@/types/schema";
 import type { DockerContainerInfo } from "@/services/api";
 import { listAgentDockerContainers, listDockerContainers } from "@/services/api";
-import {
-  DynamicField,
-  containerMatches,
-  filterComposeServiceGroups,
-  type ContainerContext,
-} from "./DynamicField";
+import { DynamicField, type ContainerContext } from "./DynamicField";
+import { containerMatches } from "./DockerContainerField";
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 vi.mock("@/services/api", () => ({
@@ -58,7 +54,50 @@ afterEach(() => {
 });
 
 function q(testId: string): HTMLElement | null {
-  return container.querySelector(`[data-testid="${testId}"]`);
+  return document.querySelector(`[data-testid="${testId}"]`);
+}
+
+/** Open the picker's list from its chevron (#9505). */
+function openList(base = "field-existingContainer") {
+  act(() => q(`${base}-toggle`)?.click());
+}
+
+/** The listed option with `value`, once the list is open. */
+function option(value: string): HTMLElement | null {
+  return (
+    [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (el) => el.getAttribute("data-value") === value
+    ) ?? null
+  );
+}
+
+/** The listed option values, in list order. */
+function optionValues(): string[] {
+  return [...document.querySelectorAll('[role="option"]')].map(
+    (el) => el.getAttribute("data-value") ?? ""
+  );
+}
+
+/** The group headings of the open list. */
+function groupLabels(): string[] {
+  return [...document.querySelectorAll(".ui-combobox__group-label")].map(
+    (el) => el.textContent ?? ""
+  );
+}
+
+/** Type `text` into the picker's input. */
+function typeInto(base: string, text: string) {
+  const input = q(base) as HTMLInputElement;
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  act(() => {
+    setter?.call(input, text);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+function status(base = "field-existingContainer") {
+  const el = q(`${base}-status`);
+  return { state: el?.getAttribute("data-state"), text: el?.textContent ?? "" };
 }
 
 async function render(value: unknown, onChange = vi.fn(), context?: ContainerContext) {
@@ -71,10 +110,10 @@ async function render(value: unknown, onChange = vi.fn(), context?: ContainerCon
 }
 
 describe("DynamicField dockerContainer picker", () => {
-  it("shows a loading hint while the list is pending", async () => {
+  it("says it is loading while the list is pending", async () => {
     mockedList.mockReturnValue(new Promise(() => {}));
     await render("");
-    expect(q("field-existingContainer-loading")).not.toBeNull();
+    expect(status().state).toBe("loading");
     expect(q("field-existingContainer-refresh")).toHaveProperty("disabled", true);
   });
 
@@ -82,61 +121,73 @@ describe("DynamicField dockerContainer picker", () => {
     mockedList.mockResolvedValue([info("web", true), info("old-db", false)]);
     const onChange = await render("", vi.fn(), { runtime: "podman", listingEnabled: true });
     expect(mockedList).toHaveBeenCalledWith("podman");
-    expect(q("field-existingContainer-option-web")?.textContent).toContain("Up 2 hours");
-    expect(q("field-existingContainer-option-old-db")?.textContent).toContain(
-      "Exited (0) 1 day ago"
-    );
-    expect(q("field-existingContainer-stopped-old-db")?.textContent).toBe("Stopped");
-    expect(q("field-existingContainer-stopped-web")).toBeNull();
-    act(() => q("field-existingContainer-option-web")?.click());
+    expect(status()).toEqual({ state: "found", text: "2 containers found" });
+    openList();
+    expect(option("web")?.textContent).toContain("Up 2 hours");
+    expect(option("old-db")?.textContent).toContain("Exited (0) 1 day ago");
+    expect(q("field-existingContainer-chip-old-db")?.textContent).toBe("Stopped");
+    expect(q("field-existingContainer-chip-web")).toBeNull();
+    act(() => option("web")?.click());
     expect(onChange).toHaveBeenCalledWith("web");
+  });
+
+  it("no longer renders an always-open list under the field (#9505)", async () => {
+    mockedList.mockResolvedValue([info("web", true), info("worker", true)]);
+    await render("web");
+    expect(option("web")).toBeNull();
+    expect(container.querySelector(".settings-form__container-list")).toBeNull();
   });
 
   it("filters the list by the typed text and keeps the typed fallback", async () => {
     mockedList.mockResolvedValue([info("web", true), info("worker", true)]);
-    await render("wor");
-    expect(q("field-existingContainer-option-worker")).not.toBeNull();
-    expect(q("field-existingContainer-option-web")).toBeNull();
+    const onChange = await render("");
+    typeInto("field-existingContainer", "wor");
+    expect(onChange).toHaveBeenCalledWith("wor");
+    expect(option("worker")).not.toBeNull();
+    expect(option("web")).toBeNull();
 
     await render("something-else");
-    expect(q("field-existingContainer-list")).toBeNull();
-    expect(q("field-existingContainer-no-match")).not.toBeNull();
+    expect(q("field-existingContainer-unlisted")?.textContent).toBe(
+      "No listed container matches — it will be used as typed."
+    );
     expect((q("field-existingContainer") as HTMLInputElement).value).toBe("something-else");
   });
 
-  it("shows the whole list and marks the selection when the value matches exactly", async () => {
+  it("opens the whole list and marks the selection when the value matches exactly", async () => {
     mockedList.mockResolvedValue([info("web", true), info("worker", true)]);
     await render("web");
-    expect(q("field-existingContainer-option-worker")).not.toBeNull();
-    expect(q("field-existingContainer-option-web")?.getAttribute("aria-pressed")).toBe("true");
+    openList();
+    expect(option("worker")).not.toBeNull();
+    expect(option("web")?.getAttribute("aria-selected")).toBe("true");
+    expect(q("field-existingContainer-unlisted")).toBeNull();
   });
 
-  it("typing into the input reports the typed value", async () => {
+  it("says none were found and that a name can be typed", async () => {
     mockedList.mockResolvedValue([]);
-    const onChange = await render("");
-    const input = q("field-existingContainer") as HTMLInputElement;
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-      setter?.call(input, "abc123");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
+    await render("");
+    expect(status()).toEqual({
+      state: "empty",
+      text: "No containers found — type the container name or ID.",
     });
-    expect(onChange).toHaveBeenCalledWith("abc123");
-    expect(q("field-existingContainer-empty")).not.toBeNull();
   });
 
   it("shows the runtime error and still allows typing", async () => {
     mockedList.mockRejectedValue("daemon unreachable");
     await render("my-app");
-    expect(q("field-existingContainer-list-error")?.textContent).toContain("daemon unreachable");
+    expect(status().state).toBe("unavailable");
+    expect(q("field-existingContainer-status-details")?.textContent).toContain(
+      "daemon unreachable"
+    );
     expect((q("field-existingContainer") as HTMLInputElement).disabled).toBe(false);
   });
 
   it("names the unreachable runtime and keeps its raw reply behind Details (#6993)", async () => {
     mockedList.mockRejectedValue("dial unix /run/podman/podman.sock: no such file");
     await render("my-app", vi.fn(), { runtime: "podman", listingEnabled: true });
-    const message = q("field-existingContainer-list-error")?.querySelector("p")?.textContent;
-    expect(message).toBe("Podman is not running. You can still type the container name or ID.");
-    const detail = q("field-existingContainer-list-error-detail");
+    expect(status().text).toBe(
+      "Podman is not running. You can still type the container name or ID."
+    );
+    const detail = q("field-existingContainer-status-details");
     expect(detail?.closest("details")).not.toBeNull();
     expect(detail?.textContent).toContain("podman.sock");
   });
@@ -144,25 +195,30 @@ describe("DynamicField dockerContainer picker", () => {
   it("refresh re-queries the runtime", async () => {
     mockedList.mockResolvedValueOnce([]).mockResolvedValueOnce([info("fresh", true)]);
     await render("");
-    expect(q("field-existingContainer-empty")).not.toBeNull();
+    expect(status().state).toBe("empty");
     await act(async () => {
       q("field-existingContainer-refresh")?.click();
     });
     expect(mockedList).toHaveBeenCalledTimes(2);
-    expect(q("field-existingContainer-option-fresh")).not.toBeNull();
+    expect(status().text).toBe("1 container found");
+    openList();
+    expect(option("fresh")).not.toBeNull();
   });
 
   it("does not list local containers for agent-hosted connections", async () => {
     await render("my-app", vi.fn(), { listingEnabled: false });
     expect(mockedList).not.toHaveBeenCalled();
-    expect(q("field-existingContainer-listing-unavailable")).not.toBeNull();
+    expect(status()).toEqual({
+      state: "unavailable",
+      text: "Container listing is not available for agent connections — type the container name or ID.",
+    });
     expect(q("field-existingContainer-refresh")).toBeNull();
   });
 
   it("shows a structured backend error's message, not [object Object]", async () => {
     mockedList.mockRejectedValue({ code: "remote_error", message: "daemon unreachable" });
     await render("my-app");
-    const text = q("field-existingContainer-list-error")?.textContent ?? "";
+    const text = q("field-existingContainer-status-details")?.textContent ?? "";
     expect(text).toContain("daemon unreachable");
     expect(text).not.toContain("[object Object]");
   });
@@ -179,29 +235,25 @@ describe("DynamicField dockerContainer picker on an agent-hosted connection (#34
     const onChange = await render("", vi.fn(), agentContext);
     expect(mockedAgentList).toHaveBeenCalledWith("a1", "docker");
     expect(mockedList).not.toHaveBeenCalled();
-    expect(q("field-existingContainer-option-remote-web")?.textContent).toContain("Up 2 hours");
-    expect(q("field-existingContainer-stopped-remote-old")?.textContent).toBe("Stopped");
-    act(() => q("field-existingContainer-option-remote-web")?.click());
+    openList();
+    expect(option("remote-web")?.textContent).toContain("Up 2 hours");
+    expect(q("field-existingContainer-chip-remote-old")?.textContent).toBe("Stopped");
+    act(() => option("remote-web")?.click());
     expect(onChange).toHaveBeenCalledWith("remote-web");
   });
 
   it("degrades to the typed field for an agent too old to list containers", async () => {
     mockedAgentList.mockResolvedValue({ supported: false, containers: [] });
     const onChange = await render("my-app", vi.fn(), agentContext);
-    expect(q("field-existingContainer-listing-unsupported")?.textContent).toContain(
-      "update the agent"
-    );
-    expect(q("field-existingContainer-list")).toBeNull();
-    expect(q("field-existingContainer-list-error")).toBeNull();
+    expect(status().state).toBe("unavailable");
+    expect(status().text).toContain("update the agent");
+    expect(q("field-existingContainer-status-details")).toBeNull();
     expect(q("field-existingContainer-refresh")).toBeNull();
+    expect(q("field-existingContainer-toggle")).toHaveProperty("disabled", true);
     const input = q("field-existingContainer") as HTMLInputElement;
     expect(input.disabled).toBe(false);
     expect(input.value).toBe("my-app");
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-      setter?.call(input, "typed-id");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    typeInto("field-existingContainer", "typed-id");
     expect(onChange).toHaveBeenCalledWith("typed-id");
   });
 
@@ -211,7 +263,7 @@ describe("DynamicField dockerContainer picker on an agent-hosted connection (#34
       message: "Cannot connect to the Docker daemon",
     });
     await render("my-app", vi.fn(), agentContext);
-    expect(q("field-existingContainer-list-error")?.textContent).toContain(
+    expect(q("field-existingContainer-status-details")?.textContent).toContain(
       "Cannot connect to the Docker daemon"
     );
     expect((q("field-existingContainer") as HTMLInputElement).disabled).toBe(false);
@@ -222,26 +274,22 @@ describe("DynamicField dockerContainer picker on an agent-hosted connection (#34
       .mockResolvedValueOnce({ supported: true, containers: [] })
       .mockResolvedValueOnce({ supported: true, containers: [info("fresh", true)] });
     await render("", vi.fn(), agentContext);
-    expect(q("field-existingContainer-empty")).not.toBeNull();
+    expect(status().state).toBe("empty");
     await act(async () => {
       q("field-existingContainer-refresh")?.click();
     });
     expect(mockedAgentList).toHaveBeenCalledTimes(2);
-    expect(q("field-existingContainer-option-fresh")).not.toBeNull();
+    openList();
+    expect(option("fresh")).not.toBeNull();
   });
 });
 
 describe("DynamicField dockerContainer picker stopped containers (#8757)", () => {
-  function optionOrder(): string[] {
-    return [...container.querySelectorAll("[data-testid^='field-existingContainer-option-']")].map(
-      (el) => el.getAttribute("data-testid")!.replace("field-existingContainer-option-", "")
-    );
-  }
-
   it("lists running containers before stopped ones", async () => {
     mockedList.mockResolvedValue([info("a-old", false), info("b-web", true), info("c-db", true)]);
     await render("");
-    expect(optionOrder()).toEqual(["b-web", "c-db", "a-old"]);
+    openList();
+    expect(optionValues()).toEqual(["b-web", "c-db", "a-old"]);
   });
 
   it("puts a group with a running container before an all-stopped group", async () => {
@@ -250,10 +298,8 @@ describe("DynamicField dockerContainer picker stopped containers (#8757)", () =>
       info("standalone", true),
     ]);
     await render("");
-    const labels = [...container.querySelectorAll(".settings-form__container-group-label")].map(
-      (el) => el.textContent
-    );
-    expect(labels).toEqual(["Other containers", "Compose project: blog"]);
+    openList();
+    expect(groupLabels()).toEqual(["Other containers", "Compose project: blog"]);
   });
 
   it("says a picked stopped container is started on connect", async () => {
@@ -285,36 +331,32 @@ describe("DynamicField dockerContainer picker compose awareness (#3425)", () => 
       compose("shop-db-1", "shop", "db", false),
     ]);
     await render("");
-    const labels = [...container.querySelectorAll(".settings-form__container-group-label")].map(
-      (el) => el.textContent
-    );
-    expect(labels).toEqual(["Compose project: blog", "Compose project: shop", "Other containers"]);
-    const shopGroup = q("field-existingContainer-group-project-shop")?.parentElement;
-    expect(
-      shopGroup?.querySelector('[data-testid="field-existingContainer-option-shop-web-1"]')
-    ).not.toBeNull();
-    expect(
-      shopGroup?.querySelector('[data-testid="field-existingContainer-option-shop-db-1"]')
-    ).not.toBeNull();
-    const otherGroup = q("field-existingContainer-group-other")?.parentElement;
-    expect(
-      otherGroup?.querySelector('[data-testid="field-existingContainer-option-standalone"]')
-    ).not.toBeNull();
+    openList();
+    expect(groupLabels()).toEqual([
+      "Compose project: blog",
+      "Compose project: shop",
+      "Other containers",
+    ]);
+    const shopGroup = option("shop-web-1")?.closest('[role="group"]');
+    expect(shopGroup?.contains(option("shop-db-1"))).toBe(true);
+    expect(shopGroup?.contains(option("standalone"))).toBe(false);
   });
 
   it("shows the service name and still selects by container name", async () => {
     mockedList.mockResolvedValue([compose("shop-web-1", "shop", "web")]);
     const onChange = await render("");
-    expect(q("field-existingContainer-service-shop-web-1")?.textContent).toBe("service: web");
-    act(() => q("field-existingContainer-option-shop-web-1")?.click());
+    openList();
+    expect(option("shop-web-1")?.textContent).toContain("service: web");
+    act(() => option("shop-web-1")?.click());
     expect(onChange).toHaveBeenCalledWith("shop-web-1");
   });
 
   it("renders a flat list without group headers when nothing is from compose", async () => {
     mockedList.mockResolvedValue([info("web", true), info("worker", true)]);
     await render("");
-    expect(container.querySelector(".settings-form__container-group-label")).toBeNull();
-    expect(q("field-existingContainer-option-web")).not.toBeNull();
+    openList();
+    expect(groupLabels()).toEqual([]);
+    expect(option("web")).not.toBeNull();
   });
 
   it("filters by project and service name", async () => {
@@ -323,12 +365,13 @@ describe("DynamicField dockerContainer picker compose awareness (#3425)", () => 
       compose("blog-api-1", "blog", "api"),
       info("standalone", true),
     ]);
-    await render("frontend");
-    expect(q("field-existingContainer-option-shop-web-1")).not.toBeNull();
-    expect(q("field-existingContainer-option-blog-api-1")).toBeNull();
-    await render("blog");
-    expect(q("field-existingContainer-option-blog-api-1")).not.toBeNull();
-    expect(q("field-existingContainer-option-standalone")).toBeNull();
+    await render("");
+    typeInto("field-existingContainer", "frontend");
+    expect(option("shop-web-1")).not.toBeNull();
+    expect(option("blog-api-1")).toBeNull();
+    typeInto("field-existingContainer", "blog");
+    expect(option("blog-api-1")).not.toBeNull();
+    expect(option("standalone")).toBeNull();
   });
 
   it("groups an agent host's compose containers the same way", async () => {
@@ -337,8 +380,8 @@ describe("DynamicField dockerContainer picker compose awareness (#3425)", () => 
       containers: [compose("shop-web-1", "shop", "web"), info("plain", true)],
     });
     await render("", vi.fn(), { runtime: "docker", listingEnabled: true, agentId: "a1" });
-    expect(q("field-existingContainer-group-project-shop")).not.toBeNull();
-    expect(q("field-existingContainer-group-other")).not.toBeNull();
+    openList();
+    expect(groupLabels()).toEqual(["Compose project: shop", "Other containers"]);
   });
 });
 
@@ -350,6 +393,7 @@ describe("DynamicField dockerContainer picker in Compose-service mode (#3784)", 
     required: true,
     placeholder: "my-project/web",
   };
+  const base = "field-composeService";
 
   async function renderService(value: unknown, onChange = vi.fn(), context?: ContainerContext) {
     await act(async () => {
@@ -376,12 +420,14 @@ describe("DynamicField dockerContainer picker in Compose-service mode (#3784)", 
       info("plain", true),
     ]);
     const onChange = await renderService("");
-    expect(q("field-composeService-group-project-shop")?.textContent).toContain("shop");
-    expect(q("field-composeService-option-shop/web")?.textContent).toContain("1 of 2 running");
-    expect(q("field-composeService-option-shop/db")?.textContent).toContain("0 of 1 running");
+    expect(status(base)).toEqual({ state: "found", text: "2 services found" });
+    openList(base);
+    expect(groupLabels()).toEqual(["Compose project: shop"]);
+    expect(option("shop/web")?.textContent).toContain("1 of 2 running");
+    expect(option("shop/db")?.textContent).toContain("0 of 1 running");
     // Containers outside Compose are not services.
-    expect(q("field-composeService-option-plain")).toBeNull();
-    act(() => q("field-composeService-option-shop/web")?.click());
+    expect(option("plain")).toBeNull();
+    act(() => option("shop/web")?.click());
     expect(onChange).toHaveBeenCalledWith("shop/web");
   });
 
@@ -391,8 +437,9 @@ describe("DynamicField dockerContainer picker in Compose-service mode (#3784)", 
       compose("shop-db-1", "shop", "db"),
     ]);
     await renderService("shop/web");
-    expect(q("field-composeService-option-shop/web")?.getAttribute("aria-pressed")).toBe("true");
-    expect(q("field-composeService-option-shop/db")).not.toBeNull();
+    openList(base);
+    expect(option("shop/web")?.getAttribute("aria-selected")).toBe("true");
+    expect(option("shop/db")).not.toBeNull();
   });
 
   it("filters by the typed text and keeps an unlisted value as typed", async () => {
@@ -400,12 +447,14 @@ describe("DynamicField dockerContainer picker in Compose-service mode (#3784)", 
       compose("shop-web-1", "shop", "web"),
       compose("blog-app-1", "blog", "app"),
     ]);
-    await renderService("blo");
-    expect(q("field-composeService-option-blog/app")).not.toBeNull();
-    expect(q("field-composeService-option-shop/web")).toBeNull();
+    await renderService("");
+    typeInto(base, "blo");
+    expect(option("blog/app")).not.toBeNull();
+    expect(option("shop/web")).toBeNull();
     await renderService("gone/svc");
-    expect(q("field-composeService-list")).toBeNull();
-    expect(q("field-composeService-no-match")).not.toBeNull();
+    expect(q(`${base}-unlisted`)?.textContent).toBe(
+      "No listed service matches — it will be used as typed."
+    );
   });
 
   // #9503: a service with no running replica is marked like a stopped
@@ -416,8 +465,9 @@ describe("DynamicField dockerContainer picker in Compose-service mode (#3784)", 
       compose("shop-db-1", "shop", "db", false),
     ]);
     await renderService("");
-    expect(q("field-composeService-stopped-shop/db")?.textContent).toBe("Stopped");
-    expect(q("field-composeService-stopped-shop/web")).toBeNull();
+    openList(base);
+    expect(q(`${base}-chip-shop/db`)?.textContent).toBe("Stopped");
+    expect(q(`${base}-chip-shop/web`)).toBeNull();
   });
 
   it("says a picked stopped service is started on connect", async () => {
@@ -426,24 +476,25 @@ describe("DynamicField dockerContainer picker in Compose-service mode (#3784)", 
       compose("shop-db-1", "shop", "db", false),
     ]);
     await renderService("shop/db");
-    expect(q("field-composeService-stopped-hint")?.textContent).toBe(
+    expect(q(`${base}-stopped-hint`)?.textContent).toBe(
       "Stopped. termiHub offers to start it when you connect."
     );
     await renderService("shop/web");
-    expect(q("field-composeService-stopped-hint")).toBeNull();
+    expect(q(`${base}-stopped-hint`)).toBeNull();
     await renderService("gone/svc");
-    expect(q("field-composeService-stopped-hint")).toBeNull();
+    expect(q(`${base}-stopped-hint`)).toBeNull();
   });
 
   it("says when the runtime has no Compose services", async () => {
     mockedList.mockResolvedValue([info("plain", true)]);
     await renderService("");
-    expect(q("field-composeService-empty")?.textContent).toContain("No Docker Compose services");
+    expect(status(base).state).toBe("empty");
+    expect(status(base).text).toContain("No Docker Compose services");
   });
 
   it("asks for project/service when listing is unavailable", async () => {
     await renderService("", vi.fn(), { listingEnabled: false });
-    expect(q("field-composeService-listing-unavailable")?.textContent).toContain("project/service");
+    expect(status(base).text).toContain("project/service");
   });
 });
 
@@ -464,14 +515,17 @@ describe("dockerContainer picker filters (#4582)", () => {
     expect(containerMatches(c, "def456")).toBe(false);
   });
 
-  it("filters compose services diacritic-insensitively and drops empty groups", () => {
-    const groups = [
-      { project: "shop", services: [{ value: "shop/müller-api" }, { value: "shop/db" }] },
-      { project: "blog", services: [{ value: "blog/web" }] },
-    ];
-    expect(filterComposeServiceGroups(groups, "muller")).toEqual([
-      { project: "shop", services: [{ value: "shop/müller-api" }] },
+  it("filters compose services diacritic-insensitively in the picker", async () => {
+    mockedList.mockResolvedValue([
+      info("a", true, { composeProject: "shop", composeService: "müller-api" }),
+      info("b", true, { composeProject: "shop", composeService: "db" }),
     ]);
-    expect(filterComposeServiceGroups(groups, "")).toEqual(groups);
+    await act(async () => {
+      root.render(
+        <DynamicField field={{ ...field, key: "composeService" }} value="" onChange={vi.fn()} />
+      );
+    });
+    typeInto("field-composeService", "muller");
+    expect(optionValues()).toEqual(["shop/müller-api"]);
   });
 });

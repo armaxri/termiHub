@@ -102,7 +102,7 @@ describe("serialPort field of an agent-hosted connection (#5069)", () => {
     agentLister.mockReturnValue(new Promise(() => {}));
     await render("/dev/ttyUSB0", ["/dev/ttyUSB10", "/dev/ttyUSB0"], "agent-1");
     expect(optionValues()).toEqual(["/dev/ttyUSB0", "/dev/ttyUSB10"]);
-    expect(query("field-port-disconnected")).toBeNull();
+    expect(query("field-port-unlisted")).toBeNull();
   });
 
   it("keeps the selection when the agent's port is unplugged and marks it", async () => {
@@ -111,13 +111,13 @@ describe("serialPort field of an agent-hosted connection (#5069)", () => {
       .mockResolvedValueOnce(ok(["/dev/ttyUSB0", "/dev/ttyUSB1"]))
       .mockResolvedValue(ok(["/dev/ttyUSB0"]));
     await render("/dev/ttyUSB1", ["/dev/ttyUSB0", "/dev/ttyUSB1"], "agent-1", onChange);
-    expect(query("field-port-disconnected")).toBeNull();
+    expect(query("field-port-unlisted")).toBeNull();
 
     await rescan();
     expect(optionValues()).toEqual(["/dev/ttyUSB0"]);
     expect((query("field-port") as HTMLInputElement).value).toBe("/dev/ttyUSB1");
     expect(onChange).not.toHaveBeenCalled();
-    expect(query("field-port-disconnected")?.textContent).toContain("/dev/ttyUSB1");
+    expect(query("field-port-unlisted")?.textContent).toContain("/dev/ttyUSB1");
   });
 
   it("falls back to the snapshot and stops polling when the agent lacks the method", async () => {

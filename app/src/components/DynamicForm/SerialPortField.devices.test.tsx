@@ -108,7 +108,7 @@ describe("SerialPortField lists devices (#6932)", () => {
       ["/dev/cu.usbmodem14201", "STM32 STLink"],
       ["/dev/cu.usbserial-110", "CP2102 USB to UART Bridge Controller"],
     ]);
-    expect(query("field-port-count")?.textContent).toBe("2 ports found");
+    expect(query("field-port-status")?.textContent).toBe("2 ports found");
   });
 
   it("opens the port list from a visible chevron: path first, device under it (#7455)", async () => {
@@ -157,8 +157,8 @@ describe("SerialPortField lists devices (#6932)", () => {
       ["/dev/ttyS0", null],
       ["/dev/ttyUSB0", "FT232R USB UART"],
     ]);
-    expect(query("field-port-count")?.textContent).toBe("3 ports found");
-    expect(query("field-port-device")?.textContent).toBe("FT232R USB UART");
+    expect(query("field-port-status")?.textContent).toBe("3 ports found");
+    expect(query("field-port-note")?.textContent).toBe("FT232R USB UART");
   });
 
   it("shows Windows friendly names as they are", async () => {
@@ -168,33 +168,35 @@ describe("SerialPortField lists devices (#6932)", () => {
       ["COM3", "Communications Port (COM3)"],
       ["COM5", "USB Serial Device (COM5)"],
     ]);
-    expect(query("field-port-device")?.textContent).toBe("USB Serial Device (COM5)");
+    expect(query("field-port-note")?.textContent).toBe("USB Serial Device (COM5)");
   });
 
   it("says when no port was found", async () => {
     lister.mockResolvedValue([]);
     await render("");
-    expect(query("field-port-count")?.textContent).toBe("No serial ports found — plug in a device");
+    expect(query("field-port-status")?.textContent).toBe(
+      "No serial ports found — plug in a device"
+    );
   });
 
   it("says one port in the singular", async () => {
     lister.mockResolvedValue([LINUX[1]]);
     await render("");
-    expect(query("field-port-count")?.textContent).toBe("1 port found");
+    expect(query("field-port-status")?.textContent).toBe("1 port found");
   });
 
   it("keeps a typed macOS tty path connected when its cu twin is listed", async () => {
     lister.mockResolvedValue(MACOS);
     await render("/dev/tty.usbserial-110");
-    expect(query("field-port-disconnected")).toBeNull();
+    expect(query("field-port-unlisted")).toBeNull();
     expect((query("field-port") as HTMLInputElement).value).toBe("/dev/tty.usbserial-110");
   });
 
   it("shows no device line for an unplugged selection", async () => {
     lister.mockResolvedValue(MACOS);
     await render("/dev/cu.usbserial-999");
-    expect(query("field-port-disconnected")?.textContent).toContain("/dev/cu.usbserial-999");
-    expect(query("field-port-device")).toBeNull();
+    expect(query("field-port-unlisted")?.textContent).toContain("/dev/cu.usbserial-999");
+    expect(query("field-port-note")).toBeNull();
   });
 
   it("uses a new agent's details and an old agent's bare paths", async () => {
@@ -212,6 +214,6 @@ describe("SerialPortField lists devices (#6932)", () => {
     agentLister.mockResolvedValueOnce({ supported: true, ports: ["/dev/ttyUSB0"] });
     await render("", { agentId: "agent-2", availablePorts: [] });
     expect(optionLabels()).toEqual([["/dev/ttyUSB0", null]]);
-    expect(query("field-port-count")?.textContent).toBe("1 port found");
+    expect(query("field-port-status")?.textContent).toBe("1 port found");
   });
 });
