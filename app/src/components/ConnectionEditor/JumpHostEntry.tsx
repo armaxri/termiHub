@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { JumpHostConfig } from "@/types/connection";
 import type { SettingsField } from "@/types/schema";
 import type { SavedConnectionOption } from "@/utils/jumpHost";
@@ -8,6 +9,8 @@ import {
   type StoredSecretsControl,
 } from "@/components/DynamicForm/storedSecrets";
 import { hopIdentity } from "@/utils/fieldSecrets";
+import { splitHostField } from "@/utils/quickConnect";
+import { HostSplitNote } from "@/components/DynamicForm/HostSplitNote";
 import { Field, RadioGroup, Select, SelectItem } from "@/components/ui";
 import { choiceHelp } from "@/utils/choiceHelp";
 import { t } from "@/i18n/catalog";
@@ -138,6 +141,23 @@ export function JumpHostEntry({
     onChange({ connectionId: undefined });
   };
 
+  // The typed user the last Host split did not take (#9357).
+  const [keptUser, setKeptUser] = useState<{ kept: string; typed: string } | null>(null);
+
+  // Split a target typed into the hop's Host on blur with the same parser and
+  // rules as the connection form's Host field (#9357): `ops@db01:2222` → Host
+  // `db01`, Port 2222, and Username `ops` when it is empty.
+  const splitHost = () => {
+    const split = splitHostField(hop.host ?? "", {
+      hasPort: fields.some((f) => f.key === "port"),
+      hasUsername: fields.some((f) => f.key === "username"),
+      currentUsername: hop.username,
+    });
+    if (!split) return;
+    onChange(split.patch);
+    setKeptUser(split.keptUser ?? null);
+  };
+
   const renderField = (field: SettingsField) => {
     const value = fieldValue(hop, field.key);
     // A hop's password is stored by the hop's identity, so the indicator follows
@@ -160,8 +180,17 @@ export function JumpHostEntry({
         key={field.key}
         field={shownField}
         value={value}
-        onChange={(next) => onChange(fieldPatch(field.key, next))}
+        onChange={(next) => {
+          onChange(fieldPatch(field.key, next));
+          if (field.key === "username") setKeptUser(null);
+        }}
+        onBlur={field.key === "host" ? splitHost : undefined}
         testId={hopFieldTestId(index, field.key)}
+        extraHint={
+          field.key === "username" && keptUser ? (
+            <HostSplitNote keptUser={keptUser} testIdBase={hopFieldTestId(index, "username")} />
+          ) : undefined
+        }
         error={errors[field.key]}
         storedSecret={storedSecret}
       />

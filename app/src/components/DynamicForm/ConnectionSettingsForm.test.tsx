@@ -545,6 +545,88 @@ describe("ConnectionSettingsForm", () => {
 
       expect(hostInput.value).toBe("192.168.0.2:2222");
     });
+
+    // The SSH test schema plus a Username field (#9357).
+    const SSH_WITH_USER: SettingsSchema = {
+      groups: [
+        {
+          ...SSH_SCHEMA.groups[0],
+          fields: [
+            ...SSH_SCHEMA.groups[0].fields,
+            { key: "username", label: "Username", fieldType: { type: "text" }, required: true },
+          ],
+        },
+        ...SSH_SCHEMA.groups.slice(1),
+      ],
+    };
+
+    const blurHostWith = async (value: string) => {
+      const hostInput = query("field-host") as HTMLInputElement;
+      await act(async () => {
+        setHostValue(hostInput, value);
+      });
+      await act(async () => {
+        hostInput.dispatchEvent(new Event("focusout", { bubbles: true }));
+      });
+      return hostInput;
+    };
+
+    it("splits user@host:port into Host, Port and an empty Username (#9357)", async () => {
+      const onChange = vi.fn();
+      await act(async () => {
+        renderForm(
+          SSH_WITH_USER,
+          { authMethod: "key", port: 22, host: "", username: "" },
+          onChange
+        );
+      });
+      const hostInput = await blurHostWith("ops@db01:2222");
+
+      expect(hostInput.value).toBe("db01");
+      expect((query("field-port") as HTMLInputElement).value).toBe("2222");
+      expect((query("field-username") as HTMLInputElement).value).toBe("ops");
+      expect(onChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ host: "db01", port: 2222, username: "ops" })
+      );
+    });
+
+    it("drops an ssh:// scheme from the Host (#9357)", async () => {
+      await act(async () => {
+        renderForm(SSH_WITH_USER, { authMethod: "key", port: 22, host: "", username: "" }, vi.fn());
+      });
+      const hostInput = await blurHostWith("ssh://ops@db01");
+
+      expect(hostInput.value).toBe("db01");
+      expect((query("field-port") as HTMLInputElement).value).toBe("22");
+      expect((query("field-username") as HTMLInputElement).value).toBe("ops");
+    });
+
+    it("keeps a filled Username and says so under it (#9357)", async () => {
+      await act(async () => {
+        renderForm(
+          SSH_WITH_USER,
+          { authMethod: "key", port: 22, host: "", username: "root" },
+          vi.fn()
+        );
+      });
+      const hostInput = await blurHostWith("ops@db01");
+
+      expect(hostInput.value).toBe("db01");
+      expect((query("field-username") as HTMLInputElement).value).toBe("root");
+      expect(query("field-username-kept-user")?.textContent).toBe(
+        "Kept user root; the host you typed named ops."
+      );
+    });
+
+    it("leaves a bad port in Host for the field's own check (#9357)", async () => {
+      await act(async () => {
+        renderForm(SSH_WITH_USER, { authMethod: "key", port: 22, host: "", username: "" }, vi.fn());
+      });
+      const hostInput = await blurHostWith("ops@db01:99999");
+
+      expect(hostInput.value).toBe("ops@db01:99999");
+      expect((query("field-username") as HTMLInputElement).value).toBe("");
+    });
   });
 
   // A group flagged `collapsed` renders behind an expander, starting

@@ -2,7 +2,10 @@ import { describe, it, expect } from "vitest";
 import type { ConnectionTypeInfo } from "@/services/api";
 import {
   hostQueryConfig,
+  keptUserNote,
   parseHostQuery,
+  parseTarget,
+  splitHostField,
   parseQuickConnect,
   parseQuickConnectInput,
   quickConnectConfig,
@@ -127,6 +130,84 @@ describe("parseQuickConnectInput (#9356)", () => {
       ok: true,
       target: { username: "ops", host: "fe80::1", port: 22 },
     });
+  });
+});
+
+describe("parseTarget (#9357)", () => {
+  it.each([
+    ["ops@db01:2222", { username: "ops", host: "db01", port: 2222 }],
+    ["ops@db01.example.com", { username: "ops", host: "db01.example.com", port: null }],
+    ["ssh://ops@db01", { username: "ops", host: "db01", port: null }],
+    ["SSH://ops@db01:2222/", { username: "ops", host: "db01", port: 2222 }],
+    ["telnet://router:23", { host: "router", port: 23 }],
+    ["[::1]:2022", { host: "::1", port: 2022 }],
+    ["ops@[fe80::1]:22", { username: "ops", host: "fe80::1", port: 22 }],
+    ["fe80::1", { host: "fe80::1", port: null }],
+    ["db01", { host: "db01", port: null }],
+  ])("reads %j", (text, target) => {
+    expect(parseTarget(text)).toEqual({ ok: true, target });
+  });
+
+  it.each([
+    ["db01:99999", "Port must be a number from 1 to 65535"],
+    ["ssh://db01:abc", "Port must be a number from 1 to 65535"],
+    ["http://db01", "Port must be a number from 1 to 65535"],
+    ["ssh://", "Enter a host to connect to, e.g. user@host or host:port"],
+  ])("refuses %j", (text, error) => {
+    expect(parseTarget(text)).toEqual({ ok: false, error });
+  });
+
+  it("is the parser quick connect reads with: ssh:// is dropped there too", () => {
+    expect(parseQuickConnect("ssh://ops@db01")).toEqual({
+      username: "ops",
+      host: "db01",
+      port: 22,
+    });
+  });
+
+  it.each([
+    ["telnet://router", "Quick connect opens SSH only; create a Telnet connection for telnet://"],
+    ["RDP://desk", "Quick connect opens SSH only; create an RDP connection for rdp://"],
+    ["vnc://kiosk:5901", "Quick connect opens SSH only; create a VNC connection for vnc://"],
+    ["sftp://ops@db01", "Quick connect opens SSH only; create an SFTP connection for sftp://"],
+    ["http://db01", "Quick connect opens SSH only; type user@host or ssh://user@host"],
+  ])("quick connect refuses %j instead of opening SSH to it", (text, error) => {
+    expect(parseQuickConnectInput(text)).toEqual({ ok: false, error });
+    expect(parseQuickConnect(text)).toBeNull();
+  });
+});
+
+describe("splitHostField (#9357)", () => {
+  const all = { hasPort: true, hasUsername: true };
+
+  it("fills Host, Port and an empty Username", () => {
+    expect(splitHostField("ops@db01:2222", { ...all, currentUsername: "" })).toEqual({
+      patch: { host: "db01", port: 2222, username: "ops" },
+    });
+  });
+
+  it("keeps a different Username and says which user it kept", () => {
+    const split = splitHostField("ssh://ops@db01", { ...all, currentUsername: "root" });
+    expect(split).toEqual({
+      patch: { host: "db01" },
+      keptUser: { kept: "root", typed: "ops" },
+    });
+    expect(keptUserNote(split!.keptUser!)).toBe("Kept user root; the host you typed named ops.");
+  });
+
+  it("takes the host quietly when Username already names the typed user", () => {
+    expect(splitHostField("ops@db01", { ...all, currentUsername: "ops" })).toEqual({
+      patch: { host: "db01" },
+    });
+  });
+
+  it.each(["db01", "fe80::1", "[::1]", "db01:99999", ""])("has nothing to split in %j", (text) => {
+    expect(splitHostField(text, all)).toBeNull();
+  });
+
+  it("leaves a part the form has no field for in Host", () => {
+    expect(splitHostField("db01:2222", { hasPort: false, hasUsername: true })).toBeNull();
+    expect(splitHostField("ops@db01", { hasPort: true, hasUsername: false })).toBeNull();
   });
 });
 
