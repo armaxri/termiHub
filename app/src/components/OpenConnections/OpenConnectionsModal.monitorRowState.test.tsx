@@ -8,6 +8,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
+import {
+  chooseOpenMenuItem,
+  openMenuItem,
+  openMonitorRefreshSubmenu,
+  openMonitorRowMenu,
+} from "@/test/monitorRowMenu";
 import { useAppStore } from "@/store/appStore";
 import { TooltipProvider } from "@/components/ui";
 import type { MonitoringEntry, SystemStats } from "@/types/monitoring";
@@ -175,7 +181,8 @@ describe("OpenConnectionsModal — monitoring row state (#9340)", () => {
 
   it("offers Retry where the host menu does: an unavailable monitor too", async () => {
     await renderModal({ status: "stale", statusReason: "silent", stats: null });
-    expect(byTestId(`monitor-retry-${KEY}`)).not.toBeNull();
+    await openMonitorRowMenu(KEY);
+    expect(openMenuItem(`monitor-retry-${KEY}`)).not.toBeNull();
   });
 
   it("lists a monitor whose start failed, with why and Retry", async () => {
@@ -194,11 +201,11 @@ describe("OpenConnectionsModal — monitoring row state (#9340)", () => {
     expect(chip()?.classList.contains("oc-row__badge--error")).toBe(true);
     expect(reason()).toBe("sign-in refused");
     // Nothing is collected: no Pause, no interval.
-    expect(byTestId(`monitor-pause-${KEY}`)).toBeNull();
-    expect(byTestId(`monitor-interval-${KEY}`)).toBeNull();
+    await openMonitorRowMenu(KEY);
+    expect(openMenuItem(`monitor-pause-${KEY}`)).toBeNull();
+    expect(openMenuItem(`monitor-interval-${KEY}`)).toBeNull();
 
-    await act(async () => byTestId(`monitor-retry-${KEY}`)!.click());
-    await flushAsync();
+    await chooseOpenMenuItem(`monitor-retry-${KEY}`);
     expect(disconnectMonitoring).toHaveBeenCalledWith(KEY);
     expect(connectMonitoring).toHaveBeenCalledWith(KEY, KEY);
   });
@@ -210,6 +217,16 @@ describe("OpenConnectionsModal — monitoring row state (#9340)", () => {
 
     await act(async () => byTestId(`monitor-kill-${KEY}`)!.click());
     await flushAsync();
+    expect(stopMonitoring).toHaveBeenCalledWith(KEY);
+  });
+
+  it("the … menu's Stop monitoring on a failed start latches it off too (#9353)", async () => {
+    const stopMonitoring = vi.fn(() => Promise.resolve());
+    useAppStore.setState({ stopMonitoring });
+    await renderModal({ monitorSessionId: null, status: null, stats: null, error: "timed out" });
+
+    await openMonitorRowMenu(KEY);
+    await chooseOpenMenuItem(`monitor-menu-stop-${KEY}`);
     expect(stopMonitoring).toHaveBeenCalledWith(KEY);
   });
 
@@ -227,12 +244,8 @@ describe("OpenConnectionsModal — monitoring row state (#9340)", () => {
     seedSettings({ monitoringIntervalMs: 5000 });
     await renderModal({});
 
-    const trigger = byTestId(`monitor-interval-${KEY}`)!;
-    await act(async () => {
-      trigger.focus();
-      trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    });
-    await flushAsync();
+    await openMonitorRowMenu(KEY);
+    await openMonitorRefreshSubmenu(KEY);
 
     expect(byTestId(`monitor-interval-${KEY}-5000`)?.textContent).toBe("5 s (default)");
     expect(byTestId(`monitor-interval-${KEY}-2000`)?.textContent).toBe("2 s");
