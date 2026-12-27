@@ -552,6 +552,49 @@ describe("ConfirmSessionCloseDialog", () => {
       );
     });
 
+    it("a remote desktop row only disconnects, and the red button counts it apart (#9592)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "group",
+          tabGroupId: "g",
+          label: "Staging",
+          liveCount: 2,
+          dirtyCount: 0,
+          mergeInto: { tabGroupId: "m", name: "Main" },
+          rows: {
+            sessions: [
+              {
+                tabId: "b",
+                sessionId: "s1",
+                title: "build",
+                connectionType: "local",
+                contentType: "terminal",
+                outcome: "terminate",
+              },
+              {
+                tabId: "d",
+                sessionId: null,
+                title: "desk",
+                connectionType: "rdp",
+                contentType: "remote-desktop",
+                outcome: "terminate",
+              },
+            ],
+            editors: [],
+          },
+        })
+      );
+      const pill = document.querySelector('[data-testid="close-loss-outcome-disconnect"]');
+      expect(pill?.textContent).toContain("Disconnects — remote programs keep running");
+      expect(pill?.className).toContain("close-loss__pill--neutral");
+      expect(
+        document.querySelectorAll('[data-testid="close-loss-outcome-terminate"]')
+      ).toHaveLength(1);
+      expect(text()).toContain("Close, end 1 session and disconnect 1");
+      expect(text()).not.toContain("end 2 sessions");
+    });
+
     it("close other groups names the one group it closes (#8440)", () => {
       render();
       act(() =>
