@@ -184,8 +184,9 @@ export function showHistoryInSidebar(automationId: string, runId?: string): void
 }
 
 /**
- * Show the Automations view; one that already shows stays open.
+ * Show the Automations view (the status bar's Automations chip, #9552); one
+ * that already shows stays open.
  */
-function showAutomationsView(): void {
+export function showAutomationsView(): void {
   revealSidebarView("automations");
 }

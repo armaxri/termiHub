@@ -4,6 +4,8 @@
  * Keyboard lists them as "Not set", a bound key runs them outside the palette,
  * and the palette shows the key a user bound.
  */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -42,6 +44,25 @@ setupSettingsRegion();
  *   (#7231); it is listed only while the tree holds one, and its menu runs it.
  */
 const NOT_BINDABLE: ReadonlySet<string> = new Set(["bulk-edit-connections"]);
+
+/**
+ * Pickers a binding outside {@link PICKER_COMMANDS} opens, by that binding's
+ * action (#9548): its runner opens the palette on the picker.
+ */
+const PICKERS_OPENED_BY: Readonly<Record<string, string>> = {
+  tabs: "go-to-tab",
+  "move-tab-to-group": "move-tab-to-tab-group",
+};
+
+/**
+ * Pickers no key opens, with the reason.
+ *
+ * - `broadcast` — runs an automation on the broadcast group; the palette lists
+ *   it only while broadcasting is on.
+ */
+const NOT_BINDABLE_PICKERS: ReadonlySet<string> = new Set(["broadcast"]);
+
+const DOCS = resolve(__dirname, "..", "..", "..", "docs", "keyboard-shortcuts.md");
 
 const ALL_ON = {
   stateLabels: {},
@@ -103,6 +124,40 @@ describe("every palette command is a key binding (#9478)", () => {
     expect(APP_COMMAND_BINDINGS.map((b) => b.action).filter((a) => !offered.has(a))).toEqual([]);
     expect(PALETTE_PICKER_BINDINGS.map((b) => b.action).sort()).toEqual(
       Object.keys(PICKER_COMMANDS).sort()
+    );
+  });
+
+  it("lets a key open every picker, so a new picker cannot be missed (#9548)", () => {
+    const pickerCommands: Record<string, string> = PICKER_COMMANDS;
+    const opened = new Set([
+      ...Object.values(pickerCommands),
+      ...Object.keys(PICKERS_OPENED_BY).filter((mode) => binding(PICKERS_OPENED_BY[mode])),
+    ]);
+    expect(
+      Object.keys(PICKERS).filter((mode) => !opened.has(mode) && !NOT_BINDABLE_PICKERS.has(mode))
+    ).toEqual([]);
+  });
+
+  it("opens the palette on its picker when a picker's key runs", () => {
+    for (const [action, picker] of Object.entries(PICKER_COMMANDS)) {
+      useAppStore.setState({ commandPaletteOpen: false, commandPalettePicker: null });
+      PALETTE_COMMAND_RUNNERS[action].run();
+      expect(useAppStore.getState().commandPalettePicker, action).toBe(picker);
+      expect(useAppStore.getState().commandPaletteOpen, action).toBe(true);
+    }
+  });
+
+  it("lists each picker binding in the docs' table of keyless palette commands", () => {
+    const docs = readFileSync(DOCS, "utf8");
+    const rows = docs.split("\n").filter((line) => /^\| \S.* \(pickers\)\s*\|/.test(line));
+    const listed = rows.flatMap((row) =>
+      row
+        .split("|")[2]
+        .split(",")
+        .map((name) => name.trim())
+    );
+    expect(PALETTE_PICKER_BINDINGS.map((b) => b.label).filter((l) => !listed.includes(l))).toEqual(
+      []
     );
   });
 

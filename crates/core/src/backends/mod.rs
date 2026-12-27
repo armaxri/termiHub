@@ -101,6 +101,11 @@ pub(crate) mod wsl_distro;
 #[cfg(any(all(feature = "wsl", windows), test))]
 pub(crate) mod wsl_start_dir;
 
+// The user a WSL shell runs as (`wsl -u`), checked before the spawn (#9507).
+// Compiled on every platform under `test`.
+#[cfg(any(all(feature = "wsl", windows), test))]
+pub(crate) mod wsl_user;
+
 // The exit status of a WSL shell that ended on its own (#5796). Compiled on
 // every platform under `test`.
 #[cfg(any(all(feature = "wsl", windows), test))]

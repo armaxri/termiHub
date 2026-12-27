@@ -9,6 +9,7 @@ import { describeEntries } from "@/utils/fileDragMove";
 import { entryNameError, nameTargetFor } from "@/utils/fileNameRules";
 import { describeFileOpFailure, hasSeparateDetail } from "@/utils/fileOpError";
 import { frontendLog } from "@/utils/frontendLog";
+import { offerRenameUndo } from "@/utils/fileMoveUndo";
 import { joinPath } from "@/utils/paths";
 import type { PaneListing } from "./usePaneListing";
 
@@ -57,7 +58,7 @@ export function usePaneFileActions(
   onCreated?: (name: string) => void
 ): PaneFileActions {
   const [newFolderOpen, setNewFolderOpen] = useState(false);
-  const { ops, path, entries, refresh } = listing;
+  const { ops, path, entries, refresh, undoPlace } = listing;
 
   const run = useCallback(
     async (what: string, action: () => Promise<void>) => {
@@ -114,11 +115,18 @@ export function usePaneFileActions(
 
   return {
     rename: useCallback(
-      (entry: FileEntry, name: string) =>
-        path
-          ? run(`rename “${entry.name}”`, () => ops.rename(entry.path, joinPath(path, name)))
-          : Promise.resolve(),
-      [run, ops, path]
+      (entry: FileEntry, name: string) => {
+        if (!path) return Promise.resolve();
+        const step = { from: entry.path, to: joinPath(path, name) };
+        return run(`rename “${entry.name}”`, async () => {
+          await ops.rename(step.from, step.to);
+          // The renamed row is the feedback; the toast offers Undo (#9600).
+          if (undoPlace) {
+            offerRenameUndo(undoPlace, step, () => void refresh());
+          }
+        });
+      },
+      [run, ops, path, undoPlace, refresh]
     ),
     validateRename: useCallback(
       (entry: FileEntry, name: string) =>

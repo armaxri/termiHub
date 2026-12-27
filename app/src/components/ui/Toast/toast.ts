@@ -128,6 +128,16 @@ export interface ToastOptions {
    */
   history?: false;
   /**
+   * Say it quietly but keep it (#9498): no toast goes on screen, and any toast
+   * up under {@link id} is taken down, but the notification is recorded in
+   * Recent notifications with its description, Details, button and link, so
+   * it can be found again and its Retry pressed there. For an outcome the
+   * subject's own strip or row already shows on screen ("say it once, where
+   * the user looks", #9169): every such branch raises its toast with this, so
+   * none loses the message (`quietOutcomes.test.ts`).
+   */
+  quiet?: boolean;
+  /**
    * A meaning glyph drawn in place of the kind's (#8561), in the toast and in
    * its Recent notifications row: `"blocked"` for something held back, such
    * as a plugin request the sandbox blocked. Only {@link TOAST_GLYPHS} names.
@@ -176,6 +186,8 @@ export interface ToastFailure {
   id?: string | number;
   /** `data-testid` rendered on the toast element. */
   testId?: string;
+  /** Record it without a toast, see {@link ToastOptions.quiet} (#9498). */
+  quiet?: boolean;
 }
 
 /** `text` ending in sentence punctuation, so a next step can follow it (#7164). */
@@ -696,6 +708,19 @@ function folded(kind: StackFoldKind, message: string, opts: SpecOptions): SpecOp
 }
 
 /**
+ * A toast raised {@link ToastOptions.quiet} (#9498): recorded in Recent
+ * notifications as it would have been, buttons and all, while nothing goes on
+ * screen and any toast up under its id (a progress toast, an earlier alert of
+ * the same subject) is taken down. Returns the id.
+ */
+function raiseQuiet(kind: ToastHistoryKind, message: string, given: ToastOptions): string | number {
+  const opts = withId(given);
+  toast.dismiss(opts.id);
+  recorded(kind, message, opts);
+  return opts.id;
+}
+
+/**
  * A success/info toast that is raised: recorded unless it goes to an open
  * dialog's status line (feedback the dialog shows in place, #5830).
  */
@@ -704,6 +729,7 @@ function raiseTransient(
   message: string,
   given: ToastOptions | undefined
 ): string | number {
+  if (given?.quiet) return raiseQuiet(kind, message, given);
   unhideProgress(given?.id);
   const opts = folded(kind, message, withActionMinimum(withId(given)));
   const inline = inlineSinks.length > 0 && !opts.action && !opts.cancel;
@@ -719,6 +745,7 @@ function raisePersistent(
   message: string,
   given: ToastOptions | undefined
 ): string | number {
+  if (given?.quiet) return raiseQuiet(kind, message, given);
   unhideProgress(given?.id);
   cancelRedismiss(given?.id);
   forgetTransientSpec(given?.id);
@@ -1147,7 +1174,20 @@ export const toast: ToastApi = {
     return raisePersistent("warning", message, given);
   },
 
-  failure({ title, reason, next, details, retry, action, cancel, link, retryTestId, id, testId }) {
+  failure({
+    title,
+    reason,
+    next,
+    details,
+    retry,
+    action,
+    cancel,
+    link,
+    retryTestId,
+    id,
+    testId,
+    quiet,
+  }) {
     const { description, full } = failureReason(reason);
     if (full !== undefined) frontendError("toast", `${title}: ${full}`);
     const recovery: ToastAction | undefined = retry
@@ -1164,6 +1204,7 @@ export const toast: ToastApi = {
       link,
       id,
       testId,
+      quiet,
     });
   },
 

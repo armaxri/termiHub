@@ -4,7 +4,8 @@
  * restart, and newer plus reset at once, at the minimum window in dark, light
  * and both high-contrast themes. The shots land in
  * `test-results/screens/recovery-dialog/`, with `index.json` beside them: what
- * the user has to understand in each.
+ * the user has to understand in each. In every state the footer is one row with
+ * the primary rightmost; the folder action sits on the row it belongs to (#9667).
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -125,6 +126,21 @@ for (const theme of THEMES) {
       expect.soft(box.x, state).toBeGreaterThanOrEqual(0);
       expect.soft(box.x + box.width, state).toBeLessThanOrEqual(VIEWPORT.width);
       expect.soft(box.y + box.height, state).toBeLessThanOrEqual(VIEWPORT.height);
+      // The footer is one row with the primary rightmost (#9667): the way
+      // forward never wraps onto a row of its own.
+      const buttons = await page.locator(`${DIALOG} .ui-modal__foot button`).evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            top: Math.round(r.top),
+            right: r.right,
+            primary: el.matches(".ui-btn--primary"),
+          };
+        })
+      );
+      expect.soft(new Set(buttons.map((b) => b.top)).size, `${state} footer rows`).toBe(1);
+      const rightmost = buttons.reduce((a, b) => (b.right > a.right ? b : a));
+      expect.soft(rightmost.primary, `${state} primary rightmost`).toBe(true);
     }
 
     test("newer data: warning, nothing repaired, get the latest version", async ({ page }) => {
@@ -193,6 +209,14 @@ for (const theme of THEMES) {
       await expect(newer).not.toContainText("corrupt");
       // The summary is said once, not again in the row under it (#9370).
       await expect(newer).not.toContainText(NEWER.message);
+      // Show folder is a row action, and the way forward has focus (#9667).
+      await expect(
+        page.locator(`${DIALOG} .ui-modal__foot ${id("recovery-dialog-show-folder")}`)
+      ).toHaveCount(0);
+      await expect(
+        page.locator(`${id("recovery-dialog-recovered-list")} ${id("recovery-dialog-show-folder")}`)
+      ).toBeVisible();
+      await expect(page.locator(id("recovery-dialog-get-latest"))).toBeFocused();
       await shot(page, "both");
     });
   });

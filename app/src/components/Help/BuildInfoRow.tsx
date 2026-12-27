@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { DetailsRow } from "@/components/ui";
 
 /** Props for {@link BuildInfoRow}. */
 export interface BuildInfoRowProps {
@@ -21,9 +22,9 @@ export interface BuildInfoRowProps {
 /**
  * One label/value row of a {@link BuildInfoBlock}: the block's own build facts
  * and extra rows such as License or Latest version (#8409) all render through
- * it, so the value column has one rule for its font (#8454). It shares the
- * block's grid, so its value lines up with the rows above it. Copy build info
- * never includes extra rows.
+ * it, so the value column has one rule for its font (#8454). It is a row of the
+ * shared DetailsList (#9678), so its value lines up with the rows above it.
+ * Copy build info never includes extra rows.
  */
 export function BuildInfoRow({
   label,
@@ -33,15 +34,8 @@ export function BuildInfoRow({
   children,
 }: BuildInfoRowProps) {
   return (
-    <div className="build-info__row">
-      <dt className="build-info__label">{label}</dt>
-      <dd
-        className={identifier ? "build-info__value build-info__id" : "build-info__value"}
-        data-testid={valueTestId}
-        title={title}
-      >
-        {children}
-      </dd>
-    </div>
+    <DetailsRow label={label} mono={identifier} valueTitle={title} data-testid={valueTestId}>
+      {children}
+    </DetailsRow>
   );
 }

@@ -9,6 +9,8 @@ const api = vi.hoisted(() => ({
   setScheduleEnabled: vi.fn(),
   setSchedulesPaused: vi.fn(),
   clearScheduleHistory: vi.fn(),
+  reorderSchedules: vi.fn(),
+  runScheduleNow: vi.fn(),
 }));
 vi.mock("@/services/scheduleApi", () => api);
 
@@ -127,5 +129,46 @@ describe("schedulesSlice", () => {
     expect(useAppStore.getState().scheduleEditor?.draftId).toBe("a");
     useAppStore.getState().closeScheduleEditor();
     expect(useAppStore.getState().scheduleEditor).toBeNull();
+  });
+
+  it("runs a schedule now through the backend and reloads to show it running (#9551)", async () => {
+    api.runScheduleNow.mockResolvedValue(undefined);
+    api.listSchedules.mockResolvedValue({
+      paused: false,
+      schedules: [view("a", { running: true })],
+    });
+    await useAppStore.getState().runScheduleNow("a");
+    expect(api.runScheduleNow).toHaveBeenCalledWith("a");
+    expect(useAppStore.getState().schedules[0].running).toBe(true);
+  });
+
+  it("duplicates a schedule as “Copy of …” under a new id, right after it (#9551)", async () => {
+    useAppStore.setState({
+      schedules: [
+        view("a", { enabled: true, confirmedAt: "x", description: "d", connectIfNeeded: true }),
+        view("b"),
+      ],
+    });
+    api.saveSchedule.mockImplementation((input: { id: string; name: string }) =>
+      Promise.resolve(view(input.id, { name: input.name }))
+    );
+    api.reorderSchedules.mockResolvedValue(undefined);
+    const copy = await useAppStore.getState().duplicateSchedule("a");
+    const input = api.saveSchedule.mock.calls[0][0];
+    expect(input.id).not.toBe("a");
+    expect(input).toMatchObject({
+      name: "Copy of a",
+      description: "d",
+      action: { kind: "automation", automationId: "wf" },
+      targets: { kind: "connections", connectionIds: ["c"] },
+      rule: { kind: "daily", time: "09:00" },
+      missedRuns: "skip",
+      connectIfNeeded: true,
+    });
+    // The backend stores the copy off and unconfirmed: its first switch-on asks again.
+    expect(copy?.enabled).toBe(false);
+    expect(copy?.confirmedAt).toBeUndefined();
+    expect(useAppStore.getState().schedules.map((s) => s.id)).toEqual(["a", input.id, "b"]);
+    expect(api.reorderSchedules).toHaveBeenCalledWith(["a", input.id, "b"]);
   });
 });

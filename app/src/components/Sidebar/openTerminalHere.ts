@@ -76,15 +76,30 @@ function sessionOwnerTab(
 }
 
 /**
- * "Open a terminal here" for the sidebar file browser as it is now: a
- * function that opens a terminal at a folder's path, or `null` when the
- * browsed files have no shell to start in.
+ * Whose files a folder menu shows, for "Open a terminal here" (#9610): this
+ * computer, or the files of a session. The transfer view's panes name their
+ * own side; the sidebar browser leaves it out and its own state is used.
  */
-export function useOpenTerminalHere(): ((path: string) => void) | null {
-  const { mode } = useProjectedFileBrowsers();
-  const sessionId = useAppStore((s) => s.sessionFileBrowserId);
+export interface OpenTerminalHereSource {
+  mode: FileBrowserMode;
+  /** The session whose files are shown (`session` mode). */
+  sessionId: string | null;
+}
+
+/**
+ * "Open a terminal here" for `source`, by default the sidebar file browser as
+ * it is now: a function that opens a terminal at a folder's path, or `null`
+ * when the browsed files have no shell to start in.
+ */
+export function useOpenTerminalHere(
+  source?: OpenTerminalHereSource
+): ((path: string) => void) | null {
+  const { mode: sidebarMode } = useProjectedFileBrowsers();
+  const sidebarSessionId = useAppStore((s) => s.sessionFileBrowserId);
   const activeTab = useAppStore((s) => getActiveTab(s));
   const { connections } = useProjectedConnections();
+  const mode = source ? source.mode : sidebarMode;
+  const sessionId = source ? source.sessionId : sidebarSessionId;
   return useMemo(() => {
     const owner = mode === "session" ? sessionOwnerTab(activeTab, sessionId) : null;
     const target = openTerminalHereTarget(mode, owner, connections);

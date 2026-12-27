@@ -4,7 +4,7 @@ import { serialStatusChip, telnetStatusChip } from "@/utils/sessionStatusChips";
 import { sshSecurityChip, type SshTrustLevel } from "@/utils/sshSecurityChip";
 import { localShellChip } from "@/utils/localShellChip";
 import { TabConnectionIcon } from "@/components/Terminal/TabConnectionIcon";
-import { MenuItem, MenuLabel, MenuSeparator } from "@/components/ui";
+import { DetailsList, DetailsRow, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 import { useEffect } from "react";
 import { refreshSerialLineState } from "@/services/serialLine";
@@ -111,16 +111,18 @@ export function SshStatus() {
       <MenuLabel className="status-bar__ssh-title" data-testid="status-bar-ssh-details-title">
         {t("statusBar.ssh.title")}
       </MenuLabel>
-      <dl className="status-bar__ssh-details">
+      <DetailsList density="compact" className="status-bar__ssh-details">
         {chip.rows.map((row) => (
-          <div key={row.id} className="status-bar__ssh-row">
-            <dt>{row.label}</dt>
-            <StatusBarTip content={row.title}>
-              <dd data-testid={`status-bar-ssh-details-${row.id}`}>{row.value}</dd>
-            </StatusBarTip>
-          </div>
+          <DetailsRow
+            key={row.id}
+            label={row.label}
+            data-testid={`status-bar-ssh-details-${row.id}`}
+            wrapValue={(value) => <StatusBarTip content={row.title}>{value}</StatusBarTip>}
+          >
+            {row.value}
+          </DetailsRow>
         ))}
-      </dl>
+      </DetailsList>
       <MenuSeparator />
       <MenuItem
         icon={<ShieldCheck size={ICON_SIZE.sm} aria-hidden />}

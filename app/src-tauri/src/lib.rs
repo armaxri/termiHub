@@ -839,6 +839,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::session::get_serial_line_state,
             commands::session::get_serial_input_lines,
             commands::session::serial_line_control,
+            commands::session::send_telnet_break,
             commands::session::kill_process,
             // Session output logging (#1960)
             commands::session::session_logging_start,
@@ -887,7 +888,6 @@ pub fn run() -> anyhow::Result<()> {
             // SFTP transfer cancellation (shared transfer-registry model; #1245).
             // The standalone UUID `sftp_*` session commands were retired in #2314;
             // SSH file browsing/transfer now goes through the `session_*` path.
-            commands::files::sftp_cancel_transfer,
             // Generic transfer-queue controls (shared model; #1336)
             commands::transfer::transfer_pause,
             commands::transfer::transfer_resume,
@@ -1082,6 +1082,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::schedules::reorder_schedules,
             commands::schedules::set_schedule_enabled,
             commands::schedules::set_schedules_paused,
+            commands::schedules::run_schedule_now,
             commands::schedules::preview_schedule_next_run,
             commands::schedules::clear_schedule_history,
             commands::schedules::report_schedule_run,

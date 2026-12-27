@@ -154,9 +154,26 @@ export interface ProjectedSessionLifecycleSlice {
   /** Why the session's sandboxed plugin process failed, while it is ended
    * (#4188) — the plugin crash overlay's source ({@link effectivePluginExit}). */
   pluginExit: PluginSessionExit | undefined;
+  /** How many attempts the backend reconnect loop made before it spent its
+   * budget and gave up (#9544): the region rests `failed` with its loop in
+   * `gaveup`. `undefined` when no loop gave up (a user's Stop rests
+   * `disconnected`, so it never counts). */
+  reconnectGaveUpAttempts?: number;
   /** Why the session's link last ended on its own (#5831): kept while the
    * reconnect loop runs and after it gives up, unlike {@link exitInfo}. */
   endCause: SessionEndCause | undefined;
+}
+
+/**
+ * How many attempts the reconnect loop made before it gave up (#9544), or
+ * `undefined` when it did not: the backend folds a spent budget to `failed`
+ * with the loop in `gaveup`, keeping its attempt count.
+ */
+export function reconnectGaveUpAttempts(
+  p: ProjectedSessionLifecycle | undefined
+): number | undefined {
+  if (p?.status !== "failed" || p.reconnect?.phase !== "gaveup") return undefined;
+  return p.reconnect.attempt > 0 ? p.reconnect.attempt : undefined;
 }
 
 /**
@@ -223,6 +240,7 @@ export function useProjectedSessionLifecycle(tabId: string): ProjectedSessionLif
       filesOnly: effectiveFilesOnly(p),
       pluginExit: effectivePluginExit(p),
       endCause: p?.endCause,
+      reconnectGaveUpAttempts: reconnectGaveUpAttempts(p),
     };
   }, [projected]);
 }

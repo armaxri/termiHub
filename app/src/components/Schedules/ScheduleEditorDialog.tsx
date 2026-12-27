@@ -13,6 +13,7 @@ import {
   Input,
   Modal,
   ModalClose,
+  ModalFootStatus,
   NumberInput,
   RadioGroup,
   Select,
@@ -310,7 +311,9 @@ export function ScheduleEditorDialog({
       data-testid="schedule-editor-dialog"
       footer={
         <>
-          <div
+          {/* What a save will do and what is still needed, on its own row
+              above the buttons: the connection editor's layout (#9665). */}
+          <ModalFootStatus
             className={
               cannotRun !== null
                 ? "schedule-editor__summary schedule-editor__summary--cannot"
@@ -338,7 +341,7 @@ export function ScheduleEditorDialog({
                 testId="schedule-editor-still-needed"
               />
             ) : null}
-          </div>
+          </ModalFootStatus>
           {/* Routed through the Modal so a dirty form asks first. */}
           <ModalClose>
             <Button

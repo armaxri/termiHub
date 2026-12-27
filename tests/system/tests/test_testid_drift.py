@@ -119,6 +119,14 @@ def test_source_side_sees_confirm_dialog_secondary_action_ids():
     assert "file-editor-conflict-save-compare" in literals
 
 
+def test_source_side_sees_snake_case_test_id_constants():
+    # #9696: ids held in UPPER_SNAKE ``*_TEST_ID`` constants (and ids built from
+    # them with a suffix) are exact source ids, so a harness test may bind them.
+    literals, _, _ = mod.source_testids()
+    for testid in ("file-trash-undo", "file-trash-show-link", "keybinding-reset-toast"):
+        assert testid in literals, testid
+
+
 def test_specific_glob_excludes_pure_wildcards():
     assert mod._specific_glob("file-row-*") is True
     assert mod._specific_glob("*-download") is True
@@ -186,6 +194,25 @@ def test_registry_removed_member_fails(tmp_path):
     cls = _classify(tmp_path, removed)
     assert cls["members"]["settings-nav-*"] == ["general"]
     assert not _covered(cls, "settings-nav-appearance")
+
+
+def test_two_registry_entries_for_one_glob_add_their_members(tmp_path):
+    # Settings and the connection editor both render ``settings-nav-*`` (#9536).
+    (tmp_path / "editor.ts").write_text(
+        'const AGENT_CATEGORIES = [{ id: "connection" }, { id: "agent" }];\n', encoding="utf-8"
+    )
+    editor = {
+        "globs": ["settings-nav-*"],
+        "source": "editor.ts",
+        "extract": {"kind": "object-field", "const": "AGENT_CATEGORIES", "field": "id"},
+    }
+    config = {**_SETTINGS_CONFIG, "registry": [*_SETTINGS_CONFIG["registry"], editor]}
+    cls = _classify(tmp_path, _REGISTRY_TS, config=config)
+    assert cls["problems"] == []
+    assert cls["members"]["settings-nav-*"] == ["agent", "appearance", "connection", "general"]
+    assert _covered(cls, "settings-nav-agent")
+    assert _covered(cls, "settings-nav-general")
+    assert not _covered(cls, "settings-nav-agnet")
 
 
 def test_dynamic_template_passes_any_suffix(tmp_path):

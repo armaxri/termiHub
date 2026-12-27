@@ -330,7 +330,7 @@ fn live_wsl_init_script_is_created_0600_with_exact_content_and_never_clobbered()
     let _cleanup = RemoveOnDrop(&distro, &path);
     let contents = init_script_contents("echo live-4008", &path);
 
-    create_init_script_in_distro(&distro, &path, contents.as_bytes())
+    create_init_script_in_distro(&distro, None, &path, contents.as_bytes())
         .expect("distro-side 0600 create");
 
     let probe = "stat -c %a \"$1\" && cat \"$1\"";
@@ -342,7 +342,7 @@ fn live_wsl_init_script_is_created_0600_with_exact_content_and_never_clobbered()
     );
 
     // A second create on the same path is refused and leaves the file as is.
-    let clobber = create_init_script_in_distro(&distro, &path, b"clobbered\n");
+    let clobber = create_init_script_in_distro(&distro, None, &path, b"clobbered\n");
     assert!(
         clobber.is_err(),
         "an existing init script must not be overwritten"

@@ -1,7 +1,7 @@
 /**
  * The connection editor's tunnel Delete (its row's, as in Services), end to end against the real store
- * (#5216): Remove → confirm → `tunnel.remove`, then the toast's Undo re-creates
- * the tunnel under the same id. Only the projection transport and the toast
+ * (#5216): Remove → confirm → `tunnel.remove`, then the toast's Undo asks the
+ * backend to put the tunnel back under the same id (`tunnel.restore`, #9553). Only the projection transport and the toast
  * primitive are mocked.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -127,7 +127,7 @@ describe("ConnectionPortForwardingSection — delete with Undo (#5216)", () => {
     container.remove();
   });
 
-  it("confirm deletes the tunnel and Undo re-creates it under the same id", async () => {
+  it("confirm deletes the tunnel and Undo restores it under the same id", async () => {
     await click("tunnel-delete-tun-1");
     expect(byTestId("confirm-delete-dialog")).not.toBeNull();
     expect(dispatchMock).not.toHaveBeenCalled();
@@ -149,7 +149,7 @@ describe("ConnectionPortForwardingSection — delete with Undo (#5216)", () => {
     opts.action!.onClick();
     await vi.waitFor(() =>
       expect(dispatchMock).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "tunnel.create", payload: TUNNEL })
+        expect.objectContaining({ kind: "tunnel.restore", payload: { id: TUNNEL.id } })
       )
     );
   });

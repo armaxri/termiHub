@@ -140,11 +140,11 @@ describe("ConnectionEditor — plugin connection types", () => {
     expect(groupLabel?.textContent).toBe("Plugins");
     expect(document.querySelector('[data-testid="connection-type-plugins-group"]')).not.toBeNull();
 
-    // Only the plugin item carries the puzzle badge.
+    // Only the plugin item draws the puzzle glyph, in the type icon's slot (#9674).
     const plugin = options.find((o) => o.getAttribute("data-value") === "acme-term");
     const builtin = options.find((o) => o.getAttribute("data-value") === "local");
-    expect(plugin?.querySelector(".connection-editor__plugin-badge")).not.toBeNull();
-    expect(builtin?.querySelector(".connection-editor__plugin-badge")).toBeNull();
+    expect(plugin?.querySelector("svg.lucide-puzzle.connection-editor__type-icon")).not.toBeNull();
+    expect(builtin?.querySelector("svg.lucide-puzzle")).toBeNull();
     expect(plugin?.textContent).toContain("Acme Terminal");
   });
 

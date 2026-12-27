@@ -6,7 +6,7 @@
   hook on, termiHub types it into bash or zsh once the prompt is up and keeps it off the
   screen.
 
-<!-- system-test-gap: #9521 needs a running container; covered by unit tests of the exec output tap, the hook line in real shells and the prompt probe -->
+<!-- system-test: tests/system/tests/test_docker_initial_command.py -->
 
 ### Changed
 

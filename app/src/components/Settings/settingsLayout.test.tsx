@@ -153,11 +153,10 @@ describe("the Default marker and the reset (#5843)", () => {
     expect(onReset).toHaveBeenCalledTimes(1);
   });
 
-  it("draws the Default tag without a border or fill", () => {
+  it("draws the Default tag as the shared neutral badge, its own rule layout only (#9674)", () => {
     const body = rule(css("SettingDefaultMarker.css"), ".settings-default-marker__tag");
     expect(body).not.toBe("");
-    expect(body).not.toMatch(/border|background|padding/);
-    expect(body).toContain("color: var(--text-secondary)");
+    expect(body).not.toMatch(/border|background|padding|color/);
   });
 });
 

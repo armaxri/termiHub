@@ -14,6 +14,7 @@ import {
   type PaneSide,
 } from "@/services/paneTransfer";
 import { useAppStore } from "@/store/appStore";
+import { openEditorFile } from "@/utils/showTabInWindow";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { currentConnectionsView } from "@/store/connectionsBridge";
 import { useGuardedConnect } from "@/hooks/useGuardedConnect";
@@ -179,6 +180,22 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
   // The remote pane's bookmarks are the remote tab's list — the same scope the
   // sidebar file browser uses for that tab (#3562).
   const remoteTab = remote ? tabContent[remote.tabId] : null;
+  const remoteConnectionType = remoteTab?.connectionType ?? null;
+  // A file opens in the editor as from the sidebar File browser (#9598): a
+  // local one from disk, a remote one through its session.
+  const openLocalFile = useCallback((entry: FileEntry) => {
+    void openEditorFile(entry.path, false);
+  }, []);
+  const openRemoteFile = useCallback(
+    (entry: FileEntry) => {
+      if (!sessionId) return;
+      void openEditorFile(entry.path, true, entry.permissions, {
+        sessionId,
+        connectionType: remoteConnectionType ?? "remote-session",
+      });
+    },
+    [sessionId, remoteConnectionType]
+  );
   const remoteBookmarkScope = useMemo(() => fileBookmarkScope("session", remoteTab), [remoteTab]);
   const queueCapable = useQueueCapable(sessionId);
 
@@ -427,6 +444,8 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
               listing={local}
               onSelectionChange={setLocalSelected}
               onCopy={(entries) => void requestCopy("local", entries)}
+              otherTitle={remote?.title ?? "Remote"}
+              onOpenFile={openLocalFile}
               copyBlocker={blocker}
               bookmarkScope={LOCAL_BOOKMARK_SCOPE}
               osDrop={localOsDrop}
@@ -451,6 +470,8 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
               listing={remoteListing}
               onSelectionChange={setRemoteSelected}
               onCopy={(entries) => void requestCopy("remote", entries)}
+              otherTitle="Local"
+              onOpenFile={openRemoteFile}
               copyBlocker={blocker}
               headerControls={remotePicker}
               bookmarkScope={remoteBookmarkScope}

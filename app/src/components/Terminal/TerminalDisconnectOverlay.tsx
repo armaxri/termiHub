@@ -1,18 +1,14 @@
 import { useCallback, useId } from "react";
 import { RefreshCw, Plus, RotateCcw } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import {
-  connectionIdentityForTabId,
-  isAutoReconnectOffTabId,
-  savedConnectionIdForTabId,
-  useAppStore,
-} from "@/store/appStore";
+import { connectionIdentityForTabId, useAppStore } from "@/store/appStore";
 import { useProjectedSessionLifecycle, useSessionAutoReconnect } from "@/store/useSessionLifecycle";
 import { Button, PANE_NOTICE_ICON_SIZE } from "@/components/ui";
 import type { TerminalExitInfo } from "@/types/terminal";
 import type { SessionEndCause } from "@/types/generated/SessionEndCause";
 import { t } from "@/i18n/catalog";
 import { backendFamilyFromSessionType, connectionErrorHeading } from "@/utils/connectionErrorHints";
+import { AutoReconnectNote } from "./AutoReconnectNote";
 import { useCredentialReentry, useCredentialReentryTarget } from "./CredentialReentry";
 import { ConnectFailureCause, connectFailureCauseOf } from "./ConnectFailure";
 import { TerminalFailureActions } from "./TerminalFailureActions";
@@ -37,7 +33,6 @@ import { TerminalPluginExitOverlay } from "./TerminalPluginExitOverlay";
 import { TerminalReconnectStrip } from "./TerminalReconnectStrip";
 import { SESSION_END_ICONS, SESSION_END_TONES } from "./sessionEndIcons";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { clock } from "@/utils/clock";
 import "./TerminalDisconnectOverlay.css";
 import { connectionStateHeading } from "@/utils/connectionStateCopy";
 import { sessionUptimeAtExit } from "@/store/sessionUptime";
@@ -78,9 +73,6 @@ const DISMISS_TESTID = "terminal-disconnect-dismiss-btn";
 
 /** What the dismiss "x" does: the notice goes, the scrollback stays. */
 const DISMISS_LABEL = t("terminal.notice.dismiss");
-
-/** The connection editor's Auto-reconnect switch. */
-const AUTO_RECONNECT_FIELD = "autoReconnect";
 
 /** A tab's disconnect cause and what its cause line needs (#5831). */
 interface TabDisconnectCause {
@@ -192,7 +184,6 @@ export function TerminalDisconnectOverlay({
   const reconnectTerminal = useAppStore((s) => s.reconnectTerminal);
   const dismissTerminalDisconnect = useAppStore((s) => s.dismissTerminalDisconnect);
   const startFreshShellForTab = useAppStore((s) => s.startFreshShellForTab);
-  const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   // The disconnect error, reconnect flag and the reconnect-trigger error are all
   // sourced from the authoritative `session-lifecycle` region (#2205). #2442 added the
   // region's distinct `reconnectError` field + `session.reconnectTrigger` intent
@@ -226,17 +217,11 @@ export function TerminalDisconnectOverlay({
   );
   // The connection's backend family, which picks a failure's hint (#8496).
   const family = backendFamilyFromSessionType(connectionIdentityForTabId(tabId)?.sessionType ?? "");
-  // A dropped link on a connection with auto-reconnect off says so and where to
-  // turn it on (#5831), so the manual overlay is never a surprise.
-  const autoReconnectOff = isLinkDrop(cause) && isAutoReconnectOffTabId(tabId);
-  // With a saved connection, the note links straight to its Auto-reconnect
-  // switch (#7545); without one there is no editor to open, so the note says
-  // where the setting lives instead.
-  const savedConnectionId = autoReconnectOff ? savedConnectionIdForTabId(tabId) : undefined;
   const telnet = transport === "telnet";
-  const autoReconnectOffNote = savedConnectionId
-    ? t(telnet ? "drop.autoReconnectOffTelnetShort" : "drop.autoReconnectOffShort")
-    : t(telnet ? "drop.autoReconnectOffTelnet" : "drop.autoReconnectOff");
+  // How many attempts the reconnect loop made before it gave up (#9544): the
+  // shared note says so, so a spent budget reads differently from a drop
+  // that was never retried.
+  const gaveUpAttempts = lifecycle.reconnectGaveUpAttempts;
   // The error text is part of each failure overlay's accessible description.
   const errorTextId = useId();
   // Whether "Update credentials" shows after a rejected sign-in (#6485).
@@ -272,15 +257,6 @@ export function TerminalDisconnectOverlay({
   const handleDismiss = useCallback(() => {
     dismissTerminalDisconnect(tabId);
   }, [tabId, dismissTerminalDisconnect]);
-
-  // Open the saved connection's editor on its Auto-reconnect switch (#7545).
-  const handleTurnOnAutoReconnect = useCallback(() => {
-    if (!savedConnectionId) return;
-    openConnectionEditorTab(savedConnectionId, undefined, {
-      field: AUTO_RECONNECT_FIELD,
-      nonce: clock.now(),
-    });
-  }, [savedConnectionId, openConnectionEditorTab]);
 
   const handleStartNewShell = useCallback(() => {
     markTerminalRefocusPending(tabId);
@@ -402,7 +378,8 @@ export function TerminalDisconnectOverlay({
             ? SCROLLBACK_KEPT
             : [
                 isLinkDrop(cause) && cause ? disconnectCauseLine(cause, { device }) : null,
-                "All reconnect attempts were exhausted.",
+                // With the attempt count known, the shared note says it (#9544).
+                gaveUpAttempts ? null : "All reconnect attempts were exhausted.",
                 SCROLLBACK_KEPT,
                 // Enter in the terminal retries, as the Retry button does (#8496).
                 ENTER_TO_RETRY_HINT,
@@ -427,6 +404,15 @@ export function TerminalDisconnectOverlay({
           />
         }
       >
+        {/* A spent budget says how often termiHub tried (#9544). */}
+        {!isAuthFailed && (
+          <AutoReconnectNote
+            tabId={tabId}
+            linkDrop={false}
+            gaveUpAttempts={gaveUpAttempts}
+            testIdPrefix="terminal-disconnect"
+          />
+        )}
         <ConnectFailureCause
           cause={failure}
           testId="terminal-disconnect-error-box"
@@ -507,28 +493,15 @@ export function TerminalDisconnectOverlay({
         </Button>
       }
     >
-      {autoReconnectOff && (
-        <p
-          className="terminal-disconnect-overlay__note"
-          data-testid="terminal-disconnect-auto-reconnect-off"
-        >
-          {autoReconnectOffNote}
-          {savedConnectionId && (
-            <>
-              {" "}
-              <Button
-                variant="link"
-                size="xs"
-                className="terminal-disconnect-overlay__note-link"
-                onClick={handleTurnOnAutoReconnect}
-                data-testid="terminal-disconnect-turn-on-auto-reconnect"
-              >
-                {t("drop.turnOnAutoReconnect")}
-              </Button>
-            </>
-          )}
-        </p>
-      )}
+      {/* A dropped link on a connection with auto-reconnect off says so and
+          where to turn it on (#5831, #7545), so the manual strip is never a
+          surprise. */}
+      <AutoReconnectNote
+        tabId={tabId}
+        linkDrop={isLinkDrop(cause)}
+        telnet={telnet}
+        testIdPrefix="terminal-disconnect"
+      />
     </TerminalPaneNotice>
   );
 }

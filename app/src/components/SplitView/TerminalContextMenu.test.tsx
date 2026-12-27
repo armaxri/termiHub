@@ -59,11 +59,13 @@ vi.mock("@/components/Terminal/terminalPathLinks", async (importOriginal) => ({
 const store = {
   setTabPinned: vi.fn(),
   disconnectTerminal: vi.fn(),
-  setTerminalSearchVisible: vi.fn(),
+  openTerminalSearch: vi.fn(),
   setActivePanel: vi.fn(),
   toggleZoomTab: vi.fn(),
   zoomedTabId: null as string | null,
   tabTextSize: {} as Record<string, number>,
+  // The Text size rows (#9460) read the tab's connection font size for its limits.
+  tabTerminalOptions: {} as Record<string, { fontSize?: number }>,
 };
 // The Broadcast rows (#9116) read the live broadcast region; here they show
 // their idle row through the real entry builder and row.
@@ -85,7 +87,10 @@ vi.mock("@/components/Terminal/TerminalBroadcastMenuItems", async (importOrigina
 });
 
 vi.mock("@/store/appStore", () => ({
-  useAppStore: <T,>(selector: (s: typeof store) => T) => selector(store),
+  useAppStore: Object.assign(<T,>(selector: (s: typeof store) => T) => selector(store), {
+    // The Text size rows read the tab's size when the menu opens (#9460).
+    getState: () => store,
+  }),
 }));
 
 // The split runs through the keyboard-command path, which focuses the new panel (#8592).
@@ -334,12 +339,13 @@ describe("TerminalContextMenu", () => {
     expect(shortcut("terminal-context-split-right")).toBe("Ctrl+F7");
   });
 
-  it("Find in terminal opens this tab's search bar", () => {
+  it("Find in terminal opens this tab's search bar, or focuses it when open (#9457)", () => {
     act(() => root.render(<Harness />));
     rightClick(q("term")!);
     select("terminal-context-find");
 
-    expect(store.setTerminalSearchVisible).toHaveBeenCalledWith("t1", true);
+    // A find request, not a visibility set: an open bar takes focus again.
+    expect(store.openTerminalSearch).toHaveBeenCalledWith("t1");
   });
 
   it("Select all selects this tab's terminal buffer", () => {

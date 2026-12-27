@@ -160,6 +160,8 @@ function Pane({ cell }: { cell: PaneCell }) {
           initialSelected={cell.selected}
           onSelectionChange={noop}
           onCopy={noop}
+          otherTitle={cell.side === "local" ? "web-01" : "Local"}
+          onOpenFile={noop}
           copyBlocker={{ kind: "none" }}
           bookmarkScope={null}
         />

@@ -58,6 +58,7 @@ vi.mock("@/components/ui", async (importOriginal) => {
 });
 
 import { OpenConnectionsModal } from "./OpenConnectionsModal";
+import { transferPause, transferResume } from "@/services/api";
 
 const group = { id: "g1", name: "site", destination: "/srv/site" };
 
@@ -82,6 +83,10 @@ let container: HTMLDivElement;
 let root: Root;
 let transport: FakeTransferTransport;
 let teardown: () => void;
+
+const CANCEL_ALL = '[data-testid="open-connections-transfers-cancel-all"]';
+const PAUSE_ALL = '[data-testid="open-connections-transfers-pause-all"]';
+const RESUME_ALL = '[data-testid="open-connections-transfers-resume-all"]';
 
 const section = () =>
   document.querySelector<HTMLElement>('[data-testid="open-connections-transfers-section"]');
@@ -121,6 +126,8 @@ describe("OpenConnectionsModal — Transfers section (#9406)", () => {
     root = createRoot(container);
     transferCancel.mockReset().mockResolvedValue(true);
     toastFailure.mockReset();
+    vi.mocked(transferPause).mockReset().mockResolvedValue(true);
+    vi.mocked(transferResume).mockReset().mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -184,9 +191,9 @@ describe("OpenConnectionsModal — Transfers section (#9406)", () => {
   it("Cancel all stops every unfinished row, queued ones too", async () => {
     await renderModal(MIXED);
 
-    await click(document.querySelector('[aria-label="Cancel all Transfers"]'));
-    expect(document.body.textContent).toContain("This will stop 4 items");
-    await click(document.querySelector('[data-testid="confirm-dialog-confirm"]'));
+    // Little copied: it goes at once, as the panel's does (#9599).
+    await click(document.querySelector(CANCEL_ALL));
+    expect(document.querySelector('[data-testid="transfer-cancel-all-dialog-confirm"]')).toBeNull();
 
     const cancelled = transferCancel.mock.calls.map(([id]) => id).sort();
     expect(cancelled).toEqual(["f2", "f3", "held", "moving", "waiting"]);
@@ -199,18 +206,90 @@ describe("OpenConnectionsModal — Transfers section (#9406)", () => {
     );
     await renderModal(MIXED);
 
-    await click(document.querySelector('[aria-label="Cancel all Transfers"]'));
-    await click(document.querySelector('[data-testid="confirm-dialog-confirm"]'));
+    await click(document.querySelector(CANCEL_ALL));
 
     expect(toastFailure).toHaveBeenCalledTimes(1);
     expect(toastFailure.mock.calls[0][0].title).toBe("Couldn't cancel 1 transfer");
+  });
+
+  it("Cancel all asks first when it would discard real work, as the panel does (#9599)", async () => {
+    await renderModal([
+      entry("big", "active", { transferred: 3 * 1024 ** 3, totalBytes: 4 * 1024 ** 3 }),
+      entry("waiting", "queued"),
+    ]);
+
+    await click(document.querySelector(CANCEL_ALL));
+    expect(transferCancel).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("Cancel 2 transfers?");
+    expect(document.body.textContent).toContain("3.0 GB already copied will be discarded");
+
+    await click(document.querySelector('[data-testid="transfer-cancel-all-dialog-cancel"]'));
+    expect(transferCancel).not.toHaveBeenCalled();
+
+    await click(document.querySelector(CANCEL_ALL));
+    await click(document.querySelector('[data-testid="transfer-cancel-all-dialog-confirm"]'));
+    expect(transferCancel.mock.calls.map(([id]) => id).sort()).toEqual(["big", "waiting"]);
+  });
+
+  it("offers the panel's Pause all and Resume all beside Cancel all (#9651)", async () => {
+    await renderModal(MIXED);
+
+    const bulk = section()!.querySelector('[data-testid="open-connections-transfers-bulk"]');
+    expect(bulk).not.toBeNull();
+    // The panel's order, in the section header, with the danger Cancel all last.
+    expect(bulk!.closest(".oc-section__header")).not.toBeNull();
+    const ids = Array.from(bulk!.querySelectorAll("button")).map((b) =>
+      b.getAttribute("data-testid")
+    );
+    expect(ids).toEqual([
+      "open-connections-transfers-pause-all",
+      "open-connections-transfers-resume-all",
+      "open-connections-transfers-cancel-all",
+    ]);
+    expect(bulk!.querySelector(CANCEL_ALL)?.className).toMatch(/ui-btn--danger/);
+
+    // Pause all stops the running and queued rows; Resume all the paused one.
+    await click(bulk!.querySelector(PAUSE_ALL));
+    expect(
+      vi
+        .mocked(transferPause)
+        .mock.calls.map(([id]) => id)
+        .sort()
+    ).toEqual(["f2", "f3", "moving", "waiting"]);
+    await click(bulk!.querySelector(RESUME_ALL));
+    expect(vi.mocked(transferResume).mock.calls.map(([id]) => id)).toEqual(["held"]);
+  });
+
+  it("shows Pause all only while something runs and Resume all only while something is paused", async () => {
+    await renderModal([entry("held", "paused")]);
+    expect(document.querySelector(PAUSE_ALL)).toBeNull();
+    expect(document.querySelector(RESUME_ALL)).not.toBeNull();
+
+    await renderModal([entry("moving", "active")]);
+    expect(document.querySelector(PAUSE_ALL)).not.toBeNull();
+    expect(document.querySelector(RESUME_ALL)).toBeNull();
+  });
+
+  it("Pause all reports the pauses that failed in one toast with a Retry", async () => {
+    vi.mocked(transferPause).mockImplementation((id) =>
+      id === "waiting" ? Promise.reject(new Error("io error")) : Promise.resolve(true)
+    );
+    await renderModal(MIXED);
+
+    await click(document.querySelector(PAUSE_ALL));
+
+    expect(toastFailure).toHaveBeenCalledTimes(1);
+    expect(toastFailure.mock.calls[0][0].title).toBe("Couldn't pause 1 transfer");
+    expect(toastFailure.mock.calls[0][0].retry).toBeTypeOf("function");
   });
 
   it("offers no Cancel all when only failed rows are left", async () => {
     await renderModal([entry("broken", "failed", { error: "Permission denied" })]);
 
     expect(section()).not.toBeNull();
-    expect(document.querySelector('[aria-label="Cancel all Transfers"]')).toBeNull();
+    expect(document.querySelector(CANCEL_ALL)).toBeNull();
+    expect(document.querySelector(PAUSE_ALL)).toBeNull();
+    expect(document.querySelector(RESUME_ALL)).toBeNull();
   });
 
   it("shows no Transfers section when every transfer finished", async () => {

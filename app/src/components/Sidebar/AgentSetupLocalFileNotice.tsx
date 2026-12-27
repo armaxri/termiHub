@@ -1,5 +1,5 @@
 import { ShieldCheck, ShieldX } from "lucide-react";
-import { ICON_SIZE } from "@/components/ui/iconSize";
+import { Callout } from "@/components/ui";
 import type { LocalAgentBinaryCheck } from "@/types/generated/LocalAgentBinaryCheck";
 import { AgentSetupUnverifiedNotice } from "./AgentSetupUnverifiedNotice";
 
@@ -24,33 +24,22 @@ export function AgentSetupLocalFileNotice({
 }: AgentSetupLocalFileNoticeProps) {
   if (check?.status === "verified") {
     return (
-      <div className="agent-setup-dialog__verified" data-testid="agent-setup-local-verified">
-        <ShieldCheck
-          className="agent-setup-dialog__verified-icon"
-          size={ICON_SIZE.md}
-          aria-hidden="true"
-        />
-        <span>Verified: signed with a termiHub key.</span>
-      </div>
+      <Callout tone="success" icon={<ShieldCheck />} data-testid="agent-setup-local-verified">
+        Verified: signed with a termiHub key.
+      </Callout>
     );
   }
   if (check?.status === "rejected") {
     return (
-      <div
-        className="agent-setup-dialog__warning"
+      <Callout
+        tone="danger"
         role="alert"
+        icon={<ShieldX />}
+        title="termiHub will not install this file"
         data-testid="agent-setup-local-rejected"
       >
-        <ShieldX
-          className="agent-setup-dialog__warning-icon"
-          size={ICON_SIZE.md}
-          aria-hidden="true"
-        />
-        <div className="agent-setup-dialog__warning-body">
-          <p className="agent-setup-dialog__warning-title">termiHub will not install this file</p>
-          <p className="agent-setup-dialog__warning-text">{check.reason}</p>
-        </div>
-      </div>
+        {check.reason}
+      </Callout>
     );
   }
   return (

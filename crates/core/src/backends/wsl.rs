@@ -30,6 +30,9 @@ use super::wsl_start_dir::{
     classify_dir_check, dir_check_args, plan_start_dir, start_dir_kind, StartDirKind,
     StartDirState, StartPlan,
 };
+use super::wsl_user::{
+    check_user, classify_user_check, configured_user, user_check_args, with_user, UserCheck,
+};
 use crate::config::WslConfig;
 use crate::connection::{
     Capabilities, ConnectionType, DirectoryFallback, OutputReceiver, OutputSender, SettingsSchema,
@@ -618,12 +621,13 @@ const START_DIR_CHECK_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// Whether the starting directory `dir` exists for `distribution` (#7000):
 /// checked inside the distribution for a Linux path, on the Windows side for
-/// a Windows path. Blocking: it may run `wsl.exe`.
-fn check_start_dir(distribution: &str, dir: &str) -> StartDirState {
+/// a Windows path. Blocking: it may run `wsl.exe`. A Linux path is checked
+/// as `user` (`~` is that user's home, #9507).
+fn check_start_dir(distribution: &str, user: Option<&str>, dir: &str) -> StartDirState {
     match start_dir_kind(dir) {
         StartDirKind::Linux => {
             match crate::util::no_window::no_window_command("wsl.exe")
-                .args(dir_check_args(distribution, dir))
+                .args(with_user(dir_check_args(distribution, dir), user))
                 .stdin(std::process::Stdio::null())
                 .output()
             {
@@ -646,18 +650,49 @@ fn check_start_dir(distribution: &str, dir: &str) -> StartDirState {
 /// Plan the `--cd` of a WSL shell (#7000), running the check off the async
 /// runtime and within [`START_DIR_CHECK_TIMEOUT`]. A check that fails or
 /// times out passes the directory on unchanged.
-async fn plan_wsl_start_dir(distribution: &str, dir: Option<&str>) -> StartPlan {
+async fn plan_wsl_start_dir(
+    distribution: &str,
+    user: Option<&str>,
+    dir: Option<&str>,
+) -> StartPlan {
     let unchecked = plan_start_dir(dir, |_| StartDirState::Unknown);
     let distribution = distribution.to_string();
+    let user = user.map(String::from);
     let dir = dir.map(String::from);
     let task = tokio::task::spawn_blocking(move || {
-        plan_start_dir(dir.as_deref(), |d| check_start_dir(&distribution, d))
+        plan_start_dir(dir.as_deref(), |d| {
+            check_start_dir(&distribution, user.as_deref(), d)
+        })
     });
     match tokio::time::timeout(START_DIR_CHECK_TIMEOUT, task).await {
         Ok(Ok(plan)) => plan,
         _ => {
             warn!("could not check the WSL starting directory; passing it on");
             unchecked
+        }
+    }
+}
+
+/// Whether `user` exists in `distribution` (#9507), asked off the async
+/// runtime and within [`START_DIR_CHECK_TIMEOUT`]. A check that fails or
+/// times out is [`UserCheck::Unknown`] and never blocks the spawn.
+async fn wsl_user_check(distribution: &str, user: &str) -> UserCheck {
+    let args = user_check_args(distribution, user);
+    let task = tokio::task::spawn_blocking(move || {
+        crate::util::no_window::no_window_command("wsl.exe")
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .ok()
+            .and_then(|status| status.code())
+    });
+    match tokio::time::timeout(START_DIR_CHECK_TIMEOUT, task).await {
+        Ok(Ok(exit)) => classify_user_check(exit),
+        _ => {
+            warn!("could not check the WSL user; passing it on");
+            UserCheck::Unknown
         }
     }
 }
@@ -672,9 +707,13 @@ async fn plan_wsl_start_dir(distribution: &str, dir: Option<&str>) -> StartPlan 
 /// directory, or when the check could not tell.
 pub async fn wsl_directory_fallback(settings: &serde_json::Value) -> Option<DirectoryFallback> {
     let config = parse_wsl_config(settings).ok()?;
-    plan_wsl_start_dir(&config.distribution, config.starting_directory.as_deref())
-        .await
-        .fallback
+    plan_wsl_start_dir(
+        &config.distribution,
+        config.user.as_deref(),
+        config.starting_directory.as_deref(),
+    )
+    .await
+    .fallback
 }
 
 /// Parse the connection settings into a [`WslConfig`].
@@ -701,6 +740,7 @@ fn parse_wsl_config(settings: &serde_json::Value) -> Result<WslConfig, SessionEr
     let (cols, rows) = crate::config::terminal_size_from_settings(settings);
     Ok(WslConfig {
         distribution,
+        user: configured_user(settings.get("user").and_then(|v| v.as_str())),
         starting_directory: opt_str("startingDirectory"),
         initial_command: opt_str("initialCommand"),
         cols,
@@ -824,6 +864,7 @@ const DISTRO_CREATE_TIMEOUT: Duration = Duration::from_secs(5);
 /// [`super::wsl_init_script`]; this function is only the process I/O.
 fn create_init_script_in_distro(
     distribution: &str,
+    user: Option<&str>,
     path: &str,
     contents: &[u8],
 ) -> Result<(), String> {
@@ -832,6 +873,8 @@ fn create_init_script_in_distro(
 
     let args = distro_create_args(distribution, path)
         .ok_or_else(|| "refusing unsafe init-script path or distribution".to_string())?;
+    // Created as the shell's user, so its 0600 file is readable to the shell.
+    let args = with_user(args, user);
     let mut child = Command::new("wsl.exe")
         .args(&args)
         .stdin(Stdio::piped())
@@ -932,6 +975,7 @@ async fn wsl_setup(
     writer: Arc<Mutex<Box<dyn Write + Send>>>,
     setup_cmd: &'static str,
     distribution: String,
+    user: Option<String>,
     unc_prefix: String,
 ) {
     // Phase 1 — wait for the shell to be ready. On a never-launched distro the
@@ -952,7 +996,12 @@ async fn wsl_setup(
 
     let task_path = init_path.clone();
     let delivery = tokio::task::spawn_blocking(move || {
-        let distro = create_init_script_in_distro(&distribution, &task_path, script.as_bytes());
+        let distro = create_init_script_in_distro(
+            &distribution,
+            user.as_deref(),
+            &task_path,
+            script.as_bytes(),
+        );
         if let Err(e) = &distro {
             warn!("WSL setup: distro-side 0600 create failed ({e}); trying UNC write");
         }
@@ -995,14 +1044,18 @@ const CWD_PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 /// runs [`WSL_CWD_SCRIPT`](super::wsl_cwd::WSL_CWD_SCRIPT) in the
 /// distribution and picks this session's shell ([`WslShellTracker`]). Once
 /// the tracker gives up it returns `None` without spawning anything.
-fn wsl_cwd_probe(distribution: String, spawned_at: std::time::Instant) -> CwdProbe {
+fn wsl_cwd_probe(
+    distribution: String,
+    user: Option<String>,
+    spawned_at: std::time::Instant,
+) -> CwdProbe {
     let tracker = Mutex::new(WslShellTracker::new());
     Box::new(move || {
         let mut tracker = tracker.lock().ok()?;
         if tracker.gave_up() {
             return None;
         }
-        let stdout = run_cwd_probe(&distribution);
+        let stdout = run_cwd_probe(&distribution, user.as_deref());
         let cwd = tracker.read(stdout.as_deref(), spawned_at.elapsed());
         if tracker.gave_up() {
             info!(%distribution, "WSL cwd following: shell not found; stopped");
@@ -1013,12 +1066,13 @@ fn wsl_cwd_probe(distribution: String, spawned_at: std::time::Instant) -> CwdPro
 
 /// Run the cwd probe script in `distribution`; its stdout, or `None` when it
 /// could not run or exceeded [`CWD_PROBE_TIMEOUT`].
-fn run_cwd_probe(distribution: &str) -> Option<Vec<u8>> {
+/// Runs as the shell's `user`: only that user can read its shell's `/proc`.
+fn run_cwd_probe(distribution: &str, user: Option<&str>) -> Option<Vec<u8>> {
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
 
     let mut child = Command::new("wsl.exe")
-        .args(probe_args(distribution))
+        .args(with_user(probe_args(distribution), user))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -1208,15 +1262,35 @@ impl ConnectionType for Wsl {
             .unwrap_or_else(|e| WslDistroList::Unreadable(e.to_string()));
         check_distribution(&config.distribution, listing.installed())?;
 
+        // A user the distribution does not have fails here, typed, before
+        // `wsl.exe -u` prints its own error into the terminal (#9507).
+        if let Some(ref user) = config.user {
+            check_user(
+                &config.distribution,
+                user,
+                wsl_user_check(&config.distribution, user).await,
+            )?;
+        }
+
         // Resolve the WSL command via the shared shell helper.
         let shell_key = format!("wsl:{}", config.distribution);
         let (program, mut args) = shell_to_command(&shell_key);
 
+        // Run the shell as the configured user (#9507).
+        if let Some(ref user) = config.user {
+            args.push("-u".into());
+            args.push(user.clone());
+        }
+
         // Add the starting directory as the --cd argument if specified. A
         // missing one starts the shell in home instead of failing the launch,
         // like the local shell (#7000).
-        let start =
-            plan_wsl_start_dir(&config.distribution, config.starting_directory.as_deref()).await;
+        let start = plan_wsl_start_dir(
+            &config.distribution,
+            config.user.as_deref(),
+            config.starting_directory.as_deref(),
+        )
+        .await;
         if let Some(ref dir) = start.cd {
             args.push("--cd".into());
             args.push(dir.clone());
@@ -1338,7 +1412,7 @@ impl ConnectionType for Wsl {
         // Follow the shell's directory from `/proc` inside the distribution,
         // reported as OSC 7 — nothing typed into the shell (#5013).
         let cwd_follow = CwdFollowThread::start(
-            wsl_cwd_probe(distribution.clone(), spawned_at),
+            wsl_cwd_probe(distribution.clone(), config.user.clone(), spawned_at),
             CWD_MIN_INTERVAL,
             self.output_tx.clone(),
             alive.clone(),
@@ -1476,6 +1550,7 @@ impl ConnectionType for Wsl {
                     setup_writer,
                     setup_cmd,
                     distribution.clone(),
+                    config.user.clone(),
                     unc_prefix,
                 ));
             }
@@ -1668,6 +1743,23 @@ mod tests {
     fn parse_wsl_config_requires_distribution() {
         let err = parse_wsl_config(&serde_json::json!({"cols": 100})).unwrap_err();
         assert!(matches!(err, SessionError::InvalidConfig(_)));
+    }
+
+    #[test]
+    fn parse_wsl_config_reads_the_user() {
+        // #9507: `user` is trimmed; blank or absent is the default user.
+        let cfg = parse_wsl_config(&serde_json::json!({
+            "distribution": "Ubuntu",
+            "user": " root ",
+        }))
+        .unwrap();
+        assert_eq!(cfg.user.as_deref(), Some("root"));
+        for settings in [
+            serde_json::json!({"distribution": "Ubuntu"}),
+            serde_json::json!({"distribution": "Ubuntu", "user": "  "}),
+        ] {
+            assert_eq!(parse_wsl_config(&settings).unwrap().user, None);
+        }
     }
 
     #[test]

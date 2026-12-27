@@ -291,7 +291,7 @@ describe("PluginCatalogSettings", () => {
     // The sidebar Blocked mark's amber tone, not the red of a failure (#8239).
     for (const key of ["abi", "toolchain"]) {
       const badge = q(`plugin-catalog-${key}-beta`)!;
-      expect(badge.classList.contains("plugin-catalog__badge--blocked")).toBe(true);
+      expect(badge.classList.contains("ui-badge--warning")).toBe(true);
       expect(badge.querySelector("svg.lucide-ban")).not.toBeNull();
     }
     // Held back on this computer, not failed: the Blocked "no" sign (#8235).
@@ -503,10 +503,8 @@ describe("plugin catalog blocked badge tone (#8239)", () => {
   it("paints a blocked badge in the sidebar Blocked mark's tone", () => {
     const read = (rel: string) =>
       readFileSync(join(dirname(fileURLToPath(import.meta.url)), rel), "utf8");
-    const catalog = colourOf(
-      read("./PluginCatalogSettings.css"),
-      ".plugin-catalog__badge--blocked"
-    );
+    // A blocked badge is the shared warning badge (#9674); its glyph takes the tone.
+    const catalog = colourOf(read("../ui/ui.css"), ".ui-badge--warning .ui-badge__icon");
     const sidebar = colourOf(
       read("../Sidebar/ConnectionList.css"),
       `.tree-row-mark--${BLOCKED_TONE}`

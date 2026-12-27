@@ -26,7 +26,7 @@ import type { FlatRovingRowProps } from "@/hooks/useFlatRovingNav";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { t, tf } from "@/i18n/catalog";
 import { describeLeftOut } from "@/services/automationFileIo";
-import { modKeyAccelerator } from "@/services/keybindings";
+import { localKeyShortcut } from "@/services/localKeys";
 import { isMacroShaped } from "@/store/slices/automationViews";
 import type { Automation } from "@/types/generated/Automation";
 import { runToneClass } from "@/utils/automationRunTone";
@@ -43,6 +43,7 @@ import {
   type ConnectionName,
   type TriggerState,
 } from "./automationRowInfo";
+import { BulkRowMenuItems } from "@/components/Sidebar/BulkRowMenuItems";
 import { AutomationRowMenu, type AutomationRowActions } from "./AutomationRowMenu";
 import {
   automationRowReason,
@@ -96,6 +97,11 @@ export interface AutomationRowProps {
   onOpenBlockingSetting: () => void;
   /** Every other action. */
   actions: AutomationRowActions;
+  /**
+   * The size of the multi-selection the row is in, 0 for none (#9685): its
+   * menu then offers the bulk Move to folder and Delete.
+   */
+  bulkCount?: number;
   /** It was just saved: tint the row briefly (#5687). */
   justSaved?: boolean;
   /** Roving-tabindex props of the row (ref included). */
@@ -153,7 +159,8 @@ function rowIcon(automation: Automation, triggers: TriggerState | null) {
  * Everything else is said by the row's tooltip and accessible name (what starts
  * it, its next scheduled run, where it runs, why it cannot), done from its menu
  * (triggers on or off, the terminals it runs on, the blocking setting) or in its
- * editor. Double-click and Enter open the editor; Ctrl/Cmd+Enter runs it.
+ * editor. Double-click and Enter open the editor; Space runs it, or stops it
+ * while it runs (#9554), and Ctrl/Cmd+Enter runs it too.
  */
 export function AutomationRow({
   automation,
@@ -168,6 +175,7 @@ export function AutomationRow({
   blockingSetting,
   onOpenBlockingSetting,
   actions,
+  bulkCount = 0,
   justSaved = false,
   rowProps,
   siblingNames,
@@ -393,7 +401,7 @@ export function AutomationRow({
           name,
         })}
         // Pointer-only, as the tree's "…": a tree owns only tree items, and the
-        // keys reach Run (Ctrl/Cmd+Enter) and Stop (the row menu) without it.
+        // row's Space reaches Run and Stop without it (#9554).
         aria-hidden="true"
         tabIndex={-1}
         data-testid={`automation-stop-${id}`}
@@ -409,7 +417,10 @@ export function AutomationRow({
     <Tooltip
       content={
         runTarget
-          ? tf("automation.run.target", { target: runTarget, keys: modKeyAccelerator("Enter") })
+          ? tf("automation.run.target", {
+              target: runTarget,
+              keys: localKeyShortcut("listRow", "run"),
+            })
           : t("automation.run.noTarget")
       }
       side="top"
@@ -421,7 +432,7 @@ export function AutomationRow({
         className={`connection-tree__connect automation-item__run ${rowActionsClassName()}`}
         aria-label={tf(runTarget ? "automation.run.label" : "automation.run.labelPick", { name })}
         // Pointer-only, as the tree's "…": a tree owns only tree items, and the
-        // keys reach Run (Ctrl/Cmd+Enter) and Stop (the row menu) without it.
+        // row's Space reaches Run and Stop without it (#9554).
         aria-hidden="true"
         tabIndex={-1}
         data-testid={`automation-start-${id}`}
@@ -438,20 +449,31 @@ export function AutomationRow({
   const row = (
     <TreeRowMenu
       items={
-        <AutomationRowMenu
-          automationId={id}
-          name={name}
-          folderId={folderId}
-          targets={targets}
-          blockedReason={blockedText}
-          reason={reason}
-          blockingSetting={blockingSetting}
-          onReasonStep={takeReasonStep}
-          triggersOn={triggers === null ? null : triggers.on}
-          onSetTriggers={(on) => onSetTriggers(id, on)}
-          canUseInNew={isMacroShaped(automation)}
-          actions={actions}
-        />
+        bulkCount > 0 ? (
+          <BulkRowMenuItems
+            count={bulkCount}
+            nouns="automations"
+            folderTargets={actions.folderTargets}
+            onMoveToFolder={(target) => actions.onMoveToFolder(id, target)}
+            onDelete={() => actions.onDelete(id)}
+            testIdPrefix="automation-bulk"
+          />
+        ) : (
+          <AutomationRowMenu
+            automationId={id}
+            name={name}
+            folderId={folderId}
+            targets={targets}
+            blockedReason={blockedText}
+            reason={reason}
+            blockingSetting={blockingSetting}
+            onReasonStep={takeReasonStep}
+            triggersOn={triggers === null ? null : triggers.on}
+            onSetTriggers={(on) => onSetTriggers(id, on)}
+            canUseInNew={isMacroShaped(automation)}
+            actions={actions}
+          />
+        )
       }
       name={name}
       buttonTestId={`automation-more-${id}`}

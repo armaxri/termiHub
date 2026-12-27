@@ -1,6 +1,4 @@
-import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { Checkbox } from "@/components/ui";
-import { ICON_SIZE } from "@/components/ui/iconSize";
+import { Callout, Checkbox } from "@/components/ui";
 
 /** Props for {@link AgentSetupArchNotice}. */
 export interface AgentSetupArchNoticeProps {
@@ -38,44 +36,36 @@ export function AgentSetupArchNotice({
   if (!hostUnsupported && mismatchedBuild === null) return null;
   const host = `${hostOs} / ${hostArch}`;
   return (
-    <div className="agent-setup-dialog__warning" data-testid="agent-setup-arch-warning">
-      <MEANING_ICONS.warning
-        className={`agent-setup-dialog__warning-icon ${MEANING_TONE_CLASS.warning}`}
-        size={ICON_SIZE.md}
-        aria-hidden="true"
-      />
-      <div className="agent-setup-dialog__warning-body">
-        {hostUnsupported ? (
-          <>
-            <p className="agent-setup-dialog__warning-title">
-              Unsupported processor: no agent is built for {host}
-            </p>
-            {/* The local file source is chosen and leads the list right under
-                this warning, with its own Browse: no second picker here (#8519). */}
-            <p className="agent-setup-dialog__warning-text">
-              Use a local binary built for {hostArch} (below). A build for another processor will
-              not run on this host.
-            </p>
-          </>
-        ) : (
-          <p className="agent-setup-dialog__warning-title">
-            {mismatchedBuild} is not the build for this host ({host})
-          </p>
-        )}
-        {mismatchedBuild !== null && (
-          <div className="agent-setup-dialog__checkbox-row">
-            <Checkbox
-              id="agent-setup-allow-mismatch"
-              checked={allowMismatch}
-              onCheckedChange={onAllowMismatchChange}
-              data-testid="agent-setup-allow-mismatch"
-            />
-            <label htmlFor="agent-setup-allow-mismatch">
-              Install {mismatchedBuild} anyway: I have checked that it runs on this host
-            </label>
-          </div>
-        )}
-      </div>
-    </div>
+    <Callout
+      tone="warning"
+      title={
+        hostUnsupported
+          ? `Unsupported processor: no agent is built for ${host}`
+          : `${mismatchedBuild} is not the build for this host (${host})`
+      }
+      data-testid="agent-setup-arch-warning"
+    >
+      {hostUnsupported && (
+        // The local file source is chosen and leads the list right under this
+        // warning, with its own Browse: no second picker here (#8519).
+        <p>
+          Use a local binary built for {hostArch} (below). A build for another processor will not
+          run on this host.
+        </p>
+      )}
+      {mismatchedBuild !== null && (
+        <div className="agent-setup-dialog__checkbox-row">
+          <Checkbox
+            id="agent-setup-allow-mismatch"
+            checked={allowMismatch}
+            onCheckedChange={onAllowMismatchChange}
+            data-testid="agent-setup-allow-mismatch"
+          />
+          <label htmlFor="agent-setup-allow-mismatch">
+            Install {mismatchedBuild} anyway: I have checked that it runs on this host
+          </label>
+        </div>
+      )}
+    </Callout>
   );
 }

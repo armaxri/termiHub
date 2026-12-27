@@ -1015,8 +1015,8 @@ export async function onJumpHostProbeComplete(
  * Subscribe to per-transfer SFTP progress (#1245). Each in-flight transfer
  * emits `transferring` updates (with `transferred`/`total`; `total = 0` means
  * indeterminate) then one terminal `done` / `cancelled` / `error` event. The
- * store folds these into its `transfers` map (#1247). Returns the unlisten
- * handle.
+ * backend folds the same stream into the shared `transfers` region (#2387), so
+ * the client only toasts terminal phases from it. Returns the unlisten handle.
  */
 export async function onTransferProgress(
   callback: (progress: TransferProgress) => void

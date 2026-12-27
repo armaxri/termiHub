@@ -12,14 +12,12 @@ import { openWindow, sendHandoffToWindow } from "@/services/api";
 import { newId } from "@/services/transport/ids";
 import type { TerminalTab, TerminalOptions } from "@/types/terminal";
 import type { HandoffGroup, MoveWindowTarget, TabHandoffRecord } from "@/types/window";
-import { buildTransferAwareHandoff, pairBatchHandoffRecord } from "./windowHelpers";
+import { buildTabHandoffRecord, pairBatchHandoffRecord } from "./windowHelpers";
 
-/** One tab of a batch move, with what its source window releases once it left. */
+/** One tab of a batch move, with its hand-off record. */
 export interface HandoffBatchEntry {
   tab: TerminalTab;
   record: TabHandoffRecord;
-  /** The transfer session ids the source window drops (#1951). */
-  transferSessionIds: string[];
 }
 
 /**
@@ -38,12 +36,11 @@ export function buildHandoffBatch(
   const batchId = newId("move");
   const movingTabIds = new Set(tabs.map((tab) => tab.id));
   return tabs.map((tab) => {
-    const built = buildTransferAwareHandoff(tab, terminalOptions[tab.id]);
-    const record = pairBatchHandoffRecord(built.record, tab.id, batchId, movingTabIds);
+    const built = buildTabHandoffRecord(tab, terminalOptions[tab.id]);
+    const record = pairBatchHandoffRecord(built, tab.id, batchId, movingTabIds);
     return {
       tab,
       record: group ? { ...record, tab: { ...record.tab, moveGroup: group } } : record,
-      transferSessionIds: built.transferSessionIds,
     };
   });
 }

@@ -198,7 +198,7 @@ typing keys, or a step-by-step run in the active terminal.
 
 | Action                    | macOS             | Windows / Linux   |
 | ------------------------- | ----------------- | ----------------- |
-| Send serial break         | unbound (palette) | unbound (palette) |
+| Send break                | unbound (palette) | unbound (palette) |
 | Assert DTR                | unbound (palette) | unbound (palette) |
 | Assert RTS                | unbound (palette) | unbound (palette) |
 | Pulse DTR (reset board)   | unbound (palette) | unbound (palette) |
@@ -210,7 +210,8 @@ typing keys, or a step-by-step run in the active terminal.
 The serial line actions ship **unbound**, so every key reaches the
 device on the other end of the line. They run from the terminal "…" menu, the
 terminal context menu and the command palette while a serial tab is active;
-bind them in Settings → Keyboard. Echo input locally and the line ending switch
+bind them in Settings → Keyboard. Send break also runs on a telnet tab, where
+it sends a telnet break (`IAC BRK`), so one binding serves both. Echo input locally and the line ending switch
 the active serial tab only; the connection editor's **Local echo** switch and
 **Terminal ▸ Line ending** set where a new tab starts.
 
@@ -520,6 +521,30 @@ key** in **Settings → Keyboard → ⌘ Command key in remote desktops sends**.
 setting applies to every remote desktop and takes effect at once. Other
 platforms have no ⌘ key, so the setting is not shown there.
 
+## Remote desktop actions
+
+| Action                    | macOS             | Windows / Linux   |
+| ------------------------- | ----------------- | ----------------- |
+| Send Ctrl+Alt+Del         | unbound (palette) | unbound (palette) |
+| Send Windows key          | unbound (palette) | unbound (palette) |
+| Remote desktop clipboard  | unbound (palette) | unbound (palette) |
+| Remote desktop files      | unbound (palette) | unbound (palette) |
+| Scaling: Fit to tab       | unbound (palette) | unbound (palette) |
+| Scaling: 1:1 pixel        | unbound (palette) | unbound (palette) |
+| Scaling: Match window     | unbound (palette) | unbound (palette) |
+| Full screen               | unbound (palette) | unbound (palette) |
+| Disconnect remote desktop | unbound (palette) | unbound (palette) |
+
+The remote desktop toolbar's actions also run from the command palette while
+a connected remote desktop tab is active, and each one does exactly what its
+toolbar button does. Send Windows key is listed only where the toolbar offers
+it (macOS, with ⌘ sent as Ctrl), and Remote desktop files only where the
+toolbar shows Files. They ship **unbound**, so every key still
+reaches the remote machine; bind them in **Settings → Keyboard → Remote
+desktop**. A key you bind works while the canvas holds the keyboard too: it
+runs the action and is not sent to the remote. It never fires in a terminal
+or any other tab.
+
 ## Keys inside lists and tabs
 
 Besides the global shortcuts, many widgets answer to their own keys while they
@@ -664,14 +689,21 @@ Network monitors and Plugins) act on the focused row. Every row has one menu: th
 right-click menu, the row's **…** button and <kbd>Shift</kbd>+<kbd>F10</kbd> open
 the same items, in the same words in every list.
 
-| Key                                                                         | Action                                                                        |
-| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd>              | Move to another row                                                           |
-| <kbd>Enter</kbd>                                                            | Open the item's editor, or launch it where launching is its main action       |
-| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                              | Open the row's menu (the same menu as right-click and its … button)           |
-| <kbd>F2</kbd>                                                               | Rename the item in place                                                      |
-| <kbd>Delete</kbd> / <kbd>Backspace</kbd>                                    | Delete the item, after the same confirmation (and Undo) as the menu's Delete… |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Move the item up / down, where the list keeps your order                      |
+| Key                                                                         | Action                                                                                     |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd>              | Move to another row                                                                        |
+| <kbd>Enter</kbd>                                                            | Open the item's editor, or launch it where launching is its main action                    |
+| <kbd>Space</kbd>                                                            | Run or stop an automation, switch a schedule on or off, or pause, resume or stop a monitor |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Enter</kbd>                             | Automations: run the automation, as Space does                                             |
+| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                              | Open the row's menu (the same menu as right-click and its … button)                        |
+| <kbd>F2</kbd>                                                               | Rename the item in place                                                                   |
+| <kbd>Delete</kbd> / <kbd>Backspace</kbd>                                    | Delete the item, after the same confirmation (and Undo) as the menu's Delete…              |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Move the item up / down, where the list keeps your order                                   |
+
+<kbd>Space</kbd> runs the row's run control, as on a connection or a service: it runs an
+automation, or stops it while it runs, switches a schedule on or off (switching one on
+the first time still asks you to confirm it), and starts, pauses, resumes or stops a network
+monitor, as its hover button does. The menu shows the key on that item.
 
 <kbd>F2</kbd> works wherever the item has a name you can change; <kbd>Delete</kbd> and
 the menu's **Delete…** ask first (unless you chose not to be asked) and offer Undo.
@@ -743,7 +775,7 @@ picker's key opens the palette on that picker, as **Go to tab…** does.
 | Group              | Commands                                                                                                                                                                                                                                                                                                                                                                                       |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | General            | New connection…, Import from another tool…, Restore from backup…, Ping host…, Traceroute…, Ping sweep…, Port check…, DNS lookup…, Wake-on-LAN…, View open ports, Review plugin updates, Leave workspace, Customize layout…, Open connections, Updates, Export diagnostics…, Documentation, Release notes for this version, Report a problem…, About termiHub, Log viewer, Recent notifications |
-| General (pickers)  | Browse files on…, Toggle favorite…, New service…                                                                                                                                                                                                                                                                                                                                               |
+| General (pickers)  | Browse files on…, Toggle favorite…, New service…, Use SSH connection as remote agent…                                                                                                                                                                                                                                                                                                          |
 | Navigation / split | Show connections, Show file browser, Show recent sessions, Show workspaces, Show automations, Show network tools, Show plugins, Open transfer view…, Show transfers                                                                                                                                                                                                                            |
 | Terminal (pickers) | Move tab to window…, Move all tabs to window…                                                                                                                                                                                                                                                                                                                                                  |
 
@@ -754,7 +786,8 @@ none waits, or to **Leave workspace** outside a workspace does nothing.
 
 Each pane of the file transfer view is a multi-selectable list, with the Files
 sidebar's filter box, Name / Modified / Size sort headers and a hidden-files toggle
-above it. Right-click a row to open, rename or delete it or to create a folder; drop
+above it. Right-click a row for the File browser's file menu, led by **Copy to** the other
+pane (<kbd>F5</kbd>); double-click a file to open it in the editor; drop
 rows from the other pane onto a folder row to copy them into that folder. When a
 pane's list has focus:
 
@@ -763,12 +796,13 @@ pane's list has focus:
 | <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>PageUp</kbd> / <kbd>PageDown</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another row (add Shift to extend the selection)                                                               |
 | <kbd>Space</kbd>                                                                                         | Select or unselect the row                                                                                            |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>A</kbd>                                                              | Select all rows                                                                                                       |
-| <kbd>Enter</kbd>                                                                                         | Open the folder                                                                                                       |
+| <kbd>Enter</kbd>                                                                                         | Open the folder, or the file in the editor                                                                            |
 | <kbd>Backspace</kbd>                                                                                     | Go up one folder                                                                                                      |
 | <kbd>F5</kbd>                                                                                            | Copy the selection to the other pane                                                                                  |
 | <kbd>←</kbd> / <kbd>→</kbd>                                                                              | Move to the left / right pane's list; each pane keeps its cursor                                                      |
 | <kbd>A–Z</kbd> / <kbd>0–9</kbd>                                                                          | Type a name to jump to the next row that starts with it                                                               |
 | <kbd>F2</kbd>                                                                                            | Rename the row                                                                                                        |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Z</kbd>                                                              | Undo the last rename on this side                                                                                     |
 | <kbd>Delete</kbd> / <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Backspace</kbd>                                  | Delete the selected rows like the menu's Delete: on this computer to the Trash, on a remote host after a confirmation |
 | <kbd>Shift</kbd>+<kbd>Delete</kbd> / <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>Backspace</kbd>  | Delete the selected rows permanently, skipping the Trash, after a confirmation                                        |
 | <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                                                           | Open the row's actions menu (the right-click menu)                                                                    |
@@ -810,11 +844,18 @@ while focus is in it.
 
 In the terminal's search bar:
 
-| Key                               | Action                   |
-| --------------------------------- | ------------------------ |
-| <kbd>Enter</kbd>                  | Go to the next match     |
-| <kbd>Shift</kbd>+<kbd>Enter</kbd> | Go to the previous match |
-| <kbd>Esc</kbd>                    | Close the search bar     |
+| Key                                                                                | Action                        |
+| ---------------------------------------------------------------------------------- | ----------------------------- |
+| <kbd>Enter</kbd>                                                                   | Go to the next match          |
+| <kbd>Shift</kbd>+<kbd>Enter</kbd>                                                  | Go to the previous match      |
+| <kbd>Alt</kbd>+<kbd>C</kbd> (macOS: <kbd>Option</kbd>+<kbd>Cmd</kbd>+<kbd>C</kbd>) | Toggle Match case             |
+| <kbd>Alt</kbd>+<kbd>W</kbd> (macOS: <kbd>Option</kbd>+<kbd>Cmd</kbd>+<kbd>W</kbd>) | Toggle Match whole word       |
+| <kbd>Alt</kbd>+<kbd>R</kbd> (macOS: <kbd>Option</kbd>+<kbd>Cmd</kbd>+<kbd>R</kbd>) | Toggle Use regular expression |
+| <kbd>Esc</kbd>                                                                     | Close the search bar          |
+
+The option keys are the editor's find keys; the macOS keys are in brackets. The
+Find in terminal shortcut opens the bar, or focuses it and selects the query when
+it is already open. The count stops at 5,000 matches and then reads "5,000+".
 
 ## File editor keys
 
@@ -978,6 +1019,7 @@ The file list in the Files sidebar is a multi-selectable list. When a row has fo
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>C</kbd>                                                              | Copy the selected rows                                                                                                |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>X</kbd>                                                              | Cut the selected rows                                                                                                 |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>V</kbd>                                                              | Paste into the current folder                                                                                         |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Z</kbd>                                                              | Undo the last move or rename                                                                                          |
 | <kbd>Delete</kbd> / <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Backspace</kbd>                                  | Delete the selected rows like the menu's Delete: on this computer to the Trash, on a remote host after a confirmation |
 | <kbd>Shift</kbd>+<kbd>Delete</kbd> / <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>Backspace</kbd>  | Delete the selected rows permanently, skipping the Trash, after a confirmation                                        |
 | <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                                                           | Open the row's actions menu (the right-click menu)                                                                    |
@@ -1019,6 +1061,9 @@ edit the text instead. On macOS, <kbd>Cmd</kbd>+<kbd>←</kbd> / <kbd>→</kbd> 
 keyboards without a plain <kbd>[</kbd> key, such as German ones. You can rebind both
 keys in **Settings → Keyboard** ("File browser: back" / "File browser:
 forward").
+
+<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Z</kbd> in a focused file list undoes the last move or rename
+there, like the notification's **Undo**; rebind it as "File browser: undo move or rename".
 
 ## Customizing shortcuts: the overlay and the recorder
 
