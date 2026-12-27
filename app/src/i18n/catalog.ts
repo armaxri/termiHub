@@ -1592,6 +1592,8 @@ const en = {
   "automationHistory.outcome.toleratedShort.one": "1 step failed",
   "automationHistory.outcome.toleratedShort.many": "{count} steps failed",
   "automationHistory.origin.you": "You",
+  // A schedule's Run now…: you started it, for that schedule (#9564).
+  "automationHistory.origin.youFromSchedule": "You, from schedule “{name}”",
   "automationHistory.origin.hotkey": "Hotkey",
   "automationHistory.origin.trigger": "Trigger",
   "automationHistory.origin.schedule": "Schedule",
@@ -1667,6 +1669,8 @@ const en = {
   "automationHistory.filter.all": "All automations",
   // How a run was started, after its time on every row, filtered or not (#6259, #6318).
   "automationHistory.tag.you": "by you",
+  // A schedule's Run now…: by you, and the schedule it ran for (#9564).
+  "automationHistory.tag.youFromSchedule": "by you, from schedule “{name}”",
   "automationHistory.tag.palette": "from palette",
   "automationHistory.tag.hotkey": "by hotkey",
   "automationHistory.tag.schedule": "by a schedule",
