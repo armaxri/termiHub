@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { ArrowDownUp, Minus } from "lucide-react";
+import { ArrowDownUp, Minus, Pause, Play } from "lucide-react";
 import { Button, MoreBelow, Tooltip, toast, TOAST_AVOID_PROPS } from "@/components/ui";
 import { useRowsBelow } from "@/hooks/useRowsBelow";
 import { useAppStore } from "@/store/appStore";
@@ -23,7 +23,13 @@ import { clock } from "@/utils/clock";
 import { useTransferHosts } from "./useTransferHosts";
 import { retryableFailedRows, transferListRows } from "./transferRowOrder";
 import { TransferRows } from "./TransferRows";
-import { cancelPendingTransfers } from "./cancelPendingTransfers";
+import {
+  pausableTransfers,
+  pauseAllTransfers,
+  resumableTransfers,
+  resumeAllTransfers,
+} from "./cancelPendingTransfers";
+import { useCancelAllConfirm } from "./useCancelAllConfirm";
 import { useDiscardPartialConfirm } from "./useDiscardPartialConfirm";
 import { focusTransferIndicatorWhenShown } from "./TransferQueueIndicator";
 
@@ -122,6 +128,8 @@ export function TransferQueue() {
   // Remove / Clear finished ask before discarding a large partial (#9200).
   const { requestRemove, requestRemoveAll, requestClearFinished, dialog } =
     useDiscardPartialConfirm(transferQueue);
+  // Cancel all asks before discarding real work, as Open connections' does (#9599).
+  const { requestCancelAll, dialog: cancelAllDialog } = useCancelAllConfirm();
   const setMinimized = useAppStore((s) => s.setTransferQueueMinimized);
 
   const entries = useMemo(() => Object.values(transferQueue), [transferQueue]);
@@ -148,7 +156,7 @@ export function TransferQueue() {
   }, [setMinimized]);
 
   // The same rows Open connections' Cancel all stops (#9406).
-  const handleCancelAll = () => cancelPendingTransfers(entries);
+  const handleCancelAll = () => requestCancelAll(entries);
 
   // Retry every failed row a retry may fix in one click (#8312, #8393); a
   // partial failure is one toast, like Cancel all. A row that says Retry won't
@@ -179,6 +187,8 @@ export function TransferQueue() {
   const skippedCount = failedCount - retryableCount;
   const hasFinished = entries.some((e) => isTerminalTransferState(e.state));
   const hasPending = entries.some((e) => !isTerminalTransferState(e.state));
+  const canPauseAll = pausableTransfers(entries).length > 0;
+  const canResumeAll = resumableTransfers(entries).length > 0;
 
   return (
     // A named region landmark (#6596): screen-reader landmark navigation and the
@@ -278,19 +288,54 @@ export function TransferQueue() {
         >
           Clear finished
         </Button>
+        {/* The running queue's bulk controls, set apart from Clear finished
+            (#9599): Pause all and Resume all keep every byte; Cancel all is
+            the danger action and asks before discarding real work. */}
         {hasPending && (
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<MEANING_ICONS.stop size={ICON_SIZE.sm} />}
-            data-testid="transfer-cancel-all"
-            onClick={handleCancelAll}
+          <div
+            className="transfer-queue__bulk"
+            role="group"
+            aria-label="Running transfers"
+            data-testid="transfer-queue-bulk"
           >
-            Cancel all
-          </Button>
+            {canPauseAll && (
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Pause size={ICON_SIZE.sm} />}
+                tooltip={t("transfer.pauseAll.tooltip")}
+                data-testid="transfer-pause-all"
+                onClick={() => pauseAllTransfers(entries)}
+              >
+                {t("transfer.pauseAll.label")}
+              </Button>
+            )}
+            {canResumeAll && (
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Play size={ICON_SIZE.sm} />}
+                tooltip={t("transfer.resumeAll.tooltip")}
+                data-testid="transfer-resume-all"
+                onClick={() => resumeAllTransfers(entries)}
+              >
+                {t("transfer.resumeAll.label")}
+              </Button>
+            )}
+            <Button
+              variant="danger"
+              size="sm"
+              icon={<MEANING_ICONS.stop size={ICON_SIZE.sm} />}
+              data-testid="transfer-cancel-all"
+              onClick={handleCancelAll}
+            >
+              Cancel all
+            </Button>
+          </div>
         )}
       </div>
       {dialog}
+      {cancelAllDialog}
     </section>
   );
 }

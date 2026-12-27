@@ -3092,6 +3092,23 @@ const en = {
   "transfer.discardPartial.clear.message":
     "{count} failed downloads kept {size} to resume. Clearing them discards those bytes, and Retry would start over.",
   "transfer.discardPartial.clear.confirm": "Clear and discard",
+  // Cancel all asks first when it would discard real work (#9599).
+  "transfer.cancelAll.title.one": "Cancel 1 transfer?",
+  "transfer.cancelAll.title": "Cancel {count} transfers?",
+  "transfer.cancelAll.copied":
+    "{size} already copied will be discarded, and Retry would start over.",
+  "transfer.cancelAll.inPlace.one":
+    "{names} may be left partly written on the server, which can't replace it in one step.",
+  "transfer.cancelAll.inPlace":
+    "{names} may be left partly written on the server, which can't replace them in one step.",
+  "transfer.cancelAll.confirm.one": "Cancel transfer",
+  "transfer.cancelAll.confirm": "Cancel transfers",
+  "transfer.cancelAll.keep": "Keep transferring",
+  // Pause all / Resume all in the Transfers panel footer (#9599).
+  "transfer.pauseAll.label": "Pause all",
+  "transfer.pauseAll.tooltip": "Pause every running and queued transfer. Nothing is lost.",
+  "transfer.resumeAll.label": "Resume all",
+  "transfer.resumeAll.tooltip": "Resume every paused transfer",
   // Remote entries whose name is not one safe path component (#7293): a copy
   // skips them instead of writing outside the chosen folder.
   "transfer.unsafeName.skipped.title.one": "Couldn't copy “{name}”",
