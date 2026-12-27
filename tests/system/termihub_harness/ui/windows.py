@@ -52,6 +52,8 @@ GROUP_MOVE_WINDOW = "tab-group-ctx-move-window"
 #: The gear menu's "Move all tabs to window ▸" trigger (#8698). Its rows are
 #: ``settings-menu-move-all-tabs-new`` and ``settings-menu-move-all-tabs-<label>``.
 GEAR_MOVE_ALL_TABS = "settings-menu-move-all-tabs"
+#: The gear menu's "Quit termiHub" item, Windows and Linux only (#7187).
+GEAR_QUIT = "settings-menu-quit"
 #: The command palette's search field and its "Move all tabs to window…"
 #: command, which opens a sub-picker of the windows (#8698).
 PALETTE_INPUT = "command-palette-input"
@@ -357,6 +359,23 @@ class WindowsUi(HarnessMixin):
         head, tail = marker[: len(marker) // 2], marker[len(marker) // 2 :]
         self.send_to_terminal(driver, tab_id, f"echo {head}''{tail}")
         return self.wait_for_terminal_text(driver, tab_id, marker)
+
+    def request_quit(self) -> None:
+        """Ask termiHub to quit the way a user does and wait for its decision dialog.
+
+        Windows and Linux quit from the gear menu's Quit (#7187). macOS has no
+        such item (Cmd+Q is the native app menu, which the bridge cannot press),
+        so there the main window is closed instead: the same decision dialog
+        with the same loss rows answers it. Cancel the dialog with
+        ``CLOSE_DIALOG_CANCEL`` to keep the app running.
+        """
+        if sys.platform == "darwin":
+            self.driver.close_window()
+        else:
+            self.driver.click(SHORTCUT_FOCUS_TARGET)
+            self.wait(lambda: self.driver.exists(GEAR_QUIT), what="the gear menu's Quit")
+            self.driver.click(GEAR_QUIT)
+        self.wait(lambda: self.driver.exists(CLOSE_DIALOG), what="the quit decision dialog")
 
     def request_close(self, driver: Driver) -> None:
         """Ask ``driver``'s window to close through the OS close path (#1903)."""
