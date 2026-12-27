@@ -131,3 +131,37 @@ export function remoteAgentConfigToRecord(config: RemoteAgentConfig): Record<str
   if (config.updateStrategy !== undefined) record.updateStrategy = config.updateStrategy;
   return record;
 }
+
+/**
+ * The SSH connection a remote agent's editor Test probes (#9358): the agent's
+ * transport (host, port, user and sign-in) as an `ssh` config, so the Test
+ * runs the SSH connection's Test and neither starts nor installs the agent.
+ * The agent's own settings (path, updates, external files) are left out.
+ */
+export function agentSshTestConfig(record: Record<string, unknown>): ConnectionConfig {
+  const agent = toRemoteAgentConfig(record);
+  const config: Record<string, unknown> = {
+    host: agent.host,
+    port: agent.port,
+    username: agent.username,
+    authMethod: agent.authMethod,
+  };
+  if (agent.password !== undefined) config.password = agent.password;
+  if (agent.keyPath !== undefined) config.keyPath = agent.keyPath;
+  return { type: "ssh", config };
+}
+
+/**
+ * Whether two agent configs reach the agent the same way: host, port, user,
+ * sign-in method and key. Save and connect waits until the store holds the
+ * transport it saved (#9358).
+ */
+export function sameAgentTransport(a: RemoteAgentConfig, b: RemoteAgentConfig): boolean {
+  return (
+    a.host === b.host &&
+    a.port === b.port &&
+    a.username === b.username &&
+    a.authMethod === b.authMethod &&
+    (a.keyPath ?? "") === (b.keyPath ?? "")
+  );
+}
