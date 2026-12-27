@@ -180,6 +180,17 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
         keys: ["Enter"],
         action: "Open the item's editor, or launch it where launching is its main action",
       },
+      // One run key in every list (#9554), as Space on a connection or a service.
+      {
+        id: "run",
+        keys: ["Space"],
+        action: "Run or stop an automation, or switch a schedule on or off",
+      },
+      {
+        id: "run-alias",
+        keys: ["Mod+Enter"],
+        action: "Automations: run the automation, as Space does",
+      },
       menuKey("Open the row's menu (the same menu as right-click and its … button)"),
       { id: "rename", keys: ["F2"], action: "Rename the item in place" },
       {

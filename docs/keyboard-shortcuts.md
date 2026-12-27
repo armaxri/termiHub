@@ -668,10 +668,16 @@ the same items, in the same words in every list.
 | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd>              | Move to another row                                                           |
 | <kbd>Enter</kbd>                                                            | Open the item's editor, or launch it where launching is its main action       |
+| <kbd>Space</kbd>                                                            | Run or stop an automation, or switch a schedule on or off                     |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Enter</kbd>                             | Automations: run the automation, as Space does                                |
 | <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                              | Open the row's menu (the same menu as right-click and its … button)           |
 | <kbd>F2</kbd>                                                               | Rename the item in place                                                      |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd>                                    | Delete the item, after the same confirmation (and Undo) as the menu's Delete… |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Move the item up / down, where the list keeps your order                      |
+
+<kbd>Space</kbd> runs the row's run control, as on a connection or a service: it runs an
+automation, or stops it while it runs, and switches a schedule on or off (switching one on
+the first time still asks you to confirm it). The menu shows the key on that item.
 
 <kbd>F2</kbd> works wherever the item has a name you can change; <kbd>Delete</kbd> and
 the menu's **Delete…** ask first (unless you chose not to be asked) and offer Undo.

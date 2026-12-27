@@ -843,13 +843,14 @@ show the same items (#7908).
   and comes last, after a separator. Shortcut hints come from the one keymap.
 - Keys work the same in every list:
 
-| Key                      | Action                                         |
-| ------------------------ | ---------------------------------------------- |
-| Shift+F10, the Menu key  | Opens the row menu                             |
-| F2                       | Renames inline, wherever the item has a name   |
-| Enter, or "Edit…"        | Opens the editor (launches, for a launch item) |
-| Delete                   | Deletes, through the delete flow below         |
-| Arrow keys, Home and End | Move through the rows (roving focus)           |
+| Key                      | Action                                                                                                    |
+| ------------------------ | --------------------------------------------------------------------------------------------------------- |
+| Shift+F10, the Menu key  | Opens the row menu                                                                                        |
+| F2                       | Renames inline, wherever the item has a name                                                              |
+| Enter, or "Edit…"        | Opens the editor (launches, for a launch item)                                                            |
+| Delete                   | Deletes, through the delete flow below                                                                    |
+| Space                    | Runs or stops: the row's hover action (Connect, Start / Stop, Run / Stop, Switch on / off), `ROW_RUN_KEY` |
+| Arrow keys, Home and End | Move through the rows (roving focus)                                                                      |
 
 - **Connect entries**: every row you connect to (a saved connection, a favorite, an agent's
   connection, a recent session) opens its menu with "Connect", then "Connect in new panel", from
