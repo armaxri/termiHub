@@ -546,10 +546,14 @@ The tab strip has one Tab stop: the active tab. When a tab has focus:
 focus, and <kbd>Tab</kbd> moves into their panel. Closing a tab with a live session asks
 first, exactly as its **X** does (see [Closing tabs](#closing-tabs)).
 
-A **tab-group chip** above the strip answers to:
+The tab-group chips above the strip are a tab list too, with one Tab stop: the
+shown group's chip. **N more** and **New tab group** are their own Tab stops after
+it. When a chip has focus:
 
 | Key                                                                         | Action                          |
 | --------------------------------------------------------------------------- | ------------------------------- |
+| <kbd>←</kbd> / <kbd>→</kbd> / <kbd>Home</kbd> / <kbd>End</kbd>              | Move to another chip in view    |
+| <kbd>Enter</kbd> / <kbd>Space</kbd>                                         | Show the tab group              |
 | <kbd>F2</kbd>                                                               | Rename the tab group in place   |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd>                                    | Close the tab group             |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>→</kbd> | Move the tab group left / right |
