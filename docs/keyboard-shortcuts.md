@@ -732,6 +732,24 @@ it under **Settings → Keyboard**) opens the palette on the open tabs alone.
 **Move tab to tab group…** (also unbound) opens it on the window's other tab groups
 and **New tab group**; <kbd>Enter</kbd> moves the active tab there.
 
+### Palette commands you can give a key
+
+Every command the palette runs can get a key. The ones below ship with **no
+key**: **Settings → Keyboard** lists each as "Not set" in its group, and finds
+it by the same words the palette does ("ssh" finds New connection…). Once
+bound, the key runs the command from anywhere, and the palette row shows it. A
+picker's key opens the palette on that picker, as **Go to tab…** does.
+
+| Group              | Commands                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| General            | New connection…, Import from another tool…, Restore from backup…, Ping host…, Traceroute…, Ping sweep…, Port check…, DNS lookup…, Wake-on-LAN…, View open ports, Review plugin updates, Leave workspace, Customize layout…, Open connections, Updates, Export diagnostics…, Documentation, Release notes for this version, Report a problem…, About termiHub, Log viewer, Recent notifications |
+| General (pickers)  | Browse files on…, Toggle favorite…, New service…                                                                                                                                                                                                                                                                                                                                               |
+| Navigation / split | Show connections, Show file browser, Show recent sessions, Show workspaces, Show automations, Show network tools, Show plugins, Open transfer view…, Show transfers                                                                                                                                                                                                                            |
+| Terminal (picker)  | Move all tabs to window…                                                                                                                                                                                                                                                                                                                                                                       |
+
+A key bound to a view a setting turned off, to **Review plugin updates** while
+none waits, or to **Leave workspace** outside a workspace does nothing.
+
 ## File transfer list keys
 
 Each pane of the file transfer view is a multi-selectable list, with the Files
