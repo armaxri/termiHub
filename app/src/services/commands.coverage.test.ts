@@ -57,6 +57,8 @@ function activateEditorTab(): () => void {
  *   transfer pane (#5540); from the palette, focus sits in the palette dialog.
  * - `file-browser-back` / `file-browser-forward` — Back / Forward of the
  *   focused file browser or transfer pane (#7101), for the same reason.
+ * - `file-browser-undo` — undoes the last move or rename of the focused file
+ *   browser or transfer pane (#9600), for the same reason.
  *
  * The clipboard actions (`copy` / `paste` / `select-all`) are surfaced through
  * `CONTEXT_COMMANDS`, which routes them to the focused terminal via the
@@ -73,6 +75,7 @@ const PALETTE_EXCLUDED_ACTIONS: ReadonlySet<string> = new Set([
   "edit-file-browser-path",
   "file-browser-back",
   "file-browser-forward",
+  "file-browser-undo",
 ]);
 
 describe("command palette action coverage", () => {
