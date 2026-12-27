@@ -748,14 +748,14 @@ picked, <kbd>→</kbd> lands on its session picker.
 
 In the terminal's search bar:
 
-| Key                                                                         | Action                        |
-| --------------------------------------------------------------------------- | ----------------------------- |
-| <kbd>Enter</kbd>                                                            | Go to the next match          |
-| <kbd>Shift</kbd>+<kbd>Enter</kbd>                                           | Go to the previous match      |
-| <kbd>Alt</kbd>+<kbd>C</kbd> (<kbd>Cmd</kbd>+<kbd>Option</kbd>+<kbd>C</kbd>) | Toggle Match case             |
-| <kbd>Alt</kbd>+<kbd>W</kbd> (<kbd>Cmd</kbd>+<kbd>Option</kbd>+<kbd>W</kbd>) | Toggle Match whole word       |
-| <kbd>Alt</kbd>+<kbd>R</kbd> (<kbd>Cmd</kbd>+<kbd>Option</kbd>+<kbd>R</kbd>) | Toggle Use regular expression |
-| <kbd>Esc</kbd>                                                              | Close the search bar          |
+| Key                                                                                | Action                        |
+| ---------------------------------------------------------------------------------- | ----------------------------- |
+| <kbd>Enter</kbd>                                                                   | Go to the next match          |
+| <kbd>Shift</kbd>+<kbd>Enter</kbd>                                                  | Go to the previous match      |
+| <kbd>Alt</kbd>+<kbd>C</kbd> (macOS: <kbd>Option</kbd>+<kbd>Cmd</kbd>+<kbd>C</kbd>) | Toggle Match case             |
+| <kbd>Alt</kbd>+<kbd>W</kbd> (macOS: <kbd>Option</kbd>+<kbd>Cmd</kbd>+<kbd>W</kbd>) | Toggle Match whole word       |
+| <kbd>Alt</kbd>+<kbd>R</kbd> (macOS: <kbd>Option</kbd>+<kbd>Cmd</kbd>+<kbd>R</kbd>) | Toggle Use regular expression |
+| <kbd>Esc</kbd>                                                                     | Close the search bar          |
 
 The option keys are the editor's find keys; the macOS keys are in brackets. The
 Find in terminal shortcut opens the bar, or focuses it and selects the query when

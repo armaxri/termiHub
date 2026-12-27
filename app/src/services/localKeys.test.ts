@@ -14,6 +14,7 @@ import {
 import { treeRowKeyShortcuts } from "@/utils/treeRowKeys";
 import { SERVICE_ROW_SHORTCUTS } from "@/utils/serviceModel";
 import { stepKeyShortcuts } from "@/components/AutomationEditor/stepKeys";
+import { findOptionAriaKeyShortcut, type FindOption } from "@/utils/findKey";
 
 const SRC = resolve(__dirname, "..");
 const DOCS = resolve(SRC, "..", "..", "docs", "keyboard-shortcuts.md");
@@ -64,6 +65,11 @@ const DYNAMIC_VALUES: Record<string, () => string[]> = {
   "treeRowKeyShortcuts({ delete: true })": () => [treeRowKeyShortcuts({ delete: true })],
   shortcuts: () => Object.values(SERVICE_ROW_SHORTCUTS),
   "stepKeyShortcuts()": () => [stepKeyShortcuts(true), stepKeyShortcuts(false)],
+  "findOptionAriaKeyShortcut(option, mac)": () =>
+    (["caseSensitive", "wholeWord", "regex"] as FindOption[]).flatMap((option) => [
+      findOptionAriaKeyShortcut(option, false),
+      findOptionAriaKeyShortcut(option, true),
+    ]),
   // Checked where each surface passes its keys in as `ariaKeyShortcuts=`.
   ariaKeyShortcuts: () => [],
 };
