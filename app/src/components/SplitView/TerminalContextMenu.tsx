@@ -44,7 +44,7 @@ import {
 import { useTerminalRightClickRouting } from "./terminalRightClick";
 import { SerialLineMenuItems } from "@/components/Terminal/SerialLineMenuItems";
 import { TelnetMenuItems } from "@/components/Terminal/TelnetMenuItems";
-import { isTelnetTerminalTab } from "@/services/sendBreak";
+import { isTelnetTerminalTab, useBreakAgents } from "@/services/sendBreak";
 import type { TerminalTab } from "@/types/terminal";
 import { TerminalTabMenuSection } from "./TerminalTabMenuSection";
 
@@ -208,6 +208,8 @@ export function TerminalContextMenu({
   } = useTerminalRegistry();
   const setTerminalSearchVisible = useAppStore((s) => s.setTerminalSearchVisible);
   const setActivePanel = useAppStore((s) => s.setActivePanel);
+  // An agent-hosted telnet tab has Send break while its agent can send it (#9568).
+  const breakAgents = useBreakAgents();
   // Find… opens the search bar, which focuses its own field; the menu must not
   // pull focus back to the terminal as it closes.
   // The tab items' Rename opens the field once the menu has closed (#7929).
@@ -384,7 +386,7 @@ export function TerminalContextMenu({
               testIdPrefix="terminal-context"
             />
           )}
-          {isTelnetTerminalTab(tab) && (
+          {isTelnetTerminalTab(tab, breakAgents) && (
             <TelnetMenuItems
               tab={{ id: tabId, sessionId: tab.sessionId }}
               testIdPrefix="terminal-context"

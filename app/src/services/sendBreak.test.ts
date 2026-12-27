@@ -21,6 +21,8 @@ vi.mock("@/components/ui", async (importOriginal) => {
 import { breakTargetOf, isTelnetTerminalTab, runSendBreak } from "./sendBreak";
 import { TERMINAL_NOTE_EVENT, type TerminalNoteDetail } from "./serialLine";
 import type { TerminalTab } from "@/types/terminal";
+import type { RemoteAgentDefinition } from "@/types/connection";
+import { EMPTY_AGENTS_VIEW, setAgentsViewForTest } from "@/store/agentsBridge";
 
 function tab(type: string, sessionId: string | null = "s1", config = {}): TerminalTab {
   return {
@@ -58,10 +60,47 @@ describe("breakTargetOf", () => {
     expect(breakTargetOf(null)).toBeNull();
   });
 
-  it("leaves an agent-hosted telnet tab out", () => {
-    const agentTelnet = tab("remote-session", "s1", { sessionType: "telnet" });
-    expect(isTelnetTerminalTab(agentTelnet)).toBe(false);
+  it("names an agent-hosted telnet tab only while its agent advertises the break", () => {
+    const agentTelnet = tab("remote-session", "s1", { sessionType: "telnet", agentId: "a1" });
+    const agent = (telnetBreak?: boolean) => [
+      { id: "a1", capabilities: { telnetBreak } as RemoteAgentDefinition["capabilities"] },
+    ];
+    expect(breakTargetOf(agentTelnet, undefined, agent(true))).toEqual({
+      protocol: "telnet",
+      tab: { id: "t1", sessionId: "s1" },
+    });
+    // An older agent, one whose capabilities are unknown and no agent at all.
+    expect(isTelnetTerminalTab(agentTelnet, agent(false))).toBe(false);
+    expect(isTelnetTerminalTab(agentTelnet, agent(undefined))).toBe(false);
+    expect(isTelnetTerminalTab(agentTelnet, [{ id: "a1" }])).toBe(false);
+    expect(isTelnetTerminalTab(agentTelnet, [])).toBe(false);
+    // Another agent's capability does not count.
+    expect(
+      isTelnetTerminalTab(
+        tab("remote-session", "s1", { sessionType: "telnet", agentId: "a2" }),
+        agent(true)
+      )
+    ).toBe(false);
+    // An agent-hosted SSH tab never has a telnet break.
+    expect(
+      isTelnetTerminalTab(
+        tab("remote-session", "s1", { sessionType: "ssh", agentId: "a1" }),
+        agent(true)
+      )
+    ).toBe(false);
+  });
+
+  it("reads the agents view by default", () => {
+    const agentTelnet = tab("remote-session", "s1", { sessionType: "telnet", agentId: "a1" });
+    const view = (telnetBreak: boolean) => ({
+      ...EMPTY_AGENTS_VIEW,
+      remoteAgents: [{ id: "a1", capabilities: { telnetBreak } } as RemoteAgentDefinition],
+    });
+    setAgentsViewForTest(view(true));
+    expect(isTelnetTerminalTab(agentTelnet)).toBe(true);
+    setAgentsViewForTest(view(false));
     expect(breakTargetOf(agentTelnet)).toBeNull();
+    setAgentsViewForTest(EMPTY_AGENTS_VIEW);
   });
 });
 

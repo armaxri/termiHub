@@ -90,6 +90,8 @@ vi.mock("@/services/api", async (importOriginal) => ({
 import type { TerminalTab } from "@/types/terminal";
 import { TerminalContextMenu } from "./TerminalContextMenu";
 import { useSerialLineStore } from "@/services/serialLine";
+import { EMPTY_AGENTS_VIEW, setAgentsViewForTest } from "@/store/agentsBridge";
+import type { RemoteAgentDefinition } from "@/types/connection";
 
 const TAB: TerminalTab = {
   id: "t1",
@@ -301,6 +303,51 @@ describe("TerminalContextMenu telnet section (#9546)", () => {
 
   it("is absent on a telnet tab with no session", () => {
     act(() => root.render(<Harness serialSessionId={null} tab={{ ...TELNET, sessionId: null }} />));
+    openMenu();
+    expect(q("terminal-context-paste")).not.toBeNull();
+    expect(q("terminal-context-telnet-break")).toBeNull();
+  });
+});
+
+describe("TerminalContextMenu on an agent-hosted telnet tab (#9568)", () => {
+  const AGENT_TELNET: TerminalTab = {
+    ...TAB,
+    connectionType: "remote-session",
+    config: {
+      type: "remote-session",
+      config: { agentId: "agent-1", sessionType: "telnet", host: "console" },
+    },
+  };
+
+  function agentAdvertising(telnetBreak: boolean) {
+    act(() =>
+      setAgentsViewForTest({
+        ...EMPTY_AGENTS_VIEW,
+        remoteAgents: [{ id: "agent-1", capabilities: { telnetBreak } } as RemoteAgentDefinition],
+      })
+    );
+  }
+
+  afterEach(() => act(() => setAgentsViewForTest(EMPTY_AGENTS_VIEW)));
+
+  it("offers Send break when the agent can send it", async () => {
+    api.sendTelnetBreak.mockResolvedValue(undefined);
+    agentAdvertising(true);
+    act(() => root.render(<Harness serialSessionId={null} tab={AGENT_TELNET} />));
+    openMenu();
+    await flush();
+
+    const row = q("terminal-context-telnet-break")!;
+    act(() => {
+      row.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    });
+    await flush();
+    expect(api.sendTelnetBreak).toHaveBeenCalledWith("sess-1");
+  });
+
+  it("shows no Send break on an older agent", () => {
+    agentAdvertising(false);
+    act(() => root.render(<Harness serialSessionId={null} tab={AGENT_TELNET} />));
     openMenu();
     expect(q("terminal-context-paste")).not.toBeNull();
     expect(q("terminal-context-telnet-break")).toBeNull();
