@@ -1082,6 +1082,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::schedules::reorder_schedules,
             commands::schedules::set_schedule_enabled,
             commands::schedules::set_schedules_paused,
+            commands::schedules::run_schedule_now,
             commands::schedules::preview_schedule_next_run,
             commands::schedules::clear_schedule_history,
             commands::schedules::report_schedule_run,

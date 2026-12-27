@@ -1175,7 +1175,12 @@ The details:
 
 The **Schedules** section of the Automations view shows every scheduled automation run with its
 rule, target hosts, next run and last result. Turn a schedule off or on, pause all schedules with
-one button, edit or delete a schedule. **Settings → Automation → Schedules** says how many there
+one button, edit, duplicate or delete a schedule. **Run now…**, first in a schedule's menu, asks
+once and then runs its automation on its targets right away, by the same unattended rules, so you
+can check a new schedule without waiting for its next run; the History records it as your run.
+While a schedule runs, the menu's first item is **Stop**. A copy made with **Duplicate** starts
+switched off and asks for the hosts again when you switch it on. A schedule that cannot run, whose
+last run failed or that did not run says why under its row, with the step that fixes it. **Settings → Automation → Schedules** says how many there
 are and opens that list, also when the Automations view is hidden from the activity bar.
 
 ## Command Palette

@@ -1,7 +1,8 @@
-import { CalendarClock, CalendarOff, Power, PowerOff } from "lucide-react";
+import { CalendarClock, CalendarOff, Play, Power, PowerOff } from "lucide-react";
 import {
   Button,
   DeleteMenuItem,
+  DuplicateMenuItem,
   EditMenuItem,
   MenuItem,
   MenuSeparator,
@@ -9,6 +10,7 @@ import {
   RenameMenuItem,
   ShowInHistoryMenuItem,
   Spinner,
+  StopIcon,
   Tooltip,
   type InlineRenameInputProps,
 } from "@/components/ui";
@@ -19,6 +21,7 @@ import {
   ROW_ACTION_ICON_SIZE,
   rowActionsClassName,
 } from "@/components/ui/rowState";
+import { RowReasonLine, rowReasonDescription } from "@/components/Sidebar/RowReasonLine";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import { blockedMark, failureMark, warningMark, wordMark } from "@/components/Sidebar/wordMark";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
@@ -27,6 +30,9 @@ import { t, tf } from "@/i18n/catalog";
 import type { ScheduleView } from "@/types/schedule";
 import { rowTooltip } from "@/utils/rowTooltip";
 import { describeRule } from "./scheduleForm";
+import { useCanStopScheduledRun } from "@/store/scheduledRunStops";
+import { blockedReasonParts } from "@/utils/runBlocked";
+import { scheduleRowReason, type ScheduleReasonStepId } from "./scheduleRowReason";
 import { lastRunAttention, lastRunText, scheduleState, summarizeAttempt } from "./scheduleStatus";
 
 /** Props of {@link ScheduleRow}. */
@@ -47,6 +53,12 @@ export interface ScheduleRowProps {
   /** It was just saved: the shared just-saved mark (#7954). */
   justSaved?: boolean;
   onToggle: (enabled: boolean) => void;
+  /** Ask, then run it now on its targets (#9551). */
+  onRunNow: () => void;
+  /** Stop its run going on in this window (#9551). */
+  onStop: () => void;
+  /** Save a copy, switched off (#9551). */
+  onDuplicate: () => void;
   onEdit: () => void;
   onShowHistory: () => void;
   /** Rename it in place (F2, the menu's Rename). */
@@ -120,6 +132,9 @@ export function ScheduleRow({
   onRepair,
   justSaved = false,
   onToggle,
+  onRunNow,
+  onStop,
+  onDuplicate,
   onEdit,
   onShowHistory,
   onRename,
@@ -142,6 +157,15 @@ export function ScheduleRow({
   const lastText = last ? lastRunText(last) : null;
   const attention = lastRunAttention(s);
   const what = tf("schedule.row.what", { action, targets });
+  // Why it needs a look, said under it at rest with the step that fixes it
+  // (#9551), the shared reason line of automations, services and monitors.
+  const reason = scheduleRowReason({ schedule: s, blocked, repairable });
+  const takeReasonStep = (step: ScheduleReasonStepId) => {
+    if (step === "repair") onRepair?.();
+    else if (step === "history") onShowHistory();
+    else onEdit();
+  };
+  const canStop = useCanStopScheduledRun(s.id);
   const toggleLabel = tf(s.enabled ? "schedule.toggle.off" : "schedule.toggle.on", {
     name: s.name,
   });
@@ -173,8 +197,28 @@ export function ScheduleRow({
   ) : null;
 
   // One item list for the right-click menu, the "…" button and Shift+F10 (#7908).
+  // Run now… leads it, Stop while it runs (#9551), as an automation's Run / Stop.
   const menu = (
     <>
+      {s.running ? (
+        <MenuItem
+          icon={<StopIcon size={ICON_SIZE.sm} />}
+          disabledReason={canStop ? null : t("schedule.stop.elsewhere")}
+          onSelect={onStop}
+          data-testid={`schedule-menu-stop-${s.id}`}
+        >
+          {t("schedule.menu.stop")}
+        </MenuItem>
+      ) : (
+        <MenuItem
+          icon={<Play size={ICON_SIZE.sm} />}
+          disabledReason={blocked === null ? null : blockedReasonParts(blocked).text}
+          onSelect={onRunNow}
+          data-testid={`schedule-menu-run-now-${s.id}`}
+        >
+          {t("schedule.menu.runNow")}
+        </MenuItem>
+      )}
       <MenuItem
         icon={s.enabled ? <PowerOff size={ICON_SIZE.sm} /> : <Power size={ICON_SIZE.sm} />}
         onSelect={() => onToggle(!s.enabled)}
@@ -191,6 +235,7 @@ export function ScheduleRow({
         </MenuItem>
       )}
       <RenameMenuItem onSelect={onRename} testId={`schedule-menu-rename-${s.id}`} />
+      <DuplicateMenuItem onSelect={onDuplicate} testId={`schedule-menu-duplicate-${s.id}`} />
       {onMove && (
         <MoveMenuItems
           onMove={onMove}
@@ -238,7 +283,7 @@ export function ScheduleRow({
     </Tooltip>
   );
 
-  return (
+  const row = (
     <TreeListRow
       menu={menu}
       name={s.name}
@@ -252,14 +297,19 @@ export function ScheduleRow({
       }
       mark={mark}
       action={toggle}
+      // Under a reason line the tooltip does not say the reason again (#9304).
       details={scheduleRowTooltip({
         description: s.description,
         state,
         rule,
         what,
-        blocked: blocked && (repairable ? `${blocked} ${t("schedule.repairHint")}` : blocked),
-        last: lastText,
+        blocked:
+          reason?.kind !== "blocked" &&
+          blocked &&
+          (repairable ? `${blocked} ${t("schedule.repairHint")}` : blocked),
+        last: reason && reason.kind !== "blocked" ? null : lastText,
       })}
+      reason={rowReasonDescription(reason)}
       ariaLabel={[s.name, state].join(", ")}
       rowProps={rowProps}
       justSaved={justSaved}
@@ -279,5 +329,22 @@ export function ScheduleRow({
         "data-last": last?.kind,
       }}
     />
+  );
+  // Not while its name is edited: the field stands alone.
+  if (!reason || rename) return row;
+  return (
+    <>
+      {row}
+      <RowReasonLine
+        reason={reason}
+        onStep={takeReasonStep}
+        // Under a tree row (#9338): its menu lists every step, and its
+        // description says the reason.
+        inTree
+        testId={`schedule-reason-${s.id}`}
+        stepsTestId={`schedule-reason-steps-${s.id}`}
+        stepTestId={(step) => `schedule-reason-step-${step}-${s.id}`}
+      />
+    </>
   );
 }
