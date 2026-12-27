@@ -767,6 +767,59 @@ class ConnectionsUi(HarnessMixin):
         self.require_connection(name)
         return name
 
+    def create_docker_connection(
+        self,
+        name: str,
+        *,
+        existing_container: Optional[str] = None,
+        image: Optional[str] = None,
+        initial_command: Optional[str] = None,
+        command_marks: Optional[bool] = None,
+        connect: bool = False,
+    ) -> str:
+        """Fill the editor for a Docker connection and save (or Save and connect).
+
+        Pass exactly one of ``existing_container`` (Existing container mode:
+        the name or id typed into ``field-existingContainer``) and ``image``
+        (New container mode: ``field-image``; pull it first, so the connect
+        does not reach a registry). The Shell field stays Auto: bash when the
+        container has it, else sh. ``initial_command`` and ``command_marks``
+        fill the Docker options group's **Initial command** and **Command
+        marks (shell hook)** (#9504). Docker has no auth step, so
+        ``connect=True`` opens a live terminal directly.
+        """
+        if (existing_container is None) == (image is None):
+            raise ValueError("pass exactly one of existing_container and image")
+        self.open_new_connection_editor()
+        self.select_connection_type("docker")
+        self.wait(
+            lambda: self.driver.exists("field-containerMode"),
+            what="the Docker connection fields",
+        )
+        self.driver.type(self.EDITOR_NAME, name)
+        if existing_container is not None:
+            self.driver.select("field-containerMode", "existing")
+            self.wait(
+                lambda: self.driver.exists("field-existingContainer"),
+                what="the Existing container field",
+            )
+            self.driver.type("field-existingContainer", existing_container)
+        else:
+            self.driver.select("field-containerMode", "new")
+            self.wait(lambda: self.driver.exists("field-image"), what="the Image field")
+            self.driver.type("field-image", str(image))
+        if initial_command is not None:
+            self.wait(
+                lambda: self.driver.exists("field-initialCommand"),
+                what="the Initial command field",
+            )
+            self.driver.type("field-initialCommand", initial_command)
+        if command_marks is not None:
+            self.set_command_marks(command_marks)
+        self._click_editor_save(connect)
+        self.require_connection(name)
+        return name
+
     # -- connecting --------------------------------------------------------------
     def connect_connection(self, name: str) -> None:
         """Connect a saved connection via a sidebar double-click.
