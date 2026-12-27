@@ -154,6 +154,21 @@ describe("Automations activity-bar badge (#9496)", () => {
     expect(badge()!.textContent).toBe("1");
   });
 
+  it("counts as seen when the view is left with the History open (#9519)", () => {
+    act(() => useAutomationSections.getState().setHistoryOpen(true));
+    // A run that ended in this session, before the History was looked at.
+    useAppStore.setState({ automationRuns: [run("r1", "failed", new Date().toISOString())] });
+    render();
+    expect(badge()!.textContent).toBe("1");
+
+    // The History shows it, then the user goes elsewhere with it still open.
+    act(() => useAppStore.setState({ sidebarView: "automations" }));
+    act(() => useAppStore.setState({ sidebarView: "connections" }));
+    expect(badge()).toBeNull();
+    expect(useAutomationSections.getState().historySeenAt).not.toBeNull();
+    act(() => useAutomationSections.getState().setHistoryOpen(false));
+  });
+
   it("puts the count on More views when the button moved there", () => {
     let observed: { cb: ResizeObserverCallback; target: Element | null } | null = null;
     vi.stubGlobal(

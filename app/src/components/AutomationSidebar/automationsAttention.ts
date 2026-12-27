@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { useAppStore } from "@/store/appStore";
 import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { hiddenAutomationRuns } from "@/store/hiddenWhileDeleting";
@@ -6,7 +6,7 @@ import { useScheduleTrouble } from "@/components/Schedules/useScheduleTrouble";
 import { automationsBadge, type CountAttention } from "@/utils/attention";
 import { clock } from "@/utils/clock";
 import { itemId, useWithoutHidden } from "@/utils/hiddenItems";
-import { useAutomationSections } from "./automationSections";
+import { useAutomationSectionOpen, useAutomationSections } from "./automationSections";
 import { failuresSince, scheduleGaps } from "./historyEntries";
 
 /** When this app session started: what failed before it is not news (#9496). */
@@ -29,6 +29,22 @@ export function automationsBadgeSince(
 }
 
 /**
+ * Leaving the Automations view with its History open means its runs were seen
+ * (#9519): the History only marks them seen when it closes, and a view left
+ * with it open never closes it. Before paint, so the badge never flashes.
+ */
+function useSeenOnLeavingHistory(viewing: boolean): void {
+  const historyOpen = useAutomationSectionOpen("history");
+  const wasViewing = useRef(viewing);
+  useLayoutEffect(() => {
+    if (wasViewing.current && !viewing && historyOpen) {
+      useAutomationSections.setState({ historySeenAt: new Date().toISOString() });
+    }
+    wasViewing.current = viewing;
+  }, [viewing, historyOpen]);
+}
+
+/**
  * The Automations activity-bar badge (#9496): the runs and scheduled times
  * that failed while the user was elsewhere, plus the schedules that are on
  * but blocked (not under the global pause, when nothing runs). The failures
@@ -46,6 +62,7 @@ export function useAutomationsAttention(): CountAttention | null {
   const viewing = useAppStore((s) => s.sidebarView === "automations" && sidebarShown(s));
   const seenAt = useAutomationSections((s) => s.historySeenAt);
   const { blocked } = useScheduleTrouble();
+  useSeenOnLeavingHistory(viewing);
 
   return useMemo(() => {
     if (viewing) return null;
