@@ -92,6 +92,11 @@ export interface TransferEntryProps {
    * aggregate, and the row leads with the disclosure of its files.
    */
   folder?: TransferFolderProps;
+  /**
+   * `-1` when the row sits in a roving list (#9404): the row is the tab stop
+   * and the arrow keys reach its controls, so none of them is a tab stop.
+   */
+  controlTabIndex?: -1;
 }
 
 /** The typed cause of a dropped link (#9130). */
@@ -226,6 +231,8 @@ interface FailureReasonProps {
    * the engine's own words behind a typed reason (#9130).
    */
   hasDetail?: boolean;
+  /** `-1` in a roving list: the arrow keys reach it, Tab does not (#9404). */
+  controlTabIndex?: -1;
 }
 
 /**
@@ -238,7 +245,13 @@ interface FailureReasonProps {
  * text stays in the DOM, so a screen reader reads it whole wherever
  * `aria-describedby` points here.
  */
-function FailureReason({ id, text, fullText, hasDetail = false }: FailureReasonProps) {
+function FailureReason({
+  id,
+  text,
+  fullText,
+  hasDetail = false,
+  controlTabIndex,
+}: FailureReasonProps) {
   const ref = useRef<HTMLSpanElement | null>(null);
   const observerRef = useRef<ResizeObserver | null>(null);
   const [open, setOpen] = useState(false);
@@ -277,8 +290,9 @@ function FailureReason({ id, text, fullText, hasDetail = false }: FailureReasonP
         ref={attach}
         id={id}
         className="transfer-row__reason"
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable only when the tooltip says more, so a keyboard user can open it (WCAG 1.4.13)
-        tabIndex={expandable ? 0 : undefined}
+        // Focusable only when the tooltip says more, so a keyboard user can open
+        // it (WCAG 1.4.13); in a roving list the arrow keys reach it (#9404).
+        tabIndex={expandable ? (controlTabIndex ?? 0) : undefined}
         data-full-text-tooltip=""
         data-testid="transfer-row-reason"
       >
@@ -302,6 +316,8 @@ interface FailureDetailsProps {
   detail: string | null;
   /** What the failure left behind (see {@link failureLeftoverText}), #9135. */
   leftover?: string | null;
+  /** `-1` in a roving list, see {@link TransferEntryProps.controlTabIndex}. */
+  controlTabIndex?: -1;
 }
 
 /**
@@ -310,11 +326,25 @@ interface FailureDetailsProps {
  * cut, so the most actionable part of the row stays visible however long the
  * reason is; the reason's tooltip still carries the whole text.
  */
-function FailureDetails({ reasonId, hintId, reason, hint, detail, leftover }: FailureDetailsProps) {
+function FailureDetails({
+  reasonId,
+  hintId,
+  reason,
+  hint,
+  detail,
+  leftover,
+  controlTabIndex,
+}: FailureDetailsProps) {
   const fullText = [reason, detail, hint, leftover].filter(Boolean).join(" ");
   return (
     <div className="transfer-row__failure" data-testid="transfer-row-failure">
-      <FailureReason id={reasonId} text={reason} fullText={fullText} hasDetail={!!detail} />
+      <FailureReason
+        id={reasonId}
+        text={reason}
+        fullText={fullText}
+        hasDetail={!!detail}
+        controlTabIndex={controlTabIndex}
+      />
       {hint && (
         <span id={hintId} className="transfer-row__hint" data-testid="transfer-row-hint">
           {hint}
@@ -436,7 +466,15 @@ function StatusGlyph({ state }: { state: TransferQueueState }) {
  * The lead of a folder row's name (#9133): the button that opens and closes
  * its file rows, with the tree's chevron, then the folder glyph.
  */
-function FolderDisclosure({ name, folder }: { name: string; folder: TransferFolderProps }) {
+function FolderDisclosure({
+  name,
+  folder,
+  controlTabIndex,
+}: {
+  name: string;
+  folder: TransferFolderProps;
+  controlTabIndex?: -1;
+}) {
   const Chevron = folder.expanded ? ChevronDown : ChevronRight;
   const label = `${folder.expanded ? "Hide" : "Show"} the files of ${name}`;
   return (
@@ -449,6 +487,7 @@ function FolderDisclosure({ name, folder }: { name: string; folder: TransferFold
         aria-label={label}
         aria-expanded={folder.expanded}
         aria-controls={folder.expanded ? folder.filesId : undefined}
+        tabIndex={controlTabIndex}
         data-testid="transfer-folder-toggle"
         icon={<Chevron size={ICON_SIZE.sm} aria-hidden="true" />}
         onClick={folder.onToggle}
@@ -489,6 +528,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
   host = null,
   hideHost = false,
   folder,
+  controlTabIndex,
 }: TransferEntryProps) {
   const isUpload = entry.direction === "upload";
   const dirTitle = isUpload ? "Upload" : "Download";
@@ -536,6 +576,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
       hint={hint}
       detail={detail}
       leftover={folder ? folder.leftover : failureLeftoverText(entry)}
+      controlTabIndex={controlTabIndex}
     />
   ) : null;
 
@@ -562,6 +603,9 @@ export const TransferEntryRow = memo(function TransferEntryRow({
       retryDescribedBy={describedBy}
       retryUnavailableReason={hint}
       inPlace={entry.inPlace === true}
+      name={entry.name}
+      folder={folder !== undefined}
+      controlTabIndex={controlTabIndex}
     />
   );
 
@@ -582,7 +626,13 @@ export const TransferEntryRow = memo(function TransferEntryRow({
             {isUpload ? <ArrowUp size={ICON_SIZE.xs} /> : <ArrowDown size={ICON_SIZE.xs} />}
           </span>
           <span className="transfer-row__name" data-testid="transfer-row-name">
-            {folder && <FolderDisclosure name={entry.name} folder={folder} />}
+            {folder && (
+              <FolderDisclosure
+                name={entry.name}
+                folder={folder}
+                controlTabIndex={controlTabIndex}
+              />
+            )}
             <CutName text={entry.name} siblings={siblingNames} tooltip />
           </span>
           {meta && (
@@ -622,7 +672,9 @@ export const TransferEntryRow = memo(function TransferEntryRow({
       </span>
 
       <span className="transfer-row__name" data-testid="transfer-row-name">
-        {folder && <FolderDisclosure name={entry.name} folder={folder} />}
+        {folder && (
+          <FolderDisclosure name={entry.name} folder={folder} controlTabIndex={controlTabIndex} />
+        )}
         <CutName text={entry.name} siblings={siblingNames} tooltip />
       </span>
 

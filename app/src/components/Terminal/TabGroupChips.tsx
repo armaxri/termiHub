@@ -39,6 +39,7 @@ import { TabMenuEntries, type TabMenuEntry } from "./terminalTabMenuItems";
 import { TabActivityMark } from "./TabActivityMark";
 import { tabGroupActivity, type TabGroupActivity } from "./tabGroupActivity";
 import { useTabActivityOf } from "./useTabActivity";
+import { focusRovingTab, rovingTabIndexFromKey } from "@/utils/rovingTablist";
 
 /** The "N more" button's width before it was ever measured (CSS pixels). */
 const MORE_WIDTH_ESTIMATE = 64;
@@ -60,6 +61,11 @@ const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
  * Chips shrink to their narrowest (a two-character head, "…" and the whole
  * tail) before any leaves the strip; the chips that still do not fit move into
  * an "N more" menu, so no chip ever shows with its tail clipped (#6491).
+ *
+ * The chips in view are a roving `tablist`, with the tab strip's own helper
+ * (#9420): the shown group's chip is the one Tab stop, Arrow/Home/End move
+ * focus between the chips (manual activation: Enter/Space or a click shows a
+ * group), and "N more" and the add control are their own Tab stops after it.
  */
 export function TabGroupChips() {
   const tabGroups = useLayoutTabGroups();
@@ -138,6 +144,13 @@ export function TabGroupChips() {
     closeTabGroupGuarded(groupId);
   }, []);
 
+  // Arrow/Home/End move focus between the chips in view, as in the tab strip
+  // (#9420). A chip's own keys (F2, Delete, Ctrl/Cmd+Shift+Arrow) stop first.
+  const handleChipsKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const current = rovingTabIndexFromKey(e);
+    if (current !== -1) focusRovingTab(e, current);
+  };
+
   return (
     <div className="tab-group-chips" data-testid="tab-group-chips" ref={setStrip}>
       {showChips && (
@@ -146,40 +159,50 @@ export function TabGroupChips() {
             items={visibleGroups.map((g) => g.id)}
             strategy={horizontalListSortingStrategy}
           >
-            {visibleGroups.map((group) => {
-              const index = tabGroups.indexOf(group);
-              return (
-                <TabGroupChip
-                  key={group.id}
-                  group={group}
-                  siblingNames={tabGroups.map((g) => g.name)}
-                  activity={activityByGroup.get(group.id)}
-                  isActive={group.id === activeTabGroupId}
-                  canClose={tabGroups.length > 1}
-                  isDropTarget={!!draggingTabId && group.id !== activeTabGroupId}
-                  onClick={() => setActiveTabGroup(group.id)}
-                  onClose={(e) => handleClose(group.id, e)}
-                  onCloseOthers={() => closeOtherTabGroupsGuarded(group.id)}
-                  onNewGroup={() => addTabGroup()}
-                  onRename={() => renaming.start(group.id)}
-                  // Clearing the name restores the automatic "Group N".
-                  rename={renaming.fieldFor(group.id, group.name, `Group ${index + 1}`)}
-                  onSetColor={() => setColorGroupId(group.id)}
-                  moveToWindow={{
-                    windows: picker.windows,
-                    currentWindowLabel: picker.currentWindowLabel,
-                    onMove: (target) => void moveTabGroupToWindow(group.id, target),
-                  }}
-                  onContextMenuOpenChange={picker.refreshOnOpen}
-                  onMoveLeft={index > 0 ? () => reorderTabGroups(index, index - 1) : undefined}
-                  onMoveRight={
-                    index < tabGroups.length - 1
-                      ? () => reorderTabGroups(index, index + 1)
-                      : undefined
-                  }
-                />
-              );
-            })}
+            {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tablist: focus lives on its tabs (WAI-ARIA APG), and this catches their keys */}
+            <div
+              className="tab-group-chips__list"
+              role="tablist"
+              aria-label="Tab groups"
+              aria-orientation="horizontal"
+              onKeyDown={handleChipsKeyDown}
+              data-testid="tab-group-chips-list"
+            >
+              {visibleGroups.map((group) => {
+                const index = tabGroups.indexOf(group);
+                return (
+                  <TabGroupChip
+                    key={group.id}
+                    group={group}
+                    siblingNames={tabGroups.map((g) => g.name)}
+                    activity={activityByGroup.get(group.id)}
+                    isActive={group.id === activeTabGroupId}
+                    canClose={tabGroups.length > 1}
+                    isDropTarget={!!draggingTabId && group.id !== activeTabGroupId}
+                    onClick={() => setActiveTabGroup(group.id)}
+                    onClose={(e) => handleClose(group.id, e)}
+                    onCloseOthers={() => closeOtherTabGroupsGuarded(group.id)}
+                    onNewGroup={() => addTabGroup()}
+                    onRename={() => renaming.start(group.id)}
+                    // Clearing the name restores the automatic "Group N".
+                    rename={renaming.fieldFor(group.id, group.name, `Group ${index + 1}`)}
+                    onSetColor={() => setColorGroupId(group.id)}
+                    moveToWindow={{
+                      windows: picker.windows,
+                      currentWindowLabel: picker.currentWindowLabel,
+                      onMove: (target) => void moveTabGroupToWindow(group.id, target),
+                    }}
+                    onContextMenuOpenChange={picker.refreshOnOpen}
+                    onMoveLeft={index > 0 ? () => reorderTabGroups(index, index - 1) : undefined}
+                    onMoveRight={
+                      index < tabGroups.length - 1
+                        ? () => reorderTabGroups(index, index + 1)
+                        : undefined
+                    }
+                  />
+                );
+              })}
+            </div>
           </SortableContext>
         </DndContext>
       )}
@@ -604,12 +627,15 @@ function TabGroupChip({
             style={style}
             {...pointerDragAttributes(attributes)}
             {...listeners}
+            // A tab of the chips' roving tablist (#9420): the shown group's
+            // chip is the one Tab stop; after dnd-kit's role and tabIndex.
+            role="tab"
+            aria-selected={isActive}
+            tabIndex={isActive ? 0 : -1}
             className={`tab-group-chip${isActive ? " tab-group-chip--active" : ""}${isDropTarget ? " tab-group-chip--drop-target" : ""}`}
             onClick={onClick}
             onDoubleClick={onRename}
             onKeyDown={handleKeyDown}
-            // The shown group announces itself as current (#8362), not by colour alone.
-            aria-current={isActive ? "true" : undefined}
             aria-keyshortcuts={canClose ? "F2 Delete" : "F2"}
             data-testid={`tab-group-chip-${group.id}`}
             data-tab-group-id={group.id}

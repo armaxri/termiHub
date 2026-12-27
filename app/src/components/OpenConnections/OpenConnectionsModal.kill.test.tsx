@@ -596,9 +596,7 @@ describe("OpenConnectionsModal — kill / cancel paths", () => {
     }
 
     async function cancelOne(fileName: string) {
-      const btn = document.querySelector(
-        `[aria-label="Cancel transfer of ${fileName}"]`
-      ) as HTMLButtonElement;
+      const btn = document.querySelector(`[aria-label="Cancel ${fileName}"]`) as HTMLButtonElement;
       expect(btn).not.toBeNull();
       await act(async () => btn.click());
       await flushAsync();
