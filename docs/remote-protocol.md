@@ -488,40 +488,40 @@ Handshake that establishes the protocol version and exchanges capabilities.
 
 On a successful `initialize`, the agent records the client (`client`, `client_version`, an agent-assigned `client_id`, and a `connected_since` timestamp) in its per-process `ConnectionRegistry` and clears it when the connection drops (see [Connection Topology & Client Tracking](#connection-topology--client-tracking)). Because each `--stdio` process serves one client, the registry holds exactly one entry in the SSH-tunnelled deployment.
 
-| Result Field                              | Type                   | Description                                                                                                                                                                                   |
-| ----------------------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `protocolVersion`                         | `string`               | Negotiated protocol version                                                                                                                                                                   |
-| `agentVersion`                            | `string`               | Agent binary version                                                                                                                                                                          |
-| `clientId`                                | `string`               | Agent-assigned id for this client                                                                                                                                                             |
-| `updateAuthTokenPath`                     | `string`               | Owner-only file (on the agent host) holding this instance's update auth token — see [Update authorization](#update-authorization-and-downgrade-policy)                                        |
-| `capabilities.connectionTypes`            | `ConnectionTypeInfo[]` | Available connection types with schemas/caps                                                                                                                                                  |
-| `capabilities.maxSessions`                | `integer`              | Maximum concurrent sessions                                                                                                                                                                   |
-| `capabilities.availableShells`            | `string[]`             | Available shell paths                                                                                                                                                                         |
-| `capabilities.availableSerialPorts`       | `string[]`             | Available serial port paths                                                                                                                                                                   |
-| `capabilities.dockerAvailable`            | `boolean`              | Whether Docker is available                                                                                                                                                                   |
-| `capabilities.availableDockerImages`      | `string[]`             | Available Docker image names                                                                                                                                                                  |
-| `capabilities.monitoringSupported`        | `boolean`              | System monitoring is supported on this host                                                                                                                                                   |
-| `capabilities.toolStreaming`              | `boolean`              | Streaming tool runs supported — [`tool.start`](#toolstart) (absent = `false`)                                                                                                                 |
-| `capabilities.keyboardInteractivePrompts` | `boolean`              | The agent relays SSH keyboard-interactive prompts to a desktop that advertised them (absent = `false`)                                                                                        |
-| `capabilities.embeddedServerActivity`     | `boolean`              | The agent serves an agent-hosted embedded server's access log — [`embedded_server.activity`](#embedded_serveractivity) (absent = `false`)                                                     |
-| `capabilities.sessionProcesses`           | `boolean`              | [`connection.processes.*`](#connectionprocesseslist) serve agent-hosted SSH, Docker and WSL sessions, not only local ones (absent = `false`)                                                  |
-| `capabilities.sessionMonitoring`          | `boolean`              | [`connection.monitoring.subscribe`](#connectionmonitoringsubscribe) accepts an agent-hosted SSH, Docker or WSL session id (absent = `false`)                                                  |
-| `capabilities.sessionFiles`               | `boolean`              | [`connection.files.*`](#connectionfileslist) accept an agent-hosted SSH, Docker, FTP or WSL session id and browse inside that session (absent = `false`)                                      |
-| `capabilities.unattendedConnect`          | `boolean`              | [`connection.create`](#connectioncreate) honors `unattended: true` — it never prompts and refuses with a typed `connect_failure` instead (absent = `false`)                                   |
-| `capabilities.fileRanges`                 | `boolean`              | [`connection.files.read_range`](#connectionfilesread_range) / [`write_range`](#connectionfileswrite_range) move offset-addressed slices for queued transfers (absent = `false`)               |
-| `capabilities.outputFlow`                 | `boolean`              | [`connection.output_flow`](#connectionoutput_flow) pauses / resumes a session's output, backpressuring the program (absent = `false`)                                                         |
-| `capabilities.forwardFlow`                | `boolean`              | [`agent.forward.connect`](#agentforwardconnect) grants a requested `window` and [`agent.forward.ack`](#agentforwardack) is honored (absent = `false`)                                         |
-| `capabilities.hostFileAttributeOps`       | `object`               | `{ permissions, owner, symlink }` booleans: the chmod / chown / symlink the agent host's own file system performs, for local sessions and host-level file requests (absent = by session type) |
-| `capabilities.definitionIconStyle`        | `boolean`              | Saved connection definitions store `icon_color` / `icon_emoji` (absent = `false`, the desktop hides the icon colour / emoji controls)                                                         |
-| `capabilities.connectionDescription`      | `boolean`              | Saved connection definitions store a one-line `description` (absent = `false`, the desktop hides the Description field)                                                                       |
-| `capabilities.serialPortRescan`           | `boolean`              | [`serial.list_ports`](#seriallist_ports) re-enumerates the host's serial ports on demand (absent = `false`, the desktop keeps the `availableSerialPorts` snapshot)                            |
-| `capabilities.hostAddresses`              | `boolean`              | [`host.addresses`](#hostaddresses) lists the host's IPv4 addresses (absent = `false`, the desktop lets the address of a file server be typed)                                                 |
-| `capabilities.requestCancel`              | `boolean`              | [`request.cancel`](#requestcancel) cancels a `connection.create` in flight, and `agent.shutdown` cancels every one (absent = `false`, never send it)                                          |
-| `capabilities.sshRawPaths`                | `boolean`              | [`connection.files.*`](#connectionfileslist) of an agent-hosted SSH session take a raw address and send its bytes to the server (absent = `false`, never send one there)                      |
-| `capabilities.telnetBreak`                | `boolean`              | [`connection.telnetBreak`](#connectiontelnetbreak) sends a telnet break on an agent-hosted telnet session (absent = `false`, the desktop offers no Send break on its telnet tabs)             |
-| `capabilities.fileReplace`                | `boolean`              | [`connection.files.rename`](#connectionfilesrename) honors `replace` / `plan`: an upload is staged and swapped into place (absent = `false`, never send them)                                 |
-| `capabilities.fileTruncate`               | `boolean`              | [`connection.files.truncate`](#connectionfilestruncate) shortens a file so a crashed upload resumes from its checkpoint (absent = `false`)                                                    |
-| `capabilities.fileCreateNew`              | `boolean`              | [`write_range`](#connectionfileswrite_range) honors `create_new` as an exclusive create on the agent host's own file system (absent = `false`, never send the flag)                           |
+| Result Field                              | Type                   | Description                                                                                                                                                                                         |
+| ----------------------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `protocolVersion`                         | `string`               | Negotiated protocol version                                                                                                                                                                         |
+| `agentVersion`                            | `string`               | Agent binary version                                                                                                                                                                                |
+| `clientId`                                | `string`               | Agent-assigned id for this client                                                                                                                                                                   |
+| `updateAuthTokenPath`                     | `string`               | Owner-only file (on the agent host) holding this instance's update auth token — see [Update authorization](#update-authorization-and-downgrade-policy)                                              |
+| `capabilities.connectionTypes`            | `ConnectionTypeInfo[]` | Available connection types with schemas/caps                                                                                                                                                        |
+| `capabilities.maxSessions`                | `integer`              | Maximum concurrent sessions                                                                                                                                                                         |
+| `capabilities.availableShells`            | `string[]`             | Available shell paths                                                                                                                                                                               |
+| `capabilities.availableSerialPorts`       | `string[]`             | Available serial port paths                                                                                                                                                                         |
+| `capabilities.dockerAvailable`            | `boolean`              | Whether Docker is available                                                                                                                                                                         |
+| `capabilities.availableDockerImages`      | `string[]`             | Available Docker image names                                                                                                                                                                        |
+| `capabilities.monitoringSupported`        | `boolean`              | System monitoring is supported on this host                                                                                                                                                         |
+| `capabilities.toolStreaming`              | `boolean`              | Streaming tool runs supported — [`tool.start`](#toolstart) (absent = `false`)                                                                                                                       |
+| `capabilities.keyboardInteractivePrompts` | `boolean`              | The agent relays SSH keyboard-interactive prompts to a desktop that advertised them (absent = `false`)                                                                                              |
+| `capabilities.embeddedServerActivity`     | `boolean`              | The agent serves an agent-hosted embedded server's access log — [`embedded_server.activity`](#embedded_serveractivity) (absent = `false`)                                                           |
+| `capabilities.sessionProcesses`           | `boolean`              | [`connection.processes.*`](#connectionprocesseslist) serve agent-hosted SSH, Docker and WSL sessions, not only local ones (absent = `false`)                                                        |
+| `capabilities.sessionMonitoring`          | `boolean`              | [`connection.monitoring.subscribe`](#connectionmonitoringsubscribe) accepts an agent-hosted SSH, Docker or WSL session id (absent = `false`)                                                        |
+| `capabilities.sessionFiles`               | `boolean`              | [`connection.files.*`](#connectionfileslist) accept an agent-hosted SSH, Docker, FTP or WSL session id and browse inside that session (absent = `false`)                                            |
+| `capabilities.unattendedConnect`          | `boolean`              | [`connection.create`](#connectioncreate) honors `unattended: true` — it never prompts and refuses with a typed `connect_failure` instead (absent = `false`)                                         |
+| `capabilities.fileRanges`                 | `boolean`              | [`connection.files.read_range`](#connectionfilesread_range) / [`write_range`](#connectionfileswrite_range) move offset-addressed slices for queued transfers (absent = `false`)                     |
+| `capabilities.outputFlow`                 | `boolean`              | [`connection.output_flow`](#connectionoutput_flow) pauses / resumes a session's output, backpressuring the program (absent = `false`)                                                               |
+| `capabilities.forwardFlow`                | `boolean`              | [`agent.forward.connect`](#agentforwardconnect) grants a requested `window` and [`agent.forward.ack`](#agentforwardack) is honored (absent = `false`)                                               |
+| `capabilities.hostFileAttributeOps`       | `object`               | `{ permissions, owner, symlink }` booleans: the chmod / chown / symlink the agent host's own file system performs, for local sessions and host-level file requests (absent = by session type)       |
+| `capabilities.definitionIconStyle`        | `boolean`              | Saved connection definitions store `icon_color` / `icon_emoji` (absent = `false`, the desktop hides the icon colour / emoji controls)                                                               |
+| `capabilities.connectionDescription`      | `boolean`              | Saved connection definitions store a one-line `description` (absent = `false`, the desktop hides the Description field)                                                                             |
+| `capabilities.serialPortRescan`           | `boolean`              | [`serial.list_ports`](#seriallist_ports) re-enumerates the host's serial ports on demand (absent = `false`, the desktop keeps the `availableSerialPorts` snapshot)                                  |
+| `capabilities.hostAddresses`              | `boolean`              | [`host.addresses`](#hostaddresses) lists the host's IPv4 addresses (absent = `false`, the desktop lets the address of a file server be typed)                                                       |
+| `capabilities.requestCancel`              | `boolean`              | [`request.cancel`](#requestcancel) cancels a `connection.create` in flight, and `agent.shutdown` cancels every one (absent = `false`, never send it)                                                |
+| `capabilities.sshRawPaths`                | `boolean`              | [`connection.files.*`](#connectionfileslist) of an agent-hosted SSH session take a raw address and send its bytes to the server (absent = `false`, never send one there)                            |
+| `capabilities.telnetCommands`             | `boolean`              | [`connection.telnetCommand`](#connectiontelnetcommand) sends a telnet break or an Are You There on an agent-hosted telnet session (absent = `false`, the desktop offers neither on its telnet tabs) |
+| `capabilities.fileReplace`                | `boolean`              | [`connection.files.rename`](#connectionfilesrename) honors `replace` / `plan`: an upload is staged and swapped into place (absent = `false`, never send them)                                       |
+| `capabilities.fileTruncate`               | `boolean`              | [`connection.files.truncate`](#connectionfilestruncate) shortens a file so a crashed upload resumes from its checkpoint (absent = `false`)                                                          |
+| `capabilities.fileCreateNew`              | `boolean`              | [`write_range`](#connectionfileswrite_range) honors `create_new` as an exclusive create on the agent host's own file system (absent = `false`, never send the flag)                                 |
 
 > **Field casing.** The `initialize` params and result are `camelCase`: the params
 > (`protocolVersion`, `clientVersion`; a field sent in `snake_case` is ignored), the result
@@ -3572,21 +3572,27 @@ and `-32001` / `-32006` / `-32023` as for [`connection.serialLineState`](#connec
 
 ---
 
-### `connection.telnetBreak`
+### `connection.telnetCommand`
 
-Send a telnet break (`IAC BRK`, RFC 854) to the server of a telnet session (0.67.0). A console
-server passes it on to its serial port as a BREAK. The agent writes it in the session's own
-connection, between whole writes of typed input; text a line-mode session still holds stays
-unsent. The session must exist, be running and be held by the calling client. Send it only to an
-agent that advertises `capabilities.telnetBreak`.
+Send a telnet command (RFC 854) to the server of a telnet session (0.67.0): a break (`IAC BRK`),
+which a console server passes on to its serial port as a BREAK, or an Are You There (`IAC AYT`),
+which a live server answers with some visible text (for example `[Yes]`) in the session's output.
+The agent writes it in the session's own connection, between whole writes of typed input; text a
+line-mode session still holds stays unsent. The session must exist, be running and be held by the
+calling client. Send it only to an agent that advertises `capabilities.telnetCommands`.
+
+| Param        | Type     | Required | Description                                          |
+| ------------ | -------- | -------- | ---------------------------------------------------- |
+| `session_id` | `string` | Yes      | The telnet session                                   |
+| `command`    | `string` | Yes      | `"break"` (`IAC BRK`) or `"areYouThere"` (`IAC AYT`) |
 
 **Request:**
 
 ```json
 {
   "jsonrpc": "2.0",
-  "method": "connection.telnetBreak",
-  "params": { "session_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890" },
+  "method": "connection.telnetCommand",
+  "params": { "session_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890", "command": "break" },
   "id": 37
 }
 ```
@@ -3597,9 +3603,9 @@ agent that advertises `capabilities.telnetBreak`.
 { "jsonrpc": "2.0", "result": {}, "id": 37 }
 ```
 
-**Errors:** `-32034` when the break could not be written (the session is not connected, or the
-write to the server failed), `-32035` for a session that cannot send a telnet break (not a telnet
-session), and `-32001` / `-32006` / `-32023` as for
+**Errors:** `-32034` when the command could not be written (the session is not connected, or the
+write to the server failed), `-32035` for a session that cannot send telnet commands (not a telnet
+session), `-32602` for a missing or unknown `command`, and `-32001` / `-32006` / `-32023` as for
 [`connection.serialLineState`](#connectionseriallinestate).
 
 ---
@@ -5328,43 +5334,43 @@ The file lives in the agent's config directory: `$XDG_CONFIG_HOME/termihub-agent
 
 ### Application Errors
 
-| Code     | Message                     | Description                                                                                                                                                            |
-| -------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-32001` | Session not found           | No session with the given ID                                                                                                                                           |
-| `-32002` | Version not supported       | Protocol version mismatch                                                                                                                                              |
-| `-32003` | Session creation failed     | Could not create the session (e.g., shell binary not found, serial port open failed)                                                                                   |
-| `-32004` | Session limit reached       | Agent has reached `max_sessions`                                                                                                                                       |
-| `-32005` | Invalid configuration       | Invalid config values (e.g., invalid baud rate, negative cols/rows)                                                                                                    |
-| `-32006` | Session not running         | Session exists but has exited                                                                                                                                          |
-| `-32007` | Not initialized             | Agent has not been initialized yet (must call `initialize` first)                                                                                                      |
-| `-32008` | Connection not found        | No connection with the given ID                                                                                                                                        |
-| `-32009` | Folder not found            | No folder with the given ID                                                                                                                                            |
-| `-32010` | File not found              | The file or directory was not found                                                                                                                                    |
-| `-32011` | Permission denied           | Permission denied for the requested file operation                                                                                                                     |
-| `-32012` | File operation failed       | A file operation failed (I/O error, docker exec failure, etc.)                                                                                                         |
-| `-32013` | File browsing not supported | File browsing is not supported for this connection type (e.g., serial)                                                                                                 |
-| `-32014` | Monitoring error            | A monitoring operation failed (collection error, SSH failure, etc.)                                                                                                    |
-| `-32015` | Shutdown error              | An error occurred during agent shutdown                                                                                                                                |
-| `-32016` | Deferred update failed      | A deferred agent update failed to apply (binary swap / re-exec, or non-Unix)                                                                                           |
-| `-32017` | Tunnel start failed         | An agent-hosted SSH tunnel failed to start (SSH connect or bind error)                                                                                                 |
-| `-32018` | Service start failed        | An agent-hosted embedded server failed to start (bad config, port bind, or unknown type)                                                                               |
-| `-32019` | Process operation failed    | A `connection.processes.*` call failed: exec/transport error, no such process, permission denied, or an undeliverable signal                                           |
-| `-32020` | Process not supported       | The connection's backend has no process management, or the agent-hosted session's daemon does not serve it                                                             |
-| `-32021` | Update signature rejected   | An agent update's Ed25519 signature is missing, malformed, or does not verify                                                                                          |
-| `-32022` | Tool run rejected           | A streaming `tool.start` was refused: unknown tool, duplicate run id, concurrency limit, or no streaming on this connection                                            |
-| `-32023` | Session held by other       | A plain `connection.attach` was refused because another desktop holds the session; only `takeover: true` may evict it                                                  |
-| `-32024` | Auth cancelled              | The user cancelled an agent-relayed SSH keyboard-interactive prompt; the desktop treats it as a quiet cancel                                                           |
-| `-32025` | Second factor failed        | An agent-authenticated SSH connection's one-time code was rejected after an earlier factor was accepted — keep the password                                            |
-| `-32026` | Update unauthorized         | An agent update RPC lacked the instance's update auth token (missing or wrong), or the agent has none                                                                  |
-| `-32027` | Update downgrade refused    | An agent update was refused by the downgrade policy: an unpinned downgrade, a mismatched pin, or an unknown version                                                    |
-| `-32028` | Forward connect failed      | `agent.forward.connect` could not reach its target from the agent host (refused, unresolvable, timed out)                                                              |
-| `-32029` | Listen auth rejected        | The `--listen` pre-RPC `auth` handshake was refused (missing, malformed, or wrong token); the agent closes the connection                                              |
-| `-32030` | File already exists         | A `write_range` exclusive create (`create_new`) was refused because the path exists; nothing was written                                                               |
-| `-32031` | Serial line failed          | A `connection.serialLine` action reached the port and it refused it, or the port is being reopened                                                                     |
-| `-32032` | Serial line not supported   | `connection.serialLine` named a session without a serial line: not serial, or its session daemon serves no serial line                                                 |
-| `-32033` | Request cancelled           | A `connection.create` was cancelled in flight (`request.cancel`, `agent.shutdown`); nothing of it is left. Also a `service.start` cancelled by a stop or a newer start |
-| `-32034` | Telnet break failed         | A `connection.telnetBreak` could not be written: the session is not connected, or the write to the server failed                                                       |
-| `-32035` | Telnet break not supported  | `connection.telnetBreak` named a session that cannot send a telnet break: not a telnet session                                                                         |
+| Code     | Message                      | Description                                                                                                                                                            |
+| -------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-32001` | Session not found            | No session with the given ID                                                                                                                                           |
+| `-32002` | Version not supported        | Protocol version mismatch                                                                                                                                              |
+| `-32003` | Session creation failed      | Could not create the session (e.g., shell binary not found, serial port open failed)                                                                                   |
+| `-32004` | Session limit reached        | Agent has reached `max_sessions`                                                                                                                                       |
+| `-32005` | Invalid configuration        | Invalid config values (e.g., invalid baud rate, negative cols/rows)                                                                                                    |
+| `-32006` | Session not running          | Session exists but has exited                                                                                                                                          |
+| `-32007` | Not initialized              | Agent has not been initialized yet (must call `initialize` first)                                                                                                      |
+| `-32008` | Connection not found         | No connection with the given ID                                                                                                                                        |
+| `-32009` | Folder not found             | No folder with the given ID                                                                                                                                            |
+| `-32010` | File not found               | The file or directory was not found                                                                                                                                    |
+| `-32011` | Permission denied            | Permission denied for the requested file operation                                                                                                                     |
+| `-32012` | File operation failed        | A file operation failed (I/O error, docker exec failure, etc.)                                                                                                         |
+| `-32013` | File browsing not supported  | File browsing is not supported for this connection type (e.g., serial)                                                                                                 |
+| `-32014` | Monitoring error             | A monitoring operation failed (collection error, SSH failure, etc.)                                                                                                    |
+| `-32015` | Shutdown error               | An error occurred during agent shutdown                                                                                                                                |
+| `-32016` | Deferred update failed       | A deferred agent update failed to apply (binary swap / re-exec, or non-Unix)                                                                                           |
+| `-32017` | Tunnel start failed          | An agent-hosted SSH tunnel failed to start (SSH connect or bind error)                                                                                                 |
+| `-32018` | Service start failed         | An agent-hosted embedded server failed to start (bad config, port bind, or unknown type)                                                                               |
+| `-32019` | Process operation failed     | A `connection.processes.*` call failed: exec/transport error, no such process, permission denied, or an undeliverable signal                                           |
+| `-32020` | Process not supported        | The connection's backend has no process management, or the agent-hosted session's daemon does not serve it                                                             |
+| `-32021` | Update signature rejected    | An agent update's Ed25519 signature is missing, malformed, or does not verify                                                                                          |
+| `-32022` | Tool run rejected            | A streaming `tool.start` was refused: unknown tool, duplicate run id, concurrency limit, or no streaming on this connection                                            |
+| `-32023` | Session held by other        | A plain `connection.attach` was refused because another desktop holds the session; only `takeover: true` may evict it                                                  |
+| `-32024` | Auth cancelled               | The user cancelled an agent-relayed SSH keyboard-interactive prompt; the desktop treats it as a quiet cancel                                                           |
+| `-32025` | Second factor failed         | An agent-authenticated SSH connection's one-time code was rejected after an earlier factor was accepted — keep the password                                            |
+| `-32026` | Update unauthorized          | An agent update RPC lacked the instance's update auth token (missing or wrong), or the agent has none                                                                  |
+| `-32027` | Update downgrade refused     | An agent update was refused by the downgrade policy: an unpinned downgrade, a mismatched pin, or an unknown version                                                    |
+| `-32028` | Forward connect failed       | `agent.forward.connect` could not reach its target from the agent host (refused, unresolvable, timed out)                                                              |
+| `-32029` | Listen auth rejected         | The `--listen` pre-RPC `auth` handshake was refused (missing, malformed, or wrong token); the agent closes the connection                                              |
+| `-32030` | File already exists          | A `write_range` exclusive create (`create_new`) was refused because the path exists; nothing was written                                                               |
+| `-32031` | Serial line failed           | A `connection.serialLine` action reached the port and it refused it, or the port is being reopened                                                                     |
+| `-32032` | Serial line not supported    | `connection.serialLine` named a session without a serial line: not serial, or its session daemon serves no serial line                                                 |
+| `-32033` | Request cancelled            | A `connection.create` was cancelled in flight (`request.cancel`, `agent.shutdown`); nothing of it is left. Also a `service.start` cancelled by a stop or a newer start |
+| `-32034` | Telnet command failed        | A `connection.telnetCommand` could not be written: the session is not connected, or the write to the server failed                                                     |
+| `-32035` | Telnet command not supported | `connection.telnetCommand` named a session that cannot send telnet commands: not a telnet session                                                                      |
 
 #### File failure data
 

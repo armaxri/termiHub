@@ -215,6 +215,16 @@ it sends a telnet break (`IAC BRK`), so one binding serves both. Echo input loca
 the active serial tab only; the connection editor's **Local echo** switch and
 **Terminal ▸ Line ending** set where a new tab starts.
 
+## Telnet
+
+| Action        | macOS             | Windows / Linux   |
+| ------------- | ----------------- | ----------------- |
+| Are you there | unbound (palette) | unbound (palette) |
+
+Are you there sends a telnet Are You There (`IAC AYT`) on the active telnet tab; a live server
+answers in the terminal. It ships **unbound** and runs from the terminal "…" menu, the terminal
+context menu and the command palette while a telnet tab is active; bind it in Settings → Keyboard.
+
 ## Function keys belong to the terminal program
 
 Terminal programs rely on bare function keys — <kbd>F1</kbd> is help in htop,
