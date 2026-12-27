@@ -108,11 +108,6 @@ const MIGRATED: [string, string, string][] = [
   ],
   ["components/Settings/PluginSettingsSection.css", ".plugin-settings__saved", "--text-accent"],
   ["components/LogViewer/LogViewer.css", ".log-viewer__level--INFO", "--text-accent"],
-  [
-    "components/OpenConnections/OpenConnectionsModal.css",
-    ".oc-row__badge--managed",
-    "--text-primary",
-  ],
   // The shared badge's accent tone (#9674): primary text on its accent tint.
   ["components/ui/ui.css", ".ui-badge--accent", "--text-primary"],
   [

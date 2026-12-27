@@ -86,22 +86,9 @@
   color: var(--text-secondary);
 }
 
-.shell-integration__badge {
+/* The visibility's shared badge (#9683): pushed to the row's end only. */
+.shell-integration__visibility {
   margin-left: auto;
-  padding: var(--spacing-xxs) var(--spacing-sm);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-}
-
-.shell-integration__badge--always {
-  color: var(--text-on-accent);
-  background: var(--accent-color);
-}
-
-.shell-integration__badge--extended {
-  color: var(--text-secondary);
-  background: var(--bg-tertiary);
 }
 
 .shell-integration__entry-actions {

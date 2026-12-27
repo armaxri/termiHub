@@ -1101,7 +1101,7 @@ function MonitoringStatus() {
       {isPausedBadge && (
         <StatusBarTip content="Monitoring is paused — collection is stopped but the connection stays open.">
           <span
-            className="status-bar__item monitoring-status__paused-badge"
+            className="status-bar__item status-bar__item--with-icon"
             data-testid="monitoring-paused"
           >
             <Pause size={ICON_SIZE.xs} />
@@ -1146,7 +1146,7 @@ function MonitoringStatus() {
           {isStale && (
             <StatusBarTip content="Monitoring data is stale — the connection dropped and the numbers below are frozen at their last-known values.">
               <span
-                className="status-bar__item monitoring-status__stale-badge"
+                className="status-bar__item status-bar__item--with-icon status-bar__item--warning"
                 data-testid="monitoring-stale"
               >
                 <MEANING_ICONS.warning className={MEANING_TONE_CLASS.warning} size={ICON_SIZE.xs} />
@@ -1164,7 +1164,7 @@ function MonitoringStatus() {
           {isReconnecting && (
             <StatusBarTip content="Monitoring lost the connection and is reconnecting — the numbers below are frozen at their last-known values until it recovers.">
               <span
-                className="status-bar__item monitoring-status__reconnecting-badge"
+                className="status-bar__item status-bar__item--with-icon status-bar__item--warning"
                 data-testid="monitoring-reconnecting"
               >
                 <Spinner size="xs" label={null} />

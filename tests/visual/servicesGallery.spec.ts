@@ -1914,11 +1914,13 @@ for (const viewport of WINDOWS) {
                 // #8499: one that runs but fails has the amber chip and the triangle,
                 // never a green "Running", and comes after the problems.
                 const refusing = page.locator(id("open-connections-tunnel-refusing"));
-                const chip = refusing.locator(".oc-row__badge");
-                await expect(chip).toHaveClass(/oc-row__badge--failing/);
+                const chip = refusing.locator(".oc-row__state");
+                await expect(chip).toHaveAttribute("data-state", "failing");
                 await expect(chip).toHaveText("Failing");
                 await expect(chip.locator("[data-icon=warning]")).toBeVisible();
-                await expect(services.locator(".oc-row__badge--connected")).toHaveCount(0);
+                await expect(
+                  services.locator('.oc-row__state[data-state="connected"]')
+                ).toHaveCount(0);
                 // #9040: the offline row's fix is the bordered button, Stop when back quiet.
                 const offline = page.locator(id("open-connections-embedded-server-scans"));
                 await expect(offline.locator(".oc-row__lead .ui-btn--secondary")).toHaveText(
@@ -1932,7 +1934,9 @@ for (const viewport of WINDOWS) {
                 expect.soft(await reason.evaluate(reasonProblems), state).toEqual([]);
                 // An error chip carries the crossed octagon of its row.
                 await expect(
-                  services.locator('.oc-row__badge--error [data-icon="failure"]').first()
+                  services
+                    .locator('.oc-row__state[data-state="error"] [data-icon="failure"]')
+                    .first()
                 ).toBeVisible();
               }
               over = true;

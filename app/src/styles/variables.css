@@ -212,10 +212,8 @@
    * Notice amber: brighter than --color-warning, reserved for
    * "update available" indicator dots and counts. A theme token since #6154
    * (ThemeColors.colorNotice); this is the Dark value until the theme applies.
-   * --color-badge-dev: purple fill for the "develop channel" badge.
    */
   --color-notice: #f59e0b;
-  --color-badge-dev: #7c3aed;
 
   /*
    * Broadcast input (#1957): distinct orange accent for the participating-panel
