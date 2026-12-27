@@ -577,7 +577,8 @@
 /* A run's row (#8435): the status cell, the summary (or a failed run's
    reason) and the row actions on the first line; when and where it ran,
    quieter, under the summary. The summary is what gives way, the actions never,
-   so View, Re-run and Delete stay reachable in a narrow panel. */
+   so View, Re-run, Remove and the "…" stay reachable in a narrow panel. The row
+   takes roving focus (#9687): Enter views the run, Delete removes it. */
 .network-history__row {
   display: grid;
   grid-template-columns: minmax(88px, max-content) minmax(0, 1fr) auto;
@@ -589,6 +590,11 @@
   padding: var(--spacing-xxs) 0;
   font-size: var(--font-size-sm);
   border-bottom: 1px solid var(--border-secondary);
+}
+
+.network-history__row:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
 }
 
 .network-history__status {

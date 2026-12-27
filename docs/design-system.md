@@ -902,10 +902,11 @@ show the same items (#7908).
   in that one panel (#8464).
 - **Order**: the item's own actions first (Open, Run, Connect, Launch), a separator, then "Edit…",
   "Rename", "Duplicate", the list's own management items, and "Delete…" last after its separator.
-  In Recent and in the automation history the last item is "Remove from history"; in Plugins it is
+  In Recent, the automation history and a network tool's run history the last item is "Remove
+  from history" (#9687); in Plugins it is
   "Uninstall…", which asks first because an uninstall cannot be undone (#7967). A plugin's name is
   its manifest's and a run has no name of its own, so neither offers F2. In the automation history
-  Enter shows or hides a row's details.
+  Enter shows or hides a row's details; in a network tool's run history it opens the run.
 - **Rename** is inline: F2 or "Rename" turns the name into an inline input, Enter commits, Escape
   cancels. One inline-rename hook serves folders, connections, automations, file rows, session
   tabs and tab-group chips. Where an item has an automatic name (a tab's connection name, "Group
@@ -977,8 +978,8 @@ Exceptions:
 
 - **Remote file deletes** (File browser, Transfer) confirm only. They cannot be undone, and the
   dialog says so.
-- **Removing a history entry** ("Remove from history" in Recent) needs no confirmation; it offers
-  Undo.
+- **Removing a history entry** ("Remove from history" in Recent, the automation history and a
+  network tool's run history) needs no confirmation; it offers Undo.
 
 It is implemented once: `useUndoableDelete` (`app/src/hooks/`) renders the one `ConfirmDeleteDialog`
 (`app/src/components/ui/`) and shows the Undo toast, and the wording comes from the `delete.*`
