@@ -1,6 +1,12 @@
-import { StatusDot } from "@/components/ui";
+import { Badge, StatusDot, type BadgeTone } from "@/components/ui";
 
 import { remoteLinkAttention, type RemoteLink } from "./remoteEditorSafety";
+
+/** The badge tone of each attention tone: amber for a link coming back, red for a lost one. */
+const LINK_BADGE_TONE = {
+  notice: "warning",
+  error: "danger",
+} as const satisfies Record<NonNullable<ReturnType<typeof remoteLinkAttention>>["tone"], BadgeTone>;
 
 /** Props for {@link EditorLinkBadge}. */
 export interface EditorLinkBadgeProps {
@@ -17,14 +23,14 @@ export function EditorLinkBadge({ link }: EditorLinkBadgeProps) {
   const attention = remoteLinkAttention(link);
   if (!attention) return null;
   return (
-    <span
-      className={`file-editor__remote-badge file-editor__link-badge file-editor__link-badge--${attention.tone}`}
+    <Badge
+      tone={LINK_BADGE_TONE[attention.tone]}
+      icon={<StatusDot tone={attention.tone} size="sm" pulse={link === "reconnecting"} />}
       data-testid="file-editor-link-badge"
       data-link={link}
       role="status"
     >
-      <StatusDot tone={attention.tone} size="sm" pulse={link === "reconnecting"} />
       {attention.label}
-    </span>
+    </Badge>
   );
 }

@@ -6,12 +6,11 @@ import {
   canCarryEditorBuffer,
   canMoveTabWithoutSession,
   currentWindowLabel,
-  pruneForeignTransfers,
   readTabFormDraft,
   transferViewMovesUnpaired,
 } from "../windowHelpers";
 import { buildHandoffBatch, sendHandoffBatch } from "../handoffBatch";
-import { collectWindowTabs, getComposedLayout, withComposedLayout } from "../layoutHelpers";
+import { collectWindowTabs, getComposedLayout } from "../layoutHelpers";
 import {
   dirtyEditorTabs,
   tabCommandActivity,
@@ -92,37 +91,22 @@ export interface WindowManagementSlice {
    */
   movingSessionIds: string[];
   /**
-   * Session ids whose Transfer Queue rows this window handed off to another
-   * window (#1951). While a session id is in this set, this window's transfer
-   * folds ({@link applyTransferProgress}, {@link applyTransferProgressToQueue})
-   * ignore its broadcast `transfer-progress` events, so a moved-away transfer is
-   * not re-adopted into the source window's queue. Cleared for a session when it
-   * is hydrated back in ({@link hydrateHandoffTab}) or a new local transfer is
-   * seeded for it ({@link seedTransferQueue}).
-   */
-  releasedTransferSessions: string[];
-  /**
    * This window's runtime label (`main`, `win-1`, …), captured once at store
-   * creation. Used to scope transfer folds to the owning window (#1964): a
-   * broadcast `transfer-progress` event is folded only when this window owns the
-   * transfer's session. Falls back to {@link MAIN_WINDOW_LABEL} outside Tauri.
+   * creation. Compared against {@link sessionOwners} to tell this window's
+   * sessions from a sibling window's (#1964 / #3368). Falls back to
+   * {@link MAIN_WINDOW_LABEL} outside Tauri.
    */
   windowLabel: string;
   /**
    * Local mirror of the backend `session_id → owning_window` map (#1900),
-   * refreshed while transfers are active (#1964). Gates the transfer folds
-   * ({@link applyTransferProgress}, {@link applyTransferProgressToQueue}) so a
-   * transfer is shown only in the window that owns its session — even without a
-   * tab move (which #1951 already handled via {@link releasedTransferSessions}).
-   * A session absent from the map is unclaimed (background/spawned, or not yet
-   * claimed) and folds everywhere as a safe fallback.
+   * refreshed on ownership changes and while transfers are active (#1964). The
+   * tab bar, the status bar and the eviction overlay (#3368) read it to tell
+   * which window owns a session. A session absent from the map is unclaimed
+   * (background/spawned, or not yet claimed).
    */
   sessionOwners: Record<string, string>;
   /**
-   * Replace {@link sessionOwners} with a fresh snapshot and drop any transient
-   * {@link transfers} / persistent {@link transferQueue} rows for sessions now
-   * owned by a *different* window (#1964). Rows for sessions this window renders
-   * locally are always kept, so a stale snapshot can never evict a live row.
+   * Replace {@link sessionOwners} with a fresh snapshot (#1964).
    */
   setSessionOwners: (owners: Record<string, string>) => void;
   /**
@@ -417,9 +401,14 @@ function windowTabLiveness(state: AppState): (tab: TerminalTab) => TabSessionLiv
   const maps = {
     terminalExitedTabs: effectiveExitedMap(sessions),
     terminalSpawnErrors: state.terminalSpawnErrors,
+    // A connected remote desktop (#9542) or file browser (#9550) is listed too.
+    remoteDesktopStates: state.remoteDesktopStates,
+    fileBrowserTabStates: state.fileBrowserTabStates,
     sessions,
     // A session another window took over keeps running there (#9027).
     isSessionWindowEvicted: state.isSessionWindowEvicted,
+    // A created session still reading connecting is listed (#9636, #9640).
+    startingConnects: state.startingConnects,
   };
   return (tab) => tabSessionLiveness(tab, maps);
 }
@@ -441,14 +430,9 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
 ) => ({
   // ── Multi-window foundation (#1900) ──
   movingSessionIds: [],
-  releasedTransferSessions: [],
   windowLabel: currentWindowLabel(),
   sessionOwners: {},
-  setSessionOwners: (owners) =>
-    set((state) => ({
-      sessionOwners: owners,
-      ...pruneForeignTransfers(withComposedLayout(state), owners),
-    })),
+  setSessionOwners: (owners) => set({ sessionOwners: owners }),
   refreshSessionOwners: async () => {
     try {
       get().setSessionOwners(await listSessionOwners());
@@ -755,9 +739,7 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
 
     // Build a hand-off record per tab before anything else happens, as one
     // batch (#4751, #4412; see `buildHandoffBatch`). The Transfer Queue is
-    // region-authoritative and shared (#2229), so no queue rows are carried,
-    // and this window is being torn down, so no source-side transient-map
-    // release is needed.
+    // region-authoritative and shared (#2229), so no queue rows are carried.
     const records = buildHandoffBatch(tabs, get().tabTerminalOptions).map((e) => e.record);
 
     // Mark every session as moving up front so a source Terminal unmounting

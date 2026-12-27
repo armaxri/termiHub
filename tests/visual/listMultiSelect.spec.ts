@@ -1,0 +1,111 @@
+/**
+ * Multi-select in the Automations, Workspaces (#9685) and Services (#9698) lists, in the rendered
+ * app: Shift+click selects a range, the "N selected · Clear" line counts it,
+ * every selected row is drawn selected, and a selected row's menu offers the
+ * bulk "Move N to folder" and "Delete N …". Screenshots land in
+ * screens/list-multi-select/ for human review, in the dark and light themes.
+ */
+
+import { join } from "node:path";
+
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
+
+import type { VisualScenario } from "./harness/mockBackend";
+import type { VisualHandle } from "./harness/visualHandle";
+import { SCREENS } from "./surfaces";
+
+declare global {
+  interface Window {
+    __visual: VisualHandle;
+  }
+}
+
+const SCENARIO: VisualScenario = { populated: true };
+const id = (testId: string) => `[data-testid="${testId}"]`;
+
+test.use({ viewport: { width: 1100, height: 720 } });
+
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+}
+
+async function boot(page: Page, theme: string, view: string, firstRow: string): Promise<void> {
+  await page.addInitScript((s) => {
+    window.__VISUAL_SCENARIO__ = s;
+  }, SCENARIO);
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+  await page.evaluate((v) => {
+    const state = window.__visual.store.getState() as unknown as {
+      sidebarView: string;
+      setSidebarView(view: string): void;
+    };
+    if (state.sidebarView !== v) state.setSidebarView(v);
+  }, view);
+  await page.locator(id(firstRow)).waitFor();
+  await settle(page);
+}
+
+async function shoot(page: Page, name: string, theme: string, testInfo: TestInfo) {
+  const file = join(SCREENS, "list-multi-select", `${name}-${theme}.png`);
+  await page.screenshot({ path: file, animations: "disabled" });
+  await testInfo.attach(`${name} (${theme})`, { path: file, contentType: "image/png" });
+}
+
+const LISTS = [
+  {
+    view: "automations",
+    rows: ["automation-item-m-1", "automation-item-wf-1"],
+    prefix: "automation",
+    nouns: "automations",
+    folders: true,
+  },
+  {
+    view: "workspaces",
+    rows: ["workspace-item-ws-1", "workspace-item-ws-2"],
+    prefix: "workspace",
+    nouns: "workspaces",
+    folders: true,
+  },
+  {
+    // Within one group: the two tunnels. Without tunnel folders, no "Move to folder".
+    view: "services",
+    rows: ["tunnel-item-tun-db", "tunnel-item-tun-socks"],
+    prefix: "service",
+    nouns: "tunnels",
+    folders: false,
+  },
+] as const;
+
+for (const theme of ["dark", "light"] as const) {
+  for (const list of LISTS) {
+    test(`${list.view} select a range and offer the bulk menu (${theme})`, async ({
+      page,
+    }, testInfo) => {
+      const [first, second] = list.rows;
+      await boot(page, theme, list.view, first);
+      await page.locator(id(first)).click();
+      await page.locator(id(second)).click({ modifiers: ["Shift"] });
+      await settle(page);
+      await expect(page.locator(id(`${list.prefix}-selection-count`))).toContainText("2 selected");
+      await expect(page.locator(id(first))).toHaveAttribute("aria-selected", "true");
+      await expect(page.locator(id(second))).toHaveAttribute("aria-selected", "true");
+      await page.mouse.move(700, 650);
+      await page.waitForTimeout(400);
+      await shoot(page, `${list.view}-selected`, theme, testInfo);
+
+      await page.locator(id(second)).click({ button: "right" });
+      const menu = page.getByRole("menu");
+      if (list.folders) await expect(menu).toContainText("Move 2 to folder");
+      await expect(menu).toContainText(`Delete 2 ${list.nouns}…`);
+      await settle(page);
+      await shoot(page, `${list.view}-bulk-menu`, theme, testInfo);
+    });
+  }
+}

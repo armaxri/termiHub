@@ -597,7 +597,7 @@ const TONED_INDIRECTLY: Record<string, string> = {
     ".th-notification-history__row--error .th-notification-history__icon",
   [path.join("components", "ui", "Toast", "ToastProvider.tsx")]: "the toast's kind",
   [path.join("components", "Settings", "PluginCatalogEntryCard.tsx")]:
-    ".plugin-catalog__badge--warn",
+    ".ui-badge--warning .ui-badge__icon (COMPAT_BADGE_TONE)",
   [path.join("components", "Terminal", "AgentSetupTabStrip.tsx")]: "the strip row's tone",
   [path.join("components", "Terminal", "tabStatusIcons.ts")]: "the tab status's tone",
   // The setup outcome's icon, drawn by the strip and the tab mark (#8282),
@@ -825,8 +825,9 @@ describe("stopping has one glyph, apart from Blocked (#8245)", () => {
         /state === "cancelled"\) \{\s*return \(\s*<MEANING_ICONS\.stop\b/,
       ],
       [
-        path.join("components", "TransferQueue", "TransferQueue.tsx"),
-        /icon=\{<MEANING_ICONS\.stop size=\{ICON_SIZE\.sm\} \/>\}\s*data-testid="transfer-cancel-all"/,
+        // The shared bulk controls' Cancel all (#9651).
+        path.join("components", "TransferQueue", "TransferBulkControls.tsx"),
+        /icon=\{<MEANING_ICONS\.stop size=\{ICON_SIZE\.sm\} \/>\}\s*data-testid=\{`\$\{testIdBase\}-cancel-all`\}/,
       ],
       // A stopped run's output panel draws the History's outcome mark, by its
       // neutral tone (#8584, #8585).
@@ -996,8 +997,13 @@ describe("Retry now is Retry, Wake is power (#8267)", () => {
   });
 
   it("Wake draws the power glyph", () => {
+    // A saved device's Wake is its shared list row's action and menu item (#9686).
     const wol = sourceOf(path.join("components", "NetworkTools", "WolPanel.tsx"));
-    expect(wol).toMatch(/icon=\{<Power\b[^>]*\/>\}\s*onClick=\{\(\) => handleWakeDevice/);
+    expect(wol).toMatch(/onWake=\{\(device\) => void handleWakeDevice\(device\)\}/);
+    const row = sourceOf(path.join("components", "NetworkTools", "WolDeviceRow.tsx"));
+    expect(row).toMatch(/const wake = [^]*?onWake\(device\)/);
+    expect(row).toMatch(/icon=\{<Power\b[^>]*\/>\}\s*onClick=\{wake\}/);
+    expect(row).toMatch(/icon=\{<Power\b[^>]*\/>\}[^]*?onSelect=\{\(\) => onWake\(device\)\}/);
   });
 
   it("the Automations surfaces draw the bolt from the meaning map", () => {
@@ -1548,7 +1554,8 @@ const RUN_AGAIN_SURFACES: string[] = [
   path.join("components", "AutomationSidebar", "HistoryRunDetails.tsx"),
   path.join("components", "AutomationSidebar", "HistoryRunMenuItems.tsx"),
   path.join("components", "NetworkTools", "NetworkRunDetailDialog.tsx"),
-  path.join("components", "NetworkTools", "NetworkToolHistory.tsx"),
+  // A past run's row and its menu (#9687).
+  path.join("components", "NetworkTools", "NetworkToolHistoryRow.tsx"),
 ];
 
 describe("Run again has one glyph (#8585)", () => {

@@ -2,12 +2,13 @@
  * Which open tabs can back the dual-pane transfer view's remote pane
  * (#3558): connected, non-local terminal / file-browser tabs whose
  * connection type (or, for an agent session, the agent's session type) has the
- * file-browser capability and whose connection did not opt out of it, plus
- * remote-desktop tabs whose file route is ready (#9290), paired with the
- * route's side channel as **Browse remote files** is.
+ * file-browser capability and whose connection (or agent, #9472) did not opt
+ * out of it, plus remote-desktop tabs whose file route is ready (#9290),
+ * paired with the route's side channel as **Browse remote files** is.
  */
 
 import type { ConnectionTypeInfo } from "@/services/api";
+import { agentFeatureEnabled, type AgentFeatureSource } from "@/utils/agentFeatures";
 import { findAgentConnectionType } from "@/utils/agentSessionType";
 import type { TabContent } from "@/types/terminal";
 import type { FileSideChannel } from "@/types/generated/FileSideChannel";
@@ -48,7 +49,7 @@ export interface TransferDesktopRoute {
 }
 
 /** The part of a remote agent the capability check needs. */
-export interface TransferRemoteAgent {
+export interface TransferRemoteAgent extends AgentFeatureSource {
   id: string;
   capabilities?: { connectionTypes?: ConnectionTypeInfo[] } | null;
 }
@@ -71,6 +72,8 @@ function isBrowsableRemote(
     const agentId = readConfigString(tab.config, "agentId");
     const sessionType = readConfigString(tab.config, "sessionType") ?? "local";
     const agent = agents.find((a) => a.id === agentId);
+    // The agent's own File browser switch (#9472).
+    if (!agentFeatureEnabled(agent, "fileBrowser")) return false;
     // Alias-aware: an agent shell tab says `shell`, the registry `local`.
     const agentTypes = agent?.capabilities?.connectionTypes ?? [];
     return findAgentConnectionType(agentTypes, sessionType)?.capabilities.fileBrowser ?? false;

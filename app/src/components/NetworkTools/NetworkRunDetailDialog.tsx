@@ -1,7 +1,7 @@
 import { Braces } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { ExportIcon } from "@/components/ui/transferIcons";
-import { Button, Modal } from "@/components/ui";
+import { BreakableToken, Button, DetailsList, DetailsRow, Modal } from "@/components/ui";
 import type { NetworkToolRun } from "@/types/network";
 import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
 import { NetworkToolError } from "./NetworkToolError";
@@ -112,24 +112,25 @@ export function NetworkRunDetailDialog({
         </>
       }
     >
-      <dl className="network-run-detail__meta">
-        <dt>Started</dt>
-        <dd>{formatRunTime(run.startedAt)}</dd>
-        <dt>Ended</dt>
-        <dd>{formatRunTime(run.endedAt)}</dd>
-        <dt>Ran on</dt>
-        <dd>{runLocationLabel(run.runLocation, agentNames)}</dd>
-        <dt>Status</dt>
-        <dd data-testid="network-run-detail-status">
+      <DetailsList density="compact" className="network-run-detail__meta">
+        <DetailsRow label="Started">{formatRunTime(run.startedAt)}</DetailsRow>
+        <DetailsRow label="Ended">{formatRunTime(run.endedAt)}</DetailsRow>
+        <DetailsRow label="Ran on">{runLocationLabel(run.runLocation, agentNames)}</DetailsRow>
+        <DetailsRow label="Status" data-testid="network-run-detail-status">
           <RunStatusBadge status={run.status} />
-        </dd>
+        </DetailsRow>
         {Object.entries(run.params).map(([key, value]) => (
-          <div key={key} className="network-run-detail__param" data-param={key}>
-            <dt>{runParamLabel(run.tool, key)}</dt>
-            <dd>{value == null || value === "" ? "—" : String(value)}</dd>
-          </div>
+          <DetailsRow
+            key={key}
+            label={runParamLabel(run.tool, key)}
+            mono
+            rowClassName="network-run-detail__param"
+            rowProps={{ "data-param": key }}
+          >
+            {value == null || value === "" ? "—" : <BreakableToken text={String(value)} />}
+          </DetailsRow>
         ))}
-      </dl>
+      </DetailsList>
       {run.summary && (
         <div className="network-panel__stats" data-testid="network-run-detail-summary">
           {run.summary}

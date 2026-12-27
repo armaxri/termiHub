@@ -87,6 +87,11 @@ describe("automation history format (#5818, slice 9)", () => {
     expect(automationRunStarter("hotkey", "Every night")).toBe("Hotkey");
   });
 
+  it("names you and the schedule of a run its Run now… started (#9564)", () => {
+    expect(automationRunStarter("manual", "Every night")).toBe("You, from schedule “Every night”");
+    expect(automationRunStarter("manual")).toBe("You");
+  });
+
   describe("how it ended", () => {
     const steps: Automation = {
       id: "a1",
@@ -295,6 +300,9 @@ describe("a history row's line (#6318)", () => {
     expect(automationRunTrigger({ origin: "on-output-match" })).toBe("on output match");
     expect(automationRunTrigger({ origin: "scheduled" })).toBe("by a schedule");
     expect(automationRunTrigger({ origin: "scheduled" }, "Nightly")).toBe("by schedule “Nightly”");
+    expect(automationRunTrigger({ origin: "manual" }, "Nightly")).toBe(
+      "by you, from schedule “Nightly”"
+    );
     expect(automationRunTrigger({ origin: "run-by-automation" })).toBe("by another automation");
     expect(
       automationRunTrigger({ origin: "run-by-automation", startedByName: "History caller 3fbc" })
@@ -339,6 +347,15 @@ describe("automationRunTriggerParts (#6326): only the name in a trigger is cut",
       name: "Nightly",
       after: "”",
     });
+    // A schedule's Run now… (#9564): "by you, from schedule" stays, only the name is cut.
+    const runNow = run({ origin: "manual" });
+    expect(automationRunTriggerParts(runNow, "Nightly")).toEqual({
+      before: "by you, from schedule “",
+      name: "Nightly",
+      after: "”",
+    });
+    const parts = automationRunTriggerParts(runNow, "Nightly");
+    expect(parts.before + parts.name + parts.after).toBe(automationRunTrigger(runNow, "Nightly"));
   });
 
   it("keeps the first word of a trigger without a name, and reads as the trigger", () => {

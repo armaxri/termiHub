@@ -28,10 +28,17 @@ import {
 } from "@/store/slices/automationRunActions";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 
-/** Who or what started a run; a schedule by its name. */
+/**
+ * Who or what started a run; a schedule by its name. A run by hand that a
+ * schedule's attempt links came from its Run now… (#9564): you, and the
+ * schedule.
+ */
 export function automationRunStarter(origin: AutomationRunOrigin, schedule?: string): string {
   switch (origin) {
     case "manual":
+      return schedule === undefined
+        ? t("automationHistory.origin.you")
+        : tf("automationHistory.origin.youFromSchedule", { name: schedule });
     case "palette":
       return t("automationHistory.origin.you");
     case "hotkey":
@@ -73,7 +80,8 @@ export function automationRunOriginDetail(origin: AutomationRunOrigin): string |
  * "by you", "from palette", "by History caller", ... Every run has one, in the
  * full list and filtered, so the same run reads the same in both, and a run by
  * hand reads apart from a nested one without opening it. `schedule` is the
- * name of the schedule that started it, when known.
+ * name of the schedule that started it, when known; a run by hand with one
+ * came from that schedule's Run now… and names it too (#9564).
  */
 export function automationRunTrigger(
   run: Pick<AutomationRun, "origin" | "startedByName">,
@@ -81,7 +89,9 @@ export function automationRunTrigger(
 ): string {
   switch (run.origin) {
     case "manual":
-      return t("automationHistory.tag.you");
+      return schedule === undefined
+        ? t("automationHistory.tag.you")
+        : tf("automationHistory.tag.youFromSchedule", { name: schedule });
     case "palette":
       return t("automationHistory.tag.palette");
     case "hotkey":
@@ -128,7 +138,9 @@ export function automationRunTriggerParts(
       ? { id: "automationHistory.tag.automationNamed" as const, name: run.startedByName }
       : run.origin === "scheduled" && schedule !== undefined
         ? { id: "automationHistory.tag.scheduleNamed" as const, name: schedule }
-        : null;
+        : run.origin === "manual" && schedule !== undefined
+          ? { id: "automationHistory.tag.youFromSchedule" as const, name: schedule }
+          : null;
   if (named === null) {
     // "by you", "from palette", "on output match": the first word stays.
     const text = automationRunTrigger(run, schedule);

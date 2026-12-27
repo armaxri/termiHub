@@ -3,7 +3,9 @@
  * context menu offers Browse files and Open transfer view; the empty File
  * browser offers Browse this computer and the saved connections that browse
  * files; the command palette finds Open transfer view…, Show transfers and
- * Browse files on…, whose sub-picker lists those connections. Screenshots and
+ * Browse files on…, whose sub-picker lists those connections. #9597: a
+ * connected FTP tab (no terminal) offers Browse files and Open transfer view,
+ * and the connect shows the File browser beside it. Screenshots and
  * `index.json` land in screens/files-entry-points/ for review.
  */
 
@@ -43,6 +45,16 @@ const SERIAL = {
   folderId: null,
   config: { type: "serial", config: { port: "/dev/ttyUSB0", baudRate: 115200 } },
 };
+const FTP = {
+  id: "files-ftp",
+  name: "Downloads mirror",
+  folderId: null,
+  // FTPS, so the connect asks nothing first (plain FTP warns, #1335).
+  config: {
+    type: "ftp",
+    config: { host: "mirror.example.com", port: 21, username: "anonymous", tlsMode: "explicit" },
+  },
+};
 const STATES = {
   "connection-menu-files":
     "A saved SSH connection's context menu: Browse files and Open transfer view sit right " +
@@ -56,6 +68,10 @@ const STATES = {
   "palette-browse-files-picker":
     "Browse files on… chosen in the palette: a sub-picker lists the saved connections that " +
     "browse files.",
+  "file-browser-tab-connected":
+    "An FTP connection (no terminal) connected from the Connections sidebar: the sidebar " +
+    "switched to the File browser, and the tab offers Browse files (focused) and Open " +
+    "transfer view.",
 } as const;
 type State = keyof typeof STATES;
 const id = (testId: string) => `[data-testid="${testId}"]`;
@@ -79,7 +95,7 @@ async function boot(page: Page, theme: string): Promise<void> {
         extraConnections: connections,
       };
     },
-    { connections: [SSH, SERIAL] }
+    { connections: [SSH, SERIAL, FTP] }
   );
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
@@ -163,6 +179,23 @@ for (const viewport of WINDOWS) {
           sidebar.locator(id(`file-browser-placeholder-connection-${SERIAL.id}`))
         ).toHaveCount(0);
         await shot(page, "file-browser-empty");
+      });
+
+      test("a connected FTP tab offers its files", async ({ page }) => {
+        await boot(page, theme);
+        await page.locator(id(`connection-item-${FTP.id}`)).dblclick();
+        const tab = page.locator(id("file-browser-tab-connected"));
+        await expect(tab).toContainText("Downloads mirror browses files");
+        const browse = page.locator(id("file-browser-tab-browse-files"));
+        await expect(browse).toHaveText("Browse files");
+        await expect(browse).toHaveClass(/ui-btn--primary/);
+        await expect(browse).toBeFocused();
+        await expect(page.locator(id("file-browser-tab-transfer-view"))).toHaveText(
+          "Open transfer view"
+        );
+        // The connect revealed the File browser beside the tab.
+        await expect(page.locator("aside.sidebar")).toHaveAttribute("data-view", "files");
+        await shot(page, "file-browser-tab-connected");
       });
 
       test("the palette opens the transfer view, transfers and a connection's files", async ({

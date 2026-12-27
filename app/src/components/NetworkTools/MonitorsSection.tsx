@@ -5,7 +5,12 @@ import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useAppStore } from "@/store/appStore";
-import { networkHttpMonitorUpdate } from "@/services/networkApi";
+import {
+  networkHttpMonitorReorder,
+  networkHttpMonitorStart,
+  networkHttpMonitorUpdate,
+} from "@/services/networkApi";
+import { quoteName } from "@/utils/joinWords";
 import type { HttpMonitorState } from "@/types/network";
 import type { SearchHit } from "@/utils/searchHighlight";
 import { ShowOnlyChips, ShowOnlyShown, SidebarEmptyState, toast } from "@/components/ui";
@@ -25,6 +30,7 @@ import {
   monitorOnlyLabel,
   monitorProblems,
   monitorRowName,
+  monitorRunControl,
   monitorShownBy,
   type MonitorNextStep,
   type MonitorProblem,
@@ -159,6 +165,45 @@ export function MonitorsSection({
     [openNetworkDiagnosticTab]
   );
 
+  /**
+   * Duplicate (#9686): a new monitor with the same settings, named "Copy of
+   * …" as every list names a copy, right after its original. Like any new
+   * monitor it starts checking; its row is the confirmation (#5859).
+   */
+  const handleDuplicateMonitor = useCallback(
+    async (id: string) => {
+      const original = httpMonitors.find((m) => m.config.id === id);
+      if (!original) return;
+      const c = original.config;
+      const label = monitorRowName(original);
+      const name = `Copy of ${label}`;
+      try {
+        const copyId = await networkHttpMonitorStart(
+          c.url,
+          c.intervalMs,
+          c.method,
+          c.expectedStatus,
+          c.timeoutMs,
+          c.host,
+          c.allowPrivateNetwork,
+          name,
+          c.description
+        );
+        const ids = useAppStore
+          .getState()
+          .httpMonitors.map((m) => m.config.id)
+          .filter((other) => other !== copyId);
+        const at = ids.indexOf(id);
+        ids.splice(at < 0 ? ids.length : at + 1, 0, copyId);
+        await networkHttpMonitorReorder(ids);
+      } catch (err) {
+        toast.failure({ title: `Couldn't duplicate ${quoteName(label)}`, reason: err });
+      }
+      await refreshMonitors();
+    },
+    [httpMonitors, refreshMonitors]
+  );
+
   // F2 and the row menu's Rename rename a monitor in place (#7908): the same
   // update its form makes, with only the name changed.
   const monitorRename = useInlineRename({
@@ -197,7 +242,14 @@ export function MonitorsSection({
     reorder: reorderHttpMonitors,
     nameOf: monitorItemName,
   });
-  // Roving keys over the monitors (#7908): Enter opens, F2 renames, Delete deletes.
+  // The row's run control, its hover action: Space does it too (#9580).
+  const runHandlers = {
+    resume: handleResumeMonitor,
+    pause: handlePauseMonitor,
+    stop: handleStopMonitor,
+  } as const;
+  // Roving keys over the monitors (#7908): Enter opens, F2 renames, Delete
+  // deletes, Space resumes, pauses or stops it, as its hover action (#9580).
   const monitorNav = useFlatRovingNav<HttpMonitorState, HTMLElement>(
     shownMonitors,
     monitorRowName,
@@ -206,6 +258,11 @@ export function MonitorsSection({
       onRename: (m) => monitorRename.start(m.config.id),
       onDelete: (m) => handleRemoveMonitor(m.config.id),
       onMove: (m, delta) => moves.moveBy(m.config.id, delta),
+      onRun: (m) => {
+        const control = monitorRunControl(m, hostChoice(m.config.host));
+        if (control) void runHandlers[control](m.config.id);
+      },
+      canRun: (m) => monitorRunControl(m, hostChoice(m.config.host)) !== null,
     }
   );
 
@@ -316,6 +373,7 @@ export function MonitorsSection({
                         rowProps={monitorNav.getRowProps(index)}
                         rename={monitorRename.fieldFor(m.config.id, monitorRowName(m))}
                         onRename={monitorRename.start}
+                        onDuplicate={(id) => void handleDuplicateMonitor(id)}
                         monitor={m}
                         justSaved={m.config.id === justSaved?.id}
                         host={hostChoice(m.config.host)}

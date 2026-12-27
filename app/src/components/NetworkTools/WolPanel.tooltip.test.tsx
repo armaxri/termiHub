@@ -1,6 +1,6 @@
 /**
  * Verifies the Wake-on-LAN saved-device row adopts the shared `Tooltip`
- * primitive for its icon-only Wake/Delete controls (issue #1102).
+ * primitive for its icon-only Wake control (issue #1102); Delete moved into the row menu (#9686).
  *
  * A tooltip is not an accessible name, so each converted icon button must keep
  * an `aria-label`, and the Radix tooltip trigger must wire `aria-describedby`
@@ -54,21 +54,21 @@ describe("WolPanel — tooltip adoption (#1102)", () => {
     vi.clearAllMocks();
   });
 
-  it("exposes accessible names via aria-label on the Wake and Delete icon buttons", async () => {
+  it("exposes accessible names on the Wake action and the row's … button (#9686)", async () => {
     await act(async () => {
       root.render(withTooltip(<WolPanel />));
     });
     await flush();
 
     const wake = container.querySelector<HTMLButtonElement>('button[aria-label="Wake Office NAS"]');
-    const del = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Delete Office NAS"]'
+    const more = container.querySelector<HTMLButtonElement>(
+      '[data-testid="wol-device-more-dev-1"]'
     );
     expect(wake).not.toBeNull();
-    expect(del).not.toBeNull();
+    // Delete is in the row's menu now, behind "…" (#9686).
+    expect(more?.getAttribute("aria-label")).toBe("More actions for Office NAS");
     // The tooltip must not leak into the accessible name as a bare title.
     expect(wake?.getAttribute("title")).toBeNull();
-    expect(del?.getAttribute("title")).toBeNull();
   });
 
   it("wires the Wake button to its tooltip via aria-describedby on focus", async () => {

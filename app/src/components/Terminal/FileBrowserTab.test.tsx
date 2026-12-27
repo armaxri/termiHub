@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { useAppStore } from "@/store/appStore";
+import { getActiveTab, useAppStore } from "@/store/appStore";
 import { FileBrowserTab } from "./FileBrowserTab";
 import { cancelConnecting, createTerminal, closeTerminal } from "@/services/api";
 import { CONNECTING_TIMEOUT_MS } from "@/utils/connectTimeout";
@@ -470,6 +470,77 @@ describe("FileBrowserTab", () => {
         type: "ftp",
         config: { host: "ftp.example.com", password: "s3cret" },
       });
+    });
+  });
+
+  describe("connected next step (#9597)", () => {
+    async function renderConnected(tabId: string, isVisible = true): Promise<void> {
+      await act(async () => {
+        root.render(React.createElement(FileBrowserTab, { tabId, isVisible }));
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+    }
+    const browse = () =>
+      container.querySelector<HTMLButtonElement>('[data-testid="file-browser-tab-browse-files"]');
+    const transfer = () =>
+      container.querySelector<HTMLButtonElement>('[data-testid="file-browser-tab-transfer-view"]');
+
+    it("offers Browse files as the focused primary action and Open transfer view beside it", async () => {
+      const tabId = addFileBrowserTab();
+      await renderConnected(tabId);
+
+      const connected = container.querySelector('[data-testid="file-browser-tab-connected"]');
+      expect(connected?.textContent).toContain("My FTP Server browses files");
+      expect(browse()?.textContent).toContain("Browse files");
+      expect(browse()?.className).toContain("primary");
+      expect(transfer()?.textContent).toContain("Open transfer view");
+      expect(document.activeElement).toBe(browse());
+    });
+
+    it("a background tab does not take focus", async () => {
+      const tabId = addFileBrowserTab();
+      await renderConnected(tabId, false);
+      expect(browse()).not.toBeNull();
+      expect(document.activeElement).not.toBe(browse());
+    });
+
+    it("Browse files brings the tab to the front and shows the File browser", async () => {
+      const tabId = addFileBrowserTab();
+      const otherId = useAppStore.getState().addTab("Other", "local");
+      expect(getActiveTab(useAppStore.getState())?.id).toBe(otherId);
+      useAppStore.setState({ sidebarView: "connections", sidebarCollapsed: true });
+      await renderConnected(tabId);
+
+      act(() => browse()?.click());
+
+      const state = useAppStore.getState();
+      expect(getActiveTab(state)?.id).toBe(tabId);
+      expect(state.sidebarView).toBe("files");
+      expect(state.sidebarCollapsed).toBe(false);
+    });
+
+    it("Browse files leaves an already-open File browser open", async () => {
+      const tabId = addFileBrowserTab();
+      useAppStore.setState({ sidebarView: "files", sidebarCollapsed: false });
+      await renderConnected(tabId);
+
+      act(() => browse()?.click());
+
+      expect(useAppStore.getState().sidebarView).toBe("files");
+      expect(useAppStore.getState().sidebarCollapsed).toBe(false);
+    });
+
+    it("Open transfer view pairs the transfer view with this tab", async () => {
+      const tabId = addFileBrowserTab();
+      const openTransferViewTab = vi.fn();
+      useAppStore.setState({ openTransferViewTab });
+      await renderConnected(tabId);
+
+      act(() => transfer()?.click());
+
+      expect(openTransferViewTab).toHaveBeenCalledWith({ remoteTabId: tabId });
     });
   });
 });

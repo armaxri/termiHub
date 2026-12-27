@@ -5,22 +5,24 @@
  * - attention rows (repaired, reset, unavailable, restore failed or another
  *   notice): what happened to each file, with expandable technical details.
  *   The lead sentence is derived from the rows, so it never contradicts one
- *   (#9370). A row that names a backup shows where it is, and the footer
- *   offers to show its folder; a feature that is off until restart offers
- *   "Restart termiHub" through the shared restart guard.
+ *   (#9370). A row that names a backup shows where it is and offers to show
+ *   its folder; a feature that is off until restart offers "Restart termiHub"
+ *   through the shared restart guard.
  * - `newerVersion`: a file was saved by a newer termiHub. Nothing was changed;
  *   this older build leaves it alone. It reads as "your data is safe, this
  *   version is too old" with the warning glyph, and offers the one way forward:
  *   get the latest version (the same check as About ▸ Check for updates, whose
  *   result shows in the Updates view) or show the data folder.
  *
- * When both kinds occur, each gets its own heading.
+ * When both kinds occur, each gets its own heading. The folder actions sit on
+ * the rows they belong to, so the footer holds only Close and the one primary
+ * action and fits one row at the minimum window (#9667).
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { FolderOpen, RotateCcw } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { Modal, Button, Disclosure, InlineStatus } from "@/components/ui";
+import { Callout, Modal, Button, Disclosure, InlineStatus } from "@/components/ui";
 import { RecoveryWarning } from "@/types/connection";
 import type { RecoveryWarningKind } from "@/types/generated/RecoveryWarningKind";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -113,43 +115,62 @@ function rowLabel(warning: RecoveryWarning): string {
   return warning.kind === "restoreFailed" ? "Backup restore" : warning.fileName;
 }
 
-/**
- * The folder the "show folder" action opens: where every backup went, or
- * `undefined` (the data folder) when they went to different places.
- */
-function backupFolder(warnings: RecoveryWarning[]): string | undefined {
-  const folders = new Set(warnings.flatMap((w) => (w.backupPath ? [parentDir(w.backupPath)] : [])));
-  return folders.size === 1 ? [...folders][0] : undefined;
-}
-
 function WarningList({
   warnings,
   testId,
   showMessage = true,
+  onShowFolder,
 }: {
   warnings: RecoveryWarning[];
   testId: string;
   /** `false` when a summary above already says what each row would (#9370). */
   showMessage?: boolean;
+  /**
+   * Shows the folder a row's file lives in; a row offers it when this returns
+   * a handler. It is a row action, never a footer button (#9667).
+   */
+  onShowFolder?: (warning: RecoveryWarning) => (() => void) | undefined;
 }) {
   return (
     <ul className="recovery-dialog__warnings" data-testid={testId}>
-      {warnings.map((warning, i) => (
-        <li key={i} className="recovery-dialog__warning">
-          <span className="recovery-dialog__file-name">{rowLabel(warning)}</span>
-          {showMessage && <span className="recovery-dialog__message">{warning.message}</span>}
-          {warning.backupPath && (
-            <span className="recovery-dialog__backup" data-testid="recovery-dialog-backup-path">
-              Backup: <code className="recovery-dialog__path">{warning.backupPath}</code>
-            </span>
-          )}
-          {warning.details && (
-            <Disclosure className="recovery-dialog__details" summary="Technical details">
-              <code className="recovery-dialog__raw">{warning.details}</code>
-            </Disclosure>
-          )}
-        </li>
-      ))}
+      {warnings.map((warning, i) => {
+        const showFolder = onShowFolder?.(warning);
+        return (
+          <Callout
+            as="li"
+            key={i}
+            tone="warning"
+            title={
+              <span className="recovery-dialog__row-head">
+                <span className="recovery-dialog__file-name">{rowLabel(warning)}</span>
+                {showFolder && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<FolderOpen size={ICON_SIZE.xs} aria-hidden="true" />}
+                    onClick={showFolder}
+                    data-testid="recovery-dialog-show-folder"
+                  >
+                    {fileManagerActionLabel()}
+                  </Button>
+                )}
+              </span>
+            }
+          >
+            {showMessage && <p>{warning.message}</p>}
+            {warning.backupPath && (
+              <p className="recovery-dialog__backup" data-testid="recovery-dialog-backup-path">
+                Backup: <code className="recovery-dialog__path">{warning.backupPath}</code>
+              </p>
+            )}
+            {warning.details && (
+              <Disclosure className="recovery-dialog__details" summary="Technical details">
+                <code className="recovery-dialog__raw">{warning.details}</code>
+              </Disclosure>
+            )}
+          </Callout>
+        );
+      })}
     </ul>
   );
 }
@@ -157,13 +178,13 @@ function WarningList({
 export function RecoveryDialog({ open, onOpenChange, warnings }: RecoveryDialogProps) {
   const { getLatest: openUpdates, showDataFolder, folderError } = useNewerDataActions();
   const [restartError, setRestartError] = useState<string | null>(null);
+  const primaryRef = useRef<HTMLButtonElement>(null);
 
   if (warnings.length === 0) return null;
 
   const newer = warnings.filter((w) => w.kind === "newerVersion");
   const recovered = warnings.filter((w) => w.kind !== "newerVersion");
   const both = newer.length > 0 && recovered.length > 0;
-  const hasBackup = recovered.some((w) => w.backupPath);
   const offersRestart = recovered.some((w) => w.kind === "unavailableUntilRestart");
   // Only real damage earns the failure glyph; a newer file alone is a warning.
   const tone = recovered.length > 0 ? "failure" : "warning";
@@ -177,10 +198,13 @@ export function RecoveryDialog({ open, onOpenChange, warnings }: RecoveryDialogP
   };
 
   // The newer-data folder is the data folder; a backup's is where it went.
-  const showFolder = () => {
+  const showFolder = (folder?: string) => {
     setRestartError(null);
-    void showDataFolder(newer.length > 0 ? undefined : backupFolder(recovered));
+    void showDataFolder(folder);
   };
+  const newerRowFolder = () => () => showFolder();
+  const backupRowFolder = (warning: RecoveryWarning) =>
+    warning.backupPath ? () => showFolder(parentDir(warning.backupPath!)) : undefined;
 
   // The same guard as every other restart termiHub starts (#8569): each window
   // may object first. Cancel keeps the dialog open.
@@ -194,20 +218,12 @@ export function RecoveryDialog({ open, onOpenChange, warnings }: RecoveryDialogP
     }
   };
 
-  const showFolderButton = (newer.length > 0 || hasBackup) && (
-    <Button
-      variant="secondary"
-      icon={<FolderOpen size={ICON_SIZE.xs} aria-hidden="true" />}
-      onClick={showFolder}
-      data-testid="recovery-dialog-show-folder"
-    >
-      {fileManagerActionLabel()}
-    </Button>
-  );
   // Restart leads only when there is no update to get.
+  const restartIsPrimary = offersRestart && newer.length === 0;
   const restartButton = offersRestart && (
     <Button
-      variant={newer.length > 0 ? "secondary" : "primary"}
+      ref={restartIsPrimary ? primaryRef : undefined}
+      variant={restartIsPrimary ? "primary" : "secondary"}
       icon={<RotateCcw size={ICON_SIZE.xs} aria-hidden="true" />}
       onClick={() => void restart()}
       data-testid="recovery-dialog-restart"
@@ -222,6 +238,8 @@ export function RecoveryDialog({ open, onOpenChange, warnings }: RecoveryDialogP
       open={open}
       onOpenChange={onOpenChange}
       data-testid="recovery-dialog"
+      // The way forward takes focus, never a row action above it (#9667).
+      initialFocusRef={primaryRef}
       title={
         <span className="recovery-dialog__title-row">
           <TitleIcon
@@ -234,17 +252,20 @@ export function RecoveryDialog({ open, onOpenChange, warnings }: RecoveryDialogP
       }
       footer={
         <>
-          {showFolderButton}
-          {restartButton}
+          {/* The primary is always rightmost (#9667). */}
+          {!restartIsPrimary && restartButton}
           <Button
+            ref={closeIsPrimary ? primaryRef : undefined}
             variant={closeIsPrimary ? "primary" : "secondary"}
             onClick={() => onOpenChange(false)}
             data-testid="recovery-dialog-close"
           >
             Close
           </Button>
+          {restartIsPrimary && restartButton}
           {newer.length > 0 && (
             <Button
+              ref={primaryRef}
               variant="primary"
               icon={<MEANING_ICONS.update size={ICON_SIZE.xs} aria-hidden="true" />}
               onClick={getLatest}
@@ -273,7 +294,12 @@ export function RecoveryDialog({ open, onOpenChange, warnings }: RecoveryDialogP
               {newerVersionSummary(newer)}
             </p>
             {/* The summary already says what each row's sentence would (#9370). */}
-            <WarningList warnings={newer} testId="recovery-dialog-newer-list" showMessage={false} />
+            <WarningList
+              warnings={newer}
+              testId="recovery-dialog-newer-list"
+              showMessage={false}
+              onShowFolder={newerRowFolder}
+            />
           </section>
         )}
         {recovered.length > 0 && (
@@ -294,10 +320,14 @@ export function RecoveryDialog({ open, onOpenChange, warnings }: RecoveryDialogP
             >
               {attentionLead(recovered)}
             </p>
-            <WarningList warnings={recovered} testId="recovery-dialog-recovered-list" />
+            <WarningList
+              warnings={recovered}
+              testId="recovery-dialog-recovered-list"
+              onShowFolder={backupRowFolder}
+            />
           </section>
         )}
-        {/* One live region for whichever footer action failed last. */}
+        {/* One live region for whichever action failed last. */}
         <InlineStatus
           kind="error"
           message={restartError ?? folderError}

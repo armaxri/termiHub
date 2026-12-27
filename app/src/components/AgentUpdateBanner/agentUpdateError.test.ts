@@ -230,16 +230,34 @@ describe("reportAgentUpdateFailure while the refused strip shows (#9169)", () =>
     surface.showing = false;
   });
 
-  it("raises no toast while the agent's strip shows the refusal, only takes down its id", () => {
+  it("raises the refusal quiet under its id, Set up agent… kept, while the strip shows (#9498)", () => {
     surface.showing = true;
-    reportAgentUpdateFailure("signature", CTX, { testId: "t", id: "progress", agentId: "a" });
-    expect(toastMocks.failure).not.toHaveBeenCalled();
-    expect(toastMocks.dismiss).toHaveBeenCalledWith("progress");
+    const onSetupAgent = vi.fn();
+    reportAgentUpdateFailure("signature", CTX, {
+      testId: "t",
+      id: "progress",
+      agentId: "a",
+      onSetupAgent,
+    });
+    expect(toastMocks.failure).toHaveBeenCalledTimes(1);
+    const raised = toastMocks.failure.mock.calls[0][0];
+    expect(raised).toMatchObject({ id: "progress", quiet: true });
+    expect(raised.action.onClick).toBe(onSetupAgent);
+  });
+
+  it("raises an info outcome quiet too while the strip shows (#9498)", () => {
+    surface.showing = true;
+    reportAgentUpdateFailure("downgrade", CTX, { testId: "t", id: "progress", agentId: "a" });
+    expect(toastMocks.info).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ id: "progress", quiet: true })
+    );
   });
 
   it("raises the toast while the strip is off screen", () => {
     reportAgentUpdateFailure("signature", CTX, { testId: "t", agentId: "a" });
     expect(toastMocks.failure).toHaveBeenCalledTimes(1);
+    expect(toastMocks.failure.mock.calls[0][0].quiet).toBe(false);
   });
 });
 
@@ -391,6 +409,7 @@ describe("one meaning per outcome (#8244)", () => {
       id: "progress",
       description: "The agent runs v0.7.0, newer than v0.6.0. Nothing to do.",
       testId: "t-downgrade",
+      quiet: false,
     });
   });
 });

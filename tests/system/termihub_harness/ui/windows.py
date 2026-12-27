@@ -43,6 +43,8 @@ CLOSE_DIALOG_MOVE_ROW = "close-loss-outcome-move"
 #: its label), each under a heading ("Main window (this window)", "Window 2").
 QUIT_DIALOG_WINDOW_GROUP = "close-window-decision-window"
 QUIT_DIALOG_WINDOW_HEADING = "close-loss-heading"
+#: The list of those groups; its text names every window the quit would cost something.
+QUIT_DIALOG_WINDOWS = "close-window-decision-windows"
 
 #: The group chip menu's "Move group to window ▸" trigger (#8685). Its rows are
 #: ``tab-group-ctx-move-window-new`` and ``tab-group-ctx-move-window-<label>``.
@@ -50,6 +52,8 @@ GROUP_MOVE_WINDOW = "tab-group-ctx-move-window"
 #: The gear menu's "Move all tabs to window ▸" trigger (#8698). Its rows are
 #: ``settings-menu-move-all-tabs-new`` and ``settings-menu-move-all-tabs-<label>``.
 GEAR_MOVE_ALL_TABS = "settings-menu-move-all-tabs"
+#: The gear menu's "Quit termiHub" item, Windows and Linux only (#7187).
+GEAR_QUIT = "settings-menu-quit"
 #: The command palette's search field and its "Move all tabs to window…"
 #: command, which opens a sub-picker of the windows (#8698).
 PALETTE_INPUT = "command-palette-input"
@@ -186,6 +190,27 @@ class WindowsUi(HarnessMixin):
 
         return self.wait(session, what=f"tab {tab_id} to bind a backend session")
 
+    def _open_move_submenu(self, source: Driver, trigger: str) -> None:
+        """Open the "… to window ▸" submenu behind ``trigger`` in ``source``'s window.
+
+        Every move-to-window menu renders the one ``MoveToWindowSubmenu``, whose
+        surface is ``<trigger>-submenu``. The trigger is clicked until that
+        surface shows: Radix closes a submenu whose focus leaves it, and in a
+        window a group move has just created the terminals can still be
+        mounting (#9627), so the first open may be closed again at once, and a
+        user would simply point at the row again. A click on an open trigger
+        leaves it open, so a repeated click never shuts it.
+        """
+        submenu = f"{trigger}-submenu"
+
+        def opened() -> bool:
+            if source.exists(submenu):
+                return True
+            source.click(trigger)
+            return source.exists(submenu)
+
+        self.wait(opened, interval=0.5, what=f"the {trigger} submenu to open")
+
     def move_tab_to_window(self, source: Driver, tab_id: str, target_label: str) -> None:
         """Move tab ``tab_id`` from ``source``'s window into window ``target_label``.
 
@@ -197,7 +222,7 @@ class WindowsUi(HarnessMixin):
             lambda: source.exists("tab-context-move-window"),
             what="the Move tab to window submenu trigger",
         )
-        source.click("tab-context-move-window")
+        self._open_move_submenu(source, "tab-context-move-window")
         item = f"tab-context-move-window-{target_label}"
         self.wait(lambda: source.exists(item), what=f"the {target_label} entry in Move tab to window")
         source.click(item)
@@ -213,7 +238,7 @@ class WindowsUi(HarnessMixin):
             lambda: source.exists("tab-context-move-all-window"),
             what="the Move panel to window submenu trigger",
         )
-        source.click("tab-context-move-all-window")
+        self._open_move_submenu(source, "tab-context-move-all-window")
         item = f"tab-context-move-all-window-{target_label}"
         self.wait(
             lambda: source.exists(item), what=f"the {target_label} entry in Move panel to window"
@@ -235,7 +260,7 @@ class WindowsUi(HarnessMixin):
             lambda: source.exists(GROUP_MOVE_WINDOW),
             what="the Move group to window submenu trigger",
         )
-        source.click(GROUP_MOVE_WINDOW)
+        self._open_move_submenu(source, GROUP_MOVE_WINDOW)
         if target_label is None:
             item = "tab-group-ctx-move-window-new"
         else:
@@ -261,7 +286,7 @@ class WindowsUi(HarnessMixin):
             lambda: source.exists(GEAR_MOVE_ALL_TABS),
             what="the gear menu's Move all tabs to window trigger",
         )
-        source.click(GEAR_MOVE_ALL_TABS)
+        self._open_move_submenu(source, GEAR_MOVE_ALL_TABS)
         item = f"settings-menu-move-all-tabs-{target_label}"
         self.wait(
             lambda: source.exists(item), what=f"the {target_label} entry in Move all tabs to window"
@@ -334,6 +359,23 @@ class WindowsUi(HarnessMixin):
         head, tail = marker[: len(marker) // 2], marker[len(marker) // 2 :]
         self.send_to_terminal(driver, tab_id, f"echo {head}''{tail}")
         return self.wait_for_terminal_text(driver, tab_id, marker)
+
+    def request_quit(self) -> None:
+        """Ask termiHub to quit the way a user does and wait for its decision dialog.
+
+        Windows and Linux quit from the gear menu's Quit (#7187). macOS has no
+        such item (Cmd+Q is the native app menu, which the bridge cannot press),
+        so there the main window is closed instead: the same decision dialog
+        with the same loss rows answers it. Cancel the dialog with
+        ``CLOSE_DIALOG_CANCEL`` to keep the app running.
+        """
+        if sys.platform == "darwin":
+            self.driver.close_window()
+        else:
+            self.driver.click(SHORTCUT_FOCUS_TARGET)
+            self.wait(lambda: self.driver.exists(GEAR_QUIT), what="the gear menu's Quit")
+            self.driver.click(GEAR_QUIT)
+        self.wait(lambda: self.driver.exists(CLOSE_DIALOG), what="the quit decision dialog")
 
     def request_close(self, driver: Driver) -> None:
         """Ask ``driver``'s window to close through the OS close path (#1903)."""

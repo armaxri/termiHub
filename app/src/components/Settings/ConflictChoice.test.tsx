@@ -217,7 +217,7 @@ describe("Restore backup uses the shared choice (#8702)", () => {
     await click("backup-restore-safety-copy");
     const warning = query("backup-restore-conflicts-macros-warning")!;
     expect(warning.textContent).toBe(conflictOverwriteWarning(2, false));
-    expect(warning.className).toBe("credential-vault__warning");
+    expect(warning.getAttribute("data-tone")).toBe("warning");
   });
 
   it("restores with the chosen answer", async () => {

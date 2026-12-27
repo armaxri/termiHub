@@ -3,6 +3,7 @@ import { HeartPulse, Pause, Play } from "lucide-react";
 import {
   Button,
   DeleteMenuItem,
+  DuplicateMenuItem,
   EditMenuItem,
   MenuItem,
   MenuSeparator,
@@ -35,7 +36,9 @@ import {
   monitorRowTooltip,
   monitorMarkText,
   monitorRunActions,
+  monitorRunControl,
   type MonitorNextStep,
+  type MonitorRunControl,
   type MonitorReasonStepId,
 } from "./monitorRow";
 import { monitorMark } from "./monitorMark";
@@ -65,6 +68,8 @@ export interface MonitorRowProps {
   siblingNames?: readonly string[];
   /** Rename it in place (F2, the menu's Rename, #7908). */
   onRename: (id: string) => void;
+  /** Save a copy of it, as every saved-item list does (#9686). */
+  onDuplicate: (id: string) => void;
   /** The list's roving-focus props for this row (ref included). */
   rowProps: TreeListRowRoving;
   /** The inline rename field while the row is being renamed. */
@@ -107,6 +112,7 @@ export function MonitorRow({
   agentConnected,
   onNextStep,
   onRename,
+  onDuplicate,
   rowProps,
   rename,
   onMove,
@@ -154,32 +160,40 @@ export function MonitorRow({
   // The row's one hover action, as Connect is on a connection: Start a
   // stopped one (also after a failed check), Pause a running one, Stop one
   // that starts or whose agent is gone.
-  const run = runs.resume
-    ? {
-        // A paused one resumes; a stopped one starts.
-        label: monitor.paused ? "Resume monitor" : tf("monitor.action.startNamed", { name: label }),
-        tip: monitor.paused ? "Resume monitor" : t("service.action.start"),
-        icon: <Play size={ROW_ACTION_ICON_SIZE} />,
-        testId: `monitor-start-${id}`,
-        on: onResume,
-      }
-    : runs.pause
+  const control = monitorRunControl(monitor, host);
+  const run =
+    control === "resume"
       ? {
-          label: "Pause monitor",
-          tip: "Pause monitor",
-          icon: <Pause size={ROW_ACTION_ICON_SIZE} />,
-          testId: `monitor-pause-${id}`,
-          on: onPause,
+          // A paused one resumes; a stopped one starts.
+          label: monitor.paused
+            ? "Resume monitor"
+            : tf("monitor.action.startNamed", { name: label }),
+          tip: monitor.paused ? "Resume monitor" : t("service.action.start"),
+          icon: <Play size={ROW_ACTION_ICON_SIZE} />,
+          testId: `monitor-start-${id}`,
+          on: onResume,
         }
-      : runs.stop
+      : control === "pause"
         ? {
-            label: "Stop monitor",
-            tip: "Stop monitor",
-            icon: <StopIcon size={ROW_ACTION_ICON_SIZE} />,
-            testId: `monitor-stop-${id}`,
-            on: onStop,
+            label: "Pause monitor",
+            tip: "Pause monitor",
+            icon: <Pause size={ROW_ACTION_ICON_SIZE} />,
+            testId: `monitor-pause-${id}`,
+            on: onPause,
           }
-        : null;
+        : control === "stop"
+          ? {
+              label: "Stop monitor",
+              tip: "Stop monitor",
+              icon: <StopIcon size={ROW_ACTION_ICON_SIZE} />,
+              testId: `monitor-stop-${id}`,
+              on: onStop,
+            }
+          : null;
+  // Space on the row (the list's shared run key, #9580) does the same: its
+  // menu item shows the key.
+  const runKey = (which: MonitorRunControl) =>
+    control === which ? localKeyShortcut("listRow", "run") : undefined;
   const runAction = run && (
     <Tooltip content={run.tip} side="top">
       <Button
@@ -221,6 +235,7 @@ export function MonitorRow({
       {runs.resume && (
         <MenuItem
           icon={<Play size={ICON_SIZE.sm} />}
+          shortcut={runKey("resume")}
           onSelect={() => onResume(id)}
           data-testid={`monitor-menu-start-${id}`}
         >
@@ -230,6 +245,7 @@ export function MonitorRow({
       {runs.pause && (
         <MenuItem
           icon={<Pause size={ICON_SIZE.sm} />}
+          shortcut={runKey("pause")}
           onSelect={() => onPause(id)}
           data-testid={`monitor-menu-pause-${id}`}
         >
@@ -239,6 +255,7 @@ export function MonitorRow({
       {runs.stop && (
         <MenuItem
           icon={<StopIcon size={ICON_SIZE.sm} />}
+          shortcut={runKey("stop")}
           onSelect={() => onStop(id)}
           data-testid={`monitor-menu-stop-${id}`}
         >
@@ -257,6 +274,7 @@ export function MonitorRow({
       <MenuSeparator />
       <EditMenuItem onSelect={() => onEdit(id)} testId={`monitor-menu-edit-${id}`} />
       <RenameMenuItem onSelect={() => onRename(id)} testId={`monitor-menu-rename-${id}`} />
+      <DuplicateMenuItem onSelect={() => onDuplicate(id)} testId={`monitor-menu-duplicate-${id}`} />
       {onMove && (
         <MoveMenuItems
           onMove={onMove}

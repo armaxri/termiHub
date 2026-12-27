@@ -6,6 +6,7 @@
  * `session_list_files` and answers it page by page on
  * `session_list_files_page`, each page naming the cursor of the next.
  */
+import type { ToastProgress } from "@/components/ui/Toast/toast";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fakeBackend } from "@/test/fakeBackend";
 import type { FileEntry, FileListPage } from "@/types/connection";
@@ -19,7 +20,7 @@ vi.mock("@/hooks/transferFeedback", () => ({
   }),
 }));
 const ui = vi.hoisted(() => ({
-  toast: { failure: vi.fn(), loading: vi.fn(), dismiss: vi.fn() },
+  toast: { failure: vi.fn(), progress: vi.fn((spec: ToastProgress) => spec.id), dismiss: vi.fn() },
 }));
 vi.mock("@/components/ui", () => ui);
 
@@ -176,9 +177,9 @@ describe("a folder copy walks past 100,000 entries (#7807)", () => {
     expect(downloads).toHaveLength(120_000);
     expect(downloads[119_999].localPath).toBe("/l/huge/f119999");
     // The walk showed how far it got, then closed its toast.
-    expect(ui.toast.loading).toHaveBeenCalled();
-    const progress = ui.toast.loading.mock.calls;
-    expect(progress[progress.length - 1][0]).toContain("120,000");
+    expect(ui.toast.progress).toHaveBeenCalled();
+    const progress = ui.toast.progress.mock.calls;
+    expect(progress[progress.length - 1][0].title).toContain("120,000");
     expect(ui.toast.dismiss).toHaveBeenCalledTimes(1);
     expect(ui.toast.failure).not.toHaveBeenCalled();
   });

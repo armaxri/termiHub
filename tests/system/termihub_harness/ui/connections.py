@@ -267,7 +267,7 @@ class ConnectionsUi(HarnessMixin):
         )
 
     def _select_when_available(self, test_id: str, value: str, *, what: str) -> None:
-        """Select ``value`` in a ``<select>`` whose options load asynchronously.
+        """Select ``value`` in a select or combobox whose options load asynchronously.
 
         Editor dropdown options come from async-loaded backend state (detected
         shells, WSL distros), so the requested option can lag the field's render.
@@ -290,10 +290,11 @@ class ConnectionsUi(HarnessMixin):
         self.driver.type("field-startingDirectory", value)
 
     def select_shell(self, shell: str) -> None:
-        """Choose a shell in the open Local editor's ``field-shell`` dropdown.
+        """Choose a shell in the open Local editor's ``field-shell`` picker.
 
-        The shell ``<select>``'s options come from the backend ``settings_schema``
-        (the detected shells, e.g. ``powershell``/``cmd``/``gitbash`` on Windows).
+        The picker (an editable combobox, #9582) lists the detected shells from
+        the backend ``settings_schema`` (e.g. ``powershell``/``cmd``/``gitbash``
+        on Windows); the bridge ``select`` verb opens its list and picks.
         """
         self._select_when_available(
             "field-shell", shell, what=f"the {shell!r} shell option to load"
@@ -729,8 +730,9 @@ class ConnectionsUi(HarnessMixin):
         WSL is a **dedicated Windows-only connection type** (not an entry in the
         Local shell dropdown), registered only when the backend is built for
         Windows — so this only succeeds on a Windows host. The distribution field
-        (``field-distribution``) is a ``<select>`` whose options come from
-        ``wsl.exe --list``; see :meth:`create_wsl_connection`.
+        (``field-distribution``) is the detected-target picker (an editable
+        combobox, #9505) whose options come from ``wsl.exe --list``; the bridge
+        ``select`` verb opens its list and picks. See :meth:`create_wsl_connection`.
         """
         self.open_new_connection_editor()
         self.select_connection_type("wsl")
@@ -763,6 +765,59 @@ class ConnectionsUi(HarnessMixin):
         )
         if starting_directory is not None:
             self._fill_starting_directory(starting_directory)
+        self._click_editor_save(connect)
+        self.require_connection(name)
+        return name
+
+    def create_docker_connection(
+        self,
+        name: str,
+        *,
+        existing_container: Optional[str] = None,
+        image: Optional[str] = None,
+        initial_command: Optional[str] = None,
+        command_marks: Optional[bool] = None,
+        connect: bool = False,
+    ) -> str:
+        """Fill the editor for a Docker connection and save (or Save and connect).
+
+        Pass exactly one of ``existing_container`` (Existing container mode:
+        the name or id typed into ``field-existingContainer``) and ``image``
+        (New container mode: ``field-image``; pull it first, so the connect
+        does not reach a registry). The Shell field stays Auto: bash when the
+        container has it, else sh. ``initial_command`` and ``command_marks``
+        fill the Docker options group's **Initial command** and **Command
+        marks (shell hook)** (#9504). Docker has no auth step, so
+        ``connect=True`` opens a live terminal directly.
+        """
+        if (existing_container is None) == (image is None):
+            raise ValueError("pass exactly one of existing_container and image")
+        self.open_new_connection_editor()
+        self.select_connection_type("docker")
+        self.wait(
+            lambda: self.driver.exists("field-containerMode"),
+            what="the Docker connection fields",
+        )
+        self.driver.type(self.EDITOR_NAME, name)
+        if existing_container is not None:
+            self.driver.select("field-containerMode", "existing")
+            self.wait(
+                lambda: self.driver.exists("field-existingContainer"),
+                what="the Existing container field",
+            )
+            self.driver.type("field-existingContainer", existing_container)
+        else:
+            self.driver.select("field-containerMode", "new")
+            self.wait(lambda: self.driver.exists("field-image"), what="the Image field")
+            self.driver.type("field-image", str(image))
+        if initial_command is not None:
+            self.wait(
+                lambda: self.driver.exists("field-initialCommand"),
+                what="the Initial command field",
+            )
+            self.driver.type("field-initialCommand", initial_command)
+        if command_marks is not None:
+            self.set_command_marks(command_marks)
         self._click_editor_save(connect)
         self.require_connection(name)
         return name

@@ -3,6 +3,8 @@ import { ConfirmDialog } from "@/components/ui";
 import { useWorkspaceFiles } from "@/components/WorkspaceSidebar/useWorkspaceFiles";
 import { ExportPickerDialog } from "@/components/ExportImport/ExportPickerDialog";
 import { useAppStore } from "@/store/appStore";
+import { useLockedStores } from "@/hooks/useLockedStores";
+import { lockedCreateReason } from "@/utils/lockedStores";
 import type { PickItem } from "@/utils/exportPick";
 import { importPreviewMessage, importsWorkspace } from "@/services/workspaceImportPlan";
 import { FileTransferActions } from "./FileTransferActions";
@@ -28,6 +30,10 @@ export function WorkspaceFileSettings() {
   const workspaces = useAppStore((s) => s.workspaces);
   const [picking, setPicking] = useState(false);
   const reasonId = useId();
+  // A newer termiHub saved the workspaces: an import could not be saved (#9383).
+  const importBlockedReason = useLockedStores().includes("workspaces")
+    ? lockedCreateReason(["workspaces"])
+    : undefined;
   // Nothing to export: Export is off and says why (#9145).
   const exportBlocked =
     workspaces.length === 0
@@ -66,6 +72,7 @@ export function WorkspaceFileSettings() {
             onImport={files.importFile}
             onExport={() => setPicking(true)}
             exportBlocked={exportBlocked}
+            importBlockedReason={importBlockedReason}
             importTestId="import-migration-workspaces-import-btn"
             exportTestId="import-migration-workspaces-export-btn"
           />

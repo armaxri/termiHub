@@ -53,7 +53,9 @@ describe("agentSetupToast — one surface for a setup whose dialog closed (#6721
   ] as const)("resolves '%s' into one failure toast, the message as its reason", (step, title) => {
     showBackgroundSetupToast("a", "box");
     expect(settleBackgroundSetupToast("a", step, "why")).toBe(true);
-    expect(toastMock.failure).toHaveBeenCalledWith({ title, reason: "why", id: ID });
+    expect(toastMock.failure).toHaveBeenCalledWith(
+      expect.objectContaining({ title, reason: "why", id: ID })
+    );
     expect(toastMock.error).not.toHaveBeenCalled();
   });
 

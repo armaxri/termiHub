@@ -70,6 +70,8 @@ async function render(listing: PaneListing) {
             listing={listing}
             onSelectionChange={vi.fn()}
             onCopy={vi.fn()}
+            otherTitle="Other"
+            onOpenFile={vi.fn()}
             copyBlocker={{ kind: "none" }}
             bookmarkScope={null}
           />

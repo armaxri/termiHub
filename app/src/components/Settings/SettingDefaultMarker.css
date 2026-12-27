@@ -1,13 +1,9 @@
 /* Label-row marker of a setting that follows a built-in default (#5632,
-   #5843). At the default it is plain muted text — no border, no fill — so it
-   reads as a status, never as a button; once the value is overridden it
-   becomes a labelled "Reset to default" ghost button. Pushed to the row's
-   right edge. */
+   #5843). At the default it is the shared neutral badge (#9674), a status
+   with no hover; once the value is overridden it becomes a labelled "Reset to
+   default" ghost button. Pushed to the row's right edge. */
 .settings-default-marker__tag {
   margin-left: auto;
-  font-size: var(--font-size-xs);
-  line-height: 1.6;
-  color: var(--text-secondary);
 }
 
 .settings-default-marker__reset {

@@ -79,6 +79,8 @@ function render(
             listing={paneListing}
             onSelectionChange={onSelectionChange}
             onCopy={vi.fn()}
+            otherTitle="Other"
+            onOpenFile={vi.fn()}
             copyBlocker={{ kind: "none" }}
             bookmarkScope={null}
             placeholder={placeholder}
@@ -150,6 +152,8 @@ describe("TransferPane reset effect (#4370)", () => {
                 initialSelected={["/home/b"]}
                 onSelectionChange={onSelectionChange}
                 onCopy={vi.fn()}
+                otherTitle="Other"
+                onOpenFile={vi.fn()}
                 copyBlocker={{ kind: "none" }}
                 bookmarkScope={null}
               />
@@ -345,6 +349,8 @@ describe("TransferPane header (#6662)", () => {
               listing={listing("/srv")}
               onSelectionChange={vi.fn()}
               onCopy={vi.fn()}
+              otherTitle="Other"
+              onOpenFile={vi.fn()}
               copyBlocker={{ kind: "none" }}
               bookmarkScope={null}
               headerControls={headerControls}

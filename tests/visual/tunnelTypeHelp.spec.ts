@@ -181,7 +181,11 @@ for (const viewport of [
           page.locator(id("tunnel-type-local-help")),
           page.locator(id("tunnel-type-local"))
         );
+        // Each arrow selects the card it moves to, also when the app is too busy
+        // to move the focus before the key is up (#9694).
         await page.keyboard.press("ArrowRight", { delay: 100 });
+        await expect(remote).toBeChecked();
+        await expect(remote).toBeFocused();
         await page.keyboard.press("ArrowRight", { delay: 100 });
         const dynamic = page.locator(id("tunnel-type-dynamic"));
         await expect(dynamic).toBeChecked();

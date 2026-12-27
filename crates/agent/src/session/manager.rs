@@ -1576,10 +1576,17 @@ impl SessionManager {
             flow.clone(),
         );
 
+        let auto_login_task = crate::session::auto_login_relay::spawn(
+            connection.as_ref(),
+            session_id,
+            self.notification_tx.clone(),
+        );
+
         info!("In-process connection for session {session_id} (type={type_id})");
         Ok(SessionBackend::InProcess {
             connection: Arc::from(connection),
             output_task: Some(output_task),
+            auto_login_task,
             alive,
             flow,
         })
@@ -2303,10 +2310,19 @@ impl SessionManager {
             info.last_activity = Utc::now();
             match &mut info.backend {
                 SessionBackend::Daemon(client) => client.begin_reconnect(takeover),
-                SessionBackend::InProcess { flow, .. } => {
+                SessionBackend::InProcess {
+                    connection, flow, ..
+                } => {
                     // In-process connections always forward output; a pause left
                     // by the previous desktop does not carry over (#4416).
                     flow.resume();
+                    // An auto-login that already gave up is told to every desktop
+                    // that attaches, as a session daemon does (#8761, #9622).
+                    crate::session::auto_login_relay::replay(
+                        connection.as_ref(),
+                        session_id,
+                        &self.notification_tx,
+                    );
                     info.attached = true;
                     return Ok(());
                 }
@@ -3087,10 +3103,14 @@ async fn close_backend(backend: &mut SessionBackend) {
         SessionBackend::InProcess {
             connection,
             output_task,
+            auto_login_task,
             ..
         } => {
             disconnect_in_process(connection).await;
-            if let Some(task) = output_task.take() {
+            for task in [output_task.take(), auto_login_task.take()]
+                .into_iter()
+                .flatten()
+            {
                 task.abort();
             }
         }
@@ -3136,10 +3156,14 @@ async fn shutdown_backend(backend: &mut SessionBackend) {
         SessionBackend::InProcess {
             connection,
             output_task,
+            auto_login_task,
             ..
         } => {
             disconnect_in_process(connection).await;
-            if let Some(task) = output_task.take() {
+            for task in [output_task.take(), auto_login_task.take()]
+                .into_iter()
+                .flatten()
+            {
                 task.abort();
             }
         }
@@ -3160,8 +3184,16 @@ async fn shutdown_backend(backend: &mut SessionBackend) {
 /// Operations still queued for the turn find the session gone and fail as not
 /// found, so nothing reaches the backend after the close.
 async fn close_in_process_removed(session_id: &str, mut info: SessionInfo) {
-    if let SessionBackend::InProcess { output_task, .. } = &mut info.backend {
-        if let Some(task) = output_task.take() {
+    if let SessionBackend::InProcess {
+        output_task,
+        auto_login_task,
+        ..
+    } = &mut info.backend
+    {
+        for task in [output_task.take(), auto_login_task.take()]
+            .into_iter()
+            .flatten()
+        {
             task.abort();
         }
     }
@@ -6502,6 +6534,9 @@ mod tests {
 
     /// Desktop output flow control for in-process sessions (#4416).
     mod output_flow_tests;
+
+    /// A rejected auto-login of an in-process session reaches the desktop (#9622).
+    mod auto_login_tests;
 
     /// One-time sweep of pre-existing orphan session files (#2807).
     #[cfg(unix)]

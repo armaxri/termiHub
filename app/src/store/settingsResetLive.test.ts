@@ -176,6 +176,22 @@ describe("settings reset applied live (#7138)", () => {
     expect(useAppStore.getState().layoutConfig).toEqual(DEFAULT_LAYOUT);
   });
 
+  it("puts the shortcuts and layout back on an Undo another window announces (#9433)", async () => {
+    await listenForSettingsReset();
+    const handler = vi.mocked(listen).mock.calls[0][1] as (event: { payload: unknown }) => void;
+    useAppStore.getState().applyLayoutPreset("zen");
+
+    handler({
+      payload: { undo: { keybindingOverrides: CUSTOM, layout: LAYOUT_PRESETS["focus"] } },
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(getOverrides()).toEqual(CUSTOM);
+    expect(useAppStore.getState().layoutConfig).toEqual(LAYOUT_PRESETS["focus"]);
+    // The Undo's own edit writes the layout; a waiting write is dropped.
+    expect(mockSaveSettings).not.toHaveBeenCalled();
+  });
+
   it("registers the window listener once", async () => {
     await listenForSettingsReset();
     await listenForSettingsReset();

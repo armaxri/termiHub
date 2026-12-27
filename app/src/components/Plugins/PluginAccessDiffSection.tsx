@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BreakableToken } from "@/components/ui";
+import { BreakableToken, Callout } from "@/components/ui";
 import { Minus, Plus, ShieldPlus } from "lucide-react";
 import type {
   PluginAccessDelta,
@@ -139,19 +139,17 @@ export function PluginAccessDiffSection({
   return (
     <section className="plugin-access-diff" data-testid="plugin-install-access-diff">
       {adds && (
-        <div
-          className="plugin-install__banner plugin-install__banner--warning plugin-install__banner--emphasis"
+        <Callout
+          tone="warning"
+          emphasis
+          icon={<ShieldPlus />}
+          title={`${what} asks for more access`}
+          className="plugin-install__callout"
           data-testid="plugin-install-access-more"
         >
-          <ShieldPlus className="plugin-install__banner-icon" aria-hidden="true" />
-          <div>
-            <span className="plugin-install__banner-title">{what} asks for more access</span>{" "}
-            <span className="plugin-install__banner-desc">
-              — compared with the installed version {installedVersion}, it also requests:
-            </span>
-            <DiffList side="added" delta={diff.added} policy={policyAdded} />
-          </div>
-        </div>
+          <p>Compared with the installed version {installedVersion}, it also requests:</p>
+          <DiffList side="added" delta={diff.added} policy={policyAdded} />
+        </Callout>
       )}
       {removes && (
         <div className="plugin-access-diff__removed">

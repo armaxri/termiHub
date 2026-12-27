@@ -29,6 +29,8 @@ import { usePublishRemoteDesktopFileRoute } from "@/store/remoteDesktopFileRoute
 import { dropSubject, unavailableCopy } from "./fileTransfer";
 import { RemoteDesktopOverlay } from "./RemoteDesktopOverlay";
 import { useRemoteDesktopFailureActions } from "./useRemoteDesktopFailureActions";
+import { useTabMenuSessionControls } from "./useTabMenuSessionControls";
+import type { RemoteDesktopToolbarActions } from "@/services/paneSessionControls";
 import { RemoteDesktopCertPrompt } from "./RemoteDesktopCertPrompt";
 import { RemoteDesktopClipboard } from "./RemoteDesktopClipboard";
 import { RemoteDesktopFirstFrameOverlay } from "./RemoteDesktopFirstFrameOverlay";
@@ -538,6 +540,23 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
     toast.success("Text sent to remote");
   }, [session, clipboardDraft]);
 
+  // What the shown toolbar runs, for the palette and bound keys (#9545).
+  const toolbarShown = !evicted && sessionLive;
+  const toolbarActions: RemoteDesktopToolbarActions | null = toolbarShown
+    ? {
+        sendCtrlAltDel: session.viewOnly ? undefined : handleCtrlAltDel,
+        sendWindowsKey:
+          !session.viewOnly && commandKey === "ctrl" ? handleSendWindowsKey : undefined,
+        toggleClipboard: handleToggleClipboard,
+        toggleFiles: filesButton.state === "hidden" ? undefined : handleToggleFiles,
+        filesUnavailableReason: filesButton.state === "disabled" ? filesButton.title : null,
+        scaleModes,
+        setScaleMode: setScaleModeOverride,
+        toggleFullscreen: handleFullscreen,
+      }
+    : null;
+  useTabMenuSessionControls(tabId, session, evicted, toolbarActions);
+
   // The popovers tell the tab they are open, so it keeps the toolbar shown.
   const surface = (
     <div
@@ -625,6 +644,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
 
       {!evicted && (
         <RemoteDesktopOverlay
+          tabId={tabId}
           state={session.state}
           host={host}
           protocol={protocol}

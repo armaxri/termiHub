@@ -327,6 +327,88 @@ describe("ConnectionEditor compact layout cut-off (#8765)", () => {
   });
 });
 
+describe("ConnectionEditor footer status row (#6702, #9671)", () => {
+  let recorder: ReturnType<typeof installRecordingResizeObserver>;
+
+  beforeEach(() => {
+    recorder = installRecordingResizeObserver();
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    resetRuntimeCache();
+    mockedInvoke.mockReset();
+    mockedInvoke.mockImplementation(() => Promise.resolve(null));
+    useAppStore.setState({
+      ...useAppStore.getInitialState(),
+      connectionTypes: [LOCAL_TYPE, SSH_TYPE, VNC_TYPE],
+      credentialStoreStatus: { mode: "none", status: "unlocked" },
+    });
+    seedConnectionsRegion({ connections: [EXISTING_SSH, EXISTING_VNC] });
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    recorder.restore();
+    vi.clearAllMocks();
+  });
+
+  /** Whether the status lines sit on the shared full-width row above the buttons. */
+  function onOwnRow(): boolean {
+    return q("connection-editor-status")!.classList.contains("ui-modal__foot-status");
+  }
+
+  it("draws its status lines through the shared ModalFootStatus", async () => {
+    await render({ connectionId: "new", folderId: null });
+    const status = q("connection-editor-status")!;
+    // Every status line lives in the one shared wrapper, in Test's left group.
+    expect(status.classList.contains("connection-editor__status")).toBe(true);
+    for (const id of [
+      "connection-editor-blocked",
+      "connection-editor-still-needed",
+      "connection-editor-test-result",
+    ]) {
+      expect(status.contains(q(id))).toBe(true);
+    }
+    expect(q("connection-editor-test")!.closest(".connection-editor__actions-test")).toBe(
+      status.closest(".connection-editor__actions-test")
+    );
+  });
+
+  it("gives the status line the shared row in a narrow footer only", async () => {
+    await render({ connectionId: EXISTING_SSH.id, folderId: null });
+    // Unmeasured or wide: beside Test, on the button row.
+    expect(onOwnRow()).toBe(false);
+    recorder.resize("connection-editor-actions", 900);
+    expect(onOwnRow()).toBe(false);
+    // 800x600 with the sidebar open: the footer is narrow.
+    recorder.resize("connection-editor-actions", 640);
+    expect(onOwnRow()).toBe(true);
+    expect(
+      q("connection-editor-actions")!.classList.contains("connection-editor__actions--status-row")
+    ).toBe(true);
+    recorder.resize("connection-editor-actions", 641);
+    expect(onOwnRow()).toBe(false);
+  });
+
+  it("keeps no status-row layout of its own in the editor's CSS", () => {
+    const css = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "ConnectionEditor.css"),
+      "utf8"
+    );
+    // The row itself (order, full basis) is the shared `.ui-modal__foot-status`
+    // rule in ui.css; the editor neither re-draws it nor keeps a container query.
+    expect(css).not.toMatch(/order:\s*-1/);
+    expect(css).not.toMatch(/flex-basis:\s*100%/);
+    expect(css).not.toMatch(/@container/);
+    const uiCss = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "../ui/ui.css"),
+      "utf8"
+    );
+    expect(uiCss).toMatch(/\n\.ui-modal__foot-status \{[^}]*order:\s*-1;[^}]*flex: 1 1 100%;/);
+  });
+});
+
 describe("ConnectionEditor inline test result (#5879)", () => {
   beforeEach(() => {
     container = document.createElement("div");

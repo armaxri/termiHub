@@ -539,7 +539,14 @@ for (const win of CAPTURE_WINDOWS) {
         await CAPTURES.shoot(page, "new-folder-clash", win, theme, SIDEBAR, [LINK_TARGET_CUT]);
 
         await openTransferView(page, theme);
-        await page.locator(id("transfer-pane-remote-row-projects")).click({ button: "right" });
+        // New folder is the list's empty-space menu, not a row's (#9714).
+        const paneList = page.locator(id("transfer-pane-remote-list"));
+        const paneBox = (await paneList.boundingBox())!;
+        await paneList.dispatchEvent("contextmenu", {
+          bubbles: true,
+          clientX: paneBox.x + paneBox.width / 2,
+          clientY: paneBox.y + paneBox.height - 8,
+        });
         await page.locator(id("transfer-pane-remote-menu-new-folder")).click();
         const paneField = page.locator(id("transfer-pane-remote-new-folder-input"));
         await expect(paneField).toBeFocused();

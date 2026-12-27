@@ -1108,17 +1108,17 @@ class TestProductRunSettingsThemes(
         """Settings share one compact layout (#5843).
 
         At 1600x900: the numeric settings are short inputs with their unit, the
-        "Default" marker is plain text (not a pill), hints stay on one line, the
+        "Default" marker is the shared neutral badge, hints stay on one line, the
         clear-history buttons are secondary, and the search bar, nav and content
         sit in one centred column instead of the content floating left.
         """
         with self.step(
             "settings.shared-layout",
             "Settings ▸ Appearance, Terminal and Sessions use compact number inputs with "
-            "units, a plain Default marker, one-line hints and one centred page width (#5843); "
+            "units, a neutral Default badge, one-line hints and one centred page width (#5843); "
             "Accessibility, Safety prompts, Monitoring and Plugins keep one-line hints (#5900)",
             expect="A centred settings page with short number boxes (px / lines / sessions), "
-            "plain grey 'Default' text, one-line hints with a '?' and secondary clear buttons",
+            "a neutral boxed 'Default' badge, one-line hints with a '?' and secondary clear buttons",
         ):
             self.driver.resize_window(1600, 900)
             try:
@@ -1181,7 +1181,7 @@ class TestProductRunSettingsThemes(
     def test_14_keyboard_shortcut_editing(self):
         """Settings ▸ Keyboard shortcuts can be edited without guessing (#5842).
 
-        Rows show a visible "Change" and a plain "Default" marker; recording a
+        Rows show a visible "Change", and only a changed row a "Changed" badge; recording a
         chord offers "Reset to default"; Escape cancels; a taken chord names its
         owner with Cancel · Reassign; a plain F5 on a global action is refused
         (terminal programs keep plain function keys); clearing offers Undo.
@@ -1192,7 +1192,7 @@ class TestProductRunSettingsThemes(
             "Settings ▸ Keyboard shortcuts records a new chord via Change, cancels with "
             "Escape, explains conflicts with Cancel · Reassign, refuses a plain function "
             "key and offers Undo after a clear (#5842)",
-            expect="Keyboard shortcut rows with a 'Change' label, grey 'Default' text and, "
+            expect="Keyboard shortcut rows with a 'Change' label, no 'Default' tag and, "
             "after a conflict, a warning line under the row with Cancel and Reassign",
         ):
             self.open_settings_category("keyboard")

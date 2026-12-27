@@ -18,6 +18,7 @@ import type { ServiceCause } from "@/types/generated/ServiceCause";
 import type { TunnelConfig, TunnelState, TunnelStats } from "@/types/tunnel";
 import { formatTimeOfDay } from "@/utils/formatters";
 import { permanentFailureHint } from "@/utils/permanentFailureHint";
+import { ROW_RUN_KEY } from "@/utils/treeRowKeys";
 import { hostChoice, type HostChoice } from "@/utils/hostChoice";
 import {
   serviceAddress,
@@ -312,7 +313,7 @@ const ACTION_LABELS: Record<ServiceActionId, MessageId> = {
 };
 
 /** The key of a row's run control: whatever its hover action does now. */
-export const SERVICE_RUN_KEY = "Space";
+export const SERVICE_RUN_KEY = ROW_RUN_KEY;
 
 /**
  * Keys on the focused row. The run control, whichever it is now, is Space: Start,

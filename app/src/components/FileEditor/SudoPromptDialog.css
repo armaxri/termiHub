@@ -8,41 +8,9 @@
   font-family: var(--font-mono);
 }
 
+/* The facts sit between the lead and the password field. */
 .sudo-prompt__facts {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs);
-  margin: 0 0 var(--spacing-md);
-  padding: var(--spacing-sm);
-  background-color: var(--bg-secondary);
-  /* #5459: --text-muted falls below AA on --bg-secondary in Solarized Light
-     (base01, 4.39:1), so this surface uses the stronger muted token. */
-  --text-muted: var(--text-muted-on-selection);
-  border: 1px solid var(--border-secondary);
-  border-radius: var(--radius-sm);
-}
-
-.sudo-prompt__fact {
-  display: flex;
-  align-items: baseline;
-  gap: var(--spacing-sm);
-  min-width: 0;
-}
-
-.sudo-prompt__fact dt {
-  flex-shrink: 0;
-  width: 44px;
-}
-
-.sudo-prompt__fact dd {
-  margin: 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-primary);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-sm);
+  margin-bottom: var(--spacing-md);
 }
 
 .sudo-prompt__option {

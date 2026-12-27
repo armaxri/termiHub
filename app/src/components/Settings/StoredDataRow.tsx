@@ -34,8 +34,11 @@ export interface StoredDataRowProps {
   notRemoval?: boolean;
   /** Disable the action (nothing stored, or not reachable right now). */
   disabled?: boolean;
-  /** Shown beside the button once the data has been removed. */
-  successMessage: string;
+  /**
+   * Shown beside the button once the data has been removed. Left out when an
+   * Undo toast reports the result instead (Reset all settings, #9433).
+   */
+  successMessage?: string;
   /** Called after a successful clear, e.g. to refresh a count. */
   onCleared?: () => void;
   /** The confirmation dialog, given its open state and result callbacks. */
@@ -69,7 +72,7 @@ export function StoredDataRow({
 
   const handleClose = useCallback(() => setOpen(false), []);
   const handleCleared = useCallback(() => {
-    setResult({ kind: "success", message: successMessage });
+    setResult(successMessage ? { kind: "success", message: successMessage } : null);
     onCleared?.();
   }, [successMessage, onCleared]);
   const handleError = useCallback(

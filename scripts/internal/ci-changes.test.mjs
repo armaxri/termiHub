@@ -438,6 +438,10 @@ describe("live lane path filters (#4618)", () => {
       "app/src/utils/defaultShellConfig.ts",
       "app/src/utils/localShellChoices.ts",
       "tests/system/tests/test_shell_picker.py",
+      // The WSL shell User setting the same job grades (#9528).
+      "app/src/components/Terminal/shellStartFailure.ts",
+      "app/src/utils/connectionErrorHints.ts",
+      "tests/system/tests/test_wsl_docker_shell_user.py",
       // The WSL install itself (#5317).
       ".github/actions/setup-wsl-debian/**",
       "scripts/internal/fetch-wsl-distro.sh",
@@ -641,12 +645,22 @@ describe("code-quality.yml shard drift", () => {
     expect(JSON.parse(m[1])).toEqual(testMatrix(allAreas(), false));
   });
 
+  /** The text of the top-level job `id`, cut at the next top-level job. */
+  const jobText = (id) => {
+    const start = text.indexOf(`\n  ${id}:\n`);
+    expect(start, `job ${id}`).toBeGreaterThan(-1);
+    const rest = text.slice(start + 1);
+    const next = rest.slice(1).search(/\n {2}[a-z][a-z0-9_-]*:\n/);
+    return next === -1 ? rest : rest.slice(0, next + 1);
+  };
+
   it("merges exactly as many vitest blobs as there are Frontend Tests shards", () => {
-    const shards = text.match(/^ {8}shard: \[([0-9, ]+)\]$/m);
+    // Read each value from its own job: other jobs (visual-checks) have shard matrices too.
+    const shards = jobText("frontend-tests").match(/^ {8}shard: \[([0-9, ]+)\]$/m);
     expect(shards, "Frontend Tests shard list not found").not.toBeNull();
     const list = shards[1].split(",").map((n) => Number(n.trim()));
     expect(list).toEqual(Array.from({ length: list.length }, (_, i) => i + 1));
-    const expected = text.match(/^ {6}FRONTEND_TEST_SHARDS: '([0-9]+)'$/m);
+    const expected = jobText("frontend-coverage").match(/^ {6}FRONTEND_TEST_SHARDS: '([0-9]+)'$/m);
     expect(expected, "FRONTEND_TEST_SHARDS not found").not.toBeNull();
     expect(Number(expected[1])).toBe(list.length);
   });

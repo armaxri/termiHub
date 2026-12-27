@@ -1,3 +1,4 @@
+import type { BulkRowMenuItemsProps } from "@/components/Sidebar/BulkRowMenuItems";
 import type { ServiceRowPlace } from "@/components/ServiceListItem";
 import type { InlineRenameInputProps } from "@/components/ui";
 import type { TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
@@ -30,6 +31,8 @@ export interface ServiceRowProps {
   reorder?: ReorderRow;
   /** Where its menu moves it (#9278); none on a chained hop. */
   place?: ServiceRowPlace;
+  /** Its menu while it is part of a multi-selection (#9698). */
+  bulk?: BulkRowMenuItemsProps;
 }
 
 /** What a tunnel or file server row is drawn from. */

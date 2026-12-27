@@ -27,7 +27,6 @@ vi.mock("@/services/api", () => ({
   sftpClose: vi.fn(() => Promise.resolve()),
   sftpListDir: vi.fn(() => Promise.resolve([])),
   sftpRealpath: vi.fn(() => Promise.resolve("/home/alice")),
-  sftpCancelTransfer: vi.fn(() => Promise.resolve()),
   claimSession: vi.fn(() => Promise.resolve(null)),
   releaseSession: vi.fn(() => Promise.resolve(true)),
   listSessionOwners: vi.fn(() => Promise.resolve({})),
@@ -36,172 +35,45 @@ vi.mock("@/services/api", () => ({
 }));
 
 import { useAppStore } from "./appStore";
-import { getAllLeaves } from "@/utils/panelTree";
-import { sftpCancelTransfer, listSessionOwners, type TransferProgress } from "@/services/api";
+import { listSessionOwners } from "@/services/api";
 import { onFrontendLog } from "@/utils/frontendLog";
 import type { LogEntry } from "@/types/terminal";
-import { layoutState } from "@/test/layoutState";
 
-/** Seed one live terminal tab bound to `sessionId` so this window renders it locally. */
-function seedLiveTab(sessionId: string): void {
-  useAppStore.getState().addTab("bash", "local");
-  const leaf = getAllLeaves(layoutState().rootPanel)[0];
-  useAppStore.getState().setTabSessionId(leaf.tabs[0].id, sessionId);
-}
-
-function progress(overrides: Partial<TransferProgress> = {}): TransferProgress {
-  return {
-    transferId: "t1",
-    sessionId: "sess-a",
-    direction: "download",
-    fileName: "file.txt",
-    transferred: 0,
-    total: 100,
-    phase: "transferring",
-    ...overrides,
-  };
-}
-
-describe("appStore — SFTP transfer progress (S2/D3)", () => {
+/**
+ * The session-ownership mirror (#1964). Transfer rows live in the shared
+ * `transfers` region (#2229), so `appStore` keeps no transfer map of its own
+ * (#9440); what remains here is the `session → window` map the tab bar and the
+ * status bar read.
+ */
+describe("appStore — session ownership mirror (#1964)", () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());
     vi.clearAllMocks();
-    vi.mocked(sftpCancelTransfer).mockResolvedValue(undefined);
   });
 
-  describe("applyTransferProgress drives the transfers map", () => {
-    it("adds a row on the first transferring event", () => {
-      useAppStore.getState().applyTransferProgress(progress());
-
-      const t = useAppStore.getState().transfers["t1"];
-      expect(t).toEqual({
-        transferId: "t1",
-        sessionId: "sess-a",
-        direction: "download",
-        fileName: "file.txt",
-        transferred: 0,
-        total: 100,
-        phase: "transferring",
-      });
-    });
-
-    it("updates the same row (bytes/phase) on subsequent transferring events", () => {
-      const store = useAppStore.getState();
-      store.applyTransferProgress(progress());
-      store.applyTransferProgress(progress({ transferred: 50 }));
-
-      const transfers = useAppStore.getState().transfers;
-      expect(Object.keys(transfers)).toHaveLength(1);
-      expect(transfers["t1"].transferred).toBe(50);
-    });
-
-    it("tracks multiple concurrent transfers independently", () => {
-      const store = useAppStore.getState();
-      store.applyTransferProgress(progress({ transferId: "t1" }));
-      store.applyTransferProgress(progress({ transferId: "t2", sessionId: "sess-b" }));
-
-      const transfers = useAppStore.getState().transfers;
-      expect(Object.keys(transfers).sort()).toEqual(["t1", "t2"]);
-    });
+  it("keeps no transient transfers map (#9440)", () => {
+    const state = useAppStore.getState() as unknown as Record<string, unknown>;
+    expect(state).not.toHaveProperty("transfers");
+    expect(state).not.toHaveProperty("applyTransferProgress");
+    expect(state).not.toHaveProperty("cancelTransfer");
+    expect(state).not.toHaveProperty("releasedTransferSessions");
   });
 
-  describe("terminal-phase cleanup clears the row", () => {
-    it.each(["done", "cancelled", "error"] as const)("clears the row on %s", (phase) => {
-      const store = useAppStore.getState();
-      store.applyTransferProgress(progress());
-      expect(useAppStore.getState().transfers["t1"]).toBeDefined();
-
-      store.applyTransferProgress(progress({ phase }));
-      expect(useAppStore.getState().transfers["t1"]).toBeUndefined();
-    });
-
-    it("leaves other transfers intact when one reaches a terminal phase", () => {
-      const store = useAppStore.getState();
-      store.applyTransferProgress(progress({ transferId: "t1" }));
-      store.applyTransferProgress(progress({ transferId: "t2" }));
-
-      store.applyTransferProgress(progress({ transferId: "t1", phase: "done" }));
-
-      const transfers = useAppStore.getState().transfers;
-      expect(transfers["t1"]).toBeUndefined();
-      expect(transfers["t2"]).toBeDefined();
-    });
-  });
-
-  describe("window-scoped folding (#1964)", () => {
-    it("folds a transfer for a session with no ownership entry (background / single-window)", () => {
-      // sessionOwners is empty by default → unclaimed session folds everywhere,
-      // preserving single-window behavior and background/spawned transfers.
-      useAppStore.getState().applyTransferProgress(progress({ sessionId: "sess-a" }));
-      expect(useAppStore.getState().transfers["t1"]).toBeDefined();
-    });
-
-    it("suppresses a transfer for a session owned by another window", () => {
-      useAppStore.setState({ windowLabel: "main", sessionOwners: { "sess-a": "win-1" } });
-      useAppStore.getState().applyTransferProgress(progress({ sessionId: "sess-a" }));
-      expect(useAppStore.getState().transfers["t1"]).toBeUndefined();
-    });
-
-    it("folds a transfer for a session this window owns in the map", () => {
-      useAppStore.setState({ windowLabel: "main", sessionOwners: { "sess-a": "main" } });
-      useAppStore.getState().applyTransferProgress(progress({ sessionId: "sess-a" }));
-      expect(useAppStore.getState().transfers["t1"]).toBeDefined();
-    });
-
-    it("folds a transfer this window renders locally even if a stale map says otherwise", () => {
-      // A live tab in this window binds sess-a, so this window renders it locally
-      // and is authoritative regardless of how stale the ownership snapshot is.
-      seedLiveTab("sess-a");
-      useAppStore.setState({ windowLabel: "main", sessionOwners: { "sess-a": "win-1" } });
-      useAppStore.getState().applyTransferProgress(progress({ sessionId: "sess-a" }));
-      expect(useAppStore.getState().transfers["t1"]).toBeDefined();
-    });
-  });
-
-  describe("setSessionOwners prunes foreign rows (#1964)", () => {
-    it("drops a folded row once the map shows another window owns its session", () => {
-      const store = useAppStore.getState();
-      store.applyTransferProgress(progress({ transferId: "t1", sessionId: "sess-a" }));
-      expect(useAppStore.getState().transfers["t1"]).toBeDefined();
-
+  describe("setSessionOwners", () => {
+    it("replaces the mirrored map with the snapshot", () => {
+      useAppStore.setState({ sessionOwners: { "sess-old": "main" } });
       useAppStore.getState().setSessionOwners({ "sess-a": "win-1" });
-      expect(useAppStore.getState().transfers["t1"]).toBeUndefined();
-    });
-
-    it("keeps rows for sessions this window owns or renders locally", () => {
-      // A live tab binds sess-local, so this window renders it locally.
-      seedLiveTab("sess-local");
-      useAppStore.setState({ windowLabel: "main" });
-      const store = useAppStore.getState();
-      store.applyTransferProgress(progress({ transferId: "t-own", sessionId: "sess-own" }));
-      store.applyTransferProgress(progress({ transferId: "t-local", sessionId: "sess-local" }));
-      store.applyTransferProgress(progress({ transferId: "t-foreign", sessionId: "sess-foreign" }));
-
-      useAppStore.getState().setSessionOwners({
-        "sess-own": "main",
-        "sess-local": "win-1", // stale — but locally rendered, so kept
-        "sess-foreign": "win-1",
-      });
-
-      const transfers = useAppStore.getState().transfers;
-      expect(transfers["t-own"]).toBeDefined();
-      expect(transfers["t-local"]).toBeDefined();
-      expect(transfers["t-foreign"]).toBeUndefined();
+      expect(useAppStore.getState().sessionOwners).toEqual({ "sess-a": "win-1" });
     });
   });
 
   describe("refreshSessionOwners", () => {
-    it("mirrors the backend map and prunes foreign rows", async () => {
+    it("mirrors the backend map", async () => {
       vi.mocked(listSessionOwners).mockResolvedValueOnce({ "sess-a": "win-1" });
-      useAppStore
-        .getState()
-        .applyTransferProgress(progress({ transferId: "t1", sessionId: "sess-a" }));
-      expect(useAppStore.getState().transfers["t1"]).toBeDefined();
 
       await useAppStore.getState().refreshSessionOwners();
 
       expect(useAppStore.getState().sessionOwners).toEqual({ "sess-a": "win-1" });
-      expect(useAppStore.getState().transfers["t1"]).toBeUndefined();
     });
 
     it("leaves the map unchanged when the backend refetch fails", async () => {
@@ -221,14 +93,6 @@ describe("appStore — SFTP transfer progress (S2/D3)", () => {
       expect(logged).toContainEqual(
         expect.objectContaining({ level: "WARN", message: expect.stringContaining("ipc down") })
       );
-    });
-  });
-
-  describe("cancelTransfer", () => {
-    it("invokes sftpCancelTransfer with the id", async () => {
-      useAppStore.getState().applyTransferProgress(progress());
-      await useAppStore.getState().cancelTransfer("t1");
-      expect(sftpCancelTransfer).toHaveBeenCalledWith("t1");
     });
   });
 });

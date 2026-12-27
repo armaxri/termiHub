@@ -9,6 +9,7 @@ import { useAppStore } from "@/store/appStore";
 import { seedSettings, setupSettingsRegion } from "@/test/settingsRegionTestHarness";
 import { resetTerminalTextSize, stepTerminalTextSize } from "@/services/terminalTextSize";
 import { clearOverrides, getActionAccelerator, setOverride } from "@/services/keybindings";
+import { attachTerminalWheelZoom } from "./terminalWheelZoom";
 import {
   TERMINAL_TEXT_SIZE_INDICATOR_MS,
   TerminalTextSizeIndicator,
@@ -101,5 +102,55 @@ describe("TerminalTextSizeIndicator", () => {
     render("tab-a");
     act(() => stepTerminalTextSize("tab-b", 1));
     expect(indicator()).toBeNull();
+  });
+
+  describe("at a limit of the 8-32 px range (#9460)", () => {
+    const limitHint = () =>
+      container.querySelector('[data-testid="terminal-text-size-limit-hint"]')?.textContent;
+
+    it("says largest when a Bigger press at 32 px changes nothing", () => {
+      render("tab-a");
+      act(() => stepTerminalTextSize("tab-a", 18));
+      act(() => stepTerminalTextSize("tab-a", 1));
+      const reset = getActionAccelerator("reset-terminal-text");
+      expect(indicator()?.textContent).toBe(`Text 32 px · largest · ${reset} resets`);
+      expect(limitHint()).toBe(" · largest");
+    });
+
+    it("says smallest when a Smaller press at 8 px changes nothing", () => {
+      render("tab-a");
+      act(() => stepTerminalTextSize("tab-a", -6));
+      act(() => stepTerminalTextSize("tab-a", -1));
+      expect(indicator()?.textContent).toMatch(/^Text 8 px · smallest · /);
+    });
+
+    it("says nothing about a limit inside the range", () => {
+      render("tab-a");
+      act(() => stepTerminalTextSize("tab-a", 17));
+      expect(indicator()?.textContent).toMatch(/^Text 31 px · /);
+      expect(limitHint()).toBeUndefined();
+    });
+
+    it("says largest for a Ctrl+wheel step at 32 px", () => {
+      render("tab-a");
+      act(() => stepTerminalTextSize("tab-a", 18));
+      const el = document.createElement("div");
+      container.appendChild(el);
+      const zoom = attachTerminalWheelZoom(el, {
+        platform: "linux",
+        isMouseReportingActive: () => false,
+        step: (delta) => stepTerminalTextSize("tab-a", delta),
+      });
+      act(() => vi.advanceTimersByTime(TERMINAL_TEXT_SIZE_INDICATOR_MS));
+      expect(indicator()).toBeNull();
+      act(() => {
+        el.dispatchEvent(
+          new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -100 })
+        );
+      });
+      zoom.dispose();
+      expect(limitHint()).toBe(" · largest");
+      expect(useAppStore.getState().tabTextSize["tab-a"]).toBe(32);
+    });
   });
 });

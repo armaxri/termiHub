@@ -29,9 +29,7 @@
 }
 
 .x-server-setup__body-text,
-.x-server-setup__step,
-.x-server-setup__hint,
-.x-server-setup__error-message {
+.x-server-setup__step {
   margin: 0;
   font-size: var(--font-size-sm);
   line-height: 1.5;
@@ -39,10 +37,6 @@
 }
 
 .x-server-setup__step {
-  color: var(--text-primary);
-}
-
-.x-server-setup__error-message {
   color: var(--text-primary);
 }
 

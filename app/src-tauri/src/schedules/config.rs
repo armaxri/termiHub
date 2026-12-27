@@ -200,6 +200,11 @@ pub struct ScheduleRunResult {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub catch_up: bool,
+    /// `true` when the user started it with the row's "Run now…" (#9551),
+    /// not its rule.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub manual: bool,
     /// Present only for a skipped slot that was missed (termiHub was closed or
     /// the computer was asleep, #6024): RFC 3339 time the run was due.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -398,6 +403,7 @@ mod tests {
             outcome: ScheduleRunOutcome::Skipped,
             message: Some("why".into()),
             catch_up: false,
+            manual: false,
             missed_due_at: None,
         };
         let s = serde_json::to_string(&r).unwrap();

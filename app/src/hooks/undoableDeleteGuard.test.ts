@@ -48,7 +48,9 @@ const LISTS: Record<string, string> = {
   tunnels: "hooks/useTunnelDeleteConfirm.ts",
   "file servers": "components/ServicesSidebar/useFileServerActions.ts",
   monitors: "components/NetworkTools/monitorDelete.ts",
+  "wake-on-lan devices": "components/NetworkTools/WolDeviceList.tsx",
   "recent sessions": "components/RecentSessionsSidebar/RecentSessionsSidebar.tsx",
+  "network tool history": "components/NetworkTools/NetworkToolHistory.tsx",
   "custom themes": "components/Settings/AppearanceSettings.tsx",
 };
 
@@ -101,7 +103,15 @@ describe("one delete flow (#7909)", () => {
       .filter(({ source }) => /<ConfirmDeleteDialog\b/.test(source))
       .map(({ path }) => path)
       .sort();
-    expect(users).toEqual(["hooks/useFileDelete.tsx", "hooks/useUndoableDelete.tsx"].sort());
+    // A shared credential's secret cannot be put back either: its delete
+    // always asks, through the same dialog, with no Undo (#9688).
+    expect(users).toEqual(
+      [
+        "components/Settings/SharedCredentialsSettings.tsx",
+        "hooks/useFileDelete.tsx",
+        "hooks/useUndoableDelete.tsx",
+      ].sort()
+    );
   });
 
   it("the custom theme delete has no flow of its own (#7940)", () => {

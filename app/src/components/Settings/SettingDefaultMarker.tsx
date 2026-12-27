@@ -1,5 +1,5 @@
 import { RotateCcw } from "lucide-react";
-import { Button } from "@/components/ui";
+import { Badge, Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t, tf } from "@/i18n/catalog";
 import "./SettingDefaultMarker.css";
@@ -23,11 +23,11 @@ export interface SettingDefaultMarkerProps {
 
 /**
  * The label-row marker of a setting that follows a built-in default (#5632).
- * At the default it is plain, muted "Default" text — not a pill, so it never
- * looks clickable (#5843); once the value is overridden it becomes an explicit
- * "Reset to default" button. It sits on
- * the label row (via `SettingsField`'s `labelAccessory`), so the control below
- * spans the same width as every other control on the page.
+ * At the default it is the shared neutral status `Badge` reading "Default"
+ * (#9674), a read-only tag with no hover; once the value is overridden it
+ * becomes an explicit "Reset to default" button. It sits on the label row (via
+ * `SettingsField`'s `labelAccessory`), so the control below spans the same
+ * width as every other control on the page.
  */
 export function SettingDefaultMarker({
   isDefault,
@@ -42,9 +42,9 @@ export function SettingDefaultMarker({
   const resetId = resetTestId ?? (testId ? `${testId}-reset` : undefined);
   if (isDefault) {
     return (
-      <span className="settings-default-marker__tag" data-testid={defaultId}>
+      <Badge className="settings-default-marker__tag" data-testid={defaultId}>
         {t("settings.default.tag")}
-      </span>
+      </Badge>
     );
   }
   const resetLabel =

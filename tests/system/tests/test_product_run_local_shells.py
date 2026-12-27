@@ -79,7 +79,7 @@ def test_grade_the_whole_list_counts_shells_outside_the_run_order():
 
 
 def test_grade_open_list_as_wide_as_the_field_with_paths_passes():
-    text = "zsh (default)/bin/zshfish/opt/homebrew/bin/fishCustom..."
+    text = "Zshdefault/bin/zshFish/opt/homebrew/bin/fish"
     installed = {"zsh": "/bin/zsh", "fish": "/opt/homebrew/bin/fish"}
     assert open_list_problems(420, 420, text, installed) == []
 
@@ -116,7 +116,7 @@ def test_grade_only_executable_files_count_as_installed(tmp_path):
 
 
 class _FakeShellList:
-    """A Select whose open list makes the page inert, like Radix (#6321)."""
+    """A shell list whose open list makes the page inert, like Radix (#6321)."""
 
     def __init__(self, escapes_to_close: int = 1):
         self.open = False
@@ -135,7 +135,7 @@ class _FakeShellList:
 
     def select_options(self, test_id: str) -> list[str]:
         self.calls.append("select_options")
-        return ["zsh", "nushell", "custom"] if self.open else []
+        return ["zsh", "nushell"] if self.open else []
 
     def close_menus(self) -> list[str]:
         self.calls.append("close_menus")
@@ -157,9 +157,9 @@ def test_grade_the_open_list_is_opened_once_captured_read_and_closed():
     driver = _FakeShellList()
     shots: list[bool] = []
     offered = read_open_shell_list(driver, _poll, lambda: shots.append(driver.open))
-    assert offered == ["zsh", "nushell", "custom"]
+    assert offered == ["zsh", "nushell"]
     assert shots == [True], "the capture shows the open list"
-    assert driver.calls == ["click field-shell", "select_options", "close_menus"]
+    assert driver.calls == ["click field-shell-toggle", "select_options", "close_menus"]
     assert not driver.open, "the list is closed before the next click"
     driver.click("connection-editor-cancel")  # the step's next click works
 
@@ -168,7 +168,7 @@ def test_grade_an_already_open_list_is_not_clicked_and_escape_is_retried():
     driver = _FakeShellList(escapes_to_close=2)
     driver.open = True
     read_open_shell_list(driver, _poll, lambda: None)
-    assert "click field-shell" not in driver.calls
+    assert "click field-shell-toggle" not in driver.calls
     assert driver.calls.count("close_menus") == 2
     assert not driver.open
 

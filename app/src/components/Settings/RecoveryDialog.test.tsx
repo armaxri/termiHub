@@ -219,6 +219,76 @@ describe("RecoveryDialog", () => {
     });
   });
 
+  describe("the footer fits one row at the minimum window (#9667)", () => {
+    function footerButtons(): string[] {
+      const foot = document.querySelector(".ui-modal__foot")!;
+      return [...foot.querySelectorAll("button")].map((b) => b.dataset.testid ?? "");
+    }
+
+    it("both kinds: only Close and the primary, which is last and focused", () => {
+      act(() => {
+        root.render(
+          <RecoveryDialog
+            open={true}
+            onOpenChange={vi.fn()}
+            warnings={[NEWER, BACKED_UP, UNAVAILABLE]}
+          />
+        );
+      });
+      expect(footerButtons()).toEqual([
+        "recovery-dialog-restart",
+        "recovery-dialog-close",
+        "recovery-dialog-get-latest",
+      ]);
+      expect(document.activeElement).toBe(query("recovery-dialog-get-latest"));
+    });
+
+    it("Show folder is a row action on the rows that have a folder", async () => {
+      const api = await import("@/services/api");
+      act(() => {
+        root.render(
+          <RecoveryDialog open={true} onOpenChange={vi.fn()} warnings={[NEWER, BACKED_UP]} />
+        );
+      });
+      expect(footerButtons()).toEqual(["recovery-dialog-close", "recovery-dialog-get-latest"]);
+      const newerRow = query("recovery-dialog-newer-list")!;
+      const backupRow = query("recovery-dialog-recovered-list")!;
+      const newerShow = newerRow.querySelector<HTMLElement>(
+        '[data-testid="recovery-dialog-show-folder"]'
+      )!;
+      const backupShow = backupRow.querySelector<HTMLElement>(
+        '[data-testid="recovery-dialog-show-folder"]'
+      )!;
+      vi.mocked(api.localOpenFolder).mockClear();
+      await act(async () => backupShow.click());
+      expect(api.localOpenFolder).toHaveBeenLastCalledWith("/home/me/.config/termihub");
+      await act(async () => newerShow.click());
+      expect(api.getConfigDir).toHaveBeenCalled();
+      expect(api.localOpenFolder).toHaveBeenCalledTimes(2);
+    });
+
+    it("Restart, when it leads, is rightmost and focused", () => {
+      act(() => {
+        root.render(<RecoveryDialog open={true} onOpenChange={vi.fn()} warnings={[UNAVAILABLE]} />);
+      });
+      expect(footerButtons()).toEqual(["recovery-dialog-close", "recovery-dialog-restart"]);
+      expect(document.activeElement).toBe(query("recovery-dialog-restart"));
+    });
+
+    it("a row without a backup offers no folder action", () => {
+      act(() => {
+        root.render(
+          <RecoveryDialog open={true} onOpenChange={vi.fn()} warnings={[BACKED_UP, DEFAULTS]} />
+        );
+      });
+      const rows = query("recovery-dialog-recovered-list")!.querySelectorAll("li");
+      expect(rows[0].querySelector('[data-testid="recovery-dialog-show-folder"]')).not.toBeNull();
+      expect(rows[1].querySelector('[data-testid="recovery-dialog-show-folder"]')).toBeNull();
+      expect(footerButtons()).toEqual(["recovery-dialog-close"]);
+      expect(document.activeElement).toBe(query("recovery-dialog-close"));
+    });
+  });
+
   describe("the lead matches the rows (#9370)", () => {
     function render(warnings: RecoveryWarning[]) {
       act(() => {

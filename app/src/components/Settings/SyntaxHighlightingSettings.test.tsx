@@ -136,7 +136,7 @@ describe("SyntaxHighlightingSettings", () => {
 
   it("renders a color swatch and example for each rule", () => {
     renderWith(defaultSettings);
-    const rows = container.querySelectorAll(".syntax-rule");
+    const rows = container.querySelectorAll(".ui-list-row");
     expect(rows.length).toBe(BUILTIN_RULES.length);
     const firstSwatch = rows[0].querySelector(".syntax-rule__swatch") as HTMLElement;
     expect(firstSwatch).not.toBeNull();
@@ -162,7 +162,7 @@ describe("SyntaxHighlightingSettings", () => {
       );
     });
     expect(masterToggle()).toBeNull();
-    expect(container.querySelector(".syntax-rule")).toBeNull();
+    expect(container.querySelector(".ui-list-row")).toBeNull();
   });
 
   it("shows the section when visibleFields includes syntaxHighlighting", () => {

@@ -87,7 +87,7 @@ describe("OpenConnectionsModal — X Servers section", () => {
     expect(row).not.toBeNull();
     expect(row?.textContent).toContain("VcXsrv");
     expect(row?.textContent).toContain("display :0");
-    expect(row?.querySelector(".oc-row__badge--managed")).not.toBeNull();
+    expect(row?.querySelector('.oc-row__state[data-state="managed"]')).not.toBeNull();
 
     const stopBtn = document.querySelector(
       '[data-testid="open-connections-x-server-stop"]'
@@ -165,7 +165,7 @@ describe("OpenConnectionsModal — X Servers section", () => {
 
     const row = document.querySelector('[data-testid="open-connections-x-server-row"]');
     expect(row?.textContent).toContain("External X server");
-    expect(row?.querySelector(".oc-row__badge--external")).not.toBeNull();
+    expect(row?.querySelector('.oc-row__state[data-state="external"]')).not.toBeNull();
 
     // No per-row Stop button and no bulk Kill All button in the header.
     expect(document.querySelector('[data-testid="open-connections-x-server-stop"]')).toBeNull();

@@ -1,5 +1,7 @@
 import { useId, type ReactNode } from "react";
+import { Folder } from "lucide-react";
 import { Checkbox } from "./Checkbox";
+import { ICON_SIZE } from "./iconSize";
 import { InlineStatus } from "./InlineStatus";
 import "./ui.css";
 
@@ -174,6 +176,74 @@ export function PickGroup({
         </label>
       </div>
       <ul className="ui-pick-list">{children}</ul>
+    </li>
+  );
+}
+
+/** Props for {@link PickFolder}. */
+export interface PickFolderProps {
+  /** The folder's name (or its path, e.g. "Work / Dev"). */
+  name: ReactNode;
+  /** How many pickable rows the folder holds, nested folders included. */
+  total: number;
+  /** How many of them are ticked. */
+  ticked: number;
+  /** Ticks (`true`) or clears (`false`) everything in the folder. */
+  onCheckedChange: (checked: boolean) => void;
+  /** Accessible name of the folder's box. */
+  checkboxLabel: string;
+  /** What is in the folder: rows and nested {@link PickFolder}s. */
+  children: ReactNode;
+  /**
+   * Prefix of the test ids: `<prefix>` on the `<li>`, `<prefix>-check` on the
+   * box, `<prefix>-label` on the name.
+   */
+  testIdPrefix: string;
+}
+
+/**
+ * A folder inside a pick list (#9664): folder icon, a tri-state box over
+ * everything in it, and its rows indented under it, like the sidebars' folder
+ * trees. Ticking the box ticks everything in the folder; with all ticked it
+ * clears them. The one folder row of every "pick connections by folder" list
+ * (the export picker, the schedule and trigger connection pickers) — same look,
+ * same implementation. A group that is not a folder (a window's tabs) is a
+ * {@link PickGroup}.
+ */
+export function PickFolder({
+  name,
+  total,
+  ticked,
+  onCheckedChange,
+  checkboxLabel,
+  children,
+  testIdPrefix,
+}: PickFolderProps) {
+  const boxId = useId();
+  return (
+    <li className="ui-pick-folder" data-testid={testIdPrefix}>
+      <div className="ui-pick-folder__head">
+        <Checkbox
+          id={boxId}
+          checked={pickBoxState(ticked, total)}
+          onCheckedChange={onCheckedChange}
+          disabled={total === 0}
+          aria-label={checkboxLabel}
+          data-testid={`${testIdPrefix}-check`}
+        />
+        <Folder size={ICON_SIZE.sm} aria-hidden className="ui-pick-folder__icon" />
+        <label
+          htmlFor={boxId}
+          className="ui-pick-folder__label"
+          data-disabled={total === 0 || undefined}
+          data-testid={`${testIdPrefix}-label`}
+        >
+          {name}
+        </label>
+      </div>
+      <ul className="ui-pick-folder__children" data-testid={`${testIdPrefix}-children`}>
+        {children}
+      </ul>
     </li>
   );
 }

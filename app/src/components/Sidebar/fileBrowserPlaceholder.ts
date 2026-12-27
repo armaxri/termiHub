@@ -2,6 +2,7 @@ import type { ConnectionTypeInfo } from "@/services/api";
 import type { RemoteDesktopFilesStatus } from "@/hooks/useRemoteDesktopFiles";
 import type { FileChannelUnavailable } from "@/types/generated/FileChannelUnavailable";
 import { unavailableCopy } from "@/components/RemoteDesktop/fileTransfer";
+import { AGENT_FEATURE_OFF_REASON } from "@/utils/agentFeatures";
 
 /**
  * Why the File Browser has nothing to list (#5299).
@@ -18,6 +19,9 @@ import { unavailableCopy } from "@/components/RemoteDesktop/fileTransfer";
  *   system").
  * - `disabled` — the type can browse files, but browsing is turned off for this
  *   connection (per-connection override or the global setting).
+ * - `agent-disabled` — an agent session whose type can browse files, but the
+ *   agent's own File browser switch is off (#9472): the reason line
+ *   {@link AGENT_FEATURE_OFF_REASON} and an **Edit agent** action.
  * - `connecting` — the type can browse files, but the session is not up yet.
  * - `transfer-view` — a transfer view (#9288): its files are in its own two
  *   panes. The tab has no session of its own, so it must never read as
@@ -34,6 +38,7 @@ export type FileBrowserPlaceholder =
   | { kind: "no-tab" }
   | { kind: "unsupported"; typeLabel: string }
   | { kind: "disabled" }
+  | { kind: "agent-disabled"; agentId: string }
   | { kind: "connecting" }
   | { kind: "transfer-view" }
   | { kind: "remote-files-ready"; host: string }
@@ -58,6 +63,8 @@ export function fileBrowserPlaceholderTitle(placeholder: FileBrowserStatusPlaceh
       return `${placeholder.typeLabel} connections have no file system`;
     case "disabled":
       return "File browsing is turned off for this connection";
+    case "agent-disabled":
+      return "File browsing is turned off for this agent";
     case "connecting":
       return "Waiting for the connection to open";
     case "transfer-view":
@@ -75,6 +82,7 @@ export function fileBrowserPlaceholderTitle(placeholder: FileBrowserStatusPlaceh
 export function fileBrowserPlaceholderDescription(
   placeholder: FileBrowserStatusPlaceholder
 ): string | undefined {
+  if (placeholder.kind === "agent-disabled") return AGENT_FEATURE_OFF_REASON;
   return placeholder.kind === "remote-files-unavailable"
     ? unavailableCopy(placeholder.reason).hint
     : undefined;
@@ -99,6 +107,13 @@ export interface FileBrowserPlaceholderInput {
    * `undefined` when the agent (or its type) is unknown.
    */
   agentTypeInfo?: ConnectionTypeInfo;
+  /** For a `remote-session` tab: the id of the agent hosting it, when known. */
+  agentId?: string;
+  /**
+   * For a `remote-session` tab: whether the agent's own File browser switch is
+   * on (`agentFeatureEnabled`, #9472). Absent reads as on.
+   */
+  agentFileBrowserEnabled?: boolean;
   /**
    * For a `remote-desktop` tab: its file route as the tab resolved it
    * (`remoteDesktopFileRouteStore`), or `null`/`undefined` when unknown.
@@ -125,6 +140,9 @@ export function resolveFileBrowserPlaceholder(
     const info = input.agentTypeInfo;
     if (!info) return { kind: "unavailable" };
     if (!info.capabilities.fileBrowser) return { kind: "unsupported", typeLabel: info.displayName };
+    if (input.agentFileBrowserEnabled === false && input.agentId) {
+      return { kind: "agent-disabled", agentId: input.agentId };
+    }
     return input.fileBrowserEnabled ? { kind: "unavailable" } : { kind: "disabled" };
   }
 

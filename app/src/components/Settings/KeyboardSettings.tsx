@@ -46,7 +46,7 @@ import { KeybindingRow, type RecordRejection } from "./KeybindingRow";
 import type { RowNotice } from "./KeybindingNoticeRow";
 import { rowCollisionOf } from "./KeybindingCollisionNote";
 import { exportCheatSheet } from "@/utils/cheatSheetPdf";
-import { Button, Checkbox, Chip, EmptyState, Field, SearchInput } from "@/components/ui";
+import { Badge, Button, Checkbox, Chip, EmptyState, Field, SearchInput } from "@/components/ui";
 import { hasVisibleKeyboardField, KeyboardBehaviourFields } from "./KeyboardBehaviourFields";
 import { showUndoToast } from "@/utils/undoableDelete";
 import { restoreKeybindings } from "./restoreKeybindings";
@@ -648,9 +648,8 @@ export function KeyboardSettings({
       </div>
 
       <p className="keyboard-settings__legend" data-testid="keyboard-settings-legend">
-        Rows marked <span className="keyboard-settings__changed-tag">Changed</span> are shortcuts
-        you changed; every other row uses its default. Clear removes a shortcut, Reset to default
-        brings back the built-in one.
+        Rows marked <Badge>Changed</Badge> are shortcuts you changed; every other row uses its
+        default. Clear removes a shortcut, Reset to default brings back the built-in one.
       </p>
 
       {groupedBindings.length === 0 && (

@@ -26,35 +26,10 @@
   overflow-wrap: anywhere;
 }
 
-/* The known_hosts replace confirmation (#8252): label above value, every
-   fingerprint and the file path in full. */
+/* The known_hosts replace confirmation (#8252): its facts are the shared
+   DetailsList (#9678), every fingerprint and the file path in full. */
 .ssh-known-hosts-replace__facts {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-sm);
   margin: var(--spacing-sm) 0;
-}
-
-.ssh-known-hosts-replace__fact {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xxs);
-}
-
-.ssh-known-hosts-replace__fact dt {
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-}
-
-.ssh-known-hosts-replace__fact dd {
-  margin: 0;
-  min-width: 0;
-}
-
-.ssh-known-hosts-replace__file {
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  overflow-wrap: anywhere;
 }
 
 .ssh-known-hosts-replace__backup {

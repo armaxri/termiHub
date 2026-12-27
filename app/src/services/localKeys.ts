@@ -180,6 +180,18 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
         keys: ["Enter"],
         action: "Open the item's editor, or launch it where launching is its main action",
       },
+      // One run key in every list (#9554), as Space on a connection or a service.
+      {
+        id: "run",
+        keys: ["Space"],
+        action:
+          "Run or stop an automation, switch a schedule on or off, or pause, resume or stop a monitor",
+      },
+      {
+        id: "run-alias",
+        keys: ["Mod+Enter"],
+        action: "Automations: run the automation, as Space does",
+      },
       menuKey("Open the row's menu (the same menu as right-click and its … button)"),
       { id: "rename", keys: ["F2"], action: "Rename the item in place" },
       {
@@ -362,7 +374,7 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
       },
       { id: "toggle", keys: ["Space"], action: "Select or unselect the row" },
       { id: "select-all", keys: ["Mod+A"], action: "Select all rows" },
-      { id: "open", keys: ["Enter"], action: "Open the folder" },
+      { id: "open", keys: ["Enter"], action: "Open the folder, or the file in the editor" },
       { id: "up", keys: ["Backspace"], action: "Go up one folder" },
       { id: "copy", keys: ["F5"], action: "Copy the selection to the other pane" },
       {
@@ -413,6 +425,24 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
     keys: [
       { id: "next", keys: ["Enter"], action: "Go to the next match" },
       { id: "previous", keys: ["Shift+Enter"], action: "Go to the previous match" },
+      {
+        id: "toggle-case",
+        keys: ["Alt+C"],
+        macKeys: ["Mod+Alt+C"],
+        action: "Toggle Match case",
+      },
+      {
+        id: "toggle-whole-word",
+        keys: ["Alt+W"],
+        macKeys: ["Mod+Alt+W"],
+        action: "Toggle Match whole word",
+      },
+      {
+        id: "toggle-regex",
+        keys: ["Alt+R"],
+        macKeys: ["Mod+Alt+R"],
+        action: "Toggle Use regular expression",
+      },
       { id: "close", keys: ["Escape"], action: "Close the search bar" },
     ],
   },

@@ -46,9 +46,9 @@ import {
 } from "@/components/ui";
 import { TransferSummaryChip } from "@/components/TransferQueue";
 import { useFileBrowser } from "@/hooks/useFileBrowser";
-import { onVscodeEditComplete } from "@/services/events";
-import { showVscodeEditOutcome } from "./vscodeEditFeedback";
-import { getHomeDir, localMoveToTrash, localOpenFolder, vscodeEditUpload } from "@/services/api";
+import { offersVscodeRows } from "@/hooks/sessionFileCapabilities";
+import { openEntryInVscode, useVscodeEditFeedback } from "./vscodeEditFeedback";
+import { getHomeDir, localMoveToTrash, localOpenFolder } from "@/services/api";
 import { sendInputDetached } from "@/services/detachedSessionInput";
 import { FileEntry } from "@/types/connection";
 import type { ConnectionTypeInfo } from "@/services/api";
@@ -82,14 +82,17 @@ import {
   resolveFileBrowserPlaceholder,
   type FileBrowserStatusPlaceholder,
 } from "./fileBrowserPlaceholder";
-import { PermissionsDialog } from "./PermissionsDialog";
-import { OwnerDialog } from "./OwnerDialog";
-import type { OwnerValue } from "@/utils/fileOwner";
-import { SymlinkDialog } from "./SymlinkDialog";
+import { agentFeatureEnabled, EDIT_AGENT_LABEL } from "@/utils/agentFeatures";
+import {
+  showFileOpFailure as showFileOpFailureToast,
+  useFileAttributeDialogs,
+  type FileAttributeAction,
+} from "./useFileAttributeDialogs";
 import {
   FileBrowserPathBar,
   historyMouseButton,
   historyShortcut,
+  isFileUndoShortcut,
   isEditPathShortcut,
   type FileBrowserPathBarHandle,
   type NavHistoryDirection,
@@ -134,7 +137,7 @@ import { useFileBookmarkScope, useFileBrowserOwnerTab } from "@/hooks/useFileBoo
 import { fileBrowserHost, remoteHostLabel } from "@/utils/fileBrowserHost";
 import { FileBrowserHostLabel } from "./FileBrowserHostLabel";
 import { OpenTerminalHereMenuItem } from "./OpenTerminalHereMenuItem";
-import { useOpenTerminalHere } from "./openTerminalHere";
+import { useOpenTerminalHere, type OpenTerminalHereSource } from "./openTerminalHere";
 import { useRemoteDesktopBrowseStore } from "@/store/remoteDesktopBrowseStore";
 import { RemoteDesktopBrowseRoute } from "@/components/RemoteDesktop/RemoteDesktopBrowseRoute";
 import { openRemoteDesktopBrowser } from "@/components/RemoteDesktop/browseRemoteFiles";
@@ -169,7 +172,8 @@ import {
   SessionLinkLine,
   sessionLinkChangesUnavailable,
 } from "@/components/SessionLink/sessionLinkNotice";
-import { normalizeDirPath, parentDir } from "@/utils/paths";
+import { joinPath, normalizeDirPath, parentDir } from "@/utils/paths";
+import { fileUndoPlace, offerRenameUndo, undoLastFileOp } from "@/utils/fileMoveUndo";
 import { hasBinaryExtension } from "@/utils/fileTextProbe";
 import { showFileInFolder } from "@/utils/showFileInFolder";
 import {
@@ -233,9 +237,20 @@ interface FileRowProps {
 }
 
 /**
+ * Rows of {@link FileMenuItems} a host can leave out (#9598): the transfer
+ * view's panes drop the ones that act through the sidebar browser (its
+ * clipboard, its Move to / Copy to dialogs, its download flow).
+ */
+export type FileMenuOmittable = "download" | "clipboard" | "moveTo" | "copyTo" | "openTerminalHere";
+
+/**
  * Shared menu items for file/directory actions.
  * Renders identically in both the DropdownMenu (kebab) and ContextMenu (right-click)
- * by accepting the Radix Item/Separator components as props.
+ * by accepting the Radix Item/Separator components as props. The sidebar File
+ * browser and the transfer view's panes both render it (#9598), so the two
+ * row menus cannot drift apart; a pane adds its own rows with `leading` and
+ * leaves out the sidebar-only ones with `omit`. Nothing follows the delete
+ * rows: Delete is a row menu's last item (#9714).
  */
 export function FileMenuItems({
   entry,
@@ -250,6 +265,12 @@ export function FileMenuItems({
   onShareVia,
   testIdPrefix,
   local = false,
+  leading,
+  omit = [],
+  count = 1,
+  renameDisabledReason = null,
+  oneItemReason = null,
+  terminalSource,
 }: {
   entry: FileEntry;
   vscodeAvailable: boolean;
@@ -268,7 +289,23 @@ export function FileMenuItems({
   /** Only provided in local mode for directory entries. */
   onShareVia?: (path: string, protocol: "http" | "ftp" | "tftp") => void;
   testIdPrefix: string;
+  /** The host's own rows, first in the menu (a pane's "Copy to <other pane>"). */
+  leading?: React.ReactNode;
+  /** Rows this host leaves out (#9598). */
+  omit?: readonly FileMenuOmittable[];
+  /** How many items Delete removes (the selection the row is in); 1 by default. */
+  count?: number;
+  /** Why Rename is off besides a blocked change, e.g. a multi-item selection. */
+  renameDisabledReason?: string | null;
+  /**
+   * Why Change permissions, Change owner or Create symlink is off besides a
+   * blocked change, e.g. a multi-item selection in a transfer pane (#9610).
+   */
+  oneItemReason?: ((action: FileAttributeAction) => string | null) | null;
+  /** Whose files "Open a terminal here" starts in (a transfer pane's side, #9610). */
+  terminalSource?: OpenTerminalHereSource;
 }) {
+  const shown = (row: FileMenuOmittable) => !omit.includes(row);
   // While the session's agent reconnects, the actions it refuses are disabled
   // and the menu's first line says why (#7346).
   const changesBlocked = useAgentChangesBlocked();
@@ -281,6 +318,8 @@ export function FileMenuItems({
   const blocked = (action: string) => undecodableBlocks(entry, action);
   const offFor = (action: string) => (blocked(action) ? undecodableNameExplanation(entry) : null);
   const offForChange = (action?: string) => changesReason ?? (action ? offFor(action) : null);
+  const offForAttribute = (action: FileAttributeAction) =>
+    offForChange(action) ?? oneItemReason?.(action) ?? null;
   // The rename field opens once the menu has closed, so the menu's focus
   // return never ends it (#7908).
   const runAfterMenuClose = useRunAfterMenuClose();
@@ -290,6 +329,7 @@ export function FileMenuItems({
     <>
       <AgentReconnectingMenuNote blocked={changesBlocked} />
       <UndecodableNameMenuNote entry={entry} />
+      {leading}
       {entry.isDirectory && (
         <MenuItem
           disabledReason={offFor("open")}
@@ -326,7 +366,7 @@ export function FileMenuItems({
           <MenuSeparator />
         </>
       )}
-      {entry.isDirectory && onShareVia && (
+      {entry.isDirectory && (local || onShareVia) && (
         <>
           <ShowInFileManagerItem
             entry={entry}
@@ -343,26 +383,31 @@ export function FileMenuItems({
               <CodeXml size={ICON_SIZE.sm} /> Open folder in VS Code
             </MenuItem>
           )}
-          <MenuSeparator />
+          {/* No empty group before the clipboard's separator when a host
+              leaves out the rows between (#9598). */}
+          {(shown("openTerminalHere") || shown("download")) && <MenuSeparator />}
         </>
       )}
-      {entry.isDirectory && (
+      {entry.isDirectory && shown("openTerminalHere") && (
         <OpenTerminalHereMenuItem
           path={entry.path}
           disabledReason={offFor("openTerminalHere")}
           testIdPrefix={testIdPrefix}
+          source={terminalSource}
         />
       )}
       {/* A file opens Save as; a folder asks for a target folder (#8801). A
           local entry is already on this computer, so it is saved as a copy,
           in the editor's words (#8933). */}
-      <MenuItem
-        disabledReason={offFor("download")}
-        onSelect={() => onContextAction(entry, "download")}
-        data-testid={`${testIdPrefix}-download`}
-      >
-        <Download size={ICON_SIZE.sm} /> {local ? "Save a copy…" : "Download…"}
-      </MenuItem>
+      {shown("download") && (
+        <MenuItem
+          disabledReason={offFor("download")}
+          onSelect={() => onContextAction(entry, "download")}
+          data-testid={`${testIdPrefix}-download`}
+        >
+          <Download size={ICON_SIZE.sm} /> {local ? "Save a copy…" : "Download…"}
+        </MenuItem>
+      )}
       {!entry.isDirectory && (
         <MenuItem
           disabledReason={offFor("edit")}
@@ -393,26 +438,30 @@ export function FileMenuItems({
         />
       )}
       <MenuSeparator />
-      <MenuItem
-        disabledReason={offFor("copy")}
-        onSelect={() => onContextAction(entry, "copy")}
-        shortcut={fileListShortcut("copy")}
-        data-testid={`${testIdPrefix}-copy`}
-      >
-        <Copy size={ICON_SIZE.sm} /> Copy
-      </MenuItem>
-      <MenuItem
-        disabledReason={offForChange("cut")}
-        onSelect={() => onContextAction(entry, "cut")}
-        shortcut={fileListShortcut("cut")}
-        data-testid={`${testIdPrefix}-cut`}
-      >
-        <Scissors size={ICON_SIZE.sm} /> Cut
-      </MenuItem>
+      {shown("clipboard") && (
+        <>
+          <MenuItem
+            disabledReason={offFor("copy")}
+            onSelect={() => onContextAction(entry, "copy")}
+            shortcut={fileListShortcut("copy")}
+            data-testid={`${testIdPrefix}-copy`}
+          >
+            <Copy size={ICON_SIZE.sm} /> Copy
+          </MenuItem>
+          <MenuItem
+            disabledReason={offForChange("cut")}
+            onSelect={() => onContextAction(entry, "cut")}
+            shortcut={fileListShortcut("cut")}
+            data-testid={`${testIdPrefix}-cut`}
+          >
+            <Scissors size={ICON_SIZE.sm} /> Cut
+          </MenuItem>
+        </>
+      )}
       {/* Paste shows only when there is something to paste (#8933), as a
           context menu hides what it cannot do: the menu stays short enough
           to show Delete at 800x600. */}
-      {hasClipboard && (
+      {shown("clipboard") && hasClipboard && (
         <MenuItem
           disabledReason={changesReason}
           onSelect={onPaste}
@@ -422,20 +471,24 @@ export function FileMenuItems({
           <ClipboardPaste size={ICON_SIZE.sm} /> Paste
         </MenuItem>
       )}
-      <MenuItem
-        disabledReason={offForChange("moveTo")}
-        onSelect={() => onContextAction(entry, "moveTo")}
-        data-testid={`${testIdPrefix}-move-to`}
-      >
-        <FolderInput size={ICON_SIZE.sm} /> Move to…
-      </MenuItem>
-      <MenuItem
-        disabledReason={offForChange("copyTo")}
-        onSelect={() => onContextAction(entry, "copyTo")}
-        data-testid={`${testIdPrefix}-copy-to`}
-      >
-        <MEANING_ICONS.duplicate size={ICON_SIZE.sm} /> Copy to…
-      </MenuItem>
+      {shown("moveTo") && (
+        <MenuItem
+          disabledReason={offForChange("moveTo")}
+          onSelect={() => onContextAction(entry, "moveTo")}
+          data-testid={`${testIdPrefix}-move-to`}
+        >
+          <FolderInput size={ICON_SIZE.sm} /> Move to…
+        </MenuItem>
+      )}
+      {shown("copyTo") && (
+        <MenuItem
+          disabledReason={offForChange("copyTo")}
+          onSelect={() => onContextAction(entry, "copyTo")}
+          data-testid={`${testIdPrefix}-copy-to`}
+        >
+          <MEANING_ICONS.duplicate size={ICON_SIZE.sm} /> Copy to…
+        </MenuItem>
+      )}
       {/* Copy name and Copy path share one row (#8933), so the menu fits the
           minimum window with Delete in view; the transfer panes draw the
           same row (#8998). */}
@@ -447,7 +500,7 @@ export function FileMenuItems({
       />
       <MenuSeparator />
       <MenuItem
-        disabledReason={offForChange("rename")}
+        disabledReason={offForChange("rename") ?? renameDisabledReason}
         onSelect={() => runAfterMenuClose(() => onContextAction(entry, "rename"))}
         shortcut={localKeyShortcut("fileList", "rename")}
         data-testid={`${testIdPrefix}-rename`}
@@ -456,7 +509,7 @@ export function FileMenuItems({
       </MenuItem>
       {canChangePermissions && (
         <MenuItem
-          disabledReason={offForChange("permissions")}
+          disabledReason={offForAttribute("permissions")}
           onSelect={() => onContextAction(entry, "permissions")}
           // The row itself never shows the mode (#8112): it would cover the
           // name and the Size column. Its menu item names the current mode.
@@ -477,7 +530,7 @@ export function FileMenuItems({
       )}
       {canChangeOwner && (
         <MenuItem
-          disabledReason={offForChange("owner")}
+          disabledReason={offForAttribute("owner")}
           onSelect={() => onContextAction(entry, "owner")}
           data-testid={`${testIdPrefix}-owner`}
         >
@@ -486,7 +539,7 @@ export function FileMenuItems({
       )}
       {canCreateSymlink && (
         <MenuItem
-          disabledReason={offForChange("symlink")}
+          disabledReason={offForAttribute("symlink")}
           onSelect={() => onContextAction(entry, "symlink")}
           data-testid={`${testIdPrefix}-symlink`}
         >
@@ -495,7 +548,7 @@ export function FileMenuItems({
       )}
       <DeleteMenuItems
         local={local}
-        count={1}
+        count={count}
         disabledReason={offForChange("delete")}
         onDelete={() => onContextAction(entry, "delete")}
         onDeletePermanently={() => onContextAction(entry, "deletePermanently")}
@@ -862,7 +915,11 @@ function useFileBrowserSync() {
         // Alias-aware: an agent shell tab says `shell`, the registry `local`.
         const agentTypeInfo = findAgentConnectionType(agentConnectionTypes, sessionType);
         const agentSupportsFileBrowser = agentTypeInfo?.capabilities?.fileBrowser ?? false;
-        if (agentSupportsFileBrowser && globalFileBrowserEnabled) {
+        if (
+          agentSupportsFileBrowser &&
+          globalFileBrowserEnabled &&
+          agentFeatureEnabled(agent, "fileBrowser")
+        ) {
           setSessionFileBrowserId(activeTab.sessionId);
           setFileBrowserMode("session");
         } else {
@@ -1125,6 +1182,8 @@ function useFileBrowserSync() {
           : !!fileBrowserEnabled,
       connectionTypes,
       agentTypeInfo,
+      agentId: agent?.id,
+      agentFileBrowserEnabled: agentFeatureEnabled(agent, "fileBrowser"),
       remoteDesktopRoute: remoteDesktopRoute?.files ?? null,
     });
   }, [
@@ -1186,6 +1245,8 @@ export function FileBrowser() {
   // The refresh spinner is static under reduced motion (#4039); the refresh
   // button then carries a steady "Refreshing…" label instead.
   const reducedMotion = usePrefersReducedMotion();
+  // The agent-off placeholder's Edit agent opens the agent's settings (#9472).
+  const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
 
   const {
     fileEntries,
@@ -1212,6 +1273,7 @@ export function FileBrowser() {
     supportsSymlink,
     supportsDragOut,
     transferQueueCapable,
+    sftpCapable,
     openInVscode,
     copyEntry,
     cutEntry,
@@ -1249,24 +1311,15 @@ export function FileBrowser() {
   // A failed file operation reads as what failed and why, with the server's
   // own words on the detail line (#6592). A vanished file offers Refresh.
   const showFileOpFailure = useCallback(
-    (action: string, name: string, err: unknown) => {
-      const failure = describeFileOpFailure(action, name, err);
-      frontendLog(
-        "file_browser",
-        `${action} "${name}" failed (${failure.kind}): ${failure.detail}`
-      );
-      toast.error(failure.title, {
-        description: hasSeparateDetail(failure) ? failure.detail : undefined,
-        action:
-          failure.kind === "not_found"
-            ? { label: "Refresh", onClick: refresh, testId: "file-op-error-refresh" }
-            : undefined,
-      });
-    },
+    (action: string, name: string, err: unknown) =>
+      showFileOpFailureToast("file_browser", action, name, err, refresh),
     [refresh]
   );
 
-  const vscodeAvailable = useAppStore((s) => s.vscodeAvailable);
+  const vscodeInstalled = useAppStore((s) => s.vscodeAvailable);
+  // The VS Code rows follow the transfer panes' rule (#9647): a remote file
+  // only on an SFTP-backed session, the one backend that opens it.
+  const vscodeAvailable = offersVscodeRows(vscodeInstalled, mode === "local", sftpCapable);
   // The copy-cut clipboard is sourced from the authoritative client-scoped
   // file-browser region (#2228).
   const fileClipboard = useProjectedFileBrowsers().clipboard;
@@ -1277,9 +1330,16 @@ export function FileBrowser() {
   // The empty space's menu opens that field once it has closed: opened at
   // once, the menu's focus return would end it.
   const emptyMenu = useMenuAfterClose();
-  const [permissionsTarget, setPermissionsTarget] = useState<FileEntry | null>(null);
-  const [ownerTarget, setOwnerTarget] = useState<FileEntry | null>(null);
-  const [symlinkTarget, setSymlinkTarget] = useState<FileEntry | null>(null);
+  // Change permissions, Change owner and Create symlink, as the transfer
+  // panes run them (#9610). Only this computer looks up names (#8318).
+  const attributeDialogs = useFileAttributeDialogs({
+    setPermissions,
+    setOwner,
+    createSymlink,
+    acceptsNames: mode === "local",
+    onFailure: showFileOpFailure,
+  });
+  const openAttributeDialog = attributeDialogs.open;
   const [moveToRequest, setMoveToRequest] = useState<MoveToRequest | null>(null);
   const [sort, setSort] = useState<{ key: FileSortKey; dir: SortDirection }>({
     key: "name",
@@ -1351,25 +1411,8 @@ export function FileBrowser() {
   const { selectedIds: selectedPaths, clearSelection } = list.selection;
   const startRename = list.rename.start;
 
-  // Listen for VS Code edit-complete events (remote file re-upload)
-  useEffect(() => {
-    let cleanup: (() => void) | null = null;
-    onVscodeEditComplete((event) => {
-      showVscodeEditOutcome(event, { refresh, upload: vscodeEditUpload });
-    })
-      .then((fn) => {
-        cleanup = fn;
-      })
-      .catch((err: unknown) => {
-        frontendLog(
-          "file_browser",
-          `VS Code edit listener failed to register: ${errorMessage(err)}`
-        );
-      });
-    return () => {
-      if (cleanup) cleanup();
-    };
-  }, [refresh]);
+  // How a remote file edited in VS Code was uploaded again; a save re-lists.
+  useVscodeEditFeedback(refresh);
 
   // Full reset when the listing changes underfoot (navigation): drop the
   // selection, return roving focus to the top, and clear any active filter.
@@ -1419,6 +1462,13 @@ export function FileBrowser() {
     [goBack, goForward, resetNavState]
   );
 
+  const sessionFileBrowserId = useAppStore((s) => s.sessionFileBrowserId);
+  // Where a move or rename here runs, for its Undo (#9600).
+  const undoPlace = useMemo(
+    () => fileUndoPlace(mode, sessionFileBrowserId),
+    [mode, sessionFileBrowserId]
+  );
+
   const handleBrowserKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       const step = historyShortcut(e);
@@ -1427,9 +1477,14 @@ export function FileBrowser() {
         handleHistoryStep(step);
         return;
       }
+      // Cmd/Ctrl+Z undoes the last move or rename here (#9600).
+      if (isFileUndoShortcut(e)) {
+        if (undoPlace && undoLastFileOp(undoPlace)) e.preventDefault();
+        return;
+      }
       handleEditPathShortcut(e);
     },
-    [handleHistoryStep, handleEditPathShortcut]
+    [handleHistoryStep, handleEditPathShortcut, undoPlace]
   );
 
   const handleBrowserMouseUp = useCallback(
@@ -1453,7 +1508,6 @@ export function FileBrowser() {
     setSort((prev) => nextFileSort(prev, key));
   }, []);
 
-  const sessionFileBrowserId = useAppStore((s) => s.sessionFileBrowserId);
   const bookmarkScope = useFileBookmarkScope(mode, sessionFileBrowserId);
   const ownerTab = useFileBrowserOwnerTab(mode, sessionFileBrowserId);
   const openTerminalHere = useOpenTerminalHere();
@@ -1690,13 +1744,7 @@ export function FileBrowser() {
           void downloadEntries([entry]);
           break;
         case "vscode":
-          openInVscode(entry.path).catch((err: unknown) => {
-            frontendLog("file_browser", `Open in VS Code failed: ${errorMessage(err)}`);
-            toast.failure({
-              title: `Couldn't open ${quoteName(entry.name)} in VS Code`,
-              reason: err,
-            });
-          });
+          openEntryInVscode(openInVscode, entry, "file_browser");
           break;
         case "openInExplorer":
           // Local-only: open the OS-native file manager at this folder, or at
@@ -1705,13 +1753,7 @@ export function FileBrowser() {
           break;
         case "openFolderVscode":
           // Local-only: open this folder as a VS Code workspace (`code <dir>`).
-          openInVscode(entry.path).catch((err: unknown) => {
-            frontendLog("file_browser", `Open folder in VS Code failed: ${errorMessage(err)}`);
-            toast.failure({
-              title: `Couldn't open ${quoteName(entry.name)} in VS Code`,
-              reason: err,
-            });
-          });
+          openEntryInVscode(openInVscode, entry, "file_browser");
           break;
         case "copy":
           copyEntry([entry]);
@@ -1737,21 +1779,13 @@ export function FileBrowser() {
           startRename(entryAddress(entry));
           break;
         }
-        case "permissions": {
-          // Opens the chmod editor dialog, pre-filled from the row's mode.
-          setPermissionsTarget(entry);
+        case "permissions":
+        case "owner":
+        case "symlink":
+          // The chmod / chown editor, pre-filled from the row, or the
+          // create-symlink dialog with the entry as the link's target.
+          openAttributeDialog(action, entry);
           break;
-        }
-        case "owner": {
-          // Opens the chown editor dialog for this entry.
-          setOwnerTarget(entry);
-          break;
-        }
-        case "symlink": {
-          // Opens the create-symlink dialog; the entry is the link target.
-          setSymlinkTarget(entry);
-          break;
-        }
         case "delete":
         case "deletePermanently":
           // The row goes away; that is the confirmation (#5859).
@@ -1771,68 +1805,34 @@ export function FileBrowser() {
       clipboardPath,
       changesBlocked,
       startRename,
+      openAttributeDialog,
     ]
   );
 
   // A rename the inline field confirmed; the list puts focus back on the row.
   const handleRenameSubmit = useCallback(
-    (entry: FileEntry, newName: string) =>
+    (entry: FileEntry, newName: string) => {
+      // A confirmed Replace cannot be put back; a plain rename can (#9600).
+      let replaced = false;
       // Same exists-check and "Rename and Replace?" prompt as a move (#5157).
-      requestWrite({
+      return requestWrite({
         verb: "Rename",
         destDir: parentDir(entry.path),
         name: newName,
         isDirectory: entry.isDirectory,
-        run: (name, overwrite) =>
-          renameEntry(entry.path, name, { overwrite, source: entryAddress(entry) }),
+        run: (name, overwrite) => {
+          replaced = overwrite;
+          return renameEntry(entry.path, name, { overwrite, source: entryAddress(entry) });
+        },
+        onDone: (name) => {
+          if (replaced || !undoPlace) return;
+          const step = { from: entryAddress(entry), to: joinPath(parentDir(entry.path), name) };
+          offerRenameUndo(undoPlace, step, refresh);
+        },
         onError: (err) => showFileOpFailure("rename", entry.name, err),
-      }),
-    [renameEntry, requestWrite, showFileOpFailure]
-  );
-
-  const handleApplyPermissions = useCallback(
-    async (entry: FileEntry, newMode: number) => {
-      try {
-        await setPermissions(entry.path, newMode);
-        // toast-policy: no-in-place-surface — the file list shows no permissions
-        toast.success(`Permissions updated for ${quoteName(entry.name)}`);
-      } catch (err) {
-        showFileOpFailure("change permissions for", entry.name, err);
-        // Re-throw so the dialog stays open and its Apply button resets.
-        throw err;
-      }
+      });
     },
-    [setPermissions, showFileOpFailure]
-  );
-
-  const handleApplyOwner = useCallback(
-    async (entry: FileEntry, user: OwnerValue, group: OwnerValue) => {
-      try {
-        await setOwner(entry.path, user, group);
-        // toast-policy: no-in-place-surface — the file list shows no owner
-        toast.success(`Owner updated for ${quoteName(entry.name)}`);
-      } catch (err) {
-        showFileOpFailure("change the owner of", entry.name, err);
-        // Re-throw so the dialog stays open and its Apply button resets.
-        throw err;
-      }
-    },
-    [setOwner, showFileOpFailure]
-  );
-
-  const handleCreateSymlink = useCallback(
-    async (entry: FileEntry, linkName: string) => {
-      try {
-        // The selected entry is the link's target; `linkName` is the new link,
-        // created in the current directory.
-        await createSymlink(entry.path, linkName);
-      } catch (err) {
-        showFileOpFailure("create symlink", linkName, err);
-        // Re-throw so the dialog stays open and its Create button resets.
-        throw err;
-      }
-    },
-    [createSymlink, showFileOpFailure]
+    [renameEntry, requestWrite, showFileOpFailure, undoPlace, refresh]
   );
 
   const handleShareVia = useCallback(
@@ -2111,7 +2111,16 @@ export function FileBrowser() {
             title={fileBrowserPlaceholderTitle(placeholder)}
             description={fileBrowserPlaceholderDescription(placeholder)}
             action={
-              placeholder.kind === "remote-files-ready" ? (
+              placeholder.kind === "agent-disabled" ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => openConnectionEditorTab(placeholder.agentId)}
+                  data-testid="file-browser-placeholder-edit-agent"
+                >
+                  {EDIT_AGENT_LABEL}
+                </Button>
+              ) : placeholder.kind === "remote-files-ready" ? (
                 <Button
                   variant="secondary"
                   size="sm"
@@ -2481,23 +2490,7 @@ export function FileBrowser() {
         />
       )}
       {deleteDialog}
-      <PermissionsDialog
-        entry={permissionsTarget}
-        onApply={handleApplyPermissions}
-        onClose={() => setPermissionsTarget(null)}
-      />
-      <OwnerDialog
-        entry={ownerTarget}
-        // Only this computer can look up user and group names (#8318).
-        acceptsNames={mode === "local"}
-        onApply={handleApplyOwner}
-        onClose={() => setOwnerTarget(null)}
-      />
-      <SymlinkDialog
-        entry={symlinkTarget}
-        onApply={handleCreateSymlink}
-        onClose={() => setSymlinkTarget(null)}
-      />
+      {attributeDialogs.dialogs}
       <MoveToDialog
         request={moveToRequest}
         currentPath={currentPath}

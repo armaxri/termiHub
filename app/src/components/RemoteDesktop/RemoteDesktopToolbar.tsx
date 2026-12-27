@@ -12,6 +12,7 @@ import {
   MoreHorizontal,
 } from "lucide-react";
 import {
+  Badge,
   Button,
   DropdownMenuContent,
   DropdownMenuRoot,
@@ -305,10 +306,13 @@ export function RemoteDesktopToolbar({
         {viewOnly && (
           // A status chip, so it stands with the host, before the actions:
           // Disconnect stays the last control in every state (#8477).
-          <span className="rd-toolbar__badge" data-testid="remote-desktop-viewonly">
-            <EyeOff size={ICON_SIZE.sm} aria-hidden />
+          <Badge
+            tone="warning"
+            icon={<EyeOff size={ICON_SIZE.xs} />}
+            data-testid="remote-desktop-viewonly"
+          >
             View only
-          </span>
+          </Badge>
         )}
         {!viewOnly && (
           <RemoteDesktopToolbarHint

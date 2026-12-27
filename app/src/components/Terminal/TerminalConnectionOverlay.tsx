@@ -10,7 +10,13 @@ import {
 import { useTabConnectProgress } from "@/store/connectProgressBridge";
 import { ABORTED_CONNECT_MESSAGE } from "@/store/reconnectHelpers";
 import { connectDeadlineFiresAt } from "@/store/slices/terminalSessionStateSlice";
-import { buildStages, connectTypeLabel, stepsFor, type StepId } from "@/utils/connectStages";
+import {
+  buildStages,
+  connectTypeLabel,
+  showsRestingStepper,
+  stepsFor,
+  type StepId,
+} from "@/utils/connectStages";
 import {
   connectTimeoutMessage,
   connectTimeoutMs,
@@ -113,6 +119,8 @@ interface TerminalConnectionOverlayProps {
   shellProgram?: string;
   /** The WSL distribution, named in a missing distribution's hint (#6991). */
   distribution?: string;
+  /** The user a WSL / Docker shell runs as, named when it does not exist (#9507). */
+  shellUser?: string;
   /** The port a serial connection opens; a missing one gets quick picks (#6932). */
   serialPort?: string;
   /** The agent hosting a serial session: its host's ports are the picks (#6956). */
@@ -165,6 +173,7 @@ export function TerminalConnectionOverlay({
   containerImage,
   shellProgram,
   distribution,
+  shellUser,
   serialPort,
   serialAgentId,
 }: TerminalConnectionOverlayProps) {
@@ -333,6 +342,7 @@ export function TerminalConnectionOverlay({
     containerRuntime,
     shellProgram,
     distribution,
+    shellUser,
     savedConnection: connectionId !== undefined,
     acceptedAuthMethods,
   };
@@ -583,7 +593,7 @@ export function TerminalConnectionOverlay({
   const phase: ConnectProgressPhase =
     error === ABORTED_CONNECT_MESSAGE ? "aborted" : errorKind === "timeout" ? "timeout" : "failed";
   // Mark the stage it stopped at — only when it is actually known (a reported
-  // stage, an agent session, or a single-step type).
+  // stage or an agent session) and there is more than one step (#9663).
   const failedAt: StepId | undefined = viaAgent ? "start" : reported;
   // A rejected sign-in says its reason once, in the hint (#6485, as #6481 for
   // remote desktops); like a network failure's OS detail (#5183), the
@@ -614,7 +624,7 @@ export function TerminalConnectionOverlay({
   // secondary one, for a wrong host or port (#7859).
   const hostKeyRevoked = phase === "failed" && errorKind === "host-key-revoked";
   const selfExplaining = phase === "failed" && isSelfExplainingErrorKind(errorKind);
-  const showSteps = failedAt !== undefined || steps.length === 1;
+  const showSteps = showsRestingStepper(steps, failedAt);
   // A missing serial port offers the ports that are there now (#6932), on
   // the agent's host for an agent-hosted session (#6956).
   const serialPortMissing =

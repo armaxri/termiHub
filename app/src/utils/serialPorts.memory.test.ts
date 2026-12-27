@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "@/store/appStore";
+import { cancelDebouncedWrites, flushDebouncedWrites } from "@/utils/debouncedWrites";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { seedSettings, setupSettingsRegion } from "@/test/settingsRegionTestHarness";
 import type { AppSettings } from "@/types/connection";
@@ -149,6 +150,17 @@ describe("serial device memory (#6969)", () => {
     forgetSerialDevicesOfHost("agent-1");
     expect(currentSettingsView().serialDeviceMemory).toEqual([{ path: "COM5", ...CP2102 }]);
     expect(lastSeenSerialDevice("/dev/ttyUSB1", "agent-1")).toBeUndefined();
+    vi.advanceTimersByTime(SERIAL_DEVICE_SAVE_DELAY_MS);
+    expect(saves).toHaveLength(1);
+  });
+
+  it("writes a waiting save on quit and drops it when a test ends", async () => {
+    rememberSerialDevices([{ path: "/dev/ttyUSB0", ...FTDI }]);
+    await flushDebouncedWrites();
+    expect(saves).toHaveLength(1);
+
+    rememberSerialDevices([{ path: "/dev/ttyUSB1", ...CP2102 }]);
+    cancelDebouncedWrites();
     vi.advanceTimersByTime(SERIAL_DEVICE_SAVE_DELAY_MS);
     expect(saves).toHaveLength(1);
   });
