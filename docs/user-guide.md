@@ -609,6 +609,11 @@ sessions in a hidden group keep running, so switching groups never disconnects a
   fit move into an "N more" menu.
 - **Drag a tab onto a chip** to move it into that group. Hold it over the chip for half a second
   and termiHub switches to the group, so you can drop the tab on a panel edge there.
+- **Right-click a tab → Move to tab group** moves it without dragging: the submenu lists the other
+  groups, with their color dot, then **New tab group**. With one group the item reads **Move to
+  new tab group**. **Move tab to tab group…** in the command palette does the same for the
+  active tab; it has no key by default, and you can bind one under **Settings → Keyboard**. The
+  group the tab moved to is shown with the tab active.
 - Closing a group (its ×, Delete on the focused chip, `Cmd+Shift+W` / `Ctrl+Shift+F4`) asks
   first when it would end live sessions or discard unsaved editors, as closing a panel does. The
   dialog leads with **Move tabs to "…"**, which moves them into the neighbouring group and keeps
