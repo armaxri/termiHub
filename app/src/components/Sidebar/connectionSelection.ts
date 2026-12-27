@@ -3,6 +3,7 @@
  */
 
 import { isMac } from "@/utils/platform";
+import { isTextFieldTarget } from "@/utils/textFieldTarget";
 
 /** How many names a bulk confirm lists before "+N more". */
 export const BULK_NAMES_SHOWN = 5;
@@ -82,6 +83,65 @@ export function extendSelectionDelta(event: {
   return null;
 }
 
+/** The selection {@link handleSelectionKey} changes: a `useTreeSelection` result. */
+export interface SelectionKeyTarget {
+  extendTo: (id: string, fromId?: string | null) => void;
+  toggleItem: (id: string) => void;
+}
+
+/** What {@link handleSelectionKey} acts on. */
+export interface SelectionKeyContext<T> {
+  /** The list's rows in display order, folders included. */
+  items: readonly T[];
+  /** The index of the row the key was pressed on. */
+  index: number;
+  /** The id a row joins the selection by; `null` where it cannot (a folder). */
+  idOf: (item: T) => string | null;
+  selection: SelectionKeyTarget;
+  /** Move focus to the row at an index. */
+  focusRow: (index: number) => void;
+}
+
+/**
+ * The keyboard multi-select keys every sidebar list shares (#6838, #9685,
+ * #9723; APG tree): Shift+ArrowUp/Down moves focus to the next row and extends
+ * the selection to it, Ctrl/Cmd+Space toggles the focused row. Connections,
+ * Automations, Workspaces and Services all call this one helper.
+ *
+ * @returns `true` when the key was one of them (handled, default prevented).
+ */
+export function handleSelectionKey<T>(
+  event: {
+    key: string;
+    shiftKey: boolean;
+    ctrlKey: boolean;
+    metaKey: boolean;
+    altKey: boolean;
+    preventDefault: () => void;
+  },
+  { items, index, idOf, selection, focusRow }: SelectionKeyContext<T>
+): boolean {
+  const item = items[index];
+  if (item === undefined) return false;
+  const extend = extendSelectionDelta(event);
+  if (extend !== null) {
+    event.preventDefault();
+    const next = items[index + extend];
+    if (next === undefined) return true;
+    focusRow(index + extend);
+    const nextId = idOf(next);
+    if (nextId !== null) selection.extendTo(nextId, idOf(item));
+    return true;
+  }
+  if (isToggleSelectKey(event)) {
+    event.preventDefault();
+    const id = idOf(item);
+    if (id !== null) selection.toggleItem(id);
+    return true;
+  }
+  return false;
+}
+
 /**
  * Whether an Escape that reached a list's row key handler belongs to something
  * else, so it must not clear the list's selection (#9721). Every list (the
@@ -108,12 +168,8 @@ export function isForeignEscape(event: {
   const { target, currentTarget } = event;
   if (!(target instanceof Node) || !(currentTarget instanceof Node)) return true;
   if (!currentTarget.contains(target)) return true;
-  // A text field's Escape is its own. Inline until a shared text-field check
-  // exists (#9720 adds one).
-  return (
-    target instanceof HTMLElement &&
-    (target.isContentEditable || target.closest("input, textarea, select") !== null)
-  );
+  // A text field's Escape is its own: the one shared text-field check (#9720).
+  return isTextFieldTarget(target);
 }
 
 /** A Duplicate / Copy / Paste key on a tree row (#6841). */
