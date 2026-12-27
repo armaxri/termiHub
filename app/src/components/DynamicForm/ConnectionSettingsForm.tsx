@@ -234,6 +234,13 @@ interface ConnectionSettingsFormProps {
    */
   fieldNote?: { key: string; text: string };
   /**
+   * Problems found outside the schema, by field key — e.g. that a local
+   * shell's custom shell path was not found (#9502). A shown field's problem
+   * blocks validity like a schema error and shows under the field at once,
+   * as it is checked while typing. A schema error on the same field wins.
+   */
+  fieldProblems?: Readonly<Record<string, string>>;
+  /**
    * Receives the passphrase a key made with "Generate new key…" was given
    * (#7075), so the editor can use it instead of asking for it again. Omitted:
    * the passphrase is not handed over.
@@ -281,6 +288,7 @@ export function ConnectionSettingsForm({
   noticeOverride,
   showAllErrors = false,
   fieldNote,
+  fieldProblems,
   onGeneratedKeyPassphrase,
   sshKeyInstall,
 }: ConnectionSettingsFormProps) {
@@ -521,13 +529,14 @@ export function ConnectionSettingsForm({
     const visibleErrors: Record<string, string> = {};
     for (const group of schema.groups) {
       for (const field of group.fields) {
-        if (isShown(field) && errorMap[field.key]) {
-          visibleErrors[field.key] = errorMap[field.key];
+        const error = errorMap[field.key] ?? fieldProblems?.[field.key];
+        if (isShown(field) && error) {
+          visibleErrors[field.key] = error;
         }
       }
     }
     return { valid: Object.keys(visibleErrors).length === 0, errors: visibleErrors };
-  }, [schemaErrors, isShown, schema]);
+  }, [schemaErrors, isShown, schema, fieldProblems]);
 
   // Only propagate when the reported validity actually changes, so typing more
   // characters into an already-valid (or already-invalid, same-errors) field
@@ -702,7 +711,8 @@ export function ConnectionSettingsForm({
                                 error={
                                   revealedKeys.has(field.key)
                                     ? validity.errors[field.key]
-                                    : undefined
+                                    : // Checked while typing, so shown at once (#9502).
+                                      fieldProblems?.[field.key] && validity.errors[field.key]
                                 }
                                 credentialStorageOff={
                                   credentialStorageOff && field.key === SAVE_PASSWORD_KEY

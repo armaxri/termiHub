@@ -670,7 +670,8 @@ pub fn local_shell_settings_schema(
                         field_type: FieldType::FilePath {
                             kind: FilePathKind::File,
                         },
-                        required: false,
+                        // Custom... names no shell without it (#9502).
+                        required: true,
                         default: None,
                         placeholder: example_placeholder("/usr/local/bin/myshell"),
                         supports_env_expansion: true,
@@ -803,12 +804,22 @@ impl<S: LocalShellSpawner> ConnectionType for LocalShell<S> {
             .map(String::from);
 
         // When "custom" is selected, use the customShellPath value instead.
+        // An empty path names no program: refuse it rather than quietly
+        // opening the default shell the user did not pick (#9502).
         let shell = if shell.as_deref() == Some("custom") {
-            settings
+            let path = settings
                 .get("customShellPath")
                 .and_then(|v| v.as_str())
+                .map(str::trim)
                 .filter(|s| !s.is_empty())
-                .map(String::from)
+                .ok_or_else(|| {
+                    SessionError::classified(
+                        crate::errors::ConnectFailureKind::NotFound,
+                        "No shell program is set: Shell is Custom... but the shell \
+                         executable path is empty",
+                    )
+                })?;
+            Some(path.to_string())
         } else {
             shell
         };
@@ -1863,6 +1874,8 @@ mod tests {
             f.visible_when.is_some(),
             "customShellPath should have visible_when condition"
         );
+        // Required while shown, so an empty Custom... path blocks Save (#9502).
+        assert!(f.required);
         let condition = f.visible_when.as_ref().unwrap();
         assert_eq!(condition.field, "shell");
         assert_eq!(condition.equals, serde_json::json!("custom"));
@@ -2056,6 +2069,31 @@ mod tests {
         assert!(err.user_message().contains(&*missing.to_string_lossy()));
         assert!(captured_env.lock().unwrap().is_none(), "nothing spawned");
         assert!(!shell.is_connected());
+    }
+
+    /// #9502: Custom... with an empty (or blank, or absent) path fails with
+    /// a typed `not_found`, never opening the default shell instead.
+    #[tokio::test]
+    async fn empty_custom_shell_path_is_refused_not_defaulted() {
+        for settings in [
+            serde_json::json!({ "shell": "custom", "customShellPath": "" }),
+            serde_json::json!({ "shell": "custom", "customShellPath": "   " }),
+            serde_json::json!({ "shell": "custom" }),
+        ] {
+            let mock = MockLocalShellSpawner::new();
+            let captured_env = mock.captured_env.clone();
+            let mut shell = LocalShell::with_spawner(mock);
+            let err = shell.connect(settings).await.expect_err("must fail");
+            assert_eq!(
+                err.connect_failure_kind(),
+                Some(crate::errors::ConnectFailureKind::NotFound)
+            );
+            assert!(err
+                .user_message()
+                .contains("shell executable path is empty"));
+            assert!(captured_env.lock().unwrap().is_none(), "nothing spawned");
+            assert!(!shell.is_connected());
+        }
     }
 
     /// #6749: a custom shell file without execute permission is typed

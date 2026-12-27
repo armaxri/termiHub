@@ -109,7 +109,7 @@ color alone.
 | `Disclosure`                                            | A "Details" / "Show more" control that opens content in place, see [Disclosures](#disclosures)                                                                                                                                         |
 | `Spinner`, `Progress`                                   | Indeterminate and determinate progress; `Progress` is the one bar, see [Bars](#bars)                                                                                                                                                   |
 | `TreeRow`, `TreeListRow`, `rowClassName`                | Sidebar and list rows: `TreeRow` for trees, `TreeListRow` for every sidebar list (#8114, #8147). They take hover, selected and focus from `ui/row.css`; a list never draws its own. "Active" is a marker, not a second selection style |
-| `StatusDot`, `Chip`                                     | A status dot (tone mapped to status tokens); a small icon + label pill                                                                                                                                                                 |
+| `StatusDot`, `AttentionMark`, `Chip`                    | A status dot (tone mapped to status tokens); the one attention mark of the status bar and activity bar (red octagon or amber triangle, #9495); a small icon + label pill                                                               |
 | `ShowOnlyChips`, `ShowOnlyShown`, `NewMark`             | A list's counts as "Show only" chips and the "Only …. Show all" line under them (Services, Automation History, Monitors); the one "New" mark on an unseen entry (notifications, History runs)                                          |
 | `ContentOverlay`, `ConnectProgress`                     | The centered overlay over a terminal or remote desktop; the shared connecting surface                                                                                                                                                  |
 | `DetailsList`, `DetailsRow`                             | The label / value details under a `ContentOverlay` (changed-connection prompt, deleted-connection tab) : left-aligned body text that wraps only between words (#9020)                                                                  |
@@ -247,8 +247,13 @@ colour alone: render it through `InlineStatus kind="error"` (pass `id` when a co
 (`app/src/test/inlineFailureLineGuard.test.ts`).
 
 `toast` (`app/src/components/ui/Toast/`) wraps `sonner` with `success`, `info`, `warning`, `error`,
-`failure`, `loading`, `promise` and `dismiss`. Errors and warnings persist until dismissed; success
-and info dismiss on their own; a loading toast resolves in place. A warning is for something that
+`failure`, `loading`, `progress`, `promise` and `dismiss`. Errors and warnings persist until
+dismissed; success and info dismiss on their own; a loading toast resolves in place. Work running in
+the background (an automation or scheduled run, an agent setup or update, a bulk reconnect) uses
+`toast.progress`: a loading toast that always offers Hide, which takes it away while the work goes
+on (later updates stay hidden, the outcome still toasts), and Stop or Cancel when the work can be
+stopped. A bare `toast.loading` is only for a short action on the allow-list in
+`app/src/test/toastLoadingGuard.test.ts`. A warning is for something that
 wants a look but is not a failed action, such as unsaved text a restart could not bring back. Every `toast.success`, `toast.info` and
 `toast.promise` call carries a `// toast-policy: <reason>` comment within three lines above it, with
 one of `background`, `off-screen`, `undo`, `no-in-place-surface`, `dialog-status` or

@@ -283,6 +283,8 @@ const LOCAL_START_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
  * A rejected sign-in names itself too (#8465): a key the SSH server refused
  * (`authMethod` `"key"`) apart from a rejected password or login.
  * An image the runtime could not get names the `image` when known (#8754).
+ * A stopped Compose service (`composeService` set) is headed as a service,
+ * not a container (#9503).
  */
 export function connectionErrorHeading(
   kind: ConnectionErrorKind,
@@ -291,7 +293,8 @@ export function connectionErrorHeading(
   containerRuntime?: string,
   serialPort?: string,
   authMethod?: string,
-  image?: string
+  image?: string,
+  composeService?: string
 ): string | null {
   // A shell is started, not connected to (#6749). A missing container still
   // names itself (#6631), as does a missing WSL distribution (#6991).
@@ -351,7 +354,9 @@ export function connectionErrorHeading(
       return t("connection.heading.hostKeyRevoked");
     // Only the container backend raises these today (#6588).
     case "not-running":
-      return t("connection.heading.notRunning");
+      return composeService?.trim()
+        ? t("connection.heading.notRunning.composeService")
+        : t("connection.heading.notRunning");
     case "runtime-unavailable":
       // Named after the runtime the connection uses (#6993).
       return family === "docker"
@@ -613,6 +618,8 @@ export interface ConnectionErrorHintContext {
   keyPath?: string;
   /** The existing container a Docker connection attaches to, as configured (#6631). */
   containerName?: string;
+  /** The Compose service (`project/service`) a Docker connection attaches to (#9503). */
+  composeService?: string;
   /** A Docker connection's `runtime` setting: docker, podman or auto (#6993). */
   containerRuntime?: string;
   /** The shell a local connection starts, when it names one (#6749). */
@@ -818,9 +825,16 @@ export function connectionErrorHint(
         ? { text: t("connection.hint.hostKeyRevoked") }
         : null;
     case "not-running":
-      // A stopped container attached to by name (#6588); the failure screen
-      // offers to start it (#6993).
+      // A stopped container attached to by name (#6588), or a stopped
+      // Compose service (#9503); the failure screen offers to start it (#6993).
       if (family !== "docker") return null;
+      if (context.composeService?.trim()) {
+        return {
+          text: tf("connection.hint.notRunning.composeServiceNamed", {
+            name: context.composeService.trim(),
+          }),
+        };
+      }
       return context.containerName?.trim()
         ? {
             text: tf("connection.hint.notRunning.dockerNamed", {

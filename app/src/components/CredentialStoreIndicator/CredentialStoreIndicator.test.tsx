@@ -331,7 +331,8 @@ describe("CredentialStoreIndicator", () => {
       expect(name).toContain("Settings ▸ Passwords");
       expect(tooltipOf(indicator)).toBe(name);
       const dot = query("credential-store-indicator-dot")!;
-      expect(dot.className).toContain("status-dot--notice");
+      expect(dot.getAttribute("class")).toContain("attention-mark--notice");
+      expect(dot.getAttribute("data-icon")).toBe("warning");
       expect(dot.getAttribute("aria-hidden")).toBe("true");
     });
 

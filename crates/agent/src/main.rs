@@ -14,6 +14,7 @@ mod fs;
 mod handler;
 mod io;
 mod ki_prompt;
+mod log_control;
 mod monitoring;
 mod network;
 mod panic_hook;
@@ -286,27 +287,36 @@ enum StderrLogFormat {
     Framed,
 }
 
-/// The env-filter directive for the stderr sink, given `RUST_LOG`.
-///
-/// `RUST_LOG` (default `info`) as before; the [`StderrLogFormat::Framed`] sink
-/// additionally gets [`RUSSH_CLAMP`] prepended.
-fn stderr_filter_directive(format: StderrLogFormat, rust_log: Option<&str>) -> String {
+/// The stderr sink's directive under the desktop's log settings (#9473): a
+/// non-blank `RUST_LOG` wins, else the settings' level, else `info`. Verbose
+/// tracing lets the protocol trace through either way.
+fn stderr_filter_directive(
+    format: StderrLogFormat,
+    rust_log: Option<&str>,
+    settings: log_control::LogSettings,
+) -> String {
     let base = rust_log
         .map(str::trim)
         .filter(|d| !d.is_empty())
+        .or(settings.level)
         .unwrap_or("info");
-    match format {
+    let directive = match format {
         StderrLogFormat::Plain => base.to_string(),
         StderrLogFormat::Framed => format!("{RUSSH_CLAMP},{base}"),
-    }
+    };
+    log_control::with_rpc_trace(directive, settings.verbose)
 }
 
 /// Build the env-filter for the stderr sink (see [`stderr_filter_directive`]).
-/// An unparsable `RUST_LOG` falls back to the default rather than failing.
-fn stderr_env_filter(format: StderrLogFormat) -> EnvFilter {
+/// An unparsable `RUST_LOG` falls back to the settings' level.
+fn stderr_env_filter(format: StderrLogFormat, settings: log_control::LogSettings) -> EnvFilter {
     let rust_log = std::env::var(EnvFilter::DEFAULT_ENV).ok();
-    EnvFilter::try_new(stderr_filter_directive(format, rust_log.as_deref()))
-        .unwrap_or_else(|_| EnvFilter::new(stderr_filter_directive(format, None)))
+    EnvFilter::try_new(stderr_filter_directive(
+        format,
+        rust_log.as_deref(),
+        settings,
+    ))
+    .unwrap_or_else(|_| EnvFilter::new(stderr_filter_directive(format, None, settings)))
 }
 
 /// Whether `role` mirrors tracing to stderr, given whether its log file opened.
@@ -339,6 +349,7 @@ fn mirror_to_stderr(role: file_log::AgentRole, file_opened: bool) -> bool {
 /// layer alone rather than failing to start.
 fn init_tracing(format: StderrLogFormat, role: file_log::AgentRole) {
     use tracing_subscriber::layer::SubscriberExt;
+    use tracing_subscriber::reload;
     use tracing_subscriber::util::SubscriberInitExt;
     use tracing_subscriber::Layer;
 
@@ -352,16 +363,26 @@ fn init_tracing(format: StderrLogFormat, role: file_log::AgentRole) {
     // running at a blanket `debug` and stayed off, and the file layer dropped
     // records on stale per-layer filter state (#7440).
     let mut layers: Vec<Box<dyn Layer<tracing_subscriber::Registry> + Send + Sync>> = Vec::new();
+    // Every sink's filter sits behind a reload layer, so the desktop's log
+    // settings apply live (#9473; see `log_control`).
+    let mut reloaders: Vec<Box<dyn Fn(log_control::LogSettings) + Send + Sync>> = Vec::new();
     if want_stderr {
+        let (filter, handle) = reload::Layer::new(stderr_env_filter(
+            format,
+            log_control::LogSettings::default(),
+        ));
+        reloaders.push(Box::new(move |settings| {
+            let _ = handle.reload(stderr_env_filter(format, settings));
+        }));
         match format {
             StderrLogFormat::Plain => layers.push(Box::new(
                 tracing_subscriber::fmt::layer()
                     .with_writer(std::io::stderr)
-                    .with_filter(stderr_env_filter(format)),
+                    .with_filter(filter),
             )),
             StderrLogFormat::Framed => layers.push(Box::new(
                 termihub_agent::log_frame::FramedStderrLayer::new(std::io::stderr)
-                    .with_filter(stderr_env_filter(format)),
+                    .with_filter(filter),
             )),
         }
     }
@@ -369,8 +390,12 @@ fn init_tracing(format: StderrLogFormat, role: file_log::AgentRole) {
     match file {
         Ok(file) => {
             let path = file.path();
-            let filter = file_log::file_env_filter();
-            let directive = filter.to_string();
+            let initial = file_log::file_env_filter_with(log_control::LogSettings::default());
+            let directive = initial.to_string();
+            let (filter, handle) = reload::Layer::new(initial);
+            reloaders.push(Box::new(move |settings| {
+                let _ = handle.reload(file_log::file_env_filter_with(settings));
+            }));
             layers.push(Box::new(
                 tracing_subscriber::fmt::layer()
                     .with_ansi(false)
@@ -388,6 +413,7 @@ fn init_tracing(format: StderrLogFormat, role: file_log::AgentRole) {
             );
         }
     }
+    log_control::install(reloaders);
 
     // A detached daemon's stderr is a capture file; keep it bounded.
     if role.is_detached() {
@@ -556,30 +582,136 @@ mod tests {
     #[test]
     fn framed_stderr_filter_clamps_russh_and_plain_keeps_rust_log() {
         assert_eq!(
-            stderr_filter_directive(StderrLogFormat::Framed, None),
+            stderr_filter_directive(
+                StderrLogFormat::Framed,
+                None,
+                log_control::LogSettings::default()
+            ),
             "russh=warn,info"
         );
         assert_eq!(
-            stderr_filter_directive(StderrLogFormat::Framed, Some("debug")),
+            stderr_filter_directive(
+                StderrLogFormat::Framed,
+                Some("debug"),
+                log_control::LogSettings::default()
+            ),
             "russh=warn,debug"
         );
         // An explicit russh directive still wins (it comes later).
         assert_eq!(
-            stderr_filter_directive(StderrLogFormat::Framed, Some("debug,russh=trace")),
+            stderr_filter_directive(
+                StderrLogFormat::Framed,
+                Some("debug,russh=trace"),
+                log_control::LogSettings::default()
+            ),
             "russh=warn,debug,russh=trace"
         );
         assert_eq!(
-            stderr_filter_directive(StderrLogFormat::Plain, None),
+            stderr_filter_directive(
+                StderrLogFormat::Plain,
+                None,
+                log_control::LogSettings::default()
+            ),
             "info"
         );
         assert_eq!(
-            stderr_filter_directive(StderrLogFormat::Plain, Some("  ")),
+            stderr_filter_directive(
+                StderrLogFormat::Plain,
+                Some("  "),
+                log_control::LogSettings::default()
+            ),
             "info"
         );
         assert_eq!(
-            stderr_filter_directive(StderrLogFormat::Plain, Some("debug")),
+            stderr_filter_directive(
+                StderrLogFormat::Plain,
+                Some("debug"),
+                log_control::LogSettings::default()
+            ),
             "debug"
         );
+    }
+
+    #[test]
+    fn stderr_filter_follows_the_settings_level_unless_rust_log_is_set() {
+        use log_control::LogSettings;
+        let debug = LogSettings {
+            level: Some("debug"),
+            verbose: false,
+        };
+        assert_eq!(
+            stderr_filter_directive(StderrLogFormat::Plain, None, debug),
+            "debug"
+        );
+        assert_eq!(
+            stderr_filter_directive(StderrLogFormat::Framed, None, debug),
+            "russh=warn,debug"
+        );
+        // RUST_LOG, when set, wins over the desktop's level (#9473).
+        assert_eq!(
+            stderr_filter_directive(StderrLogFormat::Plain, Some("warn"), debug),
+            "warn"
+        );
+        // Verbose tracing lets the protocol trace through whatever the level.
+        let verbose = LogSettings {
+            level: Some("error"),
+            verbose: true,
+        };
+        assert_eq!(
+            stderr_filter_directive(StderrLogFormat::Plain, Some("warn"), verbose),
+            format!("warn,{}", log_control::RPC_TRACE_DIRECTIVE)
+        );
+        assert_eq!(
+            stderr_filter_directive(StderrLogFormat::Plain, None, verbose),
+            format!("error,{}", log_control::RPC_TRACE_DIRECTIVE)
+        );
+    }
+
+    #[test]
+    fn a_reloaded_stderr_filter_applies_the_new_level_live() {
+        use tracing_subscriber::layer::SubscriberExt;
+        use tracing_subscriber::reload;
+        use tracing_subscriber::Layer;
+        let buf = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+        #[derive(Clone)]
+        struct W(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+        impl std::io::Write for W {
+            fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(b);
+                Ok(b.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let w = W(buf.clone());
+        let directive = |level| {
+            stderr_filter_directive(
+                StderrLogFormat::Plain,
+                None,
+                log_control::LogSettings {
+                    level,
+                    verbose: false,
+                },
+            )
+        };
+        let (filter, handle) = reload::Layer::new(EnvFilter::new(directive(None)));
+        let subscriber = tracing_subscriber::registry().with(
+            tracing_subscriber::fmt::layer()
+                .with_ansi(false)
+                .with_writer(move || w.clone())
+                .with_filter(filter),
+        );
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::debug!(target: "termihub_agent::reload_probe", "before-reload");
+            handle
+                .reload(EnvFilter::new(directive(Some("debug"))))
+                .unwrap();
+            tracing::debug!(target: "termihub_agent::reload_probe", "after-reload");
+        });
+        let out = String::from_utf8(buf.lock().unwrap().clone()).unwrap();
+        assert!(!out.contains("before-reload"), "{out}");
+        assert!(out.contains("after-reload"), "{out}");
     }
 
     #[test]
@@ -600,6 +732,7 @@ mod tests {
         let filter = EnvFilter::new(stderr_filter_directive(
             StderrLogFormat::Framed,
             Some("debug"),
+            log_control::LogSettings::default(),
         ));
         let buf = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
         #[derive(Clone)]

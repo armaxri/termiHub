@@ -524,3 +524,85 @@ describe("a warning differs from a failure by more than colour (#8206)", () => {
     }
   });
 });
+
+/**
+ * The bars mark attention by more than colour too (#9495). The status bar's
+ * chips drew a `StatusDot`, red or amber at one size, and the activity bar's
+ * count badge was one number pill in red or amber, while the Schedules chip
+ * drew the meaning glyphs: two implementations of one meaning, one of them by
+ * colour alone (WCAG 1.4.1). Every attention mark in both bars is now the one
+ * `AttentionMark`: the failure octagon in red, the warning triangle in amber.
+ */
+describe("the status bar and the activity bar mark attention by shape too (#9495)", () => {
+  const BAR_DIRS = [
+    path.join("components", "StatusBar"),
+    path.join("components", "ActivityBar"),
+    path.join("components", "CredentialStoreIndicator"),
+  ];
+  const BARS = productionSources()
+    .filter((file) => BAR_DIRS.some((dir) => file.startsWith(dir + path.sep)))
+    .map((file) => ({ file, text: readFileSync(path.join(SRC, file), "utf8") }));
+  /** The classes an attention mark sits in, in either bar. */
+  const MARK_CLASSES =
+    /className="(?:status-bar__attention-dot|activity-bar__dot|activity-bar__menu-dot|activity-bar__badge-mark)\b/g;
+
+  /** The element name of each attention-mark class in `text` (`AttentionMark`). */
+  function markElements(text: string): string[] {
+    return [...text.matchAll(MARK_CLASSES)].map((m) => {
+      const open = text.lastIndexOf("<", m.index);
+      return /^<([\w.]+)/.exec(text.slice(open))?.[1] ?? "?";
+    });
+  }
+
+  it("knows a hand-placed dot when it sees one", () => {
+    const dot = `<StatusDot\n  tone="error"\n  className="status-bar__attention-dot"\n/>`;
+    expect(markElements(dot)).toEqual(["StatusDot"]);
+    const mark = `<AttentionMark tone="notice" className="activity-bar__dot" />`;
+    expect(markElements(mark)).toEqual(["AttentionMark"]);
+  });
+
+  it("draws every attention mark in the bars as the one AttentionMark", () => {
+    const own = BARS.flatMap(({ file, text }) =>
+      markElements(text)
+        .filter((name) => name !== "AttentionMark")
+        .map((name) => `${file}: <${name}>`)
+    );
+    expect(own).toEqual([]);
+  });
+
+  it("draws no StatusDot and no hand-placed failure or warning mark in the bars", () => {
+    const own = BARS.flatMap(({ file, text }) =>
+      [...text.matchAll(/<StatusDot\b|\b(?:failure|warning|failing)(?:Glyph|Mark)\(/g)].map(
+        (m) => `${file}: ${m[0]}`
+      )
+    );
+    expect(own).toEqual([]);
+  });
+
+  it("finds the mark on every chip and badge that marks attention", () => {
+    const users = BARS.filter(({ text }) => /<AttentionMark\b/.test(text)).map(({ file }) =>
+      path.basename(file)
+    );
+    expect(users).toEqual(
+      expect.arrayContaining([
+        // Services, Agents and Plugins chips.
+        "StatusBar.tsx",
+        "UpdateIndicator.tsx",
+        "MonitoringAttentionStatus.tsx",
+        "CredentialStoreIndicator.tsx",
+        "ScheduleStatus.tsx",
+        // The count badge, the gear and "More views".
+        "ActivityBarItem.tsx",
+        "ActivityBar.tsx",
+        "ActivityBarMore.tsx",
+      ])
+    );
+  });
+
+  it("gives the two attention tones two outlines, the failure's and the warning's", () => {
+    const mark = readFileSync(path.join(SRC, "components", "ui", "AttentionMark.tsx"), "utf8");
+    expect(mark).toMatch(/error:\s*"failure"/);
+    expect(mark).toMatch(/notice:\s*"warning"/);
+    expect(nameOf(MEANING_ICONS.failure)).not.toBe(nameOf(MEANING_ICONS.warning));
+  });
+});
