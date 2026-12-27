@@ -489,6 +489,7 @@ const en = {
   "schedule.gone.automation": "its automation was deleted",
   "schedule.gone.pick": "All chosen connections were deleted. Pick another one.",
   "schedule.blocked": "Blocked · {reason}.",
+  "schedule.run.stopped": "Stopped from the scheduled run “{name}”",
   "schedule.unattended.missing":
     "Blocked · on a schedule it asks for “{name}”, which has no default value. Give it one in the automation.",
   "schedule.unattended.defaults": "Does not ask, it uses the default values: {list}.",
@@ -1448,8 +1449,6 @@ const en = {
   "automation.stop.allLabel": "Stop {name} on every terminal",
   "automation.stop.all": "Stop all ({count})",
   "automation.stop.target": "Stop on {target}",
-  "automation.toast.stop": "Stop",
-  "automation.toast.hide": "Hide",
   "automation.triggers.on": "Triggers on · {triggers}",
   "automation.triggers.off": "Triggers off · {triggers}",
   "automation.triggers.blocked": "Triggers are on but cannot start it · {triggers}",
@@ -2363,6 +2362,15 @@ const en = {
   "agent.shells.unsaved":
     "Save and connect the agent to pick from its shells; empty means auto-detect.",
   "agent.shells.none": "This agent lists no shells; type one or leave Auto-detect.",
+  // The agent menu's New serial session ▸ (#9469): one row per port the agent
+  // reports, then Other… for the line settings; off with a reason when the
+  // agent reports no port.
+  "agent.serial.new": "New serial session",
+  "agent.serial.other": "Other…",
+  "agent.serial.otherDescription": "Choose the port, baud rate and line settings",
+  "agent.serial.none": "No serial port found on {agent}. Plug one in; the list refreshes.",
+  "agent.serial.noneOldAgent":
+    "No serial port found on {agent} when it connected. This agent is too old to look again: update it, or reconnect after plugging a port in.",
   // A remote agent in the command palette (#8516): its row, its actions and
   // the connections saved on it.
   "agent.palette.kind": "Remote agent",
@@ -2424,6 +2432,8 @@ const en = {
   "terminal.latestOutput.newLines": "{count} new lines",
   "terminal.latestOutput.ariaLabel": "Scroll to latest output, {lines} below",
   "terminal.latestOutput.announce": "New output below",
+  // The shown terminal's bell chip in its corner (#9458), beside the bell glyph.
+  "terminal.bell.chip": "Bell",
   // Terminal text size level (#6754), with the reset hint while it differs (#8498).
   "terminal.textSize.level": "Text {size} px",
   "terminal.textSize.resetHint": "{accelerator} resets",
@@ -2930,6 +2940,8 @@ const en = {
   "agent.legacyService.showCommand": "Or remove it as root",
   "agent.legacyService.setup": "Set up agent…",
   "agent.legacyService.copy": "Copy command",
+  // The strip's Copy command in its agent row's menu, away from the strip (#9377).
+  "agent.legacyService.copyCommand": "Copy the root command",
   "agent.legacyService.copied": "Root command copied to clipboard",
   "agent.legacyService.copyFailed": "Couldn't copy the root command",
   "runningSessions.stopAll.confirm": "Stop all",
@@ -2999,6 +3011,8 @@ const en = {
   // ── Failure toasts that list what failed (#7197) ─────────────────────────
   // The disclosure under the description that lists each item and its reason.
   "toast.details": "Details",
+  "toast.progress.stop": "Stop",
+  "toast.progress.hide": "Hide",
   // ── The row under a toast stack that holds toasts out of view (#8553) ────
   "toast.more": "+{count} more",
   "toast.more.failed": "+{count} more, {failed} failed",
@@ -3007,6 +3021,13 @@ const en = {
   // In a short window's one-toast stack (#8766) the row shows the rest in place.
   "toast.more.expand.one": "1 more notification — click to show it here",
   "toast.more.expand.other": "{count} more notifications — click to show them here",
+  // "Dismiss all" on the stack's row and in the palette (#9499): loading toasts stay.
+  "toast.dismissAll": "Dismiss all",
+  "toast.dismissAll.label":
+    "Dismiss all notifications. They stay in Recent notifications with their buttons.",
+  "toast.dismissAll.announce.one": "1 notification dismissed, still in Recent notifications",
+  "toast.dismissAll.announce.other":
+    "{count} notifications dismissed, still in Recent notifications",
   // The names shown in the description before the rest go behind Details.
   "failureList.more": "{names} and {count} more",
   // A connection import where some connections were saved and some were not:

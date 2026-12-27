@@ -97,6 +97,7 @@
   font-size: var(--font-size-2xs);
   font-weight: var(--font-weight-semibold);
   line-height: 1;
+  gap: var(--spacing-xxs);
   border-radius: var(--radius-full);
   /* The filled danger button's pair, readable in every theme. */
   background-color: var(--color-error);
@@ -109,17 +110,27 @@
   background-color: var(--color-notice);
 }
 
+/* The badge's AttentionMark (#9495): the octagon or the triangle before the
+   count, in the badge's text colour, so the tones differ by shape too. */
+.activity-bar__badge-mark {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+
 /* The gear menu's "Updates" item repeats the gear's dot. */
 .activity-bar__menu-dot {
   margin-left: var(--spacing-xs);
 }
 
-/* The gear's dot: an app-level step is pending (an update, a restart). */
+/* The gear's AttentionMark: an app-level step is pending (an update, a
+   restart). The octagon for a security update, the triangle otherwise. */
 .activity-bar__dot {
   position: absolute;
   top: var(--spacing-sm);
   right: var(--spacing-sm);
-  /* A ring of the bar's colour keeps the dot apart from the gear's teeth. */
+  /* A disc of the bar's colour keeps the mark apart from the gear's teeth. */
+  border-radius: var(--radius-full);
+  background-color: var(--activity-bar-bg);
   box-shadow: 0 0 0 2px var(--activity-bar-bg);
   pointer-events: none;
 }

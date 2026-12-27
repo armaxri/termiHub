@@ -91,7 +91,8 @@ const STATES = {
   "five-hidden-failure":
     "Two failures, a warning, an undo offer and a plugin notice came: the stack shows three, " +
     "the row under it says '+2 more, 1 failed' with the failure glyph, and the bell counts the " +
-    "failure out of view. Is it clear that a failure is hidden, and where to find it?",
+    "failure out of view. The row ends in 'Dismiss all' (#9499). Is it clear that a failure " +
+    "is hidden, where to find it, and that one press clears the stack?",
   "history-bell":
     "Four notifications came while termiHub was in the background: they are in the toast " +
     "stack, and the bell at the right of the status bar shows '4' (its name says '4 missed'). " +
@@ -442,7 +443,8 @@ for (const viewport of WINDOWS) {
         await settle(page);
         const held = await visibleToasts(page);
         await expectNoOverlap(page, 3, "five-held");
-        const row = (await more.boundingBox())!;
+        // The row: "+2 more" and, with toasts to dismiss, "Dismiss all" (#9499).
+        const row = (await page.locator(id("toast-more")).boundingBox())!;
         expect(row.y + row.height, "five-held: the row is in the window").toBeLessThanOrEqual(
           viewport.height
         );
@@ -482,9 +484,30 @@ for (const viewport of WINDOWS) {
         await settle(page);
         await expectNoOverlap(page, 3, "five-hidden-failure");
         await shot(page, "five-hidden-failure");
+        // The row ends in Dismiss all (#9499), beside "+2 more, 1 failed".
+        const dismissAll = page.locator(id("toast-dismiss-all"));
+        await expect(dismissAll).toBeVisible();
+        await expect(dismissAll).toHaveText("Dismiss all");
+        const allRow = (await page.locator(id("toast-more")).boundingBox())!;
+        const moreBox = (await more.boundingBox())!;
+        const dismissBox = (await dismissAll.boundingBox())!;
+        expect(contains(allRow, moreBox), "dismiss-all: '+N more' is in the row").toBe(true);
+        expect(contains(allRow, dismissBox), "dismiss-all: 'Dismiss all' is in the row").toBe(true);
+        expect(overlaps(moreBox, dismissBox), "dismiss-all: the two buttons overlap").toBe(false);
         await more.click();
         await expect(page.locator(id("notification-history"))).toBeVisible();
         await expect(page.locator(id("notification-bell-count"))).toHaveCount(0);
+
+        // Dismiss all: every toast goes, and all stay in Recent notifications.
+        await page.keyboard.press("Escape");
+        await expect(page.locator(id("notification-history"))).toHaveCount(0);
+        await dismissAll.click();
+        await expect.poll(async () => (await visibleToasts(page)).length).toBe(0);
+        await expect(page.locator(id("toast-more"))).toHaveCount(0);
+        await page.locator(id("notification-bell")).click();
+        await expect(
+          page.locator(`${id("notification-history")} >> text=Blocked a plugin request`)
+        ).toBeVisible();
       });
 
       test("the bell and the recent notifications panel (#6904)", async ({ page }) => {

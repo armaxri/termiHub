@@ -4,11 +4,17 @@
   gap: var(--spacing-sm);
 }
 
+/*
+ * The list grows with the window (#9474): 360px at the minimum window, up to
+ * 60% of a taller one, capped at 520px. --ui-modal-vh is the window in layout
+ * px, with the interface zoom taken back (#8762). Rows still cut off are
+ * counted under the list ("12 more below").
+ */
 .command-palette__list {
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: 360px;
+  max-height: clamp(360px, calc(var(--ui-modal-vh, 100vh) * 0.6), 520px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;

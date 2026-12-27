@@ -91,6 +91,18 @@ export function savedConnectionIdForTabId(tabId: string): string | undefined {
 }
 
 /**
+ * The agent definition an agent session tab was opened from (#9506), or
+ * `undefined` for a tab not run through an agent, an ad-hoc agent session or
+ * a tab that is gone. Its editor is where the session's settings are fixed.
+ */
+export function agentDefinitionIdForTabId(tabId: string): string | undefined {
+  const config = findTabById(tabId)?.config;
+  if (config?.type !== "remote-session") return undefined;
+  const id = (config.config as { definitionId?: unknown } | undefined)?.definitionId;
+  return typeof id === "string" && id !== "" ? id : undefined;
+}
+
+/**
  * Whether a lost link (no exit code) on `tab` arms the resilient reconnect:
  * a resilient tab, unless its agent said the session's device is gone for good
  * (`device_gone`, #5783). An agent reopens its own serial port in place

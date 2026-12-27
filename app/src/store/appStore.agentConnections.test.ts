@@ -411,6 +411,35 @@ describe("appStore — agent connection management", () => {
       expect(editorTabs).toHaveLength(1);
     });
 
+    it("carries a prefill into a new definition's editor (#9469)", () => {
+      const prefill = { type: "serial", config: { port: "/dev/ttyUSB0" } };
+      useAppStore
+        .getState()
+        .openAgentDefinitionEditorTab(AGENT_ID, "new", null, undefined, prefill);
+
+      const { rootPanel } = layoutState();
+      const leaf = rootPanel.type === "leaf" ? rootPanel : null;
+      const editorTab = leaf!.tabs.find((t) => t.contentType === "connection-editor");
+      expect(editorTab!.connectionEditorMeta?.prefill).toEqual(prefill);
+    });
+
+    it("reuses a new definition's editor only for the same prefill (#9469)", () => {
+      const usb0 = { type: "serial", config: { port: "/dev/ttyUSB0" } };
+      const acm0 = { type: "serial", config: { port: "/dev/ttyACM0" } };
+      const open = useAppStore.getState().openAgentDefinitionEditorTab;
+      open(AGENT_ID, "new");
+      open(AGENT_ID, "new", null, undefined, usb0);
+      open(AGENT_ID, "new", null, undefined, usb0);
+      open(AGENT_ID, "new", null, undefined, acm0);
+
+      const { rootPanel } = layoutState();
+      const leaf = rootPanel.type === "leaf" ? rootPanel : null;
+      const prefills = leaf!.tabs
+        .filter((t) => t.connectionEditorMeta?.agentDefinitionId === "new")
+        .map((t) => t.connectionEditorMeta?.prefill ?? null);
+      expect(prefills).toEqual([null, usb0, acm0]);
+    });
+
     it("sets title from existing definition name", () => {
       const def = makeDefinition({ id: "def-title", name: "My Shell" });
       seedAgentsRegion({

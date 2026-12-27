@@ -2,6 +2,7 @@ import { useId } from "react";
 import { RotateCcw, Settings } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import {
+  agentDefinitionIdForTabId,
   connectionIdentityForTabId,
   savedConnectionIdForTabId,
   useAppStore,
@@ -49,7 +50,9 @@ export interface ShellStartFailedNoticeProps {
  * When the fix is the Default shell setting — an unsaved terminal, or the
  * default shell itself — "Change default shell" leads and opens Settings ▸
  * General at Default shell, as the connect screen's Open Settings does
- * (#8846). Restart leads only when neither applies.
+ * (#8846). Restart leads only when neither applies. A shell on an agent whose
+ * link is up reads the same (#9506): Edit connection opens the agent's saved
+ * definition.
  */
 export function ShellStartFailedNotice({
   tabId,
@@ -61,7 +64,11 @@ export function ShellStartFailedNotice({
   const errorTextId = useId();
   const identity = connectionIdentityForTabId(tabId);
   const sessionType = identity?.sessionType ?? "local";
-  const canEdit = savedConnectionIdForTabId(tabId) !== undefined;
+  // A direct session edits its saved connection; one on an agent, the agent's
+  // saved definition it was opened from (#9506).
+  const canEdit = identity?.viaAgent
+    ? identity.agentId !== undefined && agentDefinitionIdForTabId(tabId) !== undefined
+    : savedConnectionIdForTabId(tabId) !== undefined;
   const hint = shellStartFailureHint(
     identity ?? { sessionType },
     canEdit,
@@ -100,6 +107,7 @@ export function ShellStartFailedNotice({
           kind="other"
           editPrimary={canEdit && !fixInSettings}
           editFields={shellStartEditFields(sessionType, identity?.shellUser)}
+          editAgentDefinition
           // Restart starts the process again, as the exited strip's does.
           lead={
             <>

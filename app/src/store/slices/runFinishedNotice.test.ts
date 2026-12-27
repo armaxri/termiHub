@@ -2,7 +2,8 @@
  * One rule for how every automation run says it ended (#8582): a clean finish
  * the user watched (its terminal on screen, the window focused) says nothing;
  * one in a hidden terminal or a background window toasts with Show <terminal>;
- * a failure in a background window asks the OS for attention like the bell.
+ * a failure raises its failure toast, which asks the OS for attention in a
+ * background window from the notification history (#9494), not from here.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
@@ -24,11 +25,11 @@ vi.mock("../layoutHelpers", async (importOriginal) => ({
   getComposedLayout: () => ({ rootPanel: mocks.rootPanel }),
 }));
 
-import { isTerminalOnScreen, setRunWindowForTest, watchingRun } from "./runFinishedNotice";
+import { isTerminalOnScreen, watchingRun } from "./runFinishedNotice";
 import { toastRunOutcome } from "./workflowRunOnTarget";
 import { toastFanoutSummary } from "./workflowFanout";
 import { resetWorkflowRunToasts } from "./workflowRunToasts";
-import { resetTerminalBellForTest } from "@/components/Terminal/terminalBell";
+import { setAttentionWindowForTest } from "@/utils/windowAttention";
 import type { AppState } from "../appStore";
 
 const STATE = {} as AppState;
@@ -48,7 +49,7 @@ function layout(tabs: string[], active: string | null): void {
 /** The window seam: focused or not, and the attention requests it saw. */
 function windowFocused(focused: boolean) {
   const request = vi.fn(() => Promise.resolve());
-  setRunWindowForTest({ isFocused: () => focused, request });
+  setAttentionWindowForTest({ isFocused: () => focused, request });
   return request;
 }
 
@@ -56,10 +57,9 @@ describe("run finished notice (#8582)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetWorkflowRunToasts();
-    resetTerminalBellForTest();
     layout(["t1", "t2"], "t1");
   });
-  afterEach(() => setRunWindowForTest(null));
+  afterEach(() => setAttentionWindowForTest(null));
 
   it("watches a run only when every terminal is in front and the window is focused", () => {
     windowFocused(true);
@@ -148,22 +148,12 @@ describe("run finished notice (#8582)", () => {
     expect(mocks.toast.success.mock.calls[0][0]).toBe("Ran automation “Deploy” on 2 terminals");
   });
 
-  it("asks for attention when a run fails while the window is in the background", () => {
+  it("leaves the attention request of a failed run to its failure toast (#9494)", () => {
     const request = windowFocused(false);
     toastRunOutcome("Deploy", FAILED, 3, "run-1", undefined, "bash");
-    expect(mocks.toast.failure).toHaveBeenCalledTimes(1);
-    expect(request).toHaveBeenCalledTimes(1);
-  });
-
-  it("asks for attention when a fan-out fails while the window is in the background", () => {
-    const request = windowFocused(false);
     toastFanoutSummary("Deploy", [{ title: "a", result: FAILED }], 1, 0, "fan");
-    expect(request).toHaveBeenCalledTimes(1);
-  });
-
-  it("asks nothing of a focused window when a run fails", () => {
-    const request = windowFocused(true);
-    toastRunOutcome("Deploy", FAILED, 3, "run-1", undefined, "bash");
+    expect(mocks.toast.failure).toHaveBeenCalledTimes(2);
+    // The toast is mocked here: the real one asks through the history (toastAttention.test.ts).
     expect(request).not.toHaveBeenCalled();
   });
 });

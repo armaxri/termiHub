@@ -29,14 +29,19 @@ const START_FAILURE_CODES: ReadonlySet<number> = new Set([126, 127, 9009, 0xc000
 const SHELL_SESSION_TYPES: ReadonlySet<string> = new Set(["local", "wsl", "docker"]);
 
 /**
- * Whether a session of `identity` is a shell termiHub starts on this machine:
- * a local shell, a WSL distribution's shell or a Docker / Podman shell, not
- * one run through an agent.
+ * Whether a session of `identity` is a shell termiHub starts: a local shell,
+ * a WSL distribution's shell or a Docker / Podman shell, on this machine or
+ * on an agent (#9506). An agent runs the same backends, so its shell that
+ * exits at once never started either, as long as `agentLinkUp`: the agent
+ * reported the exit over a live link. Once the link dropped, the session
+ * ended with it and Reconnect is the fix.
  */
 export function isStartedShell(
-  identity: Pick<ConnectOverlayIdentity, "sessionType" | "viaAgent">
+  identity: Pick<ConnectOverlayIdentity, "sessionType" | "viaAgent">,
+  agentLinkUp = false
 ): boolean {
-  return !identity.viaAgent && SHELL_SESSION_TYPES.has(identity.sessionType);
+  if (!SHELL_SESSION_TYPES.has(identity.sessionType)) return false;
+  return !identity.viaAgent || agentLinkUp;
 }
 
 /**

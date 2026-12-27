@@ -53,7 +53,7 @@ import {
   MenuSeparator,
   MenuTick,
   TOAST_AVOID_PROPS,
-  StatusDot,
+  AttentionMark,
 } from "@/components/ui";
 import { MonitoringHistoryPanel } from "./MonitoringHistoryPanel";
 import { ProcessTablePanel } from "./ProcessTablePanel";
@@ -601,12 +601,10 @@ function ServicesIndicator() {
       >
         <StatusBarCount icon={<MEANING_ICONS.service size={ICON_SIZE.xs} />} text={text} />
         {tone && (
-          <StatusDot
+          <AttentionMark
             tone={tone}
-            size="sm"
             className="status-bar__attention-dot"
             testId="services-indicator-dot"
-            ariaHidden
           />
         )}
       </button>
@@ -643,12 +641,10 @@ function PluginsIndicator() {
       >
         <StatusBarCount icon={<Puzzle size={ICON_SIZE.xs} aria-hidden="true" />} text={text} />
         {updates > 0 && (
-          <StatusDot
+          <AttentionMark
             tone="notice"
-            size="sm"
             className="status-bar__attention-dot"
             testId="plugins-indicator-dot"
-            ariaHidden
           />
         )}
       </button>
@@ -709,12 +705,10 @@ function AgentUpdatesIndicator() {
           text={copy.text}
         />
         {copy.tone && (
-          <StatusDot
+          <AttentionMark
             tone={copy.tone}
-            size="sm"
             className="status-bar__attention-dot"
             testId="agent-updates-dot"
-            ariaHidden
           />
         )}
       </button>

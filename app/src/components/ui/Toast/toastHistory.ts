@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { clock } from "@/utils/clock";
+import { attentionWindow, requestWindowAttention } from "@/utils/windowAttention";
 import type { ToastAction } from "./toast";
 import type { ToastGlyph } from "./toastGlyphs";
 import { onStackVisibility } from "./toastStackModel";
@@ -22,6 +23,12 @@ import { onStackVisibility } from "./toastStackModel";
  * in the background, and failures and warnings the toast stack holds out of
  * view (past its visible limit), also with the window in front. Opening the
  * panel counts everything as seen.
+ *
+ * A failure or warning raised while the window is in the background also asks
+ * the OS for attention (#9494): the dock icon bounces, the taskbar button
+ * flashes, through the shared, rate-limited {@link requestWindowAttention}.
+ * This is the one place every background failure toast asks; success and info
+ * never do.
  */
 
 /** At most this many notifications are kept; the oldest go first. */
@@ -127,7 +134,12 @@ onStackVisibility(syncHiddenFailures);
 /** Whether the user is likely not looking at this window right now. */
 function windowInBackground(): boolean {
   if (typeof document === "undefined") return false;
-  return document.hidden || !document.hasFocus();
+  return document.hidden || !attentionWindow().isFocused();
+}
+
+/** Whether a toast of `kind` asks the OS for attention when the window is in the background. */
+function asksForAttention(kind: ToastHistoryKind): boolean {
+  return kind === "error" || kind === "warning";
 }
 
 /** The toast's own button, plus marking the entry as acted on when pressed. */
@@ -245,6 +257,7 @@ export function recordToast(record: ToastRecord): RecordedButtons {
   };
   const rest = snapshot.entries.filter((e) => e.id !== record.id && e !== repeat);
   publish({ ...snapshot, entries: [entry, ...rest].slice(0, MAX_HISTORY) });
+  if (missed && asksForAttention(record.kind)) requestWindowAttention();
   return { action: trackedAction(key, record.action), cancel: trackedAction(key, record.cancel) };
 }
 

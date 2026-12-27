@@ -360,17 +360,16 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       },
     }));
 
-    // A loading toast is the design system's long-running-work affordance (the
-    // "reactive" pillar): it shows the suspend/restart is in progress and
-    // resolves in place when the backend reports the outcome. Its action stops
-    // the backend's reconnect (#4311, #4489), so it says Stop reconnecting (#7125).
-    toast.loading(tf("agent.update.byOther", { agent: agentDisplayName(agentId) }), {
+    // The shared progress toast (#9497) shows the suspend/restart is in
+    // progress and resolves in place when the backend reports the outcome. Its
+    // Stop stops the backend's reconnect (#4311, #4489), so it says Stop
+    // reconnecting (#7125); Hide takes it away while the update goes on.
+    toast.progress({
       id: agentUpdateToastId(agentId),
+      title: tf("agent.update.byOther", { agent: agentDisplayName(agentId) }),
       description: "Sessions are paused briefly and reconnect automatically.",
-      action: {
-        label: connectionVerb("stopReconnecting"),
-        onClick: () => void get().cancelAgentUpdateReconnect(agentId),
-      },
+      onStop: () => void get().cancelAgentUpdateReconnect(agentId),
+      stopLabel: connectionVerb("stopReconnecting"),
     });
   },
 

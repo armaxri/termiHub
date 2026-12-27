@@ -18,6 +18,7 @@ import { ConnectionEditor } from "./ConnectionEditor";
 import { TooltipProvider } from "@/components/ui";
 import { DEFAULT_AGENT_SETTINGS } from "@/types/connection";
 import type { ConnectionTypeInfo, RemoteAgentDefinition } from "@/types/connection";
+import type { ConnectionEditorPrefill } from "@/types/terminal";
 
 vi.mock("@/components/ui/Toast", async () => {
   const actual =
@@ -103,6 +104,32 @@ const DESKTOP_VNC: ConnectionTypeInfo = {
   },
 };
 
+/** The agent's serial type: a port and a baud rate (#9469). */
+const SERIAL_TYPE: ConnectionTypeInfo = {
+  typeId: "serial",
+  displayName: "Serial",
+  icon: "serial",
+  schema: {
+    groups: [
+      {
+        key: "general",
+        label: "General",
+        fields: [
+          { key: "port", label: "Port", fieldType: { type: "text" }, required: true },
+          {
+            key: "baudRate",
+            label: "Baud rate",
+            fieldType: { type: "text" },
+            required: false,
+            default: "115200",
+          },
+        ],
+      },
+    ],
+  },
+  capabilities: { monitoring: false, fileBrowser: false, resize: false, persistent: true },
+};
+
 function makeAgent(connectionTypes: ConnectionTypeInfo[]): RemoteAgentDefinition {
   return {
     id: AGENT_ID,
@@ -125,13 +152,18 @@ const TAB_ID = "tab-agent-new";
 let container: HTMLDivElement;
 let root: Root;
 
-function render() {
+function render(prefill?: ConnectionEditorPrefill) {
   act(() => {
     root.render(
       <TooltipProvider delayDuration={0}>
         <ConnectionEditor
           tabId={TAB_ID}
-          meta={{ connectionId: AGENT_ID, folderId: null, agentDefinitionId: "new" }}
+          meta={{
+            connectionId: AGENT_ID,
+            folderId: null,
+            agentDefinitionId: "new",
+            ...(prefill ? { prefill } : {}),
+          }}
           isVisible={true}
         />
       </TooltipProvider>
@@ -214,5 +246,18 @@ describe("ConnectionEditor — new agent connection default type (#6353)", () =>
     await flush();
 
     expect(typeSelect()).toBe("vnc");
+  });
+
+  it("opens on a prefilled type from the agent's registry, port filled in (#9469)", async () => {
+    seedAgentsRegion({ remoteAgents: [makeAgent([SHELL_TYPE, SERIAL_TYPE])] });
+    render({ type: "serial", config: { port: "/dev/ttyACM0" } });
+    await flush();
+    expect(typeSelect()).toBe("serial");
+    const port = container.querySelector<HTMLInputElement>('[data-testid="field-port"]');
+    expect(port?.value).toBe("/dev/ttyACM0");
+    // The line settings keep the type's defaults, ready to change.
+    const baud = container.querySelector<HTMLInputElement>('[data-testid="field-baudRate"]');
+    expect(baud?.value).toBe("115200");
+    expect(isDirty()).toBe(true);
   });
 });

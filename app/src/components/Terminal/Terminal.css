@@ -307,17 +307,21 @@
   opacity: 1;
 }
 
-/* Visual bell of the shown terminal (#8495, terminalBell.ts): its edge in the
-   bell mark's accent (`.tab__activity--bell`), drawn over the text without
-   taking layout space or pointer events. Under reduced motion it is a still
-   outline for as long as the class stays (1 s); with motion it fades out. */
+/* Visual bell of the shown terminal (#8495, terminalBell.ts): a brief wash of
+   the whole surface in the bell mark's colour (`.tab__activity--bell`), over
+   the text without taking layout space or pointer events. It is a tint, never
+   a frame (#9458): the active pane of a split is the frame (SplitView.css,
+   #7062), so a ringing pane must not look like it just took focus. With
+   motion the wash fades out; under reduced motion it holds still for as long
+   as the class stays (1 s) and the bell chip shows in the corner stack
+   (TerminalBellChip.css). Forced colours drop the wash; the chip shows. */
 .terminal-bell-flash::after {
   content: "";
   position: absolute;
   inset: 0;
   z-index: var(--z-float);
   pointer-events: none;
-  box-shadow: inset 0 0 0 var(--focus-ring-width) var(--text-accent);
+  background-color: color-mix(in srgb, var(--text-accent) 14%, transparent);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -328,14 +332,12 @@
 
 @keyframes terminal-bell-flash {
   to {
-    box-shadow: inset 0 0 0 var(--focus-ring-width) transparent;
+    background-color: transparent;
   }
 }
 
 @media (forced-colors: active) {
   .terminal-bell-flash::after {
-    box-shadow: none;
-    outline: var(--focus-ring-width) solid Highlight;
-    outline-offset: calc(-1 * var(--focus-ring-width));
+    content: none;
   }
 }
