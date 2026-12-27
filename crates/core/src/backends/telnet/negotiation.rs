@@ -39,6 +39,9 @@
 pub(super) const IAC: u8 = 255;
 /// Subnegotiation end.
 pub(super) const SE: u8 = 240;
+/// Break (RFC 854): the NVT BREAK, which a console server sends on to its
+/// serial port as a line break (#9546).
+pub(super) const BRK: u8 = 243;
 /// Subnegotiation begin.
 pub(super) const SB: u8 = 250;
 pub(super) const WILL: u8 = 251;

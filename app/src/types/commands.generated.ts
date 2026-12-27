@@ -1070,6 +1070,7 @@ export interface Commands {
   };
   send_held_initial_command: { args: { sessionId: string }; result: boolean };
   send_input: { args: { sessionId: string; data: string }; result: unknown };
+  send_telnet_break: { args: { sessionId: string }; result: unknown };
   serial_line_control: {
     args: { sessionId: string; action: SerialLineAction };
     result: SerialLineState;
