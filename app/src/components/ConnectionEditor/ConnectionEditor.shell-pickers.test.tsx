@@ -17,8 +17,12 @@ import type { ConnectionTypeInfo, SavedConnection } from "@/types/connection";
 // list lacks is typed into it as a path and saved as Custom... with its
 // customShellPath; there is no separate path field. A typed path is checked as
 // you type, the same check as Settings ▸ Default shell ▸ Other shell…: one that
-// cannot start shows why under the field and blocks Save ("Fix:"), and an
-// empty Shell blocks Save ("Still needed").
+// cannot start shows why under the field and blocks Save ("Fix:").
+//
+// #9654: the field names a shell as its list does ("Git Bash", stored
+// `gitbash`), and an empty Shell means the marked default in Local as in
+// Docker: no "required" error, a placeholder naming the default, and the
+// default saved for it.
 // ---------------------------------------------------------------------------
 
 vi.mock("@/themes", () => ({
@@ -53,6 +57,7 @@ const LOCAL_TYPE: ConnectionTypeInfo = {
               options: [
                 { value: "zsh", label: "zsh (default)", description: "/bin/zsh" },
                 { value: "bash", label: "bash", description: "/bin/bash" },
+                { value: "gitbash", label: "gitbash", description: "C:\\Git\\bin\\bash.exe" },
                 { value: "custom", label: "Custom..." },
               ],
             },
@@ -226,14 +231,14 @@ describe("ConnectionEditor — local Shell picker (#9582)", () => {
   it("lists the detected shells with the default marked, and no Custom... entry", async () => {
     await openSaved({ shell: "bash" });
     expect(shellInput().getAttribute("role")).toBe("combobox");
-    expect(shellInput().value).toBe("bash");
+    expect(shellInput().value).toBe("Bash");
     expect(q("field-customShellPath")).toBeNull();
-    expect(q("field-shell-status")?.textContent).toBe("2 shells found");
+    expect(q("field-shell-status")?.textContent).toBe("3 shells found");
     expect(q("field-shell-note")?.textContent).toBe("Runs /bin/bash");
 
     act(() => (q("field-shell-toggle") as HTMLButtonElement).click());
     const options = [...document.querySelectorAll('[role="option"]')];
-    expect(options.map((o) => o.getAttribute("data-value"))).toEqual(["zsh", "bash"]);
+    expect(options.map((o) => o.getAttribute("data-value"))).toEqual(["zsh", "bash", "gitbash"]);
     expect(options[0].textContent).toBe("Zshdefault/bin/zsh");
     expect(pathChecks()).toEqual([]);
   });
@@ -276,17 +281,54 @@ describe("ConnectionEditor — local Shell picker (#9582)", () => {
     expect(savedConfig()).toMatchObject({ shell: "zsh" });
   });
 
-  it("blocks Save while Shell is empty, and says it is still needed", async () => {
+  it("saves the default shell for a Shell cleared by hand (#9654)", async () => {
+    await openSaved({ shell: "bash" });
+    setInput(shellInput(), "");
+    await settleCheck();
+    expect(shellInput().value).toBe("");
+    expect(shellInput().getAttribute("placeholder")).toBe("Default (Zsh)");
+    expect(saveBlocked()).toBe(false);
+    await save();
+    expect(savedConfig()).toMatchObject({ shell: "zsh" });
+  });
+
+  it("shows a picked shell by its name and saves its kind (#9654)", async () => {
+    await openSaved({ shell: "zsh" });
+    act(() => (q("field-shell-toggle") as HTMLButtonElement).click());
+    const gitBash = document.querySelector('[role="option"][data-value="gitbash"]') as HTMLElement;
+    expect(gitBash.textContent).toContain("Git Bash");
+    act(() => gitBash.click());
+    await settleCheck();
+    expect(shellInput().value).toBe("Git Bash");
+    expect(q("field-shell-error")).toBeNull();
+    await save();
+    expect(savedConfig()).toMatchObject({ shell: "gitbash" });
+    expect(savedConfig()).not.toHaveProperty("customShellPath");
+  });
+
+  it("saves a typed shell name as its kind, not as a custom path (#9654)", async () => {
+    await openSaved({ shell: "zsh" });
+    setInput(shellInput(), "git bash");
+    await settleCheck();
+    expect(shellInput().value).toBe("Git Bash");
+    await save();
+    expect(savedConfig()).toMatchObject({ shell: "gitbash" });
+    expect(savedConfig()).not.toHaveProperty("customShellPath");
+  });
+
+  it("treats an empty Shell as the default shell, as Docker does (#9654)", async () => {
     await openSaved({ shell: "custom", customShellPath: "" });
     expect(shellInput().value).toBe("");
-    expect(saveBlocked()).toBe(true);
-    expect(q("connection-editor-still-needed")?.textContent ?? "").toContain("shell");
+    expect(shellInput().getAttribute("placeholder")).toBe("Default (Zsh)");
+    expect(shellInput().hasAttribute("aria-required")).toBe(false);
+    expect(saveBlocked()).toBe(false);
+    expect(q("connection-editor-still-needed")?.textContent ?? "").not.toContain("shell");
     // A blank path is not looked up.
     expect(pathChecks()).toEqual([]);
 
     await save();
-    expect(useAppStore.getState().updateConnection).not.toHaveBeenCalled();
-    expect(q("field-shell-error")?.textContent).toContain("Shell is required");
+    expect(q("field-shell-error")).toBeNull();
+    expect(savedConfig()).toMatchObject({ shell: "zsh" });
   });
 
   it("checks a typed path as you type and blocks Save with the reason", async () => {
@@ -322,7 +364,7 @@ describe("ConnectionEditor — local Shell picker (#9582)", () => {
     pathProblem = "notFound";
     await openSaved({ shell: "fish" });
     await settleCheck();
-    expect(shellInput().value).toBe("fish");
+    expect(shellInput().value).toBe("Fish");
     expect(pathChecks()[pathChecks().length - 1]).toEqual([
       "check_custom_shell_path",
       { path: "fish" },
@@ -345,6 +387,17 @@ describe("ConnectionEditor — Docker Shell picker (#9582)", () => {
     const options = [...document.querySelectorAll('[role="option"]')];
     expect(options.map((o) => o.textContent)).toEqual(["Autodefault", "bash", "sh"]);
     expect(pathChecks()).toEqual([]);
+  });
+
+  it("treats an empty Shell as Auto, the default, with the same rule as Local (#9654)", async () => {
+    await openSaved({ shell: "" }, "docker");
+    expect(shellInput().value).toBe("");
+    expect(shellInput().getAttribute("placeholder")).toBe("Auto");
+    expect(shellInput().hasAttribute("aria-required")).toBe(false);
+    expect(saveBlocked()).toBe(false);
+    await save();
+    expect(q("field-shell-error")).toBeNull();
+    expect(savedConfig().shell ?? "").toBe("");
   });
 
   it("keeps a typed shell as it is", async () => {

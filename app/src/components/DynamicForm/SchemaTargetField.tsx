@@ -49,6 +49,55 @@ export interface DetectedTargetSource {
   isListed?: (value: string) => boolean;
   /** The line for a value the list lacks; defaults to the stale-select message. */
   unlistedHint?: (value: string) => React.ReactNode;
+  /**
+   * An empty field means {@link defaultValue} (#9654), as the local and the
+   * Docker shells do: the field is never required, its placeholder names the
+   * default ("Default (Zsh)") unless the schema's own placeholder says what
+   * empty means, and {@link withTargetDefault} saves the default for it.
+   */
+  emptyMeansDefault?: boolean;
+  /** The text the field shows for a value (see `Combobox.format`). */
+  formatValue?: (value: string) => string;
+  /** The value stored for typed text (see `Combobox.parse`). */
+  parseValue?: (text: string) => string;
+}
+
+/** The value `source` marks "default": its own, else the schema field's default. */
+function targetDefault(source: DetectedTargetSource, field: SettingsField): string | undefined {
+  return source.defaultValue ?? (typeof field.default === "string" ? field.default : undefined);
+}
+
+/**
+ * The placeholder of an empty field that means the default (#9654): the
+ * schema's own when it has one, else "Default (<the default's name>)".
+ */
+function emptyDefaultPlaceholder(
+  field: SettingsField,
+  source: DetectedTargetSource,
+  options: readonly ComboboxOption[]
+): string | undefined {
+  if (field.placeholder) return field.placeholder;
+  const value = targetDefault(source, field);
+  if (!value) return undefined;
+  const label =
+    options.find((o) => o.value === value)?.label ??
+    (source.formatValue ? source.formatValue(value) : value);
+  return `Default (${label})`;
+}
+
+/**
+ * `settings` as they are saved (#9654): an empty field whose source means
+ * the default when empty holds that default, so the saved connection names
+ * the shell it opens. Every other value is kept as it is.
+ */
+export function withTargetDefault(
+  settings: Record<string, unknown>,
+  source: DetectedTargetSource | undefined
+): Record<string, unknown> {
+  if (!source?.emptyMeansDefault || !source.defaultValue) return settings;
+  const value = settings[source.key];
+  if (typeof value === "string" && value.trim() !== "") return settings;
+  return { ...settings, [source.key]: source.defaultValue };
 }
 
 /** Props for {@link SchemaTargetField}. */
@@ -109,14 +158,18 @@ export function SchemaTargetField({
     <DetectedTargetPicker
       id={a11y.id}
       value={currentValue}
-      onChange={(text) => onChange(text || undefined)}
+      // An empty field that means the default stays empty: `undefined` would
+      // let the form fall back to the value it opened with (#9654).
+      onChange={(text) => onChange(source.emptyMeansDefault ? text : text || undefined)}
       options={options}
-      defaultValue={
-        source.defaultValue ?? (typeof field.default === "string" ? field.default : undefined)
-      }
+      defaultValue={targetDefault(source, field)}
       toggleLabel={source.toggleLabel}
-      placeholder={field.placeholder}
-      aria-required={field.required || undefined}
+      placeholder={
+        source.emptyMeansDefault
+          ? emptyDefaultPlaceholder(field, source, options)
+          : field.placeholder
+      }
+      aria-required={(field.required && !source.emptyMeansDefault) || undefined}
       aria-describedby={a11y.describedBy}
       error={a11y.invalid}
       data-testid={testIdBase}
@@ -127,6 +180,8 @@ export function SchemaTargetField({
       refreshOnShow={source.refreshOnShow ?? source.onRefresh !== undefined}
       unlistedHint={unlistedHint}
       isListed={source.isListed}
+      format={source.formatValue}
+      parse={source.parseValue}
     />
   );
 }
