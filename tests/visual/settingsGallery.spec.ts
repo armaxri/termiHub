@@ -229,6 +229,8 @@ const STATES = {
   "security--password-backup":
     "Back up the passwords saved in the system credential store: where does that happen?",
   "security--password-backup-off": "Passwords are not saved: is there anything to back up?",
+  "security--storage-picked":
+    "Hear the storage options with the arrow keys, then choose one: nothing switches until you press the button (#9432)",
   "data--backup": "Back up everything, or restore passwords from an older termiHub's export.",
   "data--import": "Bring connections over from another tool once.",
   "data--import-help":
@@ -614,6 +616,24 @@ for (const viewport of WINDOWS) {
         await open(page, "terminal");
         await page.locator(id("settings-terminal-font-link")).waitFor();
         await shot(page, "terminal--font-link");
+      });
+
+      test("security, storage card picked with the keyboard (#9432)", async ({ page }) => {
+        await boot(page, theme, "security");
+        const keychain = page.locator(id("storage-mode-os-keychain"));
+        await keychain.focus();
+        // Held like a real key press: Radix selects when focus lands while the arrow is down.
+        await page.keyboard.press("ArrowDown", { delay: 50 });
+        // The arrow only picks Master password: no set-up form, one switch button.
+        await expect(page.locator(id("storage-mode-master-password"))).toHaveAttribute(
+          "aria-checked",
+          "true"
+        );
+        await expect(page.locator(id("master-password-setup"))).toHaveCount(0);
+        await expect(page.locator(id("storage-mode-switch-btn"))).toHaveText(
+          "Switch to Master password…"
+        );
+        await shot(page, "security--storage-picked");
       });
 
       test("security, passwords not saved", async ({ page }) => {

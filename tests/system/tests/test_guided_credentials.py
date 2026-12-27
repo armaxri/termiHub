@@ -76,7 +76,7 @@ class TestGuidedCredentials(
             lambda: self.driver.exists("storage-mode-os-keychain"),
             what="the storage-mode options",
         )
-        self.driver.click("storage-mode-os-keychain")
+        self.choose_storage_card("storage-mode-os-keychain")
         self.confirm_store_switch("os_keychain")
         self.wait(lambda: self._store_mode() == "os_keychain", what="the OS keychain mode")
 
