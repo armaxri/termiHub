@@ -200,10 +200,7 @@ import { requestRemoteAgentReveal } from "@/components/Sidebar/remoteAgentReveal
 import { whenAgentInView } from "@/store/agentsBridge";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import {
-  WSL_LIST_UNREADABLE_NOTICE_KEY,
-  WslNoDistributionsNotice,
-} from "./WslNoDistributionsNotice";
+import { wslDetectedTarget } from "./wslDetectedTarget";
 import { isCompactEditorWidth } from "./editorLayout";
 type EditorCategory = "connection" | "terminal" | "appearance" | "agent";
 
@@ -2957,33 +2954,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           afterField={afterFieldSlots}
           beforeField={forwardingSlots}
           afterGroup={routeSlots}
-          emptySelectNotice={
-            // No distribution installed: say how to get one instead of an
-            // empty, locked select (#6991). Only this computer can re-detect.
+          detectedTarget={
+            // The distribution is picked from what WSL lists, its default
+            // marked, with Refresh where this computer can re-detect (#9505).
             selectedType === "wsl"
-              ? {
-                  key: "distribution",
-                  node: (
-                    <WslNoDistributionsNotice
-                      onRefresh={isAnyAgentMode ? undefined : () => rescanConnectionType("wsl")}
-                    />
-                  ),
-                }
-              : undefined
-          }
-          noticeOverride={
-            // The list could not be read: the reason plus Refresh; the
-            // Distribution field below then takes a typed name (#8848).
-            selectedType === "wsl"
-              ? {
-                  key: WSL_LIST_UNREADABLE_NOTICE_KEY,
-                  render: (message) => (
-                    <WslNoDistributionsNotice
-                      unreadableMessage={message}
-                      onRefresh={isAnyAgentMode ? undefined : () => rescanConnectionType("wsl")}
-                    />
-                  ),
-                }
+              ? wslDetectedTarget(isAnyAgentMode ? undefined : () => rescanConnectionType("wsl"))
               : undefined
           }
           leadNote={

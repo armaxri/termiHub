@@ -25,6 +25,7 @@ import { SerialPortField } from "./SerialPortField";
 import { BaudRateField } from "./BaudRateField";
 import { ComboboxField } from "./ComboboxField";
 import { DockerContainerField, type ContainerContext } from "./DockerContainerField";
+import { SchemaTargetField, type DetectedTargetSource } from "./SchemaTargetField";
 import { EnableCredentialStorageButton } from "@/components/CredentialStorage";
 import {
   STORAGE_OFF_TEXT,
@@ -123,6 +124,12 @@ interface DynamicFieldProps {
    * before the next field's label instead of sitting on it.
    */
   extraHint?: React.ReactNode;
+  /**
+   * Show this `select` (or `text`) field as the shared detected-target picker
+   * (#9505), e.g. WSL's Distribution: how to detect again and word the status
+   * line, and why the list could not be read when it could not.
+   */
+  detectedTarget?: { source: DetectedTargetSource; unavailableReason?: string };
 }
 
 /**
@@ -196,6 +203,7 @@ export function DynamicField({
   testId,
   labelAction,
   extraHint,
+  detectedTarget,
 }: DynamicFieldProps) {
   const reactId = useId();
   // The line naming the store the chooser just set up from this toggle
@@ -337,19 +345,31 @@ export function DynamicField({
           error, description and platform-note ids above), so Field only renders
           the label row, the hint, the details and the inline error. */}
       <>
-        {renderFieldInput(
-          field,
-          field.fieldType,
-          credentialStorageOff || credentialStorageChoose ? false : value,
-          handleChange,
-          a11y,
-          testIdBase,
-          { availablePorts, agentId: serialPortAgentId },
-          onBlur,
-          platformNote != null || credentialStorageOff,
-          containerContext,
-          savedConnectionContext,
-          storedSecret
+        {detectedTarget ? (
+          <SchemaTargetField
+            field={field}
+            value={value}
+            onChange={handleChange}
+            source={detectedTarget.source}
+            unavailableReason={detectedTarget.unavailableReason}
+            a11y={a11y}
+            testIdBase={testIdBase}
+          />
+        ) : (
+          renderFieldInput(
+            field,
+            field.fieldType,
+            credentialStorageOff || credentialStorageChoose ? false : value,
+            handleChange,
+            a11y,
+            testIdBase,
+            { availablePorts, agentId: serialPortAgentId },
+            onBlur,
+            platformNote != null || credentialStorageOff,
+            containerContext,
+            savedConnectionContext,
+            storedSecret
+          )
         )}
       </>
     </Field>

@@ -267,7 +267,7 @@ class ConnectionsUi(HarnessMixin):
         )
 
     def _select_when_available(self, test_id: str, value: str, *, what: str) -> None:
-        """Select ``value`` in a ``<select>`` whose options load asynchronously.
+        """Select ``value`` in a select or combobox whose options load asynchronously.
 
         Editor dropdown options come from async-loaded backend state (detected
         shells, WSL distros), so the requested option can lag the field's render.
@@ -729,8 +729,9 @@ class ConnectionsUi(HarnessMixin):
         WSL is a **dedicated Windows-only connection type** (not an entry in the
         Local shell dropdown), registered only when the backend is built for
         Windows — so this only succeeds on a Windows host. The distribution field
-        (``field-distribution``) is a ``<select>`` whose options come from
-        ``wsl.exe --list``; see :meth:`create_wsl_connection`.
+        (``field-distribution``) is the detected-target picker (an editable
+        combobox, #9505) whose options come from ``wsl.exe --list``; the bridge
+        ``select`` verb opens its list and picks. See :meth:`create_wsl_connection`.
         """
         self.open_new_connection_editor()
         self.select_connection_type("wsl")
