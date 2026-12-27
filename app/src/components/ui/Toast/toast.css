@@ -60,6 +60,9 @@
   /* Docked toast width (#6797); overridden inline on <html> while the docked
      stack is moved into a gap in a dialog head. Defaults to the top-centre width. */
   --app-toast-docked-width: min(340px, calc(100vw - var(--spacing-xl) * 2));
+  /* How long the "Dismiss all"-only row stays after the pointer leaves the
+     stack (#9615): time to cross the gap between the stack and the button. */
+  --toast-reveal-hide-delay: 300ms;
 }
 :root.th-toast-narrow [data-sonner-toaster] {
   --width: var(--app-toast-width) !important;
@@ -412,10 +415,14 @@
   display: flex;
   justify-content: flex-end;
   gap: var(--spacing-sm);
+  /* The row's empty part is not a target (#9615): only its buttons take
+     clicks, so the strip beside "Dismiss all" never covers the page below. */
+  pointer-events: none;
 }
 
 /* "+N more" and "Dismiss all" (#9499): each its own raised button. */
 .th-toast-more > .ui-btn {
+  pointer-events: auto;
   box-shadow: var(--shadow-dropdown);
   border-radius: var(--radius-sm);
 }
@@ -431,9 +438,30 @@
 }
 
 /* Only "Dismiss all", no toasts out of view (#9499): it shows while the
-   pointer or keyboard focus is in the stack, so it never adds a band of its own. */
+   pointer or keyboard focus is in the stack, so it never adds a band of its own.
+   Hidden, it is gone, not only see-through (#9615): `visibility: hidden` takes
+   it out of hit testing and the tab order, so it never takes a click meant for
+   the control under it. It shows at once and hides after a short delay, so
+   the pointer can cross the gap between the stack and the button. Keyboard
+   focus in the stack shows it first, so Tab still reaches it. */
+.th-toast-more--reveal {
+  transition: none;
+}
 .th-toast-region:not(:hover, :focus-within) .th-toast-more--reveal {
   opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0s linear var(--toast-reveal-hide-delay),
+    visibility 0s linear var(--toast-reveal-hide-delay);
+}
+/* The delay is no motion, so it stays when motion is reduced (the global
+   backstop in animations.css switches every transition off). */
+@media (prefers-reduced-motion: reduce) {
+  .th-toast-region:not(:hover, :focus-within) .th-toast-more--reveal {
+    transition:
+      opacity 0s linear var(--toast-reveal-hide-delay),
+      visibility 0s linear var(--toast-reveal-hide-delay) !important;
+  }
 }
 
 :root.th-toast-narrow .th-toast-more {
