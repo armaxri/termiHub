@@ -157,6 +157,7 @@ async fn a_memory_query_is_sent_to_the_agent() {
         .expect("list");
     assert_eq!(listing.ranked_by, ProcessSortKey::Memory);
     assert_eq!(listing.processes.len(), 1);
+    assert!(!listing.cpu_is_average, "absent = current CPU");
 
     let sent = process_requests(&mock);
     assert_eq!(sent[0].1["sort_by"], "memory");
@@ -195,6 +196,30 @@ async fn a_filtered_request_works_on_an_old_agent() {
     );
     let pids: Vec<u32> = listing.processes.iter().map(|p| p.pid).collect();
     assert_eq!(pids, vec![3, 1], "filtered here, ordered by memory");
+
+    proxy.disconnect().await.ok();
+}
+
+/// An agent whose remote host could not sample current CPU says so, and the
+/// listing carries the mark to the panel (#9339).
+#[tokio::test]
+async fn an_agent_reporting_cpu_averages_marks_the_listing() {
+    let mock = agent_replying_to_list(
+        "ssh",
+        json!({
+            "processes": [listed_process(9, "java", 3.0, 60.0)],
+            "ranked_by": "cpu",
+            "cpu_is_average": true,
+        }),
+    );
+    let mut proxy = connected_proxy(&mock, "ssh").await;
+    let manager = proxy.process_manager().expect("processes");
+
+    let listing = manager
+        .list_processes(&ProcessListQuery::default())
+        .await
+        .expect("list");
+    assert!(listing.cpu_is_average);
 
     proxy.disconnect().await.ok();
 }

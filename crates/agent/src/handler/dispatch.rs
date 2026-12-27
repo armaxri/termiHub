@@ -2352,6 +2352,7 @@ fn register_processes_list(module: &mut RpcModule<Mutex<HandlerState>>) -> anyho
                     to_result_value(&ProcessesListResult {
                         processes: listing.processes,
                         ranked_by: Some(listing.ranked_by),
+                        cpu_is_average: listing.cpu_is_average,
                     })
                 })
         },

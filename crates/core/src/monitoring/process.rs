@@ -12,9 +12,10 @@
 //! * Linux-like remotes (SSH / Docker / WSL) share one implementation,
 //!   [`ExecProcessManager`], which runs [`process_list_command`] / a `kill`
 //!   command over the backend's own exec transport (a [`ProcessExecSource`],
-//!   the process twin of `ProcStatsSource`) and parses
-//!   the output with [`parse_ps_rows`]. One exec per refresh — never one per
-//!   process.
+//!   the process twin of `ProcStatsSource`). Where `/proc` is readable the
+//!   list samples CPU time twice in that one exec, so the CPU column is
+//!   current use (see [`process_sample`](super::process_sample)). One exec per
+//!   refresh — never one per process.
 //! * The local machine uses a `sysinfo`-based manager (see
 //!   `local_process`), gated behind the `local-shell` feature.
 //!
@@ -47,21 +48,26 @@ pub const MAX_PROCESSES: usize = 50;
 /// The command run on Linux-like hosts (SSH / Docker / WSL) to list processes
 /// ranked by CPU. See [`process_list_command`] for the per-sort-key variant.
 ///
+/// One exec per refresh. Where `/proc` is readable it samples every process's
+/// CPU time twice about 0.5 s apart, so the CPU column is *current* use, as on
+/// local and agent hosts (#9339) — not `ps pcpu`'s lifetime average. It then
+/// prints `ps -eo pid,user,pcpu,pmem,comm` for the user name and `pmem`; a `ps`
+/// without `--sort` (macOS, BusyBox) is retried without it. Parsed by
+/// [`parse_process_list_output`](super::process_sample::parse_process_list_output).
+///
 /// `export LC_ALL=C LANG=C;` pins a stable locale so `pcpu` / `pmem` are
 /// dot-decimal and ungrouped regardless of the remote's `$LANG` (mirrors
-/// [`MONITORING_COMMAND`](super::MONITORING_COMMAND)). Columns are fixed and
-/// parsed positionally by [`parse_ps_output`]: `pid user pcpu pmem comm`.
-/// `comm` (the executable name, not the full arg vector) is last so a name with
-/// embedded spaces still parses. `ps` prints every process; the cap and the
-/// filter are applied after parsing, so no user text ever reaches the shell.
-pub const PROCESS_LIST_COMMAND: &str =
-    "export LC_ALL=C LANG=C; ps -eo pid,user,pcpu,pmem,comm --sort=-pcpu";
+/// [`MONITORING_COMMAND`](super::MONITORING_COMMAND)). The body runs under
+/// `sh -c` so a fish or zsh login shell runs it the same. The list is not
+/// filtered remotely: the cap and the filter are applied after parsing, so no
+/// user text ever reaches the shell.
+pub const PROCESS_LIST_COMMAND: &str = super::process_sample::process_list_script!("-pcpu");
 
-/// [`PROCESS_LIST_COMMAND`] ranked by memory instead of CPU.
+/// [`PROCESS_LIST_COMMAND`] with `ps` ranked by memory instead of CPU.
 pub const PROCESS_LIST_BY_MEMORY_COMMAND: &str =
-    "export LC_ALL=C LANG=C; ps -eo pid,user,pcpu,pmem,comm --sort=-pmem";
+    super::process_sample::process_list_script!("-pmem");
 
-/// The `ps` command for a sort key (#9208). Both are fixed strings: the sort
+/// The list command for a sort key (#9208). Both are fixed strings: the sort
 /// key picks one of two constants, never interpolates anything.
 pub fn process_list_command(sort_by: ProcessSortKey) -> &'static str {
     match sort_by {
@@ -134,17 +140,31 @@ pub struct ProcessListing {
     /// it sent its CPU top-N, and the filter and order were applied to those
     /// rows only. The UI then says the list is not the whole host's answer.
     pub query_applied: bool,
+    /// `true` when the host could not measure current CPU use and
+    /// [`ProcessInfo::cpu_percent`] is `ps`'s average instead (a remote with
+    /// no readable `/proc`, #9339). The UI marks the column then.
+    #[serde(default)]
+    pub cpu_is_average: bool,
 }
 
 impl ProcessListing {
-    /// A listing ranked by `ranked_by` and capped at [`MAX_PROCESSES`].
+    /// A listing ranked by `ranked_by` and capped at [`MAX_PROCESSES`], with
+    /// current CPU values.
     pub fn new(processes: Vec<ProcessInfo>, ranked_by: ProcessSortKey) -> Self {
         Self {
             processes,
             ranked_by,
             limit: MAX_PROCESSES as u32,
             query_applied: true,
+            cpu_is_average: false,
         }
+    }
+
+    /// The same listing, marked as carrying `ps` averages when
+    /// `cpu_is_average` is set.
+    pub fn with_cpu_is_average(mut self, cpu_is_average: bool) -> Self {
+        self.cpu_is_average = cpu_is_average;
+        self
     }
 }
 
@@ -221,8 +241,10 @@ pub struct ProcessInfo {
     pub name: String,
     /// Owning user name. Empty string when the source cannot resolve it.
     pub user: String,
-    /// CPU usage percentage. May exceed 100 on multi-core hosts (per `ps`/`top`
-    /// convention). `0.0` when the source has no delta yet.
+    /// Current CPU use as a percentage of one core, so it may exceed 100 on
+    /// multi-core hosts (the `ps`/`top` convention). `0.0` when the source has
+    /// no delta yet. On a host that cannot sample, it is `ps`'s average and
+    /// the listing's [`cpu_is_average`](ProcessListing::cpu_is_average) says so.
     pub cpu_percent: f64,
     /// Resident memory as a percentage of total RAM.
     pub memory_percent: f64,
@@ -326,7 +348,7 @@ pub fn build_kill_command(pid: u32, signal: KillSignal) -> String {
 /// * Any line whose pid / cpu / mem columns do not parse, or that has too few
 ///   columns, is **skipped**, never panicked on.
 /// * At most [`MAX_PROCESSES`] rows are returned, in the host's order (the
-///   command's `--sort`). [`ExecProcessManager`] uses [`parse_ps_rows`] +
+///   command's `--sort`). [`ExecProcessManager`] uses the uncapped rows +
 ///   [`apply_query`] instead, so a filter sees every row before the cap.
 pub fn parse_ps_output(output: &str) -> Vec<ProcessInfo> {
     let mut rows = parse_ps_rows(output);
@@ -582,7 +604,8 @@ fn command_succeeded(output: &ProcessCommandOutput) -> bool {
 /// [`ProcessManager`] for Linux-like exec backends (SSH / Docker / WSL).
 ///
 /// Runs [`process_list_command`] / [`build_kill_command`] over a
-/// [`ProcessExecSource`] and reuses [`parse_ps_rows`] + [`apply_query`]. One exec per operation.
+/// [`ProcessExecSource`], parses the current-CPU samples and the `ps` table,
+/// and ranks with [`apply_query`]. One exec per operation.
 pub struct ExecProcessManager {
     source: std::sync::Arc<dyn ProcessExecSource>,
 }
@@ -608,7 +631,8 @@ impl ProcessManager for ExecProcessManager {
         // `ps` may exit non-zero on some minimal hosts while still producing a
         // usable table; parse whatever stdout we got. Only a total absence of
         // parseable rows is a failure.
-        let rows = parse_ps_rows(&output.stdout);
+        let sample = super::process_sample::parse_process_list_output(&output.stdout);
+        let rows = sample.processes;
         if rows.is_empty() && !command_succeeded(&output) {
             let detail = if output.stderr.trim().is_empty() {
                 "ps produced no parseable output".to_string()
@@ -619,7 +643,8 @@ impl ProcessManager for ExecProcessManager {
         }
         // Rank and filter here too, not only through `--sort`: a `ps` that
         // ignores the sort flag must still yield the right top-N.
-        Ok(ProcessListing::new(apply_query(rows, query), query.sort_by))
+        Ok(ProcessListing::new(apply_query(rows, query), query.sort_by)
+            .with_cpu_is_average(sample.cpu_is_average))
     }
 
     async fn kill_process(&self, pid: u32, signal: KillSignal) -> Result<(), ProcessError> {
@@ -942,8 +967,8 @@ garbage line with too few
 
     #[test]
     fn process_list_command_sorts_by_the_requested_key() {
-        assert!(process_list_command(ProcessSortKey::Cpu).ends_with("--sort=-pcpu"));
-        assert!(process_list_command(ProcessSortKey::Memory).ends_with("--sort=-pmem"));
+        assert!(process_list_command(ProcessSortKey::Cpu).contains("--sort=-pcpu"));
+        assert!(process_list_command(ProcessSortKey::Memory).contains("--sort=-pmem"));
     }
 
     #[test]
@@ -983,7 +1008,7 @@ garbage line with too few
         assert_eq!(listing.processes[0].pid, 4242);
         let cmds = src.commands.lock().unwrap();
         assert_eq!(cmds.len(), 1);
-        assert!(cmds[0].ends_with("--sort=-pmem"), "{}", cmds[0]);
+        assert!(cmds[0].contains("--sort=-pmem"), "{}", cmds[0]);
     }
 
     #[tokio::test]
@@ -1000,7 +1025,7 @@ garbage line with too few
         let listing = mgr.list_processes(&query).await.expect("list");
         assert!(listing.processes.is_empty());
         let cmds = src.commands.lock().unwrap();
-        assert!(!cmds[0].contains("rm"), "{}", cmds[0]);
+        assert!(!cmds[0].contains("rm -rf"), "{}", cmds[0]);
         assert!(!cmds[0].contains("node"), "{}", cmds[0]);
     }
 
@@ -1154,6 +1179,70 @@ garbage line with too few
         // Exactly one exec — never one per process.
         assert_eq!(src.calls.load(Ordering::SeqCst), 1);
         assert!(src.commands.lock().unwrap()[0].contains("ps -eo pid,user,pcpu,pmem,comm"));
+    }
+
+    /// A 2-core host where `ps pcpu` (lifetime average) and current use
+    /// disagree: the list must rank by current use (#9339).
+    const SAMPLED_OUTPUT: &str = "\
+@@termihub-proc-sample
+cpu  1000 0 0 9000
+cpu0 500 0 0 4500
+cpu1 500 0 0 4500
+700 (idled-daemon) S 1 700 700 0 -1 0 0 0 0 0 100 0 0 0 20 0 1 0 5 0 0
+900 (old-build) S 1 900 900 0 -1 0 0 0 0 0 50000 0 0 0 20 0 1 0 5 0 0
+@@termihub-proc-sample
+cpu  1100 0 0 9100
+cpu0 550 0 0 4550
+cpu1 550 0 0 4550
+700 (idled-daemon) S 1 700 700 0 -1 0 0 0 0 0 190 0 0 0 20 0 1 0 5 0 0
+900 (old-build) S 1 900 900 0 -1 0 0 0 0 0 50000 0 0 0 20 0 1 0 5 0 0
+@@termihub-ps
+  PID USER %CPU %MEM COMMAND
+  900 ci   60.0  2.0 old-build
+  700 svc   0.4  1.0 idled-daemon
+";
+
+    #[tokio::test]
+    async fn exec_manager_ranks_by_current_cpu_not_the_ps_average() {
+        let src = Arc::new(FakeExecSource::new(
+            SAMPLED_OUTPUT,
+            ProcessCommandOutput::default(),
+        ));
+        let mgr = ExecProcessManager::new(src.clone());
+        let listing = mgr
+            .list_processes(&ProcessListQuery::default())
+            .await
+            .expect("list");
+        assert!(!listing.cpu_is_average);
+        assert_eq!(listing.processes[0].name, "idled-daemon");
+        assert_eq!(listing.processes[0].cpu_percent, 90.0);
+        assert_eq!(listing.processes[1].cpu_percent, 0.0);
+        // Still one exec, sampling inside it.
+        assert_eq!(src.calls.load(Ordering::SeqCst), 1);
+        assert!(src.commands.lock().unwrap()[0].contains("/proc/stat"));
+    }
+
+    #[tokio::test]
+    async fn exec_manager_marks_a_host_without_proc_as_average() {
+        let src = Arc::new(FakeExecSource::new(
+            PS_SAMPLE,
+            ProcessCommandOutput::default(),
+        ));
+        let listing = ExecProcessManager::new(src)
+            .list_processes(&ProcessListQuery::default())
+            .await
+            .expect("list");
+        assert!(listing.cpu_is_average);
+        assert_eq!(listing.processes[0].cpu_percent, 12.5);
+    }
+
+    #[test]
+    fn listing_without_cpu_is_average_deserializes_as_current() {
+        let listing: ProcessListing = serde_json::from_value(serde_json::json!({
+            "processes": [], "rankedBy": "cpu", "limit": 50, "queryApplied": true
+        }))
+        .unwrap();
+        assert!(!listing.cpu_is_average);
     }
 
     #[tokio::test]
