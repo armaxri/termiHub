@@ -34,7 +34,7 @@ termiHub uses a VS Code-inspired three-column layout:
 
 **Folders** — Create folders via the toolbar icon. Drag and drop connections between folders. Deleting a folder moves children to the parent.
 
-**Import & Export** — Imports are one-time steps, so they all live on **Settings → Import & migration**: import hosts from your `~/.ssh/config`, onboard hosts from a CSV / host inventory, import or export connections as a JSON file, and migrate from **MobaXterm** or **PuTTY** (described in [Importing from MobaXterm](#importing-from-mobaxterm) and [Importing from PuTTY](#importing-from-putty) below). **Import or export…**, last in the toolbar's **⋯** menu of Connections, Workspaces and Automations, opens that page at the list's own section. **Export connections…**, **Export automations…** and **Export workspaces…** each open a list of what goes into the file, in its folders, with everything ticked: untick what should stay out (a folder's box ticks or unticks all that is in it, the box at the top all of them). An export of part of the connections takes only the folders those connections are in; the connection export still asks whether credentials go into the file, encrypted. **Import connections…** first says how many connections in the file are new and names the ones already here, which are skipped; the result toast offers **Show** and **Undo**. A file that is not a connections export says so and offers **Choose another file…**, or **Restore backup…** for a backup. To move all app data to a new machine, use **Settings → Backup & restore**. Your preferences have rows on the same page: **Export settings…** and **Import settings…** open Back up and Restore with only **Settings** ticked (appearance, terminal, keyboard and the rest, without connections or passwords), and **Import / export keyboard shortcuts** and **Import / export themes** work exactly like the buttons on **Settings → Keyboard** and **Settings → Appearance**; **Export theme…** lists your custom themes, the one in use ticked. In the connection editor, **Fill from ~/.ssh/config…** fills in the SSH connection you are editing from one host of your OpenSSH config. Two common `ProxyCommand` forms are taken over: `ssh -W %h:%p bastion` (also with `-q`, `-p`, `-l`, `-i`, `-J` or `user@bastion`) becomes a jump host, resolved through the same config like a `ProxyJump`, and `nc -X 5|4|connect -x proxy:port %h %p` (or `ncat --proxy proxy:port --proxy-type socks5|socks4|http %h %p`) fills in the connection's **Proxy** settings; the host's row shows the route (`via bastion`, `via SOCKS5 proxy proxy:1080`). Both list, under each host, the settings termiHub cannot take over: any other `ProxyCommand` (the connection then goes directly to the host: such hosts start unselected and **Select all** leaves them out, and **Fill from ~/.ssh/config…** asks before taking one), a `HostKeyAlias` or a separate known-hosts file (you may be asked to trust the host key again), and any `IdentityFile` after the first.
+**Import & Export** — Imports are one-time steps, so they all live on **Settings → Import & migration**: import hosts from your `~/.ssh/config`, onboard hosts from a CSV / host inventory, import or export connections as a JSON file, and migrate from **MobaXterm** or **PuTTY** (described in [Importing from MobaXterm](#importing-from-mobaxterm) and [Importing from PuTTY](#importing-from-putty) below). **Import or export…**, last in the toolbar's **⋯** menu of Connections, Workspaces and Automations, opens that page at the list's own section. **Export connections…**, **Export automations…** and **Export workspaces…** each open a list of what goes into the file, in its folders, with everything ticked: untick what should stay out (a folder's box ticks or unticks all that is in it, the box at the top all of them). An export of part of the connections takes only the folders those connections are in; the connection export still asks whether credentials go into the file, encrypted. **Import connections…** first says how many connections in the file are new and names the ones already here, which are skipped; the result toast offers **Show** and **Undo**. A file that is not a connections export says so and offers **Choose another file…**, or **Restore backup…** for a backup. To move all app data to a new machine, use **Settings → Backup & restore**. Your preferences have rows on the same page: **Export settings…** and **Import settings…** open Back up and Restore with only **Settings** ticked (appearance, terminal, keyboard and the rest, without connections or passwords), and **Import / export keyboard shortcuts** and **Import / export themes** work exactly like the buttons on **Settings → Keyboard** and **Settings → Appearance**; **Export theme…** lists your custom themes, the one in use ticked. In the connection editor, **Fill from ~/.ssh/config…** fills in the SSH connection you are editing from one host of your OpenSSH config. The jump-host section's **Import from ~/.ssh/config** opens the same list. Once your config has more than eight hosts, a search box above the list finds one by alias, host name or user. The list includes the hosts of files your config pulls in with `Include`. If the config cannot be read, the dialog says why, for example a file without read permission, and **Try again** reads it again. Two common `ProxyCommand` forms are taken over: `ssh -W %h:%p bastion` (also with `-q`, `-p`, `-l`, `-i`, `-J` or `user@bastion`) becomes a jump host, resolved through the same config like a `ProxyJump`, and `nc -X 5|4|connect -x proxy:port %h %p` (or `ncat --proxy proxy:port --proxy-type socks5|socks4|http %h %p`) fills in the connection's **Proxy** settings; the host's row shows the route (`via bastion`, `via SOCKS5 proxy proxy:1080`). Both list, under each host, the settings termiHub cannot take over: any other `ProxyCommand` (the connection then goes directly to the host: such hosts start unselected and **Select all** leaves them out, and **Fill from ~/.ssh/config…** asks before taking one), a `HostKeyAlias` or a separate known-hosts file (you may be asked to trust the host key again), and any `IdentityFile` after the first.
 
 **External connection files** — Load shared connection configs from external JSON files (e.g., from a git repo). Add them under **Settings → External files → External connection files**. External connections appear read-only with a git-folder icon.
 
@@ -846,8 +846,9 @@ whose box ticks or clears that window's tabs. A window whose tabs you all untick
 and the window you last worked in gets the focus again.
 
 After a crash, the next start says **termiHub quit unexpectedly last time** and what happened to
-the tabs: reopened (Always), waiting in **Reopen your tabs from before the crash?** (Ask), or not
-reopened (Never). **View report** opens the crash report, titled with its date and the version
+the tabs: waiting in **Reopen your tabs from before the crash?** (Ask, and Always too: one of the
+tabs may have caused the crash, so termiHub asks before reopening them this once), or not
+reopened (Never). The prompt waits until an unlock or recovery dialog is closed. **View report** opens the crash report, titled with its date and the version
 that crashed. **Settings → General → Crash reports** lists past reports the same way. A remote
 agent's crash reports are listed the same way from its **Crash reports…** (the connected agent's
 menu, or the command palette).
@@ -1193,12 +1194,24 @@ shows its latest value, peak and average, and its chart names the top of its sca
 usage, the highest rate for network. Hover a chart, or focus it and use the arrow keys, to read
 a point's value and how long ago it was taken.
 
+Usage charts draw faint lines at your warning and critical thresholds (Settings ▸ Monitoring),
+and the latest value takes the same amber or red as the status bar, with the "Amber from … · Red
+from …" legend under the span. When monitoring is paused, stale, reconnecting or offline, the
+dialog leads with the same state line as the menu, the charts turn grey, and the span and the
+axis end at the last reading ("1 min 30 s ending 2 min ago") instead of "now".
+
 **View processes** lists the host's top 50 processes by the sorted column: click **MEM%** to see
 the top 50 by memory, not just the busiest 50 re-sorted. The line above the table says what it
 holds. The **Search processes** box finds processes by name, user or PID across the whole host. While the
 pointer is over the rows or a row has focus, the order holds and only the values update; the list
 re-sorts when you move away. A session on an older remote agent lists its top 50 by CPU only, and
 the panel says to update the agent.
+
+**CPU%** is current use, measured over about half a second on every host: local, agents, SSH,
+Docker and WSL. It is a percentage of one core, so a process busy on four cores reads 400 %; a
+line under the caption says so when a process passes 100 %. A remote host without `/proc` (a
+macOS server, for example) can only report the average over each process's run time: the header
+then reads **CPU% (avg)** and a line explains it.
 
 - **Settings → Monitoring → Host monitoring** (on by default) turns monitoring of remote sessions
   on or off; a connection's own monitoring setting overrides it.
@@ -1213,6 +1226,9 @@ the panel says to update the agent.
   disk or swap stays critical, or whose monitor goes offline, shows a notification (kept under
   the notification bell) and a status-bar chip such as **1 host needs a look**. Down HTTP
   monitors are listed in the same chip. Pick an entry to bring its tab or monitor to the front.
+  CPU never alerts: a busy CPU is not running out. Critical usage shows red; a monitor that went
+  offline shows amber, on the notification and in the chip alike. An alert names the machine,
+  or `user@host` when another monitored tab is on the same machine.
 
 Disk figures cover one filesystem, named beside the reading: **Disk (/)** for a remote host,
 **Disk (Data)** for a Mac, **Disk (C:)** for Windows. A separately mounted `/var` or `/home` is

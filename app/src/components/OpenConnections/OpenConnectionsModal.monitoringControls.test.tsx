@@ -3,7 +3,8 @@
  * (#1233): each live monitoring row gains a Pause/Resume toggle, a refresh
  * interval selector, and — when offline — a Retry, composed from shared
  * primitives with feedback-on-every-action. The rows are driven by the store's
- * keyed `monitors` map (only entries with a live `monitorSessionId` are shown).
+ * keyed `monitors` map. Since #9340 a row offers what the host menu offers in
+ * the same state (`monitorMenuActions`): no Pause or interval while offline.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -132,7 +133,7 @@ describe("OpenConnectionsModal — per-host monitoring controls (#1233)", () => 
     expect(document.querySelector(`[data-testid="monitor-pause-${KEY}"]`)).not.toBeNull();
     const interval = document.querySelector(`[data-testid="monitor-interval-${KEY}"]`);
     expect(interval).not.toBeNull();
-    expect(interval!.textContent).toContain("2s");
+    expect(interval!.textContent).toContain("2 s");
   });
 
   it("Pause invokes setMonitoringPaused(key, true)", async () => {
@@ -157,7 +158,7 @@ describe("OpenConnectionsModal — per-host monitoring controls (#1233)", () => 
     expect(document.querySelector(`[data-testid="monitor-resume-${KEY}"]`)).not.toBeNull();
     expect(document.querySelector(`[data-testid="monitor-pause-${KEY}"]`)).toBeNull();
     const badge = monitorSection()?.querySelector(".oc-row__badge");
-    expect(badge?.textContent).toBe("paused");
+    expect(badge?.textContent).toBe("Paused");
   });
 
   it("shows a Retry control and error badge when the entry is offline", async () => {
@@ -172,7 +173,11 @@ describe("OpenConnectionsModal — per-host monitoring controls (#1233)", () => 
     ) as HTMLButtonElement;
     expect(retry).not.toBeNull();
     const badge = monitorSection()?.querySelector(".oc-row__badge");
-    expect(badge?.textContent).toBe("error");
+    expect(badge?.textContent).toBe("Offline");
+    expect(badge?.classList.contains("oc-row__badge--error")).toBe(true);
+    // Nothing is collected while offline: no Pause, no interval (#9340).
+    expect(document.querySelector(`[data-testid="monitor-pause-${KEY}"]`)).toBeNull();
+    expect(document.querySelector(`[data-testid="monitor-interval-${KEY}"]`)).toBeNull();
 
     await act(async () => {
       retry.click();
@@ -183,18 +188,18 @@ describe("OpenConnectionsModal — per-host monitoring controls (#1233)", () => 
   });
 
   it.each([
-    ["parse", "offline — remote output unreadable"],
-    ["transport", "offline — connection lost"],
-    ["silent", "offline — no data from agent"],
-    [null, "offline — connection lost"],
+    ["parse", "remote output unreadable"],
+    ["transport", "connection lost"],
+    ["silent", "no data from agent"],
+    [null, "connection lost"],
   ] as const)(
     "says why an offline row is offline (reason %s, #3301)",
     async (statusReason, text) => {
       seedMonitor({ status: "offline", statusReason });
       await renderModal();
 
-      const detail = monitorSection()?.querySelector(".oc-row__detail");
-      expect(detail?.textContent).toBe(text);
+      const reason = monitorSection()?.querySelector('[data-testid="oc-row-reason"]');
+      expect(reason?.textContent).toBe(text);
       // The Retry affordance is kept regardless of the reason.
       expect(document.querySelector(`[data-testid="monitor-retry-${KEY}"]`)).not.toBeNull();
     }

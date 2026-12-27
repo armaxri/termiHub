@@ -50,7 +50,11 @@ directory. `--list-workspaces` prints the saved workspaces and exits.
   `SessionRestoreDialog` lists the tabs with a checkbox each under a select-all header; tabs whose
   target is unreachable start unchecked and carry a warning. "Don't ask again" stores `always`
   (Reopen) or `never` (Start fresh). `always` reopens every tab, so after a partial pick the line
-  under the box says the next starts reopen all tabs, not only the ticked ones.
+  under the box says the next starts reopen all tabs, not only the ticked ones. After a crash
+  `always` asks for that one start (`runStartupRestore`, `app/src/store/startupRestoreRun.ts`):
+  startup checks for an unacknowledged crash report first (`detectCrashedLastTime`), whether or
+  not the crash notice is shown, and acknowledges it itself when the notice is turned off. The
+  prompt waits while the unlock or recovery dialog is open.
 - **Session history** (`app/src-tauri/src/session_history/`, `session-history.json`) records every
   opened terminal session (`sessionHistoryEnabled`, on by default) for the Recent sessions view.
   Entries collapse on a key derived from the connection (`compute_dedup_key`), for example

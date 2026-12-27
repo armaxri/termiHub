@@ -37,7 +37,9 @@ import "./Diagnostics.css";
  *
  * What happened to the tabs (#8573): the description first says what became of
  * the tabs from before the crash, per restore mode ({@link crashNoticeTabsLine}),
- * then that the report stayed on this computer.
+ * then that the report stayed on this computer. Whether the last run crashed
+ * is found by startup itself (`detectCrashedLastTime`, #9369), not here, so the
+ * reopen prompt knows even when this notice is turned off.
  */
 /** The opt-out link, worded for its real scope: every future crash notice. */
 export const CRASH_NOTICE_OPT_OUT_LABEL = "Don't tell me about future crashes";
@@ -63,7 +65,6 @@ export function CrashReportNotice() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const markCrashChecked = useBottomBannerStore((s) => s.markCrashChecked);
   const restoreOutcome = useStartupRestoreStore((s) => s.outcome);
-  const setCrashedLastTime = useStartupRestoreStore((s) => s.setCrashedLastTime);
 
   useEffect(() => {
     // #5753: the one-time file-manager offer waits for this check and stays
@@ -77,8 +78,6 @@ export function CrashReportNotice() {
       .then((n) => {
         if (cancelled) return;
         markCrashChecked("local", n != null);
-        // #8573: the "Reopen your tabs" prompt says the crash was why they closed.
-        setCrashedLastTime(n != null);
         setNotice(n);
       })
       .catch((e) => {
@@ -88,7 +87,7 @@ export function CrashReportNotice() {
     return () => {
       cancelled = true;
     };
-  }, [enabled, markCrashChecked, setCrashedLastTime]);
+  }, [enabled, markCrashChecked]);
 
   const dismiss = useCallback(() => {
     setNotice(null);

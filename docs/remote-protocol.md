@@ -3440,6 +3440,11 @@ the desktop then filters and orders those rows itself and tells the user to upda
 `ranked_by` (0.66.0) is the key that picked the rows, with the filter already applied. It is absent
 from an older agent's reply.
 
+`cpuPercent` is current use as a percentage of one core (it can pass 100 on multi-core hosts). For
+an SSH, Docker or WSL session the agent samples `/proc` twice in one exec to get it. A host with
+no readable `/proc` can only report `ps`'s average over each process's run time; the reply then
+carries `"cpu_is_average": true`. Absent means the values are current.
+
 **Errors:**
 
 - `-32006` Session not running
