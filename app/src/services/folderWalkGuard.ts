@@ -17,8 +17,9 @@
  * {@link MAX_FOLDER_COPY_ENTRIES}, stops a peer that lists without end, also
  * inside one paged folder, where it is checked after every page (#7807).
  *
- * A walk that lists many entries shows how far it got in one toast that
- * updates in place, so a long copy of a large tree is not silent (#7807).
+ * A walk that lists many entries shows how far it got in one progress toast
+ * that updates in place, so a long copy of a large tree is not silent (#7807);
+ * its Hide takes it off the terminal (#9518).
  */
 
 import { toast } from "@/components/ui";
@@ -109,9 +110,12 @@ export class FolderWalkGuard {
     if (this.listed < FOLDER_WALK_PROGRESS_FROM) return;
     if (this.shownAt > 0 && this.listed - this.shownAt < FOLDER_WALK_PROGRESS_STEP) return;
     this.shownAt = this.listed;
-    toast.loading(tf("transfer.folderWalk.progress", { count: this.listed.toLocaleString("en") }), {
+    // The shared progress toast (#9518): Hide takes it off the terminal while
+    // the walk goes on; a later count does not bring it back. A progress
+    // toast is never recorded in the notification history.
+    toast.progress({
       id: this.progressId,
-      history: false,
+      title: tf("transfer.folderWalk.progress", { count: this.listed.toLocaleString("en") }),
     });
   }
 

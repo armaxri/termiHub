@@ -117,6 +117,7 @@ vi.mock("@/components/ui", () => ({
     failure: vi.fn(),
     info: vi.fn(),
     loading: vi.fn(),
+    progress: vi.fn(),
     promise: vi.fn(),
     dismiss: vi.fn(),
   },
@@ -1900,7 +1901,7 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
     vi.clearAllMocks();
-    vi.mocked(toast.loading).mockReturnValue("toast-1");
+    vi.mocked(toast.progress).mockReturnValue("toast-1");
     vi.mocked(sessionHasExecCapability).mockRejectedValue(new Error("not sftp-backed"));
     vi.mocked(sessionSupportsRemoteCopy).mockResolvedValue(false);
     // The engine hands the queue its transfer id through the start callback.
@@ -2111,7 +2112,9 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
         "/local/save.txt",
         true
       );
-      expect(vi.mocked(toast.loading)).toHaveBeenCalledWith("Downloading file.txt…");
+      expect(vi.mocked(toast.progress)).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Downloading file.txt…" })
+      );
       expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Downloaded file.txt", {
         id: "toast-1",
       });
@@ -2240,7 +2243,7 @@ describe("useSessionFileSystem — downloading a folder into a picked folder (#3
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
     vi.clearAllMocks();
-    vi.mocked(toast.loading).mockReturnValue("toast-1");
+    vi.mocked(toast.progress).mockReturnValue("toast-1");
     vi.mocked(sessionHasExecCapability).mockRejectedValue(new Error("not sftp-backed"));
     vi.mocked(sessionSupportsRemoteCopy).mockResolvedValue(false);
     vi.mocked(sessionListFiles).mockImplementation(async (_s, path) =>
@@ -2503,7 +2506,7 @@ describe("useSessionFileSystem — dropping a local folder (#3966)", () => {
     vi.mocked(localListDir).mockImplementation(async (path) =>
       path === folder.path ? [child] : []
     );
-    vi.mocked(toast.loading).mockReturnValue("toast-1");
+    vi.mocked(toast.progress).mockReturnValue("toast-1");
     vi.mocked(sessionHasExecCapability).mockRejectedValue(new Error("not sftp-backed"));
     vi.mocked(sessionSupportsRemoteCopy).mockResolvedValue(false);
     vi.mocked(sessionUpload).mockImplementation(async (_s, _l, _r, _o, onRegistered) => {

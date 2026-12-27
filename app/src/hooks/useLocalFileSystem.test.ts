@@ -67,6 +67,7 @@ const toastMock = vi.hoisted(() => ({
   failure: vi.fn(),
   info: vi.fn(),
   loading: vi.fn(() => "toast-id"),
+  progress: vi.fn(() => "toast-id"),
   dismiss: vi.fn(),
 }));
 vi.mock("@/components/ui/Toast", async (importOriginal) => ({
@@ -550,7 +551,9 @@ describe("useLocalFileSystem — action wiring", () => {
       expect.any(Function),
       expect.any(Function)
     );
-    expect(toastMock.loading).toHaveBeenCalledWith("Saving a copy of sub…");
+    expect(toastMock.progress).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Saving a copy of sub…" })
+    );
     expect(toastMock.success).toHaveBeenCalledWith("Saved a copy of sub", { id: "toast-id" });
   });
 
@@ -1097,7 +1100,9 @@ describe("useLocalFileSystem — action wiring", () => {
         localPath: "/home/user/a.log",
       });
       // The queued leg's event path owns the success toast; the pending one is dismissed.
-      expect(toastMock.loading).toHaveBeenCalledWith("Pasting “a.log”…");
+      expect(toastMock.progress).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Pasting “a.log”…" })
+      );
       expect(toastMock.dismiss).toHaveBeenCalledWith("toast-id");
       expect(toastMock.failure).not.toHaveBeenCalled();
       // A copy keeps the clipboard.
