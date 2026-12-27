@@ -2,7 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { closeTabsGuarded, tabsToClose } from "@/utils/closeTabs";
 import { SortableContext, horizontalListSortingStrategy } from "@dnd-kit/sortable";
 import { useAppStore } from "@/store/appStore";
-import { useActivePanelId, useLayoutRenderTree } from "@/store/layoutSelectors";
+import {
+  useActivePanelId,
+  useActiveTabGroupId,
+  useLayoutRenderTree,
+  useLayoutTabGroups,
+} from "@/store/layoutSelectors";
 import { useBroadcastRoles } from "@/store/useBroadcastRoles";
 import type { BroadcastCue } from "@/utils/broadcastRole";
 import { agentListLoad } from "@/store/agentListLoad";
@@ -53,6 +58,7 @@ import { rovingTabIndexFromKey, focusRovingTab } from "@/utils/rovingTablist";
 import { tabListLabel, usePanePosition } from "@/components/SplitView/paneA11y";
 import { panelMoveTargets } from "@/utils/panelTargets";
 import { moveTabToPanel } from "@/utils/panelMove";
+import { moveTabToTabGroup, tabGroupMoveTargets, type TabGroupChoice } from "@/utils/tabGroupMove";
 import { isPinned, pinnedCount, tabsOutOfView } from "@/utils/pinnedTabs";
 import { sessionMenuActionFor } from "./terminalTabMenuItems";
 import { runAutomationIntoTab, runSessionMenuAction } from "./useTerminalTabMenuState";
@@ -198,6 +204,13 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
   const allTabs = useMemo(() => getAllLeaves(rootPanel).flatMap((leaf) => leaf.tabs), [rootPanel]);
   // The group's other panels for "Move to panel ▸" (#6750), shared by every tab.
   const moveTargets = useMemo(() => panelMoveTargets(rootPanel, panelId), [rootPanel, panelId]);
+  // The window's other tab groups for "Move to tab group ▸" (#9418), shared too.
+  const tabGroups = useLayoutTabGroups();
+  const activeTabGroupId = useActiveTabGroupId();
+  // Keyed on what the menu shows, so a change inside a group (a tab's title)
+  // leaves the memoised tabs alone (#6586).
+  const targetsKey = JSON.stringify(tabGroupMoveTargets(tabGroups, activeTabGroupId));
+  const tabGroupTargets = useMemo(() => JSON.parse(targetsKey) as TabGroupChoice[], [targetsKey]);
 
   // Keyboard alternative to dragging a tab (#4329). The moved tab
   // keeps focus: React re-inserts its node, which can blur it, so focus is
@@ -407,6 +420,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
     moveBy: moveTabBy,
     moveToNewPanel: (tabId) => splitPanelWithTab(tabId, panelId, panelId, "right"),
     moveToPanel: (tabId, toPanelId) => moveTabToPanel(tabId, panelId, toPanelId),
+    moveToTabGroup: (tabId, target) => void moveTabToTabGroup(tabId, panelId, target),
     stopRecording: () => stopRecording(),
     stopLogging: (tabId) => {
       const sessionId = tabs.find((t) => t.id === tabId)?.sessionId;
@@ -457,6 +471,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
       moveBy: call("moveBy"),
       moveToNewPanel: call("moveToNewPanel"),
       moveToPanel: call("moveToPanel"),
+      moveToTabGroup: call("moveToTabGroup"),
       stopRecording: call("stopRecording"),
       stopLogging: call("stopLogging"),
       stopAutomation: call("stopAutomation"),
@@ -532,6 +547,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
             : undefined
         }
         moveTargets={moveTargets}
+        tabGroupTargets={tabGroupTargets}
         rename={renaming.fieldFor(tab.id, tab.title, tab.autoTitle ?? tab.title)}
       />
     );

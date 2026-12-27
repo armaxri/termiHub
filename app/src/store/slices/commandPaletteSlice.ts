@@ -29,9 +29,11 @@ export interface CommandPaletteSlice {
    * The sub-picker the palette opens on, `null` for the root list: "Go to
    * tab…" opens it on the open tabs (#7930).
    */
-  commandPalettePicker: "tabs" | null;
+  commandPalettePicker: "tabs" | "move-tab-to-group" | null;
   /** Open the palette on its open tabs ("Go to tab…", #7930). */
   openGoToTab: () => void;
+  /** Open the palette on the tab groups the active tab can move to (#9418). */
+  openMoveTabToGroup: () => void;
   /**
    * A search to fill in when the palette opens, read once and cleared by the
    * palette (#9223): Settings' "Open the command palette" carries its search
@@ -62,6 +64,8 @@ export const createCommandPaletteSlice: StateCreator<AppState, [], [], CommandPa
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open, commandPalettePicker: null }),
   commandPalettePicker: null,
   openGoToTab: () => set({ commandPaletteOpen: true, commandPalettePicker: "tabs" }),
+  openMoveTabToGroup: () =>
+    set({ commandPaletteOpen: true, commandPalettePicker: "move-tab-to-group" }),
   pendingPaletteQuery: null,
   openCommandPaletteWithQuery: (query) =>
     set({ commandPaletteOpen: true, commandPalettePicker: null, pendingPaletteQuery: query }),

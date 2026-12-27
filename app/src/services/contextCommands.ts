@@ -24,6 +24,7 @@ import {
   requestTabGroupCloseConfirm,
 } from "@/utils/tabGroupCloseGuard";
 import { mergePanel, moveTabToPanel, panelMergeTarget } from "@/utils/panelMove";
+import { activeTabMoveSource } from "@/utils/tabGroupMove";
 import {
   panelResizeTarget,
   requestEvenOutPanels,
@@ -810,6 +811,14 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
     isAvailable: hasMultipleTabGroups,
     run: closeActiveTabGroup,
     unavailableReason: ONE_GROUP,
+  },
+  // The palette on the groups the active tab can move to (#9418).
+  "move-tab-to-tab-group": {
+    isAvailable: () => activeTabMoveSource() !== null,
+    run: () => {
+      if (activeTabMoveSource()) useAppStore.getState().openMoveTabToGroup();
+    },
+    unavailableReason: NO_TAB,
   },
   "next-tab-group": {
     isAvailable: hasMultipleTabGroups,

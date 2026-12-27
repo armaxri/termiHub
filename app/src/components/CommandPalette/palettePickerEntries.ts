@@ -3,7 +3,8 @@ import type { Automation } from "@/types/generated/Automation";
 import type { SavedConnection } from "@/types/connection";
 import { readConfigString } from "@/utils/connectionConfigFields";
 import type { AgentFavoriteCandidate } from "@/utils/connectionFavorites";
-import { AppWindow, Plus } from "lucide-react";
+import { AppWindow, Layers, Plus } from "lucide-react";
+import type { TabGroupChoice, TabGroupMoveTarget } from "@/utils/tabGroupMove";
 import type { MoveWindowTarget, WindowInfo } from "@/types/window";
 import { buildWindowPickerEntries, windowPickerHint } from "@/utils/windowPicker";
 import type { PaletteEntry } from "./paletteEntry";
@@ -126,5 +127,39 @@ export function moveAllTabsEntries(
         run: () => move({ kind: "existing", label: entry.label }),
       })
     ),
+  ];
+}
+
+/**
+ * "Move tab to tab group…" (#9418): the window's other tab groups by name,
+ * then "New tab group", as the tab menu's "Move to tab group ▸" lists them.
+ */
+export function moveTabToGroupEntries(
+  groups: readonly TabGroupChoice[],
+  move: (target: TabGroupMoveTarget) => void
+): PaletteEntry[] {
+  return [
+    ...groups.map(
+      (group): PaletteEntry => ({
+        kind: "command",
+        key: `move-tab-to-group:${group.id}`,
+        label: group.name,
+        accelerator: null,
+        available: true,
+        aliases: [],
+        icon: Layers,
+        run: () => move({ kind: "existing", groupId: group.id }),
+      })
+    ),
+    {
+      kind: "command",
+      key: "move-tab-to-group:new",
+      label: "New tab group",
+      accelerator: null,
+      available: true,
+      aliases: [],
+      icon: Plus,
+      run: () => move({ kind: "new" }),
+    },
   ];
 }

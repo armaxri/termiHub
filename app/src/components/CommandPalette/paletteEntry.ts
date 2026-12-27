@@ -216,6 +216,7 @@ export type PaletteMode =
   | "tabs"
   | "new-service"
   | "move-all-tabs"
+  | "move-tab-to-group"
   | "agent-from-ssh";
 
 /**
@@ -255,6 +256,11 @@ export const PICKERS: Record<
     title: "Move all tabs to window…",
     placeholder: "Pick the window this window's tabs move to…",
     things: "windows",
+  },
+  "move-tab-to-group": {
+    title: "Move tab to tab group…",
+    placeholder: "Pick the tab group this tab moves to…",
+    things: "tab groups",
   },
   "agent-from-ssh": {
     title: "Use SSH connection as remote agent…",

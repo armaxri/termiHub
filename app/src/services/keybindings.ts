@@ -881,6 +881,16 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     configurable: true,
   },
   {
+    // Picks the group in the palette (#9418). Ships unbound: the default-key
+    // issues choose its key, and the tab menu and the palette have it.
+    action: "move-tab-to-tab-group",
+    label: "Move tab to tab group…",
+    category: "tab-groups",
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
     action: "next-tab-group",
     label: "Next tab group",
     category: "tab-groups",

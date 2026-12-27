@@ -117,6 +117,7 @@ function makeActions(): StripTabActions {
     moveBy: fn(),
     moveToNewPanel: fn(),
     moveToPanel: fn(),
+    moveToTabGroup: fn(),
     stopRecording: fn(),
     stopLogging: fn(),
     stopAutomation: fn(),

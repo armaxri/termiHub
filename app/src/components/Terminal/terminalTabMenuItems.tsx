@@ -135,6 +135,8 @@ export const STRIP_ONLY_TAB_ITEMS: readonly string[] = [
   "tab-context-move-right",
   "tab-context-move-new-panel",
   "tab-context-move-panel",
+  "tab-context-move-group",
+  "tab-context-move-group-new",
   "tab-context-move-new-window",
   "tab-context-move-window",
   "tab-context-move-all-window",

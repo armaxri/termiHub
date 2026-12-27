@@ -9,7 +9,9 @@ import type { MoveWindowTarget, WindowInfo } from "@/types/window";
 import type { WindowLayoutReport } from "@/types/generated/WindowLayoutReport";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
-import { useActivePanelId, useLayoutRenderTree } from "@/store/layoutSelectors";
+import { useActivePanelId, useLayoutRenderTree, useLayoutTabGroups } from "@/store/layoutSelectors";
+import type { TabGroup } from "@/types/terminal";
+import { moveActiveTabToTabGroup, tabGroupMoveTargets } from "@/utils/tabGroupMove";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
@@ -63,6 +65,7 @@ import {
   browseFilesEntries,
   favoritePickEntries,
   moveAllTabsEntries,
+  moveTabToGroupEntries,
   tabEntries,
 } from "./palettePickerEntries";
 
@@ -86,6 +89,8 @@ interface PaletteSources {
   browsableConnections: readonly SavedConnection[];
   tabPlaces: readonly OpenTabPlace[];
   activeTabGroupId: string;
+  /** The window's tab groups, for "Move tab to tab group…" (#9418). */
+  tabGroups: readonly TabGroup[];
   /** What each toggle command does now (#8734). */
   stateLabels: Readonly<Record<string, string>>;
   bulkSelection: readonly string[];
@@ -117,6 +122,12 @@ function buildPaletteEntries(mode: PaletteMode, src: PaletteSources): PaletteEnt
   if (mode === "favorite") return favoritePickEntries(src.connections, src.agentCandidates);
   if (mode === "browse-files") return browseFilesEntries(src.browsableConnections);
   if (mode === "new-service") return newServiceEntries();
+  if (mode === "move-tab-to-group") {
+    return moveTabToGroupEntries(
+      tabGroupMoveTargets(src.tabGroups, src.activeTabGroupId),
+      (target) => void moveActiveTabToTabGroup(target)
+    );
+  }
   if (mode === "agent-from-ssh") return agentFromSshEntries(src.connections);
   if (mode === "move-all-tabs") {
     return moveAllTabsEntries(src.windows, src.windowLabel, src.moveAllTabs);
@@ -255,6 +266,7 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
   const activePanelId = useActivePanelId();
   const browsableConnections = useBrowsableConnections(connections);
   const { tabPlaces, activeTabGroupId } = useTabPlaces(open, connections);
+  const tabGroups = useLayoutTabGroups();
   const bulkSelection = useBulkEditRequest((s) => s.selection);
   const openBulkEdit = useBulkEditRequest((s) => s.open);
   // The open windows for "Move all tabs to window…" (#8698), read as it opens.
@@ -287,6 +299,7 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
         browsableConnections,
         tabPlaces,
         activeTabGroupId,
+        tabGroups,
         stateLabels,
         bulkSelection,
         openBulkEdit,
@@ -337,6 +350,7 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
       openBulkEdit,
       tabPlaces,
       activeTabGroupId,
+      tabGroups,
       windows,
       windowLabel,
       canMoveAllTabs,

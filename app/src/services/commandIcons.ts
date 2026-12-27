@@ -138,6 +138,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "zoom-out": ZoomOut,
   "zoom-reset": RotateCcw,
   "new-tab-group": Layers,
+  "move-tab-to-tab-group": Layers,
   "close-tab-group": X,
   "next-tab-group": SquareStack,
   "prev-tab-group": SquareStack,
