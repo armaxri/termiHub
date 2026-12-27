@@ -134,10 +134,9 @@ export function quitDialogRequest(
  * With `livenessOf` (#8643, the store passes `tabSessionLiveness`), a
  * non-persistent tab is listed by the one close rule the tab and bulk closes
  * use: `live` is ended with its activity, `agentReconnecting` is ended with an
- * `unknown` activity, a `connecting` tab that is still starting here as a
- * starting row, a `connecting` tab that already has its `sessionId` (the
- * created session whose `connected` fold is still on its way, #9636) as an
- * ended session with an `unknown` activity, and `reconnecting` / `takenOver` /
+ * `unknown` activity, `created` (a tab with its `sessionId` whose `connected`
+ * fold is still on its way, #9636, #9640) is ended with an `unknown` activity,
+ * a `connecting` tab only as a starting row, and `reconnecting` / `takenOver` /
  * `none` not at all. Every tab with a `sessionId` that a close ends is listed.
  */
 export function classifyWindowCloseSessions(
@@ -158,17 +157,14 @@ export function classifyWindowCloseSessions(
     // controls it (#9027): this close ends nothing there.
     if (liveness === "reconnecting" || liveness === "none" || liveness === "takenOver") return [];
     // A connect still in flight here is listed as its starting row below, even
-    // when the tab still carries the id of an earlier session (#5112).
-    const startingHere = liveness === "connecting" && startingTabIds.has(tab.id);
-    if (tab.sessionId && !startingHere) {
+    // when the tab still carries the id of an earlier session (#5112). A tab
+    // whose connect finished but still reads connecting is `created` (#9640).
+    if (tab.sessionId && liveness !== "connecting") {
       if (tab.persistentConnectionId) {
         return [{ ...display, sessionId: tab.sessionId, outcome: "detach" }];
       }
-      // `connecting` with an id (#9636): `create_connection` returned and the
-      // tab left `startingConnects`, but the `session.connected` fold has not
-      // reached the projected view yet. The session runs and the close ends
-      // it; its marks are not settled yet, so its activity is unknown.
-      if (liveness === "agentReconnecting" || liveness === "connecting") {
+      // Its marks are not settled (`created`) or date from before the drop.
+      if (liveness === "agentReconnecting" || liveness === "created") {
         return [
           {
             ...display,

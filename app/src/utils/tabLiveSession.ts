@@ -29,6 +29,13 @@ export interface CloseSessionMaps extends LiveSessionMaps {
    * Absent: no window take-over is known.
    */
   isSessionWindowEvicted?: (sessionId: string | null | undefined) => boolean;
+  /**
+   * The tabs whose `create_connection` is still in flight here (#5112), the
+   * store's `startingConnects`; presence of the key is what matters. A
+   * `connecting` tab that has a `sessionId` and is not in it is `created`
+   * (#9640).
+   */
+  startingConnects: Readonly<Record<string, unknown>>;
 }
 
 /** The tab fields the session rules read. */
@@ -43,6 +50,11 @@ export type SessionTab = Pick<TerminalTab, "id" | "contentType" | "persistentCon
  *   or a session that exited or failed to start.
  * - `connecting`: the first connect is still running. No session exists yet;
  *   closing cancels the connect.
+ * - `created`: the projected lifecycle still reads `connecting`, but the tab
+ *   already has its `sessionId` and is no longer in `startingConnects`:
+ *   `create_connection` returned and the `session.connected` fold is still on
+ *   its way (#9636, #9640). The session runs and closing ends it; its command
+ *   marks are not settled yet, so its activity is unknown.
  * - `reconnecting`: a direct link (SSH, Telnet, serial, local) dropped and the
  *   reconnect runs. The far side's shell and its programs went with the link
  *   (the strip says "Running programs are lost"); closing cancels the loop.
@@ -57,6 +69,7 @@ export type SessionTab = Pick<TerminalTab, "id" | "contentType" | "persistentCon
 export type TabSessionLiveness =
   | "none"
   | "connecting"
+  | "created"
   | "reconnecting"
   | "agentReconnecting"
   | "takenOver"
@@ -66,9 +79,12 @@ export type TabSessionLiveness =
 export type TakenOverBy = "desktop" | "window";
 
 /**
- * The close rule (#8643, see {@link TabSessionLiveness}). Only `live` and
- * `agentReconnecting` hold a session a close would end
- * ({@link livenessEndsSession}).
+ * The close rule (#8643, see {@link TabSessionLiveness}). Only `live`,
+ * `created` and `agentReconnecting` hold a session a close would end
+ * ({@link livenessEndsSession}). Every close path (single tab, panel, tab
+ * group, bulk, layout replace and window close) reads it, so a tab with a
+ * `sessionId` whose connect finished is asked about whatever its projected
+ * lifecycle says (#9640).
  *
  * @param tab  The tab to test.
  * @param maps The lifecycle maps (a slice of the app store plus the projected
@@ -84,7 +100,12 @@ export function tabSessionLiveness(tab: SessionTab, maps: CloseSessionMaps): Tab
       ? "agentReconnecting"
       : "reconnecting";
   }
-  if (life?.status === "connecting") return "connecting";
+  if (life?.status === "connecting") {
+    // The created session whose `connected` fold is still on its way (#9640).
+    // A tab still starting here keeps `connecting`, even when it carries the
+    // id of an earlier session (#5112).
+    return tab.sessionId && !(tab.id in maps.startingConnects) ? "created" : "connecting";
+  }
   return "live";
 }
 
@@ -110,7 +131,7 @@ function linkReconnecting(life: ProjectedSessionLifecycle): boolean {
 
 /** Whether a tab in this state holds a session that closing would end. */
 export function livenessEndsSession(liveness: TabSessionLiveness): boolean {
-  return liveness === "live" || liveness === "agentReconnecting";
+  return liveness === "live" || liveness === "created" || liveness === "agentReconnecting";
 }
 
 /**
@@ -173,6 +194,7 @@ const UNKNOWN_ACTIVITY: CommandActivity = { state: "unknown" };
  * and probe answer ({@link tabCommandActivity}) while the session is `live`.
  * While an agent session reconnects, the marks date from before the drop and
  * the probe cannot see the agent, so the answer is `unknown` (a close asks).
+ * So is a `created` session's (#9640): its marks are not settled yet.
  * A tab with no session to end runs nothing: `idle`.
  */
 export function tabSessionActivity(
@@ -181,7 +203,7 @@ export function tabSessionActivity(
   probed?: ReadonlyMap<string, CommandActivity>
 ): CommandActivity {
   if (liveness === "live") return tabCommandActivity(tabId, probed);
-  if (liveness === "agentReconnecting") return UNKNOWN_ACTIVITY;
+  if (liveness === "agentReconnecting" || liveness === "created") return UNKNOWN_ACTIVITY;
   return { state: "idle" };
 }
 

@@ -404,6 +404,8 @@ function windowTabLiveness(state: AppState): (tab: TerminalTab) => TabSessionLiv
     sessions,
     // A session another window took over keeps running there (#9027).
     isSessionWindowEvicted: state.isSessionWindowEvicted,
+    // A created session still reading connecting is listed (#9636, #9640).
+    startingConnects: state.startingConnects,
   };
   return (tab) => tabSessionLiveness(tab, maps);
 }
