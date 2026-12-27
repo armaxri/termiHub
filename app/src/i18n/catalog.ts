@@ -206,6 +206,10 @@ const en = {
     "The container exists but is stopped. termiHub can start it and connect.",
   "connection.hint.notRunning.dockerNamed":
     "The container {name} exists but is stopped. termiHub can start it and connect.",
+  // A Compose service whose containers are all stopped (#9503).
+  "connection.heading.notRunning.composeService": "Compose service not running",
+  "connection.hint.notRunning.composeServiceNamed":
+    "The Compose service {name} exists but is stopped. termiHub can start it and connect.",
   // A new-container connect that could not get its image (#8754).
   "connection.heading.imageUnavailable": "Couldn't get the image",
   "connection.heading.imageUnavailableNamed": "Couldn't get image “{image}”",
@@ -228,6 +232,7 @@ const en = {
     "termiHub can reach neither Docker nor Podman. Start the one you use, then retry. To start Podman's virtual machine:",
   // Start container and connect, and a start the engine refused (#6993).
   "connection.action.startContainer": "Start container and connect",
+  "connection.action.startService": "Start service and connect",
   "connection.heading.startFailed": "Couldn't start the container",
   "connection.hint.startFailed.docker":
     "The container engine refused to start the container. Its reply is below.",
@@ -476,6 +481,7 @@ const en = {
   "schedule.gone.automation": "its automation was deleted",
   "schedule.gone.pick": "All chosen connections were deleted. Pick another one.",
   "schedule.blocked": "Blocked · {reason}.",
+  "schedule.run.stopped": "Stopped from the scheduled run “{name}”",
   "schedule.unattended.missing":
     "Blocked · on a schedule it asks for “{name}”, which has no default value. Give it one in the automation.",
   "schedule.unattended.defaults": "Does not ask, it uses the default values: {list}.",
@@ -1431,8 +1437,6 @@ const en = {
   "automation.stop.allLabel": "Stop {name} on every terminal",
   "automation.stop.all": "Stop all ({count})",
   "automation.stop.target": "Stop on {target}",
-  "automation.toast.stop": "Stop",
-  "automation.toast.hide": "Hide",
   "automation.triggers.on": "Triggers on · {triggers}",
   "automation.triggers.off": "Triggers off · {triggers}",
   "automation.triggers.blocked": "Triggers are on but cannot start it · {triggers}",
@@ -2995,6 +2999,8 @@ const en = {
   // ── Failure toasts that list what failed (#7197) ─────────────────────────
   // The disclosure under the description that lists each item and its reason.
   "toast.details": "Details",
+  "toast.progress.stop": "Stop",
+  "toast.progress.hide": "Hide",
   // ── The row under a toast stack that holds toasts out of view (#8553) ────
   "toast.more": "+{count} more",
   "toast.more.failed": "+{count} more, {failed} failed",
@@ -3003,6 +3009,13 @@ const en = {
   // In a short window's one-toast stack (#8766) the row shows the rest in place.
   "toast.more.expand.one": "1 more notification — click to show it here",
   "toast.more.expand.other": "{count} more notifications — click to show them here",
+  // "Dismiss all" on the stack's row and in the palette (#9499): loading toasts stay.
+  "toast.dismissAll": "Dismiss all",
+  "toast.dismissAll.label":
+    "Dismiss all notifications. They stay in Recent notifications with their buttons.",
+  "toast.dismissAll.announce.one": "1 notification dismissed, still in Recent notifications",
+  "toast.dismissAll.announce.other":
+    "{count} notifications dismissed, still in Recent notifications",
   // The names shown in the description before the rest go behind Details.
   "failureList.more": "{names} and {count} more",
   // A connection import where some connections were saved and some were not:

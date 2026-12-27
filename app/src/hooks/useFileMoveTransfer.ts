@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { toast } from "@/components/ui";
+import { toastInputSlip } from "@/utils/inputSlip";
 import { localListDir, sessionListFiles, sessionUploadReplacePreview } from "@/services/api";
 import { currentFileBrowsersView } from "@/store/fileBrowsersBridge";
 import type { FileClipboard } from "@/store/appStore";
@@ -515,7 +516,7 @@ export function useFileMoveTransfer({
           "file_browser",
           `${operation} into ${destDir} refused: ${plan.message}`
         );
-        toast.error(plan.message);
+        toastInputSlip(plan.message);
         return;
       }
       if (plan.kind === "noop") {
@@ -561,7 +562,7 @@ export function useFileMoveTransfer({
       if (sameFilesystem) {
         const plan = planFileDrop(entries, destDir, operation);
         if (plan.kind === "refuse") {
-          toast.error(plan.message);
+          toastInputSlip(plan.message);
           return;
         }
         if (plan.kind === "noop") {

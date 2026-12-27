@@ -1,7 +1,9 @@
-import { Pencil, Plus, type LucideIcon } from "lucide-react";
+import { Pencil, Plus, Server, type LucideIcon } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import type { AgentSetupPhase } from "@/store/agentSetupStatus";
-import type { RemoteAgentDefinition } from "@/types/connection";
+import type { RemoteAgentDefinition, SavedConnection } from "@/types/connection";
+import { readConfigString } from "@/utils/connectionConfigFields";
+import { canUseAsRemoteAgent, remoteAgentPrefillFromSsh } from "@/utils/remoteAgentFromSsh";
 import { classifyAgentError } from "@/utils/classifyAgentError";
 import type { AgentFavoriteCandidate } from "@/utils/connectionFavorites";
 import { t, tf } from "@/i18n/catalog";
@@ -18,7 +20,7 @@ import { requestAgentRowAction } from "@/components/Sidebar/AgentNode/agentRowRe
 import { openAgentShellSession } from "@/components/Sidebar/AgentNode/openAgentShellSession";
 import { openAgentCrashReports } from "@/components/Diagnostics/diagnosticsDialogStore";
 import { openAgentSessionIn, type OpenTabPlace } from "@/store/openTabPlaces";
-import type { PaletteEntry } from "./paletteEntry";
+import { PICKERS, type PaletteEntry } from "./paletteEntry";
 
 /** What the palette's remote agent entries are made from. */
 export interface AgentPaletteSources {
@@ -29,6 +31,8 @@ export interface AgentPaletteSources {
   setupPhases: Readonly<Record<string, AgentSetupPhase>>;
   /** The desktop's version, which an agent's version is checked against (#1347). */
   desktopVersion: string | null | undefined;
+  /** The saved connections, whose SSH ones can start a remote agent (#9470). */
+  connections?: readonly SavedConnection[];
 }
 
 /** An agent's state and its row's one action, as its row shows them. */
@@ -200,11 +204,61 @@ function newAgentEntry(): PaletteEntry {
 }
 
 /**
+ * "Use SSH connection as remote agent…" (#9470), as a saved SSH connection's
+ * row menu offers it: picks the connection, then opens New remote agent
+ * copied from it.
+ */
+function agentFromSshEntry(connections: readonly SavedConnection[]): PaletteEntry[] {
+  // Listed only when there is an SSH connection to pick.
+  if (!connections.some(canUseAsRemoteAgent)) return [];
+  return [
+    {
+      kind: "command",
+      key: "command:agent-from-ssh",
+      label: PICKERS["agent-from-ssh"].title,
+      accelerator: null,
+      available: true,
+      aliases: ["Use as remote agent", "Set up agent on this host", "Agent from SSH connection"],
+      icon: Server,
+      agent: true,
+      picker: "agent-from-ssh",
+      run: () => {},
+    },
+  ];
+}
+
+/** The "Use SSH connection as remote agent…" picker: each saved SSH connection (#9470). */
+export function agentFromSshEntries(connections: readonly SavedConnection[]): PaletteEntry[] {
+  return connections.filter(canUseAsRemoteAgent).map((conn) => ({
+    kind: "command",
+    key: `agent-from-ssh:${conn.id}`,
+    label: conn.name,
+    accelerator: null,
+    available: true,
+    aliases: [readConfigString(conn.config, "host") ?? ""].filter(Boolean),
+    icon: Server,
+    run: () =>
+      useAppStore
+        .getState()
+        .openConnectionEditorTab(
+          "new-remote-agent",
+          null,
+          undefined,
+          remoteAgentPrefillFromSsh(conn)
+        ),
+  }));
+}
+
+/**
  * The palette's "Remote agents" part (#8516): each agent and its actions, then
- * making a new one.
+ * making a new one, blank or from a saved SSH connection (#9470).
  */
 export function remoteAgentEntries(src: AgentPaletteSources): PaletteEntry[] {
-  return [...src.remoteAgents.flatMap((agent) => agentEntries(agent, src)), newAgentEntry()];
+  return [
+    ...src.remoteAgents.flatMap((agent) => agentEntries(agent, src)),
+    newAgentEntry(),
+    ...agentFromSshEntry(src.connections ?? []),
+  ];
 }
 
 /**

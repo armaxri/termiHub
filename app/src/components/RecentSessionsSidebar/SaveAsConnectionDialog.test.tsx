@@ -173,13 +173,25 @@ describe("SaveAsConnectionDialog", () => {
     });
   });
 
-  it("rejects an empty name", async () => {
+  it("shows an empty name under the field and disables Save, with no toast (#9501)", async () => {
     const { onSave } = render();
-    typeInto(query("save-as-connection-name") as HTMLInputElement, "   ");
+    const name = query("save-as-connection-name") as HTMLInputElement;
+    expect(document.querySelector('[data-testid="field-error"]')).toBeNull();
+
+    typeInto(name, "   ");
+    const submit = query("save-as-connection-submit") as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    const error = document.querySelector('[data-testid="field-error"]');
+    expect(error?.textContent).toContain("Name is required.");
+    expect(name.getAttribute("aria-invalid")).toBe("true");
     await clickSave();
 
     expect(onSave).not.toHaveBeenCalled();
-    expect(toastError).toHaveBeenCalled();
+    expect(toastError).not.toHaveBeenCalled();
+
+    typeInto(name, "web");
+    expect(submit.disabled).toBe(false);
+    expect(document.querySelector('[data-testid="field-error"]')).toBeNull();
   });
 
   it("storage off: the shared row says passwords aren't saved, with Turn on saving (#9016)", () => {

@@ -6,7 +6,7 @@ import type { ConnectedHost } from "@/services/api";
 import type { RemoteAgentConfig } from "@/types/terminal";
 import * as api from "@/services/api";
 import { toast } from "@/components/ui/Toast";
-import { recordToastCalls } from "@/test/inlineStatusProbe";
+import { inlineStatusLive, recordToastCalls } from "@/test/inlineStatusProbe";
 import { useAppStore } from "@/store/appStore";
 
 vi.mock("@/services/api", async () => {
@@ -34,7 +34,7 @@ vi.mock("@/components/ui/Toast", async (importOriginal) => {
       // A failure toast reads as "title — reason" through the error spy (#7012).
       failure: vi.fn((f: Parameters<typeof failureTo>[1]) => failureTo(error, f)),
       info: vi.fn(),
-      loading: vi.fn(),
+      progress: vi.fn(),
       dismiss: vi.fn(),
       promise: vi.fn(),
     },
@@ -430,11 +430,16 @@ describe("UpdateAgentDialog", () => {
         allAcked: true,
         remainingClients: [],
       });
-      const calls = recordToastCalls(vi.mocked(toast.loading));
+      const calls: { title: string; inline: boolean }[] = [];
+      vi.mocked(toast.progress).mockImplementation((spec) => {
+        calls.push({ title: spec.title, inline: inlineStatusLive() });
+        return spec.id;
+      });
       await confirm();
-      // Progress, not success (#7126): it resolves once the agent is back.
-      expect(calls).toEqual([{ message: "Updating the agent on prod-server-1…", inline: false }]);
-      expect(vi.mocked(toast.loading).mock.calls[0][1]?.description).toContain(
+      // Progress, not success (#7126): it resolves once the agent is back. The
+      // shared progress toast offers Hide (#9497).
+      expect(calls).toEqual([{ title: "Updating the agent on prod-server-1…", inline: false }]);
+      expect(vi.mocked(toast.progress).mock.calls[0][0].description).toContain(
         "2 other termiHubs were told"
       );
       expect(toast.success).not.toHaveBeenCalled();

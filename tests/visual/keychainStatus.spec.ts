@@ -141,7 +141,7 @@ function platformTests(copy: PlatformCopy): void {
     await expect(indicator).toHaveAttribute("aria-label", /saved passwords can't be read or saved/);
     await expect(indicator).toHaveAttribute("aria-label", new RegExp(`can't reach ${copy.place}`));
     await expect(page.locator("[data-testid=credential-store-indicator-dot]")).toHaveClass(
-      /status-dot--notice/
+      /attention-mark--notice/
     );
     await shootBar(page, `${copy.prefix}unavailable`, testInfo);
 

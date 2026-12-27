@@ -7,6 +7,7 @@ import {
   SidebarPosition,
   LAYOUT_PRESETS,
 } from "@/types/connection";
+import { HIDDEN_STATUS_BAR_HINT } from "@/components/StatusBar/HiddenStatusBarPill";
 import { LayoutPreview } from "./LayoutPreview";
 import "./CustomizeLayoutDialog.css";
 
@@ -250,11 +251,20 @@ export function CustomizeLayoutDialog() {
                 checked={layoutConfig.statusBarVisible}
                 onCheckedChange={handleStatusBarVisible}
                 aria-label="Status bar visible"
+                aria-describedby="layout-statusbar-hint"
                 data-testid="layout-statusbar-visible"
               />
               <span>Visible</span>
             </label>
           </div>
+          {/* What stays shown when it is off (#9500): the fallback pill at the top right. */}
+          <p
+            id="layout-statusbar-hint"
+            className="customize-layout-dialog__hint"
+            data-testid="layout-statusbar-hint"
+          >
+            {HIDDEN_STATUS_BAR_HINT}
+          </p>
         </div>
 
         {/* Layout preview */}

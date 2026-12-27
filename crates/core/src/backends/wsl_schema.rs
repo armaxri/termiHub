@@ -111,53 +111,9 @@ pub fn settings_schema_for(list: &WslDistroList) -> SettingsSchema {
             supports_tilde_expansion: false,
             ..shared_fields::starting_directory("startingDirectory")
         },
-        SettingsField {
-            key: "initialCommand".to_string(),
-            label: "Initial command".to_string(),
-            description: Some("Command to run after the shell starts".to_string()),
-            help_text: None,
-            field_type: FieldType::Text,
-            required: false,
-            default: None,
-            placeholder: None,
-            // Literal: passed verbatim to the WSL guest (see startingDirectory).
-            supports_env_expansion: false,
-            supports_tilde_expansion: false,
-            visible_when: None,
-        },
-        SettingsField {
-            key: "shellIntegration".to_string(),
-            label: "Command marks (shell hook)".to_string(),
-            description: Some(
-                "Type a small hook into the distribution's shell for command marks (OSC 133)"
-                    .to_string(),
-            ),
-            help_text: Some(
-                concat!(
-                    "The file browser follows the shell's current directory without ",
-                    "this: termiHub reads it from the shell's process inside the ",
-                    "distribution, and nothing is typed into your shell.\n\n",
-                    "Turn this on for command marks — jumping between prompts, ",
-                    "selecting or copying a command's output, and the success/failure ",
-                    "marker next to each finished command. termiHub then types a ",
-                    "`source` line into bash or zsh once the prompt is up; that line and ",
-                    "a short notice stay visible, and the hook stays in the shell: it is ",
-                    "in the shell's history, its functions show up in `set`, and ",
-                    "PROMPT_COMMAND / precmd and PS1 are extended (bash also gets ",
-                    "`shopt -s checkwinsize`).\n\n",
-                    "WSL connections saved while this was on by default were switched ",
-                    "off once when you updated; turn it back on here if you want it.",
-                )
-                .to_string(),
-            ),
-            field_type: FieldType::Boolean,
-            required: false,
-            default: Some(serde_json::json!(false)),
-            placeholder: None,
-            supports_env_expansion: false,
-            supports_tilde_expansion: false,
-            visible_when: None,
-        },
+        // Literal: passed verbatim to the WSL guest (see startingDirectory).
+        shared_fields::initial_command("initialCommand"),
+        shared_fields::shell_integration("shellIntegration", shared_fields::ShellHookDelivery::Wsl),
     ];
     let environment = vec![SettingsField {
         help_text: Some(
