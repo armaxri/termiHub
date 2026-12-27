@@ -12,6 +12,7 @@ import { frontendLog } from "@/utils/frontendLog";
 import { useActivePanelId, useLayoutRenderTree, useLayoutTabGroups } from "@/store/layoutSelectors";
 import type { TabGroup } from "@/types/terminal";
 import { moveActiveTabToTabGroup, tabGroupMoveTargets } from "@/utils/tabGroupMove";
+import { canMoveActiveTabToWindow, moveActiveTabToWindow } from "@/services/contextCommands";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
@@ -61,6 +62,7 @@ import {
   browseFilesEntries,
   favoritePickEntries,
   moveAllTabsEntries,
+  moveTabEntries,
   moveTabToGroupEntries,
   tabEntries,
 } from "./palettePickerEntries";
@@ -99,9 +101,12 @@ interface PaletteSources {
   localSwitches: LocalProcessSwitches;
   workspaces: readonly WorkspaceSummary[];
   experimental: boolean;
-  /** The open windows, for "Move all tabs to window…" (#8698). */
+  /** The open windows, for "Move tab to window…" and "Move all tabs to window…" (#8698). */
   windows: readonly WindowInfo[];
   windowLabel: string;
+  /** The active tab can move to another window (#9476). */
+  canMoveTab: boolean;
+  moveTab: (target: MoveWindowTarget) => void;
   /** This window holds a tab to move. */
   canMoveAllTabs: boolean;
   moveAllTabs: (target: MoveWindowTarget) => void;
@@ -124,6 +129,9 @@ function buildPaletteEntries(mode: PaletteMode, src: PaletteSources): PaletteEnt
       (target) => void moveActiveTabToTabGroup(target)
     );
   }
+  if (mode === "move-tab") {
+    return moveTabEntries(src.windows, src.windowLabel, src.moveTab);
+  }
   if (mode === "move-all-tabs") {
     return moveAllTabsEntries(src.windows, src.windowLabel, src.moveAllTabs);
   }
@@ -131,6 +139,7 @@ function buildPaletteEntries(mode: PaletteMode, src: PaletteSources): PaletteEnt
     stateLabels: src.stateLabels,
     canBrowseFiles: src.browsableConnections.length > 0,
     canToggleFavorite: src.connections.length > 0 || src.agentCandidates.length > 0,
+    canMoveTab: src.canMoveTab,
     canMoveAllTabs: src.canMoveAllTabs,
     bulkSelection: src.bulkSelection,
     openBulkEdit: src.openBulkEdit,
@@ -307,6 +316,9 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
         experimental,
         windows,
         windowLabel,
+        // Read live: rootPanel / activePanelId below recompute it (#9476).
+        canMoveTab: canMoveActiveTabToWindow(),
+        moveTab: moveActiveTabToWindow,
         canMoveAllTabs,
         moveAllTabs: (target) => void moveAllTabsToWindow(target),
         shellChoices: buildLocalShellChoices({

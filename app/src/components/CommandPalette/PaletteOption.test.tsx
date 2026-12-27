@@ -197,6 +197,7 @@ describe("PaletteOption: a command that opens the browser says so (#9137)", () =
     stateLabels: {},
     canBrowseFiles: false,
     canToggleFavorite: false,
+    canMoveTab: false,
     canMoveAllTabs: false,
     bulkSelection: [],
     openBulkEdit: () => {},

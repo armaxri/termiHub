@@ -107,6 +107,8 @@ describe("TabBar — Move all to window ▸ (#8685)", () => {
 
     renderBar(panelId);
     await openMenu(first);
+    // Named for the panel, not the palette's whole-window move (#9476).
+    expect(q("tab-context-move-all-window")?.textContent?.trim()).toBe("Move panel to window");
     await openSubmenu("tab-context-move-all-window");
     expect(q("tab-context-move-all-window-new")?.textContent).toContain("New window");
     expect(q("tab-context-move-all-window-main")?.textContent).toContain("current");

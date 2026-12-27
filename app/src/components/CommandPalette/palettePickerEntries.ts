@@ -92,10 +92,12 @@ export function browseFilesEntries(browsable: readonly SavedConnection[]): Palet
 }
 
 /**
- * "Move all tabs to window…" (#8698): a new window, then every other open
- * window by its name and hint, as the "Move to window ▸" submenu lists them.
+ * A window picker's rows (#8698, #9476): a new window, then every other open
+ * window by its name and hint, as the "Move … to window ▸" submenus list them.
+ * `prefix` keys the rows ("move-all-tabs:new", "move-tab:win-3").
  */
-export function moveAllTabsEntries(
+function windowTargetEntries(
+  prefix: string,
   windows: readonly WindowInfo[],
   currentWindowLabel: string,
   move: (target: MoveWindowTarget) => void
@@ -106,7 +108,7 @@ export function moveAllTabsEntries(
   return [
     {
       kind: "command",
-      key: "move-all-tabs:new",
+      key: `${prefix}:new`,
       label: "New window",
       accelerator: null,
       available: true,
@@ -117,7 +119,7 @@ export function moveAllTabsEntries(
     ...others.map(
       (entry): PaletteEntry => ({
         kind: "command",
-        key: `move-all-tabs:${entry.label}`,
+        key: `${prefix}:${entry.label}`,
         label: entry.name,
         accelerator: null,
         available: true,
@@ -128,6 +130,24 @@ export function moveAllTabsEntries(
       })
     ),
   ];
+}
+
+/** "Move all tabs to window…" (#8698): where this window's tabs go. */
+export function moveAllTabsEntries(
+  windows: readonly WindowInfo[],
+  currentWindowLabel: string,
+  move: (target: MoveWindowTarget) => void
+): PaletteEntry[] {
+  return windowTargetEntries("move-all-tabs", windows, currentWindowLabel, move);
+}
+
+/** "Move tab to window…" (#9476): where the active tab goes. */
+export function moveTabEntries(
+  windows: readonly WindowInfo[],
+  currentWindowLabel: string,
+  move: (target: MoveWindowTarget) => void
+): PaletteEntry[] {
+  return windowTargetEntries("move-tab", windows, currentWindowLabel, move);
 }
 
 /**

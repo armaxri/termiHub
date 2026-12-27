@@ -36,6 +36,7 @@ import { requestTabClose } from "@/utils/tabCloseFlow";
 import { isPinned } from "@/utils/pinnedTabs";
 import { settingsAskBeforeClose } from "@/utils/closeConfirm";
 import type { LeafPanel, TerminalTab } from "@/types/terminal";
+import type { MoveWindowTarget } from "@/types/window";
 import { getCommandMarkTracker } from "@/services/commandMarks";
 import {
   BREAK_MS,
@@ -310,14 +311,25 @@ function activeMovableTab(): { tab: TerminalTab; panelId: string } | null {
   return panel && tab && canMoveTabToWindow(tab) ? { tab, panelId: panel.id } : null;
 }
 
+/** Whether the active tab can move to another window (#9476). */
+export function canMoveActiveTabToWindow(): boolean {
+  return activeMovableTab() !== null;
+}
+
 /**
- * Tear the active tab out into a brand-new window (#1901), routed through the
- * same `moveTabToWindow` handoff seam as the tab context menu.
+ * Move the active tab to `target`, a new or an existing window (#1901,
+ * #9476), through the same `moveTabToWindow` hand-off as the tab menu's "Move
+ * tab to window ▸", so the live session moves with it.
  */
-function moveActiveTabToNewWindow(): void {
+export function moveActiveTabToWindow(target: MoveWindowTarget): void {
   const movable = activeMovableTab();
   if (!movable) return;
-  void useAppStore.getState().moveTabToWindow(movable.tab.id, movable.panelId, { kind: "new" });
+  void useAppStore.getState().moveTabToWindow(movable.tab.id, movable.panelId, target);
+}
+
+/** Tear the active tab out into a brand-new window (#1901). */
+function moveActiveTabToNewWindow(): void {
+  moveActiveTabToWindow({ kind: "new" });
 }
 
 /** Broadcasting can stop, or start from the active terminal (#8734). */

@@ -642,15 +642,16 @@ running: nothing reconnects, and the scrollback comes along.
   Window menu, Mission Control, Alt+Tab and the taskbar tell the windows apart. The status bar
   shows the name too.
 - **Right-click a tab → Move tab to new window** moves it into a new window. With more than one window
-  open, **Move to window** lists the other windows as destinations, each with its active tab and
-  tab count.
+  open, **Move tab to window** lists the other windows as destinations, each with its active tab and
+  tab count. From the keyboard, **Move tab to window…** in the command palette lists **New window**
+  and the other windows the same way, and moves the current tab to the one you pick.
 - **Merge a window into another**: **Move all tabs to window** in the gear menu, or
   **Move all tabs to window…** in the command palette, moves every tab of this window into a new
   window or one of the other windows, listed the same way.
 - **Drag a tab out of the window**: released over another termiHub window, it moves into that
   window; released over the desktop, it opens in a new window at the pointer.
 - **Move several tabs at once**: right-click a tab group's chip and choose **Move group to
-  window**, or right-click a tab and choose **Move all to window** to move every tab of its panel.
+  window**, or right-click a tab and choose **Move panel to window** to move every tab of its panel.
   Both offer **New window** and the other open windows. A group that moves out closes in the
   window it left and opens in the other window as a group with the same name, color and split
   panels, even when that window already has a group with that name. If some tabs cannot move, the

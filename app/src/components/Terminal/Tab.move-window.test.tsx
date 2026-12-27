@@ -123,6 +123,17 @@ describe("Tab — Move to window commands (#1901)", () => {
     expect(document.querySelector('[data-testid="tab-context-move-window"]')).not.toBeNull();
   });
 
+  it("names the submenu as the palette's Move tab to window… does (#9476)", () => {
+    root = renderTab({
+      windows: [{ label: "main" }, { label: "win-1" }],
+      currentWindowLabel: "main",
+    });
+    openMenu();
+    expect(
+      document.querySelector('[data-testid="tab-context-move-window"]')?.textContent?.trim()
+    ).toBe("Move tab to window");
+  });
+
   it("offers Move commands on a settings tab too (#7061)", () => {
     root = renderTab({
       tab: makeTab({ contentType: "settings", sessionId: null }),
