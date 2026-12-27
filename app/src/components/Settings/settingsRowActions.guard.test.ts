@@ -230,6 +230,18 @@ describe("settings row actions use the shared SettingsField slot (#8056)", () =>
             break;
           }
         }
+        // The shared ExternalFileList draws its `actions` prop in a section
+        // header (#9679), so a Button passed there sits in one too.
+        for (let a: ts.Node | undefined = n.parent; a && !inHeader; a = a.parent) {
+          if (
+            ts.isJsxAttribute(a) &&
+            a.name.getText() === "actions" &&
+            ts.isJsxAttributes(a.parent) &&
+            a.parent.parent.tagName.getText() === "ExternalFileList"
+          ) {
+            inHeader = true;
+          }
+        }
         if (!inHeader) return;
         found++;
         const variant = attr("variant")?.initializer;

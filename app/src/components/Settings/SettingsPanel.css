@@ -219,13 +219,6 @@
   gap: var(--spacing-xs);
 }
 
-.settings-panel__description {
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
-  margin: 0 0 var(--spacing-md);
-  line-height: 1.4;
-}
-
 /* === Create file prompt === */
 .settings-panel__create-prompt {
   display: flex;

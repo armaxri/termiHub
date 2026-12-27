@@ -1425,6 +1425,61 @@ describe("useSessionFileSystem — mutation + clipboard wiring", () => {
     expect(currentFileBrowsersView().clipboard).toBeNull();
   });
 
+  // #9600: a move within the session gets one toast, with Undo that renames back.
+  it("pasteEntry of a same-session move offers one Undo that renames every item back", async () => {
+    const api = await mountHook("/remote/dir");
+    const entry = (name: string, dir = "/remote/src"): FileEntry => ({
+      name,
+      path: `${dir}/${name}`,
+      isDirectory: false,
+      size: 1,
+      modified: "",
+      permissions: null,
+      writable: null,
+    });
+    await act(async () => {
+      await api.pasteEntry({
+        clipboard: {
+          entries: [entry("a.txt"), entry("b.txt")],
+          operation: "cut",
+          sourceMode: "session",
+          sourcePath: "/remote/src",
+          terminalSessionId: "ssh-1",
+        },
+        destDir: "/remote/dir",
+        verb: "Move",
+      });
+    });
+    expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
+    expect(vi.mocked(toast.info)).toHaveBeenCalledTimes(1);
+    const [message, options] = vi.mocked(toast.info).mock.calls[0] as unknown as [
+      string,
+      { action: { label: string; onClick: () => void } },
+    ];
+    expect(message).toBe("Moved 2 items to /remote/dir");
+    expect(options.action.label).toBe("Undo");
+
+    listFilesMock.mockImplementation((_s: string, dir: string) =>
+      Promise.resolve(dir === "/remote/dir" ? [entry("a.txt", dir), entry("b.txt", dir)] : [])
+    );
+    vi.mocked(sessionRenameFile).mockClear();
+    await act(async () => {
+      options.action.onClick();
+      await new Promise((r) => setImmediate(r));
+    });
+    expect(vi.mocked(sessionRenameFile)).toHaveBeenCalledWith(
+      "ssh-1",
+      "/remote/dir/a.txt",
+      "/remote/src/a.txt"
+    );
+    expect(vi.mocked(sessionRenameFile)).toHaveBeenCalledWith(
+      "ssh-1",
+      "/remote/dir/b.txt",
+      "/remote/src/b.txt"
+    );
+    listFilesMock.mockImplementation(() => Promise.resolve([]));
+  });
+
   it("pasteEntry with an explicit clipboard + destDir renames into that folder and keeps the user clipboard", async () => {
     const api = await mountHook("/remote/dir");
     await act(async () => {

@@ -43,9 +43,11 @@ import {
   FileBrowserPathBar,
   historyMouseButton,
   historyShortcut,
+  isFileUndoShortcut,
   isEditPathShortcut,
   type FileBrowserPathBarHandle,
 } from "@/components/Sidebar/FileBrowserPathBar";
+import { undoLastFileOp } from "@/utils/fileMoveUndo";
 import { SelectionCountLine } from "@/components/Sidebar/SelectionCountLine";
 import {
   AgentChangesBlockedContext,
@@ -479,6 +481,11 @@ export function TransferPane({
               if (step) {
                 e.preventDefault();
                 void listing[step]();
+                return;
+              }
+              // Cmd/Ctrl+Z undoes the last move or rename on this side (#9600).
+              if (isFileUndoShortcut(e)) {
+                if (listing.undoPlace && undoLastFileOp(listing.undoPlace)) e.preventDefault();
                 return;
               }
               if (!isEditPathShortcut(e)) return;

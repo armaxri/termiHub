@@ -19,6 +19,7 @@ import {
   stepTerminalTextSize,
   terminalTextSizeLimit,
   terminalTextSizeMenuActions,
+  terminalTextSizeStepOffReason,
 } from "./terminalTextSize";
 
 setupSettingsRegion();
@@ -136,6 +137,28 @@ describe("terminal text size shortcuts", () => {
       limit: "smallest",
       size: 8,
     });
+  });
+
+  it("turn the palette's Bigger / Smaller text off at the limits, with the menu's reason (#9652)", () => {
+    const tab = addActiveTab();
+    const bigger = CONTEXT_COMMANDS["increase-terminal-text"];
+    const smaller = CONTEXT_COMMANDS["decrease-terminal-text"];
+    useAppStore.getState().setTabTextSize(tab, MAX_TERMINAL_TEXT_SIZE);
+    expect(bigger.isAvailable()).toBe(false);
+    expect(bigger.unavailableReason).toBe("Already the largest text size, 32 px");
+    expect(smaller.isAvailable()).toBe(true);
+    useAppStore.getState().setTabTextSize(tab, MIN_TERMINAL_TEXT_SIZE);
+    expect(smaller.isAvailable()).toBe(false);
+    expect(smaller.unavailableReason).toBe("Already the smallest text size, 8 px");
+    expect(bigger.isAvailable()).toBe(true);
+  });
+
+  it("give one reason per end, and none inside the range (#9652)", () => {
+    expect(terminalTextSizeStepOffReason(1, 32)).toBe("Already the largest text size, 32 px");
+    expect(terminalTextSizeStepOffReason(-1, 8)).toBe("Already the smallest text size, 8 px");
+    expect(terminalTextSizeStepOffReason(-1, 32)).toBeNull();
+    expect(terminalTextSizeStepOffReason(1, 8)).toBeNull();
+    expect(terminalTextSizeStepOffReason(1, 14)).toBeNull();
   });
 
   it("signal every press, even a reset that changes nothing, so the level shows", () => {

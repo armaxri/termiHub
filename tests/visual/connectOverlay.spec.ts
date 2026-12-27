@@ -620,6 +620,9 @@ test("a local shell that cannot start says so in shell wording", async ({ page }
   await expect(
     page.locator(`${OVERLAY} [data-testid=terminal-connection-error-details]`)
   ).toContainText("The shell program /opt/missing/mysh was not found");
+  // #9663: a single "Start session" step adds nothing to the heading; the
+  // resting card has no stepper, like an SSH failure.
+  await expect(page.locator(`${OVERLAY} .ui-connect-progress__steps`)).toHaveCount(0);
   await shoot(page, "local-shell-not-found", testInfo);
 });
 

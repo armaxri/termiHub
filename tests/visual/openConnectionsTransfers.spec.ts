@@ -2,7 +2,8 @@
  * Open connections' Transfers section with a mixed queue (#9406): the
  * Transfers panel's own rows, so a folder copy is one folder row, and the
  * queued, paused, waiting-for-reconnect, retrying and failed rows are listed
- * with the panel's direction arrows, reasons and ghost controls. Done and
+ * with the panel's direction arrows, reasons and ghost controls, and the
+ * header carries the panel's Pause all / Resume all / Cancel all (#9651). Done and
  * cancelled rows are not open work and stay out. 800x600 and 1280x800, dark.
  * Screenshots and `index.json` land in screens/open-connections-transfers/
  * for the usability review loop.
@@ -159,9 +160,23 @@ for (const viewport of WINDOWS) {
       // The panel's ghost controls, never a red text Cancel.
       await expect.soft(list.locator(".ui-btn--danger")).toHaveCount(0);
       await expect.soft(list.locator(id("transfer-cancel")).first()).toBeVisible();
+      // The panel's own bulk controls (#9651): Pause all and Resume all beside
+      // the danger Cancel all, in the panel's order.
+      const bulk = section.locator(id("open-connections-transfers-bulk"));
+      await expect(bulk).toBeVisible();
+      const bulkIds = await bulk
+        .locator("button")
+        .evaluateAll((buttons) => buttons.map((b) => b.getAttribute("data-testid")));
+      expect
+        .soft(bulkIds)
+        .toEqual([
+          "open-connections-transfers-pause-all",
+          "open-connections-transfers-resume-all",
+          "open-connections-transfers-cancel-all",
+        ]);
       await expect
-        .soft(section.getByRole("button", { name: "Cancel all Transfers" }))
-        .toBeVisible();
+        .soft(bulk.locator(id("open-connections-transfers-cancel-all")))
+        .toHaveClass(/ui-btn--danger/);
 
       await section.scrollIntoViewIfNeeded();
       await page.mouse.move(2, viewport.height - 2);

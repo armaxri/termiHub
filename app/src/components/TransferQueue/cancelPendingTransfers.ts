@@ -30,9 +30,10 @@ async function runOverTransfers(
 /**
  * Cancel every unfinished transfer of `entries`: running, paused and queued
  * alike, so a queued file does not start right after (#9406). A partial
- * failure is one toast with a Retry. The Transfers panel's Cancel all and
- * Open connections' Cancel all both run it, so they stop the same rows; both
- * ask first through `useCancelAllConfirm` when that discards real work (#9599).
+ * failure is one toast with a Retry. `TransferBulkControls` runs it for the
+ * Transfers panel and Open connections alike (#9651), so both stop the same
+ * rows and ask first through `useCancelAllConfirm` when that discards real
+ * work (#9599).
  */
 export async function cancelPendingTransfers(entries: readonly TransferEntry[]): Promise<void> {
   const pending = entries.filter((e) => !isTerminalTransferState(e.state));

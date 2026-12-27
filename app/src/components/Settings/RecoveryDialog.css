@@ -96,3 +96,11 @@
   font-family: var(--font-mono);
   word-break: break-all;
 }
+
+/* A row's name with its folder action on the right (#9667). */
+.recovery-dialog__row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+}

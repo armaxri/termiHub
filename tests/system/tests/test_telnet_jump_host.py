@@ -12,9 +12,12 @@ drives it through the UI:
   "Saved connection" source (resolved by ``resolve_jump_host_refs``).
 
 Each class gets a fresh app, so both meet the bastion's host-key prompt. The
-telnet target asks no host key, so the bastion's is the only prompt. Then the
-tab shows the telnet server's banner, the test logs in and an echoed line
-comes back through the chain.
+telnet target asks no host key, so the bastion's is the only prompt. A rerun
+shares the class's app, which already trusts the bastion, so a rerun accepts
+the prompt if it comes but does not require it (#9623). Then the tab shows the
+telnet server's banner (the in-test server only: the Docker ``telnet-server``
+prints none, #9623) and its ``login:`` prompt, the test logs in and an echoed
+line comes back through the chain.
 
 Lanes (:func:`telnet_jump_target`):
 
@@ -64,11 +67,11 @@ pytestmark = pytest.mark.integration
 IN_TEST_USER = "telnet-jump"
 IN_TEST_PASSWORD = "telnet-jump-pw"
 #: The Docker ``telnet-server`` container (``tests/docker/telnet-server``): its
-#: in-network port, account and ``/etc/issue.net`` banner.
+#: in-network port and account. Its inetutils ``telnetd -h`` shows no banner
+#: (``/etc/issue.net`` never reaches the terminal), only ``login:`` (#9623).
 CONTAINER_PORT = 23
 CONTAINER_USER = "testuser"
 CONTAINER_PASSWORD = "testpass"
-CONTAINER_BANNER = "termiHub Telnet Test Server"
 #: Why the suite skips on Windows (``skip-allowlist.d`` matches it exactly).
 WINDOWS_REASON = "the telnet jump-host test's in-test telnet server needs a POSIX pty"
 
@@ -86,7 +89,8 @@ class TelnetJumpTarget:
     port: int
     username: str
     password: str
-    banner: str
+    #: The text the server prints before ``login:``; ``None`` when it prints none.
+    banner: Optional[str]
     #: The in-test server, when the target is one (its logins are readable).
     server: Optional[TelnetServer]
 
@@ -122,7 +126,7 @@ def telnet_jump_target(request, tmp_path_factory):
         CONTAINER_PORT,
         CONTAINER_USER,
         CONTAINER_PASSWORD,
-        CONTAINER_BANNER,
+        None,
         None,
     )
     yield request.cls.target
@@ -135,6 +139,9 @@ class _TelnetJumpBase(JumpHostUi, PasswordPromptUi, TerminalUi, TabsUi, Connecti
     request_timeout = LIVE_CONNECT_REQUEST_TIMEOUT
 
     target: TelnetJumpTarget
+    #: Set on the concrete class once its app has seen the bastion's host-key
+    #: prompt and accepted it with "Accept for host" (persisted trust).
+    bastion_trusted: bool = False
 
     @pytest.fixture(autouse=True)
     def _cleanup(self):
@@ -145,21 +152,52 @@ class _TelnetJumpBase(JumpHostUi, PasswordPromptUi, TerminalUi, TabsUi, Connecti
         if not SSH_KEY_PATH.exists():
             pytest.skip(f"SSH key fixture missing: {SSH_KEY_PATH}")
 
-    def _accept_bastion_host_key(self) -> str:
+    def _accept_bastion_host_key(self, name: str) -> str:
         """Wait for the bastion's host-key prompt, check its host, accept it.
 
         A fresh app trusts no host yet, so the prompt must appear: a connect
-        that skipped it would not have verified the bastion at all.
+        that skipped it would not have verified the bastion at all. A rerun
+        attempt shares the class's app, which remembered the bastion on the
+        first attempt, so there the prompt is optional (#9623): it is checked
+        and accepted if it comes, and the connect proceeds if it does not.
         """
-        self.wait(
-            self._host_key_prompt_open,
-            timeout=HOST_KEY_PROMPT_TIMEOUT,
-            what="the bastion's host-key prompt",
-        )
+        cls = type(self)
+        if cls.bastion_trusted:
+            prompted = self._wait_for_host_key_prompt_or_tab(name)
+            if not prompted:
+                return ""
+        else:
+            self.wait(
+                self._host_key_prompt_open,
+                timeout=HOST_KEY_PROMPT_TIMEOUT,
+                what="the bastion's host-key prompt",
+            )
         host = self.driver.get_text("ssh-hostkey-host")
         assert str(SSH_BASTION_PORT) in host, f"the host-key prompt is not the bastion's: {host!r}"
+        # "Accept for host" persists the trust in this class's app, so from
+        # here on a rerun may legitimately see no prompt.
+        cls.bastion_trusted = True
         assert self.accept_host_key_prompt(), "the bastion's host-key prompt was not accepted"
         return host
+
+    def _wait_for_host_key_prompt_or_tab(self, name: str) -> bool:
+        """On a rerun: wait until the prompt opens (``True``) or tab ``name``
+        connects without one (``False``), the bastion being trusted already."""
+
+        def settled() -> Optional[str]:
+            if self._host_key_prompt_open():
+                return "prompt"
+            tab = self.find_tab(name)
+            if tab and self.terminal_session_status(tab["id"]) == "connected":
+                return "connected"
+            return None
+
+        outcome = self.wait(
+            settled,
+            timeout=CONNECT_TIMEOUT,
+            what="the bastion's host-key prompt or the telnet tab to connect (bastion trusted)",
+        )
+        return outcome == "prompt"
 
     def _wait_tail(self, tab_id: str, suffix: str, what: str) -> None:
         self.wait(
@@ -169,9 +207,11 @@ class _TelnetJumpBase(JumpHostUi, PasswordPromptUi, TerminalUi, TabsUi, Connecti
         )
 
     def _banner_login_and_echo(self, tab_id: str, marker: str) -> None:
-        """See the banner, log in and prove an echoed line comes back."""
+        """See the banner (if the server has one), log in and prove an echoed
+        line comes back."""
         target = self.target
-        self.wait_for_output(target.banner, tab_id=tab_id, timeout=CONNECT_TIMEOUT)
+        if target.banner is not None:
+            self.wait_for_output(target.banner, tab_id=tab_id, timeout=CONNECT_TIMEOUT)
         self._wait_tail(tab_id, "login:", "the telnet login prompt through the jump host")
         self.driver.terminal_input(f"{target.username}\r", tab_id=tab_id)
         self._wait_tail(tab_id, "Password:", "the telnet password prompt")
@@ -196,7 +236,7 @@ class _TelnetJumpBase(JumpHostUi, PasswordPromptUi, TerminalUi, TabsUi, Connecti
         self.create_telnet_connection(
             name, host=target.host, port=target.port, connect=True, before_save=fill_route
         )
-        self._accept_bastion_host_key()
+        self._accept_bastion_host_key(name)
         tab_id = self.wait(lambda: self.find_tab(name), what=f"the {name!r} tab")["id"]
         self.wait(
             lambda: self.terminal_session_status(tab_id) == "connected",

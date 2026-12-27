@@ -6,6 +6,12 @@ export interface ModalFootStatusProps {
   children: ReactNode;
   /** An extra class for the line's own look (e.g. the schedule's summary). */
   className?: string;
+  /**
+   * Whether the line takes its own full-width row above the actions (default).
+   * `false` leaves it beside them, where a footer keeps a short line inline:
+   * the connection editor's passed Test, in a wide pane (#8296, #9671).
+   */
+  ownRow?: boolean;
   /** ARIA role, e.g. `status` for a line that changes as the form does. */
   role?: string;
   /** Test hook. */
@@ -13,21 +19,24 @@ export interface ModalFootStatusProps {
 }
 
 /**
- * An editor's status line in a {@link Modal} footer, on its own full-width
- * row above the actions (#9665): the connection editor's footer layout (#6702,
- * #8296), shared by every Modal editor. Beside the buttons such a line was
- * squeezed into a narrow column and wrapped to four ragged lines; here it reads
- * on one or two full lines and the actions stay one row under it.
+ * An editor's status line in its footer, on its own full-width row above the
+ * actions (#9665): the schedule and automation editors' {@link Modal} footers
+ * and the connection editor's footer (#6702, #8296, #9671) all draw that row
+ * with this one component and its one CSS rule (`.ui-modal__foot-status`).
+ * Beside the buttons such a line was squeezed into a narrow column and wrapped
+ * to four ragged lines; here it reads on one or two full lines and the actions
+ * stay one row under it. The footer must be a wrapping flex row.
  */
 export function ModalFootStatus({
   children,
   className,
+  ownRow = true,
   role,
   "data-testid": testId,
 }: ModalFootStatusProps) {
   return (
     <div
-      className={["ui-modal__foot-status", className].filter(Boolean).join(" ")}
+      className={[ownRow ? "ui-modal__foot-status" : null, className].filter(Boolean).join(" ")}
       role={role}
       data-testid={testId}
     >

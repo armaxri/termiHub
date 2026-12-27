@@ -169,15 +169,6 @@ class TestTerminalTextSize(SettingsUi, TerminalUi, TabsUi, SystemTest):
         """xterm's live font size option, in CSS px (``None`` when unset)."""
         return self.driver.measure_terminal(tab_id).get("fontSize")
 
-    def _has_char_cell(self, tab_id: str) -> bool:
-        """Whether the font's unrounded character cell can be measured here.
-
-        WebKitGTK lacks the canvas text metrics, so only xterm's rendered cell
-        width is left there, rounded to whole device pixels: at DPR 1 two
-        neighbouring sizes can share one width (#9238).
-        """
-        return bool((self.driver.measure_terminal(tab_id).get("charCell") or {}).get("current"))
-
     def _badge_text(self, tab_id: str) -> str:
         badge = self.tab_text_size_badge(tab_id)
         return self.driver.get_text(badge) if self.driver.exists(badge) else ""
@@ -252,11 +243,25 @@ class TestTerminalTextSize(SettingsUi, TerminalUi, TabsUi, SystemTest):
         )
         if base_font is not None:
             assert bigger - 2 < base_font, f"{bigger - 2} px is not below {base_font} px"
-        if self._has_char_cell(tab_id):
-            self.wait(
-                lambda: self._cell_width(tab_id) < base_width - 0.01,
-                what="xterm's cell one step narrower",
-            )
+        # One step down the cell may keep its width: WebKitGTK measures whole-pixel
+        # (hinted) advances even for the char cell, so two neighbouring sizes can
+        # share one width (#9238, #9624). It must not grow, though, and a second
+        # step down (two sizes, ~1.2 px of a monospace advance) must narrow it,
+        # on every platform and by either width source.
+        self.wait(
+            lambda: self._cell_width(tab_id) <= base_width + 0.01,
+            what="xterm's cell no wider one step down",
+        )
+        self.decrease_tab_text_size(tab_id)
+        self._wait_size(tab_id, bigger - 3, "Decrease terminal text size twice below the setting")
+        self.wait(
+            lambda: self._font_size(tab_id) == bigger - 3,
+            what="xterm's font two steps smaller",
+        )
+        self.wait(
+            lambda: self._cell_width(tab_id) < base_width - 0.01,
+            what="xterm's cell two steps narrower",
+        )
         self.reset_tab_text_size(tab_id)
         self._wait_size(tab_id, None, "Reset terminal text size from smaller")
         self._wait_width(tab_id, base_width, "xterm's font back at the setting's size")

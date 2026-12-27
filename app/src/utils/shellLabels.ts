@@ -84,6 +84,32 @@ export function shellDisplayName(shell: ShellType | string | null | undefined): 
 }
 
 /**
+ * The text a shell picker's field shows for `value` (#9654): a shell kind by
+ * its display name (`gitbash` → `Git Bash`), so the field names a shell the
+ * way its list does; a typed path or any other text exactly as typed.
+ */
+export function shellFieldText(value: string): string {
+  return isShellKind(value) ? shellDisplayName(value) : value;
+}
+
+/**
+ * The value a shell picker stores for the text in its field (#9654), the
+ * reverse of {@link shellFieldText}: a shell's display name, in any case,
+ * stores its kind (`Git Bash` → `gitbash`, `WSL: Ubuntu` → `wsl:Ubuntu`);
+ * any other text is stored as typed.
+ */
+export function shellValueFromText(text: string): string {
+  if (isShellKind(text)) return text;
+  const wsl = /^WSL: (.+)$/iu.exec(text);
+  if (wsl) return `wsl:${wsl[1]}`;
+  const name = text.toLowerCase();
+  for (const kind of SHELL_KINDS) {
+    if (shellDisplayName(kind).toLowerCase() === name) return kind;
+  }
+  return text;
+}
+
+/**
  * The display name of the shell a local connection's config (`shell`,
  * `shellType`, `customShellPath`) opens: a custom
  * shell is named after its program (`/opt/homebrew/bin/fish` → `Fish`), any
