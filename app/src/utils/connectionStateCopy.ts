@@ -217,7 +217,9 @@ export const CONNECTION_STATE_SURFACES = [
   "components/Terminal/TerminalDisconnectOverlay.tsx",
   "components/Terminal/TerminalViewModeBanner.tsx",
   "components/Terminal/ConnectFailure.tsx",
-  "components/Terminal/AgentErrorTab.tsx",
+  // The agent placeholder tab (#9386) says its state through agentErrorTabCause.ts
+  // and the shared failure screen; AgentErrorTab.tsx itself names no state.
+  "components/Terminal/agentErrorTabCause.ts",
   "components/Terminal/AgentSetupTabStrip.tsx",
   "components/Terminal/FileBrowserTab.tsx",
   "components/Terminal/dropCopy.ts",
