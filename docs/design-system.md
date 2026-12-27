@@ -287,6 +287,14 @@ warning stays in view ahead of a plain success/info toast, and a toast with a bu
 Retry, an undo offer) stays in view ahead of one without: the toast that makes way waits behind the
 "+N more" row until there is room or the row expands the stack.
 
+"Dismiss all" ([#9499](https://github.com/armaxri/termiHub/issues/9499), `dismissAllToasts` in
+`toastDismissAll.ts`) takes every toast down except loading ones, which keep their work's toast.
+It is a button at the end of the same row under the stack: beside "+N more" while toasts are out
+of view, and alone, shown while the pointer or keyboard focus is in the stack, on a stack of two or
+more. The command palette has it as "Dismiss all notifications", unbound by default. Each toast is
+dismissed as its close button would, so all stay in the notification history, and a screen reader
+hears how many went and that they are still there.
+
 Toasts that reach the stack are kept in the session's notification history
 (`openNotificationHistory`, `useToastHistory`): errors and warnings always, success and info when
 shown. It is in memory only and starts empty on every launch. A history row draws what its toast
