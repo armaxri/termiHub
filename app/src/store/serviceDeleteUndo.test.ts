@@ -17,6 +17,7 @@ vi.mock("@/components/ui", async () => {
 import { toast } from "@/components/ui";
 import {
   deleteServiceWithUndo,
+  deleteServicesWithUndo,
   undoServiceDelete,
   UNDO_RESTARTS_RUNNING,
   type ServiceDelete,
@@ -103,5 +104,64 @@ describe("service delete and its Undo (#9553)", () => {
     await deleteServiceWithUndo(service({ undoable: false }));
     expect(toast.dismiss).toHaveBeenCalledWith("toast-id");
     expect(toast.info).not.toHaveBeenCalled();
+  });
+});
+
+describe("bulk service delete and its one Undo (#9698)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const bulk = (failed = vi.fn()) => ({
+    nameOf: (count: number) => `${count} tunnels`,
+    testId: "svc-undo",
+    failed,
+  });
+
+  it("deletes each with one toast, and one Undo restores all and restarts what ran", async () => {
+    const a = service({ name: "a", wasRunning: false });
+    const b = service({ name: "b", wasRunning: true });
+    await deleteServicesWithUndo([a, b], bulk());
+    expect(toast.loading).toHaveBeenCalledTimes(1);
+    expect(toast.loading).toHaveBeenCalledWith("Deleting 2 tunnels…");
+    expect(a.remove).toHaveBeenCalledTimes(1);
+    expect(b.remove).toHaveBeenCalledTimes(1);
+    expect(toast.info).toHaveBeenCalledTimes(1);
+    expect(toast.info).toHaveBeenCalledWith(
+      "Deleted 2 tunnels",
+      expect.objectContaining({ id: "toast-id", testId: "svc-undo" })
+    );
+    infoAction().onClick();
+    await vi.waitFor(() => expect(b.start).toHaveBeenCalledTimes(1));
+    expect(a.restore).toHaveBeenCalledTimes(1);
+    expect(b.restore).toHaveBeenCalledTimes(1);
+    expect(a.start).not.toHaveBeenCalled();
+    // Back in the reverse order they went, so each finds its place again.
+    expect(vi.mocked(b.restore).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(a.restore).mock.invocationCallOrder[0]
+    );
+  });
+
+  it("stops at a failure, tells it with what is left, and still undoes what went", async () => {
+    const err = new Error("no");
+    const a = service({ name: "a", wasRunning: false });
+    const b = service({ name: "b", remove: vi.fn(() => Promise.reject(err)) });
+    const c = service({ name: "c" });
+    const failed = vi.fn();
+    await expect(deleteServicesWithUndo([a, b, c], bulk(failed))).rejects.toBe(err);
+    expect(c.remove).not.toHaveBeenCalled();
+    expect(failed).toHaveBeenCalledWith(err, "toast-id", [b, c]);
+    expect(toast.info).toHaveBeenCalledWith(
+      "Deleted a",
+      expect.objectContaining({ testId: "svc-undo" })
+    );
+    infoAction().onClick();
+    await vi.waitFor(() => expect(a.restore).toHaveBeenCalledTimes(1));
+    expect(b.restore).not.toHaveBeenCalled();
+  });
+
+  it("deletes one alone the single way", async () => {
+    const a = service({ name: "a" });
+    await deleteServicesWithUndo([a], bulk());
+    expect(toast.loading).toHaveBeenCalledWith("Deleting a…");
+    expect(toast.info).toHaveBeenCalledWith("Deleted a", expect.anything());
   });
 });

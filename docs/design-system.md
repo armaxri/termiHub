@@ -212,21 +212,23 @@ A small boxed word beside a name is a `Badge` (#9674; `components/ui/Badge.tsx`,
 status, never a control: it has no hover and no pointer cursor. Its tone says what it means, never
 what a screen used to draw:
 
-| Tone      | Means                                     | Examples                                                                                                                                           |
-| --------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `neutral` | A plain fact or state (the default)       | "plugin", "Remote", "Unsaved", "Preview", "Default", "Changed", "overridden", a version, a count, a plugin's trust, an automation run's trigger    |
-| `info`    | Worth knowing, or a recommendation        | "Recommended" (password storage), "FTP" (its edit limits in the tooltip)                                                                           |
-| `accent`  | A mode the user turned on                 | "sudo" in the file editor, an agent update in progress                                                                                             |
-| `success` | A check that passed                       | a plugin's "Compatible" / "This computer", an agent that is up to date                                                                             |
-| `warning` | A limit, or something waiting on the user | "Read-only", "View only", "Native", "restart required", "unknown language", "Reconnecting…", an agent update available, a held-back plugin install |
-| `danger`  | A failure or something urgent             | "Security" (update), "Connection failed", "Session ended", an agent that needs an update                                                           |
+| Tone      | Means                                     | Examples                                                                                                                                                                                                   |
+| --------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `neutral` | A plain fact or state (the default)       | "plugin", "Remote", "Unsaved", "Preview", "Default", "Changed", "overridden", "Extended", "stopped", an adopted X server, a version, a count, a plugin's trust, an automation run's trigger                |
+| `info`    | Worth knowing, or a recommendation        | "Recommended" (password storage), "FTP" (its edit limits in the tooltip), "develop" (the build), a spawned session                                                                                         |
+| `accent`  | A mode the user turned on                 | "sudo" in the file editor, "Always" (a shell integration entry), a termiHub-managed X server, an agent update in progress                                                                                  |
+| `success` | A check that passed                       | a plugin's "Compatible" / "This computer", an agent that is up to date, a live connection or service ("alive", "Connected", "up")                                                                          |
+| `warning` | A limit, or something waiting on the user | "Read-only", "View only", "Native", "restart required", "unknown language", "Connecting…", "Reconnecting…", "paused", a service that runs but fails, an agent update available, a held-back plugin install |
+| `danger`  | A failure or something urgent             | "Security" (update), "Connection failed", "Session ended", "dead", "Error", an agent that needs an update                                                                                                  |
 
 A toned badge keeps its label in `--text-primary` on its tint (#5740); the outline, the tint and its
 glyph carry the tone, and the word or glyph carries the meaning, so the tone is never told by colour
 alone. A badge with a tooltip a keyboard user must reach takes `tabIndex={0}`. A component may give a
 badge a class for its place in a row (margins, flex, a cut), never for its look:
 `components/ui/badge.guard.test.ts` fails on a new badge-named rule outside `components/ui/` and on
-a look property in such a layout class. An access summary or a toggle is a `Chip`, not a badge.
+a look property in such a layout class. An access summary or a toggle is a `Chip`, not a badge. A
+status bar segment (the monitor's "Paused", "Stale", "Reconnecting…") is a `status-bar__item`, not a
+badge: it is not boxed.
 
 ## Disabled states
 
@@ -1031,10 +1033,9 @@ confirmation of its own.
   They share one folder tree and behave identically: create, inline rename, collapse (the
   state persists), nest and move by drag, collapse all, expand all, sort by name, the empty-folder
   hint and tree keyboard navigation. Search shows matches with their folder path.
-- **Multi-select is implemented once** (#6838, #9685). Connections, agent connections,
-  automations and workspaces multi-select, and so do the file lists. Services does not yet: its
-  two groups delete through their own stores (#9698). The keys and clicks are the same
-  everywhere:
+- **Multi-select is implemented once** (#6838, #9685, #9698). Connections, agent connections,
+  automations, workspaces and services multi-select, and so do the file lists. The keys and clicks
+  are the same everywhere:
   - Ctrl/Cmd+click toggles a row, and Shift+click selects the range.
   - Shift+ArrowUp/Down extends the selection, and Ctrl/Cmd+Space toggles the focused row.
   - Ctrl/Cmd+A selects every visible row, and Escape clears the selection.
@@ -1046,6 +1047,13 @@ confirmation of its own.
   down are left out, and so is anything else that acts on one item. `useTreeSelection` holds the
   selection; a flat foldered list wires it with `useListSelection` and `useFlatRovingNav`'s
   `select`, and draws its bulk menu with `BulkRowMenuItems`.
+
+  Services selects within one group: a tunnel and a file server never share a selection, a row
+  of the other group starts a new one, and Ctrl/Cmd+A selects the selection's group
+  (`useListSelection`'s `groupOf`). A chained hop and an offline agent's services do not join.
+  Its bulk delete names which services run and are stopped; the stores delete them in turn
+  (`deleteTunnels`, `deleteEmbeddedServers`), and the one Undo brings them all back and starts
+  again what ran.
 
 - **The folder tree is implemented once.** `utils/folderTree.ts` flattens and filters folders and
   items (`flattenFolderTree`, `filterFolderTree`, `withoutHiddenFolders` while a delete waits for

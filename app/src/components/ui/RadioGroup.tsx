@@ -227,6 +227,52 @@ function RadioCard({ option, idPrefix, helpSide }: RadioCardProps): React.ReactE
   );
 }
 
+const ARROW_KEYS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
+
+/**
+ * Arrow keys select the radio they move to even when the app is busy (#9694).
+ * Radix moves the focus a task after the key goes down and selects the newly
+ * focused radio only while the arrow key is still held. When the main thread
+ * is busy (a heavy re-render of the last choice), the key-up is handled before
+ * that task runs, so focus lands on the next radio without selecting it: the
+ * focus ring and the selection end up on different options. This selects the
+ * radio in exactly that case, when focus arrives from an arrow key that has
+ * already been released. While the key is held, Radix selects it itself.
+ *
+ * Returns handlers for the group root; React's key and focus events bubble.
+ */
+function useArrowSelectsOnSlowFocus(): Pick<
+  React.HTMLAttributes<HTMLDivElement>,
+  "onKeyDown" | "onKeyUp" | "onFocus" | "onPointerDown"
+> {
+  // An arrow key moved the focus and that focus has not arrived yet.
+  const pending = React.useRef(false);
+  // The arrow key is still down, so Radix will select on focus.
+  const held = React.useRef(false);
+  return {
+    onKeyDown: (e) => {
+      const arrow = ARROW_KEYS.includes(e.key);
+      pending.current = arrow;
+      held.current = arrow;
+    },
+    onKeyUp: (e) => {
+      if (ARROW_KEYS.includes(e.key)) held.current = false;
+    },
+    onPointerDown: () => {
+      pending.current = false;
+    },
+    onFocus: (e) => {
+      if (!pending.current) return;
+      pending.current = false;
+      const target = e.target;
+      if (held.current || !(target instanceof HTMLElement)) return;
+      if (target.getAttribute("role") !== "radio") return;
+      if (target.dataset.state === "checked" || target.hasAttribute("disabled")) return;
+      target.click();
+    },
+  };
+}
+
 /**
  * The single shared radio-group primitive. Compose from this instead of a set of
  * native `<input type="radio">` so keyboard roving, focus ring, group labeling,
@@ -259,6 +305,7 @@ export function RadioGroup({
     if (active.getAttribute("role") !== "radio" || active.dataset.state === "checked") return;
     group.querySelector<HTMLElement>('[role="radio"][data-state="checked"]')?.focus();
   }, [value]);
+  const arrowSelect = useArrowSelectsOnSlowFocus();
   const classes = ["ui-radio-group"];
   if (variant === "cards") classes.push("ui-radio-group--cards");
   if (className) classes.push(className);
@@ -307,6 +354,7 @@ export function RadioGroup({
       aria-invalid={rest["aria-invalid"] || undefined}
       aria-describedby={rest["aria-describedby"]}
       data-testid={rest["data-testid"]}
+      {...arrowSelect}
     >
       {children ?? renderOptions()}
     </RadioGroupPrimitive.Root>

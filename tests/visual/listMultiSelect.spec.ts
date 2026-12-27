@@ -1,5 +1,5 @@
 /**
- * Multi-select in the Automations and Workspaces lists (#9685), in the rendered
+ * Multi-select in the Automations, Workspaces (#9685) and Services (#9698) lists, in the rendered
  * app: Shift+click selects a range, the "N selected · Clear" line counts it,
  * every selected row is drawn selected, and a selected row's menu offers the
  * bulk "Move N to folder" and "Delete N …". Screenshots land in
@@ -64,12 +64,22 @@ const LISTS = [
     rows: ["automation-item-m-1", "automation-item-wf-1"],
     prefix: "automation",
     nouns: "automations",
+    folders: true,
   },
   {
     view: "workspaces",
     rows: ["workspace-item-ws-1", "workspace-item-ws-2"],
     prefix: "workspace",
     nouns: "workspaces",
+    folders: true,
+  },
+  {
+    // Within one group: the two tunnels. Without tunnel folders, no "Move to folder".
+    view: "services",
+    rows: ["tunnel-item-tun-db", "tunnel-item-tun-socks"],
+    prefix: "service",
+    nouns: "tunnels",
+    folders: false,
   },
 ] as const;
 
@@ -92,7 +102,7 @@ for (const theme of ["dark", "light"] as const) {
 
       await page.locator(id(second)).click({ button: "right" });
       const menu = page.getByRole("menu");
-      await expect(menu).toContainText("Move 2 to folder");
+      if (list.folders) await expect(menu).toContainText("Move 2 to folder");
       await expect(menu).toContainText(`Delete 2 ${list.nouns}…`);
       await settle(page);
       await shoot(page, `${list.view}-bulk-menu`, theme, testInfo);

@@ -65,6 +65,8 @@ import { SERVICE_FOLDER_DRAG_TYPE, useServiceFolders } from "./useServiceFolders
 import { useServicesStopAll } from "./useServicesStopAll";
 import { SERVICE_REORDER_TYPE, useServiceTree } from "./useServiceTree";
 import { useTunnelActions } from "./useTunnelActions";
+import { useServiceBulkActions, useServiceSelection } from "./useServiceSelection";
+import { SelectionCountLine } from "@/components/Sidebar/SelectionCountLine";
 import "./ServicesSidebar.css";
 
 /**
@@ -99,10 +101,6 @@ export function ServicesSidebar() {
       entries.find((entry) => entry.model.id === id)?.model ?? { name: t("service.unnamed") },
     [entries]
   );
-  const lifecycle = useServiceLifecycleConfirm();
-  const tunnelActions = useTunnelActions(modelOf, lifecycle.request);
-  const serverActions = useFileServerActions(modelOf, lifecycle.request);
-
   const { closed, toggleGroup } = useServiceGroupSections();
   const [query, setQuery] = useState("");
   const [only, setOnly] = useState<ServiceHealth | null>(null);
@@ -124,6 +122,19 @@ export function ServicesSidebar() {
       }),
     [entries, query, only, closed, folderTree.folders, folderTree.hidden]
   );
+  // The multi-selection (#9698), the one every foldered list has, within one
+  // group: Shift/Ctrl/Cmd+click, Shift+Arrow, Ctrl/Cmd+A, the bulk menu.
+  const listSelection = useServiceSelection(rows);
+  const clearSelection = listSelection.selection.clearSelection;
+  const lifecycle = useServiceLifecycleConfirm();
+  const tunnelActions = useTunnelActions(modelOf, lifecycle.request, clearSelection);
+  const serverActions = useFileServerActions(modelOf, lifecycle.request, clearSelection);
+  const bulk = useServiceBulkActions({
+    selection: listSelection,
+    tunnelActions,
+    serverActions,
+    folderTree,
+  });
   // The group lines and the status bar say how many run, so the counts above
   // the list do not say it a third time (#6320, #6342): they are the problems
   // that need a look, and pressing one shows only those rows. "Running" stays
@@ -222,6 +233,7 @@ export function ServicesSidebar() {
     onMove: (row, delta) => {
       if (row.type === "service") tree.move(row, delta);
     },
+    select: listSelection.select,
   });
 
   const noConnection = !context.connections.some(({ config }) => config.type === "ssh");
@@ -243,8 +255,9 @@ export function ServicesSidebar() {
     servers,
     serverStates,
     context,
-    tunnelActions,
-    serverActions,
+    // A row of a multi-selection deletes the whole selection (#9698).
+    tunnelActions: { ...tunnelActions, remove: (id: string) => bulk.remove("tunnel", id) },
+    serverActions: { ...serverActions, remove: (id: string) => bulk.remove("fileServer", id) },
   };
 
   return (
@@ -341,6 +354,15 @@ export function ServicesSidebar() {
               data-testid="services-shown"
             />
           )}
+          {/* "3 selected · Clear" while services are multi-selected (#9698). */}
+          {listSelection.count > 1 && (
+            <SelectionCountLine
+              count={listSelection.count}
+              onClear={clearSelection}
+              noun="services"
+              testIdPrefix="service-selection"
+            />
+          )}
           {rows.length > 0 && (
             // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
             <div
@@ -348,6 +370,7 @@ export function ServicesSidebar() {
               data-testid="services-list"
               role="tree"
               aria-label={t("service.list")}
+              aria-multiselectable="true"
               onKeyDown={onListKeyDown}
             >
               <ServiceRowRunsContext.Provider value={rowRuns}>
@@ -462,6 +485,7 @@ export function ServicesSidebar() {
                           onRename: () => renaming.start(serviceItemKey(kind, id)),
                           rename: renaming.fieldFor(serviceItemKey(kind, id), name),
                           justSaved: justSaved?.id === serviceItemKey(kind, id),
+                          bulk: bulk.bulkOf(kind, id),
                         };
                         const renamingThis = props.rename !== undefined;
                         return (

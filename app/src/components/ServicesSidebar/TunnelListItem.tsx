@@ -1,3 +1,4 @@
+import type { BulkRowMenuItemsProps } from "@/components/Sidebar/BulkRowMenuItems";
 import { useServiceNextStep } from "@/hooks/useServiceNextStep";
 import {
   ServiceListItem,
@@ -58,6 +59,8 @@ interface TunnelListItemProps {
   reorder?: ReorderRow;
   /** Where its menu moves it (#9278). */
   place?: ServiceRowPlace;
+  /** Its menu while it is part of a multi-selection (#9698). */
+  bulk?: BulkRowMenuItemsProps;
   /**
    * Render this row as a chained **companion** (#2597) — nested under its parent
    * with a link badge and its own "this computer" host badge.
@@ -104,6 +107,7 @@ export function TunnelListItem({
   justSaved = false,
   reorder,
   place,
+  bulk,
   nested = false,
   underAgent = false,
   pairStatus,
@@ -190,6 +194,7 @@ export function TunnelListItem({
       justSaved={justSaved}
       reorder={reorder}
       place={place}
+      bulk={bulk}
     />
   );
 }

@@ -19,7 +19,12 @@ import { inShownOrder } from "@/utils/serviceOrder";
 import { EmbeddedServerConfig, ServerState as EmbeddedServerState } from "@/types/embeddedServer";
 import { createTransport, ProjectionClient } from "@/services/transport";
 import { toast } from "@/components/ui";
-import { deleteServiceWithUndo } from "@/store/serviceDeleteUndo";
+import {
+  deleteServicesWithUndo,
+  deleteServiceWithUndo,
+  type ServiceRemoval,
+} from "@/store/serviceDeleteUndo";
+import { countedNouns } from "@/utils/deleteWording";
 import { isServiceActive, serverServiceState } from "@/utils/serviceState";
 import { frontendLog } from "@/utils/frontendLog";
 
@@ -78,6 +83,11 @@ export interface EmbeddedServersSlice {
   saveEmbeddedServer: (config: EmbeddedServerConfig) => Promise<void>;
   /** Delete a server; the toast offers to undo it. */
   deleteEmbeddedServer: (serverId: string) => Promise<void>;
+  /**
+   * Delete several servers with one "Deleted N file servers" toast whose one
+   * Undo brings them all back (#9698). The caller tells a failure, as for one.
+   */
+  deleteEmbeddedServers: (serverIds: readonly string[]) => Promise<void>;
   startEmbeddedServer: (serverId: string) => Promise<void>;
   stopEmbeddedServer: (serverId: string) => Promise<void>;
   /** Stop a running server and start it again. */
@@ -91,6 +101,41 @@ export interface EmbeddedServersSlice {
   embeddedServerFolders: ListFolder[];
   /** What the file servers' folders do (#9278): the one folder tree's store half. */
   embeddedServerFolderActions: FolderListActions<ListFolder>;
+}
+
+/**
+ * The delete of one server, for its Undo: the backend keeps the server, its
+ * passwords and its place.
+ */
+function serverDelete(get: () => AppState, serverId: string): ServiceRemoval {
+  const found = get().embeddedServers.find((s) => s.id === serverId)?.name;
+  const status = get().embeddedServerStates[serverId]?.status;
+  return {
+    name: found ?? "file server",
+    label: quotedOr(found, "the file server"),
+    testId: "server-delete-undo-toast",
+    wasRunning: isServiceActive(serverServiceState(status)),
+    remove: () => apiDeleteEmbeddedServer(serverId),
+    restore: () => apiRestoreEmbeddedServer(serverId),
+    // As its row's Start does: a failure is told on its row (#6248).
+    start: async () => {
+      clearServiceFailure("fileServer", serverId);
+      try {
+        await get().startEmbeddedServer(serverId);
+      } catch (err) {
+        const title = `Couldn't start ${quotedOr(found, "the file server")}`;
+        showServiceFailure(get(), "fileServer", serverId, title, { reason: err });
+        throw err;
+      }
+    },
+  };
+}
+
+function logDeleteFailure(serverId: string, err: unknown): void {
+  frontendLog(
+    "embedded_server",
+    `Failed to delete embedded server ${serverId}: ${errorMessage(err)}`
+  );
 }
 
 export const createEmbeddedServersSlice: StateCreator<AppState, [], [], EmbeddedServersSlice> = (
@@ -168,34 +213,25 @@ export const createEmbeddedServersSlice: StateCreator<AppState, [], [], Embedded
   },
 
   deleteEmbeddedServer: async (serverId) => {
-    const found = get().embeddedServers.find((s) => s.id === serverId)?.name;
-    const status = get().embeddedServerStates[serverId]?.status;
-    // The backend keeps the server, its passwords and its place for the Undo.
     await deleteServiceWithUndo({
-      name: found ?? "file server",
-      label: quotedOr(found, "the file server"),
-      testId: "server-delete-undo-toast",
-      wasRunning: isServiceActive(serverServiceState(status)),
-      remove: () => apiDeleteEmbeddedServer(serverId),
-      restore: () => apiRestoreEmbeddedServer(serverId),
-      // As its row's Start does: a failure is told on its row (#6248).
-      start: async () => {
-        clearServiceFailure("fileServer", serverId);
-        try {
-          await get().startEmbeddedServer(serverId);
-        } catch (err) {
-          const title = `Couldn't start ${quotedOr(found, "the file server")}`;
-          showServiceFailure(get(), "fileServer", serverId, title, { reason: err });
-          throw err;
-        }
-      },
+      ...serverDelete(get, serverId),
       // The caller tells the failure (#1427).
       failed: (err, toastId) => {
         toast.dismiss(toastId);
-        frontendLog(
-          "embedded_server",
-          `Failed to delete embedded server ${serverId}: ${errorMessage(err)}`
-        );
+        logDeleteFailure(serverId, err);
+      },
+    });
+  },
+
+  deleteEmbeddedServers: async (serverIds) => {
+    const services = serverIds.map((id) => serverDelete(get, id));
+    await deleteServicesWithUndo(services, {
+      nameOf: (count) => countedNouns("fileServer", count),
+      testId: "server-delete-undo-toast",
+      // The caller tells the failure (#1427).
+      failed: (err, toastId, left) => {
+        toast.dismiss(toastId);
+        logDeleteFailure(serverIds[services.indexOf(left[0])], err);
       },
     });
   },

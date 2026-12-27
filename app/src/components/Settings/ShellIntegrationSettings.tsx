@@ -20,7 +20,7 @@ import type {
   ShellIntegrationSettings as ShellIntegrationSettingsType,
   ShellIntegrationStatus,
 } from "@/types/connection";
-import { Button, Select, StatusDot, Toggle, Tooltip, toast } from "@/components/ui";
+import { Badge, Button, Select, StatusDot, Toggle, Tooltip, toast } from "@/components/ui";
 import type { ToastPromiseMessages } from "@/components/ui";
 import {
   getShellIntegrationStatus,
@@ -483,9 +483,12 @@ function SortableEntryRow({
       <span className="shell-integration__entry-idx">{index + 1}</span>
       <span className="shell-integration__entry-name">{entry.name}</span>
       <span className="shell-integration__entry-conn">{connectionLabel}</span>
-      <span className={`shell-integration__badge shell-integration__badge--${entry.visibility}`}>
+      <Badge
+        tone={entry.visibility === "always" ? "accent" : "neutral"}
+        className="shell-integration__visibility"
+      >
         {entry.visibility === "always" ? "Always" : "Extended"}
-      </span>
+      </Badge>
       <div className="shell-integration__entry-actions">
         <Tooltip content="Move up">
           <Button

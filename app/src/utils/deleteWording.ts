@@ -37,6 +37,11 @@ export function deleteTitle(entity: DeleteNoun, name: string): string {
   return tf("delete.title", { noun: noun(entity), name });
 }
 
+/** `3 connections`: how a bulk delete's toasts name what goes (#9698). */
+export function countedNouns(entity: DeleteNoun, count: number): string {
+  return tf("delete.count.many", { count, nouns: nouns(entity) });
+}
+
 /** `Delete 3 connections?` */
 export function deleteTitleMany(entity: DeleteNoun, count: number): string {
   return tf("delete.title.many", { count, nouns: nouns(entity) });

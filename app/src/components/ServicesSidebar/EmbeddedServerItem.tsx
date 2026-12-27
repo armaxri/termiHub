@@ -1,3 +1,4 @@
+import type { BulkRowMenuItemsProps } from "@/components/Sidebar/BulkRowMenuItems";
 import {
   ServiceListItem,
   type ServiceRowAction,
@@ -45,6 +46,8 @@ interface Props {
   reorder?: ReorderRow;
   /** Where its menu moves it (#9278). */
   place?: ServiceRowPlace;
+  /** Its menu while it is part of a multi-selection (#9698). */
+  bulk?: BulkRowMenuItemsProps;
 }
 
 /**
@@ -72,6 +75,7 @@ export function EmbeddedServerItem({
   justSaved = false,
   reorder,
   place,
+  bulk,
 }: Props) {
   const own = fileServerModel(config, state, context);
   const model = underAgent ? withoutAgent(own) : own;
@@ -118,6 +122,7 @@ export function EmbeddedServerItem({
       justSaved={justSaved}
       reorder={reorder}
       place={place}
+      bulk={bulk}
     />
   );
 }
