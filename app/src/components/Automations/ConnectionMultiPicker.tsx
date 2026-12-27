@@ -2,7 +2,7 @@ import { useId, useMemo, useState } from "react";
 import { DeletedConnections } from "@/components/Automations/DeletedConnections";
 import {
   EmptyState,
-  PickGroup,
+  PickFolder,
   PickList,
   PickRow,
   SearchInput,
@@ -49,7 +49,9 @@ export interface ConnectionMultiPickerProps {
  * The one multi-select picker of saved connections (#9305): the connections an
  * automation trigger binds to and the ones a schedule runs on. A search
  * (name, description, host, or a folder's name), the connections grouped under
- * their folders in the sidebar's order with an "all in this folder" box, a
+ * their folders in the sidebar's order — each a shared {@link PickFolder} row
+ * (folder icon, an "all in this folder" box, its rows indented), the same
+ * folder row as the export picker (#9664) — a
  * bounded list with its own scroll, the chosen names shown above the list, and
  * the deleted connections still named with Remove. Built from the shared
  * pick-list rows ({@link PickList}) and the folder grouping the workspace
@@ -146,9 +148,9 @@ export function ConnectionMultiPicker({
                 {groups.map((group) => {
                   const ids = group.connections.map((c) => c.id);
                   return (
-                    <PickGroup
+                    <PickFolder
                       key={group.folderId}
-                      label={group.label}
+                      name={group.label}
                       total={ids.length}
                       ticked={ids.filter((x) => selected.includes(x)).length}
                       onCheckedChange={(checked) => toggle(ids, checked)}
@@ -156,7 +158,7 @@ export function ConnectionMultiPicker({
                       testIdPrefix={`${testIdPrefix}-folder-${group.folderId}`}
                     >
                       {group.connections.map(row)}
-                    </PickGroup>
+                    </PickFolder>
                   );
                 })}
               </PickList>

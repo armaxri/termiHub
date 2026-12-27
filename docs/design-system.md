@@ -111,6 +111,7 @@ color alone.
 | `Spinner`, `Progress`                                   | Indeterminate and determinate progress; `Progress` is the one bar, see [Bars](#bars)                                                                                                                                                   |
 | `TreeRow`, `TreeListRow`, `rowClassName`                | Sidebar and list rows: `TreeRow` for trees, `TreeListRow` for every sidebar list (#8114, #8147). They take hover, selected and focus from `ui/row.css`; a list never draws its own. "Active" is a marker, not a second selection style |
 | `StatusDot`, `AttentionMark`, `Chip`                    | A status dot (tone mapped to status tokens); the one attention mark of the status bar and activity bar (red octagon or amber triangle, #9495); a small icon + label pill                                                               |
+| `Badge`                                                 | The one small read-only status tag beside a name ("plugin", "Security", "Read-only", "Changed", "Default", a version), toned by meaning, see [Status badges](#status-badges)                                                           |
 | `ShowOnlyChips`, `ShowOnlyShown`, `NewMark`             | A list's counts as "Show only" chips and the "Only …. Show all" line under them (Services, Automation History, Monitors); the one "New" mark on an unseen entry (notifications, History runs)                                          |
 | `ContentOverlay`, `ConnectProgress`                     | The centered overlay over a terminal or remote desktop; the shared connecting surface                                                                                                                                                  |
 | `DetailsList`, `DetailsRow`                             | The label / value details under a `ContentOverlay` (changed-connection prompt, deleted-connection tab) : left-aligned body text that wraps only between words (#9020)                                                                  |
@@ -186,6 +187,29 @@ An async `onClick` on `Button` drives its lifecycle: pending (disabled, spinner,
 `pendingLabel`), then a success flash (`successFlash`), or an error toast on rejection
 (`errorToast`, on by default). Under reduced motion the spinner is still and the button reads
 "Working…".
+
+## Status badges
+
+A small boxed word beside a name is a `Badge` (#9674; `components/ui/Badge.tsx`, `.ui-badge` in
+`ui.css`): one radius (`--radius-sm`), one padding, one weight, a 1px outline and a light fill. It is a
+status, never a control: it has no hover and no pointer cursor. Its tone says what it means, never
+what a screen used to draw:
+
+| Tone      | Means                                     | Examples                                                                                                                                           |
+| --------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `neutral` | A plain fact or state (the default)       | "plugin", "Remote", "Unsaved", "Preview", "Default", "Changed", "overridden", a version, a count, a plugin's trust, an automation run's trigger    |
+| `info`    | Worth knowing, or a recommendation        | "Recommended" (password storage), "FTP" (its edit limits in the tooltip)                                                                           |
+| `accent`  | A mode the user turned on                 | "sudo" in the file editor, an agent update in progress                                                                                             |
+| `success` | A check that passed                       | a plugin's "Compatible" / "This computer", an agent that is up to date                                                                             |
+| `warning` | A limit, or something waiting on the user | "Read-only", "View only", "Native", "restart required", "unknown language", "Reconnecting…", an agent update available, a held-back plugin install |
+| `danger`  | A failure or something urgent             | "Security" (update), "Connection failed", "Session ended", an agent that needs an update                                                           |
+
+A toned badge keeps its label in `--text-primary` on its tint (#5740); the outline, the tint and its
+glyph carry the tone, and the word or glyph carries the meaning, so the tone is never told by colour
+alone. A badge with a tooltip a keyboard user must reach takes `tabIndex={0}`. A component may give a
+badge a class for its place in a row (margins, flex, a cut), never for its look:
+`components/ui/badge.guard.test.ts` fails on a new badge-named rule outside `components/ui/` and on
+a look property in such a layout class. An access summary or a toggle is a `Chip`, not a badge.
 
 ## Disabled states
 
@@ -1040,6 +1064,15 @@ helpers live in `app/src/utils/searchHighlight.ts` with their catalog keys (`sid
 use them. A count that is not a search's (the Log Viewer's level chips alone: "6 of 34 entries")
 keeps its own words. `app/src/test/searchWordingGuard.test.ts` rejects a placeholder or no-results
 line written by hand outside these pieces.
+
+**Escape** works the same in every search field, because `SearchInput` owns it (#9684): with a
+query, Escape clears the query, the focus stays in the field, and a dialog, popover or menu around
+it stays open. On an empty field Escape does nothing special, so the dialog or menu closes, a
+sidebar search folds or leaves the field, as before. A caller's `onKeyDown` runs first and can take
+the key with `preventDefault()`; an IME composition keeps its Escape. A window capture listener
+(`app/src/components/ui/searchEscape.ts`) marks the clearing Escape before Radix layers see it in
+the document's capture phase. No view clears its query on Escape itself;
+`app/src/components/ui/searchEscape.guard.test.ts` rejects such a copy.
 
 ### Empty and no results
 

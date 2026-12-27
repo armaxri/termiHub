@@ -554,7 +554,7 @@ describe("FileEditor — connection state (#7097)", () => {
     lifecycle("failed", { error: "timed out" });
     await flush();
     expect(query("file-editor-link-badge")?.textContent).toBe("Connection failed");
-    expect(query("file-editor-link-badge")?.className).toMatch(/--error/);
+    expect(query("file-editor-link-badge")?.className).toMatch(/ui-badge--danger/);
 
     lifecycle("sessionLost");
     await flush();

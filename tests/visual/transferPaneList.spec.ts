@@ -176,3 +176,44 @@ test("a pane row menu offers Copy as text, and the file manager item for a local
     0
   );
 });
+
+// #9610: a pane row's menu also offers the sidebar's attribute and editor
+// rows, run on the pane's side: a local file's Change permissions (naming its
+// mode), Change owner, Create symlink… and Open in VS Code; a local folder's
+// Open folder in VS Code and Open a terminal here.
+test("a local pane row menu offers permissions, owner, symlink, VS Code and a terminal", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/tests/visual/harness/transfer-pane-list.html?theme=dark");
+  await page.locator("[data-testid=transfer-pane-list-gallery]").waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const local = (id: string) => page.locator(`[data-testid=transfer-pane-local-menu-${id}]`);
+
+  await page
+    .locator('[data-testid="transfer-pane-local-row-capture-0000.pcap"]')
+    .click({ button: "right" });
+  await expect(local("vscode")).toHaveText(/Open in VS Code/);
+  await expect(local("permissions")).toHaveText(/Change permissions/);
+  await expect(local("permissions-mode")).toHaveText("rw-r--r--");
+  await expect(local("owner")).toHaveText(/Change owner/);
+  await expect(local("symlink")).toHaveText(/Create symlink/);
+  await expect(local("delete")).toBeInViewport();
+  const fileShot = join(SCREENS, "transfer-pane-list", "row-menu-local-attributes-dark.png");
+  await page.screenshot({ path: fileShot });
+  await testInfo.attach("transfer pane local row menu, attribute rows", {
+    path: fileShot,
+    contentType: "image/png",
+  });
+  await page.keyboard.press("Escape");
+  await expect(local("permissions")).toHaveCount(0);
+
+  await page.locator("[data-testid=transfer-pane-local-row-raw]").click({ button: "right" });
+  await expect(local("open-folder-vscode")).toHaveText(/Open folder in VS Code/);
+  await expect(local("open-terminal-here")).toHaveText(/Open a terminal here/);
+  const folderShot = join(SCREENS, "transfer-pane-list", "row-menu-local-folder-dark.png");
+  await page.screenshot({ path: folderShot });
+  await testInfo.attach("transfer pane local folder row menu", {
+    path: folderShot,
+    contentType: "image/png",
+  });
+});

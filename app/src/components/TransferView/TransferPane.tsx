@@ -77,6 +77,7 @@ import { paneSwitchTarget } from "./paneSwitch";
 import { PaneListHeader, PaneSearch } from "./PaneListHeader";
 import { PaneNewFolderItem, PaneRowMenuItems, paneClipboardPath } from "./PaneRowMenu";
 import { usePaneFileActions } from "./usePaneFileActions";
+import { usePaneEntryActions } from "./usePaneEntryActions";
 import type { RemotePaneLink } from "./useRemotePaneLink";
 import { useTransferPaneOsDrop, type TransferPaneOsDrop } from "./useTransferPaneOsDrop";
 import { copyDisabledReason, type CopyBlocker } from "./TransferCopyButton";
@@ -221,6 +222,8 @@ export function TransferPane({
     side === "remote" ? title : null,
     revealCreated
   );
+  // Permissions, owner, symlink, VS Code and terminal rows on this side (#9610).
+  const entryActions = usePaneEntryActions(side, listing);
   // Why changes here are off (the session's link is down, #8938), or `null`.
   const changesBlocked = sessionLink?.changesUnavailable ?? null;
   const linkDown = sessionLink && sessionLink.link !== "up" ? sessionLink.link : null;
@@ -408,6 +411,7 @@ export function TransferPane({
               }}
               onDelete={actions.remove}
               onNewFolder={actions.newFolder}
+              rows={entryActions.rows}
             />
           }
           menuLabel={tf("rowMenu.more", { name: entry.name })}
@@ -690,6 +694,7 @@ export function TransferPane({
               testId={`${prefix}-copy-refusal`}
             />
             {actions.dialogs}
+            {entryActions.dialogs}
           </section>
         </OsFileDropTargetProvider>
       </AgentChangesBlockedContext.Provider>

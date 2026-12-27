@@ -191,6 +191,7 @@ describe("loss rows and the quit dialog name the upload (#9557)", () => {
         tabSessionLiveness(tab, {
           terminalExitedTabs: {},
           terminalSpawnErrors: {},
+          startingConnects: {},
           sessions: {},
           remoteDesktopStates: { rd: "active" },
         })

@@ -1,7 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
-import { PickAllHeader, PickList, PickRow, pickActionLabel, pickCountLabel } from "./PickList";
+import {
+  PickAllHeader,
+  PickFolder,
+  PickList,
+  PickRow,
+  pickActionLabel,
+  pickCountLabel,
+} from "./PickList";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -182,5 +189,61 @@ describe("PickAllHeader (#8547)", () => {
     expect(onChange).toHaveBeenCalledWith(true);
     header(0, 0);
     expect((box() as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("PickFolder (#9664)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  const folder = (ticked: number, onCheckedChange = vi.fn()) => (
+    <PickList>
+      <PickFolder
+        name="Work"
+        total={2}
+        ticked={ticked}
+        onCheckedChange={onCheckedChange}
+        checkboxLabel="All in Work"
+        testIdPrefix="f"
+      >
+        <PickRow id="a" checked={false} onCheckedChange={vi.fn()} name="a" data-testid="row" />
+      </PickFolder>
+    </PickList>
+  );
+
+  it("draws a folder icon, a box and the name, with its rows indented under it", () => {
+    render(folder(0));
+    const li = q('[data-testid="f"]')!;
+    expect(li.tagName).toBe("LI");
+    const head = li.querySelector(".ui-pick-folder__head")!;
+    expect(head.querySelector("svg.ui-pick-folder__icon")).not.toBeNull();
+    expect(q('[data-testid="f-label"]')!.textContent).toBe("Work");
+    expect(q('[data-testid="f-check"]')!.getAttribute("aria-label")).toBe("All in Work");
+    // The rows sit in the indented child list, not beside the head.
+    const children = q('[data-testid="f-children"]')!;
+    expect(children.classList.contains("ui-pick-folder__children")).toBe(true);
+    expect(children.contains(q('[data-testid="row"]'))).toBe(true);
+  });
+
+  it("is tri-state and ticks or clears everything in it", () => {
+    const onChange = vi.fn();
+    render(folder(0, onChange));
+    expect(q('[data-testid="f-check"]')!.getAttribute("aria-checked")).toBe("false");
+    act(() => q('[data-testid="f-check"]')!.click());
+    expect(onChange).toHaveBeenLastCalledWith(true);
+    render(folder(1, onChange));
+    expect(q('[data-testid="f-check"]')!.getAttribute("aria-checked")).toBe("mixed");
+    render(folder(2, onChange));
+    expect(q('[data-testid="f-check"]')!.getAttribute("aria-checked")).toBe("true");
+    act(() => q('[data-testid="f-check"]')!.click());
+    expect(onChange).toHaveBeenLastCalledWith(false);
   });
 });

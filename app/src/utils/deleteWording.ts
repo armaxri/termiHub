@@ -17,7 +17,8 @@ export type DeleteNoun =
   | "tunnel"
   | "fileServer"
   | "monitor"
-  | "theme";
+  | "theme"
+  | "credential";
 
 /** What a delete removes: a saved item, or an entry of the session history. */
 export type DeleteEntity = DeleteNoun | "historyEntry";

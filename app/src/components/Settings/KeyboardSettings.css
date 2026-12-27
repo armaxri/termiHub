@@ -115,15 +115,10 @@
   font-size: var(--font-size-xs);
 }
 
-/* A changed row's state (#6698): muted, not a pill, so it never looks clickable. */
+/* A changed row's state (#6698): the shared neutral badge (#9674); this only
+   spaces it from the action name. */
 .keyboard-settings__changed-tag {
   margin-left: var(--spacing-xs);
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-}
-
-.keyboard-settings__legend .keyboard-settings__changed-tag {
-  margin-left: 0;
 }
 
 /* How to read the rows' state and actions (#6698). */

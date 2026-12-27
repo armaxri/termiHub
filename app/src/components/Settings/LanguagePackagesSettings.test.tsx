@@ -82,10 +82,10 @@ describe("LanguagePackagesSettings", () => {
       expect(chip).not.toBeNull();
       expect(chip!.textContent).toBe("built-in");
       expect(chip!.classList.contains("ui-chip")).toBe(true);
-      expect(chip!.classList.contains("settings-panel__badge")).toBe(false);
+      expect(chip!.classList.contains("ui-badge")).toBe(false);
     }
     // No warning-styled badge carries a neutral status anywhere in the panel.
-    const amber = Array.from(container.querySelectorAll(".settings-panel__badge")).map(
+    const amber = Array.from(container.querySelectorAll(".ui-badge--warning")).map(
       (b) => b.textContent
     );
     expect(amber).not.toContain("built-in");
@@ -171,7 +171,7 @@ describe("LanguagePackagesSettings", () => {
   });
 
   function restartBadgeIn(el: Element | null): boolean {
-    return Array.from(el?.querySelectorAll(".settings-panel__badge") ?? []).some(
+    return Array.from(el?.querySelectorAll(".ui-badge--warning") ?? []).some(
       (b) => b.textContent === "restart required"
     );
   }

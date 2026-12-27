@@ -12,14 +12,12 @@ import {
   sessionSetOwner,
   sessionCreateSymlink,
   sessionVscodeOpenRemote,
-  sessionHasExecCapability,
-  sessionFileCapabilities,
   sessionSupportsTransferQueue,
   localStat,
   TransferTerminalError,
 } from "@/services/api";
 import { FileEntry } from "@/types/connection";
-import type { FileAttributeOps } from "@/types/generated/FileAttributeOps";
+import { useSessionAttributeOps, useSessionSftpCapable } from "./sessionFileCapabilities";
 import { frontendLog } from "@/utils/frontendLog";
 import { runButtonLeg, runMaybeTrackedTransfer, pickPathsOrReport } from "./transferFeedback";
 import { errorMessage } from "@/utils/errorMessage";
@@ -43,13 +41,10 @@ import { RemoteNameGuard } from "@/services/remoteNameGuard";
 import { getBasename, joinPath, joinRemotePath, normalizeDirPath, parentDir } from "@/utils/paths";
 import { appendToName, isRawAddress, joinEntryName } from "@/utils/rawPath";
 import { clock } from "@/utils/clock";
-import type { OwnerValue } from "@/utils/fileOwner";
+import { numericOwnerIds, type OwnerValue } from "@/utils/fileOwner";
 import { quoteName } from "@/utils/joinWords";
 import { useSessionEntryDownload } from "./sessionFileDownload";
 import { moveWithinSession } from "./sessionMove";
-
-/** No attribute op offered — before the capability probe resolves, or on error. */
-const NO_ATTRIBUTE_OPS: FileAttributeOps = { permissions: false, owner: false, symlink: false };
 
 /**
  * Hook for session-based file system operations.
@@ -105,38 +100,9 @@ export function useSessionFileSystem() {
   const clearFileBrowserError = useAppStore((s) => s.clearFileBrowserError);
 
   // Whether the current session's backend is SFTP-backed and can therefore drive
-  // the dedicated transfer channel + VS Code remote open (#2421). Determined by
-  // the `session_has_exec_capability` probe, which resolves only for an
-  // SFTP-backed session and rejects for a byte-based backend (see the hook
-  // doc-comment). `false` until the probe resolves, so a byte-based backend (and
-  // the brief pre-probe window) uses the byte-based read/write fallback.
-  const [sftpCapable, setSftpCapable] = useState(false);
-
-  useEffect(() => {
-    setSftpCapable(false);
-    if (!sessionFileBrowserId) return;
-    let cancelled = false;
-    const sessionId = sessionFileBrowserId;
-    sessionHasExecCapability(sessionId)
-      .then(() => {
-        if (cancelled) return;
-        // Resolved → the session is SFTP-backed; enable the dedicated channel.
-        setSftpCapable(true);
-        frontendLog("session_file_browser", `session ${sessionId} is SFTP-backed`);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        // Rejected → byte-based backend; keep the read/write fallback.
-        setSftpCapable(false);
-        frontendLog(
-          "session_file_browser",
-          `session ${sessionId} is not SFTP-backed; byte-based transfers: ${errorMessage(err)}`
-        );
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [sessionFileBrowserId]);
+  // the dedicated transfer channel + VS Code remote open (#2421); `false` until
+  // the probe resolves (see the hook doc-comment).
+  const sftpCapable = useSessionSftpCapable(sessionFileBrowserId);
 
   // Whether the current session can drive the rich transfer-queue engine — SFTP,
   // FTP or Docker (#3567). Gates whether download/upload route through
@@ -147,32 +113,8 @@ export function useSessionFileSystem() {
   const [transferQueueCapable, setTransferQueueCapable] = useState(false);
 
   // Which attribute ops (chmod / chown / symlink) the session's file browser
-  // performs (#4353), from the `session_file_capabilities` probe. All off until
-  // it resolves, and when it rejects, so no action is offered that would fail.
-  const [attributeOps, setAttributeOps] = useState<FileAttributeOps>(NO_ATTRIBUTE_OPS);
-
-  useEffect(() => {
-    setAttributeOps(NO_ATTRIBUTE_OPS);
-    if (!sessionFileBrowserId) return;
-    let cancelled = false;
-    const sessionId = sessionFileBrowserId;
-    sessionFileCapabilities(sessionId)
-      .then((ops) => {
-        // A missing reply (e.g. an older backend) offers nothing.
-        if (!cancelled) setAttributeOps(ops ?? NO_ATTRIBUTE_OPS);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setAttributeOps(NO_ATTRIBUTE_OPS);
-        frontendLog(
-          "session_file_browser",
-          `session ${sessionId} file capabilities unavailable: ${errorMessage(err)}`
-        );
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [sessionFileBrowserId]);
+  // performs (#4353); all off until the probe resolves.
+  const attributeOps = useSessionAttributeOps(sessionFileBrowserId);
 
   useEffect(() => {
     setTransferQueueCapable(false);
@@ -448,12 +390,9 @@ export function useSessionFileSystem() {
   const setOwner = useCallback(
     async (path: string, user: OwnerValue, group: OwnerValue) => {
       if (!sessionFileBrowserId) return;
-      // A session's backend takes numeric ids only (#8318); the dialog never
-      // offers names here.
-      if (typeof user === "string" || typeof group === "string") {
-        throw new Error("This connection can't look up user or group names: type the numeric ID.");
-      }
-      await sessionSetOwner(sessionFileBrowserId, path, user, group);
+      // A session's backend takes numeric ids only (#8318).
+      const { uid, gid } = numericOwnerIds(user, group);
+      await sessionSetOwner(sessionFileBrowserId, path, uid, gid);
       refreshSession();
     },
     [sessionFileBrowserId, refreshSession]

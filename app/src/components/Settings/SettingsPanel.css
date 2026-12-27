@@ -254,16 +254,6 @@
   font-size: var(--font-size-sm);
 }
 
-.settings-panel__badge {
-  flex-shrink: 0;
-  font-size: var(--font-size-xs);
-  padding: 1px var(--spacing-xs);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-warning);
-  color: var(--bg-primary);
-  font-weight: var(--font-weight-semibold);
-}
-
 /* === Spin animation for reload === */
 .settings-panel__spin {
   animation: th-spin 0.8s linear infinite;
@@ -472,12 +462,6 @@
 }
 
 /* === Serial port scan prefix section === */
-
-.settings-panel__section-badge {
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
 
 /* Linux: built-in prefixes as a compact chip grid, not one full-width row each
    (#5712). Each chip is a small switch + the monospace prefix. */

@@ -10,25 +10,48 @@ import { toDisplayPath } from "@/utils/paths";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { PaneSide } from "@/services/paneTransfer";
 import type { FileEntry } from "@/types/connection";
+import type { FileAttributeAction } from "@/components/Sidebar/useFileAttributeDialogs";
 import { copyDisabledReason, type CopyBlocker } from "./TransferCopyButton";
+import type { PaneMenuRows } from "./usePaneEntryActions";
 
 /** Why Rename is off for a selection of more than one item. */
 export const RENAME_ONE_AT_A_TIME = "Select one item to rename it";
 
 /**
- * The sidebar file menu's rows a pane leaves out (#9598). Each acts through
- * the sidebar File browser, not through this pane: its clipboard (Copy, Cut,
- * Paste), its Move to… and Copy to… dialogs and its download flow (Save a
- * copy…, Download…), which "Copy to <other pane>" stands in for beside a
- * transfer, and "Open a terminal here", which follows the sidebar's browser.
+ * The sidebar file menu's rows a pane leaves out (#9598): the ones the
+ * transfer copy replaces. Each acts through the sidebar File browser, not
+ * through this pane: its clipboard (Copy, Cut, Paste), its Move to… and Copy
+ * to… dialogs and its download flow (Save a copy…, Download…), which "Copy to
+ * <other pane>" stands in for beside a transfer. Every other row runs on the
+ * pane's own side (#9610).
  */
 export const PANE_OMITTED_ROWS: readonly FileMenuOmittable[] = [
   "download",
   "clipboard",
   "moveTo",
   "copyTo",
-  "openTerminalHere",
 ];
+
+/**
+ * Why Change permissions, Change owner or Create symlink is off for a
+ * selection of more than one item (#9610): each changes the row it opened on.
+ */
+export const ATTRIBUTE_ONE_AT_A_TIME: Record<FileAttributeAction, string> = {
+  permissions: "Select one item to change its permissions",
+  owner: "Select one item to change its owner",
+  symlink: "Select one item to link to it",
+};
+
+/** The rows of {@link PaneMenuRows} a pane without them offers: none. */
+const NO_EXTRA_ROWS: PaneMenuRows = {
+  canChangePermissions: () => false,
+  canChangeOwner: () => false,
+  canCreateSymlink: false,
+  vscodeAvailable: false,
+  terminalSource: { mode: "none", sessionId: null },
+  openAttribute: () => {},
+  openInVscode: () => {},
+};
 
 /** Props for {@link PaneRowMenuItems}. */
 export interface PaneRowMenuItemsProps {
@@ -51,14 +74,19 @@ export interface PaneRowMenuItemsProps {
   /** Delete `entries`; `permanent` skips the Trash (#8802). */
   onDelete: (entries: FileEntry[], options?: { permanent?: boolean }) => void;
   onNewFolder: () => void;
+  /**
+   * The rows that run on the pane's side (#9610): permissions, owner, symlink,
+   * VS Code and "Open a terminal here" ({@link usePaneEntryActions}).
+   */
+  rows?: PaneMenuRows;
 }
 
 /**
  * A transfer-view row's menu (#6643): its right-click menu and "…" button. It
  * is the sidebar File browser's own menu ({@link FileMenuItems}, #9598) with
  * the same labels, icons, keys and off reasons, led by "Copy to <other pane>"
- * (F5) and closed by New folder; the rows that act through the sidebar browser
- * are left out ({@link PANE_OMITTED_ROWS}). While the pane's session link is
+ * (F5) and closed by New folder; the rows the transfer copy replaces are left
+ * out ({@link PANE_OMITTED_ROWS}), the rest run on the pane's side (#9610). While the pane's session link is
  * down (#8938) the changes are off and the menu's first line says why, as in
  * the sidebar; the off rows stay reachable by the arrows and say it too (#9283).
  */
@@ -74,6 +102,7 @@ export function PaneRowMenuItems({
   onRename,
   onDelete,
   onNewFolder,
+  rows = NO_EXTRA_ROWS,
 }: PaneRowMenuItemsProps) {
   const prefix = `transfer-pane-${side}-menu`;
   const onContextAction = (target: FileEntry, action: string) => {
@@ -89,6 +118,15 @@ export function PaneRowMenuItems({
         break;
       case "copyPath":
         void copyFileText("path", paneClipboardPath(side, target.path));
+        break;
+      case "vscode":
+      case "openFolderVscode":
+        rows.openInVscode(target);
+        break;
+      case "permissions":
+      case "owner":
+      case "symlink":
+        rows.openAttribute(action, target);
         break;
       case "rename":
         // FileMenuItems runs it once the menu has closed (#7908).
@@ -106,7 +144,11 @@ export function PaneRowMenuItems({
     <FileMenuItems
       entry={entry}
       local={side === "local"}
-      vscodeAvailable={false}
+      vscodeAvailable={rows.vscodeAvailable}
+      canChangePermissions={rows.canChangePermissions(entry)}
+      canChangeOwner={rows.canChangeOwner(entry)}
+      canCreateSymlink={rows.canCreateSymlink}
+      terminalSource={rows.terminalSource}
       onNavigate={onOpen}
       onContextAction={onContextAction}
       onPaste={() => {}}
@@ -115,6 +157,7 @@ export function PaneRowMenuItems({
       omit={PANE_OMITTED_ROWS}
       count={targets.length}
       renameDisabledReason={targets.length > 1 ? RENAME_ONE_AT_A_TIME : null}
+      oneItemReason={targets.length > 1 ? (action) => ATTRIBUTE_ONE_AT_A_TIME[action] : null}
       leading={
         <>
           <PaneCopyToOtherItem

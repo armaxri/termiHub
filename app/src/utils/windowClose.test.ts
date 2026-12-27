@@ -12,7 +12,8 @@ import {
 import type { TerminalTab } from "@/types/terminal";
 import type { WindowCloseSessionRow } from "@/types/window";
 import type { CommandActivity } from "@/services/commandMarks";
-import type { TabSessionLiveness } from "@/utils/tabLiveSession";
+import { tabSessionLiveness, type TabSessionLiveness } from "@/utils/tabLiveSession";
+import { connecting } from "@/test/sessionLifecycleRegionTestHarness";
 
 /** Build a minimal terminal tab for classification tests. */
 function tab(overrides: Partial<TerminalTab>): TerminalTab {
@@ -162,14 +163,22 @@ describe("classifyWindowCloseSessions — the one close rule (#8643)", () => {
   // #9636: `create_connection` returned, the tab left `startingConnects` and
   // holds its `sessionId`, but the `session.connected` fold has not reached the
   // projected view, which still reads `connecting`. A quit then ends the session.
+  // The rows come from the shared close rule (#9640), as the store passes it.
   it.each(["local", "ssh", "remote-session"])(
     "lists a %s session whose projected lifecycle still reads connecting (#9636)",
     (connectionType) => {
+      const shared = (t: TerminalTab) =>
+        tabSessionLiveness(t, {
+          terminalExitedTabs: {},
+          terminalSpawnErrors: {},
+          sessions: { dialing: connecting() },
+          startingConnects: {},
+        });
       const rows = classifyWindowCloseSessions(
         [tab({ id: "dialing", sessionId: "s-new", title: "box", connectionType })],
         new Set(),
         running,
-        livenessOf
+        shared
       );
       expect(rows).toEqual([
         {

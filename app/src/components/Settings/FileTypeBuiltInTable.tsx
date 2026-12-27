@@ -1,5 +1,5 @@
 import { Copy } from "lucide-react";
-import { Button, Tooltip } from "@/components/ui";
+import { Badge, Button, Tooltip } from "@/components/ui";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { quoteName } from "@/utils/joinWords";
@@ -42,12 +42,12 @@ export function FileTypeBuiltInTable({ rows, userMappings, onCopy }: FileTypeBui
               <td className="file-type-settings__pattern">
                 <span data-testid={`file-type-builtin-pattern-${pattern}`}>{pattern}</span>
                 {isOverridden && (
-                  <span
-                    className="settings-panel__badge file-type-settings__badge"
+                  <Badge
+                    className="file-type-settings__mark"
                     data-testid={`file-type-overridden-badge-${pattern}`}
                   >
                     overridden
-                  </span>
+                  </Badge>
                 )}
               </td>
               <td
