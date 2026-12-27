@@ -36,6 +36,7 @@ import { getBasename, joinPath, normalizeDirPath, parentDir } from "@/utils/path
 import { displayAddress, joinEntryName } from "@/utils/rawPath";
 import type { OwnerValue } from "@/utils/fileOwner";
 import { quoteName } from "@/utils/joinWords";
+import { offerFileUndo, type FileUndoStep } from "@/utils/fileMoveUndo";
 
 /** How many skipped paths a toast names before summarising the rest. */
 const SKIPPED_NAMED = 3;
@@ -307,6 +308,8 @@ export function useLocalFileSystem() {
       // through the transfer queue (#3567), whose event path then owns the
       // terminal toast. The first failure aborts the rest, and the rejection is
       // swallowed so no caller sees an unhandled rejection.
+      // The renames a local move made, so its toast can offer Undo (#9600).
+      const moved: FileUndoStep[] = [];
       const ok = await runMaybeTrackedTransfer(
         `${verb} ${what}`,
         async () => {
@@ -354,6 +357,7 @@ export function useLocalFileSystem() {
               }
             } else if (clipboard.operation === "cut") {
               await localRename(clipEntry.path, destPath);
+              moved.push({ from: clipEntry.path, to: destPath });
             } else {
               // Only a confirmed Replace writes over a file (#7743).
               tracked =
@@ -362,7 +366,20 @@ export function useLocalFileSystem() {
           }
           return tracked;
         },
-        { loading: `${labels.loading} ${what}…`, success: `${labels.done} ${what}${where}` }
+        {
+          loading: `${labels.loading} ${what}…`,
+          success: `${labels.done} ${what}${where}`,
+          // A move by rename on this disk can be put back; a confirmed
+          // Replace or a move from a session cannot (#9600).
+          raiseSuccess: (message, id) =>
+            !options?.overwrite &&
+            moved.length === clipboard.entries.length &&
+            offerFileUndo(
+              { kind: "move", place: { kind: "local" }, steps: moved, onUndone: refreshLocal },
+              message,
+              { id }
+            ),
+        }
       );
 
       // Keep a cut clipboard after a failure so the user can retry.

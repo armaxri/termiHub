@@ -357,6 +357,7 @@ import {
   localMkdir,
   localWriteFile,
   localDelete,
+  localListDir,
   localRename,
   localSetPermissions,
   sessionDeleteFile,
@@ -367,6 +368,7 @@ import {
   vscodeOpenLocal,
 } from "@/services/api";
 import { joinPath, normalizeDirPath, parentDir } from "@/utils/paths";
+import { flushAsync } from "@/test/flushAsync";
 
 describe("useLocalFileSystem — action wiring", () => {
   let container: HTMLDivElement;
@@ -696,6 +698,94 @@ describe("useLocalFileSystem — action wiring", () => {
     });
     expect(vi.mocked(localRename)).toHaveBeenCalledWith("/src/a.txt", "/dest/a.txt");
     expect(currentFileBrowsersView().clipboard).toBeNull();
+  });
+
+  // #9600: a move on this disk offers Undo, which renames the item back.
+  it("pasteEntry of a local move offers Undo that moves the items back", async () => {
+    const api = await mountHook("/dest");
+    const entry = (name: string): FileEntry => ({
+      name,
+      path: `/src/${name}`,
+      isDirectory: false,
+      size: 1,
+      modified: "",
+      permissions: null,
+      writable: null,
+    });
+    await act(async () => {
+      await api.pasteEntry({
+        clipboard: {
+          entries: [entry("a.txt"), entry("b.txt")],
+          operation: "cut",
+          sourceMode: "local",
+          sourcePath: "/src",
+        },
+        destDir: "/dest",
+        verb: "Move",
+      });
+    });
+    expect(toastMock.success).not.toHaveBeenCalled();
+    expect(toastMock.info).toHaveBeenCalledTimes(1);
+    const [message, options] = toastMock.info.mock.calls[0] as unknown as [
+      string,
+      { id?: string; testId?: string; action: { label: string; onClick: () => void } },
+    ];
+    expect(message).toBe("Moved 2 items to /dest");
+    expect(options.id).toBe("toast-id");
+    expect(options.testId).toBe("file-move-undo");
+    expect(options.action.label).toBe("Undo");
+
+    vi.mocked(localListDir).mockImplementation((dir: string) =>
+      Promise.resolve(
+        dir === "/dest"
+          ? [
+              { ...entry("a.txt"), path: "/dest/a.txt" },
+              { ...entry("b.txt"), path: "/dest/b.txt" },
+            ]
+          : []
+      )
+    );
+    vi.mocked(localRename).mockClear();
+    await act(async () => {
+      options.action.onClick();
+      await flushAsync();
+    });
+    expect(vi.mocked(localRename)).toHaveBeenCalledWith("/dest/a.txt", "/src/a.txt", {
+      overwrite: false,
+    });
+    expect(vi.mocked(localRename)).toHaveBeenCalledWith("/dest/b.txt", "/src/b.txt", {
+      overwrite: false,
+    });
+    vi.mocked(localListDir).mockImplementation(() => Promise.resolve([]));
+  });
+
+  it("pasteEntry of a confirmed Replace offers no Undo", async () => {
+    const api = await mountHook("/dest");
+    await act(async () => {
+      await api.pasteEntry({
+        clipboard: {
+          entries: [
+            {
+              name: "a.txt",
+              path: "/src/a.txt",
+              isDirectory: false,
+              size: 1,
+              modified: "",
+              permissions: null,
+              writable: null,
+            },
+          ],
+          operation: "cut",
+          sourceMode: "local",
+          sourcePath: "/src",
+        },
+        destDir: "/dest",
+        verb: "Move",
+        overwrite: true,
+      });
+    });
+    expect(toastMock.info).not.toHaveBeenCalled();
+    expect(toastMock.success).toHaveBeenCalledWith("Moved “a.txt” to /dest", { id: "toast-id" });
   });
 
   it("pasteEntry with an explicit clipboard + destDir moves there and keeps the user clipboard", async () => {

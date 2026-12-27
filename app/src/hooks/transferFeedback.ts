@@ -229,12 +229,28 @@ export async function runBlockingTransfer(
 export async function runMaybeTrackedTransfer(
   label: string,
   action: () => Promise<boolean>,
-  messages: { loading: string; success: string; retry?: () => void; queued?: boolean }
+  messages: {
+    loading: string;
+    success: string;
+    retry?: () => void;
+    queued?: boolean;
+    /**
+     * Raise the byte-based success toast itself, e.g. as an Undo offer
+     * (#9600): gets the message and the loading toast to turn into it, and
+     * returns whether it did. Otherwise the plain success toast is shown.
+     */
+    raiseSuccess?: SuccessRaiser;
+  }
 ): Promise<boolean> {
   // A leg on a queue-capable session shows its progress in its Transfers row
   // (#9403), so it raises no pending toast.
   const toastId = messages.queued ? undefined : transferProgress(messages.loading);
-  const outcome = await settleMaybeTracked(action, toastId, messages.success);
+  const outcome = await settleMaybeTracked(
+    action,
+    toastId,
+    messages.success,
+    messages.raiseSuccess
+  );
   if (outcome.ok) return true;
   if (outcome.surfaced) {
     // The event path already surfaced this (or is quiet on cancel).
@@ -250,6 +266,12 @@ export async function runMaybeTrackedTransfer(
   });
   return false;
 }
+
+/**
+ * Raises a byte-based leg's success toast in place of the plain one (#9600);
+ * returns whether it did.
+ */
+export type SuccessRaiser = (message: string, toastId: string | number | undefined) => boolean;
 
 /** How a maybe-tracked leg ended, see {@link settleMaybeTracked}. */
 export type LegOutcome =
@@ -271,7 +293,8 @@ export type LegOutcome =
 export async function settleMaybeTracked(
   action: () => Promise<boolean>,
   toastId: string | number | undefined,
-  success: string
+  success: string,
+  raiseSuccess?: SuccessRaiser
 ): Promise<LegOutcome> {
   try {
     const tracked = await action();
@@ -279,7 +302,7 @@ export async function settleMaybeTracked(
       // Dedicated channel: the transfer-progress event path raises the success
       // toast, so avoid a second one here.
       if (toastId !== undefined) toast.dismiss(toastId);
-    } else {
+    } else if (!raiseSuccess?.(success, toastId)) {
       // Byte-based round-trip: no event will cover it, so own the success toast.
       // toast-policy: background — a byte-based transfer finished; no transfer event reports it
       toast.success(success, toastId === undefined ? undefined : { id: toastId });
