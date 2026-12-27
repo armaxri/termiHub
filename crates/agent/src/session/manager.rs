@@ -256,6 +256,22 @@ pub trait SessionManagerApi: Send + Sync + 'static {
         Err(SessionProcessError::Unknown)
     }
 
+    /// Send a telnet break (`IAC BRK`) on a telnet session this worker holds
+    /// (#9568). Telnet is non-persistent, so only an in-process session can
+    /// send one; any other session is [`SessionProcessError::Unsupported`].
+    /// Refused otherwise with the same reasons as
+    /// [`session_process_manager`](Self::session_process_manager). The inner
+    /// error is a break the backend could not write (not connected, a failed
+    /// write).
+    ///
+    /// The default knows no sessions.
+    async fn session_telnet_break(
+        &self,
+        _session_id: &str,
+    ) -> Result<Result<(), SessionError>, SessionProcessError> {
+        Err(SessionProcessError::Unknown)
+    }
+
     /// Close a session; returns `true` if found and removed.
     async fn close(&self, session_id: &str) -> bool;
 
@@ -1874,6 +1890,38 @@ impl SessionManager {
         })
     }
 
+    /// See [`SessionManagerApi::session_telnet_break`] (#9568).
+    ///
+    /// The in-process backend is cloned out under the `sessions` lock and the
+    /// write runs on a blocking thread after it is released, since a stalled
+    /// server may park it up to the backend's write timeout.
+    pub async fn session_telnet_break(
+        &self,
+        session_id: &str,
+    ) -> Result<Result<(), SessionError>, SessionProcessError> {
+        let unsupported = |type_id: &str| {
+            SessionProcessError::Unsupported(format!(
+                "A telnet break cannot be sent on this {} session",
+                quote_name(type_id)
+            ))
+        };
+        let (connection, type_id) = {
+            let mut sessions = self.sessions.lock().await;
+            let info = held_session(&mut sessions, session_id)?;
+            match &info.backend {
+                SessionBackend::InProcess { connection, .. } => {
+                    (connection.clone(), info.type_id.clone())
+                }
+                _ => return Err(unsupported(&info.type_id)),
+            }
+        };
+        match tokio::task::spawn_blocking(move || connection.send_telnet_break()).await {
+            Ok(Some(outcome)) => Ok(outcome),
+            Ok(None) => Err(unsupported(&type_id)),
+            Err(e) => Ok(Err(SessionError::Io(std::io::Error::other(e.to_string())))),
+        }
+    }
+
     /// See [`SessionManagerApi::session_monitoring`] (#3871).
     ///
     /// Like [`session_process_manager`](Self::session_process_manager), the
@@ -3475,6 +3523,13 @@ impl SessionManagerApi for SessionManager {
         session_id: &str,
     ) -> Result<Arc<dyn SerialLine>, SessionProcessError> {
         SessionManager::session_serial_line(self, session_id).await
+    }
+
+    async fn session_telnet_break(
+        &self,
+        session_id: &str,
+    ) -> Result<Result<(), SessionError>, SessionProcessError> {
+        SessionManager::session_telnet_break(self, session_id).await
     }
 
     async fn session_file_browser(

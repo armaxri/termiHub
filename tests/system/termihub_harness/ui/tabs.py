@@ -77,6 +77,21 @@ class TabsUi(HarnessMixin):
                 return tab
         return None
 
+    def open_tab_menu(self, tab_id: str, item: str) -> None:
+        """Right-click tab ``tab_id`` and wait for its menu to show ``item``.
+
+        The tab-strip menu is a Radix context menu; it mounts its items only once
+        open, so the wait for ``item`` is the wait for the menu.
+        """
+        self.driver.context_menu(f"tab-{tab_id}")
+        self.wait(lambda: self.driver.exists(item), what=f"{item} in the tab menu")
+
+    def pick_tab_menu_item(self, tab_id: str, item: str) -> None:
+        """Open tab ``tab_id``'s menu and choose ``item`` from it."""
+        self.open_tab_menu(tab_id, item)
+        self.driver.click(item)
+        self.wait(lambda: not self.driver.exists(item), what="the tab menu to close")
+
     def switch_to_tab(self, tab_id: str) -> None:
         """Click the tab with the given id to make it active."""
         self.driver.click(f"tab-{tab_id}")

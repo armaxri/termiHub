@@ -1,7 +1,7 @@
 import { useAppStore } from "@/store/appStore";
 import { openUpdatesPage } from "@/components/UpdateNotification/openUpdatesPage";
 import { useAppInfo } from "@/hooks/useAppInfo";
-import { AttentionMark } from "@/components/ui";
+import { AttentionMark, Badge } from "@/components/ui";
 import { appUpdateAttention } from "@/utils/attention";
 import { useUpdateChip } from "./useUpdateChip";
 import { StatusBarTip } from "./StatusBarTip";
@@ -41,13 +41,14 @@ export function UpdateIndicator() {
     <>
       {chip?.label}
       {isDevelop && (
-        <span
-          className="update-indicator__develop-badge"
+        <Badge
+          tone="info"
+          className="update-indicator__channel"
           data-testid="develop-branch-badge"
           aria-label="Develop branch build"
         >
           develop
-        </span>
+        </Badge>
       )}
       {attention && (
         <AttentionMark

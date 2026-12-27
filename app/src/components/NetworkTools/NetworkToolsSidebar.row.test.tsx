@@ -230,7 +230,7 @@ describe("NetworkToolsSidebar — monitor rows on the shared tree row (#5193, #8
       const words = expectOneRowMenu(row("run")).map((e) =>
         e.replace(/(Enter|Space|F2|Delete)$/, "").replace(/(Ctrl|⌘|Cmd)\+Shift\+[↑↓]$/, "")
       );
-      // Move up / Move down: the user's order (#7977).
+      // Duplicate as in every saved-item list (#9686); Move up / down: the user's order (#7977).
       expect(words).toEqual([
         "Open",
         "Pause",
@@ -238,6 +238,7 @@ describe("NetworkToolsSidebar — monitor rows on the shared tree row (#5193, #8
         "---",
         "Edit…",
         "Rename",
+        "Duplicate",
         "Move up",
         "Move down",
         "---",

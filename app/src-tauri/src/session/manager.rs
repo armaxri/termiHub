@@ -2472,8 +2472,8 @@ impl SessionManager {
     /// on a blocking thread, since a stalled peer may park it up to the
     /// backend's write timeout. An unknown session is
     /// [`TerminalError::SessionNotFound`]; a session whose backend has no
-    /// telnet break (any other type, an agent-hosted telnet session) is
-    /// [`TerminalError::InvalidParams`].
+    /// telnet break (any other type, a telnet session on an agent without
+    /// `telnetBreak`, #9568) is [`TerminalError::InvalidParams`].
     pub async fn send_telnet_break(&self, session_id: &str) -> Result<(), TerminalError> {
         let connection = {
             let sessions = self.sessions.lock().await;

@@ -374,7 +374,12 @@ use termihub_core::monitoring::{
 /// ranks by memory or CPU before the cap and filters by name, user or pid. An
 /// older agent ignores the params and sends no `ranked_by`, so the desktop
 /// filters that CPU top-N itself and says it is ranked by CPU.
-const AGENT_PROTOCOL_VERSION: &str = "0.66.0";
+/// Bumped to 0.67.0 for the additive `connection.telnetBreak` and the
+/// matching `capabilities.telnetBreak` flag (#9568): an agent-hosted telnet
+/// tab sends a telnet break (`IAC BRK`) to its server. An older desktop never
+/// calls it; an older agent does not advertise it, and the desktop offers no
+/// Send break on its telnet tabs.
+const AGENT_PROTOCOL_VERSION: &str = "0.67.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -1120,6 +1125,7 @@ fn register_all(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::Result<(
     register_processes_kill(module)?;
     ssh_algorithms::register(module)?;
     serial_line::register(module)?;
+    telnet_break::register(module)?;
     register_tunnel_start(module)?;
     register_tunnel_stop(module)?;
     register_tunnel_status(module)?;
@@ -1339,6 +1345,7 @@ fn register_initialize(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::R
                 file_replace: true,
                 request_cancel: true,
                 ssh_raw_paths: true,
+                telnet_break: true,
             },
         };
         result.to_wire_value(&negotiated_version).map_err(|e| {
@@ -2189,6 +2196,7 @@ fn register_connections_folders_delete(
 mod file_ranges;
 mod serial_line;
 mod ssh_algorithms;
+mod telnet_break;
 
 /// Resolve the [`FileBrowser`] capability for a `connection.files.*` request.
 ///
@@ -4716,7 +4724,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.66.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.67.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and
@@ -8212,6 +8220,14 @@ mod tests {
         assert_eq!(result["result"]["capabilities"]["sshRawPaths"], true);
     }
 
+    /// #9568: the agent says it sends telnet breaks on its telnet sessions.
+    #[tokio::test]
+    async fn initialize_advertises_telnet_break() {
+        let handler = make_handler();
+        let result = dispatch(&handler, "initialize", init_params(), 1).await;
+        assert_eq!(result["result"]["capabilities"]["telnetBreak"], true);
+    }
+
     #[tokio::test]
     async fn mock_session_create_backend_failed_returns_error() {
         let handler =
@@ -8398,6 +8414,9 @@ mod tests {
 
     /// `host.addresses` — init gate, reply, capability (#6086).
     mod host_addresses_tests;
+
+    /// `connection.telnetBreak` against a loopback telnet server (#9568).
+    mod telnet_break_tests;
 
     /// Update-RPC auth token + matched-downgrade pin (#3213).
     mod update_auth_tests;

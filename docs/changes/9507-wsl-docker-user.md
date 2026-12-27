@@ -6,4 +6,4 @@
   new container runs as that user too. A user the distribution or container does not have
   fails with "Couldn't start the shell" and a hint that names the user.
 
-<!-- system-test-gap: #9528 needs a running container or a WSL distribution; covered by unit tests of the user check, the engine error mapping and the failure hints -->
+<!-- system-test: tests/system/tests/test_wsl_docker_shell_user.py -->

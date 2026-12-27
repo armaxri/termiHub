@@ -191,4 +191,79 @@ describe("RadioGroup", () => {
     expect(group.classList.contains("ui-radio-group")).toBe(true);
     expect(group.classList.contains("my-group")).toBe(true);
   });
+
+  describe("arrow keys while the app is busy (#9694)", () => {
+    /** Controlled like a real caller, so the selection shows in aria-checked. */
+    function Harness({ onChange }: { onChange: (v: string) => void }) {
+      const [value, setValue] = React.useState("a");
+      return (
+        <RadioGroup
+          value={value}
+          onValueChange={(v) => {
+            setValue(v);
+            onChange(v);
+          }}
+          options={OPTIONS}
+          orientation="horizontal"
+          aria-label="Pick one"
+        />
+      );
+    }
+
+    const key = (target: EventTarget, type: "keydown" | "keyup") =>
+      act(() => {
+        target.dispatchEvent(
+          new KeyboardEvent(type, { key: "ArrowRight", bubbles: true, cancelable: true })
+        );
+      });
+    // Radix moves the focus in a setTimeout after the keydown.
+    const flushFocusMove = () =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("selects the radio focus moves to when the key-up came before the move", async () => {
+      const onChange = vi.fn();
+      render(<Harness onChange={onChange} />);
+      const a = byTestId("opt-a");
+      act(() => a.focus());
+      // A busy main thread handles the key-up before Radix's focus move runs.
+      key(a, "keydown");
+      key(a, "keyup");
+      await flushFocusMove();
+      expect(document.activeElement).toBe(byTestId("opt-b"));
+      expect(byTestId("opt-b").getAttribute("aria-checked")).toBe("true");
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChange).toHaveBeenCalledWith("b");
+    });
+
+    it("selects once when the key is still held as focus moves", async () => {
+      const onChange = vi.fn();
+      render(<Harness onChange={onChange} />);
+      const a = byTestId("opt-a");
+      act(() => a.focus());
+      key(a, "keydown");
+      await flushFocusMove();
+      key(document.activeElement ?? document, "keyup");
+      expect(document.activeElement).toBe(byTestId("opt-b"));
+      expect(byTestId("opt-b").getAttribute("aria-checked")).toBe("true");
+      expect(onChange).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not select on a focus that no arrow key caused", () => {
+      const onChange = vi.fn();
+      render(<Harness onChange={onChange} />);
+      act(() => byTestId("opt-c").focus());
+      expect(byTestId("opt-c").getAttribute("aria-checked")).toBe("false");
+      expect(onChange).not.toHaveBeenCalled();
+    });
+  });
 });

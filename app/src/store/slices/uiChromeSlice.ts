@@ -57,6 +57,12 @@ export interface UiChromeSlice {
    * document has no layout, so the default applies on disk too.
    */
   resetLayoutToDefaults: () => void;
+  /**
+   * Undo of "Reset all settings" applied live (#9433): put `layout` back and
+   * drop a layout write that still waits. Writes nothing itself: the Undo puts
+   * the layout back into the settings document in the same edit.
+   */
+  restoreLayout: (layout: LayoutConfig) => void;
 }
 
 /** The debounced-write key of the layout. */
@@ -174,5 +180,10 @@ export const createUiChromeSlice: StateCreator<AppState, [], [], UiChromeSlice> 
       sidebarCollapsed: false,
       sidebarDrawerOpen: false,
     });
+  },
+
+  restoreLayout: (layout) => {
+    cancelDebouncedWrite(LAYOUT_WRITE);
+    set({ layoutConfig: layout });
   },
 });

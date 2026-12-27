@@ -52,6 +52,7 @@
       "sessionMonitoring": false,
       "sessionProcesses": false,
       "sshRawPaths": true,
+      "telnetBreak": true,
       "toolStreaming": true,
       "unattendedConnect": false
     },
@@ -83,6 +84,7 @@
       "sessionMonitoring": false,
       "sessionProcesses": false,
       "sshRawPaths": false,
+      "telnetBreak": false,
       "toolStreaming": false,
       "unattendedConnect": false
     },
