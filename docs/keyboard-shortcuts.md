@@ -222,10 +222,10 @@ Midnight Commander. So a default bound to a function key without
 terminal**: the key goes to the program, and a modifier variant does the same
 job from inside the terminal.
 
-| Action                                                          | Bare key (outside terminals) | Also from a terminal (macOS / Win+Linux)        |
-| --------------------------------------------------------------- | ---------------------------- | ----------------------------------------------- |
-| Show keyboard shortcuts                                         | `F1`                         | `Cmd+K Cmd+S` / `Ctrl+F1`                       |
-| Focus next / previous region ([F6](#moving-between-regions-f6)) | `F6` / `Shift+F6`            | `Cmd+F6` / `Ctrl+F6` (add `Shift` for previous) |
+| Action                                                          | Bare key (outside terminals) | Also from a terminal (macOS / Win+Linux)                     |
+| --------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------ |
+| Show keyboard shortcuts                                         | `F1`                         | `Cmd+K Cmd+S` / `Ctrl+F1`                                    |
+| Focus next / previous region ([F6](#moving-between-regions-f6)) | `F6` / `Shift+F6`            | `Cmd+Esc` or `Cmd+F6` / `Ctrl+F6` (add `Shift` for previous) |
 
 The shortcuts overlay lists each pair on one row, "Show keyboard shortcuts"
 with `F1` and `Ctrl+F1` "in terminals", so no action appears twice. A key that
@@ -297,12 +297,12 @@ this order:
 | Transfers     | `region` | A failed transfer's Retry, else its first control |
 | Status bar    | `footer` | The first status-bar control                      |
 
-| Action                                     | macOS          | Windows / Linux | Works while a terminal has focus |
-| ------------------------------------------ | -------------- | --------------- | -------------------------------- |
-| Focus next region                          | `F6`           | `F6`            | No — the key goes to the program |
-| Focus previous region                      | `Shift+F6`     | `Shift+F6`      | No — the key goes to the program |
-| Focus next region (also from terminal)     | `Cmd+F6`       | `Ctrl+F6`       | Yes                              |
-| Focus previous region (also from terminal) | `Cmd+Shift+F6` | `Ctrl+Shift+F6` | Yes                              |
+| Action                                     | macOS                            | Windows / Linux | Works while a terminal has focus |
+| ------------------------------------------ | -------------------------------- | --------------- | -------------------------------- |
+| Focus next region                          | `F6`                             | `F6`            | No — the key goes to the program |
+| Focus previous region                      | `Shift+F6`                       | `Shift+F6`      | No — the key goes to the program |
+| Focus next region (also from terminal)     | `Cmd+Esc` / `Cmd+F6`             | `Ctrl+F6`       | Yes                              |
+| Focus previous region (also from terminal) | `Cmd+Shift+Esc` / `Cmd+Shift+F6` | `Ctrl+Shift+F6` | Yes                              |
 
 - **A focused terminal keeps F6.** Bare <kbd>F6</kbd> / <kbd>Shift</kbd>+<kbd>F6</kbd>
   are passed through to the program running in the terminal (Midnight
@@ -320,6 +320,19 @@ this order:
 - macOS uses <kbd>Cmd</kbd> rather than <kbd>Ctrl</kbd> for the variants that
   work in a terminal, because <kbd>Ctrl</kbd>+<kbd>F6</kbd> is the system's
   "move focus to the floating window" key.
+- **On a Mac keyboard, F-keys need <kbd>fn</kbd>.** The top row sends
+  brightness, Do Not Disturb and other media keys unless <kbd>fn</kbd> is held
+  (or **System Settings ▸ Keyboard** says otherwise), so <kbd>Cmd</kbd>+<kbd>F6</kbd>
+  alone does not reach termiHub. <kbd>Cmd</kbd>+<kbd>Esc</kbd> /
+  <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> do the same without <kbd>fn</kbd>,
+  inside a terminal and outside it, so the terminal's leave chip and its
+  screen-reader description name them on macOS ("Cmd+Esc leaves the
+  terminal"). They are no macOS shortcut (<kbd>Cmd</kbd>+<kbd>Option</kbd>+<kbd>Esc</kbd>
+  is Force Quit). <kbd>Ctrl</kbd>+<kbd>Option</kbd>+<kbd>Tab</kbd> was not
+  used: <kbd>Ctrl</kbd>+<kbd>Option</kbd> is the VoiceOver key, and
+  VO+<kbd>Tab</kbd> passes the next key through. Where a macOS hint shows an
+  F-key — the shortcuts overlay, Settings ▸ Keyboard, a leave key rebound to an
+  F-key — it adds "hold fn for F6 on a laptop keyboard".
 - Regions that are not on screen — a collapsed sidebar, a hidden activity bar
   or status bar — are skipped. Notices (a crash-report banner) and Transfers
   (the Transfers panel) are visited only while they show, and so are the
@@ -546,10 +559,14 @@ The tab strip has one Tab stop: the active tab. When a tab has focus:
 focus, and <kbd>Tab</kbd> moves into their panel. Closing a tab with a live session asks
 first, exactly as its **X** does (see [Closing tabs](#closing-tabs)).
 
-A **tab-group chip** above the strip answers to:
+The tab-group chips above the strip are a tab list too, with one Tab stop: the
+shown group's chip. **N more** and **New tab group** are their own Tab stops after
+it. When a chip has focus:
 
 | Key                                                                         | Action                          |
 | --------------------------------------------------------------------------- | ------------------------------- |
+| <kbd>←</kbd> / <kbd>→</kbd> / <kbd>Home</kbd> / <kbd>End</kbd>              | Move to another chip in view    |
+| <kbd>Enter</kbd> / <kbd>Space</kbd>                                         | Show the tab group              |
 | <kbd>F2</kbd>                                                               | Rename the tab group in place   |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd>                                    | Close the tab group             |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>→</kbd> | Move the tab group left / right |
@@ -743,6 +760,24 @@ mean Back / Forward (<kbd>Alt</kbd>+<kbd>←</kbd>, <kbd>Cmd</kbd>+<kbd>←</kbd
 Focus panel, tab reordering or, on Linux desktops, workspace switching, and
 <kbd>F6</kbd> moves between the window's regions. While the remote pane has no session
 picked, <kbd>→</kbd> lands on its session picker.
+
+## Transfers panel keys
+
+The Transfers panel's list, and the transfer list in a remote desktop's Files popover,
+is one Tab stop, like the sidebar lists. Each control names the file it acts on
+("Pause report.pdf", "Remove report.pdf from the list"). When a row has focus:
+
+| Key                              | Action                                                          |
+| -------------------------------- | --------------------------------------------------------------- |
+| <kbd>↑</kbd> / <kbd>↓</kbd>      | Move to the row above or below                                  |
+| <kbd>Home</kbd> / <kbd>End</kbd> | Move to the first or last row                                   |
+| <kbd>→</kbd> / <kbd>←</kbd>      | Move to the row's controls and along them; ← returns to the row |
+| <kbd>Enter</kbd>                 | Open or close a folder row's files                              |
+| <kbd>A–Z</kbd> / <kbd>0–9</kbd>  | Type a name to jump to the next row that starts with it         |
+
+When a removed row had focus, the row now in its place takes it. Minimizing the panel
+moves focus to the status-bar Transfers item, and the panel does not collapse by itself
+while focus is in it.
 
 ## Terminal search keys
 

@@ -288,6 +288,8 @@ export function useSessionFileSystem() {
               loading: `Downloading ${name}…`,
               success: `Downloaded ${name}`,
               retry: () => void download(),
+              // Its files' Transfers rows show the progress (#9403).
+              queued: transferQueueCapable,
             }
           );
         await download();
@@ -381,6 +383,8 @@ export function useSessionFileSystem() {
               loading: `Uploading ${fileName}…`,
               success: `Uploaded ${fileName}`,
               retry: () => void upload().then(refreshIfDone),
+              // Its files' Transfers rows show the progress (#9403).
+              queued: transferQueueCapable,
             }
           );
         ok = await upload();

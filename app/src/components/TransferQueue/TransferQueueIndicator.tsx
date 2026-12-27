@@ -7,8 +7,30 @@ import { countTransfers, shortSummaryParts } from "./transferSummary";
 import { TransferSummaryParts } from "./TransferSummaryParts";
 import { useTransferHosts } from "./useTransferHosts";
 import { transferIndicatorTooltip } from "@/utils/transferHost";
+import { onEachFrame } from "@/services/frameFocus";
+import { isFocusLost } from "@/utils/focusGuard";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+/** The indicator's test id, also how focus finds it once the panel collapses. */
+const INDICATOR_TEST_ID = "transfer-queue-indicator";
+
+/**
+ * Hand focus to the indicator once the panel it stands for has collapsed
+ * (#9404): Minimize, or the auto-collapse, with focus in the panel would
+ * otherwise drop it on the page. Acts only while focus is lost; when the
+ * indicator stays away (a file browser's summary line says the same), the
+ * app's focus recovery takes it to the terminal area instead.
+ */
+export function focusTransferIndicatorWhenShown(): void {
+  onEachFrame(() => {
+    if (!isFocusLost()) return true;
+    const indicator = document.querySelector<HTMLElement>(`[data-testid="${INDICATOR_TEST_ID}"]`);
+    if (!indicator) return false;
+    indicator.focus();
+    return true;
+  });
+}
+
 /**
  * Minimized status-bar indicator for the Transfer Queue panel (#1337).
  *
