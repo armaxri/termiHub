@@ -39,7 +39,9 @@ const id = (testId: string) => `[data-testid="${testId}"]`;
 
 const STATES = {
   "history--list":
-    "Ping's run history: a completed run, a failed run with its reason, and a canceled run on a removed agent; each with its status glyph and the View, Re-run and Delete actions.",
+    "Ping's run history: a completed run, a failed run with its reason, and a canceled run on a removed agent; each with the automation history's outcome mark and its word on line 2, and no row action at rest.",
+  "history--hover":
+    "The same history with the last run hovered: the shared hover band, and only its Re-run and “…” revealed.",
   "detail--failed":
     "A failed ping's details: Host name not found with Look up the name, the raw text behind Details, and the parameters under the form's labels.",
   "detail--completed":
@@ -170,12 +172,16 @@ for (const viewport of WINDOWS) {
       test("history list", async ({ page }) => {
         await boot(page, theme);
         const rows = page.locator(id("network-history-row"));
-        // Glyph and word, as the results tables' state cell.
-        const cells = page.locator(".network-history__status .network-result-state");
-        await expect(cells).toHaveText(["Completed", "Failed", "Canceled"]);
-        await expect(cells.nth(0).locator("svg.lucide-circle-check")).toHaveCount(1);
-        await expect(cells.nth(1).locator("svg.lucide-octagon-x")).toHaveCount(1);
-        await expect(cells.nth(2).locator("svg")).toHaveCount(1);
+        // The automation history's outcome mark before the summary, the word on line 2.
+        const icons = rows.locator(".automation-history__outcome-icon");
+        await expect(icons.nth(0)).toHaveAttribute("data-tone", "success");
+        await expect(icons.nth(1)).toHaveAttribute("data-tone", "error");
+        await expect(icons.nth(2)).toHaveAttribute("data-tone", "neutral");
+        await expect(rows.locator(".automation-history__outcome")).toHaveText([
+          "Completed",
+          "Failed",
+          "Canceled",
+        ]);
         // A failed run says why, in the tool panel's words.
         await expect(rows.nth(1).locator(id("network-history-summary"))).toHaveText(
           "Host name not found"
@@ -183,19 +189,23 @@ for (const viewport of WINDOWS) {
         // A run on an agent that is gone never shows its id.
         await expect(rows.nth(2)).toContainText("Removed agent");
         await expect(rows.nth(2)).not.toContainText("agent-gone");
-        // Every row action stays in the window; the summary gives way.
+        // No row action shows at rest: no View, no ×, only Re-run and "…" on hover.
+        await expect(page.locator(id("network-history-view"))).toHaveCount(0);
+        await expect(page.locator(id("network-history-remove"))).toHaveCount(0);
+        await shot(page, "history--list", ".network-panel");
+        // Hovered, the row shows the shared band, and its Re-run and "…" stay in the window.
         for (let i = 0; i < RUNS.length; i++) {
-          await expectInViewport(page, id("network-history-view"), i);
+          await rows.nth(i).hover();
+          await expect(rows.nth(i).locator(".ui-row-actions")).toHaveCSS("opacity", "1");
           await expectInViewport(page, id("network-history-rerun"), i);
-          await expectInViewport(page, id("network-history-remove"), i);
           await expectInViewport(page, '[data-testid^="network-history-more-"]', i);
         }
-        await shot(page, "history--list", ".network-panel");
+        await shot(page, "history--hover", ".network-panel");
       });
 
       test("failed run details", async ({ page }) => {
         await boot(page, theme);
-        await page.locator(id("network-history-view")).nth(1).click();
+        await page.locator(id("network-history-row")).nth(1).click();
         const dialog = page.locator(id("network-run-detail"));
         await expect(dialog).toBeVisible();
         const error = page.locator(id("network-run-detail-error"));
@@ -219,7 +229,7 @@ for (const viewport of WINDOWS) {
 
       test("completed run details", async ({ page }) => {
         await boot(page, theme);
-        await page.locator(id("network-history-view")).nth(0).click();
+        await page.locator(id("network-history-row")).nth(0).click();
         const dialog = page.locator(id("network-run-detail"));
         await expect(dialog).toBeVisible();
         await expect(page.locator(id("network-run-detail-error"))).toHaveCount(0);
