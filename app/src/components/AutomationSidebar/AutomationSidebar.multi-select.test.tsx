@@ -225,4 +225,19 @@ describe("automation multi-select (#9685)", () => {
     expect(q("automation-bulk-delete")).toBeNull();
     expect(q("automation-menu-delete-a")).not.toBeNull();
   });
+
+  it("announces the count through a region mounted before any selection, and the clear (#9722)", async () => {
+    await render();
+    const region = q("automation-selection-announcement");
+    expect(region).not.toBeNull();
+    expect(region!.textContent).toBe("");
+    click("automation-item-a");
+    expect(region!.textContent).toBe("");
+    click("automation-item-b", { shiftKey: true });
+    expect(q("automation-selection-announcement")).toBe(region);
+    expect(region!.textContent).toBe("2 automations selected");
+    act(() => q("automation-selection-clear")!.click());
+    expect(q("automation-selection-announcement")).toBe(region);
+    expect(region!.textContent).toBe("Selection cleared");
+  });
 });

@@ -271,4 +271,18 @@ describe("ConnectionList — safe multi-select (#6838)", () => {
       );
     });
   });
+
+  it("announces the count through a region mounted before any selection, and the clear (#9722)", async () => {
+    await render([conn("a"), conn("b"), conn("c")]);
+    const region = q("connection-selection-announcement");
+    expect(region).not.toBeNull();
+    expect(region.textContent).toBe("");
+    click("a");
+    click("b", { ctrlKey: true });
+    expect(q("connection-selection-announcement")).toBe(region);
+    expect(region.textContent).toBe("2 connections selected");
+    act(() => q("connection-selection-clear").click());
+    expect(q("connection-selection-announcement")).toBe(region);
+    expect(region.textContent).toBe("Selection cleared");
+  });
 });

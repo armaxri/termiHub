@@ -242,4 +242,19 @@ describe("service multi-select (#9698)", () => {
     expect(q("tunnel-bulk-delete")).toBeNull();
     expect(q("tunnel-more-rename-c")).not.toBeNull();
   });
+
+  it("announces the count through a region mounted before any selection, and the clear (#9722)", async () => {
+    seed();
+    await render();
+    const region = q("service-selection-announcement");
+    expect(region).not.toBeNull();
+    expect(region!.textContent).toBe("");
+    click("tunnel-item-a");
+    click("tunnel-item-b", { shiftKey: true });
+    expect(q("service-selection-announcement")).toBe(region);
+    expect(region!.textContent).toBe("2 services selected");
+    act(() => q("service-selection-clear")!.click());
+    expect(q("service-selection-announcement")).toBe(region);
+    expect(region!.textContent).toBe("Selection cleared");
+  });
 });

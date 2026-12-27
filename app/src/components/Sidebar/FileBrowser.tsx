@@ -2484,14 +2484,12 @@ export function FileBrowser() {
           }}
         />
       )}
-      {selectedPaths.size > 1 && (
-        <SelectionCountLine
-          count={selectedPaths.size}
-          onClear={clearSelection}
-          noun="items"
-          testIdPrefix="file-browser-selected"
-        />
-      )}
+      <SelectionCountLine
+        count={selectedPaths.size}
+        onClear={clearSelection}
+        noun="items"
+        testIdPrefix="file-browser-selected"
+      />
       {deleteDialog}
       {attributeDialogs.dialogs}
       <MoveToDialog
