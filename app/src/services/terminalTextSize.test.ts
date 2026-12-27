@@ -16,6 +16,9 @@ import {
   MAX_TERMINAL_TEXT_SIZE,
   MIN_TERMINAL_TEXT_SIZE,
   effectiveTerminalTextSize,
+  stepTerminalTextSize,
+  terminalTextSizeLimit,
+  terminalTextSizeMenuActions,
 } from "./terminalTextSize";
 
 setupSettingsRegion();
@@ -102,6 +105,37 @@ describe("terminal text size shortcuts", () => {
     expect(sizeOf(tab)).toBe(MAX_TERMINAL_TEXT_SIZE);
     for (let i = 0; i < 40; i++) run("decrease-terminal-text");
     expect(sizeOf(tab)).toBe(MIN_TERMINAL_TEXT_SIZE);
+  });
+
+  it("report the limit a step lands on, so the chip can say so (#9460)", () => {
+    const tab = addActiveTab();
+    expect(stepTerminalTextSize(tab, 17)).toBeNull();
+    expect(stepTerminalTextSize(tab, 1)).toBe("largest");
+    expect(stepTerminalTextSize(tab, 1)).toBe("largest");
+    expect(sizeOf(tab)).toBe(MAX_TERMINAL_TEXT_SIZE);
+    expect(stepTerminalTextSize(tab, -23)).toBe(null);
+    expect(stepTerminalTextSize(tab, -1)).toBe("smallest");
+    expect(stepTerminalTextSize(tab, -1)).toBe("smallest");
+    expect(sizeOf(tab)).toBe(MIN_TERMINAL_TEXT_SIZE);
+  });
+
+  it("name the range's ends (#9460)", () => {
+    expect(terminalTextSizeLimit(MAX_TERMINAL_TEXT_SIZE)).toBe("largest");
+    expect(terminalTextSizeLimit(MIN_TERMINAL_TEXT_SIZE)).toBe("smallest");
+    expect(terminalTextSizeLimit(14)).toBeNull();
+  });
+
+  it("give the menus the size at a limit, from the override or the setting (#9460)", () => {
+    expect(terminalTextSizeMenuActions("t", 32).textSizeAtLimit).toEqual({
+      limit: "largest",
+      size: 32,
+    });
+    expect(terminalTextSizeMenuActions("t", 20).textSizeAtLimit).toBeUndefined();
+    seedSettings({ fontSize: 8 });
+    expect(terminalTextSizeMenuActions("t", undefined).textSizeAtLimit).toEqual({
+      limit: "smallest",
+      size: 8,
+    });
   });
 
   it("signal every press, even a reset that changes nothing, so the level shows", () => {

@@ -15,6 +15,16 @@ export const MIN_TERMINAL_TEXT_SIZE = 8;
 /** Largest terminal text size, as in Settings ▸ Appearance ▸ Font size. */
 export const MAX_TERMINAL_TEXT_SIZE = 32;
 
+/** Which end of the text size range a size sits at (#9460). */
+export type TerminalTextSizeLimit = "smallest" | "largest";
+
+/** The end of the range `size` sits at, or `null` inside it (#9460). */
+export function terminalTextSizeLimit(size: number): TerminalTextSizeLimit | null {
+  if (size >= MAX_TERMINAL_TEXT_SIZE) return "largest";
+  if (size <= MIN_TERMINAL_TEXT_SIZE) return "smallest";
+  return null;
+}
+
 /**
  * The size a tab has without a shortcut override: its connection's font size,
  * else the effective (workspace-projected) setting, else the default.
@@ -32,14 +42,17 @@ export function effectiveTerminalTextSize(tabId: string): number {
 /**
  * Step a tab's text size by `delta` px within the Settings range. Landing on
  * the base size drops the override, so the tab follows the setting again.
+ * Returns the limit the tab now sits at, or `null` (#9460); the terminal's
+ * size chip says so ("Text 32 px · largest").
  */
-export function stepTerminalTextSize(tabId: string, delta: number): void {
+export function stepTerminalTextSize(tabId: string, delta: number): TerminalTextSizeLimit | null {
   const base = baseTerminalTextSize(tabId);
   const next = Math.min(
     MAX_TERMINAL_TEXT_SIZE,
     Math.max(MIN_TERMINAL_TEXT_SIZE, effectiveTerminalTextSize(tabId) + delta)
   );
   useAppStore.getState().setTabTextSize(tabId, next === base ? null : next);
+  return terminalTextSizeLimit(next);
 }
 
 /** Drop a tab's text size override so it follows the effective setting. */
@@ -70,6 +83,8 @@ export interface TerminalTextSizeMenuActions {
   onResetTextSize?: () => void;
   /** The tab's own size in px while it differs from the setting (#8978). */
   textSizeOverride?: number;
+  /** The tab's size, while it sits at a limit (#9460): Bigger or Smaller is off. */
+  textSizeAtLimit?: { limit: TerminalTextSizeLimit; size: number };
 }
 
 /**
@@ -80,10 +95,13 @@ export function terminalTextSizeMenuActions(
   tabId: string,
   override: number | undefined
 ): TerminalTextSizeMenuActions {
+  const size = override ?? baseTerminalTextSize(tabId);
+  const limit = terminalTextSizeLimit(size);
   return {
     onIncreaseTextSize: () => stepTerminalTextSize(tabId, 1),
     onDecreaseTextSize: () => stepTerminalTextSize(tabId, -1),
     onResetTextSize: override != null ? () => resetTerminalTextSizeWithUndo(tabId) : undefined,
     textSizeOverride: override ?? undefined,
+    textSizeAtLimit: limit ? { limit, size } : undefined,
   };
 }
