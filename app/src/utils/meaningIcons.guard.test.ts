@@ -1549,7 +1549,8 @@ const RUN_AGAIN_SURFACES: string[] = [
   path.join("components", "AutomationSidebar", "HistoryRunDetails.tsx"),
   path.join("components", "AutomationSidebar", "HistoryRunMenuItems.tsx"),
   path.join("components", "NetworkTools", "NetworkRunDetailDialog.tsx"),
-  path.join("components", "NetworkTools", "NetworkToolHistory.tsx"),
+  // A past run's row and its menu (#9687).
+  path.join("components", "NetworkTools", "NetworkToolHistoryRow.tsx"),
 ];
 
 describe("Run again has one glyph (#8585)", () => {
