@@ -37,7 +37,7 @@ vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
   writeText: vi.fn(() => Promise.resolve()),
 }));
 const store = {
-  setTerminalSearchVisible: vi.fn(),
+  openTerminalSearch: vi.fn(),
   setActivePanel: vi.fn(),
   splitPanel: vi.fn(),
   // The Local echo and Line ending rows (#7110) read the tab's switches.

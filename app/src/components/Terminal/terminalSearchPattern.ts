@@ -32,3 +32,16 @@ export function isValidSearchPattern(query: string, options?: SearchPatternOptio
 export function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
+
+/**
+ * How many matches find-in-terminal counts and highlights (#9457). The addon
+ * stops collecting at its `highlightLimit` (1,000 by default) and reports that
+ * as the total, so the count says "5,000+" once a search reaches the limit.
+ */
+export const TERMINAL_SEARCH_MATCH_LIMIT = 5000;
+
+/**
+ * The addon's `highlightLimit`: one past {@link TERMINAL_SEARCH_MATCH_LIMIT},
+ * so exactly 5,000 matches reads "5,000" and only more reads "5,000+".
+ */
+export const TERMINAL_SEARCH_HIGHLIGHT_LIMIT = TERMINAL_SEARCH_MATCH_LIMIT + 1;

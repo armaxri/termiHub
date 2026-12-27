@@ -10,7 +10,9 @@ import { StatusBarTip } from "./StatusBarTip";
  * ("Recent notifications, 2 missed"), so a screen reader hears the count.
  * A failure or warning the toast stack holds out of view, never seen, counts
  * too, also with the window in front (#8553). With a failure among them the
- * bell takes the failure tone, otherwise the warning tone.
+ * bell takes the failure tone, otherwise the warning tone. With the status bar
+ * hidden, a missed count still shows: the fallback pill at the top right draws this
+ * same bell (`HiddenStatusBarPill`, #9500).
  */
 export function NotificationBell() {
   const { missed, missedFailures } = useToastHistory();

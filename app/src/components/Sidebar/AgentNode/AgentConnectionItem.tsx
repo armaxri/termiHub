@@ -411,7 +411,8 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
             {/* Beside the row button, not in it (#7270): a button holds no other.
                 One order in every state (#8115): the star, a background
                 session's one action (#8148: Start when stopped, Attach when
-                running; Tab reaches it), the "…", which holds Stop. */}
+                running; pointer-only, #9377: Enter on the row and its menu take
+                it), the "…", which holds Stop. */}
             <TreeRowActions
               star={
                 <FavoriteToggleButton
@@ -432,8 +433,10 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
                           iconOnly
                           icon={<MEANING_ICONS.connect size={ROW_ACTION_ICON_SIZE} />}
                           aria-label="Start session"
-                          // Tab reaches only the current row's actions (#7915).
-                          tabIndex={tabStop ? undefined : -1}
+                          // Pointer-only, as the row's "…": a tree owns only its tree items
+                          // (#9377); Enter on the row and its menu start or attach.
+                          aria-hidden="true"
+                          tabIndex={-1}
                           data-testid={`persistent-start-${definition.id}`}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -449,8 +452,10 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
                           iconOnly
                           icon={<Link size={ROW_ACTION_ICON_SIZE} />}
                           aria-label="Attach new tab"
-                          // Tab reaches only the current row's actions (#7915).
-                          tabIndex={tabStop ? undefined : -1}
+                          // Pointer-only, as the row's "…": a tree owns only its tree items
+                          // (#9377); Enter on the row and its menu start or attach.
+                          aria-hidden="true"
+                          tabIndex={-1}
                           data-testid={`persistent-attach-${definition.id}`}
                           onClick={(e) => {
                             e.stopPropagation();

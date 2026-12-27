@@ -123,7 +123,10 @@ class CredsPhaseUi(HarnessMixin):
         testid = {"os_keychain": "storage-mode-os-keychain", "none": "storage-mode-none"}[mode]
         self.open_settings_category("security")
         self.wait(lambda: self.driver.exists(testid), what="the storage-mode options")
+        # Picking a card only selects it; the button starts the switch (#9432).
         self.driver.click(testid)
+        self.wait(lambda: self.driver.exists("storage-mode-switch-btn"), what="the switch button")
+        self.driver.click("storage-mode-switch-btn")
         # Nothing saved: the switch runs at once, without asking (#5837).
         self.wait(
             lambda: self.driver.exists("confirm-switch-confirm-btn") or self.store_mode() == mode,

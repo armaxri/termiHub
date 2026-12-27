@@ -5,6 +5,7 @@ import {
   deleteSchedule as apiDeleteSchedule,
   listSchedules as apiListSchedules,
   reorderSchedules as apiReorderSchedules,
+  runScheduleNow as apiRunScheduleNow,
   saveSchedule as apiSaveSchedule,
   setScheduleEnabled as apiSetScheduleEnabled,
   setSchedulesPaused as apiSetSchedulesPaused,
@@ -51,6 +52,17 @@ export interface SchedulesSlice {
   clearScheduleHistory: (scheduleIds: string[]) => Promise<void>;
   /** Pause or resume all schedules. */
   setSchedulesPaused: (paused: boolean) => Promise<void>;
+  /**
+   * Run a schedule now (#9551), as its row's "Run now…" asks: the backend
+   * fires it to the windows and records it as a manual run.
+   */
+  runScheduleNow: (scheduleId: string) => Promise<void>;
+  /**
+   * Save a copy named "Copy of …" right after it (#9551). The backend stores
+   * the copy switched off and unconfirmed, so it asks the first-on
+   * confirmation again. Resolves to the copy.
+   */
+  duplicateSchedule: (scheduleId: string) => Promise<ScheduleView | null>;
   /**
    * The open schedule editor: an existing schedule (`scheduleId`) or a new one,
    * optionally pre-targeting an automation. `null` when closed.
@@ -149,6 +161,34 @@ export const createSchedulesSlice: StateCreator<AppState, [], [], SchedulesSlice
     setSchedulesPaused: async (paused) => {
       const state = await apiSetSchedulesPaused(paused);
       set({ schedules: state.schedules, schedulesPaused: state.paused });
+    },
+
+    runScheduleNow: async (scheduleId) => {
+      await apiRunScheduleNow(scheduleId);
+      // The fire marks it running: show it at once, not on the next load.
+      await get().loadSchedules();
+    },
+
+    duplicateSchedule: async (scheduleId) => {
+      const original = get().schedules.find((s) => s.id === scheduleId);
+      if (!original) return null;
+      const view = await apiSaveSchedule({
+        id: newId("schedule"),
+        name: `Copy of ${original.name}`,
+        description: original.description,
+        action: structuredClone(original.action),
+        targets: structuredClone(original.targets),
+        rule: structuredClone(original.rule),
+        missedRuns: original.missedRuns,
+        connectIfNeeded: original.connectIfNeeded,
+      });
+      adopt(view);
+      // Right after the original, as a copied connection or automation lands.
+      const list = get().schedules;
+      const from = list.findIndex((s) => s.id === view.id);
+      const to = list.findIndex((s) => s.id === scheduleId) + 1;
+      if (from >= 0 && to > 0 && from !== to) await get().reorderSchedules(from, to);
+      return view;
     },
 
     scheduleEditor: null,

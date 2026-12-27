@@ -27,9 +27,10 @@ import type { FileSideChannel } from "@/types/generated/FileSideChannel";
 const saveMock = vi.fn(
   (): Promise<string | null> => Promise.resolve("/local/Downloads/report.pdf")
 );
+const openMock = vi.fn((): Promise<string | null> => Promise.resolve("/local/Downloads"));
 vi.mock("@tauri-apps/plugin-dialog", () => ({
   save: () => saveMock(),
-  open: vi.fn(() => Promise.resolve(null)),
+  open: () => openMock(),
 }));
 
 vi.mock("@tauri-apps/api/window", () => ({
@@ -133,6 +134,7 @@ describe("FileBrowser — remote-desktop side channel (#4193)", () => {
       if (cmd === "session_supports_transfer_queue") return Promise.resolve(true);
       if (cmd === "session_has_exec_capability") return Promise.reject(new Error("no"));
       if (cmd === "session_download") return Promise.resolve("dl-1");
+      if (cmd === "local_list_dir") return Promise.resolve([]);
       if (cmd === "remote_desktop_open_file_browser") {
         return Promise.resolve({ channel: TUNNEL, startDir: "/home/arne/Desktop" });
       }
@@ -200,12 +202,14 @@ describe("FileBrowser — remote-desktop side channel (#4193)", () => {
     });
     await flushAsync();
 
-    expect(saveMock).toHaveBeenCalled();
+    // One file asks for a folder, as several do (#9407).
+    expect(saveMock).not.toHaveBeenCalled();
+    expect(openMock).toHaveBeenCalled();
     expect(mockedInvoke).toHaveBeenCalledWith("session_download", {
       sessionId: SID,
       remotePath: "/home/arne/Desktop/report.pdf",
       localPath: "/local/Downloads/report.pdf",
-      overwrite: true,
+      overwrite: false,
     });
   });
 

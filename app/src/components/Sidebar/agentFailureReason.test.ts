@@ -59,10 +59,16 @@ describe("agentFailureReason (#6160)", () => {
     );
     expect(steps("[thub-code:timeout] x")).toEqual(["reconnect", "edit", "ping", "details"]);
 
+    // This computer's ssh-agent, not the termiHub agent on the host (#9467).
     expect(reason("[thub-code:agent_auth_failed] SSH agent connect failed: x").text).toBe(
-      "SSH agent not ready."
+      "Your SSH key agent isn't running or has no keys on this computer."
     );
-    expect(steps("[thub-code:agent_auth_failed] x")).toEqual(["copy-command", "edit", "details"]);
+    expect(steps("[thub-code:agent_auth_failed] x")).toEqual([
+      "ssh-agent-setup",
+      "copy-command",
+      "edit",
+      "details",
+    ]);
 
     expect(reason("[thub-code:host_key_untrusted] rejected").text).toBe(
       "You rejected the host key of box.example."
@@ -140,7 +146,8 @@ describe("agentFailureReason (#6160)", () => {
       update: "Update agent",
       "force-reconnect": "Force reconnect",
       "review-key": "Review key",
-      "copy-command": "Copy start command",
+      "ssh-agent-setup": "Set up SSH agent",
+      "copy-command": "Copy ssh-agent command",
       ping: "Ping host",
       "dns-lookup": "Look up host",
     });

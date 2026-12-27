@@ -236,6 +236,20 @@ describe("connectOverlayIdentity", () => {
     expect(docker({ containerMode: "new", image: "ubuntu" })).toBeUndefined();
   });
 
+  it("names a Compose service only in Compose mode (#9503)", () => {
+    const service = (config: Record<string, unknown>) =>
+      connectOverlayIdentity({ type: "docker", config }).composeService;
+    expect(service({ containerMode: "compose", composeService: " shop/web " })).toBe("shop/web");
+    expect(service({ containerMode: "compose", composeService: "" })).toBeUndefined();
+    expect(service({ containerMode: "existing", composeService: "shop/web" })).toBeUndefined();
+    expect(
+      connectOverlayIdentity({
+        type: "remote-session",
+        config: { sessionType: "docker", containerMode: "compose", composeService: "shop/web" },
+      }).composeService
+    ).toBe("shop/web");
+  });
+
   it("carries a Docker connection's runtime, detect by default (#6993)", () => {
     const runtimeOf = (type: string, config: Record<string, unknown>) =>
       connectOverlayIdentity({ type, config }).containerRuntime;
@@ -261,6 +275,15 @@ describe("connectOverlayIdentity", () => {
     expect(
       connectOverlayIdentity({ type: "ssh", config: { shell: "zsh" } }).shellProgram
     ).toBeUndefined();
+  });
+
+  it("names a WSL or Docker shell's user (#9507)", () => {
+    const user = (type: string, config: Record<string, unknown>) =>
+      connectOverlayIdentity({ type, config }).shellUser;
+    expect(user("wsl", { distribution: "Ubuntu", user: " root " })).toBe("root");
+    expect(user("docker", { image: "node", user: "1000:1000" })).toBe("1000:1000");
+    expect(user("docker", { image: "node", user: "" })).toBeUndefined();
+    expect(user("ssh", { user: "root" })).toBeUndefined();
   });
 
   it("names a WSL connection's distribution (#6991)", () => {

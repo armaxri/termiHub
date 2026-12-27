@@ -110,6 +110,15 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     configurable: true,
   },
   {
+    action: "dismiss-all-notifications",
+    label: "Dismiss all notifications",
+    category: "general",
+    // Ships unbound (#9499); every toast but the loading ones, kept in Recent notifications.
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
     action: "lock-passwords",
     label: t("savedPasswords.lock.command"),
     category: "general",
@@ -615,6 +624,9 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     macAlternates: [{ key: "D", meta: true, shift: true }],
     // Sibling to split-right; "-" reads as a horizontal divider for a downward split.
     winLinuxDefault: { key: "-", alt: true, shift: true },
+    // "-" is on the 6 key on French AZERTY, where Shift types "6" (#9415).
+    // Terminator splits down with Ctrl+Shift+O.
+    winLinuxAlternates: [{ key: "O", alt: true, shift: true }],
     configurable: true,
   },
   {
@@ -1970,14 +1982,22 @@ export const LAYOUT_SAFE_PUNCTUATION: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Punctuation French keyboards type unshifted on the digit row, where Shift
+ * types the digit instead (#9415): Alt+Shift+- reports "6" on AZERTY.
+ */
+const SHIFT_TYPES_DIGIT: ReadonlySet<string> = new Set(["&", '"', "'", "(", "-", "_"]);
+
+/**
  * Whether a combo can be pressed on US, German and French keyboards alike
  * (#9410): its key is a letter or digit (matched by physical key), a named key
- * (`Tab`, `F1`, `PageDown`, …) or {@link LAYOUT_SAFE_PUNCTUATION}. A
- * modifier-only chord has no key and is always safe.
+ * (`Tab`, `F1`, `PageDown`, …) or {@link LAYOUT_SAFE_PUNCTUATION} — but not
+ * with Shift on a French digit-row key (#9415). A modifier-only chord has no
+ * key and is always safe.
  */
 export function isLayoutSafeCombo(combo: KeyCombo): boolean {
   const { key } = combo;
   if (key.length !== 1) return true;
+  if (combo.shift && SHIFT_TYPES_DIGIT.has(key)) return false;
   return /^[a-z0-9]$/i.test(key) || LAYOUT_SAFE_PUNCTUATION.has(key);
 }
 

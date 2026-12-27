@@ -1,19 +1,7 @@
-.appearance-settings__theme-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-sm);
-  margin-top: calc(-1 * var(--spacing-xs));
-  margin-bottom: var(--spacing-md);
-}
-
-/* The actions for the selected custom theme, set apart from New/Import by a
-   hairline so they read as acting on that theme (#5561). */
-.appearance-settings__custom-theme-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-sm);
-  padding-left: var(--spacing-sm);
-  border-left: 1px solid var(--border-secondary);
+/* Edit and Delete for the selected custom theme: part of the row's actions,
+   only grouped so they are named after that theme (#5561, #9434). */
+.appearance-settings__custom-theme-group {
+  display: contents;
 }
 
 /* The default font chain in the Font family hint: wraps anywhere so the long

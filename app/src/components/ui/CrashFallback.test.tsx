@@ -4,6 +4,7 @@ import { createRoot, Root } from "react-dom/client";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { redactDiagnosticText } from "@/services/api";
 import { MASKED_IDENTIFIERS_NOTE } from "@/utils/exportRedaction";
+import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { CrashFallback, KEEPS_FAILING_AFTER } from "./CrashFallback";
 
 vi.mock("@/services/api", () => ({ redactDiagnosticText: vi.fn() }));
@@ -185,6 +186,24 @@ describe("CrashFallback (#7018)", () => {
     renderFallback({ failedRetries: KEEPS_FAILING_AFTER, keepsFailingHint: "Switch views." });
     expect(byId("crash-fallback-hint")!.textContent).toBe("Switch views.");
   });
+
+  it.each(["page", "region", "dialog"] as const)(
+    "marks the keeps-failing hint as an escalation with the warning glyph at %s size (#9398)",
+    (size) => {
+      renderFallback({ size, failedRetries: KEEPS_FAILING_AFTER - 1 });
+      const firstHint = byId("crash-fallback-hint")!;
+      expect(firstHint.dataset.keepsFailing).toBeUndefined();
+      expect(firstHint.querySelector("svg")).toBeNull();
+
+      renderFallback({ size, failedRetries: KEEPS_FAILING_AFTER });
+      const hint = byId("crash-fallback-hint")!;
+      expect(hint.dataset.keepsFailing).toBe("true");
+      const glyph = hint.querySelector("svg")!;
+      expect(glyph.classList.contains(MEANING_TONE_CLASS.warning)).toBe(true);
+      expect(glyph.getAttribute("aria-hidden")).toBe("true");
+      expect(hint.textContent).toBe("This keeps failing: report it, then close the tab.");
+    }
+  );
 
   it("offers the keeps-failing action only once the crash keeps failing (#9371)", () => {
     const onSkip = vi.fn();

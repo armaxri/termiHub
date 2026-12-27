@@ -327,7 +327,8 @@ class TestTransferRelaunch(
                 self.wait(
                     lambda: self.driver.exists(CTX_FILE_DOWNLOAD), what="the Download menu item"
                 )
-                self.driver.stub_native_dialog("save", target)
+                # One file asks for a folder, as several do (#9407).
+                self.driver.stub_native_dialog("open", workdir)
                 self.driver.click(CTX_FILE_DOWNLOAD)
 
             self._crash_mid_transfer_and_resume(conn, name, start, upload=False)

@@ -129,6 +129,8 @@ a persisted storage mode or an active store counts as chosen (`storage_choice_ma
 that already chose is never asked. The frontend's whole-document settings save never changes the storage
 mode or the choice. Both stay changeable under Settings → Passwords → Saved passwords.
 
+Picking a card there has no side effect: Radix selects as the arrow keys move, so only the
+"Switch to …" button under the cards starts a switch (unlock gate, confirmation, set-up form).
 A later switch there that moves or deletes saved passwords asks first: the confirmation
 names how many and from where, using `count_saved_credentials`, which lists the current store's
 keys without reading a secret. A switch with nothing saved runs at once. An OS Keychain count

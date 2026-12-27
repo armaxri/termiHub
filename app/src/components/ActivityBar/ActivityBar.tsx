@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useServicesView } from "@/components/ServicesSidebar/servicesView";
 import { useServicesAttention } from "@/components/ServicesSidebar/servicesAttention";
 import { useAgentsAttention } from "@/components/Sidebar/agentAttention";
+import { useAutomationsAttention } from "@/components/AutomationSidebar/automationsAttention";
 import {
   AppWindow,
   BookOpen,
@@ -28,6 +29,7 @@ import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { OpenConnectionsModal } from "@/components/OpenConnections/OpenConnectionsModal";
 import {
+  AttentionMark,
   Tooltip,
   ContextMenuContent,
   ContextMenuRoot,
@@ -39,7 +41,6 @@ import {
   MenuItem,
   MenuLabel,
   MenuSeparator,
-  StatusDot,
 } from "@/components/ui";
 import { useUpdateChip } from "@/components/StatusBar/useUpdateChip";
 import { usePluginUpdateCount } from "@/plugins/usePluginUpdateCount";
@@ -125,6 +126,8 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
   const servicesAttention = useServicesAttention();
   // Remote agents whose connection failed, not yet seen (#7128).
   const agentsAttention = useAgentsAttention();
+  // Runs that failed while unseen, and blocked schedules (#9496).
+  const automationsAttention = useAutomationsAttention();
   const appAttention = appUpdateAttention(useUpdateChip());
   const settingsName = appAttention ? `Settings, ${appAttention.label.toLowerCase()}` : "Settings";
 
@@ -165,6 +168,12 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
         badge: servicesAttention.count,
         badgeLabel: servicesAttention.label,
         badgeTone: servicesAttention.tone,
+      };
+    if (view === "automations" && automationsAttention)
+      return {
+        badge: automationsAttention.count,
+        badgeLabel: automationsAttention.label,
+        badgeTone: automationsAttention.tone,
       };
     if (view === "plugins")
       return {
@@ -289,11 +298,10 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                   >
                     <Settings size={ICON_SIZE.xl} strokeWidth={1.5} />
                     {appAttention && (
-                      <StatusDot
+                      <AttentionMark
                         tone={appAttention.tone}
                         className="activity-bar__dot"
                         testId="activity-bar-settings-dot"
-                        ariaHidden
                       />
                     )}
                   </button>
@@ -331,9 +339,8 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                   <RefreshCw size={ICON_SIZE.sm} />
                   Updates
                   {appAttention && (
-                    <StatusDot
+                    <AttentionMark
                       tone={appAttention.tone}
-                      size="sm"
                       className="activity-bar__menu-dot"
                       testId="updates-menu-dot"
                       label={appAttention.label}

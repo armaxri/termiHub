@@ -380,6 +380,7 @@ export interface Commands {
   delete_restore_safety_copy: { args: undefined; result: unknown };
   delete_schedule: { args: { scheduleId: string }; result: unknown };
   delete_workspace: { args: { workspaceId: string }; result: unknown };
+  delete_workspace_folder: { args: { folderId: string }; result: unknown };
   detach_persistent_tab: { args: { sessionId: string; tabId: string }; result: number };
   detect_agent_arch: { args: { config: RemoteAgentConfig }; result: RemoteArchInfo };
   disable_biometric_unlock: { args: undefined; result: BiometricUnlockStatus };
@@ -610,6 +611,7 @@ export interface Commands {
   };
   list_trusted_publishers: { args: undefined; result: Array<TrustedPublisher> };
   list_windows: { args: undefined; result: Array<WindowInfo> };
+  list_workspace_folders: { args: undefined; result: Array<ListFolder> };
   list_wsl_distributions: { args: undefined; result: WslDistributionListing };
   load_connections_and_folders: { args: undefined; result: ConnectionData };
   load_last_session: { args: undefined; result: null | LastSession };
@@ -673,6 +675,10 @@ export interface Commands {
     result: string;
   };
   move_window_to_drop_point: { args: { x: number; y: number }; result: unknown };
+  move_workspaces_to_folder: {
+    args: { workspaceIds: Array<string>; folderId: null | string };
+    result: unknown;
+  };
   network_dns_lookup: {
     args: {
       hostname: string;
@@ -1031,6 +1037,7 @@ export interface Commands {
     };
     result: LocalProcessOutcome;
   };
+  run_schedule_now: { args: { scheduleId: string }; result: unknown };
   save_agent_definition: {
     args: { agentId: string; definition: ConnectionCreateParams };
     result: AgentDefinitionInfo;
@@ -1056,6 +1063,7 @@ export interface Commands {
     result: ShellIntegrationStatus;
   };
   save_workspace: { args: { definition: WorkspaceDefinition }; result: unknown };
+  save_workspace_folders: { args: { folders: Array<ListFolder> }; result: unknown };
   schedule_run_coverage: { args: { token: string }; result: RunCoverage };
   send_handoff_to_window: {
     args: { targetLabel: string; handoff: TabHandoffRecord };
@@ -1204,7 +1212,6 @@ export interface Commands {
     args: { agentId: string; config: RemoteAgentConfig; setupConfig: AgentSetupConfig };
     result: AgentSetupResult;
   };
-  sftp_cancel_transfer: { args: { transferId: string }; result: unknown };
   shutdown_agent: { args: { agentId: string; reason: null | string }; result: number };
   skip_update_version: { args: { version: string }; result: unknown };
   ssh_host_key_decision: {

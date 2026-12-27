@@ -379,7 +379,8 @@ mod built_in_types {
             &[CONNECTION, ("wsl", "WSL options", false), ENVIRONMENT],
         );
         let saved = serde_json::json!({
-            "distribution": "Ubuntu", "startingDirectory": "/home/me", "initialCommand": "ls",
+            "distribution": "Ubuntu", "user": "root", "startingDirectory": "/home/me",
+            "initialCommand": "ls",
             "shellIntegration": true, "env": [{ "key": "A", "value": "1" }]
         });
         assert_saved_config_loads(
@@ -387,6 +388,7 @@ mod built_in_types {
             &saved,
             &[
                 "distribution",
+                "user",
                 "startingDirectory",
                 "initialCommand",
                 "shellIntegration",
@@ -400,6 +402,7 @@ mod built_in_types {
         }
         let config: WslConfig = serde_json::from_value(core).expect("saved wsl loads");
         assert_eq!(config.distribution, "Ubuntu");
+        assert_eq!(config.user.as_deref(), Some("root"));
     }
 
     #[cfg(feature = "docker")]
@@ -415,7 +418,8 @@ mod built_in_types {
         );
         let saved = serde_json::json!({
             "containerMode": "new", "image": "ubuntu:24.04", "runtime": "auto", "shell": "bash",
-            "workingDirectory": "/work", "removeOnExit": true,
+            "user": "1000:1000", "workingDirectory": "/work", "initialCommand": "ls",
+            "shellIntegration": false, "removeOnExit": true,
             "envVars": [{ "key": "A", "value": "1" }],
             "volumes": [{ "hostPath": "/tmp", "containerPath": "/tmp", "readOnly": false }]
         });
@@ -429,7 +433,10 @@ mod built_in_types {
                 "existingContainer",
                 "composeService",
                 "shell",
+                "user",
                 "workingDirectory",
+                "initialCommand",
+                "shellIntegration",
                 "removeOnExit",
                 "envVars",
                 "volumes",
@@ -437,6 +444,7 @@ mod built_in_types {
         );
         let config: DockerConfig = serde_json::from_value(saved).expect("saved docker loads");
         assert_eq!(config.image, "ubuntu:24.04");
+        assert_eq!(config.user.as_deref(), Some("1000:1000"));
     }
 
     /// The graphical options groups between Authentication and Advanced.

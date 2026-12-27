@@ -264,7 +264,8 @@ export interface VisualScenario {
    * `refused.example` (rejects with the typed `refused` code, #5183) and
    * `rejected.example` (rejects with the typed `auth_failed` code, #6485),
    * the Docker attach targets `missing-web` (`not_found`), `stopped-web`
-   * (`not_running`; asked to start it, the engine refuses, #6993),
+   * (`not_running`; asked to start it, the engine refuses, #6993), the
+   * Compose service `shop/web` (`not_running`, #9503),
    * `docker-down` (`runtime_unavailable`, #6588) and `podman-down` (the
    * same, for a Podman connection, #6993), the
    * serial port `/dev/tty.missing` (`not_found`, #6631), the serial port
@@ -1759,6 +1760,9 @@ export function handleCommand(cmd: string, args: Args): unknown {
   const path = typeof args?.path === "string" ? args.path : undefined;
   if (byPath && path !== undefined && path in byPath) return byPath[path];
   if (scenario.answers && cmd in scenario.answers) return scenario.answers[cmd];
+  // A rescan (the WSL picker's Refresh, also run when its form opens, #9505)
+  // re-detects nothing here: it answers the types the scenario booted with.
+  if (cmd === "rescan_connection_type") return handleCommand("get_connection_types", {});
   // mockIPC awaits this, so a throw rejects the command.
   if (scenario.rejects && cmd in scenario.rejects) throw scenario.rejects[cmd];
   if (cmd === "save_connection" && scenario.rejectSaves) {
@@ -2112,6 +2116,13 @@ export function handleCommand(cmd: string, args: Args): unknown {
       return STORED_SECRET_KEYS[String(args?.connectionId ?? "")] ?? { fields: [], hops: [] };
     case "get_workspaces":
       return populated ? WORKSPACES : [];
+    // The Workspaces list's folders (#9419): none unless a scenario answers some.
+    case "list_workspace_folders":
+      return [];
+    case "save_workspace_folders":
+    case "delete_workspace_folder":
+    case "move_workspaces_to_folder":
+      return null;
     case "load_workspace": {
       const id = String(args?.workspaceId ?? "");
       if (id === IMPORTED_WORKSPACE.id && (scenario.importConfirmations || scenario.importHeld))
@@ -2374,6 +2385,15 @@ export function handleCommand(cmd: string, args: Args): unknown {
             code: "not_running",
             message:
               "Could not start container “stopped-web”: driver failed programming external connectivity: Bind for 0.0.0.0:8080 failed: port is already allocated",
+          });
+        }
+        // A Compose service whose containers are all stopped (#9503).
+        const composeService = (args?.settings as { composeService?: string } | undefined)
+          ?.composeService;
+        if (composeService === "shop/web") {
+          return Promise.reject({
+            code: "not_running",
+            message: "Compose service “shop/web” is not running (1 stopped)",
           });
         }
         if (container === "podman-down") {

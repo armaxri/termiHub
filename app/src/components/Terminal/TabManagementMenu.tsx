@@ -257,7 +257,7 @@ export function TabManagementMove({
       )}
       {onMovePanelToWindow && (
         <MoveToWindowSubmenu
-          label="Move all to window"
+          label="Move panel to window"
           testIdPrefix="tab-context-move-all-window"
           windows={windows}
           currentWindowLabel={currentWindowLabel}

@@ -471,6 +471,28 @@ svg.ui-meaning-tone--warning {
   color: var(--color-warning);
 }
 
+/* The one attention mark of the status bar and the activity bar (#9495): a
+   failure is the red octagon, something offered or waiting the amber
+   triangle, so the two differ by shape as well as colour (WCAG 1.4.1). */
+svg.attention-mark {
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+svg.attention-mark--error {
+  color: var(--color-error);
+}
+
+svg.attention-mark--notice {
+  color: var(--color-notice);
+}
+
+/* On a fill of its tone (the activity bar's count badge) the glyph takes the
+   fill's text colour; its shape still says the tone. */
+svg.attention-mark--on-fill {
+  color: currentColor;
+}
+
 .ui-field__msg {
   font-size: var(--font-size-xs);
   color: var(--color-error);
@@ -722,7 +744,47 @@ svg.ui-meaning-tone--warning {
 }
 
 .ui-combobox__option-label {
+  /* A state chip ("Stopped", "default") sits beside the label (#9505). */
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-xs);
   overflow-wrap: anywhere;
+}
+
+/* Grouped options (a Compose project, #9505): a quiet heading per run. */
+.ui-combobox__section {
+  list-style: none;
+}
+
+.ui-combobox__section + .ui-combobox__section,
+.ui-combobox__option + .ui-combobox__section {
+  margin-top: var(--spacing-xs);
+}
+
+.ui-combobox__group {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-combobox__group-label {
+  padding: var(--spacing-xxs) var(--spacing-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* ── Detected-target picker (#9505): combobox + refresh + one status line ── */
+.ui-target-picker__row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.ui-target-picker__row .ui-combobox {
+  flex: 1;
+  min-width: 0;
 }
 
 .ui-combobox__option-desc {
@@ -3653,6 +3715,19 @@ label[data-disabled] {
   font-size: var(--font-size-md);
   line-height: 1.4;
   color: var(--text-secondary);
+}
+/* The keeps-failing hint (#9398): the escalation that names the way out, so
+   it carries the warning glyph and primary-weight text, not the muted hint. */
+.ui-crash__hint[data-keeps-failing="true"] {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-xs);
+  color: var(--text-primary);
+  font-weight: var(--font-weight-medium);
+}
+.ui-crash__hint-icon {
+  flex-shrink: 0;
+  margin-top: var(--spacing-xxs);
 }
 .ui-crash__actions {
   display: flex;

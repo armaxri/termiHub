@@ -15,6 +15,7 @@ import { SerializeAddon } from "@xterm/addon-serialize";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { forgetTabHost, pathLinkContextFor, rememberTabHost } from "./terminalPathLinks";
+import { TERMINAL_SEARCH_HIGHLIGHT_LIMIT } from "./terminalSearchPattern";
 import {
   createInlineImagesController,
   registerInlineImagesController,
@@ -59,7 +60,12 @@ import {
 } from "@/store/appStore";
 import { currentBroadcastView } from "@/store/broadcastBridge";
 import { currentSettingsView } from "@/store/settingsBridge";
-import { forgetTabActivity, markTabActivitySeen, watchTabActivity } from "./tabActivity";
+import {
+  announceShownBell,
+  forgetTabActivity,
+  markTabActivitySeen,
+  watchTabActivity,
+} from "./tabActivity";
 import { createBellFlash, resolveTerminalBell, ringTerminalBell } from "./terminalBell";
 import { wireTerminalLeaveHint } from "./terminalLeaveKeys";
 import { wireTerminalMouseModeHint } from "./terminalMouseMode";
@@ -2044,7 +2050,8 @@ export function Terminal({
     // switches to grapheme-cluster widths instead (#4177, unicodeWidth.ts).
     applyCombineEmoji(xterm, appSettings.combineEmoji === true);
 
-    const searchAddon = new SearchAddon();
+    // Count and highlight past the addon's default 1,000 matches (#9457).
+    const searchAddon = new SearchAddon({ highlightLimit: TERMINAL_SEARCH_HIGHLIGHT_LIMIT });
     xterm.loadAddon(searchAddon);
     registerSearchAddon(tabId, searchAddon);
 
@@ -2130,17 +2137,21 @@ export function Terminal({
     // Mark the tab while it is not shown and prints output or rings (#8360);
     // a bell also flashes the shown terminal and asks an unfocused window for
     // attention, per Settings ▸ Terminal ▸ Bell (#8495).
-    const bellFlash = createBellFlash(el);
+    // In screen-reader mode the shown terminal's bell is also spoken (#9458).
+    const bellFlash = createBellFlash(el, tabId);
     const activityWatch = watchTabActivity(xterm, {
       tabId,
       isOnScreen: () => isOnScreenRef.current,
       title: () => titleRef.current,
-      onBell: (onScreen) =>
+      onBell: (onScreen) => {
+        const settings = currentEffectiveSettings();
         ringTerminalBell({
           onScreen,
-          mode: resolveTerminalBell(currentEffectiveSettings()),
+          mode: resolveTerminalBell(settings),
           flash: bellFlash,
-        }),
+          announce: settings.screenReaderMode ? () => announceShownBell(tabId) : undefined,
+        });
+      },
     });
 
     // GPU-accelerated rendering (#2078). The WebGL addon replaces xterm's DOM

@@ -18,7 +18,6 @@ import {
   failedStepPath,
   stepPathNumber,
 } from "./automationRunActions";
-import { noticeRunFailed } from "./runFinishedNotice";
 import { keepWorkflowRunFailure } from "./workflowRunToasts";
 
 /** What a failed run's toast reads of its result. */
@@ -210,5 +209,4 @@ export function toastFailedRun({
     ...(link ? { link } : {}),
   });
   keepWorkflowRunFailure(id);
-  noticeRunFailed();
 }

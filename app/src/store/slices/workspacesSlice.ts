@@ -7,7 +7,14 @@ import {
   deleteWorkspace as apiDeleteWorkspace,
   duplicateWorkspace as apiDuplicateWorkspace,
   reorderWorkspaces as apiReorderWorkspaces,
+  listWorkspaceFolders as apiListFolders,
+  saveWorkspaceFolders as apiSaveFolders,
+  deleteWorkspaceFolder as apiDeleteFolder,
+  moveWorkspacesToFolder as apiMoveToFolder,
 } from "@/services/workspaceApi";
+import { newId } from "@/services/transport/ids";
+import { folderListActions, type FolderListActions } from "@/store/folderListActions";
+import type { ListFolder } from "@/types/generated/ListFolder";
 import { getActiveWorkspace, setActiveWorkspaceOrThrow } from "@/services/workspaceSettings";
 import { reorderAndPersist } from "@/store/listReorder";
 import { tf } from "@/i18n/catalog";
@@ -64,6 +71,13 @@ export interface ActiveWorkspaceBaseline {
 export interface WorkspacesSlice {
   /** Saved workspace summaries, as listed by the WorkspaceSidebar. */
   workspaces: WorkspaceSummary[];
+  /** The Workspaces list's folders (#9419), in sibling order. */
+  workspaceFolders: ListFolder[];
+  /**
+   * The folder actions of the Workspaces list (#9419): the one folder tree's
+   * store half over the workspace backend calls.
+   */
+  workspaceFolderActions: FolderListActions<ListFolder>;
   /** Name of the workspace currently reflected by the live layout, or `null`. */
   activeWorkspaceName: string | null;
   /**
@@ -72,7 +86,7 @@ export interface WorkspacesSlice {
    * this window since it opened).
    */
   activeWorkspaceBaseline: ActiveWorkspaceBaseline | null;
-  /** Load the saved-workspace summaries from the backend into `workspaces`. */
+  /** Load the saved-workspace summaries and the folders from the backend. */
   loadWorkspaces: () => Promise<void>;
   /**
    * Persist a full workspace definition, then refresh the summaries list.
@@ -104,16 +118,47 @@ export const createWorkspacesSlice: StateCreator<AppState, [], [], WorkspacesSli
   get
 ) => ({
   workspaces: [],
+  workspaceFolders: [],
+  workspaceFolderActions: folderListActions<WorkspaceSummary, ListFolder>(
+    {
+      items: () => get().workspaces,
+      folders: () => get().workspaceFolders,
+      setItems: (workspaces) => set({ workspaces }),
+      setFolders: (workspaceFolders) => set({ workspaceFolders }),
+      restore: () => get().loadWorkspaces(),
+      newFolderId: () => newId("workspace-folder"),
+      makeFolder: (folder) => folder,
+      things: "workspaces",
+      logName: "Workspace folder",
+    },
+    {
+      // Called through, so a test's mock of the API module is read when used.
+      saveFolders: (folders) => apiSaveFolders(folders),
+      deleteFolder: (id) => apiDeleteFolder(id),
+      moveToFolder: (ids, folderId) => apiMoveToFolder(ids, folderId),
+      reorder: (ids) => apiReorderWorkspaces(ids),
+    }
+  ),
   activeWorkspaceName: null,
   activeWorkspaceBaseline: null,
 
   loadWorkspaces: async () => {
+    // The folders load on their own: a failure there still lists the workspaces,
+    // each at the top level, where a workspace whose folder is unknown shows.
+    const folders = Promise.resolve()
+      .then(() => apiListFolders())
+      .catch((err: unknown) => {
+        frontendLog("app_store", `Failed to load workspace folders: ${errorMessage(err)}`);
+        return null;
+      });
     try {
       const workspaces = await apiGetWorkspaces();
       set({ workspaces });
     } catch (err) {
       frontendLog("app_store", `Failed to load workspaces: ${errorMessage(err)}`);
     }
+    const loaded = await folders;
+    if (Array.isArray(loaded)) set({ workspaceFolders: loaded });
   },
 
   saveWorkspaceToBackend: async (definition, options) => {

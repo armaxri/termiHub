@@ -70,14 +70,15 @@ them from the command palette.
 
 Some defaults use a key that German and French keyboards type only with
 <kbd>Option</kbd>/<kbd>AltGr</kbd> (`\`, `[`, `]`) or as a dead key (`` ` ``).
-Those actions keep their key and get a second one built from a letter or a
-named key, which works on every layout:
+On French AZERTY (Windows/Linux) `-` is on the 6 key, where Shift types `6`,
+so `Alt+Shift+-` can't be pressed there. Those actions keep their key and get
+a second one built from a letter or a named key, which works on every layout:
 
 | Action                       | Default (macOS / Win+Linux)            | Also (macOS / Win+Linux)                                       |
 | ---------------------------- | -------------------------------------- | -------------------------------------------------------------- |
 | New terminal                 | `` Cmd+Shift+` `` / `` Ctrl+Shift+` `` | `Cmd+T` / `Alt+Shift+N`                                        |
 | Split right                  | `Cmd+\` / `Alt+Shift+\`                | `Cmd+D` / `Alt+Shift+D`                                        |
-| Split down                   | `Cmd+Shift+\` / `Alt+Shift+-`          | `Cmd+Shift+D` / (`Alt+Shift+-` already works)                  |
+| Split down                   | `Cmd+Shift+\` / `Alt+Shift+-`          | `Cmd+Shift+D` / `Alt+Shift+O`                                  |
 | Next / previous tab group    | `Cmd+Shift+]` `[` / `Ctrl+Shift+]` `[` | `Cmd+Shift+PageDown` `PageUp` / `Ctrl+Shift+PageDown` `PageUp` |
 | File browser: back / forward | `Cmd+[` `]` / `Alt+Left` `Right`       | `Cmd+Left` `Right` / —                                         |
 
@@ -171,18 +172,18 @@ the command palette and **Settings → Keyboard** all use it. A toggle
 row says what a click does now ("Stop broadcasting input", "Unpin tab"); typing
 an action's old name in the palette still finds it.
 
-| Toolbar control          | macOS                                                | Windows / Linux                                            |
-| ------------------------ | ---------------------------------------------------- | ---------------------------------------------------------- |
-| New terminal             | `` Cmd+Shift+` `` / `Cmd+T`                          | `` Ctrl+Shift+` `` / `Alt+Shift+N`                         |
-| Split right / Split down | `Cmd+\` / `Cmd+Shift+\` (or `Cmd+D` / `Cmd+Shift+D`) | `Alt+Shift+\` / `Alt+Shift+-` (or `Alt+Shift+D` for right) |
-| Close panel              | `Option+Cmd+W`                                       | `Alt+Shift+W`                                              |
-| Merge panels             | unbound                                              | unbound                                                    |
-| Even out panels          | unbound                                              | unbound                                                    |
-| Toggle sidebar           | `Cmd+B`                                              | `Ctrl+Shift+B`                                             |
-| Broadcast input          | `Cmd+Shift+B`                                        | `Alt+Shift+B`                                              |
-| Log session output       | unbound                                              | unbound                                                    |
-| Record automation        | unbound                                              | unbound                                                    |
-| Run automation…          | unbound                                              | unbound                                                    |
+| Toolbar control          | macOS                                                | Windows / Linux                                                  |
+| ------------------------ | ---------------------------------------------------- | ---------------------------------------------------------------- |
+| New terminal             | `` Cmd+Shift+` `` / `Cmd+T`                          | `` Ctrl+Shift+` `` / `Alt+Shift+N`                               |
+| Split right / Split down | `Cmd+\` / `Cmd+Shift+\` (or `Cmd+D` / `Cmd+Shift+D`) | `Alt+Shift+\` / `Alt+Shift+-` (or `Alt+Shift+D` / `Alt+Shift+O`) |
+| Close panel              | `Option+Cmd+W`                                       | `Alt+Shift+W`                                                    |
+| Merge panels             | unbound                                              | unbound                                                          |
+| Even out panels          | unbound                                              | unbound                                                          |
+| Toggle sidebar           | `Cmd+B`                                              | `Ctrl+Shift+B`                                                   |
+| Broadcast input          | `Cmd+Shift+B`                                        | `Alt+Shift+B`                                                    |
+| Log session output       | unbound                                              | unbound                                                          |
+| Record automation        | unbound                                              | unbound                                                          |
+| Run automation…          | unbound                                              | unbound                                                          |
 
 Session logging, recording and running ship **unbound**: no free combo reads
 naturally for them without taking a key that shells, tmux or vim use, and they
@@ -663,20 +664,33 @@ Network monitors and Plugins) act on the focused row. Every row has one menu: th
 right-click menu, the row's **…** button and <kbd>Shift</kbd>+<kbd>F10</kbd> open
 the same items, in the same words in every list.
 
-| Key                                                                         | Action                                                                        |
-| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd>              | Move to another row                                                           |
-| <kbd>Enter</kbd>                                                            | Open the item's editor, or launch it where launching is its main action       |
-| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                              | Open the row's menu (the same menu as right-click and its … button)           |
-| <kbd>F2</kbd>                                                               | Rename the item in place                                                      |
-| <kbd>Delete</kbd> / <kbd>Backspace</kbd>                                    | Delete the item, after the same confirmation (and Undo) as the menu's Delete… |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Move the item up / down, where the list keeps your order                      |
+| Key                                                                         | Action                                                                                     |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd>              | Move to another row                                                                        |
+| <kbd>Enter</kbd>                                                            | Open the item's editor, or launch it where launching is its main action                    |
+| <kbd>Space</kbd>                                                            | Run or stop an automation, switch a schedule on or off, or pause, resume or stop a monitor |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Enter</kbd>                             | Automations: run the automation, as Space does                                             |
+| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                              | Open the row's menu (the same menu as right-click and its … button)                        |
+| <kbd>F2</kbd>                                                               | Rename the item in place                                                                   |
+| <kbd>Delete</kbd> / <kbd>Backspace</kbd>                                    | Delete the item, after the same confirmation (and Undo) as the menu's Delete…              |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Move the item up / down, where the list keeps your order                                   |
+
+<kbd>Space</kbd> runs the row's run control, as on a connection or a service: it runs an
+automation, or stops it while it runs, switches a schedule on or off (switching one on
+the first time still asks you to confirm it), and starts, pauses, resumes or stops a network
+monitor, as its hover button does. The menu shows the key on that item.
 
 <kbd>F2</kbd> works wherever the item has a name you can change; <kbd>Delete</kbd> and
 the menu's **Delete…** ask first (unless you chose not to be asked) and offer Undo.
 Automations, Schedules and Workspaces keep the order you give them: drag a row onto
 another, or use the move keys or the menu's **Move up** / **Move down**, as in the
 Connections tree. The order is saved.
+
+In the lists with folders (Automations, Workspaces and Services), <kbd>←</kbd> closes a
+folder and, from a row inside one, goes to its folder; <kbd>→</kbd> opens a folder. On a
+folder, <kbd>Enter</kbd> opens or closes it, <kbd>F2</kbd> renames it, <kbd>Delete</kbd>
+deletes it (what it held moves a level up) and the move keys move it among its sibling
+folders.
 
 ## Automation step keys
 
@@ -785,11 +799,18 @@ while focus is in it.
 
 In the terminal's search bar:
 
-| Key                               | Action                   |
-| --------------------------------- | ------------------------ |
-| <kbd>Enter</kbd>                  | Go to the next match     |
-| <kbd>Shift</kbd>+<kbd>Enter</kbd> | Go to the previous match |
-| <kbd>Esc</kbd>                    | Close the search bar     |
+| Key                                                                                | Action                        |
+| ---------------------------------------------------------------------------------- | ----------------------------- |
+| <kbd>Enter</kbd>                                                                   | Go to the next match          |
+| <kbd>Shift</kbd>+<kbd>Enter</kbd>                                                  | Go to the previous match      |
+| <kbd>Alt</kbd>+<kbd>C</kbd> (macOS: <kbd>Option</kbd>+<kbd>Cmd</kbd>+<kbd>C</kbd>) | Toggle Match case             |
+| <kbd>Alt</kbd>+<kbd>W</kbd> (macOS: <kbd>Option</kbd>+<kbd>Cmd</kbd>+<kbd>W</kbd>) | Toggle Match whole word       |
+| <kbd>Alt</kbd>+<kbd>R</kbd> (macOS: <kbd>Option</kbd>+<kbd>Cmd</kbd>+<kbd>R</kbd>) | Toggle Use regular expression |
+| <kbd>Esc</kbd>                                                                     | Close the search bar          |
+
+The option keys are the editor's find keys; the macOS keys are in brackets. The
+Find in terminal shortcut opens the bar, or focuses it and selects the query when
+it is already open. The count stops at 5,000 matches and then reads "5,000+".
 
 ## File editor keys
 

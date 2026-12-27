@@ -7,6 +7,7 @@ import { needsLook } from "@/utils/serviceRows";
 import { showServicesView } from "@/components/ServicesSidebar/servicesView";
 import { useAppStore, getActiveTab, monitorKeyForTab } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
+import { agentIdOfConfig } from "@/utils/agentFeatures";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { useProjectedMonitors } from "@/store/useProjectedMonitors";
 import {
@@ -53,7 +54,7 @@ import {
   MenuSeparator,
   MenuTick,
   TOAST_AVOID_PROPS,
-  StatusDot,
+  AttentionMark,
 } from "@/components/ui";
 import { MonitoringHistoryPanel } from "./MonitoringHistoryPanel";
 import { ProcessTablePanel } from "./ProcessTablePanel";
@@ -76,6 +77,7 @@ import { UpdateIndicator } from "./UpdateIndicator";
 import { NotificationBell } from "./NotificationBell";
 import { BroadcastStatus } from "./BroadcastStatus";
 import { ScheduleStatus } from "./ScheduleStatus";
+import { AutomationRunStatus } from "./AutomationRunStatus";
 import { WorkspaceStatus } from "./WorkspaceStatus";
 import { PluginStatusBarWidgets } from "./PluginStatusBarWidgets";
 import { LocalShellStatus, SerialStatus, SshStatus, TelnetStatus } from "./SessionChips";
@@ -212,6 +214,10 @@ export function StatusBar() {
           </StatusBarSlot>
           <StatusBarSlot id="schedules" {...statusBarRank("schedules")} label="Schedules">
             <ScheduleStatus />
+          </StatusBarSlot>
+          {/* Running automations (#9552), next to the schedules that start some. */}
+          <StatusBarSlot id="automations" {...statusBarRank("automations")} label="Automations">
+            <AutomationRunStatus />
           </StatusBarSlot>
           <StatusBarSlot id="portable" {...statusBarRank("portable")} label="Portable mode">
             <PortableBadge />
@@ -601,12 +607,10 @@ function ServicesIndicator() {
       >
         <StatusBarCount icon={<MEANING_ICONS.service size={ICON_SIZE.xs} />} text={text} />
         {tone && (
-          <StatusDot
+          <AttentionMark
             tone={tone}
-            size="sm"
             className="status-bar__attention-dot"
             testId="services-indicator-dot"
-            ariaHidden
           />
         )}
       </button>
@@ -643,12 +647,10 @@ function PluginsIndicator() {
       >
         <StatusBarCount icon={<Puzzle size={ICON_SIZE.xs} aria-hidden="true" />} text={text} />
         {updates > 0 && (
-          <StatusDot
+          <AttentionMark
             tone="notice"
-            size="sm"
             className="status-bar__attention-dot"
             testId="plugins-indicator-dot"
-            ariaHidden
           />
         )}
       </button>
@@ -709,12 +711,10 @@ function AgentUpdatesIndicator() {
           text={copy.text}
         />
         {copy.tone && (
-          <StatusDot
+          <AttentionMark
             tone={copy.tone}
-            size="sm"
             className="status-bar__attention-dot"
             testId="agent-updates-dot"
-            ariaHidden
           />
         )}
       </button>
@@ -748,6 +748,12 @@ function MonitoringStatus() {
   const activeTabId = useAppStore((s) => getActiveTab(s)?.id ?? null);
   const activeTabConnectionType = useAppStore((s) => getActiveTab(s)?.connectionType ?? null);
   const activeTabConfig = useAppStore((s) => getActiveTab(s)?.config ?? undefined);
+  // The agent hosting an agent session, for its own monitoring switch (#9472).
+  const { remoteAgents } = useProjectedAgents();
+  const activeTabAgentId = agentIdOfConfig(activeTabConfig);
+  const activeTabAgent = activeTabAgentId
+    ? remoteAgents.find((a) => a.id === activeTabAgentId)
+    : undefined;
   // #2621 mount-gate cut: the active tab's exited state, region-derived (OR'd with
   // the local slice). The hook is called unconditionally with a stable "" key when
   // no tab is active (an empty key never matches a session, so `exited` is false).
@@ -794,6 +800,7 @@ function MonitoringStatus() {
         config: activeTabConfig,
         globalEnabled: globalMonitoringEnabled,
         monitorLocalShells,
+        agent: activeTabAgent,
       })
     : false;
 

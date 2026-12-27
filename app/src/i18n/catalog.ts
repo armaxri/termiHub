@@ -101,6 +101,14 @@ const en = {
     "This WSL distribution is not installed on this computer. Choose an installed one in the connection's Distribution setting, or install it.",
   "connection.hint.notFound.wslNamed":
     "“{name}” is not installed on this computer. Choose an installed distribution in the connection's Distribution setting, or install it with:",
+  // A WSL / Docker shell user the target does not have (#9507). Headed
+  // "Couldn't start the shell"; the hint names the user.
+  "connection.hint.userNotFound":
+    "The shell's user does not exist. Fix the connection's User setting, or leave it blank for the default user.",
+  "connection.hint.userNotFound.wslNamed":
+    "“{distribution}” has no user “{user}”. Fix the connection's User setting, or leave it blank for the distribution's default user.",
+  "connection.hint.userNotFound.dockerNamed":
+    "The container has no user “{user}”. Fix the connection's User setting, or leave it blank for the image's default user.",
   // A serial port the OS will not open names itself, like a busy one; the
   // hint leads and the OS text stays behind Details (#8754).
   "connection.heading.permission.serial": "No permission to open the serial port",
@@ -206,6 +214,10 @@ const en = {
     "The container exists but is stopped. termiHub can start it and connect.",
   "connection.hint.notRunning.dockerNamed":
     "The container {name} exists but is stopped. termiHub can start it and connect.",
+  // A Compose service whose containers are all stopped (#9503).
+  "connection.heading.notRunning.composeService": "Compose service not running",
+  "connection.hint.notRunning.composeServiceNamed":
+    "The Compose service {name} exists but is stopped. termiHub can start it and connect.",
   // A new-container connect that could not get its image (#8754).
   "connection.heading.imageUnavailable": "Couldn't get the image",
   "connection.heading.imageUnavailableNamed": "Couldn't get image “{image}”",
@@ -228,6 +240,7 @@ const en = {
     "termiHub can reach neither Docker nor Podman. Start the one you use, then retry. To start Podman's virtual machine:",
   // Start container and connect, and a start the engine refused (#6993).
   "connection.action.startContainer": "Start container and connect",
+  "connection.action.startService": "Start service and connect",
   "connection.heading.startFailed": "Couldn't start the container",
   "connection.hint.startFailed.docker":
     "The container engine refused to start the container. Its reply is below.",
@@ -237,6 +250,10 @@ const en = {
   "connection.containerList.stoppedPicked":
     "Stopped. termiHub offers to start it when you connect.",
   "combobox.showSuggestions": "Show suggestions for {label}",
+  // The one detected-target picker (#9505).
+  "targetPicker.default": "default",
+  "targetPicker.details": "Details",
+  "targetPicker.notListed": "{value} (not found)",
   // An unusable SSH key, no shared SSH algorithm, a refusing proxy and a
   // refused shell (#6589).
   "connection.heading.keyUnusable": "The SSH key file can't be read",
@@ -476,6 +493,7 @@ const en = {
   "schedule.gone.automation": "its automation was deleted",
   "schedule.gone.pick": "All chosen connections were deleted. Pick another one.",
   "schedule.blocked": "Blocked · {reason}.",
+  "schedule.run.stopped": "Stopped from the scheduled run “{name}”",
   "schedule.unattended.missing":
     "Blocked · on a schedule it asks for “{name}”, which has no default value. Give it one in the automation.",
   "schedule.unattended.defaults": "Does not ask, it uses the default values: {list}.",
@@ -550,6 +568,14 @@ const en = {
   "schedule.repairHint": "Choose a connection from its menu.",
   "schedule.menu.switchOn": "Switch on",
   "schedule.menu.switchOff": "Switch off",
+  "schedule.menu.runNow": "Run now…",
+  "schedule.menu.stop": "Stop",
+  "schedule.stop.elsewhere": "It runs in another window, or is still starting",
+  "schedule.runNow.title": "Run “{name}” now?",
+  "schedule.runNow.message": "It runs {action} on {targets} now, unattended, as the schedule does.",
+  "schedule.runNow.accept": "Run now",
+  "schedule.runNow.recorded": "History records it as your run.",
+  "schedule.runNow.skips": "A connection that is not open now is skipped.",
   "schedule.editAutomation": "Edit the automation",
   "schedule.confirm.does": "What it types there ({steps}):",
   "schedule.short.localProcess": "it needs experimental features",
@@ -817,6 +843,9 @@ const en = {
   "savedPasswords.section.title": "Saved passwords",
   "savedPasswords.section.description":
     "Choose where termiHub saves connection passwords, SSH key passphrases, and other secrets.",
+  "savedPasswords.switch.action": "Switch to {mode}…",
+  "savedPasswords.switch.none": "Stop saving passwords…",
+  "savedPasswords.switch.chooseNone": "Don't save passwords",
   "savedPasswords.changeLater":
     "You can change this any time under Settings ▸ Passwords ▸ Saved passwords.",
   "savedPasswords.masterPassword.place": "termiHub (Master password)",
@@ -1291,6 +1320,7 @@ const en = {
   "serialPort.found.one": "1 port found",
   "serialPort.found.many": "{count} ports found",
   "serialPort.showList": "Show detected serial ports",
+  "serialPort.newChip": "new",
   "serialPort.pick.heading": "Ports found now",
   "serialPort.pick.use": "Use {port}",
   "serialPort.pick.sameDevice": "Same device",
@@ -1345,6 +1375,10 @@ const en = {
     "“{program}” is not in this container, or cannot run there. Leave Shell empty for Auto (bash, else sh), or choose another.",
   "drop.shellStart.docker":
     "The container's shell stopped as soon as it started. Check the image, or set a Shell for this connection.",
+  // A Docker shell set to run as a user that stopped at once (#9507): most
+  // often the container has no such user.
+  "drop.shellStart.dockerUser":
+    "The shell couldn't start as “{user}”: the container may have no such user. Fix the User setting, or leave it blank for the image's default user.",
   "drop.shellStart.wslNamed":
     "The default shell of “{distribution}” stopped as soon as it started. Fix it inside the distribution, or choose another distribution.",
   "drop.shellStart.wsl":
@@ -1395,6 +1429,10 @@ const en = {
   "drop.turnOnAutoReconnect": "Turn on auto-reconnect…",
   "drop.retryNow": "Retry now",
   "drop.afterLastAttempt": "After attempt {max}, retrying stops and the tab offers Reconnect.",
+  // Once the reconnect loop spent its budget (#9544), the resting screen says
+  // so, so it reads differently from auto-reconnect off or a non-retryable drop.
+  "drop.reconnectGaveUp": "termiHub tried {count} times and stopped.",
+  "drop.reconnectGaveUpOnce": "termiHub tried once and stopped.",
   // Waiting for an unplugged serial device (#7111, #7454): the reason leads,
   // in two lines, with no agent-reattach wording (the agent link is fine).
   "drop.deviceWait.heading": "Waiting for {device}",
@@ -1428,8 +1466,6 @@ const en = {
   "automation.stop.allLabel": "Stop {name} on every terminal",
   "automation.stop.all": "Stop all ({count})",
   "automation.stop.target": "Stop on {target}",
-  "automation.toast.stop": "Stop",
-  "automation.toast.hide": "Hide",
   "automation.triggers.on": "Triggers on · {triggers}",
   "automation.triggers.off": "Triggers off · {triggers}",
   "automation.triggers.blocked": "Triggers are on but cannot start it · {triggers}",
@@ -1561,6 +1597,8 @@ const en = {
   "automationHistory.outcome.toleratedShort.one": "1 step failed",
   "automationHistory.outcome.toleratedShort.many": "{count} steps failed",
   "automationHistory.origin.you": "You",
+  // A schedule's Run now…: you started it, for that schedule (#9564).
+  "automationHistory.origin.youFromSchedule": "You, from schedule “{name}”",
   "automationHistory.origin.hotkey": "Hotkey",
   "automationHistory.origin.trigger": "Trigger",
   "automationHistory.origin.schedule": "Schedule",
@@ -1636,6 +1674,8 @@ const en = {
   "automationHistory.filter.all": "All automations",
   // How a run was started, after its time on every row, filtered or not (#6259, #6318).
   "automationHistory.tag.you": "by you",
+  // A schedule's Run now…: by you, and the schedule it ran for (#9564).
+  "automationHistory.tag.youFromSchedule": "by you, from schedule “{name}”",
   "automationHistory.tag.palette": "from palette",
   "automationHistory.tag.hotkey": "by hotkey",
   "automationHistory.tag.schedule": "by a schedule",
@@ -2020,6 +2060,9 @@ const en = {
   "search.count.one": "1 match",
   "search.count": "{count} matches",
   "search.position": "{index} of {count}",
+  // A find bar whose count stopped at its cap says so (#9457): "2 of 5,000+".
+  "search.count.atLeast": "{count}+ matches",
+  "search.position.atLeast": "{index} of {count}+",
   // A Connections search that reads as a host it has not saved (#8467): the
   // no-results block offers the quick connect and a prefilled new connection.
   "sidebar.noResults.connectTo": "Connect to {target}",
@@ -2275,6 +2318,9 @@ const en = {
   // The active workspace (#6523).
   "workspace.tooltip.active": "Active: the open tabs come from this workspace",
   "workspace.activeMarker": "Active",
+  "workspace.folder.count.one": "1 workspace",
+  "workspace.folder.count.other": "{count} workspaces",
+  "workspace.folder.containsActive": "Contains the active workspace",
   // The open tabs differ from the active workspace's saved layout (#8956).
   "workspace.changedMarker": "changed",
   "workspace.tooltip.changed": "The open tabs differ from the saved workspace",
@@ -2340,6 +2386,15 @@ const en = {
   "agent.shells.unsaved":
     "Save and connect the agent to pick from its shells; empty means auto-detect.",
   "agent.shells.none": "This agent lists no shells; type one or leave Auto-detect.",
+  // The agent menu's New serial session ▸ (#9469): one row per port the agent
+  // reports, then Other… for the line settings; off with a reason when the
+  // agent reports no port.
+  "agent.serial.new": "New serial session",
+  "agent.serial.other": "Other…",
+  "agent.serial.otherDescription": "Choose the port, baud rate and line settings",
+  "agent.serial.none": "No serial port found on {agent}. Plug one in; the list refreshes.",
+  "agent.serial.noneOldAgent":
+    "No serial port found on {agent} when it connected. This agent is too old to look again: update it, or reconnect after plugging a port in.",
   // A remote agent in the command palette (#8516): its row, its actions and
   // the connections saved on it.
   "agent.palette.kind": "Remote agent",
@@ -2401,6 +2456,8 @@ const en = {
   "terminal.latestOutput.newLines": "{count} new lines",
   "terminal.latestOutput.ariaLabel": "Scroll to latest output, {lines} below",
   "terminal.latestOutput.announce": "New output below",
+  // The shown terminal's bell chip in its corner (#9458), beside the bell glyph.
+  "terminal.bell.chip": "Bell",
   // Terminal text size level (#6754), with the reset hint while it differs (#8498).
   "terminal.textSize.level": "Text {size} px",
   "terminal.textSize.resetHint": "{accelerator} resets",
@@ -2913,6 +2970,8 @@ const en = {
   "agent.legacyService.showCommand": "Or remove it as root",
   "agent.legacyService.setup": "Set up agent…",
   "agent.legacyService.copy": "Copy command",
+  // The strip's Copy command in its agent row's menu, away from the strip (#9377).
+  "agent.legacyService.copyCommand": "Copy the root command",
   "agent.legacyService.copied": "Root command copied to clipboard",
   "agent.legacyService.copyFailed": "Couldn't copy the root command",
   "runningSessions.stopAll.confirm": "Stop all",
@@ -2982,6 +3041,8 @@ const en = {
   // ── Failure toasts that list what failed (#7197) ─────────────────────────
   // The disclosure under the description that lists each item and its reason.
   "toast.details": "Details",
+  "toast.progress.stop": "Stop",
+  "toast.progress.hide": "Hide",
   // ── The row under a toast stack that holds toasts out of view (#8553) ────
   "toast.more": "+{count} more",
   "toast.more.failed": "+{count} more, {failed} failed",
@@ -2990,6 +3051,13 @@ const en = {
   // In a short window's one-toast stack (#8766) the row shows the rest in place.
   "toast.more.expand.one": "1 more notification — click to show it here",
   "toast.more.expand.other": "{count} more notifications — click to show them here",
+  // "Dismiss all" on the stack's row and in the palette (#9499): loading toasts stay.
+  "toast.dismissAll": "Dismiss all",
+  "toast.dismissAll.label":
+    "Dismiss all notifications. They stay in Recent notifications with their buttons.",
+  "toast.dismissAll.announce.one": "1 notification dismissed, still in Recent notifications",
+  "toast.dismissAll.announce.other":
+    "{count} notifications dismissed, still in Recent notifications",
   // The names shown in the description before the rest go behind Details.
   "failureList.more": "{names} and {count} more",
   // A connection import where some connections were saved and some were not:

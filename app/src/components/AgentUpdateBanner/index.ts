@@ -1,2 +1,6 @@
-export { AgentUpdateBanner, useAgentUpdateMarker } from "./AgentUpdateBanner";
-export type { AgentUpdateMarkerState } from "./AgentUpdateBanner";
+export { AgentUpdateBanner, useAgentUpdateMarker, useAgentUpdateStrip } from "./AgentUpdateBanner";
+export type {
+  AgentUpdateMarkerState,
+  AgentUpdateStepId,
+  AgentUpdateStrip,
+} from "./AgentUpdateBanner";

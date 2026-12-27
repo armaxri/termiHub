@@ -1,6 +1,5 @@
 import { useState, useCallback, useMemo, useId } from "react";
 import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
-import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { SerialPortScanPrefix } from "@/types/connection";
 import { Button, InlineStatus, Input, Toggle, Tooltip } from "@/components/ui";
@@ -11,6 +10,11 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
+import { useSettingsSave } from "./settingsSave";
+import { useSettingsSaveScope } from "./settingsSavedAck";
+
+/** The setting this page saves, named in a failed save's toast (#9431). */
+const PREFIXES_SETTING = "Serial port scan prefixes";
 interface SerialPortSettingsProps {
   visibleFields?: Set<string>;
   /**
@@ -34,7 +38,8 @@ export function SerialPortSettings({
   platform = getPlatform(),
 }: SerialPortSettingsProps) {
   const settings = useProjectedSettings();
-  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
+  const saveSettings = useSettingsSave();
+  const saveScope = useSettingsSaveScope();
   const [newPrefix, setNewPrefix] = useState("");
   const [addError, setAddError] = useState("");
   const [expanded, setExpanded] = useState(false);
@@ -50,17 +55,21 @@ export function SerialPortSettings({
       const updated = prefixes.map((p) =>
         p.prefix === prefix ? { ...p, enabled: !p.enabled } : p
       );
-      updateSettingsWith((s) => ({ ...s, serialPortScanPrefixes: updated }));
+      saveSettings((s) => ({ ...s, serialPortScanPrefixes: updated }), {
+        setting: PREFIXES_SETTING,
+      });
     },
-    [prefixes, updateSettingsWith]
+    [prefixes, saveSettings]
   );
 
   const handleDelete = useCallback(
     (prefix: string) => {
       const updated = prefixes.filter((p) => p.prefix !== prefix);
-      updateSettingsWith((s) => ({ ...s, serialPortScanPrefixes: updated }));
+      saveSettings((s) => ({ ...s, serialPortScanPrefixes: updated }), {
+        setting: PREFIXES_SETTING,
+      });
     },
-    [prefixes, updateSettingsWith]
+    [prefixes, saveSettings]
   );
 
   const handleAdd = useCallback(() => {
@@ -72,9 +81,11 @@ export function SerialPortSettings({
     }
     setAddError("");
     const entry: SerialPortScanPrefix = { prefix: trimmed, enabled: true, builtIn: false };
-    updateSettingsWith((s) => ({ ...s, serialPortScanPrefixes: [...prefixes, entry] }));
+    saveSettings((s) => ({ ...s, serialPortScanPrefixes: [...prefixes, entry] }), {
+      setting: PREFIXES_SETTING,
+    });
     setNewPrefix("");
-  }, [newPrefix, prefixes, updateSettingsWith]);
+  }, [newPrefix, prefixes, saveSettings]);
 
   const { builtIn, custom, enabledCount } = useMemo(() => {
     let enabled = 0;
@@ -112,12 +123,16 @@ export function SerialPortSettings({
 
   return (
     <div
+      {...saveScope.scopeProps}
       {...settingAnchorProps(settingAnchor("serialPortScanPrefixes"))}
       className="settings-panel__section"
       data-testid="settings-serial-port-prefixes"
     >
       <div className="settings-panel__section-header">
-        <SettingsSectionHeading>Serial port scan prefixes</SettingsSectionHeading>
+        <SettingsSectionHeading>
+          Serial port scan prefixes
+          {saveScope.mark}
+        </SettingsSectionHeading>
         {/* The count only means something where the scan runs (#5844). */}
         {isLinux && (
           <span

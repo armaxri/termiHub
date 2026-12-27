@@ -69,6 +69,30 @@ describe("isMonitoringEnabledForTab (#5754)", () => {
     ).toBe(false);
   });
 
+  it("keeps an agent's sessions off while the agent turned monitoring off (#9472)", () => {
+    const agentTab = {
+      ...base,
+      connectionType: "remote-session",
+      config: {
+        type: "remote-session",
+        config: { agentId: "ag", sessionType: "local", enableMonitoring: true },
+      } as ConnectionConfig,
+    };
+    expect(isMonitoringEnabledForTab(agentTab)).toBe(true);
+    expect(
+      isMonitoringEnabledForTab({
+        ...agentTab,
+        agent: { agentSettings: { enableMonitoring: true } },
+      })
+    ).toBe(true);
+    expect(
+      isMonitoringEnabledForTab({
+        ...agentTab,
+        agent: { agentSettings: { enableMonitoring: false } },
+      })
+    ).toBe(false);
+  });
+
   it("is off without a config", () => {
     expect(isMonitoringEnabledForTab({ ...base, connectionType: "ssh", config: undefined })).toBe(
       false

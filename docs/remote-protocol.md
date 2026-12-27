@@ -1740,6 +1740,10 @@ keep their buffer). The value is clamped to the agent's hard cap, and `0` is flo
 | `verboseTracing`                   | `boolean` | Default `false`                                                   |
 | `persistentScrollbackBufferSizeMb` | `integer` | Ring-buffer size for new background sessions in MiB (default `1`) |
 
+While `enableDocker` is `false`, `connection.create` with `type: "docker"` fails with
+`-32005` (`Docker sessions are turned off in this agent's settings.`), whether the setting came
+with `initialize` or `agent.settingsUpdate`.
+
 | Result Field | Type      | Description   |
 | ------------ | --------- | ------------- |
 | `applied`    | `boolean` | Always `true` |

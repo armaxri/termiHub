@@ -13,6 +13,9 @@
  * #8890: SSH agent picked as the method: "Set up SSH agent" right under it,
  * then the route (Jump host, SSH tunnels), Advanced, Proxy and Details last.
  *
+ * #9446: a Type change keeps what was typed: host and user typed for SSH, then
+ * Telnet picked; and a saved connection's new type names what it drops.
+ *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts connectionEditorTypes --workers=1`.
  * The shots land in `test-results/screens/editor-types/`, named
  * `<state>--<window>--<theme>.png`, with `index.json` beside them.
@@ -144,7 +147,8 @@ const FIRST_FIELD: Partial<Record<TypeState, string>> = {
 type TestState = "test-reached" | "test-refused" | "test-canceled";
 type WslState = "wsl-no-distributions" | "wsl-distribution-missing";
 type SshState = "ssh-new" | "ssh-auth-open" | "ssh-agent-method";
-type DockerState = "docker-stopped-picked";
+type DockerState = "docker-stopped-picked" | "docker-container-list";
+type TypeChangeState = "ssh-to-telnet" | "type-drop-note";
 
 /** A Docker connection to the listed container that is stopped (#8757). */
 const STOPPED_DOCKER_ROW = row("Old database", "docker", {
@@ -152,7 +156,10 @@ const STOPPED_DOCKER_ROW = row("Old database", "docker", {
   existingContainer: "postgres",
 });
 
-const STATES: Record<TypeState | TestState | WslState | SshState | DockerState, string> = {
+const STATES: Record<
+  TypeState | TestState | WslState | SshState | DockerState | TypeChangeState,
+  string
+> = {
   serial: "Edit a serial connection: port, speed and framing.",
   telnet: "Edit a Telnet connection that signs in with a password.",
   "docker-new": "Edit a Docker connection that starts a new container from an image.",
@@ -160,6 +167,8 @@ const STATES: Record<TypeState | TestState | WslState | SshState | DockerState, 
   "docker-compose": "Edit a Docker connection to a Compose service.",
   "docker-stopped-picked":
     "Edit a Docker connection to a stopped container: what happens when I connect?",
+  "docker-container-list":
+    "Pick the container from what Docker lists: which ones run, and which project are they in?",
   wsl: "Edit a WSL connection: distribution and starting directory.",
   ftp: "Edit an anonymous FTP connection.",
   vnc: "Edit a VNC connection.",
@@ -175,6 +184,8 @@ const STATES: Record<TypeState | TestState | WslState | SshState | DockerState, 
   "ssh-auth-open": "Which sign-in method does my server want?",
   "ssh-agent-method":
     "I picked SSH agent: what do I set up, and where do the jump host and tunnels go?",
+  "ssh-to-telnet": "I typed host and user for SSH, then picked Telnet: do I have to retype them?",
+  "type-drop-note": "I changed a saved Telnet connection to VNC: what will it lose?",
 };
 
 const CAPTURES = new CaptureSet("editor-types", STATES);
@@ -368,10 +379,11 @@ async function expectDockerExistingLayout(page: Page): Promise<void> {
   expect(at("containerMode")).toBeGreaterThanOrEqual(0);
   expect(at("runtime"), "Runtime right under the mode").toBe(at("containerMode") + 1);
   expect(at("runtime")).toBeLessThan(at("existingContainer"));
-  await expect(editor.locator(id("field-existingContainer-stopped-postgres"))).toHaveText(
-    "Stopped"
+  // One picker, one status line; the list opens from the chevron (#9505).
+  await expect(editor.locator(id("field-existingContainer-status"))).toHaveText(
+    "2 containers found"
   );
-  await expect(editor.locator(id("field-existingContainer-stopped-shop-web-1"))).toHaveCount(0);
+  await expect(editor.locator(id("field-existingContainer-listbox"))).toHaveCount(0);
   await expect(editor.locator(id("field-shell-toggle"))).toBeVisible();
   await expect(editor.locator(id("dynamic-field-workingDirectory"))).toContainText(
     "Starting directory"
@@ -440,10 +452,10 @@ for (const win of CAPTURE_WINDOWS) {
           if (state === "docker-existing") await expectDockerExistingLayout(page);
           if (state === "serial") {
             // The Port field counts the detected ports and names the device (#6932).
-            await expect(page.locator(`${EDITOR} ${id("field-port-count")}`)).toHaveText(
+            await expect(page.locator(`${EDITOR} ${id("field-port-status")}`)).toHaveText(
               "3 ports found"
             );
-            await expect(page.locator(`${EDITOR} ${id("field-port-device")}`)).toHaveText(
+            await expect(page.locator(`${EDITOR} ${id("field-port-note")}`)).toHaveText(
               "FT232R USB UART"
             );
             // Framing folds into one collapsed group that says it (#9105).
@@ -475,8 +487,31 @@ for (const win of CAPTURE_WINDOWS) {
         await CAPTURES.shoot(page, "docker-stopped-picked", win, theme, EDITOR);
       });
 
+      // #9505: the container list opens from the picker's chevron, grouped by
+      // Compose project, the stopped container chipped.
+      test("Docker: the container list open", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await openEditor(page, ROWS["docker-existing"].id);
+        const field = page.locator(`${EDITOR} ${id("dynamic-field-existingContainer")}`);
+        await field.evaluate((el) => el.scrollIntoView({ block: "start" }));
+        await page.locator(`${EDITOR} ${id("field-existingContainer-toggle")}`).click();
+        const list = page.locator(id("field-existingContainer-listbox"));
+        await expect(list).toBeVisible();
+        await expect(list.locator(".ui-combobox__group-label")).toHaveText([
+          "Compose project: shop",
+          "Other containers",
+        ]);
+        await expect(page.locator(id("field-existingContainer-chip-postgres"))).toHaveText(
+          "Stopped"
+        );
+        await expect(page.locator(id("field-existingContainer-chip-shop-web-1"))).toHaveCount(0);
+        await restPointer(page);
+        await CAPTURES.shoot(page, "docker-container-list", win, theme, EDITOR);
+      });
+
       // #6991: no distribution installed shows how to install one, not an
       // empty locked select; a removed one stays visible as "(not found)".
+      // #9505: both on the picker's one status line, with Refresh.
       test("WSL: no distributions", async ({ page }) => {
         await boot(
           page,
@@ -487,13 +522,17 @@ for (const win of CAPTURE_WINDOWS) {
           theme
         );
         await openEditor(page, ROWS.wsl.id);
-        const notice = page.locator(`${EDITOR} ${id("wsl-no-distributions-notice")}`);
+        const notice = page.locator(`${EDITOR} ${id("field-distribution-status")}`);
+        await expect(notice).toHaveAttribute("data-state", "empty");
         await expect(notice).toContainText("No WSL distributions are installed");
         await expect(notice).toContainText("wsl --install");
+        await expect(page.locator(`${EDITOR} ${id("field-distribution-refresh")}`)).toBeVisible();
         await expect(page.locator(`${EDITOR} ${id("connection-editor-env-var-hint")}`)).toHaveCount(
           0
         );
-        await notice.evaluate((el) => el.scrollIntoView({ block: "start" }));
+        await page
+          .locator(`${EDITOR} ${id("dynamic-field-distribution")}`)
+          .evaluate((el) => el.scrollIntoView({ block: "start" }));
         await restPointer(page);
         await CAPTURES.shoot(page, "wsl-no-distributions", win, theme, EDITOR);
       });
@@ -512,10 +551,15 @@ for (const win of CAPTURE_WINDOWS) {
           theme
         );
         await openEditor(page, STALE_WSL_ROW.id);
-        const select = page.locator(`${EDITOR} ${id("field-distribution")}`);
-        await expect(select).toContainText("Ubuntu-22.04 (not found)");
-        await expect(select).toBeEnabled();
-        await expect(page.locator(`${EDITOR} ${id("field-distribution-stale")}`)).toBeVisible();
+        const input = page.locator(`${EDITOR} ${id("field-distribution")}`);
+        await expect(input).toHaveValue("Ubuntu-22.04");
+        await expect(input).toBeEnabled();
+        await expect(page.locator(`${EDITOR} ${id("field-distribution-unlisted")}`)).toContainText(
+          "is not available on this computer any more"
+        );
+        await expect(page.locator(`${EDITOR} ${id("field-distribution-status")}`)).toHaveText(
+          "1 distribution found"
+        );
         await page
           .locator(`${EDITOR} ${id("dynamic-field-distribution")}`)
           .evaluate((el) => el.scrollIntoView({ block: "start" }));
@@ -547,6 +591,48 @@ for (const win of CAPTURE_WINDOWS) {
         });
         await restPointer(page);
         await CAPTURES.shoot(page, "ssh-new", win, theme, EDITOR);
+      });
+
+      // #9446: host and user typed for SSH survive picking Telnet; the port
+      // follows the type.
+      test("Type change: SSH to Telnet keeps host and user", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await openNewSshEditor(page);
+        const editor = page.locator(EDITOR);
+        await editor.locator(id("field-host")).fill("switch-core.lab.example");
+        await editor.locator(id("field-username")).fill("admin");
+        await editor.locator(id("connection-editor-type-select")).click();
+        await page.getByRole("option", { name: /^Telnet/ }).click();
+        await expect(editor.locator(id("field-host"))).toHaveValue("switch-core.lab.example");
+        await expect(editor.locator(id("field-port"))).toHaveValue("23");
+        await expect(editor.locator(id("connection-editor-name-input"))).toHaveAttribute(
+          "placeholder",
+          "admin@switch-core.lab.example"
+        );
+        await editor.locator(id("connection-editor-type-select")).evaluate((el) => {
+          (document.activeElement as HTMLElement | null)?.blur();
+          for (let node = el.parentElement; node; node = node.parentElement) node.scrollTop = 0;
+        });
+        await restPointer(page);
+        await CAPTURES.shoot(page, "ssh-to-telnet", win, theme, EDITOR);
+      });
+
+      // #9446: a saved connection switched to a type without its fields says
+      // in one line under Type what will not be saved.
+      test("Type change: a saved connection names what it drops", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await openEditor(page, ROWS.telnet.id);
+        const editor = page.locator(EDITOR);
+        await editor.locator(id("connection-editor-type-select")).click();
+        await page.getByRole("option", { name: /^VNC/ }).click();
+        const note = editor.locator(id("connection-editor-type-drop-note"));
+        await expect(note).toContainText("apply to VNC and won't be saved.");
+        await editor.locator(id("connection-editor-type-select")).evaluate((el) => {
+          (document.activeElement as HTMLElement | null)?.blur();
+          for (let node = el.parentElement; node; node = node.parentElement) node.scrollTop = 0;
+        });
+        await restPointer(page);
+        await CAPTURES.shoot(page, "type-drop-note", win, theme, EDITOR);
       });
 
       // #8298: a blocked save names every field still needed, each a link,

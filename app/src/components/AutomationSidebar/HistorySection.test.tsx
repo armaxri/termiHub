@@ -749,6 +749,25 @@ describe("HistorySection (#5818, slice 9)", () => {
       expect(query("automation-run-origin-run-2")!.textContent).toBe("Schedule “Every night”");
     });
 
+    it("name you and the schedule of a run its Run now… started (#9564)", () => {
+      const runNow = {
+        at: "2026-09-26T10:00:00Z",
+        outcome: "completed",
+        manual: true,
+        runIds: ["run-1"],
+      };
+      const deploys = { ...nightly, id: "s3", name: "Deploys", history: [runNow] } as ScheduleView;
+      useAppStore.setState({ schedules: [nightly, deploys] });
+      render(RUNS);
+      expect(query("automation-run-tag-run-1")!.textContent).toBe(
+        "by you, from schedule “Deploys”"
+      );
+      act(() => query("automation-run-toggle-run-1")!.click());
+      expect(query("automation-run-origin-run-1")!.textContent).toBe(
+        "You, from schedule “Deploys”"
+      );
+    });
+
     it("show without any run, and are narrowed with the rest", () => {
       render([], "a3");
       expect(query("automation-history-empty")).not.toBeNull();

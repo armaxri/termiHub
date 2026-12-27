@@ -81,6 +81,7 @@ export type ConnectionErrorKind =
   | "helper-unavailable"
   | "security-unsupported"
   | "image-unavailable"
+  | "user-not-found"
   | "other";
 
 /**
@@ -123,6 +124,8 @@ const CODE_TO_KIND: Partial<Record<IpcErrorCode, Exclude<ConnectionErrorKind, "o
   security_unsupported: "security-unsupported",
   // A container image the runtime could not get (#8754).
   image_unavailable: "image-unavailable",
+  // A WSL / Docker shell user the target does not have (#9507).
+  user_not_found: "user-not-found",
 };
 
 /**
@@ -173,6 +176,25 @@ function wslDistributionHint(context: ConnectionErrorHintContext): ConnectionErr
         command: `wsl --install -d ${name}`,
       }
     : { text: t("connection.hint.notFound.wsl") };
+}
+
+/**
+ * The hint for a shell user the target does not have (#9507): names the user
+ * and the distribution or container, then points at the User setting.
+ */
+function shellUserHint(
+  family: BackendFamily,
+  context: ConnectionErrorHintContext
+): ConnectionErrorHint {
+  const user = context.shellUser?.trim();
+  const distribution = context.distribution?.trim();
+  if (family === "wsl" && user && distribution) {
+    return { text: tf("connection.hint.userNotFound.wslNamed", { user, distribution }) };
+  }
+  if (family === "docker" && user) {
+    return { text: tf("connection.hint.userNotFound.dockerNamed", { user }) };
+  }
+  return { text: t("connection.hint.userNotFound") };
 }
 
 /** Whether a rejected trust decision on `family` was about a certificate, not an SSH host key. */
@@ -226,6 +248,9 @@ const HINT_LED_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
   // The heading names the method and the hint what the server accepts; the
   // backend's sentence goes behind Details (#8842).
   "auth-method",
+  // The hint names the user and the User setting; the backend's sentence
+  // goes behind Details (#9507).
+  "user-not-found",
 ]);
 
 /**
@@ -269,6 +294,8 @@ export function startsAShell(sessionType: string, dockerExec = false): boolean {
 const LOCAL_START_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
   "not-found",
   "permission",
+  // The shell's user does not exist in the distribution or container (#9507).
+  "user-not-found",
   "other",
 ]);
 
@@ -283,6 +310,8 @@ const LOCAL_START_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
  * A rejected sign-in names itself too (#8465): a key the SSH server refused
  * (`authMethod` `"key"`) apart from a rejected password or login.
  * An image the runtime could not get names the `image` when known (#8754).
+ * A stopped Compose service (`composeService` set) is headed as a service,
+ * not a container (#9503).
  */
 export function connectionErrorHeading(
   kind: ConnectionErrorKind,
@@ -291,7 +320,8 @@ export function connectionErrorHeading(
   containerRuntime?: string,
   serialPort?: string,
   authMethod?: string,
-  image?: string
+  image?: string,
+  composeService?: string
 ): string | null {
   // A shell is started, not connected to (#6749). A missing container still
   // names itself (#6631), as does a missing WSL distribution (#6991).
@@ -351,7 +381,9 @@ export function connectionErrorHeading(
       return t("connection.heading.hostKeyRevoked");
     // Only the container backend raises these today (#6588).
     case "not-running":
-      return t("connection.heading.notRunning");
+      return composeService?.trim()
+        ? t("connection.heading.notRunning.composeService")
+        : t("connection.heading.notRunning");
     case "runtime-unavailable":
       // Named after the runtime the connection uses (#6993).
       return family === "docker"
@@ -613,12 +645,16 @@ export interface ConnectionErrorHintContext {
   keyPath?: string;
   /** The existing container a Docker connection attaches to, as configured (#6631). */
   containerName?: string;
+  /** The Compose service (`project/service`) a Docker connection attaches to (#9503). */
+  composeService?: string;
   /** A Docker connection's `runtime` setting: docker, podman or auto (#6993). */
   containerRuntime?: string;
   /** The shell a local connection starts, when it names one (#6749). */
   shellProgram?: string;
   /** The distribution a WSL connection starts (#6991). */
   distribution?: string;
+  /** The user a WSL or Docker shell is set to run as (#9507). */
+  shellUser?: string;
   /** The tab was opened from a saved connection, so it has settings to edit (#6749). */
   savedConnection?: boolean;
   /** How an SSH connection signs in (`password`, `key`, …): a key gets its own hint (#7075). */
@@ -818,9 +854,16 @@ export function connectionErrorHint(
         ? { text: t("connection.hint.hostKeyRevoked") }
         : null;
     case "not-running":
-      // A stopped container attached to by name (#6588); the failure screen
-      // offers to start it (#6993).
+      // A stopped container attached to by name (#6588), or a stopped
+      // Compose service (#9503); the failure screen offers to start it (#6993).
       if (family !== "docker") return null;
+      if (context.composeService?.trim()) {
+        return {
+          text: tf("connection.hint.notRunning.composeServiceNamed", {
+            name: context.composeService.trim(),
+          }),
+        };
+      }
       return context.containerName?.trim()
         ? {
             text: tf("connection.hint.notRunning.dockerNamed", {
@@ -876,6 +919,8 @@ export function connectionErrorHint(
             : "connection.hint.securityUnsupported"
         ),
       };
+    case "user-not-found":
+      return shellUserHint(family, context);
     case "image-unavailable":
       // Only a new-container connect pulls an image (#8754).
       return {
@@ -938,6 +983,9 @@ export function editFieldsForFailure(
       return ["keyPath", "sshKeyPath"];
     case "runtime-unavailable":
       return family === "docker" ? ["runtime"] : defaultEditFields(family);
+    // A shell user the target does not have is fixed in the User setting (#9507).
+    case "user-not-found":
+      return ["user"];
     // An image the runtime could not get is fixed in the Image setting (#8754).
     case "image-unavailable":
       return family === "docker" ? ["image"] : defaultEditFields(family);

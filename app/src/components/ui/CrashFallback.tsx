@@ -142,9 +142,22 @@ export function CrashFallback({
         <p className="ui-crash__message" data-testid={`${testId}-message`}>
           {error.message || "Unknown error"}
         </p>
-        <p className="ui-crash__hint" data-testid={`${testId}-hint`}>
-          {keepsFailing ? keepsFailingHint : hint}
-        </p>
+        {keepsFailing ? (
+          // The escalation names the way out, so it carries the warning glyph
+          // and reads stronger than the first-crash hint (#9398).
+          <p className="ui-crash__hint" data-keeps-failing="true" data-testid={`${testId}-hint`}>
+            <MEANING_ICONS.warning
+              className={`ui-crash__hint-icon ${MEANING_TONE_CLASS.warning}`}
+              size={ICON_SIZE.sm}
+              aria-hidden="true"
+            />
+            {keepsFailingHint}
+          </p>
+        ) : (
+          <p className="ui-crash__hint" data-testid={`${testId}-hint`}>
+            {hint}
+          </p>
+        )}
         {note && <p className="ui-crash__note">{note}</p>}
         <div className="ui-crash__actions">
           <Button

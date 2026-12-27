@@ -43,13 +43,17 @@ function showInterruptedPasteNotice(paste: InterruptedFolderPaste): void {
 }
 
 /**
- * Continue an interrupted paste from its notice: a loading toast that resolves
+ * Continue an interrupted paste from its notice: a progress toast that resolves
  * into success, or back into the notice (with its Retry) on failure — so a
  * half-copied folder is never reported as complete.
  */
 export async function retryFromNotice(paste: InterruptedFolderPaste): Promise<void> {
   const name = folderName(paste.source.path);
-  const toastId = toast.loading(`Finishing “${name}”…`);
+  // The shared progress toast (#9518): Hide while the missing files copy.
+  const toastId = toast.progress({
+    id: `folder-paste-retry-${paste.id}`,
+    title: `Finishing “${name}”…`,
+  });
   try {
     await retryInterruptedFolderPaste(paste);
     // toast-policy: background — an interrupted paste from an earlier run finished

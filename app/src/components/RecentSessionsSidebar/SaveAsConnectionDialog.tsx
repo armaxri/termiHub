@@ -34,6 +34,9 @@ const AUTH_OPTIONS = [
   { value: "agent", label: "Agent" },
 ];
 
+/** The Name field's error while it is blank, as the connection editor words it. */
+const NAME_REQUIRED = "Name is required.";
+
 /** Generate a unique connection id. */
 function generateConnectionId(): string {
   return newId("conn");
@@ -128,6 +131,9 @@ export function SaveAsConnectionDialog({
     setPassword("");
   }, [entry, inner, hostKey]);
 
+  // A blank name is a slip the field shows in place, never a toast (#9501).
+  const nameError = name.trim() === "" ? NAME_REQUIRED : undefined;
+
   const folderOptions = useMemo(
     () => [
       { value: NO_FOLDER, label: "No folder" },
@@ -139,10 +145,8 @@ export function SaveAsConnectionDialog({
   const handleSave = async () => {
     if (!entry) return;
     const trimmed = name.trim();
-    if (!trimmed) {
-      toast.error("Enter a name for the connection");
-      return;
-    }
+    // Save is disabled while the name is blank; the field says why (#9501).
+    if (!trimmed) return;
 
     const newInner: Record<string, unknown> = { ...inner };
     newInner[hostKey] = host.trim();
@@ -200,18 +204,24 @@ export function SaveAsConnectionDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={handleSave} data-testid="save-as-connection-submit">
+          <Button
+            variant="primary"
+            onClick={handleSave}
+            disabled={nameError !== undefined}
+            data-testid="save-as-connection-submit"
+          >
             Save connection
           </Button>
         </>
       }
     >
-      <Field label="Name" htmlFor="save-as-connection-name">
+      <Field label="Name" htmlFor="save-as-connection-name" required error={nameError}>
         <Input
           id="save-as-connection-name"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Connection name"
+          aria-required
           data-testid="save-as-connection-name"
         />
       </Field>

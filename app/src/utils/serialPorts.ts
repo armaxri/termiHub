@@ -2,7 +2,7 @@ import type { RememberedSerialDevice } from "@/types/generated/RememberedSerialD
 import type { SerialPortInfo } from "@/types/generated/SerialPortInfo";
 import { useAppStore } from "@/store/appStoreHandle";
 import { currentSettingsView } from "@/store/settingsBridge";
-import { clock, type TimerHandle } from "./clock";
+import { cancelDebouncedWrite, debounceWrite } from "./debouncedWrites";
 import { compareNames } from "./locale";
 
 /**
@@ -205,7 +205,12 @@ export function nextSerialDeviceMemory(
  * so a listing made before the settings loaded does not overwrite them.
  */
 const learned = new Map<string, RememberedSerialDevice>();
-let saveTimer: TimerHandle | undefined;
+/**
+ * The debounced save's key. Going through {@link debounceWrite} means quitting
+ * writes a waiting save at once, and a test's waiting save is dropped when the
+ * test ends instead of firing into the next one, its mocks gone.
+ */
+const SAVE_KEY = "serialDeviceMemory";
 
 function storedSerialDevices(): RememberedSerialDevice[] {
   return sanitizeSerialDeviceMemory(currentSettingsView().serialDeviceMemory);
@@ -236,14 +241,12 @@ function writeSerialDeviceMemory(next: RememberedSerialDevice[]): void {
 
 /** Save the remembered identities now (also what the debounced save runs). */
 export function saveSerialDeviceMemory(): void {
-  clock.clearTimeout(saveTimer);
-  saveTimer = undefined;
+  cancelDebouncedWrite(SAVE_KEY);
   writeSerialDeviceMemory(rememberedSerialDevices());
 }
 
 function scheduleSave(): void {
-  clock.clearTimeout(saveTimer);
-  saveTimer = clock.setTimeout(saveSerialDeviceMemory, SERIAL_DEVICE_SAVE_DELAY_MS);
+  debounceWrite(SAVE_KEY, SERIAL_DEVICE_SAVE_DELAY_MS, saveSerialDeviceMemory);
 }
 
 /**
@@ -299,14 +302,12 @@ export function lastSeenSerialDevice(path: string, host?: string): SerialPortDev
  */
 export function forgetSerialDevicesOfHost(host: string): void {
   for (const [key, entry] of learned) if (entry.host === host) learned.delete(key);
-  clock.clearTimeout(saveTimer);
-  saveTimer = undefined;
+  cancelDebouncedWrite(SAVE_KEY);
   writeSerialDeviceMemory(rememberedSerialDevices().filter((e) => e.host !== host));
 }
 
 /** Forget this session's identities and drop an unsaved change (tests). */
 export function forgetSerialDevices(): void {
   learned.clear();
-  clock.clearTimeout(saveTimer);
-  saveTimer = undefined;
+  cancelDebouncedWrite(SAVE_KEY);
 }

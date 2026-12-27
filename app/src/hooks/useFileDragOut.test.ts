@@ -6,7 +6,7 @@
  * the staged copies are reused, and failures are cleaned up.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import type { ToastFailure } from "@/components/ui/Toast/toast";
+import type { ToastFailure, ToastProgress } from "@/components/ui/Toast/toast";
 import { failureTo } from "@/test/toastFailure";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -26,6 +26,7 @@ const api = vi.hoisted(() => ({
   dragOutStageSession: vi.fn(),
   sessionDownload: vi.fn(),
   sessionListFiles: vi.fn(),
+  transferCancel: vi.fn(),
 }));
 
 vi.mock("@/services/api", async () => {
@@ -47,6 +48,7 @@ const toasts = vi.hoisted(() => ({
   },
   info: vi.fn(),
   loading: vi.fn(() => "toast-id"),
+  progress: vi.fn((_spec: ToastProgress) => "toast-id"),
   dismiss: vi.fn(),
 }));
 vi.mock("@/components/ui/Toast", async () => {
@@ -112,6 +114,7 @@ beforeEach(() => {
     paths: rows.map((r) => `/cache/drag-out/2/${r.name}`),
   }));
   api.sessionListFiles.mockResolvedValue([]);
+  api.transferCancel.mockResolvedValue(true);
   api.sessionDownload.mockImplementation(
     async (
       _s: string,
@@ -193,6 +196,61 @@ describe("useFileDragOut — remote (SFTP / FTP) pane", () => {
       "/cache/drag-out/1/a.txt",
       "/cache/drag-out/1/b.txt",
     ]);
+  });
+
+  it("shows the staging in the progress toast with Hide and Stop (#9518)", async () => {
+    const dragOut = mountDragOut(SFTP);
+    dragOut([entry("/srv/a.txt")], control(true));
+    await flushAsync();
+    expect(toasts.progress).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Preparing “a.txt” to drag out…",
+        onStop: expect.any(Function),
+      })
+    );
+    expect(toasts.loading).not.toHaveBeenCalled();
+  });
+
+  it("Stop cancels the queued downloads, starts no more and drags nothing (#9518)", async () => {
+    const finish: (() => void)[] = [];
+    api.sessionDownload.mockImplementation(
+      (
+        _s: string,
+        remotePath: string,
+        _l: string,
+        _overwrite: boolean,
+        onRegistered?: (id: string) => void
+      ) => {
+        onRegistered?.(`t-${remotePath}`);
+        return new Promise<number>((resolve) => finish.push(() => resolve(42)));
+      }
+    );
+    const dragOut = mountDragOut(SFTP);
+    const files = Array.from({ length: 6 }, (_, i) => entry(`/srv/f${i}`));
+    dragOut(files, control(true));
+    await flushAsync();
+    // Four run at once; the other two wait for a free slot.
+    expect(api.sessionDownload).toHaveBeenCalledTimes(4);
+
+    act(() => toasts.progress.mock.calls[0][0].onStop?.());
+    expect(api.transferCancel.mock.calls.map((c: unknown[]) => c[0])).toEqual([
+      "t-/srv/f0",
+      "t-/srv/f1",
+      "t-/srv/f2",
+      "t-/srv/f3",
+    ]);
+    // Even the ones that land after the Stop start nothing more.
+    finish.forEach((done) => done());
+    await flushAsync();
+
+    expect(api.sessionDownload).toHaveBeenCalledTimes(4);
+    expect(api.dragOutStart).not.toHaveBeenCalled();
+    expect(api.dragOutDiscardStaging).toHaveBeenCalledWith("/cache/drag-out/1");
+    expect(stagedDragOutCache.size).toBe(0);
+    expect(toasts.error).not.toHaveBeenCalled();
+    expect(toasts.info).not.toHaveBeenCalled();
+    expect(toasts.success).not.toHaveBeenCalled();
+    expect(toasts.dismiss).toHaveBeenCalledWith("toast-id");
   });
 
   it("says the files are ready when the pointer was released, then reuses the staged copy", async () => {
@@ -312,6 +370,10 @@ describe("useFileDragOut — byte-based (Docker / agent) pane", () => {
       { path: "/app/a.txt", name: "a.txt", isDirectory: false },
       { path: "/app/conf", name: "conf", isDirectory: true },
     ]);
+    // The backend stages it in one call, which cannot be stopped: Hide only (#9518).
+    expect(toasts.progress).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Preparing 2 items to drag out…", onStop: undefined })
+    );
     // Only remote paths/names cross IPC — the webview never picks a local path.
     expect(api.dragOutCreateStaging).not.toHaveBeenCalled();
     expect(api.sessionDownload).not.toHaveBeenCalled();

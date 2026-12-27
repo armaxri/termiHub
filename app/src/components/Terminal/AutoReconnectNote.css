@@ -1,0 +1,16 @@
+/* Why a dropped session is not retrying (#5831, #9544), shared by the
+   terminal's session-end strip and the remote desktop's ended state. #5744:
+   --text-secondary misses AA on the warning tint; the tint and icon carry the
+   cue, so the note inherits its container's text color. */
+.auto-reconnect-note {
+  margin: 0;
+}
+
+/* The note's "Turn on auto-reconnect…" link (#7545): it reads as part of the
+   sentence, in the note's size; primary text with the underline keeps AA on
+   the warning tint (#5744). */
+.auto-reconnect-note__link {
+  font-size: inherit;
+  vertical-align: baseline;
+  color: var(--text-primary);
+}

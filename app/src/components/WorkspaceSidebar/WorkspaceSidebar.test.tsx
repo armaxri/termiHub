@@ -272,6 +272,7 @@ describe("WorkspaceSidebar", () => {
       "Edit…",
       "Rename",
       "Duplicate",
+      "Move to folder",
       "Move up",
       "Move down",
       "---",

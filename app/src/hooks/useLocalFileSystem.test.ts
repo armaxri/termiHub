@@ -67,6 +67,7 @@ const toastMock = vi.hoisted(() => ({
   failure: vi.fn(),
   info: vi.fn(),
   loading: vi.fn(() => "toast-id"),
+  progress: vi.fn(() => "toast-id"),
   dismiss: vi.fn(),
 }));
 vi.mock("@/components/ui/Toast", async (importOriginal) => ({
@@ -348,7 +349,6 @@ describe("useLocalFileSystem — uploadFileFromPath API call", () => {
 // ── Full hook-surface coverage: each action wires the right api call ───────────
 // These render the real hook (not the extracted pure helpers above) so the
 // useCallback closures and their store/api plumbing are exercised end-to-end.
-import { save } from "@tauri-apps/plugin-dialog";
 import type { FileEntry } from "@/types/connection";
 import {
   folderPasteBegin,
@@ -504,31 +504,6 @@ describe("useLocalFileSystem — action wiring", () => {
     expect(vi.mocked(vscodeOpenLocal)).toHaveBeenCalledWith("/home/user/file.ts");
   });
 
-  it("downloadFile copies to the chosen save target (the backend detects a folder)", async () => {
-    vi.mocked(save).mockResolvedValueOnce("/dest/copy");
-    const api = await mountHook("/home/user", [
-      {
-        name: "docs",
-        path: "/home/user/docs",
-        isDirectory: true,
-        size: 0,
-        modified: "",
-        permissions: null,
-        writable: null,
-      },
-    ]);
-    await act(async () => {
-      await api.downloadFile("/home/user/docs", "docs");
-    });
-    expect(vi.mocked(localCopyStart)).toHaveBeenCalledWith(
-      "/home/user/docs",
-      "/dest/copy",
-      true,
-      expect.any(Function),
-      expect.any(Function)
-    );
-  });
-
   it("downloadEntryTo words its feedback as a saved copy (#8945)", async () => {
     const api = await mountHook();
     const sub: FileEntry = {
@@ -550,17 +525,10 @@ describe("useLocalFileSystem — action wiring", () => {
       expect.any(Function),
       expect.any(Function)
     );
-    expect(toastMock.loading).toHaveBeenCalledWith("Saving a copy of sub…");
+    expect(toastMock.progress).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Saving a copy of sub…" })
+    );
     expect(toastMock.success).toHaveBeenCalledWith("Saved a copy of sub", { id: "toast-id" });
-  });
-
-  it("downloadFile is a no-op when the save dialog is cancelled", async () => {
-    vi.mocked(save).mockResolvedValueOnce(null);
-    const api = await mountHook();
-    await act(async () => {
-      await api.downloadFile("/home/user/file.txt", "file.txt");
-    });
-    expect(vi.mocked(localCopyStart)).not.toHaveBeenCalled();
   });
 
   it("copyEntry stores a local copy clipboard", async () => {
@@ -1032,21 +1000,6 @@ describe("useLocalFileSystem — action wiring", () => {
         "/dest/big.iso",
       ]);
     });
-
-    it("downloadFile reports a Save-as picker that fails to open", async () => {
-      vi.mocked(save).mockRejectedValueOnce(new Error("dialog unavailable"));
-      const api = await mountHook("/home/user");
-      await act(async () => {
-        await expect(api.downloadFile("/home/user/a.txt", "a.txt")).resolves.toBeUndefined();
-      });
-      expect(toastMock.failure).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: "Couldn't save \u201ca.txt\u201d",
-          reason: expect.objectContaining({ message: "dialog unavailable" }),
-        })
-      );
-      expect(vi.mocked(localCopyStart)).not.toHaveBeenCalled();
-    });
   });
   describe("session → local paste (#3563)", () => {
     const remoteFile = (name: string, dir = "/srv"): FileEntry => ({
@@ -1097,7 +1050,9 @@ describe("useLocalFileSystem — action wiring", () => {
         localPath: "/home/user/a.log",
       });
       // The queued leg's event path owns the success toast; the pending one is dismissed.
-      expect(toastMock.loading).toHaveBeenCalledWith("Pasting “a.log”…");
+      expect(toastMock.progress).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Pasting “a.log”…" })
+      );
       expect(toastMock.dismiss).toHaveBeenCalledWith("toast-id");
       expect(toastMock.failure).not.toHaveBeenCalled();
       // A copy keeps the clipboard.

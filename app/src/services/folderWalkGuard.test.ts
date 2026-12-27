@@ -3,11 +3,12 @@
  * up to {@link MAX_FOLDER_COPY_ENTRIES} entries, counted page by page, and a
  * large walk shows how far it got in one toast that updates in place.
  */
+import type { ToastProgress } from "@/components/ui/Toast/toast";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { FileEntry } from "@/types/connection";
 
 const ui = vi.hoisted(() => ({
-  toast: { failure: vi.fn(), loading: vi.fn(), dismiss: vi.fn() },
+  toast: { failure: vi.fn(), progress: vi.fn((spec: ToastProgress) => spec.id), dismiss: vi.fn() },
 }));
 vi.mock("@/components/ui", () => ui);
 
@@ -97,7 +98,7 @@ describe("FolderWalkGuard progress", () => {
     const walk = new FolderWalkGuard();
     walk.count(FOLDER_WALK_PROGRESS_FROM - 1);
     walk.report();
-    expect(ui.toast.loading).not.toHaveBeenCalled();
+    expect(ui.toast.progress).not.toHaveBeenCalled();
     expect(ui.toast.dismiss).not.toHaveBeenCalled();
   });
 
@@ -106,16 +107,16 @@ describe("FolderWalkGuard progress", () => {
     walk.count(FOLDER_WALK_PROGRESS_FROM);
     walk.count(FOLDER_WALK_PROGRESS_STEP - 1);
     walk.count(1);
-    expect(ui.toast.loading).toHaveBeenCalledTimes(2);
-    const [first, second] = ui.toast.loading.mock.calls;
-    expect(first[0]).toBe("Copying a large folder: 10,000 items found so far…");
-    expect(second[0]).toBe("Copying a large folder: 20,000 items found so far…");
-    // One toast, updated in place, kept out of the history.
-    expect(second[1]).toEqual(first[1]);
-    expect(first[1].history).toBe(false);
+    expect(ui.toast.progress).toHaveBeenCalledTimes(2);
+    const [[first], [second]] = ui.toast.progress.mock.calls;
+    expect(first.title).toBe("Copying a large folder: 10,000 items found so far…");
+    expect(second.title).toBe("Copying a large folder: 20,000 items found so far…");
+    // One progress toast, updated in place: it offers Hide, and no Stop (#9518).
+    expect(second.id).toBe(first.id);
+    expect(first.onStop).toBeUndefined();
 
     walk.report();
-    expect(ui.toast.dismiss).toHaveBeenCalledWith(first[1].id);
+    expect(ui.toast.dismiss).toHaveBeenCalledWith(first.id);
   });
 
   it("gives each walk its own toast", () => {
@@ -123,7 +124,7 @@ describe("FolderWalkGuard progress", () => {
     const b = new FolderWalkGuard();
     a.count(FOLDER_WALK_PROGRESS_FROM);
     b.count(FOLDER_WALK_PROGRESS_FROM);
-    const ids = ui.toast.loading.mock.calls.map((c) => c[1].id);
+    const ids = ui.toast.progress.mock.calls.map(([spec]) => spec.id);
     expect(new Set(ids).size).toBe(2);
   });
 

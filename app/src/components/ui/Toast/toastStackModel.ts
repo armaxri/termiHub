@@ -96,6 +96,11 @@ export interface StackOverflow {
   /** How many of those are failures or warnings. */
   hiddenFailures: number;
   /**
+   * How many toasts "Dismiss all" takes down (#9499): every toast on the stack
+   * or held back, except loading toasts (work in progress keeps its toast).
+   */
+  dismissable: number;
+  /**
    * The user expanded a short window's stack with "+N more" (#8766). It stays
    * expanded until the stack is empty again.
    */
@@ -161,7 +166,7 @@ let heldCount = 0;
 /** Ids of the held toasts that are failures or warnings (#8878). */
 let heldFailureIds: readonly (string | number)[] = [];
 let expanded = false;
-let overflow: StackOverflow = { hidden: 0, hiddenFailures: 0, expanded: false };
+let overflow: StackOverflow = { hidden: 0, hiddenFailures: 0, dismissable: 0, expanded: false };
 const listeners = new Set<() => void>();
 /** Told the ids of the failures out of view after every change. */
 let visibilityListener: ((hiddenFailures: readonly (string | number)[]) => void) | null = null;
@@ -177,12 +182,14 @@ function publish(): void {
   const next: StackOverflow = {
     hidden: hidden.length + heldCount,
     hiddenFailures: hiddenFailures.length,
+    dismissable: entries.filter((e) => e.kind !== "loading").length + heldCount,
     expanded,
   };
   visibilityListener?.(hiddenFailures);
   if (
     next.hidden === overflow.hidden &&
     next.hiddenFailures === overflow.hiddenFailures &&
+    next.dismissable === overflow.dismissable &&
     next.expanded === overflow.expanded
   ) {
     return;
@@ -274,6 +281,11 @@ export function getStackCapacity(): number {
 /** The toasts on the stack, newest first. */
 export function getStackEntries(): readonly StackEntry[] {
   return entries;
+}
+
+/** The ids of the failures and warnings held back right now (#8878). */
+export function getStackHeldFailureIds(): readonly (string | number)[] {
+  return heldFailureIds;
 }
 
 /** How many toasts are out of view right now, outside React. */

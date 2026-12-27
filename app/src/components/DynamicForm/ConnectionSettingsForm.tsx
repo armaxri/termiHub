@@ -28,6 +28,7 @@ import {
   type KeyPassphraseHandoff,
 } from "./generatedKeyPassphrase";
 import { SshKeyInstallContext, type SshKeyInstallTarget } from "./sshKeyInstall";
+import type { DetectedTargetSource } from "./SchemaTargetField";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
@@ -195,17 +196,12 @@ interface ConnectionSettingsFormProps {
    */
   afterGroup?: readonly GroupSlot[];
   /**
-   * Content rendered in place of the select with `key` while it offers no
-   * option at all — e.g. the WSL form's "No WSL distributions are installed"
-   * notice instead of an empty, locked Distribution select (#6991).
+   * The schema field shown as the shared detected-target picker (#9505) —
+   * e.g. WSL's Distribution, with Refresh, its default marked and one status
+   * line. A notice named by `unavailableNoticeKey` is not rendered on its
+   * own: its message becomes the picker's status line.
    */
-  emptySelectNotice?: { key: string; node: React.ReactNode };
-  /**
-   * Renders the notice field with `key` in place of the plain schema notice,
-   * given its message — e.g. the WSL form's "couldn't list your distributions"
-   * notice with a Refresh action (#8848).
-   */
-  noticeOverride?: { key: string; render: (message: string) => React.ReactNode };
+  detectedTarget?: DetectedTargetSource;
   /**
    * A compact action rendered beside the label of the field with `key` — e.g.
    * "Fill from ~/.ssh/config…" next to Host (#5835), so a helper does not push
@@ -233,6 +229,13 @@ interface ConnectionSettingsFormProps {
    * shell's variables override workspace variables of the same name (#6995).
    */
   fieldNote?: { key: string; text: string };
+  /**
+   * Problems found outside the schema, by field key — e.g. that a local
+   * shell's custom shell path was not found (#9502). A shown field's problem
+   * blocks validity like a schema error and shows under the field at once,
+   * as it is checked while typing. A schema error on the same field wins.
+   */
+  fieldProblems?: Readonly<Record<string, string>>;
   /**
    * Receives the passphrase a key made with "Generate new key…" was given
    * (#7075), so the editor can use it instead of asking for it again. Omitted:
@@ -277,10 +280,10 @@ export function ConnectionSettingsForm({
   afterGroup,
   labelAction,
   leadNote,
-  emptySelectNotice,
-  noticeOverride,
+  detectedTarget,
   showAllErrors = false,
   fieldNote,
+  fieldProblems,
   onGeneratedKeyPassphrase,
   sshKeyInstall,
 }: ConnectionSettingsFormProps) {
@@ -521,13 +524,14 @@ export function ConnectionSettingsForm({
     const visibleErrors: Record<string, string> = {};
     for (const group of schema.groups) {
       for (const field of group.fields) {
-        if (isShown(field) && errorMap[field.key]) {
-          visibleErrors[field.key] = errorMap[field.key];
+        const error = errorMap[field.key] ?? fieldProblems?.[field.key];
+        if (isShown(field) && error) {
+          visibleErrors[field.key] = error;
         }
       }
     }
     return { valid: Object.keys(visibleErrors).length === 0, errors: visibleErrors };
-  }, [schemaErrors, isShown, schema]);
+  }, [schemaErrors, isShown, schema, fieldProblems]);
 
   // Only propagate when the reported validity actually changes, so typing more
   // characters into an already-valid (or already-invalid, same-errors) field
@@ -641,16 +645,9 @@ export function ConnectionSettingsForm({
                         // Display-only notice fields carry no value, so they render
                         // standalone rather than through a react-hook-form Controller.
                         // Their message may name live values as `{{fieldKey}}` (#4198).
-                        emptySelectNotice?.key === field.key &&
-                        field.fieldType.type === "select" &&
-                        field.fieldType.options.length === 0 ? (
-                          <React.Fragment key={field.key}>{emptySelectNotice.node}</React.Fragment>
-                        ) : field.fieldType.type === "notice" &&
-                          noticeOverride?.key === field.key ? (
-                          <React.Fragment key={field.key}>
-                            {noticeOverride.render(field.description ?? "")}
-                          </React.Fragment>
-                        ) : field.fieldType.type === "notice" ? (
+                        field.fieldType.type === "notice" &&
+                        detectedTarget?.unavailableNoticeKey === field.key ? null : field.fieldType
+                            .type === "notice" ? (
                           <DynamicField
                             key={field.key}
                             field={
@@ -702,7 +699,8 @@ export function ConnectionSettingsForm({
                                 error={
                                   revealedKeys.has(field.key)
                                     ? validity.errors[field.key]
-                                    : undefined
+                                    : // Checked while typing, so shown at once (#9502).
+                                      fieldProblems?.[field.key] && validity.errors[field.key]
                                 }
                                 credentialStorageOff={
                                   credentialStorageOff && field.key === SAVE_PASSWORD_KEY
@@ -719,6 +717,17 @@ export function ConnectionSettingsForm({
                                 )}
                                 availablePorts={availablePorts}
                                 serialPortAgentId={serialPortAgentId}
+                                detectedTarget={
+                                  detectedTarget?.key === field.key
+                                    ? {
+                                        source: detectedTarget,
+                                        unavailableReason: unavailableReasonFor(
+                                          schema,
+                                          detectedTarget
+                                        ),
+                                      }
+                                    : undefined
+                                }
                                 containerContext={
                                   field.fieldType.type === "dockerContainer"
                                     ? {
@@ -762,6 +771,22 @@ export function ConnectionSettingsForm({
 }
 
 /** The string value of the field `key` names, for a picker's host match. */
+/**
+ * The message of the schema notice saying the detected list could not be read
+ * (#8848), when the schema carries one; it becomes the picker's status line.
+ */
+function unavailableReasonFor(
+  schema: SettingsSchema,
+  source: DetectedTargetSource
+): string | undefined {
+  if (!source.unavailableNoticeKey) return undefined;
+  for (const group of schema.groups) {
+    const notice = group.fields.find((f) => f.key === source.unavailableNoticeKey);
+    if (notice) return notice.description ?? "";
+  }
+  return undefined;
+}
+
 function matchHostOf(key: string | undefined, values: Record<string, unknown>): string | undefined {
   const value = key === undefined ? undefined : values[key];
   return typeof value === "string" ? value : undefined;

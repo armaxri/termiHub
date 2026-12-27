@@ -1,6 +1,9 @@
 /**
- * Form for editing agent runtime settings (enable monitoring, file browser,
- * Docker, default shell, starting directory, log level, verbose tracing).
+ * Form for editing agent runtime settings that take effect: the agent's
+ * monitoring, file browser and Docker switches (#9472), the default shell and
+ * starting directory of new shell sessions, the background session
+ * scrollback buffer (#9466), and the agent's log level and verbose protocol
+ * tracing (#9473).
  *
  * Shown in the "Agent" tab of the connection editor when editing a remote agent
  * transport config. The default shell is picked from the shells a connected
@@ -15,14 +18,15 @@ import { SettingsField } from "@/components/Settings/SettingsField";
 import { AgentOfflineNotice } from "@/components/AgentOfflineNotice/AgentOfflineNotice";
 import { t, tf } from "@/i18n/catalog";
 
-const LOG_LEVELS = ["error", "warn", "info", "debug", "trace"] as const;
-
 /**
  * Sentinel for the "auto-detect" shell option. Radix Select reserves the empty
  * string to clear the selection, so an explicit non-empty value is required and
  * mapped back to `null` (auto-detect) at the call site.
  */
 const AUTO_DETECT_SHELL = "__auto__";
+
+/** Log levels the agent applies to its tracing filter (#9473). */
+const LOG_LEVELS = ["error", "warn", "info", "debug", "trace"] as const;
 
 interface AgentSettingsFormProps {
   settings: AgentSettings;
@@ -97,31 +101,37 @@ export function AgentSettingsForm({
 
         <SettingsField
           label="System monitoring"
-          hint="Collect CPU, memory, and disk usage from the remote host."
+          hint="Show CPU, memory and disk usage of this agent's sessions in the status bar."
         >
           <Toggle
             checked={settings.enableMonitoring}
             onCheckedChange={(v) => update("enableMonitoring", v)}
+            aria-label="System monitoring"
+            data-testid="agent-settings-monitoring-toggle"
           />
         </SettingsField>
 
         <SettingsField
           label="File browser (SFTP)"
-          hint="Browse and transfer files on the remote host via SFTP."
+          hint="Browse and transfer the files of this agent's sessions."
         >
           <Toggle
             checked={settings.enableFileBrowser}
             onCheckedChange={(v) => update("enableFileBrowser", v)}
+            aria-label="File browser (SFTP)"
+            data-testid="agent-settings-file-browser-toggle"
           />
         </SettingsField>
 
         <SettingsField
           label="Docker sessions"
-          hint="Open terminal sessions directly inside Docker containers on the remote host."
+          hint="Open terminal sessions inside Docker containers on the remote host."
         >
           <Toggle
             checked={settings.enableDocker}
             onCheckedChange={(v) => update("enableDocker", v)}
+            aria-label="Docker sessions"
+            data-testid="agent-settings-docker-toggle"
           />
         </SettingsField>
       </div>
@@ -226,7 +236,7 @@ export function AgentSettingsForm({
         <SettingsField
           label="Log level"
           htmlFor={logLevelId}
-          hint="Controls the verbosity of agent-side log output."
+          hint="Verbosity of the agent's own log. Applies at once while the agent is connected."
         >
           <Select
             id={logLevelId}
@@ -241,7 +251,7 @@ export function AgentSettingsForm({
 
         <SettingsField
           label="Verbose protocol tracing"
-          hint="Log every JSON-RPC message. Useful for debugging connection issues."
+          hint="Log every message between termiHub and the agent, with passwords and keys removed. Useful for debugging connection issues."
         >
           <Toggle
             checked={settings.verboseTracing}

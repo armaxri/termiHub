@@ -157,7 +157,7 @@ describe("AboutSettings", () => {
       btn.click();
     });
     expect(mockedOpenUrl).toHaveBeenCalledWith(
-      "https://github.com/armaxri/termiHub/blob/main/LICENSE"
+      "https://github.com/armaxri/termiHub/blob/v1.2.3/LICENSE"
     );
   });
 
@@ -175,7 +175,7 @@ describe("AboutSettings", () => {
       btn.click();
     });
     expect(mockedOpenUrl).toHaveBeenCalledWith(
-      "https://github.com/armaxri/termiHub/blob/main/docs/privacy.md"
+      "https://github.com/armaxri/termiHub/blob/v1.2.3/docs/privacy.md"
     );
   });
 
@@ -274,7 +274,10 @@ describe("AboutSettings", () => {
       await act(async () => {
         byId("about-docs-link")!.click();
       });
-      expect(mockedOpenUrl).toHaveBeenCalledWith("https://github.com/armaxri/termiHub#usage-guide");
+      // The installed version's own user guide (#9475), not the README.
+      expect(mockedOpenUrl).toHaveBeenCalledWith(
+        "https://github.com/armaxri/termiHub/blob/v1.2.3/docs/user-guide.md"
+      );
     });
 
     it("opens the installed version's release notes", async () => {

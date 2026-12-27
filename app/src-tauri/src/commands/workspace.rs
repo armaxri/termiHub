@@ -1,4 +1,5 @@
 use std::path::Path;
+use termihub_core::util::list_folders::ListFolder;
 use termihub_core::util::quote_name::quote_name;
 
 use tauri::{Emitter, Manager, State};
@@ -119,6 +120,44 @@ pub fn reorder_workspaces(
     manager: State<'_, WorkspaceManager>,
 ) -> Result<(), TerminalError> {
     manager.reorder_workspaces(&workspace_ids)
+}
+
+/// The folders of the Workspaces list, in sibling order (#9419).
+#[tauri::command]
+pub fn list_workspace_folders(
+    manager: State<'_, WorkspaceManager>,
+) -> Result<Vec<ListFolder>, TerminalError> {
+    manager.folders()
+}
+
+/// Store the whole folder list of the Workspaces list (#9419): create, rename,
+/// move, sort and the remembered collapse state. A list that does not hold
+/// together is refused.
+#[tauri::command]
+pub fn save_workspace_folders(
+    folders: Vec<ListFolder>,
+    manager: State<'_, WorkspaceManager>,
+) -> Result<(), TerminalError> {
+    manager.save_folders(folders)
+}
+
+/// Delete a workspace folder; its workspaces and subfolders move to its parent (#9419).
+#[tauri::command]
+pub fn delete_workspace_folder(
+    folder_id: String,
+    manager: State<'_, WorkspaceManager>,
+) -> Result<(), TerminalError> {
+    manager.delete_folder(&folder_id)
+}
+
+/// Put workspaces into a folder; `None` is the top level (#9419).
+#[tauri::command]
+pub fn move_workspaces_to_folder(
+    workspace_ids: Vec<String>,
+    folder_id: Option<String>,
+    manager: State<'_, WorkspaceManager>,
+) -> Result<(), TerminalError> {
+    manager.move_to_folder(&workspace_ids, folder_id.as_deref())
 }
 
 /// Duplicate a workspace by ID, returning the new workspace's ID.

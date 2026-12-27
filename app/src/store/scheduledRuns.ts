@@ -70,8 +70,11 @@ import {
   type UnattendedConnector,
 } from "./scheduledConnect";
 import { activeWorkflowRunCount, runWorkflowOnTarget } from "./slices/workflowRunOnTarget";
+import { stopWorkflowRunsOn } from "./slices/workflowRunRegistry";
 import { watchingRun } from "./slices/runFinishedNotice";
 import { terminalReconnecting } from "./slices/runRefusal";
+import { registerScheduledRunStop } from "./scheduledRunStops";
+import { stopRunningAutomation } from "@/utils/automationTabBadge";
 
 /** The store access a scheduled run needs. */
 export interface ScheduledRunStore {
@@ -159,26 +162,47 @@ async function runScheduledWorkflow(
   }
 
   const toastId = `schedule-run-${fire.token}`;
-  toast.loading(`Scheduled run “${fire.scheduleName}”`, {
+  // It types into remote hosts unattended, so its progress toast offers Stop
+  // as well as Hide (#9497): Stop starts no queued terminal and stops the runs
+  // in flight, the way a run's own Stop does; the outcome then says how far it got.
+  let stopped = false;
+  // The one Stop of this run: the toast's and the schedule row's (#9551).
+  const stop = () => {
+    stopped = true;
+    stopWorkflowRunsOn(
+      targets.map((x) => x.id),
+      tf("schedule.run.stopped", { name: fire.scheduleName })
+    );
+  };
+  toast.progress({
     id: toastId,
+    title: `Scheduled run “${fire.scheduleName}”`,
     description: `Running automation “${workflow.name}” on ${targets.length} terminal${
       targets.length === 1 ? "" : "s"
     }…`,
+    onStop: stop,
+    stopTestId: "schedule-run-stop",
+    hideTestId: "schedule-run-hide",
   });
-  const results = await runWithConcurrency(targets, WORKFLOW_FANOUT_CONCURRENCY, (target) =>
-    runWorkflowOnTarget({
-      set: store.setState,
-      get: store.getState,
-      workflow,
-      targetTabId: target.id,
-      targetSessionId: target.sessionId,
-      targetLabel: target.title,
-      paramValues: params.values,
-      triggeredBy: "scheduled",
-      fanout: {},
-      unattended: true,
-    })
-  );
+  const unregister = registerScheduledRunStop(fire.scheduleId, stop);
+  const results = await runWithConcurrency(
+    targets,
+    WORKFLOW_FANOUT_CONCURRENCY,
+    (target) =>
+      runWorkflowOnTarget({
+        set: store.setState,
+        get: store.getState,
+        workflow,
+        targetTabId: target.id,
+        targetSessionId: target.sessionId,
+        targetLabel: target.title,
+        paramValues: params.values,
+        triggeredBy: fire.manual ? "manual" : "scheduled",
+        fanout: {},
+        unattended: true,
+      }),
+    () => stopped
+  ).finally(unregister);
   const outcomes: FanoutOutcome[] = [];
   results.forEach((result, index) => {
     if (!result) return;
@@ -238,11 +262,18 @@ async function runScheduledMacro(
   // Every terminal's playback writes its own record (#5818): the attempt links
   // exactly the ones written, and fails when any of them failed.
   const recorded: AutomationRun[] = [];
-  const status = await state.playMacro(macroId, {
-    targetTabIds: targets,
-    origin: "scheduled",
-    onRecorded: (run) => recorded.push(run),
-  });
+  // The schedule row's Stop stops the playback on every terminal (#9551).
+  const unregister = registerScheduledRunStop(fire.scheduleId, () =>
+    stopRunningAutomation(store.getState(), { kind: "macro" })
+  );
+  const status = await state
+    .playMacro(macroId, {
+      targetTabIds: targets,
+      // "Run now…" is the user's run of the schedule (#9551).
+      origin: fire.manual ? "manual" : "scheduled",
+      onRecorded: (run) => recorded.push(run),
+    })
+    .finally(unregister);
   if (status === null) return skip("The automation could not be played");
   const ran = {
     targetsRun: recorded.length,

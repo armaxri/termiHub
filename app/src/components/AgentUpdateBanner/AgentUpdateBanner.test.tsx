@@ -52,7 +52,7 @@ const toastMocks = vi.hoisted(() => ({
   success: vi.fn(),
   info: vi.fn(),
   error: vi.fn(),
-  loading: vi.fn(),
+  progress: vi.fn(),
   failure: vi.fn(),
 }));
 
@@ -395,9 +395,10 @@ describe("AgentUpdateBanner", () => {
     expect(mockedApi.requestAgentDeferredUpdate).toHaveBeenCalledWith(AGENT_ID);
     // No success claimed for something still in progress.
     expect(toastMocks.success).not.toHaveBeenCalled();
-    expect(toastMocks.loading).toHaveBeenCalledTimes(1);
-    expect(toastMocks.loading.mock.calls[0][0]).toBe(`Updating the agent on ${AGENT_NAME}…`);
-    expect(toastMocks.loading.mock.calls[0][1].id).toBe(`agent-update-progress-${AGENT_ID}`);
+    expect(toastMocks.progress).toHaveBeenCalledTimes(1);
+    // The shared progress toast (#9497), with Hide while the agent restarts.
+    expect(toastMocks.progress.mock.calls[0][0].title).toBe(`Updating the agent on ${AGENT_NAME}…`);
+    expect(toastMocks.progress.mock.calls[0][0].id).toBe(`agent-update-progress-${AGENT_ID}`);
     expect(useAppStore.getState().agentUpdatesWaiting[AGENT_ID]).toEqual({
       version: "0.2.0",
       fromVersion: "0.1.0",
@@ -441,7 +442,7 @@ describe("AgentUpdateBanner", () => {
       byTestId(applyId)?.click();
     });
     expect(mockedDisconnect.isExpectedApplyDisconnect).toHaveBeenCalledWith(AGENT_ID, dropped);
-    expect(toastMocks.loading).toHaveBeenCalledTimes(1);
+    expect(toastMocks.progress).toHaveBeenCalledTimes(1);
     expect(toastMocks.failure).not.toHaveBeenCalled();
     expect(useAppStore.getState().agentUpdatesWaiting[AGENT_ID]?.phase).toBe("applying");
   });
@@ -492,7 +493,7 @@ describe("AgentUpdateBanner", () => {
       await act(async () => {
         byTestId(applyId)?.click();
       });
-      expect(toastMocks.loading).toHaveBeenCalledTimes(1);
+      expect(toastMocks.progress).toHaveBeenCalledTimes(1);
       expect(useAppStore.getState().agentUpdatesWaiting[AGENT_ID]?.phase).toBe("applying");
     });
 
@@ -553,8 +554,8 @@ describe("AgentUpdateBanner", () => {
       expect(mockedApi.requestAgentUpdate).toHaveBeenCalledWith(AGENT_ID);
       expect(mockedApi.requestAgentDeferredUpdate).not.toHaveBeenCalled();
       // The progress notice mentions the hosts that were warned.
-      expect(toastMocks.loading).toHaveBeenCalledTimes(1);
-      expect(toastMocks.loading.mock.calls[0][1].description).toContain(
+      expect(toastMocks.progress).toHaveBeenCalledTimes(1);
+      expect(toastMocks.progress.mock.calls[0][0].description).toContain(
         "2 other termiHubs were told"
       );
     });
@@ -1037,7 +1038,7 @@ describe("AgentUpdateBanner", () => {
         lastClose
       );
       expect(useAppStore.getState().agentUpdatesWaiting[AGENT_ID]?.phase).toBe("applying");
-      expect(toastMocks.loading).toHaveBeenCalled();
+      expect(toastMocks.progress).toHaveBeenCalled();
       expect(byTestId(stopConfirmId)).toBeNull();
     });
 
@@ -1108,7 +1109,7 @@ describe("AgentUpdateBanner", () => {
         version: "0.2.0",
         phase: "applying",
       });
-      expect(toastMocks.loading).toHaveBeenCalled();
+      expect(toastMocks.progress).toHaveBeenCalled();
     });
 
     it("keeps waiting when a session in the waiting strip could not be stopped", async () => {

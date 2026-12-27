@@ -29,4 +29,8 @@ groupCount?: number,
  * (#8957), so deleting a connection can name the workspaces that use it.
  * Omitted when no tab references a saved connection.
  */
-connectionRefs?: Array<string>, };
+connectionRefs?: Array<string>, 
+/**
+ * The folder of the Workspaces list it is in (#9419); absent at the top level.
+ */
+folderId?: string, };

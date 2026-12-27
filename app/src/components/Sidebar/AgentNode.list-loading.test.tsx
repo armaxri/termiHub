@@ -69,7 +69,7 @@ vi.mock("./AgentSetupDialog", () => ({
 vi.mock("./ConnectionErrorDialog", () => ({ ConnectionErrorDialog: () => null }));
 vi.mock("./InlineFolderInput", () => ({ InlineFolderInput: () => null }));
 vi.mock("@/components/AgentUpdateBanner", () => ({
-  AgentUpdateBanner: () => null,
+  useAgentUpdateStrip: () => ({ element: null, text: undefined, steps: [], onStep: () => {} }),
   useAgentUpdateMarker: () => null,
 }));
 // The row menu's "…" button imports its Tooltip directly (#7966).
@@ -144,7 +144,11 @@ describe("AgentNode — connections still loading (#7453)", () => {
 
     const loading = q(`agent-loading-${AGENT_ID}`);
     expect(loading?.textContent).toBe("Loading connections…");
-    expect(loading?.getAttribute("role")).toBe("status");
+    // In the Remote agents tree the line is hidden and its row says it (#9354).
+    expect(loading?.getAttribute("aria-hidden")).toBe("true");
+    expect(q(`agent-row-${AGENT_ID}`)?.getAttribute("aria-description")).toContain(
+      "Loading connections…"
+    );
     expect(q(`agent-empty-${AGENT_ID}`)).toBeNull();
     expect(q(`agent-empty-new-connection-${AGENT_ID}`)).toBeNull();
   });
@@ -156,6 +160,9 @@ describe("AgentNode — connections still loading (#7453)", () => {
 
     expect(q(`agent-loading-${AGENT_ID}`)).toBeNull();
     expect(q(`agent-empty-${AGENT_ID}`)?.textContent).toBe("No connections yet. New connection");
+    expect(q(`agent-row-${AGENT_ID}`)?.getAttribute("aria-description")).toContain(
+      "No connections yet."
+    );
   });
 
   it("shows the loaded connections, and no empty state, once they arrive", () => {

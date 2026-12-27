@@ -125,6 +125,7 @@ describe("one reorder implementation (#7906)", () => {
     "components/Sidebar/ConnectionList.tsx",
     "components/AutomationSidebar/AutomationSidebar.tsx",
     "components/ServicesSidebar/ServicesSidebar.tsx",
+    "components/WorkspaceSidebar/WorkspaceSidebar.tsx",
   ];
 
   it.each(REORDERABLE_LISTS.filter((l) => !TREES.includes(l.list)))(
@@ -163,6 +164,16 @@ describe("one reorder implementation (#7906)", () => {
     for (const slice of ["store/slices/tunnelSlice.ts", "store/slices/embedded-serversSlice.ts"]) {
       expect(read(slice)).toMatch(/\breorderAndPersist\(/);
     }
+  });
+
+  it("the workspace tree moves through the shared helpers and ReorderList (#9419)", () => {
+    expect(read("components/WorkspaceSidebar/useWorkspaceTree.ts")).toMatch(
+      /\bneighbourReorderMove\(/
+    );
+    const list = read("components/WorkspaceSidebar/WorkspaceSidebar.tsx");
+    expect(list).toMatch(/<ReorderList\b/);
+    expect(list).toMatch(/onMove:/);
+    expect(read("store/slices/workspacesSlice.ts")).toMatch(/\breorderAndPersist\(/);
   });
 
   it("no sidebar uses dnd-kit's useSortable", () => {

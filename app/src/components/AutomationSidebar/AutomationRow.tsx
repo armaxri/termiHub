@@ -9,7 +9,7 @@ import {
   rowActionsClassName,
 } from "@/components/ui/rowState";
 import { TREE_ROW_MARK_WORD_CLASS } from "@/components/Sidebar/TreeListRow";
-import { RowReasonLine } from "@/components/Sidebar/RowReasonLine";
+import { RowReasonLine, rowReasonDescription } from "@/components/Sidebar/RowReasonLine";
 import { TreeItemRenameRow, TreeRowMenu } from "@/components/Sidebar/TreeRowMenu";
 import { TreeRowActions } from "@/components/Sidebar/TreeRowActions";
 import { TreeRowMark } from "@/components/Sidebar/TreeListRow";
@@ -26,7 +26,7 @@ import type { FlatRovingRowProps } from "@/hooks/useFlatRovingNav";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { t, tf } from "@/i18n/catalog";
 import { describeLeftOut } from "@/services/automationFileIo";
-import { modKeyAccelerator } from "@/services/keybindings";
+import { localKeyShortcut } from "@/services/localKeys";
 import { isMacroShaped } from "@/store/slices/automationViews";
 import type { Automation } from "@/types/generated/Automation";
 import { runToneClass } from "@/utils/automationRunTone";
@@ -153,7 +153,8 @@ function rowIcon(automation: Automation, triggers: TriggerState | null) {
  * Everything else is said by the row's tooltip and accessible name (what starts
  * it, its next scheduled run, where it runs, why it cannot), done from its menu
  * (triggers on or off, the terminals it runs on, the blocking setting) or in its
- * editor. Double-click and Enter open the editor; Ctrl/Cmd+Enter runs it.
+ * editor. Double-click and Enter open the editor; Space runs it, or stops it
+ * while it runs (#9554), and Ctrl/Cmd+Enter runs it too.
  */
 export function AutomationRow({
   automation,
@@ -327,6 +328,13 @@ export function AutomationRow({
       ],
     });
   const description = detailsSaying(undefined);
+  // The reason line is hidden from assistive tech under the tree row (#9338),
+  // so the row's description says its sentence first, unless it says it already.
+  const reasonText = rowReasonDescription(reason);
+  const spoken =
+    reasonText && !description.some((line) => line?.includes(reasonText))
+      ? [reasonText, ...description]
+      : description;
   const details = reason ? detailsSaying(reason.kind) : description;
   const title = [name, ...details].join("\n");
   const markNode =
@@ -386,7 +394,7 @@ export function AutomationRow({
           name,
         })}
         // Pointer-only, as the tree's "…": a tree owns only tree items, and the
-        // keys reach Run (Ctrl/Cmd+Enter) and Stop (the row menu) without it.
+        // row's Space reaches Run and Stop without it (#9554).
         aria-hidden="true"
         tabIndex={-1}
         data-testid={`automation-stop-${id}`}
@@ -402,7 +410,10 @@ export function AutomationRow({
     <Tooltip
       content={
         runTarget
-          ? tf("automation.run.target", { target: runTarget, keys: modKeyAccelerator("Enter") })
+          ? tf("automation.run.target", {
+              target: runTarget,
+              keys: localKeyShortcut("listRow", "run"),
+            })
           : t("automation.run.noTarget")
       }
       side="top"
@@ -414,7 +425,7 @@ export function AutomationRow({
         className={`connection-tree__connect automation-item__run ${rowActionsClassName()}`}
         aria-label={tf(runTarget ? "automation.run.label" : "automation.run.labelPick", { name })}
         // Pointer-only, as the tree's "…": a tree owns only tree items, and the
-        // keys reach Run (Ctrl/Cmd+Enter) and Stop (the row menu) without it.
+        // row's Space reaches Run and Stop without it (#9554).
         aria-hidden="true"
         tabIndex={-1}
         data-testid={`automation-start-${id}`}
@@ -472,7 +483,7 @@ export function AutomationRow({
             dragListeners={reorder.listeners}
             title={title}
             // The lines also as the row's description, as every sidebar row has (#5757).
-            aria-description={description.join("\n")}
+            aria-description={spoken.join("\n")}
             testId={`automation-item-${id}`}
             aria-label={rowLabel}
             data-roving-index={rowProps["data-roving-index"]}
@@ -503,8 +514,7 @@ export function AutomationRow({
       <RowReasonLine
         reason={reason}
         onStep={takeReasonStep}
-        // Under a tree row the line stays out of the tree's children; its
-        // steps are reached from the row menu (#9338).
+        // Under a tree row: its description says it, its menu has the steps (#9338).
         inTree
         testId={`automation-reason-${id}`}
         stepsTestId={`automation-reason-steps-${id}`}

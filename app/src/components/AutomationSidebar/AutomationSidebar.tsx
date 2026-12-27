@@ -36,10 +36,12 @@ import { InlineFolderInput } from "@/components/Sidebar/InlineFolderInput";
 import { itemCountsByFolder } from "@/utils/folderTree";
 import { AutomationFolderNode } from "./AutomationFolderNode";
 import { useAutomationFolderDelete } from "./useAutomationFolderDelete";
-import { AutomationTreeRoot } from "./AutomationTreeRoot";
+import { FolderTreeRoot } from "@/components/Sidebar/FolderTreeRoot";
 import {
   AUTOMATION_FOLDER_DRAG_TYPE,
   AUTOMATION_REORDER_TYPE,
+  AUTOMATION_ROOT_DROP_ID,
+  AUTOMATION_ROOT_DROP_TYPE,
   automationSearchFields,
   useAutomationTree,
   type AutomationTreeNode,
@@ -324,19 +326,33 @@ export function AutomationSidebar() {
 
   // Roving-tabindex keyboard navigation over the filtered list, matching the
   // other management sidebars. Enter opens the editor, like a double-click:
-  // nothing but Run types into a terminal (#6026). Ctrl/Cmd+Enter is Run.
-  // On a folder, Enter opens or closes it (#7907).
+  // nothing but Run types into a terminal (#6026). Space is the row's run
+  // control, as on a connection or a service (#9554): Run, or Stop while it
+  // runs. Ctrl/Cmd+Enter stays a Run alias. On a folder, Enter opens or
+  // closes it (#7907).
   const toggleFolder = tree.toggle;
   const handleActivate = useCallback(
     (node: AutomationTreeNode) => (node.kind === "folder" ? toggleFolder(node.id) : edit(node.id)),
     [edit, toggleFolder]
   );
+  /** Run `automation`, unless it runs already or cannot run (its menu says why). */
+  const runIfAble = (automation: Automation) => {
+    if (running.has(automation.id)) return;
+    if (runBlockedReason(automation, resolve, localSwitches) === null) handleRun(automation.id);
+  };
   const nav = useFlatRovingNav<AutomationTreeNode, HTMLElement>(nodes, nodeName, handleActivate, {
     onRename: (node) =>
       node.kind === "folder" ? folderRename.start(node.id) : startRename(node.id),
     onDelete: (node) =>
       node.kind === "folder" ? requestFolderDelete({ id: node.id }) : actions.onDelete(node.id),
     onMove: (node, delta) => tree.moveItem(node.id, delta),
+    onRun: (node) => {
+      const automation = node.item;
+      if (!automation) return;
+      if (running.has(automation.id)) handleStop(automation.id);
+      else runIfAble(automation);
+    },
+    canRun: (node) => node.kind !== "folder",
   });
   // A moved folder keeps focus by its id: its rows move with it (#7907).
   const refocusFolderRef = useRef<string | null>(null);
@@ -373,8 +389,7 @@ export function AutomationSidebar() {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       const automation = nodes[nav.activeIndex]?.item;
-      if (!automation || e.repeat || running.has(automation.id)) return;
-      if (runBlockedReason(automation, resolve, localSwitches) === null) handleRun(automation.id);
+      if (automation && !e.repeat) runIfAble(automation);
       return;
     }
     nav.onKeyDown(e);
@@ -610,7 +625,13 @@ export function AutomationSidebar() {
               id
             }
           >
-            <AutomationTreeRoot enabled={folders.length > 0}>
+            <FolderTreeRoot
+              dropId={AUTOMATION_ROOT_DROP_ID}
+              dropType={AUTOMATION_ROOT_DROP_TYPE}
+              enabled={folders.length > 0}
+              className="automation-sidebar__tree"
+              testId="automation-tree-root"
+            >
               {creatingIn === null && (
                 <InlineFolderInput
                   depth={0}
@@ -623,7 +644,7 @@ export function AutomationSidebar() {
                 />
               )}
               {nodes.map((node, index) => renderNode(node, index))}
-            </AutomationTreeRoot>
+            </FolderTreeRoot>
           </ReorderList>
         </div>
       )}

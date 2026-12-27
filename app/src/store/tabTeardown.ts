@@ -31,6 +31,7 @@ export const PER_TAB_STATE_KEYS = [
   "tabTextSize",
   "tabTextSizeNotice",
   "terminalSearchVisible",
+  "terminalSearchFocusRequest",
   "terminalSpawnErrors",
   "terminalSpawnErrorKinds",
   "terminalRefusedHostKeys",

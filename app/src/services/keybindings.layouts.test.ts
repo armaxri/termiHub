@@ -19,6 +19,7 @@ import {
   findMatchingAction,
   formatActionBindings,
   getActionAccelerator,
+  isLayoutSafeCombo,
   isShellReservedKey,
   plusKeyNote,
   setOverrides,
@@ -144,6 +145,30 @@ describe("French AZERTY, Windows/Linux", () => {
   });
 });
 
+describe("Split down on French AZERTY, Windows/Linux (#9415)", () => {
+  it("Alt+Shift+- reports the digit 6 there and does not split down", () => {
+    expect(findMatchingAction(press("Digit6", "6", ALT_SHIFT))).not.toBe("split-down");
+  });
+
+  it("Alt+Shift+O splits down", () => {
+    expect(findMatchingAction(press("KeyO", "O", ALT_SHIFT))).toBe("split-down");
+  });
+
+  it("Alt+Shift+O is not held back for the shell", () => {
+    expect(isShellReservedKey(press("KeyO", "O", ALT_SHIFT))).toBe(false);
+  });
+
+  it("Alt+Shift+- still splits down on US and German keyboards", () => {
+    expect(findMatchingAction(press("Minus", "_", ALT_SHIFT))).toBe("split-down");
+    expect(findMatchingAction(press("Slash", "_", ALT_SHIFT))).toBe("split-down");
+  });
+
+  it("a rebind replaces Alt+Shift+O too", () => {
+    setOverrides([{ action: "split-down", key: "Ctrl+Alt+J" }]);
+    expect(findMatchingAction(press("KeyO", "O", ALT_SHIFT))).toBeNull();
+  });
+});
+
 describe("French, macOS", () => {
   beforeEach(() => setUserAgent(MAC));
 
@@ -243,6 +268,19 @@ const PUNCTUATION_WITHOUT_ALTGR: Record<string, string> = {
   "French (Mac)": ",.-_=+;:!?'\"()*/%&$<>§°£ùéèçà@#",
 };
 
+/**
+ * Punctuation on each layout's digit row, where Shift types the digit instead
+ * (#9415). A Shift binding on one of these reports the digit and never matches:
+ * Alt+Shift+- on French AZERTY (PC) reports key "6".
+ */
+const SHIFT_TYPES_DIGIT: Record<string, string> = {
+  US: "",
+  "German (PC)": "",
+  "German (Mac)": "",
+  "French AZERTY (PC)": "&é\"'(-è_çà",
+  "French (Mac)": "&é\"'(§è!çà",
+};
+
 /** Whether `combo` can be pressed on every layout above. */
 function pressableOnEveryLayout(combo: KeyCombo): boolean {
   const { key } = combo;
@@ -250,8 +288,18 @@ function pressableOnEveryLayout(combo: KeyCombo): boolean {
   if (key.length !== 1) return true;
   // Letters and digits match by physical key (event.code) on every layout.
   if (/^[a-z0-9]$/i.test(key)) return true;
-  return Object.values(PUNCTUATION_WITHOUT_ALTGR).every((chars) => chars.includes(key));
+  return Object.entries(PUNCTUATION_WITHOUT_ALTGR).every(
+    ([layout, chars]) =>
+      chars.includes(key) && !(combo.shift && SHIFT_TYPES_DIGIT[layout].includes(key))
+  );
 }
+
+/**
+ * Defaults whose only pressable key on some layout sits on the numpad, which
+ * the guard does not model. Decrease interface size: Ctrl+Shift+- reports "6"
+ * on French AZERTY (PC); Ctrl+Shift+Numpad- works there (#6783).
+ */
+const NUMPAD_ONLY_ON_SOME_LAYOUTS = ["zoom-out"];
 
 function bindingPressable(binding: KeyCombo | KeyCombo[]): boolean {
   return Array.isArray(binding)
@@ -267,9 +315,22 @@ describe("every default can be pressed on US, German and French keyboards (#9410
 
   it.each(platforms)("%s: each bound action has a layout-safe binding", (_p, def, alts) => {
     const unpressable = DEFAULT_BINDINGS.filter((b) => b.configurable && b[def])
+      .filter((b) => !NUMPAD_ONLY_ON_SOME_LAYOUTS.includes(b.action))
       .filter((b) => ![b[def]!, ...(b[alts] ?? [])].some(bindingPressable))
       .map((b) => b.action);
     expect(unpressable).toEqual([]);
+  });
+
+  it("the guard flags a Shift binding whose key types a digit on French AZERTY (#9415)", () => {
+    expect(pressableOnEveryLayout({ key: "-", alt: true, shift: true })).toBe(false);
+    expect(pressableOnEveryLayout({ key: "-", ctrl: true })).toBe(true);
+  });
+
+  it("isLayoutSafeCombo agrees: Shift on a digit-row key is not layout-safe (#9415)", () => {
+    expect(isLayoutSafeCombo({ key: "-", alt: true, shift: true })).toBe(false);
+    expect(isLayoutSafeCombo({ key: "(", ctrl: true, shift: true })).toBe(false);
+    expect(isLayoutSafeCombo({ key: "-", ctrl: true })).toBe(true);
+    expect(isLayoutSafeCombo({ key: "=", ctrl: true, shift: true })).toBe(true);
   });
 
   it("LAYOUT_SAFE_PUNCTUATION names only keys every layout types without AltGr", () => {
@@ -328,6 +389,7 @@ describe("hints name a key every layout can press (#9410)", () => {
   it.each<[string, string, string]>([
     ["new-terminal", "Linux", "Ctrl+Shift+` / Shift+Alt+N"],
     ["split-right", "Linux", "Shift+Alt+\\ / Shift+Alt+D"],
+    ["split-down", "Linux", "Shift+Alt+- / Shift+Alt+O"],
     ["next-tab-group", "Linux", "Ctrl+Shift+] / Ctrl+Shift+PageDown"],
     ["prev-tab-group", "Linux", "Ctrl+Shift+[ / Ctrl+Shift+PageUp"],
     ["new-terminal", "macOS", "Shift+Cmd+` / Cmd+T"],
@@ -346,7 +408,7 @@ describe("hints name a key every layout can press (#9410)", () => {
     expect(getActionAccelerator("command-palette")).toBe("Cmd+P");
     expect(getActionAccelerator("split-down")).not.toBeNull();
     setUserAgent(LINUX);
-    expect(getActionAccelerator("split-down")).toBe("Shift+Alt+-");
+    expect(getActionAccelerator("decrease-terminal-text")).toBe("Ctrl+-");
   });
 
   it("the terminal text size names the + key of German and other layouts", () => {

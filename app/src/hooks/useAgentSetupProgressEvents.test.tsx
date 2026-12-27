@@ -14,7 +14,7 @@ type ProgressCallback = (
   step: string,
   message: string,
   sessionId?: string | null,
-  detail?: { failureKind?: string }
+  detail?: { failureKind?: string; stepIndex?: number; stepTotal?: number }
 ) => void;
 let progressCallback: ProgressCallback | null = null;
 
@@ -31,6 +31,7 @@ const toastMock = vi.hoisted(() => ({
   failure: vi.fn(),
   info: vi.fn(),
   loading: vi.fn(),
+  progress: vi.fn(),
   dismiss: vi.fn(),
 }));
 vi.mock("@/components/ui", () => ({ toast: toastMock }));
@@ -63,7 +64,11 @@ describe("useAgentSetupProgressEvents (#5906)", () => {
 
   it.each([
     ["installed", "success", "Agent installed on box"],
-    ["failed", "failure", { title: "Couldn't set up the agent on “box”", reason: "why" }],
+    [
+      "failed",
+      "failure",
+      { title: "Couldn't set up the agent on “box”", reason: "why", quiet: false },
+    ],
     ["unknown", "info", "Agent setup on box: outcome unknown. why"],
   ] as const)("announces a Windows setup's '%s' (#5992)", async (step, kind, text) => {
     vi.clearAllMocks();
@@ -119,7 +124,16 @@ describe("useAgentSetupProgressEvents (#5906)", () => {
       await Promise.resolve();
     });
     showBackgroundSetupToast("a", "box");
-    act(() => progressCallback?.("a", "upload", "Uploading…", "s1"));
+    act(() =>
+      progressCallback?.("a", "upload", "Uploading…", "s1", { stepIndex: 3, stepTotal: 5 })
+    );
+    // Its progress toast says the step now (#9497).
+    expect(toastMock.progress).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        id: "agent-setup-a",
+        description: "Step 3 of 5 · Uploading the agent",
+      })
+    );
     act(() => progressCallback?.("a", "installed", "ok", "s1"));
     expect(toastMock.success).toHaveBeenCalledTimes(1);
     expect(toastMock.success).toHaveBeenCalledWith("Agent installed on box", {
@@ -158,8 +172,9 @@ describe("useAgentSetupProgressEvents (#5906)", () => {
   });
 
   // #9169: a failure the agent's row already says on screen ("Setup failed",
-  // with Set up again) is not said a second time in a toast.
-  it("toasts no failure while the agent's row in Connections shows it (#9169)", async () => {
+  // with Set up again) is not said a second time in a toast; it is raised
+  // quiet, so Recent notifications still keeps it (#9498).
+  it("raises the failure quiet while the agent's row in Connections shows it (#9498)", async () => {
     vi.clearAllMocks();
     useAppStore.setState({ sidebarView: "connections", sidebarCollapsed: false });
     useAgentSetupStatus.getState().registerSetupTab("t1", {
@@ -176,11 +191,15 @@ describe("useAgentSetupProgressEvents (#5906)", () => {
     act(() => progressCallback?.("a", "sent", "Install commands sent", "s1"));
     act(() => progressCallback?.("a", "failed", "why", "s1"));
     expect(useAgentSetupStatus.getState().phases.a).toBe("failed");
-    expect(toastMock.failure).not.toHaveBeenCalled();
+    expect(toastMock.failure).toHaveBeenCalledTimes(1);
+    expect(toastMock.failure.mock.calls[0][0]).toMatchObject({
+      title: "Couldn't set up the agent on “box”",
+      quiet: true,
+    });
     act(() => root.unmount());
   });
 
-  it("only takes a closed dialog's loading toast down while the row shows (#9169)", async () => {
+  it("raises a closed dialog's failure quiet under its toast id while the row shows (#9498)", async () => {
     vi.clearAllMocks();
     forgetBackgroundSetupToast("a");
     useAppStore.setState({ sidebarView: "connections", sidebarCollapsed: false });
@@ -191,8 +210,12 @@ describe("useAgentSetupProgressEvents (#5906)", () => {
     });
     showBackgroundSetupToast("a", "box");
     act(() => progressCallback?.("a", "failed", "HTTP 404", null, { failureKind: "notPublished" }));
-    expect(toastMock.failure).not.toHaveBeenCalled();
-    expect(toastMock.dismiss).toHaveBeenCalledWith("agent-setup-a");
+    expect(toastMock.failure).toHaveBeenCalledTimes(1);
+    expect(toastMock.failure.mock.calls[0][0]).toMatchObject({
+      id: "agent-setup-a",
+      details: ["HTTP 404"],
+      quiet: true,
+    });
     act(() => root.unmount());
   });
 });

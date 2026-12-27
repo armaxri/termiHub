@@ -45,6 +45,7 @@ vi.mock("@/utils/platform", () => ({ isWindows: () => false, isMac: () => false 
 const ui = vi.hoisted(() => ({
   toast: {
     loading: vi.fn(() => "loading-id"),
+    progress: vi.fn(() => "loading-id"),
     dismiss: vi.fn(),
     success: vi.fn(),
     warning: vi.fn(),
