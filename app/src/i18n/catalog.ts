@@ -817,6 +817,9 @@ const en = {
   "savedPasswords.section.title": "Saved passwords",
   "savedPasswords.section.description":
     "Choose where termiHub saves connection passwords, SSH key passphrases, and other secrets.",
+  "savedPasswords.switch.action": "Switch to {mode}…",
+  "savedPasswords.switch.none": "Stop saving passwords…",
+  "savedPasswords.switch.chooseNone": "Don't save passwords",
   "savedPasswords.changeLater":
     "You can change this any time under Settings ▸ Passwords ▸ Saved passwords.",
   "savedPasswords.masterPassword.place": "termiHub (Master password)",
