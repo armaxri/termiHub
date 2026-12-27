@@ -44,12 +44,20 @@ function focusTerminalWhenHidden(): void {
 }
 
 /**
+ * Show `view` in the sidebar without moving focus. Unlike an activity-bar
+ * click, a view that already shows stays open.
+ */
+export function revealSidebarView(view: SidebarView): void {
+  const state = useAppStore.getState();
+  if (state.sidebarView !== view || !sidebarShown(state)) state.setSidebarView(view);
+}
+
+/**
  * Show `view` in the sidebar and focus it. Unlike an activity-bar click, a view
  * that already shows stays open, so "Show X" always means "go to X".
  */
 export function showSidebarView(view: SidebarView): void {
-  const state = useAppStore.getState();
-  if (state.sidebarView !== view || !sidebarShown(state)) state.setSidebarView(view);
+  revealSidebarView(view);
   focusSidebarWhenShown(view);
 }
 
