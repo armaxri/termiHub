@@ -1018,6 +1018,9 @@ const ConnectionItem = memo(function ConnectionItem({
                         className={`connection-tree__connect ${rowActionsClassName()}`}
                         icon={<MEANING_ICONS.connect size={ROW_ACTION_ICON_SIZE} />}
                         aria-label={`Connect to ${connection.name}`}
+                        // Pointer-only, as the row's "…": a tree owns only its tree items
+                        // (#9354); Enter on the row and its menu connect.
+                        aria-hidden="true"
                         tabIndex={-1}
                         onClick={(e) => {
                           e.stopPropagation();

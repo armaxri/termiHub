@@ -1,6 +1,11 @@
 /**
  * The line a connected agent shows where its saved connections would be, when it
  * shows none (#7453): still loading, failed to load, or loaded and empty.
+ *
+ * It stands in the agent's group of the Remote agents tree, which owns only
+ * tree items (#9354): the line is hidden from assistive tech and its link and
+ * Retry are pointer-only. The agent's row says the sentence in its description
+ * ({@link agentListHintText}); its menu has New connection and Refresh.
  */
 import { Spinner } from "@/components/ui";
 import type { AgentListLoad } from "@/store/agentListLoad";
@@ -36,6 +41,23 @@ const LOAD_FAILED: RowReason<"retry"> = {
 };
 
 /**
+ * What the line says, for the agent row's description (#9354): the line itself
+ * is hidden from assistive tech in the tree.
+ */
+export function agentListHintText({
+  load,
+  isReconnecting,
+  updateRequired = false,
+}: Pick<AgentListEmptyHintProps, "load" | "isReconnecting" | "updateRequired">): string {
+  if (load === "loading") return LOADING;
+  if (load === "failed") return LOAD_FAILED.text;
+  return updateRequired && !isReconnecting ? `${EMPTY} ${UPDATE_AGENT_FIRST}.` : EMPTY;
+}
+
+const LOADING = "Loading connections…";
+const EMPTY = "No connections yet.";
+
+/**
  * "No connections yet." only after a load came back empty: while the list is on
  * its way the line says so quietly, with no New connection link, so a user does
  * not think their connections are gone or create duplicates (#7453).
@@ -52,11 +74,11 @@ export function AgentListEmptyHint({
     return (
       <p
         className="agent-node__hint agent-node__hint--loading"
-        role="status"
+        aria-hidden="true"
         data-testid={`agent-loading-${agentId}`}
       >
         <Spinner size="xs" label={null} />
-        Loading connections…
+        {LOADING}
       </p>
     );
   }
@@ -66,6 +88,8 @@ export function AgentListEmptyHint({
       <RowReasonLine
         reason={LOAD_FAILED}
         onStep={() => onRetry()}
+        // In the agent's tree group: its row says it, its menu has Refresh.
+        inTree
         testId={`agent-load-failed-${agentId}`}
         stepsTestId={`agent-load-failed-steps-${agentId}`}
         stepTestId={() => `agent-load-retry-${agentId}`}
@@ -74,8 +98,8 @@ export function AgentListEmptyHint({
   }
   // Empty state: the action as a link, not a right-click hint (#5851).
   return (
-    <p className="agent-node__hint" data-testid={`agent-empty-${agentId}`}>
-      No connections yet.
+    <p className="agent-node__hint" aria-hidden="true" data-testid={`agent-empty-${agentId}`}>
+      {EMPTY}
       {updateRequired && !isReconnecting && <> {UPDATE_AGENT_FIRST}.</>}
       {!isReconnecting && !updateRequired && (
         <>
@@ -83,6 +107,8 @@ export function AgentListEmptyHint({
           <button
             type="button"
             className="agent-node__link"
+            // Pointer-only in the tree: the row's menu has New connection.
+            tabIndex={-1}
             onClick={onNewConnection}
             data-testid={`agent-empty-new-connection-${agentId}`}
           >

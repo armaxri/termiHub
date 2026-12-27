@@ -21,6 +21,12 @@ import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarn
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { useAppStore } from "@/store/appStore";
 import { checkA11y } from "@/test/axe";
+import {
+  markAgentListFailed,
+  markAgentListLoaded,
+  markAgentListLoading,
+  resetAgentListLoadsForTest,
+} from "@/store/agentListLoad";
 import { rightClick } from "@/test/rowMenuContract";
 
 vi.mock("@dnd-kit/sortable", () => ({
@@ -133,6 +139,31 @@ function render(agents: RemoteAgentDefinition[] = AGENTS) {
   });
 }
 
+/** The connected agent with no saved connections: its tree shows a hint (#9354). */
+function renderEmptyLab() {
+  const agents = [makeAgent("lab", { connectionState: "connected", isExpanded: true })];
+  seedAgentsRegion({
+    remoteAgents: agents,
+    agentDefinitions: { lab: [] },
+    agentFolders: { lab: [] },
+    agentSessions: { lab: [] },
+  });
+  act(() => {
+    roving.setAgents(["lab"]);
+    root.render(
+      React.createElement(
+        "div",
+        { role: "tree", "data-agent-list": "" },
+        React.createElement(
+          AgentSectionRovingContext.Provider,
+          { value: roving },
+          React.createElement(AgentNode, { agent: agents[0] })
+        )
+      )
+    );
+  });
+}
+
 const q = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
 const header = (id: string) => q(`agent-row-${id}`);
 const defRow = (id: string) => q(`agent-definition-${id}`);
@@ -166,6 +197,7 @@ describe("AgentNode — the Remote agents section is one roving tree (#8593)", (
     root = createRoot(container);
     roving = createAgentSectionRoving();
     useAgentSetupStatus.setState({ phases: {}, tabs: {} });
+    resetAgentListLoadsForTest();
   });
 
   afterEach(() => {
@@ -211,11 +243,74 @@ describe("AgentNode — the Remote agents section is one roving tree (#8593)", (
   });
 
   it("the Remote agents tree with a failed agent's reason line passes axe (#9338)", async () => {
-    // The failed and the offline agent: a connected agent's saved rows carry
-    // a favorite star of their own beside the row (#9354).
-    render(AGENTS.filter((agent) => agent.id !== "lab"));
+    render();
     expect(q("agent-reason-down")).not.toBeNull();
     expect(await checkA11y(container.querySelector("[data-agent-list]")!)).toHaveNoViolations();
+  });
+
+  it("the Remote agents tree with a connected agent's starred saved rows passes axe (#9354)", async () => {
+    render([
+      makeAgent("lab", {
+        connectionState: "connected",
+        isExpanded: true,
+        favoriteConnections: ["d1"],
+      }),
+      ...AGENTS.slice(1),
+    ]);
+    expect(q("agent-definition-favorite-d1").getAttribute("data-starred")).toBe("true");
+    expect(q("agent-definition-favorite-d2")).not.toBeNull();
+    expect(await checkA11y(container.querySelector("[data-agent-list]")!)).toHaveNoViolations();
+  });
+
+  it("a connected agent's selection count line passes axe (#9354)", async () => {
+    render();
+    act(() => defRow("d1").dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    act(() =>
+      defRow("d2").dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }))
+    );
+    expect(q("agent-selection-lab-count")).not.toBeNull();
+    expect(await checkA11y(container.querySelector("[data-agent-list]")!)).toHaveNoViolations();
+  });
+
+  it.each([
+    ["empty", () => markAgentListLoaded("lab", 0), "agent-empty-lab"],
+    [
+      "load-failed",
+      () => {
+        markAgentListLoading("lab");
+        markAgentListFailed("lab");
+      },
+      "agent-load-failed-lab",
+    ],
+    ["loading", () => markAgentListLoading("lab"), "agent-loading-lab"],
+  ])("a connected agent's %s hint passes axe (#9354)", async (_state, mark, hintId) => {
+    act(() => mark());
+    renderEmptyLab();
+    expect(q(hintId)).not.toBeNull();
+    expect(await checkA11y(container.querySelector("[data-agent-list]")!)).toHaveNoViolations();
+  });
+
+  it("an agent's stalled-setup line passes axe; its row says it, its menu has the steps (#9354)", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    try {
+      vi.setSystemTime(5_000_000);
+      render([
+        makeAgent("edge", { lastError: "[thub-code:agent_missing] termihub-agent: not found" }),
+      ]);
+      act(() => useAgentSetupStatus.getState().markInstalling("edge"));
+      act(() => vi.advanceTimersByTime(61_000));
+      const line = q("agent-setup-stalled-edge");
+      expect(line).not.toBeNull();
+      expect(line.getAttribute("aria-hidden")).toBe("true");
+      expect(header("edge").getAttribute("aria-description")).toContain(
+        "No progress from the setup on edge.example"
+      );
+      expect(await checkA11y(container.querySelector("[data-agent-list]")!)).toHaveNoViolations();
+    } finally {
+      vi.useRealTimers();
+    }
+    rightClick(header("edge"));
+    expect(document.querySelector('[data-testid="context-agent-step-cancel"]')).not.toBeNull();
   });
 
   it("Down moves through the headers and an expanded agent's rows, Up goes back", () => {
