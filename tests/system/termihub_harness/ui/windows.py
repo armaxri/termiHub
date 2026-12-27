@@ -189,24 +189,24 @@ class WindowsUi(HarnessMixin):
     def move_tab_to_window(self, source: Driver, tab_id: str, target_label: str) -> None:
         """Move tab ``tab_id`` from ``source``'s window into window ``target_label``.
 
-        Uses the tab context menu's "Move to window ▸ <window>" submenu (#1901),
+        Uses the tab context menu's "Move tab to window ▸ <window>" submenu (#1901),
         which lists the live windows when the menu opens.
         """
         source.context_menu(f"tab-{tab_id}")
         self.wait(
             lambda: source.exists("tab-context-move-window"),
-            what="the Move to window submenu trigger",
+            what="the Move tab to window submenu trigger",
         )
         source.click("tab-context-move-window")
         item = f"tab-context-move-window-{target_label}"
-        self.wait(lambda: source.exists(item), what=f"the {target_label} entry in Move to window")
+        self.wait(lambda: source.exists(item), what=f"the {target_label} entry in Move tab to window")
         source.click(item)
 
     def move_panel_to_window(self, source: Driver, tab_id: str, target_label: str) -> None:
         """Move every tab of ``tab_id``'s panel in ``source`` into window ``target_label``.
 
         Uses the tab context menu's "Move panel to window ▸ <window>" submenu
-        (#8685), the same submenu as "Move to window" for the whole panel.
+        (#8685), the same submenu as "Move tab to window" for the whole panel.
         """
         source.context_menu(f"tab-{tab_id}")
         self.wait(

@@ -660,8 +660,9 @@ running: nothing reconnects, and the scrollback comes along.
   Window menu, Mission Control, Alt+Tab and the taskbar tell the windows apart. The status bar
   shows the name too.
 - **Right-click a tab → Move tab to new window** moves it into a new window. With more than one window
-  open, **Move to window** lists the other windows as destinations, each with its active tab and
-  tab count.
+  open, **Move tab to window** lists the other windows as destinations, each with its active tab and
+  tab count. From the keyboard, **Move tab to window…** in the command palette lists **New window**
+  and the other windows the same way, and moves the current tab to the one you pick.
 - **Merge a window into another**: **Move all tabs to window** in the gear menu, or
   **Move all tabs to window…** in the command palette, moves every tab of this window into a new
   window or one of the other windows, listed the same way.

@@ -47,6 +47,7 @@ const ALL_ON = {
   stateLabels: {},
   canBrowseFiles: true,
   canToggleFavorite: true,
+  canMoveTab: true,
   canMoveAllTabs: true,
   bulkSelection: ["a", "b"],
   openBulkEdit: () => {},

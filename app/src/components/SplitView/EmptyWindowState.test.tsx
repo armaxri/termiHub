@@ -702,14 +702,14 @@ describe("EmptyWindowState (#1902)", () => {
 
   it("does not show the multi-window hint for a single empty window", () => {
     act(() => root.render(withTooltip(<EmptyWindowState />)));
-    expect(container.textContent).not.toContain("Move to window");
+    expect(container.textContent).not.toContain("Move tab to window");
   });
 
   it("surfaces the multi-window hint only when more than one window is open", () => {
     mockWindowCount = 2;
     act(() => root.render(withTooltip(<EmptyWindowState />)));
 
-    expect(container.textContent).toContain("Move to window");
+    expect(container.textContent).toContain("Move tab to window");
   });
 
   describe("compact, in an empty panel of a split (#6162)", () => {
@@ -728,7 +728,7 @@ describe("EmptyWindowState (#1902)", () => {
       expect(q("empty-panel-state")).not.toBeNull();
       expect(q("empty-window-state")).toBeNull();
       expect(container.textContent).toContain("This panel is empty");
-      expect(container.textContent).not.toContain("Move to window");
+      expect(container.textContent).not.toContain("Move tab to window");
       expect(q("empty-window-restore")).toBeNull();
       expect(q("empty-window-new-connection")).toBeNull();
       // The palette hint is the window's, not the panel's (#7199).

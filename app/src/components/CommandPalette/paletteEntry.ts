@@ -216,6 +216,7 @@ export type PaletteMode =
   | "favorite"
   | "tabs"
   | "new-service"
+  | "move-tab"
   | "move-all-tabs"
   | "move-tab-to-group"
   | "agent-from-ssh";
@@ -258,6 +259,13 @@ export const PICKERS: Record<
     things: "kinds of service",
     aliases: ["Add service", "Tunnel", "File server", "Share a folder"],
   },
+  "move-tab": {
+    title: "Move tab to window…",
+    placeholder: "Pick the window this tab moves to…",
+    things: "windows",
+    // The tab menu's former name for it (#9476).
+    aliases: ["Move to window", "Send tab to window", "Move tab to another window"],
+  },
   "move-all-tabs": {
     title: "Move all tabs to window…",
     placeholder: "Pick the window this window's tabs move to…",
@@ -284,6 +292,7 @@ export const PICKER_COMMANDS = {
   "browse-files-on": "browse-files",
   "toggle-favorite": "favorite",
   "new-service": "new-service",
+  "move-tab-to-window": "move-tab",
   "move-all-tabs-to-window": "move-all-tabs",
 } as const satisfies Record<string, Exclude<PaletteMode, "root">>;
 
