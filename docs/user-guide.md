@@ -1121,7 +1121,8 @@ it or use **Move to folder** in the row's menu. Folders nest, open and close wit
 and remember it, and the toolbar's **⋯** has **Collapse all**, **Expand all** and **Sort by
 name**. Deleting a folder asks first, can be undone, and moves what it held a level up. A service
 stays in its own group, and the services of an offline agent stay under its line at the group's
-end. To see only the services that need a look, press a count above the list.
+end. Deleting a tunnel or file server offers **Undo**, which puts it back at its place and starts
+it again if it was running. To see only the services that need a look, press a count above the list.
 
 ## Automations
 
