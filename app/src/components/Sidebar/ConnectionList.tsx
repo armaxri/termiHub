@@ -158,6 +158,7 @@ import { connectionsNewAction } from "./ConnectionsNewMenu";
 import { useLocalShellChoices } from "@/store/localShellChoices";
 import { folderTreeMenuEntries } from "./FolderTreeMenu";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
+import { canUseAsRemoteAgent, remoteAgentPrefillFromSsh } from "@/utils/remoteAgentFromSsh";
 import "./ConnectionList.css";
 import { resolveConnectionDrop } from "@/utils/connectionDropTarget";
 import { startSavedPersistentSession } from "@/utils/startSavedPersistentSession";
@@ -703,6 +704,9 @@ const ConnectionItem = memo(function ConnectionItem({
   const selectPlugin = useAppStore((s) => s.selectPlugin);
   const setSidebarView = useAppStore((s) => s.setSidebarView);
   const openTunnelEditorTab = useAppStore((s) => s.openTunnelEditorTab);
+  const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
+  // Remote agents are experimental (#8516): so is starting one from a row (#9470).
+  const experimental = useExperimentalFeatures();
   const pluginIssue = useMemo(
     () => (pluginsLoaded ? pluginConnectionIssue(connection.config.type, plugins) : null),
     [pluginsLoaded, plugins, connection.config.type]
@@ -807,6 +811,17 @@ const ConnectionItem = memo(function ConnectionItem({
       onNewTunnel={
         connectionOffersNewTunnel(connection.config.type)
           ? () => openTunnelEditorTab(null, { sshConnectionId: connection.id })
+          : null
+      }
+      onUseAsRemoteAgent={
+        experimental && canUseAsRemoteAgent(connection)
+          ? () =>
+              openConnectionEditorTab(
+                "new-remote-agent",
+                null,
+                undefined,
+                remoteAgentPrefillFromSsh(connection)
+              )
           : null
       }
       onOpenJumpHost={() => {

@@ -215,7 +215,8 @@ export type PaletteMode =
   | "favorite"
   | "tabs"
   | "new-service"
-  | "move-all-tabs";
+  | "move-all-tabs"
+  | "agent-from-ssh";
 
 /**
  * A sub-picker's back button, search hint and what it lists, plural and
@@ -254,6 +255,11 @@ export const PICKERS: Record<
     title: "Move all tabs to window…",
     placeholder: "Pick the window this window's tabs move to…",
     things: "windows",
+  },
+  "agent-from-ssh": {
+    title: "Use SSH connection as remote agent…",
+    placeholder: "Pick the SSH connection whose host the agent runs on…",
+    things: "SSH connections",
   },
 };
 
