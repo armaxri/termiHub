@@ -2112,6 +2112,13 @@ export function handleCommand(cmd: string, args: Args): unknown {
       return STORED_SECRET_KEYS[String(args?.connectionId ?? "")] ?? { fields: [], hops: [] };
     case "get_workspaces":
       return populated ? WORKSPACES : [];
+    // The Workspaces list's folders (#9419): none unless a scenario answers some.
+    case "list_workspace_folders":
+      return [];
+    case "save_workspace_folders":
+    case "delete_workspace_folder":
+    case "move_workspaces_to_folder":
+      return null;
     case "load_workspace": {
       const id = String(args?.workspaceId ?? "");
       if (id === IMPORTED_WORKSPACE.id && (scenario.importConfirmations || scenario.importHeld))

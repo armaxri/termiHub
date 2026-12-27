@@ -146,3 +146,55 @@ fn a_broken_loaded_folder_list_is_flattened_and_dangling_entries_go_to_the_top()
     assert!(validate_folders(&folders).is_ok());
     assert_eq!(entries, vec![item("1", Some("a")), item("2", None)]);
 }
+
+#[test]
+fn a_folder_path_names_the_folders_from_the_top_down() {
+    let folders = vec![folder("a", "Acme", None), folder("b", "Prod", Some("a"))];
+    assert_eq!(folder_path(&folders, Some("b")), ["Acme", "Prod"]);
+    assert_eq!(folder_path(&folders, Some("a")), ["Acme"]);
+    assert!(folder_path(&folders, None).is_empty());
+    assert!(folder_path(&folders, Some("gone")).is_empty());
+}
+
+#[test]
+fn a_looping_folder_path_stops() {
+    let folders = vec![folder("a", "A", Some("b")), folder("b", "B", Some("a"))];
+    assert!(folder_path(&folders, Some("a")).len() <= 2);
+}
+
+#[test]
+fn ensure_folder_path_reuses_what_is_there_and_makes_the_rest() {
+    let mut folders = vec![folder("a", "Acme", None)];
+    let mut n = 0;
+    let id = ensure_folder_path(
+        &mut folders,
+        &["Acme".to_string(), "Prod".to_string()],
+        || {
+            n += 1;
+            format!("new-{n}")
+        },
+    );
+    assert_eq!(id.as_deref(), Some("new-1"));
+    assert_eq!(folders.len(), 2);
+    assert_eq!(folders[1].parent_id.as_deref(), Some("a"));
+    assert_eq!(folders[1].name, "Prod");
+    assert!(validate_folders(&folders).is_ok());
+    // The same path again makes nothing new.
+    let again = ensure_folder_path(
+        &mut folders,
+        &["Acme".to_string(), "Prod".to_string()],
+        || unreachable!(),
+    );
+    assert_eq!(again.as_deref(), Some("new-1"));
+}
+
+#[test]
+fn ensure_folder_path_of_nothing_is_the_top_level() {
+    let mut folders = Vec::new();
+    assert_eq!(ensure_folder_path(&mut folders, &[], || "x".into()), None);
+    assert_eq!(
+        ensure_folder_path(&mut folders, &["  ".to_string()], || "x".into()),
+        None
+    );
+    assert!(folders.is_empty());
+}

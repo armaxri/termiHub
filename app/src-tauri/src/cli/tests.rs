@@ -114,6 +114,7 @@ fn summary(id: &str, name: &str, tabs: usize, desc: Option<&str>) -> WorkspaceSu
         connection_count: tabs,
         group_count: None,
         connection_refs: Vec::new(),
+        folder_id: None,
     }
 }
 
