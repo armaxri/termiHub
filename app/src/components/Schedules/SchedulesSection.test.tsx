@@ -355,7 +355,11 @@ describe("SchedulesSection", () => {
         on({ id: "gone", targets: { kind: "connections", connectionIds: ["Work/Old Box"] } }),
         on({ id: "noauto", action: { kind: "automation", automationId: "zz" } }),
       ]);
-      expect(tip("gone")[0]).toBe("On · Every 15 minutes");
+      // The reason line's sentence leads its description (#9551), then its state.
+      expect(tip("gone").slice(0, 2)).toEqual([
+        "Blocked · its connections were deleted.",
+        "On · Every 15 minutes",
+      ]);
       expect(tip("gone")).toContain("Uptime on Deleted connection “Old Box”");
       expect(query("schedule-blocked-gone")!.getAttribute("aria-label")).toBe(
         "Blocked · its connections were deleted."
@@ -568,11 +572,13 @@ describe("SchedulesSection", () => {
       expect(
         entries.map((e) => e.replace(/(Enter|F2|Delete|Ctrl\+Shift\+[↑↓]|⌘⇧[↑↓])$/, ""))
       ).toEqual([
+        "Run now…",
         "Switch on",
         "Show in History",
         "---",
         "Edit…",
         "Rename",
+        "Duplicate",
         "Move up",
         "Move down",
         "---",

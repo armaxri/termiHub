@@ -164,7 +164,10 @@ const STATES = {
     "A run failed because the automation is wrong: edit the step, first (#9303).",
   "run--history-room": "Look through the recent runs at the smallest window: several at once.",
   "editor--triggers-deleted": "The connection a trigger watched was deleted: see and fix it.",
-  "schedules--list": "See what runs by itself and when; turn one off.",
+  "schedules--list":
+    "See what runs by itself and when, and why one failed, under its row (#9551); turn one off.",
+  "schedules--run-now":
+    "Run a schedule now to check it works, without waiting for tomorrow (#9551).",
   "schedules--list-room":
     "Schedules is open: the automations above still show whole, warnings included (#6115).",
   "schedules--missed": "A scheduled run was missed and one failed: find out why.",
@@ -2382,6 +2385,15 @@ for (const viewport of WINDOWS) {
         await page.locator(SCHEDULE_EDITOR).waitFor();
         await page.getByText("On. Next run: tomorrow 02:00 on Build Box.").waitFor();
         await shot(page, "schedules--editor", SCHEDULE_EDITOR);
+      });
+
+      test("schedules, run now", async ({ page }) => {
+        await bootSchedules(page, SCHEDULES);
+        // #9551: Run now… leads the row menu and asks before it types anywhere.
+        await page.locator(id("schedule-item-s1")).click({ button: "right" });
+        await page.locator(id("schedule-menu-run-now-s1")).click();
+        await page.locator(id("schedule-run-now-confirm")).waitFor();
+        await shot(page, "schedules--run-now", id("schedule-run-now-confirm"));
       });
 
       test("schedules, switched on for the first time", async ({ page }) => {
