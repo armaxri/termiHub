@@ -27,6 +27,7 @@ from termihub_harness import (
     SSH_USERNAME,
     AgentUi,
     ConnectionsUi,
+    LayoutUi,
     PasswordPromptUi,
     SettingsUi,
     SidebarUi,
@@ -41,6 +42,7 @@ from termihub_harness import (
 from termihub_harness.product_run.telnet_server import (
     PROMPT,
     TelnetServer,
+    TelnetSession,
     TelnetUnavailable,
 )
 
@@ -442,3 +444,110 @@ class TestAgentTelnetAutoLoginRejected(
         assert meta.get("connectionId") == agent["id"], meta
         assert (meta.get("focusRequest") or {}).get("field") == "password", meta
         self.wait(lambda: self.driver.exists("field-password"), what="the Password field")
+
+
+#: The terminal toolbar's "…" menu row for a telnet tab's Send break (#9546,
+#: ``TelnetMenuItems`` with the ``terminal-view`` prefix).
+TELNET_BREAK_ROW = "terminal-view-telnet-break"
+#: The palette row of the one Send break action for serial and telnet tabs.
+PALETTE_SEND_BREAK = "command-palette-item-command:serial-send-break"
+PALETTE_INPUT = "command-palette-input"
+#: A control outside the terminal for the palette chord, so xterm does not
+#: swallow it (as ``WindowsUi.move_all_tabs_via_palette`` does).
+SHORTCUT_FOCUS_TARGET = "activity-bar-settings"
+#: The scrollback marker ("— break sent 12:04:31 —", ``serialLine.marker.break``
+#: in ``app/src/i18n/catalog.ts``), without the time.
+BREAK_MARKER = "break sent"
+
+
+@pytest.mark.skipif(
+    sys.platform.startswith("win"), reason="the in-test telnet server needs a POSIX pty"
+)
+@pytest.mark.usefixtures("telnet_drop_server")
+class TestTelnetSendBreak(LayoutUi, TerminalUi, TabsUi, ConnectionsUi, SystemTest):
+    """TELNET-07: Send break on a telnet tab sends ``IAC BRK`` to the server (#9569).
+
+    The in-test server records every two-byte telnet command its client sends
+    (:attr:`TelnetSession.simple_commands`): a recorded ``BRK`` means the bytes
+    ``FF F3`` reached it. Both entry points of #9546 are driven, the terminal
+    toolbar's "…" menu and the command palette, and each leaves one
+    "— break sent … —" marker in the scrollback without ending the session.
+    """
+
+    server: TelnetServer
+
+    def reset_before_rerun(self) -> None:
+        if self.driver.exists(PALETTE_INPUT):
+            self.driver.press_key("Escape", PALETTE_INPUT)
+        self.driver.close_menus()
+
+    def _markers(self, tab_id: str) -> int:
+        return self.driver.read_terminal(tab_id, join_full_width_rows=True).count(BREAK_MARKER)
+
+    def _assert_one_more_break(
+        self, session: TelnetSession, tab_id: str, breaks: int, markers: int, via: str
+    ) -> None:
+        """The server got exactly one more ``IAC BRK`` and the scrollback one more marker."""
+        self.wait(
+            lambda: session.breaks > breaks,
+            timeout=15.0,
+            what=f"the telnet server to receive IAC BRK (FF F3) from the {via}",
+        )
+        self.wait(
+            lambda: self._markers(tab_id) > markers,
+            timeout=15.0,
+            what=f"the {BREAK_MARKER!r} scrollback marker after the {via}",
+        )
+        assert session.breaks == breaks + 1, (
+            f"the {via} sent {session.breaks - breaks} breaks, not one: "
+            f"{session.simple_commands}"
+        )
+        assert self.terminal_session_status(tab_id) == "connected", (
+            f"the telnet session ended after Send break from the {via}"
+        )
+
+    def _run_send_break_from_palette(self) -> None:
+        mac = sys.platform == "darwin"
+        self.driver.press_key("p", SHORTCUT_FOCUS_TARGET, meta=mac, ctrl=not mac, shift=not mac)
+        self.wait(lambda: self.driver.exists(PALETTE_INPUT), what="the command palette")
+        self.driver.type(PALETTE_INPUT, "Send break")
+        self.wait(
+            lambda: self.driver.exists(PALETTE_SEND_BREAK),
+            what="the palette's Send break command",
+        )
+        assert self.driver.get_attribute(PALETTE_SEND_BREAK, "aria-disabled") != "true", (
+            "the palette's Send break is unavailable on a telnet tab"
+        )
+        self.driver.click(PALETTE_SEND_BREAK)
+        self.wait(lambda: not self.driver.exists(PALETTE_INPUT), what="the palette to close")
+
+    def test_send_break_from_menu_and_palette_sends_iac_brk(self):
+        srv = self.server
+        self.close_all_tabs()
+        sessions_before = len(srv.sessions)
+
+        name = unique_name("telnet-break")
+        self.create_telnet_connection(name, host="127.0.0.1", port=srv.port, connect=True)
+        tab_id = self.wait(lambda: self.find_tab(name), what="the telnet tab")["id"]
+        self.wait(
+            lambda: self.terminal_session_status(tab_id) == "connected",
+            what="the telnet tab to report connected",
+        )
+        # The login prompt: the server has negotiated and reads the client.
+        self.wait(
+            lambda: self.driver.read_terminal(tab_id).rstrip().endswith("login:"),
+            what="the telnet login prompt",
+        )
+        self.wait(lambda: len(srv.sessions) > sessions_before, what="the server-side session")
+        session = srv.sessions[sessions_before]
+        assert session.breaks == 0, f"a break before Send break: {session.simple_commands}"
+
+        # From the terminal toolbar's "…" menu.
+        markers = self._markers(tab_id)
+        self.invoke_terminal_toolbar_action(TELNET_BREAK_ROW)
+        self._assert_one_more_break(session, tab_id, 0, markers, '"…" menu')
+
+        # From the command palette, on the same (active) telnet tab.
+        markers = self._markers(tab_id)
+        self._run_send_break_from_palette()
+        self._assert_one_more_break(session, tab_id, 1, markers, "command palette")
