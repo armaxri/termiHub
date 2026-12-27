@@ -128,6 +128,19 @@ export function offerFileUndo(
 }
 
 /**
+ * Offer Undo for a rename from `from` to `to` on `place` (#9600): the one
+ * rename offer of the sidebar File browser and the transfer panes, reading
+ * "Renamed “a” to “b”". `onUndone` re-lists the folder once it is back.
+ */
+export function offerRenameUndo(
+  place: FileUndoPlace,
+  step: FileUndoStep,
+  onUndone?: () => void
+): boolean {
+  return offerFileUndo({ kind: "rename", place, steps: [step], onUndone }, renamedMessage(step));
+}
+
+/**
  * Undo the last offered move or rename on `place` (Cmd/Ctrl+Z in a focused
  * list). Returns whether there was one to undo; it is undone once, by the
  * key or the toast's button, whichever comes first.
