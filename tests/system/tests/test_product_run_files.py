@@ -300,14 +300,15 @@ class TestProductRunFiles(
             self.wait_for_file_row("uploaded.txt")
         with self.step(
             "files.download",
-            "Download (context menu) saves the remote file to the picked local path",
+            "Download (context menu) saves the remote file into the picked local folder",
             expect="the remote listing after the download (a 'Downloaded' notice may show)",
         ):
             self.require("files.open")
             self._clear_filter()
-            target = local / "downloaded.txt"
+            # One file asks for a folder, as several do (#9407).
+            target = local / "download-me.txt"
             self.open_file_menu("download-me.txt")
-            self.driver.stub_native_dialog("save", target)
+            self.driver.stub_native_dialog("open", local)
             self.driver.click(CTX_DOWNLOAD)
             self.wait(lambda: _read(target) == SEED["download-me.txt"], what="the local copy")
             self.evidence(f"local copy {target} holds {_read(target)!r}")

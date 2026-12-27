@@ -173,7 +173,6 @@ export function useFileBrowser() {
     navigateUp: async () => {},
     refresh: async () => {},
     dismissError: () => {},
-    downloadFile: async () => {},
     downloadEntryTo: async () => {},
     uploadFile: async () => {},
     uploadFileFromPath: async () => {},

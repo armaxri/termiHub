@@ -2,11 +2,12 @@ import { useCallback } from "react";
 import type { FileEntry } from "@/types/connection";
 import { open as openDialog } from "@/services/nativeDialog";
 import { quoteName } from "@/utils/joinWords";
+import { lastDownloadFolder, rememberDownloadFolder } from "./lastDownloadFolder";
 import { pickPathOrReport } from "./transferFeedback";
 import type { FileWriteRequest, FileWriteVerb } from "./useFileMoveTransfer";
 import type { UploadTargetOptions } from "@/utils/fileDragMove";
 
-/** The words of a folder / multi-item download, by where the entries live. */
+/** The words of a download (one file, a folder or several items), by where the entries live. */
 export interface DownloadEntriesWords {
   /** The folder picker's title, and the label its failure toast names. */
   pickerTitle: string;
@@ -16,8 +17,8 @@ export interface DownloadEntriesWords {
 }
 
 /**
- * The picker and question words of a folder or several entries saved into one
- * folder (#8945). A local browser's menu offers "Save a copy…" (#8933), so its
+ * The picker and question words of one file, a folder or several entries saved
+ * into one folder (#8945, #9407). A local browser's menu offers "Save a copy…" (#8933), so its
  * picker reads "Save a copy of “sub” to…" and its question is a copy; a remote
  * browser keeps "Download “sub” to…".
  */
@@ -50,10 +51,13 @@ interface UseDownloadEntriesOptions {
 }
 
 /**
- * Download a folder, or several entries, into one local folder the user picks
- * once (#8801): no dialog per item. The names already there are asked about in
- * one question, as for an upload batch (#6521), and each entry is then its own
- * transfer: queued where the session can, all at once (#9402).
+ * Download one file, a folder, or several entries into one local folder the user
+ * picks once (#8801): no dialog per item. One file takes this same path (#9407),
+ * so it also gets termiHub's question, with Keep both, when its name is taken.
+ * The names already there are asked about in one question, as for an upload
+ * batch (#6521), and each entry is then its own transfer: queued where the
+ * session can, all at once (#9402). The picker opens in the folder the last
+ * download went to, and remembers the one picked now.
  */
 export function useDownloadEntries({
   local,
@@ -67,9 +71,15 @@ export function useDownloadEntries({
       if (entries.length === 0) return;
       const words = downloadEntriesWords(local, entries);
       const targetDir = await pickPathOrReport(words.pickerLabel, () =>
-        openDialog({ title: words.pickerTitle, directory: true, multiple: false })
+        openDialog({
+          title: words.pickerTitle,
+          directory: true,
+          multiple: false,
+          defaultPath: lastDownloadFolder(),
+        })
       );
       if (!targetDir) return;
+      rememberDownloadFolder(targetDir);
       await requestWriteBatch(
         entries.map(
           (entry): FileWriteRequest => ({
