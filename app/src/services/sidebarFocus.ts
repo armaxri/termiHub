@@ -12,6 +12,8 @@ import { useAppStore, type SidebarView } from "@/store/appStore";
 import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { focusLandmarkRegion } from "@/services/landmarkFocus";
 import { modalIsOpen, onEachFrame } from "@/services/frameFocus";
+import { focusActivePanelWhenShown } from "@/services/panelFocus";
+import { getActivePanelId } from "@/store/layoutSelectors";
 
 /**
  * Move focus into the sidebar once it renders `view` (or whatever view it
@@ -50,6 +52,20 @@ function focusTerminalWhenHidden(): void {
 export function revealSidebarView(view: SidebarView): void {
   const state = useAppStore.getState();
   if (state.sidebarView !== view || !sidebarShown(state)) state.setSidebarView(view);
+}
+
+/**
+ * Show `view` beside a tab just opened in the active panel, without moving
+ * focus into the view (#9597). Focus held in the sidebar — on the control that
+ * opened the tab, which the switch removes — goes into the active panel (the
+ * new tab) rather than back to the activity bar, so the tab's own focused next
+ * step can take it, as a terminal opened from the sidebar takes focus.
+ */
+export function revealSidebarViewBesideTab(view: SidebarView): void {
+  const fromSidebar = document.activeElement?.closest("aside.sidebar") != null;
+  revealSidebarView(view);
+  const panelId = getActivePanelId();
+  if (fromSidebar && panelId) focusActivePanelWhenShown(panelId);
 }
 
 /**

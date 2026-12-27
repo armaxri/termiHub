@@ -64,7 +64,7 @@ import {
 } from "@/services/api";
 import { currentAgentsView } from "@/store/agentsBridge";
 import { useAppStore, type AddTabOptions } from "@/store/appStore";
-import { revealSidebarView } from "@/services/sidebarFocus";
+import { revealSidebarViewBesideTab } from "@/services/sidebarFocus";
 import type { SavedConnection } from "@/types/connection";
 import type { ConnectionConfig } from "@/types/terminal";
 import { savedSecretRejectedNotice } from "@/utils/authRejectionNotice";
@@ -406,9 +406,9 @@ export async function connectSavedConnection(
       void sendInputDetached(opts.sessionId, `${initialCommand}\n`, "initial command");
     }
     // A terminal-less tab (FTP) has its files in the File browser, so the
-    // connect reveals it beside the tab (#9597); focus stays on the tab,
-    // whose Browse files is its focused next step.
-    if (opts.contentType === "file-browser") revealSidebarView("files");
+    // connect reveals it beside the tab (#9597); focus goes to the tab, whose
+    // Browse files is its focused next step.
+    if (opts.contentType === "file-browser") revealSidebarViewBesideTab("files");
     // A tab opened on a session that already connected (the saved-credential
     // pre-connect) is registered in the lifecycle region when the terminal binds
     // it (`setTabSessionId` → `mirrorSessionLive`, #5608/#5645).
