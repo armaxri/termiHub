@@ -101,6 +101,12 @@ browser; it has no terminal. Before a plain-FTP connect, an **Insecure connectio
 that the username, password and files travel in cleartext: choose **Connect anyway**, or tick
 **Don't warn again for this connection**.
 
+An FTP tab's menu and the maximized view's title menu offer **Disconnect** while it is connected,
+and **Reconnect** once you disconnected or the connect failed, as a terminal tab's menus do.
+Closing a connected FTP tab asks first, under **Ask before closing a live session**; closing
+disconnects the file browser from the server. Closing several tabs, closing the window and
+quitting list a connected FTP tab too.
+
 ## Connecting
 
 Every connection type connects behind the same screen over its tab. It shows the target, a list

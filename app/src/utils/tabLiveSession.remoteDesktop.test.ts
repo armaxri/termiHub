@@ -95,8 +95,8 @@ const KIND_HOLDS_SESSION: Record<TabContentType, boolean> = {
   "workspace-editor": false,
   "network-diagnostic": false,
   "plugin-detail": false,
-  // A terminal-less (FTP) connection's close is not asked about yet: #9550.
-  "file-browser": false,
+  // A terminal-less (FTP) connection (#9550).
+  "file-browser": true,
   "transfer-view": false,
 };
 
@@ -109,6 +109,7 @@ describe("every session-holding tab kind is covered by tabSessionLiveness (#9542
       connectionType: "ssh",
       config: { type: "ssh", config: {} },
     });
-    expect(tabSessionLiveness(tab, maps("active"))).toBe(holds ? "live" : "none");
+    const up = { ...maps("active"), fileBrowserTabStates: { [tab.id]: "connected" as const } };
+    expect(tabSessionLiveness(tab, up)).toBe(holds ? "live" : "none");
   });
 });

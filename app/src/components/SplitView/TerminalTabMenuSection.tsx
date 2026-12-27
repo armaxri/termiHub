@@ -12,7 +12,7 @@ import { stopSessionLogging } from "@/components/Terminal/sessionLoggingActions"
 import { useSessionLoggingStore } from "@/store/sessionLoggingState";
 import type { TerminalTab } from "@/types/terminal";
 import { isPinned } from "@/utils/pinnedTabs";
-import { tabKindHoldsSession } from "@/utils/tabLiveSession";
+import { paneSessionKind, tabKindHoldsSession } from "@/utils/tabLiveSession";
 import { terminalTextSizeMenuActions } from "@/services/terminalTextSize";
 
 /** Props for {@link TerminalTabMenuSection}. */
@@ -33,7 +33,8 @@ export interface TerminalTabMenuSectionProps {
  * view's title menu (#9032) both render it. A tab that is not a terminal gets
  * the shared tab-management items its strip menu gives it (Rename, Pin,
  * Maximize / Restore panel, Set color…, Close tab), without the terminal's own;
- * a remote desktop also keeps Disconnect and Reconnect (#9542).
+ * a remote desktop or a file browser also keeps Disconnect and Reconnect
+ * (#9542, #9550).
  * Rendered inside the open menu, so it reads the session state only then.
  */
 export function TerminalTabMenuSection({
@@ -61,11 +62,11 @@ export function TerminalTabMenuSection({
   const { sessionAction, liveSession, automationRunning } = useTerminalTabMenuState(tab);
   const pinned = isPinned(tab);
   const isTerminal = tab.contentType === "terminal";
-  // A remote desktop gets Disconnect and Reconnect too (#9542).
+  // A remote desktop and a file browser get Disconnect and Reconnect too (#9542, #9550).
   const holdsSession = tabKindHoldsSession(tab.contentType);
   const entries = terminalTabMenuItems({
     config: tab.config,
-    remoteDesktop: tab.contentType === "remote-desktop",
+    paneSession: paneSessionKind(tab.contentType) !== null,
     sessionAction: holdsSession ? sessionAction : null,
     onSessionAction: (action) => runSessionMenuAction(tab.id, action),
     onRename,

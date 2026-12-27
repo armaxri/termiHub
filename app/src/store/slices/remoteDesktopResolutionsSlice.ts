@@ -2,6 +2,7 @@ import { StateCreator } from "zustand";
 
 import type { AppState } from "../appStore";
 import type { GraphicalSessionState } from "@/types/remoteDesktop";
+import type { FileBrowserTabState } from "@/types/terminal";
 
 /**
  * Remote-desktop resolution domain slice (extracted under #2077 via #2300): the
@@ -18,7 +19,9 @@ import type { GraphicalSessionState } from "@/types/remoteDesktop";
  *
  * It also holds each remote-desktop tab's session state, keyed by tab id
  * (#7112), so the tab strip and the status bar can show a background
- * session's state: neither can read the tab's session hook.
+ * session's state: neither can read the tab's session hook. A terminal-less
+ * file-browser tab's session state sits beside it (#9550), for the same
+ * readers and the close confirms.
  */
 
 /** Return a copy of `rec` with `key` removed, without mutating the original. */
@@ -44,6 +47,13 @@ export interface RemoteDesktopResolutionsSlice {
   remoteDesktopStates: Record<string, GraphicalSessionState>;
   setRemoteDesktopState: (tabId: string, state: GraphicalSessionState) => void;
   clearRemoteDesktopState: (tabId: string) => void;
+  /**
+   * Each mounted file-browser tab's session state, keyed by tab id (#9550).
+   * Set by `FileBrowserTab`, removed when the tab's pane unmounts.
+   */
+  fileBrowserTabStates: Record<string, FileBrowserTabState>;
+  setFileBrowserTabState: (tabId: string, state: FileBrowserTabState) => void;
+  clearFileBrowserTabState: (tabId: string) => void;
 }
 
 export const createRemoteDesktopResolutionsSlice: StateCreator<
@@ -81,5 +91,16 @@ export const createRemoteDesktopResolutionsSlice: StateCreator<
     set((state) => {
       if (!(tabId in state.remoteDesktopStates)) return {};
       return { remoteDesktopStates: omitKey(state.remoteDesktopStates, tabId) };
+    }),
+  fileBrowserTabStates: {},
+  setFileBrowserTabState: (tabId, next) =>
+    set((state) => {
+      if (state.fileBrowserTabStates[tabId] === next) return {};
+      return { fileBrowserTabStates: { ...state.fileBrowserTabStates, [tabId]: next } };
+    }),
+  clearFileBrowserTabState: (tabId) =>
+    set((state) => {
+      if (!(tabId in state.fileBrowserTabStates)) return {};
+      return { fileBrowserTabStates: omitKey(state.fileBrowserTabStates, tabId) };
     }),
 });

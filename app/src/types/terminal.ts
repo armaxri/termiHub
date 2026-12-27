@@ -75,6 +75,23 @@ export type TabContentType =
   | "transfer-view";
 
 /**
+ * A terminal-less connection tab's (`file-browser`) session state, as its pane
+ * reports it (#9550), in the shared connection words: `connecting` while the
+ * connect runs, `connected` while its session is up, `failed` when the connect
+ * failed, was aborted or timed out, `ended` after its Disconnect.
+ */
+export type FileBrowserTabState = "connecting" | "connected" | "failed" | "ended";
+
+/**
+ * The tab kinds whose pane owns its session instead of the store (#9550): a
+ * remote desktop (#9542) and a terminal-less file browser. Their state comes
+ * from what the pane reports, their menus' Disconnect and Reconnect run the
+ * pane's own (`paneSessionControls`), and their close confirms say the close
+ * disconnects (`paneSessionCloseCopy`).
+ */
+export type PaneSessionKind = Extract<TabContentType, "remote-desktop" | "file-browser">;
+
+/**
  * Reference to a session-layer file browser backing a remote editor tab (#1557).
  *
  * The session layer ({@link https://github.com/armaxri/termiHub/issues/1335})
@@ -631,11 +648,11 @@ export type SessionCloseConfirmRequest =
        */
       agentReconnecting?: boolean;
       /**
-       * Set when the tab is a live remote desktop (#9542): closing only
-       * disconnects it and the remote computer's programs keep running, so
-       * the dialog says that instead of "will end its live session".
+       * Set when the tab's pane owns its live session, a remote desktop
+       * (#9542) or a file browser (#9550): closing only disconnects it, so the
+       * dialog says that instead of "will end its live session".
        */
-      remoteDesktop?: boolean;
+      paneSession?: PaneSessionKind;
       /**
        * The automation running in the tab, which the close stops (#9028):
        * `“Deploy” (step 2 of 5)`. A running automation asks whatever the

@@ -19,3 +19,15 @@
   color: var(--text-secondary);
   opacity: 0.85;
 }
+
+/* The "Session ended" glyph after a Disconnect (#9550), toned like a remote
+   desktop's: the user's own end is calm. */
+.file-browser-tab__end-icon--neutral {
+  color: var(--text-secondary);
+}
+
+/* The cause line under "Session ended": a plain sentence in body text. */
+.file-browser-tab__ended-cause {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}

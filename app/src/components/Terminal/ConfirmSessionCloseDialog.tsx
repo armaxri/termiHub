@@ -12,7 +12,7 @@ import type { SessionCloseConfirmRequest } from "@/types/terminal";
 import { joinWordsCapped, quoteName } from "@/utils/joinWords";
 import { windowCloseEndLabel } from "@/utils/windowClose";
 import { showEditorTab } from "@/utils/showEditorTab";
-import { remoteDesktopCloseMessage } from "@/utils/remoteDesktopCloseCopy";
+import { paneSessionCloseMessage } from "@/utils/paneSessionCloseCopy";
 import { CloseLossList } from "./CloseLossList";
 import { useCloseLossSaves } from "./useCloseLossSaves";
 import { SavesIncompleteError, saveAllLabel } from "./closeLossSaveAll";
@@ -253,13 +253,14 @@ function dialogCopy(request: SessionCloseConfirmRequest): {
  * last saw before the drop. An automation running in the tab is named too
  * (#9028): "Closing “Bash 2” stops “Deploy” (step 2 of 5)". When the close
  * ends no session (`keeps`), the body is about the automation only and says
- * what happens to the session instead (#9027). A live remote desktop's body
- * says it only disconnects (#9542, {@link remoteDesktopCloseMessage}).
+ * what happens to the session instead (#9027). A live remote desktop's or
+ * file browser's body says it only disconnects (#9542, #9550,
+ * {@link paneSessionCloseMessage}).
  */
 function tabMessage(request: Extract<SessionCloseConfirmRequest, { kind: "tab" }>): string {
-  const { label, running, agentReconnecting, automation, keeps, remoteDesktop } = request;
+  const { label, running, agentReconnecting, automation, keeps, paneSession } = request;
   const name = quoteName(label);
-  if (remoteDesktop && !keeps) return remoteDesktopCloseMessage(label);
+  if (paneSession && !keeps) return paneSessionCloseMessage(paneSession, label);
   const andStops = automation ? ` and stops ${automation}` : "";
   if (keeps && automation) {
     return `Closing ${name} stops ${automation}.${keepsNote(keeps)}`;

@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { useAppStore } from "@/store/appStore";
-import { registerRemoteDesktopControls } from "@/services/remoteDesktopSessionControls";
+import { registerPaneSessionControls } from "@/services/paneSessionControls";
 import { disconnectTab, runSessionMenuAction } from "./useTerminalTabMenuState";
 import { sessionMenuActionFor } from "./terminalTabMenuItems";
 
@@ -15,7 +15,7 @@ const reconnect = vi.fn();
 
 beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState());
-  unregister = registerRemoteDesktopControls("rd", { disconnect, reconnect });
+  unregister = registerPaneSessionControls("rd", { disconnect, reconnect });
 });
 
 afterEach(() => {
@@ -62,6 +62,16 @@ describe("remote-desktop session actions from the tab menus (#9542)", () => {
 
   it("offers Reconnect once it ended or failed, nothing while live", () => {
     const tab = { contentType: "remote-desktop" as const, config: { type: "rdp", config: {} } };
+    expect(sessionMenuActionFor(tab, "disconnected")).toBe("reconnect");
+    expect(sessionMenuActionFor(tab, "failed")).toBe("reconnect");
+    expect(sessionMenuActionFor(tab, "connected")).toBeNull();
+    expect(sessionMenuActionFor(tab, "connecting")).toBeNull();
+  });
+});
+
+describe("file-browser session actions from the tab menus (#9550)", () => {
+  it("offers Reconnect once it ended or failed, nothing while live", () => {
+    const tab = { contentType: "file-browser" as const, config: { type: "ftp", config: {} } };
     expect(sessionMenuActionFor(tab, "disconnected")).toBe("reconnect");
     expect(sessionMenuActionFor(tab, "failed")).toBe("reconnect");
     expect(sessionMenuActionFor(tab, "connected")).toBeNull();
