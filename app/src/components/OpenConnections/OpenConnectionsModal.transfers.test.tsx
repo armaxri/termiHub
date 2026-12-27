@@ -184,9 +184,9 @@ describe("OpenConnectionsModal — Transfers section (#9406)", () => {
   it("Cancel all stops every unfinished row, queued ones too", async () => {
     await renderModal(MIXED);
 
+    // Little copied: it goes at once, as the panel's does (#9599).
     await click(document.querySelector('[aria-label="Cancel all Transfers"]'));
-    expect(document.body.textContent).toContain("This will stop 4 items");
-    await click(document.querySelector('[data-testid="confirm-dialog-confirm"]'));
+    expect(document.querySelector('[data-testid="transfer-cancel-all-dialog-confirm"]')).toBeNull();
 
     const cancelled = transferCancel.mock.calls.map(([id]) => id).sort();
     expect(cancelled).toEqual(["f2", "f3", "held", "moving", "waiting"]);
@@ -200,10 +200,28 @@ describe("OpenConnectionsModal — Transfers section (#9406)", () => {
     await renderModal(MIXED);
 
     await click(document.querySelector('[aria-label="Cancel all Transfers"]'));
-    await click(document.querySelector('[data-testid="confirm-dialog-confirm"]'));
 
     expect(toastFailure).toHaveBeenCalledTimes(1);
     expect(toastFailure.mock.calls[0][0].title).toBe("Couldn't cancel 1 transfer");
+  });
+
+  it("Cancel all asks first when it would discard real work, as the panel does (#9599)", async () => {
+    await renderModal([
+      entry("big", "active", { transferred: 3 * 1024 ** 3, totalBytes: 4 * 1024 ** 3 }),
+      entry("waiting", "queued"),
+    ]);
+
+    await click(document.querySelector('[aria-label="Cancel all Transfers"]'));
+    expect(transferCancel).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("Cancel 2 transfers?");
+    expect(document.body.textContent).toContain("3.0 GB already copied will be discarded");
+
+    await click(document.querySelector('[data-testid="transfer-cancel-all-dialog-cancel"]'));
+    expect(transferCancel).not.toHaveBeenCalled();
+
+    await click(document.querySelector('[aria-label="Cancel all Transfers"]'));
+    await click(document.querySelector('[data-testid="transfer-cancel-all-dialog-confirm"]'));
+    expect(transferCancel.mock.calls.map(([id]) => id).sort()).toEqual(["big", "waiting"]);
   });
 
   it("offers no Cancel all when only failed rows are left", async () => {
