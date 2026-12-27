@@ -22,6 +22,7 @@ import type { AutomationRunTarget } from "./AutomationRow";
 import type { AutomationReasonStepId, AutomationRowReason } from "./automationRowReason";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { localKeyShortcut } from "@/services/localKeys";
 /** Everything a row's menus can do with one automation. */
 export interface AutomationRowActions {
   /** Run on the active terminal (or ask where, without one). */
@@ -157,6 +158,7 @@ export function AutomationRowMenu({
       {running ? (
         <MenuItem
           icon={<StopIcon size={ICON_SIZE.sm} />}
+          shortcut={localKeyShortcut("listRow", "run")}
           onSelect={() => actions.onStop(id)}
           data-testid={`automation-menu-stop-${id}`}
         >
@@ -166,6 +168,7 @@ export function AutomationRowMenu({
         <MenuItem
           icon={<Play size={ICON_SIZE.sm} />}
           disabledReason={blockedReason}
+          shortcut={localKeyShortcut("listRow", "run")}
           onSelect={() => actions.onRun(id)}
           data-testid={`automation-menu-run-${id}`}
         >

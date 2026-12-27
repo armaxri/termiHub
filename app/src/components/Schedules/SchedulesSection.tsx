@@ -150,6 +150,9 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
       onRename: (s) => renaming.start(s.id),
       onDelete: (s) => scheduleDelete.request({ id: s.id, name: s.name }),
       onMove: (s, delta) => moves.moveBy(s.id, delta),
+      // Space switches the row, its hover action (#9554); the first switch-on
+      // still asks for confirmation.
+      onRun: (s) => handleToggle(s, !s.enabled),
     }
   );
 

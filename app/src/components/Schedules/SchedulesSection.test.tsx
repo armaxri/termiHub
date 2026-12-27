@@ -407,6 +407,23 @@ describe("SchedulesSection", () => {
       expect(setScheduleEnabled).toHaveBeenCalledWith("s1", false, false);
     });
 
+    it("switches off with Space on the row, and shows the key in its menu (#9554)", async () => {
+      await render([on()]);
+      const row = query("schedule-item-s1")!;
+      expect(row.getAttribute("aria-keyshortcuts")!.split(" ")).toContain("Space");
+      pressOnRow(row, " ");
+      await flushAsync();
+      expect(setScheduleEnabled).toHaveBeenCalledWith("s1", false, false);
+      // A held-down Space switches it once.
+      keyDown(row, " ", { repeat: true });
+      await flushAsync();
+      expect(setScheduleEnabled).toHaveBeenCalledTimes(1);
+      openMenu("schedule-more-s1");
+      await flushAsync();
+      const toggle = query("schedule-menu-toggle-s1")!;
+      expect(toggle.querySelector(".ui-menu__shortcut")?.textContent).toBe("Space");
+    });
+
     it("marks the schedule that was just saved, and only for a moment", async () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       try {
@@ -467,6 +484,17 @@ describe("SchedulesSection", () => {
     expect(dialog).toContain("Every 15 minutes, termiHub runs “Uptime”");
     expect(dialog).not.toMatch(/enable|disable/i);
     expect(query("schedule-confirm-next")!.textContent).toBe("First run: tomorrow 02:00.");
+    await act(async () => query("schedule-enable-confirm-confirm")!.click());
+    await flush();
+    expect(setScheduleEnabled).toHaveBeenCalledWith("s1", true, true);
+  });
+
+  it("asks for the same confirmation when Space switches it on the first time (#9554)", async () => {
+    await render([view()]);
+    pressOnRow(query("schedule-item-s1")!, " ");
+    await flushAsync();
+    expect(setScheduleEnabled).not.toHaveBeenCalled();
+    expect(query("schedule-enable-confirm")).not.toBeNull();
     await act(async () => query("schedule-enable-confirm-confirm")!.click());
     await flush();
     expect(setScheduleEnabled).toHaveBeenCalledWith("s1", true, true);
@@ -570,7 +598,7 @@ describe("SchedulesSection", () => {
       await render([view()]);
       const entries = expectOneRowMenu(query("schedule-item-s1")!);
       expect(
-        entries.map((e) => e.replace(/(Enter|F2|Delete|Ctrl\+Shift\+[↑↓]|⌘⇧[↑↓])$/, ""))
+        entries.map((e) => e.replace(/(Enter|Space|F2|Delete|Ctrl\+Shift\+[↑↓]|⌘⇧[↑↓])$/, ""))
       ).toEqual([
         "Run now…",
         "Switch on",

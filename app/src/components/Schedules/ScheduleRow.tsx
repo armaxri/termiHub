@@ -15,6 +15,7 @@ import {
   type InlineRenameInputProps,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { localKeyShortcut } from "@/services/localKeys";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
   ROW_ACTION_BUTTON_SIZE,
@@ -221,6 +222,8 @@ export function ScheduleRow({
       )}
       <MenuItem
         icon={s.enabled ? <PowerOff size={ICON_SIZE.sm} /> : <Power size={ICON_SIZE.sm} />}
+        // Space on the row switches it, as on the row's hover action (#9554).
+        shortcut={localKeyShortcut("listRow", "run")}
         onSelect={() => onToggle(!s.enabled)}
         data-testid={`schedule-menu-toggle-${s.id}`}
       >
