@@ -1,7 +1,7 @@
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { ReactNode } from "react";
 import { openDiagnosticsExport } from "@/components/Diagnostics/diagnosticsDialogStore";
-import { openReportProblem } from "@/components/Help/reportProblemStore";
+import { openCrashReport } from "@/components/Help/reportProblemStore";
 import { LOG_VIEWER_NOTE } from "@/components/CrashScreens/RegionErrorBoundary";
 import { CrashFallback, ErrorBoundary } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -47,7 +47,7 @@ export function PanelErrorBoundary({ children, label, tabTitle }: PanelErrorBoun
             icon: <MEANING_ICONS.retry size={ICON_SIZE.xs} />,
             onClick: reset,
           }}
-          onReport={openReportProblem}
+          onReport={openCrashReport}
           onExportDiagnostics={openDiagnosticsExport}
           data-testid="panel-error-boundary"
         />

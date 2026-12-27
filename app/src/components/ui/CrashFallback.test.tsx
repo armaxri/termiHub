@@ -104,6 +104,17 @@ describe("CrashFallback (#7018)", () => {
     expect(onExport).toHaveBeenCalledTimes(1);
   });
 
+  it("hands the crash to Report a problem, so the report includes it (#9372)", () => {
+    const error = leakyError();
+    const { onReport } = renderFallback({ error });
+    byId("crash-fallback-report")!.click();
+    expect(onReport).toHaveBeenCalledWith({
+      title: "The Connections sidebar crashed",
+      error,
+      componentStack: "\n    at ConnectionList\n    at Sidebar",
+    });
+  });
+
   it("keeps the stack behind a closed 'Show technical details' disclosure", () => {
     renderFallback();
     const details = byId("crash-fallback-details") as HTMLDetailsElement;
