@@ -5,7 +5,7 @@ import type { DetectedTargetSource } from "@/components/DynamicForm/SchemaTarget
  * Key of the WSL schema's notice for an unreadable distribution list; mirrors
  * `LIST_UNREADABLE_NOTICE_KEY` in `crates/core/src/backends/wsl_schema.rs`.
  */
-export const WSL_LIST_UNREADABLE_NOTICE_KEY = "distributionListUnreadable";
+const WSL_LIST_UNREADABLE_NOTICE_KEY = "distributionListUnreadable";
 
 /** The command the "couldn't list" message names, shown as code (#8848). */
 const STATUS_COMMAND = "wsl --status";
