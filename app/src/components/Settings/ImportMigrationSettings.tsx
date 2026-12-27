@@ -34,6 +34,7 @@ import {
 } from "./settingsAnchors";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { BACKUP_MOVE_HINT } from "./backupContents";
 
 /**
  * Why "Onboard from a file…" is unavailable (#7198): onboarding copies the
@@ -449,7 +450,8 @@ export function ImportMigrationSettings() {
         <section className="import-migration__group" data-testid="import-migration-backup">
           <SettingsField
             label="Back up or move everything"
-            hint="To move all app data — settings, connections, credentials, plugins and host keys — to a new machine, use Backup & restore."
+            hint={BACKUP_MOVE_HINT}
+            hintTestId="import-migration-backup-hint"
             actions={
               <SettingsPageLink
                 to={{ category: "backup" }}

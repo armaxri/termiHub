@@ -1809,6 +1809,15 @@ export function clearOverrides(): void {
   notifyOverridesReplaced();
 }
 
+/**
+ * Replace the whole override set from outside a view (the Undo of a settings
+ * reset, #9433), and tell a listing view, like {@link clearOverrides}.
+ */
+export function replaceOverrides(entries: KeybindingOverrideEntry[]): void {
+  setOverrides(entries);
+  notifyOverridesReplaced();
+}
+
 const overridesReplacedListeners = new Set<() => void>();
 
 /**
