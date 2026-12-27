@@ -213,6 +213,31 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     expect(b.get("about")).toMatchObject({ macDefault: null, winLinuxDefault: null });
   });
 
+  it("parses an object that spreads a helper call and adds or overrides fields (#9476)", () => {
+    const src = `
+function unboundCommand(action: string, label: string): KeyBinding {
+  return { action, label, macDefault: null, winLinuxDefault: null, configurable: true };
+}
+export const DEFAULT_BINDINGS: KeyBinding[] = [
+  {
+    ...unboundCommand("move-tab-to-window", "Move tab to window…"),
+    formerLabels: ["Move to window"],
+  },
+  {
+    ...unboundCommand("rebound", "Rebound"),
+    macDefault: { key: "m", meta: true },
+  },
+  unboundCommand("after", "After"),
+];`;
+    const b = parseBindings(src);
+    expect([...b.keys()]).toEqual(["move-tab-to-window", "rebound", "after"]);
+    expect(b.get("move-tab-to-window")).toMatchObject({ macDefault: null, winLinuxDefault: null });
+    expect(b.get("rebound")).toMatchObject({
+      macDefault: { key: "m", meta: true },
+      winLinuxDefault: null,
+    });
+  });
+
   it("flags a README row for a binding with no default key", () => {
     const src = KEY_SRC.replace('macDefault: { key: "p", meta: true }', "macDefault: null");
     expect(checkShortcuts(KEY_README, src)).toContainEqual(
