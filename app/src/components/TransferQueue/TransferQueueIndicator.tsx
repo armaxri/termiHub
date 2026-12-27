@@ -70,7 +70,7 @@ export function TransferQueueIndicator() {
       <button
         className="status-bar__item status-bar__item--interactive"
         aria-label={tooltip}
-        data-testid={INDICATOR_TEST_ID}
+        data-testid="transfer-queue-indicator"
         onClick={() => setMinimized(false)}
       >
         <ArrowDownUp size={ICON_SIZE.xs} />
