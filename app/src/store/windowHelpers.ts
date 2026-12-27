@@ -1,7 +1,7 @@
 /**
  * Multi-window helpers (#2881): window labels, capturing and
  * restoring a windowed layout (#1905 / #1925), advisory session ownership
- * (#1939), and the transfer-aware tab hand-off between windows (#1951 / #1964).
+ * (#1939), and the tab hand-off between windows (#1951).
  * Moved verbatim out of `appStore.ts` (which re-exports them) so slices import
  * them without pulling in the root store.
  */
@@ -13,7 +13,6 @@ import type {
   TransferViewMeta,
 } from "@/types/terminal";
 import { hasTabTerminalOptions } from "@/utils/tabTerminalOptions";
-import type { TransferState } from "@/types/connection";
 import type { TabHandoffRecord, HandoffTab } from "@/types/window";
 import { MAIN_WINDOW_LABEL } from "@/types/window";
 import type { WorkspaceTabGroupDef, WorkspaceWindowDef } from "@/types/workspace";
@@ -32,8 +31,6 @@ import {
 } from "@/utils/windowPersistence";
 import type { CapturedWindowLayout, WindowRestorePlanEntry } from "@/utils/windowPersistence";
 import { fireAndForget, frontendLog } from "@/utils/frontendLog";
-import type { AppState } from "./appStore";
-import { collectLiveTabs, type LayoutViewState } from "./layoutHelpers";
 import { errorMessage } from "@/utils/errorMessage";
 import { readEditorBuffer, readFormDraft } from "@/utils/editorBufferRegistry";
 import type { FormDraftKind, FormDraftSnapshot } from "@/types/window";
@@ -436,133 +433,16 @@ function editorHandoffFields(
 }
 
 /**
- * The backend session ids whose transfers belong to `tab` (#1951): the tab's own
- * `sessionId`. Since the SFTP convergence (#2421 / #2422) a file browser transfers
- * on the tab's own session id — there is no separate SFTP sidebar session — so a
- * Transfer Queue row is attributed to `tab` when its `sessionId` matches, and the
- * rows follow the tab across a window move.
- */
-function tabTransferSessionIds(tab: TerminalTab): string[] {
-  const ids = new Set<string>();
-  if (tab.sessionId) ids.add(tab.sessionId);
-  return [...ids];
-}
-
-/**
- * Build the hand-off record for `tab`, returning the transfer session ids that
- * belong to it so the caller can release them from this window's transient
- * `transfers` map (#1951 / #1964).
+ * Build the hand-off record for `tab`.
  *
- * The persistent Transfer Queue rows are **no longer carried** across the window
- * boundary: since #2229 the queue lives in the shared, authoritative `transfers`
- * projection region, so the destination window already sees the same rows — there
- * is nothing to ferry. The transient `transfers` map (Open Connections / footer /
- * status bar) is still per-window, so its session ids are released here and
- * re-folded from live events in the destination.
+ * Transfer rows are **not carried** across the window boundary: since #2229 they
+ * live in the shared, authoritative `transfers` projection region, so the
+ * destination window already sees the same rows — there is nothing to ferry and
+ * nothing for the source window to release (#9440).
  */
-export function buildTransferAwareHandoff(
+export function buildTabHandoffRecord(
   tab: TerminalTab,
   terminalOptions?: TerminalOptions
-): {
-  record: TabHandoffRecord;
-  transferSessionIds: string[];
-} {
-  const transferSessionIds = tabTransferSessionIds(tab);
-  const record: TabHandoffRecord = { tab: serializeHandoffTab(tab, terminalOptions) };
-  return { record, transferSessionIds };
-}
-
-/**
- * Source-side state changes when a tab's transfers are handed to another window
- * (#1951): drop the transient {@link AppState.transfers} rows for the moved
- * session(s) and add their session ids to {@link AppState.releasedTransferSessions}
- * so broadcast progress events can no longer re-create those transient rows in
- * this window. Returns a partial state slice.
- *
- * The persistent Transfer Queue is region-authoritative and shared (#2229), so it
- * is not touched here — only the per-window transient `transfers` map is.
- */
-export function removeTransferSessionsFromWindow(
-  state: {
-    transfers: Record<string, TransferState>;
-    releasedTransferSessions: string[];
-  },
-  transferSessionIds: string[]
-): Partial<{
-  transfers: Record<string, TransferState>;
-  releasedTransferSessions: string[];
-}> {
-  if (transferSessionIds.length === 0) return {};
-  const releaseSet = new Set(transferSessionIds);
-  const transfers = Object.fromEntries(
-    Object.entries(state.transfers).filter(([, t]) => !releaseSet.has(t.sessionId))
-  );
-  const releasedTransferSessions = Array.from(
-    new Set([...state.releasedTransferSessions, ...transferSessionIds])
-  );
-  return { transfers, releasedTransferSessions };
-}
-
-/** State slice needed to decide whether this window renders/owns a session. */
-type OwnershipView = LayoutViewState & {
-  sessionOwners: Record<string, string>;
-  windowLabel: string;
-};
-
-/**
- * Whether this window renders `sessionId` locally (#1964): a live tab in any of
- * this window's tab groups is bound to it. This is authoritative for *this*
- * window regardless of how fresh {@link AppState.sessionOwners} is, so the owning
- * window never suppresses (nor prunes) a row for a session it is actually showing.
- */
-function windowRendersSession(state: LayoutViewState, sessionId: string): boolean {
-  return collectLiveTabs(state).some((t) => t.sessionId === sessionId);
-}
-
-/**
- * Whether this window should fold a `transfer-progress` event for `sessionId`
- * into its transfer UI (#1964), scoping a transfer to the window that owns its
- * session even without a tab move:
- *
- *  - a session this window renders is owned here (see {@link windowRendersSession});
- *  - otherwise the backend `session → window` map (#1900) decides — a session
- *    owned by another window is suppressed here;
- *  - a session absent from the map is unclaimed (background/spawned, or not yet
- *    claimed) and folds everywhere as a safe fallback, preserving single-window
- *    behavior (the main window owns everything) and background transfers whose
- *    session may not correspond to a visible tab.
- */
-export function windowOwnsTransferSession(state: OwnershipView, sessionId: string): boolean {
-  if (windowRendersSession(state, sessionId)) return true;
-  const owner = state.sessionOwners?.[sessionId];
-  if (owner === undefined) return true;
-  return owner === state.windowLabel;
-}
-
-/**
- * Drop transient {@link AppState.transfers} rows for sessions a fresh ownership
- * snapshot shows are owned by a *different* window (#1964) — the
- * belt-and-suspenders that clears a row this window may have folded before it
- * learned another window owns the session. Rows this window renders locally are
- * always kept, so a stale snapshot can never evict a live row.
- *
- * The persistent Transfer Queue is region-authoritative and shared (#2229), so it
- * is not pruned here — only the per-window transient `transfers` map is.
- */
-export function pruneForeignTransfers(
-  state: OwnershipView & {
-    transfers: Record<string, TransferState>;
-  },
-  owners: Record<string, string>
-): Partial<Pick<AppState, "transfers">> {
-  const view: OwnershipView = { ...state, sessionOwners: owners };
-  const isForeign = (sessionId: string) => !windowOwnsTransferSession(view, sessionId);
-  const transfers = Object.fromEntries(
-    Object.entries(state.transfers).filter(([, t]) => !isForeign(t.sessionId))
-  );
-  const result: Partial<Pick<AppState, "transfers">> = {};
-  if (Object.keys(transfers).length !== Object.keys(state.transfers).length) {
-    result.transfers = transfers;
-  }
-  return result;
+): TabHandoffRecord {
+  return { tab: serializeHandoffTab(tab, terminalOptions) };
 }
