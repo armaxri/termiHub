@@ -15,6 +15,7 @@ import { installClock } from "@/utils/clock";
 import {
   BELL_ANNOUNCE_INTERVAL_MS,
   OUTPUT_SETTLE_MS,
+  announceShownBell,
   forgetTabActivity,
   markTabActivitySeen,
   outputMarkEnabled,
@@ -165,6 +166,35 @@ describe("tab activity (#8360)", () => {
       expect(spoken).toEqual([
         { message: "2 background tabs rang the bell: build and logs.", politeness: "polite" },
       ]);
+    });
+
+    it('is spoken for the shown terminal as "Bell", politely (#9458)', () => {
+      announceShownBell("t1");
+      flushAnnouncements();
+      expect(spoken).toEqual([{ message: "Bell.", politeness: "polite" }]);
+    });
+
+    it("is spoken for the shown terminal at most once per interval per tab (#9458)", () => {
+      announceShownBell("t1");
+      flushAnnouncements();
+      now += BELL_ANNOUNCE_INTERVAL_MS - 1;
+      announceShownBell("t1");
+      flushAnnouncements();
+      expect(spoken).toHaveLength(1);
+
+      now += 1;
+      announceShownBell("t1");
+      flushAnnouncements();
+      expect(spoken).toHaveLength(2);
+    });
+
+    it("shares one interval between a tab's background and shown bells (#9458)", () => {
+      reportTabActivity("t1", "bell", { onScreen: false, title: "build" });
+      flushAnnouncements();
+      now += 1_000;
+      announceShownBell("t1");
+      flushAnnouncements();
+      expect(spoken).toHaveLength(1);
     });
 
     it("is not spoken for output", () => {
