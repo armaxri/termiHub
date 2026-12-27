@@ -66,7 +66,10 @@ vi.mock("@/components/Terminal/TerminalBroadcastMenuItems", async (importOrigina
 });
 
 vi.mock("@/store/appStore", () => ({
-  useAppStore: <T,>(selector: (s: typeof store) => T) => selector(store),
+  useAppStore: Object.assign(<T,>(selector: (s: typeof store) => T) => selector(store), {
+    // The Text size rows read the tab's size when the menu opens (#9460).
+    getState: () => store,
+  }),
 }));
 vi.mock("@/store/useProjectedSettings", () => ({ useProjectedSettings: () => ({}) }));
 vi.mock("./usePanelSplitRefusal", () => ({ usePanelSplitRefusal: () => null }));
