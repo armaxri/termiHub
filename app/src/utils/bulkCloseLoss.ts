@@ -49,6 +49,8 @@ export interface BulkCloseMaps {
   editorDirtyTabs: Readonly<Record<string, boolean>>;
   /** Whether another window took the session over (#9027); see `CloseSessionMaps`. */
   isSessionWindowEvicted?: (sessionId: string | null | undefined) => boolean;
+  /** The connects still starting here (#5112); see `CloseSessionMaps` (#9640). */
+  startingConnects: Readonly<Record<string, unknown>>;
   /** The playback of typed keys, whose terminals count as running an automation (#9028). */
   macroPlayback?: MacroPlaybackState | null;
 }
@@ -66,7 +68,8 @@ export interface BulkCloseMaps {
  * probe's answers for tabs whose marks cannot tell (#6804). A tab counts by
  * the one close rule (`tabSessionLiveness`, #8643): a connect still running
  * and a direct link reconnecting end nothing, an agent session reconnecting
- * counts as live with an unknown activity, and a session another termiHub or
+ * and a created session whose `connected` fold is still on its way (#9640)
+ * count as live with an unknown activity, and a session another termiHub or
  * window took over keeps running there and is not counted (#9027).
  * `automationCount` counts the automations running in the tabs (#9028); any
  * of them prompts.
@@ -80,6 +83,7 @@ export function assessTabsLoss(
     fileBrowserTabStates,
     editorDirtyTabs,
     isSessionWindowEvicted,
+    startingConnects,
     macroPlayback,
   }: BulkCloseMaps,
   probed?: ProbedActivity
@@ -95,6 +99,8 @@ export function assessTabsLoss(
     // rule (#8643, #9027).
     sessions,
     isSessionWindowEvicted,
+    // A created session still reading connecting counts as live (#9640).
+    startingConnects,
   };
   const settings = currentSettingsView();
   let liveCount = 0;

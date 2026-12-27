@@ -25,7 +25,9 @@ import {
 } from "@/test/sessionLifecycleRegionTestHarness";
 import { getAllLeaves } from "./panelTree";
 import { setWorkflowRunViewForTest } from "@/store/workflowRunBridge";
-import { assessBulkClose, closePanelGuarded } from "./tabGroupCloseGuard";
+import { assessBulkClose, closePanelGuarded, closeTabGroupGuarded } from "./tabGroupCloseGuard";
+import { closeTabsGuarded } from "./closeTabs";
+import { getActiveTabGroupId, getLayoutTabGroups } from "@/store/layoutSelectors";
 
 setupSettingsRegion();
 const harness = installSessionLifecycleHarness();
@@ -214,6 +216,88 @@ describe("assessBulkClose — taken-over tabs and running automations (#9027, #9
     expect(useAppStore.getState().pendingSessionCloseConfirm).toMatchObject({
       kind: "panel",
       automationCount: 1,
+    });
+  });
+});
+
+// #9640: `create_connection` returned, the tab left `startingConnects` with its
+// `sessionId`, but the `session.connected` fold has not reached the projected
+// view, which still reads `connecting`. The session runs, so every bulk close
+// asks before ending it, with an unknown activity (its marks are not settled).
+describe("bulk closes ask for a created session that still reads connecting (#9640)", () => {
+  /** Make `tabId` a created session: it has its id, the view still reads connecting. */
+  async function created(tabId: string) {
+    useAppStore.getState().setTabSessionId(tabId, `sess-${tabId}`);
+    void ensureSessionSubscribed();
+    harness.transport.setSession(tabId, connecting());
+    await flushSessionRegion();
+  }
+
+  it("counts it as live with an unknown activity, ignoring idle marks", async () => {
+    const { panelId, tabIds } = seedPanel([{ state: "idle" }]);
+    await created(tabIds[0]);
+    expect(assessBulkClose(panelTabs(panelId), "pointer")).toMatchObject({
+      liveCount: 1,
+      runningCount: 0,
+      prompt: true,
+      rows: {
+        sessions: [{ tabId: tabIds[0], outcome: "terminate", activity: { state: "unknown" } }],
+      },
+    });
+  });
+
+  it("still ends nothing for a connect that is starting here", async () => {
+    const { panelId, tabIds } = seedPanel([{ state: "idle" }]);
+    useAppStore.getState().setConnectStarting(tabIds[0], "c-1");
+    await created(tabIds[0]);
+    expect(assessBulkClose(panelTabs(panelId), "pointer")).toMatchObject({
+      liveCount: 0,
+      prompt: false,
+    });
+  });
+
+  it("the panel close asks", async () => {
+    const { panelId, tabIds } = seedPanel([{ state: "idle" }]);
+    await created(tabIds[0]);
+    act(() => closePanelGuarded(panelId));
+    expect(getAllLeaves(layoutState().rootPanel).map((l) => l.id)).toContain(panelId);
+    expect(useAppStore.getState().pendingSessionCloseConfirm).toMatchObject({
+      kind: "panel",
+      panelId,
+      liveCount: 1,
+    });
+  });
+
+  it("the tab group close asks", async () => {
+    const main = getActiveTabGroupId();
+    useAppStore.getState().addTab("m", "local", undefined, { contentType: "editor" });
+    useAppStore.getState().addTabGroup();
+    const group = getActiveTabGroupId();
+    const tabId = useAppStore.getState().addTab("sh", "local");
+    shellReports(tabId, { state: "idle" });
+    await created(tabId);
+    act(() => closeTabGroupGuarded(group));
+    expect(getLayoutTabGroups().map((g) => g.id)).toEqual([main, group]);
+    expect(useAppStore.getState().pendingSessionCloseConfirm).toMatchObject({
+      kind: "group",
+      tabGroupId: group,
+      liveCount: 1,
+    });
+  });
+
+  it("closing several tabs asks", async () => {
+    const { panelId, tabIds } = seedPanel([{ state: "idle" }, { state: "idle" }]);
+    await created(tabIds[1]);
+    const tabs = panelTabs(panelId);
+    act(() => closeTabsGuarded(panelId, tabs));
+    expect(panelTabs(panelId).map((t) => t.id)).toEqual(tabIds);
+    expect(useAppStore.getState().pendingSessionCloseConfirm).toMatchObject({
+      kind: "tabs",
+      panelId,
+      // The idle shell alone would close at once; the created session asks.
+      liveCount: 2,
+      runningCount: 0,
+      tabCount: 2,
     });
   });
 });

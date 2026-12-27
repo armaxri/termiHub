@@ -33,6 +33,7 @@ function maps(state?: GraphicalSessionState): CloseSessionMaps {
   return {
     terminalExitedTabs: {},
     terminalSpawnErrors: {},
+    startingConnects: {},
     sessions: {},
     remoteDesktopStates: state ? { "rd-1": state } : {},
   };
