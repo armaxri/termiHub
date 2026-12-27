@@ -191,7 +191,7 @@ describe("TransferView remote pane on a dropped session (#8938)", () => {
     expect(q(`${PREFIX}-list`)?.getAttribute("data-stale")).toBeNull();
   });
 
-  it("says the connection was lost, offers Reconnect and dims the last listing", async () => {
+  it("says the connection failed, offers Retry and dims the last listing", async () => {
     const reconnectTerminal = vi.fn();
     useAppStore.setState({ reconnectTerminal } as never);
     await render();
@@ -199,6 +199,8 @@ describe("TransferView remote pane on a dropped session (#8938)", () => {
 
     const banner = q(`${PREFIX}-link-banner`)!;
     expect(banner).not.toBeNull();
+    // The terminal's heading and verb for a failed connection (#9601).
+    expect(banner.querySelector(".ui-pane-notice__heading")?.textContent).toBe("Connection failed");
     expect(banner.textContent).toContain("The connection to build.example.com was lost.");
     expect(banner.textContent).toContain("last known contents");
     // The file browser's glyph: the dropped link.
@@ -210,6 +212,20 @@ describe("TransferView remote pane on a dropped session (#8938)", () => {
     expect(q("transfer-pane-local-link-banner")).toBeNull();
 
     const reconnect = q(`${PREFIX}-link-reconnect`) as HTMLButtonElement;
+    expect(reconnect.textContent).toBe("Retry");
+    await act(async () => reconnect.click());
+    expect(reconnectTerminal).toHaveBeenCalledWith(REMOTE_TAB);
+  });
+
+  it("says the session ended and offers Reconnect once the link is down (#9601)", async () => {
+    const reconnectTerminal = vi.fn();
+    useAppStore.setState({ reconnectTerminal } as never);
+    await render();
+    await lifecycle("disconnected");
+
+    const banner = q(`${PREFIX}-link-banner`)!;
+    expect(banner.querySelector(".ui-pane-notice__heading")?.textContent).toBe("Session ended");
+    const reconnect = q(`${PREFIX}-link-reconnect`) as HTMLButtonElement;
     expect(reconnect.textContent).toBe("Reconnect");
     await act(async () => reconnect.click());
     expect(reconnectTerminal).toHaveBeenCalledWith(REMOTE_TAB);
@@ -218,7 +234,7 @@ describe("TransferView remote pane on a dropped session (#8938)", () => {
   it("disables changes and copies, and says why, while the link is down", async () => {
     await render();
     await lifecycle("failed", { error: "timed out" });
-    const reason = "The connection to build.example.com was lost. Reconnect to make changes.";
+    const reason = "The connection to build.example.com was lost. Retry to make changes.";
 
     const newFolder = await findFileBrowserAction(`${PREFIX}-new-folder`, PREFIX);
     expect(isActionDisabled(newFolder!)).toBe(true);
@@ -284,7 +300,7 @@ describe("TransferView remote pane on a dropped session (#8938)", () => {
   it("keeps the pane menu's off New folder reachable by the arrows, saying why (#9283)", async () => {
     await render();
     await lifecycle("failed", { error: "timed out" });
-    const reason = "The connection to build.example.com was lost. Reconnect to make changes.";
+    const reason = "The connection to build.example.com was lost. Retry to make changes.";
 
     const newFolder = (await findFileBrowserAction(`${PREFIX}-new-folder`, PREFIX))!;
     await act(async () => q(`${PREFIX}-bookmarks`)!.focus());
@@ -302,7 +318,7 @@ describe("TransferView remote pane on a dropped session (#8938)", () => {
     expect(q(`${PREFIX}-list`)?.getAttribute("data-stale")).toBeNull();
   });
 
-  it("names a lost connection once, with one Reconnect, when a listing fails (#8996)", async () => {
+  it("names a lost connection once, with one Retry, when a listing fails (#8996)", async () => {
     const reconnectTerminal = vi.fn();
     useAppStore.setState({ reconnectTerminal } as never);
     await render();
@@ -314,7 +330,7 @@ describe("TransferView remote pane on a dropped session (#8938)", () => {
     expect(q(`${PREFIX}-error`)).toBeNull();
     const pane = q(PREFIX)!;
     const reconnects = Array.from(pane.querySelectorAll("button")).filter((b) =>
-      /Reconnect/.test(b.textContent ?? "")
+      /Retry|Reconnect/.test(b.textContent ?? "")
     );
     expect(reconnects).toHaveLength(1);
     await act(async () => reconnects[0].click());
