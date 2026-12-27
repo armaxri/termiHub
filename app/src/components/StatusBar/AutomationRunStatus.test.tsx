@@ -85,6 +85,8 @@ describe("AutomationRunStatus (#9552)", () => {
     expect(chip()!.textContent).toBe("1 automation running on 2 terminals");
     act(() => useAppStore.setState({ macroPlayback: playback() }));
     expect(chip()!.textContent).toBe("2 automations running");
+    // The keys of its menu's per-run entries, for the system test (#9567).
+    expect(chip()!.getAttribute("data-run-keys")).toBe("r1 r2 zsh");
   });
 
   it("takes the waiting tone while a run waits for the user", async () => {

@@ -111,6 +111,9 @@ export function AutomationRunStatus() {
         "data-run-state": model.waiting > 0 ? "waiting" : "running",
         // A run that waits for the user stays in the bar like any warning.
         "data-status-warning": model.waiting > 0 ? "true" : undefined,
+        // The keys of the menu's per-run entries (`…-show-<key>`, `…-stop-<key>`),
+        // so a system test reaches a run's entries without knowing its id (#9567).
+        "data-run-keys": groups.flatMap((g) => g.targets.map((t) => t.key)).join(" "),
       }}
       menuTestId="automation-run-status-menu"
       width="wide"

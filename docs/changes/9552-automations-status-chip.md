@@ -7,4 +7,4 @@
   the status bar is hidden, so a run that types into your hosts stays visible once its
   progress toast is hidden (#9552).
 
-<!-- system-test-gap: #9567 real-app test of the chip's show/stop; covered by vitest and the automations visual gallery -->
+<!-- system-test: tests/system/tests/test_automations_status_chip.py -->
