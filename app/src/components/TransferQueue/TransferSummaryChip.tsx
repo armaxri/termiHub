@@ -7,7 +7,7 @@ import { isTerminalTransferState } from "@/types/transfer";
 import { getBasename } from "@/utils/paths";
 import { hostTransferSummary, showTransferSummary } from "./transferSummaryVisibility";
 import { latestRevealableDownload, revealDownload, revealDownloadLabel } from "./revealDownload";
-import { sessionSummaryParts } from "./transferSummary";
+import { countTransfers, shortSummaryParts } from "./transferSummary";
 import { TransferSummaryParts } from "./TransferSummaryParts";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TransferQueue.css";
@@ -31,8 +31,11 @@ export interface TransferSummaryChipProps {
  * nothing is running, the download that just finished offers "Reveal in Finder"
  * (worded per platform) beside the line.
  *
- * A failure shows beside the running count ("2 transfers in progress · 1
- * failed", #8310), with the failure glyph, and the tooltip says how many failed.
+ * It says what the status bar and the panel header say (#9405): "1
+ * transferring · 1 waiting for reconnect", never calling a paused or waiting
+ * transfer running; a waiting one turns the line amber. A failure shows beside
+ * the running count ("2 transferring · 1 failed", #8310), with the failure
+ * glyph, and the tooltip says how many failed.
  */
 export function TransferSummaryChip({ sessionId }: TransferSummaryChipProps) {
   const { queue } = useProjectedTransfers();
@@ -57,7 +60,8 @@ export function TransferSummaryChip({ sessionId }: TransferSummaryChipProps) {
 
   const pending = entries.some((e) => !isTerminalTransferState(e.state));
   const failedCount = entries.filter((e) => e.state === "failed").length;
-  const tone = pending ? "pending" : failedCount > 0 ? "failed" : "settled";
+  const waiting = countTransfers(entries).waiting > 0;
+  const tone = waiting ? "warning" : pending ? "pending" : failedCount > 0 ? "failed" : "settled";
   const tooltip =
     failedCount > 0
       ? `Show in the transfers panel (${failedCount} failed)`
@@ -77,7 +81,7 @@ export function TransferSummaryChip({ sessionId }: TransferSummaryChipProps) {
         >
           <ArrowDownUp size={ICON_SIZE.xs} aria-hidden="true" />
           <span className="transfer-summary-chip__label">
-            <TransferSummaryParts parts={sessionSummaryParts(entries)} />
+            <TransferSummaryParts parts={shortSummaryParts(entries)} />
           </span>
         </button>
       </Tooltip>
