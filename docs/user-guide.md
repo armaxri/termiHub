@@ -210,13 +210,13 @@ What the agent stores on the server, and how to remove it, is in
 reaches the agent: host, port, user, authentication and the agent binary. **Agent** holds what
 the agent does once it runs:
 
-- **Features** — **System monitoring**, **File browser (SFTP)** and **Docker sessions**.
 - **Session defaults** — **Default shell** (picked from the shells the agent reports while it is
-  connected; empty means auto-detect) and **Starting directory**. While the agent is offline the
-  field says so and offers **Connect agent**.
+  connected; empty means auto-detect) and **Starting directory**. **New shell session** (agent
+  menu and command palette) opens in both. A default shell the agent does not list falls back to
+  the first shell it lists; an empty starting directory leaves the shell's own default. While the
+  agent is offline the field says so and offers **Connect agent**.
 - **Background sessions** — the scrollback buffer the agent keeps per background session
   (1–64 MiB, for sessions started after the change).
-- **Diagnostics** — the agent's **Log level** and **Verbose protocol tracing**.
 
 These settings are saved with the connection on this computer, never on the agent host, and sent
 to the agent when it connects.
