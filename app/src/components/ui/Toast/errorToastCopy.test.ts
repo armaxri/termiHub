@@ -122,6 +122,8 @@ export const CHECKED_TITLES: Record<string, Record<string, string>> = {
   },
   "components/ServicesSidebar/useFileServerActions.ts": {
     'deleteFailedTitle("fileServer", name)': "deleteWording.test.ts checks every deleteFailedTitle",
+    'deleteFailedManyTitle("fileServer", ids.length)':
+      "deleteWording.test.ts checks every deleteFailedManyTitle",
   },
   "components/UpdateNotification/appUpdateActions.ts": {
     "copy.title": "appUpdateError.test.ts checks every describeAppUpdateError title",

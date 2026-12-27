@@ -70,6 +70,10 @@ import { RowReasonLine } from "@/components/Sidebar/RowReasonLine";
 import { serviceItemKey } from "@/store/savedRows";
 import { useServiceRowRun } from "./serviceRowRun";
 import { MoveToFolderSubmenu } from "@/components/Sidebar/MoveToFolderSubmenu";
+import {
+  BulkRowMenuItems,
+  type BulkRowMenuItemsProps,
+} from "@/components/Sidebar/BulkRowMenuItems";
 import type { ReorderRow } from "@/hooks/useListReorder";
 import type { FolderMoveTarget } from "@/utils/connectionKeyboardMove";
 import { serviceRowTestIds, type ServiceReasonStepId } from "./serviceRowTestIds";
@@ -119,6 +123,11 @@ export interface ServiceListItemProps {
   reorder?: ReorderRow;
   /** Where its menu moves it: Move to folder, Move up and down (#9278). */
   place?: ServiceRowPlace;
+  /**
+   * The row is part of a multi-selection (#9698): its menu is the shared bulk
+   * Move to folder and Delete, which act on the whole selection.
+   */
+  bulk?: BulkRowMenuItemsProps;
 }
 
 /**
@@ -350,6 +359,7 @@ export function ServiceListItem({
   justSaved = false,
   reorder,
   place,
+  bulk,
 }: ServiceListItemProps) {
   const ids = serviceRowTestIds(model.kind, model.id);
   const { address } = model;
@@ -511,6 +521,7 @@ export function ServiceListItem({
    * Edit…, Rename, Duplicate and Delete… are the shared row-menu items.
    */
   const menuItems = (menu: "context" | "dropdown") => {
+    if (bulk) return <BulkRowMenuItems {...bulk} />;
     const testIds = menu === "context" ? ids.menuTestIds : ids.moreItemTestIds;
     const testId = (id: ServiceActionId) => testIds[id]["data-testid"];
     // A step that is one of its actions is listed once, as the step (#8501).
