@@ -286,13 +286,16 @@ def classify(globs: "list[str]", config: dict, repo_root: Path) -> dict:
                 problems.append(f"registry glob {glob!r} is not rendered by app/src/** (stale config)")
                 continue
             kind[glob] = REGISTRY
-            source[glob] = label
+            # Several components can render one template (``settings-nav-*``
+            # for Settings and for the connection editor's pages): every entry
+            # for the glob adds its members.
+            source[glob] = f"{source[glob]}; {label}" if glob in source else label
             if values is None:
                 continue
             if glob.count("*") != 1:
                 problems.append(f"registry glob {glob!r} needs exactly one '*' to expand")
                 continue
-            members[glob] = values
+            members[glob] = sorted(set(members.get(glob, [])) | set(values))
     return {
         "kind": kind,
         "members": members,

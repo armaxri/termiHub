@@ -9,4 +9,4 @@
   the agent's new connections, the Type field says why, and the agent refuses to start a Docker
   session even for an older termiHub.
 
-<!-- system-test-gap: #9536 needs a live agent with the switches flipped in the real app; covered by vitest and agent dispatch unit tests -->
+<!-- system-test: tests/system/tests/test_agent_feature_switches_live.py -->

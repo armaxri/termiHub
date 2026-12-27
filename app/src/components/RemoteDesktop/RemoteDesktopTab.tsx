@@ -625,6 +625,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
 
       {!evicted && (
         <RemoteDesktopOverlay
+          tabId={tabId}
           state={session.state}
           host={host}
           protocol={protocol}

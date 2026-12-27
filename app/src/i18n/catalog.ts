@@ -1421,6 +1421,10 @@ const en = {
   "drop.turnOnAutoReconnect": "Turn on auto-reconnect…",
   "drop.retryNow": "Retry now",
   "drop.afterLastAttempt": "After attempt {max}, retrying stops and the tab offers Reconnect.",
+  // Once the reconnect loop spent its budget (#9544), the resting screen says
+  // so, so it reads differently from auto-reconnect off or a non-retryable drop.
+  "drop.reconnectGaveUp": "termiHub tried {count} times and stopped.",
+  "drop.reconnectGaveUpOnce": "termiHub tried once and stopped.",
   // Waiting for an unplugged serial device (#7111, #7454): the reason leads,
   // in two lines, with no agent-reattach wording (the agent link is fine).
   "drop.deviceWait.heading": "Waiting for {device}",
