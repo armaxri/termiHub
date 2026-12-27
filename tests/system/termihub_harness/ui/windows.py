@@ -43,6 +43,8 @@ CLOSE_DIALOG_MOVE_ROW = "close-loss-outcome-move"
 #: its label), each under a heading ("Main window (this window)", "Window 2").
 QUIT_DIALOG_WINDOW_GROUP = "close-window-decision-window"
 QUIT_DIALOG_WINDOW_HEADING = "close-loss-heading"
+#: The list of those groups; its text names every window the quit would cost something.
+QUIT_DIALOG_WINDOWS = "close-window-decision-windows"
 
 #: The group chip menu's "Move group to window ▸" trigger (#8685). Its rows are
 #: ``tab-group-ctx-move-window-new`` and ``tab-group-ctx-move-window-<label>``.
