@@ -14,6 +14,7 @@ import {
 import { CONTEXT_COMMANDS } from "@/services/contextCommands";
 import { PALETTE_COMMAND_RUNNERS } from "@/services/commands";
 import { handleEditorShortcut } from "@/services/editorCommands";
+import { handleRemoteDesktopShortcut } from "@/services/remoteDesktopCommands";
 import { cycleLandmarkFocus } from "@/services/landmarkFocus";
 import { toggleSidebarFocused } from "@/services/sidebarFocus";
 import { splitActivePanel } from "@/services/panelFocus";
@@ -62,6 +63,21 @@ export function useKeyboardShortcuts() {
     };
     window.addEventListener("keydown", handleEditorCapture, { capture: true });
     return () => window.removeEventListener("keydown", handleEditorCapture, { capture: true });
+  }, []);
+
+  // Capture-phase interception for the remote desktop toolbar's actions
+  // (#9545): a key the user bound to one runs on the active remote desktop
+  // even while its canvas holds the keyboard, before the canvas forwards it.
+  useEffect(() => {
+    const handleRemoteDesktopCapture = (e: KeyboardEvent) => {
+      if (handleRemoteDesktopShortcut(e)) cancelChord();
+    };
+    window.addEventListener("keydown", handleRemoteDesktopCapture, { capture: true });
+    window.addEventListener("keyup", handleRemoteDesktopCapture, { capture: true });
+    return () => {
+      window.removeEventListener("keydown", handleRemoteDesktopCapture, { capture: true });
+      window.removeEventListener("keyup", handleRemoteDesktopCapture, { capture: true });
+    };
   }, []);
 
   useEffect(() => {

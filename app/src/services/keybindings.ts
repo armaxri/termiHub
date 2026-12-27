@@ -8,6 +8,7 @@ import {
   ShortcutScope,
 } from "@/types/keybindings";
 import { getPlatform, isMac } from "@/utils/platform";
+import { SCALE_MODE_LABELS } from "@/types/remoteDesktop";
 import { clock } from "@/utils/clock";
 
 /**
@@ -1090,6 +1091,62 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     configurable: true,
     scope: "remote-desktop",
     modifierOnly: true,
+  },
+  // The toolbar's actions (#9545), unbound so every key still reaches the
+  // remote machine. Matched by the remote desktop tab itself (scope
+  // `remote-desktop`), so a bound key works while the canvas holds the
+  // keyboard and a terminal never loses it.
+  {
+    ...unboundCommand("remote-desktop-send-ctrl-alt-del", "Send Ctrl+Alt+Del", "remote-desktop"),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand("remote-desktop-send-windows-key", "Send Windows key", "remote-desktop"),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand(
+      "remote-desktop-toggle-clipboard",
+      "Remote desktop clipboard",
+      "remote-desktop"
+    ),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand("remote-desktop-toggle-files", "Remote desktop files", "remote-desktop"),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand(
+      "remote-desktop-scale-fit",
+      `Scaling: ${SCALE_MODE_LABELS.fit}`,
+      "remote-desktop"
+    ),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand(
+      "remote-desktop-scale-pixel",
+      `Scaling: ${SCALE_MODE_LABELS.pixel}`,
+      "remote-desktop"
+    ),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand(
+      "remote-desktop-scale-match",
+      `Scaling: ${SCALE_MODE_LABELS.match}`,
+      "remote-desktop"
+    ),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand("remote-desktop-toggle-fullscreen", "Full screen", "remote-desktop"),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand("remote-desktop-disconnect", "Disconnect remote desktop", "remote-desktop"),
+    scope: "remote-desktop",
   },
 
   // Palette commands without a default key (#9478)
