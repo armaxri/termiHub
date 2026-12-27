@@ -255,12 +255,13 @@ function dialogCopy(request: SessionCloseConfirmRequest): {
  * ends no session (`keeps`), the body is about the automation only and says
  * what happens to the session instead (#9027). A live remote desktop's or
  * file browser's body says it only disconnects (#9542, #9550,
- * {@link paneSessionCloseMessage}).
+ * {@link paneSessionCloseMessage}), and names an upload it stops (#9557).
  */
 function tabMessage(request: Extract<SessionCloseConfirmRequest, { kind: "tab" }>): string {
-  const { label, running, agentReconnecting, automation, keeps, paneSession } = request;
+  const { label, running, agentReconnecting, automation, keeps, paneSession, paneTransfer } =
+    request;
   const name = quoteName(label);
-  if (paneSession && !keeps) return paneSessionCloseMessage(paneSession, label);
+  if (paneSession && !keeps) return paneSessionCloseMessage(paneSession, label, paneTransfer);
   const andStops = automation ? ` and stops ${automation}` : "";
   if (keeps && automation) {
     return `Closing ${name} stops ${automation}.${keepsNote(keeps)}`;

@@ -339,6 +339,24 @@ describe("ConfirmSessionCloseDialog", () => {
       expect(text()).not.toContain("live session");
     });
 
+    it("a remote desktop names the upload the close stops (#9557)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "tab",
+          tabId: "t",
+          panelId: "p",
+          label: "desk",
+          reopen: null,
+          paneSession: "remote-desktop",
+          paneTransfer: "uploading “x.zip” (40%)",
+        })
+      );
+      expect(text()).toContain(
+        "Closing “desk” disconnects the remote desktop and stops uploading “x.zip” (40%)."
+      );
+    });
+
     it("a tab whose activity is unknown keeps the live-session copy", () => {
       render();
       act(() =>

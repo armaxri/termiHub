@@ -105,7 +105,8 @@ An FTP tab's menu and the maximized view's title menu offer **Disconnect** while
 and **Reconnect** once you disconnected or the connect failed, as a terminal tab's menus do.
 Closing a connected FTP tab asks first, under **Ask before closing a live session**; closing
 disconnects the file browser from the server. Closing several tabs, closing the window and
-quitting list a connected FTP tab too.
+quitting list a connected FTP tab too. While an upload or download runs on the tab, these dialogs
+name it, because closing stops it.
 
 ## Connecting
 
@@ -283,7 +284,8 @@ The tab's menu and the maximized view's title menu offer **Disconnect** while th
 connected, and **Reconnect** once it has ended or failed, as a terminal tab's menus do. Closing a
 connected remote desktop asks first, under **Ask before closing a live session**. Closing only
 disconnects it: programs on the remote computer keep running. Closing several tabs, closing the
-window and quitting list a connected remote desktop too.
+window and quitting list a connected remote desktop too. While an upload runs through the
+tab's **Files**, these dialogs name it, because closing stops it.
 
 - **Scaling** — the toolbar names the current mode; its menu lists **Fit to tab** (scale, keep
   the aspect ratio), **1:1 pixel** (native size, scroll when larger) and **Match window** (ask
