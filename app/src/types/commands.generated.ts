@@ -1212,7 +1212,6 @@ export interface Commands {
     args: { agentId: string; config: RemoteAgentConfig; setupConfig: AgentSetupConfig };
     result: AgentSetupResult;
   };
-  sftp_cancel_transfer: { args: { transferId: string }; result: unknown };
   shutdown_agent: { args: { agentId: string; reason: null | string }; result: number };
   skip_update_version: { args: { version: string }; result: unknown };
   ssh_host_key_decision: {
