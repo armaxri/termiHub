@@ -7,7 +7,7 @@ import {
   type LanguagePackageInfo,
 } from "@/utils/monacoLanguagePackages";
 import { registerAdditionalLanguagePackages } from "@/utils/monacoCustomLanguages";
-import { Badge, Button, Chip, Tooltip, EmptyState, SearchInput } from "@/components/ui";
+import { Badge, Button, Chip, Tooltip, EmptyState, SearchInput, ListRow } from "@/components/ui";
 import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
@@ -141,7 +141,7 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
             <ul className="settings-panel__file-list">
               {/* Built-in (always on) */}
               {ALL_LANGUAGE_PACKAGES.filter((p) => BUILTIN_PACKAGE_IDS.has(p.id)).map((pkg) => (
-                <li key={pkg.id} className="settings-panel__file-item">
+                <ListRow key={pkg.id}>
                   <span className="settings-panel__file-path" style={{ fontFamily: "monospace" }}>
                     {pkg.id}
                   </span>
@@ -152,18 +152,14 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
                     {pkg.name}
                   </span>
                   <Chip label="built-in" data-testid={`lang-pkg-builtin-${pkg.id}`} />
-                </li>
+                </ListRow>
               ))}
 
               {/* User-installed */}
               {installedPackages.map((pkg) => {
                 const awaitingRestart = !installed.has(pkg.id);
                 return (
-                  <li
-                    key={pkg.id}
-                    className="settings-panel__file-item"
-                    data-testid={`lang-pkg-installed-${pkg.id}`}
-                  >
+                  <ListRow key={pkg.id} data-testid={`lang-pkg-installed-${pkg.id}`}>
                     <span className="settings-panel__file-path" style={{ fontFamily: "monospace" }}>
                       {pkg.id}
                     </span>
@@ -193,7 +189,7 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
                         />
                       </Tooltip>
                     )}
-                  </li>
+                  </ListRow>
                 );
               })}
 
@@ -233,7 +229,7 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
                 const isBuiltin = BUILTIN_PACKAGE_IDS.has(pkg.id);
                 const isInstalled = installed.has(pkg.id);
                 return (
-                  <li key={pkg.id} className="settings-panel__file-item">
+                  <ListRow key={pkg.id}>
                     <span className="settings-panel__file-path" style={{ fontFamily: "monospace" }}>
                       {pkg.id}
                     </span>
@@ -263,7 +259,7 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
                         />
                       </Tooltip>
                     )}
-                  </li>
+                  </ListRow>
                 );
               })}
               {filteredPackages.length === 0 && (

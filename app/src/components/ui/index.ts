@@ -194,6 +194,8 @@ export {
   rowClassName,
 } from "./rowState";
 export type { RowDensity, RowState } from "./rowState";
+export { ListRow, LIST_ROW_CLASS, LIST_ROW_HOVER_CLASS } from "./ListRow";
+export type { ListRowProps } from "./ListRow";
 export type { StatusDotProps, StatusTone, StatusDotSize } from "./StatusDot";
 
 export { ContentOverlay } from "./ContentOverlay";

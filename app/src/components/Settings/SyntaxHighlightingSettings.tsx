@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ChevronDown, ChevronUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { AppSettings } from "@/types/connection";
 import type { HighlightRule } from "@/types/syntaxHighlighting";
-import { Button, Checkbox, Toggle, EmptyState } from "@/components/ui";
+import { Button, Checkbox, Toggle, EmptyState, ListRow } from "@/components/ui";
 import { BUILTIN_RULES, getThemedRuleColor } from "@/services/syntaxHighlightingRules";
 import {
   DEFAULT_HIGHLIGHTING_ENABLED,
@@ -133,7 +133,7 @@ export function SyntaxHighlightingSettings({
           const ruleEnabled = config.builtinRules[rule.id] ?? rule.enabled;
           const color = getThemedRuleColor(rule.id);
           return (
-            <div className="syntax-rule" key={rule.id}>
+            <ListRow as="div" key={rule.id}>
               <Checkbox
                 checked={ruleEnabled}
                 onCheckedChange={(checked) => setRule(rule.id, checked)}
@@ -150,7 +150,7 @@ export function SyntaxHighlightingSettings({
               <span className="syntax-rule__example" style={{ color }}>
                 {RULE_EXAMPLES[rule.id] ?? rule.name}
               </span>
-            </div>
+            </ListRow>
           );
         })}
       </div>
@@ -182,11 +182,7 @@ export function SyntaxHighlightingSettings({
           const isEditing = editor?.mode === "edit" && editor.id === rule.id;
           if (isEditing) return null;
           return (
-            <div
-              className="syntax-custom-rule"
-              key={rule.id}
-              data-testid={`syntax-custom-rule-${rule.id}`}
-            >
+            <ListRow as="div" key={rule.id} data-testid={`syntax-custom-rule-${rule.id}`}>
               <Checkbox
                 checked={rule.enabled}
                 onCheckedChange={(checked) =>
@@ -245,7 +241,7 @@ export function SyntaxHighlightingSettings({
                   data-testid={`syntax-custom-rule-delete-${rule.id}`}
                 />
               </div>
-            </div>
+            </ListRow>
           );
         })}
 

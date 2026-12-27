@@ -1,6 +1,6 @@
 import type { HTMLAttributes, ReactNode } from "react";
 import { Trash2 } from "lucide-react";
-import { Button, Toggle, Tooltip, EmptyState, InlineStatus } from "@/components/ui";
+import { Button, Toggle, Tooltip, EmptyState, InlineStatus, ListRow } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
@@ -81,11 +81,7 @@ export function ExternalFileList({
       ) : (
         <ul className="settings-panel__file-list" data-testid="external-file-list">
           {files.map((file) => (
-            <li
-              key={file.path}
-              className="settings-panel__file-item"
-              data-testid="external-file-row"
-            >
+            <ListRow key={file.path} data-testid="external-file-row">
               <Toggle
                 aria-label={`Toggle external file ${file.path}`}
                 checked={file.enabled}
@@ -109,7 +105,7 @@ export function ExternalFileList({
                   data-testid="external-file-remove"
                 />
               </Tooltip>
-            </li>
+            </ListRow>
           ))}
         </ul>
       )}
