@@ -119,6 +119,14 @@ def test_source_side_sees_confirm_dialog_secondary_action_ids():
     assert "file-editor-conflict-save-compare" in literals
 
 
+def test_source_side_sees_snake_case_test_id_constants():
+    # #9696: ids held in UPPER_SNAKE ``*_TEST_ID`` constants (and ids built from
+    # them with a suffix) are exact source ids, so a harness test may bind them.
+    literals, _, _ = mod.source_testids()
+    for testid in ("file-trash-undo", "file-trash-show-link", "keybinding-reset-toast"):
+        assert testid in literals, testid
+
+
 def test_specific_glob_excludes_pure_wildcards():
     assert mod._specific_glob("file-row-*") is True
     assert mod._specific_glob("*-download") is True

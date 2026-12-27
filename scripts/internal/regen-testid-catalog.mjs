@@ -44,11 +44,12 @@ const SKIP_DIR_PARTS = new Set(["__tests__", "test", "__mocks__", "testbridge"])
  * Mirrors `_TRIGGER` in `scripts/internal/build-testid-catalog.py`. Every sink form the
  * generator scans contains it: the `data-testid` attribute (also as an object
  * key or via `setAttribute("data-testid", …)`), any `*TestId` prop/variable/key
- * (#1431, #3044), and `*TestIdPrefix` row-family stems. The generator skips any
+ * (#1431, #3044), `UPPER_SNAKE_CASE` `*_TEST_ID` constants (#9696), and
+ * `*TestIdPrefix` row-family stems. The generator skips any
  * text that does not match it, so a sink it catalogs can never be missed here.
  * A unit test pins this pattern to the Python one so the two cannot drift (#1526).
  */
-export const TESTID_TRIGGER = /[Tt]est[Ii]d/;
+export const TESTID_TRIGGER = /[Tt]est[Ii]d|TEST_ID/;
 
 /**
  * Whether `contents` may carry a test id, per {@link TESTID_TRIGGER}.
