@@ -173,7 +173,6 @@ import {
 import {
   LOCAL_SHELL_KEY,
   detectedShellValues,
-  isShellKind,
   labelLocalShellSchema,
   localShellDefault,
   localShellFormValues,
@@ -185,6 +184,7 @@ import {
   localShellDetectedTarget,
   shellNotInstalledText,
 } from "./shellDetectedTargets";
+import { isShellKind } from "@/utils/shellLabels";
 import { NamedCredentialPicker } from "./NamedCredentialPicker";
 import { findLeafByTab } from "@/utils/panelTree";
 import { useEditorKeyboard } from "@/hooks/useEditorKeyboard";

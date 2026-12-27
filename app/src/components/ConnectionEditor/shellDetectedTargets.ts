@@ -1,8 +1,8 @@
 import type { DetectedTargetSource } from "@/components/DynamicForm/SchemaTargetField";
 import type { SettingsSchema } from "@/types/schema";
-import { shellDisplayName } from "@/utils/shellLabels";
+import { isShellKind, shellDisplayName } from "@/utils/shellLabels";
 import { tf } from "@/i18n/catalog";
-import { LOCAL_SHELL_KEY, isShellKind } from "./localShellSchema";
+import { LOCAL_SHELL_KEY } from "./localShellSchema";
 
 /** Props for {@link localShellDetectedTarget}. */
 export interface LocalShellTargetOptions {

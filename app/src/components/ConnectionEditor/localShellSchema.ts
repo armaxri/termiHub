@@ -1,6 +1,6 @@
 import type { SettingsField, SettingsSchema } from "@/types/schema";
 import { CUSTOM_SHELL } from "@/utils/defaultShellConfig";
-import { effectiveDefaultShell, labelShellOptions } from "@/utils/shellLabels";
+import { effectiveDefaultShell, isShellKind, labelShellOptions } from "@/utils/shellLabels";
 
 /** The local shell schema's Shell field. */
 export const LOCAL_SHELL_KEY = "shell";
@@ -11,28 +11,6 @@ export const LOCAL_SHELL_KEY = "shell";
  * `shell: "custom"`, so saved connections keep their shape.
  */
 export const CUSTOM_SHELL_PATH_KEY = "customShellPath";
-
-/**
- * Shell values that name a shell kind rather than a program path: the kinds
- * the backend resolves itself (`crates/core/src/session/shell.rs`,
- * `shell_to_command`). A typed one is saved as the kind, not as a custom path.
- */
-const SHELL_KINDS: ReadonlySet<string> = new Set([
-  "zsh",
-  "bash",
-  "sh",
-  "cmd",
-  "powershell",
-  "pwsh",
-  "gitbash",
-  "fish",
-  "nushell",
-]);
-
-/** Whether `value` names a shell kind (`zsh`, `gitbash`, `wsl:Ubuntu`), not a path. */
-export function isShellKind(value: string): boolean {
-  return SHELL_KINDS.has(value) || value.startsWith("wsl:");
-}
 
 /** The detected shells the schema's Shell field offers, without "Custom...". */
 export function detectedShellValues(schema: SettingsSchema | undefined): string[] {
@@ -65,7 +43,7 @@ export function localShellDefault(
  * The local shell schema as the connection editor shows it (#6996, #9582).
  *
  * Shell becomes the detected-target picker: a `combobox` of the detected
- * shells with the shared display names (`gitbash` → "Git Bash"), their binary
+ * shells with the shared display names (`shellDisplayName`), their binary
  * muted under them, and any other shell typed as a path. The "Custom..."
  * entry and the separate Shell executable path field go away; the picker's
  * "default" chip marks the default instead of a "(default)" label.
