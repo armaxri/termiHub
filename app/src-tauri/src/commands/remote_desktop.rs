@@ -338,6 +338,18 @@ pub fn remote_desktop_cancel_connect(
     found
 }
 
+/// Skip the rest of a graphical session's auto-reconnect backoff and re-dial
+/// now (#9388): the reconnecting tab's Retry now. A no-op while no backoff
+/// wait is running.
+#[tauri::command]
+pub async fn remote_desktop_retry_reconnect_now(
+    session_id: String,
+    manager: State<'_, GraphicalSessionManager>,
+) -> Result<(), TerminalError> {
+    debug!(session_id, "Retry graphical reconnect now");
+    manager.retry_reconnect_now(&session_id).await
+}
+
 /// Resolve a graphical session's file-transfer side channel: the route (SFTP
 /// on the VNC SSH tunnel, or
 /// the hosting agent's `connection.files.*`), `user@host`, and the default

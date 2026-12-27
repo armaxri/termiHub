@@ -1137,6 +1137,15 @@ export async function remoteDesktopCancelConnect(connectId: string): Promise<boo
 }
 
 /**
+ * Skip the rest of a graphical session's auto-reconnect backoff and re-dial
+ * now (#9388): the reconnecting overlay's Retry now. A no-op while no backoff
+ * wait is running.
+ */
+export async function remoteDesktopRetryReconnectNow(sessionId: SessionId): Promise<void> {
+  await invoke("remote_desktop_retry_reconnect_now", { sessionId });
+}
+
+/**
  * Request a new session resolution in pixels (Match Window / dynamic resize).
  * `scalePercent` is the client's display scale (200 on a Retina screen); an
  * RDP server scales its UI by it, other protocols ignore it (#6928).
