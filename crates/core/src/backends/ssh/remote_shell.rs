@@ -94,8 +94,10 @@ use super::exec::{ssh_exec_with_stdin, SshExecOutput};
 use super::handler::SshSession;
 use crate::errors::CoreError;
 use crate::output::prompt_mark::PromptMarkDetector;
-use crate::output::setup_echo::SETUP_DONE_PRINTF;
-use crate::session::shell::{fish_typed_setup_command, osc7_setup_command};
+use crate::output::setup_echo::{SETUP_DONE_PRINTF, SETUP_DONE_PRINTF_OCTAL};
+use crate::session::shell::{
+    fish_typed_setup_command, osc7_setup_command, posix_typed_setup_command,
+};
 use crate::util::shell_quote::{posix_quote, powershell_quote};
 
 /// Opening marker of the probe's output.
@@ -630,8 +632,12 @@ pub fn erases_setup_echo(shell: RemoteShell, has_integration: bool) -> bool {
 /// The shell-integration line to type into a session whose login shell is
 /// `shell`, including its line terminator, or `None` to inject nothing.
 ///
-/// - POSIX (on Linux/macOS or, #5015, Windows): the bash/zsh OSC 7 hook,
-///   ended with LF — unchanged from before detection existed.
+/// - POSIX on Linux/macOS: the bash/zsh OSC 7 hook, run only under bash or
+///   zsh, so a dash or other plain sh login shell parses the line and still
+///   prints the setup-done mark ([`posix_typed_setup_command`], #9524);
+///   ended with LF. The same line a Docker session types.
+/// - POSIX on Windows (#5015): the hook that reports the Windows path,
+///   ended with LF.
 /// - PowerShell (Windows or Unix): the PowerShell OSC 7 / OSC 133 prompt
 ///   override, joined with [`join_powershell_setup`] so it ends by erasing
 ///   its own echo (#5044), ended with CR, which is Enter for PSReadLine (an
@@ -655,7 +661,7 @@ pub fn erases_setup_echo(shell: RemoteShell, has_integration: bool) -> bool {
 /// - Unknown shells: nothing.
 pub fn integration_setup_line(shell: RemoteShell) -> Option<String> {
     match shell {
-        RemoteShell::Posix => osc7_setup_command("bash").map(|s| format!("{s}\n")),
+        RemoteShell::Posix => Some(format!("{}\n", posix_typed_setup_command())),
         // It reports its directory's Windows path (#6170).
         RemoteShell::WindowsPosix => Some(format!(
             "{}\n",
@@ -773,17 +779,18 @@ pub fn join_posix_setup(lines: &[String]) -> String {
 /// always ends by printing the setup-done mark (#5094): the mark is what ends
 /// the hidden region, and a setup without an integration line (a fish 4, or a
 /// host with the hook off) has nothing else that prints it. A line already
-/// ending in the mark gets no second one. fish's builtin `printf` takes the
-/// same `\e` / `\a` escapes as POSIX `printf`, so one form serves both.
+/// ending in the mark (in either spelling) gets no second one. The mark added
+/// is spelled in octal, which fish's builtin `printf` and every POSIX
+/// `printf` take, dash's included (#9524), so one form serves both.
 pub fn join_marked_setup(lines: &[String]) -> String {
     let joined = join_posix_setup(lines);
     let line = joined.trim_end_matches('\n');
-    if line.ends_with(SETUP_DONE_PRINTF) {
+    if line.ends_with(SETUP_DONE_PRINTF) || line.ends_with(SETUP_DONE_PRINTF_OCTAL) {
         joined
     } else if line.trim().is_empty() {
-        format!(" {SETUP_DONE_PRINTF}\n")
+        format!(" {SETUP_DONE_PRINTF_OCTAL}\n")
     } else {
-        format!("{line}; {SETUP_DONE_PRINTF}\n")
+        format!("{line}; {SETUP_DONE_PRINTF_OCTAL}\n")
     }
 }
 
@@ -2057,11 +2064,19 @@ mod tests {
     }
 
     #[test]
-    fn posix_setup_is_the_bash_hook_ended_with_lf() {
+    fn posix_setup_is_the_guarded_bash_hook_ended_with_lf() {
         let line = integration_setup_line(RemoteShell::Posix).expect("posix setup");
-        assert_eq!(line, format!("{}\n", osc7_setup_command("bash").unwrap()));
-        // Byte-identical to the pre-detection injection.
-        assert_eq!(osc7_setup_command("bash"), osc7_setup_command("ssh"));
+        // The same line a Docker session types (#9524).
+        assert_eq!(line, format!("{}\n", posix_typed_setup_command()));
+        assert!(line.starts_with(' '), "kept out of the history: {line:?}");
+        assert!(
+            line.ends_with(&format!("{SETUP_DONE_PRINTF_OCTAL}\n")),
+            "{line:?}"
+        );
+        assert!(
+            line.contains("__termihub_osc7"),
+            "carries the hook: {line:?}"
+        );
     }
 
     #[test]
@@ -2592,7 +2607,7 @@ mod tests {
             joined,
             format!(
                 " set -gx FOO 'b a\\'r'; set -gx DISPLAY localhost:10.0; \
-                 xauth add localhost:10 MIT-MAGIC-COOKIE-1 abcd 2>/dev/null; {SETUP_DONE_PRINTF}\n"
+                 xauth add localhost:10 MIT-MAGIC-COOKIE-1 abcd 2>/dev/null; {SETUP_DONE_PRINTF_OCTAL}\n"
             )
         );
         assert_eq!(joined.matches("6973;").count(), 1);
@@ -2617,7 +2632,7 @@ mod tests {
             joined,
             format!(
                 " export FOO='bar'; export DISPLAY=localhost:10.0; \
-                 xauth add localhost:10 MIT-MAGIC-COOKIE-1 abcd 2>/dev/null; {SETUP_DONE_PRINTF}\n"
+                 xauth add localhost:10 MIT-MAGIC-COOKIE-1 abcd 2>/dev/null; {SETUP_DONE_PRINTF_OCTAL}\n"
             )
         );
 
@@ -3339,5 +3354,90 @@ mod tests {
             shell_banner_verdict(b"\x1b[?9001h\x1b[?1004h\r\n"),
             BannerVerdict::Undecided
         );
+    }
+
+    /// Run `line` in a real POSIX shell (non-interactive) with a scratch
+    /// HOME, XDG dirs and HISTFILE, so no history or dotfile of the user's
+    /// is read or written. `None` when the host lacks the shell.
+    #[cfg(unix)]
+    fn run_posix_line(shell: &str, line: &str) -> Option<std::process::Output> {
+        if !std::path::Path::new(shell).exists() {
+            return None;
+        }
+        let home = tempfile::tempdir().unwrap();
+        let p = home.path();
+        let out = std::process::Command::new(shell)
+            .arg("-c")
+            .arg(line)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", p)
+            .env("XDG_CONFIG_HOME", p.join(".config"))
+            .env("XDG_DATA_HOME", p.join(".local/share"))
+            .env("XDG_STATE_HOME", p.join(".local/state"))
+            .env("XDG_CACHE_HOME", p.join(".cache"))
+            .env("HISTFILE", p.join("history"))
+            .output()
+            .expect("spawn the shell");
+        Some(out)
+    }
+
+    /// #9524: a POSIX SSH login shell may be dash, whose parser rejects the
+    /// bash / zsh hook and whose `printf` knows no `\e`. The typed setup
+    /// must still run without an error and print the setup-done mark, or
+    /// the echo filter never sees the end of the setup. Skipped where the
+    /// host has no dash.
+    #[cfg(unix)]
+    #[test]
+    fn the_posix_setup_line_prints_the_done_mark_in_real_dash() {
+        use crate::output::setup_echo::SETUP_DONE_MARK;
+        let hook = integration_setup_line(RemoteShell::Posix).unwrap();
+        let env_line = env_setup_line(RemoteShell::Posix, &env(&[("FOO", "b a'r")])).unwrap();
+        // With the hook, and with the hook off (#5555): env lines only.
+        let lines = [
+            join_marked_setup(&[env_line.clone(), hook.clone()]),
+            join_marked_setup(std::slice::from_ref(&env_line)),
+        ];
+        let mut ran = 0;
+        for dash in ["/bin/dash", "/usr/bin/dash"] {
+            for line in &lines {
+                let Some(out) = run_posix_line(dash, line) else {
+                    continue;
+                };
+                let stderr = String::from_utf8_lossy(&out.stderr);
+                assert!(out.status.success(), "{dash}: {out:?}");
+                assert!(stderr.is_empty(), "{dash} printed an error: {stderr}");
+                assert!(
+                    out.stdout.ends_with(SETUP_DONE_MARK),
+                    "{dash}: {:?}",
+                    String::from_utf8_lossy(&out.stdout)
+                );
+                ran += 1;
+            }
+        }
+        if ran == 0 {
+            eprintln!("no dash on this host; skipped");
+        }
+    }
+
+    /// The same line in bash still installs the hook and prints the mark.
+    #[cfg(unix)]
+    #[test]
+    fn the_posix_setup_line_installs_the_hook_in_real_bash() {
+        use crate::output::setup_echo::SETUP_DONE_MARK;
+        let hook = integration_setup_line(RemoteShell::Posix).unwrap();
+        let line = format!(
+            "{}type __termihub_osc7 >/dev/null && printf 'PC=%s' \"$PROMPT_COMMAND\"",
+            hook.trim_end_matches('\n').to_owned() + "; "
+        );
+        let Some(out) = run_posix_line("/bin/bash", &line) else {
+            return;
+        };
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success(), "{out:?}");
+        assert!(out.stderr.is_empty(), "{out:?}");
+        assert!(stdout.ends_with("PC=__termihub_osc7"), "{stdout:?}");
+        let mark = String::from_utf8_lossy(SETUP_DONE_MARK);
+        assert!(stdout.contains(mark.as_ref()), "{stdout:?}");
     }
 }

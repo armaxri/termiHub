@@ -8,7 +8,7 @@ use super::super::{exit, ConnectedState, Docker};
 use super::*;
 use crate::connection::ConnectionType;
 use crate::output::prompt_settle::PROMPT_SETTLE;
-use crate::output::setup_echo::SETUP_DONE_MARK;
+use crate::output::setup_echo::{SETUP_DONE_MARK, SETUP_DONE_PRINTF_OCTAL};
 
 const PROMPT: &[u8] = b"root@box:/# ";
 
@@ -37,7 +37,10 @@ fn bash_zsh_auto_and_plain_sh_take_the_hook_other_programs_do_not() {
 fn the_hook_line_is_one_hidden_line_that_ends_with_the_done_mark() {
     let line = hook_line(None).unwrap();
     assert!(line.starts_with(' '), "kept out of the history: {line}");
-    assert!(line.ends_with(&format!("{DONE_PRINTF_OCTAL}\n")), "{line}");
+    assert!(
+        line.ends_with(&format!("{SETUP_DONE_PRINTF_OCTAL}\n")),
+        "{line}"
+    );
     assert_eq!(line.matches('\n').count(), 1, "one typed line");
     assert!(line.contains("__termihub_osc7"), "carries the hook: {line}");
 }
