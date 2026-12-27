@@ -3,7 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ArrowRight, KeyRound, Power, Save, Trash2 } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { BLOCKED_GLYPH } from "@/components/Sidebar/wordMark";
-import { Button, ConfirmDialog, Select, toast } from "@/components/ui";
+import { Button, Callout, ConfirmDialog, Select, toast } from "@/components/ui";
 import type { ConfirmFooterAction } from "@/components/ui/ConfirmDialog";
 import { useAppStore } from "@/store/appStore";
 import { locateTab, showEditorTab } from "@/utils/showEditorTab";
@@ -423,8 +423,9 @@ function DecisionDialog({ request, windowLosses }: DecisionDialogProps) {
       </div>
 
       {showMove && moveBlocked && (
-        <p
-          className="close-window-decision__blocked"
+        <Callout
+          tone="warning"
+          className="close-window-decision__note"
           data-testid="close-window-decision-move-blocked"
         >
           {blockedEditors.length === 0 ? (
@@ -436,7 +437,7 @@ function DecisionDialog({ request, windowLosses }: DecisionDialogProps) {
               {blockedEditors.length === 1 ? "it" : "them"} to move the tabs.
             </>
           )}
-        </p>
+        </Callout>
       )}
 
       {showMove && secretEditors.length > 0 && <SecretsNote editors={secretEditors} />}
@@ -549,24 +550,23 @@ function quotedTitles(tabs: ReadonlyArray<{ title: string }>): string {
  */
 function SecretsNote({ editors }: { editors: ReadonlyArray<WindowCloseDirtyEditor> }) {
   return (
-    <div
-      className="close-window-decision__secrets"
+    <Callout
+      tone="warning"
+      icon={<KeyRound className="li" aria-hidden="true" />}
+      className="close-window-decision__note"
       data-testid="close-window-decision-secrets-note"
     >
-      <KeyRound className="li close-window-decision__secrets-icon" aria-hidden="true" />
-      <div>
-        {editors.map((editor) => {
-          const secrets = editor.clearedSecrets ?? [];
-          return (
-            <p key={editor.tabId} data-testid="close-window-decision-secrets-row">
-              {quoteName(editor.title)} moves without the {joinWords(secrets)} typed into it, since
-              typed secrets are never copied to another window. Type{" "}
-              {secrets.length === 1 ? "it" : "them"} again there.
-            </p>
-          );
-        })}
-      </div>
-    </div>
+      {editors.map((editor) => {
+        const secrets = editor.clearedSecrets ?? [];
+        return (
+          <p key={editor.tabId} data-testid="close-window-decision-secrets-row">
+            {quoteName(editor.title)} moves without the {joinWords(secrets)} typed into it, since
+            typed secrets are never copied to another window. Type{" "}
+            {secrets.length === 1 ? "it" : "them"} again there.
+          </p>
+        );
+      })}
+    </Callout>
   );
 }
 

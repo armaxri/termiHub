@@ -29,47 +29,16 @@
   color: var(--text-secondary);
 }
 
-.close-window-decision__blocked {
-  margin: 0 0 var(--spacing-md);
-  padding: var(--spacing-sm);
-  border-radius: var(--radius-md);
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--color-warning) 14%, transparent);
+/* The blocked and secrets notes are the shared warning Callout (#9712); only
+   the gap to the next row is the dialog's. */
+.close-window-decision__note {
+  margin-bottom: var(--spacing-md);
 }
 
 .close-window-decision__summary {
   margin: 0 0 var(--spacing-md);
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
-}
-
-.close-window-decision__secrets {
-  display: flex;
-  gap: var(--spacing-sm);
-  align-items: flex-start;
-  margin: 0 0 var(--spacing-md);
-  padding: var(--spacing-sm);
-  border-radius: var(--radius-md);
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--color-warning) 14%, transparent);
-}
-
-.close-window-decision__secrets p {
-  margin: 0;
-}
-
-.close-window-decision__secrets p + p {
-  margin-top: var(--spacing-xs);
-}
-
-.close-window-decision__secrets-icon.li {
-  flex: 0 0 auto;
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  margin-top: var(--spacing-xxs);
-  color: var(--color-warning);
 }
 
 /* One line per consequence (#6474). */
