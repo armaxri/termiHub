@@ -335,3 +335,44 @@ test("a failed agent keeps the agents chip, badges Connections and toasts off-sc
   await expect(page.locator("[data-testid=agent-reason-step-details-agent-lab]")).toBeVisible();
   await shoot(page, page.locator("[data-testid=sidebar]"), "agent-lost-shown", testInfo);
 });
+
+test("Zen keeps the missed count and the schedules in the top-right pill (#9500)", async ({
+  page,
+}, testInfo) => {
+  await boot(page);
+  await page.evaluate(async () => {
+    const store = window.__visual.store as unknown as {
+      setState(partial: Record<string, unknown>): void;
+    };
+    // The Zen preset: no status bar, no activity bar, no sidebar.
+    store.setState({
+      layoutConfig: {
+        activityBarPosition: "hidden",
+        sidebarPosition: "left",
+        sidebarVisible: false,
+        statusBarVisible: false,
+        hiddenActivityBarViews: [],
+      },
+    });
+    // A failure raised while the window was in the background.
+    document.hasFocus = () => false;
+    const { toast } = await import("/app/src/components/ui/Toast/toast.ts");
+    toast.error("Couldn't connect", { description: "fail.example: Connection refused." });
+  });
+  await settle(page);
+  await expect(page.locator("[data-testid=status-bar]")).toHaveCount(0);
+  const pill = page.locator("[data-testid=status-bar-pill]");
+  // The bar's own chips, with their words and marks.
+  await expect(pill.locator("[data-testid=notification-bell]")).toHaveAttribute(
+    "aria-label",
+    "Recent notifications, 1 missed — click to open"
+  );
+  // The harness's one schedule has no target, so the chip says it is blocked.
+  await expect(pill.locator("[data-testid=schedule-status]")).toContainText("1 schedule blocked");
+  await shoot(
+    page,
+    page.locator("[data-testid=terminal-view-toolbar-actions]"),
+    "zen-pill",
+    testInfo
+  );
+});

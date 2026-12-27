@@ -1327,7 +1327,9 @@ interrupts a session.
 
 - **Activity bar** — visible or hidden; on the left, right or top.
 - **Sidebar** — visible or hidden; on the left or right.
-- **Status bar** — visible or hidden.
+- **Status bar** — visible or hidden. While it is hidden, a pill at the top right of the
+  terminal toolbar still shows missed notifications and active schedules, with the same words as
+  in the status bar.
 - Presets: **Default** (everything shown), **Focus** (no sidebar) and **Zen** (no activity bar,
   sidebar or status bar). **Reset to default** restores the default layout.
 
