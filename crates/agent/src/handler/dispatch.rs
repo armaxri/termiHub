@@ -1380,6 +1380,12 @@ fn register_connection_create(module: &mut RpcModule<Mutex<HandlerState>>) -> an
                 format!("Unsupported connection type: {type_id}"),
             ));
         }
+        // The desktop hides Docker while it is off (#9472); refusing here too
+        // keeps an older desktop from bypassing the agent's switch.
+        let docker_enabled = ctx.lock().await.agent_settings.enable_docker;
+        if let Some(refusal) = turned_off_type_refusal(type_id, docker_enabled) {
+            return Err(refusal);
+        }
 
         let title = p.title.unwrap_or_else(|| default_session_title(type_id));
         // A local or WSL shell's settings, checked for a directory fallback
@@ -4126,6 +4132,17 @@ fn detect_docker_images() -> Vec<String> {
 }
 
 /// Normalize user-facing session type names to registry type IDs.
+/// The refusal of a session whose type the agent's settings turned off
+/// (#9472): today only `docker`, while `enableDocker` is `false`.
+fn turned_off_type_refusal(type_id: &str, docker_enabled: bool) -> Option<ErrorObjectOwned> {
+    (type_id == "docker" && !docker_enabled).then(|| {
+        rpc_err(
+            errors::INVALID_CONFIGURATION,
+            "Docker sessions are turned off in this agent's settings.".to_string(),
+        )
+    })
+}
+
 fn normalize_type_id(raw: &str) -> &str {
     match raw {
         "shell" => "local",
@@ -8096,6 +8113,49 @@ mod tests {
         let list = dispatch(&handler, "connections.list", json!({}), 4).await;
         let conn = &list["result"]["connections"][0];
         assert!(conn.get("last_used_at").is_none(), "{list}");
+    }
+
+    /// #9472: a Docker session is refused while the agent's Docker switch
+    /// is off, and created again once `agent.settingsUpdate` turns it on.
+    #[tokio::test]
+    async fn connection_create_refuses_docker_while_the_agents_docker_switch_is_off() {
+        let handler = make_mock_handler();
+        let mut params = init_params();
+        params["agentSettings"] = json!({"enableDocker": false});
+        let init = dispatch(&handler, "initialize", params, 1).await;
+        assert!(init["result"].is_object(), "{init}");
+
+        let docker = json!({"type": "docker", "config": {"image": "alpine"}});
+        let refused = dispatch(&handler, "connection.create", docker.clone(), 2).await;
+        assert_eq!(
+            refused["error"]["code"],
+            errors::INVALID_CONFIGURATION,
+            "{refused}"
+        );
+        assert_eq!(
+            refused["error"]["message"],
+            "Docker sessions are turned off in this agent's settings."
+        );
+        // Other types are untouched.
+        let local = json!({"type": "local", "config": {}});
+        let shell = dispatch(&handler, "connection.create", local, 3).await;
+        assert!(shell["result"]["session_id"].is_string(), "{shell}");
+
+        let update = json!({"enableDocker": true});
+        let applied = dispatch(&handler, "agent.settingsUpdate", update, 4).await;
+        assert!(applied["result"].is_object(), "{applied}");
+        let created = dispatch(&handler, "connection.create", docker, 5).await;
+        assert!(created["result"]["session_id"].is_string(), "{created}");
+    }
+
+    /// #9472: an `initialize` without `agentSettings` keeps Docker on.
+    #[tokio::test]
+    async fn connection_create_allows_docker_when_the_desktop_sends_no_settings() {
+        let handler = make_mock_handler();
+        init_handler(&handler).await;
+        let docker = json!({"type": "docker", "config": {"image": "alpine"}});
+        let created = dispatch(&handler, "connection.create", docker, 2).await;
+        assert!(created["result"]["session_id"].is_string(), "{created}");
     }
 
     fn make_mock_handler_failing(error: SessionCreateError) -> AgentHandler {
