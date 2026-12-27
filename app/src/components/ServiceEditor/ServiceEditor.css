@@ -52,13 +52,16 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--spacing-sm);
   max-width: 600px;
   padding: var(--spacing-sm) var(--spacing-xl);
 }
 
+/* Its row (full width, above the actions) is the shared `.ui-modal__foot-status`
+   rule (#9713): no flex, align-self or order here, or this later, equally
+   specific rule would put the note back beside the buttons. */
 .service-editor__note {
-  flex: 1;
   min-width: 0;
   font-size: var(--font-size-sm);
   color: var(--text-secondary);

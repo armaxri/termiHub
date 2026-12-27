@@ -20,6 +20,7 @@ import {
   ConfirmDialog,
   Input,
   Field,
+  InlineStatus,
   Tooltip,
   UnsavedChangesDialog,
   toast,
@@ -556,6 +557,13 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
     />
   );
 
+  // Why Save cannot save, in the footer: while the name is missing, or once a
+  // click was refused.
+  const footerBlocker =
+    refusedSave.refused || !name.trim()
+      ? renderSaveBlocker(refusedSave.lead, refuseSave, "workspace-editor-still-needed-")
+      : null;
+
   const replaceDialog = (
     <ConfirmDialog
       open={confirmReplaceOpen}
@@ -625,9 +633,14 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
         title={meta.workspaceId ? "Edit workspace" : "New workspace"}
         // Why Save is refused once clicked; a missing name is said before (#8955).
         note={
-          refusedSave.refused || !name.trim()
-            ? renderSaveBlocker(refusedSave.lead, refuseSave, "workspace-editor-still-needed-")
-            : null
+          // An info line with its icon, as in every editor (#9713).
+          footerBlocker === null ? null : (
+            <InlineStatus
+              kind="info"
+              testId="workspace-editor-still-needed"
+              message={footerBlocker}
+            />
+          )
         }
         actions={
           <>
