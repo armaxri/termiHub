@@ -746,9 +746,11 @@ for (const viewport of WINDOWS) {
           await state.loadCredentialStoreStatus?.();
           state.openSettingsTab({ category: "security" });
         });
-        const rotate = page.locator(id(`shared-credential-rotate-${CREDENTIAL}`));
-        await rotate.scrollIntoViewIfNeeded();
-        await rotate.click();
+        // "Change secret…" is in the row's shared menu (#9688).
+        const more = page.locator(id(`shared-credential-${CREDENTIAL}-menu`));
+        await more.scrollIntoViewIfNeeded();
+        await more.click();
+        await page.locator(id(`shared-credential-rotate-${CREDENTIAL}`)).click();
         await page.locator(id("shared-credential-secret")).fill("n3w-s3cret");
         await page.locator(id("shared-credential-confirm")).fill("n3w-s3cret");
         await page.locator(id("shared-credential-submit")).click();

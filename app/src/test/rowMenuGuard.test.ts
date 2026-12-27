@@ -25,6 +25,9 @@ const ROW_FILES = [
   // #7967: the automation history.
   "components/AutomationSidebar/HistoryRunRow.tsx",
   "components/AutomationSidebar/HistoryGapRow.tsx",
+  // #9688: their rows and the shared menu live in the list's own file.
+  "components/Settings/SharedCredentialsSettings.tsx",
+  "components/Sidebar/FileBookmarksDialog.tsx",
 ];
 
 /** Each list and the row keys it handles: F2 only where a row can be renamed. */
@@ -41,6 +44,9 @@ const LISTS: { file: string; keys: ("onRename" | "onDelete")[] }[] = [
   { file: "components/Plugins/PluginManagerView.tsx", keys: ["onDelete"] },
   // A run has no name of its own: Delete removes it from the history (#7967).
   { file: "components/AutomationSidebar/HistorySection.tsx", keys: ["onDelete"] },
+  // #9688: shared credentials and file-browser bookmarks rename in place too.
+  { file: "components/Settings/SharedCredentialsSettings.tsx", keys: ["onRename", "onDelete"] },
+  { file: "components/Sidebar/FileBookmarksDialog.tsx", keys: ["onRename", "onDelete"] },
 ];
 
 describe("one row menu in every saved-item list (#7908)", () => {
