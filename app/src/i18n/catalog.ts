@@ -481,6 +481,7 @@ const en = {
   "schedule.gone.automation": "its automation was deleted",
   "schedule.gone.pick": "All chosen connections were deleted. Pick another one.",
   "schedule.blocked": "Blocked · {reason}.",
+  "schedule.run.stopped": "Stopped from the scheduled run “{name}”",
   "schedule.unattended.missing":
     "Blocked · on a schedule it asks for “{name}”, which has no default value. Give it one in the automation.",
   "schedule.unattended.defaults": "Does not ask, it uses the default values: {list}.",
@@ -1436,8 +1437,6 @@ const en = {
   "automation.stop.allLabel": "Stop {name} on every terminal",
   "automation.stop.all": "Stop all ({count})",
   "automation.stop.target": "Stop on {target}",
-  "automation.toast.stop": "Stop",
-  "automation.toast.hide": "Hide",
   "automation.triggers.on": "Triggers on · {triggers}",
   "automation.triggers.off": "Triggers off · {triggers}",
   "automation.triggers.blocked": "Triggers are on but cannot start it · {triggers}",
@@ -3000,6 +2999,8 @@ const en = {
   // ── Failure toasts that list what failed (#7197) ─────────────────────────
   // The disclosure under the description that lists each item and its reason.
   "toast.details": "Details",
+  "toast.progress.stop": "Stop",
+  "toast.progress.hide": "Hide",
   // ── The row under a toast stack that holds toasts out of view (#8553) ────
   "toast.more": "+{count} more",
   "toast.more.failed": "+{count} more, {failed} failed",

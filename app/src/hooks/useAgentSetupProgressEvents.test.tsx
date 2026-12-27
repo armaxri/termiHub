@@ -14,7 +14,7 @@ type ProgressCallback = (
   step: string,
   message: string,
   sessionId?: string | null,
-  detail?: { failureKind?: string }
+  detail?: { failureKind?: string; stepIndex?: number; stepTotal?: number }
 ) => void;
 let progressCallback: ProgressCallback | null = null;
 
@@ -31,6 +31,7 @@ const toastMock = vi.hoisted(() => ({
   failure: vi.fn(),
   info: vi.fn(),
   loading: vi.fn(),
+  progress: vi.fn(),
   dismiss: vi.fn(),
 }));
 vi.mock("@/components/ui", () => ({ toast: toastMock }));
@@ -119,7 +120,16 @@ describe("useAgentSetupProgressEvents (#5906)", () => {
       await Promise.resolve();
     });
     showBackgroundSetupToast("a", "box");
-    act(() => progressCallback?.("a", "upload", "Uploading…", "s1"));
+    act(() =>
+      progressCallback?.("a", "upload", "Uploading…", "s1", { stepIndex: 3, stepTotal: 5 })
+    );
+    // Its progress toast says the step now (#9497).
+    expect(toastMock.progress).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        id: "agent-setup-a",
+        description: "Step 3 of 5 · Uploading the agent",
+      })
+    );
     act(() => progressCallback?.("a", "installed", "ok", "s1"));
     expect(toastMock.success).toHaveBeenCalledTimes(1);
     expect(toastMock.success).toHaveBeenCalledWith("Agent installed on box", {

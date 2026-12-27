@@ -70,6 +70,7 @@ import {
   type UnattendedConnector,
 } from "./scheduledConnect";
 import { activeWorkflowRunCount, runWorkflowOnTarget } from "./slices/workflowRunOnTarget";
+import { stopWorkflowRunsOn } from "./slices/workflowRunRegistry";
 import { watchingRun } from "./slices/runFinishedNotice";
 import { terminalReconnecting } from "./slices/runRefusal";
 
@@ -159,25 +160,43 @@ async function runScheduledWorkflow(
   }
 
   const toastId = `schedule-run-${fire.token}`;
-  toast.loading(`Scheduled run “${fire.scheduleName}”`, {
+  // It types into remote hosts unattended, so its progress toast offers Stop
+  // as well as Hide (#9497): Stop starts no queued terminal and stops the runs
+  // in flight, the way a run's own Stop does; the outcome then says how far it got.
+  let stopped = false;
+  toast.progress({
     id: toastId,
+    title: `Scheduled run “${fire.scheduleName}”`,
     description: `Running automation “${workflow.name}” on ${targets.length} terminal${
       targets.length === 1 ? "" : "s"
     }…`,
+    onStop: () => {
+      stopped = true;
+      stopWorkflowRunsOn(
+        targets.map((x) => x.id),
+        tf("schedule.run.stopped", { name: fire.scheduleName })
+      );
+    },
+    stopTestId: "schedule-run-stop",
+    hideTestId: "schedule-run-hide",
   });
-  const results = await runWithConcurrency(targets, WORKFLOW_FANOUT_CONCURRENCY, (target) =>
-    runWorkflowOnTarget({
-      set: store.setState,
-      get: store.getState,
-      workflow,
-      targetTabId: target.id,
-      targetSessionId: target.sessionId,
-      targetLabel: target.title,
-      paramValues: params.values,
-      triggeredBy: "scheduled",
-      fanout: {},
-      unattended: true,
-    })
+  const results = await runWithConcurrency(
+    targets,
+    WORKFLOW_FANOUT_CONCURRENCY,
+    (target) =>
+      runWorkflowOnTarget({
+        set: store.setState,
+        get: store.getState,
+        workflow,
+        targetTabId: target.id,
+        targetSessionId: target.sessionId,
+        targetLabel: target.title,
+        paramValues: params.values,
+        triggeredBy: "scheduled",
+        fanout: {},
+        unattended: true,
+      }),
+    () => stopped
   );
   const outcomes: FanoutOutcome[] = [];
   results.forEach((result, index) => {
