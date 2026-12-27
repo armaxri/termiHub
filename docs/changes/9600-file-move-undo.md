@@ -6,4 +6,4 @@
   anything: when an item has moved on or its old place is taken, it says why and does nothing
   (#9600).
 
-<!-- system-test-gap: #9633 a real-app test of Undo after rename and move; covered by vitest for the undo util, both paste hooks, the sidebar rename with Ctrl+Z and the transfer pane rename -->
+<!-- system-test: tests/system/tests/test_file_browser_undo.py -->
