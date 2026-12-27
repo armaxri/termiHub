@@ -1002,3 +1002,23 @@
   padding: 0;
   list-style: none;
 }
+
+/* The hidden status bar's fallback (#9500): the bell's missed count and the
+   Schedules chip, the same items as in the bar, at the trailing end of the
+   terminal toolbar. It takes the bar's type and colours so the chips look as
+   they do there. */
+.status-bar-pill {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--spacing-xs);
+  margin-left: var(--spacing-xs);
+  padding: var(--spacing-xxs) var(--spacing-xs);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--letter-spacing-ui);
+  color: var(--text-secondary);
+}
