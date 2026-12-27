@@ -173,7 +173,7 @@ import {
   sessionLinkChangesUnavailable,
 } from "@/components/SessionLink/sessionLinkNotice";
 import { joinPath, normalizeDirPath, parentDir } from "@/utils/paths";
-import { fileUndoPlace, offerFileUndo, renamedMessage, undoLastFileOp } from "@/utils/fileMoveUndo";
+import { fileUndoPlace, offerRenameUndo, undoLastFileOp } from "@/utils/fileMoveUndo";
 import { hasBinaryExtension } from "@/utils/fileTextProbe";
 import { showFileInFolder } from "@/utils/showFileInFolder";
 import {
@@ -1830,10 +1830,7 @@ export function FileBrowser() {
         onDone: (name) => {
           if (replaced || !undoPlace) return;
           const step = { from: entryAddress(entry), to: joinPath(parentDir(entry.path), name) };
-          offerFileUndo(
-            { kind: "rename", place: undoPlace, steps: [step], onUndone: refresh },
-            renamedMessage(step)
-          );
+          offerRenameUndo(undoPlace, step, refresh);
         },
         onError: (err) => showFileOpFailure("rename", entry.name, err),
       });
