@@ -334,8 +334,8 @@ fn agent_fixture() -> Value {
             "sshRawPaths": true,
             // The host's addresses for a file server on it (#6086).
             "hostAddresses": true,
-            // Send break on agent-hosted telnet tabs (#9568).
-            "telnetBreak": true,
+            // Send break and Are you there on agent-hosted telnet tabs (#9568, #9570).
+            "telnetCommands": true,
             "agentVersion": "1.4.2"
         }),
     );
