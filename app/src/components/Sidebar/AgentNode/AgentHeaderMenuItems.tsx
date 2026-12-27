@@ -191,8 +191,9 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
     setupPhase === "installing" ? AGENT_SETUP_INSTALLING : null
   );
   const setupItem = actionItem("setup", () => openSetupDialog());
-  // The reason line's other steps, after the state action (#9338): Show
-  // error, Ping host, … The line's own buttons are pointer-only in the tree.
+  // The steps of the lines and strips under the row, after the state action
+  // (#9338, #9377): Show error, Ping host, the update strip's, … Their own
+  // buttons are pointer-only in the tree.
   const reasonItems = reasonSteps && reasonSteps.length > 0 && takeReasonStep && (
     <RowReasonMenuItems
       steps={reasonSteps}
@@ -235,6 +236,15 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
             <>
               {updateRequired && actionItem("update", handleOpenUpdate)}
               {canReplaceUnverified && replaceItem}
+              <MenuSeparator />
+            </>
+          )}
+          {reasonItems && (
+            // The steps of the strips under the row (#9377): the update
+            // strip's and the root-service strip's, whose buttons are
+            // pointer-only in the tree.
+            <>
+              {reasonItems}
               <MenuSeparator />
             </>
           )}
