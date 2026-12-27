@@ -37,15 +37,23 @@ vi.mock("@/store/layoutSelectors", async (importOriginal) => {
 });
 
 const toastSuccess = vi.fn();
+const toastInfo = vi.fn();
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
   return {
     ...actual,
-    toast: { ...actual.toast, success: (...args: unknown[]) => toastSuccess(...args) },
+    toast: {
+      ...actual.toast,
+      success: (...args: unknown[]) => toastSuccess(...args),
+      info: (...args: unknown[]) => toastInfo(...args),
+    },
   };
 });
 
+import { invoke } from "@tauri-apps/api/core";
 import { useAppStore } from "@/store/appStore";
+import type { WorkspaceDefinition } from "@/types/workspace";
+import { useSaveCurrentWorkspace } from "./useSaveCurrentWorkspace";
 import { setActiveWorkspaceLocal } from "@/services/workspaceSettings";
 import { WorkspaceSidebar } from "./WorkspaceSidebar";
 import { findActiveWorkspace, updateDropsTabs } from "./activeWorkspace";
@@ -93,6 +101,42 @@ function render() {
   act(() => root.render(withTooltip(<WorkspaceSidebar />)));
 }
 
+/**
+ * The combined save dialog, as the launch confirm's "Save layout first…"
+ * opens it: it offers Update beside Save as new.
+ */
+function CombinedSaveHarness() {
+  const flow = useSaveCurrentWorkspace();
+  return (
+    <>
+      <button data-testid="open-combined" onClick={() => flow.openSaveDialog("new-or-update")} />
+      {flow.dialogs}
+    </>
+  );
+}
+
+function renderCombined() {
+  act(() => root.render(withTooltip(<CombinedSaveHarness />)));
+  act(() => q("open-combined")!.click());
+}
+
+/** The stored definition of "sshtest" before an update replaces it. */
+const PREVIOUS: WorkspaceDefinition = {
+  id: "ws-1",
+  name: "sshtest",
+  description: "Lab hosts",
+  tabGroups: [],
+};
+
+/** The undo toast an update raised: its message and options. */
+function updatedToast(): [string, { action: { onClick: () => void }; link?: unknown }] {
+  const call = toastInfo.mock.calls.find(
+    (c) => (c[1] as { testId?: string } | undefined)?.testId === "workspace-updated-toast"
+  );
+  expect(call).toBeDefined();
+  return call as unknown as [string, { action: { onClick: () => void }; link?: unknown }];
+}
+
 async function flush() {
   await act(async () => {
     await Promise.resolve();
@@ -107,6 +151,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   openTabs.mockReturnValue(3);
   openSettingsTabs.mockReturnValue(0);
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+    if (cmd === "load_workspace") return PREVIOUS;
+    if (cmd === "get_workspaces") return WORKSPACES;
+    return undefined;
+  });
   useAppStore.setState({
     sidebarView: "connections",
     workspaces: WORKSPACES,
@@ -218,11 +267,55 @@ describe("WorkspaceSidebar — Update <name> (#6523)", () => {
     await flush();
     expect(save).toHaveBeenCalledWith("sshtest", "all", "Lab hosts", "ws-1");
     expect(q("confirm-update-workspace-dialog")).toBeNull();
-    // The Workspaces list is not on screen: the shared save toast confirms (#8953).
-    expect(toastSuccess).toHaveBeenCalledWith(
-      "Saved workspace “sshtest” · 3 tabs",
-      expect.objectContaining({ link: expect.objectContaining({ label: "Show" }) })
+    // The Workspaces list is not on screen: the update's Undo toast links to it.
+    const [message, opts] = updatedToast();
+    expect(message).toBe("Updated workspace “sshtest” · 3 tabs");
+    expect(opts.link).toEqual(expect.objectContaining({ label: "Show" }));
+    expect(toastSuccess).not.toHaveBeenCalled();
+  });
+
+  it("offers Undo, which stores the previous definition again (#9417)", async () => {
+    render();
+    act(() => q("workspace-update-active-btn")!.click());
+    await flush();
+    expect(invoke).toHaveBeenCalledWith("load_workspace", { workspaceId: "ws-1" });
+    expect(invoke).not.toHaveBeenCalledWith("save_workspace", expect.anything());
+
+    const [, opts] = updatedToast();
+    await act(async () => {
+      opts.action.onClick();
+      await Promise.resolve();
+    });
+    await flush();
+    expect(invoke).toHaveBeenCalledWith("save_workspace", { definition: PREVIOUS });
+  });
+
+  it("shows the Undo toast even while the Workspaces list is on screen (#9417)", async () => {
+    useAppStore.setState({ sidebarView: "workspaces" });
+    render();
+    act(() => q("workspace-update-active-btn")!.click());
+    await flush();
+    const [message, opts] = updatedToast();
+    expect(message).toBe("Updated workspace “sshtest” · 3 tabs");
+    expect(opts.link).toBeUndefined();
+  });
+
+  it("saves a new workspace without Undo", async () => {
+    render();
+    act(() => q("workspace-save-current-btn")!.click());
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    const name = q("save-workspace-name") as HTMLInputElement;
+    act(() => {
+      setter.call(name, "Copy");
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => q("save-workspace-confirm")!.click());
+    await flush();
+    expect(save).toHaveBeenCalledWith("Copy", "all", undefined, undefined);
+    const undoOffered = toastInfo.mock.calls.some(
+      (c) => (c[1] as { testId?: string } | undefined)?.testId === "workspace-updated-toast"
     );
+    expect(undoOffered).toBe(false);
   });
 
   it("asks first when a Settings tab stands in for a dropped tab (#8953)", async () => {
@@ -264,9 +357,17 @@ describe("WorkspaceSidebar — Update <name> (#6523)", () => {
     expect(q("confirm-update-workspace-dialog")).toBeNull();
   });
 
-  it("offers Update in the save dialog, next to Save as new", async () => {
+  it("Save as new opens a save-as-new dialog: no Update, empty description (#9417)", () => {
     render();
     act(() => q("workspace-save-current-btn")!.click());
+    expect(q("save-workspace-dialog")!.textContent).toContain("Save as new workspace");
+    expect(q("save-workspace-update")).toBeNull();
+    expect((q("save-workspace-description") as HTMLInputElement).value).toBe("");
+    expect(q("save-workspace-confirm")!.textContent).toBe("Save");
+  });
+
+  it("offers Update in the combined save dialog, next to Save as new", async () => {
+    renderCombined();
     expect(q("save-workspace-update")!.textContent).toBe("Update “sshtest”");
     expect(q("save-workspace-confirm")!.textContent).toBe("Save as new");
 
@@ -277,8 +378,7 @@ describe("WorkspaceSidebar — Update <name> (#6523)", () => {
   });
 
   it("Update from the save dialog saves the edited description (#6558)", async () => {
-    render();
-    act(() => q("workspace-save-current-btn")!.click());
+    renderCombined();
     const desc = q("save-workspace-description") as HTMLInputElement;
     expect(desc.value).toBe("Lab hosts");
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
@@ -294,8 +394,7 @@ describe("WorkspaceSidebar — Update <name> (#6523)", () => {
 
   it("keeps the edited description through the drop-tabs confirmation (#6558)", async () => {
     openTabs.mockReturnValue(1);
-    render();
-    act(() => q("workspace-save-current-btn")!.click());
+    renderCombined();
     const desc = q("save-workspace-description") as HTMLInputElement;
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
     act(() => {
