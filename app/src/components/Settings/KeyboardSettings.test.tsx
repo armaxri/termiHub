@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { TooltipProvider } from "@/components/ui";
 import { KeyboardSettings } from "./KeyboardSettings";
-import { clearOverrides, unbindAction } from "@/services/keybindings";
+import { clearOverrides, setOverride, unbindAction } from "@/services/keybindings";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 import { currentSettingsView } from "@/store/settingsBridge";
 
@@ -671,5 +671,39 @@ describe("KeyboardSettings", () => {
       }
       expect(currentSettingsView().keybindingOverrides ?? []).toEqual([]);
     });
+  });
+});
+
+describe("KeyboardSettings: the + key of German keyboards (#9410)", () => {
+  beforeEach(() => {
+    clearOverrides();
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+    clearOverrides();
+  });
+
+  it("notes the + key under Increase terminal text size only", async () => {
+    await renderComponent();
+    const note = container.querySelector(
+      '[data-testid="keybinding-layout-note-increase-terminal-text"]'
+    );
+    expect(note?.textContent).toMatch(/^Also Ctrl\+\+ on keyboards with their own \+ key$/);
+    expect(container.querySelector('[data-testid="keybinding-layout-note-zoom-in"]')).toBeNull();
+  });
+
+  it("drops the note once the action is rebound away from =", async () => {
+    setOverride("increase-terminal-text", { key: "I", ctrl: true, alt: true });
+    await renderComponent();
+    expect(
+      container.querySelector('[data-testid="keybinding-layout-note-increase-terminal-text"]')
+    ).toBeNull();
   });
 });

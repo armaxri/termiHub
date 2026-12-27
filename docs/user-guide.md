@@ -602,7 +602,8 @@ sessions in a hidden group keep running, so switching groups never disconnects a
   group.
 - With two or more groups, each shows as a chip on the left of the toolbar. Click a chip to switch
   to it; `Cmd+Shift+]` / `Cmd+Shift+[` (`Ctrl+Shift+]` / `Ctrl+Shift+[`) go to the next or
-  previous group.
+  previous group, and so do `Cmd+Shift+PageDown` / `Cmd+Shift+PageUp`
+  (`Ctrl+Shift+PageDown` / `Ctrl+Shift+PageUp`) on keyboards without plain bracket keys.
 - **Double-click** a chip or press <kbd>F2</kbd> on it to rename it in place, as a tab renames; an
   empty name brings back "Group N". **Right-click** it for Rename, Set color…, Move left,
   Move right, Close tab group and Close other groups. Drag chips to reorder them; chips that do not
@@ -1259,21 +1260,21 @@ day.
 
 The most-used default shortcuts:
 
-| Action                         | macOS                         | Windows / Linux                     |
-| ------------------------------ | ----------------------------- | ----------------------------------- |
-| New local terminal             | `` Cmd+Shift+` ``             | `` Ctrl+Shift+` ``                  |
-| Close active tab               | `Cmd+W`                       | `Ctrl+Shift+W`                      |
-| Next / previous tab            | `Ctrl+Tab` / `Ctrl+Shift+Tab` | `Ctrl+Tab` / `Ctrl+Shift+Tab`       |
-| Reopen closed tab              | `Ctrl+Cmd+T`                  | `Alt+Shift+T`                       |
-| Command palette                | `Cmd+P` / `Cmd+Shift+P`       | `Ctrl+Shift+P`                      |
-| Find in terminal               | `Cmd+F`                       | `Ctrl+Shift+F`                      |
-| Jump to previous / next prompt | `Cmd+Up` / `Cmd+Down`         | `Ctrl+Shift+Up` / `Ctrl+Shift+Down` |
-| Split right / split down       | `Cmd+\` / `Cmd+Shift+\`       | `Alt+Shift+\` / `Alt+Shift+-`       |
-| Toggle sidebar                 | `Cmd+B`                       | `Ctrl+Shift+B`                      |
-| Open settings                  | `Cmd+,`                       | `Ctrl+,`                            |
-| Show all keyboard shortcuts    | `Cmd+K` `Cmd+S`               | `Ctrl+F1`                           |
-| … outside a terminal           | `F1`                          | `F1`                                |
-| Save file (in editor)          | `Cmd+S`                       | `Ctrl+S`                            |
+| Action                         | macOS                                             | Windows / Linux                               |
+| ------------------------------ | ------------------------------------------------- | --------------------------------------------- |
+| New local terminal             | `` Cmd+Shift+` `` / `Cmd+T`                       | `` Ctrl+Shift+` `` / `Alt+Shift+N`            |
+| Close active tab               | `Cmd+W`                                           | `Ctrl+Shift+W`                                |
+| Next / previous tab            | `Ctrl+Tab` / `Ctrl+Shift+Tab`                     | `Ctrl+Tab` / `Ctrl+Shift+Tab`                 |
+| Reopen closed tab              | `Ctrl+Cmd+T`                                      | `Alt+Shift+T`                                 |
+| Command palette                | `Cmd+P` / `Cmd+Shift+P`                           | `Ctrl+Shift+P`                                |
+| Find in terminal               | `Cmd+F`                                           | `Ctrl+Shift+F`                                |
+| Jump to previous / next prompt | `Cmd+Up` / `Cmd+Down`                             | `Ctrl+Shift+Up` / `Ctrl+Shift+Down`           |
+| Split right / split down       | `Cmd+\` / `Cmd+D` / `Cmd+Shift+\` / `Cmd+Shift+D` | `Alt+Shift+\` / `Alt+Shift+D` / `Alt+Shift+-` |
+| Toggle sidebar                 | `Cmd+B`                                           | `Ctrl+Shift+B`                                |
+| Open settings                  | `Cmd+,`                                           | `Ctrl+,`                                      |
+| Show all keyboard shortcuts    | `Cmd+K` `Cmd+S`                                   | `Ctrl+F1`                                     |
+| … outside a terminal           | `F1`                                              | `F1`                                          |
+| Save file (in editor)          | `Cmd+S`                                           | `Ctrl+S`                                      |
 
 Windows/Linux defaults use `Ctrl+Shift` or `Alt+Shift` so that common shell keys such as `Ctrl+W` and `Ctrl+B` still reach the terminal. Bare function keys such as `F1` and `F6` go to the program running in a focused terminal (htop, mc, nano, …); their `Ctrl` / `Cmd` variants work there too. Every shortcut can be rebound under **Settings → Keyboard**. See [Keyboard Shortcuts & Conflict Avoidance](keyboard-shortcuts.md) for the reasoning and the prompt-navigation and focus keys.
 

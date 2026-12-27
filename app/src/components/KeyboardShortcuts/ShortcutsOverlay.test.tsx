@@ -172,6 +172,23 @@ describe("ShortcutsOverlay", () => {
       ).toBeNull();
     });
 
+    it("names the + key next to Ctrl+= for the terminal text size (#9410)", () => {
+      render();
+      const key = document.querySelector('[data-testid="shortcut-key-increase-terminal-text"]');
+      expect(key?.querySelector("kbd")?.textContent).toBe("Ctrl+=");
+      expect(key?.textContent).toBe("Ctrl+= also Ctrl++ on keyboards with their own + key");
+      expect(document.querySelector('[data-testid="shortcut-key-zoom-in"]')?.textContent).toBe(
+        "Ctrl+Shift+="
+      );
+    });
+
+    it("lists the layout-safe second key of New terminal (#9410)", () => {
+      render();
+      expect(
+        document.querySelector('[data-testid="shortcut-key-new-terminal"] kbd')?.textContent
+      ).toBe("Ctrl+Shift+` / Shift+Alt+N");
+    });
+
     it("shows both keys of Show keyboard shortcuts, the terminal one marked", () => {
       render();
       const row = document.querySelector('[data-testid="shortcut-row-show-shortcuts"]');
