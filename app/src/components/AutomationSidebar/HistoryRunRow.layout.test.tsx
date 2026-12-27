@@ -254,10 +254,19 @@ describe("an open run's details never break a value mid-word (#8076)", () => {
   });
 
   it("never breaks a word to fit: the values' cell does not break inside words", () => {
-    const dd = rule(".automation-history__facts dd");
-    expect(dd).not.toMatch(/overflow-wrap:\s*(break-word|anywhere)/);
-    expect(dd).not.toMatch(/word-break:\s*break-all/);
-    expect(dd).toMatch(/min-width:\s*0/);
+    // The facts are the shared DetailsList (#9678): its value cell breaks a word
+    // only when that word alone is wider than the line, never anywhere.
+    const shared = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "..", "ui", "DetailsList.css"),
+      "utf8"
+    );
+    expect(shared).not.toMatch(/overflow-wrap:\s*anywhere/);
+    expect(shared).not.toMatch(/word-break:\s*break-all/);
+    expect(shared).toMatch(/min-width:\s*0/);
+    // A value of pieces clips the separator strip and never wraps inside a piece.
+    expect(rule(".automation-history__facts dd:has(> .automation-history__value)")).toMatch(
+      /overflow:\s*hidden/
+    );
     expect(rule(".automation-history__value")).toMatch(/white-space:\s*nowrap/);
     // A piece that does not fit goes to the next line whole, never broken.
     expect(rule(".automation-history__value")).toMatch(/flex-wrap:\s*wrap/);

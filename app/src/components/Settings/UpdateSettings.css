@@ -49,6 +49,11 @@
   color: var(--text-secondary);
 }
 
+/* The new version number, in monospace as the app shows versions (#8454). */
+.update-settings__version {
+  font-family: var(--font-mono);
+}
+
 /* Same gap under the build-info block as in About (#8409). */
 .build-info + .settings-form__field,
 .build-info + .update-settings__failure {

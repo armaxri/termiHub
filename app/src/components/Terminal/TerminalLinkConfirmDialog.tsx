@@ -1,4 +1,4 @@
-import { BreakableToken, ConfirmDialog } from "@/components/ui";
+import { BreakableToken, ConfirmDialog, DetailsList, DetailsRow } from "@/components/ui";
 import { answerTerminalLinkConfirm, useTerminalLinkConfirmStore } from "./terminalLinks";
 import "./TerminalLinkConfirmDialog.css";
 
@@ -24,16 +24,14 @@ export function TerminalLinkConfirmDialog() {
       onCancel={() => answerTerminalLinkConfirm(false)}
     >
       {pending && (
-        <dl className="terminal-link-confirm__details">
-          <dt>Link text</dt>
-          <dd data-testid="terminal-link-confirm-text">
+        <DetailsList className="terminal-link-confirm__details">
+          <DetailsRow label="Link text" mono data-testid="terminal-link-confirm-text">
             <BreakableToken text={pending.text || "(empty)"} />
-          </dd>
-          <dt>Opens</dt>
-          <dd data-testid="terminal-link-confirm-target">
+          </DetailsRow>
+          <DetailsRow label="Opens" mono data-testid="terminal-link-confirm-target">
             <BreakableToken text={pending.uri} />
-          </dd>
-        </dl>
+          </DetailsRow>
+        </DetailsList>
       )}
     </ConfirmDialog>
   );

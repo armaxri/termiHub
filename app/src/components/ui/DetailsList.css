@@ -1,14 +1,18 @@
-/* A placeholder tab's label / value details (#8466, #9020): the
-   changed-connection prompt, the agent-error tab and the deleted-connection
-   tab. Label, then its value, both left-aligned: prose in body text, only a
-   command in monospace. Values wrap at spaces and at a token's joints
-   (BreakableToken), never inside a word. */
+/* The one label / value fact list (#9020, #9678): the sudo save prompt, the
+   known_hosts replace confirm, the terminal link confirm, a network run's
+   details, an automation run's facts, the build info, the status bar's SSH
+   details and the placeholder tabs. Label, then its value, both left-aligned:
+   words in the text font, identifiers (paths, hosts, versions) in monospace.
+   A value is never cut: it wraps at spaces and at a token's joints
+   (BreakableToken), and a token wider than the line breaks rather than
+   leaving the list. */
 .ui-details {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-xs);
   max-width: 520px;
   width: 100%;
+  min-width: 0;
   margin: 0;
   font-family: var(--font-family);
 }
@@ -21,6 +25,30 @@
   padding: var(--spacing-xs) var(--spacing-sm);
   border-radius: var(--radius-sm);
   background-color: var(--bg-secondary);
+  /* #5459: --text-muted falls below AA on --bg-secondary in Solarized Light,
+     so a row uses the stronger muted token. */
+  --text-muted: var(--text-muted-on-selection);
+}
+
+/* Where subgrid works, the labels share one column, so every value starts at
+   the same x however long the labels are (Build date, Latest version). */
+@supports (grid-template-columns: subgrid) {
+  .ui-details {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: var(--spacing-md);
+    row-gap: var(--spacing-xs);
+  }
+
+  .ui-details > .ui-details__row {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+
+  /* A full-width fact (a FingerprintFact) spans both columns. */
+  .ui-details > :not(.ui-details__row) {
+    grid-column: 1 / -1;
+  }
 }
 
 .ui-details__row dt {
@@ -35,8 +63,32 @@
   color: var(--text-primary);
   text-align: left;
   overflow-wrap: break-word;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.ui-details__row dd.ui-details__value--mono {
+  font-family: var(--font-mono);
 }
 
 .ui-details__row dd.ui-details__value--error {
   color: var(--color-error);
+}
+
+/* Compact: small text and tighter rows, for a popover or a sidebar's details. */
+.ui-details--compact {
+  gap: var(--spacing-xxs);
+  font-size: var(--font-size-sm);
+}
+
+.ui-details--compact > .ui-details__row {
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xxs) var(--spacing-xs);
+}
+
+@supports (grid-template-columns: subgrid) {
+  .ui-details--compact {
+    column-gap: var(--spacing-sm);
+    row-gap: var(--spacing-xxs);
+  }
 }
