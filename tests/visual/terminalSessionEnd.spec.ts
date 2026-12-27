@@ -392,7 +392,11 @@ for (const win of CAPTURE_WINDOWS) {
         });
         const notice = page.locator(NOTICE);
         await expect(notice).toHaveAttribute("data-variant", "failed");
-        await expect(notice).toContainText("All reconnect attempts were exhausted.");
+        // #9544: the shared note says how often termiHub tried.
+        await expect(page.locator(id("terminal-disconnect-reconnect-gave-up"))).toHaveText(
+          "termiHub tried 10 times and stopped."
+        );
+        await expect(notice).not.toContainText("All reconnect attempts were exhausted.");
         await expect(notice).toContainText("Press Enter to retry.");
         await expectOneCausePresentation(page, id("terminal-disconnect-error-box"));
         await expect(page.locator(id("terminal-connection-error-details"))).toBeVisible();
