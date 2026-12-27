@@ -59,6 +59,17 @@ export interface ComboboxProps {
    */
   filter?: (option: ComboboxOption, query: string) => boolean;
   /**
+   * The text the field shows for `value`; defaults to `value` itself. A field
+   * whose list names values (a shell kind listed by its display name)
+   * shows that name once picked (#9654). Pair it with {@link parse}.
+   */
+  format?: (value: string) => string;
+  /**
+   * The value for the text typed into the field, the reverse of
+   * {@link format}; defaults to the text itself.
+   */
+  parse?: (text: string) => string;
+  /**
    * Test hook on the input. The chevron gets `<testid>-toggle`, the open list
    * `<testid>-listbox`.
    */
@@ -122,6 +133,8 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
     error = false,
     disabled = false,
     filter = defaultFilter,
+    format,
+    parse,
     ...rest
   },
   ref
@@ -188,7 +201,7 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const text = e.target.value;
-    onChange(text);
+    onChange(parse ? parse(text) : text);
     if (text === "") {
       close();
       setQuery(null);
@@ -243,7 +256,7 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
             type="text"
             role="combobox"
             className="ui-combobox__input"
-            value={value}
+            value={format ? format(value) : value}
             onChange={handleChange}
             onKeyDown={handleKeyDown}
             onBlur={close}
