@@ -559,6 +559,16 @@ for (const viewport of [
         .filter({ hasText: "file-3-paused.bin" });
       await expect(paused.locator("[role=progressbar]")).toHaveClass(/ui-progress--neutral/);
 
+      // #9599: the running queue's bulk controls sit apart from Clear finished,
+      // Pause all and Resume all beside the danger Cancel all.
+      const bulk = panel.getByTestId("transfer-queue-bulk");
+      const bulkIds = await bulk
+        .locator("button")
+        .evaluateAll((els) => els.map((b) => b.getAttribute("data-testid")));
+      expect(bulkIds).toEqual(["transfer-pause-all", "transfer-resume-all", "transfer-cancel-all"]);
+      await expect(bulk.getByTestId("transfer-cancel-all")).toHaveClass(/ui-btn--danger/);
+      await expect(bulk.getByTestId("transfer-clear-finished")).toHaveCount(0);
+
       const issues = await page.evaluate(auditLayout, {
         root: "[data-testid=transfer-queue]",
         styledClasses: STYLED_CLASSES,

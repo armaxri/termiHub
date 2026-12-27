@@ -1,9 +1,9 @@
 import { showTabInWindow } from "@/utils/showTabInWindow";
 import {
-  cancelPendingTransfers,
   panelSummaryParts,
   TransferRows,
   TransferSummaryParts,
+  useCancelAllConfirm,
   useDiscardPartialConfirm,
   useTransferHosts,
 } from "@/components/TransferQueue";
@@ -276,6 +276,9 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
     requestRemoveAll: requestRemoveTransfers,
     dialog: discardTransferDialog,
   } = useDiscardPartialConfirm(transferQueue);
+  // Cancel all asks as the panel's does (#9599).
+  const { requestCancelAll: requestCancelAllTransfers, dialog: cancelAllTransfersDialog } =
+    useCancelAllConfirm();
 
   const [localSessions, setLocalSessions] = useState<LocalSessionInfo[]>([]);
   const [proxySessions, setProxySessions] = useState<ProxySessionsState>({});
@@ -1518,11 +1521,13 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
             count={transferRows.length}
             summary={<TransferSummaryParts parts={transferSummary} />}
             // Every unfinished row, queued ones too: the panel's Cancel all.
+            // It asks itself, as the panel's does, when that discards real work (#9599).
             onKillAll={
-              pendingTransferCount > 0 ? () => cancelPendingTransfers(openTransfers) : undefined
+              pendingTransferCount > 0 ? () => requestCancelAllTransfers(openTransfers) : undefined
             }
             killAllCount={pendingTransferCount}
             killAllLabel="Cancel all"
+            killAllAsks
             data-testid="open-connections-transfers-section"
           >
             {/* The two-line rows of the remote desktop's Files popover: the
@@ -1538,6 +1543,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
               testId="open-connections-transfers"
             />
             {discardTransferDialog}
+            {cancelAllTransfersDialog}
           </Section>
         )}
 
