@@ -3,7 +3,18 @@ import { useAppStore } from "@/store/appStore";
 import { onTransferProgress, onSessionOwnershipChanged } from "@/services/events";
 import { toast } from "@/components/ui";
 import { LOCAL_TRANSFER_SESSION, transferRetry, type TransferProgress } from "@/services/api";
-import { isBatchTransfer } from "@/hooks/batchTransferToasts";
+import {
+  claimGroupedTerminal,
+  isBatchTransfer,
+  onTransferGroupSettled,
+} from "@/hooks/batchTransferToasts";
+import {
+  reportSettledGroup,
+  terminalFailureReason,
+  transferHostOf,
+  transferVerbs,
+} from "@/hooks/transferGroupToast";
+import { announce } from "@/services/announcer";
 import { subscribeGuarded } from "@/hooks/useTauriListener";
 import { isTransferSummaryHosted } from "@/components/TransferQueue/transferSummaryVisibility";
 import { revealDownload, revealDownloadLabel } from "@/components/TransferQueue/revealDownload";
@@ -11,8 +22,7 @@ import { currentTransfersView } from "@/store/transfersBridge";
 import { clock } from "@/utils/clock";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
-import { transferHostLabels, transferHostPhrase } from "@/utils/transferHost";
-import { describeTransferFailure } from "@/utils/transferFailure";
+import { transferHostPhrase } from "@/utils/transferHost";
 
 /**
  * Raise the single terminal-phase toast for a settled transfer (#1286).
@@ -36,11 +46,16 @@ import { describeTransferFailure } from "@/utils/transferFailure";
  *   Transfers UI.
  *
  * A transfer that belongs to a graphical-session upload batch stays quiet
- * too: that batch raises one summary toast for the whole drop (#4348).
+ * too: that batch raises one summary toast for the whole drop (#4348). So
+ * does a file of a folder copy or a multi-file batch (#9403): the group
+ * reports once, when it settled (`reportSettledGroup`), and the panel row
+ * carries its progress meanwhile.
  *
  * A finished transfer whose session's summary line is on screen (the file
  * browser's "1 transfer done", #5859) stays quiet as well: that line already
- * says it, so the toast would only be a second copy. A failure still toasts.
+ * says it, so the toast would only be a second copy; it is announced to
+ * screen readers instead (#9403), as the line is no live region. A failure
+ * still toasts.
  * The check is whether that session's file browser is on screen, not whether
  * the line has rendered the row yet: the "done" event and the `transfers`
  * region update arrive in either order, and the line reports the transfer
@@ -49,47 +64,38 @@ import { describeTransferFailure } from "@/utils/transferFailure";
  * A finished download whose destination the row recorded offers "Reveal in
  * Finder" (worded per platform) on its toast (#5834).
  */
-function toastTerminalPhase(progress: TransferProgress): void {
-  const { phase, direction, fileName, message } = progress;
-  if (phase !== "done" && phase !== "error") return;
+function toastTerminalPhase(progress: TransferProgress, mayHoldBack = true): void {
+  const { phase, direction, fileName } = progress;
+  if (phase !== "done" && phase !== "error" && phase !== "cancelled") return;
   if (isBatchTransfer(progress)) return;
-  // A queued local-disk copy (#3567) is neither a download nor an upload.
-  const isLocalCopy = progress.sessionId === LOCAL_TRANSFER_SESSION;
+  // One report per folder copy or multi-file batch (#9403): its files never toast.
+  const inGroupRow = !!currentTransfersView().queue[progress.transferId]?.group;
+  const holdBack = mayHoldBack ? () => toastTerminalPhase(progress, false) : null;
+  if (claimGroupedTerminal(progress, inGroupRow, holdBack)) return;
+  const { verb, done } = transferVerbs(progress.sessionId, direction);
   if (phase === "done") {
-    if (isTransferSummaryHosted(progress.sessionId)) return;
-    const verb = isLocalCopy ? "Copied" : direction === "download" ? "Downloaded" : "Uploaded";
+    if (isTransferSummaryHosted(progress.sessionId)) {
+      // The summary line says it on screen; tell a screen reader too (#9403).
+      announce(`${fileName} ${done.toLowerCase()}`);
+      return;
+    }
     const localPath =
-      direction === "download" && !isLocalCopy
+      direction === "download" && progress.sessionId !== LOCAL_TRANSFER_SESSION
         ? currentTransfersView().queue[progress.transferId]?.localPath
         : undefined;
     // toast-policy: background — the transfer finished while no summary of it was on screen
-    toast.success(`${verb} ${fileName}`, {
+    toast.success(`${done} ${fileName}`, {
       testId: "transfer-done-toast",
       ...(localPath
         ? { link: { label: revealDownloadLabel(), onClick: () => revealDownload(localPath) } }
         : {}),
     });
   } else if (phase === "error") {
-    const verb = isLocalCopy ? "copy" : direction === "download" ? "download" : "upload";
     // Name the host with the label the Transfers row shows (#8810).
-    const host = transferHostLabels(Object.values(useAppStore.getState().tabContent)).get(
-      progress.sessionId
-    );
+    const host = transferHostOf(progress.sessionId);
     // A typed cause is worded like the row says it (#9130); the engine's own
     // words are the reason only when the cause is unknown.
-    const reason =
-      message && progress.code
-        ? describeTransferFailure(
-            {
-              direction,
-              name: fileName,
-              error: message,
-              errorCode: progress.code,
-              errorSide: progress.side,
-            },
-            { host, localCopy: isLocalCopy }
-          ).title
-        : (message ?? undefined);
+    const reason = terminalFailureReason(progress, host);
     // The queue keeps the failed row, so Retry re-queues it (#7098).
     toast.failure({
       title: `Couldn't ${verb} \u201c${fileName}\u201d${transferHostPhrase(verb, host)}`,
@@ -200,6 +206,9 @@ export function useTransferEvents(): void {
         "session ownership changes"
       )
     );
+
+    // A folder copy or multi-file batch reports once, when it settled (#9403).
+    disposers.push(onTransferGroupSettled(reportSettledGroup));
 
     disposers.push(
       subscribeGuarded(
