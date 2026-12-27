@@ -12,4 +12,4 @@
 - The serial tab's "Send serial break" is now named **Send break**, since it
   serves telnet tabs too. A key bound to it keeps working (#9546).
 
-<!-- system-test-gap: #9569 needs a harness telnet server that records IAC BRK; covered by core loopback-socket, session-manager and component tests -->
+<!-- system-test: tests/system/tests/test_telnet.py -->

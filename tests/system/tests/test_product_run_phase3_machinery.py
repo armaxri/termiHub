@@ -19,6 +19,7 @@ import pytest
 
 from termihub_harness.product_run.serial_device import DEVICE_ID, VirtualSerialDevice, respond
 from termihub_harness.product_run.telnet_server import (
+    BRK,
     DO,
     IAC,
     OPT_NAWS,
@@ -62,6 +63,14 @@ def test_iac_filter_keeps_state_across_reads_and_unescapes_255():
     assert subnegs == [bytes([OPT_NAWS, 0, 255, 0, 24])]
 
 
+def test_iac_filter_reports_two_byte_commands_such_as_break():
+    simple: list[int] = []
+    f = IacFilter(lambda v, o: None, lambda p: None, simple.append)
+    assert f.feed(b"a" + bytes([IAC])) == b"a"
+    assert f.feed(bytes([BRK]) + b"b" + bytes([IAC, IAC])) == b"b" + bytes([255])
+    assert simple == [BRK]
+
+
 def test_parse_naws_and_ttype():
     assert parse_naws(bytes([OPT_NAWS, 0, 117, 0, 34])) == (117, 34)
     assert parse_naws(bytes([OPT_NAWS, 0, 117])) is None
@@ -94,6 +103,7 @@ def test_telnet_server_negotiates_logs_in_and_runs_a_shell(tmp_path: Path):
             sock.sendall(bytes([IAC, WILL, OPT_TTYPE]))
             _read(sock, bytes([IAC, SB, OPT_TTYPE, 1, IAC, SE]))
             sock.sendall(bytes([IAC, SB, OPT_TTYPE, TTYPE_IS]) + b"vt220" + bytes([IAC, SE]))
+            sock.sendall(bytes([IAC, BRK]))  # a telnet break at the login prompt (#9569)
             sock.sendall(b"u\r\n")
             _read(sock, b"Password: ")
             sock.sendall(b"wrong\r\n")
@@ -109,6 +119,12 @@ def test_telnet_server_negotiates_logs_in_and_runs_a_shell(tmp_path: Path):
             session = srv.latest()
             assert session.naws == [(100, 30)] and session.ttype == "vt220"
             assert session.logins == [("u", False), ("u", True)]
+            assert session.simple_commands == [BRK]
+            sock.sendall(bytes([IAC, BRK]))  # and one in the shell
+            deadline = time.monotonic() + 10
+            while session.breaks < 2 and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert session.simple_commands == [BRK, BRK]
             assert b"wrong" not in out
             assert srv.drop_all() == 1
             sock.settimeout(5)
