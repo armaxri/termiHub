@@ -70,14 +70,15 @@ them from the command palette.
 
 Some defaults use a key that German and French keyboards type only with
 <kbd>Option</kbd>/<kbd>AltGr</kbd> (`\`, `[`, `]`) or as a dead key (`` ` ``).
-Those actions keep their key and get a second one built from a letter or a
-named key, which works on every layout:
+On French AZERTY (Windows/Linux) `-` is on the 6 key, where Shift types `6`,
+so `Alt+Shift+-` can't be pressed there. Those actions keep their key and get
+a second one built from a letter or a named key, which works on every layout:
 
 | Action                       | Default (macOS / Win+Linux)            | Also (macOS / Win+Linux)                                       |
 | ---------------------------- | -------------------------------------- | -------------------------------------------------------------- |
 | New terminal                 | `` Cmd+Shift+` `` / `` Ctrl+Shift+` `` | `Cmd+T` / `Alt+Shift+N`                                        |
 | Split right                  | `Cmd+\` / `Alt+Shift+\`                | `Cmd+D` / `Alt+Shift+D`                                        |
-| Split down                   | `Cmd+Shift+\` / `Alt+Shift+-`          | `Cmd+Shift+D` / (`Alt+Shift+-` already works)                  |
+| Split down                   | `Cmd+Shift+\` / `Alt+Shift+-`          | `Cmd+Shift+D` / `Alt+Shift+O`                                  |
 | Next / previous tab group    | `Cmd+Shift+]` `[` / `Ctrl+Shift+]` `[` | `Cmd+Shift+PageDown` `PageUp` / `Ctrl+Shift+PageDown` `PageUp` |
 | File browser: back / forward | `Cmd+[` `]` / `Alt+Left` `Right`       | `Cmd+Left` `Right` / —                                         |
 
@@ -171,18 +172,18 @@ the command palette and **Settings → Keyboard** all use it. A toggle
 row says what a click does now ("Stop broadcasting input", "Unpin tab"); typing
 an action's old name in the palette still finds it.
 
-| Toolbar control          | macOS                                                | Windows / Linux                                            |
-| ------------------------ | ---------------------------------------------------- | ---------------------------------------------------------- |
-| New terminal             | `` Cmd+Shift+` `` / `Cmd+T`                          | `` Ctrl+Shift+` `` / `Alt+Shift+N`                         |
-| Split right / Split down | `Cmd+\` / `Cmd+Shift+\` (or `Cmd+D` / `Cmd+Shift+D`) | `Alt+Shift+\` / `Alt+Shift+-` (or `Alt+Shift+D` for right) |
-| Close panel              | `Option+Cmd+W`                                       | `Alt+Shift+W`                                              |
-| Merge panels             | unbound                                              | unbound                                                    |
-| Even out panels          | unbound                                              | unbound                                                    |
-| Toggle sidebar           | `Cmd+B`                                              | `Ctrl+Shift+B`                                             |
-| Broadcast input          | `Cmd+Shift+B`                                        | `Alt+Shift+B`                                              |
-| Log session output       | unbound                                              | unbound                                                    |
-| Record automation        | unbound                                              | unbound                                                    |
-| Run automation…          | unbound                                              | unbound                                                    |
+| Toolbar control          | macOS                                                | Windows / Linux                                                  |
+| ------------------------ | ---------------------------------------------------- | ---------------------------------------------------------------- |
+| New terminal             | `` Cmd+Shift+` `` / `Cmd+T`                          | `` Ctrl+Shift+` `` / `Alt+Shift+N`                               |
+| Split right / Split down | `Cmd+\` / `Cmd+Shift+\` (or `Cmd+D` / `Cmd+Shift+D`) | `Alt+Shift+\` / `Alt+Shift+-` (or `Alt+Shift+D` / `Alt+Shift+O`) |
+| Close panel              | `Option+Cmd+W`                                       | `Alt+Shift+W`                                                    |
+| Merge panels             | unbound                                              | unbound                                                          |
+| Even out panels          | unbound                                              | unbound                                                          |
+| Toggle sidebar           | `Cmd+B`                                              | `Ctrl+Shift+B`                                                   |
+| Broadcast input          | `Cmd+Shift+B`                                        | `Alt+Shift+B`                                                    |
+| Log session output       | unbound                                              | unbound                                                          |
+| Record automation        | unbound                                              | unbound                                                          |
+| Run automation…          | unbound                                              | unbound                                                          |
 
 Session logging, recording and running ship **unbound**: no free combo reads
 naturally for them without taking a key that shells, tmux or vim use, and they
