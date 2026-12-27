@@ -12,6 +12,7 @@ import {
   SearchInput,
   Tooltip,
   EmptyState,
+  ListRow,
 } from "@/components/ui";
 import { compareNames } from "@/utils/locale";
 import { isImeComposing } from "@/utils/imeComposition";
@@ -272,9 +273,9 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
             ) : (
               <ul className="settings-panel__file-list">
                 {userEntries.map(([pattern, language]) => (
-                  <li
+                  <ListRow
                     key={pattern}
-                    className="settings-panel__file-item file-type-settings__custom-row"
+                    className="file-type-settings__custom-row"
                     data-testid={`file-type-custom-row-${pattern}`}
                   >
                     <span className="settings-panel__file-path" style={{ fontFamily: "monospace" }}>
@@ -307,7 +308,7 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
                         data-testid={`file-type-remove-${pattern}`}
                       />
                     </Tooltip>
-                  </li>
+                  </ListRow>
                 ))}
               </ul>
             )}

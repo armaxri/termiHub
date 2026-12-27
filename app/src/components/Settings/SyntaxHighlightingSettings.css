@@ -2,7 +2,7 @@
 .syntax-rules {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-xs);
+  gap: var(--spacing-xxs);
   margin-top: var(--spacing-sm);
   transition: opacity var(--transition-normal);
 }
@@ -24,18 +24,6 @@
   font-weight: var(--font-weight-semibold);
   color: var(--text-secondary);
   margin-bottom: var(--spacing-xs);
-}
-
-.syntax-rule {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-xs) var(--spacing-sm);
-  border-radius: var(--radius-sm);
-}
-
-.syntax-rule:hover {
-  background-color: var(--bg-tertiary);
 }
 
 .syntax-rule__swatch {
@@ -70,18 +58,6 @@
   justify-content: space-between;
   gap: var(--spacing-sm);
   margin-bottom: var(--spacing-xs);
-}
-
-.syntax-custom-rule {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-xs) var(--spacing-sm);
-  border-radius: var(--radius-sm);
-}
-
-.syntax-custom-rule:hover {
-  background-color: var(--bg-tertiary);
 }
 
 .syntax-custom-rule__pattern {
