@@ -51,7 +51,7 @@ describe("TransferSummaryChip — the one transfer report on screen (#5859)", ()
   it("marks its session's summary shown while it renders, and releases it on unmount", () => {
     view.queue = { t1: entry("t1", "sess-a", "completed") };
     render("sess-a");
-    expect(container.textContent).toContain("1 transfer done");
+    expect(container.textContent).toContain("1 done");
     expect(isTransferSummaryShown("sess-a")).toBe(true);
 
     act(() => root.unmount());
@@ -98,7 +98,7 @@ describe("TransferSummaryChip — failed transfers always show (#8310)", () => {
       f: entry("f", "sess-a", "failed"),
     };
     render("sess-a");
-    expect(container.textContent).toContain("2 transfers in progress · 1 failed");
+    expect(container.textContent).toContain("1 transferring · 1 queued · 1 failed");
     expect(failedPart()?.querySelector("svg.ui-meaning-tone--failure")).not.toBeNull();
   });
 
@@ -109,7 +109,7 @@ describe("TransferSummaryChip — failed transfers always show (#8310)", () => {
       f2: entry("f2", "sess-a", "failed"),
     };
     render("sess-a");
-    expect(container.textContent).toContain("2 transfers failed");
+    expect(container.textContent).toContain("1 done · 2 failed");
     expect(failedPart()?.querySelector("svg.ui-meaning-tone--failure")).not.toBeNull();
     const chip = container.querySelector('[data-testid="file-browser-transfer-summary"]');
     expect(chip?.className).toContain("transfer-summary-chip--failed");
@@ -118,7 +118,34 @@ describe("TransferSummaryChip — failed transfers always show (#8310)", () => {
   it("draws no failure glyph when nothing failed", () => {
     view.queue = { a: entry("a", "sess-a", "active") };
     render("sess-a");
-    expect(container.textContent).toContain("1 transfer in progress");
+    expect(container.textContent).toContain("1 transferring");
     expect(failedPart()).toBeNull();
+  });
+});
+
+describe("TransferSummaryChip — paused and waiting transfers are not running (#9405)", () => {
+  const chip = () => container.querySelector('[data-testid="file-browser-transfer-summary"]');
+
+  it("names a link-waiting transfer apart from the running one, in amber", () => {
+    view.queue = {
+      a: entry("a", "sess-a", "active"),
+      w: {
+        ...entry("w", "sess-a", "paused"),
+        error: "Connection lost",
+        errorCode: "connection_lost",
+      },
+    };
+    render("sess-a");
+    expect(chip()?.textContent).toBe("1 transferring · 1 waiting for reconnect");
+    expect(chip()?.className).toContain("transfer-summary-chip--warning");
+    const waiting = container.querySelector('[data-testid="transfer-summary-warning"]');
+    expect(waiting?.querySelector("svg.ui-meaning-tone--warning")).not.toBeNull();
+  });
+
+  it("says 'paused' for the user's own pause, without the amber tone", () => {
+    view.queue = { a: entry("a", "sess-a", "paused"), b: entry("b", "sess-a", "paused") };
+    render("sess-a");
+    expect(chip()?.textContent).toBe("2 paused");
+    expect(chip()?.className).not.toContain("transfer-summary-chip--warning");
   });
 });

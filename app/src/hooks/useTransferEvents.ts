@@ -39,7 +39,7 @@ import { describeTransferFailure } from "@/utils/transferFailure";
  * too: that batch raises one summary toast for the whole drop (#4348).
  *
  * A finished transfer whose session's summary line is on screen (the file
- * browser's "1 transfer done", #5859) stays quiet as well: that line already
+ * browser's "1 done" line, #5859) stays quiet as well: that line already
  * says it, so the toast would only be a second copy. A failure still toasts.
  * The check is whether that session's file browser is on screen, not whether
  * the line has rendered the row yet: the "done" event and the `transfers`
