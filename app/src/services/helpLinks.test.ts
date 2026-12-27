@@ -4,7 +4,11 @@ import { describe, expect, it } from "vitest";
 import type { AppInfo } from "@/types/generated/AppInfo";
 import {
   BUG_REPORT_TEMPLATE,
-  DOCS_URL,
+  DOCUMENTATION_DOC,
+  PRIVACY_DOC,
+  SERIAL_TROUBLESHOOTING_DOC,
+  docUrl,
+  docsRef,
   ENVIRONMENT_FIELD_ID,
   NEW_ISSUE_URL,
   RELEASES_URL,
@@ -26,8 +30,38 @@ const release: AppInfo = {
 const dev: AppInfo = { ...release, version: "0.1.0-dev", isDev: true, buildBranch: "develop" };
 
 describe("help links (#6900)", () => {
-  it("points the documentation at the README's usage guide", () => {
-    expect(DOCS_URL).toBe("https://github.com/armaxri/termiHub#usage-guide");
+  it("points the documentation at the user guide (#9475)", () => {
+    expect(DOCUMENTATION_DOC).toEqual({ path: "docs/user-guide.md" });
+  });
+
+  it("links a release build's docs to its own tag (#9475)", () => {
+    expect(docsRef(release)).toBe("v0.1.0");
+    expect(docUrl(PRIVACY_DOC, release)).toBe(
+      "https://github.com/armaxri/termiHub/blob/v0.1.0/docs/privacy.md"
+    );
+    expect(docUrl(SERIAL_TROUBLESHOOTING_DOC, release)).toBe(
+      "https://github.com/armaxri/termiHub/blob/v0.1.0/docs/serial.md#serial-troubleshooting"
+    );
+  });
+
+  it("links a development build's docs to develop (#9475)", () => {
+    expect(docUrl(DOCUMENTATION_DOC, dev)).toBe(
+      "https://github.com/armaxri/termiHub/blob/develop/docs/user-guide.md"
+    );
+    // A -dev version is a development build even when the flag says otherwise.
+    expect(docsRef({ version: "0.2.0-dev", isDev: false })).toBe("develop");
+  });
+
+  it("links develop when the build info is missing (#9475)", () => {
+    expect(docUrl(PRIVACY_DOC, null)).toBe(
+      "https://github.com/armaxri/termiHub/blob/develop/docs/privacy.md"
+    );
+  });
+
+  it("never links main, whose docs need not match the build (#9475)", () => {
+    for (const info of [release, dev, null]) {
+      expect(docUrl(PRIVACY_DOC, info)).not.toContain("/blob/main/");
+    }
   });
 
   it("links a release build to its own tag's release page", () => {
