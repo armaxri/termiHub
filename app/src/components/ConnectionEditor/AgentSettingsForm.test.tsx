@@ -177,19 +177,47 @@ describe("AgentSettingsForm — no inert controls (#9466)", () => {
       (l) => l.textContent
     );
     expect(labels).toEqual([
+      "System monitoring",
+      "File browser (SFTP)",
+      "Docker sessions",
       "Default shell",
       "Starting directory",
       "Background session scrollback buffer",
     ]);
-    for (const inert of [
-      "System monitoring",
-      "File browser (SFTP)",
-      "Docker sessions",
-      "Log level",
-      "Verbose protocol tracing",
-    ]) {
+    for (const inert of ["Log level", "Verbose protocol tracing"]) {
       expect(container.textContent).not.toContain(inert);
     }
-    expect(container.querySelector('[role="switch"]')).toBeNull();
+  });
+});
+
+describe("AgentSettingsForm — feature switches (#9472)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  const toggle = (label: string) =>
+    container.querySelector(`[role="switch"][aria-label="${label}"]`) as HTMLButtonElement;
+
+  it.each([
+    ["System monitoring", "enableMonitoring"],
+    ["File browser (SFTP)", "enableFileBrowser"],
+    ["Docker sessions", "enableDocker"],
+  ] as const)("%s shows its saved state and turns %s off", (label, key) => {
+    const onChange = renderWith(DEFAULT_AGENT_SETTINGS);
+    expect(toggle(label).getAttribute("aria-checked")).toBe("true");
+    act(() => toggle(label).click());
+    expect(onChange).toHaveBeenCalledWith({ ...DEFAULT_AGENT_SETTINGS, [key]: false });
+  });
+
+  it("shows a switch that is off as off", () => {
+    renderWith({ ...DEFAULT_AGENT_SETTINGS, enableDocker: false });
+    expect(toggle("Docker sessions").getAttribute("aria-checked")).toBe("false");
   });
 });

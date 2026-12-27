@@ -1,6 +1,7 @@
 /**
- * Form for editing agent runtime settings that take effect: the default shell
- * and starting directory of new shell sessions, and the background session
+ * Form for editing agent runtime settings that take effect: the agent's
+ * monitoring, file browser and Docker switches (#9472), the default shell and
+ * starting directory of new shell sessions, and the background session
  * scrollback buffer (#9466).
  *
  * Shown in the "Agent" tab of the connection editor when editing a remote agent
@@ -11,7 +12,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { AgentCapabilities, AgentSettings, RemoteAgentDefinition } from "@/types/connection";
-import { Field, Input, NumberInput, Select } from "@/components/ui";
+import { Field, Input, NumberInput, Select, Toggle } from "@/components/ui";
 import { SettingsField } from "@/components/Settings/SettingsField";
 import { AgentOfflineNotice } from "@/components/AgentOfflineNotice/AgentOfflineNotice";
 import { t, tf } from "@/i18n/catalog";
@@ -91,14 +92,48 @@ export function AgentSettingsForm({
   return (
     <div>
       {/*
-        NOTE (#9466): System monitoring, File browser (SFTP), Docker sessions,
-        Log level and Verbose protocol tracing are intentionally NOT rendered.
-        Neither the agent nor the desktop honours them yet, so a control here
-        only persisted an inert preference that silently did nothing (the same
-        rule agentSchema.ts follows). The fields stay in AgentSettings for
-        tolerant loading; re-add each control once it takes effect (#9472
-        for the feature gates, #9473 for the agent's log filter).
+        NOTE (#9466): Log level and Verbose protocol tracing are intentionally
+        NOT rendered: the agent does not honour them yet, so a control would
+        only persist an inert preference (the same rule agentSchema.ts
+        follows). Re-add them once they take effect (#9473).
       */}
+      <div className="settings-panel__category">
+        <h3 className="settings-panel__category-title">Features</h3>
+
+        <SettingsField
+          label="System monitoring"
+          hint="Show CPU, memory and disk usage of this agent's sessions in the status bar."
+        >
+          <Toggle
+            checked={settings.enableMonitoring}
+            onCheckedChange={(v) => update("enableMonitoring", v)}
+            aria-label="System monitoring"
+          />
+        </SettingsField>
+
+        <SettingsField
+          label="File browser (SFTP)"
+          hint="Browse and transfer the files of this agent's sessions."
+        >
+          <Toggle
+            checked={settings.enableFileBrowser}
+            onCheckedChange={(v) => update("enableFileBrowser", v)}
+            aria-label="File browser (SFTP)"
+          />
+        </SettingsField>
+
+        <SettingsField
+          label="Docker sessions"
+          hint="Open terminal sessions inside Docker containers on the remote host."
+        >
+          <Toggle
+            checked={settings.enableDocker}
+            onCheckedChange={(v) => update("enableDocker", v)}
+            aria-label="Docker sessions"
+          />
+        </SettingsField>
+      </div>
+
       <div className="settings-panel__category">
         <h3 className="settings-panel__category-title">Session defaults</h3>
 

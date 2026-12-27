@@ -88,6 +88,16 @@ describe("agentDefinitionFileActions", () => {
     expect(agentDefinitionFileActions("vnc", [type("vnc", true)], true).browse).toBe(false);
     expect(agentDefinitionFileActions("ssh", [type("ssh", true)], false).browse).toBe(false);
   });
+
+  it("offers nothing while the agent turned its file browser off (#9472)", () => {
+    const off = { agentSettings: { enableFileBrowser: false } };
+    expect(agentDefinitionFileActions("ssh", [type("ssh", true)], true, off)).toEqual({
+      browse: false,
+      transfer: false,
+    });
+    const on = { agentSettings: { enableFileBrowser: true } };
+    expect(agentDefinitionFileActions("ssh", [type("ssh", true)], true, on).browse).toBe(true);
+  });
 });
 
 describe("fileCapableConnections", () => {

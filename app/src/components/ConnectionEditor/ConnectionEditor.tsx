@@ -153,6 +153,12 @@ import {
   toRemoteAgentConfig,
 } from "@/utils/remoteAgentConfig";
 import { AgentSettingsForm } from "./AgentSettingsForm";
+import { AgentDockerOffNote } from "./AgentDockerOffNote";
+import {
+  AGENT_DOCKER_TYPE_ID,
+  agentFeatureEnabled,
+  agentPickableTypes,
+} from "@/utils/agentFeatures";
 import { buildTypeDefaults } from "./connectionTypeDefaults";
 import {
   droppedFieldLabels,
@@ -1238,13 +1244,29 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // puzzle-badged "Plugins" separator, carrying the registry's already
   // disambiguated display names.
   const { builtinTypeOptions, pluginTypes } = useMemo(() => {
-    const registry = isAgentDefinitionMode ? agentConnectionTypes : connectionTypes;
+    // An agent's Docker type is left out while its Docker switch is off (#9472).
+    const registry = isAgentDefinitionMode
+      ? agentPickableTypes(agentConnectionTypes, existingAgent, selectedType)
+      : connectionTypes;
     const { builtins, plugins } = partitionConnectionTypes(registry);
     return {
       builtinTypeOptions: buildGatedTypeOptions(builtins, experimental, selectedType),
       pluginTypes: plugins,
     };
-  }, [isAgentDefinitionMode, agentConnectionTypes, connectionTypes, experimental, selectedType]);
+  }, [
+    isAgentDefinitionMode,
+    agentConnectionTypes,
+    existingAgent,
+    connectionTypes,
+    experimental,
+    selectedType,
+  ]);
+  // Say why an agent's Docker type is missing from the list (#9472).
+  const agentDockerOff =
+    isAgentDefinitionMode &&
+    !!existingAgent &&
+    !agentFeatureEnabled(existingAgent, "docker") &&
+    agentConnectionTypes.some((ct) => ct.typeId === AGENT_DOCKER_TYPE_ID);
   const selectedTypeIsPreview =
     builtinTypeOptions.find((opt) => opt.value === selectedType)?.preview === true;
 
@@ -2728,8 +2750,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             // A preview (experimental) type says what that means and its known
             // limits in one line, instead of an unexplained suffix (#5873).
             hint={
-              selectedTypeIsPreview || typeDropNote ? (
+              selectedTypeIsPreview || typeDropNote || agentDockerOff ? (
                 <>
+                  {agentDockerOff && existingAgent && (
+                    <AgentDockerOffNote agentId={existingAgent.id} />
+                  )}
                   {selectedTypeIsPreview && (
                     <span data-testid="connection-editor-preview-note">
                       {previewTypeNote(selectedType)}

@@ -64,6 +64,21 @@ describe("transferRemoteOptions", () => {
     expect(transferRemoteOptions([agentTab], types, noFiles)).toEqual([]);
   });
 
+  it("leaves out an agent's sessions while the agent turned its file browser off (#9472)", () => {
+    const agentTab = tab("g", {
+      connectionType: "remote-session",
+      config: { type: "remote-session", config: { agentId: "ag", sessionType: "local" } },
+    });
+    const off = [
+      {
+        id: "ag",
+        capabilities: { connectionTypes: [typeInfo("local", true)] },
+        agentSettings: { enableFileBrowser: false },
+      },
+    ];
+    expect(transferRemoteOptions([agentTab], types, off)).toEqual([]);
+  });
+
   it("matches an agent shell tab (`sessionType: shell`) to the agent's `local` type (#4017)", () => {
     // Regression: the agent reports its shell backend as `local`, while the
     // New Shell Session tab says `shell`, so the lookup missed and the tab was
