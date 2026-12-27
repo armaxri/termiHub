@@ -264,7 +264,8 @@ export interface VisualScenario {
    * `refused.example` (rejects with the typed `refused` code, #5183) and
    * `rejected.example` (rejects with the typed `auth_failed` code, #6485),
    * the Docker attach targets `missing-web` (`not_found`), `stopped-web`
-   * (`not_running`; asked to start it, the engine refuses, #6993),
+   * (`not_running`; asked to start it, the engine refuses, #6993), the
+   * Compose service `shop/web` (`not_running`, #9503),
    * `docker-down` (`runtime_unavailable`, #6588) and `podman-down` (the
    * same, for a Podman connection, #6993), the
    * serial port `/dev/tty.missing` (`not_found`, #6631), the serial port
@@ -2381,6 +2382,15 @@ export function handleCommand(cmd: string, args: Args): unknown {
             code: "not_running",
             message:
               "Could not start container “stopped-web”: driver failed programming external connectivity: Bind for 0.0.0.0:8080 failed: port is already allocated",
+          });
+        }
+        // A Compose service whose containers are all stopped (#9503).
+        const composeService = (args?.settings as { composeService?: string } | undefined)
+          ?.composeService;
+        if (composeService === "shop/web") {
+          return Promise.reject({
+            code: "not_running",
+            message: "Compose service “shop/web” is not running (1 stopped)",
           });
         }
         if (container === "podman-down") {

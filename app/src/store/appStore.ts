@@ -94,6 +94,7 @@ export {
   connectionIdentityForTabId,
   isAutoReconnectOffTabId,
   savedConnectionIdForTabId,
+  agentDefinitionIdForTabId,
 } from "./reconnectHelpers";
 
 export type SidebarView =

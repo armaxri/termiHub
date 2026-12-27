@@ -1,4 +1,4 @@
-import { ClipboardCopy, ClipboardPaste, Link, Puzzle, Route, Star } from "lucide-react";
+import { ClipboardCopy, ClipboardPaste, Link, Puzzle, Route, Server, Star } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
   DeleteMenuItem,
@@ -93,6 +93,8 @@ export interface ConnectionRowMenuItemsProps {
   onDuplicate: () => void;
   onNetworkTool: (tool: NetworkTool) => void;
   onNewTunnel: (() => void) | null;
+  /** Opens a New remote agent copied from this SSH connection (#9470); null hides it. */
+  onUseAsRemoteAgent: (() => void) | null;
   onOpenJumpHost: () => void;
   onShowPath: () => void;
   onDelete: () => void;
@@ -123,6 +125,7 @@ export function ConnectionRowMenuItems({
   onDuplicate,
   onNetworkTool,
   onNewTunnel,
+  onUseAsRemoteAgent,
   onOpenJumpHost,
   onShowPath,
   onDelete,
@@ -183,6 +186,12 @@ export function ConnectionRowMenuItems({
       {onNewTunnel && (
         <MenuItem onSelect={onNewTunnel} data-testid="context-connection-new-tunnel">
           <MEANING_ICONS.service size={ICON_SIZE.sm} /> New tunnel…
+        </MenuItem>
+      )}
+      {/* An agent on this host, without typing it again (#9470). */}
+      {onUseAsRemoteAgent && !bulk && (
+        <MenuItem onSelect={onUseAsRemoteAgent} data-testid="context-connection-use-as-agent">
+          <Server size={ICON_SIZE.sm} /> Use as remote agent…
         </MenuItem>
       )}
       {/* On a multi-selection, Edit changes their shared fields at once (#7231). */}

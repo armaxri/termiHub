@@ -1,7 +1,7 @@
 use termihub_core::ipc::{read_line_resumable, LineOutcome};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 use tokio_util::sync::CancellationToken;
-use tracing::{debug, warn};
+use tracing::{debug, info, warn, Level};
 
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use termihub_core::protocol::methods::SSH_KEYBOARD_INTERACTIVE_RESPOND;
@@ -9,10 +9,11 @@ use zeroize::Zeroize;
 
 use crate::io::connect_cancels::{ConnectCancels, Peeked};
 use crate::io::in_flight::{InFlight, RequestScope, Route};
-use crate::io::log_redaction::{capped, request_for_log, response_for_log};
+use crate::io::log_redaction::{notification_for_log, request_for_log, response_for_log};
 use crate::io::notification_queue::NotificationQueues;
 use crate::io::request_lanes::{RequestLanes, Waiting, MAX_PENDING};
 use crate::ki_prompt::is_secret_bearing_request;
+use crate::log_control::{verbose_tracing, RPC_TRACE_TARGET};
 use crate::protocol::messages::JsonRpcNotification;
 
 /// Maximum message size: 1 MiB as defined by the protocol spec, shared with
@@ -245,11 +246,14 @@ where
                         if is_secret_bearing_request(line.trim()) {
                             let (response, _) = handler.call_raw(line.trim()).await;
                             line.zeroize();
+                            log_sent(&response);
                             write_line(writer, &response).await?;
                         } else {
                             match Peeked::of(line.trim()) {
                                 Peeked::Cancel { id, params } => {
-                                    write_line(writer, &connects.answer(id, params)).await?;
+                                    let answer = connects.answer(id, params);
+                                    log_sent(&answer);
+                                    write_line(writer, &answer).await?;
                                     continue;
                                 }
                                 Peeked::Create(key) => connects.register(key, closing),
@@ -338,22 +342,72 @@ async fn call<H: RequestHandler>(
 }
 
 /// Log a received line — redacted when it carries prompt answers, with file
-/// bytes logged as their size (#7729).
+/// bytes logged as their size (#7729). With verbose tracing on it also goes
+/// to the protocol trace (#9473).
 pub(crate) fn log_received(line: &str) {
+    log_received_traced(line, verbose_tracing());
+}
+
+/// [`log_received`] with the protocol trace switch passed in.
+pub(crate) fn log_received_traced(line: &str, trace: bool) {
+    if !trace && !tracing::enabled!(Level::DEBUG) {
+        return;
+    }
+    let text = received_for_log(line);
+    debug!("Received: {text}");
+    if trace {
+        info!(target: RPC_TRACE_TARGET, "request {text}");
+    }
+}
+
+/// A received line as the logs carry it: a prompt answer or update request
+/// by name only, anything else with secrets redacted and file bytes as their
+/// size.
+pub(crate) fn received_for_log(line: &str) -> std::borrow::Cow<'_, str> {
     if is_secret_bearing_request(line) {
-        debug!("Received: <redacted {}>", SSH_KEYBOARD_INTERACTIVE_RESPOND);
+        format!("<redacted {SSH_KEYBOARD_INTERACTIVE_RESPOND}>").into()
     } else if crate::io::update_auth::carries_update_auth_token(line) {
         // Carries the update auth token (#3213): never log the body.
-        debug!("Received: <redacted update request>");
+        "<redacted update request>".into()
     } else {
-        debug!("Received: {}", request_for_log(line));
+        request_for_log(line)
     }
 }
 
 /// Log a response line about to be sent, with file bytes logged as their size
-/// (#7729).
+/// (#7729), and to the protocol trace when verbose tracing is on (#9473).
 pub(crate) fn log_sent(line: &str) {
-    debug!("Sending: {}", response_for_log(line));
+    log_sent_traced(line, verbose_tracing());
+}
+
+/// [`log_sent`] with the protocol trace switch passed in.
+pub(crate) fn log_sent_traced(line: &str, trace: bool) {
+    if !trace && !tracing::enabled!(Level::DEBUG) {
+        return;
+    }
+    let text = response_for_log(line);
+    debug!("Sending: {text}");
+    if trace {
+        info!(target: RPC_TRACE_TARGET, "response {text}");
+    }
+}
+
+/// Log a notification about to be sent, and send it to the protocol trace
+/// when verbose tracing is on (#9473).
+pub(crate) fn log_notification(json: &str) {
+    log_notification_traced(json, verbose_tracing());
+}
+
+/// [`log_notification`] with the protocol trace switch passed in.
+pub(crate) fn log_notification_traced(json: &str, trace: bool) {
+    if !trace && !tracing::enabled!(Level::DEBUG) {
+        return;
+    }
+    let text = notification_for_log(json);
+    debug!("Sending notification: {text}");
+    if trace {
+        info!(target: RPC_TRACE_TARGET, "notification {text}");
+    }
 }
 
 /// Serialise and write one notification line.
@@ -362,7 +416,7 @@ async fn write_notification<W: AsyncWriteExt + Unpin>(
     notification: &JsonRpcNotification,
 ) -> anyhow::Result<()> {
     let json = serde_json::to_string(notification)?;
-    debug!("Sending notification: {}", capped(&json));
+    log_notification(&json);
     write_line(writer, &json).await
 }
 

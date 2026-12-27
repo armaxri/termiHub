@@ -128,7 +128,7 @@ describe("ScheduleStatus", () => {
       expect(said()).toContain("Failed: “Copy to the archive” today 01:00.");
       expect(pill()!.textContent).toBe("1 failed · 1 schedule on");
       expect(pill()!.querySelector('[data-icon="failure"]')).not.toBeNull();
-      expect(pill()!.querySelector(".ui-meaning-tone--failure")).not.toBeNull();
+      expect(pill()!.querySelector(".attention-mark--error")).not.toBeNull();
       expect(pill()!.querySelector('[data-icon="warning"]')).toBeNull();
       expect(pill()!.classList.contains("status-bar__item--warning")).toBe(false);
     });

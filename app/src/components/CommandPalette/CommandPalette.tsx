@@ -1,3 +1,4 @@
+import { useCallback, useRef } from "react";
 import { useAppStore } from "@/store/appStore";
 import { Modal } from "@/components/ui";
 import "./CommandPalette.css";
@@ -17,7 +18,7 @@ import { PaletteNoMatch } from "./PaletteNoMatch";
  * highlighted command or connects the highlighted connection; Arrow keys move
  * the selection and Esc closes (via the shared Modal).
  *
- * Composed from the shared {@link Modal} + {@link Input} primitives; matching is
+ * Composed from the shared {@link Modal} + {@link SearchInput} primitives; matching is
  * delegated to `match-sorter`. Connecting reuses {@link useConnectSavedConnection}
  * so the palette shares the sidebar's exact credential flow.
  *
@@ -48,6 +49,12 @@ export function CommandPalette(): React.ReactElement {
   });
   const { sections, results } = usePaletteSections(entries, paletteQuery);
   const fallbacks = usePaletteFallbacks(mode, query);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // "Clear search" on no match (#9474): the field's clear button does the same.
+  const clearSearch = useCallback(() => {
+    setQuery("");
+    inputRef.current?.focus();
+  }, [setQuery]);
   const { nav, handleInputKeyDown } = usePaletteKeyboard({
     open,
     mode,
@@ -80,6 +87,7 @@ export function CommandPalette(): React.ReactElement {
       >
         <div className="command-palette">
           <PaletteSearchField
+            inputRef={inputRef}
             mode={mode}
             query={query}
             setQuery={setQuery}
@@ -96,7 +104,12 @@ export function CommandPalette(): React.ReactElement {
             activeEntry={nav.activeItem}
           />
           {results.length === 0 ? (
-            <PaletteNoMatch mode={mode} query={query} fallbacks={fallbacks} />
+            <PaletteNoMatch
+              mode={mode}
+              query={query}
+              fallbacks={fallbacks}
+              onClearSearch={clearSearch}
+            />
           ) : (
             <PaletteList
               sections={sections}

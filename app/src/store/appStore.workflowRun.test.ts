@@ -497,6 +497,7 @@ describe("appStore — workflow run slice (#1852)", () => {
       return true;
     });
     vi.spyOn(toast, "error");
+    vi.spyOn(toast, "warning");
     vi.spyOn(toast, "info");
     vi.spyOn(toast, "success");
     vi.spyOn(toast, "loading");
@@ -1587,14 +1588,19 @@ describe("appStore — workflow run slice (#1852)", () => {
       expect(remaining.map((w) => w.id)).toEqual(["w2"]);
     });
 
-    it("errors when there is no active terminal at all", async () => {
+    it("warns briefly when there is no active terminal at all (#9501)", async () => {
       // No layout seeded → getActiveTab returns nothing → no default target.
       useAppStore.setState({ workflows: [workflow("w1", [cmd("x")])] });
 
       await useAppStore.getState().runWorkflow("w1");
 
       expect(injected).toEqual([]);
-      expect(toast.error).toHaveBeenCalled();
+      // A slip, not a failure: a short warning kept out of Recent notifications.
+      expect(toast.warning).toHaveBeenCalledWith("No active terminal to run the automation on", {
+        duration: 4000,
+        history: false,
+      });
+      expect(toast.error).not.toHaveBeenCalled();
       expect(transport.dispatched).toEqual([]);
     });
 
@@ -2416,7 +2422,11 @@ describe("appStore — workflow run slice (#1852)", () => {
       await useAppStore.getState().runWorkflow("w1", { targetTabIds: [] });
 
       expect(injected).toEqual([]);
-      expect(toast.error).toHaveBeenCalledWith("No terminals selected to run the automation on");
+      expect(toast.warning).toHaveBeenCalledWith("No terminals selected to run the automation on", {
+        duration: 4000,
+        history: false,
+      });
+      expect(toast.error).not.toHaveBeenCalled();
     });
 
     it("names the single selected terminal when it is not connected", async () => {

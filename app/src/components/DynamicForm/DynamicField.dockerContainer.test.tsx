@@ -378,7 +378,7 @@ describe("DynamicField dockerContainer picker in Compose-service mode (#3784)", 
     const onChange = await renderService("");
     expect(q("field-composeService-group-project-shop")?.textContent).toContain("shop");
     expect(q("field-composeService-option-shop/web")?.textContent).toContain("1 of 2 running");
-    expect(q("field-composeService-option-shop/db")?.textContent).toContain("not running");
+    expect(q("field-composeService-option-shop/db")?.textContent).toContain("0 of 1 running");
     // Containers outside Compose are not services.
     expect(q("field-composeService-option-plain")).toBeNull();
     act(() => q("field-composeService-option-shop/web")?.click());
@@ -406,6 +406,33 @@ describe("DynamicField dockerContainer picker in Compose-service mode (#3784)", 
     await renderService("gone/svc");
     expect(q("field-composeService-list")).toBeNull();
     expect(q("field-composeService-no-match")).not.toBeNull();
+  });
+
+  // #9503: a service with no running replica is marked like a stopped
+  // container, and a picked one says connecting offers to start it.
+  it("marks a stopped service with the containers' Stopped chip", async () => {
+    mockedList.mockResolvedValue([
+      compose("shop-web-1", "shop", "web"),
+      compose("shop-db-1", "shop", "db", false),
+    ]);
+    await renderService("");
+    expect(q("field-composeService-stopped-shop/db")?.textContent).toBe("Stopped");
+    expect(q("field-composeService-stopped-shop/web")).toBeNull();
+  });
+
+  it("says a picked stopped service is started on connect", async () => {
+    mockedList.mockResolvedValue([
+      compose("shop-web-1", "shop", "web"),
+      compose("shop-db-1", "shop", "db", false),
+    ]);
+    await renderService("shop/db");
+    expect(q("field-composeService-stopped-hint")?.textContent).toBe(
+      "Stopped. termiHub offers to start it when you connect."
+    );
+    await renderService("shop/web");
+    expect(q("field-composeService-stopped-hint")).toBeNull();
+    await renderService("gone/svc");
+    expect(q("field-composeService-stopped-hint")).toBeNull();
   });
 
   it("says when the runtime has no Compose services", async () => {

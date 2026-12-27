@@ -15,11 +15,16 @@
  * - an **activity-bar count badge**: items inside that view need action
  *   (Plugins: updates, notice; Network tools: monitors down, error; Services:
  *   services that need a look, error when one failed, notice otherwise;
- *   Connections: remote agents whose connection failed, error, #7128);
+ *   Connections: remote agents whose connection failed, error, #7128;
+ *   Automations: runs that failed since the History was last open, plus the
+ *   schedules that are on but blocked, error when a run failed and notice
+ *   when they are only blocked, #9496);
  * - a **gear dot**: an app-level step is pending (app update available,
  *   downloading or ready to restart); the gear menu's "Updates" item repeats it;
- * - a **status-bar chip** carries a `StatusDot` of the same tone, and its
- *   accessible name says the count;
+ * - a **status-bar chip** carries the one `AttentionMark` of the same tone
+ *   (#9495: the red octagon for error, the amber triangle for notice, so the
+ *   tones differ by shape too), and its accessible name says the count; the
+ *   activity-bar badge and the gear draw the same mark;
  * - a **Settings nav dot** marks the page where the step is done (#7141):
  *   Passwords while the keychain can't be reached or no storage was chosen,
  *   Updates while the gear has its dot, Plugins while plugin updates wait,
@@ -153,6 +158,26 @@ function agentsFailedLabel(count: number): string {
  */
 export function agentsBadge(failed: number): CountAttention | null {
   return failed > 0 ? { count: failed, tone: "error", label: agentsFailedLabel(failed) } : null;
+}
+
+/**
+ * The Automations activity-bar badge (#9496): the runs that failed and the
+ * user has not seen in the History yet, plus the schedules that are on but
+ * blocked. Red when a run failed, amber when they are only blocked; the
+ * button's name says each ("1 run failed, 1 schedule blocked"). `null` when
+ * there is neither.
+ */
+export function automationsBadge(failed: number, blocked: number): CountAttention | null {
+  if (failed + blocked === 0) return null;
+  const said = [
+    ...(failed > 0 ? [`${countOf(failed, "run")} failed`] : []),
+    ...(blocked > 0 ? [`${countOf(blocked, "schedule")} blocked`] : []),
+  ];
+  return {
+    count: failed + blocked,
+    tone: failed > 0 ? "error" : "notice",
+    label: said.join(", "),
+  };
 }
 
 /** What the status-bar agents chip counts (#1347, #7128). */

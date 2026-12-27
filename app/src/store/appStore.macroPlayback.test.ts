@@ -102,6 +102,7 @@ describe("appStore — macro playback slice (#1675)", () => {
       return true;
     });
     vi.spyOn(toast, "error");
+    vi.spyOn(toast, "warning");
     vi.spyOn(toast, "info");
     vi.spyOn(toast, "success");
     vi.spyOn(toast, "loading");
@@ -292,14 +293,19 @@ describe("appStore — macro playback slice (#1675)", () => {
     expect(() => useAppStore.getState().cancelMacroPlayback()).not.toThrow();
   });
 
-  it("errors when there is no active terminal at all (#2979)", async () => {
+  it("warns briefly when there is no active terminal at all (#2979, #9501)", async () => {
     // No layout seeded → getActiveTab returns nothing → no default target.
     useAppStore.setState({ macros: [macro("m1", [{ data: "x", delayMs: 0 }])] });
 
     await useAppStore.getState().playMacro("m1");
 
     expect(injected).toEqual([]);
-    expect(toast.error).toHaveBeenCalled();
+    // A slip, not a failure: a short warning kept out of Recent notifications.
+    expect(toast.warning).toHaveBeenCalledWith("No active terminal to run the automation on", {
+      duration: 4000,
+      history: false,
+    });
+    expect(toast.error).not.toHaveBeenCalled();
     expect(useAppStore.getState().macroPlayback).toBeNull();
   });
 

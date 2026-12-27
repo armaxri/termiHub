@@ -109,7 +109,7 @@ color alone.
 | `Disclosure`                                            | A "Details" / "Show more" control that opens content in place, see [Disclosures](#disclosures)                                                                                                                                         |
 | `Spinner`, `Progress`                                   | Indeterminate and determinate progress; `Progress` is the one bar, see [Bars](#bars)                                                                                                                                                   |
 | `TreeRow`, `TreeListRow`, `rowClassName`                | Sidebar and list rows: `TreeRow` for trees, `TreeListRow` for every sidebar list (#8114, #8147). They take hover, selected and focus from `ui/row.css`; a list never draws its own. "Active" is a marker, not a second selection style |
-| `StatusDot`, `Chip`                                     | A status dot (tone mapped to status tokens); a small icon + label pill                                                                                                                                                                 |
+| `StatusDot`, `AttentionMark`, `Chip`                    | A status dot (tone mapped to status tokens); the one attention mark of the status bar and activity bar (red octagon or amber triangle, #9495); a small icon + label pill                                                               |
 | `ShowOnlyChips`, `ShowOnlyShown`, `NewMark`             | A list's counts as "Show only" chips and the "Only …. Show all" line under them (Services, Automation History, Monitors); the one "New" mark on an unseen entry (notifications, History runs)                                          |
 | `ContentOverlay`, `ConnectProgress`                     | The centered overlay over a terminal or remote desktop; the shared connecting surface                                                                                                                                                  |
 | `DetailsList`, `DetailsRow`                             | The label / value details under a `ContentOverlay` (changed-connection prompt, deleted-connection tab) : left-aligned body text that wraps only between words (#9020)                                                                  |
@@ -291,6 +291,14 @@ When the stack shows fewer toasts than it holds (three, or one in a short window
 warning stays in view ahead of a plain success/info toast, and a toast with a button (Review…,
 Retry, an undo offer) stays in view ahead of one without: the toast that makes way waits behind the
 "+N more" row until there is room or the row expands the stack.
+
+"Dismiss all" ([#9499](https://github.com/armaxri/termiHub/issues/9499), `dismissAllToasts` in
+`toastDismissAll.ts`) takes every toast down except loading ones, which keep their work's toast.
+It is a button at the end of the same row under the stack: beside "+N more" while toasts are out
+of view, and alone, shown while the pointer or keyboard focus is in the stack, on a stack of two or
+more. The command palette has it as "Dismiss all notifications", unbound by default. Each toast is
+dismissed as its close button would, so all stay in the notification history, and a screen reader
+hears how many went and that they are still there.
 
 Toasts that reach the stack are kept in the session's notification history
 (`openNotificationHistory`, `useToastHistory`): errors and warnings always, success and info when

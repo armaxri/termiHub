@@ -5,13 +5,22 @@ import { showSchedulesInSidebar } from "@/components/AutomationSidebar/automatio
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { scheduleChipDetails } from "@/components/Schedules/scheduleStatus";
-import { BLOCKED_WORD, failureGlyph, warningGlyph } from "@/components/Sidebar/wordMark";
+import { BLOCKED_WORD } from "@/components/Sidebar/wordMark";
+import { AttentionMark } from "@/components/ui";
 import { t } from "@/i18n/catalog";
 import { schedulesBlockedCount } from "@/utils/attention";
 import { countOf } from "@/utils/joinWords";
-import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { StatusBarCount } from "./StatusBarLabel";
 import { StatusBarTip } from "./StatusBarTip";
+/**
+ * Whether {@link ScheduleStatus} draws anything: while any schedule is
+ * enabled. The hidden status bar's fallback pill (#9500) asks this, so the
+ * chip shows there exactly when it would show in the bar.
+ */
+export function useScheduleStatusShown(): boolean {
+  return useScheduleTrouble().on.length > 0;
+}
+
 /**
  * Status-bar indicator for scheduled runs: "N schedules on"
  * while any schedule is enabled ("1 of 3 schedules blocked" when some cannot
@@ -19,10 +28,12 @@ import { StatusBarTip } from "./StatusBarTip";
  * unattended, so their existence must always be visible — or "Schedules
  * paused" under the global pause. Clicking it opens the Schedules section of
  * the Automations sidebar, where the schedules are managed. Renders nothing when no schedule is enabled.
+ * With the status bar hidden it shows in the fallback pill at the top right
+ * (`HiddenStatusBarPill`, #9500), so its existence stays visible there too.
  * Its tooltip and accessible name also say what runs next and which schedules
- * failed or did not run (#8586); a failed last run draws the failure glyph in
- * the failure tone, one that did not run the warning triangle, the marks the
- * schedule's own row shows.
+ * failed or did not run (#8586); a failed last run draws the bar's failure
+ * mark (the red octagon), one that did not run its notice mark (the amber
+ * triangle): the shapes the schedule's own row shows (#9495).
  */
 export function ScheduleStatus() {
   // One that is blocked is on, but nothing starts.
@@ -73,8 +84,13 @@ export function ScheduleStatus() {
         {/* Its short form is the calendar and the count, in the warning colour
             when one is blocked: the number never shows without its icon. */}
         <StatusBarCount icon={<CalendarClock size={ICON_SIZE.xs} />} text={label} />
-        {failed && failureGlyph(`status-bar__attention-dot ${MEANING_TONE_CLASS.failure}`)}
-        {notRun && warningGlyph(`status-bar__attention-dot ${MEANING_TONE_CLASS.warning}`)}
+        {(failed || notRun) && (
+          <AttentionMark
+            tone={failed ? "error" : "notice"}
+            className="status-bar__attention-dot"
+            testId="schedule-status-mark"
+          />
+        )}
       </button>
     </StatusBarTip>
   );
