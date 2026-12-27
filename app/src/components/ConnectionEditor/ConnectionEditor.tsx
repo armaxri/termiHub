@@ -6,6 +6,7 @@ import { useEditorSave } from "@/hooks/useEditorSave";
 import { SAVE_FAILED, SAVE_NEEDS_FIELDS } from "@/utils/editorSave";
 import { useConnectAgent, useConnectAgentDefinition } from "@/hooks/useConnectAgent";
 import { useElementWidth } from "@/hooks/useElementWidth";
+import { shellPathProblemMessage, useShellPathCheck } from "@/hooks/useShellPathCheck";
 import { useState, useCallback, useEffect, useRef, useMemo, useId } from "react";
 import type { ReactNode } from "react";
 import { confirmOnceSaved } from "@/services/savedConnectionTrust";
@@ -632,6 +633,22 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     (!!existingAgent || (selectedType === "remote" && !existingConnection));
   /** Either agent mode (used for shared behavior like hiding Terminal/Appearance). */
   const isAnyAgentMode = isAgentTransportMode || isAgentDefinitionMode;
+  // A direct local shell's Custom... path is checked as it is typed, the same
+  // check as Settings ▸ Default shell ▸ Other shell… (#9502). A path that
+  // cannot start blocks Save. An agent's shell runs on the agent, so its path
+  // cannot be checked here.
+  const checkedShellPath =
+    selectedType === "local" && !isAnyAgentMode && connSettings.shell === "custom"
+      ? String(connSettings.customShellPath ?? "").trim()
+      : "";
+  const shellPathProblem = useShellPathCheck(checkedShellPath);
+  const fieldProblems = useMemo(
+    () =>
+      shellPathProblem
+        ? { customShellPath: shellPathProblemMessage(checkedShellPath, shellPathProblem) }
+        : undefined,
+    [checkedShellPath, shellPathProblem]
+  );
   // Favorite (#7230): an existing connection is starred at once, a new one when
   // it is saved. A remote agent itself and a new agent definition have none.
   const [newFavorite, setNewFavorite] = useState(false);
@@ -2753,6 +2770,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             // Workspace variables reach direct local shells only (#6995).
             selectedType === "local" && !isAnyAgentMode ? LOCAL_ENV_PRECEDENCE_NOTE : undefined
           }
+          fieldProblems={fieldProblems}
           hiddenFieldKeys={usesSharedCredential ? SHARED_CREDENTIAL_HIDDEN_FIELDS : undefined}
           labelAction={
             // An editor helper, not an import (#5195): it fills in *this* form
