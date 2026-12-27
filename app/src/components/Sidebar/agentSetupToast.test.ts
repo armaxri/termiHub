@@ -4,10 +4,14 @@ import {
   forgetBackgroundSetupToast,
   settleBackgroundSetupToast,
   showBackgroundSetupToast,
+  stepBackgroundSetupToast,
 } from "./agentSetupToast";
 
+const cancelAgentSetup = vi.hoisted(() => vi.fn(async (_agentId: string) => true));
+vi.mock("@/services/api", () => ({ cancelAgentSetup }));
+
 const toastMock = vi.hoisted(() => ({
-  loading: vi.fn(),
+  progress: vi.fn(),
   success: vi.fn(),
   error: vi.fn(),
   failure: vi.fn(),
@@ -29,9 +33,11 @@ describe("agentSetupToast — one surface for a setup whose dialog closed (#6721
     expect(toastMock.success).not.toHaveBeenCalled();
   });
 
-  it("shows one loading toast that resolves in place when the setup ends", () => {
+  it("shows one progress toast that resolves in place when the setup ends", () => {
     showBackgroundSetupToast("a", "box");
-    expect(toastMock.loading).toHaveBeenCalledWith("Setting up the agent on box…", { id: ID });
+    expect(toastMock.progress).toHaveBeenCalledWith(
+      expect.objectContaining({ id: ID, title: "Setting up the agent on box…" })
+    );
     // In-flight steps keep it loading.
     expect(settleBackgroundSetupToast("a", "upload", "Uploading…")).toBe(false);
     expect(settleBackgroundSetupToast("a", "done", "ok")).toBe(true);
@@ -96,4 +102,59 @@ describe("agentSetupToast — plain failure copy (#7881)", () => {
       expect(settleBackgroundSetupToast("a", step, "why")).toBe(false);
     }
   );
+});
+
+describe("agentSetupToast — the shared progress toast (#9497)", () => {
+  /** The spec of the last progress toast shown. */
+  const lastSpec = () =>
+    toastMock.progress.mock.calls[toastMock.progress.mock.calls.length - 1][0] as {
+      title: string;
+      description?: string;
+      onStop?: () => void;
+      stopLabel?: string;
+    };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    forgetBackgroundSetupToast("a");
+  });
+
+  it("says the step the setup was on when its dialog closed, and each step after", () => {
+    showBackgroundSetupToast("a", "box", "Step 2 of 5 · Getting the agent");
+    expect(lastSpec().description).toBe("Step 2 of 5 · Getting the agent");
+    expect(stepBackgroundSetupToast("a", "Step 3 of 5 · Uploading the agent")).toBe(true);
+    expect(lastSpec()).toMatchObject({
+      title: "Setting up the agent on box…",
+      description: "Step 3 of 5 · Uploading the agent",
+    });
+  });
+
+  it("says no step for a setup whose dialog is still open", () => {
+    expect(stepBackgroundSetupToast("a", "Uploading the agent")).toBe(false);
+    expect(toastMock.progress).not.toHaveBeenCalled();
+  });
+
+  it("offers Cancel, which cancels the setup on the backend and says it is canceling", () => {
+    showBackgroundSetupToast("a", "box");
+    expect(lastSpec().stopLabel).toBe("Cancel");
+    lastSpec().onStop?.();
+    expect(cancelAgentSetup).toHaveBeenCalledWith("a");
+    expect(lastSpec().title).toBe("Canceling the agent setup on box…");
+    // The backend's `cancelled` step still resolves it.
+    expect(settleBackgroundSetupToast("a", "cancelled", "stopped")).toBe(true);
+    expect(toastMock.failure).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Agent setup on “box” was canceled", id: ID })
+    );
+  });
+
+  it("says so when the cancel could not be sent", async () => {
+    cancelAgentSetup.mockRejectedValueOnce(new Error("gone"));
+    showBackgroundSetupToast("a", "box");
+    lastSpec().onStop?.();
+    await vi.waitFor(() =>
+      expect(toastMock.failure).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Couldn't cancel the agent setup", id: ID })
+      )
+    );
+  });
 });

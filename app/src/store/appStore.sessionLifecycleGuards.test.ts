@@ -35,6 +35,7 @@ vi.mock("@/components/ui", () => ({
     error: vi.fn(),
     info: vi.fn(),
     loading: vi.fn(() => "toast-id"),
+    progress: vi.fn((spec: { id: string }) => spec.id),
     promise: vi.fn(),
     dismiss: vi.fn(),
   },
@@ -233,7 +234,7 @@ describe("appStore — reconnectFailedRestoreTabs early returns", () => {
   it("is a no-op (no bulk-retry toast) when nothing was captured as failed", () => {
     useAppStore.getState().reconnectFailedRestoreTabs();
 
-    expect(mockToast.loading).not.toHaveBeenCalled();
+    expect(mockToast.progress).not.toHaveBeenCalled();
   });
 
   it("is a no-op when the captured failed tab no longer exists as a live terminal", async () => {
@@ -245,7 +246,7 @@ describe("appStore — reconnectFailedRestoreTabs early returns", () => {
     useAppStore.getState().reconnectFailedRestoreTabs();
 
     // The captured id filters out (no live terminal), so no bulk retry is kicked off.
-    expect(mockToast.loading).not.toHaveBeenCalled();
+    expect(mockToast.progress).not.toHaveBeenCalled();
   });
 });
 

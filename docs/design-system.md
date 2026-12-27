@@ -247,8 +247,13 @@ colour alone: render it through `InlineStatus kind="error"` (pass `id` when a co
 (`app/src/test/inlineFailureLineGuard.test.ts`).
 
 `toast` (`app/src/components/ui/Toast/`) wraps `sonner` with `success`, `info`, `warning`, `error`,
-`failure`, `loading`, `promise` and `dismiss`. Errors and warnings persist until dismissed; success
-and info dismiss on their own; a loading toast resolves in place. A warning is for something that
+`failure`, `loading`, `progress`, `promise` and `dismiss`. Errors and warnings persist until
+dismissed; success and info dismiss on their own; a loading toast resolves in place. Work running in
+the background (an automation or scheduled run, an agent setup or update, a bulk reconnect) uses
+`toast.progress`: a loading toast that always offers Hide, which takes it away while the work goes
+on (later updates stay hidden, the outcome still toasts), and Stop or Cancel when the work can be
+stopped. A bare `toast.loading` is only for a short action on the allow-list in
+`app/src/test/toastLoadingGuard.test.ts`. A warning is for something that
 wants a look but is not a failed action, such as unsaved text a restart could not bring back. Every `toast.success`, `toast.info` and
 `toast.promise` call carries a `// toast-policy: <reason>` comment within three lines above it, with
 one of `background`, `off-screen`, `undo`, `no-in-place-surface`, `dialog-status` or
