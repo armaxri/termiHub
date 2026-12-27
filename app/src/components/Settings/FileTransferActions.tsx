@@ -21,6 +21,12 @@ export interface FileTransferActionsProps {
    * reason, which {@link import("./FileTransferHint").FileTransferHint} shows in the row's hint.
    */
   exportBlocked?: FileTransferBlockedReason;
+  /**
+   * Why Import is off; left out while it is on. Set while a newer termiHub
+   * saved the store it would write (#9383): Import stays reachable by Tab and
+   * says why.
+   */
+  importBlockedReason?: string;
   importTestId: string;
   exportTestId: string;
 }
@@ -36,6 +42,7 @@ export function FileTransferActions({
   onImport,
   onExport,
   exportBlocked,
+  importBlockedReason,
   importTestId,
   exportTestId,
 }: FileTransferActionsProps) {
@@ -46,6 +53,7 @@ export function FileTransferActions({
         size="sm"
         icon={<ImportIcon size={ICON_SIZE.sm} />}
         onClick={onImport}
+        disabledReason={importBlockedReason}
         data-testid={importTestId}
       >
         {`Import ${noun}…`}
