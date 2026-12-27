@@ -118,6 +118,7 @@ color alone.
 | `DetailsList`, `DetailsRow`                             | The label / value details under a `ContentOverlay` (changed-connection prompt, deleted-connection tab) : left-aligned body text that wraps only between words (#9020)                                                                  |
 | `PaneNotice`                                            | The one notice pinned to the top of a pane: session ended, reconnecting, advisories                                                                                                                                                    |
 | `InlineStatus`                                          | An action's result shown beside the button                                                                                                                                                                                             |
+| `Callout`                                               | A warning, info or refusal box inside a dialog, a settings page or a detail panel                                                                                                                                                      |
 | `PickList`, `PickRow`                                   | A list of entries to tick ("which of these should come back?"): check box, name with its kind at the end of the line, details and a warning or failure line below (#8439)                                                              |
 | `LiveRegion`, `Announcer`                               | Screen-reader announcements                                                                                                                                                                                                            |
 | `ErrorBoundary`, `CrashFallback`                        | Containing a render crash to one region, with Retry                                                                                                                                                                                    |
@@ -168,6 +169,21 @@ computer controls it) its cursor is hidden. A key or paste it does not send puls
 is up (`attention`, an accent ring once; held still under reduced motion) and the screen reader
 says what was not sent. One rule decides "input is paused" for every surface
 (`Terminal/inputReady.ts`); the terminal menu's **Paste** is off then and gives the reason.
+
+A warning, info or refusal box inside a dialog, a settings page or a detail panel is a `Callout`
+(#9675): the plugin install and detail views, agent setup, agent update, the credential vault and
+backups, Run targets, portable mode, the recovery dialog and X server setup. It is a tinted box: the
+tone's 16px meaning icon (or the caller's glyph), an optional title in semibold, the body under it,
+then optional actions. The tone is `neutral` (a note that changes no risk), `info`, `success`,
+`warning` (weigh this before going on) or `danger` (refused, or failed). The tints are the
+`PaneNotice` ones: a 12% status mix for the fill and a 30% mix for the edge; `emphasis` adds a thick
+edge for the strongest callout in a dialog. All text is `--text-primary`. A host stylesheet only
+places a callout (margins); it never paints its own tinted box. `callout.guard.test.ts` enforces this.
+
+Pane notice or callout: a notice about the session of a whole pane (it ended, it reconnects, an
+advisory about the terminal) is a `PaneNotice` pinned to the pane. A box that explains something
+inside a dialog or a page's flow is a `Callout`. An action's result beside its button is an
+`InlineStatus`.
 
 A failure shown inside a panel's flow uses the same notice with `placement="inline"`: it sits
 between the form and the results, framed on every side in its tone. A network tool's failure is

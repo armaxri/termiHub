@@ -307,9 +307,10 @@ describe("status tints keep their labels at AA in every built-in theme (#5740)",
     const keys = primary.map((p) => p.key);
     // The #5744 secondary-text and link pairs stay in scope.
     expect(keys).toContain("components/ui/PaneNotice.css :: .ui-pane-notice--warning");
-    // The plugin install dialog's native-code note lost its tint in #6475; the
-    // plugin detail panel's error block stays graded.
-    expect(keys).toContain("components/Plugins/Plugins.css :: .plugin-detail__error");
+    // Every in-dialog callout draws the shared ui/Callout (#9675): its tints stay graded.
+    expect(keys).toContain("components/ui/Callout.css :: .ui-callout--warning");
+    expect(keys).toContain("components/ui/Callout.css :: .ui-callout--danger");
+    expect(keys).toContain("components/ui/Callout.css :: .ui-callout--info");
     expect(keys).toContain(
       "components/ServiceEditor/ServiceEditor.css :: .service-editor__warning-link"
     );

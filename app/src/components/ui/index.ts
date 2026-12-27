@@ -203,6 +203,8 @@ export type { ContentOverlayProps } from "./ContentOverlay";
 export { PaneNotice, PANE_NOTICE_ICON_SIZE } from "./PaneNotice";
 export type { PaneNoticeIconTone, PaneNoticeProps, PaneNoticeTone } from "./PaneNotice";
 
+export { Callout } from "./Callout";
+export type { CalloutElement, CalloutProps, CalloutTone } from "./Callout";
 export { InlineStatus } from "./InlineStatus";
 export { OffReasonNote } from "./OffReasonNote";
 export { ModalFootStatus } from "./ModalFootStatus";
