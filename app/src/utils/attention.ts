@@ -18,8 +18,10 @@
  *   Connections: remote agents whose connection failed, error, #7128);
  * - a **gear dot**: an app-level step is pending (app update available,
  *   downloading or ready to restart); the gear menu's "Updates" item repeats it;
- * - a **status-bar chip** carries a `StatusDot` of the same tone, and its
- *   accessible name says the count;
+ * - a **status-bar chip** carries the one `AttentionMark` of the same tone
+ *   (#9495: the red octagon for error, the amber triangle for notice, so the
+ *   tones differ by shape too), and its accessible name says the count; the
+ *   activity-bar badge and the gear draw the same mark;
  * - a **Settings nav dot** marks the page where the step is done (#7141):
  *   Passwords while the keychain can't be reached or no storage was chosen,
  *   Updates while the gear has its dot, Plugins while plugin updates wait,
