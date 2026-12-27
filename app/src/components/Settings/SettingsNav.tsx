@@ -39,6 +39,11 @@ interface SettingsNavProps<T extends string = string> {
    * the status bar use; the tab's accessible name adds the mark's label.
    */
   attention?: Partial<Record<T, Attention>>;
+  /**
+   * The tab list's accessible name, so a screen reader names the host: the
+   * connection editor's pages are not Settings categories.
+   */
+  ariaLabel?: string;
 }
 
 /** The id a {@link SettingsNav} tab carries for `panelId` (#6598). */
@@ -56,6 +61,7 @@ export function SettingsNav<T extends string = string>({
   groups,
   panelId,
   attention,
+  ariaLabel = "Settings categories",
 }: SettingsNavProps<T>) {
   const [openedGroups, setOpenedGroups] = useState<Set<string>>(() => new Set());
   const navRef = useRef<HTMLElement>(null);
@@ -188,6 +194,7 @@ export function SettingsNav<T extends string = string>({
         renderItem={(cat, overflowed, labelled) => renderItem(cat, undefined, overflowed, labelled)}
         attention={attention as Partial<Record<string, Attention>> | undefined}
         onArrowKey={handleKeyDown}
+        ariaLabel={ariaLabel}
       />
     );
   }
@@ -200,7 +207,7 @@ export function SettingsNav<T extends string = string>({
         <div
           className="settings-nav"
           role="tablist"
-          aria-label="Settings categories"
+          aria-label={ariaLabel}
           ref={navRef as React.RefObject<HTMLDivElement>}
           data-testid="settings-category-nav"
         >
@@ -223,7 +230,7 @@ export function SettingsNav<T extends string = string>({
     <TooltipProvider>
       <nav
         className="settings-nav settings-nav--grouped"
-        aria-label="Settings categories"
+        aria-label={ariaLabel}
         ref={navRef}
         data-testid="settings-category-nav"
       >

@@ -36,6 +36,8 @@ export interface SettingsNavStripProps {
   onArrowKey: (e: React.KeyboardEvent) => void;
   /** Categories that wait for a step (#7141): More and its menu rows show their dot. */
   attention?: Partial<Record<string, Attention>>;
+  /** The tab list's accessible name. */
+  ariaLabel: string;
 }
 
 /**
@@ -63,6 +65,7 @@ export function SettingsNavStrip({
   renderItem,
   onArrowKey,
   attention,
+  ariaLabel,
 }: SettingsNavStripProps) {
   const stripRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
@@ -102,7 +105,7 @@ export function SettingsNavStrip({
         <div
           className="settings-nav settings-nav--compact"
           role="tablist"
-          aria-label="Settings categories"
+          aria-label={ariaLabel}
           data-testid="settings-category-nav"
         >
           {categories.map((cat, index) =>
