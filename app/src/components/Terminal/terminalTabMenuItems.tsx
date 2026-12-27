@@ -27,7 +27,10 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { actionMenuEntry } from "@/services/actionLabel";
 import { commandIcon } from "@/services/commandIcons";
-import type { TerminalTextSizeLimit } from "@/services/terminalTextSize";
+import {
+  terminalTextSizeStepOffReason,
+  type TerminalTextSizeLimit,
+} from "@/services/terminalTextSizeLimits";
 import type { TerminalTab } from "@/types/terminal";
 import type { TabStatus } from "@/utils/tabStatus";
 import { endSessionMenuLabel, isLocalProcessTab, sessionEndActionLabel } from "./dropCopy";
@@ -522,17 +525,12 @@ function textSizeSubmenu(
   override: number | undefined,
   atLimit: { limit: TerminalTextSizeLimit; size: number } | undefined
 ): TabMenuEntry {
-  const limit = atLimit?.limit;
-  const size = atLimit?.size ?? 0;
+  // The palette's Bigger / Smaller text read the same reason (#9652).
+  const biggerOff = atLimit ? terminalTextSizeStepOffReason(1, atLimit.size) : null;
+  const smallerOff = atLimit ? terminalTextSizeStepOffReason(-1, atLimit.size) : null;
   const rows: { onSelect: (() => void) | undefined; offReason: string }[] = [
-    {
-      onSelect: limit === "largest" ? undefined : onIncrease,
-      offReason: tf("terminal.textSize.biggerOff", { size }),
-    },
-    {
-      onSelect: limit === "smallest" ? undefined : onDecrease,
-      offReason: tf("terminal.textSize.smallerOff", { size }),
-    },
+    { onSelect: biggerOff ? undefined : onIncrease, offReason: biggerOff ?? "" },
+    { onSelect: smallerOff ? undefined : onDecrease, offReason: smallerOff ?? "" },
     { onSelect: onReset, offReason: t("terminal.textSize.resetOff") },
   ];
   return {

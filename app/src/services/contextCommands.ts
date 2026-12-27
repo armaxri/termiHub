@@ -52,7 +52,12 @@ import { SERIAL_LINE_ENDINGS, switchLineEnding } from "@/services/serialLineEndi
 import { toggleLocalEcho } from "@/services/serialLocalEcho";
 import type { SerialLineAction } from "@/types/generated/SerialLineAction";
 import type { SerialLineState } from "@/types/generated/SerialLineState";
-import { resetTerminalTextSize, stepTerminalTextSize } from "@/services/terminalTextSize";
+import {
+  effectiveTerminalTextSize,
+  resetTerminalTextSize,
+  stepTerminalTextSize,
+  terminalTextSizeStepOffReason,
+} from "@/services/terminalTextSize";
 import { quitApp } from "@/services/quitApp";
 import { isMac } from "@/utils/platform";
 import {
@@ -278,6 +283,26 @@ function resetActiveTerminal(): void {
 function withActiveTerminal(fn: (tabId: string) => void): void {
   const tab = activeTerminalTab();
   if (tab) fn(tab.id);
+}
+
+/**
+ * Bigger / Smaller text of the focused terminal (#6754): off at the end of the
+ * range with the tab menu's reason (#9652), "Already the largest text size,
+ * 32 px", as well as without a terminal.
+ */
+function textSizeStepCommand(delta: 1 | -1): ContextCommand {
+  const offReason = (): string | null => {
+    const tab = activeTerminalTab();
+    if (!tab) return NO_TERMINAL;
+    return terminalTextSizeStepOffReason(delta, effectiveTerminalTextSize(tab.id));
+  };
+  return {
+    isAvailable: () => offReason() === null,
+    run: () => withActiveTerminal((id) => stepTerminalTextSize(id, delta)),
+    get unavailableReason() {
+      return offReason() ?? undefined;
+    },
+  };
 }
 
 /**
@@ -707,16 +732,8 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
     unavailableReason: NO_TERMINAL,
   },
   // Session-only text size of the focused terminal (#6754).
-  "increase-terminal-text": {
-    isAvailable: () => activeTerminalTab() !== null,
-    run: () => withActiveTerminal((id) => stepTerminalTextSize(id, 1)),
-    unavailableReason: NO_TERMINAL,
-  },
-  "decrease-terminal-text": {
-    isAvailable: () => activeTerminalTab() !== null,
-    run: () => withActiveTerminal((id) => stepTerminalTextSize(id, -1)),
-    unavailableReason: NO_TERMINAL,
-  },
+  "increase-terminal-text": textSizeStepCommand(1),
+  "decrease-terminal-text": textSizeStepCommand(-1),
   "reset-terminal-text": {
     isAvailable: () => activeTerminalTab() !== null,
     run: () => withActiveTerminal(resetTerminalTextSize),
