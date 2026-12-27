@@ -46,6 +46,12 @@ export interface CrashFallbackProps {
   failedRetries?: number;
   /** Retry, Reload window or Close. */
   action: CrashFallbackAction;
+  /**
+   * A second way back, offered only once the crash keeps failing (after
+   * {@link KEEPS_FAILING_AFTER} failed tries), e.g. the root's "Reload without
+   * reopening tabs" (#9371). The keeps-failing hint should name it.
+   */
+  keepsFailingAction?: CrashFallbackAction;
   /** Open Report a problem. Omitted, the button is not shown. */
   onReport?: () => void;
   /** Open Export diagnostics. Omitted, the button is not shown. */
@@ -89,6 +95,7 @@ export function CrashFallback({
   componentStack,
   failedRetries = 0,
   action,
+  keepsFailingAction,
   onReport,
   onExportDiagnostics,
   size = "region",
@@ -145,6 +152,16 @@ export function CrashFallback({
           >
             {action.label}
           </Button>
+          {keepsFailing && keepsFailingAction && (
+            <Button
+              variant="secondary"
+              icon={keepsFailingAction.icon}
+              onClick={keepsFailingAction.onClick}
+              data-testid={`${testId}-keeps-failing-action`}
+            >
+              {keepsFailingAction.label}
+            </Button>
+          )}
           <Button
             variant="secondary"
             icon={<Copy size={ICON_SIZE.xs} />}

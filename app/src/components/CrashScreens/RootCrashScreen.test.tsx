@@ -11,7 +11,13 @@ import { save } from "@/services/nativeDialog";
 import { ErrorBoundary } from "@/components/ui";
 import { useReportProblemStore } from "@/components/Help/reportProblemStore";
 import { useDiagnosticsDialogStore } from "@/components/Diagnostics/diagnosticsDialogStore";
-import { renderRootCrash, ROOT_RELOAD_NOTE } from "./RootCrashScreen";
+import { ROOT_CRASH_RELOAD_KEY, resetRootCrashReloadForTests } from "@/utils/rootCrashReload";
+import {
+  renderRootCrash,
+  ROOT_KEEPS_FAILING_HINT,
+  ROOT_RELOAD_NOTE,
+  ROOT_SKIP_RESTORE_NOTE,
+} from "./RootCrashScreen";
 
 vi.mock("@/services/api", () => ({
   exportDiagnosticsBundle: vi.fn(),
@@ -36,6 +42,8 @@ const mockedExport = vi.mocked(exportDiagnosticsBundle);
 let container: HTMLDivElement;
 let root: Root;
 let errorSpy: ReturnType<typeof vi.spyOn>;
+const reload = vi.fn();
+const realLocation = window.location;
 
 const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
@@ -62,13 +70,36 @@ beforeEach(() => {
   useReportProblemStore.setState({ open: false });
   useDiagnosticsDialogStore.setState({ exportOpen: false });
   errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  window.sessionStorage.clear();
+  resetRootCrashReloadForTests();
+  reload.mockReset();
+  Object.defineProperty(window, "location", {
+    configurable: true,
+    value: { ...realLocation, reload },
+  });
 });
 
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
   errorSpy.mockRestore();
+  Object.defineProperty(window, "location", { configurable: true, value: realLocation });
 });
+
+/** Click Reload window (or the skip variant), then start the next load and crash again. */
+function reloadAndCrashAgain(testId = "root-crash-action"): void {
+  act(() => byId(testId)!.click());
+  act(() => root.unmount());
+  resetRootCrashReloadForTests();
+  root = createRoot(container);
+  renderCrashed();
+}
+
+/** The record the last reload left for the next load. */
+function storedRecord(): unknown {
+  const raw = window.sessionStorage.getItem(ROOT_CRASH_RELOAD_KEY);
+  return raw ? JSON.parse(raw) : null;
+}
 
 describe("RootCrashScreen", () => {
   it("offers Reload window, copy, report and export, and says what a reload keeps", () => {
@@ -117,5 +148,30 @@ describe("RootCrashScreen", () => {
     const status = byId("root-crash-export-status")!;
     expect(status.getAttribute("data-kind")).toBe("error");
     expect(status.textContent).toBe("Export failed: disk full");
+  });
+
+  it("counts crashes across reloads and switches the hint after two (#9371)", () => {
+    renderCrashed();
+    expect(byId("root-crash-hint")!.textContent).not.toBe(ROOT_KEEPS_FAILING_HINT);
+    expect(byId("root-crash-keeps-failing-action")).toBeNull();
+
+    reloadAndCrashAgain();
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(byId("root-crash-hint")!.textContent).toBe(ROOT_KEEPS_FAILING_HINT);
+    expect(byId("root-crash")!.textContent).toContain(ROOT_SKIP_RESTORE_NOTE);
+    expect(byId("root-crash-keeps-failing-action")!.textContent).toBe(
+      "Reload without reopening tabs"
+    );
+  });
+
+  it("Reload window keeps the restore; Reload without reopening tabs skips it (#9371)", () => {
+    renderCrashed();
+    reloadAndCrashAgain();
+    act(() => byId("root-crash-action")!.click());
+    expect(storedRecord()).toEqual({ crashes: 2, skipRestore: false });
+
+    act(() => byId("root-crash-keeps-failing-action")!.click());
+    expect(storedRecord()).toEqual({ crashes: 2, skipRestore: true });
+    expect(reload).toHaveBeenCalledTimes(3);
   });
 });
