@@ -20,6 +20,10 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { quoteName } from "@/utils/joinWords";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
+import { useSettingsSave } from "./settingsSave";
+
+/** The setting this page saves, named in a failed save's toast (#9431). */
+const CONFIRMATIONS_SETTING = "Imported workspace confirmations";
 /** Where a confirmed key is held in a saved workspace. */
 interface KeyUsage {
   workspaceName: string;
@@ -139,7 +143,7 @@ function rowLabel(row: ConfirmationRow): string {
  */
 export function ImportedWorkspaceConfirmations() {
   const settings = useProjectedSettings();
-  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
+  const saveSettings = useSettingsSave();
   const workspaces = useAppStore((s) => s.workspaces);
   const allowlist = useMemo(
     () => settings.workspaceImportAllowlist ?? [],
@@ -165,12 +169,15 @@ export function ImportedWorkspaceConfirmations() {
   const revoke = useCallback(async () => {
     if (!pending) return;
     const keys = pending.scope === "all" ? allowlist : [pending.key];
-    await updateSettingsWith((s) => ({
-      ...s,
-      workspaceImportAllowlist: withImportsRevoked(allowlist, keys),
-    }));
+    await saveSettings(
+      (s) => ({
+        ...s,
+        workspaceImportAllowlist: withImportsRevoked(allowlist, keys),
+      }),
+      { setting: CONFIRMATIONS_SETTING }
+    );
     setPending(null);
-  }, [pending, allowlist, updateSettingsWith]);
+  }, [pending, allowlist, saveSettings]);
 
   const count = allowlist.length;
 

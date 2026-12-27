@@ -1,6 +1,5 @@
 import { useState, useCallback, useRef, useMemo, useId } from "react";
 import { Plus, Trash2, RotateCcw, Copy, ChevronDown, ChevronRight } from "lucide-react";
-import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { BUILT_IN_FILENAME_MAPPINGS, BUILT_IN_EXTENSION_MAPPINGS } from "@/utils/languageMapping";
 import { getAvailableLanguages } from "@/utils/monacoLanguages";
@@ -26,6 +25,10 @@ import "./FileTypeSettings.css";
 import { quoteName } from "@/utils/joinWords";
 import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
+import { useSettingsSave } from "./settingsSave";
+
+/** The setting this page saves, named in a failed save's toast (#9431). */
+const MAPPINGS_SETTING = "Custom file type mappings";
 
 const ALL_BUILT_IN_ROWS: BuiltInRow[] = [
   ...Object.entries(BUILT_IN_FILENAME_MAPPINGS).map(([pattern, language]) => ({
@@ -82,7 +85,7 @@ interface FileTypeSettingsProps {
  */
 export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
   const settings = useProjectedSettings();
-  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
+  const saveSettings = useSettingsSave();
 
   const userMappings = useMemo(
     () => settings.fileLanguageMappings ?? {},
@@ -130,30 +133,33 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
     }
 
     const updated = { ...userMappings, [pattern]: language };
-    updateSettingsWith((s) => ({ ...s, fileLanguageMappings: updated }));
+    saveSettings((s) => ({ ...s, fileLanguageMappings: updated }), { setting: MAPPINGS_SETTING });
     setNewPattern("");
     setNewLanguage("");
     setAddError(null);
-  }, [newPattern, newLanguage, languageIds, userMappings, updateSettingsWith]);
+  }, [newPattern, newLanguage, languageIds, userMappings, saveSettings]);
 
   const handleRemove = useCallback(
     (pattern: string) => {
       const updated = { ...userMappings };
       delete updated[pattern];
-      updateSettingsWith((s) => ({
-        ...s,
-        fileLanguageMappings: Object.keys(updated).length > 0 ? updated : undefined,
-      }));
+      saveSettings(
+        (s) => ({
+          ...s,
+          fileLanguageMappings: Object.keys(updated).length > 0 ? updated : undefined,
+        }),
+        { setting: MAPPINGS_SETTING }
+      );
     },
-    [userMappings, updateSettingsWith]
+    [userMappings, saveSettings]
   );
 
   // Reset all removes every custom mapping, so it asks first (#5375).
   const [confirmingReset, setConfirmingReset] = useState(false);
   const handleResetAll = useCallback(() => {
     setConfirmingReset(false);
-    updateSettingsWith((s) => ({ ...s, fileLanguageMappings: undefined }));
-  }, [updateSettingsWith]);
+    saveSettings((s) => ({ ...s, fileLanguageMappings: undefined }), { setting: MAPPINGS_SETTING });
+  }, [saveSettings]);
 
   /** Pre-fill the add form with a built-in row so the user can override it. */
   const handlePrefillOverride = useCallback((pattern: string, language: string) => {

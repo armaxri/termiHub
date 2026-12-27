@@ -1,11 +1,14 @@
 import { useCallback, useMemo } from "react";
-import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { AllowedPrograms } from "./AllowedPrograms";
 import { ConfirmedCommands } from "./ConfirmedCommands";
 import { LocalProgramsSwitch } from "./LocalProgramsSwitch";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
+import { useSettingsSave } from "./settingsSave";
+
+/** The setting this page saves, named in a failed save's toast (#9431). */
+const ALLOWED_PROGRAMS_SETTING = "Allowed programs";
 
 interface LocalProgramsSettingsProps {
   visibleFields?: Set<string>;
@@ -19,7 +22,7 @@ interface LocalProgramsSettingsProps {
  */
 export function LocalProgramsSettings({ visibleFields }: LocalProgramsSettingsProps) {
   const settings = useProjectedSettings();
-  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
+  const saveSettings = useSettingsSave();
 
   const show = (field: string): boolean => !visibleFields || visibleFields.has(field);
 
@@ -34,21 +37,24 @@ export function LocalProgramsSettings({ visibleFields }: LocalProgramsSettingsPr
   // a moment ago) would otherwise be put back, or put back this change (#7034).
   const handleToggleLocalProcess = useCallback(
     (enabled: boolean) => {
-      void updateSettingsWith((latest) => ({ ...latest, workflowLocalProcessEnabled: enabled }));
+      void saveSettings((latest) => ({ ...latest, workflowLocalProcessEnabled: enabled }));
     },
-    [updateSettingsWith]
+    [saveSettings]
   );
 
   const handleRemoveAllowedProgram = useCallback(
     (program: string) => {
-      void updateSettingsWith((latest) => ({
-        ...latest,
-        workflowLocalProcessAllowlist: (latest.workflowLocalProcessAllowlist ?? []).filter(
-          (p) => p !== program
-        ),
-      }));
+      void saveSettings(
+        (latest) => ({
+          ...latest,
+          workflowLocalProcessAllowlist: (latest.workflowLocalProcessAllowlist ?? []).filter(
+            (p) => p !== program
+          ),
+        }),
+        { setting: ALLOWED_PROGRAMS_SETTING }
+      );
     },
-    [updateSettingsWith]
+    [saveSettings]
   );
 
   if (!show("workflowLocalProcess")) return null;

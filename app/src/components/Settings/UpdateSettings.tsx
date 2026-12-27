@@ -31,9 +31,12 @@ import { SettingsField } from "./SettingsField";
 import { registeredDefaultState } from "./settingDefaultRules";
 import { CheckForUpdatesButton } from "./CheckForUpdatesButton";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
+import { useSettingsSave } from "./settingsSave";
 
 /** Id of the page's release-notes box (the toggle's `aria-controls`). */
 const NOTES_ID = "update-settings-notes";
+/** The auto-check switch's label, also named in its failure toast (#9431). */
+const AUTO_CHECK_LABEL = "Check for updates automatically";
 
 interface UpdateSettingsProps {
   visibleFields?: Set<string>;
@@ -64,7 +67,7 @@ export function UpdateSettings({
   const clearSkippedUpdateVersion = useAppStore((s) => s.clearSkippedUpdateVersion);
   const installFailure = useAppStore((s) => s.appUpdateFailure);
   const settings = useProjectedSettings();
-  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
+  const saveSettings = useSettingsSave();
 
   const [savingAutoCheck, setSavingAutoCheck] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
@@ -105,22 +108,37 @@ export function UpdateSettings({
     setShowNotes(false);
   }, [updateInfo?.latestVersion]);
 
+  /**
+   * Tell the backend first, then store the choice through the shared save
+   * (#9431), so "Saved" / "Not saved" shows beside the switch. A store that
+   * fails puts the backend back; either failure names the setting and offers
+   * Retry (#7135).
+   */
   const handleAutoCheckToggle = async (enabled: boolean) => {
+    const retry = () => void handleAutoCheckToggle(enabled);
     setSavingAutoCheck(true);
     try {
-      await setUpdateAutoCheck(enabled);
-      await updateSettingsWith((s) => ({
-        ...s,
-        updates: { ...s.updates, autoCheck: enabled },
-      }));
-    } catch (err) {
-      const reason = errorMessage(err);
-      frontendLog("update", `Failed to save auto-check preference: ${reason}`);
-      // The toggle stays where it was; say why (#6898).
-      toast.failure({
-        title: "Couldn't save the automatic update check setting",
-        reason: err,
-        testId: "update-auto-check-error-toast",
+      try {
+        await setUpdateAutoCheck(enabled);
+      } catch (err) {
+        frontendLog("update", `Failed to save auto-check preference: ${errorMessage(err)}`);
+        // The toggle stays where it was; say why (#6898).
+        toast.failure({
+          title: `Couldn't save “${AUTO_CHECK_LABEL}”`,
+          reason: err,
+          retry,
+          testId: "update-auto-check-error-toast",
+        });
+        return;
+      }
+      await saveSettings((s) => ({ ...s, updates: { ...s.updates, autoCheck: enabled } }), {
+        setting: AUTO_CHECK_LABEL,
+        retry,
+        onFailed: () => {
+          setUpdateAutoCheck(!enabled).catch((err: unknown) =>
+            frontendLog("update", `Failed to restore auto-check preference: ${errorMessage(err)}`)
+          );
+        },
       });
     } finally {
       setSavingAutoCheck(false);
@@ -271,7 +289,7 @@ export function UpdateSettings({
           {/* One toggle, not two radio cards (#5846); develop defaults it on. */}
           <SettingsField
             anchor={settingAnchor("updateAutoCheck")}
-            label="Check for updates automatically"
+            label={AUTO_CHECK_LABEL}
             hint="On startup and every 24 hours. “Check for updates” always works."
             hintTestId="update-auto-check-hint"
             defaultState={registeredDefaultState("updateAutoCheck", settings, () => {
