@@ -101,6 +101,14 @@ const en = {
     "This WSL distribution is not installed on this computer. Choose an installed one in the connection's Distribution setting, or install it.",
   "connection.hint.notFound.wslNamed":
     "“{name}” is not installed on this computer. Choose an installed distribution in the connection's Distribution setting, or install it with:",
+  // A WSL / Docker shell user the target does not have (#9507). Headed
+  // "Couldn't start the shell"; the hint names the user.
+  "connection.hint.userNotFound":
+    "The shell's user does not exist. Fix the connection's User setting, or leave it blank for the default user.",
+  "connection.hint.userNotFound.wslNamed":
+    "“{distribution}” has no user “{user}”. Fix the connection's User setting, or leave it blank for the distribution's default user.",
+  "connection.hint.userNotFound.dockerNamed":
+    "The container has no user “{user}”. Fix the connection's User setting, or leave it blank for the image's default user.",
   // A serial port the OS will not open names itself, like a busy one; the
   // hint leads and the OS text stays behind Details (#8754).
   "connection.heading.permission.serial": "No permission to open the serial port",
@@ -1354,6 +1362,10 @@ const en = {
     "“{program}” is not in this container, or cannot run there. Leave Shell empty for Auto (bash, else sh), or choose another.",
   "drop.shellStart.docker":
     "The container's shell stopped as soon as it started. Check the image, or set a Shell for this connection.",
+  // A Docker shell set to run as a user that stopped at once (#9507): most
+  // often the container has no such user.
+  "drop.shellStart.dockerUser":
+    "The shell couldn't start as “{user}”: the container may have no such user. Fix the User setting, or leave it blank for the image's default user.",
   "drop.shellStart.wslNamed":
     "The default shell of “{distribution}” stopped as soon as it started. Fix it inside the distribution, or choose another distribution.",
   "drop.shellStart.wsl":
