@@ -743,7 +743,8 @@ and **New tab group**; <kbd>Enter</kbd> moves the active tab there.
 
 Each pane of the file transfer view is a multi-selectable list, with the Files
 sidebar's filter box, Name / Modified / Size sort headers and a hidden-files toggle
-above it. Right-click a row to open, rename or delete it or to create a folder; drop
+above it. Right-click a row for the File browser's file menu, led by **Copy to** the other
+pane (<kbd>F5</kbd>); double-click a file to open it in the editor; drop
 rows from the other pane onto a folder row to copy them into that folder. When a
 pane's list has focus:
 
@@ -752,7 +753,7 @@ pane's list has focus:
 | <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>PageUp</kbd> / <kbd>PageDown</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another row (add Shift to extend the selection)                                                               |
 | <kbd>Space</kbd>                                                                                         | Select or unselect the row                                                                                            |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>A</kbd>                                                              | Select all rows                                                                                                       |
-| <kbd>Enter</kbd>                                                                                         | Open the folder                                                                                                       |
+| <kbd>Enter</kbd>                                                                                         | Open the folder, or the file in the editor                                                                            |
 | <kbd>Backspace</kbd>                                                                                     | Go up one folder                                                                                                      |
 | <kbd>F5</kbd>                                                                                            | Copy the selection to the other pane                                                                                  |
 | <kbd>←</kbd> / <kbd>→</kbd>                                                                              | Move to the left / right pane's list; each pane keeps its cursor                                                      |
