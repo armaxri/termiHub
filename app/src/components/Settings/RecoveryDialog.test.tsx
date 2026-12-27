@@ -163,10 +163,11 @@ describe("RecoveryDialog", () => {
       expect(query("recovery-dialog-icon-failure")).toBeNull();
     });
 
-    it("Get the latest version runs the update check and shows the Updates view", () => {
+    it("Get the latest version runs the update check and opens Settings ▸ Updates (#9373)", () => {
       const checkForUpdates = vi.fn(() => Promise.resolve());
+      const openSettingsTab = vi.fn();
       const openOverlayView = vi.fn();
-      useAppStore.setState({ checkForUpdates, openOverlayView });
+      useAppStore.setState({ checkForUpdates, openSettingsTab, openOverlayView });
       const onOpenChange = vi.fn();
       act(() => {
         root.render(<RecoveryDialog open={true} onOpenChange={onOpenChange} warnings={[NEWER]} />);
@@ -175,7 +176,9 @@ describe("RecoveryDialog", () => {
       expect(button.textContent).toBe("Get the latest version");
       act(() => button.click());
       expect(checkForUpdates).toHaveBeenCalledWith(true);
-      expect(openOverlayView).toHaveBeenCalledWith("updates");
+      // Updates has one home, the Settings tab, never a dialog (#9373).
+      expect(openSettingsTab).toHaveBeenCalledWith({ category: "updates" });
+      expect(openOverlayView).not.toHaveBeenCalled();
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 

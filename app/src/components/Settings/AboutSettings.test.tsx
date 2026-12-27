@@ -255,15 +255,18 @@ describe("AboutSettings", () => {
       expect(button.className).toContain("ui-btn--secondary");
     });
 
-    it("runs the check and shows its result in Updates (#8409)", async () => {
+    it("runs the check and shows its result in Settings ▸ Updates (#8409, #9373)", async () => {
       const checkForUpdates = vi.fn().mockResolvedValue(undefined);
-      useAppStore.setState({ checkForUpdates });
+      const openSettingsTab = vi.fn();
+      useAppStore.setState({ checkForUpdates, openSettingsTab, overlayView: "about" });
       await render();
       await act(async () => {
         byId("about-check-updates")!.click();
       });
       expect(checkForUpdates).toHaveBeenCalledWith(true);
-      expect(useAppStore.getState().overlayView).toBe("updates");
+      // Updates has one home: About closes and the Settings tab opens (#9373).
+      expect(openSettingsTab).toHaveBeenCalledWith({ category: "updates" });
+      expect(useAppStore.getState().overlayView).toBeNull();
     });
 
     it("opens the documentation", async () => {

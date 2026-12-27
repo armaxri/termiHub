@@ -1441,7 +1441,9 @@ On macOS and Windows, use the full path, or add the folder to your `PATH`.
 ## Updates
 
 termiHub checks for a new release on startup and every 24 hours (**Settings → Updates → Check
-for updates automatically**; **Check for updates** always works, here and in **About**). A new
+for updates automatically**; **Check for updates** always works, here and in **About**). Every
+way to Updates opens **Settings → Updates**: the status-bar chip, the gear menu's **Updates**,
+**About**'s check, the command palette and the recovery dialog's **Get the latest version**. A new
 version shows in the status bar and in a popup. **What's new** shows its release notes in place,
 the same way in the popup and in **Settings → Updates**; links in them open in your browser.
 termiHub never installs an update on its own: where the release carries the signed in-app updater
