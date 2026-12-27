@@ -1002,7 +1002,8 @@ The editor never changes bytes you did not edit:
 
 - A **binary file** (an image, an archive, a program) does not open as text. The tab says it is a
   binary file and offers **Download** for a remote file or **Show in folder** for a local one, so
-  you can open it with an app that reads it. Double-clicking a file whose name marks it as binary
+  you can open it with an app that reads it. **Download** works as the File browser's: it asks for
+  a folder and asks before replacing a file of the same name there. Double-clicking a file whose name marks it as binary
   (`.png`, `.zip`, `.tar.gz`, `.exe`, `.pdf` and similar) in the file browser does the same
   instead of opening the editor.
 - A text file that is **not UTF-8** (Latin-1 / Windows-1252, or UTF-16) opens read-only with a
