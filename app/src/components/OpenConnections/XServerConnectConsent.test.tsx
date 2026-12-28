@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
+import { withTooltip } from "@/test/tooltip";
 import type {
   XServerConsentRequest,
   XServerError,
@@ -60,6 +61,9 @@ async function flush() {
 
 const REQUEST: XServerConsentRequest = { id: "abc-123", platform: "windows" };
 
+/** Render under the shared tooltip provider the app root mounts (the copy button's tooltip). */
+const renderInto = (r: Root, el: React.ReactElement) => r.render(withTooltip(el));
+
 describe("XServerConnectConsent", () => {
   let container: HTMLDivElement;
   let root: Root;
@@ -84,7 +88,7 @@ describe("XServerConnectConsent", () => {
 
   function render() {
     act(() => {
-      root.render(React.createElement(XServerConnectConsent));
+      renderInto(root, React.createElement(XServerConnectConsent));
     });
   }
 

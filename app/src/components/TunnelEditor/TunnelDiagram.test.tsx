@@ -135,8 +135,10 @@ describe("TunnelDiagram", () => {
     const detail = container.querySelector<HTMLElement>(
       "[data-part='listener'] .tunnel-diagram__box-detail"
     )!;
-    expect(detail.title).toBe("192.168.100.200:15432");
-    expect(detail.querySelector(".middle-ellipsis")).not.toBeNull();
+    // One shared tooltip, the cut address's own: no native title (#9821).
+    expect(detail.hasAttribute("title")).toBe(false);
+    expect(detail.querySelector("[title]")).toBeNull();
+    expect(detail.querySelector(".middle-ellipsis[data-full-text-tooltip]")).not.toBeNull();
     expect(detail.querySelector("wbr")).toBeNull();
   });
 });

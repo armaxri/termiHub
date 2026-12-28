@@ -240,6 +240,12 @@
   font-size: var(--font-size-xs);
 }
 
+/* The shared cut label (#9821) is one line; a reason wraps to its two lines,
+   and the label names it in full once the clamp cuts it. */
+.oc-row__reason.ui-truncate {
+  white-space: normal;
+}
+
 /* The service grid (#9040): every service row shares its columns, so the
    name, the chip, the lead step, Activity and the run control each line up
    from row to row. The lead step's column is capped; a long step is cut at its

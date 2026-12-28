@@ -991,31 +991,32 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
       {reachability && (
         <ServiceEditorWarning testId="tunnel-editor-reachability">
           {reachability.message}{" "}
-          <button
-            type="button"
+          <Button
+            variant="link"
             className="service-editor__warning-link"
             onClick={handleWidenBind}
             data-testid="tunnel-editor-widen-bind"
           >
             {t("tunnel.editor.letOthers")}
-          </button>
+          </Button>
           {" · "}
           {existingCompanion ? (
-            <button
-              type="button"
+            <Button
+              variant="link"
               className="service-editor__warning-link"
               onClick={handleRevealCompanion}
               data-testid="tunnel-editor-chain-reveal"
             >
               {t("tunnel.editor.broughtHere")}
-            </button>
+            </Button>
           ) : (
-            <button
-              type="button"
+            <Button
+              variant="link"
               className="service-editor__warning-link"
               onClick={handleOpenChain}
-              disabled={!agentOnline}
-              title={
+              // Off with its reason (#9821): shown on hover and on focus, never
+              // a native title a disabled button hides.
+              disabledReason={
                 agentOnline
                   ? undefined
                   : tf("tunnel.editor.bringHere.offline", { agent: hostAgent?.name ?? "host" })
@@ -1023,7 +1024,7 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
               data-testid="tunnel-editor-chain-hop"
             >
               {t("tunnel.editor.bringHere")}
-            </button>
+            </Button>
           )}
         </ServiceEditorWarning>
       )}

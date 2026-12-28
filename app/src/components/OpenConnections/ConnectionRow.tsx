@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import { AppWindow, HardDrive } from "lucide-react";
 import { Badge, Button, Tooltip, type BadgeTone } from "@/components/ui";
-import { CutName } from "@/components/ui/TruncatedText";
+import { CutName, TruncatedText } from "@/components/ui/TruncatedText";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { failingGlyph, failureGlyph } from "@/components/Sidebar/wordMark";
 import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
@@ -128,17 +128,14 @@ export function ConnectionRow({
       <span className="oc-row__name">
         <CutName text={title} tooltip />
       </span>
-      {detail && (
-        <span className="oc-row__detail" title={detail}>
-          {detail}
-        </span>
-      )}
+      {/* Cut at its end, it names itself in the shared tooltip (#9821). */}
+      {detail && <TruncatedText className="oc-row__detail">{detail}</TruncatedText>}
     </span>
   );
   const reasonLine = reason && (
-    <span key="reason" className="oc-row__reason" title={reason} data-testid="oc-row-reason">
+    <TruncatedText key="reason" className="oc-row__reason" data-testid="oc-row-reason">
       {reason}
-    </span>
+    </TruncatedText>
   );
   // A problem's reason decides the next step: it is the line under the name,
   // before the address and the traffic (#9040).
@@ -313,10 +310,9 @@ export function serviceLines(model: ServiceModel | undefined): ReactNode[] {
   const where = [machine, address?.copy, reach].filter((part): part is string => !!part);
   const lines: ReactNode[] = [];
   if (where.length > 0) {
-    const text = where.join(" · ");
     // The address is never cut (#8420): the machine and who reaches it give way.
     lines.push(
-      <span key="where" className="oc-row__info" title={text} data-testid="oc-row-where">
+      <span key="where" className="oc-row__info" data-testid="oc-row-where">
         {machine !== undefined && (
           <HardDrive size={ICON_SIZE.xs} className="oc-row__info-icon" aria-hidden="true" />
         )}
@@ -324,11 +320,12 @@ export function serviceLines(model: ServiceModel | undefined): ReactNode[] {
           {where.map((part, index) => (
             <Fragment key={index}>
               {index > 0 && <span className="oc-row__info-sep"> · </span>}
-              <span
-                className={part === address?.copy ? "oc-row__info-address" : "oc-row__info-text"}
-              >
-                {part}
-              </span>
+              {part === address?.copy ? (
+                <span className="oc-row__info-address">{part}</span>
+              ) : (
+                // A part that gives way names itself in the shared tooltip (#9821).
+                <TruncatedText className="oc-row__info-text">{part}</TruncatedText>
+              )}
             </Fragment>
           ))}
         </span>
@@ -343,8 +340,8 @@ export function serviceLines(model: ServiceModel | undefined): ReactNode[] {
       totalConnections: counters.total,
     });
     lines.push(
-      <span key="traffic" className="oc-row__info" title={text} data-testid="oc-row-traffic">
-        <span className="oc-row__info-text">{text}</span>
+      <span key="traffic" className="oc-row__info" data-testid="oc-row-traffic">
+        <TruncatedText className="oc-row__info-text">{text}</TruncatedText>
       </span>
     );
   }
