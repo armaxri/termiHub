@@ -22,6 +22,10 @@ describe("reconnectStatus — shared wording (#3730)", () => {
     );
   });
 
+  it("restarts a shell it starts rather than reconnecting to it (#9782)", () => {
+    expect(reconnectingHeading("Zsh", true)).toBe("Restarting Zsh…");
+  });
+
   it("labels attempt progress against the shared budget", () => {
     expect(reconnectAttemptLabel(3, RECONNECT_POLICY.maxAttempts)).toBe("Attempt 3 of 10");
     expect(reconnectAttemptLabel(10, 10)).toBe("Attempt 10 of 10");
