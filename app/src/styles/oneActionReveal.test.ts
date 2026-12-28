@@ -129,6 +129,21 @@ describe("one inline-action reveal (#7915)", () => {
     expect(sheet.filter(([s]) => /automation-item__run/.test(s))).toEqual([]);
   });
 
+  it("every history row is the shared two-line row and reveals only its actions (#9716)", () => {
+    const rows = [
+      "components/AutomationSidebar/HistoryRunRow.tsx",
+      "components/NetworkTools/NetworkToolHistoryRow.tsx",
+    ];
+    for (const file of rows) {
+      const source = read(file);
+      expect(source, file).toMatch(/rowClassName\(\{ reveal: true, density: "two-line" \}\)/);
+      expect(source, file).toMatch(/automation-history__more \$\{rowActionsClassName\(\)\}/);
+      // Remove is the menu's "Remove from history", never an always-shown ×.
+      expect(source, file).toMatch(/<DeleteMenuItem\s+kind="historyEntry"/);
+      expect(source, file).not.toMatch(/\bX\b[^"]*from "lucide-react"/);
+    }
+  });
+
   it("no sheet paints through a per-list alias of the row surface", () => {
     const offenders = componentSheets().filter((f) => /--sidebar-list-item-surface/.test(read(f)));
     expect(offenders).toEqual([]);

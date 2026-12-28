@@ -89,11 +89,45 @@ describe("NetworkToolHistory row menu and keys (#9687)", () => {
     ]);
   });
 
-  it("says Remove from history on the row's × button, never Delete run", () => {
-    const button = rows()[0].querySelector<HTMLElement>('[data-testid="network-history-remove"]')!;
-    expect(button.getAttribute("aria-label")).toBe("Remove from history");
+  it("draws the shared two-line row with the hover band, as the automation history (#9716)", () => {
+    const row = rows()[0];
+    for (const cls of ["ui-row", "ui-row--two-line", "ui-row-reveal", "automation-history__row"]) {
+      expect(row.classList.contains(cls), cls).toBe(true);
+    }
+  });
+
+  it("shows only Re-run and … in the revealed action group, no View or × (#9716)", () => {
+    const row = rows()[0];
+    const groups = Array.from(row.querySelectorAll<HTMLElement>(".ui-row-actions"));
+    expect(groups.length).toBeGreaterThan(0);
+    const buttons = Array.from(row.querySelectorAll<HTMLElement>("button"));
+    // Every button of the row sits in a revealed group: nothing shows at rest.
+    expect(buttons.every((b) => b.closest(".ui-row-actions"))).toBe(true);
+    expect(buttons.map((b) => b.dataset.testid)).toEqual([
+      "network-history-rerun",
+      "network-history-more-p1",
+    ]);
+    expect(row.querySelector('[data-testid="network-history-view"]')).toBeNull();
+    expect(row.querySelector('[data-testid="network-history-remove"]')).toBeNull();
+    expect(row.querySelector("svg.lucide-x")).toBeNull();
     expect(document.body.textContent).not.toContain("Delete run");
-    expect(document.querySelector('[aria-label="Delete run"]')).toBeNull();
+  });
+
+  it("draws the outcome mark before the summary and the word on line 2 (#9716)", () => {
+    const row = rows()[0];
+    const icon = row.querySelector<SVGElement>(".automation-history__outcome-icon")!;
+    expect(icon.getAttribute("data-tone")).toBe("success");
+    expect(row.querySelector(".automation-history__main")!.textContent).toContain(
+      "alpha.example: 4/4 received"
+    );
+    const line = row.querySelector(".automation-history__line")!;
+    expect(line.textContent).toContain("Completed");
+    expect(line.textContent).toContain("This computer");
+  });
+
+  it("views a run on a click on its row (#9716)", async () => {
+    await act(async () => rows()[1].click());
+    expect(q("network-run-detail")!.textContent).toContain("beta.example");
   });
 
   it("moves with the arrow keys; Enter views the focused run", async () => {

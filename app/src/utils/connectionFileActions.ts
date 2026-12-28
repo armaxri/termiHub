@@ -20,7 +20,7 @@ import { findAgentConnectionType } from "@/utils/agentSessionType";
 import { isAgentTunnelledGraphicalType } from "@/utils/agentGraphicalTunnel";
 import { resolveFeatureEnabled } from "@/utils/featureFlags";
 import { findLeafByTab, getAllLeaves } from "@/utils/panelTree";
-import { showSidebarView } from "@/services/sidebarFocus";
+import { revealSidebarView, showSidebarView } from "@/services/sidebarFocus";
 import { toast } from "@/components/ui";
 
 /** Types that browse this computer's disk: they have no remote pane to pair (#3558). */
@@ -145,7 +145,7 @@ function showTab(tab: TerminalTab): void {
  * active tab, so it lists that session's files once it is up.
  */
 export function browseFilesOf(existing: TerminalTab | null, open: OpenConnectionTab): void {
-  useAppStore.getState().setSidebarView("files");
+  revealSidebarView("files");
   if (existing) showTab(existing);
   else open(() => {});
 }

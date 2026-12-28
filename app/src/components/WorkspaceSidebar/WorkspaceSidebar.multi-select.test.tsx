@@ -205,4 +205,18 @@ describe("workspace multi-select (#9685)", () => {
     ]);
     expect(q("workspace-selection-count")).toBeNull();
   });
+
+  it("announces the count through a region mounted before any selection, and the clear (#9722)", async () => {
+    await render();
+    const region = q("workspace-selection-announcement");
+    expect(region).not.toBeNull();
+    expect(region!.textContent).toBe("");
+    click("workspace-item-a");
+    click("workspace-item-b", { shiftKey: true });
+    expect(q("workspace-selection-announcement")).toBe(region);
+    expect(region!.textContent).toBe("2 workspaces selected");
+    act(() => q("workspace-selection-clear")!.click());
+    expect(q("workspace-selection-announcement")).toBe(region);
+    expect(region!.textContent).toBe("Selection cleared");
+  });
 });

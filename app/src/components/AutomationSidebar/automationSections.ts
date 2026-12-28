@@ -1,12 +1,11 @@
 import { create } from "zustand";
-import { useAppStore } from "@/store/appStore";
-import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import {
   sectionOpen,
   useSidebarSection,
   useSidebarSections,
 } from "@/components/Sidebar/sidebarSections";
 import type { HistoryOutcome } from "./historyEntries";
+import { revealSidebarView } from "@/services/sidebarFocus";
 
 /** The Automations view's collapsible sections. */
 export type AutomationSection = "list" | "history" | "schedules";
@@ -185,12 +184,9 @@ export function showHistoryInSidebar(automationId: string, runId?: string): void
 }
 
 /**
- * Show the Automations view (the status bar's Automations chip, #9552).
- * Selecting the view that already shows would close the sidebar, so that case
- * leaves it alone.
+ * Show the Automations view (the status bar's Automations chip, #9552); one
+ * that already shows stays open.
  */
 export function showAutomationsView(): void {
-  const { sidebarView, setSidebarView } = useAppStore.getState();
-  const sidebarHidden = !sidebarShown(useAppStore.getState());
-  if (sidebarView !== "automations" || sidebarHidden) setSidebarView("automations");
+  revealSidebarView("automations");
 }

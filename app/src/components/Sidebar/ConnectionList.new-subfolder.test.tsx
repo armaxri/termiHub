@@ -24,6 +24,7 @@ import { ConnectionList } from "./ConnectionList";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 import { typeInto } from "@/test/dirtyDismiss";
+import { expectFieldKeepsListKeys } from "@/test/folderInputKeys";
 import { TooltipProvider } from "@/components/ui";
 import type { AppSettings, ConnectionFolder } from "@/types/connection";
 
@@ -178,6 +179,16 @@ describe("ConnectionList — inline folder creation from menus (#5323)", () => {
       "“Work” already exists here. Choose another name."
     );
     expect(currentConnectionsView().folders).toHaveLength(1);
+  });
+
+  it("keeps every key typed into the new folder's name in the field (#9720)", async () => {
+    await render([folder("Work", true), folder("Home", false)]);
+    await chooseNewSubfolder("Work");
+    // "h" and "w" start "Home" and "Work": the tree's type-ahead would jump there.
+    expectFieldKeepsListKeys(input()!, ["h", "w"]);
+    await nameIt("Home lab");
+    const created = currentConnectionsView().folders.find((f) => f.name === "Home lab");
+    expect(created?.parentId).toBe("Work");
   });
 
   it("leaving the input with a valid name creates the subfolder (#6843)", async () => {

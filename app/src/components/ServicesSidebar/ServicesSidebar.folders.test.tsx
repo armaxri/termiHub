@@ -27,6 +27,7 @@ import { openRowMore } from "@/test/sharedRow";
 import { flushPendingDeletes } from "@/utils/undoableDelete";
 import type { ListFolder } from "@/types/generated/ListFolder";
 import type { FolderListActions } from "@/store/folderListActions";
+import { expectFieldKeepsListKeys } from "@/test/folderInputKeys";
 
 const STATS = { bytesSent: 0, bytesReceived: 0, activeConnections: 0, totalConnections: 0 };
 
@@ -202,6 +203,21 @@ describe("each group's folders (#9278)", () => {
     await flushAsync();
     expect(serverFolderActions.add).toHaveBeenCalledWith("Shares", null);
     expect(tunnelFolderActions.add).not.toHaveBeenCalled();
+  });
+
+  it("keeps every key typed into the new folder's name in the field (#9720)", async () => {
+    seed([tunnel("a")], [server("s")]);
+    await render();
+    openMenu("service-new-btn");
+    act(() => q("service-new-folder-fileServer")!.click());
+    await flushAsync();
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="Folder name"]')!;
+    // "t" and "s" start "Tunnel a" and "Server s": the list's type-ahead would jump there.
+    expectFieldKeepsListKeys(input, ["t", "s"]);
+    typeInto(input, "Server shares");
+    key(input, { key: "Enter" });
+    await flushAsync();
+    expect(serverFolderActions.add).toHaveBeenCalledWith("Server shares", null);
   });
 
   it("renames a folder in place with F2", async () => {

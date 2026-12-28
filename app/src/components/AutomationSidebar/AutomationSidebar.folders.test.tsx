@@ -21,6 +21,7 @@ import {
 } from "@/test/rowMenuContract";
 import type { Automation } from "@/types/generated/Automation";
 import type { AutomationFolder } from "@/types/generated/AutomationFolder";
+import { expectFieldKeepsListKeys } from "@/test/folderInputKeys";
 
 const invoke = vi.fn((..._args: unknown[]) => Promise.resolve([] as unknown));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
@@ -172,6 +173,21 @@ describe("automation folders (#7907)", () => {
     await flushAsync();
     const saved = calls("save_automation_folders").slice(-1)[0] as { folders: AutomationFolder[] };
     expect(saved.folders.map((f) => f.name)).toEqual(["Deploy", "Ops"]);
+  });
+
+  it("keeps every key typed into the new folder's name in the field (#9720)", async () => {
+    await render();
+    openMenu("automation-new-btn");
+    act(() => q("automation-new-folder")!.click());
+    await flushAsync();
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="Folder name"]')!;
+    // "b" and "c" start "Bravo" and "Charlie": the list's type-ahead would jump there.
+    expectFieldKeepsListKeys(input, ["b", "c"]);
+    typeInto(input, "Bravo folder");
+    key(input, { key: "Enter" });
+    await flushAsync();
+    const saved = calls("save_automation_folders").slice(-1)[0] as { folders: AutomationFolder[] };
+    expect(saved.folders.map((f) => f.name)).toEqual(["Deploy", "Bravo folder"]);
   });
 
   it("refuses a second folder of the same name", async () => {
