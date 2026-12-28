@@ -1,8 +1,8 @@
-import { RefreshCw, RotateCcw } from "lucide-react";
 import type { PluginIndexError } from "@/types/plugin";
 import { Button, Callout } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { errorMessage } from "@/utils/errorMessage";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 
 /** Every `kind` the backend's `fetch_plugin_index` fails with (#9847). */
 const PLUGIN_INDEX_ERROR_KINDS: ReadonlySet<string> = new Set<PluginIndexError["kind"]>([
@@ -92,7 +92,7 @@ export function PluginIndexLoadError({
           <Button
             variant="secondary"
             size="sm"
-            icon={<RefreshCw size={ICON_SIZE.sm} />}
+            icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
             onClick={onRetry}
             errorToast={false}
             data-testid="plugin-catalog-error-retry"
@@ -103,7 +103,6 @@ export function PluginIndexLoadError({
             <Button
               variant="ghost"
               size="sm"
-              icon={<RotateCcw size={ICON_SIZE.sm} />}
               onClick={onUseDefault}
               errorToast={false}
               data-testid="plugin-catalog-error-use-default"
