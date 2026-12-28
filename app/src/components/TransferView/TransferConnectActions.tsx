@@ -11,11 +11,15 @@ import { pickRecentConnections } from "@/utils/recentConnections";
 
 /**
  * The saved connections the transfer view's remote pane can browse, most
- * recently used first, at most {@link EMPTY_STATE_CONNECTION_LIMIT}. The
- * pane's own rule (`transferViewRemotes`): the type browses files, is not
- * this computer, and the connection did not turn its file browser off.
+ * recently used first, at most `limit` (the empty pane's
+ * {@link EMPTY_STATE_CONNECTION_LIMIT} by default; the remote picker's Saved
+ * group lists them all, #9744). The pane's own rule (`transferViewRemotes`):
+ * the type browses files, is not this computer, and the connection did not
+ * turn its file browser off.
  */
-export function useTransferConnectChoices(): SavedConnection[] {
+export function useTransferConnectChoices(
+  limit: number = EMPTY_STATE_CONNECTION_LIMIT
+): SavedConnection[] {
   const connectionTypes = useAppStore((s) => s.connectionTypes);
   const sessionHistory = useAppStore((s) => s.sessionHistory);
   const { connections } = useProjectedConnections();
@@ -26,9 +30,9 @@ export function useTransferConnectChoices(): SavedConnection[] {
           (c) => connectionFileActions(c.config.type, c.config, connectionTypes, true).transfer
         ),
         sessionHistory,
-        EMPTY_STATE_CONNECTION_LIMIT
+        limit
       ).connections,
-    [connections, connectionTypes, sessionHistory]
+    [connections, connectionTypes, sessionHistory, limit]
   );
 }
 

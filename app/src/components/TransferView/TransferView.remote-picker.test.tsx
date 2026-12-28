@@ -118,13 +118,10 @@ async function render(meta: TransferViewMeta) {
 }
 
 function openPicker(): HTMLElement[] {
-  const trigger = document.querySelector(
-    '[data-testid="transfer-view-remote-picker"]'
+  const toggle = document.querySelector(
+    '[data-testid="transfer-view-remote-picker-toggle"]'
   ) as HTMLButtonElement;
-  act(() => {
-    trigger.focus();
-    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-  });
+  act(() => toggle.click());
   return Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'));
 }
 
@@ -172,12 +169,13 @@ describe("TransferView remote picker (#9290)", () => {
     await render({ remoteTabId: null });
 
     const options = openPicker();
-    expect(
-      options.map((o) => o.querySelector(".ui-select__item-body > span")?.textContent)
-    ).toEqual(["web-01", "web-01 (2)"]);
+    expect(options.map((o) => o.querySelector(".ui-combobox__option-label")?.textContent)).toEqual([
+      "web-01",
+      "web-01 (2)",
+    ]);
     for (const o of options) {
-      expect(o.querySelector(".transfer-view__remote-option svg[data-icon]")).not.toBeNull();
-      expect(o.querySelector(".ui-select__item-desc")?.textContent).toBe(
+      expect(o.querySelector(".ui-combobox__option-label svg[data-icon]")).not.toBeNull();
+      expect(o.querySelector(".ui-combobox__option-desc")?.textContent).toBe(
         "deploy@web-01.example (SFTP)"
       );
     }
@@ -187,9 +185,9 @@ describe("TransferView remote picker (#9290)", () => {
     setTabs(sshTab("a"), desktopTab);
     await render({ remoteTabId: null });
 
-    const desk = openPicker().find((o) => o.dataset.value === "tab-vnc");
+    const desk = openPicker().find((o) => o.dataset.value === "tab:tab-vnc");
     expect(desk?.textContent).toContain("desk.example · SFTP");
-    expect(desk?.querySelector(".ui-select__item-desc")?.textContent).toBe("arne@desk.example");
+    expect(desk?.querySelector(".ui-combobox__option-desc")?.textContent).toBe("arne@desk.example");
   });
 
   it("leaves out a remote desktop whose file route is not ready", async () => {
@@ -197,7 +195,7 @@ describe("TransferView remote picker (#9290)", () => {
     setTabs(sshTab("a"), desktopTab);
     await render({ remoteTabId: null });
 
-    expect(openPicker().map((o) => o.dataset.value)).toEqual(["a"]);
+    expect(openPicker().map((o) => o.dataset.value)).toEqual(["tab:a"]);
   });
 
   it("leaves out a ready route published for a session the tab no longer holds", async () => {
@@ -205,7 +203,7 @@ describe("TransferView remote picker (#9290)", () => {
     setTabs(sshTab("a"), desktopTab);
     await render({ remoteTabId: null });
 
-    expect(openPicker().map((o) => o.dataset.value)).toEqual(["a"]);
+    expect(openPicker().map((o) => o.dataset.value)).toEqual(["tab:a"]);
   });
 
   it("pairs with a remote desktop by opening its side channel before listing it", async () => {

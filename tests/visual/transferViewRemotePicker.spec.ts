@@ -6,6 +6,11 @@
  * remote desktop is listed by its route (`desk.example · SFTP`). Before, the
  * picker listed two plain "web-01" rows with no icon and left the desktop out.
  *
+ *
+ * #9744: the picker also lists the saved connections that are not open, in a
+ * searchable Saved group under the Open tabs, so a second server can be
+ * connected and browsed from the view. Typing narrows both groups.
+ *
  * Screenshots land in screens/transfer-view-remote-picker/ for human review.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts transferViewRemotePicker --workers=1`.
@@ -22,8 +27,25 @@ import { SCREENS } from "./surfaces";
 const DESK = "desk.example";
 const ROUTE = { kind: "ssh", host: DESK, user: "ana", sameHost: true };
 
+/** Saved connections the Saved group lists (#9744). */
+const SAVED = [
+  {
+    id: "saved-backup",
+    name: "Backup vault",
+    folderId: null,
+    config: { type: "ssh", config: { host: "vault.example", port: 22, username: "ana" } },
+  },
+  {
+    id: "saved-stage",
+    name: "Staging web",
+    folderId: null,
+    config: { type: "ssh", config: { host: "stage.example", port: 22, username: "deploy" } },
+  },
+];
+
 const SCENARIO: VisualScenario = {
   builtinTypes: true,
+  extraConnections: SAVED,
   remoteDesktop: { width: 1280, height: 720 },
   answers: {
     remote_desktop_connect: "rd-session",
@@ -113,23 +135,60 @@ for (const theme of ["dark", "light"] as const) {
     await store(page, "openTransferViewTab", { remoteTabId: null });
     await page.locator(id("transfer-view")).waitFor();
 
-    await page.locator(id("transfer-view-remote-picker")).click();
+    await page.locator(id("transfer-view-remote-picker-toggle")).click();
     const listbox = page.locator(id("transfer-view-remote-picker-listbox"));
     await listbox.waitFor();
-    const options = listbox.locator('[role="option"]');
-    await expect(options).toHaveCount(3);
-    const twinA = listbox.locator(id("transfer-view-remote-option-tab-web-a"));
-    const twinB = listbox.locator(id("transfer-view-remote-option-tab-web-b"));
-    await expect(twinA.locator(".transfer-view__remote-option")).toHaveText("web-01");
-    await expect(twinB.locator(".transfer-view__remote-option")).toHaveText("web-01 (2)");
+    const groups = listbox.locator('[role="group"]');
+    const open = groups.nth(0);
+    const saved = groups.nth(1);
+    await expect(listbox.locator(".ui-combobox__group-label")).toHaveText(["Open", "Saved"]);
+    await expect(open.locator('[role="option"]')).toHaveCount(3);
+    const option = (value: string) => listbox.locator(`[data-value="${value}"]`);
+    const twinA = option("tab:tab-web-a");
+    const twinB = option("tab:tab-web-b");
+    await expect(twinA.locator(".ui-combobox__option-label")).toHaveText("web-01");
+    await expect(twinB.locator(".ui-combobox__option-label")).toHaveText("web-01 (2)");
     for (const twin of [twinA, twinB]) {
       await expect(twin).toContainText("deploy@web-01.example (SFTP)");
     }
-    await expect(listbox.locator('[role="option"]', { hasText: `${DESK} · SFTP` })).toContainText(
+    await expect(open.locator('[role="option"]', { hasText: `${DESK} · SFTP` })).toContainText(
       `ana@${DESK}`
     );
-    // Every option draws its tab's connection icon.
-    await expect(listbox.locator(".transfer-view__remote-option svg[data-icon]")).toHaveCount(3);
+    // Every open option draws its tab's connection icon.
+    await expect(open.locator(".ui-combobox__option-label svg[data-icon]")).toHaveCount(3);
+    // #9744: the saved connections not open, each with its icon and host.
+    for (const c of SAVED) {
+      const row = saved.locator(`[data-value="saved:${c.id}"]`);
+      await expect(row).toContainText(c.name);
+      await expect(row).toContainText(c.config.config.host);
+      await expect(row.locator("svg[data-icon]")).toHaveCount(1);
+    }
     await shot(page, testInfo, `picker-open-${theme}`, `the open remote picker (${theme})`);
   });
 }
+
+test.describe("at 800x600 (#9744)", () => {
+  test.use({ viewport: { width: 800, height: 600 } });
+
+  for (const theme of ["dark", "light"] as const) {
+    test(`the picker lists and searches saved connections (${theme})`, async ({
+      page,
+    }, testInfo) => {
+      await boot(page, SCENARIO, theme);
+      await addTwins(page);
+      await store(page, "openTransferViewTab", { remoteTabId: "tab-web-a" });
+      await page.locator(id("transfer-view")).waitFor();
+
+      await page.locator(id("transfer-view-remote-picker-toggle")).click();
+      const listbox = page.locator(id("transfer-view-remote-picker-listbox"));
+      await listbox.waitFor();
+      await expect(listbox.locator(".ui-combobox__group-label")).toHaveText(["Open", "Saved"]);
+      await shot(page, testInfo, `picker-saved-800-${theme}`, `Open and Saved groups (${theme})`);
+
+      await page.locator(id("transfer-view-remote-picker")).fill("vault");
+      await expect(listbox.locator('[role="option"]')).toHaveCount(1);
+      await expect(listbox.locator('[data-value="saved:saved-backup"]')).toBeVisible();
+      await shot(page, testInfo, `picker-search-800-${theme}`, `a search narrows it (${theme})`);
+    });
+  }
+});
