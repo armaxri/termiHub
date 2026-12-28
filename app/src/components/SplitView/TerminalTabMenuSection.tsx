@@ -8,8 +8,7 @@ import {
   runSessionMenuAction,
   useTerminalTabMenuState,
 } from "@/components/Terminal/useTerminalTabMenuState";
-import { stopSessionLogging } from "@/components/Terminal/sessionLoggingActions";
-import { useSessionLoggingStore } from "@/store/sessionLoggingState";
+import { TerminalSessionMenuItems } from "@/components/Terminal/TerminalSessionMenuItems";
 import type { TerminalTab } from "@/types/terminal";
 import { isPinned } from "@/utils/pinnedTabs";
 import { paneSessionKind, tabKindHoldsSession } from "@/utils/tabLiveSession";
@@ -56,9 +55,6 @@ export function TerminalTabMenuSection({
   const toggleZoomTab = useAppStore((s) => s.toggleZoomTab);
   const maximized = useAppStore((s) => s.zoomedTabId === tab.id);
   const textSizeOverride = useAppStore((s) => s.tabTextSize[tab.id]);
-  const logging = useSessionLoggingStore(
-    (s) => tab.sessionId != null && s.sessions.has(tab.sessionId)
-  );
   const { sessionAction, liveSession, automationRunning } = useTerminalTabMenuState(tab);
   const pinned = isPinned(tab);
   const isTerminal = tab.contentType === "terminal";
@@ -72,8 +68,6 @@ export function TerminalTabMenuSection({
     onRename,
     onPin: () => setTabPinned(tab.id, !pinned),
     pinned,
-    onStopLogging:
-      logging && tab.sessionId ? () => void stopSessionLogging(tab.sessionId!) : undefined,
     onToggleMaximize: () => toggleZoomTab(tab.id, tab.panelId),
     maximized,
     onEndSession: holdsSession && liveSession ? () => disconnectTab(tab.id) : undefined,
@@ -83,6 +77,7 @@ export function TerminalTabMenuSection({
             ? undefined
             : () => runAutomationIntoTab(tab.id, tab.panelId),
           broadcastSection: <TerminalBroadcastMenuItems tabId={tab.id} />,
+          sessionSection: <TerminalSessionMenuItems tab={tab} live={liveSession} />,
           onSave: () => saveTerminalToFile(tab.id),
           onOpenInEditor: () => openTerminalInEditor(tab.id, tab.title),
           onCopyAll: () => copyTerminalToClipboard(tab.id),

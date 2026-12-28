@@ -1,7 +1,7 @@
 /**
- * The tab context menu's "Stop automation" (#5818, slice 5) and "Stop
- * recording" (slice 8): the keyboard routes to the badges' Stop, shown only
- * while an automation is typing into the tab, or the tab is recorded.
+ * The tab context menu's "Stop automation" (#5818, slice 5) and the recording
+ * badge's Stop (slice 8): shown only while an automation is typing into the
+ * tab, or the tab is recorded.
  */
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { act } from "react";
@@ -94,16 +94,14 @@ describe("Tab — Stop automation (#5818)", () => {
     expect(item()).toBeNull();
   });
 
-  it("stops the recording of this tab from its badge and the context menu", () => {
+  // The menu's Stop recording row reads the store (#9750): TerminalSessionMenuItems.test.tsx.
+  it("stops the recording of this tab from its badge", () => {
     const stopRecording = vi.fn();
     renderTab(null, vi.fn(), stopRecording);
     const at = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
     act(() => at("tab-recording-badge-t1")!.click());
     act(() => at("tab-recording-badge-t1-action")!.click());
     expect(stopRecording).toHaveBeenCalledTimes(1);
-    expect(at("tab-context-stop-recording")?.textContent).toContain("Stop recording");
-    act(() => at("tab-context-stop-recording")!.click());
-    expect(stopRecording).toHaveBeenCalledTimes(2);
   });
 
   it("shows no recording on a tab that is not recorded", () => {

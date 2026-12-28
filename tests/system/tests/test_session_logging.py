@@ -31,6 +31,8 @@ import pytest
 from termihub_harness import LayoutUi, SessionLogUi, SystemTest, TabsUi, TerminalUi
 from termihub_harness.shell import ShellCommands
 from termihub_harness.ui.session_log import (
+    CONTEXT_LOGGING,
+    CONTEXT_SESSION,
     TRANSCRIPT_DIR,
     new_transcript,
     scratch_shell_env,
@@ -155,15 +157,21 @@ class TestSessionLogging(SessionLogUi, LayoutUi, TerminalUi, TabsUi, SystemTest)
         if self.logging_chip_shown():
             problems.append("the Stop logging chip shows for a tab that does not log")
 
-        # Its context menu offers the stop too; close it and stop from the mark.
+        # Its menu's Session ▸ shows Log session output ticked (#9750); close it,
+        # then stop from the mark.
         self.driver.context_menu(f"tab-{logged}")
         self.wait(
+            lambda: self.driver.exists(CONTEXT_SESSION),
+            what="the tab's Session row",
+        )
+        self.driver.click(CONTEXT_SESSION)
+        self.wait(
             self.context_menu_offers_stop_logging,
-            what="Stop logging output in the tab's context menu",
+            what="Log session output ticked in the tab's context menu",
         )
         self.driver.close_menus()
         self.wait(
-            lambda: not self.context_menu_offers_stop_logging(),
+            lambda: not self.driver.exists(CONTEXT_LOGGING),
             what="the tab's context menu to close",
         )
         self.stop_logging_from_mark(logged)

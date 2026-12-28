@@ -2511,6 +2511,7 @@ const en = {
   "terminal.textSize.biggerOff": "Already the largest text size, {size} px",
   "terminal.textSize.smallerOff": "Already the smallest text size, {size} px",
   // The tab menus' one Output ▸ row (#8978): Copy all, Save to file…, Open in editor.
+  "terminal.session.menu": "Session",
   "terminal.output.menu": "Output",
 
   // ── Terminal toolbar (#5756) ────────────────────────────────────────────
@@ -2596,8 +2597,6 @@ const en = {
   "broadcast.activeScope.all": "Scope: All terminals in this tab group",
   "broadcast.activeScope.panel": "Scope: All in this panel",
   "broadcast.activeScope.custom": "Scope: Custom selection",
-  "broadcast.menu.start": "Broadcast input…",
-  "broadcast.menu.stop": "Stop broadcast",
   "broadcast.menu.add": "Add to broadcast",
   "broadcast.menu.remove": "Remove from broadcast",
   "broadcast.pill.all": "Broadcast ({terminals})",

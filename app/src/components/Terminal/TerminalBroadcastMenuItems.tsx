@@ -1,11 +1,11 @@
-import { CircleMinus, CirclePlus, Radio } from "lucide-react";
-import { StopIcon } from "@/components/ui";
+import { CircleMinus, CirclePlus } from "lucide-react";
 import { t } from "@/i18n/catalog";
 import { useAppStore, resolveBroadcastTargetTabIds } from "@/store/appStore";
 import { withComposedLayout } from "@/store/layoutHelpers";
 import { useBroadcastRoles } from "@/store/useBroadcastRoles";
 import type { BroadcastRole } from "@/utils/broadcastRole";
 import { requestBroadcastScope } from "@/utils/broadcastScopeRequest";
+import { broadcastRow } from "./sessionActionRows";
 import { TabMenuItemRow } from "./TabMenuItemRow";
 import type { TabMenuItemEntry } from "./terminalTabMenuItems";
 
@@ -30,9 +30,11 @@ export interface TerminalBroadcastMenuActions {
 
 /**
  * The Broadcast rows of a terminal's menus (#9116), in the shared terminal
- * item list: "Broadcast input…" while none runs; while one runs, "Add to
- * broadcast" on a terminal in range that is not a member, "Remove from
- * broadcast" on a target (never on the source), then "Stop broadcast".
+ * item list: "Start broadcasting input…" while none runs; while one runs, "Add
+ * to broadcast" on a terminal in range that is not a member, "Remove from
+ * broadcast" on a target (never on the source), then "Stop broadcasting
+ * input". Start and Stop are the toolbar "…" menu's rows, words and key
+ * (`broadcastRow`, #9750).
  */
 export function terminalBroadcastMenuEntries(
   state: TerminalBroadcastMenuState,
@@ -43,8 +45,7 @@ export function terminalBroadcastMenuEntries(
       {
         kind: "item",
         testId: "tab-context-broadcast",
-        label: t("broadcast.menu.start"),
-        icon: Radio,
+        ...broadcastRow(false),
         onSelect: actions.onStart,
       },
     ];
@@ -71,8 +72,7 @@ export function terminalBroadcastMenuEntries(
   entries.push({
     kind: "item",
     testId: "tab-context-broadcast-stop",
-    label: t("broadcast.menu.stop"),
-    icon: StopIcon,
+    ...broadcastRow(true),
     onSelect: actions.onStop,
   });
   return entries;

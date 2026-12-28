@@ -373,10 +373,14 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   **Rename** in its menu. <kbd>Enter</kbd> or clicking elsewhere saves, <kbd>Escape</kbd> cancels,
   and an empty name brings back the tab's own name (the connection's). A zoomed tab, which has no
   tab strip, renames in a small dialog.
-- **Right-click** a tab for its menu: Rename, Pin tab (Unpin tab on a pinned one), Run
-  automation…, End session (or Disconnect), Maximize panel, **Text size ▸**, Horizontal scrolling,
+- **Right-click** a tab for its menu: Rename, Pin tab (Unpin tab on a pinned one), **Session ▸**
+  (Start broadcasting input…, Log session output, Start recording in “tab”), Run automation…, End
+  session (or Disconnect), Maximize panel, **Text size ▸**, Horizontal scrolling,
   the Move items, **Output ▸** (Copy all, Save to file…, Open in editor), Clear terminal, Reset
   terminal, Set color… and the Close items. The terminal's right-click menu shows the same items.
+  Broadcast, logging and recording read and show their key as in the toolbar's **More terminal
+  actions** menu and the command palette; started from a tab's menu, logging and recording act on
+  that tab.
 - **Reopen closed tab** brings back the tab you closed last: `Ctrl+Cmd+T` (macOS) or
   `Alt+Shift+T` (Windows, Linux), the command palette, the first of the Close items in every tab
   menu, or **Reopen “name”** in an empty window or panel. Press it again for the tab closed before
@@ -532,7 +536,8 @@ command palette, and every shortcut is a default you can rebind under **Settings
 
 - **Split right** (`Cmd+\` / `Alt+Shift+\`) and **Split down** (`Cmd+Shift+\` / `Alt+Shift+-`)
   split the active panel. They are also the split buttons in the toolbar and in a terminal's
-  right-click menu. The new panel opens empty and gets the focus (see
+  right-click menu, which also offers **Merge panel** while the window is split. The new panel
+  opens empty and gets the focus (see
   [An empty panel](#an-empty-panel)). Each split needs room for two panels side by side (Split
   right) or stacked (Split down). When the panel is too narrow or too short, that split's button
   and menu row are off and say why, for example "This panel is too narrow to split right".
@@ -720,8 +725,8 @@ running: nothing reconnects, and the scrollback comes along.
 Broadcast input sends what you type in one terminal to several terminals at once. Each terminal
 keeps its own output.
 
-1. Focus a terminal and choose **Start broadcasting input…** from the toolbar's **More terminal actions**
-   menu, or **Broadcast input…** from the terminal's tab menu or right-click menu.
+1. Focus a terminal and choose **Start broadcasting input…** from the toolbar's **More terminal
+   actions** menu, or from **Session ▸** in the terminal's tab menu or its right-click menu.
 2. Under **Broadcast to**, pick **All terminals in this tab group**, **All in this panel**,
    **Custom selection…** (tick the terminals) or a saved group. Each choice counts the connected
    terminals it reaches, yours included, and adds "+1 not connected" when a member would miss the
@@ -746,9 +751,9 @@ you type in also stops it.
 - Only connected terminals in the current tab group receive input; tabs that are not terminals
   are never targets. Under All terminals in this tab group, new terminals join automatically
   (under All in this panel, only new terminals in that panel).
-- While broadcast is on, a terminal's tab menu and right-click menu offer **Add to broadcast**
+- While broadcast is on, **Session ▸** in a terminal's tab menu and right-click menu offers **Add to broadcast**
   (a terminal of the source's tab group that is not a member), **Remove from broadcast** (a
-  target) and **Stop broadcast**, so one terminal can join or leave without starting over.
+  target) and **Stop broadcasting input**, so one terminal can join or leave without starting over.
   Under All terminals in this tab group or All in this panel, adding or removing a terminal
   this way switches the broadcast to a custom selection of its current members: the status-bar
   menu reads **Scope: Custom selection**, and new terminals no longer join automatically.
@@ -765,13 +770,14 @@ the tab closes. The file holds whatever the session showed, including passwords,
 that a command printed, so treat it like the session itself.
 
 - **Log one session** — choose **Log session output** from the toolbar's **More terminal actions**
-  menu (or bind a shortcut to **Log session output**). A notice names the transcript and offers
+  menu, which logs the active terminal, or from **Session ▸** in a terminal's tab menu or
+  right-click menu, which logs that terminal (or bind a shortcut to **Log session output**). A notice names the transcript and offers
   **Show in folder** (worded **Reveal in Finder** or **Show in File Explorer** on those systems).
   While it runs, the toolbar shows a **Stop logging** chip, whose tooltip names the file; click it
   to stop. The toolbar-started log prefixes each line with a timestamp.
 - **See which terminals log** — every logging terminal carries a scroll mark on its tab, also
   while another tab is shown. Click the mark and choose **Stop logging output** in its menu, or
-  choose it in the tab's context menu, to stop.
+  clear **Log session output** under **Session ▸** in the tab's menu, to stop.
 - **Stop and find the file** — when logging stops, a notice names the saved transcript with
   **Open** (in termiHub's editor) and **Show in folder**. **Open transcripts folder** under
   **Settings → Terminal → Session transcripts** opens the `sessions` folder at any time.
@@ -1164,7 +1170,8 @@ An automation types into a terminal for you: a recording of what you typed, or s
 together. Open the **Automations** view in the Activity Bar.
 
 1. **Record one:** click **Record automation** (in the Automations view, the terminal's … menu or
-   the command palette), type in the terminal, then click the **Stop recording** chip and
+   the command palette), or **Start recording in “tab”** under **Session ▸** in a terminal's tab
+   menu or right-click menu, which records that terminal, type in the terminal, then click the **Stop recording** chip and
    save the recording as a new automation.
 2. **Run it:** **Run** on its row types it into the active terminal. **Run on…** in the row's menu
    runs it on several connected terminals at once, after a confirmation that names each one.
