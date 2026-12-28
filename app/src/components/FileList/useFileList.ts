@@ -8,6 +8,7 @@ import { eventKeyMatches } from "@/services/keybindings";
 import { clock } from "@/utils/clock";
 import { typeAheadActive, typeAheadAppend, type TypeAheadState } from "@/utils/fileBrowserNav";
 import { isImeComposing } from "@/utils/imeComposition";
+import { isForeignEscape } from "@/components/Sidebar/connectionSelection";
 import { FILE_ROW_HEIGHT, nextFileListCursor } from "./fileListKeys";
 import { isTextFieldTarget } from "@/utils/textFieldTarget";
 
@@ -239,6 +240,8 @@ export function useFileList({
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (isTextFieldTarget(e.target) || isImeComposing(e) || e.defaultPrevented) return;
+    // An Escape from a dialog or menu portaled under the list is theirs (#9721).
+    if (isForeignEscape(e)) return;
     // The user moved on: a reveal still waiting must not pull the cursor back.
     pendingReveal.current = null;
     const cursor = entries[activeIndex];
