@@ -17,7 +17,8 @@ the run directory, so the telnet phase works on any macOS/Linux machine:
   shell gets the run's scratch ``HOME``, no history file and no rc files.
 * Two-byte commands the client sends (``IAC BRK``, ``IAC AYT``, ...) are
   recorded per session too (:attr:`TelnetSession.simple_commands`), so a test
-  can prove a telnet break reached the server (#9569).
+  can prove a telnet break reached the server (#9569). An Are You There gets
+  the answer a live server gives, ``[Yes]`` on a line of its own (#9596).
 
 :meth:`TelnetServer.drop_all` closes every client socket from the server side
 (the "server went away" case). Only processes this object spawned are ever
@@ -47,6 +48,10 @@ from typing import Callable, Optional
 IAC, DONT, DO, WONT, WILL, SB, SE = 255, 254, 253, 252, 251, 250, 240
 #: Break (RFC 854): the NVT BREAK a telnet client sends as ``IAC BRK``.
 BRK = 243
+#: Are You There (RFC 854): the client asks whether the server is still alive.
+AYT = 246
+#: What this server answers to ``IAC AYT``.
+AYT_ANSWER = "[Yes]"
 OPT_ECHO, OPT_SGA, OPT_TTYPE, OPT_NAWS = 1, 3, 24, 31
 TTYPE_IS, TTYPE_SEND = 0, 1
 
@@ -160,6 +165,11 @@ class TelnetSession:
     def breaks(self) -> int:
         """How many ``IAC BRK`` the client sent."""
         return self.simple_commands.count(BRK)
+
+    @property
+    def ayts(self) -> int:
+        """How many ``IAC AYT`` the client sent."""
+        return self.simple_commands.count(AYT)
 
     def client_will(self, option: int) -> bool:
         return (WILL, option) in self.commands
@@ -298,7 +308,12 @@ class TelnetServer:
         def _send(data: bytes) -> None:
             client.sendall(data)
 
-        iac = IacFilter(on_command, on_subneg, session.simple_commands.append)
+        def on_simple(byte: int) -> None:
+            session.simple_commands.append(byte)
+            if byte == AYT:
+                _send(f"\r\n{AYT_ANSWER}\r\n".encode())
+
+        iac = IacFilter(on_command, on_subneg, on_simple)
         try:
             _send(bytes([IAC, WILL, OPT_ECHO, IAC, WILL, OPT_SGA, IAC, DO, OPT_NAWS, IAC, DO, OPT_TTYPE]))
             reader = _LineReader(client, iac)
