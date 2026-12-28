@@ -41,7 +41,11 @@ import { createOrderedSender, type OrderedSender } from "@/utils/orderedSender";
 import { supersedesQueuedInput, type QueuedInput } from "./remoteDesktopInputQueue";
 import { subscribeGuarded } from "./useTauriListener";
 import { toast } from "@/components/ui";
-import { resizeRefusalReason, type ResizeRefusal } from "@/components/RemoteDesktop/resizeRefusal";
+import {
+  RESIZE_REFUSED_FALLBACK,
+  resizeRefusalReason,
+  type ResizeRefusal,
+} from "@/components/RemoteDesktop/resizeRefusal";
 import { backendErrorMessage, isAuthFailure, parseBackendError } from "@/utils/backendErrorCode";
 import {
   connectionErrorKindFromCode,
@@ -719,12 +723,18 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
           frontendLog("remote_desktop", `resize failed: ${reason}`);
           // The session keeps its size and the canvas scales locally; the
           // toolbar says so for as long as it lasts (#9768).
-          setResizeRefusal({ sessionId: id, reason: resizeRefusalReason(reason), request });
-          // Tell the user why the remote did not follow the tab, once per session.
+          const plain = resizeRefusalReason(reason);
+          setResizeRefusal({ sessionId: id, reason: plain, request });
+          // Tell the user why the remote did not follow the tab, once per session,
+          // in the same plain words as the scaling menu; the backend's own
+          // wording stays in the log above (#9889).
           if (resizeNoticeSessionRef.current === id) return;
           resizeNoticeSessionRef.current = id;
           // toast-policy: explains-outcome — the remote did not follow the tab size, and this says why
-          toast.info("Remote desktop not resized", { id: `rd-resize-${id}`, description: reason });
+          toast.info("Remote desktop not resized", {
+            id: `rd-resize-${id}`,
+            description: `${plain} ${RESIZE_REFUSED_FALLBACK}`,
+          });
         }
       );
     },
