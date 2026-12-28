@@ -1,9 +1,18 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ComboboxOptionProps } from "@/hooks/useComboboxListNav";
 import { CutName, TruncatedText } from "@/components/ui/TruncatedText";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { ExternalMark } from "@/components/ui/ExternalMark";
 import { blockedMark } from "@/components/Sidebar/wordMark";
+import { RowMenu } from "@/components/ui/RowMenu";
+import { useModalPortalContainer } from "@/components/ui/Modal";
+import {
+  ROW_ACTION_BUTTON_SIZE,
+  ROW_REVEAL_CLASS,
+  rowActionsClassName,
+} from "@/components/ui/rowState";
+import { treeRowKeyShortcuts } from "@/utils/treeRowKeys";
+import { tf } from "@/i18n/catalog";
 import { isDisabled, opensAnotherSession, type PaletteEntry } from "./paletteEntry";
 import { rowBlockedReason } from "./paletteRowText";
 import { PaletteOptionIcon } from "./PaletteOptionIcon";
@@ -24,6 +33,18 @@ interface PaletteOptionProps {
   active: boolean;
   context: PaletteTrailContext;
   activate: PaletteActivate;
+  /**
+   * The row's one menu (#9780): right-click, its "…" and Shift+F10 show it.
+   * Only a "Recent" row has one.
+   */
+  menu?: RowMenuSpec;
+}
+
+/** A row's menu and where focus goes when it closes. */
+export interface RowMenuSpec {
+  items: ReactNode;
+  /** The menu's close handler: the palette hands focus back to its field. */
+  onCloseAutoFocus: (event: Event) => void;
 }
 
 /**
@@ -124,7 +145,10 @@ export function PaletteOption({
   active,
   context,
   activate,
+  menu,
 }: PaletteOptionProps): React.ReactElement {
+  // The palette keeps pointer events and focus inside itself: its menus open in it.
+  const container = useModalPortalContainer();
   const disabled = isDisabled(entry);
   // The option's role and state are spelled out so the a11y lint sees them.
   const { role: _role, "aria-selected": selected, onClick: select, ...optionProps } = comboboxProps;
@@ -145,7 +169,7 @@ export function PaletteOption({
       else select();
     },
   };
-  return (
+  const row = (more: React.ReactElement | null) => (
     <li
       role="option"
       aria-selected={selected}
@@ -153,9 +177,10 @@ export function PaletteOption({
       {...pointer}
       aria-disabled={disabled || undefined}
       aria-describedby={reasonId ?? descriptionId ?? anotherId}
+      aria-keyshortcuts={menu ? treeRowKeyShortcuts({ delete: true }) : undefined}
       className={`command-palette__item${active ? " command-palette__item--active" : ""}${
         disabled ? " command-palette__item--disabled" : ""
-      }`}
+      }${menu ? ` ${ROW_REVEAL_CLASS}${active ? " ui-row--selected" : ""}` : ""}`}
       data-testid={`command-palette-item-${entry.key}`}
     >
       <span className="command-palette__icon" aria-hidden="true">
@@ -171,6 +196,25 @@ export function PaletteOption({
         <PaletteReason id={reasonId} entryKey={entry.key} reason={reason} />
       ) : null}
       <PaletteOptionTrail entry={entry} context={context} anotherId={anotherId} />
+      {more}
     </li>
+  );
+  if (!menu) return row(null);
+  // A listbox row may own nothing focusable (#4559): its "…" is pointer-only,
+  // and Shift+F10 on the search field opens the same menu.
+  return (
+    <RowMenu
+      items={menu.items}
+      label={tf("rowMenu.more", { name: entry.label })}
+      container={container}
+      buttonSize={ROW_ACTION_BUTTON_SIZE}
+      buttonClassName={`command-palette__more ${rowActionsClassName()}`}
+      buttonPointerOnly
+      onCloseAutoFocus={menu.onCloseAutoFocus}
+      buttonTestId={`command-palette-recent-more-${entry.key}`}
+      contextTestId={`command-palette-recent-menu-${entry.key}`}
+    >
+      {row}
+    </RowMenu>
   );
 }

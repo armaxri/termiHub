@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAppStore } from "@/store/appStore";
-import { paletteRecents } from "./paletteRecents";
+import { paletteRecents, subscribePaletteRecents } from "./paletteRecents";
 import { emptyQuerySections, searchSections } from "./paletteRanking";
 import type { PaletteEntry, PaletteMode, PaletteSection } from "./paletteEntry";
 
@@ -17,7 +17,10 @@ interface PaletteQuery {
   escapeGoesBack: boolean;
   /** Back to the root list, with a fresh query. */
   goBack: () => void;
-  /** What was picked lately (#6478), read each time the palette opens. */
+  /**
+   * What was picked lately (#6478), read each time the palette opens and
+   * after a row is removed or the list cleared (#9780).
+   */
   recentKeys: readonly string[];
 }
 
@@ -57,6 +60,9 @@ export function usePaletteQuery(open: boolean): PaletteQuery {
       setRecentKeys(paletteRecents());
     }
   }, [open, startPicker]);
+
+  // A remove, a clear or an Undo (#9780) is listed at once, the palette open.
+  useEffect(() => subscribePaletteRecents(() => setRecentKeys(paletteRecents())), []);
 
   const escapeGoesBack = mode !== "root" && rootShown;
   return { query, setQuery, mode, setMode, escapeGoesBack, goBack, recentKeys };

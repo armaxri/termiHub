@@ -236,3 +236,9 @@
 .command-palette__picker:focus-visible {
   color: var(--text-primary);
 }
+
+/* A Recent row's "…" (#9780): last on the row, shown on hover and while the
+   row is highlighted, as every list row's (row.css). */
+.command-palette__more {
+  flex-shrink: 0;
+}
