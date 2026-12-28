@@ -52,6 +52,8 @@ const FILE_CONTEXTS: Record<string, LocalKeyContextId[]> = {
   // Leftover saved secrets list its rows like the connection tree (#9321).
   "components/Settings/SavedConnectionSecretsSettings.tsx": ["treeRow"],
   "components/ui/SidebarSearch.tsx": ["sidebarSearch"],
+  // A palette Recent row names its menu and Delete keys (#9780).
+  "components/CommandPalette/PaletteOption.tsx": ["palette"],
   "components/Terminal/TerminalSearchBar.tsx": ["terminalSearch"],
   "components/TransferView/TransferView.tsx": ["transferList"],
   "components/TransferView/TransferPane.tsx": ["transferList"],
@@ -68,6 +70,10 @@ const DYNAMIC_VALUES: Record<string, () => string[]> = {
     treeRowKeyShortcuts({ rename: true, delete: true }),
   ],
   "treeRowKeyShortcuts({ delete: true })": () => [treeRowKeyShortcuts({ delete: true })],
+  // A palette Recent row (#9780); any other palette row declares none.
+  "menu ? treeRowKeyShortcuts({ delete: true }) : undefined": () => [
+    treeRowKeyShortcuts({ delete: true }),
+  ],
   shortcuts: () => Object.values(SERVICE_ROW_SHORTCUTS),
   "stepKeyShortcuts()": () => [stepKeyShortcuts(true), stepKeyShortcuts(false)],
   "findOptionAriaKeyShortcut(option, mac)": () =>
