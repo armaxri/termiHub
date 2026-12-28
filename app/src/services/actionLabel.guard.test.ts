@@ -23,11 +23,13 @@ const ROW_TAGS = ["MenuItem", "MenuCheckboxItem", "MenuRadioItem", "ContextMenuI
 /**
  * Rows allowed to show a key under another name, as `file → actions`: submenu
  * target rows, whose parent item names the action ("Move to panel ▸ Left",
- * "Move to window ▸ New window"). Every other menu is named by its action
- * (#8743).
+ * "Move to window ▸ New window"), and the gear menu's release notes row,
+ * which names the version it opens ("Release notes for v0.1.0", #9777).
+ * Every other menu is named by its action (#8743).
  */
 const EXEMPT: Readonly<Record<string, readonly string[]>> = {
   "Terminal/TabManagementMenu.tsx": ["`move-tab-to-panel-${target.direction}`"],
+  "ActivityBar/ActivityBar.tsx": ["release-notes"],
 };
 
 function sourceFiles(dir: string): string[] {
@@ -177,7 +179,8 @@ function typedPaletteNames(src: string): string[] {
     const patterns = [
       new RegExp(`<Tooltip\\s+content="${name}"`),
       new RegExp(`>\\s*${name}\\s*</(?:${ROW_TAGS.join("|")})>`),
-      new RegExp(`\\blabel:\\s*"${name}"`),
+      // A menu entry built as data: the label and the `onSelect` of one object.
+      new RegExp(`\\blabel:\\s*"${name}"[^{}]*\\bonSelect\\b`),
     ];
     if (patterns.some((p) => p.test(src))) hits.push(action);
   }
@@ -201,6 +204,8 @@ describe("a row or tooltip offering a palette command shows its bound key (#9777
       typedPaletteNames(`<MenuItem onSelect={go}>\n  <Info />\n  About termiHub\n</MenuItem>`)
     ).toEqual(["about"]);
     expect(typedPaletteNames(`{ key, label: "Log viewer", onSelect }`)).toEqual(["log-viewer"]);
+    // A settings section or a dialog title of the same name is no entry point.
+    expect(typedPaletteNames(`{ id: "updates", label: "Updates" }`)).toEqual([]);
     expect(typedPaletteNames(`<MenuItem>{actionLabel("about")}</MenuItem>`)).toEqual([]);
   });
 });

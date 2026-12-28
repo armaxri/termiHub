@@ -6,7 +6,6 @@ import type { AppSettings, SavedConnection } from "@/types/connection";
 import type { SshConfigImportConnection } from "@/types/generated/SshConfigImportConnection";
 import { TooltipProvider } from "@/components/ui";
 import { tooltipOf, withTooltip } from "@/test/tooltip";
-import { clearOverrides, getActionAccelerator, setOverride } from "@/services/keybindings";
 import { actionTitle } from "@/services/actionLabel";
 import { useLocalShellSources } from "@/store/localShellChoices";
 import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";

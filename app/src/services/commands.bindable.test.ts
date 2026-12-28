@@ -249,12 +249,14 @@ describe("New remote agent… is bindable like New connection… (#9777)", () =>
   });
 
   it("shows a bound key on its palette row", () => {
-    const row = () => newAgentRow();
-    expect(row()?.kind === "command" && row()?.accelerator).toBeNull();
+    const accelerator = () => {
+      const row = newAgentRow();
+      return row?.kind === "command" ? row.accelerator : undefined;
+    };
+    expect(accelerator()).toBeNull();
     setOverride("new-remote-agent", COMBO);
-    const accelerator = getActionAccelerator("new-remote-agent");
-    expect(accelerator).toMatch(/K$/);
-    expect(row()?.kind === "command" && row()?.accelerator).toBe(accelerator);
+    expect(getActionAccelerator("new-remote-agent")).toMatch(/K$/);
+    expect(accelerator()).toBe(getActionAccelerator("new-remote-agent"));
   });
 });
 
