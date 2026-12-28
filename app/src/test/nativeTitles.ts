@@ -1,8 +1,13 @@
 /**
- * Finds native `title=` tooltips in component sources, for the guards that
- * keep every hover hint on the shared `Tooltip` (#8716, #9779). A native
- * tooltip looks different, opens after a different delay and never shows on
- * keyboard focus.
+ * Finds native `title=` attributes in component source, for the guards that
+ * keep a surface on the one shared `Tooltip`: the status bar (#8716), the tab
+ * strip (#9751) and the palette, shortcut lists and Settings (#9779). A
+ * native title looks different from the themed tooltip, opens after a
+ * different delay, is not reachable by focus, and shows over every descendant
+ * without a title of its own, so it stacks on top of a child's shared
+ * tooltip. A component prop named `title` (a dialog's, an empty state's) is
+ * fine: only lowercase, intrinsic elements count, plus the components a guard
+ * names as forwarding `title` to the DOM.
  */
 import { readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";

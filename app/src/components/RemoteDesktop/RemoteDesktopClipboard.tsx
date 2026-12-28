@@ -2,13 +2,16 @@ import { useCallback, type RefObject } from "react";
 import { Download, FileDown, Upload } from "lucide-react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { Button, Textarea, toast } from "@/components/ui";
-import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
 import type { RemoteClipboardFile } from "@/types/remoteDesktop";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { RemoteDesktopClipboardImage } from "./RemoteDesktopClipboardImage";
 import { RemoteDesktopPopover } from "./RemoteDesktopPopover";
+import {
+  RemoteDesktopPopoverAction,
+  RemoteDesktopPopoverActions,
+} from "./RemoteDesktopPopoverAction";
 
 interface RemoteDesktopClipboardProps {
   /** The graphical session (null before it has an id: no image section). */
@@ -102,30 +105,24 @@ export function RemoteDesktopClipboard({
           placeholder="Text the remote copies shows here. Type or paste text to send…"
           data-testid="remote-desktop-clipboard-text"
         />
-        <div className="rd-clipboard__actions">
+        <RemoteDesktopPopoverActions>
           {!viewOnly && (
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<Upload size={ICON_SIZE.sm} />}
+            <RemoteDesktopPopoverAction
+              icon={Upload}
+              label="Send to remote"
               onClick={onSend}
               pendingLabel="Sending…"
               data-testid="remote-desktop-clipboard-send"
-            >
-              Send to remote
-            </Button>
+            />
           )}
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<Download size={ICON_SIZE.sm} />}
+          <RemoteDesktopPopoverAction
+            icon={Download}
+            label="Copy to this computer"
             disabled={draft === ""}
             onClick={handleCopyText}
             data-testid="remote-desktop-clipboard-copy-text"
-          >
-            Copy to this computer
-          </Button>
-        </div>
+          />
+        </RemoteDesktopPopoverActions>
       </section>
       {sessionId && <RemoteDesktopClipboardImage sessionId={sessionId} viewOnly={viewOnly} />}
       {files.length > 0 && (
@@ -142,18 +139,15 @@ export function RemoteDesktopClipboard({
               </span>
             ))}
           </div>
-          <div className="rd-clipboard__actions">
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<FileDown size={ICON_SIZE.sm} />}
+          <RemoteDesktopPopoverActions>
+            <RemoteDesktopPopoverAction
+              icon={FileDown}
+              label="Copy files to this computer"
               onClick={onCopyFiles}
               pendingLabel="Preparing…"
               data-testid="remote-desktop-clipboard-copy-files"
-            >
-              Copy files to this computer
-            </Button>
-          </div>
+            />
+          </RemoteDesktopPopoverActions>
         </section>
       )}
     </RemoteDesktopPopover>

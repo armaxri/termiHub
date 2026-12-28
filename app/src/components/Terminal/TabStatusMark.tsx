@@ -1,5 +1,6 @@
 import type { TabStatus } from "@/utils/tabStatus";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { Tooltip } from "@/components/ui/Tooltip";
 import type { SessionEndKind } from "./dropCopy";
 import { STATUS_ICON, isCalmSessionEnd, sessionEndMarkIcon } from "./tabStatusIcons";
 import "./TabBar.css";
@@ -24,11 +25,17 @@ export interface TabStatusMarkProps {
    * assistive tech and without a tooltip, so the state is not said twice.
    */
   decorative?: boolean;
+  /**
+   * Whether the mark opens its own tooltip (the shared `Tooltip`, #9751).
+   * `false` inside a tab: the tab's own tooltip names its state, so hovering
+   * the mark shows that one tooltip, not a second.
+   */
+  tooltip?: boolean;
 }
 
 /**
  * A tab's status mark: one silhouette per state, coloured per state,
- * named by its tooltip and accessible name. An ended session's mark follows
+ * named by its tooltip (the shared `Tooltip`) and accessible name. An ended session's mark follows
  * its cause (#8279), with the session-end notice's icon and tone. The tab strip and the agent
  * sidebar's session rows (#7498) draw the same mark for the same session,
  * as do the tab list's rows and its "N more" button (#7935).
@@ -40,16 +47,15 @@ export function TabStatusMark({
   testId,
   className,
   decorative = false,
+  tooltip = true,
 }: TabStatusMarkProps) {
   const end = endKind && (status === "disconnected" || status === "exited") ? endKind : undefined;
   const StatusIcon = end ? sessionEndMarkIcon(end) : STATUS_ICON[status];
   const endClass = end
     ? ` tab__state-dot--end-${end}${isCalmSessionEnd(end) ? " tab__state-dot--calm" : ""}`
     : "";
-  const named = decorative
-    ? { "aria-hidden": true }
-    : { role: "img", "aria-label": label, title: label };
-  return (
+  const named = decorative ? { "aria-hidden": true } : { role: "img", "aria-label": label };
+  const mark = (
     <span
       className={`tab__state-dot tab__state-dot--${status}${endClass}${className ? ` ${className}` : ""}`}
       {...named}
@@ -61,5 +67,12 @@ export function TabStatusMark({
         className={status === "connecting" ? "motion-essential-spinner" : undefined}
       />
     </span>
+  );
+  return decorative || !tooltip ? (
+    mark
+  ) : (
+    <Tooltip content={label} side="bottom">
+      {mark}
+    </Tooltip>
   );
 }

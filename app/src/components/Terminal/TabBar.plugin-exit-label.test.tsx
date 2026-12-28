@@ -121,7 +121,10 @@ describe("TabBar — a crashed plugin tab's mark (#8288)", () => {
       const dot = dotFor("t1");
       expect(dot?.className).toContain("tab__state-dot--failed");
       expect(dot?.getAttribute("aria-label")).toBe(PLUGIN_EXIT_HEADINGS[kind]);
-      expect(dot?.getAttribute("title")).toBe(PLUGIN_EXIT_HEADINGS[kind]);
+      // The tab\'s one tooltip names the state (#9751).
+      expect(dot?.closest("[data-tooltip]")?.getAttribute("data-tooltip")).toContain(
+        PLUGIN_EXIT_HEADINGS[kind]
+      );
     }
   );
 

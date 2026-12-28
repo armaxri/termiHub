@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ImageDown, ImageUp } from "lucide-react";
-import { Button, toast } from "@/components/ui";
+import { toast } from "@/components/ui";
 import {
   remoteDesktopClipboardImageStatus,
   remoteDesktopCopyClipboardImage,
@@ -9,8 +9,11 @@ import {
 import type { ClipboardImageInfo, ClipboardImageStatus } from "@/types/remoteDesktop";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
+import {
+  RemoteDesktopPopoverAction,
+  RemoteDesktopPopoverActions,
+} from "./RemoteDesktopPopoverAction";
 
-import { ICON_SIZE } from "@/components/ui/iconSize";
 interface RemoteDesktopClipboardImageProps {
   /** The graphical session whose clipboard image this section drives. */
   sessionId: string;
@@ -104,32 +107,26 @@ export function RemoteDesktopClipboardImage({
           ? `Remote image · ${formatDimensions(status.image)}`
           : "The remote has not copied an image"}
       </span>
-      <div className="rd-clipboard__actions">
+      <RemoteDesktopPopoverActions>
         {status.image && (
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<ImageDown size={ICON_SIZE.sm} />}
+          <RemoteDesktopPopoverAction
+            icon={ImageDown}
+            label="Copy image to this computer"
             onClick={handleCopy}
             pendingLabel="Copying…"
             data-testid="remote-desktop-clipboard-copy-image"
-          >
-            Copy image to this computer
-          </Button>
+          />
         )}
         {!viewOnly && (
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<ImageUp size={ICON_SIZE.sm} />}
+          <RemoteDesktopPopoverAction
+            icon={ImageUp}
+            label="Send image to remote"
             onClick={handleSend}
             pendingLabel="Sending…"
             data-testid="remote-desktop-clipboard-send-image"
-          >
-            Send image to remote
-          </Button>
+          />
         )}
-      </div>
+      </RemoteDesktopPopoverActions>
     </section>
   );
 }

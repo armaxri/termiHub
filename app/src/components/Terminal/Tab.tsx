@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { sortableTransform } from "@/components/ui/sortableTransform";
 import { pointerDragAttributes } from "@/components/ui/dragAttributes";
@@ -32,7 +32,9 @@ import { STATUS_LABELS } from "./tabStatusIcons";
 // Re-exported for the tab list and the tests, which read them from here.
 export { STATUS_ICON, STATUS_LABELS } from "./tabStatusIcons";
 import {
+  Badge,
   Tooltip,
+  TooltipLines,
   ContextMenuContent,
   ContextMenuRoot,
   ContextMenuTrigger,
@@ -303,6 +305,33 @@ export function pinnedTabTooltip(name: string, stateLabel: string | undefined): 
   return [name, stateLabel, pinnedTabHint()].filter(Boolean).join("\n");
 }
 
+/**
+ * Whether the pointer at `target` rests on something inside `tab` that has
+ * hover help of its own (#9751): the ×, the pin, a badge, the ∞. Each wraps
+ * itself in the shared `Tooltip` (or a menu trigger), which marks it with
+ * Radix's `data-state`; the tab's own tooltip then stays shut, so one hover
+ * shows one tooltip.
+ */
+export function ownTooltipUnder(target: EventTarget | null, tab: Element): boolean {
+  if (!(target instanceof Element)) return false;
+  const owner = target.closest("[data-state]");
+  return owner !== null && owner !== tab && tab.contains(owner);
+}
+
+/**
+ * A tab's tooltip lines (#9751): its full title (with a serial port, an
+ * editor's path and host, an unsaved note), then its state and unseen
+ * activity, then how to unpin a pinned tab.
+ */
+export function tabTooltipLines(
+  title: string,
+  state: string | undefined,
+  pinned: boolean
+): string[] {
+  const text = pinned ? pinnedTabTooltip(title, state) : [title, state].filter(Boolean).join("\n");
+  return text.split("\n").filter((line) => line.trim() !== "");
+}
+
 export function Tab({
   tab,
   tabPanelId,
@@ -430,11 +459,26 @@ export function Tab({
   const statusLabel =
     shownStatus && (statusLabelProp ?? serviceState?.word ?? STATUS_LABELS[shownStatus]);
   const pinned = isPinned(tab);
-  // An unavailable agent's placeholder says why it has no session (#9386).
-  const agentErrorTooltip =
-    tab.contentType === "agent-error" && statusLabel ? `${tabTooltip}\n${statusLabel}` : tabTooltip;
   // The shown tab's output is in view: it never carries the mark (#8360).
   const shownActivity = tab.isActive ? undefined : activity;
+  // The tab's one tooltip (#9751): its full title, its state (an unavailable
+  // agent's placeholder says why it has no session, #9386), its unseen
+  // activity, and a pinned tab's hint (#8364). The status and activity marks
+  // inside the tab have no tooltip of their own; this one names them.
+  const tooltipLines = tabTooltipLines(
+    tabTooltip,
+    [statusLabel, shownActivity && TAB_ACTIVITY_LABELS[shownActivity]].filter(Boolean).join(", ") ||
+      undefined,
+    pinned
+  );
+  // Opened by the pointer resting on the tab body only: never over the ×, the
+  // pin or a badge, which show their own (#9751), and not on keyboard focus,
+  // where the tab's accessible name already says its name and state.
+  const [tipOpen, setTipOpen] = useState(false);
+  const pointerOnBody = useRef(false);
+  const onTipOpenChange = useCallback((next: boolean) => {
+    setTipOpen(next && pointerOnBody.current);
+  }, []);
   const pinHint = pinned ? pinnedTabHint() : "";
   // A compact pinned tab's short label (#8364): only shown while the pinned
   // group is icon-only (TabBar.css), so crowded pinned tabs differ.
@@ -514,16 +558,16 @@ export function Tab({
       }}
       // Double-click renames, as in the menu (#6161).
       onDoubleClick={onRename ? () => onRename() : undefined}
-      title={
-        pinned
-          ? pinnedTabTooltip(
-              tabTooltip,
-              [statusLabel, shownActivity && TAB_ACTIVITY_LABELS[shownActivity]]
-                .filter(Boolean)
-                .join(", ") || undefined
-            )
-          : agentErrorTooltip
-      }
+      onPointerOver={(e) => {
+        const own = ownTooltipUnder(e.target, e.currentTarget);
+        pointerOnBody.current = !own;
+        if (own) setTipOpen(false);
+      }}
+      onPointerLeave={() => {
+        pointerOnBody.current = false;
+      }}
+      // The tooltip's text, where the system harness reads it without hovering.
+      data-tooltip={tooltipLines.join("\n")}
       data-testid={`tab-${tab.id}`}
       data-title-floor={titleFloor > 0 ? titleFloor : undefined}
       data-title-reserve={titleReserve > 0 ? titleReserve : undefined}
@@ -557,6 +601,7 @@ export function Tab({
           status={shownStatus}
           endKind={endKind}
           label={statusLabel}
+          tooltip={false}
           testId={`tab-state-dot-${tab.id}`}
         />
       )}
@@ -596,7 +641,11 @@ export function Tab({
       )}
       {/* The shown tab's output is in view: it never carries the mark. */}
       {shownActivity && (
-        <TabActivityMark activity={shownActivity} testId={`tab-activity-${tab.id}`} />
+        <TabActivityMark
+          activity={shownActivity}
+          tooltip={false}
+          testId={`tab-activity-${tab.id}`}
+        />
       )}
       {broadcast && (
         <BroadcastRoleBadge
@@ -639,24 +688,27 @@ export function Tab({
           opened as a `remote-session`. Every other connection type is
           multi-instance and dies with the window, so it carries no marker. */}
       {tab.persistentConnectionId && tab.config?.type === "remote-session" && (
-        <span
-          className="tab__persistent-badge"
-          role="img"
-          aria-label="Background session"
-          title="Background session — lives on the agent and survives closing termiHub and restarting this machine."
-          data-testid={`tab-persistent-badge-${tab.id}`}
+        <Tooltip
+          content="Background session — lives on the agent and survives closing termiHub and restarting this machine."
+          side="bottom"
         >
-          <span aria-hidden>∞</span>
-        </span>
+          <span
+            className="tab__persistent-badge"
+            role="img"
+            aria-label="Background session"
+            data-testid={`tab-persistent-badge-${tab.id}`}
+          >
+            <span aria-hidden>∞</span>
+          </span>
+        </Tooltip>
       )}
+      {/* A word, so the shared badge (#9674, #9751). */}
       {tab.spawned && (
-        <span
-          className="tab__spawned-badge"
-          title="Spawned container"
-          data-testid={`tab-spawned-badge-${tab.id}`}
-        >
-          Spawned
-        </span>
+        <Tooltip content="Spawned container" side="bottom">
+          <Badge tone="info" className="tab__spawned" data-testid={`tab-spawned-badge-${tab.id}`}>
+            Spawned
+          </Badge>
+        </Tooltip>
       )}
       {/* Unencrypted marker (#5749): a telnet session sends everything,
           passwords included, in clear text. Icon-only in the tab (#5827) so
@@ -770,9 +822,20 @@ export function Tab({
     <MenuAfterCloseContext.Provider value={afterClose}>
       <ContextMenuRoot onOpenChange={(open) => onContextMenuOpenChange?.(open)}>
         {/* No menu on a tab being renamed: a right-click edits the text. */}
-        <ContextMenuTrigger asChild disabled={rename !== undefined}>
-          {tabElement}
-        </ContextMenuTrigger>
+        {/* The tab's own tooltip (#9751), the shared one: none while it is
+            being renamed, where the field takes the pointer. */}
+        <Tooltip
+          content={<TooltipLines lines={tooltipLines} />}
+          side="bottom"
+          closeOnLeave
+          open={tipOpen}
+          onOpenChange={onTipOpenChange}
+          disabled={rename !== undefined}
+        >
+          <ContextMenuTrigger asChild disabled={rename !== undefined}>
+            {tabElement}
+          </ContextMenuTrigger>
+        </Tooltip>
         <ContextMenuContent onCloseAutoFocus={afterClose.onCloseAutoFocus}>
           <TabMenuEntries entries={menuEntries} />
         </ContextMenuContent>

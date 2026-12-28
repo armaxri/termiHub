@@ -1,5 +1,6 @@
 import { Keyboard, Radio } from "lucide-react";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { broadcastBadgeLabel, type BroadcastCue } from "@/utils/broadcastRole";
 
 /** Props for {@link BroadcastRoleBadge}. */
@@ -31,19 +32,25 @@ export function BroadcastRoleBadge({
 }: BroadcastRoleBadgeProps) {
   if (cue.role === "none") return null;
   const label = broadcastBadgeLabel(cue);
-  return (
+  const badge = (
     <span
       className={`broadcast-role-badge broadcast-role-badge--${cue.role}${className ? ` ${className}` : ""}`}
       data-role={cue.role}
       data-testid={testId}
-      {...(decorative
-        ? { "aria-hidden": true }
-        : { role: "img", "aria-label": label, title: label })}
+      {...(decorative ? { "aria-hidden": true } : { role: "img", "aria-label": label })}
     >
       <span className="broadcast-role-badge__radio">
         <Radio size={ICON_SIZE.xs} aria-hidden />
       </span>
       {cue.role === "source" && <Keyboard size={ICON_SIZE.xs} aria-hidden />}
     </span>
+  );
+  // Its words in the shared tooltip (#9751), never a native title.
+  return decorative ? (
+    badge
+  ) : (
+    <Tooltip content={label} side="bottom">
+      {badge}
+    </Tooltip>
   );
 }

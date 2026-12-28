@@ -51,6 +51,8 @@ let root: Root;
  */
 export async function render() {
   await act(async () => {
+    // The app root's tooltip provider: an open tab's marks explain themselves
+    // in the shared tooltip (#9751).
     root.render(withTooltip(React.createElement(CommandPalette)));
   });
   await flushAsync();

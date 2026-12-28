@@ -153,7 +153,7 @@ describe("middle truncation (#5827)", () => {
     const name = "Production database replica 12";
     renderTabs([makeTab("a", name)]);
     const tab = q("tab-a")!;
-    expect(tab.getAttribute("title")).toBe(name);
+    expect(tab.getAttribute("data-tooltip")).toBe(name);
     expect(tab.querySelector(".tab__title")!.textContent).toBe(name);
   });
 
@@ -164,7 +164,9 @@ describe("middle truncation (#5827)", () => {
         config: { type: "serial", config: { port: "/tmp/ttyV0", baudRate: 115200 } },
       }),
     ]);
-    expect(q("tab-a")!.getAttribute("title")).toBe("sys-pr-serial-virtual-d46c8e21 · /tmp/ttyV0");
+    expect(q("tab-a")!.getAttribute("data-tooltip")).toBe(
+      "sys-pr-serial-virtual-d46c8e21 · /tmp/ttyV0"
+    );
   });
 
   it("does not repeat a port the serial title already names", () => {
@@ -174,7 +176,7 @@ describe("middle truncation (#5827)", () => {
         config: { type: "serial", config: { port: "/dev/ttyUSB0" } },
       }),
     ]);
-    expect(q("tab-a")!.getAttribute("title")).toBe("/dev/ttyUSB0");
+    expect(q("tab-a")!.getAttribute("data-tooltip")).toBe("/dev/ttyUSB0");
   });
 });
 

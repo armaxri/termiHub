@@ -120,12 +120,12 @@ afterEach(() => {
 describe("editor tab tooltip (#9234)", () => {
   it("names a local file's full path", () => {
     renderStripTab(editorTab(LOCAL), makeActions());
-    expect(q("tab-t1")!.getAttribute("title")).toBe("/home/me/project/config.yaml");
+    expect(q("tab-t1")!.getAttribute("data-tooltip")).toBe("/home/me/project/config.yaml");
   });
 
   it("names a remote file's full path and its host", () => {
     renderStripTab(editorTab(REMOTE), makeActions(), "admin@web-01");
-    expect(q("tab-t1")!.getAttribute("title")).toBe("/etc/nginx/nginx.conf on admin@web-01");
+    expect(q("tab-t1")!.getAttribute("data-tooltip")).toBe("/etc/nginx/nginx.conf on admin@web-01");
   });
 
   it("keeps a renamed tab's title above the path", () => {

@@ -42,7 +42,7 @@ function glyphOf(Icon: lucide.LucideIcon): string | undefined {
 
 function tabMarkHtml(status: "disconnected" | "exited", endKind: SessionEndKind): string {
   return renderToStaticMarkup(
-    React.createElement(TabStatusMark, { status, endKind, label: "Session ended" })
+    React.createElement(TabStatusMark, { status, endKind, label: "Session ended", tooltip: false })
   );
 }
 

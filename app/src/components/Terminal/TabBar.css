@@ -464,18 +464,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-.tab__spawned-badge {
+/* The shared "Spawned" badge (#9751): its place in the tab only; the look is
+   `.ui-badge`. */
+.tab__spawned {
   flex-shrink: 0;
   margin-left: var(--spacing-xs);
-  padding: 0 var(--spacing-xs);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-  line-height: 1.4;
-  border-radius: var(--radius-full);
-  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint keeps
-     the status cue, the label uses --text-primary. */
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--color-info) 18%, transparent);
 }
 
 .tab__unencrypted-badge {

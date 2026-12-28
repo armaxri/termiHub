@@ -16,6 +16,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { Tab } from "./Tab";
 import { TooltipProvider } from "@/components/ui";
+import { tooltipOf } from "@/test/tooltip";
 import { TerminalTab } from "@/types/terminal";
 
 // Stub the dnd-kit sortable wrapper so the Tab mounts without a DndContext.
@@ -85,7 +86,7 @@ describe("Tab — tiered persistence badge (#2086)", () => {
     // Never the desktop-local marker for an agent-backed tab.
     expect(document.querySelector(".tab__local-persistent-badge")).toBeNull();
     // Tooltip makes the strong (cross-restart) claim.
-    expect(badge?.getAttribute("title") ?? "").toContain("restarting this machine");
+    expect(tooltipOf(badge) ?? "").toContain("restarting this machine");
   });
 
   it("shows NO marker for a desktop-local persistent tab (#2099)", () => {

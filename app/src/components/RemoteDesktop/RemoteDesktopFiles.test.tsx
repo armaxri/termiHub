@@ -218,8 +218,50 @@ describe("RemoteDesktopFiles popover (#4192, #4193)", () => {
   it("names the browse row for where it leads (#9292)", () => {
     render(READY);
     const browse = query("remote-desktop-files-browse");
-    expect(browse?.querySelector(".rd-files__label")?.textContent).toBe("Browse remote files…");
-    expect(browse?.querySelector(".rd-files__hint")?.textContent).toBe("in the File browser");
+    expect(browse?.querySelector(".rd-popover-action__label")?.textContent).toBe(
+      "Browse remote files…"
+    );
+    expect(browse?.querySelector(".rd-popover-action__hint")?.textContent).toBe(
+      "in the File browser"
+    );
+  });
+
+  const ACTION_IDS = [
+    "remote-desktop-files-upload",
+    "remote-desktop-files-upload-folder",
+    "remote-desktop-files-browse",
+  ];
+
+  it("draws its ready actions as the Clipboard popover's, never as ghosts (#9769)", () => {
+    render(READY);
+    for (const id of ACTION_IDS) {
+      const button = query(id);
+      // A ghost reads greyed out until hover; a ready action must not look off.
+      expect(button?.classList.contains("rd-popover-action"), id).toBe(true);
+      expect(button?.classList.contains("ui-btn--secondary"), id).toBe(true);
+      expect(button?.classList.contains("ui-btn--ghost"), id).toBe(false);
+      expect(button?.hasAttribute("aria-disabled"), id).toBe(false);
+    }
+  });
+
+  it("gives each action a glyph that means its deed (#9769)", () => {
+    render(READY);
+    const glyph = (id: string) =>
+      query(id)?.querySelector(".ui-btn__icon svg")?.getAttribute("class");
+    expect(glyph("remote-desktop-files-upload")).toContain("lucide-upload");
+    // Into a folder: not the toolbar Files button's open folder.
+    expect(glyph("remote-desktop-files-upload-folder")).toContain("lucide-folder-input");
+    expect(glyph("remote-desktop-files-upload-folder")).not.toContain("lucide-folder-open");
+    // The File browser's own glyph (its activity-bar entry), never a download.
+    expect(glyph("remote-desktop-files-browse")).toContain("lucide-folder-open");
+    expect(glyph("remote-desktop-files-browse")).not.toContain("lucide-download");
+  });
+
+  it("keeps off-with-reason actions distinct from ready ones (#9769)", () => {
+    render({ status: "unavailable", reason: "noRoute" });
+    for (const id of ACTION_IDS) {
+      expect(query(id)?.getAttribute("aria-disabled"), id).toBe("true");
+    }
   });
 
   /** The three actions are off with the reason tied to each (#9023, #9292). */

@@ -1,4 +1,5 @@
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { TAB_ACTIVITY_LABELS, type TabActivity } from "./tabActivity";
 import "./TabBar.css";
@@ -20,6 +21,12 @@ export interface TabActivityMarkProps {
    * "Bell rang" or "New output".
    */
   label?: string;
+  /**
+   * Whether the mark opens its own tooltip (the shared `Tooltip`, #9751).
+   * `false` inside a tab: the tab's own tooltip names the activity, so
+   * hovering the mark shows that one tooltip, not a second.
+   */
+  tooltip?: boolean;
 }
 
 /**
@@ -35,13 +42,12 @@ export function TabActivityMark({
   className,
   decorative = false,
   label: labelProp,
+  tooltip = true,
 }: TabActivityMarkProps) {
   const Icon = activity === "bell" ? MEANING_ICONS.terminalBell : MEANING_ICONS.newOutput;
   const label = labelProp ?? TAB_ACTIVITY_LABELS[activity];
-  const named = decorative
-    ? { "aria-hidden": true }
-    : { role: "img", "aria-label": label, title: label };
-  return (
+  const named = decorative ? { "aria-hidden": true } : { role: "img", "aria-label": label };
+  const mark = (
     <span
       className={`tab__activity tab__activity--${activity}${className ? ` ${className}` : ""}`}
       {...named}
@@ -50,5 +56,12 @@ export function TabActivityMark({
     >
       <Icon size={ICON_SIZE.xs} aria-hidden />
     </span>
+  );
+  return decorative || !tooltip ? (
+    mark
+  ) : (
+    <Tooltip content={label} side="bottom">
+      {mark}
+    </Tooltip>
   );
 }
