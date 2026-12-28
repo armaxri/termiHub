@@ -45,10 +45,7 @@ export async function copyTerminalOutput(
   content: string,
   writeClipboard: (text: string) => Promise<void>
 ): Promise<void> {
-  await copyLinesWithFeedback(content, writeClipboard, {
-    empty: "Nothing to copy",
-    failure: "Couldn't copy the terminal output",
-  });
+  await copyLinesWithFeedback(content, writeClipboard, "terminal", "Nothing to copy");
 }
 
 /**
@@ -69,10 +66,12 @@ export async function copyCommandOutput(
     toast.info("No command has finished yet");
     return;
   }
-  await copyLinesWithFeedback(output ?? "", writeClipboard, {
-    empty: scope === "last" ? "The last command printed nothing" : "The command printed nothing",
-    failure: "Couldn't copy the command output",
-  });
+  await copyLinesWithFeedback(
+    output ?? "",
+    writeClipboard,
+    "command",
+    scope === "last" ? "The last command printed nothing" : "The command printed nothing"
+  );
 }
 
 /** Copy the command line a command mark stands for, and say so (#9862). */
@@ -94,17 +93,24 @@ export async function copyCommandLine(
 async function copyLinesWithFeedback(
   content: string,
   writeClipboard: (text: string) => Promise<void>,
-  words: { empty: string; failure: string }
+  what: "terminal" | "command",
+  emptyNote: string
 ): Promise<void> {
   if (content.trim() === "") {
     // toast-policy: explains-outcome — nothing was copied, and nothing shows it
-    toast.info(words.empty);
+    toast.info(emptyNote);
     return;
   }
   try {
     await writeClipboard(content);
   } catch (err) {
-    toast.failure({ title: words.failure, reason: err });
+    toast.failure({
+      title:
+        what === "terminal"
+          ? "Couldn't copy the terminal output"
+          : "Couldn't copy the command output",
+      reason: err,
+    });
     return;
   }
   const lines = content.replace(/\n+$/, "").split("\n").length;
