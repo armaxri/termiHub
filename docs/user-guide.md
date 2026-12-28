@@ -1089,9 +1089,9 @@ termiHub has built-in **Ping**, **Traceroute**, **Ping sweep**, **Port check**, 
 - **A connection's right-click menu** — **Network tools** ▸ Ping, Traceroute, DNS lookup or Port check opens the tool filled in with the connection's host (Port check also with its port)
 - **A connection saved on a remote agent** — the same **Network tools** menu, and the tool then runs on that agent, where the connection connects from
 - **A failed connect** — when a host is unreachable or its name does not resolve, the error offers **Ping host** or **Look up host** as the next step
-- **A result row** — right-click a found host or an open port to ping it, check its ports, or start a new SSH or Telnet connection to it
+- **A result row** — right-click a found host, an open port or a resolved DNS record to ping it, check its ports, look up a name it points at, or start a new SSH or Telnet connection to it
 
-Below each tool's heading, **Run on** picks where it runs: this computer or a connected remote agent, so you can test the network from the agent's side. When the chosen agent is offline, the tool says so and offers **Connect agent**; Start stays unavailable until the agent is connected or you pick another place. Each result list can be copied or exported (**Export**), and finished runs are kept in the tool's **History** (stored only on this computer), where you can view, re-run or export them. Turn it off with the **Record network tool history** setting.
+Below each tool's heading, **Run on** picks where it runs: this computer or a connected remote agent, so you can test the network from the agent's side. When the chosen agent is offline, the tool says so and offers **Connect agent**; Start stays unavailable until the agent is connected or you pick another place. **Stop** ends a run with a line saying so, such as "Ping stopped after 12 replies"; if a run cannot be stopped, a notice says so and the run stays shown as running. Each result list can be copied or exported (**Export**), and finished runs are kept in the tool's **History** (stored only on this computer), where you can view, re-run or export them. Turn it off with the **Record network tool history** setting.
 
 What each tool adds:
 
