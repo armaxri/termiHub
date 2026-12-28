@@ -12,7 +12,14 @@ import {
 } from "@/services/keybindings";
 import type { KeyBinding } from "@/types/keybindings";
 import { SHORTCUT_CATEGORY_LABELS, SHORTCUT_CATEGORY_ORDER } from "./shortcutCategories";
-import { bindingScopeHint, shortcutListModel, type ShortcutListRow } from "./shortcutListModel";
+import {
+  bindingScopeHint,
+  isShortcutSet,
+  shortcutListModel,
+  unsetShortcutCount,
+  type ShortcutListRow,
+} from "./shortcutListModel";
+import { unsetShortcutsSentence } from "./unsetShortcutText";
 
 const WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
 const all = getDefaultBindings();
@@ -113,5 +120,70 @@ describe("shortcutListModel (#9774)", () => {
   it("lists no key for an unbound action, which reads Not set", () => {
     unbindAction("toggle-sidebar");
     expect(rows().get("toggle-sidebar")!.keys).toEqual([]);
+  });
+});
+
+describe("unset shortcuts and the new groups (#9775)", () => {
+  it("tells a binding with a key from one without", () => {
+    expect(isShortcutSet(byAction("toggle-sidebar"))).toBe(true);
+    expect(isShortcutSet(byAction("new-connection"))).toBe(false);
+    unbindAction("toggle-sidebar");
+    expect(isShortcutSet(byAction("toggle-sidebar"))).toBe(false);
+    setOverride("new-connection", { key: "y", ctrl: true, shift: true });
+    expect(isShortcutSet(byAction("new-connection"))).toBe(true);
+  });
+
+  it("lists only rows with a key when isShortcutSet is the filter", () => {
+    const bound = rows({ include: isShortcutSet });
+    expect(bound.size).toBeGreaterThan(0);
+    for (const row of bound.values()) expect(row.keys.length).toBeGreaterThan(0);
+    const every = rows();
+    expect(bound.size + unsetShortcutCount(all)).toBe(every.size);
+  });
+
+  it("counts the actions without a key, gated groups aside", () => {
+    const unset = [...rows().values()].filter((r) => r.keys.length === 0).length;
+    expect(unsetShortcutCount(all)).toBe(unset);
+    expect(unset).toBeGreaterThan(20);
+    setOverride("new-connection", { key: "y", ctrl: true, shift: true });
+    expect(unsetShortcutCount(all)).toBe(unset - 1);
+  });
+
+  it("says how many actions have no key in plain words", () => {
+    expect(unsetShortcutsSentence(1)).toBe("1 action has no key.");
+    expect(unsetShortcutsSentence(69)).toBe("69 actions have no key.");
+  });
+
+  it("puts the connection, network tool and help commands in their own groups", () => {
+    const group = (action: string) => byAction(action).category;
+    for (const action of [
+      "new-connection",
+      "import-from-tool",
+      "restore-backup",
+      "new-service",
+      "toggle-favorite",
+      "browse-files-on",
+    ]) {
+      expect(group(action), action).toBe("connections");
+    }
+    for (const action of all.filter((b) => b.action.startsWith("network-tool-"))) {
+      expect(action.category, action.action).toBe("network-tools");
+    }
+    for (const action of [
+      "documentation",
+      "release-notes",
+      "report-problem",
+      "log-viewer",
+      "export-diagnostics",
+      "about",
+      "updates",
+    ]) {
+      expect(group(action), action).toBe("help");
+    }
+    expect(SHORTCUT_CATEGORY_LABELS.connections).toBe("Connections");
+    expect(SHORTCUT_CATEGORY_LABELS["network-tools"]).toBe("Network tools");
+    expect(SHORTCUT_CATEGORY_LABELS.help).toBe("Help");
+    const general = shortcutListModel(all).find((g) => g.category === "general")!;
+    expect(general.rows.length).toBeLessThan(25);
   });
 });
