@@ -12,6 +12,7 @@ vi.mock("@/hooks/useElementWidth", () => ({
 }));
 
 import { TooltipProvider } from "@/components/ui";
+import { clearOverrides, setOverride } from "@/services/keybindings";
 import { openFileBrowserMenuButton, openFileBrowserMoreMenu } from "@/test/fileBrowserMenu";
 import { FileBrowserActions, fitInlineActions, type FileBrowserAction } from "./FileBrowserActions";
 import { buildFileBrowserActions, type FileBrowserActionsInput } from "./fileBrowserHeaderActions";
@@ -208,6 +209,21 @@ describe("buildFileBrowserActions", () => {
       ).click();
     });
     expect(onOpenTransferView).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows no key of the palette's Open transfer view… on its own transfer view row (#9792)", async () => {
+    // The row opens the view on the browsed connection, seeded with the folder
+    // shown here: another command than the palette's, so not its key.
+    setOverride("open-transfer-view", { key: "k", ctrl: true, alt: true, shift: true });
+    try {
+      render(buildFileBrowserActions(input()));
+      await openFileBrowserMoreMenu();
+      const row = document.querySelector('[data-testid="file-browser-open-transfer-view"]')!;
+      expect(row.textContent).toBe("Open dual-pane transfer view");
+      expect(row.querySelector(".ui-menu__shortcut")).toBeNull();
+    } finally {
+      clearOverrides();
+    }
   });
 
   it("collapses the lowest-priority icons into the menu at a narrow width", async () => {

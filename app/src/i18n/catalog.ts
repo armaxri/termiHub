@@ -2361,9 +2361,14 @@ const en = {
   "workspace.tooltip.changed": "The open tabs differ from the saved workspace",
   "workspace.update.matches": "Matches the saved workspace",
   // Leaving the active workspace (#8543): its settings stop applying, the tabs stay.
-  "workspace.leave": "Leave workspace",
   "workspace.leave.palette": "Leave workspace: {name}",
   "workspace.leave.failed": "Couldn't leave workspace “{name}”",
+  // Leave's Undo toast (#9801): Undo makes it active again without relaunching.
+  "workspace.leave.done": "Left workspace “{name}”",
+  "workspace.leave.changedNote": "Your changes to its tabs weren't saved into it.",
+  "workspace.leave.undoFailed": "Couldn't return to workspace “{name}”",
+  // Save current layout: a taken name warns before Save (#9802).
+  "workspace.save.nameTaken": "A workspace named “{name}” exists. Saving will ask to replace it.",
   "workspace.show": "Show workspaces",
   // The active workspace's row does not launch it again (#9152).
   "workspace.showTabs": "Show tabs",
@@ -2378,6 +2383,8 @@ const en = {
   "workspace.launching.wait": "Wait for {name} to finish launching",
   "workspace.launching.ignored": "{name} is still launching",
   "workspace.launching.ignoredDetail": "termiHub opens one workspace at a time.",
+  "workspace.launchCanceled": "Launch of {name} canceled",
+  "workspace.launchCanceled.detail": "Saved passwords stayed locked, so nothing opened.",
   // A workspace that opens nothing (#9277): why, and the way to fix it.
   "workspace.noTabs.title": "Workspace {name} had no launchable tabs",
   "workspace.noTabs.empty": "It has no tabs.",
@@ -2511,6 +2518,7 @@ const en = {
   "terminal.textSize.biggerOff": "Already the largest text size, {size} px",
   "terminal.textSize.smallerOff": "Already the smallest text size, {size} px",
   // The tab menus' one Output ▸ row (#8978): Copy all, Save to file…, Open in editor.
+  "terminal.session.menu": "Session",
   "terminal.output.menu": "Output",
 
   // ── Terminal toolbar (#5756) ────────────────────────────────────────────
@@ -2596,8 +2604,6 @@ const en = {
   "broadcast.activeScope.all": "Scope: All terminals in this tab group",
   "broadcast.activeScope.panel": "Scope: All in this panel",
   "broadcast.activeScope.custom": "Scope: Custom selection",
-  "broadcast.menu.start": "Broadcast input…",
-  "broadcast.menu.stop": "Stop broadcast",
   "broadcast.menu.add": "Add to broadcast",
   "broadcast.menu.remove": "Remove from broadcast",
   "broadcast.pill.all": "Broadcast ({terminals})",
@@ -2791,6 +2797,8 @@ const en = {
     "Shells, remote desktops and other connections start fresh: programs that were running are not restarted. Background sessions on a remote agent reattach.",
   "restore.prompt.reattachesHint":
     "A background session on a remote agent. It kept running, and the tab reattaches to it.",
+  // A tab whose target is unreachable for no known reason (#9804).
+  "restore.prompt.unreachable": "unavailable",
   "restore.prompt.confirm": "Reopen",
   "restore.prompt.confirmSelected": "Reopen {count} selected",
   "restore.prompt.confirmNone": "Reopen selected",

@@ -566,6 +566,14 @@ describe("appStore — launchWorkspace credential-resolution branches (#2983)", 
     expect(useAppStore.getState().activeWorkspaceName).not.toBe("Locked Workspace");
     // Guard cleared in the finally block even on the early return.
     expect(useAppStore.getState().launchingWorkspaceId).toBeNull();
+    // The cancel is said (#9800): nothing opened, and this says why.
+    expect(mockToast.info).toHaveBeenCalledWith(
+      "Launch of “Locked Workspace” canceled",
+      expect.objectContaining({
+        id: "workspace-launch-canceled",
+        description: "Saved passwords stayed locked, so nothing opened.",
+      })
+    );
   });
 
   it("resolves stored credentials for referenced saved connections when unlocked", async () => {

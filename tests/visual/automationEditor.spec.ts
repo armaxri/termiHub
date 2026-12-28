@@ -379,9 +379,31 @@ for (const viewport of [
       await edit(page, "wf-4");
       await page.locator(id("automation-editor-step-toggle-3")).click();
       // The step below the condition goes into its Then, both in view at every size.
-      await page.locator(id("automation-editor-step-4")).scrollIntoViewIfNeeded();
+      // Centre the two between the body's edges: dnd-kit scrolls a list while the
+      // pointer rests in its outer fifth, and at 800x600 scrolling step 4 into view
+      // left the Then row in the top band, so a slow runner scrolled it away
+      // before the drop landed.
+      await page.locator(`${DIALOG} .ui-modal__body`).evaluate((body) => {
+        const target = body.querySelector('[data-testid="automation-editor-step-3-then-0"]')!;
+        const grip = body.querySelector('[data-testid="automation-editor-step-grip-4"]')!;
+        const box = body.getBoundingClientRect();
+        const mid = (target.getBoundingClientRect().top + grip.getBoundingClientRect().bottom) / 2;
+        body.scrollTop += mid - (box.top + box.height / 2);
+      });
+      await settle(page);
+      const band = await page
+        .locator(`${DIALOG} .ui-modal__body`)
+        .evaluate((el) => el.getBoundingClientRect());
       const from = (await page.locator(id("automation-editor-step-grip-4")).boundingBox())!;
       const to = (await page.locator(id("automation-editor-step-3-then-0")).boundingBox())!;
+      const edge = band.height / 5;
+      expect(
+        to.y + to.height / 2,
+        "the drop point is clear of the top scroll band"
+      ).toBeGreaterThan(band.top + edge);
+      expect(from.y + 5, "the grip is clear of the bottom scroll band").toBeLessThan(
+        band.bottom - edge
+      );
       await page.mouse.move(from.x + 5, from.y + 5);
       await page.mouse.down();
       await page.mouse.move(from.x + 5, from.y - 30, { steps: 4 });

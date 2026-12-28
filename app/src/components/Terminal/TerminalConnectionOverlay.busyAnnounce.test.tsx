@@ -94,9 +94,10 @@ const VARIANTS: Variant[] = [
     name: "auto-retry connecting",
     life: connected(),
     store: { terminalAutoRetryCount: { [TAB_ID]: 2 } },
-    heading: "Reconnecting to build-host",
+    // Worded by the one reconnecting helper, as every reconnect screen (#9782).
+    heading: "Reconnecting to build-host…",
     // Retry 2 of the shared reconnect policy's budget (#5397).
-    announcement: "Reconnecting to build-host. Attempt 2 of 10",
+    announcement: "Reconnecting to build-host… Attempt 2 of 10",
   },
   {
     name: "waiting for agent",

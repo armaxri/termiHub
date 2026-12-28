@@ -5,7 +5,7 @@ import { useRowsBelow } from "@/hooks/useRowsBelow";
 import type { ComboboxListNav } from "@/hooks/useComboboxListNav";
 import { useTabActivityOf } from "@/components/Terminal/useTabActivity";
 import { useOpenTabStatus } from "./useOpenTabStatus";
-import { PaletteOption, type PaletteActivate } from "./PaletteOption";
+import { PaletteOption, type PaletteActivate, type RowMenuSpec } from "./PaletteOption";
 import type { PaletteTrailContext } from "./PaletteOptionTrail";
 import { LIST_ID, type PaletteEntry, type PaletteMode, type PaletteSection } from "./paletteEntry";
 
@@ -18,6 +18,8 @@ interface PaletteListProps {
   /** Where an automation would type, or null without a terminal tab. */
   runTarget: string | null;
   activate: PaletteActivate;
+  /** A row's menu, where it has one: the "Recent" rows (#9780). */
+  menuOf?: (entry: PaletteEntry) => RowMenuSpec | undefined;
 }
 
 /**
@@ -32,6 +34,7 @@ export function PaletteList({
   mode,
   runTarget,
   activate,
+  menuOf,
 }: PaletteListProps): React.ReactElement {
   const connectionTypes = useAppStore((s) => s.connectionTypes);
   // "asks where" needs something to choose from.
@@ -60,6 +63,7 @@ export function PaletteList({
       active={index === nav.activeIndex}
       context={context}
       activate={activate}
+      menu={menuOf?.(entry)}
     />
   );
   return (

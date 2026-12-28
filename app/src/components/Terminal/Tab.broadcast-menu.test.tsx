@@ -1,9 +1,9 @@
 /**
- * The tab menu's Broadcast rows (#9116): "Broadcast input…" opens the scope
+ * The tab menu's Broadcast rows (#9116): "Start broadcasting input…" opens the scope
  * dialog for this terminal while none runs; while one runs, a terminal in
  * range offers "Add to broadcast", a target "Remove from broadcast", through
  * the store's `broadcast.addTarget` / `broadcast.removeTarget` intents, and
- * every terminal offers "Stop broadcast".
+ * every terminal offers "Stop broadcasting input".
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
@@ -62,6 +62,8 @@ function openTabMenu(id: string) {
       .querySelector(`[data-testid="tab-${id}"]`)!
       .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
   });
+  // The Broadcast rows sit in the Session submenu (#9750).
+  act(() => document.querySelector<HTMLElement>('[data-testid="tab-context-session"]')!.click());
 }
 
 const item = (testId: string) => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
@@ -82,12 +84,12 @@ describe("Tab — Broadcast rows (#9116)", () => {
     harness.teardown();
   });
 
-  it("offers Broadcast input… while none runs, opening the scope dialog for this tab", () => {
+  it("offers Start broadcasting input… while none runs, opening the scope dialog for this tab", () => {
     const opened = vi.fn();
     const listener = (e: Event) => opened((e as CustomEvent).detail);
     window.addEventListener(OPEN_BROADCAST_SCOPE_EVENT, listener);
     openTabMenu("t2");
-    expect(item("tab-context-broadcast")?.textContent).toContain("Broadcast input…");
+    expect(item("tab-context-broadcast")?.textContent).toContain("Start broadcasting input…");
     expect(item("tab-context-broadcast-stop")).toBeNull();
     act(() => item("tab-context-broadcast")!.click());
     expect(opened).toHaveBeenCalledWith({ sourceTabId: "t2" });
@@ -123,7 +125,7 @@ describe("Tab — Broadcast rows (#9116)", () => {
     expect(currentBroadcastView().targetTabIds).not.toContain("t3");
   });
 
-  it("offers the source only Stop broadcast, which stops it", () => {
+  it("offers the source only Stop broadcasting input, which stops it", () => {
     useAppStore.getState().startBroadcast("all", "src", ["src", "t2"]);
     openTabMenu("src");
     expect(item("tab-context-broadcast-add")).toBeNull();

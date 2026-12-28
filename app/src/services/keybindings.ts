@@ -101,6 +101,15 @@ export const PALETTE_PICKER_BINDINGS: KeyBinding[] = [
   unboundCommand("move-all-tabs-to-window", "Move all tabs to window…", "terminal"),
 ];
 
+/**
+ * The palette's remote agent commands that are not a per-agent row (#9777),
+ * bindable with no default key: New remote agent… sits beside New
+ * connection… in Get started and binds like it.
+ */
+export const PALETTE_AGENT_BINDINGS: KeyBinding[] = [
+  unboundCommand("new-remote-agent", "New remote agent…", "connections"),
+];
+
 export const DEFAULT_BINDINGS: KeyBinding[] = [
   // General
   {
@@ -1174,6 +1183,7 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
 
   // Palette commands without a default key (#9478)
   ...APP_COMMAND_BINDINGS,
+  ...PALETTE_AGENT_BINDINGS,
   ...PALETTE_PICKER_BINDINGS,
 ];
 

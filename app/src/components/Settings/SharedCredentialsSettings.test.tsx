@@ -12,6 +12,7 @@ import {
   typeIn,
 } from "@/test/rowMenuContract";
 import { flushAsync } from "@/test/flushAsync";
+import { tooltipOf } from "@/test/tooltip";
 import type { NamedCredentialEntry } from "@/types/generated/NamedCredentialEntry";
 
 vi.mock("@/services/namedCredentials", async () => {
@@ -145,6 +146,17 @@ describe("SharedCredentialsSettings (#3557)", () => {
     const row = query("shared-credential-nc-1");
     expect(row?.textContent).toContain("Bastion");
     expect(row?.textContent).toContain("Password · Used by 2 connections");
+  });
+
+  it("names the users in the shared tooltip and the row's name, never a native title (#9786)", async () => {
+    await render("master_password");
+    const row = query("shared-credential-nc-1")!;
+    const meta = row.querySelector(".shared-credentials__meta")!;
+    expect(meta.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(meta)).toBe("web, Pi");
+    expect(row.getAttribute("aria-label")).toBe(
+      "Bastion, Password · Used by 2 connections: web, Pi"
+    );
   });
 
   it("collapses creating behind one line when credential storage is off (#5685)", async () => {

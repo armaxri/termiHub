@@ -172,8 +172,8 @@ describe("RemoteDesktopOverlay", () => {
   it("shows the reconnecting overlay with a clamped attempt counter and Stop reconnecting", () => {
     const { onCancel } = render("reconnecting", { reconnectAttempt: 0 });
     const el = query("remote-desktop-overlay-reconnecting");
-    // Worded exactly like a terminal tab's reconnect (#3730).
-    expect(el?.textContent).toContain("Reconnecting…");
+    // Worded like a terminal tab's reconnect (#3730), naming the host (#9771).
+    expect(el?.textContent).toContain("Reconnecting to rd-host…");
     // reconnectAttempt 0 is clamped up to 1 for display; the budget is the
     // shared reconnect policy's 10 attempts.
     expect(el?.textContent).toContain("Attempt 1 of 10");
@@ -627,7 +627,7 @@ describe("RemoteDesktopOverlay", () => {
     it.each([
       ["connecting", {}, "Connecting to rd-host… Establishing connection"],
       ["authenticating", {}, "Signing in to rd-host… Authenticating"],
-      ["reconnecting", { reconnectAttempt: 2 }, "Reconnecting… Attempt 2 of 10"],
+      ["reconnecting", { reconnectAttempt: 2 }, "Reconnecting to rd-host… Attempt 2 of 10"],
     ] as const)("%s", (state, overrides, expected) => {
       const records: MutationRecord[] = [];
       const observer = new MutationObserver((recs) => records.push(...recs));

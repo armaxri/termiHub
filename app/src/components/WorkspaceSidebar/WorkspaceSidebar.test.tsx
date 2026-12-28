@@ -434,6 +434,30 @@ describe("WorkspaceSidebar", () => {
     expect(toastSuccess).not.toHaveBeenCalled();
   });
 
+  // #9802: the taken name warns while typing, by the same rule as the Overwrite check.
+  it("warns under Name before Save while the name is an existing workspace's", () => {
+    useAppStore.setState({ workspaces: sampleWorkspaces });
+
+    act(() => {
+      root.render(withTooltip(<WorkspaceSidebar />));
+    });
+
+    act(() => query("workspace-save-current-btn")!.click());
+    const nameInput = query("save-workspace-name") as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      "value"
+    )!.set!;
+    act(() => {
+      setter.call(nameInput, "  dev setup ");
+      nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    expect(query("save-workspace-name-taken")?.textContent).toBe(
+      "A workspace named “dev setup” exists. Saving will ask to replace it."
+    );
+  });
+
   it("detects the collision case-insensitively", async () => {
     const saveCurrentAsWorkspace = vi.fn().mockResolvedValue(undefined);
     useAppStore.setState({ workspaces: sampleWorkspaces, saveCurrentAsWorkspace });

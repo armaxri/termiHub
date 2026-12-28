@@ -8,8 +8,8 @@ import type { GraphicalSessionState } from "@/types/remoteDesktop";
 import { MAX_RECONNECT_ATTEMPTS } from "@/types/remoteDesktop";
 import {
   LAST_ATTEMPT_PREFIX,
-  RECONNECTING_HEADING,
   reconnectAttemptLabel,
+  reconnectingHeading,
 } from "@/utils/reconnectStatus";
 import {
   backendFamilyFromSessionType,
@@ -281,6 +281,8 @@ export function RemoteDesktopOverlay({
     const lastAttempt = message
       ? connectFailureCauseOf(message, family, errorKind === "other" ? {} : { kind: errorKind })
       : null;
+    // A busy screen shows no host chip, so the headline names the host (#9771).
+    const heading = reconnectingHeading(host);
     // Announced in the words it is shown in, with each attempt.
     const reasonNote = lastAttempt
       ? `${LAST_ATTEMPT_PREFIX} ${lastAttempt.hint?.text ?? lastAttempt.message}`
@@ -290,15 +292,13 @@ export function RemoteDesktopOverlay({
         <ConnectProgress
           {...common}
           phase="retrying"
-          heading={RECONNECTING_HEADING}
+          heading={heading}
           attempt={{
             current: Math.max(1, reconnectAttempt),
             max: MAX_RECONNECT_ATTEMPTS,
             ...(waiting && nextAttemptAt !== null ? { nextAttemptAt } : {}),
           }}
-          announcement={[`${RECONNECTING_HEADING} ${attempt}`, reasonNote]
-            .filter(Boolean)
-            .join(". ")}
+          announcement={[`${heading} ${attempt}`, reasonNote].filter(Boolean).join(". ")}
           timeTestId="remote-desktop-reconnect-countdown"
           actions={
             <ConnectFailureActions

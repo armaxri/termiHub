@@ -1,7 +1,7 @@
 import { tf } from "@/i18n/catalog";
 import type { ReactNode } from "react";
 import { KeyRound } from "lucide-react";
-import { Button, RowMenu } from "@/components/ui";
+import { Button, RowMenu, Tooltip } from "@/components/ui";
 import type { FlatRovingItemProps } from "@/hooks/useFlatRovingNav";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
@@ -75,7 +75,7 @@ export function CredentialListRow({
           {...focusProps}
           className="shared-credentials__row"
           data-testid={testId}
-          aria-label={`${name}, ${meta}`}
+          aria-label={metaTitle ? `${name}, ${meta}: ${metaTitle}` : `${name}, ${meta}`}
         >
           <KeyRound size={ICON_SIZE.sm} className="shared-credentials__icon" aria-hidden />
           <div className="shared-credentials__text">
@@ -97,9 +97,15 @@ export function CredentialListRow({
                 )}
               </span>
             )}
-            <span className="shared-credentials__meta" title={metaTitle}>
-              {meta}
-            </span>
+            {metaTitle ? (
+              // Hover only: the row is the list's one Tab stop (#9758), and its
+              // accessible name carries the same list (#9786).
+              <Tooltip content={metaTitle}>
+                <span className="shared-credentials__meta">{meta}</span>
+              </Tooltip>
+            ) : (
+              <span className="shared-credentials__meta">{meta}</span>
+            )}
           </div>
           {editing === undefined && <div className="shared-credentials__row-actions">{more}</div>}
         </li>

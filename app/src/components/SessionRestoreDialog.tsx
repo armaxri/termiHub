@@ -9,6 +9,7 @@ import {
   PickGroup,
   PickList,
   PickRow,
+  Tooltip,
   type PickNoun,
 } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
@@ -179,21 +180,24 @@ export function SessionRestoreDialog(): React.ReactElement | null {
         badges={
           tab.reattaches && (
             // The quit dialog's "Keeps in background" pill, the same shared Badge (#9715).
-            <Badge
-              tone="success"
-              icon={<MEANING_ICONS.keepsRunning size={ICON_SIZE.xs} aria-hidden="true" />}
-              title={t("restore.prompt.reattachesHint")}
-              data-testid={`session-restore-tab-background-${index}`}
-            >
-              {KEEPS_IN_BACKGROUND}
-            </Badge>
+            // Its hint is the shared Tooltip, focusable so a keyboard user reaches it (#9804).
+            <Tooltip content={t("restore.prompt.reattachesHint")} side="top">
+              <Badge
+                tone="success"
+                icon={<MEANING_ICONS.keepsRunning size={ICON_SIZE.xs} aria-hidden="true" />}
+                tabIndex={0}
+                data-testid={`session-restore-tab-background-${index}`}
+              >
+                {KEEPS_IN_BACKGROUND}
+              </Badge>
+            </Tooltip>
           )
         }
         status={
           tab.reachability === "unreachable"
             ? {
                 kind: "warning",
-                message: tab.unreachableReason ?? "unavailable",
+                message: tab.unreachableReason ?? t("restore.prompt.unreachable"),
                 testId: `session-restore-tab-warning-${index}`,
               }
             : undefined

@@ -250,6 +250,9 @@ export function useSaveCurrentWorkspace({
               ? (scope, description) => updateActive({ scope, description })
               : undefined
           }
+          // The same rule as the Overwrite check on Save (#9802), so the
+          // warning shows exactly when Save will ask to replace a workspace.
+          nameTaken={(name) => findWorkspaceByName(workspaces, name) !== undefined}
           onCancel={() => {
             setSaveDialogMode(null);
             onCancel?.();

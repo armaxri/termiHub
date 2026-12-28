@@ -1,0 +1,6 @@
+/* A toolbar control that can carry the warning mark (#9768): the mark sits in
+   its corner (`.rd-toolbar__warning` in RemoteDesktopTab.css). */
+.rd-toolbar__marked {
+  position: relative;
+  display: inline-flex;
+}

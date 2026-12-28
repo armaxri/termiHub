@@ -37,6 +37,11 @@ export interface RemoteDesktopToolbarActions {
   filesUnavailableReason: string | null;
   /** The scale modes the session offers. */
   scaleModes: readonly ScaleMode[];
+  /**
+   * Offered scale modes that are off, with the reason the toolbar's scaling
+   * menu gives (#9768): Match window after the server refused to resize.
+   */
+  scaleOffReasons?: Partial<Record<ScaleMode, string>>;
   setScaleMode: (mode: ScaleMode) => void;
   toggleFullscreen: () => void;
 }

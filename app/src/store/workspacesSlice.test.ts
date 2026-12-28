@@ -15,9 +15,10 @@ import { failureTo } from "@/test/toastFailure";
 
 import type { WorkspaceDefinition, WorkspaceSummary } from "@/types/workspace";
 
-const { toastSuccess, toastError } = vi.hoisted(() => ({
+const { toastSuccess, toastError, toastInfo } = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
+  toastInfo: vi.fn(),
 }));
 
 vi.mock("@/components/ui", () => ({
@@ -26,7 +27,7 @@ vi.mock("@/components/ui", () => ({
     error: toastError,
     failure: (f: ToastFailure) => failureTo(toastError, f),
     loading: vi.fn(() => "toast-id"),
-    info: vi.fn(),
+    info: toastInfo,
     dismiss: vi.fn(),
   },
 }));
@@ -75,8 +76,29 @@ import {
 import { getActiveWorkspace, setActiveWorkspaceLocal } from "@/services/workspaceSettings";
 import { getAllLeaves } from "@/utils/panelTree";
 import { layoutState } from "@/test/layoutState";
-import { workspaceLayoutKey } from "@/utils/workspaceLayoutKey";
+import { openLayoutKey, workspaceLayoutKey } from "@/utils/workspaceLayoutKey";
+import { getComposedLayout } from "./layoutHelpers";
+import { currentConnectionsView } from "./connectionsBridge";
 import { holdUnloadedWorkspace, UNLOADED_WORKSPACE_SAVE_REFUSED } from "./unloadedWorkspaces";
+
+/** The open tabs keyed the way the active workspace's baseline is compared with. */
+const liveKey = () => {
+  const state = useAppStore.getState();
+  return openLayoutKey(
+    getComposedLayout(state),
+    currentConnectionsView().connections,
+    state.tabColors
+  );
+};
+
+/** The options of the last info toast (the Undo offer). */
+const lastInfoToast = () => {
+  const call = toastInfo.mock.calls[toastInfo.mock.calls.length - 1] as
+    | [string, { description?: string; testId?: string; action: { onClick: () => void } }]
+    | undefined;
+  if (!call) throw new Error("no info toast");
+  return { message: call[0], ...call[1] };
+};
 
 /** How many tabs the composed layout holds. */
 const tabCount = () => getAllLeaves(layoutState().rootPanel).flatMap((l) => l.tabs).length;
@@ -309,6 +331,102 @@ describe("workspaces slice", () => {
       expect(useAppStore.getState().activeWorkspaceName).toBe("sshtest");
       expect(apiGetActiveWorkspace).not.toHaveBeenCalled();
       expect(toastError).toHaveBeenCalledWith("Couldn't leave workspace “sshtest” — disk full");
+      expect(toastInfo).not.toHaveBeenCalled();
+    });
+
+    // #9801: Leave offers the shared Undo; Undo re-activates without relaunching.
+    it("offers Undo, with no changed line while the tabs match the saved workspace", async () => {
+      setActiveWorkspaceLocal(SSHTEST);
+      const baseline = { id: "ws-1", key: liveKey() };
+      useAppStore.setState({ activeWorkspaceName: "sshtest", activeWorkspaceBaseline: baseline });
+
+      await useAppStore.getState().leaveWorkspace();
+
+      const offer = lastInfoToast();
+      expect(offer.message).toBe("Left workspace “sshtest”");
+      expect(offer.description).toBeUndefined();
+      expect(offer.testId).toBe("workspace-left-toast");
+    });
+
+    it("says the changes weren't saved when the workspace was changed", async () => {
+      setActiveWorkspaceLocal(SSHTEST);
+      useAppStore.setState({
+        activeWorkspaceName: "sshtest",
+        activeWorkspaceBaseline: { id: "ws-1", key: "saved-layout" },
+      });
+
+      await useAppStore.getState().leaveWorkspace();
+
+      expect(lastInfoToast().description).toBe("Your changes to its tabs weren't saved into it.");
+    });
+
+    it("Undo re-activates the workspace and puts its baseline back, keeping the tabs", async () => {
+      setActiveWorkspaceLocal(SSHTEST);
+      const baseline = { id: "ws-1", key: "saved-layout" };
+      useAppStore.setState({ activeWorkspaceName: "sshtest", activeWorkspaceBaseline: baseline });
+      useAppStore.getState().addTab("shell", "local", { type: "local", config: {} });
+      await useAppStore.getState().leaveWorkspace();
+      expect(useAppStore.getState().activeWorkspaceBaseline).toBeNull();
+      vi.mocked(apiGetActiveWorkspace).mockResolvedValueOnce(SSHTEST);
+
+      lastInfoToast().action.onClick();
+      await vi.waitFor(() => expect(useAppStore.getState().activeWorkspaceName).toBe("sshtest"));
+
+      expect(apiSetActiveWorkspace).toHaveBeenLastCalledWith("ws-1");
+      expect(getActiveWorkspace()).toEqual(SSHTEST);
+      expect(useAppStore.getState().activeWorkspaceBaseline).toEqual(baseline);
+      expect(tabCount()).toBe(1);
+    });
+
+    it("Undo does nothing once another workspace is active", async () => {
+      setActiveWorkspaceLocal(SSHTEST);
+      useAppStore.setState({ activeWorkspaceName: "sshtest" });
+      await useAppStore.getState().leaveWorkspace();
+      useAppStore.setState({ activeWorkspaceName: "other" });
+      vi.mocked(apiSetActiveWorkspace).mockClear();
+
+      lastInfoToast().action.onClick();
+      await Promise.resolve();
+
+      expect(apiSetActiveWorkspace).not.toHaveBeenCalled();
+      expect(useAppStore.getState().activeWorkspaceName).toBe("other");
+    });
+
+    it("says so when Undo cannot re-activate the workspace", async () => {
+      setActiveWorkspaceLocal(SSHTEST);
+      useAppStore.setState({ activeWorkspaceName: "sshtest" });
+      await useAppStore.getState().leaveWorkspace();
+      vi.mocked(apiSetActiveWorkspace).mockRejectedValueOnce(new Error("disk full"));
+
+      lastInfoToast().action.onClick();
+
+      await vi.waitFor(() =>
+        expect(toastError).toHaveBeenCalledWith(
+          "Couldn't return to workspace “sshtest” — disk full"
+        )
+      );
+      expect(useAppStore.getState().activeWorkspaceName).toBeNull();
+    });
+
+    it("finds the workspace by name when only its name is known", async () => {
+      useAppStore.setState({
+        activeWorkspaceName: "sshtest",
+        workspaces: [summary("ws-1", "sshtest")],
+      });
+
+      await useAppStore.getState().leaveWorkspace();
+      lastInfoToast().action.onClick();
+
+      await vi.waitFor(() => expect(apiSetActiveWorkspace).toHaveBeenLastCalledWith("ws-1"));
+    });
+
+    it("leaves without an Undo offer when the workspace cannot be found", async () => {
+      useAppStore.setState({ activeWorkspaceName: "gone" });
+
+      await useAppStore.getState().leaveWorkspace();
+
+      expect(useAppStore.getState().activeWorkspaceName).toBeNull();
+      expect(toastInfo).not.toHaveBeenCalled();
     });
   });
 });
