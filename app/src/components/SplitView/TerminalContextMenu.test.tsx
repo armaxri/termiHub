@@ -625,3 +625,206 @@ describe("TerminalContextMenu on a link (#8494)", () => {
     expect(openExternalUrl).not.toHaveBeenCalled();
   });
 });
+
+// On Windows the default right-click is Quick copy/paste. The terminal menu
+// (link rows, Find, Split, Clear, Reset, Output) must still be reachable
+// (#9859): Shift+right-click, a right-click on a link, or the keyboard
+// context-menu key opens it. The Menu key never pastes.
+describe("TerminalContextMenu quick copy/paste routes to the menu (#9859)", () => {
+  function pointerRightClick(
+    el: HTMLElement,
+    init: { shiftKey?: boolean; ctrlKey?: boolean; button?: number } = {}
+  ) {
+    const button = init.button ?? 2;
+    act(() => {
+      el.dispatchEvent(
+        new MouseEvent("mousedown", {
+          bubbles: true,
+          cancelable: true,
+          button,
+          shiftKey: init.shiftKey,
+          ctrlKey: init.ctrlKey,
+        })
+      );
+      el.dispatchEvent(
+        new MouseEvent("mouseup", {
+          bubbles: true,
+          cancelable: true,
+          button,
+          shiftKey: init.shiftKey,
+        })
+      );
+      el.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          button,
+          shiftKey: init.shiftKey,
+          ctrlKey: init.ctrlKey,
+          clientX: 10,
+          clientY: 10,
+        })
+      );
+    });
+  }
+
+  /** The keyboard Menu key / Shift+F10: a contextmenu with no pointer press before it. */
+  function keyboardContextMenu(el: HTMLElement, init: { shiftKey?: boolean } = {}) {
+    act(() => {
+      el.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          shiftKey: init.shiftKey,
+        })
+      );
+    });
+  }
+
+  beforeEach(() => {
+    windows = true;
+    registry.isMouseReportingActive.mockReturnValue(false);
+  });
+
+  afterEach(() => {
+    clearHoveredTerminalLink("t1");
+    registry.isMouseReportingActive.mockReturnValue(false);
+  });
+
+  it("a plain right-click still pastes and opens no menu", () => {
+    act(() => root.render(<Harness />));
+    pointerRightClick(q("term")!);
+
+    expect(registry.pasteToTerminal).toHaveBeenCalledWith("t1");
+    expect(q("terminal-context-paste")).toBeNull();
+  });
+
+  it("a plain right-click with a selection copies it and opens no menu", async () => {
+    registry.getTerminalSelection.mockReturnValue("picked");
+    act(() => root.render(<Harness />));
+    const term = q("term")!;
+    act(() => {
+      term.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 2 }));
+    });
+    pointerRightClick(term);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(writeText).toHaveBeenCalledWith("picked");
+    expect(registry.pasteToTerminal).not.toHaveBeenCalled();
+    expect(q("terminal-context-paste")).toBeNull();
+  });
+
+  it("Shift+right-click opens the full terminal menu and does not paste", () => {
+    act(() => root.render(<Harness panelId="p1" />));
+    pointerRightClick(q("term")!, { shiftKey: true });
+
+    expect(registry.pasteToTerminal).not.toHaveBeenCalled();
+    expect(q("terminal-context-paste")).not.toBeNull();
+    expect(q("terminal-context-find")).not.toBeNull();
+    expect(q("terminal-context-split-right")).not.toBeNull();
+    expect(q("tab-context-output")).not.toBeNull();
+  });
+
+  it("Shift+right-click opens the menu while the app has mouse reporting on", () => {
+    registry.isMouseReportingActive.mockReturnValue(true);
+    act(() => root.render(<Harness />));
+    pointerRightClick(q("term")!, { shiftKey: true });
+
+    expect(registry.pasteToTerminal).not.toHaveBeenCalled();
+    expect(q("terminal-context-paste")).not.toBeNull();
+  });
+
+  it("a plain right-click with mouse reporting on still goes to the app only", () => {
+    registry.isMouseReportingActive.mockReturnValue(true);
+    act(() => root.render(<Harness />));
+    pointerRightClick(q("term")!);
+
+    expect(registry.pasteToTerminal).not.toHaveBeenCalled();
+    expect(q("terminal-context-paste")).toBeNull();
+  });
+
+  it("a right-click on a link opens the menu with the link rows instead of pasting", () => {
+    rememberHoveredTerminalLink("t1", {
+      uri: "https://example.com/x",
+      text: "https://example.com/x",
+    });
+    act(() => root.render(<Harness />));
+    pointerRightClick(q("term")!);
+
+    expect(registry.pasteToTerminal).not.toHaveBeenCalled();
+    expect(q("terminal-context-open-link")).not.toBeNull();
+    expect(q("terminal-context-copy-link")!.textContent).toContain("Copy link address");
+  });
+
+  it("a right-click on a file path offers Reveal in file browser", () => {
+    const file = { path: "/work/repo/src/main.rs", line: 42 };
+    rememberHoveredTerminalLink("t1", { uri: file.path, text: "src/main.rs:42", file });
+    act(() => root.render(<Harness />));
+    pointerRightClick(q("term")!);
+
+    expect(registry.pasteToTerminal).not.toHaveBeenCalled();
+    expect(q("terminal-context-reveal-in-file-browser")).not.toBeNull();
+  });
+
+  it("the keyboard Menu key opens the menu and never pastes", () => {
+    act(() => root.render(<Harness />));
+    keyboardContextMenu(q("term")!);
+
+    expect(registry.pasteToTerminal).not.toHaveBeenCalled();
+    expect(writeText).not.toHaveBeenCalled();
+    expect(q("terminal-context-paste")).not.toBeNull();
+  });
+
+  it("Shift+F10 opens the menu and never pastes", () => {
+    act(() => root.render(<Harness />));
+    keyboardContextMenu(q("term")!, { shiftKey: true });
+
+    expect(registry.pasteToTerminal).not.toHaveBeenCalled();
+    expect(q("terminal-context-paste")).not.toBeNull();
+  });
+
+  it("the keyboard Menu key opens the menu even while the app has mouse reporting on", () => {
+    registry.isMouseReportingActive.mockReturnValue(true);
+    act(() => root.render(<Harness />));
+    keyboardContextMenu(q("term")!);
+
+    expect(registry.pasteToTerminal).not.toHaveBeenCalled();
+    expect(q("terminal-context-paste")).not.toBeNull();
+  });
+
+  it("the keyboard Menu key after an earlier left click still opens the menu", () => {
+    act(() => root.render(<Harness />));
+    const term = q("term")!;
+    act(() => {
+      term.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+      term.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0 }));
+    });
+    keyboardContextMenu(term);
+
+    expect(registry.pasteToTerminal).not.toHaveBeenCalled();
+    expect(q("terminal-context-paste")).not.toBeNull();
+  });
+
+  it("a Control-click (the macOS right-click) runs the quick action when opted in", () => {
+    windows = false;
+    settings = { rightClickBehavior: "quickAction" };
+    act(() => root.render(<Harness />));
+    pointerRightClick(q("term")!, { button: 0, ctrlKey: true });
+
+    expect(registry.pasteToTerminal).toHaveBeenCalledWith("t1");
+    expect(q("terminal-context-paste")).toBeNull();
+  });
+
+  it("with the context menu behaviour, the Menu key opens the menu while mouse reporting is on", () => {
+    windows = false;
+    registry.isMouseReportingActive.mockReturnValue(true);
+    act(() => root.render(<Harness />));
+    keyboardContextMenu(q("term")!);
+
+    expect(q("terminal-context-paste")).not.toBeNull();
+    expect(registry.pasteToTerminal).not.toHaveBeenCalled();
+  });
+});
