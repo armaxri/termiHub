@@ -9,7 +9,8 @@
  * termiHub remote agent — and keeps "[Process exited…]" for real process exits.
  */
 import { t, tf } from "@/i18n/catalog";
-import { RECONNECTING_HEADING } from "@/utils/reconnectStatus";
+import { RECONNECTING_HEADING, reconnectingHeading } from "@/utils/reconnectStatus";
+import { startsAShell } from "@/utils/connectionErrorHints";
 import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
 import type { SessionEndCause } from "@/types/generated/SessionEndCause";
 import type { TerminalExitInfo } from "@/types/terminal";
@@ -162,14 +163,40 @@ export function disconnectCauseLine(
 
 /**
  * The strip heading while an automatic reconnect runs. The link's cause, when
- * the backend knows it, wins over the transport's default wording (#5831).
+ * the backend knows it, wins over the transport's default wording (#5831);
+ * otherwise it names `target` through the one reconnecting helper, as every
+ * reconnect screen does (#9782): "Reconnecting to db…".
  */
-export function reconnectHeadingFor(transport: DropTransport, cause?: DisconnectCause): string {
+export function reconnectHeadingFor(
+  transport: DropTransport,
+  cause?: DisconnectCause,
+  target?: string
+): string {
   if (cause === "device" || transport === "serial") return t("drop.heading.serial");
   if (cause === "server") return t("drop.heading.server");
   if (cause === "timeout") return t("drop.heading.timeout");
   if (transport === "telnet") return t("drop.heading.telnet");
-  return RECONNECTING_HEADING;
+  return target ? reconnectingHeading(target) : RECONNECTING_HEADING;
+}
+
+/**
+ * What the reconnect strip names as it reconnects (#9782): the host (or
+ * container, distribution) the tab connects to, a serial device by its short
+ * name, the remote agent a shell on an agent runs on — its link is what is
+ * restored — and otherwise the tab's title. `undefined` when none is known.
+ */
+export function reconnectTargetOf(
+  identity: { sessionType: string; viaAgent: boolean; target?: string } | undefined,
+  tabTitle: string | undefined,
+  agentName?: string
+): string | undefined {
+  const target = identity?.target?.trim();
+  if (identity?.viaAgent && startsAShell(identity.sessionType)) {
+    if (agentName?.trim()) return agentName.trim();
+  } else if (target) {
+    return identity?.sessionType === "serial" ? serialDeviceName(target) : target;
+  }
+  return tabTitle?.trim() || undefined;
 }
 
 /** The strip status line for a plain (non-loop) in-flight reconnect. */
