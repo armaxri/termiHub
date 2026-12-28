@@ -21,6 +21,7 @@ import {
   StopIcon,
   toast,
 } from "@/components/ui";
+import { captureDeleteFocus } from "@/utils/deleteFocus";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
@@ -127,6 +128,17 @@ export function ServicesSidebar() {
   const listSelection = useServiceSelection(rows);
   const listRef = useRef<HTMLDivElement>(null);
   const listElement = useCallback(() => listRef.current, []);
+  // Focus goes on to the next row, and back to the folder after Undo (#9734).
+  const requestDeleteOfFolder = folderTree.requestDelete;
+  const requestFolderDelete = useCallback(
+    (kind: ServiceKind, id: string) =>
+      requestDeleteOfFolder(
+        kind,
+        id,
+        captureDeleteFocus(listElement, [`service-folder-toggle-${id}`])
+      ),
+    [requestDeleteOfFolder, listElement]
+  );
   const clearSelection = listSelection.selection.clearSelection;
   const lifecycle = useServiceLifecycleConfirm();
   const tunnelActions = useTunnelActions(modelOf, lifecycle.request, clearSelection);
@@ -231,7 +243,7 @@ export function ServicesSidebar() {
       if (row.type === "folder") folderRename[row.kind].start(row.folder.id);
     },
     onDelete: (row) => {
-      if (row.type === "folder") folderTree.requestDelete(row.kind, row.folder.id);
+      if (row.type === "folder") requestFolderDelete(row.kind, row.folder.id);
     },
     onMove: (row, delta) => {
       if (row.type === "service") tree.move(row, delta);
@@ -448,7 +460,7 @@ export function ServicesSidebar() {
                             onSortByName={() =>
                               folderTree.actions[row.kind].sortByName(row.folder.id)
                             }
-                            onDelete={() => folderTree.requestDelete(row.kind, row.folder.id)}
+                            onDelete={() => requestFolderDelete(row.kind, row.folder.id)}
                           />
                         );
                       case "agent":

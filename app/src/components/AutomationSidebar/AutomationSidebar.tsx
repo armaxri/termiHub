@@ -234,7 +234,16 @@ export function AutomationSidebar() {
   /** Where the new-folder input shows: `null` = the top level; `undefined` = nowhere. */
   const [creatingIn, setCreatingIn] = useState<string | null | undefined>(undefined);
   const folderDelete = useAutomationFolderDelete(folders, tree.automations);
-  const requestFolderDelete = folderDelete.request;
+  const requestDeleteOfFolder = folderDelete.request;
+  // Focus goes on to the next row, and back to the folder after Undo (#9734).
+  const requestFolderDelete = useCallback(
+    ({ id }: { id: string }) =>
+      requestDeleteOfFolder(
+        { id },
+        captureDeleteFocus(() => listRef.current, [`folder-toggle-${id}`])
+      ),
+    [requestDeleteOfFolder]
+  );
 
   // "Run on…" (#5818, slice 5): the run picker for one automation.
   const [runOnId, setRunOnId] = useState<string | null>(null);
