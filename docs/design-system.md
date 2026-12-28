@@ -1075,8 +1075,10 @@ confirmation of its own.
 - **The folder tree is implemented once.** `utils/folderTree.ts` flattens and filters folders and
   items (`flattenFolderTree`, `filterFolderTree`, `withoutHiddenFolders` while a delete waits for
   Undo); `TreeFolderRow` draws the folder row; `useFolderRowDnd` makes it a drop target and drags
-  it; `FolderRowMenuItems` is its menu (New subfolder, Rename, Sort by name, Move to folder,
-  Delete folder); `InlineFolderInput` and `useFolderRename` create and rename; `handleFolderTreeKey`
+  it; `FolderRowMenuItems` is its menu (New … here, New subfolder, Rename, Sort by name, Move
+  to folder, Delete folder). Every list's New … makes the new item inside the folder (#9823): one
+  item (New connection, New automation, Save current layout here), or a submenu where the list
+  makes several kinds (a Services folder's New tunnel ▸ / New file server ▸); `InlineFolderInput` and `useFolderRename` create and rename; `handleFolderTreeKey`
   gives ArrowLeft/ArrowRight; `MoveToFolderSubmenu`, `FolderTreeMenu` (Collapse all, Expand all,
   Sort by name), `EmptyFolderHint` and `folderDeleteDetails` (the confirm text) complete it. A
   folder delete goes through `useUndoableDelete`, and its contents move to the parent. A guard

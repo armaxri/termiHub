@@ -12,10 +12,12 @@ import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
 import { withTooltip } from "@/test/tooltip";
 import { installResizeObserverMock, type ResizeObserverMock } from "@/test/resizeObserver";
-import { expectOneRowMenu } from "@/test/rowMenuContract";
+import { chooseMenuItem, expectOneRowMenu, openMoreMenu } from "@/test/rowMenuContract";
 import { expectFieldKeepsListKeys } from "@/test/folderInputKeys";
 import type { ListFolder } from "@/types/generated/ListFolder";
 import type { WorkspaceSummary } from "@/types/workspace";
+import type { LeafPanel, TerminalTab } from "@/types/terminal";
+import { seedLayoutState } from "@/test/layoutState";
 
 const invoke = vi.fn((..._args: unknown[]) => Promise.resolve([] as unknown));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
@@ -46,6 +48,27 @@ const folder = (id: string, name: string, parentId: string | null = null): ListF
   parentId,
   isExpanded: true,
 });
+
+/** One open tab, so the open layout can be saved (#9152). */
+function seedOpenTab(): void {
+  const tab = {
+    id: "open-1",
+    sessionId: null,
+    title: "Terminal",
+    connectionType: "local",
+    contentType: "terminal",
+    config: { type: "local", config: {} },
+    panelId: "p1",
+    isActive: true,
+  } as TerminalTab;
+  const leaf: LeafPanel = { type: "leaf", id: "p1", tabs: [tab], activeTabId: tab.id };
+  seedLayoutState({
+    rootPanel: leaf,
+    activePanelId: "p1",
+    activeTabGroupId: "g1",
+    tabGroups: [{ id: "g1", name: "Main", rootPanel: leaf, activePanelId: "p1" }],
+  });
+}
 
 let container: HTMLDivElement;
 let root: Root;
@@ -279,12 +302,76 @@ describe("workspace folders (#9419)", () => {
   });
 
   it("a folder opens the shared folder menu", async () => {
+    seedOpenTab();
     await render();
     const entries = expectOneRowMenu(q("workspace-folder-toggle-acme")!).map((e) =>
       e.replace(/(F2|Delete)$/, "")
     );
-    expect(entries.slice(0, 3)).toEqual(["New subfolder", "Rename", "Sort by name"]);
+    expect(entries.slice(0, 4)).toEqual([
+      "Save current layout here",
+      "New subfolder",
+      "Rename",
+      "Sort by name",
+    ]);
     expect(entries[entries.length - 1]).toBe("Delete folder…");
+  });
+
+  it("saves the open layout as a new workspace inside the folder from its menu (#9823)", async () => {
+    const save = vi.fn(() =>
+      Promise.resolve({ id: "ws-new", name: "Lab", tabCount: 0, skippedTabs: [] })
+    );
+    const moveItemsToFolder = vi.fn();
+    useAppStore.setState({
+      saveCurrentAsWorkspace: save,
+      workspaceFolderActions: {
+        ...useAppStore.getState().workspaceFolderActions,
+        moveItemsToFolder,
+      },
+    });
+    seedOpenTab();
+    await render();
+    openMoreMenu(q("workspace-folder-toggle-acme")!);
+    chooseMenuItem("context-folder-save-layout-here");
+    await flushAsync();
+    // A new workspace only: there is nothing to update in a folder.
+    expect(q("save-workspace-update")).toBeNull();
+    typeInto(q("save-workspace-name") as HTMLInputElement, "Lab");
+    act(() => q("save-workspace-confirm")!.click());
+    await flushAsync();
+    expect(save).toHaveBeenCalledWith("Lab", "all", undefined, undefined);
+    expect(moveItemsToFolder).toHaveBeenCalledWith(["ws-new"], "acme");
+  });
+
+  it("a folder's save is off in an empty window, as the toolbar's is (#9823)", async () => {
+    await render();
+    openMoreMenu(q("workspace-folder-toggle-acme")!);
+    expect(q("context-folder-save-layout-here")!.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("an overwrite from a folder's save keeps the workspace where it is (#9823)", async () => {
+    const save = vi.fn(() =>
+      Promise.resolve({ id: "c", name: "home", tabCount: 0, skippedTabs: [] })
+    );
+    const moveItemsToFolder = vi.fn();
+    useAppStore.setState({
+      saveCurrentAsWorkspace: save,
+      workspaceFolderActions: {
+        ...useAppStore.getState().workspaceFolderActions,
+        moveItemsToFolder,
+      },
+    });
+    seedOpenTab();
+    await render();
+    openMoreMenu(q("workspace-folder-toggle-acme")!);
+    chooseMenuItem("context-folder-save-layout-here");
+    await flushAsync();
+    typeInto(q("save-workspace-name") as HTMLInputElement, "home");
+    act(() => q("save-workspace-confirm")!.click());
+    await flushAsync();
+    act(() => q("confirm-overwrite-workspace-confirm")!.click());
+    await flushAsync();
+    expect(save).toHaveBeenCalledWith("home", "all", undefined, "c");
+    expect(moveItemsToFolder).not.toHaveBeenCalled();
   });
 
   it("a closed folder holding the active workspace shows the shared cue; the mark stays on its row", async () => {

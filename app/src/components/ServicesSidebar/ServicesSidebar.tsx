@@ -58,7 +58,13 @@ import { rowLabel, serviceRunActions } from "./serviceRowNav";
 import { useServiceGroupSections } from "./serviceSections";
 import { EmptyText } from "./ServicesEmptyText";
 import { useServicesView } from "./servicesView";
-import { GROUP_STORE, serviceMoreMenu, serviceNewMenu } from "./servicesToolbarMenus";
+import {
+  GROUP_STORE,
+  KIND_STORE,
+  groupOfKind,
+  serviceMoreMenu,
+  serviceNewMenu,
+} from "./servicesToolbarMenus";
 import { useFileServerActions } from "./useFileServerActions";
 import { useServiceEntries } from "./useServiceEntries";
 import { useServiceFolderUi } from "./useServiceFolderUi";
@@ -487,6 +493,8 @@ export function ServicesSidebar() {
                               folderTree.actions[row.kind].sortByName(row.folder.id)
                             }
                             onDelete={() => requestFolderDelete(row.kind, row.folder.id)}
+                            newEntries={groupOfKind(groups, row.kind).entries}
+                            newOffReason={offReason(KIND_STORE[row.kind])}
                           />
                         );
                       case "agent":

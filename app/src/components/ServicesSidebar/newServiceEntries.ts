@@ -19,6 +19,8 @@ export interface NewServiceEntry {
   /** More words that find it in the command palette. */
   words: readonly string[];
   open: () => void;
+  /** Make it inside a Services folder of its group (the folder's New ▸, #9823). */
+  openIn: (folderId: string) => void;
 }
 
 export interface NewServiceGroup {
@@ -42,6 +44,8 @@ function tunnel(
     icon: SERVICE_KIND_ICONS[type],
     words: ["SSH tunnel", "port forwarding", ...words],
     open: () => useAppStore.getState().openTunnelEditorTab(null, { tunnelType: type }),
+    openIn: (folderId) =>
+      useAppStore.getState().openTunnelEditorTab(null, { tunnelType: type, folderId }),
   };
 }
 
@@ -58,6 +62,8 @@ function server(
     icon: SERVICE_KIND_ICONS[type],
     words: ["file server", "share a folder", ...words],
     open: () => useAppStore.getState().openServerEditorTab(null, { serverType: type }),
+    openIn: (folderId) =>
+      useAppStore.getState().openServerEditorTab(null, { serverType: type, folderId }),
   };
 }
 

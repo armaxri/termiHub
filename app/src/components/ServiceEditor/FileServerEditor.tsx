@@ -318,6 +318,8 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
       !existing || moves
     );
     config.description = normalizeItemDescription(values.description);
+    // A new one goes into the folder whose menu made it (#9823).
+    if (!existing && meta.folderId) config.folderId = meta.folderId;
     try {
       await saveEmbeddedServer(config);
       // Its row in the sidebar shows the shared just-saved mark (#8029).

@@ -229,6 +229,8 @@ export interface TunnelEditorMeta {
   sshConnectionId?: string;
   /** For a NEW tunnel: its type, chosen in the New menu (#6028). */
   tunnelType?: "local" | "remote" | "dynamic";
+  /** For a NEW tunnel: the Services folder whose menu made it; it is saved there (#9823). */
+  folderId?: string;
 }
 
 /** The editor of a file server (#6028). */
@@ -241,6 +243,8 @@ export interface ServerEditorMeta {
   copyOf?: string;
   /** For a new one: the folder shared from the file browser, for this session (slice 12). */
   folder?: string;
+  /** For a new one: the Services folder whose menu made it; it is saved there (#9823). */
+  folderId?: string;
 }
 
 export interface WorkspaceEditorMeta {

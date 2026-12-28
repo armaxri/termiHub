@@ -2142,6 +2142,9 @@ const en = {
   "service.new.group.folder": "New folder",
   "service.new.folder.tunnel": "Folder for SSH tunnels",
   "service.new.folder.fileServer": "Folder for file servers",
+  // A folder's menu makes a service inside it (#9823).
+  "service.folder.new.tunnel": "New tunnel",
+  "service.folder.new.fileServer": "New file server",
   "service.folder.count.tunnel.one": "1 tunnel",
   "service.folder.count.tunnel.other": "{count} tunnels",
   "service.folder.count.fileServer.one": "1 file server",
@@ -2378,6 +2381,8 @@ const en = {
   // The active workspace (#6523).
   "workspace.tooltip.active": "Active: the open tabs come from this workspace",
   "workspace.activeMarker": "Active",
+  // A folder's menu saves the open layout as a new workspace inside it (#9823).
+  "workspace.folder.saveLayoutHere": "Save current layout here",
   "workspace.folder.count.one": "1 workspace",
   "workspace.folder.count.other": "{count} workspaces",
   "workspace.folder.containsActive": "Contains the active workspace",

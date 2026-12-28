@@ -1311,6 +1311,8 @@ for (const viewport of WINDOWS) {
         await shot(page, "sidebar--folder-more", SIDEBAR);
         await more.click();
         const menu = page.locator("[role=menu]");
+        // First, a new automation inside the folder, as a connection folder's (#9823).
+        await expect(menu.locator(id("context-folder-new-automation"))).toBeVisible();
         await expect(menu.locator(id("context-folder-rename"))).toBeVisible();
         await expect(menu.locator(id("context-folder-delete"))).toBeVisible();
         await shot(page, "sidebar--folder-menu", SIDEBAR);

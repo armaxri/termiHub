@@ -45,6 +45,11 @@ export interface SaveCurrentWorkspaceFlow {
    */
   openSaveDialog: (mode?: SaveWorkspaceMode) => void;
   /**
+   * Open the save dialog for a new workspace inside `folderId` (a folder's
+   * "Save current layout here", #9823). An overwrite keeps its own folder.
+   */
+  openSaveDialogIn: (folderId: string) => void;
+  /**
    * Save the open layout back into the active workspace (#6523), confirming
    * first when it would drop tabs. Without `edits` it captures every group and
    * keeps the saved description.
@@ -92,6 +97,8 @@ export function useSaveCurrentWorkspace({
 
   // The open save dialog's mode, or null while it is closed.
   const [saveDialogMode, setSaveDialogMode] = useState<SaveWorkspaceMode | null>(null);
+  // The folder a new workspace goes into (its menu opened the dialog), or null.
+  const [saveIntoFolder, setSaveIntoFolder] = useState<string | null>(null);
   // The save that is waiting on an overwrite confirmation because its name
   // collides with an existing workspace. `id` is the existing
   // workspace's id, reused so overwriting is a true in-place update.
@@ -133,6 +140,12 @@ export function useSaveCurrentWorkspace({
       }
       setPendingOverwrite(null);
       setSaveDialogMode(null);
+      setSaveIntoFolder(null);
+      // A new workspace from a folder's menu goes into it; an overwrite or an
+      // update stays where it is.
+      if (saveIntoFolder && !overwriteId) {
+        useAppStore.getState().workspaceFolderActions.moveItemsToFolder([saved.id], saveIntoFolder);
+      }
       // Every save path confirms the same way (#8953); an Update offers Undo
       // of what it replaced (#9417).
       confirmWorkspaceSaved(
@@ -142,7 +155,7 @@ export function useSaveCurrentWorkspace({
       onSaved?.();
       return true;
     },
-    [saveCurrentAsWorkspace, onSaved]
+    [saveCurrentAsWorkspace, onSaved, saveIntoFolder]
   );
 
   const handleSaveCurrent = useCallback(
@@ -227,10 +240,14 @@ export function useSaveCurrentWorkspace({
 
   // Anything but "new" (e.g. a click event passed straight through) opens the
   // combined dialog.
-  const openSaveDialog = useCallback(
-    (mode?: SaveWorkspaceMode) => setSaveDialogMode(mode === "new" ? "new" : "new-or-update"),
-    []
-  );
+  const openSaveDialog = useCallback((mode?: SaveWorkspaceMode) => {
+    setSaveIntoFolder(null);
+    setSaveDialogMode(mode === "new" ? "new" : "new-or-update");
+  }, []);
+  const openSaveDialogIn = useCallback((folderId: string) => {
+    setSaveIntoFolder(folderId);
+    setSaveDialogMode("new");
+  }, []);
 
   const activeGroup = tabGroups.find((g) => g.id === activeTabGroupId);
   const activeGroupName = activeGroup?.name ?? "Main";
@@ -255,6 +272,7 @@ export function useSaveCurrentWorkspace({
           nameTaken={(name) => findWorkspaceByName(workspaces, name) !== undefined}
           onCancel={() => {
             setSaveDialogMode(null);
+            setSaveIntoFolder(null);
             onCancel?.();
           }}
         />
@@ -306,5 +324,5 @@ export function useSaveCurrentWorkspace({
     </>
   );
 
-  return { openSaveDialog, updateActive, dialogs };
+  return { openSaveDialog, openSaveDialogIn, updateActive, dialogs };
 }

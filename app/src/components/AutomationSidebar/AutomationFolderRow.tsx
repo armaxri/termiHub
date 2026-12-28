@@ -46,6 +46,8 @@ export interface AutomationFolderRowProps {
   onNewSubfolder: (folderId: string) => void;
   onSortByName: (folderId: string) => void;
   onDelete: (folderId: string) => void;
+  /** Make a new automation inside the folder (#9823). */
+  onNewAutomation: (folderId: string) => void;
 }
 
 /**
@@ -68,6 +70,7 @@ export function AutomationFolderRow({
   onNewSubfolder,
   onSortByName,
   onDelete,
+  onNewAutomation,
 }: AutomationFolderRowProps) {
   const { ref, role: _role, "aria-level": _level, tabIndex, ...rovingProps } = rowProps;
   // The input opens once the menu has closed, or its focus return cancels it (#5323).
@@ -108,6 +111,11 @@ export function AutomationFolderRow({
       items={
         <FolderRowMenuItems
           folder={folder}
+          newItem={{
+            label: "New automation",
+            onSelect: () => onNewAutomation(folder.id),
+            testId: "context-folder-new-automation",
+          }}
           onNewSubfolder={() => {
             subfolderMenu.request();
             // The input shows inside the folder, so open it.

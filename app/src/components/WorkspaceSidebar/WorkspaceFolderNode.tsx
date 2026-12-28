@@ -56,6 +56,10 @@ export interface WorkspaceFolderNodeProps {
   onToggle: (folderId: string, subtree?: boolean) => void;
   onSortByName: (folderId: string) => void;
   onDelete: (folderId: string) => void;
+  /** Save the open layout as a new workspace inside the folder (#9823). */
+  onSaveLayoutHere: (folderId: string) => void;
+  /** Why the open layout cannot be saved now (an empty window, a locked store), or `null`. */
+  saveOffReason: string | null;
 }
 
 /**
@@ -81,6 +85,8 @@ export function WorkspaceFolderNode({
   onToggle,
   onSortByName,
   onDelete,
+  onSaveLayoutHere,
+  saveOffReason,
 }: WorkspaceFolderNodeProps) {
   const folder = node.folder as ListFolder;
   const { depth, isExpanded: expanded } = node;
@@ -121,6 +127,12 @@ export function WorkspaceFolderNode({
         items={
           <FolderRowMenuItems
             folder={folder}
+            newItem={{
+              label: t("workspace.folder.saveLayoutHere"),
+              onSelect: () => onSaveLayoutHere(folder.id),
+              testId: "context-folder-save-layout-here",
+              disabledReason: saveOffReason,
+            }}
             onNewSubfolder={() => {
               subfolderMenu.request();
               // The input shows inside the folder, so open it.

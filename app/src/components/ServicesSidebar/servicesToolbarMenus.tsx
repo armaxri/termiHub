@@ -15,6 +15,22 @@ export const GROUP_STORE: Record<NewServiceGroup["id"], LockedStore> = {
   share: "fileServers",
 };
 
+/** The store a group's services are saved in, by the group's kind. */
+export const KIND_STORE: Record<ServiceKind, LockedStore> = {
+  tunnel: "tunnels",
+  fileServer: "fileServers",
+};
+
+/** The New group that makes services of `kind`: a folder's New ▸ lists its entries (#9823). */
+export function groupOfKind(
+  groups: readonly NewServiceGroup[],
+  kind: ServiceKind
+): NewServiceGroup {
+  const group = groups.find(({ id }) => GROUP_STORE[id] === KIND_STORE[kind]);
+  if (!group) throw new Error(`no New group for ${kind}`);
+  return group;
+}
+
 /**
  * The Services toolbar's New ▾ menu: every kind of service, then a folder of
  * each group. `offReason` says why a locked store's entries are off (#9368).
@@ -43,7 +59,7 @@ export function serviceNewMenu(
       label: t(kind === "tunnel" ? "service.new.folder.tunnel" : "service.new.folder.fileServer"),
       icon: <FolderPlus size={ICON_SIZE.sm} />,
       onSelect: () => onNewFolder(kind),
-      disabledReason: offReason(kind === "tunnel" ? "tunnels" : "fileServers"),
+      disabledReason: offReason(KIND_STORE[kind]),
       // The name field opens once the menu has closed, or its focus return
       // would blur and so cancel it (#5323).
       afterClose: true,
