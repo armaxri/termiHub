@@ -1,6 +1,6 @@
 import { t, tf } from "@/i18n/catalog";
 import { useCallback, useState } from "react";
-import { KeyRound, Plus, RefreshCw } from "lucide-react";
+import { Plus, RefreshCw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import {
   Button,
@@ -10,7 +10,6 @@ import {
   InlineRenameInput,
   MenuItem,
   RenameMenuItem,
-  RowMenu,
   toast,
   type InlineRenameInputProps,
 } from "@/components/ui";
@@ -33,9 +32,9 @@ import {
 } from "./SharedCredentialDialog";
 import "./CredentialVault.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { CredentialListRow } from "./CredentialListRow";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { CutName } from "@/components/ui/TruncatedText";
 import { quoteName } from "@/utils/joinWords";
 import { deleteMessage, deleteTitle } from "@/utils/deleteWording";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
@@ -277,9 +276,7 @@ function SharedCredentialRow({
   onDelete,
 }: SharedCredentialRowProps) {
   const { credential, usages } = entry;
-  const tid = `shared-credential-${credential.id}`;
   const meta = `${kindLabel(credential.kind)} · ${usageSummary(usages)}`;
-  const { ref, ...focusProps } = rowProps;
   const items = (
     <>
       <RenameMenuItem
@@ -298,41 +295,18 @@ function SharedCredentialRow({
     </>
   );
   return (
-    <RowMenu
+    <CredentialListRow
+      rowProps={rowProps}
+      testId={`shared-credential-${credential.id}`}
+      name={credential.name}
+      meta={meta}
+      metaTitle={usages.map((u) => u.ownerName).join(", ") || undefined}
       items={items}
-      label={tf("rowMenu.more", { name: credential.name })}
-      disabled={rename !== undefined}
-      buttonTestId={`${tid}-menu`}
-      contextTestId={`${tid}-context-menu`}
-      dropdownTestId={`${tid}-dropdown`}
-    >
-      {(more) => (
-        <li
-          ref={ref}
-          {...focusProps}
-          className="shared-credentials__row"
-          data-testid={tid}
-          aria-label={`${credential.name}, ${meta}`}
-        >
-          <KeyRound size={ICON_SIZE.sm} className="shared-credentials__icon" aria-hidden />
-          <div className="shared-credentials__text">
-            {rename ? (
-              <InlineRenameInput {...rename} testId={`shared-credential-rename-${credential.id}`} />
-            ) : (
-              <span className="shared-credentials__name">
-                <CutName text={credential.name} tooltip />
-              </span>
-            )}
-            <span
-              className="shared-credentials__meta"
-              title={usages.map((u) => u.ownerName).join(", ") || undefined}
-            >
-              {meta}
-            </span>
-          </div>
-          {!rename && <div className="shared-credentials__row-actions">{more}</div>}
-        </li>
-      )}
-    </RowMenu>
+      editing={
+        rename && (
+          <InlineRenameInput {...rename} testId={`shared-credential-rename-${credential.id}`} />
+        )
+      }
+    />
   );
 }
