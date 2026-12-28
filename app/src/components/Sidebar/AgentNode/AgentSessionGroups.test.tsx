@@ -182,4 +182,14 @@ describe("AgentSessionGroups (#8057)", () => {
     expect(await menuItemText(OPEN_ID, "open")).toBe("Show tab");
     expect(await menuItemText(CLOSED_ID, "open")).toBe("Open in a tab");
   });
+
+  it("tooltips each row with the saved row's lines, never a raw status (#9895)", () => {
+    renderGroups();
+    const title = (id: string) => q(`agent-session-${id}`)?.getAttribute("aria-description") ?? "";
+    expect(title(OPEN_ID)).toBe(`${OPEN_ID}\nRunning\nLocal`);
+    expect(title(EXITED_ID)).toBe(`${EXITED_ID}\nProcess exited\nLocal`);
+    for (const id of [OPEN_ID, CLOSED_ID, DEAD_ID, EXITED_ID]) {
+      expect(title(id)).not.toMatch(/\((running|exited|detached|shell)\)/);
+    }
+  });
 });

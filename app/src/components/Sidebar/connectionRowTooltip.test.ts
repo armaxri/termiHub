@@ -73,6 +73,24 @@ describe("connectionRowTooltip (#8229)", () => {
     expect(lines.join("\n")).not.toMatch(/double-click/i);
   });
 
+  it("names an agent's shell type as Local, with the shell it opens (#9895)", () => {
+    expect(connectionRowTooltip({ type: "shell", config: { shell: "bash" } })).toEqual([
+      "Local · Bash",
+    ]);
+    expect(connectionRowTooltip({ type: "shell" })).toEqual(["Local"]);
+  });
+
+  it("says a background session on its own line, after the type (#9895)", () => {
+    expect(
+      connectionRowTooltip({
+        type: "serial",
+        config: { port: "/dev/ttyUSB0" },
+        background: true,
+        agentName: "Lab Pi",
+      })
+    ).toEqual(["Serial · /dev/ttyUSB0", "Background session", "On Lab Pi"]);
+  });
+
   it("puts the name first in the row's tooltip text", () => {
     expect(connectionRowTitle("Build Box", ["SSH · ci@build"])).toBe("Build Box\nSSH · ci@build");
   });

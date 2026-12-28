@@ -24,11 +24,21 @@ export interface ConnectionRowTooltipInput {
   folder?: string | null;
   /** What runs when it connects ("When it connects: runs …"). */
   connectLine?: string | null;
+  /** It starts a background session on its agent (#9895): a line of its own. */
+  background?: boolean;
 }
 
 /**
- * `ssh` → `SSH`; a type without a badge by its registry name, an agent's
- * session type (`shell`) capitalized; `null` for a plugin's type the registry
+ * An agent's `shell` is the local shell on its host (#9895): it reads as the
+ * `local` type, `Local · Bash`, as a saved local connection does.
+ */
+function canonicalType(type: string): string {
+  return type === "shell" ? "local" : type;
+}
+
+/**
+ * `ssh` → `SSH`; a type without a badge by its registry name, any other
+ * capitalized; `null` for a plugin's type the registry
  * does not know (its plugin is missing: the state line says so).
  */
 function typeLabel(type: string, typeName?: string | null): string | null {
@@ -62,8 +72,8 @@ function addressOf(type: string, config: Record<string, unknown> | undefined): s
  * A connection row's tooltip lines under its name (#8229), the shared
  * `rowTooltip()` recipe (#8199) every list row follows: the state once when the
  * row shows a mark, then the type with the address it connects to
- * (`SSH · deploy@build.example.com`), the jump hosts it goes through, the
- * agent it runs on, its folder where the row does not show it, and what runs
+ * (`SSH · deploy@build.example.com`), "Background session" when it starts
+ * one on its agent, the jump hosts it goes through, the agent it runs on, its folder where the row does not show it, and what runs
  * when it connects. How to open it (double-click, Enter, ▷) is the row's own
  * affordance, not a tooltip line. The Connections tree and Favorites both use it.
  */
@@ -76,13 +86,16 @@ export function connectionRowTooltip({
   agentName,
   folder,
   connectLine,
+  background = false,
 }: ConnectionRowTooltipInput): string[] {
-  const label = typeLabel(type, typeName);
-  const address = addressOf(type, config);
+  const kind = canonicalType(type);
+  const label = typeLabel(kind, typeName);
+  const address = addressOf(kind, config);
   return rowTooltip({
     state,
     facts: [
       [label, address].filter(Boolean).join(" · "),
+      background ? "Background session" : null,
       jumpHosts.length > 0 ? jumpHostTooltip([...jumpHosts]) : null,
       agentName ? `On ${agentName}` : null,
       folder ? `In ${folder}` : null,

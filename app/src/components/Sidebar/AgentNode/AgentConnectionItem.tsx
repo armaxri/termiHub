@@ -63,6 +63,7 @@ import { TreeMatchLabel } from "../TreeMatchLabel";
 import { BackgroundSessionMark } from "./BackgroundSessionMark";
 import { useAgentItemDelete } from "./useAgentItemDelete";
 import { AgentDefMoveToFolder } from "./AgentDefMoveToFolder";
+import { agentDefinitionRowTitle } from "./agentRowTooltip";
 
 export interface AgentConnectionItemProps extends AgentItemNavProps {
   agentId: string;
@@ -152,6 +153,14 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
     [definition.sessionType, definition.config]
   );
   const runState = persistentEntry?.state ?? null;
+  // The saved connection row's tooltip (#9895): type, target, background session.
+  const typeName = useAppStore(
+    (s) => s.connectionTypes.find((t) => t.typeId === definition.sessionType)?.displayName
+  );
+  const tooltip = useMemo(
+    () => agentDefinitionRowTitle(definition, typeName),
+    [definition, typeName]
+  );
 
   const {
     attributes,
@@ -352,7 +361,7 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
               persistent={definition.persistent}
               described={!!definition.description}
               testId={`agent-definition-${definition.id}`}
-              title={`${definition.name} (${definition.sessionType}${definition.persistent ? ", background session" : ""})`}
+              title={tooltip}
               dragAttributes={pointerDragAttributes(attributes)}
               dragListeners={listeners}
               onClick={(e) => onConnectionClick(definition.id, e)}

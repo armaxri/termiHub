@@ -127,6 +127,7 @@ function useFavoriteTooltip(
     config: entry.definition?.config as Record<string, unknown> | undefined,
     state: stateWord,
     agentName: entry.agent.name,
+    background: entry.definition?.persistent ?? false,
   });
 }
 
