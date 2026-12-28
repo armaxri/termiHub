@@ -13,6 +13,7 @@ import { getLayoutTabGroups } from "@/store/layoutSelectors";
 import { TooltipProvider } from "@/components/ui";
 import { setupSettingsRegion } from "@/test/settingsRegionTestHarness";
 import { flushAsync } from "@/test/flushAsync";
+import { offReasonOf } from "@/test/offReason";
 import { TabGroupChips } from "./TabGroupChips";
 
 let container: HTMLDivElement;
@@ -89,5 +90,17 @@ describe("TabGroupChips — reorder groups without a pointer (#4329)", () => {
     await openMenu(ids[0]);
     expect(q("tab-group-ctx-move-left")?.hasAttribute("data-disabled")).toBe(true);
     expect(q("tab-group-ctx-move-right")?.hasAttribute("data-disabled")).toBe(false);
+    // Off with a reason (#9752), in the group's words.
+    expect(offReasonOf(q("tab-group-ctx-move-left"))).toBe("Already the first group");
+  });
+
+  it("says why the last group cannot move right (#9752)", async () => {
+    useAppStore.getState().addTabGroup();
+    const ids = getLayoutTabGroups().map((g) => g.id);
+    await render();
+
+    await openMenu(ids[ids.length - 1]);
+    expect(offReasonOf(q("tab-group-ctx-move-right"))).toBe("Already the last group");
+    expect(offReasonOf(q("tab-group-ctx-move-left"))).toBeNull();
   });
 });

@@ -378,10 +378,10 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   the Move items, **Output ▸** (Copy all, Save to file…, Open in editor), Clear terminal, Reset
   terminal, Set color… and the Close items. The terminal's right-click menu shows the same items.
 - **Reopen closed tab** brings back the tab you closed last: `Ctrl+Cmd+T` (macOS) or
-  `Alt+Shift+T` (Windows, Linux), the command palette, the last item of every tab menu, or
-  **Reopen “name”** in an empty window or panel. Press it again for the tab closed before that;
-  termiHub remembers the last 20. The tab returns to its panel and place, with its colour and pin.
-  If that panel is gone, it opens in the panel you are in. Terminals start a new session (without
+  `Alt+Shift+T` (Windows, Linux), the command palette, the first of the Close items in every tab
+  menu, or **Reopen “name”** in an empty window or panel. Press it again for the tab closed before
+  that; termiHub remembers the last 20. The tab returns to its panel and place, with its colour and
+  pin. If that panel is gone, it opens in the panel you are in. Terminals start a new session (without
   their start command), file editors open the file again from disk (unsaved changes are not kept),
   and file browsers, remote desktops, network tools, file transfer views and Settings open as they
   were. A tab that cannot come back, such as an unsaved scratch editor or a connection editor, is

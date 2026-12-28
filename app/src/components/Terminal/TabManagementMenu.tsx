@@ -24,6 +24,7 @@ import { localKeyShortcut } from "@/services/localKeys";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { commandIcon } from "@/services/commandIcons";
 import { reopenClosedTab, useNewestClosedTab } from "@/utils/closedTabStack";
+import { t } from "@/i18n/catalog";
 
 /**
  * The tab-management actions every tab kind's context menu offers (#7061):
@@ -50,10 +51,16 @@ export interface TabManagementActions {
   onPin?: () => void;
   /** The tab is pinned (#7060). */
   pinned?: boolean;
-  /** Move one place left (#4329); omitted on the first tab, which disables the item. */
+  /** Move one place left (#4329); omitted on the first tab, which turns the item off. */
   onMoveLeft?: () => void;
   /** Move one place right (#4329); omitted on the last tab. */
   onMoveRight?: () => void;
+  /**
+   * Why a move that is left out is off (#9752). Omitted, the item says the tab
+   * is already the first or last one; the strip passes the pinned boundary's
+   * reason where a move stops there.
+   */
+  moveOffReasons?: MoveOffReasons;
   /** Split out into a new panel (#4329); omitted when the tab is alone. */
   onMoveToNewPanel?: () => void;
   /** The group's other panels for "Move to panel ▸" (#6750). */
@@ -125,18 +132,33 @@ export function TabManagementTop({
   );
 }
 
+/** Why Move left / Move right is off, each overriding the item's own edge reason. */
+export interface MoveOffReasons {
+  left?: string;
+  right?: string;
+}
+
+/** The edge reasons of each widget's moves: already first, already last (#9752). */
+const EDGE_REASONS = {
+  tab: { left: "tabMove.firstTab", right: "tabMove.lastTab" },
+  tabGroupChip: { left: "tabMove.firstGroup", right: "tabMove.lastGroup" },
+} as const;
+
 /**
  * "Move left" and "Move right", with the focused item's reorder keys in the
  * shortcut slot. The tab menu and the tab-group chip menu (#8362) both use it,
  * so the two read and look the same; each passes the widget whose keys move it
- * and the test-id prefix of its menu.
+ * and the test-id prefix of its menu. A move that cannot happen stays
+ * reachable and says why (#9752): already the first or last, or the reason
+ * the caller passes (the pinned boundary).
  */
 export function MoveLeftRightItems({
   onMoveLeft,
   onMoveRight,
+  moveOffReasons = {},
   keys = "tab",
   testIdPrefix = "tab-context",
-}: Pick<TabManagementActions, "onMoveLeft" | "onMoveRight"> & {
+}: Pick<TabManagementActions, "onMoveLeft" | "onMoveRight" | "moveOffReasons"> & {
   /** The widget whose `reorder` keys move the item (`services/localKeys.ts`). */
   keys?: "tab" | "tabGroupChip";
   /** The menu's test-id prefix: `<prefix>-move-left` / `<prefix>-move-right`. */
@@ -145,7 +167,7 @@ export function MoveLeftRightItems({
   return (
     <>
       <MenuItem
-        disabled={!onMoveLeft}
+        disabledReason={onMoveLeft ? null : (moveOffReasons.left ?? t(EDGE_REASONS[keys].left))}
         onSelect={() => onMoveLeft?.()}
         shortcut={localKeyShortcut(keys, "reorder", 0)}
         data-testid={`${testIdPrefix}-move-left`}
@@ -153,7 +175,7 @@ export function MoveLeftRightItems({
         <ArrowLeft size={ICON_SIZE.sm} /> Move left
       </MenuItem>
       <MenuItem
-        disabled={!onMoveRight}
+        disabledReason={onMoveRight ? null : (moveOffReasons.right ?? t(EDGE_REASONS[keys].right))}
         onSelect={() => onMoveRight?.()}
         shortcut={localKeyShortcut(keys, "reorder", 1)}
         data-testid={`${testIdPrefix}-move-right`}
@@ -172,6 +194,7 @@ export function MoveLeftRightItems({
 export function TabManagementMove({
   onMoveLeft,
   onMoveRight,
+  moveOffReasons,
   onMoveToNewPanel,
   moveTargets,
   onMoveToPanel,
@@ -197,7 +220,11 @@ export function TabManagementMove({
   const showMoveToExisting = !!onMoveToNewWindow && hasOtherWindows(windows, currentWindowLabel);
   return (
     <>
-      <MoveLeftRightItems onMoveLeft={onMoveLeft} onMoveRight={onMoveRight} />
+      <MoveLeftRightItems
+        onMoveLeft={onMoveLeft}
+        onMoveRight={onMoveRight}
+        moveOffReasons={moveOffReasons}
+      />
       {onMoveToNewPanel && (
         <MenuItem onSelect={() => onMoveToNewPanel()} data-testid="tab-context-move-new-panel">
           <SquareSplitHorizontal size={ICON_SIZE.sm} /> Move to new panel
@@ -326,8 +353,10 @@ const ReopenIcon = commandIcon("reopen-closed-tab");
 /**
  * Close this tab, the others, the ones to its right (#6161), or all of them
  * (#7060). Pinned tabs stay open on the bulk closes, and the items say so.
- * "Reopen closed tab" (#9149) follows while a closed tab is remembered, with
- * its shortcut, doing what the shortcut does. Always last.
+ * "Reopen closed tab" (#9149) leads the group while a closed tab is
+ * remembered, with its shortcut, doing what the shortcut does. The group is
+ * always last, and ends with its close rows (#9752): the menu's last row is a
+ * close, and Reopen is never one slip below "Close all".
  */
 export function TabManagementClose({
   onClose,
@@ -342,6 +371,15 @@ export function TabManagementClose({
   const newestClosed = useNewestClosedTab();
   return (
     <>
+      {newestClosed && (
+        <MenuItem
+          onSelect={() => reopenClosedTab()}
+          shortcut={getActionAccelerator("reopen-closed-tab")}
+          data-testid="tab-context-reopen-closed"
+        >
+          <ReopenIcon size={ICON_SIZE.sm} /> {actionLabel("reopen-closed-tab")}
+        </MenuItem>
+      )}
       <MenuItem
         onSelect={() => onClose()}
         shortcut={getActionAccelerator("close-tab")}
@@ -365,15 +403,6 @@ export function TabManagementClose({
         <MenuItem onSelect={() => onCloseAll()} data-testid="tab-context-close-all">
           <X size={ICON_SIZE.sm} /> Close all
           <KeepsPinned count={keepsPinned.all} />
-        </MenuItem>
-      )}
-      {newestClosed && (
-        <MenuItem
-          onSelect={() => reopenClosedTab()}
-          shortcut={getActionAccelerator("reopen-closed-tab")}
-          data-testid="tab-context-reopen-closed"
-        >
-          <ReopenIcon size={ICON_SIZE.sm} /> {actionLabel("reopen-closed-tab")}
         </MenuItem>
       )}
     </>

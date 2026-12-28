@@ -13,6 +13,7 @@ import { TabBar } from "./TabBar";
 import { TooltipProvider } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { flushAsync } from "@/test/flushAsync";
+import { offReasonOf } from "@/test/offReason";
 import type { DropEdge, TerminalTab } from "@/types/terminal";
 
 vi.mock("@dnd-kit/sortable", () => ({
@@ -172,6 +173,33 @@ describe("TabBar — move a tab with the keyboard (#4329)", () => {
     await openMenu("t1");
     expect(menuItem("tab-context-move-left")?.hasAttribute("data-disabled")).toBe(true);
     expect(menuItem("tab-context-move-right")?.hasAttribute("data-disabled")).toBe(false);
+  });
+
+  it("keeps the first tab's Move left reachable by the arrows, with its reason (#9752)", async () => {
+    render(THREE());
+    await openMenu("t1");
+    const left = menuItem("tab-context-move-left")!;
+    expect(offReasonOf(left)).toBe("Already the first tab");
+    // The row above it: ArrowDown lands on Move left instead of skipping it.
+    const menu = left.closest('[role="menu"]')!;
+    const rows = Array.from(menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')).filter(
+      (row) => row.closest('[role="menu"]') === menu
+    );
+    const above = rows[rows.indexOf(left) - 1];
+    act(() => above.focus());
+    // Radix moves focus on a zero-delay timer.
+    vi.useFakeTimers();
+    try {
+      act(() => {
+        above.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(document.activeElement).toBe(left);
   });
 
   it("Move to new panel splits the tab out to the right", async () => {

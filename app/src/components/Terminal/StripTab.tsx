@@ -17,6 +17,7 @@ import { copyEditorTabPath, revealEditorTabFile } from "./editorTabFile";
 import type { SessionMenuAction } from "./terminalTabMenuItems";
 import type { InlineRenameInputProps } from "@/components/ui";
 import { bulkCloseCounts, isPinned } from "@/utils/pinnedTabs";
+import { t } from "@/i18n/catalog";
 
 /**
  * What a tab in the strip can do, addressed by tab id (#6586). `TabBar` makes
@@ -133,6 +134,12 @@ export const StripTab = memo(function StripTab({
   // Moves stop at the pinned boundary (#7060), like a drag.
   const first = index === 0 || (!pinned && index === pinnedCount);
   const last = index === count - 1 || (pinned && index === pinnedCount - 1);
+  // A move that stops at the pinned boundary, not the strip's end, says so (#9752).
+  const pinnedStop = t("tabMove.pinnedBoundary");
+  const moveOffReasons = {
+    left: first && index > 0 ? pinnedStop : undefined,
+    right: last && index < count - 1 ? pinnedStop : undefined,
+  };
   // The bulk closes skip pinned tabs (#7060); an item that would close nothing is left out.
   const closes = bulkCloseCounts(index, count, pinnedCount, pinned);
   // Every kind gets the same tab-management items (#7061); an action its kind
@@ -186,6 +193,7 @@ export const StripTab = memo(function StripTab({
       onMovePanelToWindow={alone ? undefined : actions.movePanelToWindow}
       onMoveLeft={first ? undefined : () => actions.moveBy(id, -1)}
       onMoveRight={last ? undefined : () => actions.moveBy(id, 1)}
+      moveOffReasons={moveOffReasons}
       onMoveToNewPanel={alone ? undefined : () => actions.moveToNewPanel(id)}
       onMoveToPanel={(panelId) => actions.moveToPanel(id, panelId)}
       onMoveToTabGroup={(target) => actions.moveToTabGroup(id, target)}

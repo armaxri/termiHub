@@ -8,6 +8,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { StripTab, type StripTabActions } from "./StripTab";
 import { TooltipProvider } from "@/components/ui";
+import { offReasonOf } from "@/test/offReason";
 import type { TerminalTab, TabContentType } from "@/types/terminal";
 
 vi.mock("@dnd-kit/sortable", () => ({
@@ -189,6 +190,9 @@ describe("a pinned tab in the strip (#7060)", () => {
     openMenu();
     expect(q("tab-context-move-right")!.hasAttribute("data-disabled")).toBe(true);
     expect(q("tab-context-move-left")!.hasAttribute("data-disabled")).toBe(false);
+    // Off with a reason (#9752), not a dead row.
+    expect(offReasonOf(q("tab-context-move-right"))).toBe("Pinned tabs stay before the others");
+    expect(offReasonOf(q("tab-context-move-left"))).toBeNull();
     act(() => root!.unmount());
     root = null;
     document.body.innerHTML = "";
@@ -196,5 +200,20 @@ describe("a pinned tab in the strip (#7060)", () => {
     openMenu();
     expect(q("tab-context-move-left")!.hasAttribute("data-disabled")).toBe(true);
     expect(q("tab-context-move-right")!.hasAttribute("data-disabled")).toBe(false);
+    expect(offReasonOf(q("tab-context-move-left"))).toBe("Pinned tabs stay before the others");
+  });
+
+  it("says a strip end's move is off because the tab is first or last (#9752)", () => {
+    renderStripTab(makeTab("terminal", {}), makeActions(), 0, 3, 0);
+    openMenu();
+    expect(offReasonOf(q("tab-context-move-left"))).toBe("Already the first tab");
+    expect(offReasonOf(q("tab-context-move-right"))).toBeNull();
+    act(() => root!.unmount());
+    root = null;
+    document.body.innerHTML = "";
+    renderStripTab(makeTab("terminal", {}), makeActions(), 2, 3, 0);
+    openMenu();
+    expect(offReasonOf(q("tab-context-move-right"))).toBe("Already the last tab");
+    expect(offReasonOf(q("tab-context-move-left"))).toBeNull();
   });
 });
