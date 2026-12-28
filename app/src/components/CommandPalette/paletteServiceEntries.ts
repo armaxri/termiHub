@@ -12,38 +12,41 @@ import {
 import { standaloneServiceName, type ServiceEntry } from "@/utils/serviceRows";
 import { serviceGlyph } from "@/utils/serviceKindIcons";
 import { fireAndForget } from "@/utils/frontendLog";
-import { toast } from "@/components/ui";
+import { startService, told } from "@/hooks/useServiceNextStep";
+import { withLoggedFallback } from "@/utils/loggedFallback";
 import { t, tf, type MessageId } from "@/i18n/catalog";
 import type { PaletteEntry } from "./paletteEntry";
-import { quoteName } from "@/utils/joinWords";
 
-/** Start a service from the palette. A failure is said, and stays on its row. */
-function startService({ kind, id, name }: ServiceModel): Promise<void> {
-  const store = useAppStore.getState();
-  const start = kind === "tunnel" ? store.startTunnel(id) : store.startEmbeddedServer(id);
-  return start.catch(
-    (err: unknown) =>
-      void toast.failure({ title: `Couldn't start ${quoteName(name)}`, reason: err })
-  );
+/** Settle a run change whose failure was told already, logging it. */
+async function settleTold(work: Promise<void>, what: string): Promise<void> {
+  await withLoggedFallback(work, undefined, "palette", what, "debug");
+}
+
+/**
+ * Start a service from the palette, as its row's Start does (#9820): its
+ * failure is told once, and stays on its row.
+ */
+function startPaletteService(model: ServiceModel): Promise<void> {
+  return settleTold(startService(model), `start ${model.kind} ${model.id} from the palette`);
 }
 
 /** Restart a service from the palette, to apply its saved changes (#6774). */
 function restartService({ kind, id, name }: ServiceModel): Promise<void> {
   const store = useAppStore.getState();
-  const restart = kind === "tunnel" ? store.reconnectTunnel(id) : store.restartEmbeddedServer(id);
-  return restart.catch(
-    (err: unknown) =>
-      void toast.failure({ title: `Couldn't restart ${quoteName(name)}`, reason: err })
-  );
+  const restart =
+    kind === "tunnel"
+      ? store.reconnectTunnel(id)
+      : told("restart", name, store.restartEmbeddedServer(id), { kind, id });
+  return settleTold(restart, `restart ${kind} ${id} from the palette`);
 }
 
 /** Stop a service from the palette, whose entry names what is open. */
 function stopService({ kind, id, name }: ServiceModel): Promise<void> {
   const store = useAppStore.getState();
-  const stop = kind === "tunnel" ? store.stopTunnel(id) : store.stopEmbeddedServer(id);
-  return stop.catch(
-    (err: unknown) => void toast.failure({ title: `Couldn't stop ${quoteName(name)}`, reason: err })
-  );
+  // A tunnel's stop tells its own failure; a file server's is told here.
+  const stop =
+    kind === "tunnel" ? store.stopTunnel(id) : told("stop", name, store.stopEmbeddedServer(id));
+  return settleTold(stop, `stop ${kind} ${id} from the palette`);
 }
 
 /** What a service's palette entry does, as the verb of its key. */
@@ -75,14 +78,14 @@ function actionEntry(model: ServiceModel, id: ServiceActionId): RunEntry | null 
         "start",
         t("service.palette.does.start"),
         tf("service.palette.start", { name }),
-        () => void startService(model),
+        () => void startPaletteService(model),
       ];
     case "retry":
       return [
         "retry",
         t("service.palette.does.retry"),
         tf("service.palette.retry", { name }),
-        () => void startService(model),
+        () => void startPaletteService(model),
       ];
     case "restart":
       return [

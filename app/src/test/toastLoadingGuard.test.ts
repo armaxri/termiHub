@@ -37,7 +37,6 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
     count: 4,
     why: "short: install, uninstall, enable, disable a plugin",
   },
-  "store/slices/tunnelSlice.ts": { count: 3, why: "short: start, stop a tunnel" },
   "store/serviceDeleteUndo.ts": {
     count: 2,
     why: "short: delete a tunnel or file server, or several of one kind (#9698)",

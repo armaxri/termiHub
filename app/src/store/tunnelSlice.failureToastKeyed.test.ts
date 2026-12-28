@@ -158,16 +158,15 @@ describe("tunnelSlice — the start-failure toast belongs to its tunnel (#6248)"
     const t1 = makeTunnel("t1", "db");
     pushView({ t1: makeState("t1", "disconnected") }, [t1]);
     await failStart("t1", [t1]);
-    expect(toastMock.error).toHaveBeenCalledWith("Couldn't start “db” — refused", {
-      id: "loading-1",
-    });
+    expect(toastMock.error).toHaveBeenCalledWith("Couldn't start “db” — refused");
 
-    // Retry: "Starting …" takes over the failure toast in place.
+    // Retry: it takes the failure toast away; the row says Starting (#9820).
     await useAppStore.getState().startTunnel("t1");
-    expect(toastMock.loading).toHaveBeenLastCalledWith("Starting db…", { id: "loading-1" });
+    expect(toastMock.dismiss).toHaveBeenCalledWith("error-1");
     pushView({ t1: makeState("t1", "connecting") }, [t1]);
     pushView({ t1: makeState("t1", "connected") }, [t1]);
-    expect(toastMock.dismiss).toHaveBeenCalledWith("loading-1");
+    expect(toastMock.loading).not.toHaveBeenCalled();
+    expect(toastMock.error).toHaveBeenCalledTimes(1);
   });
 
   it("ends the failure toast when the tunnel runs without a Retry from here", async () => {
@@ -179,7 +178,7 @@ describe("tunnelSlice — the start-failure toast belongs to its tunnel (#6248)"
     pushView({ t1: makeState("t1", "connecting") }, [t1]);
     expect(toastMock.dismiss).not.toHaveBeenCalled();
     pushView({ t1: makeState("t1", "connected") }, [t1]);
-    expect(toastMock.dismiss).toHaveBeenCalledWith("loading-1");
+    expect(toastMock.dismiss).toHaveBeenCalledWith("error-1");
   });
 
   it("ends the failure toast of a tunnel that is deleted", async () => {
@@ -188,7 +187,7 @@ describe("tunnelSlice — the start-failure toast belongs to its tunnel (#6248)"
     await failStart("t1", [t1]);
     toastMock.dismiss.mockClear();
     pushView({}, []);
-    expect(toastMock.dismiss).toHaveBeenCalledWith("loading-1");
+    expect(toastMock.dismiss).toHaveBeenCalledWith("error-1");
   });
 
   it("keeps one tunnel's failure toast when another tunnel runs", async () => {
@@ -197,14 +196,14 @@ describe("tunnelSlice — the start-failure toast belongs to its tunnel (#6248)"
     const both = [t1, t2];
     pushView({ t1: makeState("t1", "disconnected"), t2: makeState("t2", "disconnected") }, both);
     await failStart("t1", both);
-    const t1Toast = "loading-1";
+    const t1Toast = "error-1";
     toastMock.dismiss.mockClear();
 
     await useAppStore.getState().startTunnel("t2");
     pushView({ t1: makeState("t1", "error", "refused"), t2: makeState("t2", "connecting") }, both);
     pushView({ t1: makeState("t1", "error", "refused"), t2: makeState("t2", "connected") }, both);
 
-    expect(toastMock.dismiss).toHaveBeenCalledWith("loading-2");
+    expect(toastMock.success).toHaveBeenCalledWith("Started “web”", expect.anything());
     expect(toastMock.dismiss).not.toHaveBeenCalledWith(t1Toast);
   });
 
@@ -214,8 +213,8 @@ describe("tunnelSlice — the start-failure toast belongs to its tunnel (#6248)"
     pushView({ t1: makeState("t1", "disconnected") }, [t1]);
     await failStart("t1", [t1]);
     expect(toastMock.error).not.toHaveBeenCalled();
-    // The pending "Starting …" toast does not stay behind either.
-    expect(toastMock.dismiss).toHaveBeenCalledWith("loading-1");
+    // No pending "Starting …" toast either: the row says it (#9820).
+    expect(toastMock.loading).not.toHaveBeenCalled();
   });
 
   it("toasts the failure while the Services sidebar is collapsed", async () => {
@@ -239,7 +238,7 @@ describe("tunnelSlice — the start-failure toast belongs to its tunnel (#6248)"
     pushView({ t1: makeState("t1", "disconnected") }, [t1]);
     await failStart("t1", [t1]);
     expect(toastMock.error).not.toHaveBeenCalled();
-    expect(toastMock.dismiss).toHaveBeenCalledWith("loading-1");
+    expect(toastMock.loading).not.toHaveBeenCalled();
   });
 
   it("toasts the failure while the narrow window's drawer is closed (#8777)", async () => {

@@ -7,7 +7,14 @@ import { getComposedLayout, type LayoutViewState } from "./layoutHelpers";
 import { sidebarShown, type UiChromeSlice } from "./slices/uiChromeSlice";
 
 /**
- * The red "Couldn't start …" toasts of the services (#6248), one per service.
+ * The toasts of starting, stopping and restarting the services (#6248, #9820).
+ *
+ * One rule for tunnels and file servers alike: no loading toast while a run
+ * changes (the row says Starting/Stopping), nothing while the service's row or
+ * Activity is on screen (its state mark is the feedback), and one outcome toast
+ * when neither is, such as a start from the palette with Services closed.
+ *
+ * The red "Couldn't start …" toasts are one per service.
  *
  * A failure toast belongs to its service: a new start of it takes the toast
  * over (the "Starting …" toast replaces it in place), and the service reaching
@@ -36,9 +43,17 @@ function windowHidden(): boolean {
   return typeof document !== "undefined" && document.visibilityState === "hidden";
 }
 
-/** Whether a panel shows the Activity of the service `kind`/`id`. */
-function activityShown(screen: ServiceScreen, kind: ServiceKind, id: string): boolean {
-  if (useEditorViews.getState().views[id] !== "activity") return false;
+/**
+ * Whether a panel shows the editor tab of the service `kind`/`id`: on its
+ * Activity, or on any of its views when `anyView`.
+ */
+function editorShown(
+  screen: ServiceScreen,
+  kind: ServiceKind,
+  id: string,
+  anyView = false
+): boolean {
+  if (!anyView && useEditorViews.getState().views[id] !== "activity") return false;
   return getAllLeaves(getComposedLayout(screen).rootPanel).some((leaf) => {
     const tab = leaf.tabs.find((t) => t.id === leaf.activeTabId);
     if (!tab) return false;
@@ -57,7 +72,24 @@ export function failureShownInPlace(screen: ServiceScreen, kind: ServiceKind, id
   if (windowHidden()) return false;
   const sidebar =
     screen.layoutConfig.sidebarVisible && sidebarShown(screen) && screen.sidebarView === "services";
-  return sidebar || activityShown(screen, kind, id);
+  return sidebar || editorShown(screen, kind, id);
+}
+
+/**
+ * Tell how a start, stop or restart of service `kind`/`id` ended (#9820):
+ * `title` says what happened ("Started “docs”"). Nothing is shown while its row
+ * or its editor tab is on screen; elsewhere one toast per service tells it.
+ */
+export function showServiceOutcome(
+  screen: ServiceScreen,
+  kind: ServiceKind,
+  id: string,
+  title: string
+): void {
+  // Its editor's run control shows the new state on any of its views.
+  if (failureShownInPlace(screen, kind, id) || editorShown(screen, kind, id, true)) return;
+  // toast-policy: off-screen
+  toast.success(title, { id: `service-outcome:${keyOf(kind, id)}` });
 }
 
 /**

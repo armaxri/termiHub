@@ -230,9 +230,12 @@ describe("tunnelSlice — residual branch coverage", () => {
   });
 
   it("startTunnel falls back to the 'tunnel' label for an unknown id", async () => {
-    // No matching config in the list → the `?? \"tunnel\"` name fallback fires.
-    await useAppStore.getState().startTunnel("ghost");
-    expect(toastMock.loading).toHaveBeenCalledWith("Starting tunnel…");
+    // No matching config in the list → the "the tunnel" label fallback fires.
+    dispatchMock.mockRejectedValueOnce(new Error("gone"));
+    await expect(useAppStore.getState().startTunnel("ghost")).rejects.toThrow("gone");
+    expect(toastMock.error).toHaveBeenCalledWith(
+      expect.stringContaining("Couldn't start the tunnel")
+    );
   });
 
   it("deleteTunnel falls back to the 'tunnel' label for an unknown id", async () => {
@@ -243,10 +246,11 @@ describe("tunnelSlice — residual branch coverage", () => {
   });
 
   it("reconnectTunnel falls back to the 'tunnel' label for an unknown id", async () => {
-    await useAppStore.getState().reconnectTunnel("ghost");
-    // A start of "ghost" earlier in this file may still hold its toast (#6216).
-    const calls = toastMock.loading.mock.calls as unknown as unknown[][];
-    expect(calls[0]?.[0]).toBe("Restarting tunnel…");
+    dispatchMock.mockRejectedValueOnce(new Error("gone"));
+    await expect(useAppStore.getState().reconnectTunnel("ghost")).rejects.toThrow("gone");
+    expect(toastMock.error).toHaveBeenCalledWith(
+      expect.stringContaining("Couldn't reconnect the tunnel")
+    );
   });
 
   it("throwIfRejected uses the generic message when the ack carries no error", async () => {

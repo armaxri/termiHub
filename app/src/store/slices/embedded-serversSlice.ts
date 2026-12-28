@@ -34,6 +34,7 @@ import {
   clearFailuresOfRunning,
   clearServiceFailure,
   showServiceFailure,
+  showServiceOutcome,
 } from "../serviceFailureToasts";
 import { quotedOr } from "@/utils/failureTitles";
 
@@ -129,6 +130,30 @@ function serverDelete(get: () => AppState, serverId: string): ServiceRemoval {
       }
     },
   };
+}
+
+/** The outcome toast of a run change of `serverId` (#9820), as a tunnel's. */
+function tellOutcome(get: () => AppState, serverId: string, done: string): void {
+  const found = get().embeddedServers.find((s) => s.id === serverId)?.name;
+  showServiceOutcome(
+    get(),
+    "fileServer",
+    serverId,
+    `${done} ${quotedOr(found, "the file server")}`
+  );
+}
+
+/** Run `work` (a start or stop of `serverId`), logging what failed before rethrowing it. */
+async function logged(serverId: string, what: string, work: () => Promise<void>): Promise<void> {
+  try {
+    await work();
+  } catch (err) {
+    frontendLog(
+      "embedded_server",
+      `Failed to ${what} embedded server ${serverId}: ${errorMessage(err)}`
+    );
+    throw err;
+  }
 }
 
 function logDeleteFailure(serverId: string, err: unknown): void {
@@ -236,32 +261,21 @@ export const createEmbeddedServersSlice: StateCreator<AppState, [], [], Embedded
     });
   },
 
+  // The row says Starting/Stopping; elsewhere the outcome is told (#9820).
+  // The caller tells a failure (`told`, #6248).
   startEmbeddedServer: async (serverId) => {
-    try {
-      await apiStartEmbeddedServer(serverId);
-    } catch (err) {
-      frontendLog(
-        "embedded_server",
-        `Failed to start embedded server ${serverId}: ${errorMessage(err)}`
-      );
-      throw err;
-    }
+    await logged(serverId, "start", () => apiStartEmbeddedServer(serverId));
+    tellOutcome(get, serverId, "Started");
   },
 
   stopEmbeddedServer: async (serverId) => {
-    try {
-      await apiStopEmbeddedServer(serverId);
-    } catch (err) {
-      frontendLog(
-        "embedded_server",
-        `Failed to stop embedded server ${serverId}: ${errorMessage(err)}`
-      );
-      throw err;
-    }
+    await logged(serverId, "stop", () => apiStopEmbeddedServer(serverId));
+    tellOutcome(get, serverId, "Stopped");
   },
 
   restartEmbeddedServer: async (serverId) => {
-    await get().stopEmbeddedServer(serverId);
-    await get().startEmbeddedServer(serverId);
+    await logged(serverId, "stop", () => apiStopEmbeddedServer(serverId));
+    await logged(serverId, "start", () => apiStartEmbeddedServer(serverId));
+    tellOutcome(get, serverId, "Restarted");
   },
 });
