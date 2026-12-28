@@ -3,15 +3,18 @@
  * the usability review. remoteDesktopConnect.spec.ts covers only the connect
  * and failure states; this spec captures the session itself:
  *
- * - the hover toolbar: keyboard released and captured, view-only, a
- *   two-monitor session, and the Files button in its warning and disabled
- *   states;
+ * - the hover toolbar: keyboard released and captured, the keyboard hint's
+ *   shared tooltip (#9770), view-only, a two-monitor session, the Files button
+ *   in its warning and disabled states, and the scaling menu after the server
+ *   refused to resize (#9768);
  * - Reconnecting (attempt n of N, the countdown, the last attempt's reason and
  *   Retry now, #9388) and the Session ended states, and (#7112)
  *   the whole window once a session ended, with the status bar's segment, and
  *   a background desktop tab's mark while it reconnects and once it ended;
  * - the clipboard panel: empty, with a pending remote change, and with remote
  *   files and an image;
+ * - one toolbar popover at a time: Files opened while Clipboard was open
+ *   (#9767);
  * - the Files popover, empty, with the pointer gone from the desktop and the
  *   toolbar still shown above it (#9292), and (#9287) with a dropped folder's upload as
  *   one folder row beside a failed file, listed first; the drop overlay (its words on a solid card, graded
@@ -58,6 +61,12 @@ const STATES = {
   "toolbar-captured":
     "I clicked into the remote desktop: do I see that my keyboard goes there, and how to get it back?",
   "toolbar-scale-menu": "How is the desktop scaled, and which other scalings can I pick?",
+  "toolbar-hint-tooltip":
+    "Where do my keystrokes go, how do I get the keyboard back, and is that explained in the app's own look?",
+  "toolbar-scale-refused":
+    "The server would not resize to my tab: does the toolbar stop claiming Match window, and say why?",
+  "popover-switch":
+    "I had the clipboard open and opened Files: do I see one popover, not two on top of each other?",
   "toolbar-view-only": "I watch a desktop I may not control: is it clear that input is off?",
   "toolbar-monitors": "A session spans two monitors: can I tell which one I see and switch?",
   "toolbar-files-warning": "Files is offered, but its route has a problem: do I notice, and why?",
@@ -383,6 +392,61 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(`${TAB} canvas`).first()).toBeVisible();
       });
 
+      test("the keyboard hint explains itself in the shared tooltip (#9770)", async ({ page }) => {
+        await openDesktop(page, theme, scenario({}, DESKTOP));
+        await live(page);
+        await hoverDesktop(page);
+        const toolbar = page.locator(id("remote-desktop-toolbar"));
+        // No native title anywhere in the toolbar.
+        await expect(toolbar.locator("[title]")).toHaveCount(0);
+        await page.locator(id("remote-desktop-release-hint")).hover();
+        const tip = page.locator(".ui-tooltip__content");
+        await expect(tip).toBeVisible();
+        await expect(tip).toContainText("to release it again");
+        await shoot(page, "toolbar-hint-tooltip", "body");
+      });
+
+      test("scaling after the server refused to resize (#9768)", async ({ page }) => {
+        const refused = {
+          code: "internal",
+          message:
+            "This VNC server does not support resizing the desktop from the client " +
+            "(RFB ExtendedDesktopSize). Keeping 1280x720 and scaling it locally.",
+        };
+        await openDesktop(
+          page,
+          theme,
+          { ...scenario({}, DESKTOP), rejects: { remote_desktop_resize: refused } },
+          "vnc",
+          { scaleMode: "match", resolutionMode: "dynamic" }
+        );
+        await live(page);
+        await expect(page.locator(id("remote-desktop-scale-warning"))).toHaveCount(1, {
+          timeout: 10_000,
+        });
+        await hoverDesktop(page);
+        // Inline, or in "More actions" when the window is narrow (#6938).
+        const more = page.locator(id("remote-desktop-more"));
+        const narrow = await more.isVisible();
+        if (narrow) await more.click();
+        const scale = page.locator(id("remote-desktop-scale"));
+        await expect(scale).toHaveAttribute("data-scale-mode", "fit");
+        if (narrow) await scale.press("ArrowRight");
+        else await scale.click();
+        const menu = page.locator(id("remote-desktop-scale-menu"));
+        await expect(menu.locator(id("remote-desktop-scale-fit"))).toHaveAttribute(
+          "aria-checked",
+          "true"
+        );
+        const match = menu.locator(id("remote-desktop-scale-match"));
+        await expect(match).toHaveAttribute("aria-disabled", "true");
+        await expect(match).toHaveAccessibleDescription(
+          "This server can't change its screen size."
+        );
+        await match.focus();
+        await shoot(page, "toolbar-scale-refused");
+      });
+
       test("toolbar of a view-only session", async ({ page }) => {
         await openDesktop(page, theme, scenario({}, DESKTOP), "rdp", { viewOnly: true });
         await live(page);
@@ -505,6 +569,38 @@ for (const win of CAPTURE_WINDOWS) {
         await page.locator(id("remote-desktop-drop-overlay")).waitFor();
         await expectReadableDropCard(page, `${win.width}x${win.height} ${theme}`);
         await shoot(page, "drop-overlay");
+      });
+
+      test("Files and Clipboard popovers close each other (#9767)", async ({ page }) => {
+        await openDesktop(
+          page,
+          theme,
+          scenario({ remote_desktop_file_channel: FILES_READY }, DESKTOP),
+          "vnc"
+        );
+        await live(page);
+        await openClipboard(page);
+        await page.locator(id("remote-desktop-clipboard-text")).fill("kubectl get pods -n web");
+        await page.locator(id("remote-desktop-files-btn")).click();
+        await page.locator(id("remote-desktop-files")).waitFor();
+        await expect(page.locator(id("remote-desktop-clipboard-panel"))).toHaveCount(0);
+        await expect(page.locator(id("remote-desktop-clipboard-btn"))).toHaveAttribute(
+          "aria-pressed",
+          "false"
+        );
+        await expect(page.locator(id("remote-desktop-files"))).toBeFocused();
+        // The Files button draws its own glyph, not the File browser's folder (#9769).
+        const files = page.locator(id("remote-desktop-files-btn"));
+        await expect(files.locator("svg.lucide-files")).toHaveCount(1);
+        await expect(files.locator("svg.lucide-folder-open")).toHaveCount(0);
+        await restPointer(page);
+        await shoot(page, "popover-switch");
+        // The draft survived the switch.
+        await page.locator(id("remote-desktop-clipboard-btn")).click();
+        await expect(page.locator(id("remote-desktop-clipboard-text"))).toHaveValue(
+          "kubectl get pods -n web"
+        );
+        await expect(page.locator(id("remote-desktop-files"))).toHaveCount(0);
       });
 
       test("Files popover with a folder upload and a failed file (#9287)", async ({ page }) => {
