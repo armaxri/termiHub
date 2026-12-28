@@ -93,6 +93,9 @@ vi.mock("@/components/ui", async () => {
 
 import { useAppStore } from "./appStore";
 import { resetServiceFailures } from "./serviceFailureToasts";
+import { seedLayoutState } from "@/test/layoutState";
+import { createTab } from "./layoutHelpers";
+import { useEditorViews } from "@/components/ServiceEditor/editorView";
 
 const tunnel: TunnelConfig = {
   id: "t1",
@@ -175,6 +178,7 @@ const kinds: Kind[] = [
 beforeEach(async () => {
   useAppStore.setState(useAppStore.getInitialState());
   resetServiceFailures();
+  useEditorViews.setState({ views: {} });
   vi.clearAllMocks();
   dispatchMock.mockResolvedValue(accepted);
   await useAppStore.getState().loadTunnels();
@@ -253,5 +257,40 @@ describe("one outcome toast per service (#9820)", () => {
     tunnelAt("disconnected");
     tunnelAt("connected");
     expect(toastMock.success).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a tunnel that starts with its connection (#9820)", () => {
+  it("tells its outcome when its row is not on screen", async () => {
+    tunnelAt("disconnected");
+    useAppStore.setState({
+      tunnels: [{ ...tunnel, startWithConnection: true }],
+    });
+    await useAppStore.getState().startConnectionTunnels("conn-1");
+    expect(dispatchMock).toHaveBeenCalled();
+    tunnelAt("connecting");
+    tunnelAt("connected");
+    expect(toastMock.success).toHaveBeenCalledWith("Started “db”", expect.anything());
+  });
+});
+
+describe("a service whose editor tab is on screen (#9820)", () => {
+  it("tells no outcome: its run control shows it, on Settings too", async () => {
+    const tab = createTab(
+      "t1",
+      "local",
+      { type: "local", config: { shell: "zsh" } },
+      "leaf-1",
+      "tunnel-editor"
+    );
+    tab.tunnelEditorMeta = { tunnelId: "t1" };
+    seedLayoutState({
+      activePanelId: "leaf-1",
+      rootPanel: { type: "leaf", id: "leaf-1", tabs: [tab], activeTabId: tab.id },
+    });
+    await useAppStore.getState().startTunnel("t1");
+    tunnelAt("connecting");
+    tunnelAt("connected");
+    expect(toastMock.success).not.toHaveBeenCalled();
   });
 });

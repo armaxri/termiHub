@@ -24,8 +24,9 @@ import { isServiceActive, tunnelServiceState } from "@/utils/serviceState";
 import { clock } from "@/utils/clock";
 import {
   clearFailuresOfRunning,
+  clearServiceFailure,
   showServiceFailure,
-  takeServiceFailure,
+  showServiceOutcome,
   type ServiceScreen,
 } from "../serviceFailureToasts";
 import { quotedOr } from "@/utils/failureTitles";
@@ -72,21 +73,18 @@ function listOf(view: Partial<TunnelsView>): Pick<TunnelSlice, "tunnels" | "tunn
 const _tunnelStartInFlight = new Set<string>();
 const _tunnelStopInFlight = new Set<string>();
 
-// First-connect toast tracking (#2169). After the projection migration
-// (#2150) `tunnel.start` / `tunnel.reconnect` are fire-and-forget: the ack only
-// confirms the start was *accepted*, and the real connecting → connected / error
-// transition arrives later as a projected status diff. So the pending
-// `toast.loading("Starting …")` is kept alive across the ack and only resolved in
-// place once the projected status settles — dismissed on the genuine
-// `connected` transition (the tunnel's own status dot shows it, #5859;
-// the pending toast never ends a beat before the handshake), or to `error` on a `→ error` transition (#2169: restores the
-// immediate failure feedback the old synchronous red toast gave). This mirrors
-// how the connection overlay distinguishes connecting from connected, without
-// re-serialising the blocking handshake onto the dispatcher.
+// Start/reconnect outcome tracking (#2169, #9820). `tunnel.start` /
+// `tunnel.reconnect` are fire-and-forget: the ack only confirms the start was
+// *accepted*, and the real connecting → connected / error transition arrives
+// later as a projected status diff. So the attempt is watched until the
+// projected status settles: on `connected` its outcome is told, on `error` its
+// failure (#2169). Neither is toasted while the tunnel's row or Activity is on
+// screen, and no loading toast shows meanwhile: the row says Starting (#9820),
+// the same as a file server's.
 //
-// Keyed by tunnel id → the pending toast + its verb. The map is intentionally
-// per-client (module-local), so only the initiating client resolves the toast —
-// a mid-session death or another client's start (which this client never
+// Keyed by tunnel id → the attempt's verb. The map is intentionally per-client
+// (module-local), so only the initiating client tells the outcome — a
+// mid-session death or another client's start (which this client never
 // dispatched) surfaces only as the Error status badge, never a toast here.
 //
 // The watch is set BEFORE the intent is dispatched (#6216): the backend starts
@@ -95,10 +93,8 @@ const _tunnelStopInFlight = new Set<string>();
 // had when the attempt began, so a Retry from `error` is not answered by the
 // old error, while a Retry that fails the same way again still is.
 interface FirstConnectWatch {
-  /** The verb for the failure message ("Failed to start …" / "Failed to reconnect …"). */
+  /** The verb of the attempt ("Couldn't start …" / "Couldn't reconnect …"). */
   verb: "start" | "reconnect";
-  /** The pending loading-toast id to resolve in place into success/error. */
-  toastId: string | number;
   /** Whether the row has moved since the attempt began, so what it says now answers it. */
   armed: boolean;
   /** Ends a start the row never shows (it changed nothing there), see {@link UNSEEN_START_MS}. */
@@ -107,13 +103,13 @@ interface FirstConnectWatch {
 const _awaitingFirstConnect = new Map<string, FirstConnectWatch>();
 
 /**
- * How long after its ack a start may leave the row as it was before the toast
- * goes (#6216). A start the backend refuses before it begins (a waiting tunnel
- * that still cannot start) changes nothing; the row already says why.
+ * How long after its ack a start may leave the row as it was before it is no
+ * longer watched (#6216). A start the backend refuses before it begins (a
+ * waiting tunnel that still cannot start) changes nothing; the row says why.
  */
 const UNSEEN_START_MS = 10_000;
 
-/** Stop watching `tunnelId`'s attempt; the caller resolves its toast. */
+/** Stop watching `tunnelId`'s attempt. */
 function unwatch(tunnelId: string): void {
   const watch = _awaitingFirstConnect.get(tunnelId);
   if (watch?.timer) clock.clearTimeout(watch.timer);
@@ -121,37 +117,29 @@ function unwatch(tunnelId: string): void {
 }
 
 /**
- * Show the pending toast of a start/reconnect attempt and watch the row for its
- * end (#6216). An attempt still being watched (a Retry before the last one
- * ended) keeps its toast: one toast per tunnel, never one left behind.
+ * Watch a start/reconnect attempt's row for its end (#6216). A new attempt
+ * takes the last one's failure toast away (#6248): what it said is being tried
+ * again. One watch per tunnel.
  */
 function watchAttempt(
   tunnelId: string,
   verb: FirstConnectWatch["verb"],
-  title: string,
   status: TunnelStatus | undefined
-): string | number {
-  const previous = _awaitingFirstConnect.get(tunnelId);
-  if (previous?.timer) clock.clearTimeout(previous.timer);
-  // A Retry takes over the last attempt's failure toast (#6248): "Starting …"
-  // replaces "Failed to start …" in place, so the old failure does not stay.
-  const failed = takeServiceFailure("tunnel", tunnelId);
-  const reuse = previous?.toastId ?? failed;
-  const toastId = reuse !== undefined ? toast.loading(title, { id: reuse }) : toast.loading(title);
+): void {
+  unwatch(tunnelId);
+  clearServiceFailure("tunnel", tunnelId);
   // From a resting state the next settled status answers it; from one that
   // already says how an attempt ended, only one after the row moved does.
   const armed = status === undefined || !(status === "error" || SETTLED_STATUSES.has(status));
-  _awaitingFirstConnect.set(tunnelId, { verb, toastId: reuse ?? toastId, armed });
-  return reuse ?? toastId;
+  _awaitingFirstConnect.set(tunnelId, { verb, armed });
 }
 
-/** After the ack: end the toast of an attempt the row does not show, in a while. */
+/** After the ack: stop watching an attempt the row does not show, in a while. */
 function expireUnseen(tunnelId: string): void {
   const watch = _awaitingFirstConnect.get(tunnelId);
   if (!watch || watch.armed) return;
   watch.timer = clock.setTimeout(() => {
     if (_awaitingFirstConnect.get(tunnelId) !== watch || watch.armed) return;
-    toast.dismiss(watch.toastId);
     _awaitingFirstConnect.delete(tunnelId);
   }, UNSEEN_START_MS);
 }
@@ -198,24 +186,22 @@ const SETTLED_STATUSES: ReadonlySet<TunnelStatus> = new Set<TunnelStatus>([
 ]);
 
 /**
- * Resolve the pending first-connect toast (#2169) in place for any tunnel
- * THIS client dispatched a start/reconnect for whose projected status just
- * settled, then stop tracking it.
+ * Tell the outcome (#2169, #9820) of any start/reconnect THIS client
+ * dispatched whose projected status just settled, then stop tracking it.
  *
  * Driven purely from the projected status diff (never from re-serialising the
  * handshake): we compare the previously cached states against the freshly pushed
  * ones and act only on a genuine transition.
- * - `→ connected`: the handshake succeeded — dismiss the still-pending loading
- *   toast; the tunnel's status dot now shows it connected (#5859). Then stop
+ * - `→ connected`: the handshake succeeded — tell it where the row is not on
+ *   screen (#9820); the status dot shows it otherwise (#5859). Then stop
  *   watching, so a later mid-session drop to `error` is a badge, not a toast.
- * - `→ error`: the handshake failed — resolve the loading toast to a failure
- *   toast (#2169). A watch begun on a row that already showed an end is armed
+ * - `→ error`: the handshake failed — tell the failure (#2169). A watch begun on a row that already showed an end is armed
  *   only once the row moves (#6216), so that stale `error` is not mistaken for
- *   this attempt's; after it resolves the watch is gone, so nothing re-toasts.
+ *   this attempt's; after it ends the watch is gone, so nothing re-toasts.
  *   The failure toast is keyed to the tunnel (#6248) and left out while its
  *   row or Activity shows the error already.
  */
-function resolveFirstConnectToasts(
+function resolveAttempts(
   prevStates: Record<string, TunnelState>,
   nextStates: Record<string, TunnelState>,
   tunnels: TunnelConfig[],
@@ -223,7 +209,7 @@ function resolveFirstConnectToasts(
 ): void {
   if (_awaitingFirstConnect.size === 0) return;
   for (const [id, watch] of _awaitingFirstConnect) {
-    const { verb, toastId } = watch;
+    const { verb } = watch;
     const nextStatus = nextStates[id]?.status;
     const found = tunnels.find((t) => t.id === id)?.name;
     const label = quotedOr(found, "the tunnel");
@@ -236,13 +222,14 @@ function resolveFirstConnectToasts(
     if (nextStatus === "error") {
       const detail = nextStates[id]?.error ?? "connection failed";
       unwatch(id);
-      showServiceFailure(screen, "tunnel", id, `Couldn't ${verb} ${label}`, {
-        toastId,
-        reason: detail,
-      });
+      showServiceFailure(screen, "tunnel", id, `Couldn't ${verb} ${label}`, { reason: detail });
     } else if (nextStatus && SETTLED_STATUSES.has(nextStatus)) {
-      toast.dismiss(toastId);
       unwatch(id);
+      // `notReachable`, `waiting`, `stopping`: the row says how it goes on.
+      if (nextStatus === "connected") {
+        const done = verb === "start" ? "Started" : "Restarted";
+        showServiceOutcome(screen, "tunnel", id, `${done} ${label}`);
+      }
     }
   }
 }
@@ -257,8 +244,9 @@ function resolveFirstConnectToasts(
  * model into `tunnels` / `tunnelStates`; the UI renders from those exactly as
  * before. User actions dispatch `tunnel.*` intents (pessimistic — the resulting
  * status/config change is reflected only when its projection diff arrives, never
- * optimistically). Toasts confirm the intent ack, except start/reconnect, whose
- * pending toast is held until the actual `connected`/`error` transition.
+ * optimistically). A start, stop or restart shows on the tunnel's row; its
+ * outcome is toasted only where the row is not on screen, a start's once the
+ * actual `connected`/`error` transition arrives (#9820).
  */
 export interface TunnelSlice {
   tunnels: TunnelConfig[];
@@ -375,21 +363,17 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
   loadTunnels: async () => {
     try {
       // Re-subscribing (e.g. a re-init) drops the previous region client first,
-      // and any pending first-connect watches with it (they belong to the old
-      // session's dispatches). Dismiss their still-pending loading toasts so they
-      // do not hang forever once their session is gone.
+      // and any pending start watches with it (they belong to the old
+      // session's dispatches).
       _client?.stop();
-      for (const [id, { toastId }] of _awaitingFirstConnect) {
-        toast.dismiss(toastId);
-        unwatch(id);
-      }
+      for (const id of [..._awaitingFirstConnect.keys()]) unwatch(id);
       const client = new ProjectionClient(transport(), TUNNELS_REGION);
       client.onChange((state) => {
         const view = (state.view ?? {}) as Partial<TunnelsView>;
         const nextStates = view.states ?? {};
-        // Resolve pending first-connect toasts against the previously cached
-        // states BEFORE overwriting them (#2169).
-        resolveFirstConnectToasts(get().tunnelStates, nextStates, view.tunnels ?? [], get());
+        // Settle pending start watches against the previously cached states
+        // BEFORE overwriting them (#2169).
+        resolveAttempts(get().tunnelStates, nextStates, view.tunnels ?? [], get());
         // A failure toast ends once its tunnel runs, or is gone (#6248).
         clearFailuresOfRunning("tunnel", nextStates, "connected");
         _lastView = view;
@@ -467,26 +451,22 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
     if (_tunnelStartInFlight.has(tunnelId)) return;
     _tunnelStartInFlight.add(tunnelId);
     const found = get().tunnels.find((t) => t.id === tunnelId)?.name;
-    const name = found ?? "tunnel";
     const label = quotedOr(found, "the tunnel");
     // Watched from before the dispatch (#6216): the row may answer before the ack.
-    const status = get().tunnelStates[tunnelId]?.status;
-    const toastId = watchAttempt(tunnelId, "start", `Starting ${name}…`, status);
+    watchAttempt(tunnelId, "start", get().tunnelStates[tunnelId]?.status);
     try {
       // Fire-and-forget backend intent: the ack confirms the start was accepted;
       // the connecting → connected / error transitions arrive as status diffs
       // and render on the tunnel row.
       const ack = await dispatchTunnelIntent("tunnel.start", { id: tunnelId });
       throwIfRejected(ack, "start tunnel");
-      // Accepted, but NOT yet connected: the toast stays pending
-      // ("Starting …") until the projected `connected`/`error` transition
-      // resolves it via `resolveFirstConnectToasts` (#2169).
+      // Accepted, but NOT yet connected: the row says Starting until the
+      // projected `connected`/`error` transition ends it (`resolveAttempts`).
       expireUnseen(tunnelId);
     } catch (err) {
       unwatch(tunnelId);
       frontendLog("app_store", `Failed to start tunnel: ${errorMessage(err)}`);
       showServiceFailure(get(), "tunnel", tunnelId, `Couldn't start ${label}`, {
-        toastId,
         reason: err,
         retry: () => fireAndForget(get().startTunnel(tunnelId), "retry starting a tunnel"),
       });
@@ -502,19 +482,17 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
     if (_tunnelStopInFlight.has(tunnelId)) return;
     _tunnelStopInFlight.add(tunnelId);
     const found = get().tunnels.find((t) => t.id === tunnelId)?.name;
-    const name = found ?? "tunnel";
     const label = quotedOr(found, "the tunnel");
-    const toastId = toast.loading(`Stopping ${name}…`);
     try {
       const ack = await dispatchTunnelIntent("tunnel.stop", { id: tunnelId });
       throwIfRejected(ack, "stop tunnel");
-      toast.dismiss(toastId);
+      // The row says Stopping; elsewhere the outcome is told (#9820).
+      showServiceOutcome(get(), "tunnel", tunnelId, `Stopped ${label}`);
     } catch (err) {
       frontendLog("app_store", `Failed to stop tunnel: ${errorMessage(err)}`);
       toast.failure({
         title: `Couldn't stop ${label}`,
         reason: err,
-        id: toastId,
         retry: () => fireAndForget(get().stopTunnel(tunnelId), "retry stopping a tunnel"),
       });
       throw err;
@@ -532,22 +510,18 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
     _tunnelStopInFlight.add(tunnelId);
     _tunnelStartInFlight.add(tunnelId);
     const found = get().tunnels.find((t) => t.id === tunnelId)?.name;
-    const name = found ?? "tunnel";
     const label = quotedOr(found, "the tunnel");
-    const status = get().tunnelStates[tunnelId]?.status;
-    const toastId = watchAttempt(tunnelId, "reconnect", `Restarting ${name}…`, status);
+    watchAttempt(tunnelId, "reconnect", get().tunnelStates[tunnelId]?.status);
     try {
       const ack = await dispatchTunnelIntent("tunnel.reconnect", { id: tunnelId });
       throwIfRejected(ack, "reconnect tunnel");
-      // Accepted, but the fresh handshake is not done: hold the toast
-      // pending until the projected `connected`/`error` transition resolves it
-      // via `resolveFirstConnectToasts` (#2169).
+      // Accepted, but the fresh handshake is not done: the projected
+      // `connected`/`error` transition ends it (`resolveAttempts`).
       expireUnseen(tunnelId);
     } catch (err) {
       unwatch(tunnelId);
       frontendLog("app_store", `Failed to reconnect tunnel: ${errorMessage(err)}`);
       showServiceFailure(get(), "tunnel", tunnelId, `Couldn't reconnect ${label}`, {
-        toastId,
         reason: err,
         retry: () => fireAndForget(get().reconnectTunnel(tunnelId), "retry reconnecting a tunnel"),
       });
@@ -607,14 +581,21 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
   },
 
   startConnectionTunnels: async (connectionId) => {
-    const bound = get().tunnels.some(
+    const bound = get().tunnels.filter(
       (t) => t.sshConnectionId === connectionId && t.startWithConnection === true && !t.companionOf
     );
-    if (!bound) return;
+    if (bound.length === 0) return;
+    // Each start is told as a row Start's is (#9820); the backend skips active ones.
+    const starting = bound
+      .map((t) => ({ id: t.id, status: get().tunnelStates[t.id]?.status }))
+      .filter(({ status }) => status !== "connected" && status !== "connecting");
+    for (const { id, status } of starting) watchAttempt(id, "start", status);
     try {
       const ack = await dispatchTunnelIntent("tunnel.startForConnection", { connectionId });
       throwIfRejected(ack, "start connection tunnels");
+      for (const { id } of starting) expireUnseen(id);
     } catch (err) {
+      for (const { id } of starting) unwatch(id);
       frontendLog(
         "app_store",
         `Failed to start tunnels for connection ${connectionId}: ${errorMessage(err)}`

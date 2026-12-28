@@ -167,10 +167,7 @@ describe("tunnelSlice — action rejection branches (#2979)", () => {
     await loadWith([makeTunnel("t1", "db")], { t1: makeState("t1", "disconnected") });
     dispatchMock.mockResolvedValueOnce(rejected);
     await expect(useAppStore.getState().startTunnel("t1")).rejects.toThrow("backend refused");
-    expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining("Couldn't start “db”"),
-      expect.objectContaining({ id: "toast-id" })
-    );
+    expect(toastMock.error).toHaveBeenCalledWith(expect.stringContaining("Couldn't start “db”"));
     // The in-flight guard was released in `finally`, so a retry can dispatch again.
     dispatchMock.mockResolvedValueOnce(accepted);
     await expect(useAppStore.getState().startTunnel("t1")).resolves.toBeUndefined();
@@ -180,10 +177,7 @@ describe("tunnelSlice — action rejection branches (#2979)", () => {
     await loadWith([makeTunnel("t1", "db")], { t1: makeState("t1", "connected") });
     dispatchMock.mockResolvedValueOnce(rejected);
     await expect(useAppStore.getState().stopTunnel("t1")).rejects.toThrow("backend refused");
-    expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining("Couldn't stop “db”"),
-      expect.objectContaining({ id: "toast-id" })
-    );
+    expect(toastMock.error).toHaveBeenCalledWith(expect.stringContaining("Couldn't stop “db”"));
   });
 
   it("reconnectTunnel surfaces a failure toast and re-throws on a rejected ack", async () => {
@@ -191,8 +185,7 @@ describe("tunnelSlice — action rejection branches (#2979)", () => {
     dispatchMock.mockResolvedValueOnce(rejected);
     await expect(useAppStore.getState().reconnectTunnel("t1")).rejects.toThrow("backend refused");
     expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining("Couldn't reconnect “db”"),
-      expect.objectContaining({ id: "toast-id" })
+      expect.stringContaining("Couldn't reconnect “db”")
     );
   });
 
@@ -200,6 +193,8 @@ describe("tunnelSlice — action rejection branches (#2979)", () => {
     await loadWith([], {});
     dispatchMock.mockResolvedValueOnce(rejected);
     await expect(useAppStore.getState().stopTunnel("ghost")).rejects.toThrow();
-    expect(toastMock.loading).toHaveBeenCalledWith("Stopping tunnel…");
+    expect(toastMock.error).toHaveBeenCalledWith(
+      expect.stringContaining("Couldn't stop the tunnel")
+    );
   });
 });
