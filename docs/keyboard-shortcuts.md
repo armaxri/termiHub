@@ -896,6 +896,20 @@ The option keys are the editor's find keys; the macOS keys are in brackets. The
 Find in terminal shortcut opens the bar, or focuses it and selects the query when
 it is already open. The count stops at 5,000 matches and then reads "5,000+".
 
+**Find next in terminal** and **Find previous in terminal** step through the
+matches while focus stays in the terminal:
+
+| Action                    | macOS         | Windows / Linux |
+| ------------------------- | ------------- | --------------- |
+| Find next in terminal     | `Cmd+G`       | Not set         |
+| Find previous in terminal | `Cmd+Shift+G` | Not set         |
+
+They also work in the search field, the same as <kbd>Enter</kbd> and
+<kbd>Shift</kbd>+<kbd>Enter</kbd>. When the bar is closed, the first press opens
+it with the last query; when nothing has been searched yet, the field takes
+focus. On Windows and Linux every key belongs to the terminal's programs, so
+these ship without a key: bind one in **Settings → Keyboard**.
+
 ## File editor keys
 
 While a file editor has focus, these keys save the file and open Monaco's

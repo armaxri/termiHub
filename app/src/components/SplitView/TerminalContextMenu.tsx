@@ -34,6 +34,7 @@ import {
   activateTerminalFileLink,
   activateTerminalLink,
   getHoveredTerminalLink,
+  linkOpenModifierLabel,
   type HoveredTerminalLink,
 } from "@/components/Terminal/terminalLinks";
 import { revealTerminalFileTarget } from "@/components/Terminal/terminalPathLinks";
@@ -62,6 +63,9 @@ import {
   type CommandUnderPointer,
 } from "@/components/Terminal/commandUnderPointer";
 import { inputPausedReasonText } from "@/components/Terminal/inputReady";
+
+/** Why Copy selection is off: nothing is selected (#9864). */
+const COPY_OFF_REASON = "Select text to copy";
 
 // Re-exported for the callers that import them from here (#7012).
 export { copyTerminalSelection, reportCopySelectionFailure };
@@ -103,6 +107,8 @@ function TerminalLinkMenuItems({ link }: { link: HoveredTerminalLink }) {
                   "open terminal link from menu"
                 )
           }
+          // The faster path, as other rows show their key (#9864).
+          shortcut={`${linkOpenModifierLabel()}+click`}
           data-testid={file ? "terminal-context-open-file" : "terminal-context-open-link"}
         >
           {file ? "Open file" : "Open link"}
@@ -406,16 +412,19 @@ export function TerminalContextMenu({
               <MenuSeparator />
             </>
           )}
-          {menuSelection && (
-            <MenuItem
-              icon={<Copy size={ICON_SIZE.sm} />}
-              shortcut={getActionAccelerator("copy")}
-              onSelect={() => copySelectionToClipboard(tabId)}
-              data-testid="terminal-context-copy-selection"
-            >
-              {actionLabel("copy")}
-            </MenuItem>
-          )}
+          {/* Always the first general row (#9864), after any link or command
+              rows: off with a reason without a selection, as Paste is while
+              input is paused. */}
+          <MenuItem
+            icon={<Copy size={ICON_SIZE.sm} />}
+            shortcut={getActionAccelerator("copy")}
+            onSelect={() => copySelectionToClipboard(tabId)}
+            disabledReason={menuSelection ? null : COPY_OFF_REASON}
+            description={menuSelection ? undefined : COPY_OFF_REASON}
+            data-testid="terminal-context-copy-selection"
+          >
+            {actionLabel("copy")}
+          </MenuItem>
           <MenuItem
             icon={<ClipboardPaste size={ICON_SIZE.sm} />}
             shortcut={getActionAccelerator("paste")}

@@ -747,6 +747,38 @@ describe("getDefaultBindings", () => {
     expect(byAction.get("copy-last-command-output")!.winLinuxDefault).toBeNull();
   });
 
+  it("binds Find next / previous in terminal to Cmd+G / Cmd+Shift+G on macOS only (#9864)", () => {
+    const byAction = new Map(DEFAULT_BINDINGS.map((b) => [b.action, b]));
+    const next = byAction.get("find-next-in-terminal");
+    const previous = byAction.get("find-previous-in-terminal");
+    expect(next?.label).toBe("Find next in terminal");
+    expect(previous?.label).toBe("Find previous in terminal");
+    expect(next!.macDefault).toEqual({ key: "g", meta: true });
+    expect(previous!.macDefault).toEqual({ key: "G", meta: true, shift: true });
+    // Windows/Linux keys belong to the terminal's programs: no default there.
+    expect(next!.winLinuxDefault).toBeNull();
+    expect(previous!.winLinuxDefault).toBeNull();
+    for (const binding of [next!, previous!]) {
+      expect(binding.scope).toBe("terminal");
+      expect(binding.category).toBe("terminal");
+      expect(binding.configurable).toBe(true);
+    }
+  });
+
+  it("Find next / previous in terminal defaults collide with no other macOS default (#9864)", () => {
+    for (const action of ["find-next-in-terminal", "find-previous-in-terminal"]) {
+      const binding = DEFAULT_BINDINGS.find((b) => b.action === action)!;
+      const combo = binding.macDefault as KeyCombo;
+      const clash = DEFAULT_BINDINGS.filter((other) => other.action !== action).find(
+        (other) =>
+          other.macDefault &&
+          !Array.isArray(other.macDefault) &&
+          serializeCombo(other.macDefault) === serializeCombo(combo)
+      );
+      expect(clash?.action, `${action} ${serializeCombo(combo)}`).toBeUndefined();
+    }
+  });
+
   it("prompt-jump defaults collide with no other default binding", () => {
     for (const action of ["jump-prev-prompt", "jump-next-prompt"]) {
       const binding = DEFAULT_BINDINGS.find((b) => b.action === action)!;

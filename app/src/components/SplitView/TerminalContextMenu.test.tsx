@@ -385,6 +385,36 @@ describe("TerminalContextMenu", () => {
     expect(splitActivePanel).toHaveBeenLastCalledWith("vertical");
   });
 
+  it("keeps Copy selection as the first row, off with a reason, without a selection (#9864)", () => {
+    registry.getTerminalSelection.mockReturnValue(undefined);
+    act(() => root.render(<Harness panelId="p1" />));
+    rightClick(q("term")!);
+
+    const items = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-testid^='terminal-context-']")
+    );
+    expect(items[0].dataset.testid).toBe("terminal-context-copy-selection");
+    const copy = q("terminal-context-copy-selection")!;
+    expect(copy.getAttribute("data-disabled")).not.toBeNull();
+    expect(copy.textContent).toContain("Select text to copy");
+    // It still shows its key, as Paste does while off.
+    expect(shortcut("terminal-context-copy-selection")).toBe(getActionAccelerator("copy"));
+    select("terminal-context-copy-selection");
+    expect(registry.copySelectionToClipboard).not.toHaveBeenCalled();
+  });
+
+  it("turns Copy selection on with a selection and copies it (#9864)", () => {
+    registry.getTerminalSelection.mockReturnValue("picked");
+    act(() => root.render(<Harness panelId="p1" />));
+    rightClick(q("term")!);
+
+    const copy = q("terminal-context-copy-selection")!;
+    expect(copy.getAttribute("data-disabled")).toBeNull();
+    expect(copy.textContent).not.toContain("Select text to copy");
+    select("terminal-context-copy-selection");
+    expect(registry.copySelectionToClipboard).toHaveBeenCalledWith("t1");
+  });
+
   it("offers Paste while the terminal takes input (#9117)", () => {
     act(() => root.render(<Harness panelId="p1" />));
     rightClick(q("term")!);
@@ -575,6 +605,31 @@ describe("TerminalContextMenu on a link (#8494)", () => {
     expect(items[2].textContent).toContain("Copy path");
     expect(q("terminal-context-open-link")).toBeNull();
     expect(q("terminal-context-copy-link")).toBeNull();
+  });
+
+  const hint = (testId: string) =>
+    q(testId)!.querySelector(".ui-menu__shortcut")?.textContent ?? undefined;
+
+  // The tests render the Windows/Linux form (isMac is mocked off).
+  it("shows Ctrl+click, the click that opens it, on Open link (#9864)", () => {
+    rememberHoveredTerminalLink("t1", {
+      uri: "https://example.com/x",
+      text: "https://example.com/x",
+    });
+    act(() => root.render(<Harness />));
+    rightClick(q("term")!);
+    expect(hint("terminal-context-open-link")).toBe("Ctrl+click");
+  });
+
+  it("shows Ctrl+click, the click that opens it, on Open file (#9864)", () => {
+    rememberHoveredTerminalLink("t1", {
+      uri: "/work/repo/src/main.rs",
+      text: "src/main.rs",
+      file: { path: "/work/repo/src/main.rs" },
+    });
+    act(() => root.render(<Harness />));
+    rightClick(q("term")!);
+    expect(hint("terminal-context-open-file")).toBe("Ctrl+click");
   });
 
   it("offers Reveal in file browser and Copy path, not Open file, on a folder (#8872)", async () => {

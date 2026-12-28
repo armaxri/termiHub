@@ -409,6 +409,28 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     configurable: true,
     scope: "terminal",
   },
+  // Step the find bar's matches with focus left in the terminal (#9864).
+  // Cmd+G / Cmd+Shift+G is the macOS find-next convention and never reaches
+  // terminal programs; Windows/Linux keys belong to the programs, so there
+  // they ship unbound (bind one in Settings ▸ Keyboard).
+  {
+    action: "find-next-in-terminal",
+    label: "Find next in terminal",
+    category: "terminal",
+    macDefault: { key: "g", meta: true },
+    winLinuxDefault: null,
+    configurable: true,
+    scope: "terminal",
+  },
+  {
+    action: "find-previous-in-terminal",
+    label: "Find previous in terminal",
+    category: "terminal",
+    macDefault: { key: "G", meta: true, shift: true },
+    winLinuxDefault: null,
+    configurable: true,
+    scope: "terminal",
+  },
   // Terminal text size of the focused terminal, for this session only (#6754).
   // These keys (and their Shift variants, now the interface size) were the
   // interface zoom before, so the split takes no key away from the shell.
