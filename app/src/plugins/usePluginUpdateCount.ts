@@ -27,6 +27,18 @@ export function currentPluginUpdateCount(): number {
   return pluginUpdateCount(useAppStore.getState().plugins, entries, indexOffers);
 }
 
+/**
+ * The first installed plugin with an update waiting, in list order, outside
+ * React: the one "Review plugin updates" shows (#9843). `null` when none.
+ */
+export function currentFirstPluginUpdate(): string | null {
+  const { entries, indexOffers } = usePluginUpdateStore.getState();
+  const plugin = useAppStore
+    .getState()
+    .plugins.find((p) => hasAvailableUpdate(entries, p, indexOffers));
+  return plugin?.manifest.id ?? null;
+}
+
 /** The live count of installed plugins with an update waiting. */
 export function usePluginUpdateCount(): number {
   const plugins = useAppStore((s) => s.plugins);

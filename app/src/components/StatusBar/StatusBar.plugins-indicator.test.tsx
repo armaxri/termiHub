@@ -40,6 +40,7 @@ describe("StatusBar — plugins indicator (#5931)", () => {
   let container: HTMLDivElement;
   let root: Root;
   let setSidebarView: ReturnType<typeof vi.fn<(view: string) => void>>;
+  const selectPlugin = vi.fn<(id: string) => void>();
 
   beforeEach(() => {
     container = document.createElement("div");
@@ -47,7 +48,8 @@ describe("StatusBar — plugins indicator (#5931)", () => {
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
     setSidebarView = vi.fn<(view: string) => void>();
-    useAppStore.setState({ setSidebarView });
+    selectPlugin.mockClear();
+    useAppStore.setState({ setSidebarView, selectPlugin });
   });
 
   afterEach(() => {
@@ -83,15 +85,32 @@ describe("StatusBar — plugins indicator (#5931)", () => {
   });
 
   it("reads '3 plugins' with the enabled count in the label, and opens Plugins", async () => {
-    await renderWith([plugin("a", "active"), plugin("b", "disabled"), plugin("c", "error")]);
+    await renderWith([plugin("a", "active"), plugin("b", "disabled"), plugin("c", "active")]);
     const item = indicator()!;
     expect(item.textContent).toBe("3 plugins");
     expect(item.textContent).not.toContain("·");
     expect(item.getAttribute("aria-label")).toBe(
-      "3 plugins installed, 1 on — click to open the plugin list"
+      "3 plugins installed, 2 on — click to open the plugin list"
     );
     act(() => item.click());
     expect(setSidebarView).toHaveBeenCalledWith("plugins");
+    expect(selectPlugin).not.toHaveBeenCalled();
+  });
+
+  // #9843: a failed plugin is said with the red dot, and a click shows it.
+  it("says a failed plugin with the red dot, and a click shows that plugin", async () => {
+    await renderWith([plugin("a", "active"), plugin("b", "disabled"), plugin("c", "error")]);
+    const item = indicator()!;
+    expect(item.textContent).toBe("3 plugins · 1 failed");
+    expect(item.getAttribute("aria-label")).toBe(
+      "3 plugins · 1 failed, 1 on — click to show the first that needs a look"
+    );
+    expect(item.getAttribute("data-status-warning")).toBe("true");
+    const dot = container.querySelector('[data-testid="plugins-indicator-dot"]')!;
+    expect(dot.classList.contains("attention-mark--error")).toBe(true);
+    act(() => item.click());
+    expect(setSidebarView).toHaveBeenCalledWith("plugins");
+    expect(selectPlugin).toHaveBeenCalledWith("c");
   });
 
   // #9606: the click toggled the view, so Plugins already showing collapsed.
@@ -118,8 +137,11 @@ describe("StatusBar — plugins indicator (#5931)", () => {
     expect(item.textContent).toBe("3 plugins · 1 update");
     // The accessible name starts with the visible text (label in name).
     expect(item.getAttribute("aria-label")).toBe(
-      "3 plugins · 1 update available, 2 on — click to open the plugin list"
+      "3 plugins · 1 update available, 2 on — click to show the first that needs a look"
     );
     expect(dot()!.classList.contains("attention-mark--notice")).toBe(true);
+    // The click shows the plugin with the update (#9843).
+    act(() => item.click());
+    expect(selectPlugin).toHaveBeenCalledWith("b");
   });
 });
