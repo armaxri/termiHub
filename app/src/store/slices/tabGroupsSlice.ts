@@ -833,8 +833,11 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
         tabTerminalOptions: { ...get().tabTerminalOptions, ...outcome.tabTerminalOptions },
       });
       announceSkippedRestoreTabs(outcome.skipped);
+      // The summary says whether this window was launched or restored (#9799).
       const { pendingTabIds, preFailedCount } = collectRestoreCohort(builtGroups);
-      get().beginRestoreCohort(pendingTabIds, preFailedCount);
+      get().beginRestoreCohort(pendingTabIds, preFailedCount, {
+        label: launch ? { kind: "launch", name: launch.workspaceName } : { kind: "restore" },
+      });
     },
   };
 };

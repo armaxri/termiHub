@@ -7,6 +7,7 @@ import {
   currentRestoreCohortView,
   mirrorRestoreBegin,
   mirrorRestoreSettle,
+  type RestoreCohortLabel,
 } from "@/store/restoreCohortBridge";
 import { frontendLog } from "@/utils/frontendLog";
 
@@ -38,14 +39,17 @@ export interface RestoreCohortSlice {
    *
    * `pendingTabIds` are the live terminal tabs that will attempt to connect;
    * `preFailedCount` counts tabs already known to have failed at build time (e.g.
-   * agent-error tabs that never emit a connect/fail signal). `toastId`, when
-   * given, is a pending toast the settle should resolve in place instead of
-   * raising a fresh one. A cohort with nothing to wait on settles immediately.
+   * agent-error tabs that never emit a connect/fail signal). `options.toastId`,
+   * when given, is a pending toast the settle should resolve in place instead
+   * of raising a fresh one. `options.label` says what placed the tabs — the
+   * startup restore (the default), a workspace launch with its name, or the
+   * bulk retry — so the summary is worded for it (#9799). A cohort with
+   * nothing to wait on settles immediately.
    */
   beginRestoreCohort: (
     pendingTabIds: string[],
     preFailedCount: number,
-    toastId?: string | number
+    options?: { toastId?: string | number; label?: RestoreCohortLabel }
   ) => void;
   /** Settle one tab of the active restore cohort (dispatches `restore.settleTab`);
    * the region raises the summary once the cohort empties. */
@@ -70,10 +74,15 @@ export const createRestoreCohortSlice: StateCreator<AppState, [], [], RestoreCoh
   // owns the cohort, the captured failed-tab set and the settlement summary; the
   // actions below are thin dispatchers, and the summary toast fires from the
   // projected settlement via the renderer registered at store init (in appStore).
-  beginRestoreCohort: (pendingTabIds, preFailedCount, toastId) => {
+  beginRestoreCohort: (pendingTabIds, preFailedCount, options) => {
     // The region folds begin/settle and settles a no-live cohort itself. A
     // total-0 cohort is a backend no-op, matching the pre-cut early return.
-    mirrorRestoreBegin({ pendingTabIds, preFailedCount, toastId });
+    mirrorRestoreBegin({
+      pendingTabIds,
+      preFailedCount,
+      toastId: options?.toastId,
+      label: options?.label,
+    });
   },
   settleRestoreTab: (tabId, outcome) => {
     // Dispatch unconditionally: the region is the sole guard and ignores a settle
@@ -104,7 +113,7 @@ export const createRestoreCohortSlice: StateCreator<AppState, [], [], RestoreCoh
       title: `Reconnecting ${targets.length} ${targets.length === 1 ? "tab" : "tabs"}…`,
     });
     // Register the fresh cohort before re-driving so each settle lands in it.
-    get().beginRestoreCohort(targets, 0, toastId);
+    get().beginRestoreCohort(targets, 0, { toastId, label: { kind: "reconnect" } });
     for (const id of targets) {
       get().reconnectTerminal(id);
     }

@@ -17,19 +17,22 @@
 //! ```json
 //! {
 //!   "cohort": { "pending": [tabId], "total": N, "failed": N,
-//!               "failedTabIds": [tabId], "toastId": "…"? } | null,
+//!               "failedTabIds": [tabId], "toastId": "…"?, "kind": "…", "name": "…"? } | null,
 //!   "failedTabIds": [tabId],
 //!   "settlement": { "seq": N, "total": N, "restored": N, "failed": N,
-//!                   "retryTabIds": [tabId], "toastId": "…"? } | null
+//!                   "retryTabIds": [tabId], "toastId": "…"?, "kind": "…", "name": "…"? } | null
 //! }
 //! ```
 //!
+//! `kind` is `"restore"` (the default), `"launch"` or `"reconnect"`, and `name`
+//! is the workspace a launch opened: the summary is worded from them (#9799).
+//!
 //! # Intents
 //!
-//! | kind                    | payload                                             | effect                                            |
-//! | ----------------------- | --------------------------------------------------- | ------------------------------------------------- |
-//! | `restore.beginCohort`   | `{ pendingTabIds: [id], preFailedCount, toastId? }` | register a restore/launch cohort                  |
-//! | `restore.settleTab`     | `{ tabId, outcome: "connected" \| "failed" }`       | settle one tab; raise the summary when last lands |
+//! | kind                  | payload                                                           | effect                                            |
+//! | --------------------- | ----------------------------------------------------------------- | ------------------------------------------------- |
+//! | `restore.beginCohort` | `{ pendingTabIds: [id], preFailedCount, toastId?, kind?, name? }` | register a restore/launch cohort                  |
+//! | `restore.settleTab`   | `{ tabId, outcome: "connected" \| "failed" }`                     | settle one tab; raise the summary when last lands |
 //!
 //! The bulk "Reconnect failed tabs" retry (#1227) needs no dedicated intent: it
 //! is frontend orchestration that reads the projected `failedTabIds`, intersects
@@ -52,7 +55,9 @@ use tauri::{AppHandle, Manager};
 use crate::projection::{
     optional_str, required_str, HandlerRegistry, Intent, ProducedRegion, Projector,
 };
-use crate::restore_cohort_projection::store::{RestoreCohortStore, TabOutcome};
+use crate::restore_cohort_projection::store::{
+    CohortKind, CohortTags, RestoreCohortStore, TabOutcome,
+};
 
 /// The projection region id for a client's restore cohort
 /// (`restore-cohort@<clientId>`).
@@ -88,8 +93,8 @@ pub fn register_restore_intents(registry: &mut HandlerRegistry, app_handle: AppH
         let store = store_of(&handle)?;
         let pending = required_str_array(intent, "pendingTabIds")?;
         let pre_failed = optional_usize(intent, "preFailedCount");
-        let toast_id = optional_str(intent, "toastId");
-        store.begin_cohort(&intent.client_id, &pending, pre_failed, toast_id);
+        let tags = begin_cohort_tags(intent)?;
+        store.begin_cohort(&intent.client_id, &pending, pre_failed, tags);
         Ok(publish_restore_cohort(projector, &store, &intent.client_id))
     });
 
@@ -114,6 +119,25 @@ fn store_of(app_handle: &AppHandle) -> Result<Arc<RestoreCohortStore>, (String, 
                 "restore-cohort store is not initialized".to_string(),
             )
         })
+}
+
+/// Parse the presentation tags of a `restore.beginCohort` payload: `toastId`,
+/// `kind` (default `"restore"`) and `name`. An unknown `kind` is rejected.
+pub(crate) fn begin_cohort_tags(intent: &Intent) -> Result<CohortTags, (String, String)> {
+    let kind = match intent.payload.get("kind") {
+        None | Some(Value::Null) => CohortKind::default(),
+        Some(value) => value.as_str().and_then(CohortKind::parse).ok_or_else(|| {
+            (
+                "bad_payload".to_string(),
+                "invalid 'kind' (expected \"restore\" | \"launch\" | \"reconnect\")".to_string(),
+            )
+        })?,
+    };
+    Ok(CohortTags {
+        toast_id: optional_str(intent, "toastId"),
+        kind,
+        name: optional_str(intent, "name"),
+    })
 }
 
 /// Parse the `outcome` field into a [`TabOutcome`].

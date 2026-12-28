@@ -509,12 +509,39 @@ describe("tabGroupsSlice — branch coverage (#2979)", () => {
       seedDisconnectedAgent();
       takePendingWindowRestore.mockResolvedValueOnce({
         tabGroups: agentGroups,
-        launch: { connectedAgentIds: ["ag-1"] },
+        launch: { connectedAgentIds: ["ag-1"], workspaceName: "Builds" },
       });
 
       await useAppStore.getState().receivePendingWindowRestore();
 
       expect(allTabs().map((t) => t.contentType)).toEqual(["terminal"]);
+    });
+
+    it("labels a launched window's cohort with the launch and its workspace (#9799)", async () => {
+      seedDisconnectedAgent();
+      const beginRestoreCohort = vi.fn();
+      useAppStore.setState({ beginRestoreCohort });
+      takePendingWindowRestore.mockResolvedValueOnce({
+        tabGroups: agentGroups,
+        launch: { connectedAgentIds: ["ag-1"], workspaceName: "Builds" },
+      });
+
+      await useAppStore.getState().receivePendingWindowRestore();
+
+      expect(beginRestoreCohort).toHaveBeenCalledWith(expect.any(Array), 0, {
+        label: { kind: "launch", name: "Builds" },
+      });
+    });
+
+    it("labels a restored window's cohort as a restore (#9799)", async () => {
+      seedDisconnectedAgent();
+      const beginRestoreCohort = vi.fn();
+      useAppStore.setState({ beginRestoreCohort });
+      takePendingWindowRestore.mockResolvedValueOnce({ tabGroups: agentGroups });
+
+      await useAppStore.getState().receivePendingWindowRestore();
+
+      expect(beginRestoreCohort).toHaveBeenCalledWith([], 1, { label: { kind: "restore" } });
     });
 
     it("still opens a disconnected agent's tab as an error outside a launch", async () => {
@@ -548,7 +575,7 @@ describe("tabGroupsSlice — branch coverage (#2979)", () => {
       });
       takePendingWindowRestore.mockResolvedValueOnce({
         tabGroups: [{ name: "SSH", layout: { type: "leaf", tabs: [{ connectionRef: "conn-1" }] } }],
-        launch: { connectedAgentIds: [] },
+        launch: { connectedAgentIds: [], workspaceName: "SSH" },
       });
 
       await useAppStore.getState().receivePendingWindowRestore();

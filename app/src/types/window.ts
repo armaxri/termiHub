@@ -252,6 +252,8 @@ export interface WindowRestorePayload {
 export interface WindowLaunchContext {
   /** The agents the launch connected; their tabs open live, not as errors. */
   connectedAgentIds: string[];
+  /** The launched workspace's name: the window's summary names it (#9799). */
+  workspaceName: string;
 }
 
 /**

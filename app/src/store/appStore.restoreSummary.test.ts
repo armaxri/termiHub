@@ -160,7 +160,8 @@ describe("partial-restore summary", () => {
 
     expect(toastSuccess).toHaveBeenCalledTimes(1);
     expect(toastWarning).not.toHaveBeenCalled();
-    expect(String(toastSuccess.mock.calls[0][0])).toContain("3");
+    // A startup restore keeps its wording (#9799).
+    expect(String(toastSuccess.mock.calls[0][0])).toBe("Restored 3 tabs");
   });
 
   it("raises nothing further once the cohort has settled (steady state)", async () => {

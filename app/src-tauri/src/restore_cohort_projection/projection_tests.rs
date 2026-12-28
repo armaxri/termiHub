@@ -17,7 +17,9 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 
 use crate::projection::{Dispatcher, HandlerRegistry, Intent, IntentStatus, Projector};
-use crate::restore_cohort_projection::projection::{publish_restore_cohort, restore_cohort_region};
+use crate::restore_cohort_projection::projection::{
+    begin_cohort_tags, publish_restore_cohort, restore_cohort_region,
+};
 use crate::restore_cohort_projection::store::{RestoreCohortStore, TabOutcome};
 use crate::test_support::{ClientCache, RecordingSink};
 
@@ -38,12 +40,8 @@ fn registry_for(store: Arc<RestoreCohortStore>) -> HandlerRegistry {
             .and_then(Value::as_u64)
             .map(|n| n as usize)
             .unwrap_or(0);
-        let toast_id = intent
-            .payload
-            .get("toastId")
-            .and_then(Value::as_str)
-            .map(str::to_string);
-        s.begin_cohort(&intent.client_id, &pending, pre_failed, toast_id);
+        let tags = begin_cohort_tags(intent)?;
+        s.begin_cohort(&intent.client_id, &pending, pre_failed, tags);
         Ok(publish_restore_cohort(projector, &s, &intent.client_id))
     });
 
@@ -306,4 +304,42 @@ fn a_dead_subscriber_is_reaped_on_publish() {
         1,
         "the dead subscriber was reaped"
     );
+}
+
+#[test]
+fn a_launch_begin_carries_its_kind_and_name_to_the_settlement() {
+    // #9799: the settlement says the cohort was a launch of "Prod".
+    let store = Arc::new(RestoreCohortStore::new());
+    let region = restore_cohort_region("A");
+    let projector = Arc::new(Projector::new());
+    projector.register_region(&region, store.snapshot("A"));
+    let dispatcher = Dispatcher::new(projector.clone(), Arc::new(registry_for(store.clone())));
+
+    let ack = dispatcher.dispatch(intent(
+        "restore.beginCohort",
+        "A",
+        json!({ "pendingTabIds": [], "preFailedCount": 2, "kind": "launch", "name": "Prod" }),
+    ));
+    assert_eq!(ack.status, IntentStatus::Accepted);
+    let view = store.snapshot("A");
+    assert_eq!(view["settlement"]["kind"], json!("launch"));
+    assert_eq!(view["settlement"]["name"], json!("Prod"));
+}
+
+#[test]
+fn a_begin_with_an_unknown_kind_is_rejected_without_advancing() {
+    let store = Arc::new(RestoreCohortStore::new());
+    let region = restore_cohort_region("A");
+    let projector = Arc::new(Projector::new());
+    projector.register_region(&region, store.snapshot("A"));
+    let dispatcher = Dispatcher::new(projector.clone(), Arc::new(registry_for(store.clone())));
+
+    let ack = dispatcher.dispatch(intent(
+        "restore.beginCohort",
+        "A",
+        json!({ "pendingTabIds": ["t1"], "preFailedCount": 0, "kind": "startup" }),
+    ));
+    assert_eq!(ack.status, IntentStatus::Rejected);
+    assert_eq!(ack.error.unwrap().code, "bad_payload");
+    assert_eq!(projector.region_version(&region), Some(0));
 }

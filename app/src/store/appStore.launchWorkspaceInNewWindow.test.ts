@@ -148,7 +148,7 @@ describe("launchWorkspaceInNewWindow (#9152)", () => {
     expect(handoff).toBeUndefined();
     expect(restore).toEqual({
       tabGroups: [expect.objectContaining({ name: "a" })],
-      launch: { connectedAgentIds: [] },
+      launch: { connectedAgentIds: [], workspaceName: "sshtest" },
     });
     expect(geometry).toBeUndefined();
     expect(teardown).not.toHaveBeenCalled();
@@ -169,7 +169,7 @@ describe("launchWorkspaceInNewWindow (#9152)", () => {
     expect(openWindow).toHaveBeenCalledTimes(2);
     expect(openWindow.mock.calls[1][1]).toEqual({
       tabGroups: [expect.objectContaining({ name: "second" })],
-      launch: { connectedAgentIds: [] },
+      launch: { connectedAgentIds: [], workspaceName: "sshtest" },
     });
     // A saved secondary window opens where it was saved.
     expect(openWindow.mock.calls[1][3]).toEqual({ x: 10, y: 20, width: 800, height: 600 });
@@ -235,7 +235,7 @@ describe("launchWorkspaceInNewWindow runs the same launch preparation as Launch 
     expect(openWindow).toHaveBeenCalledTimes(1);
     expect(openWindow.mock.calls[0][1]).toEqual({
       tabGroups: [expect.objectContaining({ name: "g" })],
-      launch: { connectedAgentIds: ["agent-1"] },
+      launch: { connectedAgentIds: ["agent-1"], workspaceName: "Agents" },
     });
   });
 
@@ -288,7 +288,7 @@ describe("launchWorkspaceInNewWindow runs the same launch preparation as Launch 
     expect(requestUnlock).toHaveBeenCalledTimes(1);
     expect(openWindow).toHaveBeenCalledTimes(1);
     expect(openWindow.mock.calls[0][1]).toEqual(
-      expect.objectContaining({ launch: { connectedAgentIds: [] } })
+      expect.objectContaining({ launch: { connectedAgentIds: [], workspaceName: "Conn" } })
     );
   });
 

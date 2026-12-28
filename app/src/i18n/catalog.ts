@@ -2813,6 +2813,25 @@ const en = {
   // "Always" asks instead after a crash, and says why (#9369).
   "restore.prompt.crash.askedInstead":
     "termiHub quit unexpectedly last time, so it asks before reopening. Choose which tabs to reopen.",
+  // ── Restore summary (raiseRestoreSummary, #1146 / #9799) ───────────────
+  // Worded for what placed the tabs: the startup restore, a workspace launch
+  // (named) or the bulk "Reconnect failed tabs".
+  "restore.summary.restored.one": "Restored 1 tab",
+  "restore.summary.restored.other": "Restored {count} tabs",
+  "restore.summary.restored.partial":
+    "Restored {restored} of {total} tabs — {failed} could not reconnect",
+  "restore.summary.opened.one": "Opened {name} · 1 tab",
+  "restore.summary.opened.other": "Opened {name} · {count} tabs",
+  "restore.summary.opened.partial":
+    "Opened {restored} of {total} tabs of {name} — {failed} couldn't connect",
+  "restore.summary.openedUnnamed.one": "Opened 1 tab",
+  "restore.summary.openedUnnamed.other": "Opened {count} tabs",
+  "restore.summary.openedUnnamed.partial":
+    "Opened {restored} of {total} tabs — {failed} couldn't connect",
+  "restore.summary.reconnected.one": "Reconnected 1 tab",
+  "restore.summary.reconnected.other": "Reconnected {count} tabs",
+  "restore.summary.reconnected.partial":
+    "Reconnected {restored} of {total} tabs — {failed} still failing",
   // ── Crash notice on the next start (CrashReportNotice, #8573) ──────────
   // It says plainly what happened and what became of the tabs, per restore mode.
   "crash.notice.title": "termiHub quit unexpectedly last time.",

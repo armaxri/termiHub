@@ -239,7 +239,7 @@ describe("appStore — reconnectFailedRestoreTabs early returns", () => {
 
   it("is a no-op when the captured failed tab no longer exists as a live terminal", async () => {
     // Capture a failed tab in the region, then never create a matching live tab.
-    useAppStore.getState().beginRestoreCohort(["gone-tab"], 0, "cohort-toast");
+    useAppStore.getState().beginRestoreCohort(["gone-tab"], 0, { toastId: "cohort-toast" });
     useAppStore.getState().settleRestoreTab("gone-tab", "failed");
     await flush();
 
