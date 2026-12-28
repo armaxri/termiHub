@@ -266,15 +266,9 @@
   overflow: hidden;
 }
 
-/* A remote picker option (#9290): the tab's connection icon before its title,
-   in the trigger and the portalled list alike. */
-.transfer-view__remote-option {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-xs);
+/* The remote pane's searchable connection picker (#9744) takes the header's
+   width: its Open and Saved names are often long. */
+.transfer-view__remote-picker {
+  flex: 1;
   min-width: 0;
-}
-
-.transfer-view__remote-option > svg {
-  flex-shrink: 0;
 }

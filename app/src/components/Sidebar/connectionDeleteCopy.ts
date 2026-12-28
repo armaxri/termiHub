@@ -8,7 +8,6 @@ import {
 } from "@/utils/automationDependents";
 import { deleteTitleMany } from "@/utils/deleteWording";
 import { findFileRouteDependents, findJumpHostDependents } from "@/utils/jumpHost";
-import type { FocusTarget } from "@/utils/treeRowKeys";
 import { countOf, joinWordsCapped, quoteName } from "@/utils/joinWords";
 import type { WorkspaceSummary } from "@/types/workspace";
 import { bulkNamesList } from "./connectionSelection";
@@ -16,8 +15,6 @@ import { bulkNamesList } from "./connectionSelection";
 /** The saved connections one delete removes (the selection, or one row). */
 export interface ConnectionDeleteTarget {
   ids: string[];
-  /** Where focus goes once a keyboard-started delete removed the row. */
-  focusAfter?: FocusTarget;
 }
 
 /**

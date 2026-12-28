@@ -103,7 +103,8 @@ function resetDoneMessage(backupPath: string | null): string {
  * sync software) is not corrupt (#7669): the dialog says why, keeps the typed
  * password and offers "Try again", and nothing is reset. A reset never deletes
  * the old file: it is kept as a timestamped backup next to it, which the
- * confirm and the result message name.
+ * confirm and the result message name. The corrupt file's Reset asks the same
+ * confirm as "Forgot master password?": one guarded reset, never one click.
  *
  * A user who simply *forgot* their master password is offered the same recovery
  * without needing the file to be corrupt (#1360): the always-present "Forgot
@@ -332,7 +333,7 @@ export function UnlockDialog({
             {corrupt ? (
               <Button
                 variant="danger"
-                onClick={handleReset}
+                onClick={() => setConfirmReset(true)}
                 disabled={resetting}
                 data-testid="unlock-dialog-reset"
               >

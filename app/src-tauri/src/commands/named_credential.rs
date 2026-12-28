@@ -17,7 +17,7 @@ use super::credential::read_failure;
 use crate::connection::manager::ConnectionManager;
 use crate::credential::named::{
     find_usages, NamedCredential, NamedCredentialError, NamedCredentialKind,
-    NamedCredentialRegistry, NamedCredentialUsage,
+    NamedCredentialMissing, NamedCredentialRegistry, NamedCredentialUsage, NamedSecretLookup,
 };
 use crate::credential::{CredentialManager, CredentialReadError, CredentialType};
 
@@ -29,6 +29,36 @@ use crate::credential::{CredentialManager, CredentialReadError, CredentialType};
 pub struct NamedCredentialEntry {
     pub credential: NamedCredential,
     pub usages: Vec<NamedCredentialUsage>,
+}
+
+/// A shared credential's secret for a connect, or why there is none (#9754).
+///
+/// Exactly one of the two is set. `missing` lets the connect prompt say why it
+/// asks (deleted, the other kind of secret, nothing saved) and offer the fix.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct NamedCredentialResolution {
+    /// The secret, when the credential gave one.
+    pub secret: Option<String>,
+    /// Why there is no secret, when there is none.
+    pub missing: Option<NamedCredentialMissing>,
+}
+
+impl From<NamedSecretLookup> for NamedCredentialResolution {
+    fn from(lookup: NamedSecretLookup) -> Self {
+        match lookup {
+            NamedSecretLookup::Found(secret) => Self {
+                secret: Some(secret),
+                missing: None,
+            },
+            NamedSecretLookup::Missing(reason) => Self {
+                secret: None,
+                missing: Some(reason),
+            },
+        }
+    }
 }
 
 /// Every connection / agent that references credential `id` right now,
@@ -113,11 +143,12 @@ pub fn delete_named_credential(
     registry.delete(&**manager, &manager.get_mode(), &id, usages)
 }
 
-/// Resolve a named credential's secret for a connect, or `null`.
+/// Resolve a named credential's secret for a connect, or why there is none.
 ///
 /// Mirrors `resolve_credential`: an unknown id, a kind that does not match
-/// `credential_type` or a missing secret yield `null`, so the connect flow
-/// falls back to prompting. A store that cannot be read is a typed
+/// `credential_type` or a missing secret yield no secret, so the connect flow
+/// falls back to prompting, and a typed [`NamedCredentialMissing`] reason the
+/// prompt states (#9754). A store that cannot be read is a typed
 /// [`CredentialReadError`] (#6964); a locked store also triggers the unlock
 /// prompt event.
 #[tauri::command]
@@ -126,7 +157,7 @@ pub fn resolve_named_credential(
     credential_type: String,
     registry: State<'_, Arc<NamedCredentialRegistry>>,
     manager: State<'_, Arc<CredentialManager>>,
-) -> Result<Option<String>, CredentialReadError> {
+) -> Result<NamedCredentialResolution, CredentialReadError> {
     let credential_type = match CredentialType::from_type_str(&credential_type) {
         Some(t @ (CredentialType::Password | CredentialType::KeyPassphrase)) => t,
         _ => {
@@ -138,6 +169,30 @@ pub fn resolve_named_credential(
     };
     debug!(id = %id, credential_type = %credential_type, "Resolving shared credential");
     registry
-        .resolve(&**manager, &id, &credential_type)
+        .lookup(&**manager, &id, &credential_type)
+        .map(NamedCredentialResolution::from)
         .map_err(|e| read_failure(&manager, &format!("shared credential {id}"), &e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolution_carries_either_the_secret_or_the_reason() {
+        assert_eq!(
+            NamedCredentialResolution::from(NamedSecretLookup::Found("s".to_string())),
+            NamedCredentialResolution {
+                secret: Some("s".to_string()),
+                missing: None
+            }
+        );
+        let resolution = NamedCredentialResolution::from(NamedSecretLookup::Missing(
+            NamedCredentialMissing::NotFound,
+        ));
+        assert_eq!(
+            serde_json::to_value(&resolution).unwrap(),
+            serde_json::json!({ "secret": null, "missing": { "reason": "notFound" } })
+        );
+    }
 }

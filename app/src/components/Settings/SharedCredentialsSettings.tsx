@@ -1,16 +1,14 @@
-import { t, tf } from "@/i18n/catalog";
-import { useCallback, useState } from "react";
-import { KeyRound, Plus, RefreshCw } from "lucide-react";
+import { t } from "@/i18n/catalog";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Plus, RefreshCw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import {
   Button,
-  Callout,
   ConfirmDeleteDialog,
   DeleteMenuItem,
   InlineRenameInput,
   MenuItem,
   RenameMenuItem,
-  RowMenu,
   toast,
   type InlineRenameInputProps,
 } from "@/components/ui";
@@ -25,7 +23,7 @@ import {
 import type { NamedCredential } from "@/types/generated/NamedCredential";
 import type { NamedCredentialEntry } from "@/types/generated/NamedCredentialEntry";
 import type { NamedCredentialUsage } from "@/types/generated/NamedCredentialUsage";
-import { credentialStorageOffText } from "@/utils/credentialStorageCopy";
+import { useSharedCredentialStore } from "@/hooks/useSharedCredentialStore";
 import {
   kindLabel,
   SharedCredentialDialog,
@@ -33,10 +31,13 @@ import {
 } from "./SharedCredentialDialog";
 import "./CredentialVault.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { CredentialListRow } from "./CredentialListRow";
+import {
+  SharedCredentialInUseDialog,
+  type SharedCredentialInUse,
+} from "./SharedCredentialInUseDialog";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { CutName } from "@/components/ui/TruncatedText";
-import { quoteName } from "@/utils/joinWords";
 import { deleteMessage, deleteTitle } from "@/utils/deleteWording";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 /** "Used by 2 connections" / "Not used". */
@@ -45,75 +46,54 @@ export function usageSummary(usages: NamedCredentialUsage[]): string {
   return `Used by ${usages.length} connection${usages.length === 1 ? "" : "s"}`;
 }
 
-/**
- * Why `name` cannot be the new name of credential `id`: another credential
- * already has it (compared without case), or `null` when it is free.
- */
-export function sharedCredentialNameError(
-  entries: readonly NamedCredentialEntry[],
-  id: string,
-  name: string
-): string | null {
-  const lower = name.trim().toLowerCase();
-  const taken = entries.some(
-    (e) => e.credential.id !== id && e.credential.name.trim().toLowerCase() === lower
-  );
-  return taken ? tf("savedPasswords.shared.nameTaken", { name: quoteName(name.trim()) }) : null;
-}
+import { sharedCredentialNameError } from "./sharedCredentialName";
 
-/** A refused delete: the credential and who still uses it. */
-interface InUseRefusal {
-  message: string;
-  usages: NamedCredentialUsage[];
+export { sharedCredentialNameError };
+
+/** The in-use dialog's credential, and its row for focus on close. */
+interface InUseShown extends SharedCredentialInUse {
+  id: string;
 }
 
 /**
  * Settings ▸ Passwords section managing shared named credentials (#3557): one
  * password or key passphrase that many connections use and that is rotated in
- * one place. Deleting a credential that connections still use is refused, and
- * the refusal lists them.
+ * one place. Deleting a credential that connections still use is refused up
+ * front (#9755): Delete opens a dialog listing them, each a link to its
+ * editor, and never a confirmation that would be refused.
  *
  * Its rows are a saved-item list like any other (#9688): F2 or the row menu's
  * Rename renames in place, the menu also changes the secret (a dialog, since
  * it asks for the secret) and deletes, and Delete on a row deletes. A delete
- * always asks and has no Undo: the secret cannot be put back.
+ * always asks and has no Undo: the secret cannot be put back. Should a
+ * connection start to use the credential meanwhile, the backend's refusal
+ * opens the same in-use dialog.
  */
 export function SharedCredentialsSettings() {
-  const credentialStoreStatus = useAppStore((s) => s.credentialStoreStatus);
-  const requestUnlock = useAppStore((s) => s.requestUnlock);
+  const { storageOff, unavailable, ensureUnlocked } = useSharedCredentialStore();
   const { entries } = useNamedCredentials();
   const [dialog, setDialog] = useState<SharedCredentialDialogMode | null>(null);
   const [pendingDelete, setPendingDelete] = useState<NamedCredential | null>(null);
-  const [refusal, setRefusal] = useState<InUseRefusal | null>(null);
-
-  const mode = credentialStoreStatus?.mode ?? "none";
-  const status = credentialStoreStatus?.status;
-  // With passwords not saved the section collapses to its heading and the
-  // one storage-off line: no paragraph about a feature that cannot work (#5875).
-  const storageOff = mode === "none";
-  const unavailable =
-    mode === "none"
-      ? credentialStorageOffText("use shared credentials")
-      : mode === "master_password" && status === "unavailable"
-        ? "Set up a master password first."
-        : null;
-
-  const ensureUnlocked = useCallback(async (): Promise<boolean> => {
-    if (mode === "master_password" && status === "locked") return await requestUnlock();
-    return true;
-  }, [mode, status, requestUnlock]);
+  const [inUse, setInUse] = useState<InUseShown | null>(null);
+  // The row to focus once the in-use dialog is gone (#9755).
+  const refocusRef = useRef<string | null>(null);
+  const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
 
   const open = useCallback(
     async (next: SharedCredentialDialogMode) => {
-      setRefusal(null);
       if (await ensureUnlocked()) setDialog(next);
     },
     [ensureUnlocked]
   );
 
+  // A credential in use is never offered a delete it would be refused: the
+  // in-use dialog says who uses it, and needs no unlock to say so.
   const askDelete = useCallback(
-    async (credential: NamedCredential) => {
-      setRefusal(null);
+    async ({ credential, usages }: NamedCredentialEntry) => {
+      if (usages.length > 0) {
+        setInUse({ id: credential.id, name: credential.name, usages });
+        return;
+      }
       if (await ensureUnlocked()) setPendingDelete(credential);
     },
     [ensureUnlocked]
@@ -127,7 +107,7 @@ export function SharedCredentialsSettings() {
       await deleteNamedCredential(credential.id);
     } catch (err) {
       if (isNamedCredentialError(err) && err.kind === "inUse") {
-        setRefusal({ message: err.message, usages: err.usages });
+        setInUse({ id: credential.id, name: credential.name, usages: err.usages });
         return;
       }
       toast.failure({ title: "Couldn't delete the credential", reason: err });
@@ -138,7 +118,6 @@ export function SharedCredentialsSettings() {
   // saved-item list. A name another credential has is refused under the field.
   const renaming = useInlineRename({
     rename: async (id, name) => {
-      setRefusal(null);
       try {
         await renameNamedCredential(id, name);
       } catch (err) {
@@ -158,9 +137,33 @@ export function SharedCredentialsSettings() {
     () => {},
     {
       onRename: (e) => renaming.start(e.credential.id),
-      onDelete: (e) => void askDelete(e.credential),
+      onDelete: (e) => void askDelete(e),
     }
   );
+
+  const closeInUse = useCallback(() => {
+    refocusRef.current = inUse?.id ?? null;
+    setInUse(null);
+  }, [inUse]);
+
+  const openUser = useCallback(
+    (usage: NamedCredentialUsage) => {
+      // A remote agent's own editor opens by its id too (#9617).
+      setInUse(null);
+      openConnectionEditorTab(usage.ownerId);
+    },
+    [openConnectionEditorTab]
+  );
+
+  // Focus goes back to the row once the dialog has gone, not while its focus
+  // trap still holds.
+  useEffect(() => {
+    const id = refocusRef.current;
+    if (inUse !== null || id === null) return;
+    refocusRef.current = null;
+    const index = entries.findIndex((e) => e.credential.id === id);
+    if (index >= 0) nav.focusRow(index);
+  }, [inUse, entries, nav]);
 
   return (
     <div
@@ -217,25 +220,12 @@ export function SharedCredentialsSettings() {
               rename={renaming.fieldFor(entry.credential.id, entry.credential.name)}
               onRename={() => renaming.start(entry.credential.id)}
               onRotate={() => void open({ kind: "rotate", credential: entry.credential })}
-              onDelete={() => void askDelete(entry.credential)}
+              onDelete={() => void askDelete(entry)}
             />
           ))}
         </ul>
       )}
-      {refusal && (
-        <Callout tone="warning" role="alert" data-testid="shared-credentials-in-use">
-          <p>{refusal.message}</p>
-          <ul className="shared-credentials__users">
-            {refusal.usages.map((u) => (
-              <li key={`${u.ownerKind}:${u.ownerId}`}>
-                {u.ownerName}
-                {u.ownerKind === "agent" ? " (remote agent)" : ""}
-              </li>
-            ))}
-          </ul>
-        </Callout>
-      )}
-      <SharedCredentialDialog mode={dialog} onClose={() => setDialog(null)} />
+      <SharedCredentialDialog mode={dialog} entries={entries} onClose={() => setDialog(null)} />
       {/* The shared delete confirmation (#9688). It always asks and offers no
           Undo: a deleted secret cannot be put back. */}
       <ConfirmDeleteDialog
@@ -245,6 +235,7 @@ export function SharedCredentialsSettings() {
         onConfirm={() => void confirmDelete()}
         onCancel={() => setPendingDelete(null)}
       />
+      <SharedCredentialInUseDialog inUse={inUse} onOpenUser={openUser} onClose={closeInUse} />
     </div>
   );
 }
@@ -277,9 +268,7 @@ function SharedCredentialRow({
   onDelete,
 }: SharedCredentialRowProps) {
   const { credential, usages } = entry;
-  const tid = `shared-credential-${credential.id}`;
   const meta = `${kindLabel(credential.kind)} · ${usageSummary(usages)}`;
-  const { ref, ...focusProps } = rowProps;
   const items = (
     <>
       <RenameMenuItem
@@ -298,41 +287,18 @@ function SharedCredentialRow({
     </>
   );
   return (
-    <RowMenu
+    <CredentialListRow
+      rowProps={rowProps}
+      testId={`shared-credential-${credential.id}`}
+      name={credential.name}
+      meta={meta}
+      metaTitle={usages.map((u) => u.ownerName).join(", ") || undefined}
       items={items}
-      label={tf("rowMenu.more", { name: credential.name })}
-      disabled={rename !== undefined}
-      buttonTestId={`${tid}-menu`}
-      contextTestId={`${tid}-context-menu`}
-      dropdownTestId={`${tid}-dropdown`}
-    >
-      {(more) => (
-        <li
-          ref={ref}
-          {...focusProps}
-          className="shared-credentials__row"
-          data-testid={tid}
-          aria-label={`${credential.name}, ${meta}`}
-        >
-          <KeyRound size={ICON_SIZE.sm} className="shared-credentials__icon" aria-hidden />
-          <div className="shared-credentials__text">
-            {rename ? (
-              <InlineRenameInput {...rename} testId={`shared-credential-rename-${credential.id}`} />
-            ) : (
-              <span className="shared-credentials__name">
-                <CutName text={credential.name} tooltip />
-              </span>
-            )}
-            <span
-              className="shared-credentials__meta"
-              title={usages.map((u) => u.ownerName).join(", ") || undefined}
-            >
-              {meta}
-            </span>
-          </div>
-          {!rename && <div className="shared-credentials__row-actions">{more}</div>}
-        </li>
-      )}
-    </RowMenu>
+      editing={
+        rename && (
+          <InlineRenameInput {...rename} testId={`shared-credential-rename-${credential.id}`} />
+        )
+      }
+    />
   );
 }

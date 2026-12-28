@@ -10,7 +10,8 @@
  * to replace it (#9132): every folder copy merges. It says how many files
  * inside have the same name, with the danger button only when some do
  * (#9154). A copy onto a server that can only write the file in place
- * says so before the user confirms (#9214).
+ * says so before the user confirms (#9214), in the shared warning Callout, and
+ * so does the multi-file question (#9741).
  *
  * Screenshots land in screens/transfer-view-conflict/ for human review.
  */
@@ -232,8 +233,10 @@ for (const viewport of [
       const dialog = tid(page, "file-move-conflict-dialog");
       await expect(dialog).toContainText("Copy and replace?");
       await expect(tid(page, "file-move-conflict-in-place")).toHaveText(
-        `This server can\u2019t swap files safely; if the copy stops, \u201c${FILE}\u201d is left incomplete.`
+        `This server can't replace the file in one step. If the copy stops, \u201c${FILE}\u201d is left partly written.`
       );
+      // The shared warning Callout (#9741), not plain amber text.
+      await expect(tid(page, "file-move-conflict-in-place")).toHaveClass(/ui-callout--warning/);
       await expect(tid(page, "file-move-conflict-confirm")).toHaveText("Copy and replace");
       // The warning stays inside the dialog, wrapped, never cut off.
       const fits = await dialog.evaluate((root) => {
@@ -245,6 +248,43 @@ for (const viewport of [
       });
       expect(fits).toBe(true);
       await shot(page, testInfo, `in-place-${size}-${theme}`);
+    });
+
+    test(`a multi-file copy the server can only write in place says so at ${size} (${theme})`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize(viewport);
+      await openPaired(page, theme, {
+        ...SCENARIO,
+        answers: { ...SCENARIO.answers, session_upload_replace_preview: "inPlace" },
+      });
+      // The folder and the file both exist on the remote: one batch question (#9741).
+      await tid(page, `transfer-pane-local-row-${FOLDER}`).click();
+      await tid(page, `transfer-pane-local-row-${FILE}`).click({ modifiers: ["Shift"] });
+      await tid(page, "transfer-view-copy-to-remote").click();
+
+      const dialog = tid(page, "file-move-conflict-dialog");
+      await expect(dialog).toContainText("Some items already exist");
+      const warning = tid(page, "file-move-conflict-in-place");
+      await expect(warning).toHaveText(
+        "This server can't replace files in one step. If the copy stops, the files it was replacing are left partly written."
+      );
+      await expect(warning).toHaveClass(/ui-callout--warning/);
+      const fits = await dialog.evaluate((root) => {
+        const box = root.getBoundingClientRect();
+        const note = root
+          .querySelector('[data-testid="file-move-conflict-in-place"]')!
+          .getBoundingClientRect();
+        const confirm = root
+          .querySelector('[data-testid="file-move-conflict-confirm"]')!
+          .getBoundingClientRect();
+        return {
+          inside: note.left >= box.left - 1 && note.right <= box.right + 1,
+          confirmShown: confirm.bottom <= window.innerHeight + 1,
+        };
+      });
+      expect(fits).toEqual({ inside: true, confirmShown: true });
+      await shot(page, testInfo, `batch-in-place-${size}-${theme}`);
     });
 
     test(`a folder merge that replaces nothing is a plain Merge at ${size} (${theme})`, async ({

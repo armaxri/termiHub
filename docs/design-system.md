@@ -91,7 +91,7 @@ color alone.
 | `Button`                                                | Every button. Variants `primary` (default), `secondary`, `ghost`, `link`, `danger`, `danger-filled`; sizes `md` 32, `sm` 28, `xs` 24 px                                                                                                |
 | `Input`, `NumberInput`, `Textarea`, `SearchInput`       | Text, numeric (`number \| ""`, a cleared field stays blank), multi-line and search fields                                                                                                                                              |
 | `ColorInput`                                            | A color swatch picker                                                                                                                                                                                                                  |
-| `Combobox`                                              | An editable field with a list of suggestions; options may carry a chip and a group heading                                                                                                                                             |
+| `Combobox`                                              | An editable field with a list of suggestions; options may carry an icon, a chip and a group heading                                                                                                                                    |
 | `DetectedTargetPicker`                                  | Every target termiHub detects (serial port, container, WSL distribution, shell): pick or type, one refresh, one status line                                                                                                            |
 | `Select` (+ `SelectItem`, `SelectGroup`, …)             | Picking one value from a fixed list                                                                                                                                                                                                    |
 | `Field`                                                 | Label + control + inline hint or error; `variant="settings"` for the settings layout                                                                                                                                                   |
@@ -212,21 +212,22 @@ A small boxed word beside a name is a `Badge` (#9674; `components/ui/Badge.tsx`,
 status, never a control: it has no hover and no pointer cursor. Its tone says what it means, never
 what a screen used to draw:
 
-| Tone      | Means                                     | Examples                                                                                                                                                                                                   |
-| --------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `neutral` | A plain fact or state (the default)       | "plugin", "Remote", "Unsaved", "Preview", "Default", "Changed", "overridden", "Extended", "stopped", an adopted X server, a version, a count, a plugin's trust, an automation run's trigger                |
-| `info`    | Worth knowing, or a recommendation        | "Recommended" (password storage), "FTP" (its edit limits in the tooltip), "develop" (the build), a spawned session                                                                                         |
-| `accent`  | A mode the user turned on                 | "sudo" in the file editor, "Always" (a shell integration entry), a termiHub-managed X server, an agent update in progress                                                                                  |
-| `success` | A check that passed                       | a plugin's "Compatible" / "This computer", an agent that is up to date, a live connection or service ("alive", "Connected", "up")                                                                          |
-| `warning` | A limit, or something waiting on the user | "Read-only", "View only", "Native", "restart required", "unknown language", "Connecting…", "Reconnecting…", "paused", a service that runs but fails, an agent update available, a held-back plugin install |
-| `danger`  | A failure or something urgent             | "Security" (update), "Connection failed", "Session ended", "dead", "Error", an agent that needs an update                                                                                                  |
+| Tone      | Means                                     | Examples                                                                                                                                                                                                                       |
+| --------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `neutral` | A plain fact or state (the default)       | "plugin", "Remote", "Unsaved", "Preview", "Default", "Changed", "overridden", "Extended", "stopped", an adopted X server, a version, a count, a plugin's trust, an automation run's trigger                                    |
+| `info`    | Worth knowing, or a recommendation        | "Recommended" (password storage), "FTP" (its edit limits in the tooltip), "develop" (the build), a spawned session                                                                                                             |
+| `accent`  | A mode the user turned on                 | "sudo" in the file editor, "Always" (a shell integration entry), a termiHub-managed X server, an agent update in progress                                                                                                      |
+| `success` | A check that passed                       | a plugin's "Compatible" / "This computer", an agent that is up to date, a live connection or service ("alive", "Connected", "up"), a close dialog's kept outcome ("Keeps in background", "Moves to …"), a plugin that is "On"  |
+| `warning` | A limit, or something waiting on the user | "Read-only", "View only", "Native", "restart required", "unknown language", "Connecting…", "Reconnecting…", "paused", a service that runs but fails, an agent update available, a held-back plugin install, a "Blocked" plugin |
+| `danger`  | A failure or something urgent             | "Security" (update), "Connection failed", "Session ended", "dead", "Error", an agent that needs an update, a close dialog's lost outcome ("Ends — running …", "Unsaved — discarded"), a plugin that failed or "Crashed"        |
 
 A toned badge keeps its label in `--text-primary` on its tint (#5740); the outline, the tint and its
 glyph carry the tone, and the word or glyph carries the meaning, so the tone is never told by colour
 alone. A badge with a tooltip a keyboard user must reach takes `tabIndex={0}`. A component may give a
 badge a class for its place in a row (margins, flex, a cut), never for its look:
-`components/ui/badge.guard.test.ts` fails on a new badge-named rule outside `components/ui/` and on
-a look property in such a layout class. An access summary or a toggle is a `Chip`, not a badge. A
+`components/ui/badge.guard.test.ts` fails on a new badge-named rule outside `components/ui/`, on
+a look property in such a layout class, and on a hand-drawn status tag whatever its class is named
+(a status tint, a radius and an inline display in one class family, #9715). An access summary or a toggle is a `Chip`, not a badge. A
 status bar segment (the monitor's "Paused", "Stale", "Reconnecting…") is a `status-bar__item`, not a
 badge: it is not boxed.
 
@@ -1048,13 +1049,21 @@ confirmation of its own.
   - Shift+ArrowUp/Down extends the selection, and Ctrl/Cmd+Space toggles the focused row.
   - Ctrl/Cmd+A selects every visible row, and Escape clears the selection.
   - Plain arrow keys move focus and leave a multi-selection alone.
+  - A click on the list's empty space (or a folder line) clears the selection.
+  - After a delete, focus moves to the next row, else the previous one, else the list; after
+    Undo it returns to the restored row.
 
   A folder never joins a selection. While one is held, `SelectionCountLine` shows "N selected ·
   Clear". The row menu of a selected row acts on the whole selection: "Move N to folder" and
   "Delete N …", which asks once, always, and offers one Undo for all of them. Move up and Move
   down are left out, and so is anything else that acts on one item. `useTreeSelection` holds the
-  selection; a flat foldered list wires it with `useListSelection` and `useFlatRovingNav`'s
-  `select`, and draws its bulk menu with `BulkRowMenuItems`.
+  selection, and its `handleAreaClick` is the `role="tree"` element's `onClick`. The selection
+  keys come from one helper, `handleSelectionKey`, which `useFlatRovingNav` and the Connections
+  tree both call. A flat foldered list wires the selection with `useListSelection` and
+  `useFlatRovingNav`'s `select`, and draws its bulk menu with `BulkRowMenuItems`. Every list
+  hands `useUndoableDelete`'s `request` a `captureDeleteFocus` (`utils/deleteFocus.ts`), the one
+  focus path after a delete and its Undo. `multiSelectContract.test.tsx` runs one suite over
+  Connections, Automations, Workspaces and Services (#9723).
 
   Services selects within one group: a tunnel and a file server never share a selection, a row
   of the other group starts a new one, and Ctrl/Cmd+A selects the selection's group

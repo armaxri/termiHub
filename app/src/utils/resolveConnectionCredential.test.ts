@@ -56,7 +56,7 @@ describe("resolveConnectionCredential", () => {
     it.each(["password", "key"] as const)(
       "%s auth with a shared credential reads it whatever the box says",
       async (auth) => {
-        mockedResolveNamed.mockResolvedValue("shared");
+        mockedResolveNamed.mockResolvedValue({ secret: "shared", missing: null });
 
         const result = await resolveConnectionCredential("c", auth, false, "nc-1");
 
@@ -221,7 +221,7 @@ describe("resolveConnectionCredential", () => {
 
   describe("with a shared named credential (#3557)", () => {
     it("resolves the named credential instead of the per-connection secret", async () => {
-      mockedResolveNamed.mockResolvedValue("shared-pw");
+      mockedResolveNamed.mockResolvedValue({ secret: "shared-pw", missing: null });
 
       const result = await resolveConnectionCredential("conn-1", "password", false, "nc-1");
 
@@ -236,7 +236,7 @@ describe("resolveConnectionCredential", () => {
     });
 
     it("resolves a key passphrase even without savePassword", async () => {
-      mockedResolveNamed.mockResolvedValue("phrase");
+      mockedResolveNamed.mockResolvedValue({ secret: "phrase", missing: null });
 
       const result = await resolveConnectionCredential("conn-2", "key", false, "nc-2");
 
@@ -247,7 +247,7 @@ describe("resolveConnectionCredential", () => {
     });
 
     it("never falls back to the per-connection secret when the named one is missing", async () => {
-      mockedResolveNamed.mockResolvedValue(null);
+      mockedResolveNamed.mockResolvedValue({ secret: null, missing: { reason: "notFound" } });
       mockedResolveCredential.mockResolvedValue("stale-own");
 
       const result = await resolveConnectionCredential("conn-1", "password", true, "nc-gone");
@@ -258,7 +258,31 @@ describe("resolveConnectionCredential", () => {
         usedStoredCredential: false,
         credentialType: "password",
         namedCredentialId: "nc-gone",
+        sharedCredentialMissing: { reason: "notFound" },
       });
+    });
+
+    it.each([
+      { reason: "notFound" } as const,
+      { reason: "wrongKind", name: "Deploy key", kind: "key_passphrase" } as const,
+      { reason: "empty", name: "Ops team" } as const,
+    ])("carries why the shared credential gave no secret: $reason (#9754)", async (missing) => {
+      mockedResolveNamed.mockResolvedValue({ secret: null, missing });
+
+      const result = await resolveConnectionCredential("conn-1", "password", false, "nc-1");
+
+      expect(result.password).toBeNull();
+      expect(result.usedStoredCredential).toBe(false);
+      expect(result.readError).toBeUndefined();
+      expect(result.sharedCredentialMissing).toEqual(missing);
+    });
+
+    it("a found shared secret carries no missing reason", async () => {
+      mockedResolveNamed.mockResolvedValue({ secret: "pw", missing: null });
+
+      const result = await resolveConnectionCredential("conn-1", "password", false, "nc-1");
+
+      expect(result.sharedCredentialMissing).toBeUndefined();
     });
 
     it("treats a store error as not found", async () => {

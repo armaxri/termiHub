@@ -1,5 +1,8 @@
 import { useState, useCallback, useEffect, useMemo } from "react";
 
+/** An item row, with the run control and "…" beside it: a click there is not on empty space. */
+const ITEM_ROW_SELECTOR = ".connection-tree__item, .connection-tree__item-row";
+
 export interface TreeSelectionResult {
   /**
    * The selection. A multi-selection only ever holds rows that are visible now
@@ -10,6 +13,11 @@ export interface TreeSelectionResult {
    */
   selectedIds: Set<string>;
   handleItemClick: (itemId: string, event: React.MouseEvent) => void;
+  /**
+   * A click on the list's empty space (or a folder line) clears the selection,
+   * in every list (#9723): wire it as the `role="tree"` element's `onClick`.
+   * A click on an item row, or on its run control or "…", keeps it.
+   */
   handleAreaClick: (event: React.MouseEvent) => void;
   clearSelection: () => void;
   selectSingle: (itemId: string) => void;
@@ -145,7 +153,7 @@ export function useTreeSelection(flatVisibleIds: string[]): TreeSelectionResult 
       // A click in a menu or dialog portaled out of the tree bubbles here
       // through React, but it is not a click on the tree's empty space (#9721).
       if (!(e.currentTarget as Node).contains(target)) return;
-      if (!target.closest(".connection-tree__item")) clearSelection();
+      if (!target.closest(ITEM_ROW_SELECTOR)) clearSelection();
     },
     [clearSelection]
   );

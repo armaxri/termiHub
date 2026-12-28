@@ -752,6 +752,11 @@ svg.attention-mark--on-fill {
   overflow-wrap: anywhere;
 }
 
+/* An option's icon (a connection's, #9744) keeps its size beside a long label. */
+.ui-combobox__option-label > svg {
+  flex-shrink: 0;
+}
+
 /* Grouped options (a Compose project, #9505): a quiet heading per run. */
 .ui-combobox__section {
   list-style: none;

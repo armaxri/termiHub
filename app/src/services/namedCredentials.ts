@@ -13,6 +13,7 @@ import type { NamedCredential } from "@/types/generated/NamedCredential";
 import type { NamedCredentialEntry } from "@/types/generated/NamedCredentialEntry";
 import type { NamedCredentialError } from "@/types/generated/NamedCredentialError";
 import type { NamedCredentialKind } from "@/types/generated/NamedCredentialKind";
+import type { NamedCredentialResolution } from "@/types/generated/NamedCredentialResolution";
 
 /** Window event fired after any named-credential change, so pickers refresh. */
 export const NAMED_CREDENTIALS_CHANGED_EVENT = "termihub:named-credentials-changed";
@@ -81,12 +82,17 @@ export async function deleteNamedCredential(id: string): Promise<void> {
 }
 
 /**
- * Resolve a named credential's secret for a connect. `null` when it does not
- * exist, holds the other kind of secret, or the store is locked/unavailable.
+ * Resolve a named credential's secret for a connect. Without a secret, the
+ * result's `missing` says why (#9754): the credential was deleted, holds the
+ * other kind of secret, or has none saved. A store that cannot be read rejects
+ * with a typed `CredentialReadError` (#6964).
  */
 export async function resolveNamedCredential(
   id: string,
   credentialType: "password" | "key_passphrase"
-): Promise<string | null> {
-  return await invoke<string | null>("resolve_named_credential", { id, credentialType });
+): Promise<NamedCredentialResolution> {
+  return await invoke<NamedCredentialResolution>("resolve_named_credential", {
+    id,
+    credentialType,
+  });
 }

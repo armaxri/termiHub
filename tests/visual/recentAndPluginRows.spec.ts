@@ -222,6 +222,9 @@ test("plugins: held back by a switch draws the one Blocked mark, not the Error m
     .screenshot({ path: join(DIR, "plugins--blocked-vs-error.png") });
 });
 
+/** The shared badge tone the detail pill draws for each row-mark tone (#9715). */
+const BADGE_TONE = { error: "danger", warning: "warning" } as const;
+
 test("plugins: the page says the row's state with the row's mark (#8227)", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 600 });
   await boot(page, { installedPlugins: true }, "plugins", "dark");
@@ -258,7 +261,8 @@ test("plugins: the page says the row's state with the row's mark (#8227)", async
     await settle(page);
     // The row's tone and word on the pill…
     await expect(mark).toHaveClass(new RegExp(`tree-row-mark--${tone}`));
-    await expect(pill).toHaveClass(new RegExp(`plugin-detail__status--${tone}`));
+    // …as the shared badge's tone (#9715)…
+    await expect(pill).toHaveClass(new RegExp(`ui-badge--${BADGE_TONE[tone]}`));
     await expect(pill).toHaveText(word);
     // …the row's glyph on the pill and the banner (Crashed: a word, and the octagon).
     if (glyph) {

@@ -1,6 +1,7 @@
 import { CircleDot, Trash2 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { BreakableToken, Button } from "@/components/ui";
+import { ICON_SIZE } from "@/components/ui/iconSize";
 import { otherWindowEditorKey } from "@/hooks/quitAcrossWindows";
 import { windowDisplayName } from "@/types/window";
 import type {
@@ -49,7 +50,7 @@ export function WindowLossRows({
           }
           wrapName
           outcome={
-            <CloseLossPill tone="lose" icon={<Trash2 className="li" aria-hidden="true" />}>
+            <CloseLossPill tone="lose" icon={<Trash2 size={ICON_SIZE.xs} aria-hidden="true" />}>
               Will be lost
             </CloseLossPill>
           }
@@ -81,7 +82,7 @@ export function WindowLossRows({
           outcome={
             <CloseLossPill
               tone="lose"
-              icon={<MEANING_ICONS.stop className="li" aria-hidden="true" />}
+              icon={<MEANING_ICONS.stop size={ICON_SIZE.xs} aria-hidden="true" />}
             >
               Will be stopped
             </CloseLossPill>

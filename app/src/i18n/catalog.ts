@@ -424,6 +424,19 @@ const en = {
     "The saved {secret} couldn't be read: saved passwords are locked. Enter the {secret} to connect, or unlock them and connect again.",
   "credentialRead.notice.failed":
     "termiHub couldn't read the saved {secret} from {store}. Enter the {secret} to connect — ticking Save replaces the saved item.",
+  // ── A shared credential that gives no secret (#9754) ────────────────
+  // The password prompt's notice, in the slot of "The saved password was
+  // rejected". {owner} is "connection" or "remote agent", {action} the label
+  // of the notice's button that opens the editor.
+  "sharedCredentialMissing.notice.notFound":
+    "This {owner} uses a shared credential that no longer exists. Enter the {secret} for this connect, then choose another source in {action}.",
+  "sharedCredentialMissing.notice.wrongKind":
+    "The shared credential “{name}” holds a {held}, not a {secret}. Enter the {secret} for this connect, then choose another source in {action}.",
+  "sharedCredentialMissing.notice.empty":
+    "The shared credential “{name}” has no saved {secret}. Enter it for this connect, or set it in Settings ▸ Passwords.",
+  "sharedCredentialMissing.owner.connection": "connection",
+  "sharedCredentialMissing.owner.agent": "remote agent",
+  "sharedCredentialMissing.action.openSharedCredentials": "Open shared credentials",
   // Settings ▸ Passwords, when the OS keychain cannot be reached. {store} is
   // this platform's store ("Windows Credential Manager", #7183) and {hint} its
   // next step.
@@ -883,6 +896,11 @@ const en = {
   "savedPasswords.shared.removeDetail": "The saved secret is deleted.",
   "savedPasswords.shared.rotateItem": "Change secret…",
   "savedPasswords.shared.nameTaken": "A shared credential named {name} already exists.",
+  "savedPasswords.shared.inUse.title": "{name} is in use",
+  "savedPasswords.shared.inUse.body": "Switch these connections to another password source first:",
+  "savedPasswords.shared.inUse.agent": "{name} (remote agent)",
+  "savedPasswords.shared.inUse.close": "Close",
+  "savedPasswords.shared.nameTakenReason": "Choose a name no other shared credential has.",
   "savedPasswords.saved.password": "Password saved",
   "savedPasswords.saved.passphrase": "Key passphrase saved",
   "savedPasswords.saved.secret": "Saved",
@@ -958,6 +976,8 @@ const en = {
   "newSecret.mismatch.passphrase": "Passphrases do not match.",
   "newSecret.required.password": "Enter a password.",
   "newSecret.required.passphrase": "Enter a passphrase.",
+  "newSecret.confirmMissing.password": "Type the password again to confirm it.",
+  "newSecret.confirmMissing.passphrase": "Type the passphrase again to confirm it.",
   "newSecret.tooShort.password": "The password must be at least {min} characters.",
   "newSecret.tooShort.passphrase": "The passphrase must be at least {min} characters.",
   "newSecret.hint.empty": "Use at least {min} characters. A longer passphrase is stronger.",
@@ -3098,6 +3118,15 @@ const en = {
   // ... and a failed in-place upload says what it left behind (#9135).
   "transfer.failed.inPlace.note":
     "This server can't replace the file in one step, so the remote file may be left partly written. Retry to finish it.",
+  // ── The conflict prompts' in-place warning (#9214, #9741) ────────────────
+  // Every conflict prompt that would replace a file the server can only
+  // write in place says so, in the same words as the Cancel and failed notes.
+  // {verb} is the lowercase action ("upload", "copy").
+  "transfer.conflict.inPlace.one":
+    "This server can't replace the file in one step. If the {verb} stops, {name} is left partly written.",
+  "transfer.conflict.inPlace":
+    "This server can't replace files in one step. If the {verb} stops, the files it was replacing are left partly written.",
+  // ─────────────────────────────────────────────────────────────────────────
   // A failed download keeps its partial for Retry (#9135); Remove discards it.
   "transfer.failed.kept.note": "{size} kept to resume. Remove discards it.",
   "transfer.failed.kept.diskFull.note":
@@ -3124,6 +3153,11 @@ const en = {
   "transfer.cancelAll.confirm.one": "Cancel transfer",
   "transfer.cancelAll.confirm": "Cancel transfers",
   "transfer.cancelAll.keep": "Keep transferring",
+  // A row's and a folder row's own Cancel ask the same question (#9742), and
+  // every Cancel confirm offers to pause instead.
+  "transfer.cancel.title": "Cancel {name}?",
+  "transfer.cancel.title.folder": "Cancel folder {name}?",
+  "transfer.cancel.pauseInstead": "Pause instead",
   // Pause all / Resume all in the Transfers panel footer (#9599).
   "transfer.pauseAll.label": "Pause all",
   "transfer.pauseAll.tooltip": "Pause every running and queued transfer. Nothing is lost.",

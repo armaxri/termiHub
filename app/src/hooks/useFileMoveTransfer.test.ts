@@ -755,6 +755,59 @@ describe("useFileMoveTransfer", () => {
           batch: { index: 1, total: 1 },
         });
       });
+
+      describe("the multi-file question (#9741)", () => {
+        const request = (name: string, verb: FileWriteRequest["verb"] = "Upload") =>
+          ({ verb, destDir: "/srv", name, allowKeepBoth: true, run }) as FileWriteRequest;
+
+        async function uploadOverBoth(verb: FileWriteRequest["verb"] = "Upload") {
+          vi.mocked(sessionListFiles).mockResolvedValueOnce([
+            entry("/srv/a.pdf"),
+            entry("/srv/b.pdf"),
+          ]);
+          await mount(session);
+          await act(async () => {
+            void api.requestWriteBatch([request("a.pdf", verb), request("b.pdf", verb)]);
+          });
+        }
+
+        it("marks the batch question when the server replaces in place", async () => {
+          vi.mocked(sessionUploadReplacePreview).mockResolvedValue("inPlace");
+          await uploadOverBoth();
+          expect(api.pendingConflict).toMatchObject({ kind: "batch", inPlace: true });
+          // Asked once for the batch: the answer is the server's, not the file's.
+          expect(sessionUploadReplacePreview).toHaveBeenCalledTimes(1);
+          expect(sessionUploadReplacePreview).toHaveBeenCalledWith("s1", "/srv/a.pdf");
+        });
+
+        it("marks a transfer view's copy to the remote too", async () => {
+          vi.mocked(sessionUploadReplacePreview).mockResolvedValue("inPlace");
+          await uploadOverBoth("Copy");
+          expect(api.pendingConflict).toMatchObject({ kind: "batch", inPlace: true });
+        });
+
+        it("stays unmarked on a server that swaps files safely", async () => {
+          vi.mocked(sessionUploadReplacePreview).mockResolvedValue("staged");
+          await uploadOverBoth();
+          expect(api.pendingConflict).toMatchObject({ kind: "batch" });
+          expect(api.pendingConflict).not.toHaveProperty("inPlace");
+        });
+
+        it("does not ask for a batch that only merges folders", async () => {
+          vi.mocked(sessionListFiles).mockResolvedValueOnce([
+            entry("/srv/a", true),
+            entry("/srv/b", true),
+          ]);
+          await mount(session);
+          const folder = (name: string) => ({ ...request(name), isDirectory: true });
+          await act(async () => {
+            void api.requestWriteBatch([folder("a"), folder("b")]);
+          });
+          expect(api.pendingConflict).toMatchObject({ kind: "batch" });
+          expect(api.pendingConflict).not.toHaveProperty("inPlace");
+          expect(sessionUploadReplacePreview).not.toHaveBeenCalled();
+        });
+      });
     });
   });
 });

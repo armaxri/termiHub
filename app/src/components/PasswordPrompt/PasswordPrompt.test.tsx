@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
@@ -187,6 +187,44 @@ describe("PasswordPrompt", () => {
     expect(notice).not.toBeNull();
     expect(notice?.textContent).toContain("Saved password was rejected");
     expect(query("password-prompt-notice-details")).toBeNull();
+  });
+
+  it("puts the notice's fix under it and cancels the prompt before running it (#9754)", async () => {
+    const onSelect = vi.fn();
+    let answer: PasswordPromptAnswer | null | undefined;
+    await act(async () => {
+      void useAppStore
+        .getState()
+        .requestPassword(
+          "example.com",
+          "alice",
+          "This connection uses a shared credential that no longer exists.",
+          "password",
+          { noticeAction: { label: "Edit connection", onSelect, testId: "edit" } }
+        )
+        .then((a) => (answer = a));
+    });
+    render();
+
+    const button = query("password-prompt-notice-action-edit") as HTMLButtonElement;
+    expect(button.textContent).toBe("Edit connection");
+    expect(query("password-prompt-notice")?.contains(button)).toBe(true);
+    await act(async () => {
+      button.click();
+    });
+
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(answer).toBeNull();
+    expect(useAppStore.getState().passwordPromptOpen).toBe(false);
+  });
+
+  it("shows no notice action without one", async () => {
+    await act(async () => {
+      useAppStore.getState().requestPassword("example.com", "alice", "Rejected.");
+    });
+    render();
+
+    expect(document.querySelector('[data-testid^="password-prompt-notice-action"]')).toBeNull();
   });
 
   it("keeps a store's technical reason behind a collapsed Details (#7183)", async () => {

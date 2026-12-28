@@ -21,6 +21,7 @@ import { withoutHiddenFolders } from "@/utils/folderTree";
 import type { ServiceKind } from "@/utils/serviceModel";
 import { SERVICE_GROUPS } from "@/utils/serviceRows";
 import { SERVICE_REORDER_TYPE } from "./useServiceTree";
+import type { DeleteFocus } from "@/utils/deleteFocus";
 
 /** The drop type of a Services folder row: a service of its kind dropped there goes in (#9278). */
 export const SERVICE_FOLDER_DROP_TYPE = "service-folder";
@@ -91,7 +92,8 @@ export interface ServiceFolders {
   /** Sort the top of both groups by name. */
   sortTopByName: () => void;
   /** Ask to delete a folder: the shared confirm, then the Undo window. */
-  requestDelete: (kind: ServiceKind, folderId: string) => void;
+  /** `focus` (from `captureDeleteFocus`) moves focus on, and back after Undo (#9734). */
+  requestDelete: (kind: ServiceKind, folderId: string, focus?: DeleteFocus) => void;
   /** The delete confirm, to render. */
   deleteDialog: React.ReactNode;
   /** The folder drops of the list's drag context; `false` for a plain reorder. */
@@ -197,7 +199,8 @@ export function useServiceFolders(searching: boolean): ServiceFolders {
   });
   const requestFolderDelete = folderDelete.request;
   const requestDelete = useCallback(
-    (kind: ServiceKind, id: string) => requestFolderDelete({ kind, id }),
+    (kind: ServiceKind, id: string, focus?: DeleteFocus) =>
+      requestFolderDelete({ kind, id }, focus),
     [requestFolderDelete]
   );
 

@@ -176,6 +176,26 @@ export const STORE_DIALOGS: ReadonlyArray<{
     scenario: { credentialStore: { mode: "os_keychain", status: "unlocked" } },
   },
   {
+    // The connection's shared credential was deleted elsewhere (#9754): the
+    // notice names the cause and its button opens Edit connection on the
+    // Password source. A capture only: the button's handler can't cross into
+    // the page, so it is never clicked here.
+    name: "password-prompt-shared-credential-missing",
+    action: "requestPassword",
+    args: [
+      "build.example.com",
+      "ci",
+      "This connection uses a shared credential that no longer exists. Enter the password for this connect, then choose another source in Edit connection.",
+      "password",
+      {
+        label: "Build server",
+        allowSave: false,
+        noticeAction: { label: "Edit connection", testId: "edit" },
+      },
+    ],
+    scenario: { credentialStore: { mode: "os_keychain", status: "unlocked" } },
+  },
+  {
     // Storage off by choice: no saved password to speak of, and one line
     // says passwords aren't saved (#6513).
     name: "password-prompt-storage-off",

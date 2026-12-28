@@ -32,7 +32,7 @@ async function runOverTransfers(
  * alike, so a queued file does not start right after (#9406). A partial
  * failure is one toast with a Retry. `TransferBulkControls` runs it for the
  * Transfers panel and Open connections alike (#9651), so both stop the same
- * rows and ask first through `useCancelAllConfirm` when that discards real
+ * rows and ask first through `useCancelConfirm` when that discards real
  * work (#9599).
  */
 export async function cancelPendingTransfers(entries: readonly TransferEntry[]): Promise<void> {

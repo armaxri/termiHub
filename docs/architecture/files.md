@@ -144,6 +144,9 @@ there is no separate SFTP connection that could outlive its tab.
   with the Transfers panel's own rows and controls. Its header carries the panel footer's bulk
   controls, the one `TransferBulkControls` component: Pause all, Resume all and Cancel all, by the
   same rules, with the same confirm and the same partial-failure toast.
+- **Every Cancel asks by one rule**: a row's, a folder row's and Cancel all go through the one
+  `useCancelConfirm` hook (`cancelLoss` in `transferLeftover.ts`), which asks before discarding
+  100 MB or more, or a started in-place upload, and offers Pause instead.
 - **Quit** cancels every in-flight transfer before the sessions close
   (`TransferRegistry::cancel_all`), so no half-written file keeps a channel open during teardown.
   The quit sweep marks the queue as tearing down, so the persisted records stay resumable.

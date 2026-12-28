@@ -37,6 +37,32 @@ const THEMES = ["dark", "light"];
 const id = (testId: string) => `[data-testid="${testId}"]`;
 const PANEL = id("settings-panel");
 const KEYCHAIN: VisualScenario = { credentialStore: { mode: "os_keychain", status: "unlocked" } };
+const STAMP = "2026-11-02T09:00:00Z";
+/** Shared credentials (#9755): one used by a connection and a remote agent, one unused. */
+const SHARED_CREDENTIALS: VisualScenario = {
+  ...KEYCHAIN,
+  answers: {
+    list_named_credentials: [
+      {
+        credential: { id: "nc-ops", name: "Ops team password", kind: "password", createdAt: STAMP },
+        usages: [
+          { ownerKind: "connection", ownerId: "c-prod-db", ownerName: "Prod database" },
+          { ownerKind: "connection", ownerId: "c-bastion", ownerName: "Bastion" },
+          { ownerKind: "agent", ownerId: "agent-pi", ownerName: "Raspberry Pi" },
+        ],
+      },
+      {
+        credential: {
+          id: "nc-deploy",
+          name: "Deploy key passphrase",
+          kind: "key_passphrase",
+          createdAt: STAMP,
+        },
+        usages: [],
+      },
+    ],
+  },
+};
 const SECTION = (id: string, label: string, itemCount: number, extra = {}) => ({
   id,
   label,
@@ -221,6 +247,18 @@ const STATES = {
   "security--trusted-hosts": "Forget a remembered SSH host key: where is the list? (#6677)",
   "security--saved-passwords":
     "Forget one connection's saved password, or every leftover at once: which connections have one? (#6965, #9321)",
+  "security--saved-passwords-menu":
+    "Reach a saved password's row menu from the keyboard: arrow to the row, Shift+F10 (#9758)",
+  "security--shared-credentials":
+    "Change the shared password many connections use: which credentials are there, and who uses each? (#9755)",
+  "security--shared-credentials-menu":
+    "Reach a shared credential's Rename, Change secret and Delete from the keyboard: Shift+F10 (#9755)",
+  "security--shared-credentials-in-use":
+    "Delete a shared credential connections still use: see which, and open one to switch it (#9755)",
+  "security--shared-credential-new":
+    "Make a new shared credential: Create is off and the footer says what is still missing (#9756)",
+  "security--shared-credential-name-taken":
+    "Name a new shared credential like an existing one: told on the Name field while typing (#9756)",
   "security--trusted-hosts-populated":
     "Revoke the right key among several hosts: which key is which type, trusted when? (#6968)",
   "security--trusted-hosts-filtered": "Find one host in a long list of trusted hosts (#6968)",
@@ -507,6 +545,73 @@ for (const viewport of WINDOWS) {
         );
         await section.scrollIntoViewIfNeeded();
         await shot(page, "security--saved-passwords");
+      });
+
+      test("security, saved connection passwords row menu by keyboard", async ({ page }) => {
+        await boot(page, theme, "security", {
+          ...KEYCHAIN,
+          answers: {
+            list_saved_secret_owners: [
+              { ownerId: "c-bastion", name: "Bastion", kinds: ["keyPassphrase", "field"] },
+              { ownerId: "c-prod-db", name: "Prod database", kinds: ["password"] },
+              { ownerId: "5d41402a-bc4b-4a76-b971-9d911017c592", name: null, kinds: ["password"] },
+            ],
+          },
+        });
+        const list = page.locator(id("saved-connection-secrets-list"));
+        await list.waitFor();
+        // One Tab stop (#9758): the first row; the arrows move to the next.
+        await page.locator(id("saved-connection-secret-c-bastion")).focus();
+        await page.keyboard.press("ArrowDown");
+        const row = page.locator(id("saved-connection-secret-c-prod-db"));
+        await expect(row).toBeFocused();
+        await expect(list.locator('[tabindex="0"]')).toHaveCount(1);
+        await page.locator(id("saved-connection-secrets")).scrollIntoViewIfNeeded();
+        await page.keyboard.press("Shift+F10");
+        await expect(
+          page.locator(id("saved-connection-secret-c-prod-db-context-menu"))
+        ).toBeVisible();
+        await shot(page, "security--saved-passwords-menu");
+      });
+
+      test("security, shared credentials, row menu and in use (#9755)", async ({ page }) => {
+        await boot(page, theme, "security", SHARED_CREDENTIALS);
+        const list = page.locator(id("shared-credentials-list"));
+        await list.waitFor();
+        await expect(page.locator(id("shared-credential-nc-ops"))).toContainText(
+          "Used by 3 connections"
+        );
+        await page.locator(id("shared-credentials")).scrollIntoViewIfNeeded();
+        await shot(page, "security--shared-credentials");
+        const row = page.locator(id("shared-credential-nc-ops"));
+        await row.focus();
+        await page.keyboard.press("Shift+F10");
+        await expect(page.locator(id("shared-credential-nc-ops-context-menu"))).toBeVisible();
+        await shot(page, "security--shared-credentials-menu");
+        await page.locator(id("shared-credential-delete-nc-ops")).click();
+        const dialog = page.locator(id("shared-credential-in-use-dialog"));
+        await dialog.waitFor();
+        await expect(page.locator(id("confirm-delete-dialog"))).toHaveCount(0);
+        await expect(dialog.locator('[data-testid^="shared-credential-user-"]')).toHaveCount(3);
+        await shot(page, "security--shared-credentials-in-use", "body");
+        await page.locator(id("shared-credential-in-use-close")).click();
+        await expect(dialog).toHaveCount(0);
+        await expect(row).toBeFocused();
+      });
+
+      test("security, new shared credential (#9756)", async ({ page }) => {
+        await boot(page, theme, "security", SHARED_CREDENTIALS);
+        await page.locator(id("shared-credentials-create")).click();
+        await page.locator(id("shared-credential-dialog-title")).waitFor();
+        await expect(page.locator(id("shared-credential-submit-reason"))).toHaveText(
+          "Enter a name."
+        );
+        await shot(page, "security--shared-credential-new", "body");
+        await page.locator(id("shared-credential-name")).fill("ops TEAM password");
+        await expect(page.locator(id("shared-credential-name-error"))).toHaveText(
+          "A shared credential named “ops TEAM password” already exists."
+        );
+        await shot(page, "security--shared-credential-name-taken", "body");
       });
 
       test("security, trusted hosts populated", async ({ page }) => {

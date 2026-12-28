@@ -1,7 +1,7 @@
 import { LockedStoreState } from "@/components/Settings/LockedStoreState";
 import { useLockedStores } from "@/hooks/useLockedStores";
 import { lockedCreateReason, type LockedStore } from "@/utils/lockedStores";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import {
   ServiceRowRunsContext,
@@ -21,6 +21,7 @@ import {
   StopIcon,
   toast,
 } from "@/components/ui";
+import { captureDeleteFocus } from "@/utils/deleteFocus";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
@@ -125,6 +126,19 @@ export function ServicesSidebar() {
   // The multi-selection (#9698), the one every foldered list has, within one
   // group: Shift/Ctrl/Cmd+click, Shift+Arrow, Ctrl/Cmd+A, the bulk menu.
   const listSelection = useServiceSelection(rows);
+  const listRef = useRef<HTMLDivElement>(null);
+  const listElement = useCallback(() => listRef.current, []);
+  // Focus goes on to the next row, and back to the folder after Undo (#9734).
+  const requestDeleteOfFolder = folderTree.requestDelete;
+  const requestFolderDelete = useCallback(
+    (kind: ServiceKind, id: string) =>
+      requestDeleteOfFolder(
+        kind,
+        id,
+        captureDeleteFocus(listElement, [`service-folder-toggle-${id}`])
+      ),
+    [requestDeleteOfFolder, listElement]
+  );
   const clearSelection = listSelection.selection.clearSelection;
   const lifecycle = useServiceLifecycleConfirm();
   const tunnelActions = useTunnelActions(modelOf, lifecycle.request, clearSelection);
@@ -134,6 +148,7 @@ export function ServicesSidebar() {
     tunnelActions,
     serverActions,
     folderTree,
+    list: listElement,
   });
   // The group lines and the status bar say how many run, so the counts above
   // the list do not say it a third time (#6320, #6342): they are the problems
@@ -228,7 +243,7 @@ export function ServicesSidebar() {
       if (row.type === "folder") folderRename[row.kind].start(row.folder.id);
     },
     onDelete: (row) => {
-      if (row.type === "folder") folderTree.requestDelete(row.kind, row.folder.id);
+      if (row.type === "folder") requestFolderDelete(row.kind, row.folder.id);
     },
     onMove: (row, delta) => {
       if (row.type === "service") tree.move(row, delta);
@@ -363,14 +378,16 @@ export function ServicesSidebar() {
             testIdPrefix="service-selection"
           />
           {rows.length > 0 && (
-            // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
+            // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys; a click on empty space clears the selection, as Escape on a row does (#9723)
             <div
+              ref={listRef}
               className="services-sidebar__list"
               data-testid="services-list"
               role="tree"
               aria-label={t("service.list")}
               aria-multiselectable="true"
               onKeyDown={onListKeyDown}
+              onClick={listSelection.selection.handleAreaClick}
             >
               <ServiceRowRunsContext.Provider value={rowRuns}>
                 <ReorderList
@@ -443,7 +460,7 @@ export function ServicesSidebar() {
                             onSortByName={() =>
                               folderTree.actions[row.kind].sortByName(row.folder.id)
                             }
-                            onDelete={() => folderTree.requestDelete(row.kind, row.folder.id)}
+                            onDelete={() => requestFolderDelete(row.kind, row.folder.id)}
                           />
                         );
                       case "agent":

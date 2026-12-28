@@ -192,6 +192,7 @@ import {
   type DetectedTargetSource,
 } from "@/components/DynamicForm/SchemaTargetField";
 import { NamedCredentialPicker } from "./NamedCredentialPicker";
+import { CREDENTIAL_REF_FIELD } from "@/utils/sharedCredentialMissing";
 import { findLeafByTab } from "@/utils/panelTree";
 import { useEditorKeyboard } from "@/hooks/useEditorKeyboard";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
@@ -404,10 +405,12 @@ interface ConnectionEditorDraft {
 /**
  * The selector of a field the editor can go to: a schema field by its key
  * (`field-host`), a jump-host hop field by its own test id
- * (`jump-host-host-0`, #8885).
+ * (`jump-host-host-0`, #8885), the shared-credential picker by
+ * `credentialRef` (the password prompt's Edit connection, #9754).
  */
 function fieldSelector(key: string): string {
   if (isHopFieldKey(key)) return `[data-testid="${key}"]`;
+  if (key === CREDENTIAL_REF_FIELD) return `[data-testid="named-credential-select"]`;
   return `[data-testid="field-${key}"]`;
 }
 /**

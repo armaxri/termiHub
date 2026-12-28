@@ -1,14 +1,12 @@
 import { t, tf } from "@/i18n/catalog";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { KeyRound } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppStore } from "@/store/appStore";
-import { Button, ConfirmDialog, RowMenu, toast } from "@/components/ui";
+import { Button, ConfirmDialog, toast } from "@/components/ui";
 import { DeleteMenuItem, EditMenuItem } from "@/components/ui/RowMenuItems";
 import type { AgentsView } from "@/store/agentsBridge";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
-import { ICON_SIZE } from "@/components/ui/iconSize";
-import { CutName } from "@/components/ui/TruncatedText";
+import { useFlatRovingNav, type FlatRovingItemProps } from "@/hooks/useFlatRovingNav";
 import { forgetSavedSecrets, listSavedSecretOwners } from "@/services/savedSecrets";
 import type { SavedSecretKind } from "@/types/generated/SavedSecretKind";
 import type { SavedSecretOwner } from "@/types/generated/SavedSecretOwner";
@@ -19,7 +17,7 @@ import { ClearDataButton } from "./ClearDataButton";
 import "./CredentialVault.css";
 import { quoteName } from "@/utils/joinWords";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
-import { handleTreeRowActionKey, treeRowKeyShortcuts } from "@/utils/treeRowKeys";
+import { CredentialListRow } from "./CredentialListRow";
 
 const KIND_LABELS: Record<SavedSecretKind, string> = {
   password: "Password",
@@ -154,6 +152,17 @@ export function forgetAllTitle(count: number): string {
     : tf("savedPasswords.connections.leftovers.confirmTitle.many", { count });
 }
 
+/** Which of the two lists a row is in, and where. */
+interface RowPlace {
+  group: "inUse" | "leftovers";
+  index: number;
+}
+
+/** The row whose Forget waits on its confirm, and where it was. */
+interface PendingForget extends RowPlace {
+  resolved: ResolvedSavedSecretOwner;
+}
+
 /** What the list shows: loading, the store refused to list (locked), or the owners. */
 type ListState =
   | { kind: "loading" }
@@ -178,7 +187,9 @@ export function SavedConnectionSecretsSettings() {
   const { connections } = useProjectedConnections();
   const agents = useProjectedAgents();
   const [list, setList] = useState<ListState>({ kind: "loading" });
-  const [pendingForget, setPendingForget] = useState<ResolvedSavedSecretOwner | null>(null);
+  const [pendingForget, setPendingForget] = useState<PendingForget | null>(null);
+  // Where focus goes once a forgotten row has left its list (#9758).
+  const refocusRef = useRef<(RowPlace & { listBefore: ListState }) | null>(null);
   const [pendingForgetAll, setPendingForgetAll] = useState(false);
   const [reload, setReload] = useState(0);
 
@@ -222,10 +233,41 @@ export function SavedConnectionSecretsSettings() {
     [openConnectionEditorTab, openAgentDefinitionEditorTab]
   );
 
+  // Each list is one Tab stop with the keys of every saved-item list (#9758),
+  // as Shared credentials: arrows, Home/End, Enter opens, Delete forgets.
+  const inUseNav = useFlatRovingNav<InUseOwner, HTMLLIElement>(
+    inUse,
+    (r) => r.name,
+    (r) => r.open && openOwner(r.open),
+    { onDelete: (r, index) => setPendingForget({ resolved: r, group: "inUse", index }) }
+  );
+  const leftoverNav = useFlatRovingNav<LeftoverOwner, HTMLLIElement>(
+    leftovers,
+    (r) => r.origin,
+    // A leftover has nothing to open: Forget is all it offers.
+    () => {},
+    { onDelete: (r, index) => setPendingForget({ resolved: r, group: "leftovers", index }) }
+  );
+
+  // After a Forget the next row takes focus (the one before at the end), or
+  // the other list's first row when its list emptied.
+  useEffect(() => {
+    const place = refocusRef.current;
+    // Wait for the list read after the Forget, not the one it was on.
+    if (!place || list === place.listBefore || list.kind !== "ready") return;
+    refocusRef.current = null;
+    const groups = { inUse: [inUse, inUseNav], leftovers: [leftovers, leftoverNav] } as const;
+    const [rows, nav] = groups[place.group];
+    const [otherRows, otherNav] = groups[place.group === "inUse" ? "leftovers" : "inUse"];
+    if (rows.length > 0) nav.focusRow(Math.min(place.index, rows.length - 1));
+    else if (otherRows.length > 0) otherNav.focusRow(0);
+  }, [list, inUse, leftovers, inUseNav, leftoverNav]);
+
   const confirmForget = useCallback(async () => {
-    const resolved = pendingForget;
-    if (!resolved) return;
+    if (!pendingForget) return;
+    const { resolved, group, index } = pendingForget;
     setPendingForget(null);
+    refocusRef.current = { group, index, listBefore: list };
     try {
       await forgetSavedSecrets(resolved.owner.ownerId);
     } catch (err) {
@@ -236,7 +278,7 @@ export function SavedConnectionSecretsSettings() {
     }
     // The row leaves the list: that is the feedback (#5859).
     setReload((n) => n + 1);
-  }, [pendingForget]);
+  }, [pendingForget, list]);
 
   const confirmForgetAll = useCallback(async () => {
     setPendingForgetAll(false);
@@ -289,13 +331,20 @@ export function SavedConnectionSecretsSettings() {
           <p className="settings-panel__description" data-testid="saved-connection-secrets-count">
             {savedForLabel(inUse.length)}. Forget one to be asked for it again on the next connect.
           </p>
-          <ul className="shared-credentials__list" data-testid="saved-connection-secrets-list">
-            {inUse.map((resolved) => (
+          <ul
+            role="tree"
+            aria-label="Saved connection passwords"
+            className="shared-credentials__list"
+            data-testid="saved-connection-secrets-list"
+            onKeyDown={inUseNav.onKeyDown}
+          >
+            {inUse.map((resolved, index) => (
               <SavedSecretRow
                 key={resolved.owner.ownerId}
                 resolved={resolved}
+                rowProps={inUseNav.getItemProps(index)}
                 onOpen={openerOf(resolved.open, openOwner)}
-                onForget={() => setPendingForget(resolved)}
+                onForget={() => setPendingForget({ resolved, group: "inUse", index })}
               />
             ))}
           </ul>
@@ -326,15 +375,19 @@ export function SavedConnectionSecretsSettings() {
             {t("savedPasswords.connections.leftovers.description")}
           </p>
           <ul
+            role="tree"
+            aria-label="Not used by any connection"
             className="shared-credentials__list"
             data-testid="saved-connection-secrets-leftovers-list"
+            onKeyDown={leftoverNav.onKeyDown}
           >
-            {leftovers.map((resolved) => (
+            {leftovers.map((resolved, index) => (
               <SavedSecretRow
                 key={resolved.owner.ownerId}
                 resolved={resolved}
+                rowProps={leftoverNav.getItemProps(index)}
                 onOpen={null}
-                onForget={() => setPendingForget(resolved)}
+                onForget={() => setPendingForget({ resolved, group: "leftovers", index })}
               />
             ))}
           </ul>
@@ -344,7 +397,7 @@ export function SavedConnectionSecretsSettings() {
         confirmVariant="danger"
         open={pendingForget !== null}
         variant="danger"
-        title={`Forget the saved secrets of ${quoteName(pendingForget ? rowName(pendingForget) : "")}?`}
+        title={`Forget the saved secrets of ${quoteName(pendingForget ? rowName(pendingForget.resolved) : "")}?`}
         message={t("savedPasswords.connections.removeMessage")}
         confirmLabel="Forget"
         confirmErrorToast={false}
@@ -378,18 +431,21 @@ function openerOf(
 
 interface SavedSecretRowProps {
   resolved: ResolvedSavedSecretOwner;
+  /** The list's roving-focus props for this row (ref included). */
+  rowProps: FlatRovingItemProps<HTMLLIElement>;
   /** Opens the owner's connection in the editor; `null` when there is none. */
   onOpen: (() => void) | null;
   onForget: () => void;
 }
 
 /**
- * One owner with saved secrets: its name (a link to its connection's editor
- * when it has one), the kinds saved, and the shared row menu with "Edit
- * connection…" and "Forget…" (also Delete on the focused row). A leftover's line also carries the short owner
- * id, so two leftovers of the same kind still tell apart.
+ * One owner with saved secrets, on the shared Settings ▸ Passwords row
+ * (#9758): its name (a click opens its connection's editor, as Enter on the
+ * row does), the kinds saved, and the shared row menu with "Edit connection…"
+ * and "Forget…" (also Delete on the row). A leftover's line also carries the
+ * short owner id, so two leftovers of the same kind still tell apart.
  */
-function SavedSecretRow({ resolved, onOpen, onForget }: SavedSecretRowProps) {
+function SavedSecretRow({ resolved, rowProps, onOpen, onForget }: SavedSecretRowProps) {
   const { owner } = resolved;
   const name = rowName(resolved);
   const kinds = savedKindsLabel(owner.kinds);
@@ -412,48 +468,21 @@ function SavedSecretRow({ resolved, onOpen, onForget }: SavedSecretRowProps) {
     </>
   );
   return (
-    <RowMenu
+    <CredentialListRow
+      rowProps={rowProps}
+      testId={tid}
+      name={name}
+      meta={meta}
       items={items}
-      label={tf("rowMenu.more", { name })}
-      buttonTestId={`${tid}-menu`}
-      contextTestId={`${tid}-context-menu`}
-      dropdownTestId={`${tid}-dropdown`}
-    >
-      {(more) => (
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the row-menu keys (Shift+F10, Delete) of every saved-item row (#7908)
-        <li
-          className="shared-credentials__row"
-          data-testid={tid}
-          // Focusable so the menu's keys work on the row: Shift+F10 opens the
-          // menu, Delete starts Forget (the hint the menu shows).
-          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable so the row-menu keys reach it (#7908)
-          tabIndex={0}
-          aria-label={`${name}, ${meta}`}
-          aria-keyshortcuts={treeRowKeyShortcuts({ delete: true })}
-          onKeyDown={(e) => handleTreeRowActionKey(e, { onDelete: onForget })}
-        >
-          <KeyRound size={ICON_SIZE.sm} className="shared-credentials__icon" aria-hidden />
-          <div className="shared-credentials__text">
-            <span className="shared-credentials__name">
-              {onOpen ? (
-                <Button
-                  variant="link"
-                  size="xs"
-                  onClick={onOpen}
-                  aria-label={tf("savedPasswords.connections.openLabel", { name })}
-                  data-testid={`${tid}-open`}
-                >
-                  <CutName text={name} tooltip />
-                </Button>
-              ) : (
-                <CutName text={name} tooltip />
-              )}
-            </span>
-            <span className="shared-credentials__meta">{meta}</span>
-          </div>
-          <div className="shared-credentials__row-actions">{more}</div>
-        </li>
-      )}
-    </RowMenu>
+      open={
+        onOpen
+          ? {
+              onOpen,
+              label: tf("savedPasswords.connections.openLabel", { name }),
+              testId: `${tid}-open`,
+            }
+          : undefined
+      }
+    />
   );
 }

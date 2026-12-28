@@ -8,6 +8,7 @@
 import { resolveCredential } from "@/services/api";
 import { resolveNamedCredential } from "@/services/namedCredentials";
 import { toCredentialReadError, type CredentialReadError } from "@/utils/credentialReadError";
+import type { NamedCredentialMissing } from "@/types/generated/NamedCredentialMissing";
 
 /** Result of resolving a credential from the store. */
 export interface CredentialResolution {
@@ -31,6 +32,12 @@ export interface CredentialResolution {
    * asks (see `credentialReadNotice`).
    */
   readError?: CredentialReadError;
+  /**
+   * Set when the connection's shared credential gave no secret (#9754): it was
+   * deleted, holds the other kind of secret, or has none saved. The caller's
+   * prompt says why it asks and offers the fix (`sharedCredentialMissingNotice`).
+   */
+  sharedCredentialMissing?: NamedCredentialMissing;
 }
 
 /** Read `raw` as a usable secret: an empty string counts as not found. */
@@ -60,10 +67,17 @@ async function lookup(
   sourceFile: string | null | undefined
 ): Promise<CredentialResolution> {
   try {
-    const raw = credentialRef
-      ? await resolveNamedCredential(credentialRef, credentialType)
-      : await resolveCredential(connectionId, credentialType, sourceFile);
-    return toResolution(raw, credentialType, credentialRef);
+    if (!credentialRef) {
+      const raw = await resolveCredential(connectionId, credentialType, sourceFile);
+      return toResolution(raw, credentialType, undefined);
+    }
+    const { secret, missing } = await resolveNamedCredential(credentialRef, credentialType);
+    const resolution = toResolution(secret, credentialType, credentialRef);
+    if (resolution.password === null) {
+      // An empty secret is "nothing saved", whatever the backend said.
+      resolution.sharedCredentialMissing = missing ?? { reason: "notFound" };
+    }
+    return resolution;
   } catch (err) {
     return {
       ...toResolution(null, credentialType, credentialRef),

@@ -1,4 +1,4 @@
-import { Callout } from "@/components/ui";
+import { Button, Callout } from "@/components/ui";
 import { tf } from "@/i18n/catalog";
 import "./PasswordPrompt.css";
 
@@ -18,10 +18,45 @@ export function PromptConnectionLine({ name, testId }: { name: string; testId: s
   );
 }
 
-/** A notice about the previous answer (it was rejected), announced as an alert. */
-export function PromptNotice({ text, testId }: { text: string; testId: string }) {
+/** A button under a notice that goes to the fix (#9754). */
+export interface PromptNoticeButton {
+  label: string;
+  onClick: () => void;
+  testId: string;
+}
+
+/**
+ * A notice about why the prompt asks (the previous answer was rejected, the
+ * store could not be read, the shared credential is gone), announced as an
+ * alert. An `action` puts the one-click fix under it (#9754).
+ */
+export function PromptNotice({
+  text,
+  testId,
+  action,
+}: {
+  text: string;
+  testId: string;
+  action?: PromptNoticeButton;
+}) {
   return (
-    <Callout tone="warning" role="alert" data-testid={testId}>
+    <Callout
+      tone="warning"
+      role="alert"
+      data-testid={testId}
+      actions={
+        action ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={action.onClick}
+            data-testid={action.testId}
+          >
+            {action.label}
+          </Button>
+        ) : undefined
+      }
+    >
       {text}
     </Callout>
   );

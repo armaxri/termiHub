@@ -24,6 +24,7 @@ import {
   type FolderTreeNode,
 } from "@/utils/folderTree";
 import { textFieldsMatchQuery } from "@/utils/searchMatching";
+import type { DeleteFocus } from "@/utils/deleteFocus";
 
 /** The drag type of a workspace row (#7906). */
 export const WORKSPACE_REORDER_TYPE = "workspace";
@@ -93,7 +94,8 @@ export interface WorkspaceTree {
   /** Collapse all / Expand all. */
   setAllExpanded: (expanded: boolean) => void;
   /** Ask to delete a folder: the shared confirm, then the Undo window. */
-  requestFolderDelete: (folderId: string) => void;
+  /** `focus` (from `captureDeleteFocus`) moves focus on, and back after Undo (#9734). */
+  requestFolderDelete: (folderId: string, focus?: DeleteFocus) => void;
   /** The folder delete confirm, to render. */
   folderDeleteDialog: React.ReactNode;
   /** The folder drops of the list's drag context (`ReorderList`'s `onDrop`). */
@@ -213,7 +215,10 @@ export function useWorkspaceTree(
     },
   });
   const requestDelete = folderDelete.request;
-  const requestFolderDelete = useCallback((id: string) => requestDelete({ id }), [requestDelete]);
+  const requestFolderDelete = useCallback(
+    (id: string, focus?: DeleteFocus) => requestDelete({ id }, focus),
+    [requestDelete]
+  );
 
   const onDrop = useCallback(
     (event: DragEndEvent): boolean => {

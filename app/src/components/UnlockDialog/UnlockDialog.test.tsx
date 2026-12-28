@@ -355,6 +355,36 @@ describe("UnlockDialog", () => {
     });
   }
 
+  /** Accept the shared "Start over" confirm the reset opens. */
+  async function confirmReset() {
+    await act(async () => {
+      (query("confirm-dialog-confirm") as HTMLButtonElement).click();
+    });
+  }
+
+  it("asks the forgot-password confirm before resetting a corrupt store", async () => {
+    mockedUnlock.mockRejectedValueOnce({ message: "corrupt", corrupted: true });
+    await act(async () => {
+      root.render(<UnlockDialog open={true} onOpenChange={vi.fn()} />);
+    });
+    await submitPassword("anything");
+    await act(async () => {
+      (query("unlock-dialog-reset") as HTMLButtonElement).click();
+    });
+    // The same confirm as "Forgot master password?": one implementation.
+    const confirmText = query("unlock-dialog-reset-confirm")?.textContent ?? "";
+    expect(confirmText).toContain("removes all saved passwords");
+    expect(query("confirm-dialog-confirm")?.textContent).toBe("Remove all saved passwords");
+    expect(mockedReset).not.toHaveBeenCalled();
+    // Keep saved passwords backs out without a reset.
+    await act(async () => {
+      (query("confirm-dialog-cancel") as HTMLButtonElement).click();
+    });
+    expect(query("unlock-dialog-reset-confirm")).toBeNull();
+    expect(mockedReset).not.toHaveBeenCalled();
+    expect(query("unlock-dialog-reset")).not.toBeNull();
+  });
+
   it("shows the reset affordance (not wrong-password) when the store is corrupt", async () => {
     mockedUnlock.mockRejectedValueOnce({ message: "corrupt", corrupted: true });
     await act(async () => {
@@ -396,6 +426,7 @@ describe("UnlockDialog", () => {
     await act(async () => {
       resetBtn.click();
     });
+    await confirmReset();
 
     expect(mockedReset).toHaveBeenCalledTimes(1);
     expect(onOpenChange).toHaveBeenCalledWith(false);
@@ -416,6 +447,7 @@ describe("UnlockDialog", () => {
     await act(async () => {
       (query("unlock-dialog-reset") as HTMLButtonElement).click();
     });
+    await confirmReset();
 
     expect(query("unlock-dialog-input")).toBeNull();
     expect(calls).toEqual([
@@ -490,6 +522,7 @@ describe("UnlockDialog", () => {
     await act(async () => {
       (query("unlock-dialog-reset") as HTMLButtonElement).click();
     });
+    await confirmReset();
 
     expect(calls).toHaveLength(1);
     expect(calls[0].message).toContain("/cfg/credentials.enc.reset-20261215T101500Z");

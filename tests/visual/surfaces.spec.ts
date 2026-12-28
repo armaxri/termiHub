@@ -632,6 +632,7 @@ for (const win of WINDOWS) {
       await expect(listbox.getByRole("option")).toHaveText([
         "This connection's passphrase",
         "Deploy key passphrase",
+        "New shared credential…",
       ]);
       await report.check("editor/passphrase-source-open", VISIBLE_EDITOR);
       await page.keyboard.press("Escape");
@@ -650,8 +651,17 @@ for (const win of WINDOWS) {
         "Ops team password",
         "Lab machines (shared by the whole hardware-in-the-loop rack)",
         "Missing shared credential",
+        "New shared credential…",
       ]);
       await report.check("editor/password-source-open", VISIBLE_EDITOR);
+      // #9757: the last entry opens the Settings create dialog, Kind preset.
+      await listbox.getByRole("option", { name: "New shared credential…" }).click();
+      const title = page.locator("[data-testid=shared-credential-dialog-title]");
+      await expect(title).toHaveText("New shared credential");
+      await expect(page.locator("[data-testid=shared-credential-kind]")).toHaveText("Password");
+      await report.check("editor/new-shared-credential-dialog", "[role=dialog]");
+      await page.keyboard.press("Escape");
+      await expect(title).toHaveCount(0);
       await report.finish();
     });
 
@@ -694,9 +704,10 @@ for (const win of WINDOWS) {
           );
           // #8176: the pill says the row's word for a plugin that crashed.
           await expect(detail.locator("[data-testid=plugin-detail-status]")).toHaveText("Crashed");
-          // #8227, #8286: a crash is a failure, red with the octagon on the banner.
+          // #8227, #8286: a crash is a failure, red with the octagon on the banner;
+          // the pill is the shared danger badge (#9715).
           await expect(detail.locator("[data-testid=plugin-detail-status]")).toHaveClass(
-            /plugin-detail__status--error/
+            /ui-badge--danger/
           );
           await expect(
             detail.locator(
@@ -1053,7 +1064,9 @@ for (const win of WINDOWS) {
         const extra = name.startsWith("password-prompt")
           ? await page.evaluate(stackedGapIssues, {
               testIds: [
-                ...(name === "password-prompt" || name === "password-prompt-keychain-denied"
+                ...(name === "password-prompt" ||
+                name === "password-prompt-keychain-denied" ||
+                name === "password-prompt-shared-credential-missing"
                   ? ["password-prompt-notice"]
                   : []),
                 "password-prompt-description",
@@ -1069,6 +1082,14 @@ for (const win of WINDOWS) {
             "Replace saved password"
           );
           await expect(page.locator("[data-testid=password-prompt-storage-off]")).toHaveCount(0);
+        }
+        // A deleted shared credential names the cause and offers the fix (#9754).
+        if (name === "password-prompt-shared-credential-missing") {
+          const notice = page.locator("[data-testid=password-prompt-notice]");
+          await expect(notice).toContainText("shared credential that no longer exists");
+          await expect(
+            notice.locator("[data-testid=password-prompt-notice-action-edit]")
+          ).toHaveText("Edit connection");
         }
         // A keychain that refused the read says so (#6964), naming this
         // platform's store; the OS reason waits behind "Details" (#7183).

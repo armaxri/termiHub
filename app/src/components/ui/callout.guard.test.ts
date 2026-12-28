@@ -63,6 +63,8 @@ const RETIRED_CLASSES = [
   "tunnel-chain-preview__note",
   "settings-form__notice--warning",
   "settings-form__notice--info",
+  // The conflict prompts' in-place warning, plain amber text (#9741).
+  "file-move-conflict__in-place",
 ];
 
 /** The files that used to define or render a retired class. */
@@ -76,7 +78,6 @@ const RETIRED_HOSTS = [
   "components/Sidebar/AgentSetupArchNotice.tsx",
   "components/Sidebar/AgentSetupLocalFileNotice.tsx",
   "components/Sidebar/AgentSetupUnverifiedNotice.tsx",
-  "components/Settings/SharedCredentialsSettings.tsx",
   "components/Settings/ConflictChoice.tsx",
   "components/Settings/BackupRestoreDialog.tsx",
   "components/Settings/BackupExportDialog.tsx",
@@ -125,6 +126,9 @@ const RETIRED_HOSTS = [
   "components/TunnelEditor/TunnelChainPreviewDialog.tsx",
   "styles/settings-form.css",
   "components/DynamicForm/DynamicField.tsx",
+  // #9741
+  "components/Sidebar/FileMoveConflictDialog.css",
+  "components/Sidebar/FileMoveConflictDialog.tsx",
 ];
 
 /**
@@ -133,22 +137,6 @@ const RETIRED_HOSTS = [
  * never grow: a new box is a `Callout`, a pane notice a `PaneNotice`.
  */
 const ALLOWED_TINTS: Record<string, { selectors: string[]; reason: string }> = {
-  "components/Terminal/CloseLossList.css": {
-    selectors: [".close-loss__pill--keep", ".close-loss__pill--lose"],
-    reason: "a small state pill in a row, not a box",
-  },
-  "components/SessionRestoreDialog.css": {
-    selectors: [".session-restore__tab-background"],
-    reason: "the quit dialog's keep pill on a row, not a box",
-  },
-  "components/Plugins/Plugins.css": {
-    selectors: [
-      ".plugin-detail__status--success",
-      ".plugin-detail__status--warning",
-      ".plugin-detail__status--error",
-    ],
-    reason: "a plugin's state chip in the detail header, not a box",
-  },
   "components/Terminal/TabBar.css": {
     selectors: [".tab__spawned-badge"],
     reason: "a badge on a tab, not a box",

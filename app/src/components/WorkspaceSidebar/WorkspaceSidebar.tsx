@@ -22,6 +22,7 @@ import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { useJustSavedRowOf } from "@/hooks/useJustSavedRow";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
+import { captureDeleteFocus } from "@/utils/deleteFocus";
 import { hiddenWorkspaces } from "@/store/hiddenWhileDeleting";
 import { itemId, useWithoutHidden } from "@/utils/undoableDelete";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
@@ -161,6 +162,7 @@ export function WorkspaceSidebar() {
   // The multi-selection (#9685), the one Connections has: Shift/Ctrl/Cmd+click,
   // Shift+Arrow, Ctrl/Cmd+A, and the menu's bulk Move to folder and Delete.
   const listSelection = useListSelection(nodes, selectableId);
+  const listRef = useRef<HTMLDivElement>(null);
   const { targetsFor, bulkCountOf } = listSelection;
   const clearSelection = listSelection.selection.clearSelection;
   // The delete flow comes from the shared sidebar hook.
@@ -235,7 +237,12 @@ export function WorkspaceSidebar() {
   const handleDelete = useCallback(
     (workspaceId: string) => {
       const ids = targetsFor(workspaceId).filter((id) => workspaces.some((ws) => ws.id === id));
-      if (ids.length > 0) requestDelete({ ids });
+      // Focus goes on to the next row, and back after Undo (#9723).
+      const focus = captureDeleteFocus(
+        () => listRef.current,
+        ids.map((id) => `workspace-item-${id}`)
+      );
+      if (ids.length > 0) requestDelete({ ids }, focus);
     },
     [workspaces, requestDelete, targetsFor]
   );
@@ -291,7 +298,16 @@ export function WorkspaceSidebar() {
     getNodeIndex: (id) => nodes.findIndex((n) => n.id === id),
     focusRow: (index) => nav.focusRow(index),
   });
-  const requestFolderDelete = tree.requestFolderDelete;
+  const requestDeleteOfFolder = tree.requestFolderDelete;
+  // Focus goes on to the next row, and back to the folder after Undo (#9734).
+  const requestFolderDelete = useCallback(
+    (id: string) =>
+      requestDeleteOfFolder(
+        id,
+        captureDeleteFocus(() => listRef.current, [`workspace-folder-toggle-${id}`])
+      ),
+    [requestDeleteOfFolder]
+  );
   // A row of a multi-selection moves the whole selection, as in Connections.
   const handleMoveToFolder = useCallback(
     (id: string, folderId: string | null) => {
@@ -508,14 +524,16 @@ export function WorkspaceSidebar() {
             noun="workspaces"
             testIdPrefix="workspace-selection"
           />
-          {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys */}
+          {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys; a click on empty space clears the selection, as Escape on a row does (#9723) */}
           <div
+            ref={listRef}
             className="workspace-sidebar__list"
             data-testid="workspace-list"
             role="tree"
             aria-label="Workspaces"
             aria-multiselectable="true"
             onKeyDown={handleListKeyDown}
+            onClick={listSelection.selection.handleAreaClick}
           >
             <ReorderList
               type={WORKSPACE_REORDER_TYPE}

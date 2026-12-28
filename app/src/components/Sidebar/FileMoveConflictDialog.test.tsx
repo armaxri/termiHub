@@ -8,6 +8,7 @@ import type {
   PendingFileWriteConflict,
 } from "@/hooks/useFileMoveTransfer";
 import type { FileEntry } from "@/types/connection";
+import { tf } from "@/i18n/catalog";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -516,7 +517,7 @@ describe("FileMoveConflictDialog merge count and blocked moves (#9154)", () => {
   });
 });
 
-describe("FileMoveConflictDialog in-place replace warning (#9214)", () => {
+describe("FileMoveConflictDialog in-place replace warning (#9214, #9741)", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -538,10 +539,11 @@ describe("FileMoveConflictDialog in-place replace warning (#9214)", () => {
     keepBothName: "report (1).pdf",
   };
 
-  const warning = () =>
-    document.querySelector('[data-testid="file-move-conflict-in-place"]')?.textContent ?? null;
+  const warningEl = () =>
+    document.querySelector<HTMLElement>('[data-testid="file-move-conflict-in-place"]');
+  const warning = () => warningEl()?.textContent ?? null;
 
-  function show(pending: PendingFileWriteConflict) {
+  function show(pending: PendingFileWriteConflict | PendingFileBatchConflict) {
     render(
       <FileMoveConflictDialog
         pending={pending}
@@ -553,11 +555,21 @@ describe("FileMoveConflictDialog in-place replace warning (#9214)", () => {
     );
   }
 
-  it("says an in-place replace leaves the file incomplete if the upload stops", () => {
+  it("says an in-place replace leaves the file partly written if the upload stops", () => {
     show({ ...report, inPlace: true });
     expect(warning()).toBe(
-      "This server can’t swap files safely; if the upload stops, “report.pdf” is left incomplete."
+      tf("transfer.conflict.inPlace.one", { verb: "upload", name: "“report.pdf”" })
     );
+    expect(warning()).toBe(
+      "This server can't replace the file in one step. If the upload stops, “report.pdf” is left partly written."
+    );
+  });
+
+  it("draws the warning as the shared warning Callout, not plain text (#9741)", () => {
+    show({ ...report, inPlace: true });
+    expect(warningEl()?.classList.contains("ui-callout")).toBe(true);
+    expect(warningEl()?.getAttribute("data-tone")).toBe("warning");
+    expect(warningEl()?.querySelector(".ui-callout__icon svg")).not.toBeNull();
   });
 
   it("says nothing when the server swaps files safely or could not tell", () => {
@@ -569,11 +581,49 @@ describe("FileMoveConflictDialog in-place replace warning (#9214)", () => {
 
   it("warns on a batch's per-file prompt too", () => {
     show({ ...report, inPlace: true, batch: { index: 1, total: 2 } });
-    expect(warning()).toContain("is left incomplete");
+    expect(warning()).toContain("is left partly written");
+    expect(warningEl()?.classList.contains("ui-callout")).toBe(true);
   });
 
   it("says nothing when the destination could not be listed", () => {
     show({ ...report, conflicts: null, inPlace: true });
     expect(warning()).toBeNull();
+  });
+
+  describe("the multi-file question (#9741)", () => {
+    const many: PendingFileBatchConflict = {
+      kind: "batch",
+      verb: "Upload",
+      destDir: "/srv",
+      total: 3,
+      conflicts: ["a.txt", "b.txt"],
+      allowKeepBoth: true,
+    };
+
+    it("warns on a server that replaces files in place", () => {
+      show({ ...many, inPlace: true });
+      expect(warning()).toBe(
+        "This server can't replace files in one step. If the upload stops, the files it was replacing are left partly written."
+      );
+      expect(warningEl()?.classList.contains("ui-callout")).toBe(true);
+      expect(warningEl()?.getAttribute("data-tone")).toBe("warning");
+    });
+
+    it("names a copy's verb", () => {
+      show({ ...many, verb: "Copy", inPlace: true });
+      expect(warning()).toContain("If the copy stops");
+    });
+
+    it("stays quiet on a server that swaps files safely", () => {
+      show(many);
+      expect(warning()).toBeNull();
+      show({ ...many, inPlace: false });
+      expect(warning()).toBeNull();
+    });
+
+    it("stays quiet when the destination could not be listed", () => {
+      show({ ...many, conflicts: null, inPlace: true });
+      expect(warning()).toBeNull();
+    });
   });
 });

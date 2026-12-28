@@ -234,4 +234,28 @@ describe("Combobox", () => {
     expect(input().value).toBe("Git Bash");
     expect(changes).toEqual(["gitbash", "/bin/ksh", "gitbash"]);
   });
+
+  it("draws an option's icon before its label and names the field (#9744)", () => {
+    render(
+      <Combobox
+        value=""
+        onChange={() => {}}
+        options={[
+          {
+            value: "a",
+            label: "web-01",
+            icon: <svg data-testid="cb-icon" aria-hidden="true" />,
+          },
+        ]}
+        toggleLabel="Show connections"
+        aria-label="Remote connection"
+        data-testid="cb"
+      />
+    );
+    expect(input().getAttribute("aria-label")).toBe("Remote connection");
+    act(() => toggle().click());
+    const label = options()[0].querySelector(".ui-combobox__option-label")!;
+    expect(label.firstElementChild?.getAttribute("data-testid")).toBe("cb-icon");
+    expect(label.textContent).toBe("web-01");
+  });
 });
