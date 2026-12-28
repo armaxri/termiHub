@@ -632,6 +632,7 @@ for (const win of WINDOWS) {
       await expect(listbox.getByRole("option")).toHaveText([
         "This connection's passphrase",
         "Deploy key passphrase",
+        "New shared credential…",
       ]);
       await report.check("editor/passphrase-source-open", VISIBLE_EDITOR);
       await page.keyboard.press("Escape");
@@ -650,8 +651,17 @@ for (const win of WINDOWS) {
         "Ops team password",
         "Lab machines (shared by the whole hardware-in-the-loop rack)",
         "Missing shared credential",
+        "New shared credential…",
       ]);
       await report.check("editor/password-source-open", VISIBLE_EDITOR);
+      // #9757: the last entry opens the Settings create dialog, Kind preset.
+      await listbox.getByRole("option", { name: "New shared credential…" }).click();
+      const title = page.locator("[data-testid=shared-credential-dialog-title]");
+      await expect(title).toHaveText("New shared credential");
+      await expect(page.locator("[data-testid=shared-credential-kind]")).toHaveText("Password");
+      await report.check("editor/new-shared-credential-dialog", "[role=dialog]");
+      await page.keyboard.press("Escape");
+      await expect(title).toHaveCount(0);
       await report.finish();
     });
 

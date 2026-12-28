@@ -19,10 +19,11 @@ import { SHARED_CREDENTIAL_NAME_REQUIRED, sharedCredentialNameError } from "./sh
 
 /**
  * What the dialog does: create a credential, or rotate the secret of
- * `credential`. Renaming is inline in the list (#9688).
+ * `credential`. Renaming is inline in the list (#9688). A create from the
+ * connection editor presets the Kind its auth method needs (#9757).
  */
 export type SharedCredentialDialogMode =
-  | { kind: "create" }
+  | { kind: "create"; credentialKind?: NamedCredentialKind }
   | { kind: "rotate"; credential: NamedCredential };
 
 interface SharedCredentialDialogProps {
@@ -30,6 +31,8 @@ interface SharedCredentialDialogProps {
   /** The credentials there are, so a taken name is told while typing (#9756). */
   entries?: readonly NamedCredentialEntry[];
   onClose: () => void;
+  /** Called with the credential a create made, before the dialog closes (#9757). */
+  onCreated?: (credential: NamedCredential) => void;
 }
 
 const NO_ENTRIES: readonly NamedCredentialEntry[] = [];
@@ -105,6 +108,7 @@ export function SharedCredentialDialog({
   mode,
   entries = NO_ENTRIES,
   onClose,
+  onCreated,
 }: SharedCredentialDialogProps) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState<NamedCredentialKind>("password");
@@ -122,7 +126,7 @@ export function SharedCredentialDialog({
 
   useEffect(() => {
     setName(mode && mode.kind !== "create" ? mode.credential.name : "");
-    setKind(mode && mode.kind !== "create" ? mode.credential.kind : "password");
+    setKind(mode?.kind === "rotate" ? mode.credential.kind : (mode?.credentialKind ?? "password"));
     setSecret("");
     setConfirm("");
     setError("");
@@ -143,7 +147,8 @@ export function SharedCredentialDialog({
     setError("");
     try {
       if (mode.kind === "create") {
-        await createNamedCredential(name.trim(), kind, secret);
+        const created = await createNamedCredential(name.trim(), kind, secret);
+        onCreated?.(created);
       } else {
         await rotateNamedCredential(mode.credential.id, secret);
         const message = `${quoteName(mode.credential.name)} updated for every connection that uses it.`;
@@ -156,7 +161,7 @@ export function SharedCredentialDialog({
       else setError(isNamedCredentialError(err) ? err.message : errorMessage(err));
       throw err;
     }
-  }, [mode, offReason, name, kind, secret, onClose, afterClose]);
+  }, [mode, offReason, name, kind, secret, onClose, onCreated, afterClose]);
 
   if (!mode) return null;
   const secretLabel = secretKind(mode, kind);
