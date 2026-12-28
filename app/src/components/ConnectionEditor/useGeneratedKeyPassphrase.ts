@@ -7,7 +7,6 @@
  */
 import { t } from "@/i18n/catalog";
 import { useCallback, useMemo, useRef } from "react";
-import { toast } from "@/components/ui";
 import {
   generatedPassphraseFor,
   generatedPassphraseToStore,
@@ -31,9 +30,13 @@ export interface GeneratedKeyPassphraseState {
   knownPassphrase: (settings: Record<string, unknown>) => string | undefined;
   /**
    * Before a save: unlock the store when the save will write the passphrase.
-   * Resolves `false` (and says why) when the save must stop.
+   * Resolves `false` when the save must stop, after handing `refuse` the
+   * reason for the editor's footer (#9891).
    */
-  prepareSave: (settings: Record<string, unknown>) => Promise<boolean>;
+  prepareSave: (
+    settings: Record<string, unknown>,
+    refuse: (reason: string) => void
+  ) => Promise<boolean>;
   /**
    * After a save landed under `persistedId`: write the passphrase while
    * "Save credentials" is on. A refused write shows a failure toast (#6964).
@@ -57,13 +60,15 @@ export function useGeneratedKeyPassphrase(): GeneratedKeyPassphraseState {
     []
   );
 
-  const prepareSave = useCallback(async (settings: Record<string, unknown>) => {
-    if (generatedPassphraseToStore(held.current, settings) === undefined) return true;
-    if (await ensureCredentialStoreUnlocked({ authMethod: "", fieldSecrets: true })) return true;
-    // toast-policy: explains-outcome — nothing is saved, and this says why
-    toast.info(t("savedPasswords.editor.unlockToSavePassphrase"));
-    return false;
-  }, []);
+  const prepareSave = useCallback(
+    async (settings: Record<string, unknown>, refuse: (reason: string) => void) => {
+      if (generatedPassphraseToStore(held.current, settings) === undefined) return true;
+      if (await ensureCredentialStoreUnlocked({ authMethod: "", fieldSecrets: true })) return true;
+      refuse(t("savedPasswords.editor.unlockToSavePassphrase"));
+      return false;
+    },
+    []
+  );
 
   const storeAfterSave = useCallback(
     async (

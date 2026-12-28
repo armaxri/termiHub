@@ -911,15 +911,15 @@ const en = {
   "savedPasswords.agent.saveHelp":
     "When enabled, the password is saved and used to connect. Turning this off removes the saved password when you save.",
   "savedPasswords.editor.unlockToClearPassword":
-    "Save canceled — unlock saved passwords to remove the cleared password.",
+    "Not saved — unlock saved passwords to remove the cleared password.",
   "savedPasswords.editor.unlockToRemovePassword":
-    "Save canceled — unlock saved passwords to remove the saved password.",
+    "Not saved — unlock saved passwords to remove the saved password.",
   "savedPasswords.editor.unlockToKeepSecrets":
-    "Save canceled — unlock saved passwords to keep this connection's secrets.",
+    "Not saved — unlock saved passwords to keep this connection's secrets.",
   "savedPasswords.editor.unlockToClearSecrets":
-    "Save canceled — unlock saved passwords to remove the cleared secrets.",
+    "Not saved — unlock saved passwords to remove the cleared secrets.",
   "savedPasswords.editor.unlockToSavePassphrase":
-    "Save canceled — unlock saved passwords to save the key's passphrase.",
+    "Not saved — unlock saved passwords to save the key's passphrase.",
   // Names the menu item older termiHub versions had, so the user can find
   // the file they exported with it (allowlisted in catalog.test.ts).
   "savedPasswords.olderExport.hint":

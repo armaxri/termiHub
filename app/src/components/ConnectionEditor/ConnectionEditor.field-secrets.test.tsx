@@ -238,8 +238,11 @@ describe("ConnectionEditor — schema field secrets (#4429)", () => {
       secretLabel: "API Token",
     });
     expect(commandCalls("test_connection")).toHaveLength(0);
-    expect(toastInfo).toHaveBeenCalledWith("Connect canceled — API Token is required.");
+    // The footer says why, like Cancel test's line; no toast (#9891).
+    expect(toastInfo).not.toHaveBeenCalled();
     expect(toastError).not.toHaveBeenCalled();
+    const line = container.querySelector('[data-testid="connection-editor-test-result"]');
+    expect(line?.textContent).toBe("Test canceled API Token is required.");
   });
 
   it("saving a typed secret to a locked store unlocks first; a dismissed unlock saves nothing", async () => {
@@ -254,6 +257,16 @@ describe("ConnectionEditor — schema field secrets (#4429)", () => {
 
     expect(requestUnlock).toHaveBeenCalledTimes(1);
     expect(commandCalls("save_connection")).toHaveLength(0);
-    expect(toastInfo).toHaveBeenCalled();
+    expect(toastInfo).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-testid="connection-editor-blocked"]')?.textContent).toBe(
+      "Not saved — unlock saved passwords to keep this connection's secrets."
+    );
+
+    // An edit makes the reason history (#9891).
+    setInput('[data-testid="field-apiToken"]', "newer-token");
+    await flush();
+    expect(container.querySelector('[data-testid="connection-editor-blocked"]')?.textContent).toBe(
+      ""
+    );
   });
 });
