@@ -75,6 +75,8 @@ import {
 import { getActiveWorkspace, setActiveWorkspaceLocal } from "@/services/workspaceSettings";
 import { getAllLeaves } from "@/utils/panelTree";
 import { layoutState } from "@/test/layoutState";
+import { workspaceLayoutKey } from "@/utils/workspaceLayoutKey";
+import { holdUnloadedWorkspace, UNLOADED_WORKSPACE_SAVE_REFUSED } from "./unloadedWorkspaces";
 
 /** How many tabs the composed layout holds. */
 const tabCount = () => getAllLeaves(layoutState().rootPanel).flatMap((l) => l.tabs).length;
@@ -142,6 +144,49 @@ describe("workspaces slice", () => {
       ).rejects.toThrow("save failed");
 
       expect(apiGetWorkspaces).not.toHaveBeenCalled();
+    });
+
+    it("a save of the active workspace becomes what its open tabs are compared with (#8956)", async () => {
+      useAppStore.setState({ activeWorkspaceBaseline: { id: "ws-1", key: "old" } });
+      const saved: WorkspaceDefinition = {
+        ...definition("ws-1", "Saved"),
+        tabGroups: [
+          { name: "Main", layout: { type: "leaf", tabs: [] } },
+          { name: "Other window", windowId: "w2", layout: { type: "leaf", tabs: [] } },
+        ],
+      };
+
+      await useAppStore.getState().saveWorkspaceToBackend(saved);
+
+      // Only this window's groups count.
+      expect(useAppStore.getState().activeWorkspaceBaseline).toEqual({
+        id: "ws-1",
+        key: workspaceLayoutKey([saved.tabGroups[0]]),
+      });
+    });
+
+    it("refuses to write over a workspace an editor has not loaded (#8958)", async () => {
+      const release = holdUnloadedWorkspace("ws-1");
+      try {
+        await expect(
+          useAppStore.getState().saveWorkspaceToBackend(definition("ws-1", "Draft"))
+        ).rejects.toThrow(UNLOADED_WORKSPACE_SAVE_REFUSED);
+        expect(apiSaveWorkspace).not.toHaveBeenCalled();
+
+        // Unless the user agreed to replace it.
+        await useAppStore
+          .getState()
+          .saveWorkspaceToBackend(definition("ws-1", "Draft"), { replaceUnloaded: true });
+        expect(apiSaveWorkspace).toHaveBeenCalledTimes(1);
+      } finally {
+        release();
+      }
+    });
+
+    it("a save of another workspace leaves the active one's baseline alone", async () => {
+      useAppStore.setState({ activeWorkspaceBaseline: { id: "ws-1", key: "old" } });
+      await useAppStore.getState().saveWorkspaceToBackend(definition("ws-2", "Other"));
+      expect(useAppStore.getState().activeWorkspaceBaseline).toEqual({ id: "ws-1", key: "old" });
     });
   });
 
