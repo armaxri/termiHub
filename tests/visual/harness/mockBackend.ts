@@ -1965,13 +1965,18 @@ export function handleCommand(cmd: string, args: Args): unknown {
     case "get_config_dir":
       return "/Users/you/Library/Application Support/com.termihub.app";
     case "list_config_files":
+      // A slice of the backend's one data file list (#9837).
       return [
-        { name: "connections.json", present: true },
-        { name: "settings.json", present: true },
-        { name: "tunnels.json", present: false },
-        { name: "embedded_servers.json", present: false },
-        { name: "credentials.enc", present: true },
-        { name: "workspaces.json", present: false },
+        { name: "connections.json", label: "Connections", present: true },
+        { name: "named_credentials.json", label: "Shared credentials", present: true },
+        { name: "credentials.enc", label: "Saved passwords (encrypted)", present: true },
+        { name: "settings.json", label: "Settings", present: true },
+        { name: "workspaces.json", label: "Workspaces", present: false },
+        { name: "automations.json", label: "Automations", present: true },
+        { name: "schedules.json", label: "Schedules", present: false },
+        { name: "tunnels.json", label: "Tunnels", present: false },
+        { name: "embedded_servers.json", label: "Embedded servers", present: false },
+        { name: "ssh_known_hosts.json", label: "Trusted SSH host keys", present: true },
       ];
     case "list_network_interfaces":
       return (
