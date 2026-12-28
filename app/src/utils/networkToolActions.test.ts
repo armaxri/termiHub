@@ -184,7 +184,7 @@ describe("dnsRecordRowActions (#9812)", () => {
         "dns-lookup edge.example.net",
       ]);
     }
-    const lookUp = dnsRecordRowActions(record("CNAME", "edge.example.net.")).at(-1);
+    const lookUp = dnsRecordRowActions(record("CNAME", "edge.example.net.")).slice(-1)[0];
     expect(lookUp).toMatchObject({ id: "look-up", label: "Look up this name" });
   });
 

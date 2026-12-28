@@ -8,6 +8,7 @@
 import type { ConnectionErrorKind } from "@/utils/connectionErrorHints";
 import type { ConnectionEditorPrefill, NetworkTool } from "@/types/terminal";
 import type { RunLocation } from "@/types/tunnel";
+import type { DnsRecordType } from "@/types/network";
 import { PORT_CHECK_LABEL } from "@/utils/networkToolTabTitle";
 
 /** Where a saved connection connects to, read from its settings. */
@@ -226,6 +227,60 @@ export function hostRowActions(host: string): ResultRowAction[] {
     { kind: "tool", id: "traceroute", label: "Traceroute to this host", tool: "traceroute", host },
     { kind: "tool", id: "scan-ports", label: "Check ports", tool: "port-scanner", host },
   ];
+}
+
+/** A DNS record, as far as its row actions need it. */
+export interface DnsRecordTarget {
+  recordType: DnsRecordType;
+  value: string;
+}
+
+/**
+ * Where a record type's value names its host: the part's index and how many
+ * parts the value has ("10 mx.host." is MX's part 1 of 2).
+ */
+const DNS_HOST_SPOT: Partial<Record<DnsRecordType, [index: number, parts: number]>> = {
+  A: [0, 1],
+  AAAA: [0, 1],
+  CNAME: [0, 1],
+  NS: [0, 1],
+  PTR: [0, 1],
+  MX: [1, 2],
+  SRV: [3, 4],
+};
+
+/**
+ * The host a DNS record points at, or `""` when its value is not a host: an
+ * A/AAAA address, a CNAME/NS/PTR name, and the target of an MX ("10 mx.host.")
+ * or SRV ("10 5 5060 sip.host.") value, without the root's trailing dot. A
+ * null MX ("0 .") points nowhere.
+ */
+function dnsRecordHost({ recordType, value }: DnsRecordTarget): string {
+  const parts = value.trim().split(/\s+/);
+  const spot = DNS_HOST_SPOT[recordType];
+  if (!spot || parts.length !== spot[1]) return "";
+  return parts[spot[0]].replace(/\.$/, "");
+}
+
+/**
+ * The actions on a DNS lookup's record row (#9812): Ping, Traceroute and Port
+ * check on the address or name it points at, and for a name also Look up (its
+ * A record). A value that is not a host (TXT, SOA) offers none.
+ */
+export function dnsRecordRowActions(record: DnsRecordTarget): ResultRowAction[] {
+  const host = dnsRecordHost(record);
+  if (!host) return [];
+  const actions = hostRowActions(host);
+  if (record.recordType !== "A" && record.recordType !== "AAAA") {
+    actions.push({
+      kind: "tool",
+      id: "look-up",
+      label: "Look up this name",
+      tool: "dns-lookup",
+      host,
+    });
+  }
+  return actions;
 }
 
 /** The connection types an open port leads to, by port. */

@@ -22,6 +22,7 @@ import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
 import { useRunLocationReady } from "./useRunLocationReady";
 import { validateHost } from "@/utils/fieldValidation";
 import { isIpAddress } from "@/utils/quickConnect";
+import { dnsRecordRowActions } from "@/utils/networkToolActions";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { errorMessage } from "@/utils/errorMessage";
 import { parseBackendError } from "@/utils/backendErrorCode";
@@ -430,6 +431,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
         rowTestIdPrefix="dns-result"
         footerTestId="dns-footer"
         rowCopies={(i) => rowCopies(recordsTable.rows[i], { id: "value", text: records[i]?.value })}
+        rowActions={(i) => (records[i] ? dnsRecordRowActions(records[i]) : [])}
         rowLabel={(i) => (records[i] ? `${records[i].recordType} ${records[i].value}` : "")}
         footer={footer}
       />

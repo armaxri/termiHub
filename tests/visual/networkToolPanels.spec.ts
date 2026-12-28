@@ -72,7 +72,8 @@ const STATES = {
     "A finished traceroute after Copy (#7087): Copy beside Export flashes and confirms the copy.",
   "traceroute--row-menu":
     "A hop's menu (#7087): Copy address and Copy row above the tools it opens.",
-  "dns--row-menu": "A DNS record's menu (#7087): Copy value and Copy row.",
+  "dns--row-menu":
+    "A DNS record's menu (#7087, #9812): Copy value and Copy row above Ping, Traceroute and Check ports on the address.",
   "dns--stopped":
     "A DNS lookup the user stopped (#9810): the neutral 'Lookup stopped' footer, no failure notice, and Start back.",
   "traceroute--error":
@@ -495,6 +496,10 @@ for (const viewport of WINDOWS) {
         await shot(page, "dns--results");
         await page.locator(id("dns-result-0")).click({ button: "right" });
         await expect(page.locator(id("row-copy-dns-result-value"))).toBeVisible();
+        // An address leads on to the host tools, under the copies (#9812).
+        await expect(page.locator(id("row-action-dns-result-ping"))).toBeVisible();
+        await expect(page.locator(id("row-action-dns-result-traceroute"))).toBeVisible();
+        await expect(page.locator(id("row-action-dns-result-scan-ports"))).toBeVisible();
         await shot(page, "dns--row-menu");
       });
 
