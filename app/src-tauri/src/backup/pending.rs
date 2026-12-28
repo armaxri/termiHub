@@ -187,7 +187,9 @@ fn read_manifest(pending: &Path) -> Result<PendingManifest, String> {
     }
     let mut seen = std::collections::HashSet::new();
     for file in &manifest.files {
-        let known = sections::spec_for_file(file).is_some()
+        // Every data file (#9837): the section stores, their details files and
+        // the credential vault a portable import stages.
+        let known = sections::is_data_file(file)
             || key_details::is_details_file(file)
             || (with_plugins && plugins::is_restorable_root_file(file));
         if !known {

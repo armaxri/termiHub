@@ -2,49 +2,52 @@ import { useState, useCallback } from "react";
 import { open } from "@/services/nativeDialog";
 import { HardDrive } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { listConfigFiles, exportConfigToPortable, importConfigFromPortable } from "@/services/api";
-import type { ConfigFileStatus } from "@/types/connection";
-import { Button, Callout, Checkbox } from "@/components/ui";
+import {
+  getConfigDir,
+  listConfigFiles,
+  exportConfigToPortable,
+  importConfigFromPortable,
+  restartAfterBackupRestore,
+} from "@/services/api";
+import { Button, Callout, Checkbox, ConfirmDialog, InlineStatus, Modal } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
+import { confirmAppRestart } from "@/utils/appRestartGuard";
 import "./PortableModeSettings.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
-import { configFileLabel } from "./configFileLabels";
 import { DataLocationRow } from "./DataLocationRow";
+import { labelsOf, migrationRows, summarizeLabels, type MigrationRow } from "./portableMigration";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
-const PORTABLE_FILES = [
-  "connections.json",
-  "settings.json",
-  "tunnels.json",
-  "embedded_servers.json",
-  "credentials.enc",
-  "workspaces.json",
-];
+
+type MigrationKind = "export" | "import";
 
 interface MigrationDialogProps {
-  title: string;
-  description: string;
-  targetDirLabel: string;
+  kind: MigrationKind;
   targetDir: string;
-  onConfirm: (selectedFiles: string[]) => Promise<void>;
+  rows: MigrationRow[];
+  onConfirm: (selectedFiles: string[]) => void;
   onCancel: () => void;
   isRunning: boolean;
-  sourceFiles: ConfigFileStatus[];
+  error: string | null;
 }
 
+/**
+ * The file picker of the config migration (#9837), in the shared Modal: every
+ * data file, the ones that exist where they are copied from ticked, and the
+ * ones already at the other end marked "will be replaced".
+ */
 function MigrationDialog({
-  title,
-  description,
-  targetDirLabel,
+  kind,
   targetDir,
+  rows,
   onConfirm,
   onCancel,
   isRunning,
-  sourceFiles,
+  error,
 }: MigrationDialogProps) {
   const [selected, setSelected] = useState<Set<string>>(
-    new Set(sourceFiles.filter((f) => f.present).map((f) => f.name))
+    new Set(rows.filter((r) => r.available).map((r) => r.name))
   );
 
   const toggle = useCallback((name: string) => {
@@ -59,57 +62,89 @@ function MigrationDialog({
     });
   }, []);
 
-  return (
-    <div className="settings-panel__inline-dialog" data-testid="migration-dialog">
-      <h4 className="settings-panel__inline-dialog-title">{title}</h4>
-      <p className="settings-panel__inline-dialog-text">{description}</p>
+  const isExport = kind === "export";
+  const chosen = rows.filter((r) => selected.has(r.name)).map((r) => r.name);
 
+  return (
+    <Modal
+      open
+      onOpenChange={(next) => {
+        if (!next && !isRunning) onCancel();
+      }}
+      title={isExport ? "Export your data to a folder" : "Import data from a folder"}
+      size="lg"
+      moreBelowRows=".portable-mode__migration-file"
+      data-testid="migration-dialog"
+      footer={
+        <>
+          <InlineStatus kind="error" message={error} testId="migration-dialog-error" />
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onCancel}
+            disabled={isRunning}
+            data-testid="migration-cancel"
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => onConfirm(chosen)}
+            disabled={chosen.length === 0 || isRunning}
+            data-testid="migration-confirm"
+          >
+            {isRunning ? "Copying…" : isExport ? "Copy" : "Import…"}
+          </Button>
+        </>
+      }
+    >
+      <p className="settings-panel__description">
+        {isExport
+          ? "Copy termiHub's data files from this computer to a folder, such as the data/ folder of a portable termiHub."
+          : "Copy data files from a folder, such as the data/ folder of a portable termiHub, into the folder termiHub uses on this computer. termiHub restarts to load them."}
+      </p>
       <div className="portable-mode__migration-files">
-        {sourceFiles.map((f) => (
+        {rows.map((r) => (
           <label
-            key={f.name}
-            className={`portable-mode__migration-file${!f.present ? " portable-mode__migration-file--missing" : ""}`}
+            key={r.name}
+            className={`portable-mode__migration-file${!r.available ? " portable-mode__migration-file--missing" : ""}`}
           >
             <Checkbox
-              checked={selected.has(f.name)}
-              disabled={!f.present || isRunning}
-              onCheckedChange={() => toggle(f.name)}
-              aria-label={f.name}
+              checked={selected.has(r.name)}
+              disabled={!r.available || isRunning}
+              onCheckedChange={() => toggle(r.name)}
+              aria-label={r.name}
             />
-            <span className="portable-mode__migration-label">{configFileLabel(f.name)}</span>
-            <span className="portable-mode__migration-filename">{f.name}</span>
-            {!f.present && <span className="portable-mode__migration-absent">not found</span>}
+            <span className="portable-mode__migration-label">{r.label}</span>
+            <span className="portable-mode__migration-filename">{r.name}</span>
+            {!r.available ? (
+              <span className="portable-mode__migration-absent">
+                {isExport ? "not created yet" : "not in this folder"}
+              </span>
+            ) : (
+              r.replaces && (
+                <span className="portable-mode__migration-replaces">will be replaced</span>
+              )
+            )}
           </label>
         ))}
       </div>
 
       <div className="portable-mode__migration-dest">
-        <span className="portable-mode__migration-dest-label">{targetDirLabel}:</span>
+        <span className="portable-mode__migration-dest-label">
+          {isExport ? "Destination" : "Source"}:
+        </span>
         <code className="portable-mode__migration-dest-path">{targetDir}</code>
       </div>
-
-      <div className="settings-panel__inline-dialog-actions">
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={onCancel}
-          disabled={isRunning}
-          data-testid="migration-cancel"
-        >
-          Cancel
-        </Button>
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={() => onConfirm(Array.from(selected))}
-          disabled={selected.size === 0 || isRunning}
-          data-testid="migration-confirm"
-        >
-          {isRunning ? "Copying…" : "Copy"}
-        </Button>
-      </div>
-    </div>
+    </Modal>
   );
+}
+
+interface OpenMigration {
+  kind: MigrationKind;
+  dir: string;
+  rows: MigrationRow[];
 }
 
 /**
@@ -117,89 +152,100 @@ function MigrationDialog({
  */
 export function PortableModeSettings() {
   const isPortableMode = useAppStore((s) => s.isPortableMode);
-  const [exportDialog, setExportDialog] = useState(false);
-  const [importDialog, setImportDialog] = useState(false);
-  const [migrationTarget, setMigrationTarget] = useState<string>("");
-  const [migrationTargetFiles, setMigrationTargetFiles] = useState<ConfigFileStatus[]>([]);
+  const [migration, setMigration] = useState<OpenMigration | null>(null);
   const [migrating, setMigrating] = useState(false);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  // Import: the chosen files, waiting for the user to confirm the replacement.
+  const [pendingImport, setPendingImport] = useState<string[] | null>(null);
   const [migrationResult, setMigrationResult] = useState<{
     success: boolean;
     message: string;
   } | null>(null);
 
-  const handleExport = useCallback(async () => {
+  const start = useCallback(async (kind: MigrationKind) => {
     const dir = await open({ directory: true, multiple: false });
     if (!dir) return;
-    const destDir = typeof dir === "string" ? dir : dir[0];
-    let files: ConfigFileStatus[];
+    const picked = typeof dir === "string" ? dir : dir[0];
+    setMigrationResult(null);
     try {
-      files = await listConfigFiles(destDir);
+      // Both ends are listings of the one data file list (#9837).
+      const [pickedFiles, liveFiles] = await Promise.all([
+        listConfigFiles(picked),
+        getConfigDir().then(listConfigFiles),
+      ]);
+      const rows =
+        kind === "export"
+          ? migrationRows(liveFiles, pickedFiles)
+          : migrationRows(pickedFiles, liveFiles);
+      setDialogError(null);
+      setMigration({ kind, dir: picked, rows });
     } catch (err) {
       // Without this a failed listing is an unhandled rejection: the click silently does nothing.
       setMigrationResult({ success: false, message: errorMessage(err) });
-      return;
     }
-    setMigrationTarget(destDir);
-    setMigrationTargetFiles(files);
-    setExportDialog(true);
-    setMigrationResult(null);
   }, []);
 
-  const handleImport = useCallback(async () => {
-    const dir = await open({ directory: true, multiple: false });
-    if (!dir) return;
-    const srcDir = typeof dir === "string" ? dir : dir[0];
-    let files: ConfigFileStatus[];
-    try {
-      files = await listConfigFiles(srcDir);
-    } catch (err) {
-      setMigrationResult({ success: false, message: errorMessage(err) });
-      return;
-    }
-    setMigrationTarget(srcDir);
-    setMigrationTargetFiles(files);
-    setImportDialog(true);
-    setMigrationResult(null);
-  }, []);
-
-  const handleExportConfirm = useCallback(
+  const handleExport = useCallback(
     async (selectedFiles: string[]) => {
+      if (!migration) return;
       setMigrating(true);
+      setDialogError(null);
       try {
-        const result = await exportConfigToPortable(migrationTarget, selectedFiles);
-        setExportDialog(false);
-        const warns = result.warnings.length > 0 ? ` (${result.warnings.join(", ")})` : "";
+        const result = await exportConfigToPortable(migration.dir, selectedFiles);
+        const copied = labelsOf(migration.rows, result.filesCopied);
+        setMigration(null);
         setMigrationResult({
           success: true,
-          message: `Copied ${result.filesCopied.length} file(s) to ${migrationTarget}${warns}`,
+          message:
+            copied.length > 0
+              ? `Copied ${summarizeLabels(copied)} to ${migration.dir}.`
+              : `Nothing was copied to ${migration.dir}.`,
         });
       } catch (err) {
-        setMigrationResult({ success: false, message: errorMessage(err) });
+        setDialogError(errorMessage(err));
       } finally {
         setMigrating(false);
       }
     },
-    [migrationTarget]
+    [migration]
   );
 
-  const handleImportConfirm = useCallback(
-    async (selectedFiles: string[]) => {
-      setMigrating(true);
-      try {
-        const result = await importConfigFromPortable(migrationTarget, selectedFiles);
-        setImportDialog(false);
-        const warns = result.warnings.length > 0 ? ` (${result.warnings.join(", ")})` : "";
-        setMigrationResult({
-          success: true,
-          message: `Copied ${result.filesCopied.length} file(s) from ${migrationTarget}${warns}`,
-        });
-      } catch (err) {
-        setMigrationResult({ success: false, message: errorMessage(err) });
-      } finally {
-        setMigrating(false);
-      }
-    },
-    [migrationTarget]
+  const handleImport = useCallback(async () => {
+    if (!migration || !pendingImport) return;
+    const chosen = pendingImport;
+    setPendingImport(null);
+    // The import restarts termiHub: ask every window first, as a restore does
+    // (#8569). Cancel imports nothing and keeps everything open.
+    if (!(await confirmAppRestart("restoreAndRestart"))) return;
+    setMigrating(true);
+    setDialogError(null);
+    try {
+      await importConfigFromPortable(migration.dir, chosen);
+    } catch (err) {
+      setDialogError(errorMessage(err));
+      setMigrating(false);
+      return;
+    }
+    try {
+      // The files are staged; the restart swaps them in before any store
+      // loads, so this app cannot write its state back over them.
+      await restartAfterBackupRestore();
+    } catch (err) {
+      setMigration(null);
+      setMigrationResult({ success: false, message: errorMessage(err) });
+    } finally {
+      setMigrating(false);
+    }
+  }, [migration, pendingImport]);
+
+  const confirmRows = migration && pendingImport ? migration.rows : [];
+  const replaced = labelsOf(
+    confirmRows.filter((r) => r.replaces),
+    pendingImport ?? []
+  );
+  const added = labelsOf(
+    confirmRows.filter((r) => !r.replaces),
+    pendingImport ?? []
   );
 
   return (
@@ -237,16 +283,6 @@ export function PortableModeSettings() {
         </Callout>
       )}
 
-      {migrationResult && (
-        <Callout
-          tone={migrationResult.success ? "success" : "danger"}
-          className="portable-mode__callout"
-          data-testid="migration-result"
-        >
-          {migrationResult.message}
-        </Callout>
-      )}
-
       <div
         {...settingAnchorProps(settingAnchor("portableMigration"))}
         className="settings-panel__section"
@@ -260,7 +296,7 @@ export function PortableModeSettings() {
           <Button
             variant="secondary"
             size="sm"
-            onClick={handleExport}
+            onClick={() => void start("export")}
             data-testid="export-config-btn"
           >
             Export to directory…
@@ -268,42 +304,64 @@ export function PortableModeSettings() {
           <Button
             variant="secondary"
             size="sm"
-            onClick={handleImport}
+            onClick={() => void start("import")}
             data-testid="import-config-btn"
           >
             Import from directory…
           </Button>
         </div>
+        <InlineStatus
+          kind={migrationResult?.success === false ? "error" : "success"}
+          message={migrationResult?.message ?? null}
+          testId="migration-result"
+        />
       </div>
 
-      {exportDialog && (
+      {migration && (
         <MigrationDialog
-          title="Export config to portable"
-          description="Copy the current config files to a portable data directory."
-          targetDirLabel="Destination"
-          targetDir={migrationTarget}
-          sourceFiles={PORTABLE_FILES.map((name) => ({
-            name,
-            present: !migrationTargetFiles.some((f) => f.name === name && f.present),
-          }))}
-          onConfirm={handleExportConfirm}
-          onCancel={() => setExportDialog(false)}
+          key={`${migration.kind}:${migration.dir}`}
+          kind={migration.kind}
+          targetDir={migration.dir}
+          rows={migration.rows}
+          onConfirm={(files) =>
+            migration.kind === "export" ? void handleExport(files) : setPendingImport(files)
+          }
+          onCancel={() => setMigration(null)}
           isRunning={migrating}
+          error={dialogError}
         />
       )}
 
-      {importDialog && (
-        <MigrationDialog
-          title="Import config from portable"
-          description="Copy config files from a portable data directory into the current config location."
-          targetDirLabel="Source"
-          targetDir={migrationTarget}
-          sourceFiles={migrationTargetFiles}
-          onConfirm={handleImportConfirm}
-          onCancel={() => setImportDialog(false)}
-          isRunning={migrating}
-        />
-      )}
+      <ConfirmDialog
+        open={pendingImport !== null}
+        onCancel={() => setPendingImport(null)}
+        onConfirm={() => void handleImport()}
+        variant="danger"
+        title="Replace your data on this computer?"
+        message={
+          <>
+            {replaced.length > 0 && (
+              <p data-testid="migration-import-replaces">
+                This replaces your current {summarizeLabels(replaced, 4)} with the copies in{" "}
+                <code>{migration?.dir}</code>.
+              </p>
+            )}
+            {added.length > 0 && (
+              <p data-testid="migration-import-adds">
+                It also brings in {summarizeLabels(added, 4)}.
+              </p>
+            )}
+            <p>
+              termiHub first saves a copy of your current data in its data folder, then restarts to
+              load the imported data. Schedules, triggers, tunnels and file servers arrive switched
+              off.
+            </p>
+          </>
+        }
+        confirmLabel="Import and restart"
+        confirmVariant="danger"
+        testIdBase="migration-import-confirm"
+      />
     </div>
   );
 }

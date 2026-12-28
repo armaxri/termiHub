@@ -19,8 +19,9 @@ type Status = { kind: "success" | "error"; message: string } | null;
  * The one data-location row (#7140, #8405): the folder termiHub keeps its
  * settings and connections in, selectable, with Copy and the platform's
  * "Reveal in Finder" / "Show in File Explorer", and which config files exist
- * there. Settings ▸ Stored data and Settings ▸ Portable mode both render it,
- * in installed and portable mode alike, so the location has one look.
+ * there (the one data file list, #9837). Settings ▸ Stored data and
+ * Settings ▸ Portable mode both render it, in installed and portable mode
+ * alike, so the location has one look.
  */
 export function DataLocationRow({ anchor }: { anchor?: string }) {
   const { dir, files, error: lookupFailure } = useConfigLocation();
@@ -52,7 +53,7 @@ export function DataLocationRow({ anchor }: { anchor?: string }) {
     <SettingsField
       anchor={anchor}
       label="Where termiHub keeps your data"
-      hint="Your settings, connections and the files listed below are kept in this folder."
+      hint="termiHub keeps its data files, listed below, and your installed plugins in this folder."
       hintTestId="stored-data-location-hint"
       actions={
         <>
@@ -89,7 +90,13 @@ export function DataLocationRow({ anchor }: { anchor?: string }) {
           {dir ??
             (lookupFailure ? `Couldn't find the data folder: ${lookupFailure}` : "Looking up…")}
         </code>
-        {files.length > 0 && <ConfigFileList files={files} testId="stored-data-location-files" />}
+        {files.length > 0 && (
+          <ConfigFileList
+            files={files}
+            testId="stored-data-location-files"
+            absentTestId="stored-data-location-files-absent"
+          />
+        )}
       </div>
     </SettingsField>
   );
