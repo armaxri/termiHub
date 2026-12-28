@@ -153,8 +153,9 @@
   flex: 1 1 100%;
 }
 
-/* A free-text field (name, description): wraps to a row of its own rather
-   than squeezing in after the compact fields. */
+/* A free-text field (name, description, a port list): wraps to a row of its
+   own rather than squeezing in after the compact fields, so its whole value
+   shows at 800x600 on every platform's fonts (#9811). */
 .network-panel__field--text {
   min-width: 240px;
 }

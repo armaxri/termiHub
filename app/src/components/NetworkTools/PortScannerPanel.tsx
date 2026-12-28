@@ -340,7 +340,7 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
           />
         </Field>
         <Field
-          className="network-panel__field"
+          className="network-panel__field network-panel__field--text"
           label="Ports"
           htmlFor="port-scanner-ports"
           error={portsError ?? undefined}
