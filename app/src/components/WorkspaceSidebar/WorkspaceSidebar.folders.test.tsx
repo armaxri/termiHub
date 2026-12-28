@@ -13,6 +13,7 @@ import { flushAsync } from "@/test/flushAsync";
 import { withTooltip } from "@/test/tooltip";
 import { installResizeObserverMock, type ResizeObserverMock } from "@/test/resizeObserver";
 import { expectOneRowMenu } from "@/test/rowMenuContract";
+import { expectFieldKeepsListKeys } from "@/test/folderInputKeys";
 import type { ListFolder } from "@/types/generated/ListFolder";
 import type { WorkspaceSummary } from "@/types/workspace";
 
@@ -162,6 +163,21 @@ describe("workspace folders (#9419)", () => {
     await flushAsync();
     const saved = calls("save_workspace_folders").slice(-1)[0] as { folders: ListFolder[] };
     expect(saved.folders.map((f) => f.name)).toEqual(["Acme", "Beta"]);
+  });
+
+  it("keeps every key typed into the new folder's name in the field (#9720)", async () => {
+    await render();
+    openMenu("workspace-toolbar-overflow");
+    act(() => q("workspace-new-folder")!.click());
+    await flushAsync();
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="Folder name"]')!;
+    // "b" and "h" start "beta-prod" and "home": the list's type-ahead would jump there.
+    expectFieldKeepsListKeys(input, ["b", "h"]);
+    typeInto(input, "beta-folder");
+    key(input, { key: "Enter" });
+    await flushAsync();
+    const saved = calls("save_workspace_folders").slice(-1)[0] as { folders: ListFolder[] };
+    expect(saved.folders.map((f) => f.name)).toEqual(["Acme", "beta-folder"]);
   });
 
   it("refuses a second folder of the same name", async () => {

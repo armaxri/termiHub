@@ -8,7 +8,8 @@ import { eventKeyMatches } from "@/services/keybindings";
 import { clock } from "@/utils/clock";
 import { typeAheadActive, typeAheadAppend, type TypeAheadState } from "@/utils/fileBrowserNav";
 import { isImeComposing } from "@/utils/imeComposition";
-import { FILE_ROW_HEIGHT, isTextFieldTarget, nextFileListCursor } from "./fileListKeys";
+import { FILE_ROW_HEIGHT, nextFileListCursor } from "./fileListKeys";
+import { isTextFieldTarget } from "@/utils/textFieldTarget";
 
 /** Extra rows rendered above/below the viewport so fast scrolls stay smooth. */
 const ROW_OVERSCAN = 8;

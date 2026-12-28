@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useFlatRovingNav, FlatRovingNav } from "./useFlatRovingNav";
+import type { TreeSelectionResult } from "./useTreeSelection";
 
 interface Item {
   name: string;
@@ -36,6 +37,31 @@ function Harness({ items, onActivate }: { items: Item[]; onActivate: (item: Item
 }
 
 let navRef: FlatRovingNav<HTMLButtonElement>;
+
+/**
+ * A list with a multi-selection and a text field among its rows, as the
+ * new-folder field sits inside the Workspaces / Services / Automations trees.
+ */
+function FieldHarness({ items, selection }: { items: Item[]; selection: TreeSelectionResult }) {
+  const nav = useFlatRovingNav<Item, HTMLButtonElement>(items, (i) => i.name, vi.fn(), {
+    select: { selection, idOf: (i) => i.name },
+  });
+  navRef = nav;
+  return (
+    <div data-testid="list" role="tree" onKeyDown={nav.onKeyDown}>
+      {items.map((item, index) => {
+        const { ref, ...props } = nav.getItemProps(index);
+        return (
+          <button key={item.name} ref={ref} data-testid={`row-${item.name}`} {...props}>
+            {item.name}
+          </button>
+        );
+      })}
+      <input data-testid="field" aria-label="Folder name" />
+      <div data-testid="editable" contentEditable suppressContentEditableWarning />
+    </div>
+  );
+}
 
 describe("useFlatRovingNav", () => {
   let container: HTMLDivElement;
@@ -108,5 +134,69 @@ describe("useFlatRovingNav", () => {
     render(ITEMS, vi.fn());
     act(() => navRef.getItemProps(2).onFocus());
     expect(navRef.activeIndex).toBe(2);
+  });
+
+  describe("keys typed into a text field inside the list (#9720)", () => {
+    function selectionSpy(): TreeSelectionResult {
+      return {
+        selectedIds: new Set<string>(),
+        handleItemClick: vi.fn(),
+        handleAreaClick: vi.fn(),
+        clearSelection: vi.fn(),
+        selectSingle: vi.fn(),
+        toggleItem: vi.fn(),
+        extendTo: vi.fn(),
+        selectAll: vi.fn(),
+      } as unknown as TreeSelectionResult;
+    }
+
+    function pressIn(testId: string, key: string, opts: Partial<KeyboardEventInit> = {}) {
+      const target = container.querySelector(`[data-testid="${testId}"]`) as HTMLElement;
+      let event!: KeyboardEvent;
+      act(() => {
+        event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...opts });
+        target.dispatchEvent(event);
+      });
+      return event;
+    }
+
+    const KEYS: [string, Partial<KeyboardEventInit>][] = [
+      ["a", { ctrlKey: true }],
+      ["a", { metaKey: true }],
+      ["Home", {}],
+      ["End", {}],
+      ["ArrowDown", {}],
+      ["ArrowUp", {}],
+      ["b", {}],
+      ["c", {}],
+      ["Enter", {}],
+      ["Escape", {}],
+    ];
+
+    for (const testId of ["field", "editable"]) {
+      it.each(KEYS)(`leaves %s %o in the ${testId} to the field`, (key, opts) => {
+        const selection = selectionSpy();
+        act(() => {
+          root.render(<FieldHarness items={ITEMS} selection={selection} />);
+        });
+        const field = container.querySelector(`[data-testid="${testId}"]`) as HTMLElement;
+        act(() => field.focus());
+        const event = pressIn(testId, key, opts);
+        expect(document.activeElement).toBe(field);
+        expect(event.defaultPrevented).toBe(false);
+        expect(navRef.activeIndex).toBe(0);
+        expect(selection.selectAll).not.toHaveBeenCalled();
+        expect(selection.clearSelection).not.toHaveBeenCalled();
+      });
+    }
+
+    it("still selects every row with Ctrl+A on a row", () => {
+      const selection = selectionSpy();
+      act(() => {
+        root.render(<FieldHarness items={ITEMS} selection={selection} />);
+      });
+      pressIn("row-alpha", "a", { ctrlKey: true });
+      expect(selection.selectAll).toHaveBeenCalledTimes(1);
+    });
   });
 });
