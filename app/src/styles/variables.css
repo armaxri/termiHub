@@ -105,6 +105,10 @@
   --pane-notice-text-min-width: 240px;
   /* A toggle row stays close to its label in a wide form (#6732). */
   --form-toggle-row-max-width: 360px;
+  /* A list of shared rows inside a tab panel (Wake-on-LAN's saved devices,
+     #9739) stops at this width: the row is built for a sidebar, so its hover
+     action and "…" stay near the name instead of at the tab's far edge. */
+  --panel-list-max-width: 400px;
   /* Settings page geometry (#5843): the nav column and the content column sit
      side by side, and the search bar, nav and content share one centred max
      width, so a wide window does not leave the content floating left. */

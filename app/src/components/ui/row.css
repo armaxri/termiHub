@@ -293,3 +293,11 @@
     transition: none;
   }
 }
+
+/* Shared rows inside a tab panel (#9739): the row is built for a sidebar, so a
+   list of them in a wide tab stops at the panel-list width, keeping the hover
+   action and "…" near the name. Its first-use empty takes the same width. */
+.ui-panel-list {
+  width: 100%;
+  max-width: var(--panel-list-max-width);
+}
