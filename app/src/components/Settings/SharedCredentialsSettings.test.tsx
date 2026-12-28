@@ -11,6 +11,7 @@ import {
   rightClick,
   typeIn,
 } from "@/test/rowMenuContract";
+import { flushAsync } from "@/test/flushAsync";
 import type { NamedCredentialEntry } from "@/types/generated/NamedCredentialEntry";
 
 vi.mock("@/services/namedCredentials", async () => {
@@ -226,20 +227,87 @@ describe("SharedCredentialsSettings (#3557)", () => {
     expect(mockedRotate).toHaveBeenCalledWith("nc-1", "new-secret");
   });
 
-  it("lists the connections that still use a credential when delete is refused", async () => {
-    mockedDelete.mockRejectedValue({
-      kind: "inUse",
-      message: '"Bastion" is used by 2 connections.',
-      usages: BASTION.usages,
+  describe("deleting a credential in use (#9755)", () => {
+    const dialog = () => query("shared-credential-in-use-dialog");
+
+    function expectInUseDialog(name: string, users: string[]) {
+      expect(query("confirm-delete-dialog")).toBeNull();
+      expect(dialog()).not.toBeNull();
+      expect(query("shared-credential-in-use-title")?.textContent).toBe(`“${name}” is in use`);
+      expect(dialog()?.textContent).toContain(
+        "Switch these connections to another password source first:"
+      );
+      const links = Array.from(
+        dialog()!.querySelectorAll<HTMLButtonElement>("[data-testid^='shared-credential-user-']")
+      );
+      expect(links.map((l) => l.textContent)).toEqual(users);
+      // One way out, and nothing destructive.
+      expect(query("shared-credential-in-use-close")?.textContent).toBe("Close");
+      expect(dialog()!.querySelector(".ui-btn--danger")).toBeNull();
+    }
+
+    it("opens the in-use dialog from the row menu, never the delete confirmation", async () => {
+      await render("master_password");
+      await chooseFromMenu("shared-credential-delete-nc-1");
+      expectInUseDialog("Bastion", ["web", "Pi (remote agent)"]);
+      expect(mockedDelete).not.toHaveBeenCalled();
     });
-    await render("master_password");
-    await chooseFromMenu("shared-credential-delete-nc-1");
-    await click("confirm-delete-confirm");
-    expect(mockedDelete).toHaveBeenCalledWith("nc-1");
-    const refusal = query("shared-credentials-in-use");
-    expect(refusal?.textContent).toContain("is used by 2 connections");
-    expect(refusal?.textContent).toContain("web");
-    expect(refusal?.textContent).toContain("Pi (remote agent)");
+
+    it("opens the in-use dialog with the Delete key on the row", async () => {
+      await render("master_password");
+      pressOnRow(row(), "Delete");
+      await act(async () => await Promise.resolve());
+      expectInUseDialog("Bastion", ["web", "Pi (remote agent)"]);
+    });
+
+    it("does not ask to unlock just to say a credential is in use", async () => {
+      const requestUnlock = vi.fn().mockResolvedValue(false);
+      useAppStore.setState({ requestUnlock });
+      await render("master_password", "locked");
+      await chooseFromMenu("shared-credential-delete-nc-1");
+      expect(requestUnlock).not.toHaveBeenCalled();
+      expect(dialog()).not.toBeNull();
+    });
+
+    it.each([
+      ["a connection", "shared-credential-user-connection-Work/web", "Work/web"],
+      ["a remote agent", "shared-credential-user-agent-agent-1", "agent-1"],
+    ])("opens the editor of %s from its link and closes", async (_what, testId, ownerId) => {
+      const openConnectionEditorTab = vi.fn();
+      useAppStore.setState({ openConnectionEditorTab });
+      await render("master_password");
+      await chooseFromMenu("shared-credential-delete-nc-1");
+      await click(testId);
+      expect(openConnectionEditorTab).toHaveBeenCalledWith(ownerId);
+      expect(dialog()).toBeNull();
+    });
+
+    it("shows a refusal from the backend in the same dialog, with no callout", async () => {
+      // The list said nobody used it, but a connection started to meanwhile.
+      mockedList.mockResolvedValue([BASTION, DEPLOY]);
+      mockedDelete.mockRejectedValue({
+        kind: "inUse",
+        message: "“Deploy key” is used by 1 connection.",
+        usages: [{ ownerKind: "connection", ownerId: "Work/ci", ownerName: "ci" }],
+      });
+      await render("master_password");
+      await chooseFromMenu("shared-credential-delete-nc-2", "nc-2");
+      expect(query("confirm-delete-dialog")).not.toBeNull();
+      await click("confirm-delete-confirm");
+      expect(mockedDelete).toHaveBeenCalledWith("nc-2");
+      expectInUseDialog("Deploy key", ["ci"]);
+      expect(query("shared-credentials-in-use")).toBeNull();
+    });
+
+    it("gives focus back to the row when the dialog closes", async () => {
+      await render("master_password");
+      pressOnRow(row(), "Delete");
+      await act(async () => await Promise.resolve());
+      await click("shared-credential-in-use-close");
+      await flushAsync();
+      expect(dialog()).toBeNull();
+      expect(document.activeElement).toBe(row());
+    });
   });
 
   describe("rename and the row menu (#9688)", () => {
@@ -313,16 +381,17 @@ describe("SharedCredentialsSettings (#3557)", () => {
 
     it("deletes with the Delete key through the shared confirmation, always asking", async () => {
       mockedDelete.mockResolvedValue(undefined);
+      mockedList.mockResolvedValue([DEPLOY]);
       await render("master_password");
-      pressOnRow(row(), "Delete");
+      pressOnRow(row("nc-2"), "Delete");
       await act(async () => await Promise.resolve());
       const dialog = query("confirm-delete-dialog");
-      expect(dialog?.textContent).toContain("Delete shared credential “Bastion”?");
+      expect(dialog?.textContent).toContain("Delete shared credential “Deploy key”?");
       expect(dialog?.textContent).toContain("The saved secret is deleted. This cannot be undone.");
       // No Undo, so no "Don't ask again".
       expect(dialog?.textContent).not.toMatch(/ask again/i);
       await click("confirm-delete-confirm");
-      expect(mockedDelete).toHaveBeenCalledWith("nc-1");
+      expect(mockedDelete).toHaveBeenCalledWith("nc-2");
     });
   });
 

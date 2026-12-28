@@ -78,7 +78,6 @@ const RETIRED_HOSTS = [
   "components/Sidebar/AgentSetupArchNotice.tsx",
   "components/Sidebar/AgentSetupLocalFileNotice.tsx",
   "components/Sidebar/AgentSetupUnverifiedNotice.tsx",
-  "components/Settings/SharedCredentialsSettings.tsx",
   "components/Settings/ConflictChoice.tsx",
   "components/Settings/BackupRestoreDialog.tsx",
   "components/Settings/BackupExportDialog.tsx",
