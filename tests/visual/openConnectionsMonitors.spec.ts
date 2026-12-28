@@ -306,8 +306,20 @@ for (const viewport of WINDOWS) {
       expect.soft(await menu.evaluate((el) => !!el.closest(".ui-modal"))).toBe(true);
       await expect.soft(menu.locator(id("http-monitor-menu-open-shop"))).toBeVisible();
       await expect.soft(menu.locator(id("http-monitor-menu-stop-shop"))).toBeVisible();
+      // Escape only once the menu holds focus, as a person presses it, and
+      // with no tooltip over it: one would be the top layer and take the
+      // Escape meant for the menu. Run 52253620493 lost one here with nothing
+      // else wrong; a recurrence now names which of the two it was.
+      await expect
+        .poll(() => menu.evaluate((el) => el.contains(document.activeElement)), {
+          message: "shop menu holds focus",
+        })
+        .toBe(true);
+      expect
+        .soft(await page.locator('[role="tooltip"]').count(), "shop no tooltip over menu")
+        .toBe(0);
       await page.keyboard.press("Escape");
-      await expect(menu).toHaveCount(0);
+      await expect(menu, "shop menu closes on the first Escape").toHaveCount(0);
 
       // Open shows the monitor's page and closes the dialog.
       await shop.locator(id("http-monitor-open-shop")).click();

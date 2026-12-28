@@ -44,33 +44,93 @@ export interface StripLayout {
  *
  * The active item also shows its label (`labelWidth` px with its gap) when that
  * leaves at least {@link MIN_ICONS_BESIDE_LABEL} items in the strip.
+ *
+ * With `groupEnds` (the index after each group's last item, ascending) the
+ * strip fills by whole groups (#9838): a group is never split between the strip
+ * and the menu. An active item from a menu group shows in a spare slot (its
+ * group stays whole in the menu); with no spare slot the last shown group moves
+ * into the menu to make one. The label shows when at least one whole group and
+ * {@link MIN_ICONS_BESIDE_LABEL} items still fit beside it, even if it moves a
+ * group into the menu: naming the open page helps more than one more group.
+ * Only when not even the first group fits does the strip split item by item.
  */
 export function stripLayout(
   total: number,
   active: number,
   available: number,
   itemWidth: number,
-  labelWidth: number
+  labelWidth: number,
+  groupEnds?: readonly number[]
 ): StripLayout {
-  const place = (slots: number, labelled: boolean): StripLayout => {
-    const shown = Array.from({ length: total }, (_, i) => i < slots);
-    if (slots >= total) return { shown, menu: [], labelled };
-    const promote = active >= slots && slots > 0;
-    if (promote) {
-      shown[slots - 1] = false;
-      shown[active] = true;
-    }
-    const from = promote ? slots - 1 : slots;
-    const menu = Array.from({ length: total - from }, (_, i) => from + i);
-    return { shown, menu, labelled: labelled && shown[active] === true };
-  };
-
-  if (available <= 0 || itemWidth <= 0) return place(total, false);
+  if (available <= 0 || itemWidth <= 0) return placeItems(total, active, total, false);
+  if (groupEnds && groupEnds.length > 0) {
+    return groupedLayout(total, active, available, itemWidth, labelWidth, groupEnds);
+  }
   if (labelWidth > 0 && active >= 0) {
     const slots = fitCount(total, available, itemWidth, labelWidth);
-    if (slots >= Math.min(total, MIN_ICONS_BESIDE_LABEL)) return place(slots, true);
+    if (slots >= Math.min(total, MIN_ICONS_BESIDE_LABEL)) {
+      return placeItems(total, active, slots, true);
+    }
   }
-  return place(fitCount(total, available, itemWidth), false);
+  return placeItems(total, active, fitCount(total, available, itemWidth), false);
+}
+
+/** The first `slots` items show; the active one takes the last slot when it is beyond them. */
+function placeItems(total: number, active: number, slots: number, labelled: boolean): StripLayout {
+  const shown = Array.from({ length: total }, (_, i) => i < slots);
+  if (slots >= total) return { shown, menu: [], labelled };
+  const promote = active >= slots && slots > 0;
+  if (promote) {
+    shown[slots - 1] = false;
+    shown[active] = true;
+  }
+  const from = promote ? slots - 1 : slots;
+  const menu = Array.from({ length: total - from }, (_, i) => from + i);
+  return { shown, menu, labelled: labelled && shown[active] === true };
+}
+
+/**
+ * How many leading items (a whole number of groups) a strip of `slots` shows,
+ * leaving a slot for the active item when it lies beyond them; 0 when not even
+ * the first group fits.
+ */
+function wholeGroupItems(
+  total: number,
+  active: number,
+  slots: number,
+  groupEnds: readonly number[]
+): number {
+  if (slots >= total) return total;
+  const fitting = groupEnds.filter((end) => end <= slots);
+  let count = fitting[fitting.length - 1] ?? 0;
+  if (count > 0 && active >= count && count === slots) count = fitting[fitting.length - 2] ?? 0;
+  return count;
+}
+
+function groupedLayout(
+  total: number,
+  active: number,
+  available: number,
+  itemWidth: number,
+  labelWidth: number,
+  groupEnds: readonly number[]
+): StripLayout {
+  const place = (items: number, labelled: boolean): StripLayout => {
+    const shown = Array.from({ length: total }, (_, i) => i < items);
+    if (items >= total) return { shown, menu: [], labelled };
+    if (active >= items) shown[active] = true;
+    const menu = Array.from({ length: total - items }, (_, i) => items + i);
+    return { shown, menu, labelled };
+  };
+  if (labelWidth > 0 && active >= 0) {
+    const slots = fitCount(total, available, itemWidth, labelWidth);
+    const items = wholeGroupItems(total, active, slots, groupEnds);
+    if (items > 0 && items >= Math.min(total, MIN_ICONS_BESIDE_LABEL)) return place(items, true);
+  }
+  const items = wholeGroupItems(total, active, fitCount(total, available, itemWidth), groupEnds);
+  // Not even one group fits: split item by item, as without groups.
+  if (items === 0) return stripLayout(total, active, available, itemWidth, labelWidth);
+  return place(items, false);
 }
 
 /**
@@ -86,7 +146,8 @@ export function useStripLayout(
   labelRef: RefObject<HTMLElement | null>,
   total: number,
   active: number,
-  activeLabel: string | undefined
+  activeLabel: string | undefined,
+  groupEnds?: readonly number[]
 ): StripLayout {
   const [available, setAvailable] = useState(0);
   const [itemWidth, setItemWidth] = useState(0);
@@ -115,5 +176,5 @@ export function useStripLayout(
     setLabelWidth(activeLabel ? (labelRef.current?.offsetWidth ?? 0) : 0);
   }, [stripRef, labelRef, available, total, activeLabel]);
 
-  return stripLayout(total, active, available, itemWidth, labelWidth);
+  return stripLayout(total, active, available, itemWidth, labelWidth, groupEnds);
 }

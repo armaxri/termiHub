@@ -71,6 +71,7 @@ export type { NativePluginTrust } from "./generated/NativePluginTrust";
 export type { PluginUpdateCheckOutcome } from "./generated/PluginUpdateCheckOutcome";
 export type { PluginUpdateCheckResult } from "./generated/PluginUpdateCheckResult";
 export type { PluginIndexEntryView } from "./generated/PluginIndexEntryView";
+export type { PluginIndexError } from "./generated/PluginIndexError";
 export type { PluginIndexResult } from "./generated/PluginIndexResult";
 export type { PluginIndexSignatureStatus } from "./generated/PluginIndexSignatureStatus";
 export type { PluginSignerChange, PluginTrustInfo, PluginVersionChange };
@@ -92,6 +93,20 @@ export interface PluginInstallConfirmations {
   confirmVersionChange?: boolean;
   /** The user confirmed a publisher-key change or a removed signature. */
   confirmSignerChange?: boolean;
+}
+
+/**
+ * How an install names its failure (#9844): the plugin's name and what the
+ * install does to it, for "Couldn't update “Docker Exec”". `quiet` records the
+ * failure without a toast while the install dialog shows it in place.
+ */
+export interface PluginInstallFeedback {
+  /** The plugin's name; without it the title reads "Couldn't install plugin". */
+  name?: string;
+  /** What confirming does: a fresh install (default), an update or a reinstall. */
+  verb?: "install" | "update" | "reinstall";
+  /** Record the failure in Recent notifications without a toast on screen. */
+  quiet?: boolean;
 }
 
 /**

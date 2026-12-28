@@ -24,8 +24,9 @@ interface SettingsNavProps<T extends string = string> {
   highlightedCategories?: Set<T>;
   isCompact: boolean;
   /**
-   * Optional headings. Without them (or in compact mode) the nav is one flat
-   * tab list, as the connection editor uses it.
+   * Optional headings. Without them the nav is one flat tab list, as the
+   * connection editor uses it. The compact strip stays one flat tab list, but
+   * overflows whole groups and heads its More menu with them (#9838).
    */
   groups?: SettingsNavGroup<T>[];
   /**
@@ -195,6 +196,7 @@ export function SettingsNav<T extends string = string>({
         attention={attention as Partial<Record<string, Attention>> | undefined}
         onArrowKey={handleKeyDown}
         ariaLabel={ariaLabel}
+        groups={groups}
       />
     );
   }

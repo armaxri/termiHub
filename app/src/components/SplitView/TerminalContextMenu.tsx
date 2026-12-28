@@ -136,6 +136,32 @@ export function useTerminalQuickActionMode(): boolean {
   return rightClickBehavior === "quickAction" || (!rightClickBehavior && isWindows());
 }
 
+/**
+ * Where a menu opened from the keyboard (Menu key / Shift+F10) appears when the
+ * event carries no point inside the terminal (#9859): at the focused element
+ * (xterm keeps its input field at the text cursor), else the terminal's
+ * top-left corner. Returns null when the event's own point is inside.
+ */
+export function keyboardMenuPoint(
+  trigger: HTMLElement,
+  event: { clientX: number; clientY: number }
+): { x: number; y: number } | null {
+  const box = trigger.getBoundingClientRect();
+  const inside =
+    event.clientX >= box.left &&
+    event.clientX <= box.right &&
+    event.clientY >= box.top &&
+    event.clientY <= box.bottom &&
+    !(event.clientX === 0 && event.clientY === 0);
+  if (inside) return null;
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement && focused !== trigger && trigger.contains(focused)) {
+    const at = focused.getBoundingClientRect();
+    return { x: at.left, y: at.bottom };
+  }
+  return { x: box.left, y: box.top };
+}
+
 /** Props for {@link TerminalContextMenu}. */
 export interface TerminalContextMenuProps {
   /** The id of the terminal tab this surface wraps. */
@@ -183,6 +209,10 @@ export interface TerminalContextMenuProps {
  * the faster path and follows a rebinding (#6524). Used by the in-panel
  * terminal and the zoom overlay so both offer the same menu. With app mouse reporting on, a plain right-click
  * belongs to the app and Shift+right-click to termiHub (#3801).
+ *
+ * Quick Copy/Paste (the Windows default) always leaves a route to the menu
+ * (#9859): Shift+right-click and a right-click on a link or path open it, and
+ * so does the keyboard context-menu key / Shift+F10, which never pastes.
  */
 export function TerminalContextMenu({
   tabId,
@@ -257,22 +287,15 @@ export function TerminalContextMenu({
 
   const captureSelectionBeforeRightClick = useCallback(
     (e: React.PointerEvent) => {
-      if (e.button === 2) {
+      if (e.button === 2 || (e.button === 0 && e.ctrlKey)) {
         preRightClickSelectionRef.current = getTerminalSelection(tabId) ?? null;
       }
     },
     [getTerminalSelection, tabId]
   );
 
-  const handleQuickAction = useCallback(
-    (e: React.MouseEvent) => {
-      e.preventDefault();
-      const selection = preRightClickSelectionRef.current;
-      preRightClickSelectionRef.current = null;
-      // The app enabled mouse reporting and xterm already forwarded this
-      // right-click to it: acting on it too double-handles it — Claude Code
-      // pastes on right-click itself, so the clipboard landed twice (#3801).
-      if (!rightClickRouting.claimRightClick(e, tabId)) return;
+  const runQuickAction = useCallback(
+    (selection: string | null) => {
       if (selection) {
         void copyTerminalSelection(selection, {
           writeClipboard,
@@ -288,21 +311,37 @@ export function TerminalContextMenu({
         });
       }
     },
-    [clearTerminalSelection, pasteToTerminal, rightClickRouting, tabId]
+    [clearTerminalSelection, pasteToTerminal, tabId]
   );
 
-  if (quickAction) {
-    return (
-      <div
-        className={className}
-        onPointerDownCapture={captureSelectionBeforeRightClick}
-        onMouseDownCapture={(e) => rightClickRouting.onMouseDownCapture(e, tabId)}
-        onContextMenu={handleQuickAction}
-      >
-        {children}
-      </div>
-    );
-  }
+  // Runs before Radix's own handler; preventing default keeps the menu closed.
+  const handleTriggerContextMenu = useCallback(
+    (e: React.MouseEvent<HTMLElement>) => {
+      const selection = preRightClickSelectionRef.current;
+      preRightClickSelectionRef.current = null;
+      // The app enabled mouse reporting and xterm already forwarded this
+      // right-click to it: acting on it too double-handles it — Claude Code
+      // pastes on right-click itself, so the clipboard landed twice (#3801).
+      const gesture = rightClickRouting.claimRightClick(e, tabId);
+      if (!gesture) return;
+      if (gesture === "keyboard") {
+        // The Menu key never pastes; it opens the menu (#9859).
+        const point = keyboardMenuPoint(e.currentTarget, e);
+        if (point) {
+          Object.defineProperty(e, "clientX", { value: point.x });
+          Object.defineProperty(e, "clientY", { value: point.y });
+        }
+        return;
+      }
+      // Quick Copy/Paste on a plain right-click. Shift+right-click and a
+      // right-click on a link or path open the menu instead (#9859).
+      if (quickAction && !e.shiftKey && !getHoveredTerminalLink(tabId)) {
+        e.preventDefault();
+        runQuickAction(selection);
+      }
+    },
+    [quickAction, rightClickRouting, runQuickAction, tabId]
+  );
 
   return (
     <MenuAfterCloseContext.Provider value={afterClose}>
@@ -317,11 +356,13 @@ export function TerminalContextMenu({
         <ContextMenuTrigger
           asChild
           // Preventing default before Radix's own handler keeps the menu
-          // closed when the right-click belongs to the app (#3801).
-          onContextMenu={(e) => rightClickRouting.claimRightClick(e, tabId)}
+          // closed when the right-click belongs to the app (#3801) or runs
+          // Quick Copy/Paste.
+          onContextMenu={handleTriggerContextMenu}
         >
           <div
             data-testid={triggerTestId}
+            onPointerDownCapture={captureSelectionBeforeRightClick}
             onMouseDownCapture={(e) => rightClickRouting.onMouseDownCapture(e, tabId)}
             className={className}
           >

@@ -18,6 +18,7 @@ const {
   toastError,
   toastLoading,
   toastInfo,
+  toastFailure,
   loadPluginInSandbox,
   unloadPluginFromSandbox,
 } = vi.hoisted(() => ({
@@ -25,6 +26,7 @@ const {
   toastInfo: vi.fn(),
   toastError: vi.fn(),
   toastLoading: vi.fn(() => "toast-id"),
+  toastFailure: vi.fn(),
   // Mock the sandbox host so the frontend-plugin reconcile is observable without
   // spinning up a real Web Worker (#2266).
   loadPluginInSandbox: vi.fn(),
@@ -38,7 +40,10 @@ vi.mock("@/components/ui", () => ({
   toast: {
     success: toastSuccess,
     error: toastError,
-    failure: (f: ToastFailure) => failureTo(toastError, f),
+    failure: (f: ToastFailure) => {
+      toastFailure(f);
+      return failureTo(toastError, f);
+    },
     loading: toastLoading,
     info: toastInfo,
     dismiss: vi.fn(),
@@ -408,6 +413,30 @@ describe("appStore — plugins (#1993)", () => {
     expect(apiListPlugins).not.toHaveBeenCalled();
   });
 
+  it("installPlugin names the plugin in its failure and records it quietly for the dialog (#9844)", async () => {
+    vi.mocked(apiInstallPlugin).mockRejectedValueOnce(new Error("disk full"));
+
+    await expect(
+      useAppStore.getState().installPlugin(
+        "/tmp/x.termihub-plugin",
+        true,
+        false,
+        {},
+        {
+          name: "Docker Exec",
+          verb: "update",
+          quiet: true,
+        }
+      )
+    ).rejects.toThrow("disk full");
+
+    expect(toastFailure.mock.calls[0][0]).toMatchObject({
+      title: "Couldn't update “Docker Exec”",
+      quiet: true,
+      id: "toast-id",
+    });
+  });
+
   it("uninstallPlugin removes, refreshes and confirms with a toast (#7160)", async () => {
     useAppStore.setState({ plugins: [makePlugin("gone", "active")] });
     vi.mocked(apiListPlugins).mockResolvedValueOnce([]);
@@ -417,7 +446,8 @@ describe("appStore — plugins (#1993)", () => {
     expect(apiUninstallPlugin).toHaveBeenCalledWith("gone");
     // The detail tab closes, so a toast says the plugin went (#7160).
     expect(toastSuccess).toHaveBeenCalledWith("Uninstalled Plugin gone");
-    expect(toastLoading).toHaveBeenCalledWith(expect.stringContaining("Plugin gone"));
+    // The row shows the change; no loading toast over it (#9845).
+    expect(toastLoading).not.toHaveBeenCalled();
     expect(useAppStore.getState().plugins).toEqual([]);
     expect(useAppStore.getState().pluginBackendTypes).toEqual([]);
   });
@@ -458,9 +488,7 @@ describe("appStore — plugins (#1993)", () => {
 
     await expect(useAppStore.getState().uninstallPlugin("gone")).rejects.toThrow("in use");
 
-    expect(toastError).toHaveBeenCalledWith("Couldn't uninstall “Plugin gone” — in use", {
-      id: "toast-id",
-    });
+    expect(toastError).toHaveBeenCalledWith("Couldn't uninstall “Plugin gone” — in use");
     // The list is not refreshed / cleared on failure.
     expect(useAppStore.getState().plugins.map((p) => p.manifest.id)).toEqual(["gone"]);
   });
@@ -472,9 +500,10 @@ describe("appStore — plugins (#1993)", () => {
     await useAppStore.getState().enablePlugin("toggle");
 
     expect(apiEnablePlugin).toHaveBeenCalledWith("toggle");
-    // The plugin list shows the change; no success toast (#5859).
+    // The plugin list shows the change; no success toast (#5859), and no
+    // loading toast over the row (#9845).
     expect(toastSuccess).not.toHaveBeenCalled();
-    expect(toastLoading).toHaveBeenCalledWith(expect.stringContaining("Plugin toggle"));
+    expect(toastLoading).not.toHaveBeenCalled();
     // The now-active backend appears in the projection.
     expect(useAppStore.getState().pluginBackendTypes).toEqual([
       { pluginId: "toggle", connectionType: "toggle", displayName: "Backend toggle" },
@@ -487,9 +516,7 @@ describe("appStore — plugins (#1993)", () => {
 
     await expect(useAppStore.getState().enablePlugin("toggle")).rejects.toThrow("incompatible");
 
-    expect(toastError).toHaveBeenCalledWith("Couldn't enable “Plugin toggle” — incompatible", {
-      id: "toast-id",
-    });
+    expect(toastError).toHaveBeenCalledWith("Couldn't switch on “Plugin toggle” — incompatible");
   });
 
   it("disablePlugin disables and refreshes without a success toast", async () => {
@@ -499,9 +526,9 @@ describe("appStore — plugins (#1993)", () => {
     await useAppStore.getState().disablePlugin("toggle");
 
     expect(apiDisablePlugin).toHaveBeenCalledWith("toggle");
-    // The plugin list shows the change; no success toast (#5859).
+    // The plugin list shows the change; no success or loading toast (#9845).
     expect(toastSuccess).not.toHaveBeenCalled();
-    expect(toastLoading).toHaveBeenCalledWith(expect.stringContaining("Plugin toggle"));
+    expect(toastLoading).not.toHaveBeenCalled();
     expect(useAppStore.getState().pluginBackendTypes).toEqual([]);
   });
 
@@ -511,18 +538,69 @@ describe("appStore — plugins (#1993)", () => {
 
     await expect(useAppStore.getState().disablePlugin("toggle")).rejects.toThrow("cannot disable");
 
-    expect(toastError).toHaveBeenCalledWith("Couldn't disable “Plugin toggle” — cannot disable", {
-      id: "toast-id",
-    });
+    expect(toastError).toHaveBeenCalledWith("Couldn't switch off “Plugin toggle” — cannot disable");
   });
 
   it("falls back to the plugin id in feedback when it is not in state", async () => {
-    vi.mocked(apiListPlugins).mockResolvedValueOnce([]);
-    await useAppStore.getState().enablePlugin("unknown-id");
-    expect(toastLoading).toHaveBeenCalledWith("Enabling unknown-id…");
-    // The plugin list shows the change; no success toast (#5859).
-    expect(toastSuccess).not.toHaveBeenCalled();
-    expect(toastLoading).toHaveBeenCalledWith(expect.stringContaining("unknown-id"));
+    vi.mocked(apiEnablePlugin).mockRejectedValueOnce(new Error("gone"));
+    await expect(useAppStore.getState().enablePlugin("unknown-id")).rejects.toThrow("gone");
+    expect(toastError).toHaveBeenCalledWith("Couldn't switch on “unknown-id” — gone");
+  });
+
+  describe("a failed switch says it once, on the row (#9845)", () => {
+    beforeEach(() => {
+      useAppStore.setState({
+        plugins: [makePlugin("toggle", "disabled")],
+        sidebarView: "connections",
+        sidebarCollapsed: false,
+      });
+    });
+
+    it("toasts on screen while neither the Plugins view nor the plugin's page shows", async () => {
+      vi.mocked(apiEnablePlugin).mockRejectedValueOnce(new Error("incompatible"));
+      await expect(useAppStore.getState().enablePlugin("toggle")).rejects.toThrow();
+      expect(toastFailure).toHaveBeenCalledTimes(1);
+      expect(toastFailure.mock.calls[0][0].quiet).toBe(false);
+    });
+
+    it("records it quietly while the Plugins view shows the row", async () => {
+      useAppStore.setState({ sidebarView: "plugins" });
+      vi.mocked(apiEnablePlugin).mockRejectedValueOnce(new Error("incompatible"));
+      await expect(useAppStore.getState().enablePlugin("toggle")).rejects.toThrow();
+      expect(toastFailure.mock.calls[0][0]).toMatchObject({
+        title: "Couldn't switch on “Plugin toggle”",
+        quiet: true,
+      });
+    });
+
+    it("records it quietly while the plugin's detail tab shows", async () => {
+      useAppStore.getState().selectPlugin("toggle");
+      useAppStore.setState({ sidebarView: "connections" });
+      vi.mocked(apiDisablePlugin).mockRejectedValueOnce(new Error("busy"));
+      await expect(useAppStore.getState().disablePlugin("toggle")).rejects.toThrow();
+      expect(toastFailure.mock.calls[0][0]).toMatchObject({
+        title: "Couldn't switch off “Plugin toggle”",
+        quiet: true,
+      });
+    });
+
+    it("toasts on screen while another plugin's detail tab shows", async () => {
+      useAppStore.setState({
+        plugins: [makePlugin("toggle", "disabled"), makePlugin("other", "active")],
+      });
+      useAppStore.getState().selectPlugin("other");
+      useAppStore.setState({ sidebarView: "connections" });
+      vi.mocked(apiEnablePlugin).mockRejectedValueOnce(new Error("incompatible"));
+      await expect(useAppStore.getState().enablePlugin("toggle")).rejects.toThrow();
+      expect(toastFailure.mock.calls[0][0].quiet).toBe(false);
+    });
+
+    it("refreshes the list after a failed switch, so the row shows the error", async () => {
+      vi.mocked(apiEnablePlugin).mockRejectedValueOnce(new Error("incompatible"));
+      vi.mocked(apiListPlugins).mockResolvedValueOnce([makePlugin("toggle", "error")]);
+      await expect(useAppStore.getState().enablePlugin("toggle")).rejects.toThrow();
+      expect(useAppStore.getState().plugins[0].state).toBe("error");
+    });
   });
 
   describe("plugin settings (#2000)", () => {
@@ -600,10 +678,8 @@ describe("appStore — plugins (#1993)", () => {
       // The plugin is not in state, so the feedback name falls back to the id.
       vi.mocked(apiUninstallPlugin).mockRejectedValueOnce(new Error("in use"));
       await expect(useAppStore.getState().uninstallPlugin("ghost")).rejects.toThrow("in use");
-      expect(toastLoading).toHaveBeenCalledWith("Uninstalling ghost…");
-      expect(toastError).toHaveBeenCalledWith("Couldn't uninstall “ghost” — in use", {
-        id: "toast-id",
-      });
+      expect(toastLoading).not.toHaveBeenCalled();
+      expect(toastError).toHaveBeenCalledWith("Couldn't uninstall “ghost” — in use");
       expect(apiListPlugins).not.toHaveBeenCalled();
     });
 
@@ -611,19 +687,16 @@ describe("appStore — plugins (#1993)", () => {
       useAppStore.setState({ plugins: [makePlugin("toggle", "disabled")] });
       vi.mocked(apiEnablePlugin).mockRejectedValueOnce(new Error("boot failed"));
       await expect(useAppStore.getState().enablePlugin("toggle")).rejects.toThrow("boot failed");
-      expect(toastError).toHaveBeenCalledWith("Couldn't enable “Plugin toggle” — boot failed", {
-        id: "toast-id",
-      });
-      expect(apiListPlugins).not.toHaveBeenCalled();
+      expect(toastError).toHaveBeenCalledWith("Couldn't switch on “Plugin toggle” — boot failed");
+      // The list is read again, so the row shows the failure (#9845).
+      expect(apiListPlugins).toHaveBeenCalledTimes(1);
     });
 
     it("disablePlugin falls back to the id in feedback when the plugin is not in state", async () => {
-      vi.mocked(apiListPlugins).mockResolvedValueOnce([]);
-      await useAppStore.getState().disablePlugin("unknown-id");
-      expect(toastLoading).toHaveBeenCalledWith("Disabling unknown-id…");
-      // The plugin list shows the change; no success toast (#5859).
-      expect(toastSuccess).not.toHaveBeenCalled();
-      expect(toastLoading).toHaveBeenCalledWith(expect.stringContaining("unknown-id"));
+      vi.mocked(apiDisablePlugin).mockRejectedValueOnce(new Error("busy"));
+      await expect(useAppStore.getState().disablePlugin("unknown-id")).rejects.toThrow("busy");
+      expect(toastLoading).not.toHaveBeenCalled();
+      expect(toastError).toHaveBeenCalledWith("Couldn't switch off “unknown-id” — busy");
     });
 
     it("getPluginSettings tolerates a non-Error rejection (String(err) guard) and rethrows", async () => {

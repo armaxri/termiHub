@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { PluginVersionChange } from "@/types/plugin";
 import { ConfirmDialog } from "@/components/ui";
 
@@ -7,6 +8,8 @@ export interface PluginVersionChangeDialogProps {
   change: PluginVersionChange;
   /** Re-issue the install with the confirmation flag set. */
   onConfirm: () => Promise<void>;
+  /** Why the confirmed install failed, in the footer's status row (#9844). */
+  footStatus?: ReactNode;
   /** Abandon the replace; the installed plugin stays as it is. */
   onCancel: () => void;
 }
@@ -69,6 +72,7 @@ export function PluginVersionChangeDialog({
   change,
   onConfirm,
   onCancel,
+  footStatus,
 }: PluginVersionChangeDialogProps) {
   const copy = versionChangeCopy(change);
   return (
@@ -85,6 +89,7 @@ export function PluginVersionChangeDialog({
       data-testid="plugin-version-change-dialog"
       onConfirm={onConfirm}
       onCancel={onCancel}
+      footStatus={footStatus}
     />
   );
 }

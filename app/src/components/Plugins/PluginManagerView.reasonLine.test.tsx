@@ -120,7 +120,9 @@ describe("plugin row reason line (#9055)", () => {
     expect(enablePlugin).toHaveBeenCalledWith("aws");
   });
 
-  it("says a crashed plugin was switched off after crashes and offers Retry", () => {
+  it("says a crashed plugin was switched off after crashes and offers Switch on (#9850)", async () => {
+    const enablePlugin = vi.fn().mockResolvedValue(undefined);
+    useAppStore.setState({ enablePlugin });
     render([
       plugin("sysl", "Syslog Highlighter", "disabled", {
         errorMessage: "Disabled after 3 crashes",
@@ -128,7 +130,13 @@ describe("plugin row reason line (#9055)", () => {
     ]);
     const line = byTestId("plugin-reason-sysl")!;
     expect(line.textContent).toContain("Switched off after 3 crashes");
-    expect(byTestId("plugin-reason-step-retry-sysl")).not.toBeNull();
+    // One word for one action: the row's step says what its menu, hover
+    // action and the crash strip say.
+    expect(byTestId("plugin-reason-step-retry-sysl")).toBeNull();
+    const step = byTestId("plugin-reason-step-switchOn-sysl")!;
+    expect(step.textContent).toBe("Switch on");
+    await act(async () => step.click());
+    expect(enablePlugin).toHaveBeenCalledWith("sysl");
   });
 
   it("offers Show details for an incompatible plugin, whose retry cannot help", () => {

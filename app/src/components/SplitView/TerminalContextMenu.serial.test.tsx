@@ -199,7 +199,9 @@ describe("TerminalContextMenu serial section", () => {
 
     const rts = q("terminal-context-serial-rts")!;
     expect(rts.hasAttribute("data-disabled")).toBe(true);
-    expect(rts.getAttribute("title")).toBe("Hardware flow control drives RTS");
+    // Said by the row itself (#9861), not a native title.
+    expect(rts.hasAttribute("title")).toBe(false);
+    expect(rts.textContent).toContain("Hardware flow control drives RTS");
   });
 
   it("toggles DTR from its shown level", async () => {
@@ -275,6 +277,10 @@ describe("TerminalContextMenu local echo and line ending (#7110)", () => {
     await flush();
 
     expect(q("terminal-context-serial-local-echo")!.getAttribute("aria-checked")).toBe("true");
+    // What it does is the row's own second line (#9861), not a native title.
+    const echo = q("terminal-context-serial-local-echo")!;
+    expect(echo.hasAttribute("title")).toBe(false);
+    expect(echo.textContent).toContain("Show what you type; leave off if the device echoes");
     expect(q("terminal-context-serial-line-ending")!.textContent).toContain("Line ending: LF");
   });
 });

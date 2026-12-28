@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { HexColorPicker } from "react-colorful";
-import { Modal, Button, Input } from "@/components/ui";
+import { Modal, Button, Input, Tooltip } from "@/components/ui";
 import "./ColorPickerDialog.css";
 
 const PRESET_COLORS = [
@@ -68,14 +68,15 @@ export function ColorPickerDialog({
       <div className="color-picker__body">
         <div className="color-picker__presets">
           {PRESET_COLORS.map((color) => (
-            <button
-              key={color}
-              className={`color-picker__swatch ${selectedColor === color ? "color-picker__swatch--active" : ""}`}
-              style={{ backgroundColor: color }}
-              onClick={() => setSelectedColor(color)}
-              title={color}
-              data-testid={`color-picker-swatch-${color.replace("#", "")}`}
-            />
+            <Tooltip key={color} content={color} side="top">
+              <button
+                className={`color-picker__swatch ${selectedColor === color ? "color-picker__swatch--active" : ""}`}
+                style={{ backgroundColor: color }}
+                onClick={() => setSelectedColor(color)}
+                aria-label={color}
+                data-testid={`color-picker-swatch-${color.replace("#", "")}`}
+              />
+            </Tooltip>
           ))}
         </div>
 

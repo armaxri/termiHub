@@ -84,7 +84,8 @@ export function TerminalPluginExitOverlay({
   const autoDisabled = process?.autoDisabled;
   let restartNote = "";
   if (autoDisabled) {
-    restartNote = ` ${autoDisabled}. Switch it on from its page in Plugins to use it again.`;
+    // Its Switch on… button is right below; the text does not repeat it (#9850).
+    restartNote = ` ${autoDisabled}.`;
   } else if (process && process.crashes > 0) {
     restartNote = ` termiHub restarted the plugin (${process.crashes} of ${process.maxRestarts}).`;
   }

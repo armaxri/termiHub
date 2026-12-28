@@ -7,6 +7,9 @@
  * no hint they existed. The grade: every category is either fully inside the
  * strip or listed in the trailing "More" menu, and none is partly clipped.
  *
+ * At 800x600 the strip fills by whole groups and the More menu heads its rows
+ * with the wide nav's groups (#9838), so no group is split between the two.
+ *
  * Screenshots land in screens/settings-nav-overflow/ for human review.
  */
 
@@ -27,6 +30,33 @@ const SETTINGS_PANEL = ".settings-panel:not(.settings-panel--hidden)";
 const STRIP = `${SETTINGS_PANEL} .settings-nav--compact`;
 const MORE = `${SETTINGS_PANEL} [data-testid=settings-more-categories]`;
 const DIR = join(SCREENS, "settings-nav-overflow");
+
+/** The wide nav's groups, in order (settingsRegistry's CATEGORY_GROUPS). */
+const GROUPS: { label: string; categories: string[] }[] = [
+  {
+    label: "General",
+    categories: [
+      "general",
+      "appearance",
+      "accessibility",
+      "keyboard",
+      "shell-integration",
+      "plugins",
+      "updates",
+    ],
+  },
+  { label: "Terminal", categories: ["terminal", "sessions", "editor"] },
+  {
+    label: "Connections",
+    categories: ["connection-defaults", "serial", "monitoring", "external-files"],
+  },
+  { label: "Automation", categories: ["schedules", "local-programs"] },
+  {
+    label: "Security and data",
+    categories: ["security", "trusted-hosts", "safety-prompts", "backup", "import"],
+  },
+  { label: "Advanced", categories: ["x-server", "portable"] },
+];
 
 /** The Settings tab width the narrow-settings surface check narrows to (MT-UI-54). */
 const NARROW_SETTINGS = 420;
@@ -165,6 +195,29 @@ test.describe("compact settings strip at 800x600", () => {
     await gradeStrip(page, "800x600");
   });
 
+  test("the strip holds whole groups and More heads the rest by group", async ({ page }) => {
+    await boot(page);
+    await openSettings(page, "general");
+    const state = await stripState(page);
+    const inMenu = await moreMenuCategories(page);
+    expect(inMenu.length, "some categories overflow into the More menu").toBeGreaterThan(0);
+    for (const group of GROUPS) {
+      const inStrip = group.categories.filter((c) => state.whole.includes(c));
+      expect(
+        inStrip.length === 0 || inStrip.length === group.categories.length,
+        `${group.label} is not split between the strip and the menu`
+      ).toBe(true);
+    }
+    // The menu's headings are the remaining groups' names, in the wide nav's order.
+    const headings = await page.locator(".ui-menu__content .ui-menu__label").allTextContents();
+    const expected = GROUPS.filter((g) => g.categories.some((c) => inMenu.includes(c))).map(
+      (g) => g.label
+    );
+    expect(headings).toEqual(expected);
+    await page.screenshot({ path: join(DIR, "800x600--more-open-grouped.png") });
+    await page.keyboard.press("Escape");
+  });
+
   test("a category picked from More moves into the strip as the selected tab", async ({ page }) => {
     await boot(page);
     await openSettings(page, "general");
@@ -284,6 +337,7 @@ test.describe("compact settings strip in a short window", () => {
     expect(box, "the menu is open").not.toBeNull();
     expect(box!.y, "the menu starts inside the window").toBeGreaterThanOrEqual(0);
     expect(box!.y + box!.height, "the menu ends inside the window").toBeLessThanOrEqual(500);
+    await expect(content.locator(".ui-menu__label").first()).toBeVisible();
     await page.screenshot({ path: join(DIR, "800x500--more-open.png") });
     const lastItem = page.locator(
       `[data-testid=settings-more-category-${inMenu[inMenu.length - 1]}]`

@@ -36,7 +36,8 @@ import { connectionConfigFields, readConfigString } from "@/utils/connectionConf
 import { CredentialStoreIndicator } from "@/components/CredentialStoreIndicator";
 import { TransferQueueIndicator } from "@/components/TransferQueue";
 import { pluginsIndicatorCopy } from "@/components/Plugins/pluginPresentation";
-import { usePluginUpdateCount } from "@/plugins/usePluginUpdateCount";
+import { usePluginAttention } from "@/components/Plugins/pluginAttention";
+import { showPlugin } from "@/components/Plugins/showPlugin";
 import {
   agentsChipCopy,
   serviceLookLabels,
@@ -623,19 +624,22 @@ function ServicesIndicator() {
  * Installed-plugin count in the status bar (#1997).
  *
  * Reads "1 plugin" / "3 plugins" (#5931), counting the store's installed-plugin
- * list; the tooltip adds the enabled count (state `active`) and says a click
- * opens the Plugins sidebar view. Renders nothing when no plugins are
- * installed, keeping the bar uncluttered.
+ * list; the tooltip adds the enabled count. A failed, crashed or blocked
+ * plugin and a waiting update are said on the chip with the red or amber dot
+ * (#9843), and a click shows the first of them ({@link showPlugin}), as the
+ * Agents chip shows the agent that failed; with none it opens the Plugins
+ * view. Renders nothing when no plugins are installed.
  */
 function PluginsIndicator() {
   const plugins = useAppStore((s) => s.plugins);
-  const updates = usePluginUpdateCount();
+  const attention = usePluginAttention();
 
   const total = plugins.length;
   if (total === 0) return null;
 
   const enabled = plugins.filter((p) => p.state === "active").length;
-  const { text, label } = pluginsIndicatorCopy(total, enabled, updates);
+  const { text, label, tone } = pluginsIndicatorCopy(total, enabled, attention.updates, attention);
+  const { lookAt } = attention;
 
   return (
     <StatusBarTip content={label}>
@@ -643,12 +647,13 @@ function PluginsIndicator() {
         className="status-bar__item status-bar__item--interactive status-bar__item--with-icon"
         aria-label={label}
         data-testid="plugins-indicator"
-        onClick={() => revealSidebarView("plugins")}
+        data-status-warning={tone === "error" ? "true" : undefined}
+        onClick={() => (lookAt ? showPlugin(lookAt) : revealSidebarView("plugins"))}
       >
         <StatusBarCount icon={<Puzzle size={ICON_SIZE.xs} aria-hidden="true" />} text={text} />
-        {updates > 0 && (
+        {tone && (
           <AttentionMark
-            tone="notice"
+            tone={tone}
             className="status-bar__attention-dot"
             testId="plugins-indicator-dot"
           />

@@ -12,7 +12,8 @@
  * through {@link safeOpenExternal}, like the plain URLs the web-links addon
  * finds. A link whose text is not its target first asks the user in an app
  * dialog that shows the real target ({@link TerminalLinkConfirmDialog}).
- * Hovering a link shows its target as the terminal's tooltip.
+ * Hovering a link shows its target in the terminal's shared hover tooltip
+ * (#9861, `services/terminalHoverTip`), never a native title.
  *
  * A link opens only on Cmd+click (macOS) or Ctrl+click (Windows, Linux), the
  * convention of VS Code, iTerm2 and Windows Terminal (#8494): a plain click
@@ -42,6 +43,11 @@ import {
   statPathKind,
 } from "./terminalPathLinks";
 import type { PathLinkContext, TerminalFileTarget } from "./terminalPathMatch";
+import {
+  hideTerminalHoverTip,
+  showTerminalHoverTip,
+  type TerminalTipAnchor,
+} from "@/services/terminalHoverTip";
 
 /** A link waiting for the user to confirm it. */
 export interface PendingTerminalLink {
@@ -234,36 +240,59 @@ export function clearHoveredTerminalLink(tabId: string): void {
 /** The link whose tooltip each terminal shows, so a late stat cannot title a link left since. */
 const titledLinks = new WeakMap<XTerm, HoveredTerminalLink>();
 
-function showLinkHover(term: XTerm, tabId: string | undefined, link: HoveredTerminalLink): void {
+/** What shows a link's tip, so leaving a decoration never closes it (#9861). */
+const LINK_TIP = "terminal-link";
+
+/**
+ * Where a link's tooltip points (#9861): the hovered row, at the pointer, so
+ * it opens above the line the link is on and never over the text it names.
+ * Without a laid-out screen (no size yet), the pointer itself.
+ */
+function linkTipAnchor(term: XTerm, event: MouseEvent | undefined): TerminalTipAnchor {
+  const x = event?.clientX ?? 0;
+  const y = event?.clientY ?? 0;
+  const screen = term.element?.querySelector(".xterm-screen") ?? term.element;
+  const rect = screen?.getBoundingClientRect();
+  if (!rect || rect.height <= 0 || term.rows <= 0) return { left: x, top: y, width: 1, height: 1 };
+  const cell = rect.height / term.rows;
+  const row = Math.min(term.rows - 1, Math.max(0, Math.floor((y - rect.top) / cell)));
+  return { left: x, top: rect.top + row * cell, width: 1, height: cell };
+}
+
+function showLinkHover(
+  term: XTerm,
+  tabId: string | undefined,
+  link: HoveredTerminalLink,
+  event?: MouseEvent
+): void {
   titledLinks.set(term, link);
   if (tabId !== undefined) rememberHoveredTerminalLink(tabId, link);
+  const anchor = linkTipAnchor(term, event);
+  const show = (text: string) => showTerminalHoverTip(term, text, anchor, LINK_TIP);
   const file = link.file;
   if (!file) {
-    if (term.element) term.element.title = linkHoverTitle(link.uri, webLinkDestination(link.uri));
+    show(linkHoverTitle(link.uri, webLinkDestination(link.uri)));
     return;
   }
   const shown = formatFileTarget(file);
   const known = fileLinkDestination(file.kind);
   if (known) {
-    if (term.element) term.element.title = linkHoverTitle(shown, known);
+    show(linkHoverTitle(shown, known));
     return;
   }
   // An OSC 8 `file://` link is not stat'ed when it is made: look first, so the
   // tooltip says whether the click opens the editor or the File Browser. Until
   // then no tooltip, rather than an earlier link's.
-  term.element?.removeAttribute("title");
+  hideTerminalHoverTip(term, LINK_TIP);
   void statPathKind(file.path, file.session).then((kind) => {
-    if (titledLinks.get(term) !== link || !term.element) return;
-    term.element.title = linkHoverTitle(
-      shown,
-      kind === "missing" ? undefined : fileLinkDestination(kind)
-    );
+    if (titledLinks.get(term) !== link) return;
+    show(linkHoverTitle(shown, kind === "missing" ? undefined : fileLinkDestination(kind)));
   });
 }
 
 function hideLinkHover(term: XTerm, tabId: string | undefined): void {
   titledLinks.delete(term);
-  if (term.element) term.element.removeAttribute("title");
+  hideTerminalHoverTip(term, LINK_TIP);
   if (tabId !== undefined) hoveredLinks.delete(tabId);
 }
 
@@ -279,8 +308,8 @@ export function activateTerminalFileLink(target: TerminalFileTarget): void {
  * The xterm `linkHandler` for OSC 8 links in `term`. Activation needs
  * Cmd/Ctrl+click. A web link goes through {@link activateTerminalLink}, never
  * `window.open`; a `file://` link naming this machine (#8834) opens in the
- * editor. Hover sets the terminal's tooltip to the real target and the
- * modifier, and remembers the link for `tabId`'s context menu.
+ * editor. Hover shows the real target and the modifier in the terminal's hover
+ * tooltip, and remembers the link for `tabId`'s context menu.
  * `getPathContext` gives the tab's path context (`null` when its files cannot
  * be opened). Links of other schemes never reach it: {@link createOsc8LinkFilter}
  * keeps them plain text.
@@ -303,10 +332,15 @@ export function createTerminalLinkHandler(
       }
       fireAndForget(activateTerminalLink(uri, readRangeText(term, range)), "open terminal link");
     },
-    hover: (_event, uri, range) => {
+    hover: (event, uri, range) => {
       const text = readRangeText(term, range);
       const target = /^file:/i.test(uri) ? fileTarget(uri) : null;
-      showLinkHover(term, tabId, target ? { uri: target.path, text, file: target } : { uri, text });
+      showLinkHover(
+        term,
+        tabId,
+        target ? { uri: target.path, text, file: target } : { uri, text },
+        event
+      );
     },
     leave: () => {
       hideLinkHover(term, tabId);
@@ -348,8 +382,8 @@ export function createTerminalPathLinkProvider(
       if (!isLinkOpenClick(event)) return;
       activateTerminalFileLink(target);
     },
-    hover: (_event, target, text) =>
-      showLinkHover(term, tabId, { uri: target.path, text, file: target }),
+    hover: (event, target, text) =>
+      showLinkHover(term, tabId, { uri: target.path, text, file: target }, event),
     leave: () => hideLinkHover(term, tabId),
   });
 }
@@ -376,7 +410,7 @@ export function createWebLinkCallbacks(
       fireAndForget(activateTerminalLink(uri, uri), "open terminal web link");
     },
     options: {
-      hover: (_event, uri) => showLinkHover(term, tabId, { uri, text: uri }),
+      hover: (event, uri) => showLinkHover(term, tabId, { uri, text: uri }, event),
       leave: () => hideLinkHover(term, tabId),
     },
   };

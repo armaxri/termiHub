@@ -1,10 +1,7 @@
 import { toast } from "@/components/ui";
 import { useEditorViews } from "@/components/ServiceEditor/editorView";
-import type { LayoutConfig } from "@/types/connection";
-import { getAllLeaves } from "@/utils/panelTree";
 import type { ServiceKind } from "@/utils/serviceModel";
-import { getComposedLayout, type LayoutViewState } from "./layoutHelpers";
-import { sidebarShown, type UiChromeSlice } from "./slices/uiChromeSlice";
+import { activeTabShown, sidebarViewShown, windowHidden, type InPlaceScreen } from "./shownInPlace";
 
 /**
  * The toasts of starting, stopping and restarting the services (#6248, #9820).
@@ -25,22 +22,13 @@ import { sidebarShown, type UiChromeSlice } from "./slices/uiChromeSlice";
  */
 
 /** What decides whether a service's failure is on screen already. */
-export type ServiceScreen = LayoutViewState &
-  Pick<UiChromeSlice, "sidebarCollapsed" | "sidebarNarrow" | "sidebarDrawerOpen"> & {
-    sidebarView: string;
-    layoutConfig: Pick<LayoutConfig, "sidebarVisible">;
-  };
+export type ServiceScreen = InPlaceScreen;
 
 /** The toast id of each service's failure toast, by `kind:id`. */
 const _failures = new Map<string, string | number>();
 
 function keyOf(kind: ServiceKind, id: string): string {
   return `${kind}:${id}`;
-}
-
-/** Whether the window is hidden (minimised, another space): nothing in it is seen. */
-function windowHidden(): boolean {
-  return typeof document !== "undefined" && document.visibilityState === "hidden";
 }
 
 /**
@@ -54,13 +42,11 @@ function editorShown(
   anyView = false
 ): boolean {
   if (!anyView && useEditorViews.getState().views[id] !== "activity") return false;
-  return getAllLeaves(getComposedLayout(screen).rootPanel).some((leaf) => {
-    const tab = leaf.tabs.find((t) => t.id === leaf.activeTabId);
-    if (!tab) return false;
-    return kind === "tunnel"
+  return activeTabShown(screen, (tab) =>
+    kind === "tunnel"
       ? tab.contentType === "tunnel-editor" && tab.tunnelEditorMeta?.tunnelId === id
-      : tab.contentType === "server-editor" && tab.serverEditorMeta?.serverId === id;
-  });
+      : tab.contentType === "server-editor" && tab.serverEditorMeta?.serverId === id
+  );
 }
 
 /**
@@ -70,9 +56,7 @@ function editorShown(
  */
 export function failureShownInPlace(screen: ServiceScreen, kind: ServiceKind, id: string): boolean {
   if (windowHidden()) return false;
-  const sidebar =
-    screen.layoutConfig.sidebarVisible && sidebarShown(screen) && screen.sidebarView === "services";
-  return sidebar || editorShown(screen, kind, id);
+  return sidebarViewShown(screen, "services") || editorShown(screen, kind, id);
 }
 
 /**
