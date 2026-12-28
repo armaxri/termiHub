@@ -309,6 +309,15 @@ describe("each group's folders (#9278)", () => {
     expect(serverFolderActions.setExpanded).toHaveBeenCalledWith(["g"], false);
   });
 
+  it("leaves Collapse / Expand all out of the '…' while no group has a folder (#9894)", async () => {
+    seed([tunnel("a")], [server("s")]);
+    await render();
+    openMenu("services-more");
+    expect(q("services-list-collapse-all")).toBeNull();
+    expect(q("services-list-expand-all")).toBeNull();
+    expect(q("services-list-sort-by-name")).not.toBeNull();
+  });
+
   it("shows a match inside its closed folder while searching, and stores nothing", async () => {
     seed([tunnel("in", { folderId: "f", name: "Shop db" }), tunnel("top")], [], {
       tunnelFolders: [folder("f", null, false)],

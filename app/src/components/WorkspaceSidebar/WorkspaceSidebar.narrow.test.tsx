@@ -74,8 +74,11 @@ let container: HTMLDivElement;
 let root: Root;
 let ro: ResizeObserverMock;
 
-/** The folder entries every foldered list's "…" has (#9419). */
-const FOLDER_ENTRIES = ["New folder", "Collapse all folders", "Expand all folders", "Sort by name"];
+/**
+ * The folder entries a foldered list's "…" has (#9419) while it has no folder
+ * yet: Collapse all and Expand all wait for one (#9894).
+ */
+const FOLDER_ENTRIES = ["New folder", "Sort by name"];
 
 const ACTION_NAMES = [
   "New workspace",

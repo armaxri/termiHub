@@ -131,12 +131,15 @@ describe("AgentNode — agent folders on the one folder tree (#7986)", () => {
     container.remove();
   });
 
-  async function render(connectionState: RemoteAgentDefinition["connectionState"] = "connected") {
+  async function render(
+    connectionState: RemoteAgentDefinition["connectionState"] = "connected",
+    folders: AgentFolderInfo[] = FOLDERS
+  ) {
     const agent = { ...makeAgent(), connectionState };
     seedAgentsRegion({
       remoteAgents: [agent],
-      agentDefinitions: { [AGENT_ID]: DEFINITIONS },
-      agentFolders: { [AGENT_ID]: FOLDERS },
+      agentDefinitions: { [AGENT_ID]: folders.length > 0 ? DEFINITIONS : [def("d1"), def("d2")] },
+      agentFolders: { [AGENT_ID]: folders },
       agentSessions: {},
     });
     await act(async () => {
@@ -339,6 +342,18 @@ describe("AgentNode — agent folders on the one folder tree (#7986)", () => {
       await flushAsync();
       await select(`agent-${AGENT_ID}-collapse-all`);
       expect(setAgentFoldersExpanded).toHaveBeenCalledWith(AGENT_ID, ["prod", "web", "lab"], false);
+    });
+
+    it("the agent's … menu leaves Collapse / Expand all out without folders (#9894)", async () => {
+      await render("connected", []);
+      const more = q(`agent-more-${AGENT_ID}`) as HTMLElement;
+      await act(async () => {
+        more.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+      });
+      await flushAsync();
+      expect(q(`agent-new-folder-${AGENT_ID}`)).not.toBeNull();
+      expect(q(`agent-${AGENT_ID}-collapse-all`)).toBeNull();
+      expect(q(`agent-${AGENT_ID}-expand-all`)).toBeNull();
     });
   });
 
