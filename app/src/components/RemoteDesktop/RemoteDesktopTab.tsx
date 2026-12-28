@@ -161,9 +161,17 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
   // A fixed-resolution session only offers Fit and 1:1: it scales
   // locally and never asks the remote to resize.
   const scaleModes = scaleModesFor(session.fixedResolution);
+  // A server that refused to resize (#9768) keeps its size: the tab then
+  // scales it as Fit does and says so, and Match window is off with the reason
+  // until a reconnect clears the refusal.
+  const resizeRefusedReason = session.resizeRefused?.reason ?? null;
   const scaleMode = effectiveScaleMode(
     scaleModeOverride ?? session.scaleMode,
-    session.fixedResolution
+    session.fixedResolution || resizeRefusedReason !== null
+  );
+  const scaleOffReasons = useMemo<Partial<Record<ScaleMode, string>>>(
+    () => (resizeRefusedReason ? { match: resizeRefusedReason } : {}),
+    [resizeRefusedReason]
   );
   // #3388 (single-attach for windows): another window of this app has
   // taken this graphical session over. The canvas stays mounted but frozen on
@@ -557,6 +565,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
         toggleFiles: filesButton.state === "hidden" ? undefined : handleToggleFiles,
         filesUnavailableReason: filesButton.state === "disabled" ? filesButton.title : null,
         scaleModes,
+        scaleOffReasons,
         setScaleMode: setScaleModeOverride,
         toggleFullscreen: handleFullscreen,
       }
@@ -623,6 +632,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
           viewOnly={session.viewOnly}
           scaleMode={scaleMode}
           scaleModes={scaleModes}
+          resizeRefused={resizeRefusedReason}
           fullscreen={fullscreen}
           captured={captured}
           // While a popover (Files, Clipboard) is open the toolbar stays shown
