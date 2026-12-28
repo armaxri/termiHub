@@ -1,8 +1,9 @@
 /**
  * How many installed plugins have an update waiting (#6901), from either
  * source the plugin update check records: the plugin's own
- * `updateUrl` or the plugin index. The activity bar's Plugins badge, the
- * status-bar plugins chip and the palette's "Review plugin updates" read it.
+ * `updateUrl` or the plugin index. The Settings nav and the palette's
+ * "Review plugin updates" read it; the activity-bar badge and the status-bar
+ * chip count updates through `usePluginAttention` (#9843, #9853).
  */
 import { useAppStore } from "@/store/appStore";
 import type { InstalledPlugin, PluginIndexEntryView } from "@/types/plugin";
