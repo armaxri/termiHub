@@ -32,7 +32,7 @@ const en = {
     "Starting the local shell timed out. Check that the configured shell exists and is executable.",
   // WSL has no shell setting; a first distribution start is slow (#8754).
   "connection.hint.timeout.wsl":
-    "The distribution did not start in time. A first start can take a minute, so select “Retry”. To see why it stalls, run:",
+    "The distribution did not start in time. A first start can take a minute, so select “{action}”. To see why it stalls, run:",
   // A remote desktop that never finished: it hung while connecting (address,
   // port, firewall) or while signing in (the server's security settings, #6481).
   "connection.hint.timeout.rdp":
@@ -121,17 +121,18 @@ const en = {
   "connection.hint.permission.serial.windows":
     "You do not have permission to access this port. Check the port's access rights or ask an administrator.",
   // A port another program holds is "busy", its own case (#7109, #8754).
+  // {action} is the surface's retry button, Retry or the editor's Test (#9890).
   "connection.hint.permission.serial.macos":
-    "You do not have permission to access this port. Check the port's access rights, then select “Retry”.",
+    "You do not have permission to access this port. Check the port's access rights, then select “{action}”.",
   // A serial port another program or tab holds (#7109). The error detail
   // below the hint names the program where the platform can tell.
   "connection.heading.busy.serial": "Serial port in use",
   "connection.heading.busy.serialNamed": "{port} is in use",
   "connection.hint.busy.serial":
-    "Another program is using this port. Close it, then select “Retry”.",
+    "Another program is using this port. Close it, then select “{action}”.",
   "connection.heading.busy.serialTab": "Port already open in “{title}”",
   "connection.hint.busy.serialTab":
-    "A serial port serves one session at a time. Switch to that tab, or close it and select “Retry”.",
+    "A serial port serves one session at a time. Switch to that tab, or close it and select “{action}”.",
   "connection.action.switchToTab": "Switch to tab",
   // The resting connect screen's last action (#8642), the same on every type.
   "connection.action.closeTab": "Close tab",
@@ -222,7 +223,7 @@ const en = {
   "connection.heading.imageUnavailable": "Couldn't get the image",
   "connection.heading.imageUnavailableNamed": "Couldn't get image “{image}”",
   "connection.hint.imageUnavailable":
-    "Check the image name and tag. For a private registry, sign in first with {login}, then select “Retry”.",
+    "Check the image name and tag. For a private registry, sign in first with {login}, then select “{action}”.",
   "connection.heading.runtimeUnavailable": "Docker is not running",
   "connection.hint.runtimeUnavailable": "Docker (or Podman) is not running. Start it and retry.",
   // The failure screen names the runtime the connection uses (#6993).
@@ -1255,6 +1256,9 @@ const en = {
   "connection.verb.connect": "Connect",
   "connection.verb.abort": "Abort",
   "connection.verb.retry": "Retry",
+  // The connection editor's retry is its Test button: a failed Test's hint
+  // names it in place of Retry (#9890).
+  "connection.verb.test": "Test",
   "connection.verb.reconnect": "Reconnect",
   "connection.verb.stopReconnecting": "Stop reconnecting",
 
