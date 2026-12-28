@@ -758,6 +758,8 @@ search field. While it is open:
 | <kbd>Enter</kbd>                                               | Run or open the highlighted result; with no match, connect to a typed host or search Settings |
 | <kbd>Alt</kbd>+<kbd>Enter</kbd>                                | On a connection that is already open, open another session (Enter goes to its tab)            |
 | <kbd>Backspace</kbd>                                           | With an empty search in a sub-list, go back to the main list                                  |
+| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                 | On a Recent result, open its menu (Remove from history, Clear history…)                       |
+| <kbd>Delete</kbd>                                              | With an empty search, remove the highlighted Recent result (Undo brings it back)              |
 | <kbd>Esc</kbd>                                                 | Close the palette                                                                             |
 
 When nothing matches, <kbd>Enter</kbd> searches Settings for what was typed. When the
