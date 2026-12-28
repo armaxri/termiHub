@@ -353,8 +353,8 @@ const TAB_KINDS: Array<{ name: string; open: string }> = [
 const SHARED_TAB_ITEMS = [
   "tab-context-rename",
   "tab-context-move-right",
-  "tab-context-move-new-panel",
-  "tab-context-move-new-window",
+  // Every destination is a row of "Move to ▸" (#9916).
+  "tab-context-move-to",
   "tab-context-set-color",
   "tab-context-close",
   "tab-context-close-others",
@@ -476,6 +476,71 @@ test.describe("every tab kind offers the shared tab menu (#7061)", () => {
       await shoot(page, `tab-menu-${name}`);
     });
   }
+});
+
+/**
+ * #9916: a split, a second window and a remembered closed tab each used to add
+ * a row to the tab menu, and together pushed Close others / Close all off the
+ * minimum window. The destinations share one "Move to ▸" row, so the menu
+ * still fits whole, and the submenu lists them all inside the window.
+ */
+test.describe("the tab menu fits with a split, two windows and a closed tab (#9916)", () => {
+  test("Close all stays in view; Move to ▸ holds every destination", async ({ page }) => {
+    const tabId = await openTabKind(page, "terminal", {
+      ...SCENARIO,
+      windows: [
+        { label: "main", tabCount: 3, activeTabTitle: "Shell" },
+        { label: "win-2", tabCount: 1, activeTabTitle: "deploy" },
+      ],
+    });
+    await page.evaluate(() => {
+      const store = window.__visual.store;
+      const local = { type: "local", config: {} };
+      const left = (store.getState().getAllPanels() as { id: string }[])[0].id;
+      store.getState().splitPanel("horizontal");
+      const right = (store.getState().getAllPanels() as { id: string }[])[1].id;
+      store.getState().addTab("logs", "local", local, { contentType: "terminal", panelId: right });
+      // A closed tab is remembered, so the menu offers Reopen closed tab.
+      const gone = store.getState().addTab("scratch", "local", local, {
+        contentType: "terminal",
+        panelId: left,
+      }) as string;
+      store.getState().closeTab(gone, left);
+    });
+    await page.locator(`[data-testid='tab-${tabId}']`).click({ button: "right" });
+    await expectFits(page, "split tab menu");
+    await expect(page.locator(`${MENU} [data-testid='tab-context-reopen-closed']`)).toHaveCount(1);
+    await expectWhole(page, "split tab menu", [
+      "tab-context-close",
+      "tab-context-close-others",
+      "tab-context-close-right",
+      "tab-context-close-all",
+    ]);
+    await shoot(page, "tab-menu-terminal-split-two-windows");
+
+    await page.locator("[data-testid='tab-context-move-to']").hover();
+    const submenu = page.locator("[data-testid='tab-context-move-to-submenu']");
+    await submenu.waitFor();
+    await settle(page);
+    for (const id of [
+      "tab-context-move-new-panel",
+      "tab-context-move-group-new",
+      "tab-context-move-new-window",
+      "tab-context-move-window-win-2",
+      "tab-context-move-all-window",
+    ]) {
+      await expect(submenu.locator(`[data-testid='${id}']`), id).toHaveCount(1);
+    }
+    await expect(submenu.locator("[data-testid^='tab-context-move-panel-']")).toContainText(
+      "Right panel"
+    );
+    const box = (await submenu.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(WINDOW.width);
+    expect(box.y + box.height).toBeLessThanOrEqual(WINDOW.height);
+    await shoot(page, "tab-menu-move-to");
+  });
 });
 
 /** The open menu's tab items (#7928), in order. */
