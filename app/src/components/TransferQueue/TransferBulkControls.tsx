@@ -5,12 +5,13 @@ import { t } from "@/i18n/catalog";
 import { isTerminalTransferState, type TransferEntry } from "@/types/transfer";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
+  cancelPendingTransfers,
   pausableTransfers,
   pauseAllTransfers,
   resumableTransfers,
   resumeAllTransfers,
 } from "./cancelPendingTransfers";
-import { useCancelAllConfirm } from "./useCancelAllConfirm";
+import { useCancelConfirm } from "./useCancelConfirm";
 import "./TransferQueue.css";
 
 interface TransferBulkControlsProps {
@@ -41,7 +42,7 @@ export function TransferBulkControls({
   testIdBase,
   "data-testid": testId,
 }: TransferBulkControlsProps) {
-  const { requestCancelAll, dialog } = useCancelAllConfirm();
+  const { requestCancel, dialog } = useCancelConfirm();
 
   const hasPending = entries.some((e) => !isTerminalTransferState(e.state));
   if (!hasPending) return null;
@@ -84,7 +85,13 @@ export function TransferBulkControls({
         size="sm"
         icon={<MEANING_ICONS.stop size={ICON_SIZE.sm} />}
         data-testid={`${testIdBase}-cancel-all`}
-        onClick={() => requestCancelAll(entries)}
+        onClick={() =>
+          requestCancel({
+            entries,
+            cancel: () => cancelPendingTransfers(entries),
+            pause: () => pauseAllTransfers(entries),
+          })
+        }
       >
         Cancel all
       </Button>
