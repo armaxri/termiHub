@@ -34,10 +34,10 @@ const SURFACES = [
   },
   {
     surface: "rdp-folder",
-    // The file browser's failure block with Retry (#8479).
+    // The file browser's failure callout with Retry (#8479, #9718).
     shows: ".rd-folder-picker .file-browser__error",
-    glyph: ".rd-folder-picker .file-browser__error-message svg",
-    text: ".rd-folder-picker .file-browser__error-message span",
+    glyph: ".rd-folder-picker .file-browser__error .ui-callout__icon svg",
+    text: ".rd-folder-picker .file-browser__error-message",
     textToken: "--text-primary",
   },
 ] as const;

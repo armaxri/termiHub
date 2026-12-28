@@ -665,7 +665,7 @@ describe("CredentialStorageChooser (#5187)", () => {
       const warning = query("credential-storage-chooser-master-password-warning")!;
       expect(warning.getAttribute("role")).toBe("note");
       expect(warning.textContent).toBe(MASTER_PASSWORD_NOT_RECOVERABLE_TEXT);
-      expect(warning.classList.contains("credential-storage-warning")).toBe(true);
+      expect(warning.getAttribute("data-tone")).toBe("warning");
       expect(warning.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
       // Not buried in the grey description any more; it leads the inputs.
       const setup = query("credential-storage-chooser-master-password-setup")!;

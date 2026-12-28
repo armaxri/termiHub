@@ -580,7 +580,7 @@ describe("its port", () => {
     await render({ serverType: "http" });
     type("port", "8080");
     const warning = byTestId("server-dialog-port-taken");
-    expect(warning?.className).toContain("service-editor__warning");
+    expect(warning?.getAttribute("data-tone")).toBe("warning");
     expect(warning?.querySelector(".ui-meaning-tone--warning")).not.toBeNull();
     // Beside "Still needed: the folder", not instead of it.
     expect(note()).toBe("Still needed: the folder · Port 8080 is taken");

@@ -8,7 +8,7 @@ import { fileURLToPath } from "url";
  * shared `ui/Callout`. These dialogs each used to hand-build their own tinted
  * box, with its own tint, padding, title weight and icon size. No stylesheet
  * outside `components/ui/` may paint a status tint as a background, except the
- * reasoned entries in `ALLOWED_TINTS` and `PENDING`; the old per-component
+ * reasoned entries in `ALLOWED_TINTS`; the old per-component
  * callout classes must not come back.
  */
 
@@ -47,6 +47,22 @@ const RETIRED_CLASSES = [
   "plugin-signer-change__version",
   "settings-panel__migration-result--partial",
   "settings-panel__migration-result--failed",
+  // The last hand-built boxes (#9718).
+  "automation-step__source-status--untrusted",
+  "automation-step__note--warning",
+  "credential-storage-warning",
+  "export-picker__missing",
+  "log-viewer__cap-notice",
+  "network-panel__warning",
+  "password-prompt__notice",
+  "password-prompt__unencrypted",
+  "recording-save__secrets",
+  "service-editor__warning",
+  "keyboard-settings__conflict",
+  "terminal-disconnect-overlay__error-box",
+  "tunnel-chain-preview__note",
+  "settings-form__notice--warning",
+  "settings-form__notice--info",
 ];
 
 /** The files that used to define or render a retired class. */
@@ -78,6 +94,37 @@ const RETIRED_HOSTS = [
   "components/ConnectionEditor/JumpHostSection.tsx",
   "components/Settings/SettingsPanel.css",
   "components/Settings/SecuritySettings.tsx",
+  // #9718
+  "components/AutomationEditor/AutomationEditor.css",
+  "components/AutomationEditor/ScriptSourceField.tsx",
+  "components/AutomationEditor/TriggerCard.tsx",
+  "components/AutomationEditor/StepRow.tsx",
+  "components/AutomationEditor/AutomationEditorDialog.tsx",
+  "components/AutomationEditor/WhenItRuns.tsx",
+  "components/CredentialStorage/CredentialStorageChooser.css",
+  "components/CredentialStorage/NewSecretFields.tsx",
+  "components/Settings/PortableSystemStoreNotice.tsx",
+  "components/ExportImport/ExportPicker.css",
+  "components/ExportImport/ExportPicker.tsx",
+  "components/LogViewer/LogViewer.css",
+  "components/NetworkTools/NetworkTools.css",
+  "components/PasswordPrompt/PasswordPrompt.css",
+  "components/PasswordPrompt/PasswordPrompt.tsx",
+  "components/PasswordPrompt/PromptContext.tsx",
+  "components/Recording/Recording.css",
+  "components/Recording/RecordingSaveDialog.tsx",
+  "components/ServiceEditor/ServiceEditor.css",
+  "components/ServiceEditor/ServiceEditorShell.tsx",
+  "components/Settings/KeyboardSettings.css",
+  "components/Settings/KeybindingNoticeRow.tsx",
+  "components/Settings/KeybindingCollisionNote.tsx",
+  "components/Settings/WorkspaceOverrideNotice.tsx",
+  "components/Sidebar/FileListingError.tsx",
+  "components/Terminal/TerminalDisconnectOverlay.css",
+  "components/TunnelEditor/TunnelChainPreviewDialog.css",
+  "components/TunnelEditor/TunnelChainPreviewDialog.tsx",
+  "styles/settings-form.css",
+  "components/DynamicForm/DynamicField.tsx",
 ];
 
 /**
@@ -135,33 +182,6 @@ const ALLOWED_TINTS: Record<string, { selectors: string[]; reason: string }> = {
   },
 };
 
-/**
- * Hand-built boxes still waiting to move onto `Callout` (#9718). Remove an
- * entry when its box moves; never add one.
- */
-const PENDING: Record<string, string[]> = {
-  "components/AutomationEditor/AutomationEditor.css": [
-    ".automation-step__source-status--untrusted",
-    ".automation-step__note--warning",
-  ],
-  "components/CredentialStorage/CredentialStorageChooser.css": [".credential-storage-warning"],
-  "components/ExportImport/ExportPicker.css": [".export-picker__missing"],
-  "components/LogViewer/LogViewer.css": [".log-viewer__cap-notice"],
-  "components/NetworkTools/NetworkTools.css": [".network-panel__warning"],
-  "components/PasswordPrompt/PasswordPrompt.css": [
-    ".password-prompt__notice",
-    ".password-prompt__unencrypted",
-  ],
-  "components/Recording/Recording.css": [".recording-save__secrets"],
-  "components/ServiceEditor/ServiceEditor.css": [".service-editor__warning"],
-  "components/Settings/KeyboardSettings.css": [".keyboard-settings__conflict"],
-  "components/Settings/WorkspaceOverrideNotice.css": [".workspace-override-notice"],
-  "components/Sidebar/FileBrowser.css": [".file-browser__error"],
-  "components/Terminal/TerminalDisconnectOverlay.css": [".terminal-disconnect-overlay__error-box"],
-  "components/TunnelEditor/TunnelChainPreviewDialog.css": [".tunnel-chain-preview__note"],
-  "styles/settings-form.css": [".settings-form__notice--warning", ".settings-form__notice--info"],
-};
-
 /** A status tint: a status colour mixed into a fill, or a tint token. */
 const STATUS_TINT =
   /background(?:-color)?:[^;]*(?:color-mix\(in srgb,\s*var\(--(?:color-(?:success|warning|error|info))\)|var\(--(?:bg-warning|color-error-bg)\))/;
@@ -193,7 +213,7 @@ function tintedSelectors(css: string): string[] {
 }
 
 function allowedSelectors(file: string): string[] {
-  return [...(ALLOWED_TINTS[file]?.selectors ?? []), ...(PENDING[file] ?? [])];
+  return ALLOWED_TINTS[file]?.selectors ?? [];
 }
 
 describe("no stylesheet paints its own status tint (#9712)", () => {
@@ -209,7 +229,7 @@ describe("no stylesheet paints its own status tint (#9712)", () => {
     expect(tintedSelectors(read(file)).filter((s) => !allowed.includes(s))).toEqual([]);
   });
 
-  it.each(Object.keys({ ...ALLOWED_TINTS, ...PENDING }))(
+  it.each(Object.keys(ALLOWED_TINTS))(
     "%s still paints every tint its allow-list names (the list only shrinks)",
     (file) => {
       const tinted = tintedSelectors(read(file));

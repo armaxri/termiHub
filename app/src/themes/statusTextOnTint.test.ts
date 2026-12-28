@@ -311,9 +311,8 @@ describe("status tints keep their labels at AA in every built-in theme (#5740)",
     expect(keys).toContain("components/ui/Callout.css :: .ui-callout--warning");
     expect(keys).toContain("components/ui/Callout.css :: .ui-callout--danger");
     expect(keys).toContain("components/ui/Callout.css :: .ui-callout--info");
-    expect(keys).toContain(
-      "components/ServiceEditor/ServiceEditor.css :: .service-editor__warning-link"
-    );
+    // The service editor's warning link now sits on the shared warning Callout
+    // (#9718): its `--text-link-on-tint` is graded on the 12% tint below.
   });
 
   it("resolves the derived on-tint link token (#5744)", () => {

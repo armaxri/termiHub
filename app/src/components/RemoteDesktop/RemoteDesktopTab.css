@@ -529,8 +529,8 @@
   font-size: var(--font-size-xs);
 }
 
-/* A listing that failed is the file browser's failure block with Retry
-   (FileListingError, #8479); inside the picker it keeps the picker's corners. */
-.rd-folder-picker .file-browser__error {
-  border-bottom: none;
+/* A listing that failed is the file browser's failure callout with Retry
+   (FileListingError, #8479, #9718); the picker's own padding spaces it. */
+.rd-folder-picker .ui-callout.file-browser__error {
+  margin: 0;
 }

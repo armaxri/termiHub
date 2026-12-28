@@ -4,7 +4,7 @@ import { useReorderRow } from "@/hooks/useListReorder";
 import { ChevronRight, GripVertical } from "lucide-react";
 import { BLOCKED_GLYPH, BLOCKED_WORD } from "@/components/Sidebar/wordMark";
 import { t } from "@/i18n/catalog";
-import { Button } from "@/components/ui";
+import { Button, Callout } from "@/components/ui";
 import { useLocalProcessSwitches } from "@/hooks/useExperimentalFeatures";
 import { localProcessSwitchOff } from "@/utils/localProcessGate";
 import { fromStepDraft, type StepDraft } from "./automationDraft";
@@ -259,18 +259,12 @@ export function StepRow({
           data-testid={`automation-editor-step-body-${path}`}
         >
           {failedNote !== null && (
-            <div
-              className="automation-step__note automation-step__note--warning"
-              data-testid={`automation-editor-step-failed-${path}`}
-            >
+            <Callout tone="warning" data-testid={`automation-editor-step-failed-${path}`}>
               Failed in the last run: {failedNote}
-            </div>
+            </Callout>
           )}
           {blocked !== null && (
-            <div
-              className="automation-step__note automation-step__note--warning"
-              data-testid={`automation-editor-step-blocked-${path}`}
-            >
+            <Callout tone="warning" data-testid={`automation-editor-step-blocked-${path}`}>
               {blocked}{" "}
               {(blocked === LOCAL_PROCESS_STEP_REASON ||
                 blocked === LOCAL_PROGRAMS_STEP_REASON) && (
@@ -287,7 +281,7 @@ export function StepRow({
                   Open settings
                 </Button>
               )}
-            </div>
+            </Callout>
           )}
           <StepFields draft={draft} path={path} stepNumber={index + 1} onChange={edit} />
           {(hasPolicy || (hasFailure && failureOpen.has(draft.uid))) && (
