@@ -400,13 +400,13 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
       </div>
 
       {status === "running" && runTarget && (
-        <div className="network-panel__info network-panel__running" data-testid="ping-running">
+        <div className="network-panel__running" data-testid="ping-running">
           <LoaderCircle size={ICON_SIZE.sm} aria-hidden className="motion-essential-spinner" />
           <span>{pingRunningText(runTarget.host, runTarget.count, replyCount)}</span>
         </div>
       )}
       {status === "canceled" && (
-        <div className="network-panel__info" data-testid="ping-stopped">
+        <div className="network-panel__caption" data-testid="ping-stopped">
           {stoppedText("Ping", replyCount, "reply", "replies")}
         </div>
       )}
@@ -434,13 +434,8 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
         </div>
       )}
       {truncationNote && (
-        <div className="network-panel__info" data-testid="ping-truncated">
+        <div className="network-panel__caption" data-testid="ping-truncated">
           {truncationNote}
-        </div>
-      )}
-      {status === "running" && !displayStats && (
-        <div className="network-panel__stats" data-testid="ping-stats">
-          <span>Waiting for first reply…</span>
         </div>
       )}
 

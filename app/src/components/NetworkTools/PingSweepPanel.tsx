@@ -396,6 +396,7 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
       <ConfirmDialog
         open={warnOpen}
         title="Large ping sweep"
+        variant="warn"
         description="Confirm before starting a sweep that may take a while."
         message={`This sweep will ping about ${hostEstimate.toLocaleString(resolveUiLocale())} hosts and may take a while. Continue?`}
         confirmLabel="Start sweep"

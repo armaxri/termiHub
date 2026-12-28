@@ -192,17 +192,11 @@
   color: var(--text-secondary);
 }
 
-/* Status / info / error messages */
-.network-panel__info {
-  padding: var(--spacing-xs) var(--spacing-sm);
-  /* Accent-tinted fill that tracks the active theme. */
-  background-color: var(--bg-selected);
-  border-left: 3px solid var(--accent-color);
-  border-radius: var(--radius-sm);
+/* A plain status line or caption (#9813): Ping's stopped line, its "last N
+   replies" note and DNS's "PTR for …". A notice is an info `Callout`. */
+.network-panel__caption {
   font-size: var(--font-size-sm);
-  /* #5407: --text-accent fell below AA on the accent tint (Light 4.15:1,
-     Solarized 3.35 / 2.73:1); the left border keeps the accent cue. */
-  color: var(--text-primary);
+  color: var(--text-secondary);
 }
 
 /* A network failure in plain words (#6836, #8348) on the shared inline notice
@@ -662,4 +656,5 @@
   display: flex;
   align-items: center;
   gap: var(--spacing-xs);
+  font-size: var(--font-size-sm);
 }

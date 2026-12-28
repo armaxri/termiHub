@@ -4,7 +4,7 @@ import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { hiddenNetworkToolRuns } from "@/store/hiddenWhileDeleting";
 import { itemId, useWithoutHidden } from "@/utils/hiddenItems";
-import { Button, toast, EmptyState } from "@/components/ui";
+import { Button, Callout, toast, EmptyState } from "@/components/ui";
 import { useNetworkToolHistoryStore } from "@/store/networkToolHistoryStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
@@ -138,9 +138,9 @@ export function NetworkToolHistory({ tool, onRerun, rerunDisabled }: NetworkTool
       {expanded && (
         <>
           {!enabled && (
-            <div className="network-panel__info" data-testid="network-history-disabled">
+            <Callout tone="info" data-testid="network-history-disabled">
               Run history is off — new runs are not recorded. Turn it on in Settings ▸ Sessions.
-            </div>
+            </Callout>
           )}
           {runs.length === 0 ? (
             <EmptyState
