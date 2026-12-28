@@ -972,15 +972,18 @@ entry is not offered.
 items are all hidden says "Only hidden items here" with how many, and **Show hidden files** lists
 them. A transfer-view side shows the same, with **New folder**.
 
-**Right-click** a file or folder for its actions (see **Editing** above).
+**Right-click** a file or folder for its actions (see **Editing** above). The menu starts with the
+item's own action: **Edit** for a file, **Open** for a folder.
 
-**Download…** asks for a folder on this computer and copies the item into it: one file, a folder
+**Copy to…** and **Move to…** ask for the destination folder; on this computer, **Browse…** picks
+it with your system's folder picker.
+
+**Download…** (on a connection) asks for a folder on this computer and copies the item into it: one file, a folder
 with all its contents, or several selected items (**Download… (N items)**) at once. The picker
 opens in the folder the last download went to. A name the folder already holds is asked about
 before anything is replaced: skip, keep both, or replace, with both files' size and date; several
 such names are asked about in one question, with a choice for each. Each item then runs in the
-Transfers queue where the connection supports it. On this computer the same action is **Save a
-copy…**.
+Transfers queue where the connection supports it.
 
 A name that is not valid text (UTF-8) on its system is shown dimmed, in italics and with a warning
 sign. termiHub can only show such a name approximately. On this computer and through an agent it

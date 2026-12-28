@@ -1,7 +1,9 @@
 /**
- * The local file browser's row menus (#8933): a file already on this computer
- * is saved as a copy, not downloaded; a remote one is still downloaded. Copy
- * name and Copy path share the "Copy as text" row, so the menu stays short.
+ * The local file browser's row menus (#8933, #9876): an entry's own action
+ * (Edit for a file, Open for a folder) comes first, and a local entry has one
+ * way to copy it to another folder, Copy to…; a remote one is still
+ * downloaded, right after Edit. Copy name and Copy path share the "Copy as
+ * text" row, so the menu stays short.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
@@ -85,28 +87,46 @@ describe("FileMenuItems — local and remote wording (#8933)", () => {
   const text = (id: string) =>
     document.querySelector(`[data-testid="${id}"]`)?.textContent?.trim() ?? null;
 
-  it("saves a local file as a copy", () => {
-    const onContextAction = renderMenu(fileEntry, true);
-    expect(text("file-menu-download")).toBe("Save a copy…");
-    act(() =>
-      (document.querySelector('[data-testid="file-menu-download"]') as HTMLElement).click()
+  /** The menu's rows, top to bottom, by their test ids. */
+  const rowIds = () =>
+    Array.from(container.querySelectorAll('[role="menuitem"]')).map((el) =>
+      (el.getAttribute("data-testid") ?? "").replace(/^file-menu-/, "")
     );
-    expect(onContextAction).toHaveBeenCalledWith(fileEntry, "download");
+  const copyElsewhereRows = () =>
+    rowIds().filter((id) => id === "download" || id === "copy-to").length;
+
+  it("leads a local file's menu with Edit and has one row that copies it elsewhere (#9876)", () => {
+    const onContextAction = renderMenu(fileEntry, true);
+    expect(rowIds()[0]).toBe("edit");
+    expect(document.querySelector('[data-testid="file-menu-download"]')).toBeNull();
+    expect(copyElsewhereRows()).toBe(1);
+    act(() => (document.querySelector('[data-testid="file-menu-copy-to"]') as HTMLElement).click());
+    expect(onContextAction).toHaveBeenCalledWith(fileEntry, "copyTo");
   });
 
-  it("saves a local folder as a copy", () => {
+  it("leads a local folder's menu with Open and offers no Save a copy (#9876)", () => {
     renderMenu(dirEntry, true);
-    expect(text("file-menu-download")).toBe("Save a copy…");
+    expect(rowIds()[0]).toBe("open");
+    expect(document.querySelector('[data-testid="file-menu-download"]')).toBeNull();
+    expect(copyElsewhereRows()).toBe(1);
   });
 
-  it("still downloads a remote file", () => {
+  it("still downloads a remote file, right after Edit", () => {
     renderMenu(fileEntry, false);
+    expect(text("file-menu-download")).toBe("Download…");
+    expect(rowIds().slice(0, 2)).toEqual(["edit", "download"]);
+  });
+
+  it("leads a remote folder's menu with Open and still downloads it", () => {
+    renderMenu(dirEntry, false);
+    expect(rowIds()[0]).toBe("open");
     expect(text("file-menu-download")).toBe("Download…");
   });
 
-  it("saves a local selection as copies and downloads a remote one", () => {
+  it("copies a local selection only by Copy to… and downloads a remote one", () => {
     renderMulti(true);
-    expect(text("multi-select-download")).toBe("Save a copy… (3 items)");
+    expect(document.querySelector('[data-testid="multi-select-download"]')).toBeNull();
+    expect(text("multi-select-copy-to")).toBe("Copy to… (3 items)");
     renderMulti(false);
     expect(text("multi-select-download")).toBe("Download… (3 items)");
   });

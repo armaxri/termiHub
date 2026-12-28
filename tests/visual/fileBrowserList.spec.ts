@@ -393,10 +393,16 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(id("file-menu-permissions-mode"))).toHaveText("-rwsr-sr-x");
         await expect(page.locator(id("file-menu-owner"))).toBeVisible();
         await expect(page.locator(id("file-menu-symlink"))).toBeVisible();
-        // #8933: a local file is saved as a copy, shown in its folder, and its
-        // whole menu fits the minimum window: Delete permanently never hides
-        // behind a scroll arrow.
-        await expect(page.locator(id("file-menu-download"))).toContainText("Save a copy…");
+        // #9876: a local file's menu starts with Edit and copies elsewhere
+        // only by Copy to…. #8933: it is shown in its folder, and its whole
+        // menu fits the minimum window: Delete permanently never hides behind
+        // a scroll arrow.
+        await expect(page.locator('[role="menuitem"]').first()).toHaveAttribute(
+          "data-testid",
+          "file-menu-edit"
+        );
+        await expect(page.locator(id("file-menu-download"))).toHaveCount(0);
+        await expect(page.locator(id("file-menu-copy-to"))).toBeVisible();
         await expect(page.locator(id("file-menu-open-in-explorer"))).toBeVisible();
         await settle(page);
         await expectMenuWhole(page);
