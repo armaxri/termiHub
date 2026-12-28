@@ -495,11 +495,20 @@ impl<S: GraphicalEventSink> Supervisor<S> {
                 }
             }
         }
-        let message = match last_error {
-            Some((err, _)) => format!("Reconnect failed after {} attempts: {err}", engine.attempt),
-            None => format!("Reconnect failed after {} attempts", engine.attempt),
+        // The last attempt's typed code rides along (#9886), so the gave-up
+        // screen names the cause and offers its next steps.
+        let (message, code) = match last_error {
+            Some((err, code)) => (
+                format!("Reconnect failed after {} attempts: {err}", engine.attempt),
+                code,
+            ),
+            None => (
+                format!("Reconnect failed after {} attempts", engine.attempt),
+                None,
+            ),
         };
-        self.rest(GraphicalState::Disconnected, Some(message)).await;
+        self.rest_coded(GraphicalState::Disconnected, Some(message), code)
+            .await;
         None
     }
 

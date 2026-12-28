@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { RefreshCw, ShieldCheck, X } from "lucide-react";
+import { RefreshCw, ShieldCheck } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button } from "@/components/ui";
 import { ConnectProgress } from "@/components/ui/ConnectProgress";
@@ -127,7 +127,8 @@ interface RemoteDesktopOverlayProps {
  */
 function restingCause(state: GraphicalSessionState, message: string | null, host: string): string {
   // A spent budget (#9544): the note says how often termiHub tried, so the
-  // cause line says what was lost and the last error goes behind Details.
+  // cause line says what was lost; the last error follows as its own cause
+  // line (#9886).
   if (giveUpReason(message) !== null) return sessionEndedCause("lost", null, host);
   switch (state) {
     case "serverClosed":
@@ -479,6 +480,16 @@ export function RemoteDesktopOverlay({
   const gaveUpAttempts =
     lostLink && reconnectAttempt >= MAX_RECONNECT_ATTEMPTS ? reconnectAttempt : undefined;
   const lastError = lostLink ? giveUpReason(message) : null;
+  // A spent budget rests on the terminal's gave-up screen (#9886): the last
+  // attempt's cause in plain words, and the reconnecting screen's Ping host and
+  // Edit connection after Reconnect, so the user can fix what kept failing.
+  const lastFailure = lastError
+    ? connectFailureCauseOf(
+        lastError,
+        backendFamilyFromSessionType(protocol),
+        errorKind === "other" ? {} : { kind: errorKind }
+      )
+    : null;
   return (
     <div className="rd-overlay" data-testid="remote-desktop-overlay-error">
       <ConnectProgress
@@ -495,35 +506,47 @@ export function RemoteDesktopOverlay({
         // Failures the user must act on interrupt; an intentional close
         // (server logoff, closed) is a polite state change (#4514).
         announce={closed ? "polite" : "assertive"}
-        announcement={[`${heading}.`, cause, gaveUpAttempts && reconnectGaveUpText(gaveUpAttempts)]
+        announcement={[
+          `${heading}.`,
+          cause,
+          gaveUpAttempts && reconnectGaveUpText(gaveUpAttempts),
+          lastFailure && (lastFailure.hint?.text ?? lastFailure.message),
+        ]
           .filter(Boolean)
           .join(" ")}
         describedBy={messageId}
         autoFocusPrimaryAction={isActive}
         timeText=""
         actions={
-          <>
-            {/* Reconnect is what an ended session most likely wants: the
-                primary, focused action (#7113). */}
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<RefreshCw size={ICON_SIZE.sm} />}
-              onClick={onReconnect}
-              data-testid="remote-desktop-reconnect"
-            >
-              {connectionVerb("reconnect")}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={<X size={ICON_SIZE.sm} />}
-              onClick={onCloseTab}
-              data-testid="remote-desktop-close-tab"
-            >
-              Close tab
-            </Button>
-          </>
+          <ConnectFailureActions
+            // Reconnect is what an ended session most likely wants: the
+            // primary, focused action (#7113).
+            lead={
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<RefreshCw size={ICON_SIZE.sm} />}
+                onClick={onReconnect}
+                data-testid="remote-desktop-reconnect"
+              >
+                {connectionVerb("reconnect")}
+              </Button>
+            }
+            // After a spent budget, the failure's next steps follow, as on the
+            // reconnecting screen (#9886); a tunnelled host is the gateway's.
+            afterRetry={
+              lastFailure && !via ? (
+                <NetworkStepButton
+                  errorKind={lastFailure.kind}
+                  host={host}
+                  testId="remote-desktop-ended-network-step"
+                />
+              ) : undefined
+            }
+            onEdit={lastFailure ? onEditConnection : undefined}
+            onClose={onCloseTab}
+            testIds={{ edit: "remote-desktop-ended-edit", close: "remote-desktop-close-tab" }}
+          />
         }
       >
         {/* A plain sentence, in body text: the cause, not a raw error dump. */}
@@ -536,7 +559,9 @@ export function RemoteDesktopOverlay({
           gaveUpAttempts={gaveUpAttempts}
           testIdPrefix="remote-desktop"
         />
-        {lastError ? <ConnectErrorDetails error={lastError} /> : null}
+        {lastFailure && (
+          <ConnectFailureCause cause={lastFailure} testId="remote-desktop-ended-last-error" />
+        )}
       </ConnectProgress>
     </div>
   );

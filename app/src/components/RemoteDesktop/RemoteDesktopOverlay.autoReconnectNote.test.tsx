@@ -113,7 +113,7 @@ describe("RemoteDesktopOverlay — why a dropped desktop does not retry (#9544)"
     );
   });
 
-  it("a spent budget says how often termiHub tried; the last error goes behind Details", () => {
+  it("a spent budget says how often termiHub tried, then the last error (#9886)", () => {
     seedRdpTab(true, "conn-rdp");
     render(
       "disconnected",
@@ -127,7 +127,8 @@ describe("RemoteDesktopOverlay — why a dropped desktop does not retry (#9544)"
       `termiHub tried ${MAX_RECONNECT_ATTEMPTS} times and stopped.`
     );
     expect(query(OFF)).toBeNull();
-    expect(query("terminal-connection-error-details")?.textContent).toContain(
+    // Unclassified here (no typed code), so the backend's words are the line.
+    expect(query("remote-desktop-ended-last-error")?.textContent).toContain(
       "Connection refused (os error 61)"
     );
   });

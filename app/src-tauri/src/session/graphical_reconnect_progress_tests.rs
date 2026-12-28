@@ -114,3 +114,34 @@ async fn retry_now_for_an_unknown_session_is_an_error() {
     assert!(h.mgr.retry_reconnect_now("no-such-session").await.is_err());
     h.mgr.disconnect(&h.sid, h.sink.clone()).await.unwrap();
 }
+
+/// A spent budget rests with the last attempt's typed code (#9886), so the
+/// gave-up screen names the cause and offers the same next steps (Ping host,
+/// Edit connection) as the reconnecting screen did for that attempt.
+#[tokio::test(start_paused = true)]
+async fn a_spent_budget_rests_with_the_last_attempts_code() {
+    let unreachable = || {
+        Dial::Err(SessionError::classified(
+            ConnectFailureKind::Unreachable,
+            TYPED_DETAIL,
+        ))
+    };
+    let h = open(
+        serde_json::json!({}),
+        dials(MAX_RECONNECT_ATTEMPTS, unreachable),
+    )
+    .await;
+    h.ctl.drop_stream();
+    wait_until("give up", || {
+        last_state(&h.sink) == Some(GraphicalState::Disconnected)
+    })
+    .await;
+    let last = h.sink.last().expect("a resting state");
+    assert_eq!(last.code, Some(IpcErrorCode::Unreachable));
+    let message = last.message.unwrap_or_default();
+    assert!(
+        message.contains("Reconnect failed after 10 attempts"),
+        "{message}"
+    );
+    assert!(message.contains(TYPED_DETAIL), "{message}");
+}
