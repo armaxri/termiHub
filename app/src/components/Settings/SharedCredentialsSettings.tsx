@@ -1,4 +1,4 @@
-import { t, tf } from "@/i18n/catalog";
+import { t } from "@/i18n/catalog";
 import { useCallback, useState } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
@@ -35,7 +35,6 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { CredentialListRow } from "./CredentialListRow";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { quoteName } from "@/utils/joinWords";
 import { deleteMessage, deleteTitle } from "@/utils/deleteWording";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
 /** "Used by 2 connections" / "Not used". */
@@ -44,21 +43,9 @@ export function usageSummary(usages: NamedCredentialUsage[]): string {
   return `Used by ${usages.length} connection${usages.length === 1 ? "" : "s"}`;
 }
 
-/**
- * Why `name` cannot be the new name of credential `id`: another credential
- * already has it (compared without case), or `null` when it is free.
- */
-export function sharedCredentialNameError(
-  entries: readonly NamedCredentialEntry[],
-  id: string,
-  name: string
-): string | null {
-  const lower = name.trim().toLowerCase();
-  const taken = entries.some(
-    (e) => e.credential.id !== id && e.credential.name.trim().toLowerCase() === lower
-  );
-  return taken ? tf("savedPasswords.shared.nameTaken", { name: quoteName(name.trim()) }) : null;
-}
+import { sharedCredentialNameError } from "./sharedCredentialName";
+
+export { sharedCredentialNameError };
 
 /** A refused delete: the credential and who still uses it. */
 interface InUseRefusal {
@@ -234,7 +221,7 @@ export function SharedCredentialsSettings() {
           </ul>
         </Callout>
       )}
-      <SharedCredentialDialog mode={dialog} onClose={() => setDialog(null)} />
+      <SharedCredentialDialog mode={dialog} entries={entries} onClose={() => setDialog(null)} />
       {/* The shared delete confirmation (#9688). It always asks and offers no
           Undo: a deleted secret cannot be put back. */}
       <ConfirmDeleteDialog

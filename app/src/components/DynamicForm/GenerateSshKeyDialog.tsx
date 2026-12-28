@@ -17,7 +17,7 @@ import {
   useCopyPublicKey,
 } from "@/components/CopyPublicKey";
 import { NewSecretFields } from "@/components/CredentialStorage/NewSecretFields";
-import { validateNewSecret } from "@/utils/newSecretRules";
+import { newSecretOffReason } from "@/utils/newSecretRules";
 import { errorMessage } from "@/utils/errorMessage";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import { generatedPassphraseNote, useKeyPassphraseHandoff } from "./generatedKeyPassphrase";
@@ -30,8 +30,7 @@ import "./SshKeyActions.css";
  */
 function generateOffReason(path: string, passphrase: string, confirm: string): string | null {
   if (path.trim() === "") return "Choose where to save the key.";
-  if (passphrase !== "" && confirm === "") return "Type the passphrase again to confirm it.";
-  return validateNewSecret(passphrase, confirm, { kind: "passphrase", optional: true });
+  return newSecretOffReason(passphrase, confirm, { kind: "passphrase", optional: true });
 }
 
 /** Props for {@link GenerateSshKeyDialog}. */

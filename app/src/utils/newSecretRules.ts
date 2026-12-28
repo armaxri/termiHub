@@ -93,3 +93,22 @@ export function validateNewSecret(
   if (secretLength(secret) < min) return secretTooShortText(kind, min);
   return null;
 }
+
+/**
+ * Why the action that saves a new secret is off (#9319, #9756), or `null`
+ * while it can run: the secret, then its confirmation typed at all, then the
+ * rules of {@link validateNewSecret}. Every dialog's off-reason line asks the
+ * same way.
+ */
+export function newSecretOffReason(
+  secret: string,
+  confirm: string,
+  rules: { kind: SecretKind; min?: number; optional?: boolean }
+): string | null {
+  if (secret !== "" && confirm === "") {
+    return rules.kind === "passphrase"
+      ? t("newSecret.confirmMissing.passphrase")
+      : t("newSecret.confirmMissing.password");
+  }
+  return validateNewSecret(secret, confirm, rules);
+}
