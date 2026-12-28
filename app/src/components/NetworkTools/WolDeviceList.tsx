@@ -1,10 +1,12 @@
 import { useCallback } from "react";
+import { Computer, Save } from "lucide-react";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { useListMoves } from "@/hooks/useListReorder";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
-import { EmptyState } from "@/components/ui";
+import { Button, SidebarEmptyState } from "@/components/ui";
+import { ICON_SIZE } from "@/components/ui/iconSize";
 import { ReorderList } from "@/components/ui/ReorderList";
 import { hiddenWolDevices } from "@/store/hiddenWhileDeleting";
 import type { WolDevice } from "@/types/network";
@@ -32,7 +34,14 @@ export interface WolDeviceListProps {
   commitDelete: (device: WolDevice) => Promise<void>;
   /** Move a device in the stored order (`reorderAndPersist`). */
   reorder: (oldIndex: number, newIndex: number) => unknown;
+  /** Open the save dialog with the form's current device ("Save current"). */
+  onSaveCurrent: () => void;
+  /** Why "Save current" is unavailable (#9739), or `null`. */
+  saveBlocked: string | null;
 }
+
+/** The shared panel-list width (#9739): a list row's actions stay near its name. */
+const PANEL_LIST_CLASS = "ui-panel-list";
 
 /**
  * The Wake-on-LAN panel's saved devices (#9686), on the shared list pieces
@@ -41,6 +50,11 @@ export interface WolDeviceListProps {
  * Space wakes, Delete deletes), in-place rename, the user's order through
  * `useListMoves` and `ReorderList`, and the one delete flow (confirm, then
  * Undo) of `useUndoableDelete`.
+ *
+ * Empty, it is the shared compact first-use empty (#9739) with "Save current"
+ * as its one primary button; with rows, "Save current" follows them. Both say
+ * why while the form cannot be saved, and the list stops at the shared
+ * panel-list width so a row's Wake and "…" stay near its name.
  */
 export function WolDeviceList({
   devices,
@@ -51,6 +65,8 @@ export function WolDeviceList({
   onDuplicate,
   commitDelete,
   reorder,
+  onSaveCurrent,
+  saveBlocked,
 }: WolDeviceListProps) {
   // A deleted device is gone at once and back on Undo; it is removed once the window ends.
   const shown = useWithoutHidden(hiddenWolDevices, devices, itemId);
@@ -96,14 +112,30 @@ export function WolDeviceList({
   return (
     <>
       {shown.length === 0 && (
-        <EmptyState variant="panel" title="No saved devices" data-testid="wol-devices-empty" />
+        // The shared first-use empty (#9739), as the Monitors group's: what the
+        // list is for, and its first step as the one primary button.
+        <SidebarEmptyState
+          compact
+          icon={Computer}
+          title="No saved devices yet"
+          purpose="Save a device to wake it later in one click, without typing its MAC address."
+          primaryAction={{
+            label: "Save current",
+            icon: <Save size={ICON_SIZE.sm} />,
+            onClick: onSaveCurrent,
+            disabledReason: saveBlocked,
+            testId: "wol-save-device",
+          }}
+          className={PANEL_LIST_CLASS}
+          data-testid="wol-devices-empty"
+        />
       )}
       {shown.length > 0 && (
         // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
         <div
           role="tree"
           aria-label="Saved devices"
-          className="wol-devices"
+          className={`wol-devices ${PANEL_LIST_CLASS}`}
           data-testid="wol-devices-list"
           onKeyDown={nav.onKeyDown}
         >
@@ -132,6 +164,19 @@ export function WolDeviceList({
             ))}
           </ReorderList>
         </div>
+      )}
+      {shown.length > 0 && (
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={<Save size={ICON_SIZE.xs} />}
+          onClick={onSaveCurrent}
+          disabledReason={saveBlocked}
+          data-testid="wol-save-device"
+          style={{ alignSelf: "flex-start" }}
+        >
+          Save current
+        </Button>
       )}
       {removal.dialog}
     </>

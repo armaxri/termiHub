@@ -25,7 +25,16 @@ describe("transfer bulk controls parity (#9651)", () => {
   it.each(SURFACES)("%s draws no bulk button or Cancel all confirm of its own", (_, file) => {
     const source = sourceOf(file);
     expect(source).not.toMatch(/pauseAllTransfers|resumeAllTransfers/);
-    expect(source).not.toMatch(/useCancelAllConfirm\(/);
-    expect(source).not.toMatch(/requestCancelAll\b/);
+    expect(source).not.toMatch(/useCancelConfirm\(/);
+    expect(source).not.toMatch(/requestCancel\b/);
+  });
+
+  // A row's and a folder row's own Cancel ask Cancel all's question through
+  // the same hook (#9742), not a copy of its rule or dialog.
+  it.each([
+    ["Cancel all", "TransferBulkControls.tsx"],
+    ["the row Cancel", "TransferRows.tsx"],
+  ])("%s asks through the shared useCancelConfirm", (_, file) => {
+    expect(sourceOf(file)).toMatch(/useCancelConfirm\(\)/);
   });
 });

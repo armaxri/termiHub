@@ -16,6 +16,11 @@ export interface SidebarEmptyAction {
   testId?: string;
   /** Disable the button. */
   disabled?: boolean;
+  /**
+   * Why the step is unavailable (#9739), or `null` while it is available: the
+   * button's `disabledReason`, so it stays reachable and says why.
+   */
+  disabledReason?: string | null;
 }
 
 /** Props for {@link SidebarEmptyState}. */
@@ -89,6 +94,7 @@ export function SidebarEmptyState({
             icon={primaryAction.icon}
             onClick={primaryAction.onClick}
             disabled={primaryAction.disabled}
+            disabledReason={primaryAction.disabledReason}
             data-testid={primaryAction.testId}
           >
             {primaryAction.label}
@@ -101,6 +107,7 @@ export function SidebarEmptyState({
             icon={secondaryAction.icon}
             onClick={secondaryAction.onClick}
             disabled={secondaryAction.disabled}
+            disabledReason={secondaryAction.disabledReason}
             data-testid={secondaryAction.testId}
           >
             {secondaryAction.label}
@@ -113,6 +120,7 @@ export function SidebarEmptyState({
             icon={link.icon}
             onClick={link.onClick}
             disabled={link.disabled}
+            disabledReason={link.disabledReason}
             data-testid={link.testId}
           >
             {link.label}

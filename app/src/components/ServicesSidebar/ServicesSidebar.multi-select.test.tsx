@@ -18,6 +18,7 @@ vi.mock("@/services/embeddedServerApi", () => ({
 import { useAppStore } from "@/store/appStore";
 import { seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { flushAsync } from "@/test/flushAsync";
+import { pressEscapeInDialog } from "@/test/escapeInDialog";
 import { withTooltip } from "@/test/tooltip";
 import { openRowMore } from "@/test/sharedRow";
 import type { EmbeddedServerConfig } from "@/types/embeddedServer";
@@ -241,6 +242,37 @@ describe("service multi-select (#9698)", () => {
     await openRowMore("tunnel-more-c");
     expect(q("tunnel-bulk-delete")).toBeNull();
     expect(q("tunnel-more-rename-c")).not.toBeNull();
+  });
+
+  it("Escape in the bulk-delete confirm keeps the selection (#9721)", async () => {
+    seed();
+    await render();
+    click("tunnel-item-a");
+    click("tunnel-item-c", { shiftKey: true });
+    expect(q("service-selection-count")!.textContent).toContain("3 selected");
+    key(q("tunnel-item-c")!, { key: "Delete" });
+    const dialog = q("confirm-delete-dialog")!;
+    expect(dialog.textContent).toContain("Delete 3 tunnels?");
+    pressEscapeInDialog(dialog);
+    await flushAsync();
+    expect(q("confirm-delete-dialog")).toBeNull();
+    expect(selected()).toEqual(["tunnel-item-a", "tunnel-item-b", "tunnel-item-c"]);
+    expect(q("service-selection-count")!.textContent).toContain("3 selected");
+  });
+
+  it("Escape on a list row clears the selection, Escape elsewhere does not (#9721)", async () => {
+    seed();
+    await render();
+    click("tunnel-item-a");
+    click("tunnel-item-c", { shiftKey: true });
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(selected()).toEqual(["tunnel-item-a", "tunnel-item-b", "tunnel-item-c"]);
+    key(q("tunnel-item-c")!, { key: "Escape" });
+    // The bulk is gone; only the focused row stays drawn picked (#8143).
+    expect(selected()).toEqual(["tunnel-item-c"]);
+    expect(q("service-selection-count")).toBeNull();
   });
 
   it("announces the count through a region mounted before any selection, and the clear (#9722)", async () => {

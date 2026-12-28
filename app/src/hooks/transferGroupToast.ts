@@ -10,7 +10,11 @@ import { frontendLog } from "@/utils/frontendLog";
 import { countOf } from "@/utils/joinWords";
 import { displayAddress } from "@/utils/rawPath";
 import { transferHostLabels, type TransferVerb } from "@/utils/transferHost";
-import { describeTransferFailure } from "@/utils/transferFailure";
+import {
+  describeTransferFailure,
+  transferRetryAdvice,
+  type TransferRetryAdvice,
+} from "@/utils/transferFailure";
 
 /**
  * The one report of a grouped copy (#9403): a folder copy (#9133) or a
@@ -64,6 +68,15 @@ export function terminalFailureReason(
 }
 
 /**
+ * What Retry can do for a failed transfer event (#9743): the rule its
+ * Transfers row reads ({@link transferRetryAdvice}), so a toast never offers a
+ * Retry the row says won't help.
+ */
+export function failureRetryAdvice(progress: TransferProgress): TransferRetryAdvice {
+  return transferRetryAdvice({ error: progress.message, errorCode: progress.code });
+}
+
+/**
  * Retry the failed files of a group from its toast, with the feedback of the
  * panel's group Retry: a retry that changed nothing says so, a refused one
  * gets its own failure toast.
@@ -87,7 +100,9 @@ function retryFailedFiles(ids: readonly string[]): void {
  * - every started file landed: "Downloaded 40 files to ~/Downloads"; a
  *   cancelled file makes it "Downloaded 3 of 5 files to …";
  * - a file failed: "Couldn't upload 12 files to /srv/app", why the first one
- *   failed, how many landed, with **Retry failed** and **Show transfers**;
+ *   failed, how many landed, with **Retry failed (N)** over the files a retry
+ *   may fix and **Show transfers**; when none can (#9743), the row's "Retry
+ *   won't help until …" hint instead, and Show transfers as its button;
  * - nothing landed and nothing failed (the user cancelled it): quiet.
  *
  * A group that landed while its session's summary line is on screen (#5859)
@@ -105,13 +120,31 @@ export function reportSettledGroup(report: TransferGroupReport): void {
   if (failed.length > 0) {
     const first = failed[0].progress;
     const reason = first ? terminalFailureReason(first, transferHostOf(sessionId)) : undefined;
-    const ids = failed.map((f) => f.transferId);
+    const landed = `${doneWord} ${done} of ${countOf(total, "file")}.`;
+    // Retry failed retries and counts only the files a retry may fix, as the
+    // panel's Retry failed (N) does (#8393, #9743).
+    const advice = failed.map((f) => (f.progress ? failureRetryAdvice(f.progress) : undefined));
+    const ids = failed.filter((_, i) => advice[i]?.kind !== "fix-first").map((f) => f.transferId);
+    const title = `Couldn't ${verb} ${countOf(failed.length, "file")} to ${where}`;
+    if (ids.length === 0) {
+      // No failed file can be fixed by a retry: say what must change first.
+      const firstAdvice = advice[0];
+      const hint = firstAdvice?.kind === "fix-first" ? ` ${firstAdvice.hint}` : "";
+      toast.failure({
+        title,
+        reason,
+        next: `${landed}${hint}`,
+        action: show,
+        testId: "transfer-group-failed-toast",
+      });
+      return;
+    }
     toast.failure({
-      title: `Couldn't ${verb} ${countOf(failed.length, "file")} to ${where}`,
+      title,
       reason,
-      next: `${doneWord} ${done} of ${countOf(total, "file")}.`,
+      next: landed,
       action: {
-        label: "Retry failed",
+        label: `Retry failed (${ids.length})`,
         onClick: () => retryFailedFiles(ids),
         testId: "transfer-group-retry",
       },

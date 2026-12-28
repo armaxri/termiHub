@@ -261,9 +261,15 @@ function tintBackgrounds(theme: ThemeDefinition, tint: Tint): [string, string][]
 
 describe("status text never sits on a status tint (#5740)", () => {
   it("finds the tinted chips, badges and banners", () => {
-    expect(PAIRS.length).toBeGreaterThan(25);
+    // The real coverage is the shared primitives: every status tone of the
+    // shared Badge and Callout must be found. Hand-drawn tints keep moving onto
+    // them (#9718, #9715), so the raw count is only a loose scanner sanity floor.
+    expect(PAIRS.length).toBeGreaterThan(15);
     const keys = PAIRS.map((p) => p.key);
-    expect(keys).toContain("components/ui/ui.css :: .ui-badge--success");
+    for (const tone of ["info", "success", "warning", "danger"]) {
+      expect(keys).toContain(`components/ui/ui.css :: .ui-badge--${tone}`);
+      expect(keys).toContain(`components/ui/Callout.css :: .ui-callout--${tone}`);
+    }
     expect(keys).toContain(
       "components/LogViewer/LogViewer.css :: .log-viewer__level-filter--active.log-viewer__level-filter--error"
     );

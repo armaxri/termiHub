@@ -197,6 +197,12 @@ export interface PendingFileBatchConflict {
   folders?: string[];
   /** Files the merges replace inside `folders` (#9154); `null` = unknown. */
   replacedInside?: number | null;
+  /**
+   * `true` when replacing the clashing files can only write them in place
+   * (#9741), as on {@link PendingFileWriteConflict.inPlace}: probed once
+   * per batch, on its first clashing file, since the answer is the server's.
+   */
+  inPlace?: boolean;
 }
 
 /** Whatever the conflict dialog is currently asking about. */
@@ -701,6 +707,22 @@ export function useFileMoveTransfer({
     [mode, sessionId]
   );
 
+  /**
+   * `inPlace` for a batch question (#9741): the replace preview of its first
+   * clashing file (not folder), asked once, since a server either swaps files
+   * safely or does not.
+   */
+  const batchReplaceDetails = useCallback(
+    async (requests: FileWriteRequest[], listing: FileEntry[] | null) => {
+      const clashing = requests.find((r) => {
+        const existing = listing?.find((e) => e.name === r.name);
+        return existing && !existing.isDirectory && !r.isDirectory;
+      });
+      return clashing ? replaceDetails(clashing, listing) : {};
+    },
+    [replaceDetails]
+  );
+
   const requestWrite = useCallback(
     (request: FileWriteRequest): Promise<void> =>
       new Promise<void>((resolve) => {
@@ -846,6 +868,7 @@ export function useFileMoveTransfer({
                 folders,
                 ...(await countWrites(merging, listing ?? [], requests[0])),
               }),
+              ...(await batchReplaceDetails(requests, listing)),
             });
             if (answer.choice === "cancel") return;
             if (answer.choice !== "perItem") applied = answer.choice;
@@ -940,6 +963,7 @@ export function useFileMoveTransfer({
       countWrites,
       mergeDetails,
       replaceDetails,
+      batchReplaceDetails,
     ]
   );
 

@@ -3,7 +3,7 @@ import { reorderKeyShortcuts, reorderShortcutDelta } from "./useListReorder";
 import { useRovingListNav } from "./useRovingListNav";
 import { handleTreeRowActionKey, treeRowKeyShortcuts } from "@/utils/treeRowKeys";
 import type { TreeSelectionResult } from "./useTreeSelection";
-import { extendSelectionDelta, isToggleSelectKey } from "@/components/Sidebar/connectionSelection";
+import { handleSelectionKey, isForeignEscape } from "@/components/Sidebar/connectionSelection";
 
 /**
  * Roving-tabindex props for a single row, spread-friendly for the row element.
@@ -209,6 +209,8 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
       const target = e.target as HTMLElement;
       // A row's menu is portaled out of the list; its keys are its own.
       if (!(e.currentTarget as Node).contains(target)) return;
+      // So is an Escape a dialog, menu or field handled (#9721).
+      if (isForeignEscape(e)) return;
       const index = Number(target.dataset?.rovingIndex);
       const item = Number.isInteger(index) ? items[index] : undefined;
       if (item !== undefined) {
@@ -224,28 +226,20 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
           target
         );
         if (handled) return;
-        // Keyboard multi-select (#9685), as in Connections (#6838): Shift+Up/Down
-        // extends the selection to the next row, Ctrl/Cmd+Space toggles this one.
+        // Keyboard multi-select (#9685): the selection keys every list shares
+        // with Connections, from one helper (#9723).
         const select = actionsRef.current.select;
-        if (select) {
-          const extend = extendSelectionDelta(e);
-          if (extend !== null) {
-            e.preventDefault();
-            const nextIndex = index + extend;
-            const next = items[nextIndex];
-            if (next === undefined) return;
-            focusRow(nextIndex);
-            const nextId = select.idOf(next);
-            if (nextId !== null) select.selection.extendTo(nextId, select.idOf(item));
-            return;
-          }
-          if (isToggleSelectKey(e)) {
-            e.preventDefault();
-            const id = select.idOf(item);
-            if (id !== null) select.selection.toggleItem(id);
-            return;
-          }
-        }
+        if (
+          select &&
+          handleSelectionKey(e, {
+            items,
+            index,
+            idOf: select.idOf,
+            selection: select.selection,
+            focusRow,
+          })
+        )
+          return;
         const delta = actionsRef.current.onMove ? reorderShortcutDelta(e) : null;
         if (delta !== null) {
           e.preventDefault();

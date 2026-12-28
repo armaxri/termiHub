@@ -694,9 +694,10 @@ for (const win of WINDOWS) {
           );
           // #8176: the pill says the row's word for a plugin that crashed.
           await expect(detail.locator("[data-testid=plugin-detail-status]")).toHaveText("Crashed");
-          // #8227, #8286: a crash is a failure, red with the octagon on the banner.
+          // #8227, #8286: a crash is a failure, red with the octagon on the banner;
+          // the pill is the shared danger badge (#9715).
           await expect(detail.locator("[data-testid=plugin-detail-status]")).toHaveClass(
-            /plugin-detail__status--error/
+            /ui-badge--danger/
           );
           await expect(
             detail.locator(

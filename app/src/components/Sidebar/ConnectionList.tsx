@@ -70,8 +70,8 @@ import { useConnectionClipboard } from "./useConnectionClipboard";
 import {
   bulkCountFor,
   bulkTargets,
-  extendSelectionDelta,
-  isToggleSelectKey,
+  handleSelectionKey,
+  isForeignEscape,
   selectedConnectionsInOrder,
 } from "./connectionSelection";
 import {
@@ -110,13 +110,8 @@ import { connectAutomationsLine } from "@/utils/automationDependents";
 import { connectionRowTitle, connectionRowTooltip } from "./connectionRowTooltip";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { describeConnectionDelete, type ConnectionDeleteTarget } from "./connectionDeleteCopy";
-import {
-  captureNeighborFocus,
-  handleTreeRowActionKey,
-  rescueFocusAfterRemoval,
-  treeRowKeyShortcuts,
-  type FocusTarget,
-} from "@/utils/treeRowKeys";
+import { handleTreeRowActionKey, treeRowKeyShortcuts } from "@/utils/treeRowKeys";
+import { captureDeleteFocus } from "@/utils/deleteFocus";
 import { folderDeleteDetails } from "./folderDeleteMessage";
 import { AgentNode } from "./AgentNode";
 import { AGENT_FOLDER_DRAG_TYPE, isAgentDragType } from "./AgentNode/agentTreeModel";
@@ -283,6 +278,12 @@ interface TreeNodeProps extends TreeNavProps {
   /** The names shown at this folder's level, for its label's cut (#6461). */
   siblingNames?: readonly string[];
 }
+
+/** The saved-connections tree, where focus goes after a delete (#9723). */
+const savedTree = () => document.querySelector(`[${SAVED_TREE_ATTRIBUTE}="saved"]`);
+
+/** The id a tree row joins the selection by: a connection's; a folder joins none. */
+const connectionNodeId = (node: VisibleTreeNode) => (node.kind === "connection" ? node.id : null);
 
 const TreeNode = memo(function TreeNode({
   folder,
@@ -1474,6 +1475,8 @@ function ConnectionListView() {
   // connection within its folder instead of moving focus (#4528).
   const handleTreeKeyDown = useCallback(
     (event: React.KeyboardEvent, nodeId: string) => {
+      // An Escape a dialog, menu or field handled is not the tree's (#9721).
+      if (isForeignEscape(event)) return;
       const index = getNodeIndex(nodeId);
       const node = treeNodes[index];
       if (!node) return;
@@ -1486,25 +1489,18 @@ function ConnectionListView() {
         else folderMoveActions.moveBy(node.id, moveDelta);
         return;
       }
-      // Keyboard multi-select (#6838, APG tree): Shift+Up/Down extends the
-      // selection to the next row, Ctrl/Cmd+Space toggles the focused row.
-      const extendDelta = extendSelectionDelta(event);
-      if (extendDelta !== null) {
-        event.preventDefault();
-        const nextIndex = index + extendDelta;
-        const next = treeNodes[nextIndex];
-        if (!next) return;
-        focusRow(nextIndex);
-        if (next.kind === "connection") {
-          extendConnectionSelection(next.id, node.kind === "connection" ? node.id : null);
-        }
+      // Keyboard multi-select (#6838, APG tree): the selection keys every
+      // list shares, from one helper (#9723).
+      if (
+        handleSelectionKey(event, {
+          items: treeNodes,
+          index,
+          idOf: connectionNodeId,
+          selection: { extendTo: extendConnectionSelection, toggleItem: toggleConnectionSelected },
+          focusRow,
+        })
+      )
         return;
-      }
-      if (isToggleSelectKey(event)) {
-        event.preventDefault();
-        if (node.kind === "connection") toggleConnectionSelected(node.id);
-        return;
-      }
       // The folder keys every foldered tree shares (#7907).
       if (
         handleFolderTreeKey(event, {
@@ -1577,35 +1573,44 @@ function ConnectionListView() {
     entity: "connection",
     describe: ({ ids }) => describeConnectionDelete(connections, ids),
     removal: { removeWithUndo: ({ ids }) => deleteConnectionsWithUndo(ids) },
-    onDeleted: ({ ids, focusAfter }) => {
+    onDeleted: ({ ids }) => {
       if (ids.length > 1) clearConnectionSelection();
-      if (focusAfter) rescueFocusAfterRemoval(focusAfter);
     },
   });
   const requestConnectionDelete = connectionDelete.request;
+  // Focus goes on to the next row, and back after Undo: the one path every
+  // list shares (#9723), from the keys and the menu alike.
   const handleDelete = useCallback(
-    (connectionId: string, focusAfter?: FocusTarget) =>
-      requestConnectionDelete({ ids: bulkTargetsFor(connectionId), focusAfter }),
+    (connectionId: string) => {
+      const ids = bulkTargetsFor(connectionId);
+      requestConnectionDelete(
+        { ids },
+        captureDeleteFocus(
+          savedTree(),
+          ids.map((id) => `connection-item-${id}`)
+        )
+      );
+    },
     [requestConnectionDelete, bulkTargetsFor]
   );
 
   const handleDuplicate = connectionClipboard.duplicate;
 
-  const folderDelete = useUndoableDelete<{ id: string; focusAfter?: FocusTarget }>({
+  const folderDelete = useUndoableDelete<{ id: string }>({
     entity: "folder",
     describe: ({ id }) => ({
       name: folders.find((f) => f.id === id)?.name ?? "",
       details: [folderDeleteDetails(folders, allConnections, id)],
     }),
     removal: { removeWithUndo: ({ id }) => deleteFolderWithUndo(id) },
-    onDeleted: ({ focusAfter }) => {
-      if (focusAfter) rescueFocusAfterRemoval(focusAfter);
-    },
   });
   const requestFolderDelete = folderDelete.request;
   const handleDeleteFolder = useCallback(
-    (folderId: string, focusAfter?: FocusTarget) =>
-      requestFolderDelete({ id: folderId, focusAfter }),
+    (folderId: string) =>
+      requestFolderDelete(
+        { id: folderId },
+        captureDeleteFocus(savedTree(), [`folder-toggle-${folderId}`])
+      ),
     [requestFolderDelete]
   );
 
@@ -1686,11 +1691,11 @@ function ConnectionListView() {
           node.kind === "connection"
             ? {
                 onRename: () => connectionRename.start(node.id),
-                onDelete: (row) => handleDelete(node.id, captureNeighborFocus(row)),
+                onDelete: () => handleDelete(node.id),
               }
             : {
                 onRename: () => folderRename.start(node.id),
-                onDelete: (row) => handleDeleteFolder(node.id, captureNeighborFocus(row)),
+                onDelete: () => handleDeleteFolder(node.id),
               }
         );
       if (!handled) handleTreeKeyDown(event, nodeId);

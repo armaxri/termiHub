@@ -18,6 +18,7 @@ import type { TransferSide } from "@/types/generated/TransferSide";
 import { describeFileOpFailure, fileOpFailureKind, type FileOpFailure } from "./fileOpError";
 import type { FileOpFailureKind } from "./fileOpError";
 import { quoteName } from "./joinWords";
+import { permanentFailureHint } from "./permanentFailureHint";
 
 /** What a failed transfer says about itself. */
 export interface TransferFailureSource {
@@ -71,6 +72,34 @@ export function transferFailureKind(
   source: Pick<TransferFailureSource, "errorCode">
 ): FileOpFailureKind {
   return source.errorCode ? fileOpFailureKind({ code: source.errorCode, message: "" }) : "other";
+}
+
+/**
+ * What Retry can do for a failed transfer (#9743):
+ * - `retry`: the cause may go away (a dropped connection, a timeout), or the
+ *   failure carries no reason, so Retry is offered.
+ * - `fix-first`: the cause will not go away by itself (no permission, no free
+ *   space, a missing path); `hint` says what must change first ("Retry won't
+ *   help until …") and no plain Retry is offered.
+ *
+ * A labelled "Retry anyway" for a `fix-first` cause (#9000) would be a field on
+ * that arm, so every surface reading this offers it alike.
+ */
+export type TransferRetryAdvice = { kind: "retry" } | { kind: "fix-first"; hint: string };
+
+/**
+ * The one Retry rule of a failed transfer (#9743), shared by the Transfers
+ * row (its hint line and disabled Retry, #8961), the panel's "Retry failed"
+ * count (#8393) and the failure toasts, so they never give opposite advice.
+ * A typed cause decides (#9130); the engine's words are read only for a
+ * failure that carries none.
+ */
+export function transferRetryAdvice(
+  source: Pick<TransferFailureSource, "errorCode"> & { error?: string | null }
+): TransferRetryAdvice {
+  if (!source.error?.trim()) return { kind: "retry" };
+  const hint = permanentFailureHint(source.error, { kind: transferFailureKind(source) });
+  return hint === null ? { kind: "retry" } : { kind: "fix-first", hint };
 }
 
 /**

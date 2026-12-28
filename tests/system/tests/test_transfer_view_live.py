@@ -71,6 +71,8 @@ WAITING_REMOTE = "transfer-view-waiting-remote"
 REMOTE_PICKER = "transfer-view-remote-picker"
 COPY_TO_REMOTE = "transfer-view-copy-to-remote"
 CANCEL = "transfer-cancel"
+#: A cancel that discards 100 MB or more asks first (#9742).
+CANCEL_CONFIRM = "transfer-cancel-dialog-confirm"
 INSECURE_FTP_WARNING = "insecure-ftp-warning"
 WARNING_CANCEL = "confirm-dialog-cancel"
 WARNING_CONFIRM = "confirm-dialog-confirm"
@@ -131,7 +133,11 @@ class TestTransferViewLive(
             for path in self._remote_paths:
                 try:
                     self._host.remove_path(path)
-                except (ContainerRuntimeUnavailable, ComposeFixtureFailed, NativeSshExecError):
+                except (
+                    ContainerRuntimeUnavailable,
+                    ComposeFixtureFailed,
+                    NativeSshExecError,
+                ):
                     pass
 
     # -- helpers -----------------------------------------------------------------
@@ -153,7 +159,11 @@ class TestTransferViewLive(
     def _view_tab_id(self) -> str:
         return self.wait(
             lambda: next(
-                (t["id"] for t in self._all_tabs() if t.get("contentType") == "transfer-view"),
+                (
+                    t["id"]
+                    for t in self._all_tabs()
+                    if t.get("contentType") == "transfer-view"
+                ),
                 None,
             ),
             what="the transfer-view tab",
@@ -187,6 +197,7 @@ class TestTransferViewLive(
     def _point_local_pane(self) -> None:
         # Forward slashes: the local listing accepts them on Windows too (#2683).
         target = str(self._local).replace("\\", "/")
+
         # The bar is breadcrumbs until clicked: the current folder's crumb opens
         # the path editor (#5540, #5541), as does the empty space after the
         # segments. That space is 0px wide once the crumbs fill the bar (#7036),
@@ -205,9 +216,13 @@ class TestTransferViewLive(
             leaf = f"transfer-pane-local-crumb-{shown.rsplit('/', 1)[-1] or '/'}"
             return leaf if self.driver.exists(leaf) else None
 
-        self.driver.click(self.wait(leaf_crumb, what="the local pane's current-folder crumb"))
+        self.driver.click(
+            self.wait(leaf_crumb, what="the local pane's current-folder crumb")
+        )
         field = "transfer-pane-local-path-input"
-        self.wait(lambda: self.driver.exists(field), what="the local pane's path editor")
+        self.wait(
+            lambda: self.driver.exists(field), what="the local pane's path editor"
+        )
         self.driver.type(field, target)
         self.driver.press_key("Enter", field)
         self.wait(
@@ -223,7 +238,9 @@ class TestTransferViewLive(
         bare ``transfer-row-status`` read could hit another transfer's row.
         """
         if self._transfers_sub_id is None:
-            self._transfers_sub_id = self.projection_subscribe("transfers")["subscriptionId"]
+            self._transfers_sub_id = self.projection_subscribe("transfers")[
+                "subscriptionId"
+            ]
         cache = self.driver.projection_state(self._transfers_sub_id).get("cache") or {}
         queue = (cache.get("view") or {}).get("queue") or {}
         return next((e for e in queue.values() if e.get("path") == remote_path), None)
@@ -263,8 +280,10 @@ class TestTransferViewLive(
         self.driver.click(COPY_TO_REMOTE)
 
         self.wait(
-            lambda: self._host.path_exists(remote_path)
-            and self._host.read_file(remote_path) == content,
+            lambda: (
+                self._host.path_exists(remote_path)
+                and self._host.read_file(remote_path) == content
+            ),
             what="the file to land on the host byte for byte",
         )
         self.wait_for_transfer_pane_row("remote", name)
@@ -273,19 +292,25 @@ class TestTransferViewLive(
         name = unique_name("tv-dir")
         remote_dir = self._remote(name)
         self._host.write_file(f"{remote_dir}/top.txt", "top\n", user=SSH_USERNAME)
-        self._host.write_file(f"{remote_dir}/sub/nested.txt", "nested\n", user=SSH_USERNAME)
+        self._host.write_file(
+            f"{remote_dir}/sub/nested.txt", "nested\n", user=SSH_USERNAME
+        )
 
         self._open_view()
         self.wait_for_transfer_pane_row("remote", name)
-        self.driver.drag_to(transfer_pane_row_testid("remote", name), "transfer-pane-local")
+        self.driver.drag_to(
+            transfer_pane_row_testid("remote", name), "transfer-pane-local"
+        )
 
         top = self._local / name / "top.txt"
         nested = self._local / name / "sub" / "nested.txt"
         self.wait(
-            lambda: top.is_file()
-            and nested.is_file()
-            and top.read_bytes() == b"top\n"
-            and nested.read_bytes() == b"nested\n",
+            lambda: (
+                top.is_file()
+                and nested.is_file()
+                and top.read_bytes() == b"top\n"
+                and nested.read_bytes() == b"nested\n"
+            ),
             what="the dragged folder's tree to land locally",
         )
         self.wait_for_transfer_pane_row("local", name)
@@ -303,21 +328,41 @@ class TestTransferViewLive(
 
         # Earlier rows are settled (no Cancel), so the only Cancel is this upload's.
         self.wait(
-            lambda: (self._transfer_to(remote_path) or {}).get("state") in ("queued", "active")
-            and self.driver.exists(CANCEL),
+            lambda: (
+                (self._transfer_to(remote_path) or {}).get("state")
+                in ("queued", "active")
+                and self.driver.exists(CANCEL)
+            ),
             what="the running upload's Cancel",
         )
         self.driver.click(CANCEL)
-        entry = self.wait(
-            lambda: (lambda e: e if e and e.get("state") not in ("queued", "active") else None)(
-                self._transfer_to(remote_path)
+        # Once 100 MB or more is copied, the row's Cancel asks first (#9742).
+        self.wait(
+            lambda: (
+                self.driver.exists(CANCEL_CONFIRM)
+                or (self._transfer_to(remote_path) or {}).get("state")
+                not in ("queued", "active")
             ),
+            what="the cancel to ask or to land",
+        )
+        if self.driver.exists(CANCEL_CONFIRM):
+            self.driver.click(CANCEL_CONFIRM)
+        entry = self.wait(
+            lambda: (
+                lambda e: (
+                    e if e and e.get("state") not in ("queued", "active") else None
+                )
+            )(self._transfer_to(remote_path)),
             what="the upload to settle",
         )
-        assert entry["state"] == "cancelled", f"the upload settled as {entry['state']!r}"
+        assert entry["state"] == "cancelled", (
+            f"the upload settled as {entry['state']!r}"
+        )
         # Settled, not finished: the host never holds the whole file.
         size = self._host.file_size(remote_path)
-        assert size is None or size < LARGE_BYTES, f"the cancelled upload completed ({size} B)"
+        assert size is None or size < LARGE_BYTES, (
+            f"the cancelled upload completed ({size} B)"
+        )
 
     def test_closing_the_ssh_tab_then_picking_another_remote(self):
         name = f"{unique_name('tv-repick')}.txt"
@@ -330,14 +375,19 @@ class TestTransferViewLive(
         self.close_tab(first)
         self.wait(lambda: first not in self.tab_ids(), what="the SSH tab to close")
         self.switch_to_tab(view)
-        self.wait(lambda: self.driver.exists(NO_REMOTE), what="the view to ask for a remote")
+        self.wait(
+            lambda: self.driver.exists(NO_REMOTE), what="the view to ask for a remote"
+        )
 
         # A new session becomes selectable; picking it browses its home.
         second = self._connect()
         self.switch_to_tab(view)
         self.wait(lambda: self.driver.exists(VIEW), what="the transfer view")
         self.driver.select(REMOTE_PICKER, picker_tab_option(second))
-        self.wait(lambda: not self.driver.exists(NO_REMOTE), what="the picked remote to attach")
+        self.wait(
+            lambda: not self.driver.exists(NO_REMOTE),
+            what="the picked remote to attach",
+        )
         self.wait_for_transfer_pane_row("remote", name)
 
     def test_picking_a_saved_connection_connects_and_pairs_it(self):
@@ -358,13 +408,22 @@ class TestTransferViewLive(
 
         first = self._open_view()
         view = self._view_tab_id()
-        self.wait(lambda: self._paired_remote(view) == first, what="the view to pair the SSH tab")
+        self.wait(
+            lambda: self._paired_remote(view) == first,
+            what="the view to pair the SSH tab",
+        )
 
         # Typing part of the saved name narrows the picker to it, in Saved.
         shown = self._picker_shows("tv-saved")
-        assert picker_saved_option(ssh_id) in shown, f"the saved SSH connection is missing: {shown}"
-        assert picker_tab_option(first) not in shown, f"the open tab should not match: {shown}"
-        assert picker_saved_option(ftp_id) not in shown, f"the FTP one should not match: {shown}"
+        assert picker_saved_option(ssh_id) in shown, (
+            f"the saved SSH connection is missing: {shown}"
+        )
+        assert picker_tab_option(first) not in shown, (
+            f"the open tab should not match: {shown}"
+        )
+        assert picker_saved_option(ftp_id) not in shown, (
+            f"the FTP one should not match: {shown}"
+        )
 
         # Picking it connects it (the sidebar's password prompt), then pairs.
         before = set(self.tab_ids())
@@ -396,11 +455,17 @@ class TestTransferViewLive(
             lambda: self._try_select(REMOTE_PICKER, picker_saved_option(ftp_id)),
             what="the saved FTP connection to pick",
         )
-        self.wait(lambda: self.driver.exists(INSECURE_FTP_WARNING), what="the insecure-FTP warning")
-        assert set(self.tab_ids()) == tabs, "the FTP connection opened before the warning"
+        self.wait(
+            lambda: self.driver.exists(INSECURE_FTP_WARNING),
+            what="the insecure-FTP warning",
+        )
+        assert set(self.tab_ids()) == tabs, (
+            "the FTP connection opened before the warning"
+        )
         self.driver.click(WARNING_CANCEL)
         self.wait(
-            lambda: not self.driver.exists(INSECURE_FTP_WARNING), what="the warning to close"
+            lambda: not self.driver.exists(INSECURE_FTP_WARNING),
+            what="the warning to close",
         )
         assert set(self.tab_ids()) == tabs, "Cancel still opened the FTP connection"
         assert self._paired_remote(view) == second, "Cancel changed the pairing"
@@ -413,7 +478,10 @@ class TestTransferViewLive(
             lambda: self._try_select(REMOTE_PICKER, picker_saved_option(ftp_id)),
             what="the saved FTP connection to pick again",
         )
-        self.wait(lambda: self.driver.exists(INSECURE_FTP_WARNING), what="the insecure-FTP warning")
+        self.wait(
+            lambda: self.driver.exists(INSECURE_FTP_WARNING),
+            what="the insecure-FTP warning",
+        )
         self.driver.click(WARNING_CONFIRM)
         self.wait(
             lambda: next((t for t in self.tab_ids() if t not in tabs), None),
@@ -421,8 +489,11 @@ class TestTransferViewLive(
         )
         self.switch_to_tab(view)
         self.wait(
-            lambda: self.driver.exists(WAITING_REMOTE)
-            and self.driver.get_text(WAITING_REMOTE) == f"Waiting for {saved_ftp} to connect.",
+            lambda: (
+                self.driver.exists(WAITING_REMOTE)
+                and self.driver.get_text(WAITING_REMOTE)
+                == f"Waiting for {saved_ftp} to connect."
+            ),
             what="the pane to wait for the FTP connection",
         )
         assert self._paired_remote(view) is None, "the pane kept the SSH pairing"

@@ -113,7 +113,7 @@ describe("useTreeSelection", () => {
     expect(latest.selectedIds.size).toBe(0);
   });
 
-  it("clears selection on Escape key", () => {
+  it("keeps the selection on an Escape outside the list (#9721)", () => {
     act(() => {
       root.render(
         createElement(SelectionHarness, { flatIds: FLAT, onResult: (r) => (latest = r) })
@@ -121,9 +121,10 @@ describe("useTreeSelection", () => {
     });
     act(() => latest.handleItemClick("b", makeEvent()));
     act(() => {
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
-    expect(latest.selectedIds.size).toBe(0);
+    // The list's row key handler clears on Escape; the hook never does.
+    expect([...latest.selectedIds]).toEqual(["b"]);
   });
 
   it("clears selection when clicking empty area", () => {
@@ -134,7 +135,9 @@ describe("useTreeSelection", () => {
     });
     act(() => latest.handleItemClick("b", makeEvent()));
     const div = document.createElement("div");
-    act(() => latest.handleAreaClick({ target: div } as unknown as React.MouseEvent));
+    act(() =>
+      latest.handleAreaClick({ target: div, currentTarget: div } as unknown as React.MouseEvent)
+    );
     expect(latest.selectedIds.size).toBe(0);
   });
 
@@ -148,23 +151,40 @@ describe("useTreeSelection", () => {
     const btn = document.createElement("button");
     btn.className = "connection-tree__item";
     document.body.appendChild(btn);
-    act(() => latest.handleAreaClick({ target: btn } as unknown as React.MouseEvent));
+    act(() =>
+      latest.handleAreaClick({ target: btn, currentTarget: btn } as unknown as React.MouseEvent)
+    );
     expect(latest.selectedIds.size).toBe(1);
     document.body.removeChild(btn);
   });
 
-  it("removes Escape listener on unmount", () => {
-    const removeSpy = vi.spyOn(document, "removeEventListener");
+  it("adds no document keydown listener (#9721)", () => {
+    const addSpy = vi.spyOn(document, "addEventListener");
     act(() => {
       root.render(
         createElement(SelectionHarness, { flatIds: FLAT, onResult: (r) => (latest = r) })
       );
     });
-    act(() => root.unmount());
-    expect(removeSpy).toHaveBeenCalledWith("keydown", expect.any(Function));
-    removeSpy.mockRestore();
-    // Prevent afterEach from double-unmounting
-    root = createRoot(document.createElement("div"));
+    expect(addSpy).not.toHaveBeenCalledWith("keydown", expect.any(Function));
+    addSpy.mockRestore();
+  });
+
+  it("ignores a click from a menu or dialog portaled out of the tree (#9721)", () => {
+    act(() => {
+      root.render(
+        createElement(SelectionHarness, { flatIds: FLAT, onResult: (r) => (latest = r) })
+      );
+    });
+    act(() => latest.handleItemClick("b", makeEvent()));
+    const tree = document.createElement("div");
+    const portaled = document.createElement("div");
+    act(() =>
+      latest.handleAreaClick({
+        target: portaled,
+        currentTarget: tree,
+      } as unknown as React.MouseEvent)
+    );
+    expect([...latest.selectedIds]).toEqual(["b"]);
   });
 
   it("uses new anchor for next Shift+Click after plain click", () => {

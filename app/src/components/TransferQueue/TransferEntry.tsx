@@ -12,9 +12,8 @@ import {
 import { formatBytes, formatElapsed } from "@/utils/formatters";
 import { TransferControls } from "./TransferControls";
 import { revealDownload, revealDownloadLabel, revealableDownloadPath } from "./revealDownload";
-import { permanentFailureHint } from "@/utils/permanentFailureHint";
 import { hasSeparateDetail, type FileOpFailure } from "@/utils/fileOpError";
-import { describeTransferFailure, transferFailureKind } from "@/utils/transferFailure";
+import { describeTransferFailure, transferRetryAdvice } from "@/utils/transferFailure";
 import { transferDirectionLabel } from "@/utils/transferHost";
 import { failureLeftoverText } from "./transferLeftover";
 
@@ -176,7 +175,7 @@ function asSentence(text: string): string {
  * end that failed, worded like a failed file operation ("Couldn't save
  * “a.pdf” on this computer: you don't have permission."), or the engine's
  * words when the cause is unknown (an event that carries no code). `null` for every other row, and for a
- * failed row that carries no error. The {@link permanentFailureHint} is not
+ * failed row that carries no error. The {@link transferPermanentFailureHint} is not
  * part of it: it has its own line so cutting a long reason never hides it
  * (#6553).
  */
@@ -200,12 +199,13 @@ export function failureDetailText(entry: TransferEntry): string | null {
  * The "Retry won't help" hint of a failed row (#6522), or `null` when Retry may
  * help: a failed row whose reason is transient, or that carries no reason. The
  * row's hint line and the panel's "Retry failed" count share it (#8393), so the
- * bulk action never retries a row that says Retry won't help. A typed cause
- * decides (#9130); the reason's text is read only for a row that has none.
+ * bulk action never retries a row that says Retry won't help. It reads the
+ * one Retry rule the failure toasts read too ({@link transferRetryAdvice}, #9743).
  */
 export function transferPermanentFailureHint(entry: TransferEntry): string | null {
-  if (entry.state !== "failed" || !entry.error?.trim()) return null;
-  return permanentFailureHint(entry.error, { kind: transferFailureKind(entry) });
+  if (entry.state !== "failed") return null;
+  const advice = transferRetryAdvice(entry);
+  return advice.kind === "fix-first" ? advice.hint : null;
 }
 
 /**
@@ -310,7 +310,7 @@ interface FailureDetailsProps {
   hintId: string;
   /** The reason sentence (see {@link failureReasonText}). */
   reason: string;
-  /** The {@link permanentFailureHint}, or `null` when Retry may help. */
+  /** The {@link transferPermanentFailureHint}, or `null` when Retry may help. */
   hint: string | null;
   /** The engine's words behind a typed reason (see {@link failureDetailText}). */
   detail: string | null;

@@ -67,13 +67,13 @@ describe("WolPanel — Button migration", () => {
     vi.clearAllMocks();
   });
 
-  it("renders the no-saved-devices state as a silent EmptyState panel (#4382, #8591)", async () => {
+  it("renders the no-saved-devices state as the shared, silent first-use empty (#9739, #8591)", async () => {
     await renderPanel();
     const empty = container.querySelector('[data-testid="wol-devices-empty"]');
-    expect(empty?.classList.contains("ui-empty--panel")).toBe(true);
+    expect(empty?.classList.contains("ui-empty--sidebar-compact")).toBe(true);
     // A persistent placeholder, not the result of a user action: no live role.
     expect(empty?.hasAttribute("role")).toBe(false);
-    expect(empty?.textContent).toBe("No saved devices");
+    expect(empty?.querySelector(".ui-empty__title")?.textContent).toBe("No saved devices yet");
     expect(await checkA11y(container)).toHaveNoViolations();
   });
 

@@ -5,6 +5,7 @@ import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { BLOCKED_GLYPH } from "@/components/Sidebar/wordMark";
 import { Button, Callout, ConfirmDialog, Select, toast } from "@/components/ui";
 import type { ConfirmFooterAction } from "@/components/ui/ConfirmDialog";
+import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAppStore } from "@/store/appStore";
 import { locateTab, showEditorTab } from "@/utils/showEditorTab";
 import { cancelQuit, quitWindowReady } from "@/services/api";
@@ -491,7 +492,7 @@ function DecisionDialog({ request, windowLosses }: DecisionDialogProps) {
             <>
               <CloseLossPill
                 tone="lose"
-                icon={<BLOCKED_GLYPH className="li" aria-hidden="true" />}
+                icon={<BLOCKED_GLYPH size={ICON_SIZE.xs} aria-hidden="true" />}
                 testId="close-window-decision-outcome-blocked"
               >
                 Can&apos;t be moved

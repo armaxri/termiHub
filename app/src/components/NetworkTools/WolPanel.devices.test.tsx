@@ -32,10 +32,13 @@ const api = vi.hoisted(() => ({
 vi.mock("@/services/networkApi", () => api);
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 
-const { toastInfo } = vi.hoisted(() => ({ toastInfo: vi.fn() }));
+const { toastInfo, toastFailure } = vi.hoisted(() => ({
+  toastInfo: vi.fn(),
+  toastFailure: vi.fn(),
+}));
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
-  return { ...actual, toast: { ...actual.toast, info: toastInfo } };
+  return { ...actual, toast: { ...actual.toast, info: toastInfo, failure: toastFailure } };
 });
 
 import { WolPanel } from "./WolPanel";
@@ -223,5 +226,57 @@ describe("WolPanel saved devices on the shared list (#9686)", () => {
       (el) => el.textContent
     );
     expect(names).toEqual(["Desk", "NAS"]);
+  });
+});
+
+describe("WolPanel row Wake feedback stays with the row (#9738)", () => {
+  /** Fill the form's MAC and press its Send; the async Button absorbs a throw. */
+  async function sendFromForm(mac: string) {
+    typeIn(q<HTMLInputElement>("wol-mac")!, mac);
+    await act(async () => q<HTMLButtonElement>("wol-send")!.click());
+    await flush();
+  }
+
+  /** No form notice and no form field marked as the rejected value. */
+  function expectFormUntouched() {
+    expect(q("wol-error")).toBeNull();
+    expect(document.querySelector(".network-error")).toBeNull();
+    expect(q("wol-mac")!.getAttribute("aria-invalid")).not.toBe("true");
+    expect(q("wol-broadcast")!.getAttribute("aria-invalid")).not.toBe("true");
+  }
+
+  it("clears a failed form Send's notice when a row Wake succeeds", async () => {
+    await renderPanel([device("a", "NAS")]);
+    api.networkWolSend.mockRejectedValueOnce(new Error("Network is unreachable"));
+    await sendFromForm("AA:BB:CC:DD:EE:FF");
+    expect(q("wol-error")).not.toBeNull();
+
+    pressOnRow(row("a"), " ");
+    await flush();
+
+    expect(api.networkWolSend).toHaveBeenLastCalledWith("11:22:33:44:55:66", "192.168.1.255", 7);
+    expect(toastInfo).toHaveBeenCalledWith("Packet sent to NAS", expect.anything());
+    expectFormUntouched();
+    expect(q("wol-sent")).toBeNull();
+  });
+
+  it("reports a failed row Wake once, as its toast, and marks no form field", async () => {
+    await renderPanel([device("a", "NAS")]);
+    await sendFromForm("AA:BB:CC:DD:EE:FF");
+    expect(q("wol-sent")).not.toBeNull();
+
+    api.networkWolSend.mockRejectedValueOnce(
+      new Error("Invalid parameter: broadcast address 192.168.1.255 is not reachable")
+    );
+    pressOnRow(row("a"), " ");
+    await flush();
+
+    expect(toastFailure).toHaveBeenCalledTimes(1);
+    expect(toastFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ title: expect.stringMatching(/^Couldn't wake .NAS.$/) })
+    );
+    // The earlier form Send's line is about a different send: it goes too.
+    expect(q("wol-sent")).toBeNull();
+    expectFormUntouched();
   });
 });

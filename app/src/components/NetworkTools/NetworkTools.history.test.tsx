@@ -182,7 +182,7 @@ describe("DnsLookupPanel run history", () => {
 
 describe("WolPanel run history", () => {
   it("records each magic-packet send", async () => {
-    await act(async () => root.render(<WolPanel />));
+    await act(async () => root.render(withTooltip(<WolPanel />)));
     const mac = q("wol-mac") as HTMLInputElement;
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;

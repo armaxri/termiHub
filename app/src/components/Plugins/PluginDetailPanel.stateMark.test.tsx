@@ -66,6 +66,9 @@ const PARSER: Partial<PluginManifest> = {
   extensions: { protocolParser: { name: "hex", description: "Hex", entryPoint: "parser.js" } },
 };
 
+/** The shared badge tone the detail pill draws for each row-mark tone (#9715). */
+const BADGE_TONE = { error: "danger", warning: "warning", muted: "neutral" } as const;
+
 /** The fixture plugins: what the row mark and the page say for each. */
 const CASES = [
   {
@@ -178,7 +181,8 @@ describe("the plugin page says its state with the row's mark (#8227)", () => {
     expect(pill).not.toBeNull();
     // The same tone…
     expect(mark!.className).toContain(`tree-row-mark--${c.tone}`);
-    expect(pill!.className).toContain(`plugin-detail__status--${c.tone}`);
+    // …drawn as the shared badge's tone (#9715)…
+    expect(pill!.className).toContain(`ui-badge--${BADGE_TONE[c.tone]}`);
     // …the same word…
     expect(mark!.getAttribute("aria-label")).toMatch(new RegExp(`^${c.word}\\b`));
     expect(pill!.textContent).toBe(c.word);
@@ -210,7 +214,7 @@ describe("the plugin page says its state with the row's mark (#8227)", () => {
     const { mark, pill } = renderBoth(plugin("active"));
     expect(mark).toBeNull();
     expect(pill?.textContent).toBe("On");
-    expect(pill?.className).toContain("plugin-detail__status--success");
+    expect(pill?.className).toContain("ui-badge--success");
     expect(pill?.querySelector(".status-dot--connected")).not.toBeNull();
   });
 
