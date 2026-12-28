@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { BreakableToken, ConfirmDialog, RadioGroup } from "@/components/ui";
+import { BreakableToken, Callout, ConfirmDialog, RadioGroup } from "@/components/ui";
+import { tf } from "@/i18n/catalog";
 import {
   isBatchConflict,
   isWriteConflict,
@@ -117,17 +118,36 @@ function writeMessage(pending: PendingFileWriteConflict): string {
 function inPlaceWarning(pending: PendingFileWriteConflict | null): string | null {
   if (!pending?.inPlace || pending.conflicts === null) return null;
   if (isMerge(pending) || isBlockedRename(pending)) return null;
-  return `This server can\u2019t swap files safely; if the ${pending.verb.toLowerCase()} stops, ${quoteName(pending.name)} is left incomplete.`;
+  return tf("transfer.conflict.inPlace.one", {
+    verb: pending.verb.toLowerCase(),
+    name: quoteName(pending.name),
+  });
 }
 
-/** The in-place warning (#9214) under a prompt's message, when there is one. */
-function InPlaceWarning({ pending }: { pending: PendingFileWriteConflict | null }) {
-  const warning = inPlaceWarning(pending);
+/**
+ * The multi-file question's in-place warning (#9741): its "replace" choice
+ * writes the clashing files in place, or `null` when the server swaps files
+ * safely, could not tell, or the destination could not be listed.
+ */
+function batchInPlaceWarning(pending: PendingFileBatchConflict | null): string | null {
+  if (!pending?.inPlace || pending.conflicts === null) return null;
+  return tf("transfer.conflict.inPlace", { verb: pending.verb.toLowerCase() });
+}
+
+/**
+ * The in-place warning (#9214) under a prompt's message, when there is one:
+ * the shared warning `Callout` (#9741), the same in every conflict prompt.
+ */
+function InPlaceWarning({ warning }: { warning: string | null }) {
   if (!warning) return null;
   return (
-    <p className="file-move-conflict__in-place" data-testid="file-move-conflict-in-place">
+    <Callout
+      tone="warning"
+      className="file-move-conflict__callout"
+      data-testid="file-move-conflict-in-place"
+    >
       {warning}
-    </p>
+    </Callout>
   );
 }
 
@@ -363,6 +383,7 @@ function BatchConflictDialog({
       onConfirm={() => onAnswer({ choice })}
       onCancel={cancel}
     >
+      <InPlaceWarning warning={batchInPlaceWarning(pending)} />
       <RadioGroup
         className="file-move-conflict__choices"
         aria-label="Items that already exist"
@@ -430,7 +451,7 @@ function BatchItemConflictDialog({
       onConfirm={() => answer("replace")}
       onCancel={() => onAnswer({ choice: "cancel" })}
     >
-      <InPlaceWarning pending={pending} />
+      <InPlaceWarning warning={inPlaceWarning(pending)} />
       <FileConflictDetails existing={pending.existing} incoming={pending.incoming} />
     </ConfirmDialog>
   );
@@ -506,7 +527,7 @@ export function FileMoveConflictDialog({
       onConfirm={onConfirm}
       onCancel={onCancel}
     >
-      <InPlaceWarning pending={write} />
+      <InPlaceWarning warning={inPlaceWarning(write)} />
       {write && <FileConflictDetails existing={write.existing} incoming={write.incoming} />}
     </ConfirmDialog>
   );
