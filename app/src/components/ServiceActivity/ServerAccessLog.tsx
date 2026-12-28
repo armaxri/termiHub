@@ -1,7 +1,14 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Copy, Trash2 } from "lucide-react";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
-import { Button, EmptyState, SearchInput, toast } from "@/components/ui";
+import {
+  BreakableToken,
+  Button,
+  EmptyState,
+  InlineStatus,
+  SearchInput,
+  toast,
+} from "@/components/ui";
 import { useEmbeddedServerActivity } from "@/hooks/useEmbeddedServerActivity";
 import { formatBytes, formatServiceClock } from "@/utils/formatters";
 import { t, tf } from "@/i18n/catalog";
@@ -11,6 +18,10 @@ import type { AccessLogEntry, DetailedServerStats, TopEntry } from "@/types/embe
 import type { HostChoice } from "@/utils/hostChoice";
 import { isAgentHost } from "@/utils/runLocation";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { failureGlyph } from "@/components/Sidebar/wordMark";
+import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
+import { deleteWithUndo, withoutHidden } from "@/utils/undoableDelete";
+import { hiddenAccessLogEntries } from "@/store/hiddenWhileDeleting";
 import { CurrentTransfers } from "./CurrentTransfers";
 import "./ServerAccessLog.css";
 import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
@@ -98,6 +109,11 @@ export function entryToTsv(entry: AccessLogEntry): string {
 
 const TSV_HEADER = "time\tclient\tuser\tmethod\tpath\tstatus\tbytes\tduration_ms\tdetail";
 
+/** An entry's id in {@link hiddenAccessLogEntries}: seq is unique per server only. */
+export function accessLogEntryId(serverId: string, seq: number): string {
+  return `${serverId}:${seq}`;
+}
+
 function timeOf(timestamp: string): string {
   return formatServiceClock(timestamp) || timestamp;
 }
@@ -146,14 +162,20 @@ function TopList({ title, items }: { title: string; items: TopEntry[] }) {
 export function ServerAccessLog({ serverId, live, hostAgent }: Props) {
   const { view, available, error, clear, retry } = useEmbeddedServerActivity(serverId, live);
   const [filter, setFilter] = useState("");
+  const hiddenIds = hiddenAccessLogEntries((s) => s.ids);
 
+  // The requests not inside a Clear's Undo window (#9822).
+  const shown = useMemo(
+    () => withoutHidden(view.entries, hiddenIds, (e) => accessLogEntryId(serverId, e.seq)),
+    [view.entries, hiddenIds, serverId]
+  );
   const visible = useMemo(
     () =>
-      view.entries
+      shown
         .filter((e) => entryMatches(e, filter))
         .slice()
         .reverse(),
-    [view.entries, filter]
+    [shown, filter]
   );
 
   const handleCopy = async () => {
@@ -167,12 +189,25 @@ export function ServerAccessLog({ serverId, live, hostAgent }: Props) {
     }
   };
 
-  const handleClear = async () => {
-    try {
-      await clear();
-    } catch (err) {
-      toast.failure({ title: "Couldn't clear the requests", reason: err });
-    }
+  // Clear goes through the one delete-with-Undo flow (#9822, as #9687): the
+  // requests go at once and come back on Undo; the log is cleared only once
+  // the Undo window ends. A failed clear shows them again and says why.
+  const handleClear = () => {
+    const ids = shown.map((e) => accessLogEntryId(serverId, e.seq));
+    const deferred = deleteWithUndo({
+      hidden: hiddenAccessLogEntries,
+      id: ids,
+      commit: clear,
+      message: t("server.activity.cleared"),
+      failureTitle: t("server.activity.clear.failed"),
+      alreadyDeleted: t("server.activity.clear.already"),
+      testId: `server-activity-clear-undo-${serverId}`,
+    });
+    // Once cleared, the requests are gone from the log: nothing is left to hide.
+    deferred.promise.then(
+      () => ids.forEach((id) => hiddenAccessLogEntries.getState().show(id)),
+      () => {}
+    );
   };
 
   const panel = (content: ReactNode) => (
@@ -260,7 +295,7 @@ export function ServerAccessLog({ serverId, live, hostAgent }: Props) {
           variant="ghost"
           size="xs"
           icon={<Trash2 size={ICON_SIZE.xs} />}
-          errorToast={false}
+          disabled={shown.length === 0}
           aria-label={t("server.activity.clear.label")}
           onClick={handleClear}
           data-testid={`server-activity-clear-${serverId}`}
@@ -268,11 +303,13 @@ export function ServerAccessLog({ serverId, live, hostAgent }: Props) {
           {t("server.activity.clear")}
         </Button>
       </div>
-      {error && <span className="server-access-log__error">{error}</span>}
+      {error && (
+        <InlineStatus kind="error" message={error} testId={`server-activity-error-${serverId}`} />
+      )}
       {visible.length === 0 ? (
         <EmptyState
-          announce={view.entries.length > 0}
-          title={view.entries.length === 0 ? "No requests yet" : noResultsLabel("requests", filter)}
+          announce={shown.length > 0}
+          title={shown.length === 0 ? "No requests yet" : noResultsLabel("requests", filter)}
           data-testid={`server-activity-empty-${serverId}`}
         />
       ) : (
@@ -286,13 +323,19 @@ export function ServerAccessLog({ serverId, live, hostAgent }: Props) {
                   : "server-activity__row server-activity__row--error"
               }
               data-testid={`server-activity-row-${e.seq}`}
-              title={e.detail}
             >
               <span className="server-activity__time">{timeOf(e.timestamp)}</span>
               <span className="server-activity__mono">
                 {e.method} {e.path ?? ""}
               </span>
-              <span className="server-activity__status">{e.status}</span>
+              {/* A failure differs by its glyph and word, not its colour alone (#9822). */}
+              <span className="server-activity__status">
+                {!e.success && failureGlyph(MEANING_TONE_CLASS.failure)}
+                {!e.success && (
+                  <span className="ui-visually-hidden">{t("server.activity.failed")} </span>
+                )}
+                {e.status}
+              </span>
               <span className="server-activity__meta">
                 {[
                   e.client,
@@ -303,6 +346,15 @@ export function ServerAccessLog({ serverId, live, hostAgent }: Props) {
                   .filter(Boolean)
                   .join(" · ")}
               </span>
+              {/* Why it failed, readable without hovering (#9822). */}
+              {!e.success && e.detail && (
+                <span
+                  className="server-activity__detail"
+                  data-testid={`server-activity-detail-${e.seq}`}
+                >
+                  <BreakableToken text={e.detail} />
+                </span>
+              )}
             </li>
           ))}
         </ol>

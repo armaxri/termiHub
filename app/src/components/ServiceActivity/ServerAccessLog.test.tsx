@@ -6,6 +6,7 @@ import type { AccessLogEntry, ServerActivity } from "@/types/embeddedServer";
 const getActivity = vi.fn();
 const clearActivity = vi.fn();
 const toastSuccess = vi.fn();
+const toastInfo = vi.fn();
 const writeText = vi.fn(() => Promise.resolve());
 
 vi.mock("@/services/embeddedServerApi", () => ({
@@ -24,7 +25,8 @@ vi.mock("@/components/ui", async () => {
     toast: {
       error: vi.fn(),
       success: (...args: unknown[]) => toastSuccess(...args),
-      info: vi.fn(),
+      info: (...args: unknown[]) => toastInfo(...args),
+      failure: vi.fn(),
       loading: vi.fn(),
       dismiss: vi.fn(),
     },
@@ -41,6 +43,7 @@ import {
 import { TooltipProvider } from "@/components/ui";
 import type { RemoteAgentDefinition } from "@/types/connection";
 import { THIS_COMPUTER } from "@/utils/runLocation";
+import { UNDO_WINDOW_MS } from "@/utils/undoableDelete";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -120,6 +123,7 @@ describe("ServerAccessLog", () => {
     getActivity.mockReset();
     clearActivity.mockReset();
     toastSuccess.mockReset();
+    toastInfo.mockReset();
     writeText.mockClear();
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -168,21 +172,117 @@ describe("ServerAccessLog", () => {
     expect(rows[0].textContent).toContain("LOGIN");
   });
 
-  it("clears the log through the backend and empties the view", async () => {
-    getActivity.mockResolvedValueOnce(activity());
-    getActivity.mockResolvedValue(activity({ entries: [], epoch: 1, dropped: 0 }));
-    clearActivity.mockResolvedValue(undefined);
-    await renderPanel();
+  /** The Undo of the last undo toast. */
+  function undoOfLastToast(): () => void {
+    const calls = toastInfo.mock.calls;
+    const opts = calls[calls.length - 1][1] as { action: { onClick: () => void } };
+    return opts.action.onClick;
+  }
 
+  async function clickClear() {
     await act(async () => {
       q("server-activity-clear-srv-1")?.dispatchEvent(
         new MouseEvent("click", { bubbles: true, cancelable: true })
       );
     });
+  }
 
-    expect(clearActivity).toHaveBeenCalledWith("srv-1");
-    expect(toastSuccess).not.toHaveBeenCalled();
-    expect(q("server-activity-empty-srv-1")?.textContent).toBe("No requests yet");
+  it("clears the log with Undo, and through the backend once the Undo window ends (#9822)", async () => {
+    vi.useFakeTimers();
+    try {
+      getActivity.mockResolvedValueOnce(activity());
+      getActivity.mockResolvedValue(activity({ entries: [], epoch: 1, dropped: 0 }));
+      clearActivity.mockResolvedValue(undefined);
+      await renderPanel();
+
+      await clickClear();
+
+      // The rows go at once; the backend is not cleared yet.
+      expect(container.querySelectorAll("[data-testid^='server-activity-row-']")).toHaveLength(0);
+      expect(q("server-activity-empty-srv-1")?.textContent).toBe("No requests yet");
+      expect(clearActivity).not.toHaveBeenCalled();
+      expect(toastInfo).toHaveBeenCalledWith(
+        "Requests cleared",
+        expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) })
+      );
+
+      await act(async () => {
+        vi.advanceTimersByTime(UNDO_WINDOW_MS);
+      });
+      expect(clearActivity).toHaveBeenCalledWith("srv-1");
+      expect(toastSuccess).not.toHaveBeenCalled();
+      expect(q("server-activity-empty-srv-1")?.textContent).toBe("No requests yet");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("brings the cleared requests back on Undo and keeps the backend log (#9822)", async () => {
+    vi.useFakeTimers();
+    try {
+      getActivity.mockResolvedValue(activity());
+      await renderPanel();
+
+      await clickClear();
+      expect(container.querySelectorAll("[data-testid^='server-activity-row-']")).toHaveLength(0);
+
+      await act(async () => undoOfLastToast()());
+      expect(container.querySelectorAll("[data-testid^='server-activity-row-']")).toHaveLength(2);
+
+      await act(async () => {
+        vi.advanceTimersByTime(UNDO_WINDOW_MS);
+      });
+      expect(clearActivity).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says why a request failed in its row, not only on hover (#9822)", async () => {
+    getActivity.mockResolvedValue(activity());
+    await renderPanel();
+
+    const failed = q("server-activity-row-2")!;
+    expect(failed.hasAttribute("title")).toBe(false);
+    expect(q("server-activity-detail-2")?.textContent).toBe("bad username or password");
+    // Not by colour alone: the failure glyph and the word, beside the status.
+    const status = failed.querySelector(".server-activity__status")!;
+    expect(status.querySelector("[data-icon=failure]")).not.toBeNull();
+    expect(status.textContent).toBe("Failed denied");
+
+    const ok = q("server-activity-row-1")!;
+    expect(ok.querySelector("[data-icon=failure]")).toBeNull();
+    expect(q("server-activity-detail-1")).toBeNull();
+    expect(ok.querySelector(".server-activity__status")?.textContent).toBe("ok");
+  });
+
+  it("shows a failed request without a detail with its glyph and no empty line", async () => {
+    const bare = { ...entries[1], detail: undefined };
+    getActivity.mockResolvedValue(activity({ entries: [entries[0], bare] }));
+    await renderPanel();
+    expect(q("server-activity-row-2")!.querySelector("[data-icon=failure]")).not.toBeNull();
+    expect(q("server-activity-detail-2")).toBeNull();
+  });
+
+  it("says a failed read of a shown log through the shared failure line (#9822)", async () => {
+    vi.useFakeTimers();
+    try {
+      getActivity.mockResolvedValueOnce(activity());
+      getActivity.mockRejectedValue(new Error("no answer"));
+      await renderPanel(true);
+      await act(async () => {
+        vi.advanceTimersByTime(1500);
+      });
+      const line = q("server-activity-error-srv-1")!;
+      expect(line.className).toContain("ui-inline-status");
+      expect(line.getAttribute("data-kind")).toBe("error");
+      expect(line.textContent).toBe("no answer");
+      expect(container.querySelector(".server-access-log__error")).toBeNull();
+      // The log it already read stays.
+      expect(q("server-activity-row-1")).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("copies the visible log as TSV", async () => {

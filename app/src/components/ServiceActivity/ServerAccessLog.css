@@ -114,6 +114,9 @@
 }
 
 .server-activity__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xxs);
   color: var(--color-success);
   font-family: var(--font-mono);
 }
@@ -123,7 +126,9 @@
   color: var(--text-muted);
 }
 
-/* Why the log could not be read or cleared. */
-.server-access-log__error {
-  color: var(--color-error);
+/* Why a request failed, on its own line under it (#9822). */
+.server-activity__detail {
+  grid-column: 2 / 4;
+  color: var(--text-muted);
+  overflow-wrap: break-word;
 }
