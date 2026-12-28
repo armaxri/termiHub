@@ -12,13 +12,14 @@ import { writeTextFile } from "@tauri-apps/plugin-fs";
 import {
   dnsRecordsToCsv,
   exportNetworkResults,
+  openPortsToCsv,
   pingResultsToCsv,
   pingSweepResultsTable,
   portScanResultsToCsv,
   tableToCsv,
   tracerouteHopsToCsv,
 } from "./exportResults";
-import type { DnsRecord, PingResult, TracerouteHop } from "@/types/network";
+import type { DnsRecord, OpenPort, PingResult, TracerouteHop } from "@/types/network";
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ save: vi.fn() }));
 vi.mock("@tauri-apps/plugin-fs", () => ({ writeTextFile: vi.fn() }));
@@ -183,5 +184,17 @@ describe("exportNetworkResults", () => {
 
     expect(toastError).toHaveBeenCalledTimes(1);
     expect(toastSuccess).not.toHaveBeenCalled();
+  });
+});
+
+describe("openPortsToCsv (#9808)", () => {
+  it("writes one row per listening socket, a missing owner as empty cells", () => {
+    const ports: OpenPort[] = [
+      { protocol: "TCP", localAddr: "127.0.0.1:5432", pid: 1881, process: "postgres" },
+      { protocol: "UDP", localAddr: "0.0.0.0:68", pid: null, process: null },
+    ];
+    expect(openPortsToCsv(ports)).toBe(
+      "protocol,local_addr,pid,process\nTCP,127.0.0.1:5432,1881,postgres\nUDP,0.0.0.0:68,,\n"
+    );
   });
 });
