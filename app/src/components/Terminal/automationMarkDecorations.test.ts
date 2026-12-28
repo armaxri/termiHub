@@ -5,6 +5,7 @@ import {
   typedRowIndex,
   AUTOMATION_MARK_CLASS,
 } from "./automationMarkDecorations";
+import { terminalHoverTipText } from "@/services/terminalHoverTip";
 
 /**
  * #6021: the mark of an automation's line: a tint under the row (below the text,
@@ -56,14 +57,34 @@ describe("decorateAutomationTyping", () => {
     expect(row.options).toMatchObject({ marker: term.marker, width: 80, layer: "bottom" });
     expect(row.el.classList.contains(AUTOMATION_MARK_CLASS)).toBe(true);
     expect(badge.options).toMatchObject({ marker: term.marker, layer: "top" });
-    expect(badge.el.getAttribute("title")).toContain("“Deploy staging”, on its schedule");
+    expect(badge.el.getAttribute("aria-label")).toContain("“Deploy staging”, on its schedule");
     expect(badge.el.getAttribute("role")).toBe("button");
-    expect(badge.el.getAttribute("aria-label")).toBe(badge.el.getAttribute("title"));
+    // Its hover text is the shared tooltip (#9861), never a native title.
+    expect(badge.el.hasAttribute("title")).toBe(false);
+    badge.el.dispatchEvent(new MouseEvent("mouseenter"));
+    expect(terminalHoverTipText(term)).toBe(badge.el.getAttribute("aria-label"));
+    badge.el.dispatchEvent(new MouseEvent("mouseleave"));
     badge.el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(open).toHaveBeenCalledWith("a1", undefined);
     mark?.dispose();
     expect(row.dispose).toHaveBeenCalled();
     expect(badge.dispose).toHaveBeenCalled();
+  });
+
+  it("is a button the keyboard reaches: focus shows its tooltip, Enter and Space open (#9861)", () => {
+    const term = fakeTerm();
+    const open = vi.fn();
+    decorateAutomationTyping(term as never, TYPING, open);
+    const badge = term.decorations[1].el;
+    expect(badge.tabIndex).toBe(0);
+    badge.dispatchEvent(new FocusEvent("focus"));
+    expect(terminalHoverTipText(term)).toBe(badge.getAttribute("aria-label"));
+    badge.dispatchEvent(new FocusEvent("blur"));
+    expect(terminalHoverTipText(term)).toBeNull();
+    badge.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    badge.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    badge.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+    expect(open).toHaveBeenCalledTimes(2);
   });
 
   it("opens the run that typed the line, when the mark knows it (#9162)", () => {

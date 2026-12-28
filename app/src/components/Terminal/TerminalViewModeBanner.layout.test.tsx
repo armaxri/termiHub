@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { TerminalViewModeBanner, VIEW_MODE_ENTER_HINT } from "./TerminalViewModeBanner";
 import { TOP_NOTICE_INSET_VAR } from "./topNoticeInset";
+import { tooltipOf, withTooltip } from "@/test/tooltip";
 import { computeToastLayout, type Box } from "@/components/ui/Toast/toastAvoid";
 
 const reconnectTerminal = vi.fn();
@@ -47,7 +48,7 @@ let root: Root;
 
 function render(tabId: string) {
   act(() => {
-    root.render(<TerminalViewModeBanner tabId={tabId} />);
+    root.render(withTooltip(<TerminalViewModeBanner tabId={tabId} />));
   });
 }
 
@@ -128,7 +129,7 @@ describe("TerminalViewModeBanner layout (#5823)", () => {
     expect(label!.textContent!.length).toBeLessThanOrEqual(48);
     // The full instruction stays in the tooltip; the announcement is the
     // visible text itself (#5980).
-    expect(q("terminal-view-mode-reconnect-btn").getAttribute("title")).toContain("Enter");
+    expect(tooltipOf(q("terminal-view-mode-reconnect-btn"))).toContain("Enter");
     expect(document.querySelector("[role='status']")?.textContent).toBe(label?.textContent);
   });
 

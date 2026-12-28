@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WifiOff } from "lucide-react";
 import { PaneNotice, PANE_NOTICE_ICON_SIZE, type PaneNoticeProps } from "./PaneNotice";
-import { withTooltip } from "@/test/tooltip";
+import { tooltipOf, withTooltip } from "@/test/tooltip";
 import { checkA11y } from "@/test/axe";
 import { ICON_SIZE } from "./iconSize";
 
@@ -71,12 +71,15 @@ describe("PaneNotice (#8040)", () => {
   it("puts the status on the heading's line, with a space between", () => {
     render({
       status: "Retrying in 3s · Attempt 2 of 10",
-      statusProps: { "data-testid": "the-status", title: "After attempt 10, …" },
+      statusProps: { "data-testid": "the-status" },
+      statusTooltip: "After attempt 10, …",
       lineTestId: "the-line",
     });
     const line = q("[data-testid='the-line']");
     expect(line?.textContent).toBe("Reconnecting… Retrying in 3s · Attempt 2 of 10");
-    expect(q("[data-testid='the-status']")?.getAttribute("title")).toBe("After attempt 10, …");
+    // The shared tooltip (#9861), never a native title.
+    expect(q("[data-testid='the-status']")?.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(q("[data-testid='the-status']"))).toBe("After attempt 10, …");
     expect(q("[data-testid='the-status']")?.className).toBe("ui-pane-notice__status");
   });
 
