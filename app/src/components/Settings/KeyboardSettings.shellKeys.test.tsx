@@ -85,7 +85,7 @@ describe("recording a key the shell keeps (#8909)", () => {
       "Ctrl+K stays with the shell while a terminal has the focus, so this shortcut works " +
         "everywhere else. Add Shift to make it work in terminals too."
     );
-    expect(notice()!.querySelector('[role="alert"]')).not.toBeNull();
+    expect(notice()!.getAttribute("role")).toBe("alert");
     // Ctrl+Shift+K is Clear terminal's, so no Shift variant is offered.
     expect(byTestId("keybinding-shell-use-alternative")).toBeNull();
   });

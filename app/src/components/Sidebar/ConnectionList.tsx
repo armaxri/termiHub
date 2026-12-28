@@ -71,6 +71,7 @@ import {
   bulkCountFor,
   bulkTargets,
   extendSelectionDelta,
+  isForeignEscape,
   isToggleSelectKey,
   selectedConnectionsInOrder,
 } from "./connectionSelection";
@@ -1474,6 +1475,8 @@ function ConnectionListView() {
   // connection within its folder instead of moving focus (#4528).
   const handleTreeKeyDown = useCallback(
     (event: React.KeyboardEvent, nodeId: string) => {
+      // An Escape a dialog, menu or field handled is not the tree's (#9721).
+      if (isForeignEscape(event)) return;
       const index = getNodeIndex(nodeId);
       const node = treeNodes[index];
       if (!node) return;

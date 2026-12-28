@@ -2024,17 +2024,19 @@ pub async fn serial_line_control(
     line.apply_action(action).await.map_err(serial_line_error)
 }
 
-/// Send a telnet break (`IAC BRK`, RFC 854) on a telnet session (#9546),
-/// direct or hosted on an agent that advertises `telnetBreak` (#9568). A
-/// console server passes it on to its serial port as a BREAK. Fails for an
-/// unknown session, any other session type and a telnet session on an older
-/// agent.
+/// Send a telnet command on a telnet session: a break (`IAC BRK`, RFC 854,
+/// #9546), which a console server passes on to its serial port as a BREAK, or
+/// an Are You There (`IAC AYT`, #9570). Works on a direct telnet session and
+/// on one hosted on an agent that advertises `telnetCommands` (#9568). Fails
+/// for an unknown session, any other session type and a telnet session on an
+/// older agent.
 #[tauri::command]
-pub async fn send_telnet_break(
+pub async fn send_telnet_command(
     session_id: String,
+    command: termihub_core::connection::TelnetCommand,
     manager: State<'_, SessionManager>,
 ) -> Result<(), TerminalError> {
-    manager.send_telnet_break(&session_id).await
+    manager.send_telnet_command(&session_id, command).await
 }
 
 /// A refused line action is the caller's mistake; a port failure is I/O.

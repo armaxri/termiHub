@@ -2467,14 +2467,19 @@ impl SessionManager {
         connection.serial_line()
     }
 
-    /// Send a telnet break (`IAC BRK`) on an open telnet session (#9546).
-    /// The connection is cloned out of the sessions lock and the write runs
-    /// on a blocking thread, since a stalled peer may park it up to the
-    /// backend's write timeout. An unknown session is
-    /// [`TerminalError::SessionNotFound`]; a session whose backend has no
-    /// telnet break (any other type, a telnet session on an agent without
-    /// `telnetBreak`, #9568) is [`TerminalError::InvalidParams`].
-    pub async fn send_telnet_break(&self, session_id: &str) -> Result<(), TerminalError> {
+    /// Send a telnet command — a break (`IAC BRK`, #9546) or an Are You There
+    /// (`IAC AYT`, #9570) — on an open telnet session. The connection is
+    /// cloned out of the sessions lock and the write runs on a blocking
+    /// thread, since a stalled peer may park it up to the backend's write
+    /// timeout. An unknown session is [`TerminalError::SessionNotFound`]; a
+    /// session whose backend has no telnet commands (any other type, a telnet
+    /// session on an agent without `telnetCommands`, #9568) is
+    /// [`TerminalError::InvalidParams`].
+    pub async fn send_telnet_command(
+        &self,
+        session_id: &str,
+        command: termihub_core::connection::TelnetCommand,
+    ) -> Result<(), TerminalError> {
         let connection = {
             let sessions = self.sessions.lock().await;
             sessions
@@ -2483,12 +2488,12 @@ impl SessionManager {
                 .connection
                 .clone()
         };
-        let outcome = tokio::task::spawn_blocking(move || connection.send_telnet_break())
+        let outcome = tokio::task::spawn_blocking(move || connection.send_telnet_command(command))
             .await
             .map_err(|e| TerminalError::WriteFailed(e.to_string()))?;
         match outcome {
             None => Err(TerminalError::InvalidParams(
-                "This session cannot send a telnet break".to_string(),
+                "This session cannot send telnet commands".to_string(),
             )),
             Some(Err(e)) => Err(TerminalError::WriteFailed(e.to_string())),
             Some(Ok(())) => Ok(()),

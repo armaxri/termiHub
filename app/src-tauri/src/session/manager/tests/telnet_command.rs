@@ -1,8 +1,10 @@
-//! "Send break" on a telnet tab (#9546): the manager hands the session's
-//! backend the break, which reaches the server as `IAC BRK`. Runs the real
-//! telnet backend against a loopback server.
+//! "Send break" (#9546) and "Are you there" (#9570) on a telnet tab: the
+//! manager hands the session's backend the command, which reaches the server
+//! as `IAC BRK` or `IAC AYT`. Runs the real telnet backend against a loopback
+//! server.
 
 use super::*;
+use termihub_core::connection::TelnetCommand;
 
 use std::io::Read;
 use std::net::TcpListener;
@@ -20,7 +22,7 @@ fn telnet_manager() -> SessionManager {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn send_telnet_break_writes_iac_brk_to_the_server() {
+async fn send_telnet_command_writes_iac_brk_and_iac_ayt_to_the_server() {
     let manager = telnet_manager();
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let addr = listener.local_addr().expect("local_addr");
@@ -45,20 +47,28 @@ async fn send_telnet_break_writes_iac_brk_to_the_server() {
     peer.read_exact(&mut offer).expect("read the opening offer");
 
     manager
-        .send_telnet_break(&session_id)
+        .send_telnet_command(&session_id, TelnetCommand::Break)
         .await
         .expect("break sent");
 
     let mut brk = [0u8; 2];
     peer.read_exact(&mut brk).expect("read the break");
     assert_eq!(brk, [255, 243], "IAC BRK");
+
+    manager
+        .send_telnet_command(&session_id, TelnetCommand::AreYouThere)
+        .await
+        .expect("AYT sent");
+    let mut ayt = [0u8; 2];
+    peer.read_exact(&mut ayt).expect("read the AYT");
+    assert_eq!(ayt, [0xFF, 0xF6], "IAC AYT");
 }
 
 #[tokio::test]
-async fn send_telnet_break_on_an_unknown_session_is_not_found() {
+async fn send_telnet_command_on_an_unknown_session_is_not_found() {
     let manager = telnet_manager();
     let err = manager
-        .send_telnet_break("no-such-session")
+        .send_telnet_command("no-such-session", TelnetCommand::AreYouThere)
         .await
         .expect_err("unknown session");
     assert!(

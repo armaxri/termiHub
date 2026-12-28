@@ -1,7 +1,6 @@
 import type { KeyBinding, KeyCombo } from "@/types/keybindings";
 import type { Automation } from "@/types/generated/Automation";
-import { Button } from "@/components/ui";
-import { InlineStatus } from "@/components/ui/InlineStatus";
+import { Button, Callout } from "@/components/ui";
 import { formatBindingForDisplay } from "@/services/keybindings";
 import { quoteName } from "@/utils/joinWords";
 
@@ -57,32 +56,14 @@ export function KeybindingNoticeRow({
   return (
     <tr className="keyboard-settings__notice-row">
       <td colSpan={3}>
-        {/* A refused or taken shortcut is a warning: the shared inline
-            status line, with its glyph, never the colour alone (#8406). */}
-        <div className="keyboard-settings__conflict" data-testid="keyboard-settings-conflict">
-          <InlineStatus
-            kind="warning"
-            role="alert"
-            message={
-              notice.conflict && onShowConflict ? (
-                <>
-                  {notice.text}{" "}
-                  <Button
-                    variant="link"
-                    size="sm"
-                    onClick={onShowConflict}
-                    data-testid="keybinding-conflict-show"
-                  >
-                    {`Show ${quoteName(notice.conflict.other?.label ?? notice.conflict.automation?.name ?? "")}`}
-                  </Button>
-                </>
-              ) : (
-                notice.text
-              )
-            }
-          />
-          <span className="keyboard-settings__conflict-actions">
-            {notice.conflict ? (
+        {/* A refused or taken shortcut is a warning: the shared callout, with
+            its glyph, never the colour alone (#8406, #9718). */}
+        <Callout
+          tone="warning"
+          role="alert"
+          data-testid="keyboard-settings-conflict"
+          actions={
+            notice.conflict ? (
               <>
                 <Button
                   variant="secondary"
@@ -116,9 +97,25 @@ export function KeybindingNoticeRow({
                   Close
                 </Button>
               </>
-            )}
-          </span>
-        </div>
+            )
+          }
+        >
+          {notice.conflict && onShowConflict ? (
+            <>
+              {notice.text}{" "}
+              <Button
+                variant="link"
+                size="sm"
+                onClick={onShowConflict}
+                data-testid="keybinding-conflict-show"
+              >
+                {`Show ${quoteName(notice.conflict.other?.label ?? notice.conflict.automation?.name ?? "")}`}
+              </Button>
+            </>
+          ) : (
+            notice.text
+          )}
+        </Callout>
       </td>
     </tr>
   );

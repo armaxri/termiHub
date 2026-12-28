@@ -5,6 +5,7 @@ import {
   bulkNamesList,
   connectionClipboardKey,
   extendSelectionDelta,
+  isForeignEscape,
   isToggleSelectKey,
   selectedConnectionsInOrder,
 } from "./connectionSelection";
@@ -78,5 +79,41 @@ describe("selectedConnectionsInOrder (#8464)", () => {
   });
   it("skips ids that have no connection and repeated ids", () => {
     expect(selectedConnectionsInOrder(["b", "gone", "b"], all)).toEqual([{ id: "b" }]);
+  });
+});
+
+describe("isForeignEscape (#9721)", () => {
+  const row = document.createElement("div");
+  const cell = document.createElement("span");
+  const input = document.createElement("input");
+  row.append(cell, input);
+  const portaled = document.createElement("div");
+  const escape = (target: EventTarget | null, defaultPrevented = false, k = "Escape") => ({
+    key: k,
+    defaultPrevented,
+    target,
+    currentTarget: row,
+  });
+
+  it("leaves an Escape pressed on the list's own row to the list", () => {
+    expect(isForeignEscape(escape(row))).toBe(false);
+    expect(isForeignEscape(escape(cell))).toBe(false);
+  });
+
+  it("is never about another key", () => {
+    expect(isForeignEscape(escape(portaled, true, "ArrowDown"))).toBe(false);
+  });
+
+  it("is foreign when a dialog or menu already handled it", () => {
+    expect(isForeignEscape(escape(row, true))).toBe(true);
+  });
+
+  it("is foreign when it came from a portal outside the row", () => {
+    expect(isForeignEscape(escape(portaled))).toBe(true);
+    expect(isForeignEscape(escape(null))).toBe(true);
+  });
+
+  it("is foreign when it was typed in a text field", () => {
+    expect(isForeignEscape(escape(input))).toBe(true);
   });
 });

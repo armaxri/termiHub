@@ -3,6 +3,7 @@ import { describeLeftOut } from "@/services/automationFileIo";
 import { flushSync } from "react-dom";
 import {
   Button,
+  Callout,
   CutName,
   Field,
   InlineStatus,
@@ -615,12 +616,9 @@ export function AutomationEditorDialog({
         {...rootProps}
       >
         {base.importedInPart?.length ? (
-          <p
-            className="automation-step__note automation-step__note--warning"
-            data-testid="automation-editor-imported-part"
-          >
+          <Callout tone="warning" data-testid="automation-editor-imported-part">
             {tf("automation.importedNote", { parts: describeLeftOut(base.importedInPart) })}
-          </p>
+          </Callout>
         ) : null}
         <div className="automation-editor__head">
           <Field label="Name" htmlFor="automation-editor-name" error={errors.name}>

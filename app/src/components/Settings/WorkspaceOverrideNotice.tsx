@@ -1,6 +1,6 @@
 import { Layers } from "lucide-react";
 
-import { Button } from "@/components/ui";
+import { Button, Callout } from "@/components/ui";
 import {
   clearWorkspaceOverride,
   isOverriddenByWorkspace,
@@ -8,7 +8,6 @@ import {
   type WorkspaceOverridableKey,
 } from "@/services/workspaceSettings";
 import { errorMessage } from "@/utils/errorMessage";
-import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./WorkspaceOverrideNotice.css";
 
 interface WorkspaceOverrideNoticeProps {
@@ -38,25 +37,26 @@ export function WorkspaceOverrideNotice({ settingKey, label }: WorkspaceOverride
   };
 
   return (
-    <div
-      className="workspace-override-notice"
+    <Callout
+      tone="warning"
       role="status"
+      className="workspace-override-notice"
+      icon={<Layers aria-hidden="true" />}
       data-testid={`workspace-override-${settingKey}`}
+      actions={
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={handleReset}
+          aria-label={`${label}: reset to global`}
+          data-testid={`workspace-override-reset-${settingKey}`}
+        >
+          Reset to global
+        </Button>
+      }
     >
-      <Layers className="workspace-override-notice__icon" size={ICON_SIZE.xs} aria-hidden="true" />
-      <span className="workspace-override-notice__text">
-        Overridden in workspace <strong>{workspace.name}</strong> — the value below applies when no
-        workspace overrides it.
-      </span>
-      <Button
-        variant="ghost"
-        size="xs"
-        onClick={handleReset}
-        aria-label={`${label}: reset to global`}
-        data-testid={`workspace-override-reset-${settingKey}`}
-      >
-        Reset to global
-      </Button>
-    </div>
+      Overridden in workspace <strong>{workspace.name}</strong> — the value below applies when no
+      workspace overrides it.
+    </Callout>
   );
 }

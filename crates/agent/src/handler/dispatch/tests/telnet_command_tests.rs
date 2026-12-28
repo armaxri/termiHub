@@ -1,6 +1,6 @@
-//! `connection.telnetBreak` against a real telnet session (#9568): the agent
-//! hosts the telnet backend in-process and the break reaches a loopback
-//! server as `IAC BRK`.
+//! `connection.telnetCommand` against a real telnet session (#9568, #9570):
+//! the agent hosts the telnet backend in-process and the break reaches a
+//! loopback server as `IAC BRK`, an Are You There as `IAC AYT`.
 
 use super::*;
 
@@ -9,7 +9,7 @@ use std::net::TcpListener;
 use std::time::Duration;
 
 #[tokio::test(flavor = "multi_thread")]
-async fn telnet_break_writes_iac_brk_to_the_server() {
+async fn telnet_commands_write_iac_brk_and_iac_ayt_to_the_server() {
     let handler = make_handler();
     dispatch(&handler, "initialize", init_params(), 1).await;
 
@@ -44,8 +44,8 @@ async fn telnet_break_writes_iac_brk_to_the_server() {
 
     let r = dispatch(
         &handler,
-        pm::CONNECTION_TELNET_BREAK,
-        json!({ "session_id": session_id }),
+        pm::CONNECTION_TELNET_COMMAND,
+        json!({ "session_id": session_id, "command": "break" }),
         4,
     )
     .await;
@@ -54,16 +54,29 @@ async fn telnet_break_writes_iac_brk_to_the_server() {
     let mut brk = [0u8; 2];
     peer.read_exact(&mut brk).expect("read the break");
     assert_eq!(brk, [255, 243], "IAC BRK");
+
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_TELNET_COMMAND,
+        json!({ "session_id": session_id, "command": "areYouThere" }),
+        5,
+    )
+    .await;
+    assert_eq!(r["result"], json!({}), "{r}");
+
+    let mut ayt = [0u8; 2];
+    peer.read_exact(&mut ayt).expect("read the AYT");
+    assert_eq!(ayt, [0xFF, 0xF6], "IAC AYT");
 }
 
 #[tokio::test]
-async fn telnet_break_on_an_unknown_session_is_not_found() {
+async fn telnet_command_on_an_unknown_session_is_not_found() {
     let (handler, _) = make_handler_with_manager();
     dispatch(&handler, "initialize", init_params(), 1).await;
     let r = dispatch(
         &handler,
-        pm::CONNECTION_TELNET_BREAK,
-        json!({ "session_id": "no-such-session" }),
+        pm::CONNECTION_TELNET_COMMAND,
+        json!({ "session_id": "no-such-session", "command": "areYouThere" }),
         2,
     )
     .await;

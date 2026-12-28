@@ -555,6 +555,17 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     scope: "terminal",
   },
   {
+    // A telnet tab's Are You There (`IAC AYT`, #9570): asks the server to
+    // answer that it is alive. Unbound like Send break; telnet tabs only.
+    action: "telnet-are-you-there",
+    label: "Are you there",
+    category: "terminal",
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+    scope: "terminal",
+  },
+  {
     action: "serial-toggle-dtr",
     // A check-box base name (#8743): "✓ Assert DTR" while DTR is on.
     label: "Assert DTR",

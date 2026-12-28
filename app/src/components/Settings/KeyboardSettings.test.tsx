@@ -620,9 +620,9 @@ describe("KeyboardSettings", () => {
           '[data-testid="keyboard-settings-conflict"]'
         ) as HTMLElement;
         expect(conflict).not.toBeNull();
-        // The warning line is the alert, with the warning glyph (#8406).
-        const alert = conflict.querySelector('[role="alert"]');
-        expect(alert?.getAttribute("data-kind")).toBe("warning");
+        // The warning callout is the alert, with the warning glyph (#8406, #9718).
+        expect(conflict.getAttribute("role")).toBe("alert");
+        expect(conflict.getAttribute("data-tone")).toBe("warning");
         expect(conflict.textContent).toContain("Next tab");
         expect(currentSettingsView().keybindingOverrides ?? []).toEqual([]);
       } finally {

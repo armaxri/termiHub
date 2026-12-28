@@ -399,14 +399,6 @@
   font-size: var(--font-size-sm);
 }
 
-.automation-step__source-status--untrusted {
-  padding: var(--spacing-xs-sm);
-  color: var(--text-primary);
-  background: var(--bg-warning);
-  border: 1px solid var(--border-warning);
-  border-radius: var(--radius-sm);
-}
-
 .automation-step__source-actions {
   display: flex;
   flex-wrap: wrap;
@@ -453,14 +445,6 @@
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
-}
-
-.automation-step__note--warning {
-  padding: var(--spacing-xs-sm);
-  color: var(--text-primary);
-  background: var(--bg-warning);
-  border: 1px solid var(--border-warning);
-  border-radius: var(--radius-sm);
 }
 
 /* ── Type keys ───────────────────────────────────────────────────────── */

@@ -40,6 +40,7 @@ from termihub_harness import (
     unique_name,
 )
 from termihub_harness.product_run.telnet_server import (
+    AYT_ANSWER,
     PROMPT,
     TelnetServer,
     TelnetSession,
@@ -562,7 +563,7 @@ class TestAgentTelnetSendBreak(LayoutUi, AgentTelnetCase, SystemTest):
     """TELNET-08: Send break on an agent-hosted telnet tab sends ``IAC BRK`` (#9589).
 
     The agent hosts the telnet session; **Send break** in the terminal "…" menu
-    goes to it as ``connection.telnetBreak`` (#9568, agent protocol 0.67.0) and
+    goes to it as ``connection.telnetCommand`` (#9568, agent protocol 0.67.0) and
     the agent writes ``IAC BRK`` to the telnet server. The scrollback gets one
     "— break sent … —" marker, which the app writes only once the agent
     confirms, and the session stays open.
@@ -573,7 +574,7 @@ class TestAgentTelnetSendBreak(LayoutUi, AgentTelnetCase, SystemTest):
     target is the Docker ``telnet-server``, whose received bytes the test
     cannot read, so there the marker is the proof the agent sent it.
 
-    An older agent without the ``telnetBreak`` capability shows no row; that
+    An older agent without the ``telnetCommands`` capability shows no row; that
     needs an agent build without the capability, which the harness does not
     deploy, so the frontend gating tests cover it (``sendBreak.test.ts``,
     ``TerminalToolbarMore.test.tsx``).
@@ -594,10 +595,10 @@ class TestAgentTelnetSendBreak(LayoutUi, AgentTelnetCase, SystemTest):
         # The row is offered only while the agent advertises the capability.
         self.wait(
             lambda: ((self.find_agent(agent["name"]) or {}).get("capabilities") or {}).get(
-                "telnetBreak"
+                "telnetCommands"
             )
             is True,
-            what="the agent to advertise the telnetBreak capability (#9568)",
+            what="the agent to advertise the telnetCommands capability (#9568, #9570)",
         )
         definition = self.create_agent_definition(
             agent["name"],
@@ -649,4 +650,224 @@ class TestAgentTelnetSendBreak(LayoutUi, AgentTelnetCase, SystemTest):
             )
         assert self.terminal_session_status(tab_id) == "connected", (
             "the agent-hosted telnet session ended after Send break"
+        )
+
+
+#: The terminal toolbar's "…" menu row for a telnet tab's Are you there (#9570,
+#: ``TelnetMenuItems`` with the ``terminal-view`` prefix).
+TELNET_AYT_ROW = "terminal-view-telnet-are-you-there"
+#: The palette row of a telnet tab's Are you there.
+PALETTE_ARE_YOU_THERE = "command-palette-item-command:telnet-are-you-there"
+#: The scrollback marker ("— are you there sent 12:04:31 —", ``telnetAyt.marker``
+#: in ``app/src/i18n/catalog.ts``), without the time.
+AYT_MARKER = "are you there sent"
+
+
+def _count_in_scrollback(driver, tab_id: str, text: str) -> int:
+    return driver.read_terminal(tab_id, join_full_width_rows=True).count(text)
+
+
+@pytest.mark.skipif(
+    sys.platform.startswith("win"), reason="the in-test telnet server needs a POSIX pty"
+)
+@pytest.mark.usefixtures("telnet_drop_server")
+class TestTelnetAreYouThere(LayoutUi, TerminalUi, TabsUi, ConnectionsUi, SystemTest):
+    """TELNET-09: Are you there on a telnet tab sends ``IAC AYT`` to the server (#9596).
+
+    The in-test server records every two-byte telnet command its client sends
+    (:attr:`TelnetSession.simple_commands`): a recorded ``AYT`` means the bytes
+    ``FF F6`` reached it, and it answers ``[Yes]`` the way a live server does.
+    Both entry points of #9570 are driven, the terminal toolbar's "…" menu and
+    the command palette. Each sends exactly one ``IAC AYT``, leaves one
+    "— are you there sent … —" marker and one ``[Yes]`` in the scrollback, and
+    keeps the session open.
+    """
+
+    server: TelnetServer
+
+    def reset_before_rerun(self) -> None:
+        if self.driver.exists(PALETTE_INPUT):
+            self.driver.press_key("Escape", PALETTE_INPUT)
+        self.driver.close_menus()
+
+    def _assert_one_more_ayt(
+        self, session: TelnetSession, tab_id: str, ayts: int, markers: int, answers: int, via: str
+    ) -> None:
+        """One more ``IAC AYT`` at the server, one more marker and answer in the scrollback."""
+        self.wait(
+            lambda: session.ayts > ayts,
+            timeout=15.0,
+            what=f"the telnet server to receive IAC AYT (FF F6) from the {via}",
+        )
+        self.wait(
+            lambda: _count_in_scrollback(self.driver, tab_id, AYT_MARKER) > markers,
+            timeout=15.0,
+            what=f"the {AYT_MARKER!r} scrollback marker after the {via}",
+        )
+        self.wait(
+            lambda: _count_in_scrollback(self.driver, tab_id, AYT_ANSWER) > answers,
+            timeout=15.0,
+            what=f"the server's {AYT_ANSWER!r} answer after the {via}",
+        )
+        assert session.ayts == ayts + 1, (
+            f"the {via} sent {session.ayts - ayts} Are You There, not one: "
+            f"{session.simple_commands}"
+        )
+        assert session.breaks == 0, f"the {via} sent a break: {session.simple_commands}"
+        assert self.terminal_session_status(tab_id) == "connected", (
+            f"the telnet session ended after Are you there from the {via}"
+        )
+
+    def _run_are_you_there_from_palette(self) -> None:
+        mac = sys.platform == "darwin"
+        self.driver.press_key("p", SHORTCUT_FOCUS_TARGET, meta=mac, ctrl=not mac, shift=not mac)
+        self.wait(lambda: self.driver.exists(PALETTE_INPUT), what="the command palette")
+        self.driver.type(PALETTE_INPUT, "Are you there")
+        self.wait(
+            lambda: self.driver.exists(PALETTE_ARE_YOU_THERE),
+            what="the palette's Are you there command",
+        )
+        assert self.driver.get_attribute(PALETTE_ARE_YOU_THERE, "aria-disabled") != "true", (
+            "the palette's Are you there is unavailable on a telnet tab"
+        )
+        self.driver.click(PALETTE_ARE_YOU_THERE)
+        self.wait(lambda: not self.driver.exists(PALETTE_INPUT), what="the palette to close")
+
+    def test_are_you_there_from_menu_and_palette_sends_iac_ayt(self):
+        srv = self.server
+        self.close_all_tabs()
+        sessions_before = len(srv.sessions)
+
+        name = unique_name("telnet-ayt")
+        self.create_telnet_connection(name, host="127.0.0.1", port=srv.port, connect=True)
+        tab_id = self.wait(lambda: self.find_tab(name), what="the telnet tab")["id"]
+        self.wait(
+            lambda: self.terminal_session_status(tab_id) == "connected",
+            what="the telnet tab to report connected",
+        )
+        # The login prompt: the server has negotiated and reads the client.
+        self.wait(
+            lambda: self.driver.read_terminal(tab_id).rstrip().endswith("login:"),
+            what="the telnet login prompt",
+        )
+        self.wait(lambda: len(srv.sessions) > sessions_before, what="the server-side session")
+        session = srv.sessions[sessions_before]
+        assert session.ayts == 0, f"an Are You There before the row: {session.simple_commands}"
+
+        def counts() -> tuple[int, int]:
+            return (
+                _count_in_scrollback(self.driver, tab_id, AYT_MARKER),
+                _count_in_scrollback(self.driver, tab_id, AYT_ANSWER),
+            )
+
+        # From the terminal toolbar's "…" menu.
+        markers, answers = counts()
+        self.invoke_terminal_toolbar_action(TELNET_AYT_ROW)
+        self._assert_one_more_ayt(session, tab_id, 0, markers, answers, '"…" menu')
+
+        # From the command palette, on the same (active) telnet tab.
+        markers, answers = counts()
+        self._run_are_you_there_from_palette()
+        self._assert_one_more_ayt(session, tab_id, 1, markers, answers, "command palette")
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason=AGENT_TELNET_WINDOWS_REASON)
+@pytest.mark.usefixtures("remote_agent_fixtures", "agent_telnet_target")
+@pytest.mark.native_sshd
+class TestAgentTelnetAreYouThere(LayoutUi, AgentTelnetCase, SystemTest):
+    """TELNET-10: Are you there on an agent-hosted telnet tab sends ``IAC AYT`` (#9596).
+
+    The agent hosts the telnet session; **Are you there** in the terminal "…"
+    menu goes to it as ``connection.telnetCommand`` (#9570) and the agent
+    writes ``IAC AYT`` to the telnet server. The scrollback gets one
+    "— are you there sent … —" marker, which the app writes only once the
+    agent confirms, and the session stays open.
+
+    Where the agent host reaches the in-test server (the macOS native sshd
+    lane, see :func:`agent_telnet_target`), its recorded two-byte commands
+    prove the bytes ``FF F6`` arrived exactly once, and its ``[Yes]`` answer
+    must reach the tab. On the Linux lanes the target is the Docker
+    ``telnet-server``, whose received bytes the test cannot read and whose
+    answer text depends on the telnetd build, so there the marker is the proof
+    the agent sent it.
+    """
+
+    target: AgentTelnetTarget
+
+    def reset_before_rerun(self) -> None:
+        self.driver.close_menus()
+
+    def test_agent_hosted_are_you_there_from_menu_sends_iac_ayt(self):
+        target = self.target
+        self.close_all_tabs()
+        agent = self._connected_agent()
+        # The row is offered only while the agent advertises the capability.
+        self.wait(
+            lambda: ((self.find_agent(agent["name"]) or {}).get("capabilities") or {}).get(
+                "telnetCommands"
+            )
+            is True,
+            what="the agent to advertise the telnetCommands capability (#9568, #9570)",
+        )
+        definition = self.create_agent_definition(
+            agent["name"],
+            unique_name("agent-telnet-ayt"),
+            session_type="telnet",
+            fields={"host": target.host, "port": str(target.port)},
+        )
+        before_sessions = len(target.server.sessions) if target.server else 0
+        before_tabs = self.tab_count()
+        self.open_persistent_definition(definition["id"])
+        self.wait(lambda: self.tab_count() > before_tabs, what="the agent telnet tab")
+        tab_id = self.wait(lambda: self.active_tab(), what="the active agent telnet tab")["id"]
+        self.wait(
+            lambda: self.terminal_session_status(tab_id) == "connected",
+            timeout=45.0,
+            what="the agent telnet tab to report connected",
+        )
+        # The login prompt: the server has negotiated and reads the client.
+        self.wait(
+            lambda: self.driver.read_terminal(tab_id).rstrip().endswith("login:"),
+            timeout=45.0,
+            what="the telnet login prompt on the agent-hosted tab",
+        )
+        session: Optional[TelnetSession] = None
+        if target.server is not None:
+            srv = target.server
+            self.wait(lambda: len(srv.sessions) > before_sessions, what="the server-side session")
+            session = srv.sessions[before_sessions]
+            assert session.ayts == 0, (
+                f"an Are You There before the row: {session.simple_commands}"
+            )
+
+        markers = _count_in_scrollback(self.driver, tab_id, AYT_MARKER)
+        answers = _count_in_scrollback(self.driver, tab_id, AYT_ANSWER)
+        self.invoke_terminal_toolbar_action(TELNET_AYT_ROW)
+
+        if session is not None:
+            self.wait(
+                lambda: session.ayts > 0,
+                timeout=15.0,
+                what="the telnet server to receive IAC AYT (FF F6) from the agent",
+            )
+            self.wait(
+                lambda: _count_in_scrollback(self.driver, tab_id, AYT_ANSWER) > answers,
+                timeout=15.0,
+                what=f"the server's {AYT_ANSWER!r} answer on the agent-hosted tab",
+            )
+        self.wait(
+            lambda: _count_in_scrollback(self.driver, tab_id, AYT_MARKER) > markers,
+            timeout=15.0,
+            what=f"the {AYT_MARKER!r} scrollback marker on the agent-hosted tab",
+        )
+        assert _count_in_scrollback(self.driver, tab_id, AYT_MARKER) == markers + 1, (
+            "Are you there left more than one marker"
+        )
+        if session is not None:
+            assert session.ayts == 1, (
+                f"the agent sent {session.ayts} Are You There, not one: "
+                f"{session.simple_commands}"
+            )
+        assert self.terminal_session_status(tab_id) == "connected", (
+            "the agent-hosted telnet session ended after Are you there"
         )

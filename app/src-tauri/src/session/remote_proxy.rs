@@ -50,7 +50,7 @@ use tracing::{debug, warn};
 use termihub_core::connection::{
     AutoLoginFailure, Capabilities, ConnectionType, DirectoryFallback, OutputReceiver,
     OutputReplay, SerialLine, SerialPortAdvisory, SessionEndCause, SettingsSchema,
-    SshNegotiatedAlgorithms,
+    SshNegotiatedAlgorithms, TelnetCommand,
 };
 use termihub_core::errors::{CoreError, FileError, SessionError};
 use termihub_core::files::paste_guard::PathCanonicalizer;
@@ -65,8 +65,8 @@ use termihub_core::monitoring::{
 use termihub_core::protocol::methods::{
     ConnectionTypesResult, FilesListResult, FilesReadResult, MonitoringStatusNotification,
     MonitoringSubscribeParams, MonitoringUnsubscribeParams, ProcessesListResult,
-    SshAlgorithmsParams, SshAlgorithmsResult, TelnetBreakParams, CONNECTION_SSH_ALGORITHMS,
-    CONNECTION_TELNET_BREAK,
+    SshAlgorithmsParams, SshAlgorithmsResult, TelnetCommandParams, CONNECTION_SSH_ALGORITHMS,
+    CONNECTION_TELNET_COMMAND,
 };
 use termihub_core::session::serial_trace::{self, TracePoint};
 
@@ -268,9 +268,9 @@ impl RemoteProxy {
 /// `connection.sshAlgorithms` answer (#5896) before it falls back.
 const SSH_ALGORITHMS_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// How long a telnet break may take (#9568): longer than the agent's own
+/// How long a telnet command may take (#9568): longer than the agent's own
 /// write timeout on a stalled server, so its typed failure normally wins.
-const TELNET_BREAK_TIMEOUT: Duration = Duration::from_secs(30);
+const TELNET_COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The algorithms in a `connection.sshAlgorithms` result (#5896); `None` for
 /// a `null` answer or one this desktop cannot read.
@@ -574,15 +574,16 @@ impl ConnectionType for RemoteProxy {
         )))
     }
 
-    /// A telnet break on the remote telnet session (#9568), written by the
-    /// agent in its own connection to the server (`connection.telnetBreak`).
-    /// `None` for a session the proxy knows is not telnet and for an agent
-    /// that does not advertise `telnetBreak` (older than protocol 0.67.0), so
-    /// the session manager refuses it as for any session without a break. A
+    /// A telnet command — break (#9568) or Are You There (#9570) — on the
+    /// remote telnet session, written by the agent in its own connection to
+    /// the server (`connection.telnetCommand`). `None` for a session the proxy
+    /// knows is not telnet and for an agent that does not advertise
+    /// `telnetCommands` (older than protocol 0.67.0), so the session manager
+    /// refuses it as for any session without telnet commands. A
     /// re-attached session whose type the proxy never learned ("remote") asks,
     /// and the agent refuses anything but telnet. Blocks up to the request
     /// bound; the session manager runs it on a blocking thread.
-    fn send_telnet_break(&self) -> Option<Result<(), SessionError>> {
+    fn send_telnet_command(&self, command: TelnetCommand) -> Option<Result<(), SessionError>> {
         let type_id = self.remote_type_id.lock().ok()?.clone();
         if type_id != "telnet" && type_id != "remote" {
             return None;
@@ -590,7 +591,7 @@ impl ConnectionType for RemoteProxy {
         let supported = self
             .agent_manager
             .get_capabilities(&self.agent_id)
-            .is_some_and(|caps| caps.telnet_break);
+            .is_some_and(|caps| caps.telnet_commands);
         if !supported {
             return None;
         }
@@ -598,7 +599,10 @@ impl ConnectionType for RemoteProxy {
             return Some(Err(SessionError::NotRunning("Not connected".to_string())));
         };
         let remote = |message: String| SessionError::Io(std::io::Error::other(message));
-        let params = match serde_json::to_value(TelnetBreakParams { session_id }) {
+        let params = match serde_json::to_value(TelnetCommandParams {
+            session_id,
+            command,
+        }) {
             Ok(params) => params,
             Err(e) => return Some(Err(remote(e.to_string()))),
         };
@@ -606,9 +610,9 @@ impl ConnectionType for RemoteProxy {
             self.agent_manager
                 .send_request_bounded(
                     &self.agent_id,
-                    CONNECTION_TELNET_BREAK,
+                    CONNECTION_TELNET_COMMAND,
                     params,
-                    TELNET_BREAK_TIMEOUT,
+                    TELNET_COMMAND_TIMEOUT,
                 )
                 .map(|_| ())
                 .map_err(|e| remote(e.to_string())),
@@ -4173,8 +4177,8 @@ mod tests {
     /// Serial line control of agent-hosted serial sessions (#6761).
     mod serial_line_tests;
 
-    /// Send break on agent-hosted telnet sessions (#9568).
-    mod telnet_break_tests;
+    /// Telnet commands on agent-hosted telnet sessions (#9568, #9570).
+    mod telnet_command_tests;
 
     /// Pastes between two sessions that reach one filesystem (#5355).
     mod cross_session_tests;

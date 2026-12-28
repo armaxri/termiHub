@@ -1,9 +1,6 @@
-import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { Button } from "@/components/ui";
-import { ICON_SIZE } from "@/components/ui/iconSize";
+import { Button, Callout } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 import { credentialStoreName } from "@/utils/platform";
-import "@/components/CredentialStorage/CredentialStorageChooser.css";
 
 /** Props of {@link PortableSystemStoreNotice}. */
 export interface PortableSystemStoreNoticeProps {
@@ -25,32 +22,23 @@ export function PortableSystemStoreNotice({
   disabled = false,
 }: PortableSystemStoreNoticeProps) {
   return (
-    <div
-      className="credential-storage-warning portable-store-notice"
+    <Callout
+      tone="warning"
       role="note"
       data-testid="portable-system-store-notice"
+      actions={
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={onUseMasterPassword}
+          disabled={disabled}
+          data-testid="portable-system-store-use-master-password"
+        >
+          {t("credentialStore.osKeychain.useMasterPassword")}
+        </Button>
+      }
     >
-      <MEANING_ICONS.warning
-        size={ICON_SIZE.sm}
-        className={`credential-storage-warning__icon ${MEANING_TONE_CLASS.warning}`}
-        aria-hidden="true"
-      />
-      <div className="portable-store-notice__body">
-        <p className="portable-store-notice__text">
-          {tf("credentialStore.osKeychain.portable", { store: credentialStoreName().place })}
-        </p>
-        <div className="settings-panel__inline-dialog-actions">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={onUseMasterPassword}
-            disabled={disabled}
-            data-testid="portable-system-store-use-master-password"
-          >
-            {t("credentialStore.osKeychain.useMasterPassword")}
-          </Button>
-        </div>
-      </div>
-    </div>
+      {tf("credentialStore.osKeychain.portable", { store: credentialStoreName().place })}
+    </Callout>
   );
 }

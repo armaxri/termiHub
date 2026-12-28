@@ -82,6 +82,40 @@ export function extendSelectionDelta(event: {
   return null;
 }
 
+/**
+ * Whether an Escape that reached a list's row key handler belongs to something
+ * else, so it must not clear the list's selection (#9721). Every list (the
+ * Connections and agent trees, Automations, Workspaces, Services, the file
+ * lists) asks this before its shared roving handler clears on Escape.
+ *
+ * It belongs to something else when a dialog or menu already handled it
+ * (`defaultPrevented`; Radix dismisses that way), when it came from a portal
+ * (a dialog or menu rendered under the row in React but outside it in the
+ * DOM), or when it was typed in a text field.
+ *
+ * @param event - The row keydown, with the row (or list) as `currentTarget`.
+ * @returns `true` for an Escape the list must leave alone; `false` for any
+ *   other key and for an Escape pressed on the list itself.
+ */
+export function isForeignEscape(event: {
+  key: string;
+  defaultPrevented: boolean;
+  target: EventTarget | null;
+  currentTarget: EventTarget | null;
+}): boolean {
+  if (event.key !== "Escape") return false;
+  if (event.defaultPrevented) return true;
+  const { target, currentTarget } = event;
+  if (!(target instanceof Node) || !(currentTarget instanceof Node)) return true;
+  if (!currentTarget.contains(target)) return true;
+  // A text field's Escape is its own. Inline until a shared text-field check
+  // exists (#9720 adds one).
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || target.closest("input, textarea, select") !== null)
+  );
+}
+
 /** A Duplicate / Copy / Paste key on a tree row (#6841). */
 export type ConnectionClipboardKey = "duplicate" | "copy" | "paste";
 

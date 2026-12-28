@@ -1,5 +1,12 @@
 import { useMemo } from "react";
-import { Button, Checkbox, PickAllHeader, PickFolder, type PickNoun } from "@/components/ui";
+import {
+  Button,
+  Callout,
+  Checkbox,
+  PickAllHeader,
+  PickFolder,
+  type PickNoun,
+} from "@/components/ui";
 import {
   buildPickTree,
   missingIncludes,
@@ -105,21 +112,24 @@ export function ExportPicker({
         testIdPrefix={testIdPrefix}
       />
       {missing.length > 0 && (
-        <div className="export-picker__missing" data-testid={`${testIdPrefix}-missing`}>
-          <span>
-            Not ticked, but run by a ticked {noun.one}:{" "}
-            {missing.map((id) => `“${names.get(id)}”`).join(", ")}. Without{" "}
-            {missing.length === 1 ? "it" : "them"} that step does not work on the other computer.
-          </span>
-          <Button
-            variant="link"
-            size="sm"
-            onClick={() => pick(missing, true)}
-            data-testid={`${testIdPrefix}-add-missing`}
-          >
-            Add {missing.length === 1 ? "it" : "them"}
-          </Button>
-        </div>
+        <Callout
+          tone="warning"
+          data-testid={`${testIdPrefix}-missing`}
+          actions={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => pick(missing, true)}
+              data-testid={`${testIdPrefix}-add-missing`}
+            >
+              Add {missing.length === 1 ? "it" : "them"}
+            </Button>
+          }
+        >
+          Not ticked, but run by a ticked {noun.one}:{" "}
+          {missing.map((id) => `“${names.get(id)}”`).join(", ")}. Without{" "}
+          {missing.length === 1 ? "it" : "them"} that step does not work on the other computer.
+        </Callout>
       )}
       <ul
         className="ssh-config-import__list export-picker__list"

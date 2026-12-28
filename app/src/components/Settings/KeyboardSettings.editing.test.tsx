@@ -151,10 +151,12 @@ describe("KeyboardSettings editing (#5842)", () => {
     await clickChange("new-terminal");
     press("Tab", { code: "Tab", ctrlKey: true });
     await settle();
-    const line = notice()!.querySelector<HTMLElement>(".ui-inline-status")!;
-    expect(line.getAttribute("data-kind")).toBe("warning");
+    // The shared warning Callout (#9718), announced as an alert, with its glyph.
+    const line = notice()!;
+    expect(line.classList.contains("ui-callout")).toBe(true);
+    expect(line.getAttribute("data-tone")).toBe("warning");
     expect(line.getAttribute("role")).toBe("alert");
-    expect(line.querySelector("svg.ui-inline-status__icon")).not.toBeNull();
+    expect(line.querySelector(".ui-callout__icon svg")).not.toBeNull();
     expect(line.textContent).toContain("already used by “Next tab”");
 
     const show = byTestId("keybinding-conflict-show")!;

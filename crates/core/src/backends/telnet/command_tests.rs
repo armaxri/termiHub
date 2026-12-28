@@ -1,7 +1,9 @@
-//! Telnet break (`IAC BRK`, #9546): the exact bytes on the wire, and the
-//! refusal while disconnected. Uses a real loopback TCP peer.
+//! Telnet commands: break (`IAC BRK`, #9546) and Are You There (`IAC AYT`,
+//! #9570). The exact bytes on the wire, and the refusal while disconnected.
+//! Uses a real loopback TCP peer.
 
 use super::*;
+use crate::connection::TelnetCommand;
 use std::io::Read;
 use std::net::TcpListener;
 use std::time::Instant;
@@ -60,11 +62,11 @@ async fn send_telnet_break_writes_iac_brk() {
     read_until_suffix(&mut peer, &[IAC, DO, negotiation::OPT_SGA]);
 
     telnet
-        .send_telnet_break()
+        .send_telnet_command(TelnetCommand::Break)
         .expect("telnet has a break")
         .expect("break sent");
 
-    assert_eq!(read_until_suffix(&mut peer, &[IAC, BRK]), vec![255, 243]);
+    assert_eq!(read_until_suffix(&mut peer, &[IAC, 243]), vec![255, 243]);
 }
 
 #[tokio::test]
@@ -75,10 +77,10 @@ async fn send_telnet_break_leaves_line_mode_input_unsent() {
     // A half-typed line stays in the editor; only the break goes out.
     telnet.write(b"conf").expect("typed");
     telnet
-        .send_telnet_break()
+        .send_telnet_command(TelnetCommand::Break)
         .expect("telnet has a break")
         .expect("break sent");
-    assert_eq!(read_until_suffix(&mut peer, &[IAC, BRK]), vec![IAC, BRK]);
+    assert_eq!(read_until_suffix(&mut peer, &[IAC, 243]), vec![IAC, 243]);
 
     telnet.write(b"\r").expect("enter");
     let line = read_until_suffix(&mut peer, b"conf\r\n");
@@ -88,7 +90,37 @@ async fn send_telnet_break_leaves_line_mode_input_unsent() {
 #[test]
 fn send_telnet_break_while_disconnected_is_refused() {
     let telnet = Telnet::new();
-    let result = telnet.send_telnet_break().expect("telnet has a break");
+    let result = telnet
+        .send_telnet_command(TelnetCommand::Break)
+        .expect("telnet has a break");
+    assert!(
+        matches!(result, Err(SessionError::NotRunning(_))),
+        "got {result:?}"
+    );
+}
+
+#[tokio::test]
+async fn send_telnet_command_writes_iac_ayt() {
+    let (telnet, mut peer) = connect_to_peer("character").await;
+    read_until_suffix(&mut peer, &[IAC, DO, negotiation::OPT_SGA]);
+
+    telnet
+        .send_telnet_command(TelnetCommand::AreYouThere)
+        .expect("telnet has Are You There")
+        .expect("AYT sent");
+
+    assert_eq!(
+        read_until_suffix(&mut peer, &[0xFF, 0xF6]),
+        vec![0xFF, 0xF6]
+    );
+}
+
+#[test]
+fn send_are_you_there_while_disconnected_is_refused() {
+    let telnet = Telnet::new();
+    let result = telnet
+        .send_telnet_command(TelnetCommand::AreYouThere)
+        .expect("telnet has Are You There");
     assert!(
         matches!(result, Err(SessionError::NotRunning(_))),
         "got {result:?}"
