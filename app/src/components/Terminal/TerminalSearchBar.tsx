@@ -31,6 +31,7 @@ import { isMac } from "@/utils/platform";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { rememberSearchQuery, rememberedSearchQuery } from "./terminalSearchQueries";
+import { TerminalSearchOptionsMenu } from "./TerminalSearchOptionsMenu";
 
 /** Shown in the count slot while a regex pattern does not compile. */
 const INVALID_PATTERN_TEXT = "Invalid pattern";
@@ -186,6 +187,9 @@ export function TerminalSearchBar({ tabId }: TerminalSearchBarProps) {
     (e: React.KeyboardEvent) => {
       // Prevent terminal shortcuts from firing while typing in search
       e.stopPropagation();
+      // A key in the portalled options menu bubbles here through React, but
+      // is the menu's own: Escape closes the menu, not the bar (#9860).
+      if (!barRef.current?.contains(e.target as Node)) return;
 
       if (isImeComposing(e)) return;
       const mac = isMac();
@@ -280,63 +284,74 @@ export function TerminalSearchBar({ tabId }: TerminalSearchBarProps) {
       >
         {matchCount}
       </span>
-      {/* Each toggle names the editor-find key it answers to (#9457). */}
-      {OPTION_TOGGLES.map(({ option, label }) => {
-        const mac = isMac();
-        return (
-          <Tooltip
-            key={option}
-            content={`${label} (${formatComboForDisplay(findOptionCombo(option, mac), mac)})`}
-            side="bottom"
-          >
-            <Button
-              variant={optionOn[option] ? "secondary" : "ghost"}
-              size="sm"
-              icon={optionIcon[option]}
-              onClick={() => toggleOption(option)}
-              aria-label={label}
-              aria-pressed={optionOn[option]}
-              aria-keyshortcuts={findOptionAriaKeyShortcut(option, mac)}
-            />
-          </Tooltip>
-        );
-      })}
-      {/* The tooltips name the keys the field already answers to (#6561). */}
-      {/* Off with nothing to go to, saying why (#8493): off with a reason
+      {/* The buttons stay together: in a narrow slot they wrap as one group
+          onto the row under the field (#9860). */}
+      <div className="terminal-search-bar__actions">
+        {/* Each toggle names the editor-find key it answers to (#9457). */}
+        {OPTION_TOGGLES.map(({ option, label }) => {
+          const mac = isMac();
+          return (
+            <Tooltip
+              key={option}
+              content={`${label} (${formatComboForDisplay(findOptionCombo(option, mac), mac)})`}
+              side="bottom"
+            >
+              <Button
+                variant={optionOn[option] ? "secondary" : "ghost"}
+                size="sm"
+                iconOnly
+                className="terminal-search-bar__toggle"
+                icon={optionIcon[option]}
+                onClick={() => toggleOption(option)}
+                aria-label={label}
+                aria-pressed={optionOn[option]}
+                aria-keyshortcuts={findOptionAriaKeyShortcut(option, mac)}
+              />
+            </Tooltip>
+          );
+        })}
+        {/* Below 360 px the toggles fold into this one menu (#9860). */}
+        <TerminalSearchOptionsMenu options={OPTION_TOGGLES} on={optionOn} onToggle={toggleOption} />
+        {/* The tooltips name the keys the field already answers to (#6561). */}
+        {/* Off with nothing to go to, saying why (#8493): off with a reason
           (#9023), so Tab still reaches them and focus shows the reason. */}
-      <Button
-        variant="ghost"
-        size="sm"
-        icon={<ChevronUp size={ICON_SIZE.sm} />}
-        onClick={handleFindPrevious}
-        tooltip="Previous (Shift+Enter)"
-        tooltipSide="bottom"
-        tooltipTestId="terminal-search-previous-tooltip"
-        disabledReason={navOffReason}
-        aria-label="Previous match"
-        aria-keyshortcuts="Shift+Enter"
-      />
-      <Button
-        variant="ghost"
-        size="sm"
-        icon={<ChevronDown size={ICON_SIZE.sm} />}
-        onClick={handleFindNext}
-        tooltip="Next (Enter)"
-        tooltipSide="bottom"
-        tooltipTestId="terminal-search-next-tooltip"
-        disabledReason={navOffReason}
-        aria-label="Next match"
-        aria-keyshortcuts="Enter"
-      />
-      <Tooltip content="Close" side="bottom">
         <Button
           variant="ghost"
           size="sm"
-          icon={<X size={ICON_SIZE.sm} />}
-          onClick={handleClose}
-          aria-label="Close search"
+          iconOnly
+          icon={<ChevronUp size={ICON_SIZE.sm} />}
+          onClick={handleFindPrevious}
+          tooltip="Previous (Shift+Enter)"
+          tooltipSide="bottom"
+          tooltipTestId="terminal-search-previous-tooltip"
+          disabledReason={navOffReason}
+          aria-label="Previous match"
+          aria-keyshortcuts="Shift+Enter"
         />
-      </Tooltip>
+        <Button
+          variant="ghost"
+          size="sm"
+          iconOnly
+          icon={<ChevronDown size={ICON_SIZE.sm} />}
+          onClick={handleFindNext}
+          tooltip="Next (Enter)"
+          tooltipSide="bottom"
+          tooltipTestId="terminal-search-next-tooltip"
+          disabledReason={navOffReason}
+          aria-label="Next match"
+          aria-keyshortcuts="Enter"
+        />
+        <Tooltip content="Close" side="bottom">
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            icon={<X size={ICON_SIZE.sm} />}
+            onClick={handleClose}
+            aria-label="Close search"
+          />
+        </Tooltip>
+      </div>
     </div>
   );
 }
