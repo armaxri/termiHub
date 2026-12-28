@@ -166,6 +166,11 @@ export function WolPanel() {
     async (device: WolDevice) => {
       if (!placeReady) return;
       const startedAt = new Date().toISOString();
+      // A row Wake reports only through its toast (#9738). The form's notices
+      // describe an older send, so the newest action clears them, and a
+      // failure here never names or marks a form field it didn't send.
+      setError(null);
+      setSent(null);
       setStatus("running");
       try {
         await networkWolSend(device.mac, device.broadcast, device.port);
@@ -185,7 +190,6 @@ export function WolPanel() {
             : undefined,
         });
       } catch (err) {
-        setError(errorMessage(err));
         setStatus("error");
         recordWol(startedAt, device.mac, device.broadcast, device.port, "error", errorMessage(err));
         frontendLog("wol_panel", `WoL wake failed: ${errorMessage(err)}`);
