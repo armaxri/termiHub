@@ -8,4 +8,4 @@
   entry. "Settings ▸ Passwords" in these hints is now a link to the Shared
   credentials section (#9757).
 
-<!-- system-test-gap: #9765 the create-from-editor flow is covered by vitest and the visual spec; the real-app bridge test is filed -->
+<!-- system-test: tests/system/tests/test_editor_new_shared_credential.py -->

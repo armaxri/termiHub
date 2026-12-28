@@ -182,7 +182,7 @@ export function SharedCredentialDialog({
               },
             ]}
           />
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose} data-testid="shared-credential-cancel">
             Cancel
           </Button>
           <Button
