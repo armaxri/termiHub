@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { File, FileSymlink, FileWarning, Folder, FolderSymlink } from "lucide-react";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { CutName } from "@/components/ui/TruncatedText";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { FileListColumns } from "@/hooks/useFileListView";
@@ -125,15 +127,32 @@ export function FileRowCells({
       </span>
       {/* Data columns, aligned under the Modified / Size headers (#5623). A
           cell stays (blank) when its entry has no value, so columns line up. */}
-      {columns.modified && (
-        <span
-          className="file-browser__cell file-browser__modified"
-          title={entry.modified ? formatAbsoluteTime(entry.modified) || undefined : undefined}
-        >
-          {entry.modified ? formatCompactAge(entry.modified) : ""}
-        </span>
-      )}
+      {columns.modified && <FileModifiedCell modified={entry.modified} />}
       {columns.size && <span className="file-browser__cell file-browser__size">{sizeLabel}</span>}
     </>
+  );
+}
+
+/**
+ * A file row's Modified cell: the compact age, with the full time in the
+ * shared tooltip (#9919), never a native `title`. The tooltip mounts on the
+ * first hover, so a long listing costs no tooltip root per row until then.
+ */
+function FileModifiedCell({ modified }: { modified?: string | null }) {
+  const [armed, setArmed] = useState(false);
+  const full = formatAbsoluteTime(modified);
+  const cell = (
+    <span
+      className="file-browser__cell file-browser__modified"
+      onPointerEnter={full && !armed ? () => setArmed(true) : undefined}
+    >
+      {modified ? formatCompactAge(modified) : ""}
+    </span>
+  );
+  if (!armed || !full) return cell;
+  return (
+    <Tooltip content={full} side="top">
+      {cell}
+    </Tooltip>
   );
 }
