@@ -9,6 +9,11 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
+import {
+  APP_COMMAND_BINDINGS,
+  PALETTE_AGENT_BINDINGS,
+  PALETTE_PICKER_BINDINGS,
+} from "./keybindings";
 
 const ROOT = "app/src/components";
 
@@ -145,5 +150,57 @@ describe("a row that shows an action's key carries its name (#8735)", () => {
     expect(
       scanRows(`{ label: "Clear", shortcut: getActionAccelerator("clear-terminal") }`)
     ).toEqual([{ action: "clear-terminal", named: false, dataRow: true }]);
+  });
+});
+
+/**
+ * #9777: the palette commands made bindable in #9478 (and New remote agent…)
+ * showed a bound key only in the palette. A menu row, data row or tooltip that
+ * types one of their names itself shows no key: it must take its name and key
+ * from the action (`actionLabel` + `getActionAccelerator`, `actionMenuEntry`,
+ * `actionTitle`, `withActionAccelerator`, `ActionKeyTooltip`).
+ */
+const PALETTE_COMMAND_LABELS: ReadonlyMap<string, string> = new Map(
+  [...APP_COMMAND_BINDINGS, ...PALETTE_PICKER_BINDINGS, ...PALETTE_AGENT_BINDINGS].map((b) => [
+    b.label,
+    b.action,
+  ])
+);
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Every place in `src` that types a palette command's name for a row or tooltip. */
+function typedPaletteNames(src: string): string[] {
+  const hits: string[] = [];
+  for (const [label, action] of PALETTE_COMMAND_LABELS) {
+    const name = escapeRegExp(label);
+    const patterns = [
+      new RegExp(`<Tooltip\\s+content="${name}"`),
+      new RegExp(`>\\s*${name}\\s*</(?:${ROW_TAGS.join("|")})>`),
+      new RegExp(`\\blabel:\\s*"${name}"`),
+    ];
+    if (patterns.some((p) => p.test(src))) hits.push(action);
+  }
+  return hits;
+}
+
+describe("a row or tooltip offering a palette command shows its bound key (#9777)", () => {
+  it("never types a bindable palette command's name in a menu row or tooltip", () => {
+    const typed = sourceFiles(ROOT).flatMap((path) => {
+      const file = relative(ROOT, path).split(sep).join("/");
+      return typedPaletteNames(code(path)).map((action) => `${file}: ${action}`);
+    });
+    expect(typed).toEqual([]);
+  });
+
+  it("catches a typed name in each form", () => {
+    expect(typedPaletteNames(`<Tooltip content="Log viewer" side="right">`)).toEqual([
+      "log-viewer",
+    ]);
+    expect(
+      typedPaletteNames(`<MenuItem onSelect={go}>\n  <Info />\n  About termiHub\n</MenuItem>`)
+    ).toEqual(["about"]);
+    expect(typedPaletteNames(`{ key, label: "Log viewer", onSelect }`)).toEqual(["log-viewer"]);
+    expect(typedPaletteNames(`<MenuItem>{actionLabel("about")}</MenuItem>`)).toEqual([]);
   });
 });

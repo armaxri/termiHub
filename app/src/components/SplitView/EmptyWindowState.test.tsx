@@ -5,7 +5,9 @@ import { useAppStore } from "@/store/appStore";
 import type { AppSettings, SavedConnection } from "@/types/connection";
 import type { SshConfigImportConnection } from "@/types/generated/SshConfigImportConnection";
 import { TooltipProvider } from "@/components/ui";
-import { withTooltip } from "@/test/tooltip";
+import { tooltipOf, withTooltip } from "@/test/tooltip";
+import { clearOverrides, getActionAccelerator, setOverride } from "@/services/keybindings";
+import { actionTitle } from "@/services/actionLabel";
 import { useLocalShellSources } from "@/store/localShellChoices";
 import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
 import { PRIVACY_DOC, type DocLink } from "@/services/helpLinks";
@@ -423,6 +425,37 @@ describe("EmptyWindowState (#1902)", () => {
       expect(primaries()).toEqual(["New connection"]);
       expect(buttonLabels().slice(0, 2)).toEqual(["New connection", "New terminal"]);
       expect(q("empty-window-recent")).toBeNull();
+    });
+
+    it("shows a key bound to New connection, Import or Restore in its tooltip (#9777)", async () => {
+      const combo = { key: "k", ctrl: true, alt: true, shift: true };
+      try {
+        for (const action of ["new-connection", "import-from-tool", "restore-backup"]) {
+          setOverride(action, combo);
+        }
+        await renderSettled();
+        for (const [testId, action] of [
+          ["empty-window-new-connection", "new-connection"],
+          ["empty-window-import-other", "import-from-tool"],
+          ["empty-window-restore", "restore-backup"],
+        ]) {
+          expect(tooltipOf(q(testId)), testId).toBe(actionTitle(action));
+          expect(actionTitle(action)).toContain(getActionAccelerator(action)!);
+        }
+      } finally {
+        clearOverrides();
+      }
+    });
+
+    it("adds no tooltip to those buttons while no key is bound (#9777)", async () => {
+      await renderSettled();
+      for (const testId of [
+        "empty-window-new-connection",
+        "empty-window-import-other",
+        "empty-window-restore",
+      ]) {
+        expect(tooltipOf(q(testId)), testId).toBeNull();
+      }
     });
 
     it("links to Import & migration when no other tool was found", async () => {
