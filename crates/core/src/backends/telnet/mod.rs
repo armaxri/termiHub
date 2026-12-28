@@ -28,7 +28,7 @@ use crate::config::{expand_config_value, TelnetConfig};
 use crate::connection::connect_progress::{self, ConnectStage};
 use crate::connection::{
     AutoLoginFailure, Capabilities, ConnectionType, EndCauseSlot, OutputReceiver, OutputSender,
-    SessionEndCause, SettingsSchema,
+    SessionEndCause, SettingsSchema, TelnetCommand,
 };
 use crate::errors::SessionError;
 use crate::files::FileBrowser;
@@ -42,7 +42,7 @@ pub use auto_login::{
 };
 use line_editor::{prepare_input, LineEditor};
 pub use negotiation::{InputMode, DEFAULT_TERMINAL_TYPE};
-use negotiation::{Negotiator, BRK, DO, DONT, IAC, SB, SE, WILL, WONT};
+use negotiation::{Negotiator, DO, DONT, IAC, SB, SE, WILL, WONT};
 
 /// Read timeout for the reader thread (allows periodic alive checks and the
 /// auto-login prompt timeout).
@@ -835,14 +835,15 @@ impl ConnectionType for Telnet {
         self.auto_login_rx.clone()
     }
 
-    /// Write `IAC BRK` to the server (#9546), under the same write lock as
-    /// typed input so it never lands inside another write. Text a line-mode
-    /// editor still holds stays there: the break is not a line.
-    fn send_telnet_break(&self) -> Option<Result<(), SessionError>> {
+    /// Write `IAC BRK` (#9546) or `IAC AYT` (#9570) to the server, under the
+    /// same write lock as typed input so it never lands inside another write.
+    /// Text a line-mode editor still holds stays there: a command is not a
+    /// line.
+    fn send_telnet_command(&self, command: TelnetCommand) -> Option<Result<(), SessionError>> {
         let Some(state) = self.state.as_ref() else {
             return Some(Err(SessionError::NotRunning("Not connected".to_string())));
         };
-        Some(write_locked(&state.writer, &[IAC, BRK]))
+        Some(write_locked(&state.writer, &[IAC, command.code()]))
     }
 }
 
@@ -878,5 +879,5 @@ mod end_cause_tests;
 mod route_tests;
 
 #[cfg(test)]
-#[path = "break_tests.rs"]
-mod break_tests;
+#[path = "command_tests.rs"]
+mod command_tests;

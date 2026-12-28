@@ -562,7 +562,7 @@ class TestAgentTelnetSendBreak(LayoutUi, AgentTelnetCase, SystemTest):
     """TELNET-08: Send break on an agent-hosted telnet tab sends ``IAC BRK`` (#9589).
 
     The agent hosts the telnet session; **Send break** in the terminal "…" menu
-    goes to it as ``connection.telnetBreak`` (#9568, agent protocol 0.67.0) and
+    goes to it as ``connection.telnetCommand`` (#9568, agent protocol 0.67.0) and
     the agent writes ``IAC BRK`` to the telnet server. The scrollback gets one
     "— break sent … —" marker, which the app writes only once the agent
     confirms, and the session stays open.
@@ -573,7 +573,7 @@ class TestAgentTelnetSendBreak(LayoutUi, AgentTelnetCase, SystemTest):
     target is the Docker ``telnet-server``, whose received bytes the test
     cannot read, so there the marker is the proof the agent sent it.
 
-    An older agent without the ``telnetBreak`` capability shows no row; that
+    An older agent without the ``telnetCommands`` capability shows no row; that
     needs an agent build without the capability, which the harness does not
     deploy, so the frontend gating tests cover it (``sendBreak.test.ts``,
     ``TerminalToolbarMore.test.tsx``).
@@ -594,10 +594,10 @@ class TestAgentTelnetSendBreak(LayoutUi, AgentTelnetCase, SystemTest):
         # The row is offered only while the agent advertises the capability.
         self.wait(
             lambda: ((self.find_agent(agent["name"]) or {}).get("capabilities") or {}).get(
-                "telnetBreak"
+                "telnetCommands"
             )
             is True,
-            what="the agent to advertise the telnetBreak capability (#9568)",
+            what="the agent to advertise the telnetCommands capability (#9568, #9570)",
         )
         definition = self.create_agent_definition(
             agent["name"],

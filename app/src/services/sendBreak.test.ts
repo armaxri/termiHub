@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const api = vi.hoisted(() => ({
   serialLineControl: vi.fn(),
-  sendTelnetBreak: vi.fn(),
+  sendTelnetCommand: vi.fn(),
 }));
 vi.mock("@/services/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/api")>()),
@@ -18,7 +18,7 @@ vi.mock("@/components/ui", async (importOriginal) => {
   return { ...actual, toast: { ...actual.toast, failure: toastFailure } };
 });
 
-import { breakTargetOf, isTelnetTerminalTab, runSendBreak } from "./sendBreak";
+import { breakTargetOf, isTelnetTerminalTab, runSendBreak, runTelnetCommand } from "./sendBreak";
 import { TERMINAL_NOTE_EVENT, type TerminalNoteDetail } from "./serialLine";
 import type { TerminalTab } from "@/types/terminal";
 import type { RemoteAgentDefinition } from "@/types/connection";
@@ -62,8 +62,8 @@ describe("breakTargetOf", () => {
 
   it("names an agent-hosted telnet tab only while its agent advertises the break", () => {
     const agentTelnet = tab("remote-session", "s1", { sessionType: "telnet", agentId: "a1" });
-    const agent = (telnetBreak?: boolean) => [
-      { id: "a1", capabilities: { telnetBreak } as RemoteAgentDefinition["capabilities"] },
+    const agent = (telnetCommands?: boolean) => [
+      { id: "a1", capabilities: { telnetCommands } as RemoteAgentDefinition["capabilities"] },
     ];
     expect(breakTargetOf(agentTelnet, undefined, agent(true))).toEqual({
       protocol: "telnet",
@@ -92,9 +92,9 @@ describe("breakTargetOf", () => {
 
   it("reads the agents view by default", () => {
     const agentTelnet = tab("remote-session", "s1", { sessionType: "telnet", agentId: "a1" });
-    const view = (telnetBreak: boolean) => ({
+    const view = (telnetCommands: boolean) => ({
       ...EMPTY_AGENTS_VIEW,
-      remoteAgents: [{ id: "a1", capabilities: { telnetBreak } } as RemoteAgentDefinition],
+      remoteAgents: [{ id: "a1", capabilities: { telnetCommands } } as RemoteAgentDefinition],
     });
     setAgentsViewForTest(view(true));
     expect(isTelnetTerminalTab(agentTelnet)).toBe(true);
@@ -106,19 +106,19 @@ describe("breakTargetOf", () => {
 
 describe("runSendBreak", () => {
   it("sends a telnet break and marks the scrollback", async () => {
-    api.sendTelnetBreak.mockResolvedValue(undefined);
+    api.sendTelnetCommand.mockResolvedValue(undefined);
     const notes = captureNotes();
 
     await runSendBreak({ protocol: "telnet", tab: { id: "t1", sessionId: "s1" } });
 
-    expect(api.sendTelnetBreak).toHaveBeenCalledWith("s1");
+    expect(api.sendTelnetCommand).toHaveBeenCalledWith("s1", "break");
     expect(api.serialLineControl).not.toHaveBeenCalled();
     expect(notes[notes.length - 1]?.tabId).toBe("t1");
     expect(notes[notes.length - 1]?.text).toMatch(/^— break sent .+ —$/);
   });
 
   it("toasts when the telnet break fails", async () => {
-    api.sendTelnetBreak.mockRejectedValue(new Error("Not connected"));
+    api.sendTelnetCommand.mockRejectedValue(new Error("Not connected"));
 
     await runSendBreak({ protocol: "telnet", tab: { id: "t1", sessionId: "s1" } });
 
@@ -136,6 +136,29 @@ describe("runSendBreak", () => {
       kind: "sendBreak",
       durationMs: 300,
     });
-    expect(api.sendTelnetBreak).not.toHaveBeenCalled();
+    expect(api.sendTelnetCommand).not.toHaveBeenCalled();
+  });
+});
+
+describe("runTelnetCommand: Are you there (#9570)", () => {
+  it("sends IAC AYT and marks the scrollback", async () => {
+    api.sendTelnetCommand.mockResolvedValue(undefined);
+    const notes = captureNotes();
+
+    await runTelnetCommand({ id: "t1", sessionId: "s1" }, "areYouThere");
+
+    expect(api.sendTelnetCommand).toHaveBeenCalledWith("s1", "areYouThere");
+    expect(notes[notes.length - 1]?.tabId).toBe("t1");
+    expect(notes[notes.length - 1]?.text).toMatch(/^— are you there sent .+ —$/);
+  });
+
+  it("toasts when Are you there fails", async () => {
+    api.sendTelnetCommand.mockRejectedValue(new Error("Not connected"));
+
+    await runTelnetCommand({ id: "t1", sessionId: "s1" }, "areYouThere");
+
+    expect(toastFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Couldn't send Are you there" })
+    );
   });
 });

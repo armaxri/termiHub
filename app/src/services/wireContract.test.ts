@@ -344,7 +344,7 @@ describe("wire contract: agent connect / definitions", () => {
       "sessionMonitoring",
       "sessionProcesses",
       "sshRawPaths",
-      "telnetBreak",
+      "telnetCommands",
       "toolStreaming",
       "unattendedConnect",
     ]);
@@ -352,7 +352,7 @@ describe("wire contract: agent connect / definitions", () => {
     // #7946: an older agent's SSH sessions never get a raw address.
     expect(result.capabilities.sshRawPaths).toBe(false);
     // #9568: an older agent's telnet tabs offer no Send break.
-    expect(result.capabilities.telnetBreak).toBe(false);
+    expect(result.capabilities.telnetCommands).toBe(false);
     expect(result.capabilities.dockerAvailable).toBe(false);
     expect(result.capabilities.agentVersion).toBe("");
     // #4433: an older agent never gets an exclusive create.

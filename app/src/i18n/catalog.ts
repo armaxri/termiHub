@@ -1287,6 +1287,9 @@ const en = {
   "serialLine.failed": "Couldn't change the serial line",
   // A telnet tab's Send break (#9546).
   "sendBreak.failed": "Couldn't send the break",
+  // A telnet tab's Are you there (#9570): the server's answer follows it.
+  "telnetAyt.marker": "— are you there sent {time} —",
+  "telnetAyt.failed": "Couldn't send Are you there",
   // ── Serial line settings summary (#9105) ───────────────────────────────
   "serialFraming.usual": "{frame}, no flow control (the usual setting)",
   "serialFraming.summary": "{frame}, {flow}",
