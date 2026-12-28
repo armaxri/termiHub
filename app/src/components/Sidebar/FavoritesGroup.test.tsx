@@ -444,7 +444,7 @@ describe("FavoritesGroup — the row tooltip (#8229)", () => {
   it("says an agent favorite's state and the agent it is on", () => {
     render([offlineEntry], "disconnected");
     expect(q("favorite-item-agent:x:d1")!.getAttribute("aria-description")).toBe(
-      "Not connected\nShell\nOn Lab"
+      "Not connected\nLocal\nOn Lab"
     );
   });
 });

@@ -12,22 +12,18 @@ import type { TabMark } from "@/utils/tabStatus";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t } from "@/i18n/catalog";
-import {
-  connectionStateWord,
-  connectionVerb,
-  processExitedWord,
-} from "@/utils/connectionStateCopy";
+import { connectionVerb } from "@/utils/connectionStateCopy";
 import { TabStatusMark } from "@/components/Terminal/TabStatusMark";
 import { OpenSessionMarker } from "../OpenSessionMarker";
 import { TreeItemRow, TreeLabel } from "../TreeRow";
-import { agentSessionStatusLabel } from "./agentRowPresentation";
+import {
+  agentSessionRowTitle,
+  agentSessionStateWord,
+  type AgentSessionEnd,
+} from "./agentRowTooltip";
 import { sessionOpenVerb } from "./SessionHolderMark";
 
-/**
- * How a listed session ended: its tab is disconnected (#7484), or its process
- * exited (#7495).
- */
-export type AgentSessionEnd = "disconnected" | "exited";
+export type { AgentSessionEnd };
 
 /** Props of {@link AgentSessionRow}. */
 export interface AgentSessionRowProps {
@@ -90,13 +86,9 @@ export function AgentSessionRow({
 }: AgentSessionRowProps) {
   const disconnected = ended === "disconnected";
   const exited = ended === "exited";
-  const stateWord = disconnected
-    ? connectionStateWord("ended")
-    : exited
-      ? processExitedWord()
-      : session.status !== "running"
-        ? agentSessionStatusLabel(session.status)
-        : null;
+  // A running session is routine: only another state gets a word on the row.
+  const stateWord =
+    ended || session.status !== "running" ? agentSessionStateWord(session.status, ended) : null;
   return (
     <ContextMenuRoot>
       <ContextMenuTrigger asChild>
@@ -106,7 +98,7 @@ export function AgentSessionRow({
           indentPx={32}
           ariaLevel={2}
           tabIndex={tabStop ? 0 : -1}
-          title={stateWord && ended ? `${label} (${stateWord})` : `${label} (${session.status})`}
+          title={agentSessionRowTitle(session, label, ended)}
           onClick={isOpen ? () => onAttach(session) : undefined}
           onDoubleClick={() => onAttach(session)}
           onKeyDown={(e) => onTreeKeyDown(e, session.sessionId)}
