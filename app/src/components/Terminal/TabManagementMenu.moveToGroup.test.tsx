@@ -1,7 +1,7 @@
 /**
- * "Move to tab group ▸" (#9418): the tab menu moves a tab to another tab group
- * without dragging it. The submenu lists the window's other groups, then
- * "New tab group"; with one group the lone item "Move to new tab group" says it.
+ * Moving to a tab group (#9418): the tab menu moves a tab to another tab group
+ * without dragging it. "Move to ▸" (#9916) lists "New tab group", then the
+ * window's other groups.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";

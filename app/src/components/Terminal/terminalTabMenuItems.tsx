@@ -416,9 +416,10 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
   }
 
   // The strip's move items share the view group rather than a group of their
-  // own: Maximize panel and the moves both place the tab in the window, and
-  // with "Move to tab group" (#9418) the strip's menu still fits the minimum
-  // window whole. The in-terminal menu has no move items, so it is unchanged.
+  // own: Maximize panel and the moves both place the tab in the window. Every
+  // destination is one "Move to ▸" row (#9916), so the strip's menu still fits
+  // the minimum window whole with a split, a second window and a closed tab.
+  // The in-terminal menu has no move items, so it is unchanged.
   if (input.moveSection) {
     entries.push({ kind: "node", key: "move", node: input.moveSection });
   }

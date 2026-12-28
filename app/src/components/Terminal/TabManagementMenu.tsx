@@ -51,11 +51,11 @@ export interface TabManagementActions {
   moveOffReasons?: MoveOffReasons;
   /** Split out into a new panel (#4329); omitted when the tab is alone. */
   onMoveToNewPanel?: () => void;
-  /** The group's other panels for "Move to panel ▸" (#6750). */
+  /** The group's other panels, listed in "Move to ▸" (#6750, #9916). */
   moveTargets?: readonly PanelMoveTarget[];
   /** Move into the existing panel `panelId` (#6750). */
   onMoveToPanel?: (panelId: string) => void;
-  /** The window's other tab groups for "Move to tab group ▸" (#9418). */
+  /** The window's other tab groups, listed in "Move to ▸" (#9418, #9916). */
   tabGroupTargets?: readonly TabGroupChoice[];
   /** Move to another or a new tab group (#9418); omitted where the tab cannot move. */
   onMoveToTabGroup?: (target: TabGroupMoveTarget) => void;

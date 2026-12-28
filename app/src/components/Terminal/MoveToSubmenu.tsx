@@ -34,7 +34,7 @@ export interface MoveToSubmenuProps {
 }
 
 /** A panel's row name: "Right panel", "Top left panel", or "Pane 3" as it stands. */
-export function panelRowName(place: string): string {
+function panelRowName(place: string): string {
   return /^Pane \d+$/.test(place) ? place : `${place} panel`;
 }
 
