@@ -120,12 +120,18 @@ describe("results bar (#9811)", () => {
     );
   });
 
-  it("Port check gives Ports the flex basis Host has", async () => {
+  it("Port check gives Ports at least the flex basis Host has", async () => {
     await act(async () => {
       root.render(withTooltip(<PortScannerPanel />));
     });
     const fieldOf = (id: string) => byTestId(id)!.closest(".ui-field")!;
-    expect(fieldOf("port-scanner-ports").className).toBe(fieldOf("port-scanner-host").className);
+    // Ports takes the free-text width (min 240px), so a port list never cuts off on Linux fonts.
+    expect(fieldOf("port-scanner-ports").classList.contains("network-panel__field--text")).toBe(
+      true
+    );
+    for (const cls of Array.from(fieldOf("port-scanner-host").classList)) {
+      expect(fieldOf("port-scanner-ports").classList.contains(cls)).toBe(true);
+    }
     expect(fieldOf("port-scanner-ports").classList.contains("network-panel__field--small")).toBe(
       false
     );

@@ -237,9 +237,9 @@ for (const theme of THEMES) {
   }, testInfo) => {
     await page.goto(`/tests/visual/harness/plugin-exit.html?theme=${theme}`);
     const strip = page.locator("[data-testid=terminal-plugin-exit]");
-    await expect(strip).toContainText(
-      "Switched off after 3 crashes. Switch it on from its page in Plugins to use it again."
-    );
+    // #9850: the text names why; its Switch on… button says what to do.
+    await expect(strip).toContainText("Switched off after 3 crashes.");
+    await expect(strip).not.toContainText("Switch it on from its page");
     await expect(page.locator("[data-testid=terminal-plugin-exit-reenable-btn]")).toHaveText(
       "Switch on…"
     );

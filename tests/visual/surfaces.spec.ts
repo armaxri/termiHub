@@ -928,7 +928,7 @@ for (const win of WINDOWS) {
       const note = page.locator("[data-testid=plugin-install-stays-disabled]");
       await note.waitFor();
       await page.getByText("Validating plugin…").waitFor({ state: "hidden" });
-      await expect(note).toContainText("It stays disabled");
+      await expect(note).toContainText("It stays off");
       await expect(page.locator("[data-testid=plugin-install-ends-sessions]")).toHaveCount(0);
       await note.scrollIntoViewIfNeeded();
       await report.check("dialog/plugin-update-stays-disabled", "[role=dialog]");
