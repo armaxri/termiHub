@@ -271,12 +271,12 @@ integration (the per-connection **Shell Integration** toggle) emits them for
 bash, zsh, PowerShell and fish 3.x, and prompt marks only for cmd; fish 4+ and
 other shell integrations (starship, VS Code's scripts, …) emit them natively.
 
-| Action                     | macOS             | Windows / Linux   |
-| -------------------------- | ----------------- | ----------------- |
-| Jump to previous prompt    | `Cmd+Up`          | `Ctrl+Shift+Up`   |
-| Jump to next prompt        | `Cmd+Down`        | `Ctrl+Shift+Down` |
-| Select last command output | unbound (palette) | unbound (palette) |
-| Copy last command output   | unbound (palette) | unbound (palette) |
+| Action                     | macOS          | Windows / Linux   |
+| -------------------------- | -------------- | ----------------- |
+| Jump to previous prompt    | `Cmd+Up`       | `Ctrl+Shift+Up`   |
+| Jump to next prompt        | `Cmd+Down`     | `Ctrl+Shift+Down` |
+| Select last command output | unbound (menu) | unbound (menu)    |
+| Copy last command output   | unbound (menu) | unbound (menu)    |
 
 - Jumping scrolls the prompt to the top of the viewport and briefly highlights
   its row; repeated presses keep walking from the prompt last jumped to. "Next"
@@ -284,6 +284,16 @@ other shell integrations (starship, VS Code's scripts, …) emit them natively.
 - Each finished command gets a thin green (exit code 0) or red (non-zero) mark
   in the left gutter next to its prompt. Turn it off with **Settings →
   Terminal → Command marks → Show command marks**.
+- **Copy last command output** and **Select last command output** are in the
+  terminal menu's **Output ▸** submenu and the palette; bind a key in
+  **Settings → Keyboard**. While the shell sends no marks, the menu rows are off
+  and say how to turn the shell hook on. Copy says what it did: "Copied 3
+  lines", that the last command printed nothing, or why the copy failed.
+- **Click a mark** (or focus it and press Enter) for that command's menu:
+  **Copy output**, **Select output**, **Copy command**, and its exit code and
+  run time. Right-clicking inside a marked command's rows adds the same **Copy
+  output** and **Select output** to the terminal menu, so any earlier command's
+  output is two clicks away.
 - **No marks, no change:** if the shell emits no OSC 133, the palette entries are
   disabled and the prompt-jump keys are passed through to the shell exactly as
   before.

@@ -213,7 +213,8 @@
    width, so the bar is pulled left into the padding and narrowed here.
    #5563: the bar is a full-strength, full-row mark (no opacity — a dimmed
    failure red fell to ~3.7:1 on the terminal background) and takes the pointer,
-   so hovering it shows the exit code (its `title`, set in commandMarks.ts). It
+   so hovering it shows the exit code (the shared hover tooltip, #9861), and a
+   click opens its menu (#9862). It
    sits in the padding, never over a cell, so it cannot steal a text selection.
    #5640: a gutter separates the bar from the prompt text.
    #5854: the bar is 5px wide; its hover area (the transparent ::after) covers
@@ -230,7 +231,17 @@
   border-block: var(--terminal-command-mark-row-gap) solid transparent;
   background-clip: padding-box;
   border-radius: var(--radius-xs);
-  cursor: default;
+  cursor: pointer;
+}
+
+/* #9862: a click or Enter on a mark opens its menu, so it shows the pointer
+   and a focus ring. The failure mark's "!" mask would cut the ring, so a
+   focused mark is drawn whole while it holds the focus. */
+.terminal-container .xterm-decoration.terminal-command-mark:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-border);
+  outline-offset: var(--focus-ring-offset);
+  -webkit-mask-image: none;
+  mask-image: none;
 }
 
 .terminal-container .xterm-decoration.terminal-command-mark::after {
