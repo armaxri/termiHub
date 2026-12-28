@@ -1054,7 +1054,9 @@ for (const win of WINDOWS) {
         const extra = name.startsWith("password-prompt")
           ? await page.evaluate(stackedGapIssues, {
               testIds: [
-                ...(name === "password-prompt" || name === "password-prompt-keychain-denied"
+                ...(name === "password-prompt" ||
+                name === "password-prompt-keychain-denied" ||
+                name === "password-prompt-shared-credential-missing"
                   ? ["password-prompt-notice"]
                   : []),
                 "password-prompt-description",
@@ -1070,6 +1072,14 @@ for (const win of WINDOWS) {
             "Replace saved password"
           );
           await expect(page.locator("[data-testid=password-prompt-storage-off]")).toHaveCount(0);
+        }
+        // A deleted shared credential names the cause and offers the fix (#9754).
+        if (name === "password-prompt-shared-credential-missing") {
+          const notice = page.locator("[data-testid=password-prompt-notice]");
+          await expect(notice).toContainText("shared credential that no longer exists");
+          await expect(
+            notice.locator("[data-testid=password-prompt-notice-action-edit]")
+          ).toHaveText("Edit connection");
         }
         // A keychain that refused the read says so (#6964), naming this
         // platform's store; the OS reason waits behind "Details" (#7183).

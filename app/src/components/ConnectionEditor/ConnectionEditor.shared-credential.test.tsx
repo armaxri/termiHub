@@ -20,6 +20,7 @@ import { ConnectionEditor } from "./ConnectionEditor";
 import { TooltipProvider } from "@/components/ui";
 import type { ConnectionTypeInfo, SavedConnection } from "@/types/connection";
 import type { NamedCredentialEntry } from "@/types/generated/NamedCredentialEntry";
+import type { ConnectionEditorFocusRequest } from "@/types/terminal";
 
 vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
@@ -124,13 +125,17 @@ async function flush() {
   });
 }
 
-function renderEditor() {
+function renderEditor(focusRequest?: ConnectionEditorFocusRequest) {
   act(() => {
     root.render(
       <TooltipProvider>
         <ConnectionEditor
           tabId="tab-shared-1"
-          meta={{ connectionId: CONN.id, folderId: null }}
+          meta={{
+            connectionId: CONN.id,
+            folderId: null,
+            ...(focusRequest ? { focusRequest } : {}),
+          }}
           isVisible={true}
         />
       </TooltipProvider>
@@ -151,7 +156,7 @@ describe("ConnectionEditor — shared named credential (#3557)", () => {
     backend = fakeBackend({
       ...CONNECTION_EDITOR_MOUNT,
       list_named_credentials: () => SHARED,
-      resolve_named_credential: () => "shared-secret",
+      resolve_named_credential: () => ({ secret: "shared-secret", missing: null }),
       resolve_credential: () => "stale-own",
       save_connection: ({ connection }) => connection.id,
       load_connections_and_folders: () => ({
@@ -183,6 +188,14 @@ describe("ConnectionEditor — shared named credential (#3557)", () => {
     expect(query("named-credential-select")?.textContent).toContain("Bastion");
     expect(query("field-password")).toBeNull();
     expect(query("field-savePassword")).toBeNull();
+  });
+
+  it("lands on the Password source for the prompt's Edit connection (#9754)", async () => {
+    renderEditor({ field: "credentialRef", nonce: 1 });
+    // The editor polls animation frames for the field.
+    for (let i = 0; i < 10; i++) await flush();
+
+    expect(document.activeElement).toBe(query("named-credential-select"));
   });
 
   it("keeps the reference through a later schema-field edit and save", async () => {

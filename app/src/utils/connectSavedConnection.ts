@@ -99,6 +99,7 @@ import {
   resolveConnectionCredential,
   type CredentialResolution,
 } from "@/utils/resolveConnectionCredential";
+import { sharedCredentialMissingNotice } from "@/utils/sharedCredentialMissing";
 import { neededFieldSecrets, resolveFieldSecrets } from "@/utils/fieldSecrets";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import { persistSecretOnceConnected } from "@/utils/persistSecretOnceConnected";
@@ -645,6 +646,19 @@ export async function connectSavedConnection(
     const readErrorDetails = resolution.readError
       ? credentialReadDetails(resolution.readError)
       : "";
+    // A shared credential that gave no secret says why, and offers the fix
+    // (Edit connection, or Settings ▸ Passwords ▸ Shared credentials, #9754).
+    const missingShared = resolution.sharedCredentialMissing
+      ? sharedCredentialMissingNotice(
+          resolution.sharedCredentialMissing,
+          resolution.credentialType,
+          {
+            kind: "connection",
+            id: connection.id,
+          }
+        )
+      : undefined;
+    if (missingShared) rejectedCredentialNotice = missingShared.notice;
     // The saved per-connection secret was rejected and kept (#5156).
     let savedRejected = false;
 
@@ -772,6 +786,7 @@ export async function connectSavedConnection(
       // Titled after the real transport, never "SSH" for telnet (#5617).
       ...(transport ? { transport } : {}),
       ...(readErrorDetails ? { noticeDetails: readErrorDetails } : {}),
+      ...(missingShared ? { noticeAction: missingShared.action } : {}),
     };
     if (authMethod === "password") {
       const host = readConfigString(connection.config, "host") ?? "";

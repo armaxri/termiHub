@@ -30,6 +30,18 @@ import type { AppState } from "../appStore";
  */
 export type PasswordPromptKind = "password" | "key_passphrase";
 
+/**
+ * A button under the prompt's notice that goes to the fix (#9754), e.g. "Edit
+ * connection" for a shared credential that no longer exists. Choosing it
+ * closes the prompt (the connect is canceled) and then runs `onSelect`.
+ */
+export interface PromptNoticeAction {
+  label: string;
+  onSelect: () => void;
+  /** Suffix of the button's test id: `password-prompt-notice-action-<testId>`. */
+  testId?: string;
+}
+
 /** Per-request options for {@link PasswordPromptSlice.requestPassword}. */
 export interface PasswordPromptOptions {
   /**
@@ -88,6 +100,11 @@ export interface PasswordPromptOptions {
    */
   noticeDetails?: string;
   /**
+   * A button under the notice that goes to the fix (#9754). Shown only with a
+   * notice.
+   */
+  noticeAction?: PromptNoticeAction;
+  /**
    * Aborts the request when the owning connect is canceled or its tab closes
    * (#4312). A queued or on-screen request is removed and its promise rejects
    * with an `AbortError` (see {@link isPasswordPromptAbort}); a request that
@@ -126,6 +143,8 @@ export interface PasswordPromptRequest {
   notice: string;
   /** See {@link PasswordPromptOptions.noticeDetails}; `""` when omitted. */
   noticeDetails: string;
+  /** See {@link PasswordPromptOptions.noticeAction}; `null` when omitted. */
+  noticeAction: PromptNoticeAction | null;
   kind: PasswordPromptKind;
   allowSave: boolean;
   /** See {@link PasswordPromptOptions.saveDefault}. */
@@ -178,6 +197,8 @@ export interface PasswordPromptSlice {
   passwordPromptNotice: string;
   /** Technical details behind the notice of the prompt on screen, or `""` (#7183). */
   passwordPromptNoticeDetails: string;
+  /** The fix button under the notice of the prompt on screen, or `null` (#9754). */
+  passwordPromptNoticeAction: PromptNoticeAction | null;
   /**
    * Which secret is being requested, so the prompt can label itself correctly:
    * a key passphrase is not the account password. Defaults to
@@ -222,6 +243,7 @@ function headFields(queue: PendingPasswordPrompt[]) {
     passwordPromptUsername: head?.username ?? "",
     passwordPromptNotice: head?.notice ?? "",
     passwordPromptNoticeDetails: head?.noticeDetails ?? "",
+    passwordPromptNoticeAction: head?.noticeAction ?? null,
     passwordPromptKind: head?.kind ?? ("password" as PasswordPromptKind),
     passwordPromptAllowSave: head?.allowSave ?? true,
     passwordPromptSaveDefault: head?.saveDefault ?? true,
@@ -273,6 +295,7 @@ export const createPasswordPromptSlice: StateCreator<AppState, [], [], PasswordP
           username,
           notice,
           noticeDetails: options.noticeDetails ?? "",
+          noticeAction: options.noticeAction ?? null,
           kind,
           allowSave: options.allowSave ?? true,
           saveDefault: options.saveDefault ?? true,

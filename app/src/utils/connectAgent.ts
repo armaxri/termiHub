@@ -15,6 +15,7 @@ import { frontendLog } from "@/utils/frontendLog";
 import { resolveConnectionCredential } from "@/utils/resolveConnectionCredential";
 import { credentialReadDetails, credentialReadNotice } from "@/utils/credentialReadError";
 import { toastCredentialSaveFailed } from "@/utils/credentialSaveFailure";
+import { sharedCredentialMissingNotice } from "@/utils/sharedCredentialMissing";
 
 export interface ConnectAgentDeps {
   requestPassword: RequestPassword;
@@ -76,15 +77,29 @@ export async function connectAgentWithCredentials(
   if (resolution.usedStoredCredential && resolution.password) {
     password = resolution.password;
   } else if (config.authMethod === "password" && !config.password) {
+    // A shared credential that gave no secret says why and offers the fix
+    // (Edit remote agent, or Settings ▸ Passwords ▸ Shared credentials, #9754).
+    const missingShared = resolution.sharedCredentialMissing
+      ? sharedCredentialMissingNotice(resolution.sharedCredentialMissing, "password", {
+          kind: "agent",
+          id: agent.id,
+        })
+      : undefined;
     // A store that could not be read says why it asks (#6964).
-    const notice = resolution.readError ? credentialReadNotice(resolution.readError) : "";
+    const notice = resolution.readError
+      ? credentialReadNotice(resolution.readError)
+      : (missingShared?.notice ?? "");
     // Its technical reason goes behind the prompt's "Details" (#7183).
     const noticeDetails = resolution.readError ? credentialReadDetails(resolution.readError) : "";
     // The Save box starts as the agent's own flag (#6977); saving turns it on.
+    // A shared credential offers none: a typed secret is never kept per-agent
+    // in its place (#3557).
     const answer = await requestPassword(config.host, config.username, notice, "password", {
       ...promptLabel,
       saveDefault: config.savePassword === true,
+      ...(sharedCredential ? { allowSave: false } : {}),
       ...(noticeDetails ? { noticeDetails } : {}),
+      ...(missingShared ? { noticeAction: missingShared.action } : {}),
     });
     if (!answer) return false;
     password = answer.password;

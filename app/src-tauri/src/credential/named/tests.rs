@@ -465,3 +465,82 @@ fn error_serializes_with_kind_tag_and_usages() {
     assert_eq!(v["kind"], "inUse");
     assert_eq!(v["usages"][0]["ownerName"], "C");
 }
+
+/// Why a shared credential gave no secret (#9754): each empty lookup is a
+/// typed reason the connect prompt can state.
+#[test]
+fn lookup_names_why_there_is_no_secret() {
+    let dir = tempfile::tempdir().unwrap();
+    let mgr = unlocked_manager(dir.path());
+    let reg = NamedCredentialRegistry::in_memory();
+    let mode = StorageMode::MasterPassword;
+    let key = reg
+        .create(
+            &mgr,
+            &mode,
+            "Deploy key",
+            NamedCredentialKind::KeyPassphrase,
+            "phrase",
+        )
+        .unwrap();
+    let ops = reg
+        .create(&mgr, &mode, "Ops team", NamedCredentialKind::Password, "pw")
+        .unwrap();
+
+    assert_eq!(
+        reg.lookup(&mgr, "nc-unknown", &CredentialType::Password)
+            .unwrap(),
+        NamedSecretLookup::Missing(NamedCredentialMissing::NotFound)
+    );
+    assert_eq!(
+        reg.lookup(&mgr, &key.id, &CredentialType::Password)
+            .unwrap(),
+        NamedSecretLookup::Missing(NamedCredentialMissing::WrongKind {
+            name: "Deploy key".to_string(),
+            kind: NamedCredentialKind::KeyPassphrase,
+        })
+    );
+    assert_eq!(
+        reg.lookup(&mgr, &ops.id, &CredentialType::Password)
+            .unwrap(),
+        NamedSecretLookup::Found("pw".to_string())
+    );
+
+    // The secret went missing from the store (an import, a store reset).
+    mgr.remove(&secret_key(&ops.id, ops.kind)).unwrap();
+    assert_eq!(
+        reg.lookup(&mgr, &ops.id, &CredentialType::Password)
+            .unwrap(),
+        NamedSecretLookup::Missing(NamedCredentialMissing::Empty {
+            name: "Ops team".to_string(),
+        })
+    );
+    assert_eq!(
+        reg.resolve(&mgr, &ops.id, &CredentialType::Password)
+            .unwrap(),
+        None
+    );
+}
+
+#[test]
+fn missing_reason_serializes_as_a_tagged_reason() {
+    assert_eq!(
+        serde_json::to_value(NamedCredentialMissing::NotFound).unwrap(),
+        json!({ "reason": "notFound" })
+    );
+    assert_eq!(
+        serde_json::to_value(NamedCredentialMissing::WrongKind {
+            name: "K".to_string(),
+            kind: NamedCredentialKind::KeyPassphrase,
+        })
+        .unwrap(),
+        json!({ "reason": "wrongKind", "name": "K", "kind": "key_passphrase" })
+    );
+    assert_eq!(
+        serde_json::to_value(NamedCredentialMissing::Empty {
+            name: "Ops".to_string()
+        })
+        .unwrap(),
+        json!({ "reason": "empty", "name": "Ops" })
+    );
+}
