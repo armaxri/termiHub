@@ -660,6 +660,10 @@ for (const win of CAPTURE_WINDOWS) {
         });
         const reconnecting = page.locator(id("remote-desktop-overlay-reconnecting"));
         await reconnecting.waitFor();
+        // #9771: a busy screen shows no host chip, so the headline names it.
+        await expect(reconnecting.locator(".ui-content-overlay__heading")).toHaveText(
+          `Reconnecting to ${HOST}…`
+        );
         await expect(page.locator(id("remote-desktop-reconnect-countdown"))).toHaveText(
           /^Attempt 2 of 10 · next try in (30|29)s$/
         );
