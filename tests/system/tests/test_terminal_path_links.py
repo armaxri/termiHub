@@ -25,7 +25,6 @@ defaults to Quick Copy/Paste, so the menu check switches it to the menu.
 from __future__ import annotations
 
 import os
-import sys
 import tempfile
 import time
 import uuid
@@ -54,8 +53,6 @@ from termihub_harness.ui.terminal_links import (
 )
 
 pytestmark = pytest.mark.integration
-
-WINDOWS = sys.platform == "win32"
 
 #: The file the relative path names, four lines so line 3 exists.
 MAIN_RS = "fn main() {\n    let a = 1;\n    let b = 2;\n}\n"
@@ -159,35 +156,24 @@ class TestTerminalPathLinks(
         assert len(self.editor_tabs()) == before, "a click on a missing file opened a tab"
 
     def test_menu_offers_open_file_and_copy_path(self):
-        if WINDOWS:
-            # Windows defaults the terminal right-click to Quick Copy/Paste.
-            self.select_setting(
-                "terminal", "settings-right-click-behavior", "contextMenu",
-                key="rightClickBehavior", expected="contextMenu",
-            )  # fmt: skip
-        try:
-            tab_id = self._terminal_in_folder()
-            self.switch_to_tab(tab_id)
-            self._print(tab_id, f"see {REL_LINK}")
-            y, col = self._cell(tab_id, "see ", REL_LINK)
-            self.hover_link(tab_id, y, col)
-            self.open_link_menu(tab_id, MENU_COPY_PATH)
-            assert self.driver.exists(MENU_OPEN_FILE), "no Open file row for a file path"
-            assert self.driver.exists(MENU_REVEAL), "no Reveal in file browser row"
-            assert "Copy path" in self.driver.get_text(MENU_COPY_PATH)
-            assert "Open file" in self.driver.get_text(MENU_OPEN_FILE)
-            self.driver.click(MENU_COPY_PATH)
-            main = self.folder / "src" / "main.rs"
-            self.wait(
-                lambda: same_file((read_os_clipboard() or "").strip() or "\0", main),
-                what=f"{main} on the clipboard",
-            )
-        finally:
-            if WINDOWS:
-                self.select_setting(
-                    "terminal", "settings-right-click-behavior", "__platform_default__",
-                    key="rightClickBehavior", expected=None,
-                )  # fmt: skip
+        # With the platform default setting: on Windows that is Quick
+        # copy/paste, where a right-click on a path opens the menu (#9859).
+        tab_id = self._terminal_in_folder()
+        self.switch_to_tab(tab_id)
+        self._print(tab_id, f"see {REL_LINK}")
+        y, col = self._cell(tab_id, "see ", REL_LINK)
+        self.hover_link(tab_id, y, col)
+        self.open_link_menu(tab_id, MENU_COPY_PATH)
+        assert self.driver.exists(MENU_OPEN_FILE), "no Open file row for a file path"
+        assert self.driver.exists(MENU_REVEAL), "no Reveal in file browser row"
+        assert "Copy path" in self.driver.get_text(MENU_COPY_PATH)
+        assert "Open file" in self.driver.get_text(MENU_OPEN_FILE)
+        self.driver.click(MENU_COPY_PATH)
+        main = self.folder / "src" / "main.rs"
+        self.wait(
+            lambda: same_file((read_os_clipboard() or "").strip() or "\0", main),
+            what=f"{main} on the clipboard",
+        )
 
     def test_osc8_file_link_opens_in_the_editor(self):
         tab_id = self._terminal_in_folder()

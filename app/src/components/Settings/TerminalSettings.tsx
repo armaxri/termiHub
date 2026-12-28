@@ -229,7 +229,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             anchor={settingAnchor("rightClickBehavior")}
             label="Right-click behavior"
             hint="What a right-click in the terminal does."
-            help="Context menu shows the full right-click menu. Quick copy/paste copies selected text or pastes if nothing is selected. Default: Context menu on macOS and Linux, Quick copy/paste on Windows."
+            help="Context menu shows the full right-click menu. Quick copy/paste copies selected text or pastes if nothing is selected; Shift+right-click, a right-click on a link, or the Menu key still opens the menu. Default: Context menu on macOS and Linux, Quick copy/paste on Windows."
             hintTestId="settings-right-click-behavior-hint"
             helpTestId="settings-right-click-behavior-help"
             defaultState={registeredDefaultState(
