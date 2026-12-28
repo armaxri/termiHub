@@ -48,6 +48,11 @@ vi.mock("@/services/api", () => ({
   takePendingWindowRestore: (...args: unknown[]) => takePendingWindowRestore(...args),
 }));
 
+const { resolveCredential } = vi.hoisted(() => ({ resolveCredential: vi.fn() }));
+vi.mock("@/utils/resolveConnectionCredential", () => ({
+  resolveConnectionCredential: (...args: unknown[]) => resolveCredential(...args),
+}));
+
 vi.mock("@/utils/frontendLog", () => ({
   frontendLog: (...args: unknown[]) => frontendLog(...args),
 }));
@@ -58,6 +63,9 @@ import { getAllLeaves } from "@/utils/panelTree";
 import { layoutState } from "@/test/layoutState";
 import type { TabHandoffRecord } from "@/types/window";
 import type { RemoteAgentDefinition } from "@/types/connection";
+import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
+
+setupConnectionsRegion();
 
 /** Add a tab to the active panel and return its id + the panel it landed in. */
 function addLocalTab(title = "bash"): { tabId: string; panelId: string } {
@@ -460,6 +468,127 @@ describe("tabGroupsSlice — branch coverage (#2979)", () => {
       const tabs = allTabs();
       expect(tabs.map((t) => t.contentType)).toEqual(["terminal", "agent-error"]);
       expect(tabs[0].title).toBe("Shell");
+    });
+
+    /** One disconnected agent with a Shell definition. */
+    function seedDisconnectedAgent() {
+      setAgentsViewForTest({
+        ...EMPTY_AGENTS_VIEW,
+        remoteAgents: [
+          {
+            id: "ag-1",
+            name: "Build box",
+            connectionState: "disconnected",
+          } as RemoteAgentDefinition,
+        ],
+        agentDefinitions: {
+          "ag-1": [
+            {
+              id: "def-1",
+              name: "Shell",
+              sessionType: "shell",
+              config: { shell: "bash" },
+              persistent: false,
+              folderId: null,
+            },
+          ],
+        },
+      });
+    }
+    const agentGroups = [
+      {
+        name: "Agents",
+        layout: {
+          type: "leaf" as const,
+          tabs: [{ agentRef: { agentId: "ag-1", definitionId: "def-1" } }],
+        },
+      },
+    ];
+
+    it("opens a launched workspace's agent tab live when the launch connected its agent (#9800)", async () => {
+      seedDisconnectedAgent();
+      takePendingWindowRestore.mockResolvedValueOnce({
+        tabGroups: agentGroups,
+        launch: { connectedAgentIds: ["ag-1"], workspaceName: "Builds" },
+      });
+
+      await useAppStore.getState().receivePendingWindowRestore();
+
+      expect(allTabs().map((t) => t.contentType)).toEqual(["terminal"]);
+    });
+
+    it("labels a launched window's cohort with the launch and its workspace (#9799)", async () => {
+      seedDisconnectedAgent();
+      const beginRestoreCohort = vi.fn();
+      useAppStore.setState({ beginRestoreCohort });
+      takePendingWindowRestore.mockResolvedValueOnce({
+        tabGroups: agentGroups,
+        launch: { connectedAgentIds: ["ag-1"], workspaceName: "Builds" },
+      });
+
+      await useAppStore.getState().receivePendingWindowRestore();
+
+      expect(beginRestoreCohort).toHaveBeenCalledWith(expect.any(Array), 0, {
+        label: { kind: "launch", name: "Builds" },
+      });
+    });
+
+    it("labels a restored window's cohort as a restore (#9799)", async () => {
+      seedDisconnectedAgent();
+      const beginRestoreCohort = vi.fn();
+      useAppStore.setState({ beginRestoreCohort });
+      takePendingWindowRestore.mockResolvedValueOnce({ tabGroups: agentGroups });
+
+      await useAppStore.getState().receivePendingWindowRestore();
+
+      expect(beginRestoreCohort).toHaveBeenCalledWith([], 1, { label: { kind: "restore" } });
+    });
+
+    it("still opens a disconnected agent's tab as an error outside a launch", async () => {
+      seedDisconnectedAgent();
+      takePendingWindowRestore.mockResolvedValueOnce({ tabGroups: agentGroups });
+
+      await useAppStore.getState().receivePendingWindowRestore();
+
+      expect(allTabs().map((t) => t.contentType)).toEqual(["agent-error"]);
+      expect(resolveCredential).not.toHaveBeenCalled();
+    });
+
+    it("resolves the stored secrets of a launched workspace's saved connections (#9800)", async () => {
+      seedConnectionsRegion({
+        connections: [
+          {
+            id: "conn-1",
+            name: "SSH box",
+            config: {
+              type: "ssh",
+              config: { host: "h", authMethod: "password", savePassword: true },
+            },
+            folderId: null,
+          },
+        ],
+      });
+      resolveCredential.mockResolvedValueOnce({
+        password: "s3cret",
+        usedStoredCredential: true,
+        credentialType: "password",
+      });
+      takePendingWindowRestore.mockResolvedValueOnce({
+        tabGroups: [{ name: "SSH", layout: { type: "leaf", tabs: [{ connectionRef: "conn-1" }] } }],
+        launch: { connectedAgentIds: [], workspaceName: "SSH" },
+      });
+
+      await useAppStore.getState().receivePendingWindowRestore();
+
+      expect(resolveCredential).toHaveBeenCalledWith(
+        "conn-1",
+        "password",
+        true,
+        undefined,
+        undefined
+      );
+      const config = allTabs()[0].config.config as Record<string, unknown>;
+      expect(config.password).toBe("s3cret");
     });
   });
 });

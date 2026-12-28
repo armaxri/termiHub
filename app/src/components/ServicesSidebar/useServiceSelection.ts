@@ -4,7 +4,9 @@ import { useListSelection, type ListSelection } from "@/hooks/useListSelection";
 import { serviceItemKey } from "@/store/savedRows";
 import { captureDeleteFocus } from "@/utils/deleteFocus";
 import type { ServiceKind } from "@/utils/serviceModel";
-import type { ServiceRow } from "@/utils/serviceRows";
+import type { ServiceEntry, ServiceRow } from "@/utils/serviceRows";
+import type { ServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
+import { useServiceBulkRuns } from "./useServiceBulkRuns";
 import type { useFileServerActions } from "./useFileServerActions";
 import type { ServiceFolders } from "./useServiceFolders";
 import type { useTunnelActions } from "./useTunnelActions";
@@ -24,6 +26,12 @@ function selectableId(row: ServiceRow): string | null {
 
 /** The group (kind) of a selection id, `tunnel:<id>` → `tunnel`. */
 const groupOf = (key: string) => key.slice(0, key.indexOf(":"));
+
+/** The group (kind) a selection is in, `undefined` while it is empty. */
+export function selectionGroupOf(keys: ReadonlySet<string>): string | undefined {
+  const [first] = keys;
+  return first === undefined ? undefined : groupOf(first);
+}
 
 /** The service id of a selection id, `tunnel:<id>` → `<id>`. */
 const idOfKey = (key: string) => key.slice(key.indexOf(":") + 1);
@@ -55,12 +63,17 @@ export interface ServiceBulkSources {
   folderTree: ServiceFolders;
   /** The list's `role="tree"` element, looked up afresh: where focus goes after a delete. */
   list: () => Element | null;
+  /** Every service of the list, for what the selection's run items act on (#9818). */
+  entries: readonly ServiceEntry[];
+  /** Stop N and Restart N ask as Stop all does (#9818). */
+  lifecycle: Pick<ServiceLifecycleConfirm, "requestStopAll">;
 }
 
 /**
- * What a service row's Delete and menu do with the selection (#9698): on a
- * row of a multi-selection they act on the whole selection, as in Connections
- * (#6838); elsewhere on the row alone.
+ * What a service row's Delete, Space and menu do with the selection (#9698):
+ * on a row of a multi-selection they act on the whole selection, as in
+ * Connections (#6838); elsewhere on the row alone. The bulk menu starts,
+ * stops and restarts the selection too (#9818).
  */
 export function useServiceBulkActions({
   selection,
@@ -68,9 +81,13 @@ export function useServiceBulkActions({
   serverActions,
   folderTree,
   list,
+  entries,
+  lifecycle,
 }: ServiceBulkSources) {
   const { targetsFor, bulkCountOf } = selection;
   const clear = selection.selection.clearSelection;
+  const runs = useServiceBulkRuns({ entries, targetsFor, lifecycle });
+  const { runItemsOf } = runs;
 
   /** Delete the row, or the selection it is part of: one confirm, one Undo. */
   const remove = useCallback(
@@ -98,6 +115,7 @@ export function useServiceBulkActions({
       return {
         count,
         nouns: NOUNS[kind],
+        runItems: runItemsOf(kind, id),
         ...(folders.length > 0
           ? {
               folderTargets: folders,
@@ -111,8 +129,18 @@ export function useServiceBulkActions({
         testIdPrefix: kind === "tunnel" ? tunnelBulkTestIdPrefix : serverBulkTestIdPrefix,
       };
     },
-    [bulkCountOf, targetsFor, folderTree, clear, remove]
+    [bulkCountOf, targetsFor, folderTree, clear, remove, runItemsOf]
   );
 
-  return { remove, bulkOf };
+  /**
+   * Space on a row of a multi-selection (#9818): run the selection. Whether
+   * it did; on any other row the row's own run control takes Space.
+   */
+  const runSelection = useCallback(
+    (kind: ServiceKind, id: string): boolean =>
+      bulkCountOf(serviceItemKey(kind, id)) > 0 && runs.runSelection(kind, id),
+    [bulkCountOf, runs]
+  );
+
+  return { remove, bulkOf, runSelection };
 }

@@ -33,13 +33,20 @@ vi.mock("@/store/appStore", () => ({
 
 import { SessionRestoreDialog } from "./SessionRestoreDialog";
 import { useStartupRestoreStore } from "@/utils/startupRestore";
+import { t } from "@/i18n/catalog";
+import { TooltipProvider } from "@/components/ui";
 
 let container: HTMLDivElement;
 let root: Root;
 
 async function render() {
   await act(async () => {
-    root.render(<SessionRestoreDialog />);
+    // The app root provides the tooltip layer (App.tsx).
+    root.render(
+      <TooltipProvider delayDuration={0}>
+        <SessionRestoreDialog />
+      </TooltipProvider>
+    );
   });
 }
 
@@ -105,8 +112,41 @@ describe("SessionRestoreDialog", () => {
     // The quit dialog's wording, so a tab reads the same on quit and on reopen.
     expect(marker?.textContent).toBe("Keeps in background");
     expect(marker?.querySelector("svg")).not.toBeNull();
-    expect(marker?.getAttribute("title")).toContain("reattaches");
     expect(byTestId("session-restore-tab-background-1")).toBeNull();
+  });
+
+  it("explains Keeps in background through the shared tooltip, reachable by focus (#9804)", async () => {
+    storeState.restorePrompt = {
+      tabCount: 1,
+      tabs: [{ title: "nightly logs", typeLabel: "Agent", reattaches: true }],
+    };
+    await render();
+
+    const marker = byTestId("session-restore-tab-background-0")!;
+    // No native title: it has the OS look and no keyboard or screen-reader path.
+    expect(marker.hasAttribute("title")).toBe(false);
+    expect(marker.classList.contains("ui-badge")).toBe(true);
+    expect(marker.tabIndex).toBe(0);
+    await act(async () => {
+      marker.focus();
+    });
+    const tip = document.querySelector('[role="tooltip"]');
+    expect(tip?.textContent).toBe(
+      "A background session on a remote agent. It kept running, and the tab reattaches to it."
+    );
+  });
+
+  it("says unavailable from the catalog when no reason is known (#9804)", async () => {
+    storeState.restorePrompt = {
+      tabCount: 1,
+      tabs: [{ title: "one", typeLabel: "SSH", reachability: "unreachable" }],
+    };
+    await render();
+
+    expect(t("restore.prompt.unreachable")).toBe("unavailable");
+    expect(byTestId("session-restore-tab-warning-0")!.textContent).toBe(
+      t("restore.prompt.unreachable")
+    );
   });
 
   it("says the crash was why the tabs closed after a crash (#8573)", async () => {

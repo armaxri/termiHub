@@ -3,7 +3,7 @@
  * Settings ▸ Sessions both name how many sessions go and how many are pinned.
  */
 import { describe, it, expect } from "vitest";
-import { clearSessionHistoryMessage } from "./ClearSessionHistoryDialog";
+import { clearHistoryMessage, clearSessionHistoryMessage } from "./ClearSessionHistoryDialog";
 import { clearNetworkToolHistoryMessage } from "../NetworkTools/ClearNetworkToolHistoryDialog";
 
 describe("clearSessionHistoryMessage", () => {
@@ -23,6 +23,14 @@ describe("clearSessionHistoryMessage", () => {
     expect(clearSessionHistoryMessage(1, 1)).toBe(
       "Remove 1 recorded session, including 1 pinned? This cannot be undone."
     );
+  });
+});
+
+describe("clearHistoryMessage", () => {
+  it("is the one wording every recent list clears with (#9780)", () => {
+    const picks = { one: "recent pick", many: "recent picks" };
+    expect(clearHistoryMessage(5, picks)).toBe("Remove all 5 recent picks? This cannot be undone.");
+    expect(clearHistoryMessage(1, picks)).toBe("Remove 1 recent pick? This cannot be undone.");
   });
 });
 

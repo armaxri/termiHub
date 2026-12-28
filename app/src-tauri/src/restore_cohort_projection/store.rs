@@ -58,6 +58,60 @@ pub enum TabOutcome {
     Failed,
 }
 
+/// What placed a cohort's tabs (#9799): it decides how the summary is worded.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CohortKind {
+    /// The automatic restore of the last session (the default).
+    #[default]
+    Restore,
+    /// A workspace launch, in this window or a window it seeded.
+    Launch,
+    /// The bulk "Reconnect failed tabs" retry.
+    Reconnect,
+}
+
+impl CohortKind {
+    /// The wire name (`"restore"`, `"launch"`, `"reconnect"`).
+    fn as_str(self) -> &'static str {
+        match self {
+            CohortKind::Restore => "restore",
+            CohortKind::Launch => "launch",
+            CohortKind::Reconnect => "reconnect",
+        }
+    }
+
+    /// Parse a wire name; `None` for anything else.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "restore" => Some(CohortKind::Restore),
+            "launch" => Some(CohortKind::Launch),
+            "reconnect" => Some(CohortKind::Reconnect),
+            _ => None,
+        }
+    }
+}
+
+/// The presentation tags a cohort carries from begin to settlement: the
+/// pending toast to resolve in place, and what placed the tabs (#9799).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CohortTags {
+    /// A pending toast id the settle resolves in place, if any.
+    pub toast_id: Option<String>,
+    /// What placed the tabs.
+    pub kind: CohortKind,
+    /// The workspace a launch opened, if any.
+    pub name: Option<String>,
+}
+
+impl CohortTags {
+    /// Write the tags into a cohort or settlement view.
+    fn write_into(&self, view: &mut Value) {
+        view["toastId"] = json!(self.toast_id);
+        view["kind"] = json!(self.kind.as_str());
+        view["name"] = json!(self.name);
+    }
+}
+
 /// An in-flight restore/launch cohort: the tabs still connecting, plus the
 /// running tallies used to build the summary once they all settle.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -70,20 +124,21 @@ struct Cohort {
     failed: usize,
     /// The tab ids that failed, in settle order — feeds the bulk-retry control.
     failed_tab_ids: Vec<String>,
-    /// A pending toast id this cohort resolves in place on settle, if any.
-    toast_id: Option<String>,
+    /// The toast to resolve in place and what placed the tabs.
+    tags: CohortTags,
 }
 
 impl Cohort {
     /// The render-ready view of the in-flight cohort.
     fn to_view(&self) -> Value {
-        json!({
+        let mut view = json!({
             "pending": self.pending,
             "total": self.total,
             "failed": self.failed,
             "failedTabIds": self.failed_tab_ids,
-            "toastId": self.toast_id,
-        })
+        });
+        self.tags.write_into(&mut view);
+        view
     }
 }
 
@@ -103,20 +158,22 @@ struct CohortSettlement {
     /// The failed tab ids offered for bulk retry (raw; the frontend intersects
     /// with its live terminal tabs before rendering the action / re-driving).
     retry_tab_ids: Vec<String>,
-    /// The toast id to resolve in place, if the cohort carried one.
-    toast_id: Option<String>,
+    /// The settled cohort's tags: the toast to resolve in place and what
+    /// placed the tabs, so the summary is worded for it.
+    tags: CohortTags,
 }
 
 impl CohortSettlement {
     fn to_view(&self) -> Value {
-        json!({
+        let mut view = json!({
             "seq": self.seq,
             "total": self.total,
             "restored": self.restored,
             "failed": self.failed,
             "retryTabIds": self.retry_tab_ids,
-            "toastId": self.toast_id,
-        })
+        });
+        self.tags.write_into(&mut view);
+        view
     }
 }
 
@@ -183,7 +240,9 @@ impl RestoreCohortStore {
     /// `restore.beginCohort` — register the cohort of tabs placed by one
     /// restore/launch. `pending_tab_ids` are the live tabs to wait on;
     /// `pre_failed_count` are tabs that failed before the cohort began (e.g. an
-    /// agent-resolution error). A fresh cohort supersedes any leftover retry set.
+    /// agent-resolution error). `tags` (the toast to resolve in place, what
+    /// placed the tabs) come back on the settlement. A fresh cohort supersedes
+    /// any leftover retry set.
     ///
     /// A cohort with `total == 0` (nothing pending, none pre-failed) is a
     /// complete no-op, matching the frontend's early return. A cohort with no
@@ -193,7 +252,7 @@ impl RestoreCohortStore {
         client_id: &str,
         pending_tab_ids: &[String],
         pre_failed_count: usize,
-        toast_id: Option<String>,
+        tags: CohortTags,
     ) {
         // De-duplicate while preserving order (mirrors the TS `Set`).
         let mut pending: Vec<String> = Vec::with_capacity(pending_tab_ids.len());
@@ -215,7 +274,7 @@ impl RestoreCohortStore {
                 total,
                 failed: pre_failed_count,
                 failed_tab_ids: Vec::new(),
-                toast_id,
+                tags,
             });
             state.failed_restore_tab_ids = Vec::new();
         }
@@ -276,7 +335,7 @@ impl RestoreCohortStore {
             restored: cohort.total.saturating_sub(cohort.failed),
             failed: cohort.failed,
             retry_tab_ids: cohort.failed_tab_ids,
-            toast_id: cohort.toast_id,
+            tags: cohort.tags,
         });
     }
 

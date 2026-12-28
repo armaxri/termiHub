@@ -813,7 +813,9 @@ Open the **Workspaces** view in the Activity Bar.
   **Update "name"** replaces its saved layout with the open tabs; its notification offers
   **Undo**, which puts the previous layout back. **Save as new workspace** keeps the open tabs
   as a new workspace with its own name and description; it never updates the active one, and
-  Enter saves only once a name is typed. Once you open, close or move tabs, the workspace item in the status bar
+  Enter saves only once a name is typed. Until then the dialog's footer reads "Still needed:
+  a name". A name that another workspace already has is flagged under **Name** as you type;
+  Save then asks whether to replace that workspace. Once you open, close or move tabs, the workspace item in the status bar
   reads "name · changed" and the workspace's row is marked **Active · changed**; **Update
   "name"** is also in the status-bar item's menu. While the open tabs match the saved
   workspace, Update is disabled ("Matches the saved workspace"). Settings tabs are never saved
@@ -844,6 +846,10 @@ Open the **Workspaces** view in the Activity Bar.
   opens the workspace in a new window and keeps the open tabs and their sessions running. The
   launch confirm offers it too; while live sessions would end it is the main choice, and
   **Launch** beside it replaces the open tabs.
+- Both ways open the workspace the same way: if your saved passwords are locked, termiHub asks
+  to unlock them once, before any tab opens, and connects remote agents that have saved
+  credentials first, so their tabs open live. Canceling the unlock cancels the launch, and a
+  notice says so.
 - On the **active** workspace's row, double-click, Enter and the first menu item are **Show
   tabs**: they bring its window to the front instead of launching it again. Once its tabs differ
   from the saved workspace, **Revert to saved…** reopens it as saved, after a confirm that says
@@ -858,8 +864,11 @@ Open the **Workspaces** view in the Activity Bar.
 - **Leave workspace** stops using the active workspace: its theme, font, default directory and
   environment variables stop applying, the global settings return and no row is marked
   **Active**. The open tabs stay open. It is in the active workspace's right-click menu, in the
-  menu of the workspace item in the status bar, and in the command palette. Closing the
-  workspace's tabs does not leave it.
+  menu of the workspace item in the status bar, and in the command palette. A toast offers
+  **Undo**, which makes the workspace active again without relaunching it, so its **changed**
+  mark and **Update** come back and no session ends. If the open tabs had changed, the toast
+  says those changes were not saved into the workspace. Closing the workspace's tabs does not
+  leave it.
 - **Folders** group workspaces, for example per customer or environment. They work as
   connection and automation folders do: **New folder** in the toolbar's **⋯** creates one, F2
   renames it, and you drag workspaces into it or use **Move to folder** in the row's menu.

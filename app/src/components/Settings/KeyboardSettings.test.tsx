@@ -304,7 +304,7 @@ describe("KeyboardSettings", () => {
 
   it("shows category group headings", async () => {
     await renderComponent();
-    const headings = container.querySelectorAll(".keyboard-settings__group-title");
+    const headings = container.querySelectorAll(".shortcut-group__label");
     const titles = Array.from(headings).map((h) => h.textContent);
     expect(titles).toContain("General");
     expect(titles).toContain("Clipboard");

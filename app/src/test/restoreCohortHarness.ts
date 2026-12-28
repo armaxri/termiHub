@@ -24,7 +24,11 @@
 import { afterEach, beforeEach } from "vitest";
 
 import { flushMacrotask } from "@/test/flushAsync";
-import { setRestoreTransportForTest, stopRestoreSubscription } from "@/store/restoreCohortBridge";
+import {
+  setRestoreTransportForTest,
+  stopRestoreSubscription,
+  type RestoreCohortKind,
+} from "@/store/restoreCohortBridge";
 import type {
   FrameHandler,
   Intent,
@@ -43,6 +47,8 @@ interface Cohort {
   failed: number;
   failedTabIds: string[];
   toastId: string | null;
+  kind: RestoreCohortKind;
+  name: string | null;
 }
 
 interface Settlement {
@@ -52,6 +58,8 @@ interface Settlement {
   failed: number;
   retryTabIds: string[];
   toastId: string | null;
+  kind: RestoreCohortKind;
+  name: string | null;
 }
 
 interface ClientState {
@@ -143,6 +151,8 @@ export class FakeRestoreCohortTransport implements Transport {
           failed: preFailed,
           failedTabIds: [],
           toastId: (p.toastId as string | undefined) ?? null,
+          kind: (p.kind as RestoreCohortKind | undefined) ?? "restore",
+          name: (p.name as string | undefined) ?? null,
         };
         s.failedTabIds = [];
         if (pending.length === 0) this.settleCohort(intent.clientId);
@@ -180,6 +190,8 @@ export class FakeRestoreCohortTransport implements Transport {
       failed: cohort.failed,
       retryTabIds: [...cohort.failedTabIds],
       toastId: cohort.toastId,
+      kind: cohort.kind,
+      name: cohort.name,
     };
   }
 

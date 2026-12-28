@@ -146,6 +146,11 @@ export function dnsRecordsToCsv(records: DnsRecord[]): string {
   return tableToCsv(dnsRecordsTable(records));
 }
 
+/** Serialize listening ports to CSV (one row per socket, #9808). */
+export function openPortsToCsv(ports: OpenPort[]): string {
+  return tableToCsv(openPortsTable(ports));
+}
+
 /**
  * Prompt for a save location and write network-tool results to it, reusing the
  * app's standard save-dialog + `writeTextFile` plumbing (same as LogViewer).

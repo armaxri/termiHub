@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { RefreshCw } from "lucide-react";
+import { ExportIcon } from "@/components/ui/transferIcons";
 import { Button, Field, Input, Select, EmptyState, PaneNotice, Tooltip } from "@/components/ui";
 import { networkOpenPorts } from "@/services/networkApi";
 import type { DiagnosticStatus, OpenPort, OpenPortsPartial, PortProtocol } from "@/types/network";
@@ -7,7 +8,11 @@ import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { NetworkToolError, useRunPlace } from "./NetworkToolError";
 import { HIDDEN_OWNER_TOOLTIP, openPortsFooter, openPortsPartialCopy } from "./openPortsPartial";
 import { DiagnosticResultsTable, type ResultColumn } from "./DiagnosticResultsTable";
-import { openPortsTable } from "./exportResults";
+import { exportNetworkResults, openPortsTable, openPortsToCsv } from "./exportResults";
+import { CopyResultsButton } from "./CopyResultsButton";
+import { resultsToText, rowCopies } from "./copyResults";
+import { openPortRowActions } from "@/utils/networkToolActions";
+import { useTabRunLocation } from "./networkToolTab";
 import { NetworkToolHistory } from "./NetworkToolHistory";
 import { recordToolRun } from "./runHistory";
 import { errorMessage } from "@/utils/errorMessage";
@@ -138,6 +143,7 @@ export function OpenPortsPanel() {
   // ports under another's label; Refresh then lists the new vantage. (An
   // automatic re-fetch here could race the backend recording the new choice.)
   const location = useRunLocationStore((s) => s.networkToolLocations["open-ports"]);
+  const tabLocation = useTabRunLocation();
   const previousLocation = useRef(location);
   useEffect(() => {
     if (previousLocation.current === location) return;
@@ -181,27 +187,62 @@ export function OpenPortsPanel() {
     process: p.process ?? (ownersHidden ? <HiddenOwner /> : "—"),
   }));
   const partialCopy = loaded && partial ? openPortsPartialCopy(partial, place) : null;
+  const footer = loaded
+    ? openPortsFooter(filtered.length, ports.length, filter !== "", partial, place)
+    : null;
+  // A row's port check runs where the ports were listed (#9808).
+  const listedOn = tabLocation ?? location;
+
+  // Export and Copy write the rows as filtered (#9808); Copy leads with where
+  // they were listed and the footer's summary.
+  const handleExport = () => exportNetworkResults("open-ports", openPortsToCsv(filtered));
+  const copyText = () =>
+    resultsToText(
+      [
+        place.kind === "agent" ? `Open ports on ${place.name}` : "Open ports on this computer",
+        footer,
+      ],
+      openPortsTable(filtered)
+    );
+  const hasRows = loaded && filtered.length > 0;
 
   return (
     <div className="network-panel" data-testid="open-ports-panel">
       <NetworkPanelHeader
         title="Open ports"
         actions={
-          <Button
-            variant="primary"
-            size="sm"
-            icon={<RefreshCw size={ICON_SIZE.sm} />}
-            pendingLabel="Refreshing…"
-            errorToast={false}
-            successFlash={false}
-            onClick={handleRefresh}
-            disabled={loading}
-            {...runPlace.startProps}
-            aria-busy={loading || undefined}
-            data-testid="open-ports-refresh"
-          >
-            {loading ? "Refreshing…" : "Refresh"}
-          </Button>
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<ExportIcon size={ICON_SIZE.sm} />}
+              disabled={!hasRows}
+              onClick={handleExport}
+              data-testid="open-ports-export"
+            >
+              Export
+            </Button>
+            <CopyResultsButton
+              getText={copyText}
+              disabled={!hasRows}
+              data-testid="open-ports-copy"
+            />
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<RefreshCw size={ICON_SIZE.sm} />}
+              pendingLabel="Refreshing…"
+              errorToast={false}
+              successFlash={false}
+              onClick={handleRefresh}
+              disabled={loading}
+              {...runPlace.startProps}
+              aria-busy={loading || undefined}
+              data-testid="open-ports-refresh"
+            >
+              {loading ? "Refreshing…" : "Refresh"}
+            </Button>
+          </>
         }
       />
 
@@ -260,12 +301,20 @@ export function OpenPortsPanel() {
       <DiagnosticResultsTable
         columns={columns}
         rows={formattedRows}
+        rowTestIdPrefix="open-ports-result"
         footerTestId="open-ports-footer"
-        footer={
-          loaded
-            ? openPortsFooter(filtered.length, ports.length, filter !== "", partial, place)
-            : null
-        }
+        rowActions={(i) => {
+          const p = filtered[i];
+          return p ? openPortRowActions(p.protocol, p.localAddr, listedOn) : [];
+        }}
+        rowCopies={(i) => {
+          const p = filtered[i];
+          return p
+            ? rowCopies(openPortsTable([p]).rows[0], { id: "address", text: p.localAddr })
+            : [];
+        }}
+        rowLabel={(i) => (filtered[i] ? `${filtered[i].protocol} ${filtered[i].localAddr}` : "")}
+        footer={footer}
       />
 
       <NetworkToolHistory

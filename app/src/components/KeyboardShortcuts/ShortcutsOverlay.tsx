@@ -10,6 +10,7 @@ import { LocalKeysRows, matchingLocalKeyRows } from "./LocalKeysRows";
 import { shortcutListModel } from "./shortcutListModel";
 import { ShortcutRowLabel } from "./ShortcutRowLabel";
 import { ShortcutsEmptyState } from "./ShortcutsEmptyState";
+import { ShortcutGroup, ShortcutTable } from "./ShortcutTable";
 import { UnsetShortcut } from "./UnsetShortcut";
 import {
   KeybindingCollisionNote,
@@ -17,6 +18,9 @@ import {
 } from "@/components/Settings/KeybindingCollisionNote";
 import "./ShortcutsOverlay.css";
 import { searchPlaceholder } from "@/utils/searchHighlight";
+
+/** The overlay's columns: read-only, so no actions column. */
+const OVERLAY_COLUMNS = [{ label: "Action" }, { label: "Shortcut" }] as const;
 
 interface ShortcutsOverlayProps {
   open: boolean;
@@ -121,78 +125,67 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
         />
       </div>
 
-      <table className="shortcuts-overlay__table">
-        <thead>
-          <tr>
-            <th>Action</th>
-            <th>Shortcut</th>
-          </tr>
-        </thead>
-        <tbody>
-          {groupedRows.map((group) => (
-            <Fragment key={group.category}>
-              <tr className="shortcuts-overlay__group-row">
-                <td colSpan={2} className="ui-section-label shortcuts-overlay__group-label">
-                  {group.label}
-                </td>
-              </tr>
-              {group.rows.map((row) => {
-                const { binding, keys } = row;
-                const shared = row.members.flatMap((member) => {
-                  const collision = rowCollisionOf(collisions, bindings, member.action);
-                  return collision ? [{ member, collision }] : [];
-                });
-                return (
-                  <Fragment key={binding.action}>
-                    <tr data-testid={`shortcut-row-${binding.action}`}>
-                      <td className="shortcuts-overlay__action">
-                        <ShortcutRowLabel
-                          name={row.name}
-                          changed={row.changed}
-                          scopeHint={row.scopeHint}
-                          changedTestId={`shortcut-changed-${binding.action}`}
-                          scopeTestId={`shortcut-scope-${binding.action}`}
-                        />
-                      </td>
-                      <td className="shortcuts-overlay__binding">
-                        {keys.length === 0 ? (
-                          // Plain text, not a key cap: no key is called "Not set" (#6478).
-                          <UnsetShortcut data-testid={`shortcut-unset-${binding.action}`} />
-                        ) : (
-                          keys.map((key) => (
-                            <span
-                              key={key.binding.action}
-                              className="shortcuts-overlay__key"
-                              data-testid={`shortcut-key-${key.binding.action}`}
-                            >
-                              <Shortcut keys={key.text} />
-                              {key.note && (
-                                <span className="shortcuts-overlay__key-note"> {key.note}</span>
-                              )}
-                            </span>
-                          ))
-                        )}
-                      </td>
-                    </tr>
-                    {shared.map(({ member, collision }) => (
-                      <KeybindingCollisionNote
-                        key={`collision-${member.action}`}
-                        binding={member}
-                        collision={collision}
-                        colSpan={2}
-                        onShow={() => handleShowCollision(collision.others[0])}
-                        onChange={() => handleEditShortcuts(member.action)}
+      <ShortcutTable columns={OVERLAY_COLUMNS} className="shortcuts-overlay__table">
+        {groupedRows.map((group) => (
+          <ShortcutGroup key={group.category} label={group.label} colSpan={OVERLAY_COLUMNS.length}>
+            {group.rows.map((row) => {
+              const { binding, keys } = row;
+              const shared = row.members.flatMap((member) => {
+                const collision = rowCollisionOf(collisions, bindings, member.action);
+                return collision ? [{ member, collision }] : [];
+              });
+              return (
+                <Fragment key={binding.action}>
+                  <tr data-testid={`shortcut-row-${binding.action}`}>
+                    <td className="shortcuts-overlay__action">
+                      <ShortcutRowLabel
+                        name={row.name}
+                        changed={row.changed}
+                        scopeHint={row.scopeHint}
+                        changedTestId={`shortcut-changed-${binding.action}`}
+                        scopeTestId={`shortcut-scope-${binding.action}`}
                       />
-                    ))}
-                  </Fragment>
-                );
-              })}
-            </Fragment>
-          ))}
-          <LocalKeysRows rows={localRows} />
-          {nothingMatches && (
+                    </td>
+                    <td className="shortcuts-overlay__binding">
+                      {keys.length === 0 ? (
+                        // Plain text, not a key cap: no key is called "Not set" (#6478).
+                        <UnsetShortcut data-testid={`shortcut-unset-${binding.action}`} />
+                      ) : (
+                        keys.map((key) => (
+                          <span
+                            key={key.binding.action}
+                            className="shortcuts-overlay__key"
+                            data-testid={`shortcut-key-${key.binding.action}`}
+                          >
+                            <Shortcut keys={key.text} />
+                            {key.note && (
+                              <span className="shortcuts-overlay__key-note"> {key.note}</span>
+                            )}
+                          </span>
+                        ))
+                      )}
+                    </td>
+                  </tr>
+                  {shared.map(({ member, collision }) => (
+                    <KeybindingCollisionNote
+                      key={`collision-${member.action}`}
+                      binding={member}
+                      collision={collision}
+                      colSpan={OVERLAY_COLUMNS.length}
+                      onShow={() => handleShowCollision(collision.others[0])}
+                      onChange={() => handleEditShortcuts(member.action)}
+                    />
+                  ))}
+                </Fragment>
+              );
+            })}
+          </ShortcutGroup>
+        ))}
+        <LocalKeysRows rows={localRows} colSpan={OVERLAY_COLUMNS.length} />
+        {nothingMatches && (
+          <tbody>
             <tr data-testid="shortcuts-overlay-empty">
-              <td colSpan={2}>
+              <td colSpan={OVERLAY_COLUMNS.length}>
                 <ShortcutsEmptyState
                   query={query}
                   onClearSearch={handleClearSearch}
@@ -200,9 +193,9 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
                 />
               </td>
             </tr>
-          )}
-        </tbody>
-      </table>
+          </tbody>
+        )}
+      </ShortcutTable>
     </Modal>
   );
 }

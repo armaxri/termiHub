@@ -200,7 +200,7 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
                     size="sm"
                     icon={<RotateCcw size={ICON_SIZE.sm} />}
                     onClick={() => setConfirmingReset(true)}
-                    title="Remove all custom mappings"
+                    tooltip="Remove all custom mappings"
                     data-testid="file-type-reset-all"
                   >
                     Reset all

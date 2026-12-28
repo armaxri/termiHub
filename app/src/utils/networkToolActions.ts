@@ -216,7 +216,16 @@ export function networkToolStepFor(kind: ConnectionErrorKind): NetworkToolStep |
 
 /** An action on one result row of a network tool. */
 export type ResultRowAction =
-  | { kind: "tool"; id: string; label: string; tool: NetworkTool; host: string; ports?: string }
+  | {
+      kind: "tool";
+      id: string;
+      label: string;
+      tool: NetworkTool;
+      host: string;
+      ports?: string;
+      /** Where the opened tool runs; absent = the tool's "Run on" choice. */
+      runLocation?: RunLocation;
+    }
   | { kind: "new-connection"; id: string; label: string; prefill: ConnectionEditorPrefill };
 
 /** Ping, traceroute and a port check of `host`: what a found host leads to. */
@@ -325,6 +334,60 @@ export function hopRowActions(ip: string | null | undefined): ResultRowAction[] 
   return [
     { kind: "tool", id: "ping", label: "Ping this hop", tool: "ping", host: ip },
     { kind: "tool", id: "scan-ports", label: "Check ports", tool: "port-scanner", host: ip },
+  ];
+}
+
+/** A listening socket's address a port check can reach: host and port. */
+export interface OpenPortTarget {
+  host: string;
+  port: number;
+}
+
+/** Wildcard listen addresses, by the loopback address that reaches them. */
+const WILDCARD_LOOPBACK: Record<string, string> = {
+  "0.0.0.0": "127.0.0.1",
+  "*": "127.0.0.1",
+  "::": "::1",
+};
+
+/**
+ * The host and port a port check of an Open ports row's local address
+ * reaches (#9808): `127.0.0.1:5432` and `[::1]:631` as listed, a wildcard
+ * listener (`0.0.0.0`, `*`, `[::]`) on its loopback address. `null` when the
+ * address names no usable port.
+ */
+export function openPortTarget(localAddr: string): OpenPortTarget | null {
+  const match = /^(?:\[(.+)\]|(.+)):(\d+)$/.exec(localAddr.trim());
+  if (!match) return null;
+  const listened = match[1] ?? match[2];
+  const port = Number(match[3]);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+  return { host: WILDCARD_LOOPBACK[listened] ?? listened, port };
+}
+
+/**
+ * The actions on an Open ports row (#9808): a port check of a listening TCP
+ * port, run where the ports were listed (`runLocation`). A UDP socket gets
+ * none: a port check probes TCP.
+ */
+export function openPortRowActions(
+  protocol: string,
+  localAddr: string,
+  runLocation?: RunLocation
+): ResultRowAction[] {
+  if (protocol !== "TCP") return [];
+  const target = openPortTarget(localAddr);
+  if (!target) return [];
+  return [
+    {
+      kind: "tool",
+      id: "port-check",
+      label: `${PORT_CHECK_LABEL} this port`,
+      tool: "port-scanner",
+      host: target.host,
+      ports: String(target.port),
+      ...(runLocation ? { runLocation } : {}),
+    },
   ];
 }
 

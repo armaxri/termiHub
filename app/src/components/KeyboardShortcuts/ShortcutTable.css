@@ -1,0 +1,34 @@
+/* The one shortcut table (#9787): the overlay and Settings ▸ Keyboard. Each
+   surface adds only its column widths and row rules. */
+.shortcut-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+.shortcut-table thead th {
+  text-align: left;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  color: var(--text-secondary);
+  font-weight: var(--font-weight-medium);
+  border-bottom: 1px solid var(--border-primary);
+}
+
+.shortcut-table td {
+  padding: var(--spacing-xs) var(--spacing-sm);
+}
+
+/* A group's header row: the shared section label, ruled off from its rows. */
+.shortcut-table .shortcut-group__label {
+  text-align: left;
+  padding: var(--spacing-md) var(--spacing-sm) var(--spacing-xs);
+  border-bottom: 1px solid var(--border-primary);
+}
+
+/* A note after the group's name, e.g. "fixed keys, not rebindable" (#6597). */
+.shortcut-group__note {
+  font-weight: var(--font-weight-normal);
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--text-secondary);
+}

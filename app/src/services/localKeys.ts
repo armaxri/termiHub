@@ -321,6 +321,12 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
         keys: ["Backspace"],
         action: "With an empty search in a sub-list, go back to the main list",
       },
+      menuKey("On a Recent result, open its menu (Remove from history, Clear history…)"),
+      {
+        id: "remove-recent",
+        keys: ["Delete"],
+        action: "With an empty search, remove the highlighted Recent result (Undo brings it back)",
+      },
       { id: "close", keys: ["Escape"], action: "Close the palette" },
     ],
   },

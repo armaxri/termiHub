@@ -195,7 +195,8 @@ describe("bulk reconnect of failed restore tabs", () => {
     await restore.flush();
 
     expect(toastSuccess).toHaveBeenCalledTimes(1);
-    expect(String(toastSuccess.mock.calls[0][0])).toContain("1");
+    // Worded as a reconnect, not a restore (#9799).
+    expect(String(toastSuccess.mock.calls[0][0])).toBe("Reconnected 1 tab");
     // No failed tabs remain to retry and the cohort settled.
     const region = restore.transport().onlyRegionView();
     expect(region.failedTabIds).toEqual([]);
@@ -214,6 +215,7 @@ describe("bulk reconnect of failed restore tabs", () => {
 
     // A partial summary fires again and the tab is still remembered for retry.
     expect(toastWarning).toHaveBeenCalledTimes(1);
+    expect(String(toastWarning.mock.calls[0][0])).toBe("Reconnected 0 of 1 tabs — 1 still failing");
     const region = restore.transport().onlyRegionView();
     expect(region.failedTabIds).toEqual([ids[2]]);
     expect(region.cohort).toBeNull();

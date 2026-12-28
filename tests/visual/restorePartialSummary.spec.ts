@@ -1,7 +1,8 @@
 /**
  * The partial-restore summary (#8555), in the rendered app: when some restored
  * tabs could not reconnect at startup, the summary is a warning that stays on
- * screen, names the failed tab and offers to reconnect it.
+ * screen, names the failed tab and offers to reconnect it. A workspace launch
+ * names the workspace and says its tabs opened (#9799).
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts restorePartialSummary --workers=1`.
  */
@@ -96,4 +97,30 @@ test("with nothing to retry it offers Show tab and still names every tab", async
   await expect(summary).toBeVisible();
 
   await page.screenshot({ path: join(SCREENS, "restore-partial-summary", "show-tab.png") });
+});
+
+test("a partial workspace launch names the workspace and says couldn't connect", async ({
+  page,
+}) => {
+  // The summary a launch of "Prod" raises: four of five tabs opened.
+  await page.evaluate(async () => {
+    const { raiseRestoreSummary } = await import("/app/src/store/restoreHelpers.ts");
+    raiseRestoreSummary(
+      { total: 5, restored: 4, failed: 1, kind: "launch", name: "Prod" },
+      {
+        retryTabIds: ["tab-prod-db"],
+        onReconnect: () => {},
+        failedTabs: [{ title: "prod-db", reason: "Connection refused" }],
+        onShow: () => {},
+      }
+    );
+  });
+
+  const summary = page.locator(id("restore-partial-summary"));
+  await expect(summary).toHaveAttribute("data-type", "warning");
+  await expect(summary).toContainText("Opened 4 of 5 tabs of “Prod” — 1 couldn't connect");
+  await expect(summary).toContainText("“prod-db”");
+  await expect(summary.locator(id("restore-summary-reconnect"))).toBeVisible();
+
+  await page.screenshot({ path: join(SCREENS, "restore-partial-summary", "launch.png") });
 });

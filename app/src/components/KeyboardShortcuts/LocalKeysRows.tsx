@@ -1,4 +1,3 @@
-import { Fragment } from "react";
 import { KeyCap } from "@/components/ui";
 import {
   LOCAL_KEY_CONTEXTS,
@@ -9,6 +8,7 @@ import {
 } from "@/services/localKeys";
 import { shortcutMatchesQuery } from "./shortcutSearch";
 import { ShortcutRowLabel } from "./ShortcutRowLabel";
+import { ShortcutGroup } from "./ShortcutTable";
 
 /** One key of one widget, as the overlay lists it. */
 interface LocalKeyRow {
@@ -38,26 +38,27 @@ export function matchingLocalKeyRows(query: string): LocalKeyRow[] {
 interface LocalKeysRowsProps {
   /** The rows that match the overlay's search ({@link matchingLocalKeyRows}). */
   rows: LocalKeyRow[];
+  /** How many columns the table has. */
+  colSpan: number;
 }
 
 /**
  * The overlay's read-only "In lists and tabs" group (#6597): the keys a focused
  * tab, Services row, tree row, palette … answers to, from the shared table in
  * `localKeys.ts`. They are not bindings, so the group says they cannot be
- * changed. Renders `<tr>`s for the overlay's table, or nothing when no row
+ * changed. Renders a {@link ShortcutGroup} of the overlay's table, or nothing when no row
  * matches the search.
  */
-export function LocalKeysRows({ rows }: LocalKeysRowsProps) {
+export function LocalKeysRows({ rows, colSpan }: LocalKeysRowsProps) {
   if (rows.length === 0) return null;
 
   return (
-    <Fragment>
-      <tr className="shortcuts-overlay__group-row" data-testid="shortcuts-local-keys-group">
-        <td colSpan={2} className="ui-section-label shortcuts-overlay__group-label">
-          In lists and tabs
-          <span className="shortcuts-overlay__group-note"> · fixed keys, not rebindable</span>
-        </td>
-      </tr>
+    <ShortcutGroup
+      label="In lists and tabs"
+      note="fixed keys, not rebindable"
+      colSpan={colSpan}
+      rowTestId="shortcuts-local-keys-group"
+    >
       {rows.map(({ context, key, caps }) => (
         <tr key={`${context.id}-${key.id}`} data-testid={`shortcut-local-${context.id}-${key.id}`}>
           <td className="shortcuts-overlay__action">
@@ -72,6 +73,6 @@ export function LocalKeysRows({ rows }: LocalKeysRowsProps) {
           </td>
         </tr>
       ))}
-    </Fragment>
+    </ShortcutGroup>
   );
 }

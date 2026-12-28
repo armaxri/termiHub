@@ -1,6 +1,6 @@
 import { Box, Cog, Cpu, Folder, ShieldAlert, ShieldCheck, ShieldX, Wifi } from "lucide-react";
 import type { ReactNode } from "react";
-import { Chip } from "@/components/ui";
+import { Chip, Tooltip } from "@/components/ui";
 import type { PluginSandboxStatus } from "@/store/pluginSandboxBridge";
 import type { InstalledPlugin } from "@/types/plugin";
 import { denialDetail } from "@/components/Plugins/denialToastLimiter";
@@ -63,14 +63,17 @@ export function NativePluginSandboxStatus({
     <div className="native-plugin-sandbox" data-testid={`native-plugin-sandbox-${id}`}>
       <div className="native-plugin-sandbox__meta">
         {badge && (
-          <span
-            className={`settings-panel__status-indicator settings-panel__status-indicator--${badge.tone} native-plugin-sandbox__indicator`}
-            title={badge.detail}
-            data-testid={`native-plugin-isolation-${id}`}
-            data-kind={badge.kind}
-          >
-            {BADGE_ICONS[badge.tone]} {badge.label}
-          </span>
+          <Tooltip content={badge.detail}>
+            <span
+              // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable so a keyboard user can open its tooltip (WCAG 1.4.13); the tooltip becomes its description
+              tabIndex={0}
+              className={`settings-panel__status-indicator settings-panel__status-indicator--${badge.tone} native-plugin-sandbox__indicator`}
+              data-testid={`native-plugin-isolation-${id}`}
+              data-kind={badge.kind}
+            >
+              {BADGE_ICONS[badge.tone]} {badge.label}
+            </span>
+          </Tooltip>
         )}
         {process && (
           <span

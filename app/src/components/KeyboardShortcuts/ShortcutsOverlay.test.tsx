@@ -84,9 +84,9 @@ describe("ShortcutsOverlay", () => {
     act(() => {
       root.render(<ShortcutsOverlay open={true} onOpenChange={vi.fn()} />);
     });
-    const headerTexts = Array.from(document.querySelectorAll(".shortcuts-overlay__table th")).map(
-      (h) => h.textContent
-    );
+    const headerTexts = Array.from(
+      document.querySelectorAll(".shortcuts-overlay__table thead th")
+    ).map((h) => h.textContent);
     expect(headerTexts).toEqual(["Action", "Shortcut"]);
     expect(document.body.textContent).not.toContain("Win / Linux");
     expect(document.body.textContent).not.toContain("macOS");
@@ -112,7 +112,7 @@ describe("ShortcutsOverlay", () => {
     act(() => {
       root.render(<ShortcutsOverlay open={true} onOpenChange={vi.fn()} />);
     });
-    const labels = document.querySelectorAll(".shortcuts-overlay__group-label");
+    const labels = document.querySelectorAll(".shortcut-group__label");
     const texts = Array.from(labels).map((l) => l.textContent);
     expect(texts).toContain("General");
     expect(texts).toContain("Clipboard");
@@ -415,7 +415,7 @@ describe("ShortcutsOverlay", () => {
     }
 
     function groupTitles(): string[] {
-      return Array.from(document.querySelectorAll(".shortcuts-overlay__group-label"), (el) =>
+      return Array.from(document.querySelectorAll(".shortcut-group__label"), (el) =>
         (el.textContent ?? "").trim()
       );
     }

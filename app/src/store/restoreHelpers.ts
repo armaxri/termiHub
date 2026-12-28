@@ -17,7 +17,8 @@ import { type RestorePrompt } from "@/utils/restoreMode";
 import { probeRestoreTargets } from "@/utils/restoreReachability";
 import { probeTargetReachable } from "@/services/networkApi";
 import { fireAndForget, frontendLog, frontendWarn } from "@/utils/frontendLog";
-import { onRestoreCohortSettled } from "./restoreCohortBridge";
+import { onRestoreCohortSettled, type RestoreCohortKind } from "./restoreCohortBridge";
+import { tf } from "@/i18n/catalog";
 import { toast } from "@/components/ui";
 import { getAllLeaves } from "@/utils/panelTree";
 import type { AppState } from "./appStore";
@@ -232,6 +233,33 @@ export function failedTabsLine(named: readonly FailedRestoreTab[], failed: numbe
   return joinWordsCapped(words);
 }
 
+/** A settled cohort's tallies and what placed its tabs (#9799). */
+export interface RestoreSummary {
+  total: number;
+  restored: number;
+  failed: number;
+  /** The pending toast to resolve in place, if any. */
+  toastId?: string | number;
+  /** What placed the tabs; a startup restore when absent. */
+  kind?: RestoreCohortKind;
+  /** The workspace a launch opened. */
+  name?: string;
+}
+
+/** The catalog key stem for a summary's words: `.one` / `.other` / `.partial`. */
+type SummaryWording =
+  | "restore.summary.restored"
+  | "restore.summary.opened"
+  | "restore.summary.openedUnnamed"
+  | "restore.summary.reconnected";
+
+/** Word a summary for what placed the tabs; a launch names its workspace. */
+function summaryWording(kind: RestoreCohortKind, name: string | undefined): SummaryWording {
+  if (kind === "reconnect") return "restore.summary.reconnected";
+  if (kind === "launch") return name ? "restore.summary.opened" : "restore.summary.openedUnnamed";
+  return "restore.summary.restored";
+}
+
 /**
  * The aggregate restore/launch summary toast — the render surface of the
  * restore-cohort machine (#1146 / #1227). Extracted so the local reducer path and
@@ -244,14 +272,18 @@ export function failedTabsLine(named: readonly FailedRestoreTab[], failed: numbe
  * when a failed tab can be retried, otherwise links "Show tab" for the first one.
  */
 export function raiseRestoreSummary(
-  summary: { total: number; restored: number; failed: number; toastId?: string | number },
+  summary: RestoreSummary,
   recovery: RestoreSummaryRecovery
 ): void {
   const { total, restored, failed, toastId } = summary;
+  const wording = summaryWording(summary.kind ?? "restore", summary.name);
+  const name = summary.name ? quoteName(summary.name) : "";
   if (failed === 0) {
     // Resolve the pending bulk-retry toast in place when present.
-    // toast-policy: background — the automatic restore at startup finished
-    toast.success(`Restored ${total} ${total === 1 ? "tab" : "tabs"}`, { id: toastId });
+    // toast-policy: background — a restore, launch or bulk retry finished connecting
+    toast.success(tf(total === 1 ? `${wording}.one` : `${wording}.other`, { count: total, name }), {
+      id: toastId,
+    });
     return;
   }
   const failedTabs = recovery.failedTabs ?? [];
@@ -280,7 +312,7 @@ export function raiseRestoreSummary(
     failedTabs.length > LISTED_WORDS || lines.some((l) => l.reason)
       ? lines.map((l) => l.line)
       : undefined;
-  toast.warning(`Restored ${restored} of ${total} tabs — ${failed} could not reconnect`, {
+  toast.warning(tf(`${wording}.partial`, { restored, total, failed, name }), {
     id: toastId,
     description: failedTabsLine(failedTabs, failed),
     details,
