@@ -349,6 +349,21 @@ describe("QuickConnectBar", () => {
       expect(input().getAttribute("aria-activedescendant")).toBe(first.id);
     });
 
+    it("pages through the suggestions with Page Up / Page Down, stopping at the ends (#9918)", () => {
+      render(HISTORY);
+      focusInput();
+      typeInto("prod");
+      const selected = () => options().findIndex((o) => o.getAttribute("aria-selected") === "true");
+      keydown("PageDown");
+      expect(selected()).toBe(options().length - 1);
+      keydown("PageDown");
+      expect(selected()).toBe(options().length - 1);
+      keydown("PageUp");
+      expect(selected()).toBe(0);
+      keydown("PageUp");
+      expect(selected()).toBe(0);
+    });
+
     it("Enter connects the highlighted suggestion instead of parsing the typed text", () => {
       const onConnect = render(HISTORY);
       focusInput();

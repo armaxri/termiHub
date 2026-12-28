@@ -301,7 +301,7 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
     keys: [
       {
         id: "move-focus",
-        keys: ["ArrowUp", "ArrowDown", "Home", "End"],
+        keys: ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"],
         action: "Move to another result",
       },
       {

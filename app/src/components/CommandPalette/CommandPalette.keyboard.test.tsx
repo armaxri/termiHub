@@ -88,6 +88,23 @@ describe("CommandPalette", () => {
     expect(activeLabel()).not.toBe(firstActive);
   });
 
+  it("pages through the long list with Page Up / Page Down, stopping at the ends (#9918)", () => {
+    const options = () => Array.from(document.querySelectorAll('[role="option"]'));
+    const activeAt = () => options().findIndex((o) => o.getAttribute("aria-selected") === "true");
+    expect(options().length).toBeGreaterThan(20);
+    keydown("Home");
+    // jsdom lays nothing out, so a page is the fallback of ten rows.
+    keydown("PageDown");
+    expect(activeAt()).toBe(10);
+    keydown("PageUp");
+    expect(activeAt()).toBe(0);
+    keydown("PageUp");
+    expect(activeAt()).toBe(0);
+    keydown("End");
+    keydown("PageDown");
+    expect(activeAt()).toBe(options().length - 1);
+  });
+
   it("closes on Escape", () => {
     keydown("Escape");
     expect(useAppStore.getState().commandPaletteOpen).toBe(false);

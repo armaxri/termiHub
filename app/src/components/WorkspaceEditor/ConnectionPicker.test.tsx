@@ -304,6 +304,23 @@ describe("ConnectionPicker", () => {
       expect(query("connection-picker-inline")?.getAttribute("aria-selected")).toBe("false");
     });
 
+    it("pages through the connections with Page Up / Page Down, stopping at the ends (#9918)", () => {
+      mockConnections = Array.from({ length: 15 }, (_, i) => conn(`c${i + 1}`, `host${i + 1}`));
+      render();
+      // jsdom lays nothing out, so a page is the fallback of ten rows:
+      // Local shell, then c1 … c10.
+      press(searchBox(), "PageDown");
+      expect(activeOption()).toBe(query("connection-picker-item-c10"));
+      press(searchBox(), "PageDown");
+      expect(activeOption()).toBe(query("connection-picker-item-c15"));
+      press(searchBox(), "PageDown");
+      expect(activeOption()).toBe(query("connection-picker-item-c15"));
+      press(searchBox(), "PageUp");
+      expect(activeOption()).toBe(query("connection-picker-item-c5"));
+      press(searchBox(), "PageUp");
+      expect(activeOption()).toBe(query("connection-picker-inline"));
+    });
+
     it("skips the disabled agent notices during keyboard navigation", () => {
       mockConnections = [conn("c1", "alpha")];
       mockRemoteAgents = [agent("a1", "down", "disconnected")];
