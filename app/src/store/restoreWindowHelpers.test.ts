@@ -180,7 +180,7 @@ describe("restoreWindowedLayout", () => {
   });
 
   it("hands a workspace launch's prepared agents to each window it seeds (#9800)", async () => {
-    const launch = { connectedAgentIds: ["agent-1"] };
+    const launch = { connectedAgentIds: ["agent-1"], workspaceName: "Prod" };
     await restoreWindowedLayout(
       [
         { windowId: "main", isMain: true, tabGroups: [group("main-1")] },

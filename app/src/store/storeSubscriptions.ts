@@ -236,10 +236,10 @@ function seedLayoutRegion(): void {
  * placeholders the restore placed.
  */
 function renderProjectedRestoreSummary(settlement: ProjectedSettlement): void {
-  const { total, restored, failed, retryTabIds, toastId } = settlement;
+  const { total, restored, failed, retryTabIds, toastId, kind, name } = settlement;
   frontendLog(
     "workspace_restore",
-    `restore cohort settled: ${restored}/${total} connected, ${failed} failed`
+    `${kind ?? "restore"} cohort settled: ${restored}/${total} connected, ${failed} failed`
   );
   const liveTabs = collectLiveTabs(useAppStore.getState());
   const byId = new Map(liveTabs.map((t) => [t.id, t]));
@@ -259,7 +259,15 @@ function renderProjectedRestoreSummary(settlement: ProjectedSettlement): void {
     .map((t) => ({ id: t.id, title: t.title, reason: t.agentErrorMeta?.error }));
   const failedTabs = [...failedTerminals, ...agentErrors];
   raiseRestoreSummary(
-    { total, restored, failed, toastId: toastId ?? undefined },
+    {
+      total,
+      restored,
+      failed,
+      toastId: toastId ?? undefined,
+      // What placed the tabs words the summary (#9799).
+      kind: kind ?? "restore",
+      name: name ?? undefined,
+    },
     {
       retryTabIds: filtered,
       onReconnect: () => useAppStore.getState().reconnectFailedRestoreTabs(),

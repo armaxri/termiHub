@@ -56,6 +56,17 @@ export function restoreCohortRegion(clientId: string): string {
 
 // ── Projected view model (twin of the Rust store snapshot) ─────────────────────
 
+/** What placed a cohort's tabs (twin of the Rust `CohortKind`, #9799): the
+ * startup restore, a workspace launch, or the bulk "Reconnect failed tabs". */
+export type RestoreCohortKind = "restore" | "launch" | "reconnect";
+
+/** How a cohort is labelled for its summary (#9799): what placed the tabs and,
+ * for a launch, the workspace's name. */
+export interface RestoreCohortLabel {
+  kind: RestoreCohortKind;
+  name?: string;
+}
+
 /** The in-flight cohort projected by the region. */
 export interface ProjectedCohort {
   pending: string[];
@@ -63,6 +74,8 @@ export interface ProjectedCohort {
   failed: number;
   failedTabIds: string[];
   toastId?: string | null;
+  kind?: RestoreCohortKind;
+  name?: string | null;
 }
 
 /** The settlement summary projected by the region — the render-cut seam. `seq`
@@ -74,6 +87,10 @@ export interface ProjectedSettlement {
   failed: number;
   retryTabIds: string[];
   toastId?: string | null;
+  /** What placed the settled cohort's tabs; the summary is worded for it. */
+  kind?: RestoreCohortKind;
+  /** The workspace a launch opened. */
+  name?: string | null;
 }
 
 /** The `restore-cohort@<clientId>` region view model:
@@ -348,17 +365,24 @@ function mirrorRestore(
 }
 
 /** Dispatch `restore.beginCohort` (register a restore/launch cohort). The begun
- * cohort becomes the one {@link onRestoreCohortSettled} awaits. */
+ * cohort becomes the one {@link onRestoreCohortSettled} awaits. `label` says
+ * what placed the tabs, so the summary is worded for it (#9799). */
 export function mirrorRestoreBegin(payload: {
   pendingTabIds: string[];
   preFailedCount: number;
   toastId?: string | number;
+  label?: RestoreCohortLabel;
 }): void {
   const body: Record<string, unknown> = {
     pendingTabIds: payload.pendingTabIds,
     preFailedCount: payload.preFailedCount,
   };
   if (payload.toastId !== undefined) body.toastId = String(payload.toastId);
+  // What placed the tabs comes back on the settlement (#9799).
+  if (payload.label) {
+    body.kind = payload.label.kind;
+    if (payload.label.name !== undefined) body.name = payload.label.name;
+  }
   const token = ++beginToken;
   awaitedBegin = { token, version: null };
   mirrorRestore("restore.beginCohort", body, (ack) => onBeginAck(token, ack));

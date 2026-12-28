@@ -111,8 +111,11 @@ export interface LaunchWorkspaceOptions {
 type WorkspaceLaunchKind = "replace" | "newWindow";
 
 /** The context a prepared launch hands to each window it seeds. */
-function launchContextOf(prepared: PreparedWorkspaceLaunch): WindowLaunchContext {
-  return { connectedAgentIds: [...prepared.connectedAgentIds] };
+function launchContextOf(
+  definition: WorkspaceDefinition,
+  prepared: PreparedWorkspaceLaunch
+): WindowLaunchContext {
+  return { connectedAgentIds: [...prepared.connectedAgentIds], workspaceName: definition.name };
 }
 
 /** A loss with nothing in it: a revert asks even when no session ends (#9152). */
@@ -380,7 +383,7 @@ export const createLayoutPersistenceSlice: StateCreator<
       announceNothingToLaunch(definition, []);
       return;
     }
-    const launch = launchContextOf(prepared);
+    const launch = launchContextOf(definition, prepared);
     for (const entry of windows) {
       // The saved main window's place is this window's: let it open beside.
       const geometry = entry.isMain ? undefined : entry.geometry;
@@ -409,7 +412,7 @@ export const createLayoutPersistenceSlice: StateCreator<
       unconfirmedConnectionCheck(connections)
     );
     const plan = planWindowRestore(trustedGroups, definition.windows);
-    const mainGroups = await restoreWindowedLayout(plan, launchContextOf(prepared));
+    const mainGroups = await restoreWindowedLayout(plan, launchContextOf(definition, prepared));
     const outcome = emptyRestoreOutcome();
     const builtGroups = buildTabGroupsFromWorkspace(
       mainGroups,
@@ -468,9 +471,12 @@ export const createLayoutPersistenceSlice: StateCreator<
     });
     announceSkippedRestoreTabs(outcome.skipped);
     // #1146: register the placed tabs as a cohort so a single summary toast
-    // fires once every tab has connected or failed.
+    // fires once every tab has connected or failed; it names the launched
+    // workspace (#9799).
     const { pendingTabIds, preFailedCount } = collectRestoreCohort(builtGroups);
-    get().beginRestoreCohort(pendingTabIds, preFailedCount);
+    get().beginRestoreCohort(pendingTabIds, preFailedCount, {
+      label: { kind: "launch", name: definition.name },
+    });
   };
   /**
    * The one launch path (#9800): every way of opening a workspace runs the
