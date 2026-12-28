@@ -195,6 +195,19 @@ describe("remote desktop commands in the palette (#9545)", () => {
     expect(byId("remote-desktop-scale-fit").available).toBe(true);
   });
 
+  it("turn Match window off with the reason after the server refused to resize (#9768)", () => {
+    const tabId = addActiveTab("remote-desktop");
+    const toolbar = fakeToolbar({
+      scaleOffReasons: { match: "This server can't change its screen size." },
+    });
+    register(tabId, toolbar);
+    const byId = (id: string) => buildCommands().find((c) => c.id === id)!;
+    const match = byId("remote-desktop-scale-match");
+    expect(match.available).toBe(false);
+    expect(match.unavailableReason).toBe("This server can't change its screen size.");
+    expect(byId("remote-desktop-scale-fit").available).toBe(true);
+  });
+
   it("hide Files where the toolbar hides it", () => {
     const tabId = addActiveTab("remote-desktop");
     register(tabId, fakeToolbar({ toggleFiles: undefined }));

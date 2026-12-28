@@ -15,6 +15,7 @@ import {
   CornerLeftUp,
   FileArchive,
   FileClock,
+  Files,
   HeartCrack,
   LayoutList,
   Maximize2,
@@ -208,6 +209,10 @@ import { StopIcon } from "@/components/ui/StopIcon";
  * - `restorePanel`: Restore panel, leaving the maximized view (#8864): the
  *   maximized view's Restore button and the menus' "Restore panel". The
  *   inward arrows, never the close X: restoring keeps the tab and its session.
+ * - `remoteDesktopFiles`: a remote desktop's Files, sending files to and from
+ *   the desktop over its file route (#9769): the toolbar's Files button and the
+ *   palette's "Files" command. Never the open folder, which means the File
+ *   browser (the Files popover's "Browse remote files…" draws it).
  *
  * `meaningIcons.guard.test.ts` fails when a production file imports a
  * connection-type glyph for anything but its type, when two meanings share a
@@ -254,6 +259,7 @@ export const MEANING_ICONS = {
   runAgain: RotateCcw,
   maximizePanel: Maximize2,
   restorePanel: Minimize2,
+  remoteDesktopFiles: Files,
 } as const satisfies Record<string, LucideIcon>;
 
 /** A key of {@link MEANING_ICONS}. */
