@@ -11,15 +11,15 @@ import {
 import { copyCommandLine, copyCommandOutput } from "./terminalClipboardFeedback";
 
 /** Why Copy output / Select output are off for a command that printed nothing. */
-export const NO_COMMAND_OUTPUT_REASON = "The command printed nothing";
+const NO_COMMAND_OUTPUT_REASON = "The command printed nothing";
 /** Why Copy command is off when the shell did not mark the typed line. */
-export const NO_COMMAND_LINE_REASON = "The shell did not mark the command line";
+const NO_COMMAND_LINE_REASON = "The shell did not mark the command line";
 
 /**
  * The read-only line of a mark's menu (#9862): "Exit code 2 · 1.2s", or just
  * the exit code when the run time was not measured.
  */
-export function commandOutcomeLine(command: MarkedCommand): string {
+function commandOutcomeLine(command: MarkedCommand): string {
   const parts: string[] = [];
   if (command.exitCode !== undefined) parts.push(`Exit code ${command.exitCode}`);
   if (command.durationMs !== undefined && Number.isFinite(command.durationMs)) {
