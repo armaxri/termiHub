@@ -354,7 +354,7 @@ class TestProductRunRemoteDesktop(
             "vnc.first-frame",
             "A VNC session that is up but has painted nothing shows its stage, not a blank pane, "
             "and the status bar claims no resolution until the first frame",
-            expect="a VNC tab with the 'Connected, waiting for the first frame…' overlay, "
+            expect="a VNC tab with the 'Connected, waiting for the picture…' overlay, "
             "then the four-quadrant desktop",
         ):
             self._open()

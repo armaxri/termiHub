@@ -119,7 +119,7 @@ describe("RemoteDesktopOverlay", () => {
     const el = query("remote-desktop-overlay-connecting");
     expect(el?.textContent).toContain("Jump host");
     expect(el?.textContent).toContain("via SSH arne@bastion");
-    expect(el?.textContent).toContain("First frame");
+    expect(el?.textContent).toContain("Picture");
   });
 
   it("shows an authenticating sub-state on the connecting overlay", () => {

@@ -49,8 +49,8 @@ from termihub_harness.product_run.grades import (
 
 # ── Grade unit tests (no app) ────────────────────────────────────────────────
 WAITING_TEXT = (
-    f"VNC 127.0.0.1 {REMOTE_DESKTOP_WAITING_HEADING} Connect Authenticate First frame "
-    "Connected, waiting for the first frame… Abort"
+    f"VNC 127.0.0.1 {REMOTE_DESKTOP_WAITING_HEADING} Connect Authenticate Picture "
+    "Connected, waiting for the picture… Abort"
 )
 
 
@@ -210,7 +210,7 @@ class TestProductRunRemoteDesktopTab(
             "rd-tab.waiting",
             "A connected VNC session without a picture heads 'Waiting for the desktop…' and "
             "offers Abort (#5836)",
-            expect="a VNC tab with the stepper (Connect ✓ Authenticate ✓ First frame), the "
+            expect="a VNC tab with the stepper (Connect ✓ Authenticate ✓ Picture), the "
             "headline 'Waiting for the desktop…' — not 'Connecting to …' — and an Abort button",
         ):
             try:
