@@ -6,8 +6,9 @@
 //! **mid-transfer** and assert what the queue does about it:
 //!
 //!   * **FTP-FAULT-01** — the server drops the session mid-download: attempt 1
-//!     fails (`failed 1/3`), the retry resumes from the partial offset via
-//!     `REST`, and the file lands byte-exact.
+//!     fails (reported `active` with its error, "retrying 1/3", #9131), the
+//!     retry resumes from the partial offset via `REST`, and the file lands
+//!     byte-exact.
 //!   * **FTP-FAULT-02** — the container is stopped mid-download: every attempt
 //!     fails until the budget is spent (`failed 3/3`, permanent). Once the
 //!     container is back, a manual retry resumes and completes.
@@ -103,6 +104,10 @@ fn ftp_container() -> String {
 /// Upload `data` to a fresh per-test path under `/uploads` at full speed.
 async fn seed_remote(tag: &str, data: &[u8]) -> String {
     let remote = format!("/uploads/th_fault_{}_{tag}.bin", std::process::id());
+    // A previous test may have just restarted the container (its drop guard
+    // runs during a panic): connecting before ProFTPD is up reads a garbled
+    // greeting ("Response contains an invalid syntax"). Wait for a real login.
+    wait_for_login().await;
     let mut ftp = Ftp::new();
     ftp.connect(settings("ftpuser"))
         .await
@@ -280,12 +285,20 @@ fn assert_local_bytes(local: &Path, expected: &[u8]) {
     assert!(got == expected, "the downloaded file is byte-exact");
 }
 
+/// A failed attempt as the queue reports it: the final failure reads `failed`,
+/// while an attempt about to be retried reads `active` and carries its error
+/// (#9131: "Connection lost, retrying (2 of 3)…" rather than a failure flash).
+fn is_attempt_failure(e: &TransferProgress) -> bool {
+    e.state == TransferStateTag::Failed
+        || (e.state == TransferStateTag::Active && e.message.is_some())
+}
+
 /// Every event after the first failure reports at least the offset the failure
 /// left behind: the retry resumed from the partial instead of restarting.
 fn assert_resumed_after_failure(events: &[TransferProgress]) {
     let failed_at = events
         .iter()
-        .position(|e| e.state == TransferStateTag::Failed)
+        .position(is_attempt_failure)
         .expect("a failed attempt was reported");
     let offset = events[failed_at].transferred;
     assert!(offset > 0, "the failure left a partial behind");
@@ -327,8 +340,13 @@ async fn ftp_fault_01_session_drop_retries_and_resumes() {
     );
     let failure = events
         .iter()
-        .find(|e| e.state == TransferStateTag::Failed)
+        .find(|e| is_attempt_failure(e))
         .expect("the dropped attempt is reported");
+    assert_eq!(
+        failure.state,
+        TransferStateTag::Active,
+        "a retried attempt reads as still moving (#9131)"
+    );
     assert_eq!(
         failure.attempt, 1,
         "reported as failed 1/{}",
@@ -336,6 +354,10 @@ async fn ftp_fault_01_session_drop_retries_and_resumes() {
     );
     assert_eq!(failure.max_attempts, 3);
     assert!(failure.message.is_some(), "the failure carries its error");
+    assert!(
+        !events.iter().any(|e| e.state == TransferStateTag::Failed),
+        "a retried drop never reports the transfer failed"
+    );
     assert_resumed_after_failure(&events);
     assert_eq!(
         events.last().map(|e| e.phase),
@@ -376,7 +398,7 @@ async fn ftp_fault_02_container_down_exhausts_retries_then_manual_retry_resumes(
     assert!(permanent.message.is_some(), "the failure carries its error");
     let attempts: Vec<u32> = events
         .iter()
-        .filter(|e| e.state == TransferStateTag::Failed)
+        .filter(|e| is_attempt_failure(e))
         .map(|e| e.attempt)
         .collect();
     assert_eq!(attempts, vec![1, 2, 3], "failed 1/3, 2/3, then 3/3");
