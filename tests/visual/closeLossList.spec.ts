@@ -305,8 +305,8 @@ for (const [width, height] of [
         "Disconnects — remote programs keep running",
         "Disconnects — stops uploading “site.zip” (40%)",
       ]);
-      await expect(disconnects.nth(0)).toHaveClass(/close-loss__pill--neutral/);
-      await expect(disconnects.nth(1)).toHaveClass(/close-loss__pill--lose/);
+      await expect(disconnects.nth(0)).toHaveClass(/ui-badge--neutral/);
+      await expect(disconnects.nth(1)).toHaveClass(/ui-badge--danger/);
       await expect(page.locator(id("close-window-decision-end"))).toHaveText(
         "Quit, end 1 session and disconnect 2"
       );

@@ -587,7 +587,7 @@ describe("ConfirmSessionCloseDialog", () => {
       );
       const pill = document.querySelector('[data-testid="close-loss-outcome-disconnect"]');
       expect(pill?.textContent).toContain("Disconnects — remote programs keep running");
-      expect(pill?.className).toContain("close-loss__pill--neutral");
+      expect(pill?.className).toContain("ui-badge--neutral");
       expect(
         document.querySelectorAll('[data-testid="close-loss-outcome-terminate"]')
       ).toHaveLength(1);

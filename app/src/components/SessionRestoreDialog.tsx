@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
+  Badge,
   ConfirmDialog,
   countedNoun,
   PickAllHeader,
@@ -177,14 +178,15 @@ export function SessionRestoreDialog(): React.ReactElement | null {
         kind={tab.typeLabel}
         badges={
           tab.reattaches && (
-            <span
-              className="session-restore__tab-background"
+            // The quit dialog's "Keeps in background" pill, the same shared Badge (#9715).
+            <Badge
+              tone="success"
+              icon={<MEANING_ICONS.keepsRunning size={ICON_SIZE.xs} aria-hidden="true" />}
               title={t("restore.prompt.reattachesHint")}
               data-testid={`session-restore-tab-background-${index}`}
             >
-              <MEANING_ICONS.keepsRunning size={ICON_SIZE.sm} aria-hidden="true" />
               {KEEPS_IN_BACKGROUND}
-            </span>
+            </Badge>
           )
         }
         status={

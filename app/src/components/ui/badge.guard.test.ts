@@ -36,7 +36,7 @@ function rules(css: string): [string, string][] {
   return out;
 }
 
-/** The per-component badge classes #9674 and #9683 replaced. None may come back. */
+/** The per-component badge classes #9674, #9683 and #9715 replaced. None may come back. */
 const REPLACED = [
   "settings-panel__badge",
   "settings-panel__section-badge",
@@ -61,6 +61,10 @@ const REPLACED = [
   "monitoring-status__reconnecting-badge",
   "monitoring-status__stale-badge",
   "update-indicator__develop-badge",
+  // #9715: status tags not named "badge".
+  "close-loss__pill",
+  "plugin-detail__status",
+  "session-restore__tab-background",
 ];
 
 /**
@@ -142,6 +146,74 @@ function ownBadgeClasses(): [string, string][] {
   return out;
 }
 
+/**
+ * A status tint: a fill drawn from a state colour (success, warning, error,
+ * info, notice), the look of a toned badge.
+ */
+const STATUS_TINT =
+  /^background(-color)?\s*:.*var\(--(color-(success|warning|error|info|notice)|bg-warning|bg-banner-warning)\b/;
+
+/** An inline word, not a box: an inline display or a pill radius. */
+const INLINE_WORD =
+  /^(display\s*:\s*inline(-flex|-block)?|border-radius\s*:\s*var\(--radius-full\))$/;
+
+/**
+ * Status tags that are not named "badge" and still draw their own look, with
+ * the reason (#9715). The close dialogs' loss pills, the quit dialog's
+ * "Keeps in background" pill and the plugin detail's state pill hid here
+ * (`…__pill`, `…__status`, `…__tab-background`) until they moved onto `Badge`.
+ * A badge-named one is listed in `OWN_BADGES`, not here. Must shrink, never grow.
+ */
+const OWN_STATUS_TAGS: Record<string, string> = {
+  "log-viewer__level-filter": "a pressed log-level filter toggle, a control",
+};
+
+/** What a class family's rules paint, for the status-tag check. */
+interface TagLook {
+  tint: boolean;
+  radius: boolean;
+  inline: boolean;
+}
+
+/**
+ * Each class family (a class with its `--modifier`s) in `css`, by the class of
+ * the element its rules style, with whether they paint a status tint, a radius
+ * and an inline word between them.
+ */
+function tagFamilies(css: string): Map<string, TagLook> {
+  const families = new Map<string, TagLook>();
+  for (const [selector, body] of rules(css)) {
+    // The element the rule styles: the last compound of the selector.
+    const subject = selector.split(" ").pop() ?? "";
+    const first = subject.match(/\.([\w-]+)/)?.[1];
+    if (!first) continue;
+    const base = first.replace(/--[\w-]+$/, "");
+    const f = families.get(base) ?? { tint: false, radius: false, inline: false };
+    for (const decl of body.split(";").map((d) => d.trim().replace(/\s+/g, " "))) {
+      if (STATUS_TINT.test(decl)) f.tint = true;
+      if (/^border-radius\s*:/.test(decl)) f.radius = true;
+      if (INLINE_WORD.test(decl)) f.inline = true;
+    }
+    families.set(base, f);
+  }
+  return families;
+}
+
+/**
+ * Every class family outside `components/ui/` that paints a status tint, a
+ * radius and an inline word: a hand-drawn status tag, whatever its class is
+ * named. Badge-named families are left to the badge-name checks.
+ */
+function ownStatusTags(): [string, string][] {
+  const out: [string, string][] = [];
+  for (const sheet of SHEETS) {
+    for (const [base, f] of tagFamilies(read(sheet))) {
+      if (f.tint && f.radius && f.inline && !/badge/.test(base)) out.push([sheet, base]);
+    }
+  }
+  return out;
+}
+
 describe("one status badge (#9674)", () => {
   it("the shared badge rule and its tones live in ui.css", () => {
     const ui = rules(read("components/ui/ui.css")).map(([s]) => s);
@@ -168,6 +240,30 @@ describe("one status badge (#9674)", () => {
   it("every allow-listed badge rule still exists (the list only shrinks)", () => {
     const present = new Set(ownBadgeClasses().map(([, cls]) => cls));
     expect(Object.keys(OWN_BADGES).filter((cls) => !present.has(cls))).toEqual([]);
+  });
+
+  it("no hand-drawn status tag outside components/ui/, whatever its class is named (#9715)", () => {
+    const offenders = ownStatusTags()
+      .filter(([, cls]) => !(cls in OWN_STATUS_TAGS))
+      .map(([file, cls]) => `${file} :: .${cls}`);
+    expect(offenders).toEqual([]);
+  });
+
+  it("every allow-listed status tag still exists (the list only shrinks)", () => {
+    const present = new Set(ownStatusTags().map(([, cls]) => cls));
+    expect(Object.keys(OWN_STATUS_TAGS).filter((cls) => !present.has(cls))).toEqual([]);
+  });
+
+  it("the status-tag check catches a pill whatever its class is named", () => {
+    const css = `
+      .x__pill { display: inline-flex; border-radius: var(--radius-full); }
+      .x__pill--lose { background: color-mix(in srgb, var(--color-error) 16%, transparent); }
+      .y__box { display: flex; border-radius: var(--radius-md); background: var(--bg-warning); }
+    `;
+    const fam = tagFamilies(css);
+    expect(fam.get("x__pill")).toEqual({ tint: true, radius: true, inline: true });
+    // A box (block display, a plain radius) is a Callout's business, not this guard's.
+    expect(fam.get("y__box")).toEqual({ tint: true, radius: true, inline: false });
   });
 
   it("a layout hook on a shared badge sets layout only, never the look", () => {

@@ -224,12 +224,12 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
     );
     const disconnects = qa("close-loss-outcome-disconnect");
     expect(disconnects.map((pill) => pill.textContent)).toEqual([
-      " Disconnects — remote programs keep running",
-      " Disconnects — stops uploading “x.zip” (40%)",
+      "Disconnects — remote programs keep running",
+      "Disconnects — stops uploading “x.zip” (40%)",
     ]);
     // Nothing is lost on the remote: neutral; a stopped upload is lost: red.
-    expect(disconnects[0].className).toContain("close-loss__pill--neutral");
-    expect(disconnects[1].className).toContain("close-loss__pill--lose");
+    expect(disconnects[0].className).toContain("ui-badge--neutral");
+    expect(disconnects[1].className).toContain("ui-badge--danger");
     expect(qa("close-loss-outcome-terminate")).toHaveLength(1);
     expect(q("close-window-decision-end").textContent).toContain(
       "Quit, end 1 session and disconnect 2"
@@ -271,7 +271,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
       });
 
       expect(q("close-loss-caption").textContent).toBe("If you move the tabs to Window 1:");
-      expect(pills()).toEqual([" Moves to Window 1", " Moves to Window 1"]);
+      expect(pills()).toEqual(["Moves to Window 1", "Moves to Window 1"]);
       expect(q("close-loss-outcome-terminate")).toBeNull();
     });
 
@@ -286,14 +286,14 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
 
       act(() => end.focus());
       expect(q("close-loss-caption").textContent).toBe("If you close the window:");
-      expect(pills()).toEqual([" Keeps in background", " Ends"]);
+      expect(pills()).toEqual(["Keeps in background", "Ends"]);
 
       // Hovering Move previews it; leaving goes back to the focused button.
       // React derives enter and leave from the mouseout of the left element.
       act(() => {
         end.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: move }));
       });
-      expect(pills()).toEqual([" Moves to Window 1", " Moves to Window 1"]);
+      expect(pills()).toEqual(["Moves to Window 1", "Moves to Window 1"]);
       act(() => {
         move.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: null }));
       });

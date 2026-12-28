@@ -138,22 +138,6 @@ const RETIRED_HOSTS = [
  * never grow: a new box is a `Callout`, a pane notice a `PaneNotice`.
  */
 const ALLOWED_TINTS: Record<string, { selectors: string[]; reason: string }> = {
-  "components/Terminal/CloseLossList.css": {
-    selectors: [".close-loss__pill--keep", ".close-loss__pill--lose"],
-    reason: "a small state pill in a row, not a box",
-  },
-  "components/SessionRestoreDialog.css": {
-    selectors: [".session-restore__tab-background"],
-    reason: "the quit dialog's keep pill on a row, not a box",
-  },
-  "components/Plugins/Plugins.css": {
-    selectors: [
-      ".plugin-detail__status--success",
-      ".plugin-detail__status--warning",
-      ".plugin-detail__status--error",
-    ],
-    reason: "a plugin's state chip in the detail header, not a box",
-  },
   "components/Terminal/TabBar.css": {
     selectors: [".tab__spawned-badge"],
     reason: "a badge on a tab, not a box",

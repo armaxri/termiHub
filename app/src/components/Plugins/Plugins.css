@@ -156,51 +156,6 @@
   color: var(--text-secondary);
 }
 
-.plugin-detail__status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-xs-sm);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  padding: var(--spacing-xxs) var(--spacing-sm);
-  border-radius: var(--radius-full);
-}
-
-/* The pill says the row's mark (#8227): its tone class is the mark's tone. */
-.plugin-detail__status--success {
-  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint keeps
-     the status cue, the label uses --text-primary. */
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--color-success) 16%, transparent);
-}
-
-.plugin-detail__status--muted {
-  color: var(--text-secondary);
-  background: var(--bg-tertiary);
-}
-
-/* Blocked and Crashed: the row's amber. The label keeps --text-primary for AA
-   on the tint (#5740); the glyph takes the tone. */
-.plugin-detail__status--warning {
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--color-warning) 16%, transparent);
-}
-
-.plugin-detail__status--warning > svg {
-  color: var(--color-warning);
-}
-
-.plugin-detail__status--error > svg {
-  color: var(--color-error);
-}
-
-.plugin-detail__status--error {
-  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint keeps
-     the status cue, the label uses --text-primary. */
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--color-error) 16%, transparent);
-}
-
 .plugin-detail__actions {
   display: flex;
   gap: var(--spacing-sm);
