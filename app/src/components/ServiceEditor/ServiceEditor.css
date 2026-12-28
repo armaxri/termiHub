@@ -164,25 +164,33 @@
   color: var(--text-primary);
 }
 
-.service-editor__warning-link {
+/*
+ * The action inside a warning's sentence: the shared link Button (#9821), so
+ * an off one says why in its tooltip (`disabledReason`). It stays a word in
+ * the sentence (inline, the sentence's font), in the link colour that keeps
+ * AA on the warning tint (#5744: plain --text-link misses it in all four
+ * themes). A target inside a sentence is exempt from SC 2.5.8's minimum.
+ */
+.ui-btn.service-editor__warning-link {
+  display: inline;
+  height: auto;
+  min-height: 0;
   padding: 0;
   border: none;
-  background: none;
-  /* #5744: plain --text-link misses AA on the warning tint in all four themes. */
   color: var(--text-link-on-tint);
   font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
+  letter-spacing: inherit;
+  vertical-align: baseline;
+  white-space: normal;
 }
 
-.service-editor__warning-link:hover:not(:disabled) {
+.ui-btn.service-editor__warning-link:hover:not([aria-disabled="true"]) {
   color: var(--text-primary);
 }
 
-.service-editor__warning-link:disabled {
+.ui-btn.service-editor__warning-link.ui-btn--off[aria-disabled="true"]:not([disabled]) {
   color: var(--text-disabled);
   text-decoration: none;
-  cursor: not-allowed;
 }
 
 .service-editor__link--row {

@@ -13,8 +13,10 @@
  * Where each shows (written down in `docs/copy-style.md`, "Needs attention"):
  *
  * - an **activity-bar count badge**: items inside that view need action
- *   (Plugins: updates, notice; Network tools: monitors down, error; Services:
- *   services that need a look, error when one failed, notice otherwise;
+ *   (Plugins: the plugins the status-bar plugins chip says, error when one
+ *   failed or crashed, notice when they are only blocked or have an update,
+ *   #9853; Network tools: monitors down, error; Services: services that
+ *   need a look, error when one failed, notice otherwise;
  *   Connections: remote agents whose connection failed, error, #7128;
  *   Automations: runs that failed since the History was last open, plus the
  *   schedules that are on but blocked, error when a run failed and notice

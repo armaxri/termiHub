@@ -7,6 +7,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { MiddleEllipsis } from "./MiddleEllipsis";
 import { AddressText } from "./AddressText";
+import { withTooltip } from "@/test/tooltip";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -74,6 +75,57 @@ describe("MiddleEllipsis (#6388)", () => {
     act(() => root.render(<MiddleEllipsis text="Build Box" />));
     expect(container.querySelector(".middle-ellipsis__tail")).toBeNull();
     expect(container.textContent).toBe("Build Box");
+  });
+});
+
+/** Give `el` a fake layout: `scroll` px of content in a `client` px box. */
+function setLayout(el: HTMLElement, scroll: number, client: number) {
+  Object.defineProperty(el, "scrollWidth", { configurable: true, value: scroll });
+  Object.defineProperty(el, "clientWidth", { configurable: true, value: client });
+}
+
+/** The head of the rendered label, laid out `scroll` px in a `client` px box. */
+function head(scroll: number, client: number): HTMLElement {
+  const el = container.querySelector<HTMLElement>(".middle-ellipsis__head")!;
+  setLayout(el, scroll, client);
+  return el;
+}
+
+/** Hover the label (React derives onPointerEnter from pointerover), then focus it. */
+function hoverAndFocus(el: HTMLElement) {
+  act(() => {
+    el.dispatchEvent(new MouseEvent("pointerover", { bubbles: true }));
+  });
+  act(() => {
+    el.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+  });
+}
+
+function tooltipText(): string | null {
+  return document.querySelector('[role="tooltip"]')?.textContent ?? null;
+}
+
+describe("MiddleEllipsis names a cut text in the shared tooltip (#9821)", () => {
+  const TEXT = "Edge gateway in the Frankfurt datacenter rack";
+
+  it("puts no native title on a cut text, and marks it for the audit", () => {
+    act(() => root.render(withTooltip(<MiddleEllipsis text={TEXT} />)));
+    expect(container.querySelector("[title]")).toBeNull();
+    expect(container.querySelector(".middle-ellipsis[data-full-text-tooltip]")).not.toBeNull();
+  });
+
+  it("shows the whole text in the shared tooltip once its head is cut", () => {
+    act(() => root.render(withTooltip(<MiddleEllipsis text={TEXT} />)));
+    hoverAndFocus(head(300, 40));
+    // Armed on hover, the tooltip wraps the label: lay its head out again.
+    hoverAndFocus(head(300, 40));
+    expect(tooltipText()).toContain(TEXT);
+  });
+
+  it("shows no tooltip while the head fits", () => {
+    act(() => root.render(withTooltip(<MiddleEllipsis text={TEXT} />)));
+    hoverAndFocus(head(100, 100));
+    expect(tooltipText()).toBeNull();
   });
 });
 

@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { TerminalDisconnectOverlay, disconnectCauseLineForTab } from "./TerminalDisconnectOverlay";
 import { TerminalViewModeBanner } from "./TerminalViewModeBanner";
 import { disconnectCauseLine, disconnectCauseOf } from "./dropCopy";
-import { withTooltip } from "@/test/tooltip";
+import { tooltipOf, withTooltip } from "@/test/tooltip";
 import {
   disconnected,
   failed,
@@ -275,12 +275,12 @@ describe("TerminalReconnectStrip — one model with the cause (#5831)", () => {
   it("says what happens after the last attempt", async () => {
     seedTab(SSH);
     await renderWith(waiting());
-    // In the status line's tooltip: the note is one sentence (#8040).
-    expect(
-      container
-        .querySelector("[data-testid='terminal-auto-reconnect-countdown']")
-        ?.getAttribute("title")
-    ).toMatch(/^After attempt \d+, retrying stops and the tab offers Reconnect\.$/);
+    // In the status line's shared tooltip (#9861): the note is one sentence (#8040).
+    const status = container.querySelector("[data-testid='terminal-auto-reconnect-countdown']");
+    expect(status?.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(status)).toMatch(
+      /^After attempt \d+, retrying stops and the tab offers Reconnect\.$/
+    );
   });
 
   it("shows a serial device by name with its full path in a tooltip", async () => {
@@ -291,7 +291,8 @@ describe("TerminalReconnectStrip — one model with the cause (#5831)", () => {
     expect(detail?.textContent).toBe(
       "Waiting for usb-Prolific_PL2303-if00-port0-ttyPR0; input is paused: keys you press now are not sent."
     );
-    expect(detail?.getAttribute("title")).toBe(SERIAL.config.port);
+    expect(detail?.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(detail)).toBe(SERIAL.config.port);
     expect(
       container.querySelector("[data-testid='terminal-auto-reconnect-retry-now-btn']")
     ).not.toBe(null);

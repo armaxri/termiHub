@@ -128,6 +128,8 @@ describe("LatestOutputPill (#6752)", () => {
     expect(pill()!.getAttribute("aria-label")).toMatch(
       /^Scroll to latest output, 240 new lines below/
     );
+    // No native title repeating the visible label (#9861).
+    expect(pill()!.hasAttribute("title")).toBe(false);
     expect(xterm.viewportY).toBe(40);
     expect(xterm.scrollToBottom).not.toHaveBeenCalled();
   });

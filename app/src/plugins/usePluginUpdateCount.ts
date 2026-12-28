@@ -1,8 +1,9 @@
 /**
  * How many installed plugins have an update waiting (#6901), from either
  * source the plugin update check records: the plugin's own
- * `updateUrl` or the plugin index. The activity bar's Plugins badge, the
- * status-bar plugins chip and the palette's "Review plugin updates" read it.
+ * `updateUrl` or the plugin index. The Settings nav and the palette's
+ * "Review plugin updates" read it; the activity-bar badge and the status-bar
+ * chip count updates through `usePluginAttention` (#9843, #9853).
  */
 import { useAppStore } from "@/store/appStore";
 import type { InstalledPlugin, PluginIndexEntryView } from "@/types/plugin";
@@ -25,6 +26,18 @@ export function pluginUpdateCount(
 export function currentPluginUpdateCount(): number {
   const { entries, indexOffers } = usePluginUpdateStore.getState();
   return pluginUpdateCount(useAppStore.getState().plugins, entries, indexOffers);
+}
+
+/**
+ * The first installed plugin with an update waiting, in list order, outside
+ * React: the one "Review plugin updates" shows (#9843). `null` when none.
+ */
+export function currentFirstPluginUpdate(): string | null {
+  const { entries, indexOffers } = usePluginUpdateStore.getState();
+  const plugin = useAppStore
+    .getState()
+    .plugins.find((p) => hasAvailableUpdate(entries, p, indexOffers));
+  return plugin?.manifest.id ?? null;
 }
 
 /** The live count of installed plugins with an update waiting. */

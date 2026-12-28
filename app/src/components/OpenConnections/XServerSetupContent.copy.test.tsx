@@ -10,6 +10,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
+import { withTooltip } from "@/test/tooltip";
 
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
@@ -47,7 +48,8 @@ const command = "brew install --cask xquartz";
 
 function renderError(error: XServerError) {
   act(() => {
-    root.render(
+    renderInto(
+      root,
       React.createElement(XServerSetupContent, {
         open: true,
         onOpenChange: () => {},
@@ -77,6 +79,9 @@ async function flush() {
     await Promise.resolve();
   });
 }
+
+/** Render under the shared tooltip provider the app root mounts (the copy button's tooltip). */
+const renderInto = (r: Root, el: React.ReactElement) => r.render(withTooltip(el));
 
 describe("XServerSetupContent — copy install command (#1819)", () => {
   beforeEach(() => {

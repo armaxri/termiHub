@@ -8,6 +8,7 @@ import { Terminal as XTerm } from "@xterm/xterm";
 import { SerializeAddon } from "@xterm/addon-serialize";
 import type { LogEntry } from "@/types/terminal";
 import { onFrontendLog } from "@/utils/frontendLog";
+import { terminalHoverTipText } from "@/services/terminalHoverTip";
 import {
   commandMarkLabel,
   commandMarkRows,
@@ -502,16 +503,21 @@ describe("CommandMarkTracker (real xterm)", () => {
         clock.t += 2_345;
         await write(term, D(2));
         const [ok, bad] = marks.elements();
-        expect(ok.title).toBe("Command succeeded · exit code 0 · took 240ms");
+        expect(ok.getAttribute("aria-label")).toBe("Command succeeded · exit code 0 · took 240ms");
         expect(ok.classList.contains("terminal-command-mark--success")).toBe(true);
-        expect(bad.title).toBe("Command failed · exit code 2 · took 2.3s");
+        expect(bad.getAttribute("aria-label")).toBe("Command failed · exit code 2 · took 2.3s");
         expect(bad.classList.contains("terminal-command-mark--failure")).toBe(true);
         // The class the product run grades OSC 133 presence by stays stable.
         expect(bad.classList.contains("terminal-command-mark")).toBe(true);
-        // The label is also the mark's accessible name.
+        // The label is the mark's accessible name, and its hover text is the
+        // shared tooltip (#9861), never a native title.
         for (const el of [ok, bad]) {
           expect(el.getAttribute("role")).toBe("img");
-          expect(el.getAttribute("aria-label")).toBe(el.title);
+          expect(el.hasAttribute("title")).toBe(false);
+          el.dispatchEvent(new MouseEvent("mouseenter"));
+          expect(terminalHoverTipText(term)).toBe(el.getAttribute("aria-label"));
+          el.dispatchEvent(new MouseEvent("mouseleave"));
+          expect(terminalHoverTipText(term)).toBeNull();
         }
       } finally {
         marks.dispose();
@@ -523,7 +529,9 @@ describe("CommandMarkTracker (real xterm)", () => {
       try {
         // B then D with no C: the tracker falls back to the line after the input.
         await write(term, `${A}$ ${B}nocee\r\nz\r\n${D(1)}`);
-        expect(marks.elements().map((el) => el.title)).toEqual(["Command failed · exit code 1"]);
+        expect(marks.elements().map((el) => el.getAttribute("aria-label"))).toEqual([
+          "Command failed · exit code 1",
+        ]);
       } finally {
         marks.dispose();
       }

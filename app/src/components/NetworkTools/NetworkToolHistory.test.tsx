@@ -9,7 +9,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import type { NetworkToolRun } from "@/types/network";
 import { flushPendingDeletes } from "@/utils/undoableDelete";
-import { withTooltip } from "@/test/tooltip";
+import { tooltipOf, withTooltip } from "@/test/tooltip";
 import { chooseMenuItem, pressOnRow } from "@/test/rowMenuContract";
 
 const api = vi.hoisted(() => ({
@@ -203,7 +203,7 @@ describe("NetworkToolHistory", () => {
     await renderExpanded();
     const summary = q("network-history-summary")!;
     expect(summary.textContent).toBe("Host name not found");
-    expect(summary.getAttribute("title")).toContain("nodename nor servname");
+    expect(tooltipOf(summary)).toContain("nodename nor servname");
 
     await act(async () => q("network-history-row")!.click());
     const notice = q("network-run-detail-error")!;
@@ -239,5 +239,13 @@ describe("NetworkToolHistory", () => {
     settings.view = { networkToolHistoryEnabled: false };
     await renderExpanded();
     expect(q("network-history-disabled")).not.toBeNull();
+  });
+
+  it("draws the off note as the shared info Callout (#9813)", async () => {
+    settings.view = { networkToolHistoryEnabled: false };
+    await renderExpanded();
+    const note = q("network-history-disabled")!;
+    expect(note.classList).toContain("ui-callout--info");
+    expect(note.classList).not.toContain("network-panel__info");
   });
 });

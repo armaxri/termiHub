@@ -34,6 +34,7 @@ vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
 
 import { TerminalConnectionOverlay } from "./TerminalConnectionOverlay";
 import { useAppStore } from "@/store/appStore";
+import { tooltipOf, withTooltip } from "@/test/tooltip";
 import type { ConnectionErrorKind } from "@/utils/connectionErrorHints";
 
 const TAB_ID = "tab-net";
@@ -56,15 +57,17 @@ function renderFailure(
   });
   act(() => {
     root.render(
-      <TerminalConnectionOverlay
-        tabId={TAB_ID}
-        panelId={PANEL_ID}
-        tabTitle="prod-db"
-        isVisible={true}
-        sessionType="ssh"
-        target="db.internal"
-        {...props}
-      />
+      withTooltip(
+        <TerminalConnectionOverlay
+          tabId={TAB_ID}
+          panelId={PANEL_ID}
+          tabTitle="prod-db"
+          isVisible={true}
+          sessionType="ssh"
+          target="db.internal"
+          {...props}
+        />
+      )
     );
   });
 }
@@ -125,6 +128,10 @@ describe("TerminalConnectionOverlay — network failures (#5183)", () => {
     // Not also shown as the prominent error box.
     expect(document.querySelector(".ui-connect-progress__error")).toBeNull();
 
+    // Its name is the shared tooltip (#9861), never a native title.
+    const copy = query("terminal-connection-error-copy-btn");
+    expect(copy?.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(copy)).toBe("Copy error");
     act(() => query("terminal-connection-error-copy-btn")!.click());
     await act(async () => {
       await Promise.resolve();

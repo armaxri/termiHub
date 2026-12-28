@@ -153,10 +153,9 @@ describe("TerminalPluginExitOverlay (#4188)", () => {
       },
     };
     await renderWith(pluginExit("crashed", "plugin process exited"));
-    expect(q("terminal-plugin-exit")!.textContent).toContain("Switched off after 3 crashes");
-    expect(q("terminal-plugin-exit")!.textContent).toContain(
-      "Switch it on from its page in Plugins to use it again."
-    );
+    expect(q("terminal-plugin-exit")!.textContent).toContain("Switched off after 3 crashes.");
+    // The Switch on… button is right there; the text does not repeat it (#9850).
+    expect(q("terminal-plugin-exit")!.textContent).not.toContain("Switch it on");
     expect(q("terminal-plugin-exit-restart-btn")).toBeNull();
     const reenable = q("terminal-plugin-exit-reenable-btn") as HTMLButtonElement;
     expect(reenable.textContent).toBe("Switch on…");

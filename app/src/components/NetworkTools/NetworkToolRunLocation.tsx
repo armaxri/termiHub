@@ -87,7 +87,7 @@ export function NetworkToolRunLocation({ tool, tabId, tabLocation }: NetworkTool
   // scope ("This tab only"); the agent's state is a status line of its own,
   // never one run-on sentence with the scope hint.
   return (
-    <div className="network-panel__runon" title={reason}>
+    <div className="network-panel__runon">
       <div className="network-panel__runon-row">
         <span className="network-panel__runon-label">{t("networkTool.runOn.label")}</span>
         <RunLocationSelect

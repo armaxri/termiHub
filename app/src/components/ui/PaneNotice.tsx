@@ -40,8 +40,18 @@ export interface PaneNoticeProps {
    * attempt 2 of 5"). Wraps under it in a narrow pane.
    */
   status?: React.ReactNode;
-  /** Props for the status element (a test id, a tooltip). */
-  statusProps?: React.HTMLAttributes<HTMLSpanElement> & { "data-testid"?: string };
+  /**
+   * Props for the status element (a test id). No `title`: a status that needs
+   * more words names them in {@link statusTooltip} (#9861).
+   */
+  statusProps?: Omit<React.HTMLAttributes<HTMLSpanElement>, "title"> & {
+    "data-testid"?: string;
+  };
+  /**
+   * More about the status, in the shared tooltip on hover (what
+   * happens after the last attempt, a device's full path).
+   */
+  statusTooltip?: React.ReactNode;
   /** The one line under the heading: why, and what happens next. */
   subheading?: React.ReactNode;
   /** Extra body rows under the subheading (an error box, a form, a note). */
@@ -129,6 +139,7 @@ export function PaneNotice({
   heading,
   status,
   statusProps,
+  statusTooltip,
   subheading,
   children,
   actions,
@@ -202,11 +213,18 @@ export function PaneNotice({
               </span>
               {/* A space between, so the line's text reads as one sentence. */}
               {status != null && " "}
-              {status != null && (
-                <span {...statusProps} className="ui-pane-notice__status">
-                  {status}
-                </span>
-              )}
+              {status != null &&
+                (statusTooltip ? (
+                  <Tooltip content={statusTooltip} side="bottom">
+                    <span {...statusProps} className="ui-pane-notice__status">
+                      {status}
+                    </span>
+                  </Tooltip>
+                ) : (
+                  <span {...statusProps} className="ui-pane-notice__status">
+                    {status}
+                  </span>
+                ))}
             </p>
             {subheading != null && (
               <p id={subheadingId} className="ui-pane-notice__subheading">

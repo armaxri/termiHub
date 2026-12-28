@@ -137,8 +137,9 @@ export function TunnelDiagram({ tunnelType, agentName, failing, serverName }: Tu
             )}
             <div className={classes.join(" ")} data-part={box.part}>
               <BreakableToken className="tunnel-diagram__box-title" text={box.title} />
-              {/* Never broken inside an address (#6117). */}
-              <span className="tunnel-diagram__box-detail" title={box.detail}>
+              {/* Never broken inside an address (#6117); a cut one names itself
+                  in the shared tooltip (#9821). */}
+              <span className="tunnel-diagram__box-detail">
                 <MiddleEllipsis text={box.detail} />
               </span>
               {fails && (

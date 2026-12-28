@@ -9,7 +9,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { TerminalDisconnectOverlay } from "./TerminalDisconnectOverlay";
-import { withTooltip } from "@/test/tooltip";
+import { tooltipOf, withTooltip } from "@/test/tooltip";
 import {
   disconnected,
   flushSessionRegion,
@@ -76,9 +76,9 @@ describe("TerminalDisconnectOverlay — transport-specific wording", () => {
     expect(text).toContain(
       "Waiting for ttyUSB0; input is paused: keys you press now are not sent."
     );
-    expect(
-      container.querySelector("[data-testid='terminal-reconnect-detail']")?.getAttribute("title")
-    ).toBe("/dev/ttyUSB0");
+    const detail = container.querySelector("[data-testid='terminal-reconnect-detail']");
+    expect(detail?.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(detail)).toBe("/dev/ttyUSB0");
     expect(text).not.toMatch(/agent|shell/i);
   });
 

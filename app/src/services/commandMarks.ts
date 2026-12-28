@@ -27,6 +27,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { formatElapsed } from "@/utils/formatters";
 import { frontendWarn } from "@/utils/frontendLog";
 import { clock } from "@/utils/clock";
+import { attachTerminalHoverTip } from "./terminalHoverTip";
 
 /** The OSC identifier xterm hands the payload for. */
 export const OSC_133 = 133;
@@ -945,12 +946,13 @@ export class CommandMarkTracker implements IDisposable {
     // Hover text (#5563, #5854): the exit code, for success too, and the run
     // time, so the mark answers "what did it return, how long did it take?"
     // without re-running the command. It is also the mark's accessible name.
+    // Shown in the terminal's shared hover tooltip (#9861), not a native title.
     const title = commandMarkLabel(record.exitCode, record.durationMs);
     decoration.onRender((el) => {
       el.classList.add(COMMAND_MARK_CLASS);
       el.classList.toggle(COMMAND_MARK_SUCCESS_CLASS, !failed);
       el.classList.toggle(COMMAND_MARK_FAILURE_CLASS, failed);
-      el.title = title;
+      attachTerminalHoverTip(el, this.term, title);
       el.setAttribute("role", "img");
       el.setAttribute("aria-label", title);
     });

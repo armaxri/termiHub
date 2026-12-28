@@ -71,10 +71,11 @@ for (const theme of THEMES) {
         await expect(page.locator(id("large-paste-title-icon"))).toBeVisible();
         await expect(page.locator(id("large-paste-one-line"))).toBeDisabled();
         await expect(page.locator(id("large-paste-one-line-reason"))).toBeVisible();
-        await expect(page.locator(id("large-paste-one-line-reason"))).toContainText(
-          "Paste as one line is off"
+        await expect(page.locator(id("large-paste-one-line-reason"))).toHaveText(
+          "Too long to join into one line (over 5,000 characters)."
         );
       }
+      await expectFooterTidy(page);
       if (kind === "multi-line" || kind === "large") {
         // The target name sits on one line: no "router-" / "1" split.
         const name = dialog.locator(".ui-confirm__name");
@@ -100,6 +101,34 @@ for (const theme of THEMES) {
       await page.screenshot({ path: join(DIR, `${kind}-${theme}.png`) });
     });
   }
+}
+
+/**
+ * #9863: the footer's note is at most two lines, on its own row, and no button
+ * sits alone on a row of its own: the buttons share one row or form a column.
+ */
+async function expectFooterTidy(page: Page): Promise<void> {
+  const foot = await page.locator(id("large-paste-dialog")).evaluate((dialog) => {
+    const note = dialog.querySelector<HTMLElement>(".ui-modal__foot-note");
+    // A "normal" line height has no px value: measure one line of the note's text.
+    const line = note?.querySelector<HTMLElement>(".ui-modal__off-reason");
+    const range = document.createRange();
+    if (line) range.selectNodeContents(line);
+    const lineHeight = line ? Math.max(...[...range.getClientRects()].map((r) => r.height)) : 1;
+    const buttons = [...dialog.querySelectorAll<HTMLElement>(".ui-confirm__actions > button")];
+    const rows = new Map<number, number>();
+    for (const b of buttons) {
+      const top = Math.round(b.getBoundingClientRect().top);
+      rows.set(top, (rows.get(top) ?? 0) + 1);
+    }
+    const counts = [...rows.values()];
+    return {
+      noteLines: note ? Math.round(note.getBoundingClientRect().height / lineHeight) : 0,
+      oneRowOrColumn: counts.length === 1 || counts.every((n) => n === 1),
+    };
+  });
+  expect(foot.noteLines, "the footer note reads on at most two lines").toBeLessThanOrEqual(2);
+  expect(foot.oneRowOrColumn, "the footer buttons share one row or one column").toBe(true);
 }
 
 /** The config preview's long line wraps inside the box and hangs indented. */

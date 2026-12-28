@@ -37,7 +37,14 @@ function stripComments(source: string): string {
  * element whose props hold it, not an icon among them.
  */
 function stripElementProps(code: string): string {
-  return code.replace(/=\{\s*<[A-Za-z][\w.]*(?:[^<>]|\{[^{}]*\})*\/>\s*\}/g, (m) =>
+  // One self-closing element, alone or as a branch of a condition
+  // (`icon={restart ? <RotateCcw … /> : <RefreshCw … />}`).
+  const element = String.raw`<[A-Za-z][\w.]*(?:[^<>]|\{[^{}]*\})*\/>`;
+  const value = new RegExp(
+    String.raw`=\{\s*(?:[^{}<>?]*\?\s*)?${element}\s*(?::\s*${element}\s*)?\}`,
+    "g"
+  );
+  return code.replace(value, (m) =>
     // Keep the line count, so reported lines still match the file.
     m.replace(/[^\n]/g, " ")
   );

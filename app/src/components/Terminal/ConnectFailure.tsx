@@ -66,7 +66,7 @@ export function ConnectErrorDetails({ error }: { error: string }) {
           size="sm"
           icon={<Copy size={ICON_SIZE.sm} aria-hidden />}
           aria-label={t("connection.details.copy")}
-          title={t("connection.details.copy")}
+          tooltip={t("connection.details.copy")}
           data-testid="terminal-connection-error-copy-btn"
           onClick={() => copyError(error)}
         />
@@ -91,7 +91,7 @@ export function CommandBlock({ command, testId }: { command: string; testId?: st
         size="sm"
         icon={<Copy size={ICON_SIZE.sm} aria-hidden />}
         aria-label="Copy command"
-        title="Copy command"
+        tooltip="Copy command"
         data-testid={testId}
         onClick={() => copyCommand(command)}
       />

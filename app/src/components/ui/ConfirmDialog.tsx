@@ -1,9 +1,10 @@
-import React, { useEffect, useId, useRef } from "react";
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Modal } from "./Modal";
 import { CutName } from "./TruncatedText";
 import { Button, ButtonVariant } from "./Button";
 import { Checkbox } from "./Checkbox";
+import { ModalFootStatus } from "./ModalFootStatus";
 import { OffReasonNote } from "./OffReasonNote";
 import { ICON_SIZE } from "./iconSize";
 import "./ui.css";
@@ -113,6 +114,29 @@ function hasOwnEnterMeaning(target: HTMLElement | null): boolean {
   return Boolean(target?.closest?.(OWN_ENTER_MEANING_SELECTOR));
 }
 
+/**
+ * Whether the footer's buttons fit side by side in `footWidth` px (#9863):
+ * each button's own width plus the gaps. The stacked column right-aligns the
+ * buttons without stretching them, so the sum reads the same in both layouts.
+ */
+function actionsFitOneRow(group: HTMLElement, footWidth: number): boolean {
+  if (footWidth <= 0) return true;
+  const buttons = Array.from(group.children) as HTMLElement[];
+  const gap = parseFloat(getComputedStyle(group).columnGap) || 0;
+  const needed =
+    buttons.reduce((sum, button) => sum + button.offsetWidth, 0) +
+    gap * Math.max(0, buttons.length - 1);
+  return needed <= footWidth + 0.5;
+}
+
+/** The footer's content width: its box less its side padding. */
+function footContentWidth(foot: HTMLElement): number {
+  const style = getComputedStyle(foot);
+  return (
+    foot.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0)
+  );
+}
+
 /** A footer action of a {@link ConfirmDialog}, for {@link ConfirmDialogProps.onActionPreview}. */
 export type ConfirmFooterAction = "cancel" | "alternate" | "confirm";
 
@@ -217,6 +241,12 @@ export interface ConfirmDialogProps {
    */
   confirmErrorToast?: boolean;
   /**
+   * The footer's status line (#9844): a `ModalFootStatus` on its own row
+   * above the actions, e.g. why the confirm just failed, shown in place. The
+   * off actions' reasons take a row of their own the same way (#9863).
+   */
+  footStatus?: React.ReactNode;
+  /**
    * Whether pressing Enter in the dialog confirms (defaults to `true`). Enter
    * never confirms from a focused control that has its own Enter or Space
    * meaning — Cancel and the other action buttons, a checkbox, radio, switch,
@@ -314,6 +344,7 @@ export function ConfirmDialog({
   confirmDisabled,
   confirmDisabledReason,
   confirmErrorToast,
+  footStatus,
   confirmOnEnter = true,
   dontAskAgain,
   alternateAction,
@@ -339,6 +370,38 @@ export function ConfirmDialog({
   const confirmReasonId = useId();
   const askAgainHintId = useId();
   const confirmOff = confirmDisabled || !!confirmDisabledReason;
+  // The footer's buttons stay one group (#9863): one row while they fit, one
+  // right-aligned column when they do not, so no button is left alone on a
+  // second row, least of all the confirm.
+  const [actionsEl, setActionsEl] = useState<HTMLDivElement | null>(null);
+  const [stacked, setStacked] = useState(false);
+  // The footer width the resize observer last reported, for a layout that
+  // cannot measure it itself.
+  const footWidthRef = useRef(0);
+  // Measured again whenever the buttons change: their labels set their widths.
+  const actionsKey = [
+    cancelLabel,
+    ...(secondaryActions ?? []).map((action) => action.label),
+    alternateAction?.label ?? "",
+    typeof confirmLabel === "string" ? confirmLabel : "",
+  ].join("\u0000");
+  useLayoutEffect(() => {
+    const foot = actionsEl?.parentElement;
+    if (!actionsEl || !foot) return;
+    const width = footContentWidth(foot) || footWidthRef.current;
+    setStacked(!actionsFitOneRow(actionsEl, width));
+  }, [actionsEl, actionsKey]);
+  useEffect(() => {
+    const foot = actionsEl?.parentElement;
+    if (!actionsEl || !foot || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[entries.length - 1]?.contentRect.width ?? footContentWidth(foot);
+      footWidthRef.current = width;
+      setStacked(!actionsFitOneRow(actionsEl, width));
+    });
+    observer.observe(foot);
+    return () => observer.disconnect();
+  }, [actionsEl]);
   // The off actions' reasons, said once each in the footer's foot-note.
   const offReasons = [
     ...(secondaryActions ?? []).flatMap((action, i) =>
@@ -439,54 +502,67 @@ export function ConfirmDialog({
       }}
       footer={
         <>
-          {/* Every off action's reason in one place, the foot-note (#9023). */}
-          <OffReasonNote reasons={offReasons} />
-          <Button
-            ref={cancelBtnRef}
-            variant="secondary"
-            onClick={onCancel}
-            {...previewProps("cancel")}
-            data-testid={`${testIdBase}-cancel`}
-          >
-            {cancelLabel}
-          </Button>
-          {secondaryActions?.map((action, i) => (
-            <Button
-              key={action.testId ?? i}
-              variant={action.variant ?? "secondary"}
-              onClick={action.onClick}
-              disabled={action.disabled}
-              disabledReasonId={action.disabledReason ? `${reasonIdBase}-${i}` : undefined}
-              data-testid={actionTestId(action, i)}
-            >
-              {action.label}
-            </Button>
-          ))}
-          {alternateAction && (
-            <Button
-              ref={alternateBtnRef}
-              variant={alternateAction.variant ?? "secondary"}
-              icon={alternateAction.icon}
-              onClick={alternateAction.onClick}
-              {...previewProps("alternate")}
-              data-testid={alternateAction.testId ?? `${testIdBase}-alternate`}
-            >
-              {alternateAction.label}
-            </Button>
+          {footStatus}
+          {/* Every off action's reason in one place, the foot-note (#9023), on
+              its own row above the buttons (#9863): beside them it was
+              squeezed into a narrow column six lines tall. */}
+          {offReasons.length > 0 && (
+            <ModalFootStatus>
+              <OffReasonNote reasons={offReasons} />
+            </ModalFootStatus>
           )}
-          <Button
-            ref={confirmBtnRef}
-            variant={confirmVariant}
-            icon={confirmIcon}
-            onClick={onConfirm}
-            disabled={confirmDisabled}
-            disabledReasonId={confirmDisabledReason ? confirmReasonId : undefined}
-            errorToast={confirmErrorToast}
-            {...previewProps("confirm")}
-            data-testid={confirmTestId ?? `${testIdBase}-confirm`}
+          <div
+            ref={setActionsEl}
+            className="ui-confirm__actions"
+            data-stacked={stacked ? "" : undefined}
           >
-            {confirmLabel}
-          </Button>
+            <Button
+              ref={cancelBtnRef}
+              variant="secondary"
+              onClick={onCancel}
+              {...previewProps("cancel")}
+              data-testid={`${testIdBase}-cancel`}
+            >
+              {cancelLabel}
+            </Button>
+            {secondaryActions?.map((action, i) => (
+              <Button
+                key={action.testId ?? i}
+                variant={action.variant ?? "secondary"}
+                onClick={action.onClick}
+                disabled={action.disabled}
+                disabledReasonId={action.disabledReason ? `${reasonIdBase}-${i}` : undefined}
+                data-testid={actionTestId(action, i)}
+              >
+                {action.label}
+              </Button>
+            ))}
+            {alternateAction && (
+              <Button
+                ref={alternateBtnRef}
+                variant={alternateAction.variant ?? "secondary"}
+                icon={alternateAction.icon}
+                onClick={alternateAction.onClick}
+                {...previewProps("alternate")}
+                data-testid={alternateAction.testId ?? `${testIdBase}-alternate`}
+              >
+                {alternateAction.label}
+              </Button>
+            )}
+            <Button
+              ref={confirmBtnRef}
+              variant={confirmVariant}
+              icon={confirmIcon}
+              onClick={onConfirm}
+              disabled={confirmDisabled}
+              disabledReasonId={confirmDisabledReason ? confirmReasonId : undefined}
+              errorToast={confirmErrorToast}
+              {...previewProps("confirm")}
+              data-testid={confirmTestId ?? `${testIdBase}-confirm`}
+            >
+              {confirmLabel}
+            </Button>
+          </div>
         </>
       }
     >

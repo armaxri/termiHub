@@ -118,18 +118,24 @@ export interface TooltipProviderProps {
   children: React.ReactNode;
 }
 
+/** How long the pointer rests before the first tooltip opens (ms). */
+export const TOOLTIP_DELAY_MS = 400;
+
+/** Whether a {@link TooltipProvider} is mounted above. */
+const ProviderMounted = React.createContext(false);
+
 /**
  * App-wide tooltip delay group. Mount once near {@link ToastProvider} at the app
  * root; individual {@link Tooltip}s do not need their own provider.
  */
 export function TooltipProvider({
-  delayDuration = 400,
+  delayDuration = TOOLTIP_DELAY_MS,
   skipDelayDuration = 200,
   children,
 }: TooltipProviderProps): React.ReactElement {
   return (
     <RadixTooltip.Provider delayDuration={delayDuration} skipDelayDuration={skipDelayDuration}>
-      {children}
+      <ProviderMounted.Provider value={true}>{children}</ProviderMounted.Provider>
     </RadixTooltip.Provider>
   );
 }
@@ -190,7 +196,7 @@ export interface TooltipProps {
 /**
  * The single shared tooltip primitive. Prefer this over a bare `title=`
  * attribute so hover help is consistent, themed, and keyboard/focus accessible.
- * Relies on a {@link TooltipProvider} mounted once at the app root.
+ * Shares the delay group of the {@link TooltipProvider} at the app root; outside one, it brings its own.
  */
 export function Tooltip({
   content,
@@ -206,6 +212,7 @@ export function Tooltip({
   onOpenChange,
   ...rest
 }: TooltipProps): React.ReactElement {
+  const mounted = React.useContext(ProviderMounted);
   const [closeAtOnce, trackOpen, closeNow] = useCloseAtOnce(open);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   // Held here rather than in Radix so an open over the trigger's own menu can
@@ -251,7 +258,7 @@ export function Tooltip({
     return children;
   }
 
-  return (
+  const root = (
     <RadixTooltip.Root
       open={open ?? uncontrolledOpen}
       onOpenChange={handleOpenChange}
@@ -284,6 +291,13 @@ export function Tooltip({
         </RadixTooltip.Portal>
       )}
     </RadixTooltip.Root>
+  );
+  // A tooltip outside the app's provider (a crash screen, a component on its
+  // own) brings its own, with the app's delay, rather than throwing.
+  return mounted ? (
+    root
+  ) : (
+    <RadixTooltip.Provider delayDuration={TOOLTIP_DELAY_MS}>{root}</RadixTooltip.Provider>
   );
 }
 

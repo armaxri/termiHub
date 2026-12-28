@@ -125,7 +125,7 @@ export type {
 export { HelpTip, helpTipLabel } from "./HelpTip";
 export type { HelpTipProps } from "./HelpTip";
 
-export { Tooltip, TooltipLines, TooltipProvider } from "./Tooltip";
+export { TOOLTIP_DELAY_MS, Tooltip, TooltipLines, TooltipProvider } from "./Tooltip";
 export { ActionKeyTooltip } from "./ActionKeyTooltip";
 export type { ActionKeyTooltipProps } from "./ActionKeyTooltip";
 export type { TooltipLinesProps, TooltipProps, TooltipProviderProps } from "./Tooltip";

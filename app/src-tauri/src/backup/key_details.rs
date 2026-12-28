@@ -62,6 +62,11 @@ fn spec_for(section_id: &str) -> Option<&'static DetailsSpec> {
     SPECS.iter().find(|s| s.section_id == section_id)
 }
 
+/// The details file kept beside the store of section `section_id`, if any.
+pub fn details_file_for(section_id: &str) -> Option<&'static str> {
+    spec_for(section_id).map(|s| s.file_name)
+}
+
 /// Whether `file` is a details file (a file a staged restore may write).
 pub fn is_details_file(file: &str) -> bool {
     SPECS.iter().any(|s| s.file_name == file)

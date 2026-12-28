@@ -12,6 +12,7 @@ import {
   rowClassName,
   type StatusTone,
   Tooltip,
+  TruncatedText,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { tf } from "@/i18n/catalog";
@@ -94,6 +95,10 @@ export function NetworkToolHistoryRow({
     { key: "outcome", text: outcome },
   ];
   const fit = useHistoryLineFit(line, parts, GIVE_WAY);
+  // Line 2 names all its parts only once one of them is cut or has given way;
+  // while every part is in view, the row already says it all.
+  const lineText = parts.map((part) => part.text).join(" · ");
+  const lineCut = parts.some((part) => fit !== null && fit[part.key] !== "full");
 
   // The row's one quick action, as Recent's Connect (#8147): pointer-only,
   // Enter views and the menu's Re-run reaches it from the keyboard.
@@ -163,46 +168,56 @@ export function NetworkToolHistoryRow({
           <RunOutcomeIcon tone={RUN_TONE[run.status]} />
           <span className="automation-history__main">
             <span className="automation-history__name-line">
-              <span
-                className="automation-history__name network-history__summary"
-                title={reason ? (run.error ?? reason) : run.summary || undefined}
-                data-testid="network-history-summary"
-              >
-                {summary}
-              </span>
-            </span>
-            <span
-              ref={line}
-              className="automation-history__line"
-              title={parts.map((part) => part.text).join(" · ")}
-            >
-              <span className="automation-history__parts">
-                {parts.map((part) => (
+              {reason ? (
+                // A failed run's reason always names the raw error it stands
+                // for, cut or not: the row only shows the panel's words.
+                <Tooltip content={run.error ?? reason} side="top">
                   <span
-                    key={part.key}
-                    className="automation-history__part"
-                    data-part={part.key}
-                    data-fit={fit?.[part.key]}
-                    hidden={fit?.[part.key] === "hidden"}
+                    className="ui-truncate automation-history__name network-history__summary"
+                    data-testid="network-history-summary"
                   >
-                    <span className="automation-history__sep" aria-hidden="true">
-                      ·
-                    </span>
-                    {part.key === "outcome" ? (
-                      <span className="automation-history__outcome" data-status={run.status}>
-                        {part.text}
-                      </span>
-                    ) : part.key === "time" ? (
-                      <time className="automation-history__time" dateTime={run.startedAt}>
-                        {part.text}
-                      </time>
-                    ) : (
-                      <span className="network-history__location">{part.text}</span>
-                    )}
+                    {summary}
                   </span>
-                ))}
-              </span>
+                </Tooltip>
+              ) : (
+                <TruncatedText
+                  className="automation-history__name network-history__summary"
+                  data-testid="network-history-summary"
+                >
+                  {summary}
+                </TruncatedText>
+              )}
             </span>
+            <Tooltip content={lineText} side="top" disabled={!lineCut}>
+              <span ref={line} className="automation-history__line">
+                <span className="automation-history__parts">
+                  {parts.map((part) => (
+                    <span
+                      key={part.key}
+                      className="automation-history__part"
+                      data-part={part.key}
+                      data-fit={fit?.[part.key]}
+                      hidden={fit?.[part.key] === "hidden"}
+                    >
+                      <span className="automation-history__sep" aria-hidden="true">
+                        ·
+                      </span>
+                      {part.key === "outcome" ? (
+                        <span className="automation-history__outcome" data-status={run.status}>
+                          {part.text}
+                        </span>
+                      ) : part.key === "time" ? (
+                        <time className="automation-history__time" dateTime={run.startedAt}>
+                          {part.text}
+                        </time>
+                      ) : (
+                        <span className="network-history__location">{part.text}</span>
+                      )}
+                    </span>
+                  ))}
+                </span>
+              </span>
+            </Tooltip>
           </span>
           <span className={`automation-history__more ${rowActionsClassName()}`}>
             {rerun}

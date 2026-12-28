@@ -152,6 +152,13 @@ describe("Terminal ▸ Command marks", () => {
     expect(helpText("settings-terminal-command-decorations-help")).toContain("OSC 133");
   });
 
+  it("names the Shift+right-click route to the menu under Quick copy/paste (#9859)", async () => {
+    await render(<TerminalSettings settings={SETTINGS} onChange={vi.fn()} />);
+    const help = helpText("settings-right-click-behavior-help");
+    expect(help).toContain("Shift+right-click");
+    expect(help).toContain("Menu key");
+  });
+
   it("tells the marks apart by shape, not colour alone (#6697)", async () => {
     await render(<TerminalSettings settings={SETTINGS} onChange={vi.fn()} />);
     const help = helpText("settings-terminal-command-decorations-help");

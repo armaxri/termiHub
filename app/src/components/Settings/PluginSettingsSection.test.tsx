@@ -202,6 +202,10 @@ describe("PluginSettingsSection (#2000)", () => {
     const empty = query("plugin-settings-empty");
     expect(empty?.textContent).toContain("Installed plugins have no settings.");
     expect(empty?.textContent).not.toContain("No plugins installed");
+    // The Plugins view's words (#8176, #9850).
+    expect(empty?.textContent).toContain(
+      "Switch them on or off, or uninstall them, in the Plugins view."
+    );
   });
 
   it("says nothing is installed, not that settings are missing (#6476)", async () => {

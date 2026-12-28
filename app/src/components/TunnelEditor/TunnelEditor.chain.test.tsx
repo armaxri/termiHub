@@ -137,12 +137,27 @@ describe("TunnelEditor — chain a hop (#2597)", () => {
     expect(chain).not.toBeNull();
     expect(chain!.disabled).toBe(false);
     expect(q("tunnel-editor-widen-bind")).not.toBeNull();
+    // Same look, same implementation (#9821): both are the shared link Button.
+    for (const id of ["tunnel-editor-chain-hop", "tunnel-editor-widen-bind"]) {
+      expect(q(id)!.classList.contains("ui-btn--link"), id).toBe(true);
+      expect(q(id)!.classList.contains("service-editor__warning-link"), id).toBe(true);
+    }
   });
 
-  it("disables 'Chain a hop' while the host agent is offline", async () => {
+  it("turns 'Chain a hop' off with its reason while the host agent is offline (#9821)", async () => {
     seedAgent("disconnected");
     await render("tun-agent");
-    expect((q("tunnel-editor-chain-hop") as HTMLButtonElement).disabled).toBe(true);
+    const chain = q("tunnel-editor-chain-hop") as HTMLButtonElement;
+    // Off with a reason: focusable, inert, the reason as its description and
+    // its shared tooltip, never a native title a disabled button hides.
+    expect(chain.disabled).toBe(false);
+    expect(chain.getAttribute("aria-disabled")).toBe("true");
+    expect(chain.hasAttribute("title")).toBe(false);
+    const reason = q("tunnel-editor-chain-hop-reason");
+    expect(reason?.textContent).toMatch(/is not connected/u);
+    expect(chain.getAttribute("aria-describedby")).toContain(reason!.id);
+    await act(async () => chain.click());
+    expect(q("tunnel-chain-preview")).toBeNull();
   });
 
   it("shows 'Chained ✓ · reveal' once a companion exists", async () => {

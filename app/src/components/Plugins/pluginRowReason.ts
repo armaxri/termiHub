@@ -16,10 +16,16 @@ import {
 
 /**
  * A next step of a plugin row's reason line (#9055): open the switch or trust
- * step in Settings ▸ Plugins, retry it, check it for an update again after a
+ * step in Settings ▸ Plugins, retry one that failed to start, switch on one
+ * switched off after crashes (#9850), check it for an update again after a
  * failed check (#9307), or show its detail panel.
  */
-export type PluginReasonStepId = "openSettings" | "retry" | "retryUpdateCheck" | "details";
+export type PluginReasonStepId =
+  | "openSettings"
+  | "retry"
+  | "switchOn"
+  | "retryUpdateCheck"
+  | "details";
 
 /**
  * The Settings ▸ Plugins section a held-back plugin's fix opens (#6922): the
@@ -41,8 +47,8 @@ export function pluginGateSection(wait: PluginGateWait, pluginId: string): strin
  * The reason line under a plugin row (#9055), the shared `RowReasonLine` of
  * agents, services and monitors: why a blocked, failed or crashed plugin does
  * not run, readable without hovering, with the step that fixes it first. A
- * plugin held back by a switch or trust step opens that step; a failed or
- * crashed one retries; anything else shows its detail panel. `null` for a
+ * plugin held back by a switch or trust step opens that step; a failed one
+ * retries, a crashed one switches on; anything else shows its detail panel. `null` for a
  * plugin that is on, or one the user switched off: it stays one line, as a
  * service the user stopped.
  *
@@ -90,9 +96,12 @@ export function pluginRowReason(
   const reason = pluginOffReason(offReason);
   if (!reason) return updateCheckReason(updateCheckError, details);
   if (pluginCrashed(state, reason)) {
+    // Switched off, so its step is Switch on, the word of its menu, hover
+    // action and crash strip (#9850); Retry is for a plugin that failed to start.
+    const switchOn: Step = { id: "switchOn", label: "Switch on" };
     return {
       text: reason,
-      steps: [canRetry ? retry : details],
+      steps: [canRetry ? switchOn : details],
       tone: "error",
     };
   }

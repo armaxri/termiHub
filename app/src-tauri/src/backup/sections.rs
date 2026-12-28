@@ -671,6 +671,63 @@ pub static SECTIONS: &[SectionSpec] = &[
     },
 ];
 
+/// One file in the config directory that holds the user's data (#9837).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DataFile {
+    /// The file name in the config directory.
+    pub file_name: &'static str,
+    /// What the file holds, in the user's words.
+    pub label: &'static str,
+}
+
+/// Label of the master-password credential vault file.
+pub const SAVED_PASSWORDS_LABEL: &str = "Saved passwords (encrypted)";
+
+/// The one list of the data files termiHub keeps in its config directory
+/// (#9837): every [`SECTIONS`] store, the display details beside the trust
+/// stores, and the master-password credential vault (`credentials.enc`).
+///
+/// Settings ▸ Stored data, Settings ▸ Portable mode and the portable config
+/// migration all list and copy exactly these files, so a store added to the
+/// backup reaches them too. Installed plugins are a directory, not a file, and
+/// only travel in a backup.
+pub fn data_files() -> Vec<DataFile> {
+    let mut files = Vec::with_capacity(SECTIONS.len() + 3);
+    for spec in SECTIONS {
+        files.push(DataFile {
+            file_name: spec.file_name,
+            label: spec.label,
+        });
+        if let Some(details) = super::key_details::details_file_for(spec.id) {
+            files.push(DataFile {
+                file_name: details,
+                label: details_label(spec.id),
+            });
+        }
+        // The saved passwords belong next to the shared credentials that name them.
+        if spec.id == "namedCredentials" {
+            files.push(DataFile {
+                file_name: crate::credential::manager::MASTER_PASSWORD_FILE_NAME,
+                label: SAVED_PASSWORDS_LABEL,
+            });
+        }
+    }
+    files
+}
+
+fn details_label(section_id: &str) -> &'static str {
+    match section_id {
+        "sshKnownHosts" => "Trusted SSH host key details",
+        "rdpKnownHosts" => "Trusted RDP certificate details",
+        _ => "Trust details",
+    }
+}
+
+/// Whether `file_name` is one of [`data_files`].
+pub fn is_data_file(file_name: &str) -> bool {
+    data_files().iter().any(|f| f.file_name == file_name)
+}
+
 /// Look up a section by id.
 pub fn spec(id: &str) -> Option<&'static SectionSpec> {
     SECTIONS.iter().find(|s| s.id == id)

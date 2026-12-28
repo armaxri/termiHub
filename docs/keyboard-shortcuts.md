@@ -425,7 +425,14 @@ Hold `Shift` while right-clicking to get termiHub's own behavior (quick
 copy/paste or the context menu) in such a program. That click is not sent to
 the program. This is the same convention Windows Terminal, GNOME Terminal and
 iTerm2 use. When the program has mouse reporting off (a normal shell prompt),
-right-click behaves the same with or without `Shift`.
+right-click behaves the same with or without `Shift`, except under **Quick
+copy/paste** (below).
+
+With **Quick copy/paste** (Settings ▸ Terminal ▸ Right-click behavior, the
+default on Windows), a plain right-click copies the selection or pastes. The
+terminal menu (link and path rows, Find, Split, Clear, Reset, Output) stays one
+gesture away: `Shift`+right-click, a right-click on a link or file path, or the
+keyboard Menu key / `Shift+F10` opens it. The Menu key never pastes.
 
 ## Terminal-focus pass-through
 

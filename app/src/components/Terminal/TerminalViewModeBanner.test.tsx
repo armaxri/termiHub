@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { TerminalViewModeBanner } from "./TerminalViewModeBanner";
+import { tooltipOf, withTooltip } from "@/test/tooltip";
 
 const reconnectTerminal = vi.fn();
 
@@ -25,7 +26,7 @@ function query(testId: string): HTMLElement | null {
 
 function render(tabId: string) {
   act(() => {
-    root.render(<TerminalViewModeBanner tabId={tabId} />);
+    root.render(withTooltip(<TerminalViewModeBanner tabId={tabId} />));
   });
 }
 
@@ -61,15 +62,17 @@ describe("TerminalViewModeBanner", () => {
   it("names the end as the strip did (#5955)", () => {
     act(() => {
       root.render(
-        <TerminalViewModeBanner
-          tabId="tab-9"
-          notice={{
-            kind: "link",
-            heading: "Session disconnected",
-            causeLine: "The network connection was lost.",
-            action: "reconnect",
-          }}
-        />
+        withTooltip(
+          <TerminalViewModeBanner
+            tabId="tab-9"
+            notice={{
+              kind: "link",
+              heading: "Session disconnected",
+              causeLine: "The network connection was lost.",
+              action: "reconnect",
+            }}
+          />
+        )
       );
     });
     expect(container.textContent).toContain("Session disconnected.");
@@ -101,9 +104,10 @@ describe("TerminalViewModeBanner", () => {
       expect(region?.textContent).not.toMatch(/resume|new session/);
       const label = container.querySelector("[data-testid='terminal-view-mode-label']");
       expect(region?.textContent).toBe(label?.textContent);
-      expect(query("terminal-view-mode-reconnect-btn")?.getAttribute("title")).toBe(
-        "Reconnect the agent (Enter)"
-      );
+      // The shared tooltip (#9861), never a native title.
+      const button = query("terminal-view-mode-reconnect-btn");
+      expect(button?.hasAttribute("title")).toBe(false);
+      expect(tooltipOf(button)).toBe("Reconnect the agent (Enter)");
     });
 
     it("announces exactly the visible heading and hint of a plain session end", () => {
