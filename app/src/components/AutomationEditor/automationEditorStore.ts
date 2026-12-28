@@ -21,6 +21,8 @@ export interface EditorStepTarget {
 export interface OpenEditorOptions {
   /** Land on this step instead of at the top. */
   step?: EditorStepTarget;
+  /** Land on its triggers, opened, its first hotkey focused (#9776). */
+  triggers?: boolean;
 }
 
 /** The automation the editor is open on, as it was when it opened. */
@@ -30,6 +32,8 @@ export interface EditedAutomation {
   isNew: boolean;
   /** The step it opened on, if one was named. */
   step?: EditorStepTarget;
+  /** It opened on its triggers (#9776). */
+  triggers?: boolean;
 }
 
 /** Which automation the app-level editor is open on (#5818, slice 8). */
@@ -62,7 +66,12 @@ export const useAutomationEditor = create<AutomationEditorState>((set, get) => (
     if (get().aside) set({ aside: false });
     else if (!get().editing)
       set({
-        editing: options?.step ? { automation, isNew, step: options.step } : { automation, isNew },
+        editing: {
+          automation,
+          isNew,
+          ...(options?.step ? { step: options.step } : {}),
+          ...(options?.triggers ? { triggers: true } : {}),
+        },
       });
     // A failed run's toast can ask for another one while an editor is open (#6026).
     else if (get().editing?.automation.id !== automation.id)

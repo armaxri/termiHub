@@ -47,3 +47,10 @@ export const SHORTCUT_SCOPE_HINTS: Readonly<Record<ShortcutScope, string | null>
   "file-browser": "Focused file browser",
   editor: "Focused file editor",
 };
+
+/**
+ * The name of the last group of the shortcuts overlay and the cheat sheet:
+ * the automations' hotkeys (#9776). They are not app actions, so the group is
+ * not a {@link ShortcutCategory}; it always comes after the others.
+ */
+export const AUTOMATIONS_GROUP_LABEL = "Automations";

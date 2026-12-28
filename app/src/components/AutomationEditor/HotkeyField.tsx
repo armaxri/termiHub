@@ -11,6 +11,7 @@ import {
 import {
   eventMatchesCombo,
   formatBindingForDisplay,
+  formatHotkeyForDisplay,
   isShellReservedKey,
   parseBinding,
   serializeCombo,
@@ -26,6 +27,29 @@ export interface HotkeyFieldProps {
   /** The other automations, whose hotkeys may be the same. */
   automations: readonly Automation[];
   onChange: (binding: string) => void;
+}
+
+/** The display names of modifiers, in the words the stored text uses (#9776). */
+const STORED_MODIFIER: Readonly<Record<string, string>> = {
+  option: "Alt",
+  win: "Cmd",
+  super: "Cmd",
+};
+
+/**
+ * Pasted keys, written as the field shows them ("Option+Shift+Cmd+K",
+ * "Ctrl+Win+K"), in the words the trigger stores (#9776); other text as it is.
+ */
+export function storedHotkeyText(text: string): string {
+  return text
+    .split(" ")
+    .map((step) =>
+      step
+        .split("+")
+        .map((part) => STORED_MODIFIER[part.toLowerCase()] ?? part)
+        .join("+")
+    )
+    .join(" ");
 }
 
 /**
@@ -50,6 +74,8 @@ export function hotkeyConflict(
 /**
  * The keys of a hotkey trigger, taken from what is pressed. Tab still
  * moves on and Escape still closes; Backspace clears. It says who else uses them.
+ * It shows the keys as every key is shown ("Option+Shift+Cmd+K" on macOS) and
+ * stores them as `serializeCombo` writes them (#9776).
  */
 export function HotkeyField({ index, binding, error, automations, onChange }: HotkeyFieldProps) {
   const [note, setNote] = useState<string | null>(null);
@@ -99,7 +125,7 @@ export function HotkeyField({ index, binding, error, automations, onChange }: Ho
     >
       <Input
         id={`automation-trigger-binding-${index}`}
-        value={binding}
+        value={formatHotkeyForDisplay(binding)}
         error={Boolean(error)}
         placeholder="e.g. Ctrl+Alt+H"
         autoComplete="off"
@@ -107,7 +133,7 @@ export function HotkeyField({ index, binding, error, automations, onChange }: Ho
         onKeyDown={handleKeyDown}
         onChange={(e) => {
           setNote(null);
-          onChange(e.target.value);
+          onChange(storedHotkeyText(e.target.value));
         }}
         data-testid={`automation-trigger-binding-${index}`}
       />

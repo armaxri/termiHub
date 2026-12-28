@@ -7,7 +7,13 @@ import { KeyBinding } from "@/types/keybindings";
 import { getDefaultBindings, findKeybindingCollisions } from "@/services/keybindings";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { LocalKeysRows, matchingLocalKeyRows } from "./LocalKeysRows";
-import { isShortcutSet, shortcutListModel, unsetShortcutCount } from "./shortcutListModel";
+import {
+  automationShortcutGroup,
+  isShortcutSet,
+  shortcutListModel,
+  unsetShortcutCount,
+} from "./shortcutListModel";
+import { useAutomationEditor } from "@/components/AutomationEditor/automationEditorStore";
 import { ShortcutRowLabel } from "./ShortcutRowLabel";
 import { ShortcutsEmptyState } from "./ShortcutsEmptyState";
 import { ShortcutGroup, ShortcutTable } from "./ShortcutTable";
@@ -37,6 +43,8 @@ interface ShortcutsOverlayProps {
  */
 export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) {
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
+  const automations = useAppStore((s) => s.automations);
+  const openAutomationEditor = useAutomationEditor((s) => s.open);
 
   const bindings = getDefaultBindings();
   // Remote Desktop shortcuts are listed only while VNC/RDP are ungated (#5365).
@@ -111,7 +119,18 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
   };
 
   const localRows = matchingLocalKeyRows(query);
-  const nothingMatches = groupedRows.length === 0 && localRows.length === 0;
+  // The automations' hotkeys, last and read-only (#9776).
+  const automationGroup = automationShortcutGroup(automations, { query });
+  const nothingMatches =
+    groupedRows.length === 0 && localRows.length === 0 && automationGroup === null;
+
+  /** "Change" on an automation's row: its editor, where its hotkey is set (#9776). */
+  const handleChangeAutomation = (automationId: string) => {
+    const automation = automations.find((a) => a.id === automationId);
+    if (!automation) return;
+    onOpenChange(false);
+    openAutomationEditor(automation, false, { triggers: true });
+  };
 
   return (
     <Modal
@@ -203,6 +222,42 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
           </ShortcutGroup>
         ))}
         <LocalKeysRows rows={localRows} colSpan={OVERLAY_COLUMNS.length} />
+        {automationGroup && (
+          <ShortcutGroup
+            label={automationGroup.label}
+            colSpan={OVERLAY_COLUMNS.length}
+            rowTestId="shortcuts-overlay-automations"
+          >
+            {automationGroup.rows.map((row) => (
+              <tr
+                key={row.automationId}
+                data-testid={`shortcut-automation-row-${row.automationId}`}
+              >
+                <td className="shortcuts-overlay__action">{row.name}</td>
+                <td className="shortcuts-overlay__binding">
+                  {row.keys.map((text, i) => (
+                    <span
+                      key={i}
+                      className="shortcuts-overlay__key"
+                      data-testid={`shortcut-automation-key-${row.automationId}`}
+                    >
+                      <Shortcut keys={text} />
+                    </span>
+                  ))}
+                  <Button
+                    variant="link"
+                    size="sm"
+                    onClick={() => handleChangeAutomation(row.automationId)}
+                    aria-label={`Change the hotkey of ${row.name}`}
+                    data-testid={`shortcut-automation-change-${row.automationId}`}
+                  >
+                    Change
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </ShortcutGroup>
+        )}
         {nothingMatches && (
           <tbody>
             <tr data-testid="shortcuts-overlay-empty">

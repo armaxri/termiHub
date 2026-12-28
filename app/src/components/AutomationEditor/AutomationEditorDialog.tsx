@@ -94,6 +94,8 @@ export interface AutomationEditorDialogProps {
    * view, its first field focused, with the note at its top until it is edited.
    */
   step?: EditorStepTarget;
+  /** Open on its triggers, its first hotkey focused (#9776): "Change" in the shortcut list. */
+  atTriggers?: boolean;
   /** Dismissed without saving. */
   onClose: () => void;
   /**
@@ -125,6 +127,9 @@ function outermostStep(el: Element): string | null {
 const STEP_FIELD =
   ":scope > .automation-step__body :is(input, textarea, select, button):not(.type-keys__more)";
 
+/** The first hotkey field, where "Change" in the shortcut list lands (#9776). */
+const HOTKEY_FIELD = 'input[id^="automation-trigger-binding-"]';
+
 /** Every step uid of a list, nested ones included. */
 function allUids(steps: readonly StepDraft[]): string[] {
   const uids: string[] = [];
@@ -146,6 +151,7 @@ export function AutomationEditorDialog({
   automation,
   isNew,
   step: openOn,
+  atTriggers = false,
   onClose,
   onSave,
 }: AutomationEditorDialogProps) {
@@ -175,7 +181,12 @@ export function AutomationEditorDialog({
   const landRef = useMemo<RefObject<HTMLElement | null>>(
     () => ({
       get current() {
-        if (!landOn || landed.current) return null;
+        if (landed.current) return null;
+        if (!landOn) {
+          if (!atTriggers) return null;
+          landed.current = true;
+          return document.querySelector<HTMLElement>(HOTKEY_FIELD);
+        }
         landed.current = true;
         const row = document.querySelector<HTMLElement>(`[data-step-uid="${landOn.uid}"]`);
         row?.scrollIntoView?.({ block: "center" });
@@ -186,7 +197,7 @@ export function AutomationEditorDialog({
         );
       },
     }),
-    [landOn]
+    [landOn, atTriggers]
   );
   const [failureOpen, setFailureOpen] = useState<ReadonlySet<string>>(() => new Set());
   const [announcement, setAnnouncement] = useState("");
@@ -195,7 +206,7 @@ export function AutomationEditorDialog({
   const schedules = useAppStore((s) => s.schedules);
   const linked = schedules.filter((x) => x.action.automationId === automation.id);
   const { connections } = useProjectedConnections();
-  const [whenOpen, setWhenOpen] = useState(false);
+  const [whenOpen, setWhenOpen] = useState(atTriggers);
   const [valuesOpen, setValuesOpen] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
   const primaryRef = useRef<HTMLButtonElement>(null);
@@ -498,13 +509,14 @@ export function AutomationEditorDialog({
       open
       // Back from a schedule editor, start at what opened it (#7044); back
       // from a recording, where it was asked for.
-      // Opened from a failed run, on the step that failed (#8295).
+      // Opened from a failed run, on the step that failed (#8295); from the
+      // shortcut list, on its hotkey (#9776).
       initialFocusRef={
         backFrom !== null
           ? backRef
           : wentRecording
             ? recordRef
-            : landOn !== null
+            : landOn !== null || atTriggers
               ? landRef
               : undefined
       }
