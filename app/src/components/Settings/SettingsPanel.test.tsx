@@ -324,6 +324,53 @@ describe("SettingsPanel — dirty state on revert to default", () => {
     }
   });
 
+  // #9848: "Browse plugins…" loads the index on arrival; a plain deep link does not.
+  it.each([
+    [true, 1],
+    [false, 0],
+  ] as const)(
+    "with a Browse plugins request %s, fetches the plugin index %i time(s)",
+    async (browsePlugins, fetches) => {
+      seedSettings(SPARSE_SETTINGS);
+      const base = mockedInvoke.getMockImplementation()!;
+      mockedInvoke.mockImplementation((cmd, ...rest) => {
+        if (cmd === "fetch_plugin_index") {
+          return Promise.resolve({
+            url: "https://e.com/index.json",
+            isDefault: true,
+            signature: "verified",
+            entries: [],
+          });
+        }
+        return cmd.startsWith("list_") ? Promise.resolve([]) : base(cmd, ...rest);
+      });
+      const original = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = () => {};
+      try {
+        useAppStore.setState({
+          pendingSettingsCategory: "plugins",
+          pendingSettingsSection: "plugin-browse",
+          pendingSettingsBrowsePlugins: browsePlugins,
+        });
+        render();
+        await act(async () => {});
+        await act(async () => {});
+        const calls = () => mockedInvoke.mock.calls.filter(([c]) => c === "fetch_plugin_index");
+        expect(calls()).toHaveLength(fetches);
+        expect(useAppStore.getState().pendingSettingsBrowsePlugins).toBe(false);
+
+        // Leaving the page and coming back is not a new request.
+        act(() => useAppStore.setState({ pendingSettingsCategory: "general" }));
+        await act(async () => {});
+        act(() => useAppStore.setState({ pendingSettingsCategory: "plugins" }));
+        await act(async () => {});
+        expect(calls()).toHaveLength(fetches);
+      } finally {
+        Element.prototype.scrollIntoView = original;
+      }
+    }
+  );
+
   // #9026: with Reduce motion on, the deep link jumps instead of animating.
   it.each([
     ["on", "auto"],
