@@ -1,5 +1,14 @@
 import { displayAddress } from "@/utils/rawPath";
-import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+} from "react";
 import { ArrowUp, ArrowDown, ChevronDown, ChevronRight, Clock, Folder } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Button, Progress, Tooltip, type ProgressTone } from "@/components/ui";
@@ -19,6 +28,7 @@ import { failureLeftoverText } from "./transferLeftover";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName, TruncatedText } from "@/components/ui/TruncatedText";
+import { rowTooltipPlacement } from "@/components/ui/rowTooltipPlacement";
 import { stallLabel, useTransferStallSeconds } from "./transferStall";
 /**
  * What a folder row adds to a file row (#9133). A folder copy's row is a
@@ -438,6 +448,26 @@ export function transferNeedsLook(entry: TransferEntry): boolean {
  * cancelled row draws the stop square (#8393), the state a stop leaves, in the
  * status's own neutral tone: the user stopped it, nothing failed.
  */
+/**
+ * A row cell's hover hint in the shared tooltip, beside the row so it never
+ * lies on the rows above and below (#9874, never a native `title`). Without
+ * content the cell renders bare.
+ */
+function RowTip({
+  content,
+  children,
+}: {
+  content: string | null | undefined;
+  children: ReactElement;
+}) {
+  if (!content) return children;
+  return (
+    <Tooltip content={content} side="right" placeAt={rowTooltipPlacement} closeOnLeave>
+      {children}
+    </Tooltip>
+  );
+}
+
 function StatusGlyph({ state }: { state: TransferQueueState }) {
   if (state === "queued") return <Clock size={ICON_SIZE.xs} />;
   if (state === "failed") {
@@ -622,9 +652,11 @@ export const TransferEntryRow = memo(function TransferEntryRow({
         aria-describedby={describedBy}
       >
         <div className="transfer-row__compact-head">
-          <span className="transfer-row__dir" title={dirLabel} aria-label={dirLabel}>
-            {isUpload ? <ArrowUp size={ICON_SIZE.xs} /> : <ArrowDown size={ICON_SIZE.xs} />}
-          </span>
+          <RowTip content={dirLabel}>
+            <span className="transfer-row__dir" aria-label={dirLabel}>
+              {isUpload ? <ArrowUp size={ICON_SIZE.xs} /> : <ArrowDown size={ICON_SIZE.xs} />}
+            </span>
+          </RowTip>
           <span className="transfer-row__name" data-testid="transfer-row-name">
             {folder && (
               <FolderDisclosure
@@ -641,10 +673,12 @@ export const TransferEntryRow = memo(function TransferEntryRow({
             </span>
           )}
           {status && (
-            <span className={statusClass} title={statusDetail} data-testid="transfer-row-status">
-              <StatusGlyph state={state} />
-              {statusText}
-            </span>
+            <RowTip content={statusDetail}>
+              <span className={statusClass} data-testid="transfer-row-status">
+                <StatusGlyph state={state} />
+                {statusText}
+              </span>
+            </RowTip>
           )}
           {controls}
         </div>
@@ -667,9 +701,11 @@ export const TransferEntryRow = memo(function TransferEntryRow({
 
   const cells = (
     <>
-      <span className="transfer-row__dir" title={dirLabel} aria-label={dirLabel}>
-        {isUpload ? <ArrowUp size={ICON_SIZE.sm} /> : <ArrowDown size={ICON_SIZE.sm} />}
-      </span>
+      <RowTip content={dirLabel}>
+        <span className="transfer-row__dir" aria-label={dirLabel}>
+          {isUpload ? <ArrowUp size={ICON_SIZE.sm} /> : <ArrowDown size={ICON_SIZE.sm} />}
+        </span>
+      </RowTip>
 
       <span className="transfer-row__name" data-testid="transfer-row-name">
         {folder && (
@@ -679,20 +715,22 @@ export const TransferEntryRow = memo(function TransferEntryRow({
       </span>
 
       {(location || shownHost) && (
-        <span
-          className="transfer-row__path"
-          title={shownHost && shownPath ? `${shownHost} · ${shownPath}` : (shownHost ?? shownPath)}
-          data-testid="transfer-row-path"
+        <RowTip
+          content={
+            shownHost && shownPath ? `${shownHost} · ${shownPath}` : (shownHost ?? shownPath)
+          }
         >
-          {shownHost && (
-            <span className="transfer-row__host" data-testid="transfer-row-host">
-              {shownHost}
-            </span>
-          )}
-          {shownHost && location && <span className="transfer-row__host-sep"> · </span>}
-          {location?.head && <span className="transfer-row__path-head">{location.head}</span>}
-          {location && <span className="transfer-row__path-tail">{location.tail}</span>}
-        </span>
+          <span className="transfer-row__path" data-testid="transfer-row-path">
+            {shownHost && (
+              <span className="transfer-row__host" data-testid="transfer-row-host">
+                {shownHost}
+              </span>
+            )}
+            {shownHost && location && <span className="transfer-row__host-sep"> · </span>}
+            {location?.head && <span className="transfer-row__path-head">{location.head}</span>}
+            {location && <span className="transfer-row__path-tail">{location.tail}</span>}
+          </span>
+        </RowTip>
       )}
 
       <Progress
@@ -706,13 +744,10 @@ export const TransferEntryRow = memo(function TransferEntryRow({
 
       <span className="transfer-row__pct">{entry.percent != null ? `${entry.percent}%` : ""}</span>
 
-      <span
-        className="transfer-row__bytes"
-        title={byteCountLabel(entry)}
-        data-testid="transfer-row-bytes"
-      >
+      {/* A cut count names itself whole in the shared tooltip (#9874). */}
+      <TruncatedText className="transfer-row__bytes" data-testid="transfer-row-bytes">
         {byteCountLabel(entry)}
-      </span>
+      </TruncatedText>
 
       {!settled && (
         <span className="transfer-row__speed">{formatThroughput(entry.speedBytesPerSec)}</span>
@@ -724,10 +759,12 @@ export const TransferEntryRow = memo(function TransferEntryRow({
         </span>
       )}
 
-      <span className={statusClass} title={statusDetail} data-testid="transfer-row-status">
-        <StatusGlyph state={state} />
-        {status && statusText}
-      </span>
+      <RowTip content={statusDetail}>
+        <span className={statusClass} data-testid="transfer-row-status">
+          <StatusGlyph state={state} />
+          {status && statusText}
+        </span>
+      </RowTip>
 
       {controls}
     </>

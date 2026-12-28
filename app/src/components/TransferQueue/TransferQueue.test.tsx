@@ -214,6 +214,7 @@ describe("TransferQueue panel", () => {
       ]);
       renderPanel();
       expect(query("transfer-queue-host")?.textContent).toBe("deploy@build (SFTP)");
+      expect(container.querySelector(".transfer-queue__host[title]")).toBeNull();
       expect(queryAll('[data-testid="transfer-row-host"]')).toHaveLength(0);
     });
 
@@ -301,6 +302,12 @@ describe("TransferQueue panel", () => {
     renderQueue();
     // 40 KB remaining at 2 KB/s → 20 s.
     expect(query("transfer-queue-throughput")?.textContent).toBe("2 KB/s · ~20s left");
+    // Explained in the shared tooltip, never a native title (#9874).
+    const rate = query("transfer-queue-throughput");
+    expect(rate?.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(rate)).toBe(
+      "Combined rate of the active transfers, and the estimated time until the queue is done"
+    );
   });
 
   it("shows the rate but no ETA when a pending size is unknown", () => {

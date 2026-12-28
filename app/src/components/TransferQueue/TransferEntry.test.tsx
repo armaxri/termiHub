@@ -7,6 +7,7 @@ import { fileURLToPath } from "url";
 import { TransferEntryRow, failureReasonText, splitTransferLocation } from "./TransferEntry";
 import { permanentFailureHint } from "@/utils/permanentFailureHint";
 import { TooltipProvider } from "@/components/ui";
+import { tooltipOf } from "@/test/tooltip";
 import type { TransferEntry } from "@/types/transfer";
 import { installResizeObserverMock } from "@/test/resizeObserver";
 
@@ -98,7 +99,8 @@ describe("TransferEntryRow", () => {
     );
     const status = query("transfer-row-status")!;
     expect(status.textContent).toBe("Connection lost, retrying (2 of 3)…");
-    expect(status.getAttribute("title")).toBe("Connection reset by peer");
+    expect(status.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(status)).toBe("Connection reset by peer");
     const bar = container.querySelector('[role="progressbar"]')!;
     expect(bar.classList.contains("ui-progress--warning")).toBe(true);
   });
@@ -166,7 +168,7 @@ describe("TransferEntryRow", () => {
   it("renders name, path, percent, and throughput for an active transfer", () => {
     render(entry());
     expect(query("transfer-row")?.textContent).toContain("report.pdf");
-    expect(query("transfer-row-path")?.getAttribute("title")).toBe("/pub/report.pdf");
+    expect(tooltipOf(query("transfer-row-path"))).toBe("/pub/report.pdf");
     expect(container.textContent).toContain("78%");
     expect(container.textContent).toContain("23 KB/s");
   });
@@ -188,7 +190,7 @@ describe("TransferEntryRow", () => {
       const path = query("transfer-row-path");
       expect(query("transfer-row-host")?.textContent).toBe("Build Box");
       expect(path?.textContent).toBe("Build Box · /srv/data");
-      expect(path?.getAttribute("title")).toBe("Build Box · /srv/data/report.pdf");
+      expect(tooltipOf(path)).toBe("Build Box · /srv/data/report.pdf");
     });
 
     it.each([
@@ -198,7 +200,8 @@ describe("TransferEntryRow", () => {
       renderWithHost(entry({ direction }), "Build Box");
       const arrow = container.querySelector(".transfer-row__dir");
       expect(arrow?.getAttribute("aria-label")).toBe(label);
-      expect(arrow?.getAttribute("title")).toBe(label);
+      expect(arrow?.hasAttribute("title")).toBe(false);
+      expect(tooltipOf(arrow)).toBe(label);
     });
 
     it("leaves the host out of the column when the panel header names it", () => {
@@ -840,7 +843,7 @@ describe("TransferEntryRow", () => {
       const full = "/Users/arne/work/git/termiHubDev/run/files-local/paste-here/copy-me.txt";
       render(entry({ name: "copy-me.txt", path: full }));
       const path = query("transfer-row-path");
-      expect(path?.getAttribute("title")).toBe(full);
+      expect(tooltipOf(path)).toBe(full);
       expect(path?.querySelector(".transfer-row__path-head")?.textContent).toBe(
         "/Users/arne/work/git/termiHubDev/run/files-local"
       );

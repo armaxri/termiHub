@@ -17,6 +17,7 @@ import { ActionMenuEntry, InlineMenuButton, keepFieldFocus } from "./FileBrowser
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
+import { rowTooltipPlacement } from "@/components/ui/rowTooltipPlacement";
 /** Menu section of a {@link FileBrowserAction}; sections are split by separators. */
 export type FileBrowserActionGroup = "navigate" | "terminal" | "create" | "view" | "open";
 
@@ -298,16 +299,20 @@ export function FileBrowserActions({
           data-testid={`${testIdPrefix}-more-menu`}
         >
           {folder && (
-            <MenuLabel
-              className="file-browser__menu-folder"
-              title={folder}
-              data-testid={`${testIdPrefix}-more-menu-folder`}
-            >
-              <Folder size={ICON_SIZE.sm} aria-hidden="true" />
-              <span className="file-browser__menu-folder-name">
-                <CutName text={getBasename(folder)} tooltip />
-              </span>
-            </MenuLabel>
+            // The folder's full path, beside the line (#9874); the line's own
+            // name needs no second tooltip.
+            <Tooltip content={folder} side="right" placeAt={rowTooltipPlacement} closeOnLeave>
+              <MenuLabel
+                className="file-browser__menu-folder"
+                data-path={folder}
+                data-testid={`${testIdPrefix}-more-menu-folder`}
+              >
+                <Folder size={ICON_SIZE.sm} aria-hidden="true" />
+                <span className="file-browser__menu-folder-name">
+                  <CutName text={getBasename(folder)} />
+                </span>
+              </MenuLabel>
+            </Tooltip>
           )}
           {note && (
             <>
@@ -345,25 +350,32 @@ export function FileBrowserActions({
   );
 }
 
-/** One plain inline action: an icon button with a tooltip. */
+/**
+ * One plain inline action: an icon button with a tooltip. Off with a reason
+ * (#9874, Upload while the session is down), it stays focusable and its
+ * tooltip says why, as its "…" menu entry does (#9283); off without one
+ * (Back with no history) it is plainly disabled.
+ */
 function InlineActionButton({ action }: { action: FileBrowserAction }) {
+  const reason = action.disabled ? (action.disabledReason ?? null) : null;
   return (
-    <Tooltip content={action.tooltip ?? action.label} side="top">
-      <Button
-        variant="ghost"
-        size="sm"
-        iconOnly={!action.inlineText}
-        icon={action.icon}
-        onClick={action.onClick}
-        disabled={action.disabled}
-        aria-label={action.label}
-        aria-pressed={action.checked}
-        aria-busy={action.busy}
-        data-testid={action.testId}
-        data-icon={action.iconName}
-      >
-        {action.inlineText}
-      </Button>
-    </Tooltip>
+    <Button
+      variant="ghost"
+      size="sm"
+      iconOnly={!action.inlineText}
+      icon={action.icon}
+      onClick={action.onClick}
+      disabled={action.disabled}
+      disabledReason={reason}
+      tooltip={action.tooltip ?? action.label}
+      tooltipSide="top"
+      aria-label={action.label}
+      aria-pressed={action.checked}
+      aria-busy={action.busy}
+      data-testid={action.testId}
+      data-icon={action.iconName}
+    >
+      {action.inlineText}
+    </Button>
   );
 }

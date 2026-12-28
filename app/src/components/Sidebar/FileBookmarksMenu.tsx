@@ -8,6 +8,8 @@ import {
   MenuSub,
   MenuSubContent,
   MenuSubTrigger,
+  Tooltip,
+  TooltipLines,
 } from "@/components/ui";
 import { bookmarksForScope, useFileBookmarksStore } from "@/store/fileBookmarksStore";
 import type { FileBookmark } from "@/types/fileBookmark";
@@ -15,6 +17,7 @@ import { FileBookmarksDialog } from "./FileBookmarksDialog";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
+import { rowTooltipPlacement } from "@/components/ui/rowTooltipPlacement";
 import { displayAddress } from "@/utils/rawPath";
 
 /** The current scope's bookmarks, the one for `currentPath`, and add/remove actions. */
@@ -70,6 +73,16 @@ interface BookmarkEntriesProps {
 }
 
 /** The bookmark rows of the "Bookmarks ▸" sub-menu. */
+/**
+ * A bookmark's tooltip lines: its name and the folder it opens, or the folder
+ * alone when the name is the folder.
+ */
+function bookmarkLines(b: FileBookmark): string[] {
+  const name = displayAddress(b.name);
+  const path = displayAddress(b.path);
+  return name === path ? [path] : [name, path];
+}
+
 function BookmarkEntries({
   scope,
   currentPath,
@@ -106,23 +119,31 @@ function BookmarkEntries({
       ) : (
         <MenuGroup aria-label="Bookmarked folders">
           {bookmarks.map((b) => (
-            <MenuItem
+            // Its name and folder beside the row, in the shared tooltip
+            // (#9874). A raw folder (#7824) shows its text, never its
+            // address (#7867).
+            <Tooltip
               key={b.id}
-              className="file-bookmarks__item"
-              onSelect={() => onNavigate(b.path)}
-              // A raw folder (#7824) shows its text, never its address (#7867).
-              title={displayAddress(b.path)}
-              data-testid={`file-bookmark-item-${b.id}`}
+              content={<TooltipLines lines={bookmarkLines(b)} />}
+              side="right"
+              placeAt={rowTooltipPlacement}
+              closeOnLeave
             >
-              {b.id === current?.id ? (
-                <BookmarkCheck size={ICON_SIZE.sm} aria-hidden="true" />
-              ) : (
-                <Bookmark size={ICON_SIZE.sm} aria-hidden="true" />
-              )}
-              <span className="file-bookmarks__name">
-                <CutName text={displayAddress(b.name)} tooltip />
-              </span>
-            </MenuItem>
+              <MenuItem
+                className="file-bookmarks__item"
+                onSelect={() => onNavigate(b.path)}
+                data-testid={`file-bookmark-item-${b.id}`}
+              >
+                {b.id === current?.id ? (
+                  <BookmarkCheck size={ICON_SIZE.sm} aria-hidden="true" />
+                ) : (
+                  <Bookmark size={ICON_SIZE.sm} aria-hidden="true" />
+                )}
+                <span className="file-bookmarks__name">
+                  <CutName text={displayAddress(b.name)} />
+                </span>
+              </MenuItem>
+            </Tooltip>
           ))}
         </MenuGroup>
       )}

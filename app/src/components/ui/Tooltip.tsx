@@ -66,10 +66,13 @@ function ownMenuOpen(trigger: HTMLElement | null): boolean {
  * open menu never opens over it: one whose open lands after the menu opened
  * (a hover's open on a slow frame) was the top layer and took the Escape
  * meant for the menu, which stayed open (run 50632833197). A tooltip inside
- * the menu, on a cut item name (#6462), still opens.
+ * the menu, on a cut item name (#6462), still opens, and so does one inside
+ * an open sub-menu, which its parent menu does not contain (a bookmark's
+ * folder, #9874).
  */
 function menuOpenElsewhere(trigger: HTMLElement | null): boolean {
   if (typeof document === "undefined") return false;
+  if (trigger?.closest('[role="menu"][data-state="open"]')) return false;
   const menus = document.querySelectorAll<HTMLElement>('[role="menu"][data-state="open"]');
   return Array.from(menus).some((menu) => !trigger || !menu.contains(trigger));
 }

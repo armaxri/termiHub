@@ -7,6 +7,7 @@ import {
   type FileBrowserPathBarHandle,
 } from "./FileBrowserPathBar";
 import { TooltipProvider } from "@/components/ui";
+import { tooltipOf } from "@/test/tooltip";
 import type { Platform } from "@/utils/platform";
 import { t } from "@/i18n/catalog";
 import { addressOfBytes, rawBytes } from "@/utils/rawPath";
@@ -30,7 +31,8 @@ function render(
   currentPath: string,
   onNavigate = vi.fn(),
   disabled = false,
-  localPlatform?: Platform
+  localPlatform?: Platform,
+  onCopyPath?: () => void
 ) {
   act(() => {
     root.render(
@@ -41,6 +43,7 @@ function render(
           onNavigate={onNavigate}
           disabled={disabled}
           localPlatform={localPlatform}
+          onCopyPath={onCopyPath}
         />
       </TooltipProvider>
     );
@@ -327,15 +330,15 @@ describe("FileBrowserPathBar — native Windows paths (#7186)", () => {
   }
 
   it("shows a local Windows path's tooltip with backslashes", () => {
-    render("C:/Users/me", vi.fn(), false, "windows");
-    expect(query("file-browser-current-path")?.getAttribute("title")).toBe("C:\\Users\\me");
+    render("C:/Users/me", vi.fn(), false, "windows", vi.fn());
+    // The copy button names the full path; the bar has no native title (#9874).
+    expect(query("file-browser-current-path")?.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(query("file-browser-path-copy"))).toBe("Copy path\nC:\\Users\\me");
   });
 
   it("shows a WSL share root and tooltip in native UNC form", () => {
-    render("//wsl$/Ubuntu/home", vi.fn(), false, "windows");
-    expect(query("file-browser-current-path")?.getAttribute("title")).toBe(
-      "\\\\wsl$\\Ubuntu\\home"
-    );
+    render("//wsl$/Ubuntu/home", vi.fn(), false, "windows", vi.fn());
+    expect(tooltipOf(query("file-browser-path-copy"))).toBe("Copy path\n\\\\wsl$\\Ubuntu\\home");
     // The root crumb keeps its internal test id but reads natively.
     expect(query("file-browser-crumb-//wsl$/Ubuntu")?.textContent).toBe("\\\\wsl$\\Ubuntu");
   });
@@ -344,7 +347,7 @@ describe("FileBrowserPathBar — native Windows paths (#7186)", () => {
     render("C:/Users/me", vi.fn(), false, "windows");
     const input = openEditor();
     expect(input.value).toBe("C:\\Users\\me");
-    expect(input.getAttribute("title")).toBe("C:\\Users\\me");
+    expect(input.hasAttribute("title")).toBe(false);
   });
 
   it.each([
@@ -367,8 +370,8 @@ describe("FileBrowserPathBar — native Windows paths (#7186)", () => {
   });
 
   it("shows and reads a remote path verbatim", () => {
-    const onNavigate = render("/home/me");
-    expect(query("file-browser-current-path")?.getAttribute("title")).toBe("/home/me");
+    const onNavigate = render("/home/me", vi.fn(), false, undefined, vi.fn());
+    expect(tooltipOf(query("file-browser-path-copy"))).toBe("Copy path\n/home/me");
     const input = openEditor();
     expect(input.value).toBe("/home/me");
     typeInto(input, "/home/me/a\\b");

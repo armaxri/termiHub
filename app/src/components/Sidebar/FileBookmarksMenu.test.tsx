@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ToastFailure } from "@/components/ui";
 import { failureTo } from "@/test/toastFailure";
+import { tooltipOf } from "@/test/tooltip";
 import { act, useState } from "react";
 import { createRoot, Root } from "react-dom/client";
 import type { FileBookmark } from "@/types/fileBookmark";
@@ -210,7 +211,9 @@ describe("FileBookmarksSubmenu", () => {
     });
     const onNavigate = render("connection:c1");
     await openMenu();
-    expect(q("file-bookmark-item-r")?.getAttribute("title")).toBe(RAW_SHOWN);
+    // Named in the shared tooltip, never a native title (#9874).
+    expect(q("file-bookmark-item-r")?.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(q("file-bookmark-item-r"))?.split("\n")).toContain(RAW_SHOWN);
     await select("file-bookmark-item-r");
     expect(onNavigate).toHaveBeenCalledWith(RAW_DIR);
   });
@@ -408,7 +411,7 @@ describe("FileBookmarksSubmenu", () => {
       const row = q("file-bookmark-row-r");
       expect(row?.textContent).toContain(RAW_SHOWN);
       expect(row?.textContent).not.toContain("\u0000");
-      expect(row?.querySelector("[title]")?.getAttribute("title")).not.toContain("\u0000");
+      expect(row?.querySelector("[title]")).toBeNull();
       await select("file-bookmark-open-r");
       expect(onNavigate).toHaveBeenCalledWith(RAW_DIR);
     });

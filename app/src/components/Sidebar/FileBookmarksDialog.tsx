@@ -215,8 +215,9 @@ function BookmarkRow({
                 <CutName text={b.name} tooltip />
               </span>
             )}
-            <span className="file-bookmarks__path" title={displayAddress(b.path)}>
-              {displayAddress(b.path)}
+            {/* A cut path names itself whole in the shared tooltip (#9874). */}
+            <span className="file-bookmarks__path">
+              <CutName text={displayAddress(b.path)} tooltip />
             </span>
           </div>
           {!rename && (

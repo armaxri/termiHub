@@ -16,6 +16,7 @@ import { formatElapsed } from "@/utils/formatters";
 import { panelSummaryParts } from "./transferSummary";
 import { TransferSummaryParts } from "./TransferSummaryParts";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { TruncatedText } from "@/components/ui/TruncatedText";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { t } from "@/i18n/catalog";
 import "./TransferQueue.css";
@@ -194,11 +195,16 @@ export function TransferQueue() {
         <ArrowDownUp size={ICON_SIZE.xs} />
         <span className="transfer-queue__title">Transfers</span>
         {sharedHost && (
-          <span className="transfer-queue__host" title={sharedHost}>
+          <span className="transfer-queue__host">
             <MEANING_ICONS.host size={ICON_SIZE.xs} aria-hidden="true" />
-            <span className="transfer-queue__host-label" data-testid="transfer-queue-host">
+            {/* A cut host names itself whole in the shared tooltip (#9874). */}
+            <TruncatedText
+              className="transfer-queue__host-label"
+              data-testid="transfer-queue-host"
+              side="bottom"
+            >
               {sharedHost}
-            </span>
+            </TruncatedText>
           </span>
         )}
         <span className="transfer-queue__summary" data-testid="transfer-queue-summary">
@@ -233,14 +239,15 @@ export function TransferQueue() {
       <div className="transfer-queue__footer">
         <MoreBelow count={hiddenBelow} data-testid="transfer-queue-more" />
         {throughput.bytesPerSec != null && (
-          <span
-            className="transfer-queue__throughput"
-            data-testid="transfer-queue-throughput"
-            title="Combined rate of the active transfers, and the estimated time until the queue is done"
+          <Tooltip
+            content="Combined rate of the active transfers, and the estimated time until the queue is done"
+            side="top"
           >
-            {formatThroughput(throughput.bytesPerSec)}
-            {throughput.etaSeconds != null && ` · ~${formatElapsed(throughput.etaSeconds)} left`}
-          </span>
+            <span className="transfer-queue__throughput" data-testid="transfer-queue-throughput">
+              {formatThroughput(throughput.bytesPerSec)}
+              {throughput.etaSeconds != null && ` · ~${formatElapsed(throughput.etaSeconds)} left`}
+            </span>
+          </Tooltip>
         )}
         {failedCount >= 2 && retryableCount > 0 && (
           <Tooltip

@@ -15,6 +15,7 @@ vi.mock("@/hooks/useElementWidth", () => ({
 }));
 
 import { TooltipProvider } from "@/components/ui";
+import { tooltipOf } from "@/test/tooltip";
 import { CollapsingBreadcrumbs } from "./FileBrowserBreadcrumbs";
 import { splitForMiddleTruncation } from "@/utils/middleTruncation";
 import { toDisplayPath } from "@/utils/paths";
@@ -86,9 +87,9 @@ describe("CollapsingBreadcrumbs", () => {
     expect(shown[1]).toBe("…");
     expect(shown[shown.length - 1]).toBe("Sidebar");
     expect(shown).toContain("components");
-    // The full path stays the row's tooltip.
+    // No native title on the row stacks over the crumbs' own tooltips (#9874).
     const nav = container.querySelector('[data-testid="file-browser-current-path"]')!;
-    expect(nav.getAttribute("title")).toBe(LONG_LOCAL);
+    expect(nav.hasAttribute("title")).toBe(false);
     // The leaf is the current location.
     expect(
       container
@@ -150,7 +151,8 @@ describe("CollapsingBreadcrumbs", () => {
       "a-very-long-parent-"
     );
     expect(crumb.querySelector(".file-browser__crumb-tail")?.textContent).toBe("folder-name");
-    expect(crumb.getAttribute("title")).toBe(parent);
+    expect(crumb.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(crumb)).toBe(parent);
     const group = crumb.closest<HTMLElement>(".file-browser__crumb-group")!;
     expect(group.classList.contains("file-browser__crumb-group--truncated")).toBe(true);
     expect(group.style.maxWidth).toMatch(/px$/);
@@ -167,7 +169,8 @@ describe("CollapsingBreadcrumbs", () => {
     expect(tail).not.toBeNull();
     // Its visible text is cut, so the whole name is its accessible name and tooltip.
     expect(crumb.getAttribute("aria-label")).toBe(leaf);
-    expect(crumb.getAttribute("title")).toBe(`/home/tester/product-run/${leaf}`);
+    expect(crumb.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(crumb)).toBe(`/home/tester/product-run/${leaf}`);
     // The gap-closing hook may mark its head to draw "…" alone, never a bare stub.
     expect(tail!.dataset.bareHead).toBe("ellipsis");
     // A segment that is not cut keeps its text as its name.
@@ -206,7 +209,7 @@ describe("CollapsingBreadcrumbs", () => {
     });
     const native = deep.replace(/\//g, "\\");
     const nav = container.querySelector('[data-testid="file-browser-current-path"]')!;
-    expect(nav.getAttribute("title")).toBe(native);
+    expect(nav.hasAttribute("title")).toBe(false);
     const trigger = container.querySelector<HTMLButtonElement>(
       '[data-testid="file-browser-crumb-overflow"]'
     )!;
@@ -222,7 +225,8 @@ describe("CollapsingBreadcrumbs", () => {
     const item = document.querySelector<HTMLElement>(
       '[data-testid="file-browser-crumb-menu-Users"]'
     );
-    expect(item?.getAttribute("title")).toBe("C:\\Users");
+    expect(item?.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(item)).toBe("C:\\Users");
   });
 
   it("styles the fold as a control with its own hit area (#6396)", () => {
@@ -322,7 +326,7 @@ describe("CollapsingBreadcrumbs", () => {
       expect(leaf.querySelector(".file-browser__crumb-head")?.textContent).toBe(head);
       expect(leaf.querySelector(".file-browser__crumb-tail")?.textContent).toBe(tail);
       // The cut leaf carries the full path as its own tooltip.
-      expect(leaf.getAttribute("title")).toBe(DEEP);
+      expect(tooltipOf(leaf)).toBe(DEEP);
       expect(leaf.getAttribute("aria-current")).toBe("location");
       const group = leaf.closest<HTMLElement>(".file-browser__crumb-group")!;
       expect(group.classList.contains("file-browser__crumb-group--leaf")).toBe(true);
@@ -336,7 +340,7 @@ describe("CollapsingBreadcrumbs", () => {
         `[data-testid="file-browser-crumb-${LEAF}"]`
       )!;
       expect(leaf.querySelector(".file-browser__crumb-head")).toBeNull();
-      expect(leaf.getAttribute("title")).toBeNull();
+      expect(tooltipOf(leaf)).toBeNull();
     });
 
     it("keeps nearer ancestors beside a long leaf when there is room", () => {
@@ -386,7 +390,7 @@ describe("CollapsingBreadcrumbs", () => {
         `[data-testid="file-browser-crumb-${LEAF}"]`
       )!;
       expect(leaf.querySelector(".file-browser__crumb-tail")).toBeNull();
-      expect(leaf.getAttribute("title")).toBeNull();
+      expect(tooltipOf(leaf)).toBeNull();
     });
 
     it("navigates to the root from the '…' menu", async () => {
@@ -401,11 +405,11 @@ describe("CollapsingBreadcrumbs", () => {
       expect(onNavigate).toHaveBeenCalledWith("/");
     });
 
-    it("carries the full path as the row's tooltip", () => {
+    it("puts no native tooltip on the row around the crumbs (#9874)", () => {
       width.value = 150;
       render(DEEP);
       const nav = container.querySelector('[data-testid="file-browser-current-path"]')!;
-      expect(nav.getAttribute("title")).toBe(DEEP);
+      expect(nav.hasAttribute("title")).toBe(false);
     });
 
     it("styles the rendered leaf to end in an ellipsis on one line, never to wrap", () => {
@@ -474,9 +478,9 @@ describe("CollapsingBreadcrumbs", () => {
       expect(leafIsWhole()).toBe(true);
       // Nothing precedes the leaf, so no stray "›" either.
       expect(leadingSeparator()).toBe(false);
-      // The full path stays the row's tooltip.
+      // No native title on the row stacks over the leaf's own (#9874).
       const nav = container.querySelector('[data-testid="file-browser-current-path"]')!;
-      expect(nav.getAttribute("title")).toBe(PATH);
+      expect(nav.hasAttribute("title")).toBe(false);
     });
 
     it("cuts the leaf only once it is wider than the row on its own", () => {
