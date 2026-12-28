@@ -10,6 +10,7 @@ import { useAppStore } from "@/store/appStore";
 import { TooltipProvider } from "@/components/ui";
 import type { InstalledPlugin, PluginState } from "@/types/plugin";
 import { setupSettingsRegion } from "@/test/settingsRegionTestHarness";
+import { statusBarCountForms } from "@/test/statusBarCount";
 import { flushAsync } from "@/test/flushAsync";
 import { usePluginUpdateStore } from "@/plugins/pluginUpdateStore";
 import type { PluginIndexEntryView } from "@/types/plugin";
@@ -89,6 +90,7 @@ describe("StatusBar — plugins indicator (#5931)", () => {
     const item = indicator()!;
     expect(item.textContent).toBe("3 plugins");
     expect(item.textContent).not.toContain("·");
+    expect(statusBarCountForms(item)).toEqual({ full: "3 plugins", short: "3" });
     expect(item.getAttribute("aria-label")).toBe(
       "3 plugins installed, 2 on — click to open the plugin list"
     );
@@ -101,7 +103,8 @@ describe("StatusBar — plugins indicator (#5931)", () => {
   it("says a failed plugin with the red dot, and a click shows that plugin", async () => {
     await renderWith([plugin("a", "active"), plugin("b", "disabled"), plugin("c", "error")]);
     const item = indicator()!;
-    expect(item.textContent).toBe("3 plugins · 1 failed");
+    // Shrunk, it shows the 1 failed plugin, not the 3 installed (#9915).
+    expect(statusBarCountForms(item)).toEqual({ full: "3 plugins · 1 failed", short: "1" });
     expect(item.getAttribute("aria-label")).toBe(
       "3 plugins · 1 failed, 1 on — click to show the first that needs a look"
     );
@@ -111,6 +114,11 @@ describe("StatusBar — plugins indicator (#5931)", () => {
     act(() => item.click());
     expect(setSidebarView).toHaveBeenCalledWith("plugins");
     expect(selectPlugin).toHaveBeenCalledWith("c");
+  });
+
+  it("shrinks to every plugin when all of them failed (#9915)", async () => {
+    await renderWith([plugin("a", "error"), plugin("b", "error")]);
+    expect(statusBarCountForms(indicator()!)).toEqual({ full: "2 plugins · 2 failed", short: "2" });
   });
 
   // #9606: the click toggled the view, so Plugins already showing collapsed.
@@ -134,7 +142,7 @@ describe("StatusBar — plugins indicator (#5931)", () => {
       })
     );
     const item = indicator()!;
-    expect(item.textContent).toBe("3 plugins · 1 update");
+    expect(statusBarCountForms(item)).toEqual({ full: "3 plugins · 1 update", short: "1" });
     // The accessible name starts with the visible text (label in name).
     expect(item.getAttribute("aria-label")).toBe(
       "3 plugins · 1 update available, 2 on — click to show the first that needs a look"

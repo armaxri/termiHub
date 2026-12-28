@@ -352,6 +352,20 @@ export function pluginsAttentionTone(
 }
 
 /**
+ * The plugins chip's short-form number (#9915): the failed and crashed
+ * plugins beside the red mark, else the blocked ones and the updates beside
+ * the amber one. "2 plugins · 1 crashed" shrinks to 1; with no mark the chip
+ * keeps its leading number (`undefined`).
+ */
+export function pluginsShortCount(
+  updates: number,
+  { failed = 0, crashed = 0, blocked = 0 }: PluginLookCounts
+): number | undefined {
+  if (failed + crashed > 0) return failed + crashed;
+  return blocked + updates > 0 ? blocked + updates : undefined;
+}
+
+/**
  * Each kind of plugin that needs a look by its row's word, the update last:
  * ["1 failed", "2 blocked", "1 update"] (#9843). The chip joins them with
  * " · ", the activity-bar badge's name with ", " (#9853).

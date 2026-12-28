@@ -11,6 +11,7 @@ import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { TooltipProvider } from "@/components/ui";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
+import { statusBarCountForms } from "@/test/statusBarCount";
 import { flushAsync } from "@/test/flushAsync";
 import { seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import type { EmbeddedServerConfig } from "@/types/embeddedServer";
@@ -81,6 +82,9 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     expect(item).not.toBeNull();
     expect(item!.tagName).toBe("BUTTON");
     expect(item!.getAttribute("aria-label")).toBe("1 file server running — click to open Services");
+    // With no mark, the short form keeps the leading number (#9915).
+    expect(statusBarCountForms(item!)).toEqual({ full: "1 file server running", short: "1" });
+    expect(item!.querySelector(".status-bar__count--short")).toBeNull();
     act(() => item!.click());
     expect(setSidebarView).toHaveBeenCalledWith("services");
   });
@@ -133,13 +137,17 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     act(() => renderStatusBar(root));
     await flushAsync();
     // What is not reachable needs a look (#6028, slice 6), by the row's word (#6217).
-    expect(indicator()!.textContent).toBe("3 services running · 1 offline");
+    // Shrunk, it shows the 1 offline its amber mark is about, not the 3 running (#9915).
+    expect(statusBarCountForms(indicator()!)).toEqual({
+      full: "3 services running · 1 offline",
+      short: "1",
+    });
     expect(indicator()!.getAttribute("aria-label")).toBe(
       "2 tunnels and 1 file server running, 1 offline — click to open Services"
     );
 
     act(() => useAppStore.setState({ embeddedServerStates: {} }));
-    expect(indicator()!.textContent).toBe("2 tunnels running · 1 offline");
+    expect(statusBarCountForms(indicator()!).full).toBe("2 tunnels running · 1 offline");
     act(() => indicator()!.click());
     expect(setSidebarView).toHaveBeenCalledWith("services");
 
@@ -153,7 +161,10 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     useAppStore.setState({ tunnels: ["a", "b", "c"].map(tunnel), tunnelStates: states });
     act(() => renderStatusBar(root));
     await flushAsync();
-    expect(indicator()!.textContent).toBe("2 services running · 2 errors");
+    expect(statusBarCountForms(indicator()!)).toEqual({
+      full: "2 services running · 2 errors",
+      short: "2",
+    });
     expect(indicator()!.getAttribute("aria-label")).toBe(
       "1 tunnel and 1 file server running, 2 errors — click to open Services"
     );
@@ -161,7 +172,7 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
       useAppStore.setState({ embeddedServerStates: {}, tunnelStates: { b: at("error") } as never })
     );
     // Every count names what it counts (#8756).
-    expect(indicator()!.textContent).toBe("1 service error");
+    expect(statusBarCountForms(indicator()!)).toEqual({ full: "1 service error", short: "1" });
     expect(indicator()!.getAttribute("aria-label")).toBe(
       "1 service error — click to open Services"
     );
@@ -195,6 +206,8 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     await flushAsync();
     // Each by the word its rows and the list's counts use (#6217).
     expect(indicator()!.textContent).toBe("1 service error · 1 offline");
+    // Red for the error: shrunk, it shows the 1 error (#9915).
+    expect(statusBarCountForms(indicator()!).short).toBe("1");
   });
 
   it("marks what needs a look with the shared attention dot (#6901)", async () => {

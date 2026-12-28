@@ -63,7 +63,8 @@
 
 /* Short form (#6390): a plain label goes (it stays for assistive technology,
    and the item's tooltip or title holds the full text)… */
-.status-bar__slot--compact .status-bar__label:not(.status-bar__label--shrink) {
+.status-bar__slot--compact .status-bar__label:not(.status-bar__label--shrink),
+.status-bar__slot--compact .status-bar__count--full {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -90,6 +91,16 @@
 
 .status-bar__slot--compact .status-bar__label--host > .ui-truncate__tail::before {
   content: "…";
+}
+
+/* A count whose mark is about another of its numbers (#9915): the short form
+   draws that number instead of the leading one, which goes with the label. */
+.status-bar__count--short {
+  display: none;
+}
+
+.status-bar__slot--compact .status-bar__count--short {
+  display: inline;
 }
 
 /* A count's words, shown only in the "+N" popover. */

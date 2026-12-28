@@ -20,6 +20,7 @@ import {
   type RemoteAgentDefinition,
 } from "@/types/connection";
 import { seedAgentsRegion, setupAgentsRegion } from "@/test/agentsRegionTestHarness";
+import { statusBarCountForms } from "@/test/statusBarCount";
 import { flushAsync } from "@/test/flushAsync";
 
 // The desktop version the agents are compared against. Mocked so the test does
@@ -128,7 +129,8 @@ describe("StatusBar — connected-agent update summary (#1347)", () => {
     expect(item!.getAttribute("aria-label")).toBe(expected);
     // The visible text says the count in words, with the amber attention dot
     // every update uses (#6901), not a separate arrow glyph.
-    expect(item!.textContent).toBe("3 agents · 2 updates");
+    // Shrunk, it shows the 2 updates its amber mark is about (#9915).
+    expect(statusBarCountForms(item!)).toEqual({ full: "3 agents · 2 updates", short: "2" });
     const dot = container.querySelector('[data-testid="agent-updates-dot"]')!;
     expect(dot.classList.contains("attention-mark--notice")).toBe(true);
     expect(
@@ -205,7 +207,7 @@ describe("StatusBar — connected-agent update summary (#1347)", () => {
     await flushAsync();
 
     const item = indicator()!;
-    expect(item.textContent).toBe("1 agent failed");
+    expect(statusBarCountForms(item)).toEqual({ full: "1 agent failed", short: "1" });
     expect(item.getAttribute("aria-label")).toBe("1 agent failed — click to open Connections");
     const dot = container.querySelector('[data-testid="agent-updates-dot"]')!;
     expect(dot.classList.contains("attention-mark--error")).toBe(true);
@@ -233,6 +235,46 @@ describe("StatusBar — connected-agent update summary (#1347)", () => {
     expect(dot.classList.contains("attention-mark--error")).toBe(true);
   });
 
+  it("shrinks to the failed count, not the connected one, beside the red mark (#9915)", async () => {
+    seedAgentsRegion({
+      remoteAgents: [
+        agent("a", "connected", DESKTOP_VERSION),
+        agent("b", "connected", DESKTOP_VERSION),
+        agent("c", "connected", DESKTOP_VERSION),
+        { ...agent("down", "disconnected"), lastError: "timed out" },
+      ],
+    });
+
+    act(() => renderStatusBar(root));
+    await flushAsync();
+
+    // "3" beside the red mark read as "3 failed": shrunk, it reads 1.
+    expect(statusBarCountForms(indicator()!)).toEqual({
+      full: "3 agents connected · 1 failed",
+      short: "1",
+    });
+    expect(indicator()!.getAttribute("aria-label")).toBe(
+      "3 agents connected, 1 failed — click to open Connections"
+    );
+    // Drawn only: the full words and the name are what is read.
+    const short = indicator()!.querySelector(".status-bar__count--short")!;
+    expect(short.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("shrinks to every agent when all of them failed (#9915)", async () => {
+    seedAgentsRegion({
+      remoteAgents: [
+        { ...agent("x", "disconnected"), lastError: "timed out" },
+        { ...agent("y", "disconnected"), lastError: "timed out" },
+      ],
+    });
+
+    act(() => renderStatusBar(root));
+    await flushAsync();
+
+    expect(statusBarCountForms(indicator()!)).toEqual({ full: "2 agents failed", short: "2" });
+  });
+
   it("does not count a not-installed agent as failed, as its row does not (#8524)", async () => {
     seedAgentsRegion({
       remoteAgents: [
@@ -244,7 +286,7 @@ describe("StatusBar — connected-agent update summary (#1347)", () => {
     act(() => renderStatusBar(root));
     await flushAsync();
 
-    expect(indicator()!.textContent).toBe("1 agent");
+    expect(statusBarCountForms(indicator()!)).toEqual({ full: "1 agent", short: "1" });
     expect(container.querySelector('[data-testid="agent-updates-dot"]')).toBeNull();
   });
 

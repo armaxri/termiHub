@@ -21,6 +21,27 @@ describe("StatusBarCount", () => {
     expect(shown).toBe('<svg data-icon=""></svg><span class="status-bar__count">1</span> ');
   });
 
+  it("keeps today's markup when the short count is the leading number", () => {
+    const plain = renderToStaticMarkup(<StatusBarCount icon={icon} text="2 running" />);
+    expect(
+      renderToStaticMarkup(<StatusBarCount icon={icon} text="2 running" shortCount={2} />)
+    ).toBe(plain);
+  });
+
+  it("shrinks to the count it is given, not the leading one (#9915)", () => {
+    const html = renderToStaticMarkup(
+      <StatusBarCount icon={icon} text="3 agents connected · 1 failed" shortCount={1} />
+    );
+    // In full: "3 agents connected · 1 failed", unchanged.
+    expect(html).toContain('<span class="status-bar__count status-bar__count--full">3</span>');
+    expect(html).toContain('<span class="status-bar__label">agents connected · 1 failed</span>');
+    // Shrunk: the icon and 1; the short number is drawn only, the full text is read.
+    expect(html).toContain(
+      '<span class="status-bar__count status-bar__count--short" aria-hidden="true">1</span>'
+    );
+    expect(html.startsWith('<svg data-icon=""></svg>')).toBe(true);
+  });
+
   it("is all label when there is no number first", () => {
     expect(renderToStaticMarkup(<StatusBarCount icon={icon} text="Schedules" />)).toBe(
       '<svg data-icon=""></svg><span class="status-bar__label">Schedules</span>'
