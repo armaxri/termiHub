@@ -288,8 +288,9 @@ test("plugins: a blocked, failed or crashed row says why under it at rest (#9055
   await sizeSidebarToMin(page);
   const line = (pid: string) => page.locator(id(`plugin-reason-${pid}`));
   // The shared reason line of agents, services and monitors, each with the
-  // step that fixes it: the switch for a blocked one, Retry for a crash, and
-  // the detail panel for a manifest no retry can mend.
+  // step that fixes it: the switch for a blocked one, Switch on for one
+  // switched off after crashes (#9850), and the detail panel for a manifest no
+  // retry can mend.
   const expected = [
     [
       INSTALLED_PLUGIN_IDS.nativeWaiting,
@@ -298,7 +299,7 @@ test("plugins: a blocked, failed or crashed row says why under it at rest (#9055
       /Native plugins are switched off/,
     ],
     [INSTALLED_PLUGIN_IDS.frontendWaiting, "warning", "openSettings", /Frontend \(JavaScript\)/],
-    [INSTALLED_PLUGIN_IDS.disabled, "error", "retry", /Switched off after 3 crashes/],
+    [INSTALLED_PLUGIN_IDS.disabled, "error", "switchOn", /Switched off after 3 crashes/],
     [INSTALLED_PLUGIN_IDS.invalid, "error", "details", /unknown permission/],
   ] as const;
   for (const [pid, tone, step, text] of expected) {
