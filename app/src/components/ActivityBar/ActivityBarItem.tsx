@@ -1,6 +1,7 @@
 import { LucideIcon } from "lucide-react";
 import { AttentionMark, Tooltip } from "@/components/ui";
 import type { AttentionTone } from "@/utils/attention";
+import { withActionAccelerator } from "@/services/keybindings";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 interface ActivityBarItemProps {
@@ -10,6 +11,11 @@ interface ActivityBarItemProps {
   label: string;
   /** The sidebar view this item opens, rendered as `data-view` (focus return, #6593). */
   view?: string;
+  /**
+   * The bindable command this item runs (#9777): its tooltip shows the key
+   * bound to it after the item's name. The accessible name stays the name.
+   */
+  action?: string;
   isActive: boolean;
   onClick: () => void;
   /** A count that needs attention, shown on the icon (e.g. monitors down, #6829). */
@@ -35,6 +41,7 @@ export function ActivityBarItem({
   iconName,
   label,
   view,
+  action,
   isActive,
   onClick,
   badge,
@@ -45,7 +52,7 @@ export function ActivityBarItem({
   const counted = badge !== undefined && badge > 0;
   const name = counted && badgeLabel ? `${label}, ${badgeLabel}` : label;
   return (
-    <Tooltip content={name}>
+    <Tooltip content={action ? withActionAccelerator(name, action) : name}>
       <button
         className={`activity-bar__item ${isActive ? "activity-bar__item--active" : ""}`}
         onClick={(e) => {

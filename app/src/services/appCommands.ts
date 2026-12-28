@@ -38,6 +38,7 @@ import {
   OPTIONAL_ITEMS,
   REQUIRED_ITEMS,
   isViewOffBySetting,
+  viewAction,
 } from "@/components/ActivityBar/activityBarItems";
 import { openReportProblem } from "@/components/Help/reportProblemStore";
 import { openDocumentation, openReleaseNotes, runHelpAction } from "@/services/helpActions";
@@ -144,7 +145,7 @@ function viewCommands(): AppCommand[] {
     .filter((item) => !VIEWS_WITH_THEIR_OWN_COMMAND.has(item.view))
     .filter((item) => !isViewOffBySetting(item.view, settings))
     .map((item) => ({
-      id: `show-view-${item.view}`,
+      id: viewAction(item.view),
       label: `Show ${item.label.toLowerCase()}`,
       icon: item.icon,
       run: () => showSidebarView(item.view),
