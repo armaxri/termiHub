@@ -103,3 +103,19 @@ export function runProgressText(
   if (progress.secondsLeft != null) parts.push(`~${formatElapsed(progress.secondsLeft)} left`);
   return parts.join(" · ");
 }
+
+/**
+ * The one line every network tool ends a stopped run with (#9810): `"Ping
+ * stopped after 3 replies"`, or `"Lookup stopped"` when there is nothing to
+ * count. Neutral wording: the user stopped it, nothing failed.
+ */
+export function stoppedText(
+  what: string,
+  done?: number,
+  unit?: string,
+  units = unit ? `${unit}s` : ""
+): string {
+  if (done == null || !unit) return `${what} stopped`;
+  const count = done.toLocaleString(resolveUiLocale());
+  return `${what} stopped after ${count} ${done === 1 ? unit : units}`;
+}

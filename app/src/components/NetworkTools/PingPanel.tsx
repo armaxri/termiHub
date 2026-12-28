@@ -14,6 +14,7 @@ import { paramNumber, paramString, useRecordRunOnFinish, useRerunAfterUpdate } f
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { useListenerGroup } from "@/hooks/useTauriListener";
 import { createTaskEventGate, type TaskEventGate } from "@/hooks/taskEventGate";
+import { reportStopFailed } from "@/hooks/useNetworkTask";
 import {
   networkPingStart,
   networkPingStop,
@@ -30,6 +31,7 @@ import {
   pingTruncationNote,
 } from "./pingReplies";
 import { deriveLivePingStats, pingRunningText } from "./pingStats";
+import { stoppedText } from "./runProgress";
 import { validateHost, validateIntRange } from "@/utils/fieldValidation";
 import { errorMessage } from "@/utils/errorMessage";
 import { parseBackendError } from "@/utils/backendErrorCode";
@@ -217,13 +219,18 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
   }, [host, intervalMs, count, canStart, endSession, listeners, reportRun, runLocation]);
 
   const handleStop = useCallback(async () => {
-    if (!taskIdRef.current) return;
+    const taskId = taskIdRef.current;
+    if (!taskId) return;
     try {
-      await networkPingStop(taskIdRef.current);
+      await networkPingStop(taskId);
     } catch (err) {
-      frontendLog("ping_panel", `Stop failed: ${errorMessage(err)}`);
+      // The ping may still be running: keep it marked running and keep the
+      // task, so Stop can be pressed again (#9810).
+      reportStopFailed("Couldn't stop the ping", "ping_panel", err);
+      return;
     }
-    taskIdRef.current = null;
+    // The canceled complete event ends the session and shows the stopped line.
+    if (taskIdRef.current === taskId) taskIdRef.current = null;
   }, []);
 
   const handleExport = useCallback(async () => {
@@ -366,6 +373,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
               icon={<StopIcon size={ICON_SIZE.sm} />}
               pendingLabel="Stopping…"
               errorToast={false}
+              successFlash={false}
               onClick={handleStop}
               data-testid="ping-stop"
             >
@@ -395,6 +403,11 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
         <div className="network-panel__info network-panel__running" data-testid="ping-running">
           <LoaderCircle size={ICON_SIZE.sm} aria-hidden className="motion-essential-spinner" />
           <span>{pingRunningText(runTarget.host, runTarget.count, replyCount)}</span>
+        </div>
+      )}
+      {status === "canceled" && (
+        <div className="network-panel__info" data-testid="ping-stopped">
+          {stoppedText("Ping", replyCount, "reply", "replies")}
         </div>
       )}
       {tcpFallback && (

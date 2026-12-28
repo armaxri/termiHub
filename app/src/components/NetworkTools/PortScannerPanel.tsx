@@ -44,7 +44,7 @@ import { useReportNetworkRunState } from "./networkToolRunState";
 import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
 import { useRunLocationReady } from "./useRunLocationReady";
 import { NetworkRunProgress } from "./NetworkRunProgress";
-import { runProgressText, useRunProgress } from "./runProgress";
+import { runProgressText, stoppedText, useRunProgress } from "./runProgress";
 import {
   defaultPortScanShow,
   filterPortScanRows,
@@ -185,6 +185,7 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
 
   const { status, error, errorCode, run, stop } = useNetworkTask({
     logScope: "port_scanner",
+    stopFailedTitle: "Couldn't stop the port check",
     start: useCallback(() => {
       reportRun(host);
       return networkPortScan(host, ports, Number(timeoutMs), Number(concurrency), runLocation);
@@ -284,12 +285,14 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
   }, [host, displayed]);
 
   const footer = summary
-    ? `Scanned ${summary.total} ports in ${(summary.elapsedMs / 1000).toFixed(1)}s — ${summary.open} open, ${summary.closed} closed, ${summary.filtered} filtered${status === "canceled" ? " (scan canceled)" : ""}`
-    : status === "running"
-      ? runProgressText("Checked", progress, {
-          extras: [`${liveOpen.toLocaleString(resolveUiLocale())} open`],
-        })
-      : null;
+    ? `Scanned ${summary.total} ports in ${(summary.elapsedMs / 1000).toFixed(1)}s — ${summary.open} open, ${summary.closed} closed, ${summary.filtered} filtered`
+    : status === "canceled"
+      ? stoppedText("Port check", progress.done, "port")
+      : status === "running"
+        ? runProgressText("Checked", progress, {
+            extras: [`${liveOpen.toLocaleString(resolveUiLocale())} open`],
+          })
+        : null;
   // Copy holds what Export writes (#7087), after the summary.
   const copyText = () =>
     resultsToText([`Port check ${host} · ports ${ports}`, footer], portScanResultsTable(displayed));
@@ -433,7 +436,9 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
               icon={<StopIcon size={ICON_SIZE.sm} />}
               pendingLabel="Stopping…"
               errorToast={false}
+              successFlash={false}
               onClick={stop}
+              data-testid="port-scanner-stop"
             >
               Stop
             </Button>

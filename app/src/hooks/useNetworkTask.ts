@@ -4,6 +4,7 @@ import type { DiagnosticStatus } from "@/types/network";
 import { errorMessage } from "@/utils/errorMessage";
 import { parseBackendError } from "@/utils/backendErrorCode";
 import { frontendLog } from "@/utils/frontendLog";
+import { toast } from "@/components/ui/Toast/toast";
 import { createTaskEventGate } from "./taskEventGate";
 
 /** Context handed to {@link UseNetworkTaskOptions.subscribe}. */
@@ -26,6 +27,17 @@ export interface NetworkTaskContext {
   finish: (status: "completed" | "error", message?: string, code?: string) => void;
 }
 
+/**
+ * Say that stopping a run failed (#9810): a failure toast titled `title`
+ * ("Couldn't stop the trace"), since the run carries on and the panel still
+ * shows it running. Shared by every network tool's Stop, so a failed Stop
+ * reads the same everywhere.
+ */
+export function reportStopFailed(title: string, logScope: string, err: unknown): void {
+  frontendLog(logScope, `Cancel failed: ${errorMessage(err)}`);
+  toast.failure({ title, reason: err });
+}
+
 /** Options for {@link useNetworkTask}. */
 export interface UseNetworkTaskOptions {
   /** Launch the backend task; resolves to its task id. */
@@ -42,6 +54,8 @@ export interface UseNetworkTaskOptions {
   onReset?: () => void;
   /** Scope used for {@link frontendLog} messages. */
   logScope: string;
+  /** The failure title of a Stop that failed: "Couldn't stop the trace" (#9810). */
+  stopFailedTitle: string;
 }
 
 /** Lifecycle of a streaming network diagnostic (port scan, traceroute, …). */
@@ -52,7 +66,10 @@ export interface UseNetworkTask {
   errorCode: string | null;
   /** Start a new run. */
   run: () => Promise<void>;
-  /** Cancel the active run (reported as "canceled"). */
+  /**
+   * Cancel the active run (reported as "canceled"). A cancel that fails keeps
+   * the run running and says so (#9810).
+   */
   stop: () => Promise<void>;
 }
 
@@ -66,8 +83,8 @@ export interface UseNetworkTask {
  * any in-flight task on unmount. Panels supply the backend calls and their own
  * result-state handling via {@link UseNetworkTaskOptions.subscribe}.
  *
- * Stop is reported as "canceled" immediately and the listeners are removed, so a
- * late complete event can't override it — suitable for tasks whose stop is final
+ * Stop is reported as "canceled" once the cancel succeeds and the listeners are
+ * removed, so a late complete event can't override it — suitable for tasks whose stop is final
  * (port scan, traceroute). Tasks that need post-cancel data (e.g. ping's final
  * stats) keep their own handler instead.
  */
@@ -77,6 +94,7 @@ export function useNetworkTask({
   subscribe,
   onReset,
   logScope,
+  stopFailedTitle,
 }: UseNetworkTaskOptions): UseNetworkTask {
   const [status, setStatus] = useState<DiagnosticStatus>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -175,11 +193,16 @@ export function useNetworkTask({
     try {
       await cancel(id);
     } catch (err) {
-      frontendLog(logScope, `Cancel failed: ${errorMessage(err)}`);
+      // The run may still be going (on an agent, say): keep it running and
+      // its listeners attached, and never claim it stopped (#9810).
+      reportStopFailed(stopFailedTitle, logScope, err);
+      return;
     }
+    // Superseded by a newer run while the cancel was in flight.
+    if (taskIdRef.current !== id) return;
     setStatus("canceled");
     teardown();
-  }, [cancel, teardown, logScope]);
+  }, [cancel, teardown, logScope, stopFailedTitle]);
 
   // Cancel any in-flight task and drop listeners on unmount.
   useEffect(() => {

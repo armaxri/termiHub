@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { estimateSecondsLeft, runProgressText } from "./runProgress";
+import { estimateSecondsLeft, runProgressText, stoppedText } from "./runProgress";
 
 describe("estimateSecondsLeft (#9210)", () => {
   it("projects the observed rate onto what is left", () => {
@@ -31,5 +31,17 @@ describe("runProgressText (#9210)", () => {
     expect(runProgressText("Checked", { done: 7, total: null, secondsLeft: null })).toBe(
       "Checked 7"
     );
+  });
+});
+
+describe("stoppedText (#9810)", () => {
+  it("says what stopped and after how much, in one wording for every tool", () => {
+    expect(stoppedText("Ping", 3, "reply", "replies")).toBe("Ping stopped after 3 replies");
+    expect(stoppedText("Trace", 1, "hop")).toBe("Trace stopped after 1 hop");
+    expect(stoppedText("Port check", 1200, "port")).toBe("Port check stopped after 1,200 ports");
+  });
+
+  it("says only that it stopped when there is nothing to count", () => {
+    expect(stoppedText("Lookup")).toBe("Lookup stopped");
   });
 });
