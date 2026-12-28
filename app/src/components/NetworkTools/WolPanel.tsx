@@ -97,6 +97,12 @@ export function WolPanel() {
   const portError = validatePort(port);
   const broadcastError = validateHost(broadcast, "Broadcast address");
   const fieldsValid = !macError && !portError && !broadcastError;
+  // Why "Save current" is off (#9739): the MAC first, then the device's address.
+  const saveBlocked = macError
+    ? "Enter a valid MAC address first"
+    : broadcastError || portError
+      ? "Enter a valid broadcast address and port first"
+      : null;
   // Where it runs must be able to send the packet (#8337).
   const runPlace = useRunLocationReady("wol");
   const canSend = fieldsValid && runPlace.ready;
@@ -423,19 +429,9 @@ export function WolPanel() {
         onDuplicate={(device) => void handleDuplicateDevice(device)}
         commitDelete={commitDeleteDevice}
         reorder={reorderDevices}
+        onSaveCurrent={openSaveModal}
+        saveBlocked={saveBlocked}
       />
-
-      <Button
-        variant="secondary"
-        size="sm"
-        icon={<Save size={ICON_SIZE.xs} />}
-        onClick={openSaveModal}
-        disabled={!fieldsValid}
-        data-testid="wol-save-device"
-        style={{ alignSelf: "flex-start" }}
-      >
-        Save current
-      </Button>
 
       <ConfirmDialog
         open={saveModalOpen}
