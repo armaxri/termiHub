@@ -24,6 +24,8 @@ import {
 } from "@/test/systemMonitorHarness";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 import { flushAsync } from "@/test/flushAsync";
+import { statusBarCountForms } from "@/test/statusBarCount";
+import { useMonitorDownAlerts } from "@/components/NetworkTools/monitorDownAlerts";
 
 vi.mock("@/components/CredentialStoreIndicator", () => ({ CredentialStoreIndicator: () => null }));
 vi.mock("./PortableBadge", () => ({ PortableBadge: () => null }));
@@ -72,6 +74,7 @@ describe("StatusBar — severity, disk mount and host attention", () => {
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
     useHostMonitorAlerts.setState({ hosts: [] });
+    useMonitorDownAlerts.setState({ downIds: [] });
     ({ transport, teardown: teardownMonitors } = installMonitorHarness());
     await ensureMonitorsSubscribed();
     useAppStore.setState({ connectMonitoring: vi.fn(() => Promise.resolve()) });
@@ -177,6 +180,52 @@ describe("StatusBar — severity, disk mount and host attention", () => {
     expect(dotTone("error")).toBe(true);
     expect(q("monitoring-attention-dot")!.getAttribute("data-icon")).toBe("failure");
     expect(attentionMenuGlyph("other")).toBe("failure");
+  });
+
+  it("keeps the host count when every host is only in doubt (#9915)", async () => {
+    useHostMonitorAlerts.setState({
+      hosts: [
+        { key: "a", host: "build-box-01", reason: "offline" },
+        { key: "b", host: "build-box-02", reason: "offline" },
+      ],
+    });
+    await render({}, {});
+    expect(statusBarCountForms(q("monitoring-attention")!)).toEqual({
+      full: "2 hosts need a look",
+      short: "2",
+    });
+  });
+
+  it("shrinks to the down monitor, not the hosts, beside its red mark (#9915)", async () => {
+    useHostMonitorAlerts.setState({
+      hosts: [
+        { key: "a", host: "build-box-01", reason: "offline" },
+        { key: "b", host: "build-box-02", reason: "offline" },
+      ],
+    });
+    // Listed before the monitor list loads, so it counts as down.
+    useMonitorDownAlerts.setState({ downIds: ["shop"] });
+    await render({}, {});
+    expect(dotTone("error")).toBe(true);
+    expect(statusBarCountForms(q("monitoring-attention")!)).toEqual({
+      full: "2 hosts need a look · 1 monitor down",
+      short: "1",
+    });
+  });
+
+  it("shrinks to the critical hosts beside the red mark (#9915)", async () => {
+    useHostMonitorAlerts.setState({
+      hosts: [
+        { key: "a", host: "build-box-01", reason: "offline" },
+        { key: "b", host: "build-box-02", reason: "critical", metric: "disk", value: 97 },
+        { key: "c", host: "build-box-03", reason: "critical", metric: "disk", value: 98 },
+      ],
+    });
+    await render({}, {});
+    expect(statusBarCountForms(q("monitoring-attention")!)).toEqual({
+      full: "3 hosts need a look",
+      short: "2",
+    });
   });
 
   it("shows no attention chip when host alerts are off", async () => {

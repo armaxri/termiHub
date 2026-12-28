@@ -60,7 +60,38 @@ const STATES = {
     "A popover row hovered: its tooltip opens beside the popover, not on the rows around it.",
   "bar-with-editor":
     "The busy bar plus a file editor's items (#8718): is anything cut, and do the editor items leave in rank order?",
+  "bar-agent-failed":
+    "The busy bar with 3 agents connected and 1 failed (#9915): does the shrunk agents chip read 1 beside its red mark, never 3?",
 } as const;
+
+/** The window the failed-agent bar is graded at (#9915): where the agents chip shrinks. */
+const AGENT_FAILED_WINDOWS = [{ width: 800, height: 600 }];
+
+/** The busy bar's agents (#9915): 3 connected and 1 whose connection failed. */
+const AGENTS_ONE_FAILED = {
+  agents: [
+    ...["lab", "edge", "rack"].map((id) => ({
+      id: `agent-${id}`,
+      name: `Agent ${id}`,
+      config: { host: `${id}.example.com`, port: 22, username: "ops", authMethod: "password" },
+      agentSettings: {},
+      isExpanded: false,
+      connectionState: "connected",
+    })),
+    {
+      id: "agent-down",
+      name: "Build server behind the VPN",
+      config: { host: "down.example.com", port: 22, username: "ops", authMethod: "password" },
+      agentSettings: {},
+      isExpanded: false,
+      connectionState: "disconnected",
+      lastError: "[thub-code:unreachable] connect timed out",
+    },
+  ],
+  sessions: {},
+  definitions: {},
+  folders: {},
+};
 
 /** The windows the busy bar plus editor is graded at (#8718). */
 const EDITOR_WINDOWS = [
@@ -108,11 +139,11 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
-async function boot(page: Page): Promise<void> {
+async function boot(page: Page, extra: Partial<VisualScenario> = {}): Promise<void> {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.addInitScript(() => {
-    window.__VISUAL_SCENARIO__ = { populated: true, statusBarBusy: true };
-  });
+  await page.addInitScript((more) => {
+    window.__VISUAL_SCENARIO__ = { populated: true, statusBarBusy: true, ...more };
+  }, extra);
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
   // Under about 570 px the sidebar is a closed drawer (#8770), so wait for the
@@ -356,9 +387,12 @@ test.beforeAll(() => {
       Object.entries(STATES).map(([name, situation]) => ({
         name,
         situation,
-        screenshots: (name === "bar-with-editor" ? EDITOR_WINDOWS : WINDOWS).map(
-          (w) => `${name}--${w.width}x${w.height}.png`
-        ),
+        screenshots: (name === "bar-with-editor"
+          ? EDITOR_WINDOWS
+          : name === "bar-agent-failed"
+            ? AGENT_FAILED_WINDOWS
+            : WINDOWS
+        ).map((w) => `${name}--${w.width}x${w.height}.png`),
       })),
       null,
       2
@@ -564,10 +598,16 @@ for (const viewport of WINDOWS) {
           const warning = el.hasAttribute("data-status-warning");
           // What is seen: a short form's label is there for screen readers only.
           const seen = el.cloneNode(true) as HTMLElement;
-          if (compact) seen.querySelectorAll(".status-bar__label").forEach((l) => l.remove());
+          // Shrunk, a count drawn for its mark replaces the leading one (#9915).
+          const unseen = compact
+            ? ".status-bar__label, .status-bar__count--full"
+            : ".status-bar__count--short";
+          seen.querySelectorAll(unseen).forEach((l) => l.remove());
           // Its meaning icon is drawn, before the number (#8756).
           const icon = el.querySelector("svg");
-          const number = el.querySelector(".status-bar__count");
+          const number = Array.from(el.querySelectorAll<HTMLElement>(".status-bar__count")).find(
+            (n) => n.getBoundingClientRect().width > 2
+          );
           const iconFirst =
             !!icon &&
             icon.getBoundingClientRect().width > 0 &&
@@ -933,6 +973,44 @@ for (const viewport of EDITOR_WINDOWS) {
       }
       await page.keyboard.press("Escape");
       await expect(panel).toBeHidden();
+    });
+  });
+}
+
+for (const viewport of AGENT_FAILED_WINDOWS) {
+  const size = `${viewport.width}x${viewport.height}`;
+  test.describe(`busy status bar with a failed agent at ${size}`, () => {
+    test.use({ viewport });
+
+    test("the shrunk agents chip shows the failed count beside its red mark (#9915)", async ({
+      page,
+    }) => {
+      await boot(page, { agentsView: AGENTS_ONE_FAILED });
+      const chip = page.locator("[data-testid=status-bar] [data-testid=agent-updates-indicator]");
+      await expect(chip).toHaveAttribute("aria-label", /^3 agents connected, 1 failed\b/u);
+      await settle(page);
+      await page.screenshot({ path: join(DIR, `bar-agent-failed--${size}.png`) });
+
+      const seen = await chip.evaluate((el) => ({
+        inPanel: !!el.closest("[data-testid=status-bar-overflow-panel]"),
+        compact: !!el.closest(".status-bar__slot--compact"),
+        // What is drawn: leaf spans with a box, not the screen-reader-only words.
+        visible: Array.from(el.querySelectorAll<HTMLElement>("span"))
+          .filter((s) => s.children.length === 0)
+          .filter((s) => s.checkVisibility({ visibilityProperty: true }))
+          .filter((s) => s.getBoundingClientRect().width > 2)
+          .map((s) => (s.textContent ?? "").trim())
+          .filter(Boolean),
+        red: !!el.querySelector("[data-testid=agent-updates-dot].attention-mark--error"),
+      }));
+      expect(seen.inPanel, "the agents chip stays in the bar").toBe(false);
+      expect(seen.red, "the agents chip carries the red mark").toBe(true);
+      if (seen.compact) {
+        // Shrunk: the 1 failed agent, never the 3 connected beside a red mark.
+        expect(seen.visible).toEqual(["1"]);
+      } else {
+        expect(seen.visible.join(" ")).toBe("3 agents connected · 1 failed");
+      }
     });
   });
 }

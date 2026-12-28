@@ -58,17 +58,25 @@ export interface StatusBarCountProps {
    * is the icon and the number, so the number never stands alone.
    */
   icon: ReactNode;
-  /** E.g. "2 services running · 1 error": the leading number stays in the short form. */
+  /** E.g. "2 services running · 1 error": the full form, unchanged by `shortCount`. */
   text: string;
+  /**
+   * The number the short form shows (#9915): the count the chip's attention
+   * mark is about ("3 agents connected · 1 failed" shrinks to 1 beside the red
+   * mark). Left out, the short form keeps the text's leading number.
+   */
+  shortCount?: number;
 }
 
 /**
- * A count's icon and text (#6390, #8756): the icon and the leading number
- * always show; the words after the number are the label that the item's short
- * form hides, so a shrunk count reads "icon 2", never a bare icon and never a
- * bare number.
+ * A count's icon and text (#6390, #8756): the icon and a number always show;
+ * the words after the number are the label that the item's short form hides,
+ * so a shrunk count reads "icon 2", never a bare icon and never a bare number.
+ * The short form's number is the leading one unless the caller passes the
+ * count its mark is about (#9915); then the full form's leading number goes
+ * to screen readers only, with the label, and the short number is drawn only.
  */
-export function StatusBarCount({ icon, text }: StatusBarCountProps) {
+export function StatusBarCount({ icon, text, shortCount }: StatusBarCountProps) {
   const match = /^(\S+)\s+(.+)$/.exec(text);
   if (!match)
     return (
@@ -77,11 +85,23 @@ export function StatusBarCount({ icon, text }: StatusBarCountProps) {
         <span className="status-bar__label">{text}</span>
       </>
     );
+  const short = shortCount === undefined ? match[1] : String(shortCount);
+  if (short === match[1])
+    return (
+      <>
+        {icon}
+        <span className="status-bar__count">{match[1]}</span>{" "}
+        <span className="status-bar__label">{match[2]}</span>
+      </>
+    );
   return (
     <>
       {icon}
-      <span className="status-bar__count">{match[1]}</span>{" "}
+      <span className="status-bar__count status-bar__count--full">{match[1]}</span>{" "}
       <span className="status-bar__label">{match[2]}</span>
+      <span className="status-bar__count status-bar__count--short" aria-hidden="true">
+        {short}
+      </span>
     </>
   );
 }
