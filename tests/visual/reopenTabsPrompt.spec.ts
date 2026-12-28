@@ -152,6 +152,16 @@ for (const viewport of WINDOWS) {
         expect.soft(box.x).toBeGreaterThanOrEqual(0);
         expect.soft(box.x + box.width).toBeLessThanOrEqual(viewport.width);
         expect.soft(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+
+        // The badge explains itself through the shared tooltip, reached by
+        // focus, never a native title (#9804). After the shot, so it shows the
+        // dialog as it opens.
+        const badge = page.locator(id("session-restore-tab-background-5"));
+        await expect(badge).not.toHaveAttribute("title", /.*/);
+        await badge.focus();
+        await expect(page.getByRole("tooltip")).toContainText(
+          "It kept running, and the tab reattaches to it."
+        );
       });
 
       // #8573: after a crash the prompt says the crash was why the tabs closed.
