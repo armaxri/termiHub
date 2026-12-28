@@ -117,15 +117,18 @@ async fn browse_rejects_bad_indexes() {
     .await;
     let fx = Fixture::new("1.0.0");
     let host = HostFacts::current();
-    for (path, needle) in [
-        ("/garbage", "malformed"),
-        ("/huge", "limit"),
-        ("/missing", "404"),
+    for (path, needle, kind) in [
+        ("/garbage", "malformed", "invalidIndex"),
+        ("/huge", "limit", "unreachable"),
+        ("/missing", "404", "unreachable"),
     ] {
         let err = browse(&server.url(path), P, &no_key(), &fx.manager, &host)
             .await
             .unwrap_err();
-        assert!(err.contains(needle), "{path}: {err}");
+        assert_eq!(err.kind(), kind, "{path}: {err}");
+        assert!(err.to_string().contains(needle), "{path}: {err}");
+        // The reason is the cause itself: no "could not fetch …" prefix (#9847).
+        assert!(!err.to_string().starts_with("could not"), "{path}: {err}");
     }
     // The production policy never talks plain HTTP.
     let err = browse(
@@ -137,7 +140,45 @@ async fn browse_rejects_bad_indexes() {
     )
     .await
     .unwrap_err();
-    assert!(err.contains("https"), "{err}");
+    assert_eq!(err.kind(), "unreachable", "{err}");
+    assert!(err.to_string().contains("https"), "{err}");
+}
+
+#[test]
+fn index_errors_serialize_as_a_typed_kind_and_message() {
+    for (err, kind) in [
+        (PluginIndexError::unreachable("offline"), "unreachable"),
+        (
+            PluginIndexError::SignatureMissing {
+                message: "offline".into(),
+            },
+            "signatureMissing",
+        ),
+        (
+            PluginIndexError::SignatureInvalid {
+                message: "offline".into(),
+            },
+            "signatureInvalid",
+        ),
+        (
+            PluginIndexError::InvalidIndex {
+                message: "offline".into(),
+            },
+            "invalidIndex",
+        ),
+        (
+            PluginIndexError::Other {
+                message: "offline".into(),
+            },
+            "other",
+        ),
+    ] {
+        assert_eq!(
+            serde_json::to_value(&err).unwrap(),
+            serde_json::json!({ "kind": kind, "message": "offline" })
+        );
+        assert_eq!(err.kind(), kind);
+    }
 }
 
 #[tokio::test]
@@ -335,13 +376,14 @@ async fn default_index_rejects_tampered_wrong_key_and_missing_signatures() {
     // The served index differs from the signed one by a single byte.
     let mut tampered = index.clone();
     tampered.push(b' ');
-    let cases: [(Vec<u8>, Option<Route>, &str); 4] = [
+    let cases: [(Vec<u8>, Option<Route>, &str, &str); 4] = [
         (
             tampered,
             Some(Route::Body(
                 sign_index(&test_index_key(1), &index).into_bytes(),
             )),
             "does not verify",
+            "signatureInvalid",
         ),
         (
             index.clone(),
@@ -349,21 +391,24 @@ async fn default_index_rejects_tampered_wrong_key_and_missing_signatures() {
                 sign_index(&test_index_key(2), &index).into_bytes(),
             )),
             "does not verify",
+            "signatureInvalid",
         ),
-        (index.clone(), None, "signature"),
+        (index.clone(), None, "signature", "signatureMissing"),
         (
             index.clone(),
             Some(Route::Body(b"<html>not found</html>".to_vec())),
             "malformed",
+            "signatureInvalid",
         ),
     ];
-    for (served, sig, needle) in cases {
+    for (served, sig, needle, kind) in cases {
         let server = signed_server(served, sig).await;
         let url = server.url("/index.json");
         let err = browse(&url, P, &trust_key1(true), &fx.manager, &host)
             .await
             .unwrap_err();
-        assert!(err.contains(needle), "{needle}: {err}");
+        assert_eq!(err.kind(), kind, "{needle}: {err}");
+        assert!(err.to_string().contains(needle), "{needle}: {err}");
         // A download re-verifies the index and refuses before fetching anything.
         let err = download_index_entry(
             &url,
@@ -402,7 +447,8 @@ async fn oversized_signature_is_refused() {
     )
     .await
     .unwrap_err();
-    assert!(err.contains("limit"), "{err}");
+    assert_eq!(err.kind(), "signatureMissing", "{err}");
+    assert!(err.to_string().contains("limit"), "{err}");
 }
 
 #[tokio::test]
@@ -451,7 +497,8 @@ async fn custom_index_may_be_unsigned_but_never_badly_signed() {
     )
     .await
     .unwrap_err();
-    assert!(err.contains("does not verify"), "{err}");
+    assert_eq!(err.kind(), "signatureInvalid", "{err}");
+    assert!(err.to_string().contains("does not verify"), "{err}");
 }
 
 #[tokio::test]
