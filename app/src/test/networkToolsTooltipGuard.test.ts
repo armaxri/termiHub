@@ -17,7 +17,7 @@ const FORWARDING = ["Button"];
  * Network tool files that still carry a native `title=`, from before this
  * guard. This list may only shrink: fix a file, then take it off.
  */
-const KNOWN_OFFENDERS = new Set(["components/NetworkTools/NetworkToolHistoryRow.tsx"]);
+const KNOWN_OFFENDERS = new Set<string>([]);
 
 /** The native titles of `file`, each prefixed with the file. */
 function offendersIn(file: string): string[] {
