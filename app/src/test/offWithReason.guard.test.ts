@@ -41,7 +41,8 @@ function sources(dir: string): string[] {
  *   Collapse / Expand all with no folders, a monitor not resolved yet, the
  *   serial lines before their first reading;
  * - the current choice or place: the folder a row is in, the current window,
- *   Move up on the first row and Move down on the last;
+ *   Move up on the first row and Move down on the last (a tab's or a tab group's
+ *   Move left / right says why, #9752);
  * - a placeholder line whose label is the message: "No bookmarks yet",
  *   "Reading drives…", Processes on a host that cannot list them;
  * - a shared toolbar's drop-down entries, whose callers give no reason.
@@ -57,7 +58,6 @@ const PLAIN_DISABLED_ROWS: Record<string, number> = {
   "components/StatusBar/MonitoringRefreshSubmenu.tsx": 1,
   "components/StatusBar/StatusBar.tsx": 2,
   "components/Terminal/SerialLineMenuItems.tsx": 1,
-  "components/Terminal/TabManagementMenu.tsx": 2,
   "components/Terminal/WindowPickerItems.tsx": 1,
   "components/ui/ResponsiveToolbar.tsx": 1,
   "components/ui/RowMenuItems.tsx": 2,

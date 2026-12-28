@@ -1276,6 +1276,13 @@ const en = {
   "drop.separator.newSession": "— new session {time} —",
   "drop.separator.reconnectedTelnet":
     "— reconnected {time} — new telnet session; the remote state was not restored",
+  // ── Why Move left / Move right is off in a tab or tab-group menu (#9752) ──
+  "tabMove.firstTab": "Already the first tab",
+  "tabMove.lastTab": "Already the last tab",
+  // Moves stop at the pinned boundary (#7060), like a drag.
+  "tabMove.pinnedBoundary": "Pinned tabs stay before the others",
+  "tabMove.firstGroup": "Already the first group",
+  "tabMove.lastGroup": "Already the last group",
   // ── Serial line control (#6753): menu rows and scrollback markers ──────
   "serialLine.rtsFlowControlled": "Hardware flow control drives RTS",
   "serialLine.marker.break": "— break sent {time} —",

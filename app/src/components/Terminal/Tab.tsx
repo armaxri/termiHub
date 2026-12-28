@@ -63,7 +63,7 @@ import { tabTooltipTitle } from "@/utils/tabTitleTruncation";
 import { TabTitle } from "./TabTitle";
 import { editorTabFile } from "./tabMenuCapabilities";
 import { editorTabTooltip } from "./editorTabFile";
-import { TabManagementMove } from "./TabManagementMenu";
+import { TabManagementMove, type MoveOffReasons } from "./TabManagementMenu";
 import type { TabGroupChoice, TabGroupMoveTarget } from "@/utils/tabGroupMove";
 import {
   TabMenuEntries,
@@ -264,6 +264,8 @@ interface TabProps {
   onMoveLeft?: () => void;
   /** Move the tab one place right (#4329). Omitted on the last tab. */
   onMoveRight?: () => void;
+  /** Why a left-out move is off (#9752): the pinned boundary; omitted, first / last. */
+  moveOffReasons?: MoveOffReasons;
   /** Split the tab out into a new panel (#4329). Omitted when it is alone in its panel. */
   onMoveToNewPanel?: () => void;
   /**
@@ -353,6 +355,7 @@ export function Tab({
   onMoveToWindow,
   onMovePanelToWindow,
   onMoveLeft,
+  moveOffReasons,
   onMoveRight,
   onMoveToNewPanel,
   moveTargets,
@@ -729,6 +732,7 @@ export function Tab({
       <TabManagementMove
         onMoveLeft={onMoveLeft}
         onMoveRight={onMoveRight}
+        moveOffReasons={moveOffReasons}
         onMoveToNewPanel={onMoveToNewPanel}
         moveTargets={moveTargets}
         onMoveToPanel={onMoveToPanel}
