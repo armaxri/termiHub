@@ -116,7 +116,7 @@ describe("useTransferEvents — one report per grouped copy (#9403)", () => {
     act(() => emit?.(progress));
   }
 
-  it("a folder upload with 12 permission failures raises one toast, with Retry failed", () => {
+  it("a folder upload with 12 dropped-connection failures raises one toast, with Retry failed", () => {
     const release = holdTransferGroup(SITE);
     const ids = Array.from({ length: 12 }, (_, i) => `up${i}`);
     for (const id of ids) registerGroupedTransfer(id, "sess-a", "upload", SITE);
@@ -124,7 +124,7 @@ describe("useTransferEvents — one report per grouped copy (#9403)", () => {
       send(
         settled(id, "error", {
           direction: "upload",
-          message: "permission denied",
+          message: "connection lost",
         })
       );
     }
@@ -140,9 +140,10 @@ describe("useTransferEvents — one report per grouped copy (#9403)", () => {
       link: { label: string };
     };
     expect(failure.title).toBe("Couldn't upload 12 files to /srv/app/site");
-    expect(failure.reason).toBe("permission denied");
+    expect(failure.reason).toBe("connection lost");
     expect(failure.next).toBe("Uploaded 0 of 12 files.");
-    expect(failure.action.label).toBe("Retry failed");
+    // Retry may fix a dropped connection; a permission failure gets no Retry (#9743).
+    expect(failure.action.label).toBe("Retry failed (12)");
     expect(failure.link.label).toBe("Show transfers");
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
     failure.action.onClick();
