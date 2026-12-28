@@ -4,6 +4,7 @@
  * active tab there. The keybinding action opens the palette on it.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { withTooltip } from "@/test/tooltip";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
@@ -53,7 +54,7 @@ function pickerRows(): HTMLElement[] {
 }
 
 async function render() {
-  await act(async () => root.render(React.createElement(CommandPalette)));
+  await act(async () => root.render(withTooltip(React.createElement(CommandPalette))));
   await flushAsync();
 }
 

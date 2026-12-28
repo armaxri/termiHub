@@ -4,6 +4,7 @@
  * every tab of this window there.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { withTooltip } from "@/test/tooltip";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
@@ -60,7 +61,7 @@ function pickerRows(): HTMLElement[] {
 }
 
 async function openPicker() {
-  await act(async () => root.render(React.createElement(CommandPalette)));
+  await act(async () => root.render(withTooltip(React.createElement(CommandPalette))));
   await flushAsync();
   typeInto("move all tabs");
   press("Enter");

@@ -597,7 +597,6 @@ export function KeyboardSettings({
             void exportCheatSheet(cheatSheetAllPlatforms ? "all" : "current", { experimental })
           }
           data-testid="keyboard-settings-export-pdf"
-          title="Save a one-page HTML cheat sheet of all shortcuts"
         >
           Save HTML cheat sheet
         </Button>

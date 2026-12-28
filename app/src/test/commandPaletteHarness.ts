@@ -7,6 +7,7 @@
  * `useConnectSavedConnection`, because Vitest hoists mocks per file.
  */
 import { vi, beforeEach, afterEach } from "vitest";
+import { withTooltip } from "@/test/tooltip";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
@@ -50,7 +51,7 @@ let root: Root;
  */
 export async function render() {
   await act(async () => {
-    root.render(React.createElement(CommandPalette));
+    root.render(withTooltip(React.createElement(CommandPalette)));
   });
   await flushAsync();
 }

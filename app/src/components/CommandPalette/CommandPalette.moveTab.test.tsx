@@ -4,6 +4,7 @@
  * through the tab menu's `moveTabToWindow` hand-off.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { withTooltip } from "@/test/tooltip";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
@@ -62,7 +63,7 @@ function pickerRows(): HTMLElement[] {
 }
 
 async function openPicker() {
-  await act(async () => root.render(React.createElement(CommandPalette)));
+  await act(async () => root.render(withTooltip(React.createElement(CommandPalette))));
   await flushAsync();
   typeInto("move tab to window");
   press("Enter");
@@ -127,7 +128,7 @@ describe("CommandPalette — Move tab to window… (#9476)", () => {
 
   it("opens on its picker from a bound key, as Go to tab… does (#9478)", async () => {
     act(() => useAppStore.getState().openCommandPalettePicker("move-tab"));
-    await act(async () => root.render(React.createElement(CommandPalette)));
+    await act(async () => root.render(withTooltip(React.createElement(CommandPalette))));
     await flushAsync();
     expect(q("command-palette-picker")?.textContent).toContain("Move tab to window…");
     expect(pickerRows()).toHaveLength(3);

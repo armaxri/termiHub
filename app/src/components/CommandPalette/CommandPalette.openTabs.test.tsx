@@ -5,6 +5,7 @@
  * lists only the open tabs.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { tooltipOf, withTooltip } from "@/test/tooltip";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
@@ -75,7 +76,7 @@ function sectionKeys(section: string): (string | undefined)[] {
 }
 
 async function render() {
-  await act(async () => root.render(React.createElement(CommandPalette)));
+  await act(async () => root.render(withTooltip(React.createElement(CommandPalette))));
   await flushAsync();
 }
 
@@ -308,6 +309,22 @@ describe("CommandPalette — Go to tab… keys and order (#8733)", () => {
     // Esc at the root list closes the palette.
     press("Escape", { cancelable: true });
     expect(useAppStore.getState().commandPaletteOpen).toBe(false);
+  });
+
+  it("is the shared ghost Button, its shared tooltip naming the key it shows (#9779)", async () => {
+    await enterGoToTab();
+    expect(picker()?.className).toContain("ui-btn--ghost");
+    expect(picker()?.getAttribute("title")).toBeNull();
+    expect(tooltipOf(picker())).toBe("Back to commands (Esc)");
+  });
+
+  it("says Backspace in its tooltip when Esc closes the palette (#9779)", async () => {
+    useAppStore.setState({ commandPaletteOpen: false });
+    await render();
+    act(() => useAppStore.getState().openGoToTab());
+    await flushAsync();
+    expect(picker()?.getAttribute("title")).toBeNull();
+    expect(tooltipOf(picker())).toBe("Back to commands (Backspace)");
   });
 
   it("Esc closes a palette that opened on the picker", async () => {

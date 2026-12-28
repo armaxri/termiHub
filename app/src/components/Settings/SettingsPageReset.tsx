@@ -121,7 +121,7 @@ export function SettingsPageReset({
         icon={<RotateCcw size={ICON_SIZE.xs} aria-hidden="true" />}
         onClick={handleReset}
         data-testid="settings-page-reset"
-        title={hint}
+        tooltip={hint}
       >
         Reset this page ({total} changed)
       </Button>

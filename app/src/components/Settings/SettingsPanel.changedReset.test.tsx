@@ -5,6 +5,7 @@ import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { TooltipProvider } from "@/components/ui";
+import { tooltipOf } from "@/test/tooltip";
 import { clearOverrides, getOverrides, setOverrides } from "@/services/keybindings";
 import { showUndoToast } from "@/utils/undoableDelete";
 import { SettingsPanel } from "./SettingsPanel";
@@ -189,7 +190,8 @@ describe("SettingsPanel — changed chip and resets (#8912)", () => {
       const button = byTestId("settings-page-reset");
       expect(button?.textContent).toBe("Reset this page (3 changed)");
       // The page's one reset keeps the old button's reason as its tooltip.
-      expect(button?.getAttribute("title")).toContain("shell, tmux, vim");
+      expect(tooltipOf(button)).toContain("shell, tmux, vim");
+      expect(button?.getAttribute("title")).toBeNull();
       // No second, red reset for the shortcuts alone.
       expect(byTestId("keyboard-settings-reset-all")).toBeNull();
       await click("settings-page-reset");
@@ -244,7 +246,7 @@ describe("SettingsPanel — changed chip and resets (#8912)", () => {
       await click("settings-nav-terminal");
 
       expect(byTestId("settings-page-reset")?.textContent).toBe("Reset this page (1 changed)");
-      expect(byTestId("settings-page-reset")?.getAttribute("title")).toBeNull();
+      expect(tooltipOf(byTestId("settings-page-reset"))).toBeNull();
       await click("settings-page-reset");
       expect(getOverrides()).toEqual(SHORTCUTS);
       expect(currentSettingsView().keybindingOverrides).toEqual(SHORTCUTS);

@@ -5,6 +5,7 @@
  * (#7237), including a starred one kept while its agent is offline.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { withTooltip } from "@/test/tooltip";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
@@ -71,7 +72,7 @@ function enter() {
 
 async function render(connections: SavedConnection[]) {
   seedConnectionsRegion({ connections });
-  await act(async () => root.render(React.createElement(CommandPalette)));
+  await act(async () => root.render(withTooltip(React.createElement(CommandPalette))));
   await flushAsync();
 }
 
