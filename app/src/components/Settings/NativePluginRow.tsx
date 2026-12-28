@@ -50,6 +50,9 @@ export function openSessionsLabel(count: number): string {
   return `${count} open session${count === 1 ? "" : "s"}`;
 }
 
+/** Why the trust and reduced-isolation buttons are off (#9849). */
+const NATIVE_OFF_REASON = "Turn on “Enable native plugins” above first.";
+
 /** Props for {@link NativePluginRow}. */
 export interface NativePluginRowProps {
   plugin: InstalledPlugin;
@@ -137,7 +140,7 @@ export function NativePluginRow({
       size="sm"
       icon={<ShieldCheck size={ICON_SIZE.sm} />}
       onClick={() => (accessStale ? setReviewAccess(true) : onTrust(plugin, legacyAbi))}
-      disabled={!nativeEnabled}
+      disabledReason={nativeEnabled ? null : NATIVE_OFF_REASON}
       errorToast={false}
       aria-label={accessStale ? `Review permissions for ${name}` : `Trust ${name}`}
       data-testid={`native-plugin-trust-${id}`}
@@ -155,7 +158,7 @@ export function NativePluginRow({
       size="sm"
       icon={<ShieldAlert size={ICON_SIZE.sm} />}
       onClick={() => setConfirmReduced(true)}
-      disabled={!nativeEnabled}
+      disabledReason={nativeEnabled ? null : NATIVE_OFF_REASON}
       data-testid={`native-plugin-load-reduced-${id}`}
     >
       Load with reduced isolation…

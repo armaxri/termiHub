@@ -17,6 +17,18 @@ export interface PluginUrlInstallProps {
   onReady: (review: DownloadedPackageReview) => void;
 }
 
+/**
+ * Why "Download & review…" is off (#9849): a field is still empty, or one
+ * holds a value its own error line rejects.
+ */
+function downloadOffReason(url: string, sha: string, ready: boolean): string | null {
+  if (ready) return null;
+  if (url.trim() === "" || sha.trim() === "") {
+    return "Enter the package URL and its SHA-256 checksum.";
+  }
+  return "Correct the URL or the checksum above.";
+}
+
 const SHA256_RE = /^[0-9a-fA-F]{64}$/;
 
 /** Inline validation for the URL field; `null` when valid or still empty. */
@@ -99,7 +111,7 @@ export function PluginUrlInstall({ id, onReady }: PluginUrlInstallProps) {
         <Button
           variant="secondary"
           size="sm"
-          disabled={!ready}
+          disabledReason={downloadOffReason(url, sha, ready)}
           onClick={handleDownload}
           errorToast={false}
           data-testid="plugin-url-install-download"

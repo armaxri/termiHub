@@ -1,8 +1,8 @@
-import { CircleCheck, Cpu, Download } from "lucide-react";
+import { Cpu, Download } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { BLOCKED_GLYPH } from "@/components/Sidebar/wordMark";
 import type { PluginIndexEntryView } from "@/types/plugin";
-import { Badge, Button, type BadgeTone } from "@/components/ui";
+import { Badge, Button, Tooltip, type BadgeProps, type BadgeTone } from "@/components/ui";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Props for {@link PluginCatalogEntryCard}. */
@@ -18,59 +18,80 @@ export interface PluginCatalogEntryCardProps {
 }
 
 /**
- * A badge's tone: `ok` fits this computer, `warn` wants a look, `blocked`
- * holds the install back (wrong ABI, platform or toolchain).
+ * A badge's tone: `warn` wants a look, `blocked` holds the install back (not
+ * for this computer, needs a newer termiHub, built for another termiHub). A
+ * fit that passed draws no badge at all (#9849).
  */
-type CompatTone = "ok" | "warn" | "blocked";
+type CompatTone = "warn" | "blocked";
 
 interface CompatibilityBadge {
   key: string;
   tone: CompatTone;
   label: string;
-  title: string;
+  /** The plain-words explanation, shown in the shared Tooltip. */
+  detail: string;
 }
 
-/** The compatibility badges for one entry: ABI, platform, toolchain, native. */
+/**
+ * The compatibility badges for one entry, only for what the user needs to
+ * know: a blocker or a warning, in plain words. An entry that fits this
+ * computer shows none, so a real blocker is not lost among build jargon (#9849).
+ */
 function compatibilityBadges(view: PluginIndexEntryView): CompatibilityBadge[] {
   const { entry } = view;
-  const badges: CompatibilityBadge[] = [
-    {
+  const badges: CompatibilityBadge[] = [];
+  if (!view.abiCompatible) {
+    badges.push({
       key: "abi",
-      tone: view.abiCompatible ? "ok" : "blocked",
-      label: `ABI ${entry.minHostAbi}`,
-      title: view.abiCompatible
-        ? `Needs plugin ABI ${entry.minHostAbi}; this termiHub provides ${view.hostAbi}.`
-        : `Needs plugin ABI ${entry.minHostAbi}; this termiHub only provides ${view.hostAbi}.`,
-    },
-    {
+      tone: "blocked",
+      label: "Needs a newer termiHub",
+      detail: "This plugin needs a newer version of termiHub. Update termiHub to install it.",
+    });
+  }
+  if (!view.platformSupported) {
+    const platforms = [...new Set(entry.packages.flatMap((p) => p.platforms))].join(", ");
+    badges.push({
       key: "platform",
-      tone: view.platformSupported ? "ok" : "blocked",
-      label: view.platformSupported ? "This computer" : "Not for this computer",
-      title: `Packages: ${entry.packages.flatMap((p) => p.platforms).join(", ")}. This computer: ${view.hostPlatform}.`,
-    },
-  ];
-  if (entry.native) {
-    const toolchain: Record<string, Omit<CompatibilityBadge, "key">> = {
-      match: {
-        tone: "ok",
-        label: "Toolchain match",
-        title: `Built with ${entry.toolchain?.rustc ?? ""}, the same Rust toolchain as this termiHub.`,
-      },
-      mismatch: {
-        tone: "blocked",
-        label: "Toolchain mismatch",
-        title: `Built with ${entry.toolchain?.rustc ?? ""} (panic=${entry.toolchain?.panicStrategy ?? ""}); this termiHub would refuse to load it.`,
-      },
-      undeclared: {
-        tone: "warn",
-        label: "Toolchain unknown",
-        title: "The index lists no build toolchain; termiHub checks it when the plugin loads.",
-      },
-    };
-    const t = toolchain[view.toolchain];
-    if (t) badges.push({ key: "toolchain", ...t });
+      tone: "blocked",
+      label: "Not for this computer",
+      detail: `There is no package for this computer. It is offered for: ${platforms}.`,
+    });
+  }
+  if (entry.native && view.toolchain === "mismatch") {
+    badges.push({
+      key: "toolchain",
+      tone: "blocked",
+      label: "Built for another termiHub",
+      detail:
+        "It was built for a different termiHub build, so this termiHub would refuse to load it.",
+    });
+  }
+  if (entry.native && view.toolchain === "undeclared") {
+    badges.push({
+      key: "toolchain",
+      tone: "warn",
+      label: "Build not checked yet",
+      detail:
+        "The plugin index does not say how this plugin was built. termiHub checks it when the plugin loads.",
+    });
   }
   return badges;
+}
+
+/** What the Native badge explains in its tooltip. */
+const NATIVE_DETAIL =
+  "Runs native code in a sandboxed plugin process. Needs “Enable native plugins” turned on in “Settings ▸ Plugins” and a per-plugin trust acknowledgement.";
+
+/**
+ * A badge with its explanation in the shared {@link Tooltip}, focusable so a
+ * keyboard user can open it (the Badge doc allows `tabIndex={0}` for this).
+ */
+function ExplainedBadge({ detail, ...props }: BadgeProps & { detail: string }) {
+  return (
+    <Tooltip content={detail}>
+      <Badge tabIndex={0} {...props} />
+    </Tooltip>
+  );
 }
 
 /** The status line + action label for the entry's install state. */
@@ -103,18 +124,16 @@ function installState(
  * the circle-! (#8235, #8239). Red stays for a failure.
  */
 const TONE_ICON = {
-  ok: CircleCheck,
   warn: MEANING_ICONS.warning,
   blocked: BLOCKED_GLYPH,
 } as const satisfies Record<CompatTone, unknown>;
 
 /**
- * A compatibility badge's shared badge tone (#9674): a fit passed, a look is
- * wanted, or the install is held back. Held back is amber like the sidebar's
+ * A compatibility badge's shared badge tone (#9674): a look is wanted, or the
+ * install is held back. Held back is amber like the sidebar's
  * Blocked mark (#8239), never the failure red.
  */
 const COMPAT_BADGE_TONE = {
-  ok: "success",
   warn: "warning",
   blocked: "warning",
 } as const satisfies Record<CompatTone, BadgeTone>;
@@ -132,6 +151,7 @@ export function PluginCatalogEntryCard({
 }: PluginCatalogEntryCardProps) {
   const { entry } = view;
   const { status, action } = installState(view, liveInstalledVersion);
+  const badges = compatibilityBadges(view);
   const current = liveInstalledVersion === entry.version;
   const installable = view.installable && !current;
   // Already-installed states speak for themselves in the status line; only a
@@ -150,35 +170,37 @@ export function PluginCatalogEntryCard({
         <span className="plugin-catalog__entry-name">{entry.name}</span>
         <span className="plugin-catalog__entry-version">v{entry.version}</span>
         {entry.native && (
-          <Badge
+          <ExplainedBadge
             tone="warning"
             icon={<Cpu size={ICON_SIZE.xs} />}
-            title="Runs native code in a sandboxed plugin process. Needs “Enable native plugins” turned on in “Settings ▸ Plugins” and a per-plugin trust acknowledgement."
+            detail={NATIVE_DETAIL}
             data-testid={`plugin-catalog-native-${entry.id}`}
           >
             Native
-          </Badge>
+          </ExplainedBadge>
         )}
         <span className="plugin-catalog__entry-author">by {entry.author}</span>
       </div>
       <p className="plugin-catalog__entry-desc">{entry.description}</p>
-      <div className="plugin-catalog__badges">
-        {compatibilityBadges(view).map((b) => {
-          const Icon = TONE_ICON[b.tone];
-          return (
-            <Badge
-              key={b.key}
-              tone={COMPAT_BADGE_TONE[b.tone]}
-              icon={<Icon size={ICON_SIZE.xs} />}
-              title={b.title}
-              data-testid={`plugin-catalog-${b.key}-${entry.id}`}
-              data-tone={b.tone}
-            >
-              {b.label}
-            </Badge>
-          );
-        })}
-      </div>
+      {badges.length > 0 && (
+        <div className="plugin-catalog__badges">
+          {badges.map((b) => {
+            const Icon = TONE_ICON[b.tone];
+            return (
+              <ExplainedBadge
+                key={b.key}
+                tone={COMPAT_BADGE_TONE[b.tone]}
+                icon={<Icon size={ICON_SIZE.xs} />}
+                detail={b.detail}
+                data-testid={`plugin-catalog-${b.key}-${entry.id}`}
+                data-tone={b.tone}
+              >
+                {b.label}
+              </ExplainedBadge>
+            );
+          })}
+        </div>
+      )}
       <div className="plugin-catalog__entry-foot">
         {status && (
           <span
