@@ -7,4 +7,4 @@
   layout here**. The saved tunnel, file server, automation or workspace goes into that
   folder, so there is no need to drag it in afterwards (#9823).
 
-<!-- system-test-gap: #9834 a real-app test that saves a tunnel and a file server from a folder's menu; covered by sidebar, editor and store tests -->
+<!-- system-test: tests/system/tests/test_services_order_folders.py -->

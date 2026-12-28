@@ -29,6 +29,15 @@ each step.
    Undo window, it is gone: its tunnel is at
    the group's top level and its subfolder is a top-level folder.
 
+**New … here** (:meth:`TestServicesOrderFolders.test_new_here_lands_in_the_folder`,
+#9834, from #9823):
+
+1. A tunnel folder's row menu ▸ **New tunnel ▸ Reach something through a
+   server** opens the tunnel editor; saved, the tunnel's ``folderId`` in the
+   store and in ``tunnels.json`` is that folder, and its row shows inside it.
+2. A file-server folder's row menu ▸ **New file server ▸ HTTP** does the same
+   for a file server (``embedded_servers.json``).
+
 Seeds are written while the app is down. The pure helpers are tested app-free
 at the bottom of the file. Marked ``integration``: the live class needs the
 built test-bridge app.
@@ -44,7 +53,7 @@ from typing import Any, Optional
 
 import pytest
 
-from termihub_harness import SidebarUi, SystemTest
+from termihub_harness import ConnectionsUi, SidebarUi, SystemTest
 from termihub_harness.ui.embedded_services import EmbeddedServicesUi, served_folder
 
 TUNNELS_FILE = "tunnels.json"
@@ -66,6 +75,21 @@ CTX_NEW_SUBFOLDER = "context-folder-new-subfolder"
 CTX_FOLDER_DELETE = "context-folder-delete"
 CONFIRM_DIALOG = "confirm-delete-dialog"
 CONFIRM_DELETE = "confirm-delete-confirm"
+#: A Services folder's New tunnel ▸ / New file server ▸ (#9823): the submenu
+#: trigger, and its entries ``context-folder-new-<New ▾ entry id>``.
+CTX_NEW_TUNNEL = "context-folder-new-tunnel"
+CTX_NEW_FILE_SERVER = "context-folder-new-file-server"
+CTX_NEW_PREFIX = "context-folder-new"
+#: The tunnel editor (``TunnelEditor``) a folder's New tunnel ▸ opens.
+TUNNEL_EDITOR_TITLE = "tunnel-editor-title"
+TUNNEL_EDITOR_NAME = "tunnel-editor-name"
+TUNNEL_EDITOR_SSH = "tunnel-editor-ssh-connection"
+TUNNEL_EDITOR_LOCAL_PORT = "tunnel-editor-local-port"
+TUNNEL_EDITOR_REMOTE_HOST = "tunnel-editor-remote-host"
+TUNNEL_EDITOR_REMOTE_PORT = "tunnel-editor-remote-port"
+TUNNEL_EDITOR_SAVE = "tunnel-editor-save"
+#: The local tunnel's title in its editor (``service.new.local``).
+LOCAL_TUNNEL_TITLE = "Reach something through a server"
 UNDO_TOAST = "folder-delete-undo-toast"
 #: ``showUndoToast`` tags the toast's button ``<toast testid>-undo``.
 UNDO = f"{UNDO_TOAST}-undo"
@@ -230,6 +254,20 @@ def move_folder_testid(kind: str, item_id: str, folder_id: Optional[str] = None)
     return base if folder_id is None else f"{base}-{folder_id}"
 
 
+def folder_new_entry_testid(entry: str) -> str:
+    """A folder's New … ▸ entry for the New ▾ entry ``entry`` (``tunnel-local``)."""
+    return f"{CTX_NEW_PREFIX}-{entry}"
+
+
+def named(items: Any, name: str) -> Optional[dict[str, Any]]:
+    """The record called ``name`` in a list of records, or ``None``."""
+    if not isinstance(items, list):
+        return None
+    return next(
+        (i for i in items if isinstance(i, dict) and i.get("name") == name), None
+    )
+
+
 def folder_row_testid(folder_id: str) -> str:
     """A Services folder row (``service-folder-toggle-<id>``)."""
     return f"service-folder-toggle-{folder_id}"
@@ -242,7 +280,9 @@ def folder_more_testid(folder_id: str) -> str:
 
 # ── Live suite ───────────────────────────────────────────────────────────────
 @pytest.mark.integration
-class TestServicesOrderFolders(EmbeddedServicesUi, SidebarUi, SystemTest):
+class TestServicesOrderFolders(
+    ConnectionsUi, EmbeddedServicesUi, SidebarUi, SystemTest
+):
     """Order the services, file them in folders; it all survives a restart."""
 
     def reset_before_rerun(self) -> None:
@@ -508,6 +548,34 @@ class TestServicesOrderFolders(EmbeddedServicesUi, SidebarUi, SystemTest):
             what="the folder row to go",
         )
 
+    def _new_here(self, folder_id: str, trigger: str, entry: str) -> None:
+        """The folder row menu's New … ▸ ``entry`` (#9823)."""
+        self._row_menu(
+            folder_row_testid(folder_id),
+            folder_more_testid(folder_id),
+            [trigger, folder_new_entry_testid(entry)],
+        )
+
+    def _expect_saved_in(self, kind: str, name: str, folder_id: str) -> str:
+        """The store and the file hold ``name`` in ``folder_id``; its id.
+
+        Its row shows one level below the folder's (the group is level 1).
+        """
+        item = self.wait(
+            lambda: named(self.driver.get_state(STATE_KEY[kind]), name),
+            what=f"the {kind} {name!r} in the store",
+        )
+        item_id = str(item["id"])
+        self._expect_members(kind, [item_id], {item_id: folder_id}, "its save")
+        self.wait(
+            lambda: (
+                self.driver.get_attribute(row_testid(kind, item_id), "aria-level")
+                == "3"
+            ),
+            what=f"the row of {name!r} inside its folder",
+        )
+        return item_id
+
     # ── the order ────────────────────────────────────────────────────────────
     def test_order_survives_restart(self):
         tunnels, servers = self._seed(user_order=False)
@@ -667,6 +735,60 @@ class TestServicesOrderFolders(EmbeddedServicesUi, SidebarUi, SystemTest):
         # The file servers' folder was not touched.
         self._expect_members(SERVER, servers, server_members, "the delete")
 
+    # ── New … here (#9834) ───────────────────────────────────────────────────
+    def test_new_here_lands_in_the_folder(self):
+        tunnels, servers = self._seed(user_order=True)
+        tag = uuid.uuid4().hex[:6]
+
+        # The tunnel needs a saved SSH connection to name; it is never started,
+        # so nothing listens behind it. Its option value is its name.
+        ssh = f"svcord-ssh-{tag}"
+        self.switch_to_connections_sidebar()
+        self.create_ssh_connection(
+            ssh, host="127.0.0.1", port=22, username="svcord", connect=False
+        )
+        self.wait(
+            lambda: self.find_connection(ssh) is not None, what="the SSH connection"
+        )
+        self.open_services_sidebar()
+
+        # 1. A tunnel folder's New tunnel ▸ Reach something through a server.
+        folder_id = self._create_folder(TUNNEL, f"Here {tag}")
+        self._new_here(folder_id, CTX_NEW_TUNNEL, "tunnel-local")
+        self.wait(
+            lambda: self.driver.exists(TUNNEL_EDITOR_NAME), what="the tunnel editor"
+        )
+        title = self.driver.get_text(TUNNEL_EDITOR_TITLE) or ""
+        assert LOCAL_TUNNEL_TITLE in title, f"the tunnel editor is titled {title!r}"
+        tunnel_name = f"Made here {tag}"
+        self.driver.type(TUNNEL_EDITOR_NAME, tunnel_name)
+        self.wait(
+            lambda: self._try_select(TUNNEL_EDITOR_SSH, ssh),
+            what="the SSH connection option to load",
+        )
+        self.driver.type(TUNNEL_EDITOR_LOCAL_PORT, str(self.free_port()))
+        self.driver.type(TUNNEL_EDITOR_REMOTE_HOST, "127.0.0.1")
+        self.driver.type(TUNNEL_EDITOR_REMOTE_PORT, "5432")
+        self.driver.click(TUNNEL_EDITOR_SAVE)
+        self._expect_saved_in(TUNNEL, tunnel_name, folder_id)
+        # The seeded tunnels stay where they were.
+        self._expect_members(TUNNEL, tunnels, dict.fromkeys(tunnels), "the new tunnel")
+
+        # 2. A file-server folder's New file server ▸ HTTP.
+        server_folder = self._create_folder(SERVER, f"Shares here {tag}")
+        self._new_here(server_folder, CTX_NEW_FILE_SERVER, "server-http")
+        self.wait(
+            lambda: self.driver.exists(self.DIALOG_NAME),
+            what="the file server editor",
+        )
+        server_name = f"Shared here {tag}"
+        self.fill_editor(server_name, port=self.free_port())
+        self.driver.click(self.DIALOG_SAVE)
+        self._expect_saved_in(SERVER, server_name, server_folder)
+        self._expect_members(
+            SERVER, servers, dict.fromkeys(servers), "the new file server"
+        )
+
 
 # ── App-free tests of the helpers ────────────────────────────────────────────
 def test_seed_ids_are_unique_per_tag_and_kind():
@@ -713,6 +835,11 @@ def test_folder_lookups_and_membership():
     items = [{"id": "a", "folderId": "f1"}, {"id": "b"}, {"id": "c", "folderId": None}]
     assert membership(items, ["a", "b", "c"]) == {"a": "f1", "b": None, "c": None}
     assert membership(None, ["a"]) == {}
+    assert named([{"name": "x"}, "junk", {"name": "y", "id": 1}], "y") == {
+        "name": "y",
+        "id": 1,
+    }
+    assert named(None, "y") is None
 
 
 def test_reorder_chord_per_platform():
@@ -730,3 +857,5 @@ def test_test_ids_name_each_row_and_menu_entry():
     assert move_folder_testid(SERVER, "s", "f") == "server-more-move-folder-s-f"
     assert folder_row_testid("f") == "service-folder-toggle-f"
     assert folder_more_testid("f") == "service-folder-more-f"
+    assert folder_new_entry_testid("tunnel-local") == "context-folder-new-tunnel-local"
+    assert folder_new_entry_testid("server-http") == "context-folder-new-server-http"
