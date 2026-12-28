@@ -5,6 +5,7 @@
  * and leaves this window's tabs and sessions running.
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import type { CredentialResolution } from "@/utils/resolveConnectionCredential";
 
 const openWindow = vi.fn((..._args: unknown[]) => Promise.resolve("win-2"));
 vi.mock("@/services/api", async (importOriginal) => ({
@@ -24,8 +25,9 @@ vi.mock("@/store/restoreHelpers", async (importOriginal) => ({
   teardownAllSessions: (...args: unknown[]) => teardown(...args),
 }));
 
-const resolveCredential = vi.fn((..._args: unknown[]) =>
-  Promise.resolve({ password: null, usedStoredCredential: false, credentialType: "password" })
+const resolveCredential = vi.fn(
+  (..._args: unknown[]): Promise<CredentialResolution> =>
+    Promise.resolve({ password: null, usedStoredCredential: false, credentialType: "password" })
 );
 vi.mock("@/utils/resolveConnectionCredential", () => ({
   resolveConnectionCredential: (...args: unknown[]) => resolveCredential(...args),
@@ -202,6 +204,14 @@ describe("launchWorkspaceInNewWindow (#9152)", () => {
       expect.objectContaining({ title: "Couldn't open workspace in a new window" })
     );
     expect(getAllTabsAcrossGroupTrees().map((t) => t.sessionId)).toEqual(["sess-0"]);
+    // Retry opens it in a new window again, not as a Launch.
+    loadWorkspace.mockResolvedValueOnce({ id: "ws-1", name: "sshtest", tabGroups: [group("a")] });
+    const [{ retry }] = vi.mocked(toast.failure).mock.calls[0] as unknown as [
+      { retry: () => void },
+    ];
+    retry();
+    await vi.waitFor(() => expect(openWindow).toHaveBeenCalledTimes(1));
+    expect(teardown).not.toHaveBeenCalled();
   });
 });
 
@@ -245,8 +255,8 @@ describe("launchWorkspaceInNewWindow runs the same launch preparation as Launch 
     expect(resolveCredential).not.toHaveBeenCalled();
     // The cancel is said, not silent.
     expect(vi.mocked(toast.info)).toHaveBeenCalledWith(
-      "Launch of “Agents” cancelled",
-      expect.objectContaining({ id: "workspace-launch-cancelled" })
+      "Launch of “Agents” canceled",
+      expect.objectContaining({ id: "workspace-launch-canceled" })
     );
     expect(useAppStore.getState().launchingWorkspaceId).toBeNull();
   });

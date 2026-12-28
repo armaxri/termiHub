@@ -13,7 +13,7 @@ import type {
   TransferViewMeta,
 } from "@/types/terminal";
 import { hasTabTerminalOptions } from "@/utils/tabTerminalOptions";
-import type { TabHandoffRecord, HandoffTab } from "@/types/window";
+import type { TabHandoffRecord, HandoffTab, WindowLaunchContext } from "@/types/window";
 import { MAIN_WINDOW_LABEL } from "@/types/window";
 import type { WorkspaceTabGroupDef, WorkspaceWindowDef } from "@/types/workspace";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -97,14 +97,18 @@ export async function captureAllWindows(
  * label by its logical window id.
  */
 async function spawnPlanSecondaryWindows(
-  plan: WindowRestorePlanEntry[]
+  plan: WindowRestorePlanEntry[],
+  launch: WindowLaunchContext | undefined
 ): Promise<Map<string, string>> {
   const spawned = new Map<string, string>();
   for (const entry of plan) {
     if (entry.isMain) continue;
     try {
       // The window opens where it was saved (#7057), clamped onto a monitor.
-      const restore = entry.tabGroups.length > 0 ? { tabGroups: entry.tabGroups } : undefined;
+      const restore =
+        entry.tabGroups.length > 0
+          ? { tabGroups: entry.tabGroups, ...(launch ? { launch } : {}) }
+          : undefined;
       let label: string;
       if (entry.geometry) {
         label = await openWindow(undefined, restore, undefined, entry.geometry);
@@ -148,12 +152,15 @@ async function focusRestoredWindow(
  * and return the tab group defs that belong in **this** (main) window, in saved
  * order. A legacy save with no window dimension yields a single main entry, so
  * this returns every group and spawns nothing — the back-compat path. Once the
- * windows are open, the one saved as focused gets focus again (#8684).
+ * windows are open, the one saved as focused gets focus again (#8684). A
+ * workspace launch passes its prepared `launch` context, which each seeded
+ * window receives (#9800).
  */
 export async function restoreWindowedLayout(
-  plan: WindowRestorePlanEntry[]
+  plan: WindowRestorePlanEntry[],
+  launch?: WindowLaunchContext
 ): Promise<WorkspaceTabGroupDef[]> {
-  const spawned = await spawnPlanSecondaryWindows(plan);
+  const spawned = await spawnPlanSecondaryWindows(plan, launch);
   const mainEntry = plan.find((entry) => entry.isMain);
   // The main window goes back to its saved position and size (#7057).
   if (mainEntry?.geometry) {

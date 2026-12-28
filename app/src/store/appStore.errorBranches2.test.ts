@@ -568,10 +568,10 @@ describe("appStore — launchWorkspace credential-resolution branches (#2983)", 
     expect(useAppStore.getState().launchingWorkspaceId).toBeNull();
     // The cancel is said (#9800): nothing opened, and this says why.
     expect(mockToast.info).toHaveBeenCalledWith(
-      "Launch of “Locked Workspace” cancelled",
+      "Launch of “Locked Workspace” canceled",
       expect.objectContaining({
-        id: "workspace-launch-cancelled",
-        description: "The credential store stayed locked, so nothing opened.",
+        id: "workspace-launch-canceled",
+        description: "Saved passwords stayed locked, so nothing opened.",
       })
     );
   });
