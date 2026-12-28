@@ -20,7 +20,17 @@ import {
   planWindowRestore,
   hasWindowDimension,
 } from "@/utils/windowPersistence";
-import type { WorkspaceTabGroupDef, WorkspaceWindowDef } from "@/types/workspace";
+import type {
+  WorkspaceDefinition,
+  WorkspaceTabGroupDef,
+  WorkspaceWindowDef,
+} from "@/types/workspace";
+import type { WindowLaunchContext } from "@/types/window";
+import {
+  launchAgentContext,
+  prepareWorkspaceLaunch,
+  type PreparedWorkspaceLaunch,
+} from "../workspaceLaunchPrep";
 import {
   loadWorkspace as apiLoadWorkspace,
   saveWorkspace as apiSaveWorkspace,
@@ -44,14 +54,12 @@ import {
   loadLastSession as apiLoadLastSession,
   clearLastSession as apiClearLastSession,
 } from "@/services/lastSessionApi";
-import { resolveConnectionCredential } from "@/utils/resolveConnectionCredential";
 import {
   activateWorkspace,
   getActiveWorkspace,
   loadExistingWorkspaceSettings,
 } from "@/services/workspaceSettings";
 import { frontendLog } from "@/utils/frontendLog";
-import { readConfigBoolean, readConfigString } from "@/utils/connectionConfigFields";
 import { toast } from "@/components/ui";
 import { getAllLeaves } from "@/utils/panelTree";
 import { currentAgentsView } from "@/store/agentsBridge";
@@ -94,6 +102,17 @@ export interface PendingWorkspaceLaunch {
 export interface LaunchWorkspaceOptions {
   /** Reopen the active workspace as saved: always confirmed. */
   revert?: boolean;
+}
+
+/**
+ * How a workspace opens (#9800): replacing this window's layout (Launch) or in
+ * new windows. Both run the same launch path; only the last step differs.
+ */
+type WorkspaceLaunchKind = "replace" | "newWindow";
+
+/** The context a prepared launch hands to each window it seeds. */
+function launchContextOf(prepared: PreparedWorkspaceLaunch): WindowLaunchContext {
+  return { connectedAgentIds: [...prepared.connectedAgentIds] };
 }
 
 /** A loss with nothing in it: a revert asks even when no session ends (#9152). */
@@ -151,7 +170,9 @@ export interface LayoutPersistenceSlice {
    * Open a workspace in new windows (#9152), keeping this window's tabs and
    * sessions running: each window the workspace saved opens as a new window
    * and hydrates its tab groups there, through the multi-window restore
-   * payload. Nothing in this window is torn down.
+   * payload. Nothing in this window is torn down. It runs the same launch
+   * path as {@link launchWorkspace} (#9800): the same guard, Launching state
+   * and preparation, so the new windows' tabs connect as Launch's would.
    */
   launchWorkspaceInNewWindow: (workspaceId: string) => Promise<void>;
 
@@ -323,6 +344,173 @@ export const createLayoutPersistenceSlice: StateCreator<
       testId: "workspace-no-launchable-tabs",
     });
   };
+  /**
+   * The user declined to unlock the credential store (#9800): the launch opens
+   * nothing, and this says so, since the row's Launching mark just goes away.
+   */
+  const announceLaunchCanceled = (definition: { name: string }) => {
+    frontendLog("workspace", `launch of "${definition.name}" canceled at the unlock`);
+    // toast-policy: explains-outcome — nothing opens, and this says why
+    toast.info(tf("workspace.launchCanceled", { name: quoteName(definition.name) }), {
+      id: "workspace-launch-canceled",
+      description: t("workspace.launchCanceled.detail"),
+      testId: "workspace-launch-canceled",
+    });
+  };
+  /**
+   * Open each saved window of a prepared workspace as a new window (#9152),
+   * the saved main window too, since this window keeps its own tabs. Each one
+   * receives the launch context, so its tabs open as Launch would open them.
+   */
+  const openPreparedInNewWindows = async (
+    definition: WorkspaceDefinition,
+    prepared: PreparedWorkspaceLaunch
+  ) => {
+    // #4434: this machine's confirmations of imported commands and inline
+    // configs apply here too; whatever is unconfirmed stays held.
+    const trustedGroups = await resolveImportTrust(
+      definition.tabGroups,
+      currentSettingsView().workspaceImportAllowlist,
+      unconfirmedConnectionCheck(prepared.connections)
+    );
+    const windows = planWindowRestore(trustedGroups, definition.windows).filter(
+      (entry) => entry.tabGroups.length > 0
+    );
+    if (windows.length === 0) {
+      announceNothingToLaunch(definition, []);
+      return;
+    }
+    const launch = launchContextOf(prepared);
+    for (const entry of windows) {
+      // The saved main window's place is this window's: let it open beside.
+      const geometry = entry.isMain ? undefined : entry.geometry;
+      await openWindow(undefined, { tabGroups: entry.tabGroups, launch }, undefined, geometry);
+    }
+  };
+  /**
+   * Replace this window's layout with a prepared workspace (Launch): spawn its
+   * saved secondary windows, build the main window's groups here, end the
+   * open sessions and place the new tabs.
+   */
+  const placePreparedLaunch = async (
+    definition: WorkspaceDefinition,
+    prepared: PreparedWorkspaceLaunch
+  ) => {
+    const { connections, connectedAgentIds } = prepared;
+    // Window dimension (#1925): spawn + hydrate the workspace's saved
+    // secondary windows and build only the main window's groups here. A
+    // legacy single-window workspace spawns nothing and builds every group.
+    // #4434: apply this machine's confirmations of imported commands and
+    // inline configs; whatever is still unconfirmed stays held, in every
+    // window the layout spans.
+    const trustedGroups = await resolveImportTrust(
+      definition.tabGroups,
+      currentSettingsView().workspaceImportAllowlist,
+      unconfirmedConnectionCheck(connections)
+    );
+    const plan = planWindowRestore(trustedGroups, definition.windows);
+    const mainGroups = await restoreWindowedLayout(plan, launchContextOf(prepared));
+    const outcome = emptyRestoreOutcome();
+    const builtGroups = buildTabGroupsFromWorkspace(
+      mainGroups,
+      connections,
+      get().defaultShell,
+      launchAgentContext(connectedAgentIds),
+      outcome
+    );
+    // #1146: a workspace that builds no launchable tabs (e.g. its referenced
+    // connections were all deleted, or it was saved empty) says why instead
+    // of leaving the window unchanged. One group is built per def, so "empty"
+    // means zero groups or zero tabs across every group.
+    const builtTabCount = builtGroups.reduce(
+      (n, g) => n + getAllLeaves(g.rootPanel).reduce((m, leaf) => m + leaf.tabs.length, 0),
+      0
+    );
+    if (builtGroups.length === 0 || builtTabCount === 0) {
+      announceNothingToLaunch(definition, outcome.skipped);
+      // Text lost with a tab still gets its own warning (#8359).
+      announceSkippedRestoreTabs(outcome.skipped.filter((tab) => tab.lostText));
+      return;
+    }
+    // Show the group that was shown when the workspace was saved (#7057).
+    const firstGroup = builtGroups[shownGroupIndex(mainGroups)];
+    // Make this the active workspace BEFORE its tabs connect, so the backend
+    // merges its default directory / env into the new local shells and every
+    // window applies its theme / font overrides live.
+    await activateWorkspace(definition.id);
+    // #1146: tear down the currently-open live sessions BEFORE the `set`
+    // replaces the layout, otherwise their PTY/SSH/agent sessions are dropped
+    // from the store and orphaned into the Open Connections panel.
+    teardownAllSessions(get());
+    // #1146: raise the guard BEFORE placing the layout so the auto-save
+    // subscription that fires from this `set` — and the per-tab connects that
+    // follow — do not persist a mid-launch snapshot over the previously-good
+    // session.
+    beginRestoreGuard(set);
+    setAndReseed({
+      tabGroups: builtGroups,
+      activeTabGroupId: firstGroup.id,
+      rootPanel: firstGroup.rootPanel,
+      activePanelId: firstGroup.activePanelId,
+      activeWorkspaceName: definition.name,
+      // Track every restored tab — including `agent-error` — in the by-id
+      // content map so it resolves from `tabContent` (#2539).
+      tabContent: tabContentFromGroups(builtGroups),
+      tabColors: { ...get().tabColors, ...outcome.tabColors },
+      tabTerminalOptions: { ...get().tabTerminalOptions, ...outcome.tabTerminalOptions },
+    });
+    // What the open tabs are compared with to say "changed" (#8956).
+    set({
+      activeWorkspaceBaseline: {
+        id: definition.id,
+        key: openLayoutKey(curLayout(), currentConnectionsView().connections, get().tabColors),
+      },
+    });
+    announceSkippedRestoreTabs(outcome.skipped);
+    // #1146: register the placed tabs as a cohort so a single summary toast
+    // fires once every tab has connected or failed.
+    const { pendingTabIds, preFailedCount } = collectRestoreCohort(builtGroups);
+    get().beginRestoreCohort(pendingTabIds, preFailedCount);
+  };
+  /**
+   * The one launch path (#9800): every way of opening a workspace runs the
+   * same guard, launching state and preparation (unlock, agent connects,
+   * stored secrets); only the last step depends on the `kind` of launch.
+   */
+  const runWorkspaceLaunch = async (workspaceId: string, kind: WorkspaceLaunchKind) => {
+    // The in-flight guard (#1146): one launch at a time.
+    if (refuseWhileLaunching(workspaceId)) return;
+    set({ launchingWorkspaceId: workspaceId });
+    // Screen readers hear it start, wherever it came from (#9276); the row's
+    // mark and the status bar show it.
+    announce(tf("workspace.launching", { name: quoteName(workspaceNameOf(workspaceId)) }));
+    try {
+      const definition = await apiLoadWorkspace(workspaceId);
+      const prepared = await prepareWorkspaceLaunch(definition.tabGroups, get);
+      if (!prepared) {
+        announceLaunchCanceled(definition);
+        return;
+      }
+      if (kind === "newWindow") await openPreparedInNewWindows(definition, prepared);
+      else await placePreparedLaunch(definition, prepared);
+    } catch (err) {
+      // #1146: a failed launch says so, instead of looking like nothing happened.
+      const newWindow = kind === "newWindow";
+      frontendLog(
+        "workspace",
+        newWindow
+          ? `Failed to open workspace ${workspaceId} in a new window: ${errorMessage(err)}`
+          : `Failed to launch workspace ${workspaceId}: ${errorMessage(err)}`
+      );
+      toast.failure({
+        title: newWindow ? "Couldn't open workspace in a new window" : "Couldn't launch workspace",
+        reason: err,
+        retry: () => void runWorkspaceLaunch(workspaceId, kind),
+      });
+    } finally {
+      set({ launchingWorkspaceId: null });
+    }
+  };
   return {
     // Workspaces — `workspaces` / `activeWorkspaceName` state and the
     // `loadWorkspaces` / `saveWorkspaceToBackend` / `deleteWorkspaceFromBackend`
@@ -363,282 +551,9 @@ export const createLayoutPersistenceSlice: StateCreator<
       void get().launchWorkspace(workspaceId);
     },
 
-    launchWorkspaceInNewWindow: async (workspaceId) => {
-      try {
-        const definition = await apiLoadWorkspace(workspaceId);
-        // #4434: this machine's confirmations of imported commands and inline
-        // configs apply here too; whatever is unconfirmed stays held.
-        const trustedGroups = await resolveImportTrust(
-          definition.tabGroups,
-          currentSettingsView().workspaceImportAllowlist,
-          unconfirmedConnectionCheck(currentConnectionsView().connections)
-        );
-        // Every saved window that holds tabs opens as a new one; the saved
-        // main window too, since this window keeps its own tabs.
-        const windows = planWindowRestore(trustedGroups, definition.windows).filter(
-          (entry) => entry.tabGroups.length > 0
-        );
-        if (windows.length === 0) {
-          announceNothingToLaunch(definition, []);
-          return;
-        }
-        for (const entry of windows) {
-          // The saved main window's place is this window's: let it open beside.
-          const geometry = entry.isMain ? undefined : entry.geometry;
-          await openWindow(undefined, { tabGroups: entry.tabGroups }, undefined, geometry);
-        }
-      } catch (err) {
-        frontendLog(
-          "workspace",
-          `Failed to open workspace ${workspaceId} in a new window: ${errorMessage(err)}`
-        );
-        toast.failure({
-          title: "Couldn't open workspace in a new window",
-          reason: err,
-          retry: () => void get().launchWorkspaceInNewWindow(workspaceId),
-        });
-      }
-    },
+    launchWorkspaceInNewWindow: (workspaceId) => runWorkspaceLaunch(workspaceId, "newWindow"),
 
-    launchWorkspace: async (workspaceId) => {
-      // The in-flight guard (#1146): one launch at a time.
-      if (refuseWhileLaunching(workspaceId)) return;
-      set({ launchingWorkspaceId: workspaceId });
-      // Screen readers hear it start, wherever it came from (#9276); the row's
-      // mark and the status bar show it.
-      announce(tf("workspace.launching", { name: quoteName(workspaceNameOf(workspaceId)) }));
-      try {
-        const definition = await apiLoadWorkspace(workspaceId);
-        const state = get();
-
-        // Collect every tab def referenced in this workspace once.
-        const allTabDefs = definition.tabGroups.flatMap((g) =>
-          getWorkspaceLeaves(g.layout).flatMap((leaf) => leaf.tabs)
-        );
-
-        // Collect disconnected agents referenced by agentRef tabs that use stored credentials.
-        const referencedAgentIds = new Set(
-          allTabDefs.filter((t) => t.agentRef).map((t) => t.agentRef!.agentId)
-        );
-        const disconnectedAgentsNeedingCreds = currentAgentsView().remoteAgents.filter((agent) => {
-          if (!referencedAgentIds.has(agent.id)) return false;
-          if (agent.connectionState === "connected") return false;
-          // The Save box decides whether a stored secret is read (#6977).
-          return (
-            (agent.config.authMethod === "password" || agent.config.authMethod === "key") &&
-            (agent.config.savePassword === true || Boolean(agent.config.credentialRef))
-          );
-        });
-
-        // Before opening any tabs, check whether the credential store needs to be
-        // unlocked for any connection in this workspace. If so, prompt once upfront
-        // so that all tabs can connect immediately after unlock rather than failing
-        // and prompting individually.
-        const credStatus = state.credentialStoreStatus;
-        if (credStatus?.mode === "master_password" && credStatus?.status === "locked") {
-          const needsStoredCredential =
-            allTabDefs.some((tabDef) => {
-              if (!tabDef.connectionRef) return false;
-              const saved = currentConnectionsView().connections.find(
-                (c) => c.id === tabDef.connectionRef
-              );
-              if (!saved) return false;
-              const authMethod = readConfigString(saved.config, "authMethod");
-              const savePassword = readConfigBoolean(saved.config, "savePassword");
-              const credentialRef = readConfigString(saved.config, "credentialRef");
-              // The Save box decides whether a stored secret is read (#6963).
-              return (
-                (authMethod === "password" || authMethod === "key") &&
-                (savePassword === true || Boolean(credentialRef))
-              );
-            }) || disconnectedAgentsNeedingCreds.length > 0;
-          if (needsStoredCredential) {
-            const unlocked = await get().requestUnlock();
-            if (!unlocked) return;
-          }
-        }
-
-        // Connect any disconnected agents that have stored credentials so that
-        // buildTabGroupsFromWorkspace can resolve their tabs to live terminals.
-        //
-        // `connectRemoteAgent` no longer writes `connectionState` or refreshes
-        // sessions (single-writer rule, #1234) — those now flow through the
-        // async `agent-state-change` event, which may not have landed by the
-        // time this returns. This restore path builds the layout synchronously,
-        // so it tracks which agents connected (the request resolved) and drives
-        // the build off that set rather than the not-yet-updated store state.
-        const justConnectedAgentIds = new Set<string>();
-        if (disconnectedAgentsNeedingCreds.length > 0) {
-          await Promise.all(
-            disconnectedAgentsNeedingCreds.map(async (agent) => {
-              try {
-                const resolution = await resolveConnectionCredential(
-                  agent.id,
-                  agent.config.authMethod,
-                  agent.config.savePassword === true,
-                  agent.config.credentialRef
-                );
-                const password =
-                  resolution.usedStoredCredential && resolution.password
-                    ? resolution.password
-                    : undefined;
-                await get().connectRemoteAgent(agent.id, password);
-                justConnectedAgentIds.add(agent.id);
-              } catch (err) {
-                // Connection failure is surfaced as agent-error tabs below; keep
-                // the cause, which those tabs do not carry (#4520).
-                frontendLog(
-                  "workspace",
-                  `restore: agent ${agent.id} did not connect: ${errorMessage(err)}`
-                );
-              }
-            })
-          );
-          // Populate sessions/definitions for the agents we just connected so
-          // buildTabGroupsFromWorkspace can resolve their tabs now — the
-          // event-driven refresh is fire-and-forget and may not have run yet.
-          await Promise.all([...justConnectedAgentIds].map((id) => get().refreshAgentSessions(id)));
-        }
-
-        // After the store is unlocked (or was already unlocked), resolve stored
-        // credentials for all referenced connections. Inject resolved passwords
-        // into the connection configs so that Terminal.tsx can connect immediately
-        // without the backend having to prompt interactively.
-        const referencedIds = new Set(
-          allTabDefs.filter((t) => t.connectionRef).map((t) => t.connectionRef!)
-        );
-        const resolvedConnections = await Promise.all(
-          currentConnectionsView().connections.map(async (conn) => {
-            if (!referencedIds.has(conn.id)) return conn;
-            const cfg = conn.config.config;
-            const authMethod = readConfigString(conn.config, "authMethod");
-            const savePassword = readConfigBoolean(conn.config, "savePassword");
-            if (!authMethod) return conn;
-            const resolution = await resolveConnectionCredential(
-              conn.id,
-              authMethod,
-              savePassword,
-              readConfigString(conn.config, "credentialRef"),
-              conn.sourceFile
-            );
-            if (!resolution.usedStoredCredential || !resolution.password) return conn;
-            return {
-              ...conn,
-              config: {
-                ...conn.config,
-                config: { ...cfg, password: resolution.password },
-              },
-            };
-          })
-        );
-
-        // Re-read agent state so newly-connected agents are reflected in tab
-        // resolution. Agents we connected in this pass are treated as connected
-        // even if their `agent-state-change` "connected" event has not yet
-        // updated the store (single-writer rule, #1234): a resolved connect
-        // request means the backend is connected.
-        const freshAgentsView = currentAgentsView();
-        const agentContext = {
-          agents: freshAgentsView.remoteAgents.map((a) => ({
-            id: a.id,
-            name: a.name,
-            connected: a.connectionState === "connected" || justConnectedAgentIds.has(a.id),
-          })),
-          definitions: freshAgentsView.agentDefinitions,
-        };
-
-        // Window dimension (#1925): spawn + hydrate the workspace's saved
-        // secondary windows and build only the main window's groups here. A
-        // legacy single-window workspace spawns nothing and builds every group.
-        // #4434: apply this machine's confirmations of imported commands and
-        // inline configs; whatever is still unconfirmed stays held, in every
-        // window the layout spans.
-        const trustedGroups = await resolveImportTrust(
-          definition.tabGroups,
-          currentSettingsView().workspaceImportAllowlist,
-          unconfirmedConnectionCheck(resolvedConnections)
-        );
-        const plan = planWindowRestore(trustedGroups, definition.windows);
-        const mainGroups = await restoreWindowedLayout(plan);
-        const outcome = emptyRestoreOutcome();
-        const builtGroups = buildTabGroupsFromWorkspace(
-          mainGroups,
-          resolvedConnections,
-          state.defaultShell,
-          agentContext,
-          outcome
-        );
-        // #1146: a workspace that builds no launchable tabs (e.g. its
-        // referenced connections were all deleted, or it was saved empty) used
-        // to return silently, leaving the user with an unchanged window and no
-        // explanation. `buildTabGroupsFromWorkspace` maps one group per def, so
-        // "empty" means either zero groups or zero tabs across every group.
-        const builtTabCount = builtGroups.reduce(
-          (n, g) => n + getAllLeaves(g.rootPanel).reduce((m, leaf) => m + leaf.tabs.length, 0),
-          0
-        );
-        if (builtGroups.length === 0 || builtTabCount === 0) {
-          frontendLog(
-            "workspace",
-            `launchWorkspace(${workspaceId}): "${definition.name}" produced no launchable tabs`
-          );
-          announceNothingToLaunch(definition, outcome.skipped);
-          // Text lost with a tab still gets its own warning (#8359).
-          announceSkippedRestoreTabs(outcome.skipped.filter((tab) => tab.lostText));
-          return;
-        }
-        // Show the group that was shown when the workspace was saved (#7057).
-        const firstGroup = builtGroups[shownGroupIndex(mainGroups)];
-        // Make this the active workspace BEFORE its tabs connect, so the
-        // backend merges its default directory / env into the new local shells
-        // and every window applies its theme / font overrides live.
-        await activateWorkspace(definition.id);
-        // #1146: tear down the currently-open live sessions BEFORE the
-        // `set` replaces the layout, otherwise their PTY/SSH/agent sessions are
-        // dropped from the store and orphaned into the Open Connections panel.
-        teardownAllSessions(get());
-        // #1146: raise the guard BEFORE placing the layout so the
-        // auto-save subscription that fires from this `set` — and the per-tab
-        // connects that follow — do not persist a mid-launch snapshot over the
-        // previously-good session.
-        beginRestoreGuard(set);
-        setAndReseed({
-          tabGroups: builtGroups,
-          activeTabGroupId: firstGroup.id,
-          rootPanel: firstGroup.rootPanel,
-          activePanelId: firstGroup.activePanelId,
-          activeWorkspaceName: definition.name,
-          // Track every restored tab — including `agent-error` — in the by-id
-          // content map so it resolves from `tabContent` (#2539).
-          tabContent: tabContentFromGroups(builtGroups),
-          tabColors: { ...get().tabColors, ...outcome.tabColors },
-          tabTerminalOptions: { ...get().tabTerminalOptions, ...outcome.tabTerminalOptions },
-        });
-        // What the open tabs are compared with to say "changed" (#8956).
-        set({
-          activeWorkspaceBaseline: {
-            id: definition.id,
-            key: openLayoutKey(curLayout(), currentConnectionsView().connections, get().tabColors),
-          },
-        });
-        announceSkippedRestoreTabs(outcome.skipped);
-        // #1146: register the placed tabs as a cohort so a single
-        // summary toast fires once every tab has connected or failed.
-        const { pendingTabIds, preFailedCount } = collectRestoreCohort(builtGroups);
-        get().beginRestoreCohort(pendingTabIds, preFailedCount);
-      } catch (err) {
-        // #1146: a failed load used to be a silent console.error, so a
-        // launch that could not open anything looked like nothing happened.
-        frontendLog("workspace", `Failed to launch workspace ${workspaceId}: ${errorMessage(err)}`);
-        toast.failure({
-          title: "Couldn't launch workspace",
-          reason: err,
-          retry: () => void get().launchWorkspace(workspaceId),
-        });
-      } finally {
-        set({ launchingWorkspaceId: null });
-      }
-    },
+    launchWorkspace: (workspaceId) => runWorkspaceLaunch(workspaceId, "replace"),
 
     saveCurrentAsWorkspace: async (name, scope, description, overwriteId) => {
       try {

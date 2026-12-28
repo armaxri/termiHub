@@ -179,6 +179,24 @@ describe("restoreWindowedLayout", () => {
     expect(api.openWindow).toHaveBeenNthCalledWith(2);
   });
 
+  it("hands a workspace launch's prepared agents to each window it seeds (#9800)", async () => {
+    const launch = { connectedAgentIds: ["agent-1"] };
+    await restoreWindowedLayout(
+      [
+        { windowId: "main", isMain: true, tabGroups: [group("main-1")] },
+        { windowId: "w2", isMain: false, tabGroups: [group("side")] },
+        { windowId: "w3", isMain: false, tabGroups: [] },
+      ],
+      launch
+    );
+
+    expect(api.openWindow).toHaveBeenNthCalledWith(1, undefined, {
+      tabGroups: [group("side")],
+      launch,
+    });
+    expect(api.openWindow).toHaveBeenNthCalledWith(2);
+  });
+
   it("logs a failed spawn and still spawns the remaining windows", async () => {
     api.openWindow.mockRejectedValueOnce(new Error("window limit"));
 

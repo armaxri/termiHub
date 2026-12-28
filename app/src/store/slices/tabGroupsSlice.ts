@@ -51,7 +51,11 @@ import {
   simplifyTree,
 } from "@/utils/panelTree";
 import { mirrorLayoutIntent, mirrorLayoutMove } from "@/store/layoutBridge";
-import { currentAgentsView } from "@/store/agentsBridge";
+import {
+  launchAgentContext,
+  referencedConnectionIds,
+  resolveStoredCredentials,
+} from "../workspaceLaunchPrep";
 import { currentConnectionsView } from "@/store/connectionsBridge";
 import { createLayoutCommit } from "./layoutCommit";
 import { createTabWindowMoves, type TabWindowMoves } from "../tabWindowMoves";
@@ -779,21 +783,23 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
       }
       if (!payload || payload.tabGroups.length === 0) return;
       const state = get();
-      // Agents are all disconnected at startup, so agentRef tabs resolve to
-      // agent-error tabs rather than silently disappearing (mirrors restore).
-      const agentsView = currentAgentsView();
-      const agentContext = {
-        agents: agentsView.remoteAgents.map((a) => ({
-          id: a.id,
-          name: a.name,
-          connected: a.connectionState === "connected",
-        })),
-        definitions: agentsView.agentDefinitions,
-      };
+      // On a last-session restore the agents are all disconnected, so agentRef
+      // tabs resolve to agent-error tabs rather than silently disappearing. A
+      // workspace launch prepared this window (#9800): the agents it connected
+      // count as connected, and the stored secrets resolve from the store it
+      // unlocked, exactly as in the launching window.
+      const launch = payload.launch;
+      const agentContext = launchAgentContext(new Set(launch?.connectedAgentIds ?? []));
+      const connections = launch
+        ? await resolveStoredCredentials(
+            currentConnectionsView().connections,
+            referencedConnectionIds(payload.tabGroups)
+          )
+        : currentConnectionsView().connections;
       const outcome = emptyRestoreOutcome();
       const builtGroups = buildTabGroupsFromWorkspace(
         payload.tabGroups,
-        currentConnectionsView().connections,
+        connections,
         state.defaultShell,
         agentContext,
         outcome

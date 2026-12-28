@@ -844,6 +844,10 @@ Open the **Workspaces** view in the Activity Bar.
   opens the workspace in a new window and keeps the open tabs and their sessions running. The
   launch confirm offers it too; while live sessions would end it is the main choice, and
   **Launch** beside it replaces the open tabs.
+- Both ways open the workspace the same way: if your saved passwords are locked, termiHub asks
+  to unlock them once, before any tab opens, and connects remote agents that have saved
+  credentials first, so their tabs open live. Canceling the unlock cancels the launch, and a
+  notice says so.
 - On the **active** workspace's row, double-click, Enter and the first menu item are **Show
   tabs**: they bring its window to the front instead of launching it again. Once its tabs differ
   from the saved workspace, **Revert to saved…** reopens it as saved, after a confirm that says

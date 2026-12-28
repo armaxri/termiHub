@@ -2377,6 +2377,8 @@ const en = {
   "workspace.launching.wait": "Wait for {name} to finish launching",
   "workspace.launching.ignored": "{name} is still launching",
   "workspace.launching.ignoredDetail": "termiHub opens one workspace at a time.",
+  "workspace.launchCanceled": "Launch of {name} canceled",
+  "workspace.launchCanceled.detail": "Saved passwords stayed locked, so nothing opened.",
   // A workspace that opens nothing (#9277): why, and the way to fix it.
   "workspace.noTabs.title": "Workspace {name} had no launchable tabs",
   "workspace.noTabs.empty": "It has no tabs.",
