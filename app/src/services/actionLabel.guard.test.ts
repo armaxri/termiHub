@@ -181,6 +181,8 @@ function typedPaletteNames(src: string): string[] {
       new RegExp(`>\\s*${name}\\s*</(?:${ROW_TAGS.join("|")})>`),
       // A menu entry built as data: the label and the `onSelect` of one object.
       new RegExp(`\\blabel:\\s*"${name}"[^{}]*\\bonSelect\\b`),
+      // A button built as data (a `SidebarEmptyState` action, #9792).
+      new RegExp(`\\blabel:\\s*"${name}"[^{}]*\\bonClick\\b`),
     ];
     if (patterns.some((p) => p.test(src))) hits.push(action);
   }
@@ -204,8 +206,41 @@ describe("a row or tooltip offering a palette command shows its bound key (#9777
       typedPaletteNames(`<MenuItem onSelect={go}>\n  <Info />\n  About termiHub\n</MenuItem>`)
     ).toEqual(["about"]);
     expect(typedPaletteNames(`{ key, label: "Log viewer", onSelect }`)).toEqual(["log-viewer"]);
+    expect(
+      typedPaletteNames(`primaryAction={{ label: "Show connections", onClick: show }}`)
+    ).toEqual(["show-view-connections"]);
     // A settings section or a dialog title of the same name is no entry point.
     expect(typedPaletteNames(`{ id: "updates", label: "Updates" }`)).toEqual([]);
     expect(typedPaletteNames(`<MenuItem>{actionLabel("about")}</MenuItem>`)).toEqual([]);
+  });
+});
+
+/**
+ * Entry points named like a palette command that run another one, as
+ * `file → label → why`, so they show no key of that command (#9792). Each must
+ * still exist and must not show the look-alike command's key.
+ */
+const LOOKALIKES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "Sidebar/fileBrowserHeaderActions.tsx": {
+    // Close to "open-transfer-view", which pairs the active tab's session and
+    // seeds no folder.
+    "Open dual-pane transfer view":
+      "opens the view on the browsed connection (the local pane in local mode), " +
+      "seeded with the folder shown",
+  },
+};
+
+describe("a look-alike of a palette command shows no key of it (#9792)", () => {
+  it("lists only look-alikes that still exist and show no palette key", () => {
+    const problems = Object.entries(LOOKALIKES).flatMap(([file, labels]) => {
+      const src = code(join(ROOT, file));
+      return Object.keys(labels).flatMap((label) => {
+        if (!src.includes(`"${label}"`)) return [`${file}: "${label}" is gone`];
+        return typedPaletteNames(src).length > 0 || /getActionAccelerator\(/.test(src)
+          ? [`${file}: shows a palette command's key`]
+          : [];
+      });
+    });
+    expect(problems).toEqual([]);
   });
 });
