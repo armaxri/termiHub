@@ -12,6 +12,8 @@ import { errorMessage } from "@/utils/errorMessage";
 import {
   RemoteDesktopPopoverAction,
   RemoteDesktopPopoverActions,
+  RemoteDesktopPopoverStatus,
+  usePopoverStatus,
 } from "./RemoteDesktopPopoverAction";
 
 interface RemoteDesktopClipboardImageProps {
@@ -35,12 +37,15 @@ function formatDimensions(info: ClipboardImageInfo): string {
  * sections use (#8476). The pixels never enter the webview — the backend moves
  * them and enforces the size caps. Hidden entirely when the session has no
  * image clipboard (a VNC server without Extended Clipboard `dib`).
+ * Outcomes show in the section's status line, as in Text and Files (#9887);
+ * failures toast.
  */
 export function RemoteDesktopClipboardImage({
   sessionId,
   viewOnly,
 }: RemoteDesktopClipboardImageProps) {
   const [status, setStatus] = useState<ClipboardImageStatus | null>(null);
+  const { status: outcome, show } = usePopoverStatus();
 
   useEffect(() => {
     let cancelled = false;
@@ -65,14 +70,9 @@ export function RemoteDesktopClipboardImage({
       toast.failure({ title: "Couldn't copy the image", reason: err });
       return;
     }
-    if (info) {
-      // toast-policy: no-in-place-surface — the image is on the local clipboard
-      toast.success(`Image copied to this computer (${formatDimensions(info)})`);
-    } else {
-      // toast-policy: explains-outcome — nothing was copied, and this says why
-      toast.info("No remote image to copy");
-    }
-  }, [sessionId]);
+    if (info) show("success", `Image copied to this computer (${formatDimensions(info)})`);
+    else show("info", "No remote image to copy");
+  }, [sessionId, show]);
 
   const handleSend = useCallback(async () => {
     let info: ClipboardImageInfo | null;
@@ -84,14 +84,9 @@ export function RemoteDesktopClipboardImage({
       toast.failure({ title: "Couldn't send the image", reason: err });
       return;
     }
-    if (info) {
-      // toast-policy: no-in-place-surface — the image is on the remote clipboard
-      toast.success(`Image sent to remote (${formatDimensions(info)})`);
-    } else {
-      // toast-policy: explains-outcome — nothing was sent, and this says why
-      toast.info("No image on this computer's clipboard");
-    }
-  }, [sessionId]);
+    if (info) show("success", `Image sent to remote (${formatDimensions(info)})`);
+    else show("info", "No image on this computer's clipboard");
+  }, [sessionId, show]);
 
   if (!status?.supported) return null;
 
@@ -127,6 +122,7 @@ export function RemoteDesktopClipboardImage({
           />
         )}
       </RemoteDesktopPopoverActions>
+      <RemoteDesktopPopoverStatus status={outcome} testId="remote-desktop-clipboard-image-status" />
     </section>
   );
 }

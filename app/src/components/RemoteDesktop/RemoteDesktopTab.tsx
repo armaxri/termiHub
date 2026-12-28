@@ -507,18 +507,11 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
     setFilesOpen(next);
   }, [filesOpen, remoteFiles]);
 
-  const handleCopyFilesToHost = useCallback(async () => {
-    const count = await session.bindClipboardFiles();
-    if (count > 0) {
-      // toast-policy: no-in-place-surface — the files are on the local clipboard
-      toast.success(
-        `${count} file${count === 1 ? "" : "s"} copied to this computer — paste into any app`
-      );
-    } else {
-      // toast-policy: explains-outcome — nothing was copied, and this says why
-      toast.info("No remote files to paste");
-    }
-  }, [session]);
+  // The popover confirms the count in place (#9887).
+  const handleCopyFilesToHost = useCallback(
+    (): Promise<number> => session.bindClipboardFiles(),
+    [session]
+  );
 
   // Reflect an incoming remote clipboard into the draft while the panel is open
   // — pushed live by the backend for server-side copies (#4836). Never
@@ -541,17 +534,20 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
     setPendingRemoteClipboard(null);
   }, [pendingRemoteClipboard]);
 
-  const handleSendClipboard = useCallback(async () => {
+  // Resolves whether the remote now holds the draft; the popover confirms a
+  // send in place (#9887) and only a failure toasts. An empty draft is never
+  // sent: it would clear the remote clipboard.
+  const handleSendClipboard = useCallback(async (): Promise<boolean> => {
+    if (clipboardDraft === "") return false;
     const outcome = await session.sendClipboard(clipboardDraft);
     if (!outcome.sent) {
       toast.failure({ title: "Couldn't send the text to remote", reason: outcome.reason });
-      return;
+      return false;
     }
     // The remote now holds the draft, so it is in sync again.
     draftEditedRef.current = false;
     setPendingRemoteClipboard(null);
-    // toast-policy: no-in-place-surface — the text is on the remote clipboard
-    toast.success("Text sent to remote");
+    return true;
   }, [session, clipboardDraft]);
 
   // What the shown toolbar runs, for the palette and bound keys (#9545).
