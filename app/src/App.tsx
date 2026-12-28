@@ -44,6 +44,7 @@ import { OverlayViewPanel } from "@/components/Settings/OverlayViewPanel";
 import { LargePasteDialog } from "@/components/Terminal/LargePasteDialog";
 import { TerminalLinkConfirmDialog } from "@/components/Terminal/TerminalLinkConfirmDialog";
 import { TerminalHoverTooltip } from "@/components/Terminal/TerminalHoverTooltip";
+import { CommandMarkMenu } from "@/components/Terminal/CommandMarkMenu";
 import { SerialBaudRateDialog } from "@/components/Terminal/SerialBaudRateDialog";
 import { OpenSavedFileDialog } from "@/components/Terminal/OpenSavedFileDialog";
 import { ConfirmCloseTabDialog } from "@/components/Terminal/ConfirmCloseTabDialog";
@@ -556,6 +557,7 @@ function App() {
             />
             <TerminalLinkConfirmDialog />
             <TerminalHoverTooltip />
+            <CommandMarkMenu />
             <OpenSavedFileDialog
               open={openSavedFileDialog.open}
               filePath={openSavedFileDialog.filePath}

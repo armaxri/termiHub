@@ -27,7 +27,8 @@ import { errorMessage } from "@/utils/errorMessage";
 import { formatElapsed } from "@/utils/formatters";
 import { frontendWarn } from "@/utils/frontendLog";
 import { clock } from "@/utils/clock";
-import { attachTerminalHoverTip } from "./terminalHoverTip";
+import { attachTerminalHoverTip, hideTerminalHoverTip } from "./terminalHoverTip";
+import { openCommandMarkMenu } from "./commandMarkMenu";
 
 /** The OSC identifier xterm hands the payload for. */
 export const OSC_133 = 133;
@@ -133,6 +134,19 @@ export interface CommandSummary {
   exitCode?: number;
   /** `[startLine, endLine]` of the command's output, or `null` when none. */
   outputLines: [number, number] | null;
+}
+
+/**
+ * A finished command the user can act on (#9862): its mark's menu and the
+ * terminal menu copy or select its output. A handle the tracker hands out; it
+ * goes stale once the command scrolls out or the terminal is reset, and the
+ * tracker's actions then do nothing.
+ */
+export interface MarkedCommand {
+  /** Exit code from `D`; `undefined` when unknown. */
+  readonly exitCode?: number;
+  /** How long the command ran, in ms; `undefined` when unknown. */
+  readonly durationMs?: number;
 }
 
 /** An inclusive buffer range: `(startCol, startLine)` to `(endCol, endLine)`, endCol exclusive. */
@@ -472,18 +486,70 @@ export class CommandMarkTracker implements IDisposable {
    * no command with output has finished (or its output scrolled out).
    */
   lastCommandOutputRange(): BufferRange | null {
-    this.prune();
-    for (let i = this.records.length - 1; i >= 0; i--) {
-      const record = this.records[i];
-      if (record.state !== "finished" || !record.output || !record.end) continue;
-      return this.outputRange(record);
-    }
-    return null;
+    const last = this.lastCommand();
+    return last ? this.commandOutputRange(last) : null;
   }
 
   /** Select the last command's output in the terminal. Returns `false` when there is none. */
   selectLastCommandOutput(): boolean {
-    const range = this.lastCommandOutputRange();
+    const last = this.lastCommand();
+    return last ? this.selectCommandOutput(last) : false;
+  }
+
+  /**
+   * Text of the last command's output (soft-wrapped rows rejoined, trailing
+   * whitespace trimmed per line), or `null` when there is none.
+   */
+  getLastCommandOutput(): string | null {
+    const last = this.lastCommand();
+    return last ? this.getCommandOutput(last) : null;
+  }
+
+  /**
+   * The most recent finished command whose output the shell marked, also one
+   * that printed nothing; `null` when none has finished (#9862).
+   */
+  lastCommand(): MarkedCommand | null {
+    this.prune();
+    for (let i = this.records.length - 1; i >= 0; i--) {
+      const record = this.records[i];
+      if (record.state === "finished" && record.output && record.end) return record;
+    }
+    return null;
+  }
+
+  /**
+   * The finished command whose rows, from its prompt to where it finished,
+   * hold buffer line `line`; `null` when the line belongs to none (#9862).
+   */
+  commandAtLine(line: number): MarkedCommand | null {
+    this.prune();
+    for (let i = this.records.length - 1; i >= 0; i--) {
+      const record = this.records[i];
+      if (record.prompt.line > line) continue;
+      if (record.state !== "finished") return null;
+      const end = record.end && !record.end.marker.isDisposed ? record.end : undefined;
+      if (end && line > (end.col === 0 ? end.marker.line - 1 : end.marker.line)) return null;
+      return record;
+    }
+    return null;
+  }
+
+  /** Buffer range of a command's output, or `null` when it has none or went stale. */
+  commandOutputRange(command: MarkedCommand): BufferRange | null {
+    const record = this.live(command);
+    return record ? this.outputRange(record) : null;
+  }
+
+  /** Text of a command's output, or `null` when it printed nothing or went stale (#9862). */
+  getCommandOutput(command: MarkedCommand): string | null {
+    const range = this.commandOutputRange(command);
+    return range ? this.readRange(range) : null;
+  }
+
+  /** Select a command's output in the terminal. Returns `false` when there is none (#9862). */
+  selectCommandOutput(command: MarkedCommand): boolean {
+    const range = this.commandOutputRange(command);
     if (!range) return false;
     const { startLine, startCol, endLine, endCol } = range;
     const length = (endLine - startLine) * this.term.cols + (endCol - startCol);
@@ -494,13 +560,24 @@ export class CommandMarkTracker implements IDisposable {
   }
 
   /**
-   * Text of the last command's output (soft-wrapped rows rejoined, trailing
-   * whitespace trimmed per line), or `null` when there is none.
+   * The command line the user typed (from `B` to `C`, wrapped rows rejoined),
+   * or `null` when the shell did not mark it or the command went stale (#9862).
    */
-  getLastCommandOutput(): string | null {
-    const range = this.lastCommandOutputRange();
-    if (!range) return null;
-    return this.readRange(range);
+  getCommandLine(command: MarkedCommand): string | null {
+    const record = this.live(command);
+    if (!record?.input || record.input.marker.isDisposed) return null;
+    const startLine = record.input.marker.line;
+    const startCol = record.input.col;
+    const output = record.output && !record.output.marker.isDisposed ? record.output : undefined;
+    let endLine = startLine;
+    let endCol = this.term.cols;
+    if (output) {
+      endLine = output.col === 0 ? output.marker.line - 1 : output.marker.line;
+      endCol = output.col === 0 ? this.term.cols : output.col;
+    }
+    if (endLine < startLine) return null;
+    const text = this.readRange({ startLine, startCol, endLine, endCol }).trim();
+    return text === "" ? null : text;
   }
 
   /**
@@ -607,6 +684,14 @@ export class CommandMarkTracker implements IDisposable {
   // ---------------------------------------------------------------------------
   // Mark handling
   // ---------------------------------------------------------------------------
+
+  /** The record behind a handle, while it is still tracked and on screen. */
+  private live(command: MarkedCommand): CommandRecord | null {
+    if (this.disposed) return null;
+    this.prune();
+    const record = command as CommandRecord;
+    return this.records.includes(record) && !record.prompt.isDisposed ? record : null;
+  }
 
   private apply(event: Osc133Event): void {
     if (this.disposed) return;
@@ -953,10 +1038,48 @@ export class CommandMarkTracker implements IDisposable {
       el.classList.toggle(COMMAND_MARK_SUCCESS_CLASS, !failed);
       el.classList.toggle(COMMAND_MARK_FAILURE_CLASS, failed);
       attachTerminalHoverTip(el, this.term, title);
-      el.setAttribute("role", "img");
+      // A click or Enter opens the mark's menu for this command (#9862).
+      el.setAttribute("role", "button");
+      el.setAttribute("tabindex", "0");
+      el.setAttribute("aria-haspopup", "menu");
       el.setAttribute("aria-label", title);
+      this.makeMarkActionable(el, record);
     });
     record.decoration = decoration;
+  }
+
+  /**
+   * Open the mark's menu on a click, Enter or Space (#9862). A press on the
+   * mark is kept from xterm, so it starts no text selection. The listeners are
+   * added once per element, however often xterm renders it.
+   */
+  private makeMarkActionable(el: HTMLElement, record: CommandRecord): void {
+    if (actionableMarks.has(el)) return;
+    actionableMarks.add(el);
+    const open = () => {
+      hideTerminalHoverTip(this.term, el);
+      const rect = el.getBoundingClientRect();
+      openCommandMarkMenu({
+        tracker: this,
+        command: record,
+        anchor: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+        returnFocus: el.closest(".xterm")?.querySelector<HTMLElement>("textarea") ?? null,
+      });
+    };
+    el.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      open();
+    });
+    el.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      e.stopPropagation();
+      open();
+    });
   }
 
   private undecorate(record: CommandRecord): void {
@@ -997,6 +1120,9 @@ export class CommandMarkTracker implements IDisposable {
     record.end?.marker.dispose();
   }
 }
+
+/** Mark elements that already open their menu (#9862). */
+const actionableMarks = new WeakSet<HTMLElement>();
 
 // -----------------------------------------------------------------------------
 // Per-tab registry — lets the command bridge / palette reach a tab's tracker.

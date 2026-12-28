@@ -95,6 +95,7 @@ const registry = {
   copySelectionToClipboard: vi.fn(() => Promise.resolve()),
   pasteToTerminal: vi.fn(() => Promise.resolve()),
   isMouseReportingActive: vi.fn((_tabId: string) => false),
+  getTerminalHandles: vi.fn(() => undefined),
   findNext: vi.fn(() => false),
   findPrevious: vi.fn(() => false),
   clearSearchDecorations: vi.fn(),

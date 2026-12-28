@@ -9,6 +9,7 @@ import { SerializeAddon } from "@xterm/addon-serialize";
 import type { LogEntry } from "@/types/terminal";
 import { onFrontendLog } from "@/utils/frontendLog";
 import { terminalHoverTipText } from "@/services/terminalHoverTip";
+import { closeCommandMarkMenu, useCommandMarkMenuStore } from "@/services/commandMarkMenu";
 import {
   commandMarkLabel,
   commandMarkRows,
@@ -327,6 +328,52 @@ describe("CommandMarkTracker (real xterm)", () => {
     });
   });
 
+  describe("acting on any command (#9862)", () => {
+    it("finds the command whose rows hold a line, prompt through output", async () => {
+      await write(term, cycle("echo a", "first\r\n", 0)); // rows 0-1
+      await write(term, cycle("echo b", "second\r\nthird\r\n", 2)); // rows 2-4
+      await write(term, `${A}$ ${B}`); // row 5, not finished
+      const first = tracker.commandAtLine(1);
+      const second = tracker.commandAtLine(2);
+      expect(first).not.toBeNull();
+      expect(tracker.commandAtLine(0)).toBe(first);
+      expect(tracker.commandAtLine(4)).toBe(second);
+      expect(second).not.toBe(first);
+      expect(tracker.commandAtLine(5)).toBeNull();
+      expect(tracker.commandAtLine(99)).toBeNull();
+      expect(second?.exitCode).toBe(2);
+    });
+
+    it("copies and selects an earlier command's output, and reads its command line", async () => {
+      await write(term, cycle("echo a", "first\r\n", 0));
+      await write(term, cycle("echo b", "second\r\nthird\r\n", 0));
+      const first = tracker.commandAtLine(0)!;
+      expect(tracker.getCommandOutput(first)).toBe("first");
+      expect(tracker.getCommandLine(first)).toBe("echo a");
+      expect(tracker.selectCommandOutput(first)).toBe(true);
+      expect(term.getSelection().replace(/\s+$/, "")).toBe("first");
+    });
+
+    it("reports the last finished command, even when it printed nothing", async () => {
+      expect(tracker.lastCommand()).toBeNull();
+      await write(term, cycle("echo a", "first\r\n", 0));
+      await write(term, cycle("true", "", 0));
+      const last = tracker.lastCommand();
+      expect(last).toBe(tracker.commandAtLine(2));
+      expect(tracker.getCommandOutput(last!)).toBeNull();
+      expect(tracker.selectCommandOutput(last!)).toBe(false);
+    });
+
+    it("forgets a command once it is reset away", async () => {
+      await write(term, cycle("echo a", "first\r\n", 0));
+      const first = tracker.commandAtLine(0)!;
+      tracker.reset();
+      expect(tracker.getCommandOutput(first)).toBeNull();
+      expect(tracker.getCommandLine(first)).toBeNull();
+      expect(tracker.selectCommandOutput(first)).toBe(false);
+    });
+  });
+
   describe("prompt navigation", () => {
     let view: ReturnType<typeof scrollableView>;
     let nav: CommandMarkTracker;
@@ -512,7 +559,7 @@ describe("CommandMarkTracker (real xterm)", () => {
         // The label is the mark's accessible name, and its hover text is the
         // shared tooltip (#9861), never a native title.
         for (const el of [ok, bad]) {
-          expect(el.getAttribute("role")).toBe("img");
+          expect(el.getAttribute("role")).toBe("button");
           expect(el.hasAttribute("title")).toBe(false);
           el.dispatchEvent(new MouseEvent("mouseenter"));
           expect(terminalHoverTipText(term)).toBe(el.getAttribute("aria-label"));
@@ -520,6 +567,33 @@ describe("CommandMarkTracker (real xterm)", () => {
           expect(terminalHoverTipText(term)).toBeNull();
         }
       } finally {
+        marks.dispose();
+      }
+    });
+
+    it("opens the mark's menu for its own command on a click or Enter (#9862)", async () => {
+      const marks = renderedMarks({ t: 0 });
+      try {
+        await write(term, cycle("echo a", "first\r\n", 0));
+        await write(term, cycle("false", "", 2));
+        const [first, second] = marks.elements();
+        for (const el of [first, second]) {
+          expect(el.getAttribute("tabindex")).toBe("0");
+          expect(el.getAttribute("aria-haspopup")).toBe("menu");
+        }
+        first.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        const opened = useCommandMarkMenuStore.getState().request;
+        expect(opened?.tracker.getCommandOutput(opened.command)).toBe("first");
+        closeCommandMarkMenu();
+        second.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        expect(useCommandMarkMenuStore.getState().request?.command.exitCode).toBe(2);
+        closeCommandMarkMenu();
+        // A press on the mark is the mark's, never the start of a text selection.
+        const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+        second.dispatchEvent(down);
+        expect(down.defaultPrevented).toBe(true);
+      } finally {
+        closeCommandMarkMenu();
         marks.dispose();
       }
     });
