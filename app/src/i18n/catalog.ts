@@ -2027,6 +2027,26 @@ const en = {
   "service.confirm.stopAll.inUse": "{count} are in use. Stopping cuts off everyone connected:",
   "service.confirm.stopAll.idle": "Nobody is connected to them now.",
   "service.confirm.stopAll.more": "and {count} more",
+  // A multi-selection's Restart N asks as Stop all does (#9818).
+  "service.confirm.restartAll.title": "Restart {count} running services?",
+  "service.confirm.restartAll.inUse.one":
+    "1 is in use. Restarting cuts off who is connected; they can connect again:",
+  "service.confirm.restartAll.inUse":
+    "{count} are in use. Restarting cuts off everyone connected; they can connect again:",
+  // The run items of a multi-selection's row menu (#9818), worded as Connect N.
+  "service.bulk.start": "Start {count}",
+  "service.bulk.stop": "Stop {count}",
+  "service.bulk.restart": "Restart {count}",
+  "service.bulk.withRest": "{action} ({rest})",
+  "service.bulk.alreadyRunning.one": "1 is already running",
+  "service.bulk.alreadyRunning": "{count} are already running",
+  "service.bulk.alreadyStopped.one": "1 is already stopped",
+  "service.bulk.alreadyStopped": "{count} are already stopped",
+  "service.bulk.notRunning.one": "1 is not running",
+  "service.bulk.notRunning": "{count} are not running",
+  "service.bulk.noneStopped": "All of them already run",
+  "service.bulk.noneRunning": "None of them runs",
+  "service.restartMany.failed": "Couldn't restart every service",
   "service.stopAll": "Stop all services",
   "service.openConnections": "Open connections",
   "service.stopAll.failed": "Not every service could be stopped",

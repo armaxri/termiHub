@@ -2,7 +2,8 @@
  * Multi-select in the Automations, Workspaces (#9685) and Services (#9698) lists, in the rendered
  * app: Shift+click selects a range, the "N selected · Clear" line counts it,
  * every selected row is drawn selected, and a selected row's menu offers the
- * bulk "Move N to folder" and "Delete N …". Screenshots land in
+ * bulk "Move N to folder" and "Delete N …"; Services' also Start / Stop / Restart N
+ * (#9818), and no menu opens on a lone line. Screenshots land in
  * screens/list-multi-select/ for human review, in the dark and light themes.
  */
 
@@ -65,6 +66,7 @@ const LISTS = [
     prefix: "automation",
     nouns: "automations",
     folders: true,
+    runs: false,
   },
   {
     view: "workspaces",
@@ -72,6 +74,7 @@ const LISTS = [
     prefix: "workspace",
     nouns: "workspaces",
     folders: true,
+    runs: false,
   },
   {
     // Within one group: the two tunnels. Without tunnel folders, no "Move to folder".
@@ -80,6 +83,8 @@ const LISTS = [
     prefix: "service",
     nouns: "tunnels",
     folders: false,
+    // Start / Stop / Restart N of the selection, first in its menu (#9818).
+    runs: true,
   },
 ] as const;
 
@@ -104,6 +109,16 @@ for (const theme of ["dark", "light"] as const) {
       const menu = page.getByRole("menu");
       if (list.folders) await expect(menu).toContainText("Move 2 to folder");
       await expect(menu).toContainText(`Delete 2 ${list.nouns}…`);
+      if (list.runs) {
+        for (const run of ["start", "stop", "restart"]) {
+          await expect(menu.locator(id(`tunnel-bulk-${run}`))).toBeVisible();
+        }
+      }
+      // The menu opens on an item, never on a lone line (#9818).
+      await expect(menu.locator('[role="menuitem"], [role="separator"]').first()).toHaveAttribute(
+        "role",
+        "menuitem"
+      );
       await settle(page);
       await shoot(page, `${list.view}-bulk-menu`, theme, testInfo);
     });

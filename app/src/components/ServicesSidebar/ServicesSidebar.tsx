@@ -66,7 +66,11 @@ import { SERVICE_FOLDER_DRAG_TYPE, useServiceFolders } from "./useServiceFolders
 import { useServicesStopAll } from "./useServicesStopAll";
 import { SERVICE_REORDER_TYPE, useServiceTree } from "./useServiceTree";
 import { useTunnelActions } from "./useTunnelActions";
-import { useServiceBulkActions, useServiceSelection } from "./useServiceSelection";
+import {
+  selectionGroupOf,
+  useServiceBulkActions,
+  useServiceSelection,
+} from "./useServiceSelection";
 import { SelectionCountLine } from "@/components/Sidebar/SelectionCountLine";
 import "./ServicesSidebar.css";
 
@@ -140,6 +144,9 @@ export function ServicesSidebar() {
     [requestDeleteOfFolder, listElement]
   );
   const clearSelection = listSelection.selection.clearSelection;
+  // The group the multi-selection is in (#9698 keeps it in one): its line
+  // shows under that group's header (#9818).
+  const selectionGroup = selectionGroupOf(listSelection.selection.selectedIds);
   const lifecycle = useServiceLifecycleConfirm();
   const tunnelActions = useTunnelActions(modelOf, lifecycle.request, clearSelection);
   const serverActions = useFileServerActions(modelOf, lifecycle.request, clearSelection);
@@ -149,6 +156,8 @@ export function ServicesSidebar() {
     serverActions,
     folderTree,
     list: listElement,
+    entries,
+    lifecycle,
   });
   // The group lines and the status bar say how many run, so the counts above
   // the list do not say it a third time (#6320, #6342): they are the problems
@@ -236,7 +245,11 @@ export function ServicesSidebar() {
   // each row registers what its run control does now.
   const rowRuns = useServiceRowRuns();
   const nav = useFlatRovingNav<ServiceRow, HTMLElement>(rows, rowLabel, activate, {
-    ...serviceRunActions(rowRuns),
+    // Space on a row of a multi-selection runs the selection (#9818).
+    ...serviceRunActions(rowRuns, {
+      run: bulk.runSelection,
+      has: (key) => listSelection.bulkCountOf(key) > 0,
+    }),
     onRename: (row) => {
       if (row.type === "service")
         renaming.start(serviceItemKey(row.entry.model.kind, row.entry.model.id));
@@ -369,13 +382,15 @@ export function ServicesSidebar() {
               data-testid="services-shown"
             />
           )}
-          {/* "3 selected · Clear" while services are multi-selected (#9698). Always
-              mounted, so a screen reader hears the count and the clear (#9722). */}
+          {/* What a screen reader hears of the multi-selection (#9698): always
+              mounted, so it hears the count and the clear (#9722). The line
+              itself shows under its group's header (#9818). */}
           <SelectionCountLine
             count={listSelection.count}
             onClear={clearSelection}
             noun="services"
             testIdPrefix="service-selection"
+            line={false}
           />
           {rows.length > 0 && (
             // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys; a click on empty space clears the selection, as Escape on a row does (#9723)
@@ -420,6 +435,17 @@ export function ServicesSidebar() {
                               rowRef={ref}
                               rowProps={item}
                             />
+                            {/* "3 selected · Clear" under the header of the group
+                                the selection is in, as Automations puts it (#9818). */}
+                            {selectionGroup === row.kind && (
+                              <SelectionCountLine
+                                count={listSelection.count}
+                                onClear={clearSelection}
+                                noun="services"
+                                testIdPrefix="service-selection"
+                                inTree
+                              />
+                            )}
                             {creatingIn?.kind === row.kind && creatingIn.parentId === null && (
                               <InlineFolderInput
                                 depth={0}

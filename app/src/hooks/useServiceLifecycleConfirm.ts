@@ -60,6 +60,30 @@ export function cutOffText(kind: ServiceLifecycle, open: number): string {
     : tf(`service.confirm.inUse.${kind}`, { count: String(open) });
 }
 
+const TITLE: Record<ServiceLifecycle, MessageId> = {
+  stop: "service.confirm.stop.title",
+  restart: "service.confirm.restart.title",
+};
+
+/** The words of a confirm for several services: Stop all's, or a selection's restart (#9818). */
+const MANY_WORDS: Record<
+  ServiceLifecycle,
+  { title: MessageId; titleMixed: MessageId; inUseOne: MessageId; inUse: MessageId }
+> = {
+  stop: {
+    title: "service.confirm.stopAll.title",
+    titleMixed: "service.confirm.stopAll.titleMixed",
+    inUseOne: "service.confirm.stopAll.inUse.one",
+    inUse: "service.confirm.stopAll.inUse",
+  },
+  restart: {
+    title: "service.confirm.restartAll.title",
+    titleMixed: "service.confirm.restartAll.title",
+    inUseOne: "service.confirm.restartAll.inUse.one",
+    inUse: "service.confirm.restartAll.inUse",
+  },
+};
+
 /** A service in use, as the Quit dialog's row takes it (#9040). */
 function stopAllRow(service: StopAllService): WindowCloseService {
   const where = service.where;
@@ -79,23 +103,27 @@ function stopAllRow(service: StopAllService): WindowCloseService {
  * each of them runs: a waiting or starting one is stopped too, but it does
  * not run yet (#8789).
  */
-export function stopAllText(services: readonly StopAllService[]): StopAllText {
+export function stopAllText(
+  services: readonly StopAllService[],
+  kind: ServiceLifecycle = "stop"
+): StopAllText {
   const inUse = services.filter((service) => active(service) > 0);
+  const words = MANY_WORDS[kind];
   const title =
     services.length === 1
-      ? tf("service.confirm.stop.title", { name: services[0].name })
+      ? tf(TITLE[kind], { name: services[0].name })
       : tf(
           services.every((service) => (service.state ?? "running") === "running")
-            ? "service.confirm.stopAll.title"
-            : "service.confirm.stopAll.titleMixed",
+            ? words.title
+            : words.titleMixed,
           { count: String(services.length) }
         );
   const lead =
     inUse.length === 0
       ? t("service.confirm.stopAll.idle")
       : inUse.length === 1
-        ? t("service.confirm.stopAll.inUse.one")
-        : tf("service.confirm.stopAll.inUse", { count: String(inUse.length) });
+        ? t(words.inUseOne)
+        : tf(words.inUse, { count: String(inUse.length) });
   return { title, lead, rows: inUse.map(stopAllRow) };
 }
 
@@ -132,14 +160,18 @@ function stopAllMessage(text: StopAllText): ReactNode {
   );
 }
 
-const TITLE: Record<ServiceLifecycle, MessageId> = {
-  stop: "service.confirm.stop.title",
-  restart: "service.confirm.restart.title",
-};
 const LABEL: Record<ServiceLifecycle, MessageId> = {
   stop: "service.action.stop",
   restart: "service.action.restart",
 };
+
+/** How a confirm for several services reads, other than Stop all's (#9818). */
+export interface StopManyOptions {
+  /** Stop (the default) or restart them. */
+  kind?: ServiceLifecycle;
+  /** The confirm button's words, "Stop all services" by default. */
+  confirmLabel?: string;
+}
 
 export interface ServiceLifecycleConfirm {
   /** Stop or restart a service: at once, or after asking. */
@@ -148,10 +180,15 @@ export interface ServiceLifecycleConfirm {
     model: Pick<ServiceModel, "name" | "counters">,
     run: () => void | Promise<void>
   ) => void | Promise<void>;
-  /** Stop every service that runs: at once, or after asking (#7875). */
+  /**
+   * Stop every service that runs: at once, or after asking (#7875). A
+   * multi-selection's Stop N / Restart N asks the same way (#9818), with its
+   * own `kind` and confirm label.
+   */
   requestStopAll: (
     services: readonly StopAllService[],
-    run: () => void | Promise<void>
+    run: () => void | Promise<void>,
+    options?: StopManyOptions
   ) => void | Promise<void>;
   /** Spread onto the `ConfirmDialog`. */
   dialogProps: {
@@ -183,16 +220,19 @@ export function useServiceLifecycleConfirm(): ServiceLifecycleConfirm {
     });
   }, []);
 
-  const requestStopAll = useCallback<ServiceLifecycleConfirm["requestStopAll"]>((services, run) => {
-    if (!stopAllAsks(services)) return run();
-    const text = stopAllText(services);
-    setPending({
-      title: text.title,
-      message: stopAllMessage(text),
-      confirmLabel: t("service.stopAll"),
-      run,
-    });
-  }, []);
+  const requestStopAll = useCallback<ServiceLifecycleConfirm["requestStopAll"]>(
+    (services, run, options = {}) => {
+      if (!stopAllAsks(services)) return run();
+      const text = stopAllText(services, options.kind);
+      setPending({
+        title: text.title,
+        message: stopAllMessage(text),
+        confirmLabel: options.confirmLabel ?? t("service.stopAll"),
+        run,
+      });
+    },
+    []
+  );
 
   const onConfirm = useCallback(() => {
     setPending(null);

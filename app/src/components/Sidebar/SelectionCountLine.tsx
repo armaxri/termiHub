@@ -32,6 +32,13 @@ export interface SelectionCountLineProps {
    * Default `false`.
    */
   inTree?: boolean;
+  /**
+   * Whether the visible line shows here. Off, only the announcement region
+   * stays: for a list that draws its line inside its tree, under the header
+   * of the group the selection is in (Services, #9818), with `inTree`.
+   * Default `true`.
+   */
+  line?: boolean;
 }
 
 /**
@@ -54,6 +61,7 @@ export function SelectionCountLine({
   noun = "connections",
   testIdPrefix = "connection-selection",
   inTree = false,
+  line = true,
 }: SelectionCountLineProps) {
   const multi = count > 1;
   // Whether a multi-selection was ever shown, so going back to one row or none
@@ -72,7 +80,7 @@ export function SelectionCountLine({
       {!inTree && (
         <LiveRegion message={announcement} data-testid={`${testIdPrefix}-announcement`} />
       )}
-      {multi && (
+      {multi && line && (
         <div
           className="connection-list__selection"
           aria-hidden={inTree || undefined}
