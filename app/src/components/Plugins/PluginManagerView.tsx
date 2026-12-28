@@ -187,9 +187,11 @@ export function PluginManagerView() {
     { onDelete: (plugin) => pluginActions.requestUninstall(plugin) }
   );
 
-  // The plugin index lives in Settings ▸ Plugins (#6476); land on its section.
+  // The plugin index lives in Settings ▸ Plugins (#6476); land on its section
+  // and load it, since this click already is the request to browse (#9848).
   const handleBrowse = useCallback(
-    () => openSettingsTab({ category: "plugins", section: PLUGIN_BROWSE_ANCHOR }),
+    () =>
+      openSettingsTab({ category: "plugins", section: PLUGIN_BROWSE_ANCHOR, browsePlugins: true }),
     [openSettingsTab]
   );
 

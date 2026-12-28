@@ -119,6 +119,8 @@ export interface TabOpenersSlice {
    * e.g. from the shortcuts overlay's "Edit shortcuts…" (#9143).
    * `shortcutUnsetOnly` also turns on that page's "Not set" filter, e.g. from
    * the overlay's line about the actions with no key (#9775).
+   * `browsePlugins` loads the plugin index on arrival, for the Plugins view's
+   * "Browse plugins…": that click is the user's request to fetch it (#9848).
    */
   openSettingsTab: (target?: {
     category?: string;
@@ -129,6 +131,7 @@ export interface TabOpenersSlice {
     shortcutSearch?: string;
     shortcutAction?: string;
     shortcutUnsetOnly?: boolean;
+    browsePlugins?: boolean;
   }) => void;
 
   /**
@@ -182,6 +185,13 @@ export interface TabOpenersSlice {
    * Set by {@link openSettingsTab} and cleared by the panel after it applies.
    */
   pendingSettingsShortcutSearch: { text: string; action?: string; unsetOnly?: boolean } | null;
+
+  /**
+   * Whether Settings ▸ Plugins ▸ Add a plugin should load the plugin index
+   * when the panel next reads this (#9848). Set by {@link openSettingsTab}
+   * for "Browse plugins…" and cleared by the panel after it applies.
+   */
+  pendingSettingsBrowsePlugins: boolean;
 
   openLogViewerTab: () => void;
 
@@ -425,6 +435,8 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
 
     pendingSettingsShortcutSearch: null,
 
+    pendingSettingsBrowsePlugins: false,
+
     openSettingsTab: (target) =>
       setAndReseed((state) => {
         // Deep-link target (#2000): a null category leaves the panel's current
@@ -443,6 +455,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
                   ...(target.shortcutAction ? { action: target.shortcutAction } : {}),
                   ...(target.shortcutUnsetOnly ? { unsetOnly: true } : {}),
                 },
+          pendingSettingsBrowsePlugins: target?.browsePlugins === true,
           // No deep link: the search is where the user goes next (#7174).
           pendingSettingsFocusSearch: !target?.category && !target?.pluginId && !target?.section,
         };

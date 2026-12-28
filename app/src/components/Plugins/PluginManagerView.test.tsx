@@ -229,6 +229,8 @@ describe("PluginManagerView (#1997)", () => {
       expect(openSettingsTab).toHaveBeenCalledWith({
         category: "plugins",
         section: "plugin-browse",
+        // #9848: the click is the request to fetch the index.
+        browsePlugins: true,
       });
     });
   });

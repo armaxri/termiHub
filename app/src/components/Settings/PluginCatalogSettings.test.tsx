@@ -186,6 +186,56 @@ describe("PluginCatalogSettings", () => {
     expect(container.textContent).toContain("only fetched when you");
   });
 
+  // #9848: "Browse plugins…" already is the click, so the index loads on arrival.
+  describe("opened from Browse plugins… (#9848)", () => {
+    it("loads the index once on arrival and focuses the catalog search", async () => {
+      fetchIndexMock.mockResolvedValueOnce(result([view("alpha"), view("beta")]));
+      const onAutoBrowseDone = vi.fn();
+      render({ autoBrowse: true, onAutoBrowseDone });
+      expect(container.textContent).toContain("Loading plugin index…");
+      await flush();
+      expect(fetchIndexMock).toHaveBeenCalledTimes(1);
+      expect(onAutoBrowseDone).toHaveBeenCalledTimes(1);
+      expect(q("plugin-catalog-entry-alpha")).not.toBeNull();
+      expect(document.activeElement).toBe(q("plugin-catalog-search"));
+      // The request is consumed: re-rendering with it cleared fetches nothing more.
+      render({ autoBrowse: false, onAutoBrowseDone });
+      await flush();
+      expect(fetchIndexMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows the same error and Retry as a manual Browse… when the load fails", async () => {
+      fetchIndexMock.mockRejectedValueOnce({ kind: "unreachable", message: "HTTP 404" });
+      render({ autoBrowse: true, onAutoBrowseDone: vi.fn() });
+      await flush();
+      expect(q("plugin-catalog-error")).not.toBeNull();
+      fetchIndexMock.mockResolvedValueOnce(result([view("alpha")]));
+      await click("plugin-catalog-error-retry");
+      expect(fetchIndexMock).toHaveBeenCalledTimes(2);
+      expect(q("plugin-catalog-entry-alpha")).not.toBeNull();
+    });
+
+    it("does not reload an index that is already listed, only focuses its search", async () => {
+      fetchIndexMock.mockResolvedValueOnce(result([view("alpha")]));
+      render();
+      await click("plugin-catalog-load");
+      expect(fetchIndexMock).toHaveBeenCalledTimes(1);
+      const onAutoBrowseDone = vi.fn();
+      render({ autoBrowse: true, onAutoBrowseDone });
+      await flush();
+      expect(fetchIndexMock).toHaveBeenCalledTimes(1);
+      expect(onAutoBrowseDone).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(q("plugin-catalog-search"));
+    });
+
+    it("does not move focus into the search after a manual Browse…", async () => {
+      fetchIndexMock.mockResolvedValueOnce(result([view("alpha")]));
+      render();
+      await click("plugin-catalog-load");
+      expect(document.activeElement).not.toBe(q("plugin-catalog-search"));
+    });
+  });
+
   it("offers Browse, From file and From URL in one row's actions (#6678, #9434)", () => {
     render();
     const routes = container.querySelector('[role="group"][aria-label="Install a plugin"]')!;
