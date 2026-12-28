@@ -424,6 +424,19 @@ const en = {
     "The saved {secret} couldn't be read: saved passwords are locked. Enter the {secret} to connect, or unlock them and connect again.",
   "credentialRead.notice.failed":
     "termiHub couldn't read the saved {secret} from {store}. Enter the {secret} to connect — ticking Save replaces the saved item.",
+  // ── A shared credential that gives no secret (#9754) ────────────────
+  // The password prompt's notice, in the slot of "The saved password was
+  // rejected". {owner} is "connection" or "remote agent", {action} the label
+  // of the notice's button that opens the editor.
+  "sharedCredentialMissing.notice.notFound":
+    "This {owner} uses a shared credential that no longer exists. Enter the {secret} for this connect, then choose another source in {action}.",
+  "sharedCredentialMissing.notice.wrongKind":
+    "The shared credential “{name}” holds a {held}, not a {secret}. Enter the {secret} for this connect, then choose another source in {action}.",
+  "sharedCredentialMissing.notice.empty":
+    "The shared credential “{name}” has no saved {secret}. Enter it for this connect, or set it in Settings ▸ Passwords.",
+  "sharedCredentialMissing.owner.connection": "connection",
+  "sharedCredentialMissing.owner.agent": "remote agent",
+  "sharedCredentialMissing.action.openSharedCredentials": "Open shared credentials",
   // Settings ▸ Passwords, when the OS keychain cannot be reached. {store} is
   // this platform's store ("Windows Credential Manager", #7183) and {hint} its
   // next step.

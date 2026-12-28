@@ -102,6 +102,40 @@ impl NamedCredentialKind {
     }
 }
 
+/// Why a shared credential gave no secret for a connect (#9754), so the
+/// connect prompt can say why it asks and where to fix it. Contains no secret.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "reason", rename_all = "camelCase")]
+pub enum NamedCredentialMissing {
+    /// No shared credential has this id: it was deleted elsewhere.
+    NotFound,
+    /// The credential holds the other kind of secret (a key passphrase where
+    /// a password is needed, or the reverse).
+    WrongKind {
+        /// The credential's display name.
+        name: String,
+        /// What it holds instead.
+        kind: NamedCredentialKind,
+    },
+    /// The credential exists but the store holds no secret for it (after an
+    /// import or a store reset).
+    Empty {
+        /// The credential's display name.
+        name: String,
+    },
+}
+
+/// The outcome of looking up a shared credential's secret (#9754).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NamedSecretLookup {
+    /// The secret.
+    Found(String),
+    /// No secret, and why.
+    Missing(NamedCredentialMissing),
+}
+
 /// Metadata of one named credential. Contains no secret.
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
@@ -620,21 +654,19 @@ impl NamedCredentialRegistry {
         Ok(())
     }
 
-    /// Resolve the secret of credential `id` for a connection that needs a
-    /// `credential_type` secret.
-    ///
-    /// `Ok(None)` when the credential does not exist, holds a different kind
-    /// of secret, or has no secret in the current store. Store errors (e.g. a
-    /// locked master-password store) are returned.
-    pub fn resolve(
+    /// Look up the secret of credential `id` for a connection that needs a
+    /// `credential_type` secret, naming why there is none (#9754): an unknown
+    /// id, a credential of the other kind, or no (or an empty) saved secret.
+    /// Store errors (e.g. a locked master-password store) are returned.
+    pub fn lookup(
         &self,
         store: &dyn CredentialStore,
         id: &str,
         credential_type: &CredentialType,
-    ) -> Result<Option<String>> {
+    ) -> Result<NamedSecretLookup> {
         let Some(credential) = self.get(id) else {
             warn!(id = %id, "reference to an unknown shared credential");
-            return Ok(None);
+            return Ok(NamedSecretLookup::Missing(NamedCredentialMissing::NotFound));
         };
         if credential.kind.credential_type() != *credential_type {
             warn!(
@@ -642,9 +674,22 @@ impl NamedCredentialRegistry {
                 needed = %credential_type,
                 "shared credential holds a different kind of secret"
             );
-            return Ok(None);
+            return Ok(NamedSecretLookup::Missing(
+                NamedCredentialMissing::WrongKind {
+                    name: credential.name,
+                    kind: credential.kind,
+                },
+            ));
         }
-        store.get(&secret_key(id, credential.kind))
+        match store.get(&secret_key(id, credential.kind))? {
+            Some(secret) if !secret.is_empty() => Ok(NamedSecretLookup::Found(secret)),
+            _ => {
+                warn!(id = %id, "shared credential has no saved secret");
+                Ok(NamedSecretLookup::Missing(NamedCredentialMissing::Empty {
+                    name: credential.name,
+                }))
+            }
+        }
     }
 }
 
@@ -653,6 +698,8 @@ pub mod transfer;
 
 #[cfg(test)]
 mod restart_tests;
+#[cfg(test)]
+mod test_support;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

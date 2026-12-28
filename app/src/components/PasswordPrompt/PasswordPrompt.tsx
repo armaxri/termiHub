@@ -113,6 +113,7 @@ export function PasswordPrompt() {
   const username = useAppStore((s) => s.passwordPromptUsername);
   const notice = useAppStore((s) => s.passwordPromptNotice);
   const noticeDetails = useAppStore((s) => s.passwordPromptNoticeDetails);
+  const noticeAction = useAppStore((s) => s.passwordPromptNoticeAction);
   const kind = useAppStore((s) => s.passwordPromptKind);
   const submitPassword = useAppStore((s) => s.submitPassword);
   const dismissPasswordPrompt = useAppStore((s) => s.dismissPasswordPrompt);
@@ -261,7 +262,28 @@ export function PasswordPrompt() {
           never overlaps the description above it. */}
       <div className="password-prompt__body" data-testid="password-prompt-body">
         {label && <PromptConnectionLine name={label} testId="password-prompt-connection" />}
-        {notice && <PromptNotice text={notice} testId="password-prompt-notice" />}
+        {notice && (
+          <PromptNotice
+            text={notice}
+            testId="password-prompt-notice"
+            action={
+              noticeAction
+                ? {
+                    label: noticeAction.label,
+                    // The fix opens behind the dialog: close it first (the
+                    // connect is canceled), as "Turn on saving…" does (#9754).
+                    onClick: () => {
+                      dismissPasswordPrompt();
+                      noticeAction.onSelect();
+                    },
+                    testId: noticeAction.testId
+                      ? `password-prompt-notice-action-${noticeAction.testId}`
+                      : "password-prompt-notice-action",
+                  }
+                : undefined
+            }
+          />
+        )}
         {/* The store's technical reason stays out of the notice's sentence (#7183). */}
         {notice && noticeDetails && (
           <Disclosure

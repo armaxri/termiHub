@@ -112,6 +112,7 @@ import type { MonitorRect } from "@/types/generated/MonitorRect";
 import type { NamedCredential } from "@/types/generated/NamedCredential";
 import type { NamedCredentialEntry } from "@/types/generated/NamedCredentialEntry";
 import type { NamedCredentialKind } from "@/types/generated/NamedCredentialKind";
+import type { NamedCredentialResolution } from "@/types/generated/NamedCredentialResolution";
 import type { NativePluginTrust } from "@/types/generated/NativePluginTrust";
 import type { NativeTrustSnapshot } from "@/types/generated/NativeTrustSnapshot";
 import type { NetworkInterface } from "@/types/generated/NetworkInterface";
@@ -992,7 +993,7 @@ export interface Commands {
   };
   resolve_named_credential: {
     args: { id: string; credentialType: "password" | "key_passphrase" };
-    result: null | string;
+    result: NamedCredentialResolution;
   };
   resolve_shell_spawn: {
     args: {
