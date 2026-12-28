@@ -40,7 +40,7 @@ const row = (name: string, hint: string, changed: boolean) =>
 function overlayView(): ListView {
   const groups = Array.from(
     document.querySelectorAll(
-      ".shortcuts-overlay__group-row:not([data-testid='shortcuts-local-keys-group']) td"
+      ".shortcut-group__header:not([data-testid='shortcuts-local-keys-group']) th"
     ),
     text
   );
@@ -56,7 +56,7 @@ function overlayView(): ListView {
 
 /** Settings lists one row per key: a two-key action's rows read as one. */
 function settingsView(): ListView {
-  const groups = Array.from(container.querySelectorAll(".keyboard-settings__group-title"), text);
+  const groups = Array.from(container.querySelectorAll(".shortcut-group__label"), text);
   const rows: string[] = [];
   let lastName = "";
   for (const tr of container.querySelectorAll("[data-testid^='keybinding-row-']")) {
@@ -148,6 +148,93 @@ describe("the overlay, Settings ▸ Keyboard and the cheat sheet agree (#9774)",
     expect(text(badge)).toBe("Changed");
     expect(badge?.className).toContain("ui-badge");
     expect(document.querySelector('[data-testid="shortcut-changed-new-terminal"]')).toBeNull();
+  });
+});
+
+/** The table structure a list draws: tables, header cells, group rows (#9787). */
+function tableShape(scope: ParentNode) {
+  const tables = Array.from(scope.querySelectorAll("table"));
+  const table = tables[0];
+  return {
+    tables: tables.length,
+    tableClass: table?.classList.contains("shortcut-table") ?? false,
+    theads: table?.querySelectorAll("thead").length ?? 0,
+    columnHeadersScoped: Array.from(table?.querySelectorAll("thead th") ?? []).every(
+      (th) => th.getAttribute("scope") === "col"
+    ),
+    groupBodies: table?.querySelectorAll("tbody.shortcut-group").length ?? 0,
+    groupHeaders: Array.from(table?.querySelectorAll("tbody.shortcut-group") ?? []).map((body) => {
+      const first = body.firstElementChild;
+      const th = first?.querySelector("th");
+      return {
+        rowClass: first?.className,
+        scope: th?.getAttribute("scope"),
+        colSpanAll: Number(th?.getAttribute("colspan")) === (table?.rows[0]?.cells.length ?? -1),
+        cellClass: th?.className,
+      };
+    }),
+  };
+}
+
+describe("the overlay and Settings ▸ Keyboard draw one table the same way (#9787)", () => {
+  beforeEach(() => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(WINDOWS);
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    clearOverrides();
+    vi.restoreAllMocks();
+  });
+
+  it("one table, one header row, a group-header row heading each group", async () => {
+    await act(async () => {
+      root.render(<ShortcutsOverlay open={true} onOpenChange={vi.fn()} />);
+    });
+    const overlay = tableShape(document.querySelector('[data-testid="shortcuts-overlay"]')!);
+    act(() => root.unmount());
+    root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <TooltipProvider delayDuration={0}>
+          <KeyboardSettings />
+        </TooltipProvider>
+      );
+    });
+    const settings = tableShape(
+      container.querySelector('[data-testid="keyboard-settings-groups"]')!
+    );
+
+    for (const shape of [overlay, settings]) {
+      expect(shape.tables).toBe(1);
+      expect(shape.tableClass).toBe(true);
+      expect(shape.theads).toBe(1);
+      expect(shape.columnHeadersScoped).toBe(true);
+      expect(shape.groupBodies).toBeGreaterThan(3);
+      for (const header of shape.groupHeaders) {
+        expect(header.scope).toBe("rowgroup");
+        expect(header.colSpanAll).toBe(true);
+      }
+    }
+    // The same header row component: the same classes on both surfaces.
+    expect(settings.groupHeaders[0]).toEqual(overlay.groupHeaders[0]);
+  });
+
+  it("Settings keeps the group-title test ids on the header cells", async () => {
+    await act(async () => {
+      root.render(
+        <TooltipProvider delayDuration={0}>
+          <KeyboardSettings />
+        </TooltipProvider>
+      );
+    });
+    const title = container.querySelector('[data-testid="keyboard-settings-group-title-general"]');
+    expect(title?.tagName).toBe("TH");
+    expect(text(title)).toBe("General");
   });
 });
 

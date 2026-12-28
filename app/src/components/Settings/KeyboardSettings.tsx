@@ -60,6 +60,7 @@ import {
   bindingScopeHint,
   shortcutListModel,
 } from "@/components/KeyboardShortcuts/shortcutListModel";
+import { ShortcutGroup, ShortcutTable } from "@/components/KeyboardShortcuts/ShortcutTable";
 import { ShortcutsEmptyState } from "@/components/KeyboardShortcuts/ShortcutsEmptyState";
 import { UNSET_SHORTCUT_TEXT } from "@/components/KeyboardShortcuts/unsetShortcutText";
 
@@ -71,6 +72,12 @@ import { useSettingsSaveScope } from "./settingsSavedAck";
 
 /** The setting this page saves, named in a failed save's toast (#9431). */
 const SHORTCUTS_SETTING = "Keyboard shortcuts";
+/** The table's columns (#9787); the last one holds each row's Clear and Reset. */
+const SETTINGS_COLUMNS = [
+  { label: "Action" },
+  { label: "Binding" },
+  { label: "", srLabel: "Actions" },
+] as const;
 /**
  * Spoken instructions while a binding is being recorded. Tab and Shift+Tab on
  * their own are reserved for focus navigation (pressing them leaves recording,
@@ -642,23 +649,16 @@ export function KeyboardSettings({
           />
         )}
 
-        {groups.map((group) => (
-          <div key={group.category} className="keyboard-settings__group">
-            <h4
-              className="keyboard-settings__group-title"
-              data-testid={`keyboard-settings-group-title-${group.category}`}
-            >
-              {group.label}
-            </h4>
-            <table className="keyboard-settings__table">
-              <thead>
-                <tr>
-                  <th>Action</th>
-                  <th>Binding</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
+        {/* One table with the overlay's group-header rows (#9787). */}
+        {groups.length > 0 && (
+          <ShortcutTable columns={SETTINGS_COLUMNS} className="keyboard-settings__table">
+            {groups.map((group) => (
+              <ShortcutGroup
+                key={group.category}
+                label={group.label}
+                colSpan={SETTINGS_COLUMNS.length}
+                labelTestId={`keyboard-settings-group-title-${group.category}`}
+              >
                 {/* One row per key, so each can be changed; a two-key action's
                     rows carry its one name and stay together (#6549, #9774). */}
                 {group.rows.flatMap((row) =>
@@ -708,10 +708,10 @@ export function KeyboardSettings({
                     />
                   ))
                 )}
-              </tbody>
-            </table>
-          </div>
-        ))}
+              </ShortcutGroup>
+            ))}
+          </ShortcutTable>
+        )}
       </div>
 
       {shortcutFiles.importDialog}

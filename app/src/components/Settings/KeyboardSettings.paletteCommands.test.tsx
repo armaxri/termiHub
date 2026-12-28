@@ -37,9 +37,7 @@ const row = (action: string) =>
 
 /** The title of the group a row is listed under. */
 const groupOf = (action: string) =>
-  row(action)
-    ?.closest(".keyboard-settings__group")
-    ?.querySelector(".keyboard-settings__group-title")?.textContent;
+  row(action)?.closest(".shortcut-group")?.querySelector(".shortcut-group__label")?.textContent;
 
 describe("KeyboardSettings — palette commands (#9478)", () => {
   beforeEach(() => {
