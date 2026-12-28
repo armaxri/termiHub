@@ -2,6 +2,7 @@
  * The words of the connection editor's Test result line (#6645): what a
  * successful test reached, and the label of the field a failure points at.
  */
+import { t } from "@/i18n/catalog";
 import type { SettingsSchema } from "@/types/schema";
 import type { JumpHostFailure } from "@/types/generated/JumpHostFailure";
 import type { TestConnectionOutcome } from "@/types/generated/TestConnectionOutcome";
@@ -321,6 +322,8 @@ export function classifyTestFailure(
     authMethod,
     securityMode,
     ...(authFailure && { acceptedAuthMethods: authFailure.acceptedMethods }),
+    // The editor tries again with its Test button, not the overlay's Retry (#9890).
+    retryLabel: t("connection.verb.test"),
   });
   return {
     heading: testFailureHeading(kind, headingInputs(typeId, settings, authMethod)),

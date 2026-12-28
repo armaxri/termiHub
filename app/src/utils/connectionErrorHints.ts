@@ -415,15 +415,18 @@ export function connectionErrorHeading(
 /**
  * The failure screen of a serial tab whose port another termiHub tab already
  * has open (#7109): a heading naming that tab and a hint pointing at
- * **Switch to tab**.
+ * **Switch to tab**. `retryLabel` names the surface's retry button (#9890).
  */
-export function serialPortInTabCopy(holderTitle: string): {
+export function serialPortInTabCopy(
+  holderTitle: string,
+  retryLabel?: string
+): {
   heading: string;
   hint: ConnectionErrorHint;
 } {
   return {
     heading: tf("connection.heading.busy.serialTab", { title: holderTitle }),
-    hint: { text: t("connection.hint.busy.serialTab") },
+    hint: { text: tf("connection.hint.busy.serialTab", retryAction(retryLabel)) },
   };
 }
 
@@ -521,7 +524,10 @@ function containerTimeoutHint(runtime: string | undefined): MessageId {
  */
 function wslTimeoutHint(context: ConnectionErrorHintContext): ConnectionErrorHint {
   const name = context.distribution?.trim();
-  return { text: t("connection.hint.timeout.wsl"), command: name ? `wsl -d ${name}` : "wsl" };
+  return {
+    text: tf("connection.hint.timeout.wsl", retryAction(context.retryLabel)),
+    command: name ? `wsl -d ${name}` : "wsl",
+  };
 }
 
 /**
@@ -669,6 +675,16 @@ export interface ConnectionErrorHintContext {
    * names (`publickey`, `password`, …), for an `auth-method` failure.
    */
   acceptedAuthMethods?: readonly string[];
+  /**
+   * The label of the button that tries again where the hint is shown (#9890):
+   * the connect overlay's Retry by default, the connection editor's Test.
+   */
+  retryLabel?: string;
+}
+
+/** The surface's retry button a hint names: Retry unless `label` says otherwise (#9890). */
+function retryAction(label: string | undefined): { action: string } {
+  return { action: label ?? t("connection.verb.retry") };
 }
 
 /**
@@ -827,14 +843,17 @@ export function connectionErrorHint(
       return platform === "linux"
         ? { text: t("connection.hint.permission.serial.linux"), command: SERIAL_DIALOUT_COMMAND }
         : {
-            text: t(
+            text: tf(
               platform === "windows"
                 ? "connection.hint.permission.serial.windows"
-                : "connection.hint.permission.serial.macos"
+                : "connection.hint.permission.serial.macos",
+              retryAction(context.retryLabel)
             ),
           };
     case "busy":
-      return family === "serial" ? { text: t("connection.hint.busy.serial") } : null;
+      return family === "serial"
+        ? { text: tf("connection.hint.busy.serial", retryAction(context.retryLabel)) }
+        : null;
     // Only the network backends raise these, so the copy is family-neutral.
     case "refused":
       return { text: t("connection.hint.refused") };
@@ -926,6 +945,7 @@ export function connectionErrorHint(
       return {
         text: tf("connection.hint.imageUnavailable", {
           login: registryLoginCommand(context.containerRuntime),
+          ...retryAction(context.retryLabel),
         }),
       };
     case "other":

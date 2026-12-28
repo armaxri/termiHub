@@ -1083,3 +1083,27 @@ describe("a shell user the target does not have (#9507)", () => {
     expect(editFieldsForFailure("user-not-found", "docker")).toEqual(["user"]);
   });
 });
+
+describe("a hint names the retry button of the surface it is shown on (#9890)", () => {
+  const retryHints = (context: { retryLabel?: string } = {}) => [
+    connectionErrorHint("serial", "busy", "linux", context)?.text,
+    connectionErrorHint("serial", "permission", "macos", context)?.text,
+    connectionErrorHint("docker", "image-unavailable", "linux", context)?.text,
+    connectionErrorHint("wsl", "timeout", "windows", context)?.text,
+    serialPortInTabCopy("Bench console", context.retryLabel).hint.text,
+  ];
+
+  it("names Retry on the connect screen", () => {
+    for (const text of retryHints()) {
+      expect(text).toContain("“Retry”");
+      expect(text).not.toContain("{action}");
+    }
+  });
+
+  it("names the surface's own button when it passes one", () => {
+    for (const text of retryHints({ retryLabel: "Test" })) {
+      expect(text).toContain("“Test”");
+      expect(text).not.toContain("Retry");
+    }
+  });
+});
