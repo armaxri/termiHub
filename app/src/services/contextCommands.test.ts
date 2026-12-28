@@ -78,6 +78,9 @@ describe("CONTEXT_COMMANDS registry", () => {
         "close-tab-group",
         "copy",
         "find-in-terminal",
+        // #9864
+        "find-next-in-terminal",
+        "find-previous-in-terminal",
         "focus-down",
         "focus-left",
         "focus-right",
@@ -836,6 +839,64 @@ describe("clear-terminal / find-in-terminal", () => {
     window.removeEventListener("termihub:clear-terminal", listener);
     expect(events).toHaveLength(0);
     expect(toggleSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("find next / previous in terminal (#9864)", () => {
+  const CASES: Array<[string, string]> = [
+    ["find-next-in-terminal", "termihub:find-next-in-terminal"],
+    ["find-previous-in-terminal", "termihub:find-previous-in-terminal"],
+  ];
+
+  function collect(eventName: string, run: () => void): CustomEvent[] {
+    const events: CustomEvent[] = [];
+    const listener = (e: Event) => events.push(e as CustomEvent);
+    window.addEventListener(eventName, listener);
+    run();
+    window.removeEventListener(eventName, listener);
+    return events;
+  }
+
+  it("are available only when the active tab is a terminal", () => {
+    for (const [action] of CASES) {
+      expect(CONTEXT_COMMANDS[action].isAvailable()).toBe(false);
+    }
+    addActiveTab("terminal");
+    for (const [action] of CASES) {
+      expect(CONTEXT_COMMANDS[action].isAvailable()).toBe(true);
+    }
+  });
+
+  it("open the find bar when it is closed, and step nothing yet", () => {
+    for (const [action, eventName] of CASES) {
+      useAppStore.setState({ ...useAppStore.getInitialState() });
+      const tabId = addActiveTab("terminal");
+      const events = collect(eventName, () => CONTEXT_COMMANDS[action].run());
+      expect(events, action).toHaveLength(0);
+      expect(useAppStore.getState().terminalSearchVisible[tabId], action).toBe(true);
+    }
+  });
+
+  it("step the open find bar of the focused terminal", () => {
+    const tabId = addActiveTab("terminal");
+    useAppStore.getState().openTerminalSearch(tabId);
+    const request = useAppStore.getState().terminalSearchFocusRequest[tabId];
+    for (const [action, eventName] of CASES) {
+      const events = collect(eventName, () => CONTEXT_COMMANDS[action].run());
+      expect(events, action).toHaveLength(1);
+      expect(events[0].detail.tabId).toBe(tabId);
+    }
+    // Stepping leaves focus where it is: the bar is not asked to take it.
+    expect(useAppStore.getState().terminalSearchFocusRequest[tabId]).toBe(request);
+  });
+
+  it("are inert on a non-terminal tab", () => {
+    addActiveTab("editor");
+    const openSpy = vi.spyOn(useAppStore.getState(), "openTerminalSearch");
+    for (const [action, eventName] of CASES) {
+      expect(collect(eventName, () => CONTEXT_COMMANDS[action].run())).toHaveLength(0);
+    }
+    expect(openSpy).not.toHaveBeenCalled();
   });
 });
 
