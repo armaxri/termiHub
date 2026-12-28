@@ -2367,6 +2367,8 @@ const en = {
   "workspace.leave.done": "Left workspace “{name}”",
   "workspace.leave.changedNote": "Your changes to its tabs weren't saved into it.",
   "workspace.leave.undoFailed": "Couldn't return to workspace “{name}”",
+  // Save current layout: a taken name warns before Save (#9802).
+  "workspace.save.nameTaken": "A workspace named “{name}” exists. Saving will ask to replace it.",
   "workspace.show": "Show workspaces",
   // The active workspace's row does not launch it again (#9152).
   "workspace.showTabs": "Show tabs",

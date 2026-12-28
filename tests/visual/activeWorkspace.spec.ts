@@ -141,11 +141,45 @@ test("Save as new workspace opens a save-as-new dialog (1280x800)", async ({ pag
   await expect(page.locator(id("save-workspace-update"))).toHaveCount(0);
   await expect(page.locator(id("save-workspace-description"))).toHaveValue("");
   await expect(page.locator(id("save-workspace-confirm"))).toHaveText("Save");
+  // #9802: with no name, the footer says why Save is off.
+  await expect(page.locator(id("save-workspace-still-needed"))).toHaveText("Still needed: a name");
   for (const theme of ["dark", "light"] as const) {
     await page.evaluate((t) => window.__visual.applyTheme(t), theme);
     await settle(page);
     await dialog.screenshot({
       path: join(SCREENS, "active-workspace", `save-dialog-${theme}.png`),
+    });
+  }
+});
+
+// #9802: a taken name warns under Name before Save; the small window keeps it readable.
+test("the save dialog warns about a taken name before Save (800x600)", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 600 });
+  await openWithActiveWorkspace(page);
+  await page.evaluate(() =>
+    window.__visual.store
+      .getState()
+      .addTab("shell", "local", { type: "local", config: {} }, { contentType: "terminal" })
+  );
+  const save = page.locator(id("workspace-save-current-btn"));
+  if (!(await save.isVisible())) {
+    await page.getByRole("button", { name: "More workspace actions" }).click();
+    await page.getByRole("menu").waitFor();
+  }
+  await save.click();
+  const dialog = page.locator(id("save-workspace-dialog"));
+  await expect(dialog).toBeVisible();
+  await page.locator(id("save-workspace-name")).fill("Test");
+  await expect(page.locator(id("save-workspace-name-taken"))).toHaveText(
+    "A workspace named “Test” exists. Saving will ask to replace it."
+  );
+  await expect(page.locator(id("save-workspace-still-needed"))).toHaveCount(0);
+  await expect(page.locator(id("save-workspace-confirm"))).toBeEnabled();
+  for (const theme of ["dark", "light"] as const) {
+    await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+    await settle(page);
+    await dialog.screenshot({
+      path: join(SCREENS, "active-workspace", `save-dialog-name-taken-800x600-${theme}.png`),
     });
   }
 });

@@ -1,13 +1,32 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { ITEM_DESCRIPTION_MAX_LENGTH, normalizeItemDescription } from "@/utils/itemDescription";
-import { Modal, Button, Input, RadioGroup } from "@/components/ui";
+import {
+  Modal,
+  Button,
+  Field,
+  Input,
+  InlineStatus,
+  ModalFootStatus,
+  RadioGroup,
+} from "@/components/ui";
+import { StillNeededMessage } from "@/components/ui/StillNeededMessage";
+import type { StillNeededField } from "@/components/ui/stillNeeded";
+import { t, tf } from "@/i18n/catalog";
 import { quoteName } from "@/utils/joinWords";
 
 /** id linking the footer submit Button to the body <form> (they render in separate Modal regions). */
 const FORM_ID = "save-workspace-form";
 
-/** id of the hint explaining why "Save as new" is disabled (#6523). */
-const NEW_NAME_HINT_ID = "save-workspace-new-name-hint";
+/** id of the footer line saying what Save still needs (#9802). */
+const STILL_NEEDED_ID = "save-workspace-still-needed";
+
+/** id of the warning under Name while it is an existing workspace's (#9802). */
+const NAME_TAKEN_ID = "save-workspace-name-taken";
+
+/** What the footer names while no name is typed (#9802). */
+const MISSING_NAME: readonly StillNeededField[] = [
+  { key: "name", label: t("server.editor.missing.name") },
+];
 
 export type SaveWorkspaceScope = "all" | "active";
 
@@ -43,6 +62,12 @@ interface SaveWorkspaceDialogProps {
    * choice and the Description as shown in the dialog (#6558).
    */
   onUpdate?: (scope: SaveWorkspaceScope, description?: string) => void | Promise<void>;
+  /**
+   * Whether `name` is an existing workspace's (#9802), by the one workspace
+   * name rule. While it is, a warning under Name says Save will ask to replace
+   * it, so the Overwrite confirm is no surprise.
+   */
+  nameTaken?: (name: string) => boolean;
   onCancel: () => void;
 }
 
@@ -54,6 +79,7 @@ export function SaveWorkspaceDialog({
   updateName,
   updateDescription,
   onUpdate,
+  nameTaken,
   onCancel,
 }: SaveWorkspaceDialogProps) {
   // "Save as new" never offers Update, nor the active workspace's description
@@ -62,14 +88,16 @@ export function SaveWorkspaceDialog({
   const [name, setName] = useState("");
   const [description, setDescription] = useState(canUpdate ? (updateDescription ?? "") : "");
   const [scope, setScope] = useState<SaveWorkspaceScope>("all");
+  const nameRef = useRef<HTMLInputElement>(null);
 
   const showScopeSelector = tabGroupCount > 1;
   const hasName = name.trim() !== "";
   // Save (as new) is the one primary and the one submit button, so Enter only
   // ever saves a new workspace, and only once a name is typed (#9417). Update
   // overwrites the active workspace's saved layout, so it takes an explicit
-  // click. Without a name a hint says why "Save as new" is disabled.
-  const showNewNameHint = canUpdate && !hasName;
+  // click. Without a name the footer says what is still needed, in both modes,
+  // as every other editor does (#9802).
+  const taken = hasName && nameTaken !== undefined && nameTaken(name);
 
   // The single action for both entry points. Returning onSave's promise lets the
   // submit Button drive its async pending affordance on BOTH Enter and click
@@ -97,6 +125,22 @@ export function SaveWorkspaceDialog({
       data-testid="save-workspace-dialog"
       footer={
         <>
+          {!hasName && (
+            <ModalFootStatus>
+              <InlineStatus
+                kind="info"
+                id={STILL_NEEDED_ID}
+                testId="save-workspace-still-needed"
+                message={
+                  <StillNeededMessage
+                    fields={MISSING_NAME}
+                    onGoToField={() => nameRef.current?.focus()}
+                    testIdPrefix="save-workspace-still-needed-"
+                  />
+                }
+              />
+            </ModalFootStatus>
+          )}
           <Button variant="secondary" onClick={onCancel}>
             Cancel
           </Button>
@@ -118,7 +162,7 @@ export function SaveWorkspaceDialog({
             form={FORM_ID}
             variant="primary"
             disabled={!hasName}
-            aria-describedby={showNewNameHint ? NEW_NAME_HINT_ID : undefined}
+            aria-describedby={hasName ? undefined : STILL_NEEDED_ID}
             onClick={handleSave}
             errorToast={false}
             data-testid="save-workspace-confirm"
@@ -129,30 +173,27 @@ export function SaveWorkspaceDialog({
       }
     >
       <form id={FORM_ID} className="save-workspace-dialog__form" data-testid="save-workspace-form">
-        <div className="save-workspace-dialog__field">
-          <label htmlFor="ws-save-name">Name</label>
+        <Field
+          label="Name"
+          htmlFor="ws-save-name"
+          hint={taken ? tf("workspace.save.nameTaken", { name: name.trim() }) : undefined}
+          hintVariant="warning"
+          hintId={NAME_TAKEN_ID}
+          hintTestId="save-workspace-name-taken"
+        >
           <Input
+            ref={nameRef}
             id="ws-save-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Workspace name"
             autoFocus
             data-testid="save-workspace-name"
-            aria-describedby={showNewNameHint ? NEW_NAME_HINT_ID : undefined}
+            aria-describedby={taken ? NAME_TAKEN_ID : undefined}
           />
-          {showNewNameHint && (
-            <span
-              id={NEW_NAME_HINT_ID}
-              className="ui-field__hint"
-              data-testid="save-workspace-new-name-hint"
-            >
-              Enter a new name to save a copy
-            </span>
-          )}
-        </div>
+        </Field>
 
-        <div className="save-workspace-dialog__field">
-          <label htmlFor="ws-save-desc">Description</label>
+        <Field label="Description" htmlFor="ws-save-desc">
           <Input
             id="ws-save-desc"
             value={description}
@@ -161,7 +202,7 @@ export function SaveWorkspaceDialog({
             placeholder="What this workspace is for"
             data-testid="save-workspace-description"
           />
-        </div>
+        </Field>
 
         {showScopeSelector && (
           <div className="save-workspace-dialog__field" data-testid="save-workspace-scope">

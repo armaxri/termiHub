@@ -813,7 +813,9 @@ Open the **Workspaces** view in the Activity Bar.
   **Update "name"** replaces its saved layout with the open tabs; its notification offers
   **Undo**, which puts the previous layout back. **Save as new workspace** keeps the open tabs
   as a new workspace with its own name and description; it never updates the active one, and
-  Enter saves only once a name is typed. Once you open, close or move tabs, the workspace item in the status bar
+  Enter saves only once a name is typed. Until then the dialog's footer reads "Still needed:
+  a name". A name that another workspace already has is flagged under **Name** as you type;
+  Save then asks whether to replace that workspace. Once you open, close or move tabs, the workspace item in the status bar
   reads "name · changed" and the workspace's row is marked **Active · changed**; **Update
   "name"** is also in the status-bar item's menu. While the open tabs match the saved
   workspace, Update is disabled ("Matches the saved workspace"). Settings tabs are never saved
