@@ -314,6 +314,27 @@ describe("KeyPathInput combobox interactions", () => {
     expect(query("field-keyPath-key-path-option-1")?.getAttribute("aria-selected")).toBe("true");
   });
 
+  it("pages through the key files with Page Up / Page Down, stopping at the ends (#9918)", () => {
+    sshKeyState.keyFiles = Array.from({ length: 14 }, (_, i) => ({
+      name: `key${i}`,
+      path: `/home/u/.ssh/key${i}`,
+    }));
+    render("");
+    focusInput();
+    const selected = (i: number) =>
+      query(`field-keyPath-key-path-option-${i}`)?.getAttribute("aria-selected");
+    // jsdom lays nothing out, so a page is the fallback of ten rows; from no
+    // highlight, Page Down lands on the page's last row.
+    keydown("PageDown");
+    expect(selected(9)).toBe("true");
+    keydown("PageDown");
+    expect(selected(13)).toBe("true");
+    keydown("PageUp");
+    expect(selected(3)).toBe("true");
+    keydown("PageUp");
+    expect(selected(0)).toBe("true");
+  });
+
   it("Tab auto-accepts when exactly one option matches", () => {
     render("id_ed"); // filters to the single id_ed25519 entry
     focusInput();

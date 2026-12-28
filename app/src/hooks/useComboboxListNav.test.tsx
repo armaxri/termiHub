@@ -407,6 +407,129 @@ describe("useComboboxListNav", () => {
     });
   });
 
+  describe("Page Up / Page Down (#9918)", () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => `r${i}`);
+
+    /**
+     * Give the list a scrolling viewport of `rows` option rows: jsdom lays
+     * nothing out, so heights are stubbed on the prototype for the test.
+     */
+    function withViewport(rows: number, run: () => void): void {
+      const row = 20;
+      const proto = HTMLElement.prototype;
+      const saved = ["clientHeight", "scrollHeight", "offsetHeight"].map(
+        (name) => [name, Object.getOwnPropertyDescriptor(proto, name)] as const
+      );
+      Object.defineProperty(proto, "clientHeight", {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.getAttribute("role") === "listbox" ? rows * row : 0;
+        },
+      });
+      Object.defineProperty(proto, "scrollHeight", {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.getAttribute("role") === "listbox" ? 1000 * row : 0;
+        },
+      });
+      Object.defineProperty(proto, "offsetHeight", {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.getAttribute("role") === "option" ? row : 0;
+        },
+      });
+      try {
+        run();
+      } finally {
+        for (const [name, descriptor] of saved) {
+          if (descriptor) Object.defineProperty(proto, name, descriptor);
+          else delete (proto as unknown as Record<string, unknown>)[name];
+        }
+      }
+    }
+
+    it("moves by one visible page and stops at the ends without wrapping", () => {
+      withViewport(10, () => {
+        render(<Harness items={many(25)} />);
+        key("PageDown");
+        expect(active()).toBe(10);
+        key("PageDown");
+        expect(active()).toBe(20);
+        key("PageDown");
+        expect(active()).toBe(24);
+        key("PageDown");
+        expect(active()).toBe(24);
+        key("PageUp");
+        expect(active()).toBe(14);
+        key("PageUp");
+        key("PageUp");
+        expect(active()).toBe(0);
+        key("PageUp");
+        expect(active()).toBe(0);
+      });
+    });
+
+    it("uses the height of the list as it is now", () => {
+      withViewport(4, () => {
+        render(<Harness items={many(25)} />);
+        key("PageDown");
+        expect(active()).toBe(4);
+      });
+    });
+
+    it("moves at least one row in a list too short for a whole row", () => {
+      withViewport(0, () => {
+        render(<Harness items={many(5)} />);
+        key("PageDown");
+        expect(active()).toBe(1);
+      });
+    });
+
+    it("falls back to a page of ten rows when the list has no layout", () => {
+      render(<Harness items={many(25)} />);
+      key("PageDown");
+      expect(active()).toBe(10);
+    });
+
+    it("prevents the default so the list does not also scroll by itself", () => {
+      render(<Harness items={many(25)} />);
+      const event = new KeyboardEvent("keydown", {
+        key: "PageDown",
+        bubbles: true,
+        cancelable: true,
+      });
+      act(() => {
+        input().dispatchEvent(event);
+      });
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it("works without homeEnd and leaves an empty list alone", () => {
+      const onUnhandled = vi.fn();
+      render(<Harness items={[]} onUnhandledKeyDown={onUnhandled} />);
+      key("PageDown");
+      expect(active()).toBe(-1);
+      expect(onUnhandled).not.toHaveBeenCalled();
+    });
+
+    it("pages from no highlight in autocomplete mode", () => {
+      render(<Harness items={many(25)} autocomplete />);
+      key("PageDown");
+      expect(active()).toBe(9);
+      cleanup();
+      render(<Harness items={many(25)} autocomplete />);
+      key("PageUp");
+      expect(active()).toBe(0);
+    });
+
+    it("forwards Page Up / Page Down while the list is closed", () => {
+      const onUnhandled = vi.fn();
+      render(<Harness items={many(5)} open={false} onUnhandledKeyDown={onUnhandled} />);
+      key("PageDown");
+      expect(onUnhandled.mock.calls.map((c) => c[0].key)).toEqual(["PageDown"]);
+    });
+  });
+
   it("still handles Enter itself in the default mode when nothing matches", () => {
     const onUnhandled = vi.fn();
     render(<Harness items={[]} onUnhandledKeyDown={onUnhandled} />);
