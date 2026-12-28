@@ -253,6 +253,15 @@ describe("SharedCredentialsSettings (#3557)", () => {
       ]);
     });
 
+    it("takes one Tab stop for the list: the row, never its … button (#9758)", async () => {
+      await render("master_password");
+      const list = query("shared-credentials-list")!;
+      const stops = Array.from(
+        list.querySelectorAll<HTMLElement>("button, a, input, [tabindex]")
+      ).filter((e) => e.tabIndex >= 0);
+      expect(stops).toEqual([row()]);
+    });
+
     it("renames in place with F2 on the row, without a dialog", async () => {
       mockedRename.mockResolvedValue({ ...BASTION.credential, name: "Jump host" });
       await render("master_password");

@@ -14,6 +14,8 @@ import type { SavedConnection } from "@/types/connection";
 import {
   chooseMenuItem,
   entriesByRightClick,
+  entriesByShiftF10,
+  keyDown,
   pressOnRow,
   rightClick,
 } from "@/test/rowMenuContract";
@@ -309,6 +311,113 @@ describe("SavedConnectionSecretsSettings (#6965)", () => {
 
     expect(query("saved-connection-secrets")).toBeNull();
     expect(backend.callsTo("list_saved_secret_owners")).toEqual([]);
+  });
+
+  describe("keys, as in Shared credentials (#9758)", () => {
+    const LEFTOVER_A = "1a2b3c4d-0000-4000-8000-000000000001";
+    const LEFTOVER_B = "9f8e7d6c-0000-4000-8000-000000000002";
+
+    function row(ownerId: string): HTMLElement {
+      return query(`saved-connection-secret-${ownerId}`)!;
+    }
+
+    /** The elements Tab stops at inside `el`. */
+    function tabStops(el: Element): Element[] {
+      return Array.from(el.querySelectorAll<HTMLElement>("button, a, input, [tabindex]")).filter(
+        (e) => e.tabIndex >= 0
+      );
+    }
+
+    it("makes each list a labelled tree with one Tab stop", async () => {
+      await render();
+
+      const list = query("saved-connection-secrets-list")!;
+      expect(list.getAttribute("role")).toBe("tree");
+      expect(list.getAttribute("aria-label")).toBe("Saved connection passwords");
+      expect(tabStops(list)).toEqual([row("conn-b")]);
+
+      const leftovers = query("saved-connection-secrets-leftovers-list")!;
+      expect(leftovers.getAttribute("role")).toBe("tree");
+      expect(leftovers.getAttribute("aria-label")).toBe("Not used by any connection");
+      expect(tabStops(leftovers)).toEqual([row(LEFTOVER_A)]);
+      expect(row("conn-b").getAttribute("role")).toBe("treeitem");
+    });
+
+    it("moves between rows with the arrows, Home and End", async () => {
+      await render();
+
+      pressOnRow(row("conn-b"), "ArrowDown");
+      expect(document.activeElement).toBe(row("conn-a"));
+      keyDown(row("conn-a"), "Home");
+      expect(document.activeElement).toBe(row("conn-b"));
+      keyDown(row("conn-b"), "End");
+      expect(document.activeElement).toBe(row("conn-a"));
+      // The roving stop follows focus.
+      expect(tabStops(query("saved-connection-secrets-list")!)).toEqual([row("conn-a")]);
+    });
+
+    it("opens the focused row's editor with Enter", async () => {
+      const openConnectionEditorTab = vi.fn();
+      useAppStore.setState({ openConnectionEditorTab });
+      await render();
+
+      pressOnRow(row("conn-a"), "Enter");
+
+      expect(openConnectionEditorTab).toHaveBeenCalledWith("conn-a");
+    });
+
+    it("opens nothing with Enter on a leftover", async () => {
+      const openConnectionEditorTab = vi.fn();
+      useAppStore.setState({ openConnectionEditorTab });
+      await render();
+
+      pressOnRow(row(LEFTOVER_A), "Enter");
+
+      expect(openConnectionEditorTab).not.toHaveBeenCalled();
+      expect(query("saved-connection-secret-forget-confirm")).toBeNull();
+    });
+
+    it("opens the row menu with Shift+F10", async () => {
+      await render();
+
+      expect(entriesByShiftF10(row("conn-a"))).toEqual([
+        "Edit connection…",
+        "---",
+        "Forget…Delete",
+      ]);
+    });
+
+    it("starts Forget on a leftover with Delete", async () => {
+      await render();
+
+      pressOnRow(row(LEFTOVER_B), "Delete");
+      await flush();
+      await click("saved-connection-secret-forget-confirm");
+
+      expect(backend.callsTo("forget_saved_secrets")).toEqual([{ ownerId: LEFTOVER_B }]);
+    });
+
+    it("moves focus to the next row after a Forget", async () => {
+      await render();
+
+      pressOnRow(row("conn-b"), "Delete");
+      await flush();
+      await click("saved-connection-secret-forget-confirm");
+
+      expect(row("conn-b")).toBeNull();
+      expect(document.activeElement).toBe(row("conn-a"));
+    });
+
+    it("moves focus to the row before after forgetting the last row", async () => {
+      await render();
+
+      pressOnRow(row(LEFTOVER_B), "Delete");
+      await flush();
+      await click("saved-connection-secret-forget-confirm");
+
+      expect(row(LEFTOVER_B)).toBeNull();
+      expect(document.activeElement).toBe(row(LEFTOVER_A));
+    });
   });
 });
 
