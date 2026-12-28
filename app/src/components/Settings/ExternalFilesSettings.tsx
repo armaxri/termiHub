@@ -189,7 +189,7 @@ export function ExternalFilesSettings() {
                 setCreateError(null);
                 setShowCreatePrompt((v) => !v);
               }}
-              title="Create a new external connection file from your current connections"
+              tooltip="Create a new external connection file from your current connections"
             >
               Create file
             </Button>
@@ -200,7 +200,7 @@ export function ExternalFilesSettings() {
               size="sm"
               icon={<Plus size={ICON_SIZE.sm} />}
               onClick={handleAddFile}
-              title="Add external connection file"
+              tooltip="Add external connection file"
               data-testid="external-files-add"
             >
               Add file
