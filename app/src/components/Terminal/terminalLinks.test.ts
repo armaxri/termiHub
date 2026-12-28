@@ -45,6 +45,7 @@ import {
   useTerminalLinkConfirmStore,
 } from "./terminalLinks";
 import { clearPathStatCache } from "./terminalPathLinks";
+import { terminalHoverTipText, useTerminalHoverTipStore } from "@/services/terminalHoverTip";
 import type { PathLinkContext } from "./terminalPathMatch";
 
 const OSC8 = (uri: string, text: string) => `\x1b]8;;${uri}\x07${text}\x1b]8;;\x07`;
@@ -174,9 +175,23 @@ describe("OSC 8 links in a real terminal (#7759)", () => {
     await write(term, OSC8("https://evil.example/x", "docs"));
     const [link] = oscLinks(term, 1);
     link.hover?.(new MouseEvent("mouseover"), link.text);
-    expect(term.element?.title).toBe("https://evil.example/x · Ctrl+click to open in browser");
-    link.leave?.(new MouseEvent("mouseout"), link.text);
+    expect(terminalHoverTipText(term)).toBe(
+      "https://evil.example/x · Ctrl+click to open in browser"
+    );
+    // The shared tooltip says it (#9861), never a native title on the terminal.
     expect(term.element?.hasAttribute("title")).toBe(false);
+    link.leave?.(new MouseEvent("mouseout"), link.text);
+    expect(terminalHoverTipText(term)).toBeNull();
+  });
+
+  it("anchors the tooltip where the pointer hovers the link (#9861)", async () => {
+    await write(term, OSC8("https://example.com/a", "docs"));
+    const [link] = oscLinks(term, 1);
+    link.hover?.(new MouseEvent("mouseover", { clientX: 33, clientY: 44 }), link.text);
+    const anchor = useTerminalHoverTipStore.getState().tip?.anchor;
+    expect(anchor?.left).toBe(33);
+    expect(anchor?.top).toBeLessThanOrEqual(44);
+    link.leave?.(new MouseEvent("mouseout"), link.text);
   });
 
   it("opens nothing on a plain click (#8494)", async () => {
@@ -269,7 +284,7 @@ describe("plain URLs through the real web-links addon (#8494)", () => {
     link.hover?.(new MouseEvent("mouseover"), link.text);
 
     expect(getHoveredTerminalLink("tab-web")).toEqual({ uri: url, text: url });
-    expect(term.element?.title).toBe(`${url} · Ctrl+click to open in browser`);
+    expect(terminalHoverTipText(term)).toBe(`${url} · Ctrl+click to open in browser`);
     link.leave?.(new MouseEvent("mouseout"), link.text);
     expect(getHoveredTerminalLink("tab-web")).toBeNull();
   });
@@ -312,8 +327,9 @@ describe("the hover says where a link opens (#9036)", () => {
   /** Hover `link` and wait for the tooltip a stat may set late. */
   async function hoverTitle(link: ILink): Promise<string | undefined> {
     link.hover?.(new MouseEvent("mouseover"), link.text);
-    await vi.waitFor(() => expect(term.element?.title).toBeTruthy());
-    return term.element?.title;
+    await vi.waitFor(() => expect(terminalHoverTipText(term)).toBeTruthy());
+    expect(term.element?.hasAttribute("title")).toBe(false);
+    return terminalHoverTipText(term) ?? undefined;
   }
 
   it("a URL opens in the browser", async () => {

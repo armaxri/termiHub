@@ -77,7 +77,6 @@ export function SerialLineMenuItems({ tab, testIdPrefix }: SerialLineMenuItemsPr
         checked={state?.rts ?? false}
         disabled={!state}
         disabledReason={rtsLocked ? t("serialLine.rtsFlowControlled") : null}
-        title={rtsLocked ? t("serialLine.rtsFlowControlled") : undefined}
         hint={rtsLocked ? t("serialLine.rtsFlowControlled") : undefined}
         onSelect={() => void runSerialLineAction(tab, toggleRtsAction(state))}
         data-testid={`${testIdPrefix}-serial-rts`}
@@ -97,7 +96,7 @@ export function SerialLineMenuItems({ tab, testIdPrefix }: SerialLineMenuItemsPr
       <MenuCheckboxItem
         shortcut={getActionAccelerator("serial-toggle-local-echo")}
         checked={localEcho}
-        title={t("serialLine.localEcho.hint")}
+        description={t("serialLine.localEcho.hint")}
         onSelect={() => toggleLocalEcho(tab.id)}
         data-testid={`${testIdPrefix}-serial-local-echo`}
       >

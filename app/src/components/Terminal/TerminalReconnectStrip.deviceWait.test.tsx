@@ -8,7 +8,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { TerminalDisconnectOverlay } from "./TerminalDisconnectOverlay";
-import { withTooltip } from "@/test/tooltip";
+import { tooltipOf, withTooltip } from "@/test/tooltip";
 import {
   flushSessionRegion,
   installSessionLifecycleHarness,
@@ -108,7 +108,8 @@ describe("reconnect strip — waiting for the device (#7111)", () => {
     expect(document.getElementById(nameId)?.textContent).toBe("Waiting for ttyUSB0");
     const status = byTestId("terminal-auto-reconnect-countdown");
     expect(status?.textContent).toBe("It is not present on this computer.");
-    expect(status?.getAttribute("title")).toBe(PORT);
+    expect(status?.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(status)).toBe(PORT);
     const text = container.textContent ?? "";
     expect(text).not.toMatch(/Retrying in|Attempt \d/);
     expect(byTestId("terminal-reconnect-strip-announcement")?.textContent).toContain(
@@ -165,7 +166,7 @@ describe("reconnect strip — waiting for the device (#7111)", () => {
     expect(container.querySelectorAll(".ui-pane-notice__body > *")).toHaveLength(2);
   });
 
-  it("does not repeat the agent's raw reason on a third line (#7484)", async () => {
+  it("keeps the agent's raw reason in a closed Details, not a repeated line (#7484, #9861)", async () => {
     setAgentsViewForTest({
       ...EMPTY_AGENTS_VIEW,
       remoteAgents: [{ id: "a1", name: "pi" } as RemoteAgentDefinition],
@@ -176,14 +177,18 @@ describe("reconnect strip — waiting for the device (#7111)", () => {
       ...waitingForDevice(),
       reconnectError: `Serial port ${PORT} is not present.`,
     });
-    expect(container.querySelectorAll(".ui-pane-notice__body > *")).toHaveLength(2);
     expect(byTestId("terminal-disconnect-trigger-error-box")).toBeNull();
     expect(container.textContent).not.toContain("is not present.Serial port");
-    expect(container.textContent).not.toContain(`Serial port ${PORT} is not present.`);
-    // The raw reason stays reachable, in the status line's tooltip.
-    expect(byTestId("terminal-auto-reconnect-countdown")?.getAttribute("title")).toBe(
-      `${PORT}\nSerial port ${PORT} is not present.`
-    );
+    // The raw reason is shown, not hidden in a tooltip (#9861): behind a
+    // collapsed Details disclosure, the way a connect failure keeps its
+    // technical error.
+    const details = byTestId("terminal-reconnect-device-reason");
+    expect(details?.textContent).toContain(`Serial port ${PORT} is not present.`);
+    expect(details?.querySelector("details")?.open ?? false).toBe(false);
+    // The status line's tooltip names the device's full path.
+    const status = byTestId("terminal-auto-reconnect-countdown");
+    expect(status?.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(status)).toBe(PORT);
   });
 
   it("still shows a reconnect cause while it is not waiting for the device", async () => {

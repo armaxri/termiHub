@@ -1,6 +1,7 @@
 import type { IDisposable, Terminal } from "@xterm/xterm";
 import { automationTypingLabel, type AutomationTyping } from "@/services/automationTypingMarks";
 import { clock, type TimerHandle } from "@/utils/clock";
+import { attachTerminalHoverTip } from "@/services/terminalHoverTip";
 
 /** The tint under a line an automation typed (styled in Terminal.css). */
 export const AUTOMATION_MARK_CLASS = "terminal-automation-mark";
@@ -42,12 +43,21 @@ export function decorateAutomationTyping(
     if (el.dataset.automationMark === "1") return;
     el.dataset.automationMark = "1";
     el.classList.add(AUTOMATION_BADGE_CLASS);
-    el.title = label;
+    // Its tooltip is the terminal's shared one (#9861), on hover and on focus.
+    attachTerminalHoverTip(el, term, label);
     el.setAttribute("role", "button");
+    el.tabIndex = 0;
     el.dataset.testid = "automation-mark-badge";
     el.setAttribute("aria-label", label);
     // At the run that typed it, opened and focused (#9162).
-    el.addEventListener("click", () => openHistory(typing.automationId, typing.runId));
+    const open = () => openHistory(typing.automationId, typing.runId);
+    el.addEventListener("click", open);
+    // A button: Enter and Space press it too.
+    el.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      open();
+    });
   });
   return {
     dispose: () => {

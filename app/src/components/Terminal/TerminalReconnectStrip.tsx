@@ -3,7 +3,7 @@ import { Usb, WifiOff } from "lucide-react";
 import { connectionIdentityForTabId, useAppStore } from "@/store/appStore";
 import { currentAgentsView } from "@/store/agentsBridge";
 import { useProjectedSessionLifecycle, useSessionAutoReconnect } from "@/store/useSessionLifecycle";
-import { Button, PANE_NOTICE_ICON_SIZE, Spinner } from "@/components/ui";
+import { Button, PANE_NOTICE_ICON_SIZE, Spinner, Tooltip } from "@/components/ui";
 import { LAST_ATTEMPT_PREFIX, reconnectAttemptLabel } from "@/utils/reconnectStatus";
 import { t, tf } from "@/i18n/catalog";
 import {
@@ -18,7 +18,7 @@ import { tabTitleForTabId } from "@/store/reconnectHelpers";
 import { reconnectingHeading } from "@/utils/reconnectStatus";
 import { serialDeviceName } from "@/utils/serialDeviceName";
 import { TerminalPaneNotice } from "./TerminalPaneNotice";
-import { ConnectFailureCause, connectFailureCauseOf } from "./ConnectFailure";
+import { ConnectErrorDetails, ConnectFailureCause, connectFailureCauseOf } from "./ConnectFailure";
 import { TerminalFailureActions } from "./TerminalFailureActions";
 import { backendFamilyFromSessionType } from "@/utils/connectionErrorHints";
 import "./TerminalReconnectStrip.css";
@@ -198,8 +198,8 @@ export function TerminalReconnectStrip({
   // desktop times the loop — an agent reopening its own port runs its attempts
   // itself. A wait for the device checks every second on its own (#7111).
   const canRetryNow = waiting && !waitingForDevice && !identity?.viaAgent;
-  // What happens after the last attempt (#5831), in the status line's
-  // tooltip (#8040: the note is one sentence); an unbounded loop has no last
+  // What happens after the last attempt (#5831), in the status line's shared
+  // tooltip (#8040: the note is one sentence; #9861: never a native title); an unbounded loop has no last
   // attempt, and a wait for the device uses none up (#7111).
   const afterLastAttempt =
     inLoop && !waitingForDevice && auto.maxAttempts > 0
@@ -212,13 +212,13 @@ export function TerminalReconnectStrip({
   // drop (#7454): it reads like a direct serial tab, with no reattach sentence.
   const detailTransport = transport === "agent" && cause === "device" ? "serial" : transport;
   // While it waits for the device, the status line already says it is missing:
-  // the raw cause (an agent reports "Serial port … is not present.") moves into
-  // the status line's tooltip, beside the full path, instead of a third line
-  // that repeats it (#7484).
+  // the raw cause (an agent reports "Serial port … is not present.") is not a
+  // third line that repeats it (#7484), but a collapsed Details under the note,
+  // as a connect failure keeps its technical error (#9861). The status line's
+  // tooltip names the device's full path.
   const shownTriggerError = waitingForDevice ? undefined : reconnectTriggerError;
-  const statusTitle = waitingForDevice
-    ? [waitingForDevice, reconnectTriggerError].filter(Boolean).join("\n")
-    : (afterLastAttempt ?? undefined);
+  const deviceReason = waitingForDevice ? reconnectTriggerError : undefined;
+  const statusTooltip = waitingForDevice || afterLastAttempt || undefined;
   // The note is one sentence (#8040): what survives the drop, then what
   // typing does meanwhile.
   const noteLead = waitingForDevice
@@ -269,35 +269,31 @@ export function TerminalReconnectStrip({
       }
       heading={heading}
       status={status}
-      statusProps={
-        inLoop
-          ? { "data-testid": "terminal-auto-reconnect-countdown", title: statusTitle }
-          : undefined
-      }
+      statusProps={inLoop ? { "data-testid": "terminal-auto-reconnect-countdown" } : undefined}
+      statusTooltip={inLoop ? statusTooltip : undefined}
       subheading={
         inLoop ? (
-          <span
-            data-testid="terminal-reconnect-detail"
-            title={waitingForDevice ? undefined : devicePath}
-          >
-            {noteLead};{" "}
-            <span
-              className={
-                typedWhilePaused
-                  ? "terminal-reconnect-note__input terminal-reconnect-note__input--typed"
-                  : "terminal-reconnect-note__input"
-              }
-              data-testid="terminal-reconnect-input-paused"
-            >
-              {typingClause}
-            </span>
-            {auto.onReconnectCommand && (
-              <span data-testid="terminal-auto-reconnect-command">
-                {" "}
-                Will run <code>{auto.onReconnectCommand}</code> on reconnect.
+          <Tooltip content={devicePath} side="bottom" disabled={!devicePath || !!waitingForDevice}>
+            <span data-testid="terminal-reconnect-detail">
+              {noteLead};{" "}
+              <span
+                className={
+                  typedWhilePaused
+                    ? "terminal-reconnect-note__input terminal-reconnect-note__input--typed"
+                    : "terminal-reconnect-note__input"
+                }
+                data-testid="terminal-reconnect-input-paused"
+              >
+                {typingClause}
               </span>
-            )}
-          </span>
+              {auto.onReconnectCommand && (
+                <span data-testid="terminal-auto-reconnect-command">
+                  {" "}
+                  Will run <code>{auto.onReconnectCommand}</code> on reconnect.
+                </span>
+              )}
+            </span>
+          </Tooltip>
         ) : undefined
       }
       announce="polite"
@@ -364,6 +360,11 @@ export function TerminalReconnectStrip({
       )}
       {trigger && (
         <ConnectFailureCause cause={trigger} testId="terminal-disconnect-trigger-error-box" />
+      )}
+      {deviceReason && (
+        <div data-testid="terminal-reconnect-device-reason">
+          <ConnectErrorDetails error={deviceReason} />
+        </div>
       )}
     </TerminalPaneNotice>
   );

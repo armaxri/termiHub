@@ -124,8 +124,9 @@ export function LatestOutputPill({ tabId }: LatestOutputPillProps) {
       className="terminal-latest-output"
       data-testid={`terminal-latest-output-${tabId}`}
       icon={<ArrowDown size={ICON_SIZE.sm} aria-hidden />}
+      // No tooltip (#9861): it would only repeat the visible label; the key
+      // is in the accessible name.
       aria-label={label}
-      title={label}
       onMouseDown={handleMouseDown}
       onClick={handleClick}
     >

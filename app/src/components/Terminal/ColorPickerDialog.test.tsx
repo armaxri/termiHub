@@ -2,13 +2,14 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { ColorPickerDialog } from "./ColorPickerDialog";
+import { tooltipOf, withTooltip } from "@/test/tooltip";
 
 let container: HTMLDivElement;
 let root: Root;
 
 function render(ui: React.ReactElement) {
   act(() => {
-    root.render(ui);
+    root.render(withTooltip(ui));
   });
 }
 
@@ -46,6 +47,14 @@ describe("ColorPickerDialog", () => {
     ) as HTMLInputElement;
     expect(hex).toBeTruthy();
     expect(hex.classList.contains("ui-input")).toBe(true);
+  });
+
+  it("names each swatch by its colour, in the shared tooltip and not a native title (#9861)", () => {
+    render(<ColorPickerDialog {...baseProps} />);
+    const swatch = document.querySelector('[data-testid="color-picker-swatch-3b82f6"]');
+    expect(swatch?.getAttribute("aria-label")).toBe("#3b82f6");
+    expect(swatch?.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(swatch)).toBe("#3b82f6");
   });
 
   it("Apply fires onColorChange with the selected swatch and closes", () => {

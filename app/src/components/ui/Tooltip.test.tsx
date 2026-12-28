@@ -30,6 +30,19 @@ describe("Tooltip", () => {
     vi.clearAllMocks();
   });
 
+  it("works outside the app's provider, opening on focus (#9861)", () => {
+    render(
+      <Tooltip content="Copy error">
+        <button data-testid="lone" aria-label="Copy error">
+          icon
+        </button>
+      </Tooltip>
+    );
+    const trigger = document.querySelector('[data-testid="lone"]') as HTMLButtonElement;
+    act(() => trigger.focus());
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("Copy error");
+  });
+
   it("renders the trigger child and keeps it focusable", () => {
     render(
       withProvider(

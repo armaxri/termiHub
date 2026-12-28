@@ -118,7 +118,7 @@ for (const viewport of WINDOWS) {
       );
       const badge = page.locator(".terminal-automation-badge");
       await expect(badge).toHaveCount(1);
-      await expect(badge).toHaveAttribute("title", /“Nightly deploy”, on its schedule/);
+      await expect(badge).toHaveAttribute("aria-label", /“Nightly deploy”, on its schedule/);
       await expect(page.locator(".terminal-automation-mark")).toHaveCount(1);
       await page.mouse.move(viewport.width - 2, viewport.height / 2);
       await settle(page);
