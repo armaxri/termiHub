@@ -42,6 +42,7 @@ import { flushPendingDeletes } from "@/utils/undoableDelete";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
 import { AutomationSidebar } from "./AutomationSidebar";
 import { useAutomationSections } from "./automationSections";
+import { useAutomationEditor } from "@/components/AutomationEditor";
 
 setupConnectionsRegion();
 
@@ -299,6 +300,7 @@ describe("automation folders (#7907)", () => {
     );
     // The shared folder menu (FolderRowMenuItems), as on a connection folder.
     expect(entries).toEqual([
+      "New automation",
       "New subfolder",
       "Rename",
       "Sort by name",
@@ -306,6 +308,19 @@ describe("automation folders (#7907)", () => {
       ...entries.slice(entries.indexOf("---") + 1, -1),
       "Delete folder…",
     ]);
+  });
+
+  it("makes a new automation inside the folder from its menu's New automation (#9823)", async () => {
+    useAutomationEditor.setState({ editing: null, aside: false });
+    await render();
+    openMoreMenu(q("folder-toggle-deploy")!);
+    chooseMenuItem("context-folder-new-automation");
+    await flushAsync();
+    const editing = useAutomationEditor.getState().editing;
+    expect(editing?.isNew).toBe(true);
+    expect(editing?.automation.folderId).toBe("deploy");
+    expect(editing?.automation.steps).toEqual([]);
+    act(() => useAutomationEditor.getState().close());
   });
 
   it("the folder's … is the tree's: out of the Tab order, beside the row button", async () => {

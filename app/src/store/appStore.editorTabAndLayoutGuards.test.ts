@@ -140,6 +140,19 @@ describe("appStore — openServerEditorTab (#6028)", () => {
     ]);
   });
 
+  it("carries the Services folder it was made from, one tab per folder (#9823)", () => {
+    const open = useAppStore.getState().openServerEditorTab;
+    open(null, { serverType: "http", folderId: "f1" });
+    open(null, { serverType: "http", folderId: "f2" });
+    open(null, { serverType: "http", folderId: "f1" });
+    open("srv-1", { folderId: "f1" });
+    expect(editors().map((t) => t.serverEditorMeta)).toEqual([
+      { serverId: null, serverType: "http", folderId: "f1" },
+      { serverId: null, serverType: "http", folderId: "f2" },
+      { serverId: "srv-1" },
+    ]);
+  });
+
   it("a saved server's tab has no kind of its own", () => {
     useAppStore.getState().openServerEditorTab("gone", { serverType: "ftp", copyOf: "x" });
     expect(editors()[0].serverEditorMeta).toEqual({ serverId: "gone" });
@@ -167,6 +180,19 @@ describe("appStore — openTunnelEditorTab connection prefill", () => {
     // An existing tunnel has its own.
     open("tun-9", { tunnelType: "remote" });
     expect(editorMetas()[3]).toEqual({ tunnelId: "tun-9" });
+  });
+
+  it("carries the Services folder it was made from, one tab per folder (#9823)", () => {
+    const open = useAppStore.getState().openTunnelEditorTab;
+    open(null, { tunnelType: "local", folderId: "f1" });
+    open(null, { tunnelType: "local", folderId: "f2" });
+    open(null, { tunnelType: "local", folderId: "f1" });
+    open("tun-9", { folderId: "f1" });
+    expect(editorMetas()).toEqual([
+      { tunnelId: null, tunnelType: "local", folderId: "f1" },
+      { tunnelId: null, tunnelType: "local", folderId: "f2" },
+      { tunnelId: "tun-9" },
+    ]);
   });
 
   it("carries the connection on a new-tunnel editor and reuses only a matching tab", () => {

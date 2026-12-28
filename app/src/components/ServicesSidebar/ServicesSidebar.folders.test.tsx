@@ -220,6 +220,42 @@ describe("each group's folders (#9278)", () => {
     expect(serverFolderActions.add).toHaveBeenCalledWith("Server shares", null);
   });
 
+  it("makes a new tunnel inside a tunnel folder from its menu's New tunnel ▸ (#9823)", async () => {
+    const openTunnelEditorTab = vi.fn();
+    seed([tunnel("a")], [], { tunnelFolders: [folder("f")], openTunnelEditorTab });
+    await render();
+    const items = await openRowMore("service-folder-more-f");
+    // First, as in a connection folder's menu.
+    expect(items[0]).toBe("New tunnel");
+    const trigger = q("context-folder-new-tunnel")!;
+    act(() => trigger.click());
+    act(() =>
+      trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }))
+    );
+    // The same kinds as the toolbar's New ▾ for the group.
+    expect(q("context-folder-new-tunnel-remote")).not.toBeNull();
+    expect(q("context-folder-new-tunnel-dynamic")).not.toBeNull();
+    expect(q("context-folder-new-server-http")).toBeNull();
+    act(() => q("context-folder-new-tunnel-local")!.click());
+    expect(openTunnelEditorTab).toHaveBeenCalledWith(null, { tunnelType: "local", folderId: "f" });
+  });
+
+  it("makes a new file server inside a file-server folder from its menu (#9823)", async () => {
+    const openServerEditorTab = vi.fn();
+    seed([], [server("s")], { embeddedServerFolders: [folder("g")], openServerEditorTab });
+    await render();
+    const items = await openRowMore("service-folder-more-g");
+    expect(items[0]).toBe("New file server");
+    const trigger = q("context-folder-new-file-server")!;
+    act(() => trigger.click());
+    act(() =>
+      trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }))
+    );
+    expect(q("context-folder-new-tunnel-local")).toBeNull();
+    act(() => q("context-folder-new-server-ftp")!.click());
+    expect(openServerEditorTab).toHaveBeenCalledWith(null, { serverType: "ftp", folderId: "g" });
+  });
+
   it("renames a folder in place with F2", async () => {
     seed([tunnel("a")], [], { tunnelFolders: [folder("f")] });
     await render();

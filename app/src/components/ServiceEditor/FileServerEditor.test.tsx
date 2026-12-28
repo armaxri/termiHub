@@ -207,6 +207,13 @@ describe("a new one", () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 
+  it("saves into the folder it was made from (#9823)", async () => {
+    await render({ serverType: "http", folderId: "shares" });
+    type("root", "/srv/fw");
+    await press("save");
+    expect(saved().folderId).toBe("shares");
+  });
+
   it("is started by its primary button, and by Enter", async () => {
     await render();
     type("root", "/srv/fw");
