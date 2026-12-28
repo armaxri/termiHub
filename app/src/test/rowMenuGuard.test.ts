@@ -27,9 +27,16 @@ const ROW_FILES = [
   "components/AutomationSidebar/HistoryGapRow.tsx",
   // #9687: a network tool's run history.
   "components/NetworkTools/NetworkToolHistoryRow.tsx",
-  // #9688: their rows and the shared menu live in the list's own file.
-  "components/Settings/SharedCredentialsSettings.tsx",
+  // #9688, #9758: both Settings ▸ Passwords lists share one row.
+  "components/Settings/CredentialListRow.tsx",
+  // #9688: its rows and the shared menu live in the list's own file.
   "components/Sidebar/FileBookmarksDialog.tsx",
+];
+
+/** The lists on the shared Settings ▸ Passwords row; their menu items live in them. */
+const CREDENTIAL_LISTS = [
+  "components/Settings/SharedCredentialsSettings.tsx",
+  "components/Settings/SavedConnectionSecretsSettings.tsx",
 ];
 
 /** Each list and the row keys it handles: F2 only where a row can be renamed. */
@@ -53,6 +60,8 @@ const LISTS: { file: string; keys: ("onRename" | "onDelete")[] }[] = [
   // #9688: shared credentials and file-browser bookmarks rename in place too.
   { file: "components/Settings/SharedCredentialsSettings.tsx", keys: ["onRename", "onDelete"] },
   { file: "components/Sidebar/FileBookmarksDialog.tsx", keys: ["onRename", "onDelete"] },
+  // #9758: a saved connection password has no name of its own: Delete forgets it.
+  { file: "components/Settings/SavedConnectionSecretsSettings.tsx", keys: ["onDelete"] },
 ];
 
 describe("one row menu in every saved-item list (#7908)", () => {
@@ -66,9 +75,16 @@ describe("one row menu in every saved-item list (#7908)", () => {
    * Where each list's menu items live (an automation's in its own file). A
    * missed schedule time is not a record of its own: it has nothing to delete.
    */
-  const ITEM_FILES = ROW_FILES.filter((file) => !file.endsWith("HistoryGapRow.tsx")).map((file) =>
-    file.replace("AutomationRow.tsx", "AutomationRowMenu.tsx")
-  );
+  const ITEM_FILES = ROW_FILES.filter((file) => !file.endsWith("HistoryGapRow.tsx"))
+    .flatMap((file) => (file.endsWith("CredentialListRow.tsx") ? CREDENTIAL_LISTS : [file]))
+    .map((file) => file.replace("AutomationRow.tsx", "AutomationRowMenu.tsx"));
+
+  // The two Settings ▸ Passwords lists draw their rows with the one shared row (#9758).
+  it.each(CREDENTIAL_LISTS)("%s draws its rows with CredentialListRow", (file) => {
+    const source = read(file);
+    expect(source).toMatch(/<CredentialListRow\b/);
+    expect(source).not.toMatch(/<(RowMenu|ContextMenuRoot|DropdownMenuRoot)\b/);
+  });
 
   it.each(ITEM_FILES)("%s says Delete… with the shared item", (file) => {
     expect(read(file)).toMatch(/<DeleteMenuItem\b/);

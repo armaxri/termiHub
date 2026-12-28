@@ -221,6 +221,8 @@ const STATES = {
   "security--trusted-hosts": "Forget a remembered SSH host key: where is the list? (#6677)",
   "security--saved-passwords":
     "Forget one connection's saved password, or every leftover at once: which connections have one? (#6965, #9321)",
+  "security--saved-passwords-menu":
+    "Reach a saved password's row menu from the keyboard: arrow to the row, Shift+F10 (#9758)",
   "security--trusted-hosts-populated":
     "Revoke the right key among several hosts: which key is which type, trusted when? (#6968)",
   "security--trusted-hosts-filtered": "Find one host in a long list of trusted hosts (#6968)",
@@ -507,6 +509,33 @@ for (const viewport of WINDOWS) {
         );
         await section.scrollIntoViewIfNeeded();
         await shot(page, "security--saved-passwords");
+      });
+
+      test("security, saved connection passwords row menu by keyboard", async ({ page }) => {
+        await boot(page, theme, "security", {
+          ...KEYCHAIN,
+          answers: {
+            list_saved_secret_owners: [
+              { ownerId: "c-bastion", name: "Bastion", kinds: ["keyPassphrase", "field"] },
+              { ownerId: "c-prod-db", name: "Prod database", kinds: ["password"] },
+              { ownerId: "5d41402a-bc4b-4a76-b971-9d911017c592", name: null, kinds: ["password"] },
+            ],
+          },
+        });
+        const list = page.locator(id("saved-connection-secrets-list"));
+        await list.waitFor();
+        // One Tab stop (#9758): the first row; the arrows move to the next.
+        await page.locator(id("saved-connection-secret-c-bastion")).focus();
+        await page.keyboard.press("ArrowDown");
+        const row = page.locator(id("saved-connection-secret-c-prod-db"));
+        await expect(row).toBeFocused();
+        await expect(list.locator('[tabindex="0"]')).toHaveCount(1);
+        await page.locator(id("saved-connection-secrets")).scrollIntoViewIfNeeded();
+        await page.keyboard.press("Shift+F10");
+        await expect(
+          page.locator(id("saved-connection-secret-c-prod-db-context-menu"))
+        ).toBeVisible();
+        await shot(page, "security--saved-passwords-menu");
       });
 
       test("security, trusted hosts populated", async ({ page }) => {
