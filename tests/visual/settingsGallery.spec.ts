@@ -332,6 +332,7 @@ const STATES = {
     "Search the shortcut table: the field sits right on the rows it finds and stays pinned while they scroll (#9778).",
   "keyboard--reset-undo":
     "Reset a changed shortcut to its default by mistake: Undo brings it back, focus stays on the row (#9141).",
+  "keyboard--unset-only": "List only the shortcuts that have no key yet, to set one (#9775).",
   "keyboard--import":
     "Import a shortcuts file: see what changes, then Import with a normal button, as Undo follows (#8986).",
   "keyboard--import-nothing":
@@ -1108,7 +1109,23 @@ for (const viewport of WINDOWS) {
         await rows.last().scrollIntoViewIfNeeded();
         await expect(page.locator(id("keyboard-settings-search"))).toBeInViewport();
         await expect(page.locator(id("keyboard-settings-changed-only"))).toBeInViewport();
+        // "Not set" sits beside it, on the same row (#9775).
+        await expect(page.locator(id("keyboard-settings-unset-only"))).toBeInViewport();
         await shot(page, "keyboard--search-pinned");
+      });
+
+      test("keyboard Not set lists only the shortcuts with no key (#9775)", async ({ page }) => {
+        await boot(page, theme, "keyboard");
+        const chip = page.locator(id("keyboard-settings-unset-only"));
+        await expect(chip).toHaveText(/^Not set · \d+$/);
+        await chip.click();
+        await expect(chip).toHaveAttribute("aria-pressed", "true");
+        await expect(page.locator(id("keybinding-row-new-connection"))).toBeVisible();
+        await expect(page.locator(id("keybinding-row-toggle-sidebar"))).toHaveCount(0);
+        await expect(page.locator(id("keyboard-settings-group-title-connections"))).toHaveText(
+          "Connections"
+        );
+        await shot(page, "keyboard--unset-only");
       });
 
       test("keyboard reset to default offers Undo (#9141)", async ({ page }) => {

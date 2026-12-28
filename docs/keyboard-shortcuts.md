@@ -241,8 +241,8 @@ job from inside the terminal.
 
 The shortcuts overlay lists each pair on one row, "Show keyboard shortcuts"
 with `F1` and `Ctrl+F1` "in terminals", so no action appears twice. A key that
-is not set reads "Not set", as plain text, in the overlay and in Settings →
-Keyboard alike. A rebound key on one of these actions still yields while a terminal has focus.
+is not set reads "Not set", as plain text, in the overlay's search results and in
+Settings → Keyboard alike. A rebound key on one of these actions still yields while a terminal has focus.
 In Settings each key keeps its own row so it can be changed, but both rows of a
 pair carry the action's one name and sit together: the modifier key says it
 also works in a focused terminal, and every yielding row says that a focused
@@ -777,17 +777,21 @@ and **New tab group**; <kbd>Enter</kbd> moves the active tab there.
 ### Palette commands you can give a key
 
 Every command the palette runs can get a key. The ones below ship with **no
-key**: **Settings → Keyboard** lists each as "Not set" in its group, and finds
+key**: **Settings → Keyboard** lists each as "Not set" in its group (the **Not
+set** chip lists them on their own), and finds
 it by the same words the palette does ("ssh" finds New connection…). Once
 bound, the key runs the command from anywhere, and the palette row shows it. A
 picker's key opens the palette on that picker, as **Go to tab…** does.
 
-| Group              | Commands                                                                                                                                                                                                                                                                                                                                                                                       |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| General            | New connection…, Import from another tool…, Restore from backup…, Ping host…, Traceroute…, Ping sweep…, Port check…, DNS lookup…, Wake-on-LAN…, View open ports, Review plugin updates, Leave workspace, Customize layout…, Open connections, Updates, Export diagnostics…, Documentation, Release notes for this version, Report a problem…, About termiHub, Log viewer, Recent notifications |
-| General (pickers)  | Browse files on…, Toggle favorite…, New service…, Use SSH connection as remote agent…                                                                                                                                                                                                                                                                                                          |
-| Navigation / split | Show connections, Show file browser, Show recent sessions, Show workspaces, Show automations, Show network tools, Show plugins, Open transfer view…, Show transfers                                                                                                                                                                                                                            |
-| Terminal (pickers) | Move tab to window…, Move all tabs to window…                                                                                                                                                                                                                                                                                                                                                  |
+| Group                 | Commands                                                                                                                                                            |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| General               | Review plugin updates, Leave workspace, Customize layout…, Open connections, Recent notifications                                                                   |
+| Connections           | New connection…, Import from another tool…, Restore from backup…                                                                                                    |
+| Connections (pickers) | Browse files on…, Toggle favorite…, New service…, Use SSH connection as remote agent…                                                                               |
+| Navigation / split    | Show connections, Show file browser, Show recent sessions, Show workspaces, Show automations, Show network tools, Show plugins, Open transfer view…, Show transfers |
+| Terminal (pickers)    | Move tab to window…, Move all tabs to window…                                                                                                                       |
+| Network tools         | Ping host…, Traceroute…, Ping sweep…, Port check…, DNS lookup…, Wake-on-LAN…, View open ports                                                                       |
+| Help                  | Documentation, Release notes for this version, Report a problem…, Log viewer, Export diagnostics…, About termiHub, Updates                                          |
 
 A key bound to a view a setting turned off, to **Review plugin updates** while
 none waits, or to **Leave workspace** outside a workspace does nothing.
@@ -1085,7 +1089,11 @@ button, which opens **Settings → Keyboard** — the panel with the
 interactive editor. A row that does not work everywhere says where it works:
 **Terminal tabs**, **Except in text fields and editors**, **Not in a focused
 terminal**, **Focused remote desktop**, **Focused file browser** or **Focused
-file editor**. A shortcut you changed is marked **Changed**. The overlay,
+file editor**. A shortcut you changed is marked **Changed**. The overlay lists
+only the actions that have a key and ends with one line, "N actions have no
+key. Set one in Settings ▸ Keyboard"; the link opens **Settings → Keyboard**
+with only those rows. A search by name still finds an action with no key, and
+shows it as **Not set**. The overlay,
 **Settings → Keyboard** and the saved cheat sheet list the same groups, names,
 places and **Changed** marks; a search that finds nothing offers **Clear
 search** in both the overlay and Settings.
@@ -1098,17 +1106,19 @@ and clear fire only in a terminal tab, so the editor's own find
 
 **Save HTML cheat sheet** in that panel saves a self-contained, printable
 HTML page (`termihub-shortcuts.html` by default) for this platform: one row
-per action with all of its keys, where it works, and **Changed** on the
-shortcuts you changed; open it in a browser to print it or save it as PDF. Check **All platforms** first to list the Win / Linux and macOS
+per action that has a key, with all of its keys, where it works, and
+**Changed** on the shortcuts you changed, then one line counting the actions
+with no key; open it in a browser to print it or save it as PDF. Check **All platforms** first to list the Win / Linux and macOS
 bindings side by side, for example to share with someone on another OS.
 
 At the top of that editor sit **Save HTML cheat sheet** and the **Import /
 export keyboard shortcuts** row with **Import shortcuts…** and **Export
 shortcuts…**. Right above the table, **Find a shortcut by name or key** and
-**Changed only · N** stay pinned while the table scrolls, and a search brings
-the first matching group into view. **Changed only** lists just the shortcuts
-you changed, N of them, each tagged **Changed**; the search also finds them by
-"changed" or "custom".
+**Changed only · N** and **Not set · N** stay pinned while the table scrolls,
+and a search brings the first matching group into view. **Changed only** lists
+just the shortcuts you changed, N of them, each tagged **Changed**; the search
+also finds them by "changed" or "custom". **Not set** lists just the shortcuts
+with no key; with **Changed only** too, the ones you cleared.
 A shortcut that a **Settings** search lists opens this editor with the whole
 table showing, scrolled to its row, with focus on the row and a brief
 highlight. An action without a shortcut reads **Not set** there, as it does in

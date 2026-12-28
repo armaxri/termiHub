@@ -15,6 +15,7 @@
  *   first, and that opens the connection editor with the host filled in (#6685);
  * - the shortcuts overlay lists "Show keyboard shortcuts" once, with both keys,
  *   and a key that is not set reads "Not set" as plain text, not as a key cap;
+ *   with no search only actions with a key show, plus a count line (#9775);
  * - it finds a shortcut by its key as typed, names a search that finds nothing
  *   and offers to clear it, and says nothing under actions that work
  *   everywhere (#6905);
@@ -398,9 +399,12 @@ for (const viewport of [
           0
         );
         await expect(page.locator(id("shortcut-row-show-shortcuts")).locator("kbd")).toHaveCount(2);
-        const unset = page.locator(id("shortcut-row-show-services"));
-        await expect(unset.locator("kbd")).toHaveCount(0);
-        await expect(unset.locator(".unset-shortcut")).toHaveText("Not set");
+        // Only actions with a key, then one line counting the rest (#9775).
+        await expect(page.locator(id("shortcut-row-show-services"))).toHaveCount(0);
+        await expect(page.locator(".unset-shortcut")).toHaveCount(0);
+        await expect(page.locator(id("shortcuts-overlay-unset-note"))).toHaveText(
+          /^\d+ actions have no key\. Set one in Settings ▸ Keyboard$/
+        );
         // A row that works everywhere carries no scope hint (#6905).
         await expect(
           page.locator(id("shortcut-row-show-shortcuts")).locator(".shortcut-row__scope")
@@ -408,6 +412,16 @@ for (const viewport of [
         await expect(page.locator(OVERLAY)).not.toContainText("Everywhere");
         await audit(page, OVERLAY, "shortcuts");
         await shoot(page, "shortcuts");
+
+        // A name search still finds an action with no key, as plain text.
+        await page
+          .locator(`${OVERLAY} input${id("shortcuts-overlay-search")}`)
+          .fill("show services");
+        const unset = page.locator(id("shortcut-row-show-services"));
+        await expect(unset.locator("kbd")).toHaveCount(0);
+        await expect(unset.locator(".unset-shortcut")).toHaveText("Not set");
+        await audit(page, OVERLAY, "shortcuts-unset-search");
+        await shoot(page, "shortcuts-unset-search");
       });
 
       test("the shortcuts overlay finds a key and says when nothing matches", async ({ page }) => {

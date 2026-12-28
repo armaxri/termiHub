@@ -10,7 +10,11 @@ import {
 import { KeyBinding, KeyCombo } from "@/types/keybindings";
 import { resolveUiLocale } from "@/utils/locale";
 import { isMac } from "@/utils/platform";
-import { UNSET_SHORTCUT_TEXT } from "@/components/KeyboardShortcuts/unsetShortcutText";
+import {
+  SET_UNSET_SHORTCUT_TEXT,
+  UNSET_SHORTCUT_TEXT,
+  unsetShortcutsSentence,
+} from "@/components/KeyboardShortcuts/unsetShortcutText";
 import {
   shortcutListModel,
   type ShortcutListRow,
@@ -70,13 +74,7 @@ function platformBindingText(binding: KeyBinding, mac: boolean): string | null {
  * running platform also keeps the overlay's layout notes.
  */
 function keysCell(row: ShortcutListRow, mac: boolean): string {
-  const current = mac === isMac();
-  const members = current
-    ? row.keys.map((k) => ({ text: k.text, note: k.note }))
-    : orderedKeys(row).flatMap(({ binding, inTerminals }) => {
-        const text = platformBindingText(binding, mac);
-        return text === null ? [] : [{ text, note: inTerminals ? "in terminals" : null }];
-      });
+  const members = rowKeyTexts(row, mac);
   if (members.length === 0) return `<span class="unset">${UNSET_SHORTCUT_TEXT}</span>`;
   return members
     .map(
@@ -84,6 +82,15 @@ function keysCell(row: ShortcutListRow, mac: boolean): string {
         `<kbd>${escapeHtml(text)}</kbd>${note ? ` <span class="note">${escapeHtml(note)}</span>` : ""}`
     )
     .join(" ");
+}
+
+/** A row's keys for one platform, with their notes; empty when it has none. */
+function rowKeyTexts(row: ShortcutListRow, mac: boolean): { text: string; note: string | null }[] {
+  if (mac === isMac()) return row.keys.map((k) => ({ text: k.text, note: k.note }));
+  return orderedKeys(row).flatMap(({ binding, inTerminals }) => {
+    const text = platformBindingText(binding, mac);
+    return text === null ? [] : [{ text, note: inTerminals ? "in terminals" : null }];
+  });
 }
 
 /** A row's bindings in key order, whether bound on this platform or not. */
@@ -117,8 +124,17 @@ export function buildCheatSheetHtml(
 ): string {
   // The one shortcut list (#9774): the groups, names, scope hints and
   // "Changed" marks of the overlay and Settings ▸ Keyboard.
-  const groups = shortcutListModel(getDefaultBindings(), { experimental });
   const allPlatforms = platforms === "all";
+  // The sheet answers "which keys exist" (#9775): only rows with a key on a
+  // listed platform, then one line counting the rest.
+  const sheetPlatforms = allPlatforms ? [false, true] : [isMac()];
+  const hasKey = (row: ShortcutListRow) =>
+    sheetPlatforms.some((mac) => rowKeyTexts(row, mac).length > 0);
+  const allGroups = shortcutListModel(getDefaultBindings(), { experimental });
+  const unsetCount = allGroups.flatMap((g) => g.rows).filter((row) => !hasKey(row)).length;
+  const groups = allGroups
+    .map((group) => ({ ...group, rows: group.rows.filter(hasKey) }))
+    .filter((group) => group.rows.length > 0);
 
   const tableHead = allPlatforms
     ? '<thead><tr><th class="action">Action</th><th class="key">Win / Linux</th><th class="key">macOS</th></tr></thead>'
@@ -150,6 +166,10 @@ export function buildCheatSheetHtml(
   const footerNote = hasChanged
     ? '<p class="footer-note">Rows marked <span class="changed">Changed</span> use a shortcut you set</p>'
     : "<p></p>";
+  const unsetNote =
+    unsetCount > 0
+      ? `<p class="unset-note">${unsetShortcutsSentence(unsetCount)} ${SET_UNSET_SHORTCUT_TEXT}</p>`
+      : "";
 
   const date = new Date().toLocaleDateString(resolveUiLocale(), {
     year: "numeric",
@@ -248,6 +268,8 @@ export function buildCheatSheetHtml(
 
     footer p     { font-size: 7.5pt; color: #888; }
 
+    .unset-note { margin-top: 8px; font-size: 8pt; color: #555; }
+
     @media print {
       body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     }
@@ -260,6 +282,7 @@ export function buildCheatSheetHtml(
   </header>
 
   <div class="grid">${gridHtml}</div>
+  ${unsetNote}
 
   <footer>
     ${footerNote}

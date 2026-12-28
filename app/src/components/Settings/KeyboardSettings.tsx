@@ -58,6 +58,7 @@ import { revealFirstShortcut } from "./revealFirstShortcut";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import {
   bindingScopeHint,
+  isShortcutSet,
   shortcutListModel,
 } from "@/components/KeyboardShortcuts/shortcutListModel";
 import { ShortcutGroup, ShortcutTable } from "@/components/KeyboardShortcuts/ShortcutTable";
@@ -142,6 +143,11 @@ interface KeyboardSettingsProps {
    * Applied together with {@link requestedQuery}.
    */
   requestedChangedOnly?: boolean;
+  /**
+   * Turn on "Not set", e.g. from the shortcuts overlay's line about the
+   * actions with no key (#9775). Applied together with {@link requestedQuery}.
+   */
+  requestedUnsetOnly?: boolean;
   /** Called once {@link requestedQuery} is in the search box. */
   onRequestedQueryApplied?: () => void;
 }
@@ -151,6 +157,7 @@ export function KeyboardSettings({
   requestedQuery = null,
   requestedAction = null,
   requestedChangedOnly = false,
+  requestedUnsetOnly = false,
   onRequestedQueryApplied,
 }: KeyboardSettingsProps) {
   const [recordingAction, setRecordingAction] = useState<string | null>(null);
@@ -182,29 +189,51 @@ export function KeyboardSettings({
   const searchId = useId();
   // "Changed only" lists just the shortcuts the user changed (#8913, #8985).
   const [changedOnly, setChangedOnly] = useState(false);
+  // "Not set" lists just the shortcuts with no key (#9775); with "Changed
+  // only" too, the ones the user cleared.
+  const [unsetOnly, setUnsetOnly] = useState(false);
   // The one shortcut list (#9774): the overlay's groups, rows and search.
   // Not memoized: a rebinding changes which rows are changed (forceRender).
   const groups = shortcutListModel(bindings, {
     query,
     experimental,
-    include: (binding) => !changedOnly || isActionCustomized(binding.action),
+    include: (binding) =>
+      (!changedOnly || isActionCustomized(binding.action)) &&
+      (!unsetOnly || !isShortcutSet(binding)),
   });
-  const changedCount = bindings.filter(
-    (b) => isShortcutCategoryVisible(b.category, experimental) && isActionCustomized(b.action)
-  ).length;
+  const visibleBindings = bindings.filter((b) =>
+    isShortcutCategoryVisible(b.category, experimental)
+  );
+  const changedCount = visibleBindings.filter((b) => isActionCustomized(b.action)).length;
+  const unsetCount = visibleBindings.filter((b) => !isShortcutSet(b)).length;
   // The row to bring into view and focus once it is rendered (#8406).
   const [focusAction, setFocusAction] = useState<string | null>(null);
   useEffect(() => {
-    if (requestedQuery === null && requestedAction === null && !requestedChangedOnly) return;
+    if (
+      requestedQuery === null &&
+      requestedAction === null &&
+      !requestedChangedOnly &&
+      !requestedUnsetOnly
+    ) {
+      return;
+    }
     setQuery(requestedQuery ?? "");
     if (requestedAction !== null) {
       setChangedOnly(false);
+      setUnsetOnly(false);
       setFocusAction(requestedAction);
-    } else if (requestedChangedOnly) {
-      setChangedOnly(true);
+    } else {
+      if (requestedChangedOnly) setChangedOnly(true);
+      if (requestedUnsetOnly) setUnsetOnly(true);
     }
     onRequestedQueryApplied?.();
-  }, [requestedQuery, requestedAction, requestedChangedOnly, onRequestedQueryApplied]);
+  }, [
+    requestedQuery,
+    requestedAction,
+    requestedChangedOnly,
+    requestedUnsetOnly,
+    onRequestedQueryApplied,
+  ]);
 
   const persistOverrides = useCallback(() => {
     const overrideEntries = getOverrides();
@@ -411,7 +440,7 @@ export function KeyboardSettings({
     const row = button.closest("tr");
     if (row) flashSettingsAnchor(row);
     setFocusAction(null);
-  }, [focusAction, query, changedOnly]);
+  }, [focusAction, query, changedOnly, unsetOnly]);
 
   // The pinned search bar and the table under it (#9778).
   const searchBarRef = useRef<HTMLDivElement>(null);
@@ -439,6 +468,7 @@ export function KeyboardSettings({
       if (!shown) {
         setQuery("");
         setChangedOnly(false);
+        setUnsetOnly(false);
       }
       setFocusAction(other.action);
     },
@@ -629,6 +659,12 @@ export function KeyboardSettings({
               onPressedChange={setChangedOnly}
               data-testid="keyboard-settings-changed-only"
             />
+            <Chip
+              label={`${UNSET_SHORTCUT_TEXT} · ${unsetCount}`}
+              pressed={unsetOnly}
+              onPressedChange={setUnsetOnly}
+              data-testid="keyboard-settings-unset-only"
+            />
           </div>
         </Field>
       </div>
@@ -642,8 +678,16 @@ export function KeyboardSettings({
           <ShortcutsEmptyState
             query={query}
             onClearSearch={handleClearSearch}
-            emptyTitle={changedOnly ? "No changed shortcuts" : undefined}
-            emptyDescription={changedCount === 0 ? "Every shortcut uses its default." : undefined}
+            emptyTitle={
+              changedOnly
+                ? "No changed shortcuts"
+                : unsetOnly
+                  ? "Every shortcut has a key"
+                  : undefined
+            }
+            emptyDescription={
+              changedOnly && changedCount === 0 ? "Every shortcut uses its default." : undefined
+            }
             data-testid="keyboard-settings-no-match"
             clearTestId="keyboard-settings-clear-search"
           />

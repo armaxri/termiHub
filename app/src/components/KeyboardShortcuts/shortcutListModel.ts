@@ -76,6 +76,30 @@ export interface ShortcutListOptions {
   include?: (binding: KeyBinding) => boolean;
 }
 
+/**
+ * Whether a binding has a key on this platform (#9775): its own default, an
+ * alternate or one the user set, and not cleared. The overlay and the cheat
+ * sheet pass this as `include` to list only the keys that exist; Settings ▸
+ * Keyboard's "Not set" filter passes its opposite.
+ */
+export function isShortcutSet(binding: KeyBinding): boolean {
+  return formatActionBindings(binding.action) !== null;
+}
+
+/**
+ * How many actions (rows) have no key on this platform (#9775), the groups
+ * of gated features aside: the count the overlay and the cheat sheet give
+ * for the rows they leave out.
+ */
+export function unsetShortcutCount(
+  bindings: readonly KeyBinding[],
+  { experimental = false }: Pick<ShortcutListOptions, "experimental"> = {}
+): number {
+  return shortcutListModel(bindings, { experimental })
+    .flatMap((g) => g.rows)
+    .filter((row) => row.keys.length === 0).length;
+}
+
 /** Where a binding works, in the words every list uses, or `null` for everywhere. */
 export function bindingScopeHint(binding: KeyBinding): string | null {
   return SHORTCUT_SCOPE_HINTS[binding.scope ?? "global"];

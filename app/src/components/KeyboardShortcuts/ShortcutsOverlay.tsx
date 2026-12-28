@@ -7,11 +7,12 @@ import { KeyBinding } from "@/types/keybindings";
 import { getDefaultBindings, findKeybindingCollisions } from "@/services/keybindings";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { LocalKeysRows, matchingLocalKeyRows } from "./LocalKeysRows";
-import { shortcutListModel } from "./shortcutListModel";
+import { isShortcutSet, shortcutListModel, unsetShortcutCount } from "./shortcutListModel";
 import { ShortcutRowLabel } from "./ShortcutRowLabel";
 import { ShortcutsEmptyState } from "./ShortcutsEmptyState";
 import { ShortcutGroup, ShortcutTable } from "./ShortcutTable";
 import { UnsetShortcut } from "./UnsetShortcut";
+import { SET_UNSET_SHORTCUT_TEXT, unsetShortcutsSentence } from "./unsetShortcutText";
 import {
   KeybindingCollisionNote,
   rowCollisionOf,
@@ -59,6 +60,19 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
     );
   };
 
+  /**
+   * The unset line's link (#9775): Settings ▸ Keyboard with only the rows
+   * that have no key, the search going along as on "Edit shortcuts…".
+   */
+  const handleSetUnset = () => {
+    onOpenChange(false);
+    openSettingsTab({
+      category: "keyboard",
+      shortcutSearch: query.trim(),
+      shortcutUnsetOnly: true,
+    });
+  };
+
   /** Empty the search and put the cursor back in it, to type another (#6905). */
   const handleClearSearch = () => {
     setQuery("");
@@ -70,8 +84,15 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
 
   // The one shortcut list (#9774), read at render, so an override made while
   // the overlay is open shows and is searched too; the same rows, names and
-  // search as Settings ▸ Keyboard and the cheat sheet (#6905, #9143).
-  const groupedRows = shortcutListModel(bindings, { query, experimental });
+  // search as Settings ▸ Keyboard and the cheat sheet (#6905, #9143). It
+  // answers "which keys exist": with no search, only actions with a key show;
+  // a name search finds an unset one too, as "Not set" (#9775).
+  const groupedRows = shortcutListModel(bindings, {
+    query,
+    experimental,
+    include: query.trim() ? undefined : isShortcutSet,
+  });
+  const unsetCount = unsetShortcutCount(bindings, { experimental });
   const rows = groupedRows.flatMap((g) => g.rows);
 
   /**
@@ -196,6 +217,19 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
           </tbody>
         )}
       </ShortcutTable>
+      {unsetCount > 0 && (
+        <p className="shortcuts-overlay__unset-note" data-testid="shortcuts-overlay-unset-note">
+          {unsetShortcutsSentence(unsetCount)}{" "}
+          <Button
+            variant="link"
+            size="sm"
+            onClick={handleSetUnset}
+            data-testid="shortcuts-overlay-unset-link"
+          >
+            {SET_UNSET_SHORTCUT_TEXT}
+          </Button>
+        </p>
+      )}
     </Modal>
   );
 }

@@ -268,6 +268,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     text: string;
     action?: string;
     changedOnly?: boolean;
+    unsetOnly?: boolean;
   } | null>(null);
   const clearShortcutQueryRequest = useCallback(() => setShortcutQueryRequest(null), []);
   const openCommandPaletteWithQuery = useAppStore((s) => s.openCommandPaletteWithQuery);
@@ -953,6 +954,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
             requestedQuery={shortcutQueryRequest?.text ?? null}
             requestedAction={shortcutQueryRequest?.action ?? null}
             requestedChangedOnly={shortcutQueryRequest?.changedOnly === true}
+            requestedUnsetOnly={shortcutQueryRequest?.unsetOnly === true}
             onRequestedQueryApplied={clearShortcutQueryRequest}
           />
           {tableLink && <KeyboardShortcutsLink onOpen={() => handleCategoryChange("keyboard")} />}
