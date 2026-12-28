@@ -23,7 +23,7 @@ import {
 import { setupConnectionsRegion } from "@/test/connectionsHarness";
 import { flushAsync } from "@/test/flushAsync";
 import { setupSettingsRegion } from "@/test/settingsRegionTestHarness";
-import { hotkeyConflict } from "./HotkeyField";
+import { hotkeyConflict, storedHotkeyText } from "./HotkeyField";
 
 setupConnectionsRegion();
 setupSettingsRegion();
@@ -111,6 +111,51 @@ describe("the hotkey field", () => {
     expect(hint()).toContain(
       "“Ctrl+Alt+J” is already used by the automation “Other”. It will not start this automation."
     );
+  });
+});
+
+describe("the hotkey field's words (#9776)", () => {
+  const MAC_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15";
+  const WIN_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
+  afterEach(() => vi.restoreAllMocks());
+
+  it("shows a stored macOS hotkey as every key is shown", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(MAC_UA);
+    await open("Shift+Alt+Cmd+K");
+    expect(valueOf(FIELD)).toBe("Option+Shift+Cmd+K");
+  });
+
+  it("round-trips pressed keys: shown in display words, stored serialized", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(MAC_UA);
+    await open();
+    press({ key: "k", code: "KeyK", ctrlKey: true, altKey: true });
+    expect(valueOf(FIELD)).toBe("Ctrl+Option+K");
+    expect((await editor.save()).triggers).toEqual([{ kind: "hotkey", binding: "Ctrl+Alt+K" }]);
+  });
+
+  it("opens on its triggers, the hotkey focused, from the shortcut list", async () => {
+    editor = await mountEditor(
+      automationWith([{ kind: "wait", delayMs: 1 }], {
+        triggers: [{ kind: "hotkey", binding: "Ctrl+Alt+K" }],
+      }),
+      { atTriggers: true }
+    );
+    await flushAsync();
+    expect(query(FIELD)).not.toBeNull();
+    expect(document.activeElement).toBe(query(FIELD));
+  });
+
+  it("stores pasted display words as the stored words", () => {
+    expect(storedHotkeyText("Option+Shift+Cmd+K")).toBe("Alt+Shift+Cmd+K");
+    expect(storedHotkeyText("Ctrl+Win+K")).toBe("Ctrl+Cmd+K");
+    expect(storedHotkeyText("Ctrl+Super+K")).toBe("Ctrl+Cmd+K");
+    expect(storedHotkeyText("Ctrl+Alt+H")).toBe("Ctrl+Alt+H");
+  });
+
+  it("never says Cmd for the Windows key", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(WIN_UA);
+    await open("Ctrl+Cmd+K");
+    expect(valueOf(FIELD)).toBe("Ctrl+Win+K");
   });
 });
 

@@ -104,7 +104,10 @@ describe("KeyboardSettings", () => {
     });
 
     expect(exportCheatSheet).toHaveBeenCalledOnce();
-    expect(exportCheatSheet).toHaveBeenCalledWith("current", { experimental: false });
+    expect(exportCheatSheet).toHaveBeenCalledWith("current", {
+      experimental: false,
+      automations: [],
+    });
   });
 
   it("exports the all-platforms cheat sheet when the option is checked (#4711)", async () => {
@@ -125,7 +128,7 @@ describe("KeyboardSettings", () => {
       ).click();
     });
 
-    expect(exportCheatSheet).toHaveBeenCalledWith("all", { experimental: false });
+    expect(exportCheatSheet).toHaveBeenCalledWith("all", { experimental: false, automations: [] });
   });
 
   it("filters bindings by search query", async () => {

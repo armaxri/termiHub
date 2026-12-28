@@ -370,6 +370,12 @@ describe("an import is never trusted", () => {
   it.each<[string, Automation["triggers"], string]>([
     ["a connection", [{ kind: "on-connect", connectionIds: ["c"] }], "On connect"],
     ["a hotkey", [{ kind: "hotkey", binding: "F9" }], "Hotkey F9"],
+    // In display words, never the stored "Cmd" off macOS (#9776).
+    [
+      "a hotkey with Cmd",
+      [{ kind: "hotkey", binding: "Shift+Alt+Cmd+K" }],
+      "Hotkey Shift+Alt+Super+K",
+    ],
     ["a disconnect", [{ kind: "on-disconnect", connectionIds: ["c"] }], "On disconnect"],
     [
       "an output match (#6701)",

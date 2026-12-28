@@ -113,7 +113,11 @@ export interface EditorHarness {
 /** Mount the editor on `automation`. */
 export async function mountEditor(
   automation: Automation,
-  { isNew = false, step }: { isNew?: boolean; step?: EditorStepTarget } = {}
+  {
+    isNew = false,
+    step,
+    atTriggers,
+  }: { isNew?: boolean; step?: EditorStepTarget; atTriggers?: boolean } = {}
 ): Promise<EditorHarness> {
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -127,6 +131,7 @@ export async function mountEditor(
           automation={automation}
           isNew={isNew}
           step={step}
+          atTriggers={atTriggers}
           onClose={onClose}
           onSave={onSave}
         />
