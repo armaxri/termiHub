@@ -54,6 +54,7 @@ import {
   reportCopySelectionFailure,
 } from "@/components/Terminal/terminalClipboardFeedback";
 import { usePanelSplitRefusal } from "./usePanelSplitRefusal";
+import { MergePanelMenuItem } from "./MergePanelMenuItem";
 import { useInputPauseReason } from "@/components/Terminal/useInputPauseReason";
 import { inputPausedReasonText } from "@/components/Terminal/inputReady";
 
@@ -416,6 +417,7 @@ export function TerminalContextMenu({
               >
                 {actionLabel("split-down")}
               </MenuItem>
+              <MergePanelMenuItem panelId={panelId} />
             </>
           )}
           <MenuSeparator />
