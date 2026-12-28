@@ -138,7 +138,7 @@ describe("KeyboardSettings — changed filter, actions on top, landing on a row 
     it("render before the first shortcut group", async () => {
       await renderComponent();
       const actions = container.querySelector(".keyboard-settings__actions");
-      const firstGroup = container.querySelector(".keyboard-settings__group");
+      const firstGroup = container.querySelector(".shortcut-group");
       expect(actions).not.toBeNull();
       expect(firstGroup).not.toBeNull();
       expect(

@@ -215,7 +215,7 @@ describe("KeyboardSettings — experimental gate (#5365)", () => {
   });
 
   function groupTitles(): string[] {
-    return Array.from(container.querySelectorAll(".keyboard-settings__group-title"), (el) =>
+    return Array.from(container.querySelectorAll(".shortcut-group__label"), (el) =>
       (el.textContent ?? "").trim()
     );
   }

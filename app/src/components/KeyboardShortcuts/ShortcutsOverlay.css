@@ -7,33 +7,7 @@
   margin-bottom: var(--spacing-md);
 }
 
-.shortcuts-overlay__table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--font-size-sm);
-}
-
-.shortcuts-overlay__table th {
-  text-align: left;
-  padding: var(--spacing-xs) var(--spacing-sm);
-  color: var(--text-secondary);
-  font-weight: var(--font-weight-medium);
-  border-bottom: 1px solid var(--border-primary);
-}
-
-.shortcuts-overlay__table td {
-  padding: var(--spacing-xs) var(--spacing-sm);
-}
-
-.shortcuts-overlay__group-row td {
-  padding-top: var(--spacing-md);
-}
-
-.shortcuts-overlay__group-label {
-  border-bottom: 1px solid var(--border-primary);
-  padding-bottom: var(--spacing-xs);
-}
-
+/* The table itself and its group headers are the shared ShortcutTable (#9787). */
 .shortcuts-overlay__action {
   color: var(--text-primary);
   width: 60%;
@@ -58,12 +32,4 @@
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
   white-space: pre;
-}
-
-/* "In lists and tabs" (#6597): says once that the group's keys are fixed. */
-.shortcuts-overlay__group-note {
-  font-weight: var(--font-weight-normal);
-  text-transform: none;
-  letter-spacing: normal;
-  color: var(--text-secondary);
 }

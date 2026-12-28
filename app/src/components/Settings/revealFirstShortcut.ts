@@ -8,12 +8,12 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
 }
 
 /**
- * Bring the first shortcut group of a filtered table into view (#9778): when
+ * Bring the top of a filtered shortcut table into view (#9778): when
  * it is below the fold or hidden under the pinned search bar, scroll so its
  * top sits right under the pinned bar. Focus is not moved, so typing goes on in the
  * search field. Does nothing when the group is already in view.
  *
- * @param groups - The table container; its first child is the first group.
+ * @param groups - The table container; its first child is the one table (#9787).
  * @param searchBar - The pinned search bar above it, if any.
  */
 export function revealFirstShortcut(
