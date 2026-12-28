@@ -114,6 +114,8 @@ describe("TerminalSearchBar find next / previous from the terminal (#9864)", () 
   it("leaves focus in the terminal while it steps", async () => {
     await render();
     await typeQuery("needle");
+    // Let the bar's own open-time focus run first.
+    await nextFrame();
     const terminal = document.createElement("textarea");
     document.body.appendChild(terminal);
     terminal.focus();
@@ -140,6 +142,8 @@ describe("TerminalSearchBar find next / previous from the terminal (#9864)", () 
   it("focuses the field when nothing has been searched yet", async () => {
     await render();
     await typeQuery("");
+    findNext.mockClear();
+    await nextFrame();
     const terminal = document.createElement("textarea");
     document.body.appendChild(terminal);
     terminal.focus();
