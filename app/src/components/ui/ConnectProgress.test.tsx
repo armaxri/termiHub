@@ -177,7 +177,7 @@ describe("ConnectProgress", () => {
 
   it("shows the retry attempt and next-try countdown", () => {
     render(base({ phase: "retrying", attempt: { current: 2, max: 5, nextInSeconds: 3 } }));
-    expect(q(".ui-content-overlay__heading")?.textContent).toBe("Reconnecting to 192.168.0.42");
+    expect(q(".ui-content-overlay__heading")?.textContent).toBe("Reconnecting to 192.168.0.42…");
     expect(container.textContent).toContain("Attempt 2 of 5 · next try in 3s");
   });
 

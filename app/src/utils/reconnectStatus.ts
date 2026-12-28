@@ -5,9 +5,11 @@
  * (VNC/RDP) tabs and the monitoring status bar — words it the same way, so a
  * dropped link reads identically wherever it happens:
  *
- * - heading: {@link RECONNECTING_HEADING} ("Reconnecting…", from the one
- *   connection-state map, #6159), or {@link reconnectingHeading}
- *   ("Reconnecting to db…") where the screen shows no host chip (#9771);
+ * - heading: {@link reconnectingHeading} ("Reconnecting to db…") on every
+ *   reconnect screen that knows its target — the remote desktop (#9771), the
+ *   terminal reconnect strip and the agent auto-retry screen (#9782) — else
+ *   {@link RECONNECTING_HEADING} ("Reconnecting…", from the one
+ *   connection-state map, #6159);
  * - progress: {@link reconnectAttemptLabel} ("Attempt 3 of 10"), the budget being
  *   the shared `RECONNECT_POLICY.maxAttempts`;
  * - monitoring: one badge at a time, by {@link monitorStatusBadge}'s precedence.
@@ -29,10 +31,12 @@ export const RECONNECTING_HEADING = connectionStateHeading("reconnecting");
  * The heading of a reconnect screen that names its host (#9771): "Reconnecting
  * to db…", worded like the connect headline ("Connecting to db…",
  * `connectStageHeading`). A busy screen shows no host chip, so the headline
- * names the host; the announcement leads with it too.
+ * names the host; the announcement leads with it too. A session that starts a
+ * shell (`startsShell`: a local shell, WSL, a shell in a running container)
+ * reads "Restarting Zsh…" instead, as its connect screen reads "Starting Zsh…".
  */
-export function reconnectingHeading(target: string): string {
-  const heading = busyConnectHeading(target, true);
+export function reconnectingHeading(target: string, startsShell = false): string {
+  const heading = busyConnectHeading(target, true, startsShell);
   return heading.endsWith("…") ? heading : `${heading}…`;
 }
 

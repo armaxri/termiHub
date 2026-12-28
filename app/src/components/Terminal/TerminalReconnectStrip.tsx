@@ -12,7 +12,10 @@ import {
   reconnectDetailFor,
   reconnectHeadingFor,
   reconnectStatusFor,
+  reconnectTargetOf,
 } from "./dropCopy";
+import { tabTitleForTabId } from "@/store/reconnectHelpers";
+import { reconnectingHeading } from "@/utils/reconnectStatus";
 import { serialDeviceName } from "@/utils/serialDeviceName";
 import { TerminalPaneNotice } from "./TerminalPaneNotice";
 import { ConnectFailureCause, connectFailureCauseOf } from "./ConnectFailure";
@@ -48,14 +51,20 @@ export const INPUT_PAUSED_NOTE = t("drop.note.typing");
  */
 function deviceMissingLine(agentId: string | undefined, viaAgent: boolean): string {
   if (!viaAgent) return t("drop.deviceWait.missingLocal");
-  // The name is read once per render: the wait does not tick, and an agent
-  // renamed mid-wait is not worth a subscription.
-  const agent = agentId
-    ? currentAgentsView().remoteAgents.find((a) => a.id === agentId)
-    : undefined;
-  return agent?.name
-    ? tf("drop.deviceWait.missingOnAgent", { agent: agent.name })
+  const agent = agentNamed(agentId);
+  return agent
+    ? tf("drop.deviceWait.missingOnAgent", { agent })
     : t("drop.deviceWait.missingOnUnknownAgent");
+}
+
+/**
+ * The name of the remote agent `agentId`, if known. Read once per render: the
+ * strip's wording does not tick, and an agent renamed mid-reconnect is not
+ * worth a subscription.
+ */
+function agentNamed(agentId: string | undefined): string | undefined {
+  if (!agentId) return undefined;
+  return currentAgentsView().remoteAgents.find((a) => a.id === agentId)?.name || undefined;
 }
 
 /** `text` with its first letter in lower case, to follow a "; ". */
@@ -169,13 +178,22 @@ export function TerminalReconnectStrip({
       : null;
 
   const cause = disconnectCauseOf({ transport, endCause });
+  // What it reconnects to, named through the one reconnecting helper as on
+  // every reconnect screen (#9782): "Reconnecting to db…".
+  const target = reconnectTargetOf(
+    identity,
+    tabTitleForTabId(tabId),
+    identity?.viaAgent ? agentNamed(identity.agentId) : undefined
+  );
   // Waiting for a device leads with the device and why (#7454): the heading
   // names it, the status line says it is missing and where.
   const heading = waitingForDevice
     ? tf("drop.deviceWait.heading", { device: serialDeviceName(waitingForDevice) })
     : inLoop
-      ? reconnectHeadingFor(transport, cause)
-      : RECONNECTING;
+      ? reconnectHeadingFor(transport, cause, target)
+      : target
+        ? reconnectingHeading(target)
+        : RECONNECTING;
   // Retry now (#5831): only while a backoff window is open and the
   // desktop times the loop — an agent reopening its own port runs its attempts
   // itself. A wait for the device checks every second on its own (#7111).

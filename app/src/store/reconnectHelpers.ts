@@ -206,6 +206,11 @@ export function connectionIdentityForTabId(tabId: string): ConnectOverlayIdentit
   return tab?.config ? connectOverlayIdentity(tab.config) : undefined;
 }
 
+/** A tab's title, or `undefined` when the tab is gone (#9782). */
+export function tabTitleForTabId(tabId: string): string | undefined {
+  return findTabById(tabId)?.title;
+}
+
 /**
  * Find a terminal tab by id across the active panel tree (#1978 helper). Used by
  * the auto-reconnect loop to read a tab's live connection config when settling.
