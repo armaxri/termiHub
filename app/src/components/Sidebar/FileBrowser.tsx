@@ -196,6 +196,7 @@ import { FileEntryIcon, FileRowCells, fileRowAccessibleName } from "./FileRowCel
 import { quoteName } from "@/utils/joinWords";
 import { displayAddress } from "@/utils/rawPath";
 import { useDownloadEntries } from "@/hooks/useDownloadEntries";
+import { revealSidebarView } from "@/services/sidebarFocus";
 interface FileRowProps {
   entry: FileEntry;
   vscodeAvailable: boolean;
@@ -249,7 +250,8 @@ export type FileMenuOmittable = "download" | "clipboard" | "moveTo" | "copyTo" |
  * by accepting the Radix Item/Separator components as props. The sidebar File
  * browser and the transfer view's panes both render it (#9598), so the two
  * row menus cannot drift apart; a pane adds its own rows with `leading` and
- * `trailing` and leaves out the sidebar-only ones with `omit`.
+ * leaves out the sidebar-only ones with `omit`. Nothing follows the delete
+ * rows: Delete is a row menu's last item (#9714).
  */
 export function FileMenuItems({
   entry,
@@ -265,7 +267,6 @@ export function FileMenuItems({
   testIdPrefix,
   local = false,
   leading,
-  trailing,
   omit = [],
   count = 1,
   renameDisabledReason = null,
@@ -291,8 +292,6 @@ export function FileMenuItems({
   testIdPrefix: string;
   /** The host's own rows, first in the menu (a pane's "Copy to <other pane>"). */
   leading?: React.ReactNode;
-  /** The host's own rows, last in the menu (a pane's "New folder"). */
-  trailing?: React.ReactNode;
   /** Rows this host leaves out (#9598). */
   omit?: readonly FileMenuOmittable[];
   /** How many items Delete removes (the selection the row is in); 1 by default. */
@@ -556,7 +555,6 @@ export function FileMenuItems({
         onDeletePermanently={() => onContextAction(entry, "deletePermanently")}
         testIdPrefix={testIdPrefix}
       />
-      {trailing}
     </>
   );
 }
@@ -1327,7 +1325,6 @@ export function FileBrowser() {
   // file-browser region (#2228).
   const fileClipboard = useProjectedFileBrowsers().clipboard;
   const openServerEditorTab = useAppStore((s) => s.openServerEditorTab);
-  const setSidebarView = useAppStore((s) => s.setSidebarView);
   // The kind of entry whose inline name field is open (#8803), or `null`.
   const [newEntry, setNewEntry] = useState<FileNewEntryKind | null>(null);
   // The empty space's menu opens that field once it has closed: opened at
@@ -1842,9 +1839,9 @@ export function FileBrowser() {
     // Asks who and what in the editor tab, for this session (#6028, slice 12).
     (path: string, protocol: "http" | "ftp" | "tftp") => {
       openServerEditorTab(null, { serverType: protocol, folder: path });
-      setSidebarView("services");
+      revealSidebarView("services");
     },
-    [openServerEditorTab, setSidebarView]
+    [openServerEditorTab]
   );
 
   const handlePaste = useCallback(() => {

@@ -459,14 +459,15 @@ export function AgentSetupTabStrip({
         </Disclosure>
       )}
       {reason && !failure && (
-        <div
-          className="terminal-disconnect-overlay__error-box"
+        // The cause as a line of the notice, as every session-end strip says
+        // it (#8496), not a second tinted box inside the strip (#9718).
+        <p
+          id={reasonId}
+          className="terminal-disconnect-overlay__reason"
           data-testid="agent-setup-tab-reason"
         >
-          <span id={reasonId} className="terminal-disconnect-overlay__error-text">
-            {reason}
-          </span>
-        </div>
+          {reason}
+        </p>
       )}
       {agent && setupDialog !== "unopened" && (
         <AgentSetupDialog

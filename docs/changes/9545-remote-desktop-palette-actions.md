@@ -9,4 +9,4 @@
   still reaches the remote machine. A key you bind works while the desktop
   holds the keyboard too, and is not sent to the remote (#9545).
 
-<!-- system-test-gap: #9577 palette listing and a bound key in the captured canvas need a mock-backend system test; covered by vitest for now -->
+<!-- system-test: tests/system/tests/test_remote_desktop_palette_commands.py -->

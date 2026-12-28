@@ -52,6 +52,7 @@ pub mod shared_fields;
 pub mod shell_hook;
 pub mod ssh_agent_forwarding;
 pub mod ssh_algorithms;
+pub mod telnet_command;
 pub mod validation;
 pub mod x11_forwarding;
 
@@ -109,6 +110,7 @@ pub use serial_line::{
 };
 pub use ssh_agent_forwarding::SshAgentForwarding;
 pub use ssh_algorithms::SshNegotiatedAlgorithms;
+pub use telnet_command::TelnetCommand;
 pub use validation::{validate_settings, ValidationError};
 pub use x11_forwarding::{X11ForwardingMode, X11ForwardingReason};
 
@@ -456,15 +458,17 @@ pub trait ConnectionType: Send + Sync {
             .map(|control| control as Arc<dyn SerialLine>)
     }
 
-    /// Send a telnet break (`IAC BRK`, RFC 854) to the server (#9546). A
-    /// console server turns it into a BREAK on the serial port it fronts, for
-    /// a router's ROMMON, a Linux SysRq or a U-Boot interrupt.
+    /// Send a telnet command (RFC 854) to the server: a break (`IAC BRK`,
+    /// #9546), which a console server turns into a BREAK on the serial port
+    /// it fronts (a router's ROMMON, a Linux SysRq, a U-Boot interrupt), or an
+    /// Are You There (`IAC AYT`, #9570), which the server answers with
+    /// visible text when it is alive.
     ///
-    /// `None` when the backend has no telnet break (the default, and every
-    /// backend but telnet). `Some(Err(..))` when it has one but the session is
-    /// not connected or the write failed. The write may block up to the
+    /// `None` when the backend has no telnet commands (the default, and every
+    /// backend but telnet). `Some(Err(..))` when it has them but the session
+    /// is not connected or the write failed. The write may block up to the
     /// backend's write timeout, so async callers run it off the runtime.
-    fn send_telnet_break(&self) -> Option<Result<(), SessionError>> {
+    fn send_telnet_command(&self, _command: TelnetCommand) -> Option<Result<(), SessionError>> {
         None
     }
 

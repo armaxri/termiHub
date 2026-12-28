@@ -403,18 +403,17 @@
   line-height: 1.45;
 }
 
+/* The key and version boxes are the shared Callout with its emphasis edge
+   (#9712); the dialog only spaces them and lays the keys out as a grid. */
+.plugin-signer-change__callout {
+  margin-bottom: var(--spacing-md);
+}
+
 .plugin-signer-change__keys {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: var(--spacing-xs) var(--spacing-md);
   align-items: baseline;
-  padding: var(--spacing-sm-md) var(--spacing-md);
-  margin-bottom: var(--spacing-md);
-  border: 1px solid var(--color-error);
-  border-left-width: 3px;
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-error) 10%, transparent);
-  font-size: var(--font-size-sm);
 }
 
 /* A key id is hex with no joints to wrap at: breaking it anywhere is the only
@@ -422,24 +421,6 @@
 .plugin-signer-change__keys code {
   font-family: var(--font-mono);
   overflow-wrap: anywhere;
-}
-
-.plugin-signer-change__version {
-  padding: var(--spacing-sm-md) var(--spacing-md);
-  margin-bottom: var(--spacing-md);
-  border: 1px solid var(--color-warning);
-  border-left-width: 3px;
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-warning) 12%, transparent);
-  font-size: var(--font-size-sm);
-  line-height: 1.4;
-}
-
-.plugin-signer-change__version-title {
-  font-weight: var(--font-weight-semibold);
-  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint and border keeps
-     the status cue, the label uses --text-primary. */
-  color: var(--text-primary);
 }
 
 /* ── Detail panel — update check ──────────────────────────────────────── */

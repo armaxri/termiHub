@@ -173,6 +173,25 @@ describe("transfer pane row menu: the sidebar's attribute and editor rows (#9610
     expect([...PANE_OMITTED_ROWS].sort()).toEqual(["clipboard", "copyTo", "download", "moveTo"]);
   });
 
+  it.each(["local", "remote"] as const)(
+    "ends a %s row's menu with the delete rows, as the File browser does (#9714)",
+    async (side) => {
+      probes.attributes = { permissions: true, owner: true, symlink: true };
+      const listing = makeListing(makeOps(), side === "local" ? null : "s1");
+      await render(side, listing);
+      await openMenu(side, "run.sh");
+      const prefix = side === "local" ? L : R;
+      const menu = document.querySelector('[role="menu"]')!;
+      const items = Array.from(menu.querySelectorAll('[role="menuitem"]'));
+      const ids = items.map((item) => item.getAttribute("data-testid"));
+      // "New folder" acts on the pane's folder, not the row: it lives in the
+      // list's empty-space menu and the pane's "…" menu, as in the sidebar.
+      expect(ids).not.toContain(`${prefix}-new-folder`);
+      const last = ids[ids.length - 1];
+      expect([`${prefix}-delete`, `${prefix}-delete-permanently`]).toContain(last);
+    }
+  );
+
   it("changes a local file's permissions through the sidebar's dialog, then re-lists", async () => {
     const ops = makeOps();
     const listing = makeListing(ops, null);

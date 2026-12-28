@@ -17,6 +17,7 @@ export type DeleteNoun =
   | "tunnel"
   | "fileServer"
   | "monitor"
+  | "wolDevice"
   | "theme"
   | "credential";
 

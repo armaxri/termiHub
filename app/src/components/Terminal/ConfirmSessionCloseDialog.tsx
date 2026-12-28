@@ -10,7 +10,7 @@ import { mergePanel, mergeTabGroups } from "@/utils/panelMove";
 import { closeTabGroupsNow } from "@/utils/tabGroupCloseGuard";
 import type { SessionCloseConfirmRequest } from "@/types/terminal";
 import { joinWordsCapped, quoteName } from "@/utils/joinWords";
-import { windowCloseEndLabel } from "@/utils/windowClose";
+import { windowCloseEndLabel, windowCloseRowDisconnects } from "@/utils/windowClose";
 import { showEditorTab } from "@/utils/showEditorTab";
 import { paneSessionCloseMessage } from "@/utils/paneSessionCloseCopy";
 import { CloseLossList } from "./CloseLossList";
@@ -137,7 +137,12 @@ function SessionCloseConfirm({ request }: SessionCloseConfirmProps) {
   const closeLabel =
     request.kind === "tab"
       ? confirmLabel
-      : closeAndEndLabel(request.liveCount, dirtyCount, confirmLabel);
+      : closeAndEndLabel(
+          request.liveCount,
+          rows?.sessions.filter(windowCloseRowDisconnects).length ?? 0,
+          dirtyCount,
+          confirmLabel
+        );
 
   return (
     <ConfirmDialog
@@ -351,8 +356,18 @@ function mergeLabel(place: string): string {
  * The destructive secondary beside Merge, Move tabs or Save all: everything
  * closing destroys, in the window close's words (#6750, #8363, #9148): "Close,
  * end 2 sessions and discard 1 editor"; else the plain close label ("Close
- * panel", "Close group").
+ * panel", "Close group"). Of `liveCount`, the `disconnectCount` remote desktops
+ * and file browsers only disconnect, and the label says so (#9592): "Close,
+ * end 1 session and disconnect 1".
  */
-function closeAndEndLabel(liveCount: number, dirtyCount: number, plain: string): string {
-  return windowCloseEndLabel("close", liveCount, dirtyCount) ?? plain;
+function closeAndEndLabel(
+  liveCount: number,
+  disconnectCount: number,
+  dirtyCount: number,
+  plain: string
+): string {
+  return (
+    windowCloseEndLabel("close", liveCount - disconnectCount, dirtyCount, false, disconnectCount) ??
+    plain
+  );
 }

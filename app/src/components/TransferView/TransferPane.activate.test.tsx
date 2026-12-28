@@ -236,9 +236,11 @@ describe("the row menu is the sidebar's file menu (#9598)", () => {
     for (const id of ["copy", "cut", "paste", "move-to", "copy-to", "download"]) {
       expect(q(`transfer-pane-local-menu-${id}`), id).toBeNull();
     }
-    for (const id of ["edit", "open-in-explorer", "copy-text", "rename", "delete", "new-folder"]) {
+    for (const id of ["edit", "open-in-explorer", "copy-text", "rename", "delete"]) {
       expect(q(`transfer-pane-local-menu-${id}`), id).not.toBeNull();
     }
+    // New folder is the list's, not the row's (#9714).
+    expect(q("transfer-pane-local-menu-new-folder")).toBeNull();
   });
 
   it("draws no empty group between a local folder's rows", async () => {

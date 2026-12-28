@@ -11,15 +11,23 @@ import type { EmbeddedServerConfig } from "@/types/embeddedServer";
 import type { TunnelConfig } from "@/types/tunnel";
 import type { ListFolder } from "@/types/generated/ListFolder";
 
-const { listeners, dispatchMock, reorderServersMock, saveFoldersMock, moveMock, failure } =
-  vi.hoisted(() => ({
-    listeners: new Map<string, (state: ProjectionCacheState) => void>(),
-    dispatchMock: vi.fn(),
-    reorderServersMock: vi.fn(),
-    saveFoldersMock: vi.fn(),
-    moveMock: vi.fn(),
-    failure: vi.fn(),
-  }));
+const {
+  listeners,
+  dispatchMock,
+  reorderServersMock,
+  saveFoldersMock,
+  moveMock,
+  deleteFolderMock,
+  failure,
+} = vi.hoisted(() => ({
+  listeners: new Map<string, (state: ProjectionCacheState) => void>(),
+  dispatchMock: vi.fn(),
+  reorderServersMock: vi.fn(),
+  saveFoldersMock: vi.fn(),
+  moveMock: vi.fn(),
+  deleteFolderMock: vi.fn(),
+  failure: vi.fn(),
+}));
 
 vi.mock("@/themes", () => ({
   applyTheme: vi.fn(),
@@ -53,6 +61,7 @@ vi.mock("@/services/embeddedServerApi", async () => {
     reorderEmbeddedServers: reorderServersMock,
     saveEmbeddedServerFolders: saveFoldersMock,
     moveEmbeddedServersToFolder: moveMock,
+    deleteEmbeddedServerFolder: deleteFolderMock,
   };
 });
 
@@ -168,7 +177,83 @@ describe("the tunnels' folders (#9278)", () => {
   });
 });
 
+describe("the tunnels' folders are removed and sorted through their intents (#9278)", () => {
+  it("a removed folder goes through tunnel.deleteFolder", async () => {
+    dispatchMock.mockResolvedValue(accepted);
+    await useAppStore.getState().loadTunnels();
+    listeners.get("tunnels")!({
+      version: 1,
+      view: { tunnels: [tunnel("a", "A")], states: {}, folders: [folder("f", "Lab")] },
+    });
+    await useAppStore.getState().tunnelFolderActions.remove("f");
+    expect(dispatchMock).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "tunnel.deleteFolder", payload: { id: "f" } })
+    );
+  });
+
+  it("a refused folder removal reaches the caller", async () => {
+    dispatchMock.mockResolvedValue({
+      ...accepted,
+      status: "rejected",
+      error: { code: "delete_failed", message: "in use" },
+    });
+    await expect(useAppStore.getState().tunnelFolderActions.remove("f")).rejects.toThrow("in use");
+  });
+
+  it("sort by name stores the new order through tunnel.reorder", async () => {
+    dispatchMock.mockResolvedValue(accepted);
+    useAppStore.setState({ tunnels: [tunnel("b", "Beta"), tunnel("a", "Alpha")] });
+    useAppStore.getState().tunnelFolderActions.sortByName(null);
+    expect(useAppStore.getState().tunnels.map((t) => t.id)).toEqual(["a", "b"]);
+    await vi.waitFor(() =>
+      expect(dispatchMock).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "tunnel.reorder", payload: { ids: ["a", "b"] } })
+      )
+    );
+  });
+});
+
 describe("the file servers' folders (#9278)", () => {
+  it("a new folder gets a file-server folder id and is stored with the whole list", async () => {
+    saveFoldersMock.mockResolvedValue(undefined);
+    const id = await useAppStore.getState().embeddedServerFolderActions.add("Lab", null);
+    expect(id).toMatch(/^server-folder/);
+    expect(serverFolders()).toEqual([folder(id, "Lab")]);
+    expect(saveFoldersMock).toHaveBeenCalledWith([folder(id, "Lab")]);
+  });
+
+  it("a folder that cannot be stored before the region spoke stays shown, and says why", async () => {
+    saveFoldersMock.mockRejectedValueOnce(new Error("disk full"));
+    const id = await useAppStore.getState().embeddedServerFolderActions.add("Lab", null);
+    // Nothing to put back: the backend has not said anything yet.
+    expect(serverFolders()).toEqual([folder(id, "Lab")]);
+    expect(failure).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Couldn't create folder “Lab”" })
+    );
+  });
+
+  it("a removed folder goes through its command, then shows what the backend last said", async () => {
+    await useAppStore.getState().loadEmbeddedServers();
+    listeners.get("services")!({
+      version: 1,
+      view: { servers: [server("w", "Web")], states: {}, folders: [] },
+    });
+    useAppStore.setState({ embeddedServerFolders: [folder("f", "Lab")] });
+    deleteFolderMock.mockResolvedValue(undefined);
+    await useAppStore.getState().embeddedServerFolderActions.remove("f");
+    expect(deleteFolderMock).toHaveBeenCalledWith("f");
+    expect(serverFolders()).toEqual([]);
+  });
+
+  it("sort by name stores the new order through its command", async () => {
+    saveFoldersMock.mockResolvedValue(undefined);
+    reorderServersMock.mockResolvedValue(undefined);
+    useAppStore.setState({ embeddedServers: [server("m", "Media"), server("d", "Docs")] });
+    useAppStore.getState().embeddedServerFolderActions.sortByName(null);
+    expect(useAppStore.getState().embeddedServers.map((s) => s.id)).toEqual(["d", "m"]);
+    expect(reorderServersMock).toHaveBeenCalledWith(["d", "m"]);
+  });
+
   it("come from the region and are stored through their commands", async () => {
     await useAppStore.getState().loadEmbeddedServers();
     listeners.get("services")!({

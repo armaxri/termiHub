@@ -91,7 +91,6 @@ function renderPane(entry: FileEntry, side: PaneSide) {
           onOpen={vi.fn()}
           onRename={vi.fn()}
           onDelete={vi.fn()}
-          onNewFolder={vi.fn()}
         />
       </OpenTestMenu>
     );

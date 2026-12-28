@@ -19,6 +19,8 @@ import pytest
 
 from termihub_harness.product_run.serial_device import DEVICE_ID, VirtualSerialDevice, respond
 from termihub_harness.product_run.telnet_server import (
+    AYT,
+    AYT_ANSWER,
     BRK,
     DO,
     IAC,
@@ -125,6 +127,9 @@ def test_telnet_server_negotiates_logs_in_and_runs_a_shell(tmp_path: Path):
             while session.breaks < 2 and time.monotonic() < deadline:
                 time.sleep(0.05)
             assert session.simple_commands == [BRK, BRK]
+            sock.sendall(bytes([IAC, AYT]))  # an Are You There gets its answer (#9596)
+            _read(sock, AYT_ANSWER.encode())
+            assert session.ayts == 1 and session.breaks == 2
             assert b"wrong" not in out
             assert srv.drop_all() == 1
             sock.settimeout(5)

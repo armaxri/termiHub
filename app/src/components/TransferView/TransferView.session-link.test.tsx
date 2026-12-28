@@ -274,7 +274,7 @@ describe("TransferView remote pane on a dropped session (#8938)", () => {
       "Reconnecting to build.example.com… Changes wait until it is back."
     );
     expect(isActionDisabled(q(`${PREFIX}-menu-rename`)!)).toBe(true);
-    expect(isActionDisabled(q(`${PREFIX}-menu-new-folder`)!)).toBe(true);
+    expect(isActionDisabled(q(`${PREFIX}-menu-delete`)!)).toBe(true);
   });
 
   it("keeps a row menu's off changes reachable by the arrows, each saying why (#9283)", async () => {
@@ -294,7 +294,6 @@ describe("TransferView remote pane on a dropped session (#8938)", () => {
     expect(offReasonOf(q(`${PREFIX}-menu-rename`))).toBe(reason);
     await arrowDownTo(q(`${PREFIX}-menu-delete`));
     expect(offReasonOf(q(`${PREFIX}-menu-delete`))).toBe(reason);
-    expect(offReasonOf(q(`${PREFIX}-menu-new-folder`))).toBe(reason);
   });
 
   it("keeps the pane menu's off New folder reachable by the arrows, saying why (#9283)", async () => {

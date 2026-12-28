@@ -10,6 +10,7 @@ import { StatusBarCount } from "./StatusBarLabel";
 import { StatusBarTip } from "./StatusBarTip";
 import { backgroundSessionNames } from "./backgroundSessionNames";
 import { useConnectionsInView } from "./useConnectionsInView";
+import { revealSidebarView } from "@/services/sidebarFocus";
 
 /**
  * Background persistent-session count in the status bar (#1882).
@@ -33,7 +34,6 @@ import { useConnectionsInView } from "./useConnectionsInView";
  */
 export function PersistentSessionsIndicator() {
   const persistentSessions = useAppStore((s) => s.persistentSessions);
-  const setSidebarView = useAppStore((s) => s.setSidebarView);
   const { connections } = useProjectedConnections();
   const { agentDefinitions } = useProjectedAgents();
 
@@ -89,7 +89,7 @@ export function PersistentSessionsIndicator() {
         className="status-bar__item status-bar__item--interactive status-bar__item--with-icon"
         aria-label={sessionsLabel}
         data-testid="persistent-sessions-indicator"
-        onClick={() => setSidebarView("connections")}
+        onClick={() => revealSidebarView("connections")}
       >
         {/* The count says what it counts in the bar too, like "1 agent" (#7473). */}
         <StatusBarCount icon={<InfinityIcon size={ICON_SIZE.xs} />} text={text} />

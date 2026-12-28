@@ -133,20 +133,6 @@
   white-space: nowrap;
 }
 
-/* #7019: the 2000-entry cap dropped older lines; say where they are. */
-.log-viewer__cap-notice {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-xxs) var(--spacing-sm);
-  font-size: var(--font-size-xs);
-  color: var(--text-primary);
-  background-color: color-mix(in srgb, var(--color-warning) 10%, transparent);
-  border-bottom: 1px solid var(--border-primary);
-  flex-shrink: 0;
-}
-
 /* Log list */
 .log-viewer__list {
   flex: 1;

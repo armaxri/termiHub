@@ -1111,6 +1111,10 @@ What each tool adds:
   saved device can hold an optional **Host** (name or address). After a send to that device,
   a **Ping** button named after the host (**Ping nas.local**) opens Ping on it, so you can check
   that it woke.
+  Each saved device has the same row menu as a monitor (right-click, **…** or Shift+F10):
+  **Wake** (also Space), **Edit…** (also Enter; opens the save dialog with the device in it),
+  **Rename** (also F2), **Duplicate**, **Move up** / **Move down** and **Delete…**, which asks
+  first and then offers Undo.
 
 A result list exports as CSV; a tool's **History** exports as JSON.
 

@@ -1287,6 +1287,9 @@ const en = {
   "serialLine.failed": "Couldn't change the serial line",
   // A telnet tab's Send break (#9546).
   "sendBreak.failed": "Couldn't send the break",
+  // A telnet tab's Are you there (#9570): the server's answer follows it.
+  "telnetAyt.marker": "— are you there sent {time} —",
+  "telnetAyt.failed": "Couldn't send Are you there",
   // ── Serial line settings summary (#9105) ───────────────────────────────
   "serialFraming.usual": "{frame}, no flow control (the usual setting)",
   "serialFraming.summary": "{frame}, {flow}",
@@ -1935,7 +1938,6 @@ const en = {
   "monitor.deleted.checks.one": "Deleted monitor “{name}” and its {count} recorded check.",
   "monitor.deleted.checks.other": "Deleted monitor “{name}” and its {count} recorded checks.",
   "monitor.delete.details": "Its recorded checks are deleted with it.",
-  "wol.deleted": "Deleted device “{name}”.",
   "monitor.menu": "Monitor {name}",
   "service.next.keepRunning": "Keep running",
   "service.next.letReach": "Let devices reach it",
@@ -3261,6 +3263,8 @@ const en = {
   "delete.nouns.fileServer": "file servers",
   "delete.noun.monitor": "monitor",
   "delete.nouns.monitor": "monitors",
+  "delete.noun.wolDevice": "device",
+  "delete.nouns.wolDevice": "devices",
   "delete.noun.theme": "theme",
   "delete.nouns.theme": "themes",
   "delete.noun.credential": "shared credential",

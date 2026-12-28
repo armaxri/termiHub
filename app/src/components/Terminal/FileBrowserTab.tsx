@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FolderOpen } from "lucide-react";
+import { Columns2, FolderOpen } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
 import { activeTreeTabs } from "@/store/layoutSelectors";
@@ -26,6 +26,7 @@ import {
 import { CONNECTING_TIMEOUT_MS, connectTimeoutMessage } from "@/utils/connectTimeout";
 import { ABORTED_CONNECT_MESSAGE } from "@/store/reconnectHelpers";
 import { closeTabById, editConnectionForFailure } from "@/utils/connectFailureActions";
+import { openTransferViewOfTab, showFilesOfTab } from "@/utils/connectionFileActions";
 import { passwordReentryTarget, setTabPassword } from "@/utils/passwordReentry";
 import type { CredentialReentryInput, CredentialReentryTarget } from "@/utils/credentialReentry";
 import { formatElapsed } from "@/utils/formatters";
@@ -73,8 +74,9 @@ interface ConnectAttempt {
  * e.g. FTP). Instead of mounting an xterm terminal, it mints and owns the
  * connection's session directly — its own session-creation entry that does not
  * go through the `<Terminal>` component — so the sidebar file browser can route
- * to `tab.sessionId`. The body shows an informational placeholder; the actual
- * browsing happens in the sidebar file browser (#1335).
+ * to `tab.sessionId`. The actual browsing happens in the sidebar file browser
+ * (#1335); once connected, the body offers it as the next step — Browse files
+ * (focused) and Open transfer view (#9597).
  *
  * The connect behaves like a terminal tab's (#5377): Abort while connecting,
  * the same client-side deadline ({@link CONNECTING_TIMEOUT_MS}), and a failure
@@ -272,6 +274,8 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
   useFileBrowserPaneSession(tabId, phase, handleDisconnect, handleRetry);
 
   const handleClose = useCallback(() => closeTabById(tabId), [tabId]);
+  const handleBrowseFiles = useCallback(() => showFilesOfTab(tabId), [tabId]);
+  const handleOpenTransferView = useCallback(() => openTransferViewOfTab(tabId), [tabId]);
 
   const failureKind = failure?.kind ?? "other";
   const handleEdit = useCallback(() => {
@@ -347,14 +351,35 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
       )}
 
       {phase === "connected" && (
+        // The tab's next step (#9597): its files live in the File browser and
+        // the transfer view, so the tab offers both, Browse files focused.
         <ContentOverlay
           icon={<FolderOpen size={ICON_SIZE.hero} className="file-browser-tab__icon" aria-hidden />}
           heading="No terminal for this connection"
-          subheading={
+          subheading={`${title || "This connection"} browses files instead of running a shell. Browse them in the File browser, or open the transfer view to copy files to and from this computer.`}
+          // A state change, announced once (#4514), as a files-only SSH tab's.
+          announce="polite"
+          autoFocusPrimaryAction={isVisible}
+          actions={
             <>
-              {title ? `${title} browses files instead of running a shell. ` : ""}
-              This connection has no terminal output. Use the file browser in the sidebar to
-              navigate, open, and transfer files.
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<FolderOpen size={ICON_SIZE.sm} />}
+                onClick={handleBrowseFiles}
+                data-testid="file-browser-tab-browse-files"
+              >
+                Browse files
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Columns2 size={ICON_SIZE.sm} />}
+                onClick={handleOpenTransferView}
+                data-testid="file-browser-tab-transfer-view"
+              >
+                Open transfer view
+              </Button>
             </>
           }
           data-testid="file-browser-tab-connected"

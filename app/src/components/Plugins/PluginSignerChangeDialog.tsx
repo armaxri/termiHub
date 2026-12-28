@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { PluginSignerChange, PluginVersionChange } from "@/types/plugin";
-import { Checkbox, ConfirmDialog } from "@/components/ui";
+import { Callout, Checkbox, ConfirmDialog } from "@/components/ui";
 import { versionChangeCopy } from "./PluginVersionChangeDialog";
 import "./Plugins.css";
 
@@ -118,21 +118,36 @@ export function PluginSignerChangeDialog({
       <p className="plugin-signer-change__message" data-testid="plugin-signer-change-message">
         {copy.message}
       </p>
-      <div className="plugin-signer-change__keys" data-testid="plugin-signer-change-keys">
-        <span className="plugin-install__label">Installed key</span>
-        <code data-testid="plugin-signer-change-installed-key">
-          {keyLabel(signer.installedKeyId, signer.kind === "unverifiable" ? "unknown" : "unsigned")}
-        </code>
-        <span className="plugin-install__label">New key</span>
-        <code data-testid="plugin-signer-change-incoming-key">
-          {keyLabel(signer.incomingKeyId, "none — package is unsigned")}
-        </code>
-      </div>
-      {versionCopy && (
-        <div className="plugin-signer-change__version" data-testid="plugin-signer-change-version">
-          <span className="plugin-signer-change__version-title">{versionCopy.title}</span>{" "}
-          <span>{versionCopy.message}</span>
+      <Callout
+        tone="danger"
+        emphasis
+        className="plugin-signer-change__callout"
+        data-testid="plugin-signer-change-keys"
+      >
+        <div className="plugin-signer-change__keys">
+          <span className="plugin-install__label">Installed key</span>
+          <code data-testid="plugin-signer-change-installed-key">
+            {keyLabel(
+              signer.installedKeyId,
+              signer.kind === "unverifiable" ? "unknown" : "unsigned"
+            )}
+          </code>
+          <span className="plugin-install__label">New key</span>
+          <code data-testid="plugin-signer-change-incoming-key">
+            {keyLabel(signer.incomingKeyId, "none — package is unsigned")}
+          </code>
         </div>
+      </Callout>
+      {versionCopy && (
+        <Callout
+          tone="warning"
+          emphasis
+          title={versionCopy.title}
+          className="plugin-signer-change__callout"
+          data-testid="plugin-signer-change-version"
+        >
+          {versionCopy.message}
+        </Callout>
       )}
       <label className="plugin-install__trust-check" htmlFor="plugin-signer-change-ack">
         <Checkbox

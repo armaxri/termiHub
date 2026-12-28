@@ -735,8 +735,8 @@ describe("PasswordPrompt", () => {
       render();
 
       expect(line()?.textContent).toBe("Telnet sends this password unencrypted.");
-      // #5740: primary text on the warning tint, never warning text on it.
-      expect(line()?.classList.contains("password-prompt__unencrypted")).toBe(true);
+      // The shared warning Callout (#9718): primary text on its tint (#5740).
+      expect(line()?.getAttribute("data-tone")).toBe("warning");
     });
 
     it("says termiHub answers the telnet login prompt (#5838)", async () => {

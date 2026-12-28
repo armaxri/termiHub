@@ -1,7 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { Check, Circle } from "lucide-react";
-import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { InlineStatus, SecretField } from "@/components/ui";
+import { Callout, InlineStatus, SecretField } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { tf } from "@/i18n/catalog";
 import {
@@ -146,18 +145,9 @@ export function NewSecretFields({
   return (
     <>
       {warning && (
-        <p
-          className="credential-storage-warning"
-          role="note"
-          data-testid={`${testIdPrefix}-warning`}
-        >
-          <MEANING_ICONS.warning
-            size={ICON_SIZE.sm}
-            className={`credential-storage-warning__icon ${MEANING_TONE_CLASS.warning}`}
-            aria-hidden="true"
-          />
-          <span>{warning}</span>
-        </p>
+        <Callout tone="warning" role="note" data-testid={`${testIdPrefix}-warning`}>
+          {warning}
+        </Callout>
       )}
       <SecretField
         label={firstLabel}

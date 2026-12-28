@@ -3,6 +3,7 @@ import { HeartPulse, Pause, Play } from "lucide-react";
 import {
   Button,
   DeleteMenuItem,
+  DuplicateMenuItem,
   EditMenuItem,
   MenuItem,
   MenuSeparator,
@@ -67,6 +68,8 @@ export interface MonitorRowProps {
   siblingNames?: readonly string[];
   /** Rename it in place (F2, the menu's Rename, #7908). */
   onRename: (id: string) => void;
+  /** Save a copy of it, as every saved-item list does (#9686). */
+  onDuplicate: (id: string) => void;
   /** The list's roving-focus props for this row (ref included). */
   rowProps: TreeListRowRoving;
   /** The inline rename field while the row is being renamed. */
@@ -109,6 +112,7 @@ export function MonitorRow({
   agentConnected,
   onNextStep,
   onRename,
+  onDuplicate,
   rowProps,
   rename,
   onMove,
@@ -270,6 +274,7 @@ export function MonitorRow({
       <MenuSeparator />
       <EditMenuItem onSelect={() => onEdit(id)} testId={`monitor-menu-edit-${id}`} />
       <RenameMenuItem onSelect={() => onRename(id)} testId={`monitor-menu-rename-${id}`} />
+      <DuplicateMenuItem onSelect={() => onDuplicate(id)} testId={`monitor-menu-duplicate-${id}`} />
       {onMove && (
         <MoveMenuItems
           onMove={onMove}

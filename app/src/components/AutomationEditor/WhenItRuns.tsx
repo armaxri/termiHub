@@ -3,6 +3,7 @@ import { CalendarClock, Info, Plus } from "lucide-react";
 import {
   BreakableToken,
   Button,
+  Callout,
   DropdownMenuContent,
   DropdownMenuRoot,
   DropdownMenuTrigger,
@@ -163,12 +164,9 @@ export function WhenItRuns({
         </Field>
       )}
       {waitsAt !== null && (triggers.length > 0 || linked.length > 0 || scheduleAfterSave) && (
-        <p
-          className="automation-step__note automation-step__note--warning"
-          data-testid="automation-editor-when-waits"
-        >
+        <Callout tone="warning" data-testid="automation-editor-when-waits">
           {tf("automation.wait.whenNote", { step: waitsAt })}
-        </p>
+        </Callout>
       )}
       {triggers.length > 0 && (
         <ul className="automation-triggers__list" data-testid="automation-editor-triggers">

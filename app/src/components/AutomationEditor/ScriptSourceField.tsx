@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { FileText, ShieldCheck, ShieldAlert } from "lucide-react";
-import { BreakableToken, Button, toast } from "@/components/ui";
+import { BreakableToken, Button, Callout, toast } from "@/components/ui";
 import { open as openFileDialog } from "@/services/nativeDialog";
 import { localReadFile } from "@/services/api";
 import {
@@ -99,27 +99,25 @@ export function ScriptSourceField({
               <BreakableToken text={sourcePath} />
             </code>
           </div>
-          <p
-            className={
-              confirmed
-                ? "automation-step__source-status"
-                : "automation-step__source-status automation-step__source-status--untrusted"
-            }
-            role={confirmed ? undefined : "alert"}
-            data-testid={`automation-editor-step-source-status-${path}`}
-          >
-            {confirmed ? (
-              <>
-                <ShieldCheck size={ICON_SIZE.xs} aria-hidden="true" /> Read from this file on every
-                run. Editing the script below detaches the file.
-              </>
-            ) : (
-              <>
-                <ShieldAlert size={ICON_SIZE.xs} aria-hidden="true" /> Not confirmed on this
-                machine. This step will not read the file or run until you confirm or re-pick it.
-              </>
-            )}
-          </p>
+          {confirmed ? (
+            <p
+              className="automation-step__source-status"
+              data-testid={`automation-editor-step-source-status-${path}`}
+            >
+              <ShieldCheck size={ICON_SIZE.xs} aria-hidden="true" /> Read from this file on every
+              run. Editing the script below detaches the file.
+            </p>
+          ) : (
+            <Callout
+              tone="warning"
+              icon={<ShieldAlert aria-hidden="true" />}
+              role="alert"
+              data-testid={`automation-editor-step-source-status-${path}`}
+            >
+              Not confirmed on this machine. This step will not read the file or run until you
+              confirm or re-pick it.
+            </Callout>
+          )}
         </>
       )}
       <div className="automation-step__source-actions">

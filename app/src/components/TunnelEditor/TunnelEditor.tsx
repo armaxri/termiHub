@@ -19,6 +19,7 @@ import {
   Button,
   ConfirmDialog,
   Field,
+  InlineStatus,
   Input,
   NumberInput,
   RadioGroup,
@@ -824,24 +825,36 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
       onChangeType={choosing ? undefined : () => setChoosing(true)}
       rootProps={rootProps}
       onKeyDown={handleKeyDown}
-      note={footerNote([
+      note={
+        // What is still needed is an info line with its icon, as in every
+        // editor (#9713); a port taken is not a blocker, but not to be missed
+        // beside Save either (#8418).
         stillNeeded.length > 0 ? (
-          <StillNeededMessage
-            lead={refusedSave.lead}
-            fields={stillNeeded}
-            onGoToField={goToField}
-            testIdPrefix="tunnel-editor-still-needed-"
+          <InlineStatus
+            kind="info"
+            testId="tunnel-editor-still-needed"
+            message={footerNote([
+              <StillNeededMessage
+                key="still-needed"
+                lead={refusedSave.lead}
+                fields={stillNeeded}
+                onGoToField={goToField}
+                testIdPrefix="tunnel-editor-still-needed-"
+              />,
+              portTakenShort(taken),
+            ])}
           />
         ) : (
-          (whileRunning?.note ??
-          startModeNote(
-            form.autoStart,
-            form.startWithConnection ? (sshLabel ?? t("service.what.unknownServer")) : undefined
-          ))
-        ),
-        // Not a blocker, but not to be missed beside Save either (#8418).
-        portTakenShort(taken),
-      ])}
+          footerNote([
+            whileRunning?.note ??
+              startModeNote(
+                form.autoStart,
+                form.startWithConnection ? (sshLabel ?? t("service.what.unknownServer")) : undefined
+              ),
+            portTakenShort(taken),
+          ])
+        )
+      }
       actions={
         <>
           <Button variant="secondary" onClick={tab.cancel} data-testid="tunnel-editor-cancel">

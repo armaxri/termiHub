@@ -1,3 +1,4 @@
+import { Callout } from "@/components/ui";
 import { tf } from "@/i18n/catalog";
 import "./PasswordPrompt.css";
 
@@ -20,9 +21,9 @@ export function PromptConnectionLine({ name, testId }: { name: string; testId: s
 /** A notice about the previous answer (it was rejected), announced as an alert. */
 export function PromptNotice({ text, testId }: { text: string; testId: string }) {
   return (
-    <p className="password-prompt__notice" role="alert" data-testid={testId}>
+    <Callout tone="warning" role="alert" data-testid={testId}>
       {text}
-    </p>
+    </Callout>
   );
 }
 

@@ -169,7 +169,10 @@ export function isForeignEscape(event: {
   if (!(target instanceof Node) || !(currentTarget instanceof Node)) return true;
   if (!currentTarget.contains(target)) return true;
   // A text field's Escape is its own: the one shared text-field check (#9720).
-  return isTextFieldTarget(target);
+  // A native <select> closes its own popup on Escape too (#9721).
+  return (
+    isTextFieldTarget(target) || (target instanceof Element && target.closest("select") !== null)
+  );
 }
 
 /** A Duplicate / Copy / Paste key on a tree row (#6841). */

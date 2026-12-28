@@ -404,34 +404,6 @@
   border-radius: var(--radius-sm);
 }
 
-/* ===================================================================
-   WoL device row
-   =================================================================== */
-
-.wol-device-row {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-xxs) 0;
-}
-
-.wol-device-row__name {
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
-  flex: 1;
-}
-
-.wol-device-row__mac {
-  font-size: var(--font-size-sm);
-  font-family: var(--font-mono);
-  color: var(--text-secondary);
-}
-
-.wol-device-row__host {
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
-}
-
 /* The sent line and its "Ping <host>" next step (#8818). */
 .wol-sent {
   display: flex;
@@ -517,19 +489,6 @@
   width: calc(100% + 2 * var(--spacing-md));
 }
 
-/* Port scan warning */
-.network-panel__warning {
-  padding: var(--spacing-xs) var(--spacing-sm);
-  /* Warning tint from the theme-tracked status token. */
-  background-color: var(--bg-warning);
-  border-left: 3px solid var(--color-warning);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-sm);
-  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint and border keeps
-     the status cue, the label uses --text-primary. */
-  color: var(--text-primary);
-}
-
 /* ===================================================================
    Run history
    =================================================================== */
@@ -574,70 +533,27 @@
   padding: 0;
 }
 
-/* A run's row (#8435): the status cell, the summary (or a failed run's
-   reason) and the row actions on the first line; when and where it ran,
-   quieter, under the summary. The summary is what gives way, the actions never,
-   so View, Re-run, Remove and the "…" stay reachable in a narrow panel. The row
-   takes roving focus (#9687): Enter views the run, Delete removes it. */
-.network-history__row {
-  display: grid;
-  grid-template-columns: minmax(88px, max-content) minmax(0, 1fr) auto;
-  grid-template-areas:
-    "status summary actions"
-    ". meta actions";
-  align-items: center;
-  column-gap: var(--spacing-sm);
-  padding: var(--spacing-xxs) 0;
-  font-size: var(--font-size-sm);
-  border-bottom: 1px solid var(--border-secondary);
+/* A run's row (#8435, #9716) is the automation history's row: the shared
+   two-line row (ui/row.css) with its hover band and focus ring, and the
+   History's row parts (AutomationSidebar/HistorySection.css). It sits at no
+   depth. Only the summary and the location are its own; while Re-run and the
+   "…" show, the text gives way to both. */
+.network-history__list {
+  --automation-history-depth: 0;
+  --automation-history-step: var(--spacing-lg);
 }
 
-.network-history__row:focus-visible {
-  outline: none;
-  box-shadow: var(--shadow-focus);
-}
-
-.network-history__status {
-  grid-area: status;
-  font-size: var(--font-size-xs);
+.network-history__row:is(:hover, :focus-within) > .automation-history__main {
+  padding-right: calc(2 * var(--control-height-sm));
 }
 
 .network-history__summary {
-  grid-area: summary;
-  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-primary);
-}
-
-.network-history__meta {
-  grid-area: meta;
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: var(--spacing-sm);
-  min-width: 0;
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-}
-
-.network-history__time {
-  min-width: 0;
-  font-family: var(--font-mono);
 }
 
 .network-history__location {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.network-history__actions {
-  grid-area: actions;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-xxs);
 }
 
 /* A past run's facts (#9678): the shared DetailsList, above its summary. */

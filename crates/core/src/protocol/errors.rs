@@ -153,14 +153,14 @@ pub const SERIAL_LINE_NOT_SUPPORTED: i64 = -32032;
 /// newer start of it, cancelled the start in flight: the instance is stopped.
 pub const REQUEST_CANCELLED: i64 = -32033;
 
-/// A telnet break (`connection.telnetBreak`, protocol 0.67.0, #9568) could
-/// not be written: the session is not connected or the write to the server
-/// failed. The message says which.
-pub const TELNET_BREAK_FAILED: i64 = -32034;
+/// A telnet command (`connection.telnetCommand`, protocol 0.67.0, #9568,
+/// #9570) could not be written: the session is not connected or the write to
+/// the server failed. The message says which.
+pub const TELNET_COMMAND_FAILED: i64 = -32034;
 
-/// `connection.telnetBreak` (protocol 0.67.0, #9568) named a session that
-/// cannot send a telnet break: not a telnet session.
-pub const TELNET_BREAK_NOT_SUPPORTED: i64 = -32035;
+/// `connection.telnetCommand` (protocol 0.67.0, #9568) named a session that
+/// cannot send telnet commands: not a telnet session.
+pub const TELNET_COMMAND_NOT_SUPPORTED: i64 = -32035;
 
 /// Optional structured `data` of a [`SESSION_CREATION_FAILED`] error from
 /// `connection.create` (protocol 0.18.0, #3751).
@@ -408,8 +408,8 @@ mod tests {
             SERIAL_LINE_FAILED,
             SERIAL_LINE_NOT_SUPPORTED,
             REQUEST_CANCELLED,
-            TELNET_BREAK_FAILED,
-            TELNET_BREAK_NOT_SUPPORTED,
+            TELNET_COMMAND_FAILED,
+            TELNET_COMMAND_NOT_SUPPORTED,
         ];
         for code in codes {
             assert!(code < 0, "Error code {code} should be negative");
@@ -454,8 +454,8 @@ mod tests {
             SERIAL_LINE_FAILED,
             SERIAL_LINE_NOT_SUPPORTED,
             REQUEST_CANCELLED,
-            TELNET_BREAK_FAILED,
-            TELNET_BREAK_NOT_SUPPORTED,
+            TELNET_COMMAND_FAILED,
+            TELNET_COMMAND_NOT_SUPPORTED,
         ];
         let n = codes.len();
         codes.sort_unstable();
@@ -515,8 +515,8 @@ mod tests {
             SERIAL_LINE_FAILED,
             SERIAL_LINE_NOT_SUPPORTED,
             REQUEST_CANCELLED,
-            TELNET_BREAK_FAILED,
-            TELNET_BREAK_NOT_SUPPORTED,
+            TELNET_COMMAND_FAILED,
+            TELNET_COMMAND_NOT_SUPPORTED,
         ];
         for code in app_codes {
             assert!(

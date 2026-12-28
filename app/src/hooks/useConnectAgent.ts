@@ -2,12 +2,12 @@ import { useCallback } from "react";
 import { toast } from "@/components/ui";
 import { agentFailureReason } from "@/components/Sidebar/agentFailureReason";
 import { useAppStore } from "@/store/appStore";
-import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import type { RemoteAgentDefinition } from "@/types/connection";
 import { classifyAgentError } from "@/utils/classifyAgentError";
 import { connectAgentWithCredentials } from "@/utils/connectAgent";
 import { connectFailureTitle } from "@/utils/failureTitles";
+import { revealSidebarView } from "@/services/sidebarFocus";
 
 /** Find a rendered element by its exact `data-testid`, without CSS escaping. */
 function findByTestId(testId: string): HTMLElement | undefined {
@@ -23,11 +23,8 @@ function findByTestId(testId: string): HTMLElement | undefined {
  * sidebar has rendered the row.
  */
 export function revealAgentRow(agentId: string): void {
-  const state = useAppStore.getState();
-  // setSidebarView toggles an open view closed, so only call it to open one;
-  // in a narrow window it opens the drawer (#8770).
-  if (state.sidebarView !== "connections" || !sidebarShown(state))
-    state.setSidebarView("connections");
+  // In a narrow window this opens the drawer (#8770).
+  revealSidebarView("connections");
   const run = () => {
     const header = findByTestId(`agent-header-${agentId}`);
     header?.scrollIntoView?.({ block: "nearest" });

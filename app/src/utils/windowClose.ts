@@ -240,24 +240,57 @@ function counted(count: number, noun: string): string {
  * `Close, end 1 session and discard 2 editors`, `Quit and end 2 sessions`,
  * `Close and discard 1 editor`. A restart's verb already holds an "and"
  * (#8569), so it takes a comma: `Restart and update, end 1 session`. `null`
- * when it ends and discards nothing. With `short`, the plain verb leads
- * (`Restart, end 1 session`), so it fits one row beside "Save all and
+ * when it ends, disconnects and discards nothing. With `short`, the plain verb
+ * leads (`Restart, end 1 session`), so it fits one row beside "Save all and
  * restart" (#9151); the dialog's title names the restart.
+ *
+ * `disconnectedSessions` counts the sessions that only disconnect, a remote
+ * desktop or a file browser (#9592): nothing ends on the remote, so the label
+ * does not count them as ended: `Quit, end 1 session and disconnect 1`,
+ * `Close and disconnect 2 sessions`.
  */
 export function windowCloseEndLabel(
   mode: WindowCloseMode | boolean,
   endedSessions: number,
   discardedEditors: number,
-  short = false
+  short = false,
+  disconnectedSessions = 0
 ): string | null {
   const words = windowCloseWords(mode);
   const verb = short ? words.short : words.verb;
-  const end = endedSessions > 0 ? `end ${counted(endedSessions, "session")}` : null;
-  const discard = discardedEditors > 0 ? `discard ${counted(discardedEditors, "editor")}` : null;
-  if (end && discard) return `${verb}, ${end} and ${discard}`;
-  const one = end ?? discard;
-  if (one) return verb.includes(" and ") ? `${verb}, ${one}` : `${verb} and ${one}`;
-  return null;
+  const parts: string[] = [];
+  if (endedSessions > 0) parts.push(`end ${counted(endedSessions, "session")}`);
+  if (disconnectedSessions > 0) {
+    // After "end 1 session" the noun is not said again: "and disconnect 1".
+    parts.push(
+      endedSessions > 0
+        ? `disconnect ${disconnectedSessions}`
+        : `disconnect ${counted(disconnectedSessions, "session")}`
+    );
+  }
+  if (discardedEditors > 0) parts.push(`discard ${counted(discardedEditors, "editor")}`);
+  if (parts.length === 0) return null;
+  const last = parts[parts.length - 1];
+  const list = parts.length === 1 ? last : `${parts.slice(0, -1).join(", ")} and ${last}`;
+  if (parts.length > 1) return `${verb}, ${list}`;
+  return verb.includes(" and ") ? `${verb}, ${list}` : `${verb} and ${list}`;
+}
+
+/**
+ * Whether closing only disconnects this session row (#9592): a live remote
+ * desktop or file browser, whose programs and files on the remote stay. Its
+ * pill takes the disconnect glyph, and the destructive button counts it apart
+ * from the sessions it ends. A connection still starting is ended, and a
+ * persistent session detaches, so neither counts.
+ */
+export function windowCloseRowDisconnects(
+  session: Pick<WindowCloseSessionRow, "contentType" | "outcome" | "starting">
+): boolean {
+  return (
+    !session.starting &&
+    session.outcome !== "detach" &&
+    paneSessionKind(session.contentType) !== null
+  );
 }
 
 /**

@@ -42,10 +42,10 @@ const ROW_PREFIX: Record<ServiceKind, string> = {
   tunnel: "tunnel-item-",
   fileServer: "server-item-",
 };
-const BULK_PREFIX: Record<ServiceKind, string> = {
-  tunnel: "tunnel-bulk",
-  fileServer: "server-bulk",
-};
+// The bulk menu's test id stems, one literal each so the testid catalog (and
+// with it the harness's drift guard) sees both families.
+const tunnelBulkTestIdPrefix = "tunnel-bulk";
+const serverBulkTestIdPrefix = "server-bulk";
 
 /** What {@link useServiceBulkActions} needs. */
 export interface ServiceBulkSources {
@@ -108,7 +108,7 @@ export function useServiceBulkActions({
             }
           : {}),
         onDelete: () => remove(kind, id),
-        testIdPrefix: BULK_PREFIX[kind],
+        testIdPrefix: kind === "tunnel" ? tunnelBulkTestIdPrefix : serverBulkTestIdPrefix,
       };
     },
     [bulkCountOf, targetsFor, folderTree, clear, remove]

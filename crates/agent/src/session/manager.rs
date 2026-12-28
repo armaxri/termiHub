@@ -34,7 +34,7 @@ use crate::transport::JsonRpcOutputSink;
 use termihub_core::buffer::DEFAULT_BUFFER_CAPACITY;
 use termihub_core::connection::{
     ConnectionType, ConnectionTypeRegistry, OutputReceiver, SerialLine, SessionEndCause,
-    SshNegotiatedAlgorithms,
+    SshNegotiatedAlgorithms, TelnetCommand,
 };
 use termihub_core::errors::SessionError;
 use termihub_core::files::{FileBrowser, LocalFileBrowser};
@@ -256,18 +256,20 @@ pub trait SessionManagerApi: Send + Sync + 'static {
         Err(SessionProcessError::Unknown)
     }
 
-    /// Send a telnet break (`IAC BRK`) on a telnet session this worker holds
-    /// (#9568). Telnet is non-persistent, so only an in-process session can
-    /// send one; any other session is [`SessionProcessError::Unsupported`].
-    /// Refused otherwise with the same reasons as
+    /// Send a telnet command — a break (`IAC BRK`, #9568) or an Are You There
+    /// (`IAC AYT`, #9570) — on a telnet session this worker holds. Telnet is
+    /// non-persistent, so only an in-process session can send one; any other
+    /// session is [`SessionProcessError::Unsupported`]. Refused otherwise with
+    /// the same reasons as
     /// [`session_process_manager`](Self::session_process_manager). The inner
-    /// error is a break the backend could not write (not connected, a failed
-    /// write).
+    /// error is a command the backend could not write (not connected, a
+    /// failed write).
     ///
     /// The default knows no sessions.
-    async fn session_telnet_break(
+    async fn session_telnet_command(
         &self,
         _session_id: &str,
+        _command: TelnetCommand,
     ) -> Result<Result<(), SessionError>, SessionProcessError> {
         Err(SessionProcessError::Unknown)
     }
@@ -1890,18 +1892,19 @@ impl SessionManager {
         })
     }
 
-    /// See [`SessionManagerApi::session_telnet_break`] (#9568).
+    /// See [`SessionManagerApi::session_telnet_command`] (#9568).
     ///
     /// The in-process backend is cloned out under the `sessions` lock and the
     /// write runs on a blocking thread after it is released, since a stalled
     /// server may park it up to the backend's write timeout.
-    pub async fn session_telnet_break(
+    pub async fn session_telnet_command(
         &self,
         session_id: &str,
+        command: TelnetCommand,
     ) -> Result<Result<(), SessionError>, SessionProcessError> {
         let unsupported = |type_id: &str| {
             SessionProcessError::Unsupported(format!(
-                "A telnet break cannot be sent on this {} session",
+                "Telnet commands cannot be sent on this {} session",
                 quote_name(type_id)
             ))
         };
@@ -1915,7 +1918,7 @@ impl SessionManager {
                 _ => return Err(unsupported(&info.type_id)),
             }
         };
-        match tokio::task::spawn_blocking(move || connection.send_telnet_break()).await {
+        match tokio::task::spawn_blocking(move || connection.send_telnet_command(command)).await {
             Ok(Some(outcome)) => Ok(outcome),
             Ok(None) => Err(unsupported(&type_id)),
             Err(e) => Ok(Err(SessionError::Io(std::io::Error::other(e.to_string())))),
@@ -3525,11 +3528,12 @@ impl SessionManagerApi for SessionManager {
         SessionManager::session_serial_line(self, session_id).await
     }
 
-    async fn session_telnet_break(
+    async fn session_telnet_command(
         &self,
         session_id: &str,
+        command: TelnetCommand,
     ) -> Result<Result<(), SessionError>, SessionProcessError> {
-        SessionManager::session_telnet_break(self, session_id).await
+        SessionManager::session_telnet_command(self, session_id, command).await
     }
 
     async fn session_file_browser(

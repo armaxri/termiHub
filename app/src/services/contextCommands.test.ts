@@ -114,6 +114,8 @@ describe("CONTEXT_COMMANDS registry", () => {
         "quit-app",
         // #6753
         "serial-send-break",
+        // #9570
+        "telnet-are-you-there",
         "serial-toggle-dtr",
         "serial-toggle-rts",
         "serial-pulse-dtr",

@@ -3935,8 +3935,8 @@ mod paste_guard;
 /// A telnet server hanging up ends the session and reconnect works (#5569).
 mod telnet_drop;
 
-/// A telnet break reaches the server as `IAC BRK` (#9546).
-mod telnet_break;
+/// Telnet commands reach the server as `IAC BRK` / `IAC AYT` (#9546, #9570).
+mod telnet_command;
 
 /// An agent-hosted session ends with the cause the agent reported (#5732).
 mod agent_end_cause;

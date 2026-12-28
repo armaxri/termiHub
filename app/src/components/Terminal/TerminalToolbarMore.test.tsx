@@ -16,7 +16,7 @@ const serialApi = vi.hoisted(() => ({
     Promise.resolve({ dtr: false, rts: true, rtsFlowControlled: false })
   ),
   serialLineControl: vi.fn(),
-  sendTelnetBreak: vi.fn(() => Promise.resolve()),
+  sendTelnetCommand: vi.fn(() => Promise.resolve()),
 }));
 vi.mock("@/services/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/api")>()),
@@ -372,7 +372,7 @@ describe("serial section (#6753)", () => {
 });
 
 describe("telnet section (#9546)", () => {
-  it("shows only Send break on a telnet tab, the same row a serial tab has", async () => {
+  it("shows Send break on a telnet tab, the same row a serial tab has", async () => {
     render(props({ telnetTab: { id: "t1", sessionId: "s1" } }));
     await openMenu();
 
@@ -385,7 +385,7 @@ describe("telnet section (#9546)", () => {
       row.click();
       await Promise.resolve();
     });
-    expect(serialApi.sendTelnetBreak).toHaveBeenCalledWith("s1");
+    expect(serialApi.sendTelnetCommand).toHaveBeenCalledWith("s1", "break");
   });
 
   it("names the binding of Send break, shared with serial tabs", async () => {
@@ -395,6 +395,30 @@ describe("telnet section (#9546)", () => {
     expect(q("terminal-view-telnet-break")!.querySelector(".ui-menu__shortcut")?.textContent).toBe(
       "Ctrl+F8"
     );
+  });
+
+  it("offers Are you there after Send break and sends IAC AYT (#9570)", async () => {
+    render(props({ telnetTab: { id: "t1", sessionId: "s1" } }));
+    await openMenu();
+
+    const row = q("terminal-view-telnet-are-you-there")!;
+    expect(row.textContent).toContain("Are you there");
+    expect(q("terminal-view-serial-break")).toBeNull();
+
+    await act(async () => {
+      row.click();
+      await Promise.resolve();
+    });
+    expect(serialApi.sendTelnetCommand).toHaveBeenCalledWith("s1", "areYouThere");
+  });
+
+  it("names a key bound to Are you there", async () => {
+    setOverride("telnet-are-you-there", { key: "F9", ctrl: true });
+    render(props({ telnetTab: { id: "t1", sessionId: "s1" } }));
+    await openMenu();
+    expect(
+      q("terminal-view-telnet-are-you-there")!.querySelector(".ui-menu__shortcut")?.textContent
+    ).toBe("Ctrl+F9");
   });
 });
 
