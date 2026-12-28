@@ -1097,9 +1097,11 @@ HTML page (`termihub-shortcuts.html` by default) for this platform, with your
 own bindings marked †; open it in a browser to print it or save it as PDF. Check **All platforms** first to list the Win / Linux and macOS
 bindings side by side, for example to share with someone on another OS.
 
-At the top of that editor, under **Find a shortcut by name or key**, sit
-**Changed only · N**, **Save HTML cheat sheet** and the **Import / export
-keyboard shortcuts** row with **Import shortcuts…** and **Export shortcuts…**. **Changed only** lists just the shortcuts
+At the top of that editor sit **Save HTML cheat sheet** and the **Import /
+export keyboard shortcuts** row with **Import shortcuts…** and **Export
+shortcuts…**. Right above the table, **Find a shortcut by name or key** and
+**Changed only · N** stay pinned while the table scrolls, and a search brings
+the first matching group into view. **Changed only** lists just the shortcuts
 you changed, N of them, each tagged **Changed**; the search also finds them by
 "changed" or "custom".
 A shortcut that a **Settings** search lists opens this editor with the whole

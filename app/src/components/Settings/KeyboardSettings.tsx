@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useId } from "react";
+import { useState, useCallback, useEffect, useId, useRef } from "react";
 import { Download } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
@@ -56,6 +56,7 @@ import { useKeybindingFileTransfer } from "./useKeybindingFileTransfer";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import { isShortcutCategoryVisible } from "@/utils/experimentalTypes";
 import "./KeyboardSettings.css";
+import { revealFirstShortcut } from "./revealFirstShortcut";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import {
   bindingMatchesQuery,
@@ -454,6 +455,19 @@ export function KeyboardSettings({
     setFocusAction(null);
   }, [focusAction, query, changedOnly]);
 
+  // The pinned search bar and the table under it (#9778).
+  const searchBarRef = useRef<HTMLDivElement>(null);
+  const groupsRef = useRef<HTMLDivElement>(null);
+  // A changed search brings its first match into view, the caret staying in
+  // the field (#9778). A requested action scrolls to its own row instead.
+  const revealedQuery = useRef(query);
+  useEffect(() => {
+    if (revealedQuery.current === query) return;
+    revealedQuery.current = query;
+    if (!query.trim() || focusAction !== null) return;
+    revealFirstShortcut(groupsRef.current, searchBarRef.current);
+  }, [query, focusAction]);
+
   /**
    * "Show": go to the action that already has the shortcut (#8406), also when
    * the shortcut search hides its row. The notice stays, to come back to.
@@ -572,34 +586,6 @@ export function KeyboardSettings({
 
       <KeyboardBehaviourFields />
 
-      {/* The table's own search, labelled and placed right above the table, so
-          it never reads as a second copy of the Settings search over the page
-          (#8538). */}
-      <Field
-        {...settingAnchorProps(settingAnchor("keybindings"))}
-        label="Find a shortcut by name or key"
-        htmlFor={searchId}
-        className="keyboard-settings__search"
-        labelTestId="keyboard-settings-search-label"
-      >
-        <div className="keyboard-settings__search-row">
-          <SearchInput
-            id={searchId}
-            placeholder={searchPlaceholder("shortcuts")}
-            value={query}
-            onValueChange={setQuery}
-            clearLabel="Clear shortcut search"
-            data-testid="keyboard-settings-search"
-          />
-          <Chip
-            label={`Changed only · ${changedCount}`}
-            pressed={changedOnly}
-            onPressedChange={setChangedOnly}
-            data-testid="keyboard-settings-changed-only"
-          />
-        </div>
-      </Field>
-
       {/* The page-wide actions sit above the 86 rows, not below them (#8913).
           Resetting the shortcuts is the page's own "Reset this page" (#8985). */}
       <div className="keyboard-settings__actions">
@@ -652,79 +638,120 @@ export function KeyboardSettings({
         default. Clear removes a shortcut, Reset to default brings back the built-in one.
       </p>
 
-      {groupedBindings.length === 0 && (
-        <EmptyState
-          announce
-          title={changedOnly ? "No changed shortcuts" : "No shortcuts match"}
-          description={
-            changedOnly && changedCount === 0
-              ? "Every shortcut uses its default."
-              : "Try other words, or clear the search."
-          }
-          data-testid="keyboard-settings-no-match"
-        />
-      )}
+      {/* The table's own search sits right on the rows it filters and stays
+          pinned while the table scrolls (#8538, #9778), so it never reads as a
+          second copy of the Settings search over the page. */}
+      <div
+        ref={searchBarRef}
+        className="keyboard-settings__search-bar"
+        data-testid="keyboard-settings-search-bar"
+      >
+        <Field
+          {...settingAnchorProps(settingAnchor("keybindings"))}
+          label="Find a shortcut by name or key"
+          htmlFor={searchId}
+          className="keyboard-settings__search"
+          labelTestId="keyboard-settings-search-label"
+        >
+          <div className="keyboard-settings__search-row">
+            <SearchInput
+              id={searchId}
+              placeholder={searchPlaceholder("shortcuts")}
+              value={query}
+              onValueChange={setQuery}
+              clearLabel="Clear shortcut search"
+              data-testid="keyboard-settings-search"
+            />
+            <Chip
+              label={`Changed only · ${changedCount}`}
+              pressed={changedOnly}
+              onPressedChange={setChangedOnly}
+              data-testid="keyboard-settings-changed-only"
+            />
+          </div>
+        </Field>
+      </div>
 
-      {groupedBindings.map((group) => (
-        <div key={group.category} className="keyboard-settings__group">
-          <h4
-            className="keyboard-settings__group-title"
-            data-testid={`keyboard-settings-group-title-${group.category}`}
-          >
-            {group.label}
-          </h4>
-          <table className="keyboard-settings__table">
-            <thead>
-              <tr>
-                <th>Action</th>
-                <th>Binding</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {group.bindings.map((binding, i) => (
-                <KeybindingRow
-                  key={binding.action}
-                  binding={binding}
-                  name={settingsRowLabel(binding, bindings)}
-                  pairNote={pairKeyNote(binding, bindings)}
-                  joinsNext={group.bindings[i + 1]?.sameActionAs === binding.action}
-                  isRecording={recordingAction === binding.action}
-                  notice={notice?.action === binding.action ? notice : null}
-                  collision={rowCollisionOf(collisions, bindings, binding.action)}
-                  shellKeepsKey={passthroughEnabled && actionStaysWithShell(binding.action)}
-                  onUseAlternative={(combo) => handleUseAlternative(binding, combo)}
-                  onShowCollision={handleShowConflict}
-                  onStartRecording={() => handleStartRecording(binding)}
-                  onRecordComplete={(combo) => handleRecordComplete(binding, combo)}
-                  onRecordRejected={(reason) => handleRecordRejected(binding, reason)}
-                  onCancel={() => handleCancelRecording(binding)}
-                  onReset={() => handleResetOne(binding)}
-                  onUnbind={() => clearWithUndo(binding)}
-                  onReassign={() => {
-                    const conflict = notice?.conflict;
-                    if (conflict?.other) {
-                      handleReassign(binding, conflict.combo, conflict.other, conflict.reset);
-                    } else if (conflict?.automation) {
-                      handleReassignFromAutomation(binding, conflict.combo, conflict.automation);
+      <div
+        ref={groupsRef}
+        className="keyboard-settings__groups"
+        data-testid="keyboard-settings-groups"
+      >
+        {groupedBindings.length === 0 && (
+          <EmptyState
+            announce
+            title={changedOnly ? "No changed shortcuts" : "No shortcuts match"}
+            description={
+              changedOnly && changedCount === 0
+                ? "Every shortcut uses its default."
+                : "Try other words, or clear the search."
+            }
+            data-testid="keyboard-settings-no-match"
+          />
+        )}
+
+        {groupedBindings.map((group) => (
+          <div key={group.category} className="keyboard-settings__group">
+            <h4
+              className="keyboard-settings__group-title"
+              data-testid={`keyboard-settings-group-title-${group.category}`}
+            >
+              {group.label}
+            </h4>
+            <table className="keyboard-settings__table">
+              <thead>
+                <tr>
+                  <th>Action</th>
+                  <th>Binding</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {group.bindings.map((binding, i) => (
+                  <KeybindingRow
+                    key={binding.action}
+                    binding={binding}
+                    name={settingsRowLabel(binding, bindings)}
+                    pairNote={pairKeyNote(binding, bindings)}
+                    joinsNext={group.bindings[i + 1]?.sameActionAs === binding.action}
+                    isRecording={recordingAction === binding.action}
+                    notice={notice?.action === binding.action ? notice : null}
+                    collision={rowCollisionOf(collisions, bindings, binding.action)}
+                    shellKeepsKey={passthroughEnabled && actionStaysWithShell(binding.action)}
+                    onUseAlternative={(combo) => handleUseAlternative(binding, combo)}
+                    onShowCollision={handleShowConflict}
+                    onStartRecording={() => handleStartRecording(binding)}
+                    onRecordComplete={(combo) => handleRecordComplete(binding, combo)}
+                    onRecordRejected={(reason) => handleRecordRejected(binding, reason)}
+                    onCancel={() => handleCancelRecording(binding)}
+                    onReset={() => handleResetOne(binding)}
+                    onUnbind={() => clearWithUndo(binding)}
+                    onReassign={() => {
+                      const conflict = notice?.conflict;
+                      if (conflict?.other) {
+                        handleReassign(binding, conflict.combo, conflict.other, conflict.reset);
+                      } else if (conflict?.automation) {
+                        handleReassignFromAutomation(binding, conflict.combo, conflict.automation);
+                      }
+                    }}
+                    onShowConflict={
+                      notice?.conflict
+                        ? () => {
+                            const conflict = notice.conflict;
+                            if (conflict?.other) handleShowConflict(conflict.other);
+                            else if (conflict?.automation)
+                              handleShowAutomation(conflict.automation);
+                          }
+                        : undefined
                     }
-                  }}
-                  onShowConflict={
-                    notice?.conflict
-                      ? () => {
-                          const conflict = notice.conflict;
-                          if (conflict?.other) handleShowConflict(conflict.other);
-                          else if (conflict?.automation) handleShowAutomation(conflict.automation);
-                        }
-                      : undefined
-                  }
-                  onDismissNotice={() => setNotice(null)}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ))}
+                    onDismissNotice={() => setNotice(null)}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
+      </div>
 
       {shortcutFiles.importDialog}
     </div>

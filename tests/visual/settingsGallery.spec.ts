@@ -328,6 +328,8 @@ const STATES = {
     "Stop the cursor blinking, or find where the text size and theme are set (#6559).",
   "editor--page": "Change how the built-in editor shows and saves files.",
   "keyboard--page": "Find or change a keyboard shortcut.",
+  "keyboard--search-pinned":
+    "Search the shortcut table: the field sits right on the rows it finds and stays pinned while they scroll (#9778).",
   "keyboard--reset-undo":
     "Reset a changed shortcut to its default by mistake: Undo brings it back, focus stays on the row (#9141).",
   "keyboard--import":
@@ -1088,12 +1090,25 @@ for (const viewport of WINDOWS) {
         expect(shortcutSearch!.y - (settingsSearch!.y + settingsSearch!.height)).toBeGreaterThan(
           80
         );
-        // "Changed only" sits beside the table search, and the page actions
-        // right under it, above the 86 rows (#8913, #8985).
-        await expect(page.locator(id("keyboard-settings-changed-only"))).toBeInViewport();
+        // The page actions sit at the top, above the search and the rows
+        // (#8913, #8985, #9778).
         await expect(page.locator(id("keyboard-settings-import-json"))).toBeInViewport();
         await expect(page.locator(id("keyboard-settings-export-json"))).toBeInViewport();
         await shot(page, "keyboard--page");
+        // The search row sits right on the table and stays pinned while the
+        // rows scroll under it, so a search shows its rows under the field at
+        // every window size (#9778).
+        const searchBar = page.locator(id("keyboard-settings-search-bar"));
+        await page.locator(id("keyboard-settings-search")).fill("terminal");
+        const rows = page.locator(`${PANEL} [data-testid^='keybinding-row-']`);
+        await expect(rows.first()).toBeInViewport();
+        const [barBox, rowBox] = [await searchBar.boundingBox(), await rows.first().boundingBox()];
+        expect(rowBox!.y - (barBox!.y + barBox!.height)).toBeLessThan(80);
+        await expect(page.locator(id("keyboard-settings-changed-only"))).toBeInViewport();
+        await rows.last().scrollIntoViewIfNeeded();
+        await expect(page.locator(id("keyboard-settings-search"))).toBeInViewport();
+        await expect(page.locator(id("keyboard-settings-changed-only"))).toBeInViewport();
+        await shot(page, "keyboard--search-pinned");
       });
 
       test("keyboard reset to default offers Undo (#9141)", async ({ page }) => {

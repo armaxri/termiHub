@@ -1,5 +1,18 @@
+/* The table search, pinned to the top of the Settings scroll area while the
+   table scrolls (#9778). The scroll area has a padding, so it pins at the
+   area's own top edge; group titles scroll under it on the panel background.
+   The Settings search bar sits outside the scroll area, so they never overlap. */
+.keyboard-settings__search-bar {
+  position: sticky;
+  top: calc(-1 * var(--spacing-lg));
+  z-index: var(--z-sticky);
+  margin-top: calc(-1 * var(--spacing-sm));
+  padding: var(--spacing-sm) 0;
+  background-color: var(--bg-primary);
+}
+
 .keyboard-settings__search {
-  margin-bottom: var(--spacing-sm);
+  margin-bottom: 0;
 }
 
 /* The table search with its "Changed only" chip beside it (#8913). */
