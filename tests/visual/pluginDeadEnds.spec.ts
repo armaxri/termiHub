@@ -330,6 +330,10 @@ for (const [kind, heading] of [
     const mark = page.locator(id(`tab-state-dot-${tab}`));
     await expect(mark).toHaveClass(/tab__state-dot--failed/);
     await expect(mark).toHaveAttribute("aria-label", (await stripHeading.textContent()) ?? "");
-    await expect(mark).toHaveAttribute("title", heading);
+    // The tab's one tooltip names the state (#9751).
+    await expect(page.locator(id(`tab-${tab}`))).toHaveAttribute(
+      "data-tooltip",
+      new RegExp(heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    );
   });
 }

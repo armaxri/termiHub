@@ -319,7 +319,7 @@ for (const [width, height] of [
       expect(stems.slice(0, 6)).toEqual(["api", "bui", "log", "jum", "db\u2026pr", "db\u2026re"]);
       // Its tooltip names it in full and says how to unpin it (#8364).
       await expect(page.locator(`[data-testid="tab-${ids["db-primary"]}"]`)).toHaveAttribute(
-        "title",
+        "data-tooltip",
         /^db-primary\n(.+\n)?Pinned\. Unpin from the tab menu \(.+\)$/
       );
       // The active last tab is still in view.
@@ -625,7 +625,7 @@ test.describe("background activity marks (#8360)", () => {
     expect(box.x + box.width).toBeLessThanOrEqual(tab.x + tab.width + 1);
     // Its tooltip names the bell beside its state (#8364).
     await expect(page.locator(`[data-testid="tab-${ids.api}"]`)).toHaveAttribute(
-      "title",
+      "data-tooltip",
       /^api\n.*Bell rang\nPinned\./
     );
     await page.locator("[data-testid=tab-bar]").screenshot({

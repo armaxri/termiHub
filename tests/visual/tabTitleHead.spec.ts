@@ -136,7 +136,7 @@ async function visibleTitles(page: Page, ids: string[]) {
           visible,
           cut: !visible && !hidden,
           active: tab.getAttribute("aria-selected") === "true",
-          full: tab.getAttribute("title") ?? "",
+          full: (tab.getAttribute("data-tooltip") ?? "").split("\n")[0],
           elided: hiddenHead !== null,
           head: (hiddenHead ?? head)?.textContent ?? "",
           tail: tail?.textContent ?? "",

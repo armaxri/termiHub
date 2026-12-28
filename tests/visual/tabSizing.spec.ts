@@ -77,7 +77,8 @@ async function measure(page: Page) {
         // The tab's own minimum: 120px, or more for a long title (#6403).
         floor: Math.max(120, parseFloat(getComputedStyle(tab).minWidth) || 0),
         clipped: title.scrollWidth > title.clientWidth + 1,
-        tooltip: tab.getAttribute("title"),
+        // The shared tooltip's lead line (#9751): the full title.
+        tooltip: (tab.getAttribute("data-tooltip") ?? "").split("\n")[0],
         text: (title.textContent ?? "").trim(),
       };
     });
