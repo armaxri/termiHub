@@ -1,11 +1,8 @@
 /**
- * Tests for downloading a folder or several entries (#8801).
- *
- * "Download… (N items)" and a folder's own "Download…" ask once for a target
- * folder, then copy each entry into it as its own transfer (here the local
- * `local_copy_start`, which copies a folder recursively). Names already there
- * are asked about in one batch question, as for an upload (#6521). A single
- * file keeps its Save-as dialog.
+ * Copying this computer's files to another folder (#9876): a local row or
+ * selection has one way to do it, Copy to…, whose dialog picks the folder with
+ * the OS picker (Browse…) or takes a typed path. There is no "Save a copy…"
+ * row beside it. (The download flow itself is tested in useDownloadEntries.)
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
@@ -21,8 +18,7 @@ import { TooltipProvider } from "@/components/ui";
 import type { TerminalTab, LeafPanel } from "@/types/terminal";
 import { seedLayoutState } from "@/test/layoutState";
 
-// The Save-as dialog of a single file, and the folder picker of a folder or
-// several entries.
+// The OS dialogs: no Save-as may open; Browse… opens the folder picker.
 const saveMock = vi.fn((): Promise<string | null> => Promise.resolve("/downloads/out"));
 const openMock = vi.fn(
   (_options: unknown): Promise<string | null> => Promise.resolve("/downloads")
@@ -128,7 +124,7 @@ function listings(target: typeof entries = []) {
   });
 }
 
-async function selectAndDownload(names: string[]) {
+async function openMenuOn(names: string[]) {
   await act(async () => {
     row(names[0]).click();
   });
@@ -140,8 +136,22 @@ async function selectAndDownload(names: string[]) {
   await act(async () => {
     row(names[names.length - 1]).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
   });
+}
+
+/** Copy to… from the open menu, Browse… to the picked folder, then Copy. */
+async function copyToPickedFolder(copyToId: string) {
   await act(async () => {
-    q("multi-select-download").click();
+    q(copyToId).click();
+  });
+  await flushAsync();
+  expect(q("move-to-dialog")).not.toBeNull();
+  await act(async () => {
+    q("move-to-browse").click();
+  });
+  await flushAsync();
+  expect((q("move-to-destination") as HTMLInputElement).value).toBe("/downloads");
+  await act(async () => {
+    q("move-to-submit").click();
   });
   await flushAsync();
   await flushAsync();
@@ -151,14 +161,13 @@ setupFileBrowsersRegion();
 // Size the virtualized list so its rows mount under jsdom.
 setupVirtualListSizing();
 
-describe("FileBrowser — multi-download", () => {
+describe("FileBrowser — a local copy elsewhere is Copy to… (#9876)", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
     saveMock.mockClear();
-    saveMock.mockImplementation(() => Promise.resolve("/downloads/out"));
     openMock.mockClear();
     openMock.mockImplementation(() => Promise.resolve("/downloads"));
   });
@@ -169,18 +178,25 @@ describe("FileBrowser — multi-download", () => {
     vi.clearAllMocks();
   });
 
-  it("asks once for a target folder and copies every selected entry into it", async () => {
+  it("copies a local file through Copy to… and Browse…, with no Save a copy row", async () => {
     listings();
     await renderLocal();
-    await selectAndDownload(["a.txt", "sub", "b.txt"]);
+    await openMenuOn(["a.txt"]);
+    expect(q("context-file-download")).toBeNull();
+    await copyToPickedFolder("context-file-copy-to");
 
-    // One folder picker for all three, never a Save-as per item.
-    expect(openMock).toHaveBeenCalledTimes(1);
-    expect(openMock).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Save a copy of 3 items to…", directory: true })
-    );
+    expect(openMock).toHaveBeenCalledWith(expect.objectContaining({ directory: true }));
     expect(saveMock).not.toHaveBeenCalled();
-    // The backend copies the folder recursively (#3567).
+    await vi.waitFor(() => expect(copies()).toEqual(["/home/a.txt -> /downloads/a.txt"]));
+  });
+
+  it("copies a local selection the same way, with no Save a copy row", async () => {
+    listings();
+    await renderLocal();
+    await openMenuOn(["a.txt", "sub", "b.txt"]);
+    expect(q("multi-select-download")).toBeNull();
+    await copyToPickedFolder("multi-select-copy-to");
+
     await vi.waitFor(() =>
       expect(copies()).toEqual([
         "/home/a.txt -> /downloads/a.txt",
@@ -188,83 +204,5 @@ describe("FileBrowser — multi-download", () => {
         "/home/sub -> /downloads/sub",
       ])
     );
-  });
-
-  it("downloads nothing when the folder picker is cancelled", async () => {
-    openMock.mockImplementation(() => Promise.resolve(null));
-    listings();
-    await renderLocal();
-    await selectAndDownload(["a.txt", "b.txt"]);
-
-    expect(openMock).toHaveBeenCalledTimes(1);
-    expect(mockedInvoke).not.toHaveBeenCalledWith("local_copy_start", expect.anything());
-  });
-
-  it("asks one question for the names the target folder already holds", async () => {
-    listings([entries[0], entries[2]]);
-    await renderLocal();
-    await selectAndDownload(["a.txt", "sub", "b.txt"]);
-
-    // One batch question, nothing copied while it waits.
-    const dialog = q("file-move-conflict-dialog");
-    expect(dialog.textContent).toContain("2 of 3 items already exist in /downloads");
-    expect(copies()).toEqual([]);
-    expect(saveMock).not.toHaveBeenCalled();
-
-    // Skipping them copies only the new name; the local question is a copy (#8945).
-    await act(async () => {
-      q("file-batch-conflict-skip").click();
-    });
-    expect(q("file-move-conflict-confirm").textContent).toBe("Copy");
-    await act(async () => {
-      q("file-move-conflict-confirm").click();
-    });
-    await flushAsync();
-    await flushAsync();
-    await vi.waitFor(() => expect(copies()).toEqual(["/home/sub -> /downloads/sub"]));
-  });
-
-  it("offers Save a copy… on a local folder's own menu, through the same folder picker", async () => {
-    listings();
-    await renderLocal();
-    await act(async () => {
-      row("sub").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
-    });
-    const item = q("context-file-download");
-    // A local folder is saved as a copy (#8933).
-    expect(item.textContent).toContain("Save a copy…");
-    await act(async () => {
-      item.click();
-    });
-    await flushAsync();
-    await flushAsync();
-
-    expect(openMock).toHaveBeenCalledWith(
-      // The local menu offers "Save a copy…" (#8933); its picker says so (#8945).
-      expect.objectContaining({ title: "Save a copy of \u201csub\u201d to…", directory: true })
-    );
-    expect(saveMock).not.toHaveBeenCalled();
-    await vi.waitFor(() => expect(copies()).toEqual(["/home/sub -> /downloads/sub"]));
-  });
-
-  it("asks for a folder for a single file too, never Save as (#9407)", async () => {
-    listings();
-    await renderLocal();
-    await act(async () => {
-      row("a.txt").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
-    });
-    await act(async () => {
-      q("context-file-download").click();
-    });
-    await flushAsync();
-
-    expect(saveMock).not.toHaveBeenCalled();
-    expect(openMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: "Save a copy of \u201ca.txt\u201d to\u2026",
-        directory: true,
-      })
-    );
-    await vi.waitFor(() => expect(copies()).toEqual(["/home/a.txt -> /downloads/a.txt"]));
   });
 });

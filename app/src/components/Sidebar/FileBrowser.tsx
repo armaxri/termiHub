@@ -320,6 +320,18 @@ export function FileMenuItems({
   const offForChange = (action?: string) => changesReason ?? (action ? offFor(action) : null);
   const offForAttribute = (action: FileAttributeAction) =>
     offForChange(action) ?? oneItemReason?.(action) ?? null;
+  // A local entry is already on this computer: Copy to… is its one way to put
+  // a copy in another folder (#9876), so only a remote entry is downloaded.
+  const showDownload = shown("download") && !local;
+  const downloadItem = showDownload && (
+    <MenuItem
+      disabledReason={offFor("download")}
+      onSelect={() => onContextAction(entry, "download")}
+      data-testid={`${testIdPrefix}-download`}
+    >
+      <Download size={ICON_SIZE.sm} /> Download…
+    </MenuItem>
+  );
   // The rename field opens once the menu has closed, so the menu's focus
   // return never ends it (#7908).
   const runAfterMenuClose = useRunAfterMenuClose();
@@ -385,7 +397,7 @@ export function FileMenuItems({
           )}
           {/* No empty group before the clipboard's separator when a host
               leaves out the rows between (#9598). */}
-          {(shown("openTerminalHere") || shown("download")) && <MenuSeparator />}
+          {(shown("openTerminalHere") || showDownload) && <MenuSeparator />}
         </>
       )}
       {entry.isDirectory && shown("openTerminalHere") && (
@@ -396,18 +408,10 @@ export function FileMenuItems({
           source={terminalSource}
         />
       )}
-      {/* A file opens Save as; a folder asks for a target folder (#8801). A
-          local entry is already on this computer, so it is saved as a copy,
-          in the editor's words (#8933). */}
-      {shown("download") && (
-        <MenuItem
-          disabledReason={offFor("download")}
-          onSelect={() => onContextAction(entry, "download")}
-          data-testid={`${testIdPrefix}-download`}
-        >
-          <Download size={ICON_SIZE.sm} /> {local ? "Save a copy…" : "Download…"}
-        </MenuItem>
-      )}
+      {/* A remote folder's Download asks for a target folder (#8801). */}
+      {entry.isDirectory && downloadItem}
+      {/* A file's own action leads its menu (#9876), as Open leads a
+          folder's; a remote file's Download comes right after it. */}
       {!entry.isDirectory && (
         <MenuItem
           disabledReason={offFor("edit")}
@@ -417,6 +421,7 @@ export function FileMenuItems({
           <FileEdit size={ICON_SIZE.sm} /> Edit
         </MenuItem>
       )}
+      {!entry.isDirectory && downloadItem}
       {!entry.isDirectory && vscodeAvailable && (
         <MenuItem
           disabledReason={offFor("vscode")}
@@ -618,10 +623,15 @@ export function MultiSelectMenuItems({
       >
         <MEANING_ICONS.duplicate size={ICON_SIZE.sm} /> Copy to… ({count} items)
       </MenuItem>
-      <MenuSeparator />
-      <MenuItem onSelect={() => onAction("download")} data-testid="multi-select-download">
-        <Download size={ICON_SIZE.sm} /> {local ? "Save a copy…" : "Download…"} ({count} items)
-      </MenuItem>
+      {/* A local selection is copied elsewhere by Copy to… only (#9876). */}
+      {!local && (
+        <>
+          <MenuSeparator />
+          <MenuItem onSelect={() => onAction("download")} data-testid="multi-select-download">
+            <Download size={ICON_SIZE.sm} /> Download… ({count} items)
+          </MenuItem>
+        </>
+      )}
       <MenuSeparator />
       <DeleteMenuItems
         local={local}
@@ -2475,6 +2485,7 @@ export function FileBrowser() {
       <MoveToDialog
         request={moveToRequest}
         currentPath={currentPath}
+        browse={mode === "local"}
         onSubmit={(req, destDir) => guardedTransfer(req.entries, destDir, req.operation)}
         onClose={() => setMoveToRequest(null)}
       />

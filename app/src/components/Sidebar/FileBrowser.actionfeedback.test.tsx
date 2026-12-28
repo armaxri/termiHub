@@ -59,7 +59,7 @@ vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
   writeText: (text: string) => writeClipboardMock(text),
 }));
 
-// A Save a copy… asks for a folder (#9407); no Save-as dialog may open for it.
+// No test here may reach a real OS dialog.
 const saveMock = vi.fn((): Promise<string | null> => Promise.resolve("/downloads/report.pdf"));
 const openMock = vi.fn(
   (_options?: unknown): Promise<string | null> => Promise.resolve("/downloads")
@@ -459,78 +459,5 @@ describe("FileBrowser — mutating/clipboard action feedback (#1399)", () => {
 
       expect(writeClipboardMock).toHaveBeenCalledWith("\\\\wsl$\\Ubuntu\\home");
     });
-  });
-
-  // --- Local "Save a copy…" feedback ---
-  //
-  // One file takes the same path as a folder or several items (#9407): a
-  // folder picker, then a copy that never writes over an existing file unasked.
-  // The copy is a blocking round-trip with no transfer-progress event, so it
-  // surfaces its own success/error toast.
-
-  it("asks for a folder, not a Save-as path, and copies the file into it (#9407)", async () => {
-    await renderLocal();
-    await invokeContextAction("report.pdf", "context-file-download");
-
-    expect(saveMock).not.toHaveBeenCalled();
-    expect(openMock).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Save a copy of “report.pdf” to…", directory: true })
-    );
-    expect(invoke).toHaveBeenCalledWith("local_copy_start", {
-      srcPath: "/home/report.pdf",
-      destPath: "/downloads/report.pdf",
-      overwrite: false,
-    });
-    expect(toastSuccess).toHaveBeenCalledTimes(1);
-    expect(String(toastSuccess.mock.calls[0][0])).toContain("report.pdf");
-    expect(toastError).not.toHaveBeenCalled();
-  });
-
-  it("asks termiHub's question, with Keep both, when the name is taken (#9407)", async () => {
-    // The picked folder already holds a report.pdf.
-    installBackend({ local_list_dir: () => entries });
-    await renderLocal();
-    await invokeContextAction("report.pdf", "context-file-download");
-    await flushAsync();
-
-    expect(q("file-move-conflict-dialog")).not.toBeNull();
-    expect(q("file-move-conflict-alternate")?.textContent).toBe("Keep both");
-    expect(invoke).not.toHaveBeenCalledWith("local_copy_start", expect.anything());
-  });
-
-  it("opens the picker in the folder the last copy went to (#9407)", async () => {
-    await renderLocal();
-    await invokeContextAction("report.pdf", "context-file-download");
-    await invokeContextAction("report.pdf", "context-file-download");
-
-    expect(openMock.mock.calls[0][0]).toEqual(expect.objectContaining({ defaultPath: undefined }));
-    expect(openMock.mock.calls[1][0]).toEqual(
-      expect.objectContaining({ defaultPath: "/downloads" })
-    );
-  });
-
-  it("shows an error toast when a local copy fails", async () => {
-    installBackend({
-      local_list_dir: listDir,
-      local_copy_start: () => {
-        throw new Error("permission denied");
-      },
-    });
-    await renderLocal();
-    await invokeContextAction("report.pdf", "context-file-download");
-
-    expect(toastSuccess).not.toHaveBeenCalled();
-    expect(toastError).toHaveBeenCalledTimes(1);
-    expect(String(toastError.mock.calls[0][0])).toContain("permission denied");
-  });
-
-  it("does not copy or toast when the folder picker is cancelled", async () => {
-    openMock.mockImplementation(() => Promise.resolve(null));
-    await renderLocal();
-    await invokeContextAction("report.pdf", "context-file-download");
-
-    expect(invoke).not.toHaveBeenCalledWith("local_copy_start", expect.anything());
-    expect(toastSuccess).not.toHaveBeenCalled();
-    expect(toastError).not.toHaveBeenCalled();
   });
 });

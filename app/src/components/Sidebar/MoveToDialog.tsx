@@ -6,6 +6,8 @@ import { isImeComposing } from "@/utils/imeComposition";
 import { joinPath } from "@/utils/paths";
 import { displayAddress, isRawAddress, resolveTypedPath } from "@/utils/rawPath";
 import { t } from "@/i18n/catalog";
+import { open as openFolderDialog } from "@/services/nativeDialog";
+import { pickPathOrReport } from "@/hooks/transferFeedback";
 
 /**
  * Resolve a typed destination against the folder `base` it was typed in, or
@@ -35,6 +37,11 @@ interface MoveToDialogProps {
   /** Run the move/copy into `destDir` (validation + conflict prompt happen there). */
   onSubmit: (request: MoveToRequest, destDir: string) => void | Promise<void>;
   onClose: () => void;
+  /**
+   * The entries are on this computer, so the OS folder picker can choose the
+   * destination: the field gets a Browse… button (#9876).
+   */
+  browse?: boolean;
 }
 
 /**
@@ -43,7 +50,13 @@ interface MoveToDialogProps {
  * destination folder, and submits through the same guarded move/copy path as a
  * drop.
  */
-export function MoveToDialog({ request, currentPath, onSubmit, onClose }: MoveToDialogProps) {
+export function MoveToDialog({
+  request,
+  currentPath,
+  onSubmit,
+  onClose,
+  browse = false,
+}: MoveToDialogProps) {
   // A raw folder (#7842) is shown as its lossy text, never its raw address.
   const [dest, setDest] = useState(() => displayAddress(currentPath));
   // Why the typed destination was refused (#7866).
@@ -59,6 +72,23 @@ export function MoveToDialog({ request, currentPath, onSubmit, onClose }: MoveTo
 
   const trimmed = dest.trim();
   const verb = request?.operation === "copy" ? "Copy" : "Move";
+
+  // The picker opens in the folder the field names, when it is a text path.
+  const handleBrowse = async () => {
+    if (!request) return;
+    const typed = resolveDestination(trimmed, currentPath);
+    const picked = await pickPathOrReport(`Choose a folder to ${verb.toLowerCase()} to`, () =>
+      openFolderDialog({
+        title: `${verb} ${describeEntries(request.entries)} to…`,
+        directory: true,
+        multiple: false,
+        ...(typed && !isRawAddress(typed) && { defaultPath: typed }),
+      })
+    );
+    if (!picked) return;
+    setDest(picked);
+    setError(null);
+  };
 
   const handleSubmit = async () => {
     if (!request || trimmed === "") return;
@@ -126,6 +156,16 @@ export function MoveToDialog({ request, currentPath, onSubmit, onClose }: MoveTo
             data-testid="move-to-destination"
             aria-label="Destination folder"
           />
+          {browse && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleBrowse}
+              data-testid="move-to-browse"
+            >
+              Browse…
+            </Button>
+          )}
         </div>
         {error && (
           <InlineStatus
