@@ -43,8 +43,8 @@ import {
   MenuSeparator,
 } from "@/components/ui";
 import { useUpdateChip } from "@/components/StatusBar/useUpdateChip";
-import { usePluginUpdateCount } from "@/plugins/usePluginUpdateCount";
-import { appUpdateAttention, updatesAvailableLabel } from "@/utils/attention";
+import { pluginsBadge, usePluginAttention } from "@/components/Plugins/pluginAttention";
+import { appUpdateAttention } from "@/utils/attention";
 import { getActionAccelerator } from "@/services/keybindings";
 import { actionLabel, actionMenuEntry, actionTitle } from "@/services/actionLabel";
 import { quitApp } from "@/services/quitApp";
@@ -122,7 +122,9 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
   const downMonitors = useDownMonitorCount();
   // One attention vocabulary (#6901): a count badge for what waits inside a
   // view, the gear's dot for an app-level step (an update, a restart).
-  const pluginUpdates = usePluginUpdateCount();
+  // Plugins that failed, crashed, are blocked or have an update: the same
+  // plugins and tone as the status-bar plugins chip (#9853).
+  const pluginsAttention = pluginsBadge(usePluginAttention());
   // Services in error, offline or waiting, not yet seen (#7091).
   const servicesAttention = useServicesAttention();
   // Remote agents whose connection failed, not yet seen (#7128).
@@ -176,11 +178,11 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
         badgeLabel: automationsAttention.label,
         badgeTone: automationsAttention.tone,
       };
-    if (view === "plugins")
+    if (view === "plugins" && pluginsAttention)
       return {
-        badge: pluginUpdates,
-        badgeLabel: updatesAvailableLabel(pluginUpdates),
-        badgeTone: "notice",
+        badge: pluginsAttention.count,
+        badgeLabel: pluginsAttention.label,
+        badgeTone: pluginsAttention.tone,
       };
     return undefined;
   };

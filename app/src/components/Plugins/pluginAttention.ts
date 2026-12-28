@@ -1,8 +1,10 @@
 /**
- * Which installed plugins need a look (#9843), for the status-bar plugins chip:
- * a failed one, one the host switched off after crashes, one a switch or trust
- * step holds back, and one with an update waiting. The chip counts them and
- * shows the first, as the Agents chip shows the first agent that failed.
+ * Which installed plugins need a look (#9843), for the status-bar plugins chip
+ * and the activity bar's Plugins badge (#9853): a failed one, one the host
+ * switched off after crashes, one a switch or trust step holds back, and one
+ * with an update waiting. The chip counts them and shows the first, as the
+ * Agents chip shows the first agent that failed; the badge counts the same
+ * plugins in the same tone.
  */
 import { autoDisabledReason } from "@/components/Settings/nativePluginSandbox";
 import { useAppStore } from "@/store/appStore";
@@ -10,7 +12,14 @@ import { usePluginSandbox } from "@/store/usePluginSandbox";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { hasAvailableUpdate, usePluginUpdateStore } from "@/plugins/pluginUpdateStore";
 import type { InstalledPlugin } from "@/types/plugin";
-import { pluginCrashed, pluginDisplayState, pluginDotState } from "./pluginPresentation";
+import type { CountAttention } from "@/utils/attention";
+import {
+  pluginCrashed,
+  pluginDisplayState,
+  pluginDotState,
+  pluginLookWords,
+  pluginsAttentionTone,
+} from "./pluginPresentation";
 
 /** Why a plugin needs a look, in its row's words. */
 export type PluginLook = "failed" | "crashed" | "blocked";
@@ -80,6 +89,24 @@ export function pluginAttention(
       first((l) => l === "blocked") ??
       updated[0]?.manifest.id ??
       null,
+  };
+}
+
+/**
+ * The activity bar's Plugins badge (#9853): the plugins the status-bar chip
+ * says, counted and coloured as the chip colours them (red for a failed or
+ * crashed plugin, amber for a blocked one or an update), and the button's name
+ * in the chip's words ("1 failed, 2 blocked, 1 update available"). `null`
+ * when no plugin needs a look.
+ */
+export function pluginsBadge(attention: PluginAttention): CountAttention | null {
+  const tone = pluginsAttentionTone(attention.updates, attention);
+  if (!tone) return null;
+  const { failed, crashed, blocked, updates } = attention;
+  return {
+    count: failed + crashed + blocked + updates,
+    tone,
+    label: `${pluginLookWords(updates, attention).join(", ")}${updates > 0 ? " available" : ""}`,
   };
 }
 

@@ -1,4 +1,5 @@
 import { useAppStore } from "@/store/appStore";
+import { CommandOutputMenuItems } from "@/components/Terminal/CommandOutputMenuItems";
 import { useTerminalRegistry } from "@/components/Terminal/TerminalRegistry";
 import { TabMenuEntries, terminalTabMenuItems } from "@/components/Terminal/terminalTabMenuItems";
 import { TerminalBroadcastMenuItems } from "@/components/Terminal/TerminalBroadcastMenuItems";
@@ -81,6 +82,7 @@ export function TerminalTabMenuSection({
           onSave: () => saveTerminalToFile(tab.id),
           onOpenInEditor: () => openTerminalInEditor(tab.id, tab.title),
           onCopyAll: () => copyTerminalToClipboard(tab.id),
+          outputSection: <CommandOutputMenuItems tabId={tab.id} />,
           onClear: () => clearTerminal(tab.id),
           onReset: () => resetTerminal(tab.id),
           ...terminalTextSizeMenuActions(tab.id, textSizeOverride),

@@ -141,7 +141,7 @@ export function CompareDialog({
             variant="secondary"
             icon={<RotateCcw size={ICON_SIZE.sm} />}
             onClick={onReload}
-            title={`Load the version ${location.on}. Undo brings your edits back.`}
+            tooltip={`Load the version ${location.on}. Undo brings your edits back.`}
             data-testid="file-editor-compare-reload"
           >
             {`Reload from ${location.from}`}
@@ -150,7 +150,7 @@ export function CompareDialog({
             variant="primary"
             icon={<FileEdit size={ICON_SIZE.sm} />}
             onClick={onKeep}
-            title={`Keep your edits; your next save writes over the version ${location.on}`}
+            tooltip={`Keep your edits; your next save writes over the version ${location.on}`}
             data-testid="file-editor-compare-keep"
           >
             Keep my changes

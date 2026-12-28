@@ -18,7 +18,9 @@ import { AGENT_FEATURE_OFF_REASON } from "@/utils/agentFeatures";
  *   names the type by its display label (e.g. "Serial connections have no file
  *   system").
  * - `disabled` — the type can browse files, but browsing is turned off for this
- *   connection (per-connection override or the global setting).
+ *   connection: `by: "setting"` when the global File browser setting is off
+ *   (the empty state then opens that setting, #9875), `by: "connection"` when
+ *   the connection's own override is.
  * - `agent-disabled` — an agent session whose type can browse files, but the
  *   agent's own File browser switch is off (#9472): the reason line
  *   {@link AGENT_FEATURE_OFF_REASON} and an **Edit agent** action.
@@ -37,7 +39,7 @@ import { AGENT_FEATURE_OFF_REASON } from "@/utils/agentFeatures";
 export type FileBrowserPlaceholder =
   | { kind: "no-tab" }
   | { kind: "unsupported"; typeLabel: string }
-  | { kind: "disabled" }
+  | { kind: "disabled"; by: "setting" | "connection" }
   | { kind: "agent-disabled"; agentId: string }
   | { kind: "connecting" }
   | { kind: "transfer-view" }
@@ -55,6 +57,42 @@ export const FILE_BROWSER_PURPOSE =
 
 /** A placeholder other than the first-use empty state: a single line of status. */
 export type FileBrowserStatusPlaceholder = Exclude<FileBrowserPlaceholder, { kind: "no-tab" }>;
+
+/**
+ * A way on from a {@link FileBrowserStatusPlaceholder} (#9875):
+ *
+ * - `edit-agent` — open the agent's editor, where its File browser switch is.
+ * - `browse-remote` — open the remote desktop's file route here.
+ * - `file-browser-setting` — open Settings at the File browser setting.
+ * - `browse-local` — "Browse this computer", as the first-use state offers.
+ */
+export type FileBrowserPlaceholderAction =
+  | "edit-agent"
+  | "browse-remote"
+  | "file-browser-setting"
+  | "browse-local";
+
+/**
+ * The actions a status placeholder offers, its own fix first (#9875). Every
+ * one ends with `browse-local`, so this computer is one click away whatever
+ * the active tab is, as {@link FILE_BROWSER_PURPOSE} promises.
+ */
+export function fileBrowserPlaceholderActions(
+  placeholder: FileBrowserStatusPlaceholder
+): FileBrowserPlaceholderAction[] {
+  switch (placeholder.kind) {
+    case "agent-disabled":
+      return ["edit-agent", "browse-local"];
+    case "remote-files-ready":
+      return ["browse-remote", "browse-local"];
+    case "disabled":
+      return placeholder.by === "setting"
+        ? ["file-browser-setting", "browse-local"]
+        : ["browse-local"];
+    default:
+      return ["browse-local"];
+  }
+}
 
 /** Copy for a {@link FileBrowserStatusPlaceholder}, in sentence case. */
 export function fileBrowserPlaceholderTitle(placeholder: FileBrowserStatusPlaceholder): string {
@@ -100,6 +138,11 @@ export interface FileBrowserPlaceholderInput {
   sessionId: string | null;
   /** Whether file browsing is enabled for this tab's connection (override or global). */
   fileBrowserEnabled: boolean;
+  /**
+   * Whether the connection's own `enableFileBrowser` override is what turns
+   * browsing off, rather than the global setting (#9875). Absent reads as no.
+   */
+  connectionTurnsFileBrowserOff?: boolean;
   /** Registered connection types, for capability + display-label lookup. */
   connectionTypes: ConnectionTypeInfo[];
   /**
@@ -143,12 +186,17 @@ export function resolveFileBrowserPlaceholder(
     if (input.agentFileBrowserEnabled === false && input.agentId) {
       return { kind: "agent-disabled", agentId: input.agentId };
     }
-    return input.fileBrowserEnabled ? { kind: "unavailable" } : { kind: "disabled" };
+    return input.fileBrowserEnabled ? { kind: "unavailable" } : { kind: "disabled", by: "setting" };
   }
 
   const info = input.connectionTypes.find((ct) => ct.typeId === connectionType);
   if (info?.capabilities.fileBrowser) {
-    if (!input.fileBrowserEnabled) return { kind: "disabled" };
+    if (!input.fileBrowserEnabled) {
+      return {
+        kind: "disabled",
+        by: input.connectionTurnsFileBrowserOff ? "connection" : "setting",
+      };
+    }
     if (!input.sessionId) return { kind: "connecting" };
     return { kind: "unavailable" };
   }

@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { CommandOutputMenuItems } from "./CommandOutputMenuItems";
 import { useSortable } from "@dnd-kit/sortable";
 import { sortableTransform } from "@/components/ui/sortableTransform";
 import { pointerDragAttributes } from "@/components/ui/dragAttributes";
@@ -805,6 +806,7 @@ export function Tab({
           onSave: () => onSave?.(),
           onOpenInEditor: () => onOpenInEditor?.(),
           onCopyAll: () => onCopyToClipboard?.(),
+          outputSection: <CommandOutputMenuItems tabId={tab.id} />,
           onClear: () => onClear?.(),
           onReset: () => onReset?.(),
           ...terminalTextSizeMenuActions(tab.id, textSizeOverride),

@@ -14,6 +14,8 @@ import { useAppStore } from "@/store/appStore";
 import { actionLabel } from "@/services/actionLabel";
 import { getActionAccelerator } from "@/services/keybindings";
 import { offReasonOf } from "@/test/offReason";
+import { registerCommandMarkTracker, type CommandMarkTracker } from "@/services/commandMarks";
+import { NO_COMMAND_MARKS_REASON } from "./CommandOutputMenuItems";
 
 vi.mock("@dnd-kit/sortable", () => ({
   useSortable: () => ({
@@ -332,13 +334,65 @@ describe("the tab menu's Output submenu (#8978)", () => {
     const rows = Array.from(
       q("tab-context-output-submenu")!.querySelectorAll<HTMLElement>('[role="menuitem"]')
     ).map((el) => [el.dataset.testid, el.textContent?.trim()]);
-    expect(rows).toEqual([
-      ["tab-context-copy", "Copy all"],
-      ["tab-context-save", "Save to file…"],
-      ["tab-context-open-in-editor", "Open in editor"],
+    expect(rows.map(([id]) => id)).toEqual([
+      "tab-context-copy",
+      "tab-context-save",
+      "tab-context-open-in-editor",
+      "tab-context-copy-last-output",
+      "tab-context-select-last-output",
+    ]);
+    expect(rows.slice(0, 3).map(([, label]) => label)).toEqual([
+      "Copy all",
+      "Save to file…",
+      "Open in editor",
     ]);
     act(() => q("tab-context-save")!.click());
     expect(actions.save).toHaveBeenCalledWith("t1");
+  });
+
+  describe("the last command's output (#9862)", () => {
+    let unregister: (() => void) | null = null;
+    afterEach(() => {
+      unregister?.();
+      unregister = null;
+    });
+
+    function openOutput() {
+      renderStripTab(makeTab(SSH), makeActions(), { liveSession: true, sessionAction: null });
+      act(() => q("tab-context-output")!.click());
+    }
+
+    it("offers Copy and Select last command output while the tab has marks", () => {
+      unregister = registerCommandMarkTracker("t1", {
+        hasMarks: () => true,
+      } as unknown as CommandMarkTracker);
+      const heard: string[] = [];
+      const listen = (e: Event) =>
+        heard.push(`${e.type}:${(e as CustomEvent<{ tabId: string }>).detail.tabId}`);
+      window.addEventListener("termihub:copy-last-command-output", listen);
+      window.addEventListener("termihub:select-last-command-output", listen);
+      try {
+        openOutput();
+        const copy = q("tab-context-copy-last-output")!;
+        expect(copy.textContent).toContain(actionLabel("copy-last-command-output"));
+        expect(offReasonOf(copy)).toBeNull();
+        expect(q("tab-context-select-last-output")!.textContent).toContain(
+          actionLabel("select-last-command-output")
+        );
+        act(() => copy.click());
+        expect(heard).toEqual(["termihub:copy-last-command-output:t1"]);
+      } finally {
+        window.removeEventListener("termihub:copy-last-command-output", listen);
+        window.removeEventListener("termihub:select-last-command-output", listen);
+      }
+    });
+
+    it("shows them off, saying how to get marks, while the tab has none", () => {
+      openOutput();
+      for (const id of ["tab-context-copy-last-output", "tab-context-select-last-output"]) {
+        expect(offReasonOf(q(id))).toBe(NO_COMMAND_MARKS_REASON);
+      }
+    });
   });
 
   it("puts Maximize panel, Text size and Horizontal scrolling in one group", () => {

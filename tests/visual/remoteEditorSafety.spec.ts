@@ -219,7 +219,9 @@ for (const viewport of WINDOWS) {
           const shown = (await path.innerText()).trim();
           expect(shown.startsWith("/etc/")).toBe(true);
           expect(shown.endsWith("build.example.com.conf")).toBe(true);
-          await expect(path).toHaveAttribute("title", PATH);
+          // Named in full by the shared tooltip of its cut name, not a native title (#9873).
+          await expect(path).not.toHaveAttribute("title");
+          await expect(path.locator("[data-full-text-tooltip]")).toHaveText(PATH);
           const style = await path.evaluate((el) => getComputedStyle(el).direction);
           expect(style).toBe("ltr");
         }

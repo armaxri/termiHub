@@ -57,6 +57,11 @@ import {
 import { usePanelSplitRefusal } from "./usePanelSplitRefusal";
 import { MergePanelMenuItem } from "./MergePanelMenuItem";
 import { useInputPauseReason } from "@/components/Terminal/useInputPauseReason";
+import { CommandMarkMenuItems } from "@/components/Terminal/CommandMarkMenuItems";
+import {
+  commandUnderPointer,
+  type CommandUnderPointer,
+} from "@/components/Terminal/commandUnderPointer";
 import { inputPausedReasonText } from "@/components/Terminal/inputReady";
 
 /** Why Copy selection is off: nothing is selected (#9864). */
@@ -242,6 +247,7 @@ export function TerminalContextMenu({
     pasteToTerminal,
     selectAllInTerminal,
     isMouseReportingActive,
+    getTerminalHandles,
   } = useTerminalRegistry();
   const openTerminalSearch = useAppStore((s) => s.openTerminalSearch);
   const setActivePanel = useAppStore((s) => s.setActivePanel);
@@ -278,6 +284,10 @@ export function TerminalContextMenu({
   // The link under the pointer when the menu opened (#8494): Open link and
   // Copy link address act on it.
   const [menuLink, setMenuLink] = useState<HoveredTerminalLink | null>(null);
+  // The marked command the right-click landed in (#9862): its Copy output and
+  // Select output rows lead the menu.
+  const pointerYRef = useRef<number | null>(null);
+  const [menuCommand, setMenuCommand] = useState<CommandUnderPointer | null>(null);
 
   // Capture selection BEFORE right-click modifies it (xterm auto-selects word on right-click)
   const preRightClickSelectionRef = useRef<string | null>(null);
@@ -328,6 +338,7 @@ export function TerminalContextMenu({
       // The app enabled mouse reporting and xterm already forwarded this
       // right-click to it: acting on it too double-handles it — Claude Code
       // pastes on right-click itself, so the clipboard landed twice (#3801).
+      pointerYRef.current = null;
       const gesture = rightClickRouting.claimRightClick(e, tabId);
       if (!gesture) return;
       if (gesture === "keyboard") {
@@ -337,8 +348,12 @@ export function TerminalContextMenu({
           Object.defineProperty(e, "clientX", { value: point.x });
           Object.defineProperty(e, "clientY", { value: point.y });
         }
+        // The command rows (#9862) follow where the menu opens: the text
+        // cursor's row for the Menu key, the pointer's row for a right-click.
+        pointerYRef.current = e.clientY;
         return;
       }
+      pointerYRef.current = e.clientY;
       // Quick Copy/Paste on a plain right-click. Shift+right-click and a
       // right-click on a link or path open the menu instead (#9859).
       if (quickAction && !e.shiftKey && !getHoveredTerminalLink(tabId)) {
@@ -356,6 +371,10 @@ export function TerminalContextMenu({
           if (open) {
             setMenuSelection(getTerminalSelection(tabId) ?? null);
             setMenuLink(getHoveredTerminalLink(tabId));
+            const y = pointerYRef.current;
+            setMenuCommand(
+              y === null ? null : commandUnderPointer(tabId, getTerminalHandles(tabId)?.xterm, y)
+            );
           }
         }}
       >
@@ -387,8 +406,15 @@ export function TerminalContextMenu({
         >
           {/* Mounted only while open, so each opening reads the current bindings. */}
           {menuLink && <TerminalLinkMenuItems link={menuLink} />}
-          {/* Always the first row (#9864): off with a reason without a
-              selection, as Paste is while input is paused. */}
+          {menuCommand && (
+            <>
+              <CommandMarkMenuItems {...menuCommand} testIdPrefix="terminal-context" />
+              <MenuSeparator />
+            </>
+          )}
+          {/* Always the first general row (#9864), after any link or command
+              rows: off with a reason without a selection, as Paste is while
+              input is paused. */}
           <MenuItem
             icon={<Copy size={ICON_SIZE.sm} />}
             shortcut={getActionAccelerator("copy")}

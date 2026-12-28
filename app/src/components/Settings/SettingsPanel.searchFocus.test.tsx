@@ -135,6 +135,19 @@ describe("SettingsPanel — reaching the search and hearing it (#7174)", () => {
       expect(useAppStore.getState().pendingSettingsFocusSearch).toBe(true);
     });
 
+    // #9848: only "Browse plugins…" asks the catalog to fetch the index.
+    it("records a Browse plugins request only when asked for", () => {
+      useAppStore.getState().openSettingsTab({ category: "plugins", section: "plugin-browse" });
+      expect(useAppStore.getState().pendingSettingsBrowsePlugins).toBe(false);
+      useAppStore.getState().openSettingsTab({
+        category: "plugins",
+        section: "plugin-browse",
+        browsePlugins: true,
+      });
+      expect(useAppStore.getState().pendingSettingsBrowsePlugins).toBe(true);
+      expect(useAppStore.getState().pendingSettingsFocusSearch).toBe(false);
+    });
+
     it("a deep link does not ask for the search", () => {
       useAppStore.getState().openSettingsTab({ category: "keyboard" });
       expect(useAppStore.getState().pendingSettingsFocusSearch).toBe(false);

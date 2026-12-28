@@ -106,7 +106,7 @@ export function SessionReconnectButton({
       size="sm"
       icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
       onClick={onClick}
-      title={`${sessionLinkAction(link)} so you can ${purpose}`}
+      tooltip={`${sessionLinkAction(link)} so you can ${purpose}`}
       data-testid={testId}
     >
       {sessionLinkVerb(link)}
@@ -117,8 +117,11 @@ export function SessionReconnectButton({
 /** Props for {@link SessionNewShellButton}. */
 export interface SessionNewShellButtonProps {
   onClick: () => void;
-  /** The tooltip, naming what works again once the new shell runs. */
-  title: string;
+  /**
+   * The shared tooltip, naming what works again once the new shell runs. It
+   * goes to the `Button`'s `tooltip`, so it also shows on keyboard focus (#9878).
+   */
+  tooltip: string;
   testId: string;
 }
 
@@ -126,14 +129,14 @@ export interface SessionNewShellButtonProps {
  * "Start new shell", the terminal's session-lost action (#2512), as the
  * notice's primary button when the session is lost for good (#8996).
  */
-export function SessionNewShellButton({ onClick, title, testId }: SessionNewShellButtonProps) {
+export function SessionNewShellButton({ onClick, tooltip, testId }: SessionNewShellButtonProps) {
   return (
     <Button
       variant="primary"
       size="sm"
       icon={<Plus size={ICON_SIZE.sm} />}
       onClick={onClick}
-      title={title}
+      tooltip={tooltip}
       data-testid={testId}
     >
       {START_NEW_SHELL_LABEL}
@@ -238,7 +241,7 @@ export function SessionLinkLine({
         newShell ? (
           <SessionNewShellButton
             onClick={newShell}
-            title="Start a new shell in the session's tab so you can browse and make changes"
+            tooltip="Start a new shell in the session's tab so you can browse and make changes"
             testId={`${testIdPrefix}-link-new-shell`}
           />
         ) : (

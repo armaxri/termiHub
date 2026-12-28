@@ -34,7 +34,7 @@ export function EditorLoadingPane({ fileName, onCancel, onClose }: EditorLoading
             size="sm"
             icon={<MEANING_ICONS.stop size={ICON_SIZE.sm} />}
             onClick={onCancel}
-            title="Stop reading the file"
+            tooltip="Stop reading the file"
             data-testid="file-editor-loading-cancel"
           >
             Cancel

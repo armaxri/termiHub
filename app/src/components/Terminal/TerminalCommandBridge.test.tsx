@@ -12,6 +12,7 @@ import { createRoot, Root } from "react-dom/client";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { TerminalCommandBridge } from "./TerminalCommandBridge";
 import { TERMINAL_NOTE_EVENT } from "@/services/serialLine";
+import { toast } from "@/components/ui/Toast";
 
 const registry = {
   clearTerminal: vi.fn(),
@@ -31,8 +32,10 @@ const tracker = {
   jumpToPreviousPrompt: vi.fn(() => true),
   jumpToNextPrompt: vi.fn(() => true),
   selectLastCommandOutput: vi.fn(() => true),
-  getLastCommandOutput: vi.fn((): string | null => "last output"),
+  lastCommand: vi.fn((): object | null => lastCommand),
+  getCommandOutput: vi.fn((): string | null => "last output\nsecond line"),
 };
+const lastCommand = { exitCode: 0 };
 const trackers = new Map<string, typeof tracker>([["tab-marks", tracker]]);
 
 vi.mock("@/services/commandMarks", () => ({
@@ -127,17 +130,42 @@ describe("TerminalCommandBridge", () => {
       expect(tracker.selectLastCommandOutput).toHaveBeenCalledTimes(1);
     });
 
-    it("copies the last command's output to the OS clipboard", async () => {
+    it("copies the last command's output to the OS clipboard and says so (#9862)", async () => {
+      const success = vi.spyOn(toast, "success");
       dispatch("termihub:copy-last-command-output", "tab-marks");
       await act(async () => {});
-      expect(writeText).toHaveBeenCalledWith("last output");
+      expect(tracker.getCommandOutput).toHaveBeenCalledWith(lastCommand);
+      expect(writeText).toHaveBeenCalledWith("last output\nsecond line");
+      expect(success).toHaveBeenCalledWith("Copied 2 lines");
     });
 
-    it("copies nothing when there is no finished command output", async () => {
-      tracker.getLastCommandOutput.mockReturnValueOnce(null);
+    it("says the last command printed nothing, and copies nothing (#9862)", async () => {
+      const info = vi.spyOn(toast, "info");
+      tracker.getCommandOutput.mockReturnValueOnce(null);
       dispatch("termihub:copy-last-command-output", "tab-marks");
       await act(async () => {});
       expect(writeText).not.toHaveBeenCalled();
+      expect(info).toHaveBeenCalledWith("The last command printed nothing");
+    });
+
+    it("says no command has finished yet, and copies nothing (#9862)", async () => {
+      const info = vi.spyOn(toast, "info");
+      tracker.lastCommand.mockReturnValueOnce(null);
+      dispatch("termihub:copy-last-command-output", "tab-marks");
+      await act(async () => {});
+      expect(writeText).not.toHaveBeenCalled();
+      expect(info).toHaveBeenCalledWith("No command has finished yet");
+    });
+
+    it("reports a failed clipboard write instead of rejecting (#9862)", async () => {
+      const failure = vi.spyOn(toast, "failure");
+      vi.mocked(writeText).mockRejectedValueOnce(new Error("clipboard busy"));
+      dispatch("termihub:copy-last-command-output", "tab-marks");
+      await act(async () => {});
+      expect(failure).toHaveBeenCalledWith({
+        title: "Couldn't copy the command output",
+        reason: expect.any(Error),
+      });
     });
 
     it("is a no-op for a tab without a tracker", () => {

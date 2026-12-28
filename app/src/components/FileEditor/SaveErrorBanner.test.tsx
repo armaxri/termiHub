@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SaveErrorBanner } from "./SaveErrorBanner";
 import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { withTooltip } from "@/test/tooltip";
+import { tooltipOf, withTooltip } from "@/test/tooltip";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -174,7 +174,8 @@ describe("SaveErrorBanner for a failed reload (#8663)", () => {
     const retry = container.querySelector(
       '[data-testid="file-editor-save-error-retry"]'
     ) as HTMLButtonElement;
-    expect(retry.title).toBe("Try the reload again");
+    expect(retry.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(retry)).toBe("Try the reload again");
     act(() => retry.click());
     expect(onRetry).toHaveBeenCalledTimes(1);
   });

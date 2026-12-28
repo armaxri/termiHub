@@ -238,7 +238,7 @@ describe("FileEditor — a round trip never corrupts a file (#8661)", () => {
 
       editContent("café = ü\nedited\n");
       const save = query("file-editor-save") as HTMLButtonElement;
-      expect(save.disabled).toBe(true);
+      expect(save.getAttribute("aria-disabled")).toBe("true");
       await clickSave();
       expect(backend.callsTo("session_write_file")).toEqual([]);
     });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FileUp, Link, RefreshCw, ShieldAlert, ShieldCheck, Store } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
@@ -102,6 +102,14 @@ export interface PluginCatalogSettingsProps {
   revealIndexUrl?: boolean;
   /** Settings search matched install-from-URL: open that form. */
   revealUrlInstall?: boolean;
+  /**
+   * Opened from "Browse plugins…" (#9848): load the index on arrival, as a
+   * click on Browse… would, then focus the catalog search. That click is the
+   * user's request to fetch it, so the privacy rule still holds.
+   */
+  autoBrowse?: boolean;
+  /** Called once the {@link autoBrowse} request is taken, so it is not repeated. */
+  onAutoBrowseDone?: () => void;
 }
 
 /**
@@ -111,14 +119,17 @@ export interface PluginCatalogSettingsProps {
  * index with each plugin's compatibility on this computer, **From file…** picks
  * a local package, and **From URL…** downloads one by URL and SHA-256. The
  * index is fetched by the backend, and only when the user clicks Browse /
- * Refresh; its URL is an advanced override folded under the routes. Every
- * route ends in the **same install dialog** as the Plugins view's "Install from
- * file…": downloads are checksum-verified first, and nothing is installed,
- * enabled or trusted without the user's confirmation.
+ * Refresh, or "Browse plugins…" in the Plugins view (#9848); its URL is an
+ * advanced override folded under the routes. Every route ends in the **same
+ * install dialog** as the Plugins view's "Install from file…": downloads are
+ * checksum-verified first, and nothing is installed, enabled or trusted
+ * without the user's confirmation.
  */
 export function PluginCatalogSettings({
   revealIndexUrl = false,
   revealUrlInstall = false,
+  autoBrowse = false,
+  onAutoBrowseDone,
 }: PluginCatalogSettingsProps = {}) {
   const plugins = useAppStore((s) => s.plugins);
   const customIndexUrl = useProjectedSettings().pluginIndexUrl?.trim() || null;
@@ -130,6 +141,9 @@ export function PluginCatalogSettings({
   const [urlInstallOpen, setUrlInstallOpen] = useState(false);
   const { pickFile, pending, setPending } = usePluginFileInstall();
   const urlInstallId = useId();
+  const searchRef = useRef<HTMLInputElement>(null);
+  // Set by a "Browse plugins…" arrival: focus the search once the list shows.
+  const [focusSearchOnLoad, setFocusSearchOnLoad] = useState(false);
 
   useEffect(() => {
     if (revealUrlInstall) setUrlInstallOpen(true);
@@ -153,6 +167,28 @@ export function PluginCatalogSettings({
       setLoad({ phase: "error", error });
     }
   }, []);
+
+  // "Browse plugins…" (#9848): load on arrival, unless a list is already shown.
+  // Taken at once, so revisiting the page later does not fetch again.
+  const loadPhase = load.phase;
+  const autoBrowseTakenRef = useRef(false);
+  useEffect(() => {
+    if (!autoBrowse) {
+      autoBrowseTakenRef.current = false;
+      return;
+    }
+    if (autoBrowseTakenRef.current) return;
+    autoBrowseTakenRef.current = true;
+    onAutoBrowseDone?.();
+    setFocusSearchOnLoad(true);
+    if (loadPhase !== "loaded" && loadPhase !== "loading") void handleLoad();
+  }, [autoBrowse, onAutoBrowseDone, loadPhase, handleLoad]);
+
+  useEffect(() => {
+    if (!focusSearchOnLoad || loadPhase === "loading") return;
+    if (loadPhase === "loaded") searchRef.current?.focus({ preventScroll: true });
+    setFocusSearchOnLoad(false);
+  }, [focusSearchOnLoad, loadPhase]);
 
   // A failed load from a custom index: go back to the default one and load it.
   const handleUseDefaultIndex = useCallback(async () => {
@@ -196,9 +232,8 @@ export function PluginCatalogSettings({
         <SettingsSectionHeading>Add a plugin</SettingsSectionHeading>
         <p className="settings-panel__description">
           Browse the curated plugin index, or install a package from a file or a URL. The index is
-          only fetched when you click Browse, and downloads are checked against their SHA-256
-          checksum. Every route ends in the same review — nothing is installed or trusted
-          automatically.
+          only fetched when you browse it, and downloads are checked against their SHA-256 checksum.
+          Every route ends in the same review — nothing is installed or trusted automatically.
         </p>
 
         {/* The three routes are one row's actions, as on every page (#9434). */}
@@ -272,6 +307,7 @@ export function PluginCatalogSettings({
             <IndexSignatureNotice status={load.result.signature} />
             {entries.length > 0 && (
               <SearchInput
+                ref={searchRef}
                 size="sm"
                 placeholder={searchPlaceholder("plugins")}
                 aria-label={searchPlaceholder("plugins")}

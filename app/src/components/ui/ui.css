@@ -1877,6 +1877,23 @@ label[data-disabled] {
   overflow-wrap: break-word;
 }
 /*
+ * A ConfirmDialog's buttons (#9863): one group at the right of the footer, in
+ * DOM order (Cancel first, the confirm last). Wrapping button by button left
+ * the last one, often the danger confirm, alone on a second row; when the row
+ * does not fit, the whole group turns into one right-aligned column instead.
+ */
+.ui-confirm__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--spacing-sm);
+  max-width: 100%;
+  margin-left: auto;
+}
+.ui-confirm__actions[data-stacked] {
+  flex-direction: column;
+  align-items: flex-end;
+}
+/*
  * A leading action at the left edge of the footer (#5825, #9049): Back in a
  * stepped dialog, set apart from the dismiss and primary actions on the right.
  * The actions stay direct children of the footer, so the row reads in DOM

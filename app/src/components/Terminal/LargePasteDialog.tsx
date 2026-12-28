@@ -187,7 +187,7 @@ export function LargePasteDialog({
           testId: "large-paste-one-line",
           disabledReason: canPasteAsOneLine(details.text)
             ? undefined
-            : `Paste as one line is off: only a paste of up to ${ONE_LINE_PASTE_MAX.toLocaleString(locale)} characters can be joined into one line.`,
+            : `Too long to join into one line (over ${ONE_LINE_PASTE_MAX.toLocaleString(locale)} characters).`,
           onClick: () => {
             optOutIfTicked();
             onConfirmOneLine();
@@ -217,6 +217,9 @@ export function LargePasteDialog({
       confirmVariant={isBroadcast ? "danger" : "primary"}
       testIdBase="large-paste"
       data-testid="large-paste-dialog"
+      // "Paste without control characters" is long: the wide dialog keeps
+      // the three buttons on one row instead of a column (#9863).
+      size={stripAction ? "lg" : "md"}
       secondaryActions={secondaryActions.length > 0 ? secondaryActions : undefined}
       dontAskAgain={
         offerOptOut

@@ -185,6 +185,10 @@ test("an 800x600 window gives the transfer view the sidebar's room (#9054)", asy
   // The activity bar still opens the File browser, as a drawer over the view.
   await tid(page, "activity-bar-file-browser").click();
   await expect(tid(page, "sidebar-drawer")).toBeVisible();
+  // #9875: the drawer's placeholder is no dead end: this computer is one click away.
+  await expect(
+    tid(page, "sidebar-drawer").locator('[data-testid="file-browser-placeholder-browse-local"]')
+  ).toHaveText("Browse this computer");
   await shot(page, testInfo, "800x600-drawer");
   await page.keyboard.press("Escape");
   await expect(tid(page, "sidebar-drawer")).toHaveCount(0);
@@ -276,7 +280,12 @@ test("the File browser beside a transfer view says its files are in the panes (#
   await expect(sidebar).toBeVisible();
   // A transfer tab has no session of its own: never "Waiting for the connection".
   const placeholder = sidebar.locator('[data-testid="file-browser-placeholder"]');
-  await expect(placeholder).toHaveText("This tab's files are in its two panes");
+  await expect(placeholder.locator(".ui-empty__title")).toHaveText(
+    "This tab's files are in its two panes"
+  );
+  await expect(
+    placeholder.locator('[data-testid="file-browser-placeholder-browse-local"]')
+  ).toBeVisible();
   await expect(sidebar).not.toContainText("Waiting for the connection");
   await shot(page, testInfo, "1280x800-sidebar-placeholder");
 });

@@ -217,6 +217,12 @@ export interface TerminalTabMenuInput extends Pick<
   onSave?: () => void;
   onOpenInEditor?: () => void;
   onCopyAll?: () => void;
+  /**
+   * The Output submenu's last-command rows (#9862), `<CommandOutputMenuItems>`:
+   * Copy and Select last command output, off while the shell sends no marks.
+   * Passed in for the same reason as {@link broadcastSection}.
+   */
+  outputSection?: ReactNode;
   onClear?: () => void;
   /** Reset the terminal emulator a program left garbled (#8832). */
   onReset?: () => void;
@@ -452,6 +458,7 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
       label: t("terminal.output.menu"),
       icon: ScrollText,
       items: outputItems,
+      content: input.outputSection,
     });
   }
   if (input.onClear) {

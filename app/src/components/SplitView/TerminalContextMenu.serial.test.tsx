@@ -19,6 +19,7 @@ const registry = {
   clearTerminal: vi.fn(),
   resetTerminal: vi.fn(),
   isMouseReportingActive: vi.fn(() => false),
+  getTerminalHandles: vi.fn(() => undefined),
 };
 vi.mock("@/components/Terminal/useTerminalTabMenuState", () => ({
   useTerminalTabMenuState: () => ({

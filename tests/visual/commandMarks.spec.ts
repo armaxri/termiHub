@@ -46,6 +46,9 @@ const THEMES = [
 ] as const;
 const SITUATION =
   "One command failed and the next one succeeded: which is which, without telling red from green?";
+const MENU_SITUATION =
+  "A command failed: which command was it, what did it return, and how do I copy its output?";
+const MENU_THEMES = ["light", "dark"] as const;
 const ADJACENT_SITUATION =
   "Three commands in a row failed, succeeded and failed: are they three separate marks, and which failed, in greyscale?";
 
@@ -166,6 +169,11 @@ test.beforeAll(() => {
           screenshots: THEMES.map((theme) => `terminal--command-marks--${theme}.png`),
         },
         {
+          name: "terminal--command-mark-menu",
+          situation: MENU_SITUATION,
+          screenshots: MENU_THEMES.map((theme) => `terminal--command-mark-menu--${theme}.png`),
+        },
+        {
           name: "terminal--command-marks-adjacent",
           situation: ADJACENT_SITUATION,
           screenshots: THEMES.flatMap((theme) => [
@@ -280,5 +288,37 @@ for (const theme of THEMES) {
     expect(edge, `${theme}: dot, bar, dot at the edge`).toHaveLength(3);
     const [dot, bar] = [edge[0][1] - edge[0][0], edge[1][1] - edge[1][0]];
     expect(bar, `${theme}: the success bar is far taller than a dot`).toBeGreaterThan(dot * 1.5);
+  });
+}
+
+for (const theme of MENU_THEMES) {
+  test(`#9862: a click on a mark opens that command's menu (${theme})`, async ({ page }) => {
+    await openTerminal(page, theme);
+    const output = (line: string, text: string, exitCode: number) =>
+      `${osc("A")}${PROMPT}${osc("B")}${line}\r\n${osc("C")}${text}${osc(`D;${exitCode}`)}`;
+    await print(
+      page,
+      `${output("ls build", "app.js\r\napp.css\r\n", 0)}` +
+        `${output("grep TODO app.js", "grep: app.js: No such file\r\n", 2)}` +
+        `${osc("A")}${PROMPT}`
+    );
+    const failure = page.locator(".terminal-command-mark--failure");
+    await expect(failure).toHaveCount(1);
+    await expect(failure).toHaveAttribute("role", "button");
+    await failure.click();
+    const menu = page.locator("[data-testid=command-mark-menu]");
+    await expect(menu).toBeVisible();
+    await expect(page.locator("[data-testid=command-mark-menu-copy-output]")).toBeVisible();
+    await expect(page.locator("[data-testid=command-mark-menu-select-output]")).toBeVisible();
+    await expect(page.locator("[data-testid=command-mark-menu-copy-command]")).toBeVisible();
+    await expect(page.locator("[data-testid=command-mark-menu-outcome]")).toHaveText(
+      /^Exit code 2/
+    );
+    await settle(page);
+    await page.screenshot({ path: join(DIR, `terminal--command-mark-menu--${theme}.png`) });
+
+    // Escape closes it and leaves the terminal as it was.
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
   });
 }

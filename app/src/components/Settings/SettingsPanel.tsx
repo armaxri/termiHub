@@ -252,11 +252,15 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   const pendingSettingsFocusSearch = useAppStore((s) => s.pendingSettingsFocusSearch);
   const pendingSettingsChangedShortcuts = useAppStore((s) => s.pendingSettingsChangedShortcuts);
   const pendingSettingsShortcutSearch = useAppStore((s) => s.pendingSettingsShortcutSearch);
+  const pendingSettingsBrowsePlugins = useAppStore((s) => s.pendingSettingsBrowsePlugins);
 
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>("general");
   const [focusPluginId, setFocusPluginId] = useState<string | null>(null);
   // A `data-settings-anchor` to scroll to once its category has rendered (#6476).
   const [focusSection, setFocusSection] = useState<string | null>(null);
+  // A "Browse plugins…" open, waiting for the plugin catalog to load the index (#9848).
+  const [browsePluginsRequested, setBrowsePluginsRequested] = useState(false);
+  const handleAutoBrowseDone = useCallback(() => setBrowsePluginsRequested(false), []);
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
   // Set when Settings was opened without a deep link: the search takes focus
@@ -543,7 +547,8 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
       pendingSettingsSearch === null &&
       !pendingSettingsFocusSearch &&
       !pendingSettingsChangedShortcuts &&
-      pendingSettingsShortcutSearch === null
+      pendingSettingsShortcutSearch === null &&
+      !pendingSettingsBrowsePlugins
     ) {
       return;
     }
@@ -576,6 +581,9 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
       setSearchQuery("");
       setShortcutQueryRequest(pendingSettingsShortcutSearch);
     }
+    // "Browse plugins…" loads the plugin index on arrival (#9848). Held until
+    // the catalog has started it, so it is one request, not one per visit.
+    if (pendingSettingsBrowsePlugins) setBrowsePluginsRequested(true);
     useAppStore.setState({
       pendingSettingsCategory: null,
       pendingSettingsPluginId: null,
@@ -584,6 +592,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
       pendingSettingsFocusSearch: false,
       pendingSettingsChangedShortcuts: false,
       pendingSettingsShortcutSearch: null,
+      pendingSettingsBrowsePlugins: false,
     });
   }, [
     pendingSettingsCategory,
@@ -593,6 +602,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     pendingSettingsFocusSearch,
     pendingSettingsChangedShortcuts,
     pendingSettingsShortcutSearch,
+    pendingSettingsBrowsePlugins,
   ]);
 
   // Put focus in the search once the panel shows (a hidden panel cannot take it).
@@ -1006,6 +1016,8 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
           <PluginCatalogSettings
             revealIndexUrl={fields?.has("pluginIndexUrl") ?? false}
             revealUrlInstall={fields?.has("pluginInstallFromUrl") ?? false}
+            autoBrowse={browsePluginsRequested}
+            onAutoBrowseDone={handleAutoBrowseDone}
           />
         )}
         {/* A search shows a gate only when it matches, as the "changed" filter needs (#8402). */}

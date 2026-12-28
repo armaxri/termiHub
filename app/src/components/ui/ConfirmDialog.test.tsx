@@ -3,6 +3,7 @@ import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { ConfirmDialog, ConfirmName } from "./ConfirmDialog";
 import { Select } from "./Select";
+import { installResizeObserverMock } from "@/test/resizeObserver";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -926,6 +927,66 @@ describe("ConfirmDialog", () => {
       );
       const id = dialog().getAttribute("aria-describedby");
       expect(document.getElementById(id!)?.textContent).toBe("Spoken summary");
+    });
+  });
+
+  describe("footer layout (#9863)", () => {
+    /** The dialog's action group: every footer button, in one row or one column. */
+    const actions = () => document.querySelector(".ui-confirm__actions") as HTMLElement;
+    const longPaste = (
+      <ConfirmDialog
+        confirmVariant="danger"
+        open
+        title="Paste control characters to 4 terminals?"
+        message="M"
+        confirmLabel="Paste to 4 terminals"
+        secondaryActions={[
+          { label: "Paste without control characters", onClick: vi.fn(), testId: "strip" },
+          {
+            label: "Paste as one line",
+            onClick: vi.fn(),
+            testId: "one-line",
+            disabledReason: "Too long to join into one line.",
+          },
+        ]}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+
+    it("puts an off action's reason on its own row above the buttons", () => {
+      render(longPaste);
+      const reason = document.querySelector('[data-testid="one-line-reason"]') as HTMLElement;
+      const row = reason.closest(".ui-modal__foot-status");
+      expect(row).not.toBeNull();
+      // The row is the footer's own child, outside the button group.
+      expect(row!.parentElement!.classList.contains("ui-modal__foot")).toBe(true);
+      expect(actions().contains(reason)).toBe(false);
+    });
+
+    it("keeps every footer button in one group, the confirm last", () => {
+      render(longPaste);
+      const ids = Array.from(actions().querySelectorAll("button")).map((b) =>
+        b.getAttribute("data-testid")
+      );
+      expect(ids).toEqual(["confirm-dialog-cancel", "strip", "one-line", "confirm-dialog-confirm"]);
+    });
+
+    it("stacks the buttons together when they do not fit one row, and back when they do", () => {
+      const ro = installResizeObserverMock();
+      try {
+        render(longPaste);
+        for (const button of Array.from(actions().querySelectorAll("button"))) {
+          Object.defineProperty(button, "offsetWidth", { configurable: true, value: 120 });
+        }
+        // Four 120 px buttons need 480 px: at 400 px the group stacks as one.
+        ro.resize(400);
+        expect(actions().hasAttribute("data-stacked")).toBe(true);
+        ro.resize(600);
+        expect(actions().hasAttribute("data-stacked")).toBe(false);
+      } finally {
+        ro.restore();
+      }
     });
   });
 });

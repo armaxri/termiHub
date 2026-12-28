@@ -60,7 +60,7 @@ export function EditorLargeFileGuard({
               size="sm"
               icon={<Download size={ICON_SIZE.sm} />}
               onClick={onDownload}
-              title="Download it to open it with an app on this computer"
+              tooltip="Download it to open it with an app on this computer"
               data-testid="file-editor-large-file-download"
             >
               Download
@@ -72,7 +72,7 @@ export function EditorLargeFileGuard({
               size="sm"
               icon={<FolderOpen size={ICON_SIZE.sm} />}
               onClick={onShowInFolder}
-              title="Show it in its folder to open it with another app"
+              tooltip="Show it in its folder to open it with another app"
               data-testid="file-editor-large-file-show-folder"
             >
               Show in folder
