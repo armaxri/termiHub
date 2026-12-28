@@ -77,6 +77,10 @@ let root: Root;
 let tunnelFolderActions = folderActions();
 const deleteTunnels = vi.fn((_ids: readonly string[]) => Promise.resolve());
 const deleteEmbeddedServers = vi.fn((_ids: readonly string[]) => Promise.resolve());
+const startTunnel = vi.fn((_id: string) => Promise.resolve());
+const stopTunnel = vi.fn((_id: string) => Promise.resolve());
+const reconnectTunnel = vi.fn((_id: string) => Promise.resolve());
+const startEmbeddedServer = vi.fn((_id: string) => Promise.resolve());
 
 function seed(running: string[] = []) {
   const tunnels = [tunnel("a"), tunnel("b"), tunnel("c")];
@@ -139,6 +143,10 @@ beforeEach(() => {
     embeddedServerFolderActions: folderActions(),
     deleteTunnels,
     deleteEmbeddedServers,
+    startTunnel,
+    stopTunnel,
+    reconnectTunnel,
+    startEmbeddedServer,
   });
   useServicesView.setState(useServicesView.getInitialState());
   useSidebarSections.setState({ choices: {} });
@@ -288,5 +296,118 @@ describe("service multi-select (#9698)", () => {
     act(() => q("service-selection-clear")!.click());
     expect(q("service-selection-announcement")).toBe(region);
     expect(region!.textContent).toBe("Selection cleared");
+  });
+});
+
+describe("service multi-select run actions (#9818)", () => {
+  const entries = async (moreTestId: string) =>
+    (await openRowMore(moreTestId)).map((entry) => entry.trim());
+
+  it("names the count each run item acts on, first in the bulk menu", async () => {
+    seed(["b"]);
+    await render();
+    click("tunnel-item-a");
+    click("tunnel-item-c", { shiftKey: true });
+    await entries("tunnel-more-a");
+    expect(q("tunnel-bulk-start")!.textContent).toContain("Start 2 (1 is already running)");
+    expect(q("tunnel-bulk-stop")!.textContent).toContain("Stop 1 (2 are already stopped)");
+    expect(q("tunnel-bulk-restart")!.textContent).toContain("Restart 1 (2 are not running)");
+    const menu = q("tunnel-bulk-start")!.closest('[role="menu"]')!;
+    const first = menu.querySelector('[role="menuitem"], [role="separator"]');
+    expect(first!.getAttribute("data-testid")).toBe("tunnel-bulk-start");
+  });
+
+  it("starts only the stopped services of the selection", async () => {
+    seed(["b"]);
+    await render();
+    click("tunnel-item-a");
+    click("tunnel-item-c", { shiftKey: true });
+    await openRowMore("tunnel-more-a");
+    act(() => q("tunnel-bulk-start")!.click());
+    await flushAsync();
+    expect(startTunnel.mock.calls.map(([id]) => id).sort()).toEqual(["a", "c"]);
+    expect(stopTunnel).not.toHaveBeenCalled();
+  });
+
+  it("starts the selected file servers, in their own group", async () => {
+    seed();
+    await render();
+    click("server-item-s");
+    click("server-item-t", { shiftKey: true });
+    await openRowMore("server-more-s");
+    expect(q("server-bulk-start")!.textContent).toContain("Start 2");
+    act(() => q("server-bulk-start")!.click());
+    await flushAsync();
+    expect(startEmbeddedServer.mock.calls.map(([id]) => id).sort()).toEqual(["s", "t"]);
+    expect(startTunnel).not.toHaveBeenCalled();
+  });
+
+  it("stops the running ones of the selection after one confirm, as Stop all asks", async () => {
+    seed(["a", "b"]);
+    await render();
+    click("tunnel-item-a");
+    click("tunnel-item-c", { shiftKey: true });
+    await openRowMore("tunnel-more-a");
+    act(() => q("tunnel-bulk-stop")!.click());
+    await flushAsync();
+    const dialog = q("confirm-service-lifecycle-dialog")!;
+    expect(dialog.textContent).toContain("Stop 2 running services?");
+    expect(stopTunnel).not.toHaveBeenCalled();
+    act(() => q("confirm-service-lifecycle-confirm")!.click());
+    await flushAsync();
+    expect(stopTunnel.mock.calls.map(([id]) => id).sort()).toEqual(["a", "b"]);
+  });
+
+  it("restarts the running ones of the selection after one confirm", async () => {
+    seed(["a", "c"]);
+    await render();
+    click("tunnel-item-a");
+    click("tunnel-item-c", { shiftKey: true });
+    await openRowMore("tunnel-more-a");
+    act(() => q("tunnel-bulk-restart")!.click());
+    await flushAsync();
+    const dialog = q("confirm-service-lifecycle-dialog")!;
+    expect(dialog.textContent).toContain("Restart 2 running services?");
+    expect(q("confirm-service-lifecycle-confirm")!.textContent).toContain("Restart 2");
+    act(() => q("confirm-service-lifecycle-confirm")!.click());
+    await flushAsync();
+    expect(reconnectTunnel.mock.calls.map(([id]) => id).sort()).toEqual(["a", "c"]);
+    expect(stopTunnel).not.toHaveBeenCalled();
+  });
+
+  it("turns off Stop and Restart, saying why, while none of the selection runs", async () => {
+    seed();
+    await render();
+    click("tunnel-item-a");
+    click("tunnel-item-b", { shiftKey: true });
+    await openRowMore("tunnel-more-a");
+    expect(q("tunnel-bulk-stop")!.getAttribute("aria-disabled")).toBe("true");
+    expect(q("tunnel-bulk-restart")!.getAttribute("aria-disabled")).toBe("true");
+    expect(q("tunnel-bulk-start")!.getAttribute("aria-disabled")).not.toBe("true");
+  });
+
+  it("Space on a row of the selection starts the stopped ones of the selection", async () => {
+    seed(["b"]);
+    await render();
+    click("tunnel-item-a");
+    click("tunnel-item-c", { shiftKey: true });
+    key(q("tunnel-item-c")!, { key: " " });
+    await flushAsync();
+    expect(startTunnel.mock.calls.map(([id]) => id).sort()).toEqual(["a", "c"]);
+  });
+
+  it("shows the count line under the header of the selection's group, as Automations does", async () => {
+    seed();
+    await render();
+    click("server-item-s");
+    click("server-item-t", { shiftKey: true });
+    const line = q("service-selection-count")!;
+    const header = q("service-group-file-servers")!;
+    const firstRow = q("server-item-s")!;
+    expect(header.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line.compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The tunnels' header stays above both: the line belongs to the file servers.
+    const tunnels = q("service-group-tunnels")!;
+    expect(line.compareDocumentPosition(tunnels) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   });
 });
