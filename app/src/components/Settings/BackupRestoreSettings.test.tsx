@@ -13,6 +13,7 @@ import { buildRestoreRequest, defaultChoices } from "./BackupRestoreDialog";
 import { keepCurrentText, sectionSummary } from "./BackupSectionRow";
 import { keychainExportUnavailableReason } from "./keychainExport";
 import { OS_AUTH_AVAILABLE, OS_AUTH_UNAVAILABLE } from "@/test/osAuthFixtures";
+import { withTooltip } from "@/test/tooltip";
 
 vi.mock("@/services/api", async () => {
   const actual = await vi.importActual<typeof import("@/services/api")>("@/services/api");
@@ -191,7 +192,7 @@ function render(mode: "master_password" | "os_keychain" | "none", status = "unlo
       status: status as "unlocked" | "locked" | "unavailable",
     },
   });
-  act(() => root.render(<BackupRestoreSettings />));
+  act(() => root.render(withTooltip(<BackupRestoreSettings />)));
 }
 
 async function openExport() {

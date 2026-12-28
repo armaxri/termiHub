@@ -389,12 +389,6 @@
   margin-bottom: var(--spacing-sm);
 }
 
-/* Left-truncate long paths (shows the end of the path instead of the beginning). */
-.settings-panel__file-path--rtl {
-  direction: rtl;
-  text-align: left;
-}
-
 .settings-panel__file-path--disabled {
   color: var(--text-disabled);
 }

@@ -12,7 +12,7 @@ import { useAppStore } from "@/store/appStore";
 import type { BackupExportResult, BackupSectionInfo } from "@/types/backup";
 import type { CredentialStorageMode, OsAuthInfo } from "@/types/credential";
 import { useOsAuthInfo } from "@/hooks/useOsAuthInfo";
-import { Callout, Modal, Button, Checkbox, toast, SecretField } from "@/components/ui";
+import { Callout, Modal, Button, Checkbox, toast, SecretField, Tooltip } from "@/components/ui";
 import type { ToastOptions } from "@/components/ui";
 import { MIN_EXPORT_PASSPHRASE_LENGTH } from "@/utils/passphraseStrength";
 import { NewSecretFields } from "@/components/CredentialStorage/NewSecretFields";
@@ -393,13 +393,18 @@ export function BackupExportDialog({
         {otherSections.map(renderSection)}
       </ul>
       {emptySections.length > 0 && (
-        <p
-          className="backup-restore__detail backup-restore__folded"
-          title={`Nothing saved yet: ${emptySections.map((sec) => midSentence(sec.label)).join(", ")}`}
-          data-testid="backup-export-empty-sections"
+        <Tooltip
+          content={`Nothing saved yet: ${emptySections.map((sec) => midSentence(sec.label)).join(", ")}`}
         >
-          {emptySectionsLine(emptySections.length)}
-        </p>
+          <p
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable so a keyboard user can open its tooltip (WCAG 1.4.13); the tooltip becomes its description
+            tabIndex={0}
+            className="backup-restore__detail backup-restore__folded"
+            data-testid="backup-export-empty-sections"
+          >
+            {emptySectionsLine(emptySections.length)}
+          </p>
+        </Tooltip>
       )}
     </>
   );

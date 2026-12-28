@@ -139,6 +139,10 @@ export function PluginCatalogEntryCard({
   const alreadyInstalled =
     current || view.installStatus === "installed" || view.installStatus === "installedNewer";
   const showReason = !installable && !alreadyInstalled && Boolean(view.blockedReason);
+  // The reason sits on screen beside the button, so the button points at it
+  // rather than repeating it in a tooltip; an installed version's status line
+  // already says why it is off (#9786).
+  const blockedId = `plugin-catalog-blocked-${entry.id}-reason`;
 
   return (
     <li className="plugin-catalog__entry" data-testid={`plugin-catalog-entry-${entry.id}`}>
@@ -189,6 +193,7 @@ export function PluginCatalogEntryCard({
         )}
         {showReason && (
           <span
+            id={blockedId}
             className="plugin-catalog__entry-blocked"
             data-testid={`plugin-catalog-blocked-${entry.id}`}
           >
@@ -200,7 +205,7 @@ export function PluginCatalogEntryCard({
           size="sm"
           icon={<Download size={ICON_SIZE.sm} />}
           disabled={!installable}
-          title={installable ? undefined : view.blockedReason}
+          aria-describedby={showReason ? blockedId : undefined}
           onClick={() => onInstall(view)}
           errorToast={false}
           data-testid={`plugin-catalog-install-${entry.id}`}
