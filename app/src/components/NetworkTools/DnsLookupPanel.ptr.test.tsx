@@ -113,6 +113,21 @@ describe("DnsLookupPanel — PTR on an IP address (#9343)", () => {
     expect(lookup).toHaveBeenCalledWith("8.8.8.8", "PTR", undefined, undefined);
     expect(q("dns-result-0")?.textContent).toContain("dns.google.");
     expect(q("dns-asked")?.textContent).toBe("PTR for 8.8.8.8 (8.8.8.8.in-addr.arpa)");
+    // A caption above the table, not a notice (#9813).
+    expect(q("dns-asked")!.classList).not.toContain("ui-callout");
+    expect(q("dns-asked")!.classList).not.toContain("network-panel__info");
+  });
+
+  it("draws the IP-address hint as an info Callout with Try PTR as its action (#9813)", async () => {
+    lookup.mockRejectedValue("no records found");
+    await act(async () => {
+      root.render(<DnsLookupPanel prefillHost="8.8.8.8" />);
+    });
+    await run();
+    const hint = q("dns-ip-hint")!;
+    expect(hint).not.toBeNull();
+    expect(hint.classList).toContain("ui-callout--info");
+    expect(hint.querySelector(".ui-callout__actions [data-testid='dns-try-ptr']")).not.toBeNull();
   });
 
   it("names the reverse name in an empty PTR answer", async () => {

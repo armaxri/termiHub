@@ -175,6 +175,10 @@ describe("Ping — Stop (#9810)", () => {
     await flush();
 
     expect(text("ping-stopped")).toBe("Ping stopped after 3 replies");
+    // A plain line, like the other tools' stopped footer, not an info box (#9813).
+    expect(container.querySelector('[data-testid="ping-stopped"]')!.className).not.toContain(
+      "network-panel__info"
+    );
     expect(container.querySelector('[data-testid="ping-running"]')).toBeNull();
     expectNoFailure();
   });

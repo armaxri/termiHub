@@ -76,6 +76,10 @@ describe("PingSweepPanel — large-range warning", () => {
 
     expect(q('[data-testid="ping-sweep-warn-modal"]')).not.toBeNull();
     expect(networkPingSweep).not.toHaveBeenCalled();
+    // The same warn look as Port check's "Large scan" (#9813).
+    expect(q('[data-testid="ping-sweep-warn-title-icon"]')?.classList).toContain(
+      "ui-confirm__title-icon--warn"
+    );
   });
 
   it("starts the sweep when the warning is confirmed", async () => {
