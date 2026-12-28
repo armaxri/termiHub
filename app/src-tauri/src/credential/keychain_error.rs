@@ -202,6 +202,27 @@ mod tests {
         )));
     }
 
+    /// keyring 4's keychain store reports these statuses as `NoStorageAccess`
+    /// (keyring 3 said `PlatformFailure`): the keychain answered, so the
+    /// store is not unreachable (#9902).
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_status_the_keychain_answered_is_never_unavailable() {
+        for code in [ERR_SEC_DUPLICATE_ITEM, -25244, -61] {
+            let e = KeyringError::NoStorageAccess(Box::new(
+                security_framework::base::Error::from_code(code),
+            ));
+            assert!(!is_unavailable(&e), "OSStatus {code}");
+        }
+        let duplicate = KeyringError::NoStorageAccess(Box::new(
+            security_framework::base::Error::from_code(ERR_SEC_DUPLICATE_ITEM),
+        ));
+        assert!(is_duplicate_item(&duplicate));
+        assert!(is_unavailable(&KeyringError::NoStorageAccess(Box::new(
+            security_framework::base::Error::from_code(-25291),
+        ))));
+    }
+
     #[cfg(target_os = "macos")]
     #[test]
     fn a_duplicate_item_is_recognized() {
