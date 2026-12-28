@@ -21,6 +21,7 @@ const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CHECKS: Record<string, string> = {
   outcomeSurfaceShowing: "components/Sidebar/outcomeSurface.ts",
   quietWhileShowing: "hooks/useHttpMonitorNotifications.ts",
+  pluginShownInPlace: "store/shownInPlace.ts",
 };
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
