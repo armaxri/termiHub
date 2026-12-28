@@ -338,7 +338,7 @@ pub fn export_config_to_portable(
 
 /// Import config from a portable `data/` directory into the current config directory.
 ///
-/// Stages the selected files from `src_dir` (see [`stage_import`]); they take
+/// Stages the selected files from `src_dir` (see `stage_import`); they take
 /// effect when the frontend restarts termiHub via
 /// [`crate::commands::backup::restart_after_backup_restore`].
 #[tauri::command]
