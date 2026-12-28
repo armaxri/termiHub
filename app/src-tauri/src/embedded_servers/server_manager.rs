@@ -989,10 +989,15 @@ impl<R: Runtime> EmbeddedServerManager<R> {
     }
 
     /// Clear a **desktop-hosted** server's access log and its request/error/top
-    /// counters. A no-op for a server with no desktop-hosted log.
-    pub fn clear_activity(&self, server_id: &str) -> Result<(), TerminalError> {
+    /// counters; with `up_to_seq`, only the entries up to that `seq` (#9830). A
+    /// no-op for a server with no desktop-hosted log.
+    pub fn clear_activity(
+        &self,
+        server_id: &str,
+        up_to_seq: Option<u64>,
+    ) -> Result<(), TerminalError> {
         if let Some(service) = self.lock_services()?.get(server_id) {
-            service.clear_activity();
+            service.clear_activity(up_to_seq);
         }
         Ok(())
     }
@@ -1195,18 +1200,20 @@ pub fn fetch_agent_activity(
     )
 }
 
-/// Clear an agent-hosted server's access log over the agent RPC (#3453). A
-/// no-op against an agent that predates the RPC. Blocking — call from
-/// `spawn_blocking`.
+/// Clear an agent-hosted server's access log over the agent RPC (#3453); with
+/// `up_to_seq`, only the entries up to that `seq` (#9830). A no-op against an
+/// agent that predates the RPC. Blocking — call from `spawn_blocking`.
 pub fn clear_agent_activity(
     client: &dyn AgentRpcClient,
     agent_id: &str,
     server_id: &str,
+    up_to_seq: Option<u64>,
 ) -> Result<(), TerminalError> {
     clear_agent_activity_via(
         agent_supports_activity(client, agent_id),
         |method, params| client.send_request(agent_id, method, params),
         server_id,
+        up_to_seq,
     )
 }
 
@@ -1244,12 +1251,14 @@ fn clear_agent_activity_via(
     supported: bool,
     send: impl FnOnce(&str, serde_json::Value) -> Result<serde_json::Value, TerminalError>,
     server_id: &str,
+    up_to_seq: Option<u64>,
 ) -> Result<(), TerminalError> {
     if !supported {
         return Ok(());
     }
     let params = serde_json::to_value(EmbeddedServerClearActivityParams {
         server_id: server_id.to_string(),
+        up_to_seq,
     })
     .map_err(|e| TerminalError::EmbeddedServerError(format!("Failed to build params: {e}")))?;
     match send(EMBEDDED_SERVER_CLEAR_ACTIVITY, params) {
@@ -1859,6 +1868,7 @@ mod tests {
             false,
             |_, _| panic!("must not call an agent lacking the capability"),
             "srv-1",
+            None,
         )
         .expect("no-op");
     }
@@ -1899,15 +1909,33 @@ mod tests {
                 Ok(serde_json::json!({ "cleared": true }))
             },
             "srv-9",
+            None,
         )
         .expect("ok");
         let (method, params) = seen.expect("rpc sent");
         assert_eq!(method, "embedded_server.clear_activity");
         assert_eq!(params, serde_json::json!({ "serverId": "srv-9" }));
+        // Clear only what was shown (#9830): the bound goes on the wire.
+        let mut seen = None;
+        clear_agent_activity_via(
+            true,
+            |_, params| {
+                seen = Some(params);
+                Ok(serde_json::json!({ "cleared": true }))
+            },
+            "srv-9",
+            Some(12),
+        )
+        .expect("ok");
+        assert_eq!(
+            seen.expect("rpc sent"),
+            serde_json::json!({ "serverId": "srv-9", "upToSeq": 12 })
+        );
         assert!(clear_agent_activity_via(
             true,
             |_, _| Err(TerminalError::RemoteError("x".into())),
-            "srv-9"
+            "srv-9",
+            None,
         )
         .is_err());
     }

@@ -144,6 +144,16 @@ describe("embeddedServerApi", () => {
       await clearEmbeddedServerActivity("srv-1");
       expect(mockedInvoke).toHaveBeenCalledWith("clear_embedded_server_activity", {
         serverId: "srv-1",
+        upToSeq: null,
+      });
+    });
+
+    it("clears the log only up to a seq (#9830)", async () => {
+      mockedInvoke.mockResolvedValue(undefined);
+      await clearEmbeddedServerActivity("srv-1", 41);
+      expect(mockedInvoke).toHaveBeenCalledWith("clear_embedded_server_activity", {
+        serverId: "srv-1",
+        upToSeq: 41,
       });
     });
   });

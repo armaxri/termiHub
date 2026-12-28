@@ -224,7 +224,7 @@ async fn activity_is_none_for_a_service_without_an_access_log() {
         .await
         .expect("monitor hosts on the agent");
     assert!(reg.activity("mon-1", None).await.is_none());
-    assert!(!reg.clear_activity("mon-1").await);
+    assert!(!reg.clear_activity("mon-1", None).await);
     assert!(reg.activity("ghost", None).await.is_none());
     reg.stop("mon-1").await;
 }

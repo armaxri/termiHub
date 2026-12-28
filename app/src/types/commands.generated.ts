@@ -303,7 +303,10 @@ export interface Commands {
     };
     result: unknown;
   };
-  clear_embedded_server_activity: { args: { serverId: string }; result: unknown };
+  clear_embedded_server_activity: {
+    args: { serverId: string; upToSeq: null | number };
+    result: unknown;
+  };
   clear_field_secrets: {
     args: {
       connectionId: string;

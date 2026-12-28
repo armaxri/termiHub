@@ -65,8 +65,11 @@ export interface EmbeddedServerActivityState {
   available: boolean;
   /** Last read error, if any. */
   error: string | null;
-  /** Clear the server's log (and the local buffer). */
-  clear: () => Promise<void>;
+  /**
+   * Clear the server's log (and the local buffer). With `upToSeq`, only the
+   * requests up to that `seq`: ones logged since then stay (#9830).
+   */
+  clear: (upToSeq?: number) => Promise<void>;
   /** Read it again now. */
   retry: () => Promise<void>;
 }
@@ -87,7 +90,13 @@ export function useEmbeddedServerActivity(
 
   const refresh = useCallback(async () => {
     try {
-      const next = await getEmbeddedServerActivity(serverId, viewRef.current.cursor);
+      const since = viewRef.current.cursor;
+      let next = await getEmbeddedServerActivity(serverId, since);
+      // The log was cleared since the last read: an incremental read misses the
+      // requests the clear kept (#9830), so read the whole log again.
+      if (next !== null && since > 0 && next.epoch !== viewRef.current.epoch) {
+        next = await getEmbeddedServerActivity(serverId, 0);
+      }
       if (next === null) {
         setAvailable(false);
         return;
@@ -109,12 +118,19 @@ export function useEmbeddedServerActivity(
     return () => clock.clearInterval(interval);
   }, [live, refresh]);
 
-  const clear = useCallback(async () => {
-    await clearEmbeddedServerActivity(serverId);
-    viewRef.current = { ...viewRef.current, entries: [], dropped: 0 };
-    setView(viewRef.current);
-    await refresh();
-  }, [serverId, refresh]);
+  const clear = useCallback(
+    async (upToSeq?: number) => {
+      await clearEmbeddedServerActivity(serverId, upToSeq);
+      const prev = viewRef.current;
+      // The requests logged after `upToSeq` stay (#9830); the read below sees
+      // the new epoch and reads the whole log again.
+      const kept = upToSeq === undefined ? [] : prev.entries.filter((e) => e.seq > upToSeq);
+      viewRef.current = { ...prev, entries: kept, dropped: 0 };
+      setView(viewRef.current);
+      await refresh();
+    },
+    [serverId, refresh]
+  );
 
   return { view, available, error, clear, retry: refresh };
 }

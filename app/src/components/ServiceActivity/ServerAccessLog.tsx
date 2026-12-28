@@ -191,13 +191,16 @@ export function ServerAccessLog({ serverId, live, hostAgent }: Props) {
 
   // Clear goes through the one delete-with-Undo flow (#9822, as #9687): the
   // requests go at once and come back on Undo; the log is cleared only once
-  // the Undo window ends. A failed clear shows them again and says why.
+  // the Undo window ends, and only up to the newest request shown now, so one
+  // that arrives during the window stays (#9830). A failed clear shows them
+  // again and says why.
   const handleClear = () => {
     const ids = shown.map((e) => accessLogEntryId(serverId, e.seq));
+    const upToSeq = Math.max(...shown.map((e) => e.seq));
     const deferred = deleteWithUndo({
       hidden: hiddenAccessLogEntries,
       id: ids,
-      commit: clear,
+      commit: () => clear(upToSeq),
       message: t("server.activity.cleared"),
       failureTitle: t("server.activity.clear.failed"),
       alreadyDeleted: t("server.activity.clear.already"),

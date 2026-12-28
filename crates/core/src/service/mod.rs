@@ -244,11 +244,12 @@ pub trait Service: Send {
         None
     }
 
-    /// Clear the service's access log and its counters. Returns whether the
-    /// service keeps a log at all (`false` by default, see
+    /// Clear the service's access log and its counters; with `up_to_seq`, only
+    /// the entries up to that `seq` (#9830). Returns whether the service keeps
+    /// a log at all (`false` by default, see
     /// [`access_activity`](Self::access_activity)).
     #[cfg(feature = "embedded-servers")]
-    fn clear_access_activity(&self) -> bool {
+    fn clear_access_activity(&self, _up_to_seq: Option<u64>) -> bool {
         false
     }
 

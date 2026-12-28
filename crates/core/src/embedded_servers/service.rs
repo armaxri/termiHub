@@ -249,9 +249,10 @@ impl EmbeddedServerService {
         self.activity.snapshot(since, &live)
     }
 
-    /// Clear the access log and its request/error/top counters.
-    pub fn clear_activity(&self) {
-        self.activity.clear();
+    /// Clear the access log and its request/error/top counters; with
+    /// `up_to_seq`, only the entries up to that `seq` (#9830).
+    pub fn clear_activity(&self, up_to_seq: Option<u64>) {
+        self.activity.clear(up_to_seq);
     }
 
     /// Emit a [`ServerState`] on the event channel as a `status` [`ServiceEvent`].
@@ -682,8 +683,8 @@ impl Service for EmbeddedServerService {
         Some(self.activity_snapshot(since))
     }
 
-    fn clear_access_activity(&self) -> bool {
-        self.clear_activity();
+    fn clear_access_activity(&self, up_to_seq: Option<u64>) -> bool {
+        self.clear_activity(up_to_seq);
         true
     }
 
@@ -1214,7 +1215,7 @@ mod tests {
         svc.start_with(http_config(0)).expect("restart");
         assert_eq!(svc.activity_snapshot(None).entries.len(), 1);
 
-        svc.clear_activity();
+        svc.clear_activity(None);
         let cleared = svc.activity_snapshot(None);
         assert!(cleared.entries.is_empty());
         assert_eq!(cleared.epoch, stopped.epoch + 1);

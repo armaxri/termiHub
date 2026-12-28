@@ -56,9 +56,15 @@ export async function getEmbeddedServerActivity(
   });
 }
 
-/** Clear a server's access log and its request/error/top counters. */
-export async function clearEmbeddedServerActivity(serverId: string): Promise<void> {
-  await invoke("clear_embedded_server_activity", { serverId });
+/**
+ * Clear a server's access log and its request/error/top counters; with
+ * `upToSeq`, only the requests up to that `seq` (#9830).
+ */
+export async function clearEmbeddedServerActivity(
+  serverId: string,
+  upToSeq?: number
+): Promise<void> {
+  await invoke("clear_embedded_server_activity", { serverId, upToSeq: upToSeq ?? null });
 }
 
 /** Start a server by ID. */

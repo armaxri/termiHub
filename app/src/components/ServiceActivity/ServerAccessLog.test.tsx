@@ -209,9 +209,61 @@ describe("ServerAccessLog", () => {
       await act(async () => {
         vi.advanceTimersByTime(UNDO_WINDOW_MS);
       });
-      expect(clearActivity).toHaveBeenCalledWith("srv-1");
+      expect(clearActivity).toHaveBeenCalledWith("srv-1", 2);
       expect(toastSuccess).not.toHaveBeenCalled();
       expect(q("server-activity-empty-srv-1")?.textContent).toBe("No requests yet");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a request that arrives during the Undo window once the log is cleared (#9830)", async () => {
+    vi.useFakeTimers();
+    try {
+      const late: AccessLogEntry = {
+        ...entries[0],
+        seq: 3,
+        path: "late.bin",
+        timestamp: "2026-09-26T10:00:05.000Z",
+      };
+      // A backend that keeps its log and clears it only up to the seq it is given.
+      let log = [...entries];
+      let epoch = 0;
+      getActivity.mockImplementation((_id: string, since: number) =>
+        Promise.resolve(
+          activity({
+            entries: log.filter((e) => e.seq > since),
+            latestSeq: Math.max(0, ...log.map((e) => e.seq)),
+            epoch,
+          })
+        )
+      );
+      clearActivity.mockImplementation((_id: string, upToSeq?: number) => {
+        log = log.filter((e) => upToSeq !== undefined && e.seq > upToSeq);
+        epoch += 1;
+        return Promise.resolve();
+      });
+      await renderPanel(true);
+
+      await clickClear();
+      expect(container.querySelectorAll("[data-testid^='server-activity-row-']")).toHaveLength(0);
+
+      // A request arrives inside the Undo window and is shown.
+      log = [...log, late];
+      await act(async () => {
+        vi.advanceTimersByTime(1500);
+      });
+      expect(q("server-activity-row-3")).not.toBeNull();
+
+      await act(async () => {
+        vi.advanceTimersByTime(UNDO_WINDOW_MS);
+      });
+      // Only what was shown when Clear was pressed is cleared.
+      expect(clearActivity).toHaveBeenCalledWith("srv-1", 2);
+      expect(log.map((e) => e.seq)).toEqual([3]);
+      const rows = container.querySelectorAll("[data-testid^='server-activity-row-']");
+      expect(rows).toHaveLength(1);
+      expect(rows[0].getAttribute("data-testid")).toBe("server-activity-row-3");
     } finally {
       vi.useRealTimers();
     }

@@ -2,7 +2,7 @@
 
 Protocol specification for communication between the termiHub desktop app and remote agents.
 
-**Protocol version**: 0.67.0 (see [Protocol Versioning](#protocol-versioning))
+**Protocol version**: 0.68.0 (see [Protocol Versioning](#protocol-versioning))
 
 ---
 
@@ -355,7 +355,7 @@ Notifications have **no `id` field** and do not expect a response.
 
 ## Protocol Versioning
 
-The current protocol version is **0.67.0**: `AGENT_PROTOCOL_VERSION` in
+The current protocol version is **0.68.0**: `AGENT_PROTOCOL_VERSION` in
 `crates/agent/src/handler/dispatch.rs`. Versions follow [Semantic Versioning](https://semver.org/)
 (`MAJOR.MINOR.PATCH`).
 
@@ -4456,10 +4456,15 @@ Clear an agent-hosted embedded server's access log and its request / error / top
 {
   "jsonrpc": "2.0",
   "method": "embedded_server.clear_activity",
-  "params": { "serverId": "srv-1730000000000-a1b2" },
+  "params": { "serverId": "srv-1730000000000-a1b2", "upToSeq": 41 },
   "id": 55
 }
 ```
+
+| Param      | Type      | Description                                                                                                                                                                                                                                |
+| ---------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `serverId` | `string`  | The hosted server's instance id                                                                                                                                                                                                            |
+| `upToSeq`  | `number?` | Clear only entries with a `seq` at or below this one (0.68.0): the requests shown when Clear was pressed. Later entries stay, and the counters count only them. The whole log when absent; an agent older than 0.68.0 clears the whole log |
 
 **Response:**
 
