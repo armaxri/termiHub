@@ -877,6 +877,11 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
   after `ROW_JUST_SAVED_MS`. It is a wash only, never a bar, so it never reads as a second
   selected row; under reduced motion it stays static until the list unmarks it.
 - Status is a `StatusDot`.
+- **In a tab panel** (Wake-on-LAN's saved devices, #9739) the shared rows keep their sidebar
+  size: their list takes the `ui-panel-list` class (`ui/row.css`), which stops it at
+  `--panel-list-max-width`, so a row's hover action and "…" stay near its name instead of at the
+  tab's far edge. The list's first-use empty takes the same class. No panel sets a width of its
+  own for its rows.
 
 ### Row menu and keys
 
@@ -891,11 +896,14 @@ show the same items (#7908).
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
 | Shift+F10, the Menu key  | Opens the row menu                                                                                                        |
 | F2                       | Renames inline, wherever the item has a name                                                                              |
-| Enter, or "Edit…"        | Opens the editor (launches, for a launch item)                                                                            |
+| Enter, or "Edit…"        | Opens the editor (launches, for a launch item; opens the checks page, in Monitors)                                        |
 | Delete                   | Deletes, through the delete flow below                                                                                    |
 | Space                    | Runs or stops: the row's hover action (Connect, Start / Stop, Run / Stop, Switch on / off, Pause / Resume), `ROW_RUN_KEY` |
 | Arrow keys, Home and End | Move through the rows (roving focus)                                                                                      |
 
+- **Monitors' Enter is an explicit exception**: in the Network tools sidebar's Monitors list,
+  Enter (and a click) opens the monitor's checks page, its Open action, not the editor. Like a
+  launch item, a monitor treats Open as its own action; "Edit…" stays in its menu.
 - **Connect entries**: every row you connect to (a saved connection, a favorite, an agent's
   connection, a recent session) opens its menu with "Connect", then "Connect in new panel", from
   one component, `ConnectMenuItems` (`app/src/components/Sidebar/ConnectMenuItems.tsx`, #8201).
