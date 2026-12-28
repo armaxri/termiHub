@@ -12,7 +12,8 @@ import { FileEditor } from "./FileEditor";
 import type { EditorTabMeta } from "@/types/terminal";
 import { fakeBackend, type CommandHandlers, type FakeBackend } from "@/test/fakeBackend";
 import type { FileEntry } from "@/types/generated/FileEntry";
-import { withTooltip } from "@/test/tooltip";
+import { tooltipOf, withTooltip } from "@/test/tooltip";
+import { offReasonOf } from "@/test/offReason";
 
 vi.mock("@monaco-editor/react", () => ({
   default: ({
@@ -138,8 +139,10 @@ describe("FileEditor — local read-only file (#8664)", () => {
 
     editContent("127.0.0.1 localhost\n10.0.0.1 edited\n");
     const save = query("file-editor-save") as HTMLButtonElement;
-    expect(save.disabled).toBe(true);
-    expect(save.title).toContain("Save a copy…");
+    expect(save.getAttribute("aria-disabled")).toBe("true");
+    expect(save.hasAttribute("title")).toBe(false);
+    expect(offReasonOf(save)).toContain("Save a copy…");
+    expect(tooltipOf(save)).toContain("Save a copy…");
   });
 
   it("shows no badge for a writable local file", async () => {
@@ -166,11 +169,16 @@ describe("FileEditor — Save with sudo… (#8664)", () => {
 
     const button = query("file-editor-save-with-sudo") as HTMLButtonElement;
     expect(button.textContent).toBe("Save with sudo…");
-    expect(button.title).toMatch(/^Saves with root privileges on /);
+    expect(button.hasAttribute("title")).toBe(false);
+    // Nothing to save yet: plainly off, no reason to give (#9873).
     expect(button.disabled).toBe(true);
+    expect(offReasonOf(button)).toBeNull();
 
     editContent("127.0.0.1 localhost\n10.0.0.1 edited\n");
-    expect((query("file-editor-save-with-sudo") as HTMLButtonElement).disabled).toBe(false);
+    const on = query("file-editor-save-with-sudo") as HTMLButtonElement;
+    expect(on.disabled).toBe(false);
+    // Its hint is the shared tooltip (#9873).
+    expect(tooltipOf(on)).toMatch(/^Saves with root privileges on /);
   });
 
   it("has a banner that offers the same Save with sudo… route", async () => {
@@ -198,8 +206,9 @@ describe("FileEditor — read-only for its encoding and its permissions", () => 
     expect(query("file-editor-readonly-banner")).toBeNull();
     expect(query("file-editor-save-with-sudo")).toBeNull();
     const save = query("file-editor-save") as HTMLButtonElement;
-    expect(save.disabled).toBe(true);
-    expect(save.title).toContain("isn't UTF-8");
+    expect(save.getAttribute("aria-disabled")).toBe("true");
+    expect(save.hasAttribute("title")).toBe(false);
+    expect(offReasonOf(save)).toContain("isn't UTF-8");
   });
 });
 

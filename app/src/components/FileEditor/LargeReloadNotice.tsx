@@ -48,7 +48,7 @@ export function LargeReloadNotice({ size, location, onReload, onDismiss }: Large
           size="sm"
           icon={<RotateCcw size={ICON_SIZE.sm} />}
           onClick={onReload}
-          title="Load the current contents despite the size"
+          tooltip="Load the current contents despite the size"
           data-testid="file-editor-large-reload-anyway"
         >
           Reload anyway

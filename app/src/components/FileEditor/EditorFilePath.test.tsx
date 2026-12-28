@@ -34,7 +34,13 @@ describe("EditorFilePath (#8309)", () => {
     expect(el.textContent?.endsWith(name)).toBe(true);
     expect(el.textContent?.endsWith("/")).toBe(false);
     expect(el.getAttribute("dir")).toBe("ltr");
-    expect(el.title).toBe(path);
+    // The path names itself through `CutName`, not a title of its own (#9873).
+    expect(el.hasAttribute("title")).toBe(false);
+  });
+
+  it("names a long path in full in the shared tooltip once cut (#9873)", () => {
+    const el = renderPath("/etc/nginx/sites-available/build.example.com.conf");
+    expect(el.querySelector(".ui-truncate--middle[data-full-text-tooltip]")).not.toBeNull();
   });
 
   it("keeps the file name whole in the uncut tail", () => {

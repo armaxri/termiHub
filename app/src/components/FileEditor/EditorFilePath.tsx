@@ -20,18 +20,13 @@ export interface EditorFilePathProps {
 /**
  * The editor toolbar's file path (#8309): left to right exactly as it is, the
  * leading `/` first, cut in its middle when it does not fit so the file name
- * stays visible, and named in full as its tooltip. It replaces a
+ * stays visible, and named in full in the shared tooltip once cut (#9873). It replaces a
  * `direction: rtl` cut that moved the neutral leading `/` to the end.
  */
 export function EditorFilePath({ path }: EditorFilePathProps) {
   return (
-    <span
-      className="file-editor__filepath"
-      dir="ltr"
-      title={path}
-      data-testid="file-editor-filepath"
-    >
-      <CutName text={path} tailStart={editorPathTailStart(path)} />
+    <span className="file-editor__filepath" dir="ltr" data-testid="file-editor-filepath">
+      <CutName text={path} tailStart={editorPathTailStart(path)} tooltip side="bottom" />
     </span>
   );
 }

@@ -14,7 +14,7 @@ import type { ElevatedWriteResult } from "@/types/generated/ElevatedWriteResult"
 import type { Writability } from "@/types/generated/Writability";
 import type { Commands } from "@/types/commands.generated";
 import { utf8Base64 } from "@/test/fileBytes";
-import { withTooltip } from "@/test/tooltip";
+import { tooltipOf, withTooltip } from "@/test/tooltip";
 
 // Render Monaco as a plain textarea so the editor mounts in jsdom and we can
 // drive content changes through its onChange.
@@ -365,7 +365,8 @@ describe("FileEditor — read-only badge + banner (#1325)", () => {
 
     const badge = query("file-editor-readonly-badge");
     expect(badge).not.toBeNull();
-    expect(badge?.getAttribute("title") ?? "").toContain("rw-r--r--");
+    expect(badge?.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(badge ?? null) ?? "").toContain("rw-r--r--");
     expect(query("file-editor-readonly-banner")).not.toBeNull();
   });
 
@@ -1208,10 +1209,12 @@ describe("FileEditor — SFTP-only read-only fallback (#1330)", () => {
     // Save is present but disabled — even after an edit (a direct save can't succeed).
     const saveBtn = query("file-editor-save") as HTMLButtonElement;
     expect(saveBtn).not.toBeNull();
-    expect(saveBtn.disabled).toBe(true);
+    expect(saveBtn.getAttribute("aria-disabled")).toBe("true");
     editContent("127.0.0.1 localhost\nedited\n");
     await flush();
-    expect((query("file-editor-save") as HTMLButtonElement).disabled).toBe(true);
+    expect((query("file-editor-save") as HTMLButtonElement).getAttribute("aria-disabled")).toBe(
+      "true"
+    );
 
     // Save a copy is offered instead; no Download of the original (#8662).
     expect(query("file-editor-save-copy")).not.toBeNull();
@@ -1582,7 +1585,8 @@ describe("FileEditor — SFTP-backed session tab reaches SFTP parity (#2420)", (
     expect(commands().filter((c) => c.startsWith("sftp_"))).toEqual([]);
     const badge = query("file-editor-readonly-badge");
     expect(badge).not.toBeNull();
-    expect(badge?.getAttribute("title") ?? "").toContain("rw-r--r--");
+    expect(badge?.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(badge ?? null) ?? "").toContain("rw-r--r--");
   });
 
   it("offers 'Save with sudo…' for a read-only file on an exec-capable session", async () => {
@@ -1636,7 +1640,9 @@ describe("FileEditor — SFTP-backed session tab reaches SFTP parity (#2420)", (
     const banner = query("file-editor-readonly-banner");
     expect(banner?.textContent ?? "").toMatch(/can't save with sudo/i);
     expect(query("file-editor-save-with-sudo")).toBeNull();
-    expect((query("file-editor-save") as HTMLButtonElement).disabled).toBe(true);
+    expect((query("file-editor-save") as HTMLButtonElement).getAttribute("aria-disabled")).toBe(
+      "true"
+    );
     expect(query("file-editor-save-copy")).not.toBeNull();
     expect(query("file-editor-download")).toBeNull();
   });
@@ -1737,7 +1743,9 @@ describe("FileEditor — FTP writability hint + editing limits", () => {
     expect(query("file-editor-readonly-badge")).not.toBeNull();
     const banner = query("file-editor-readonly-banner");
     expect(banner?.textContent).toContain("read-only for your login");
-    expect((query("file-editor-save") as HTMLButtonElement).disabled).toBe(true);
+    expect((query("file-editor-save") as HTMLButtonElement).getAttribute("aria-disabled")).toBe(
+      "true"
+    );
     // No SFTP-only affordances on a byte-based backend.
     expect(query("file-editor-save-with-sudo")).toBeNull();
     // The unknown-writability note is not shown once the answer is known.
@@ -1785,7 +1793,8 @@ describe("FileEditor — FTP writability hint + editing limits", () => {
     await flush();
 
     const badge = query("file-editor-ftp-badge");
-    expect(badge?.getAttribute("title")).toContain("re-upload the whole file");
+    expect(badge?.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(badge ?? null) ?? "").toContain("re-upload the whole file");
     expect(query("file-editor-ftp-note")).toBeNull();
     expect(query("file-editor-readonly-badge")).toBeNull();
     expect(query("file-editor-readonly-banner")).toBeNull();

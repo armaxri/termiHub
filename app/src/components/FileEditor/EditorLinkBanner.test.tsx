@@ -1,6 +1,7 @@
 import { vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { withTooltip } from "@/test/tooltip";
 import { EditorLinkBanner } from "./EditorLinkBanner";
 
 let container: HTMLDivElement;
@@ -23,7 +24,9 @@ describe("EditorLinkBanner glyph (#8275)", () => {
     (link) => {
       act(() =>
         root.render(
-          <EditorLinkBanner link={link} host="box" dirty={false} onSaveLocalCopy={() => {}} />
+          withTooltip(
+            <EditorLinkBanner link={link} host="box" dirty={false} onSaveLocalCopy={() => {}} />
+          )
         )
       );
       const banner = container.querySelector("[data-testid='file-editor-link-banner']");
@@ -43,13 +46,15 @@ describe("EditorLinkBanner Reconnect (#8314)", () => {
       const onReconnect = vi.fn();
       act(() =>
         root.render(
-          <EditorLinkBanner
-            link={link}
-            host="box"
-            dirty={false}
-            onSaveLocalCopy={() => {}}
-            onReconnect={onReconnect}
-          />
+          withTooltip(
+            <EditorLinkBanner
+              link={link}
+              host="box"
+              dirty={false}
+              onSaveLocalCopy={() => {}}
+              onReconnect={onReconnect}
+            />
+          )
         )
       );
       const banner = container.querySelector("[data-testid='file-editor-link-banner']");
@@ -69,13 +74,15 @@ describe("EditorLinkBanner Reconnect (#8314)", () => {
     const onReconnect = vi.fn();
     act(() =>
       root.render(
-        <EditorLinkBanner
-          link={link}
-          host="box"
-          dirty
-          onSaveLocalCopy={() => {}}
-          onReconnect={onReconnect}
-        />
+        withTooltip(
+          <EditorLinkBanner
+            link={link}
+            host="box"
+            dirty
+            onSaveLocalCopy={() => {}}
+            onReconnect={onReconnect}
+          />
+        )
       )
     );
     const btn = container.querySelector<HTMLButtonElement>(
@@ -89,19 +96,23 @@ describe("EditorLinkBanner Reconnect (#8314)", () => {
   it("offers none while reconnecting or without a session to reconnect", () => {
     act(() =>
       root.render(
-        <EditorLinkBanner
-          link="reconnecting"
-          host="box"
-          dirty={false}
-          onSaveLocalCopy={() => {}}
-          onReconnect={() => {}}
-        />
+        withTooltip(
+          <EditorLinkBanner
+            link="reconnecting"
+            host="box"
+            dirty={false}
+            onSaveLocalCopy={() => {}}
+            onReconnect={() => {}}
+          />
+        )
       )
     );
     expect(container.querySelector("[data-testid='file-editor-link-reconnect']")).toBeNull();
     act(() =>
       root.render(
-        <EditorLinkBanner link="ended" host="box" dirty={false} onSaveLocalCopy={() => {}} />
+        withTooltip(
+          <EditorLinkBanner link="ended" host="box" dirty={false} onSaveLocalCopy={() => {}} />
+        )
       )
     );
     expect(container.querySelector("[data-testid='file-editor-link-reconnect']")).toBeNull();
@@ -116,14 +127,16 @@ describe("EditorLinkBanner session lost for good (#9004)", () => {
       const onReconnect = vi.fn();
       act(() =>
         root.render(
-          <EditorLinkBanner
-            link={link}
-            host="box"
-            dirty
-            onSaveLocalCopy={() => {}}
-            onReconnect={onReconnect}
-            onStartNewShell={onStartNewShell}
-          />
+          withTooltip(
+            <EditorLinkBanner
+              link={link}
+              host="box"
+              dirty
+              onSaveLocalCopy={() => {}}
+              onReconnect={onReconnect}
+              onStartNewShell={onStartNewShell}
+            />
+          )
         )
       );
       const banner = container.querySelector("[data-testid='file-editor-link-banner']");
@@ -148,7 +161,9 @@ describe("EditorLinkBanner session lost for good (#9004)", () => {
   it("never asks for a Reconnect it does not offer", () => {
     act(() =>
       root.render(
-        <EditorLinkBanner link="ended" host="box" dirty={false} onSaveLocalCopy={() => {}} />
+        withTooltip(
+          <EditorLinkBanner link="ended" host="box" dirty={false} onSaveLocalCopy={() => {}} />
+        )
       )
     );
     const banner = container.querySelector("[data-testid='file-editor-link-banner']");

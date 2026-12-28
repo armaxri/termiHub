@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import React from "react";
 import { createRoot, Root } from "react-dom/client";
+import { withTooltip } from "@/test/tooltip";
 
 import { CompareDialog, releaseDiffModels } from "./CompareDialog";
 
@@ -41,17 +42,19 @@ let root: Root;
 function renderDialog(open: boolean) {
   act(() =>
     root.render(
-      <CompareDialog
-        open={open}
-        fileName="notes.txt"
-        location={{ on: "on disk", from: "disk" }}
-        theirs="theirs"
-        yours="yours"
-        theme="vs-dark"
-        onReload={vi.fn()}
-        onKeep={vi.fn()}
-        onClose={vi.fn()}
-      />
+      withTooltip(
+        <CompareDialog
+          open={open}
+          fileName="notes.txt"
+          location={{ on: "on disk", from: "disk" }}
+          theirs="theirs"
+          yours="yours"
+          theme="vs-dark"
+          onReload={vi.fn()}
+          onKeep={vi.fn()}
+          onClose={vi.fn()}
+        />
+      )
     )
   );
 }

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import React from "react";
 import { createRoot, Root } from "react-dom/client";
+import { withTooltip } from "@/test/tooltip";
 import { invoke } from "@tauri-apps/api/core";
 import { useAppStore } from "@/store/appStore";
 import { FileEditor } from "./FileEditor";
@@ -98,12 +99,14 @@ let root: Root;
 function render(supersededByZoom: boolean) {
   act(() => {
     root.render(
-      <FileEditor
-        tabId={TAB_ID}
-        meta={LOCAL_META}
-        isVisible={!supersededByZoom}
-        supersededByZoom={supersededByZoom}
-      />
+      withTooltip(
+        <FileEditor
+          tabId={TAB_ID}
+          meta={LOCAL_META}
+          isVisible={!supersededByZoom}
+          supersededByZoom={supersededByZoom}
+        />
+      )
     );
   });
 }

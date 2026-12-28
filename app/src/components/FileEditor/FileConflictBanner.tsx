@@ -54,7 +54,7 @@ export function FileConflictBanner({
             size="sm"
             icon={<GitCompareArrows size={ICON_SIZE.sm} />}
             onClick={onCompare}
-            title={`Show your text next to the version ${location.on}`}
+            tooltip={`Show your text next to the version ${location.on}`}
             data-testid="file-editor-disk-changed-compare"
           >
             Compare
@@ -64,7 +64,7 @@ export function FileConflictBanner({
             size="sm"
             icon={<RotateCcw size={ICON_SIZE.sm} />}
             onClick={onReload}
-            title={`Load the version ${location.on}. Undo brings your edits back.`}
+            tooltip={`Load the version ${location.on}. Undo brings your edits back.`}
             data-testid="file-editor-disk-changed-reload"
           >
             {`Reload from ${location.from}`}
@@ -74,7 +74,7 @@ export function FileConflictBanner({
             size="sm"
             icon={<FileEdit size={ICON_SIZE.sm} />}
             onClick={onKeep}
-            title={`Keep your edits; your next save writes over the version ${location.on}`}
+            tooltip={`Keep your edits; your next save writes over the version ${location.on}`}
             data-testid="file-editor-disk-changed-keep"
           >
             Keep my changes

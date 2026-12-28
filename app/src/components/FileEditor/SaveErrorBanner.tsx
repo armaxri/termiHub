@@ -73,7 +73,7 @@ export function SaveErrorBanner({
           {reconnect && (
             <ReconnectAndRetryButton
               onClick={reconnect}
-              title="Reconnect the session, then save the file again"
+              tooltip="Reconnect the session, then save the file again"
               testId="file-editor-save-error-reconnect"
             />
           )}
@@ -83,7 +83,7 @@ export function SaveErrorBanner({
               size="sm"
               icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
               onClick={retry}
-              title={`Try the ${failure.verb} again`}
+              tooltip={`Try the ${failure.verb} again`}
               data-testid="file-editor-save-error-retry"
             >
               Retry
@@ -95,7 +95,6 @@ export function SaveErrorBanner({
               size="sm"
               icon={<ShieldCheck size={ICON_SIZE.sm} />}
               onClick={onRetryWithSudo}
-              title="Retry this save with sudo"
               data-testid="file-editor-save-error-retry-sudo"
             >
               Retry with sudo
@@ -107,7 +106,7 @@ export function SaveErrorBanner({
               size="sm"
               icon={<MonitorDown size={ICON_SIZE.sm} />}
               onClick={onSaveLocalCopy}
-              title="Write your current text to a file on this computer"
+              tooltip="Write your current text to a file on this computer"
               data-testid="file-editor-save-error-save-local"
             >
               Save a copy on this computer…

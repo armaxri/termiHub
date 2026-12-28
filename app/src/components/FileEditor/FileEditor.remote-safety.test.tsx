@@ -10,7 +10,8 @@ import { fakeBackend, type FakeBackend } from "@/test/fakeBackend";
 import { __emitSessionViewForTest, type ProjectedSessionLifecycle } from "@/store/sessionBridge";
 import { save } from "@/services/nativeDialog";
 import { getLayoutTabGroups } from "@/store/layoutSelectors";
-import { withTooltip } from "@/test/tooltip";
+import { tooltipOf, withTooltip } from "@/test/tooltip";
+import { offReasonOf } from "@/test/offReason";
 
 vi.mock("@/services/nativeDialog", () => ({ open: vi.fn(), save: vi.fn() }));
 vi.mock("@/store/layoutSelectors", async () => {
@@ -468,10 +469,30 @@ describe("FileEditor — connection state (#7097)", () => {
 
     expect(query("file-editor-link-badge")?.textContent).toBe("Reconnecting…");
     expect(query("file-editor-link-banner")?.textContent).toMatch(/Your changes are kept/);
+    // Off with a reason (#9873): focusable, saying why in the shared tooltip.
     const saveBtn = query("file-editor-save") as HTMLButtonElement;
-    expect(saveBtn.disabled).toBe(true);
-    expect(saveBtn.title).toMatch(/connection is back/);
+    expect(saveBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(saveBtn.disabled).toBe(false);
+    expect(saveBtn.hasAttribute("title")).toBe(false);
+    expect(offReasonOf(saveBtn)).toMatch(/connection is back/);
+    expect(tooltipOf(saveBtn)).toMatch(/connection is back/);
     expect(query("file-editor-link-save-local")).not.toBeNull();
+  });
+
+  it("says why Save is off once the connection is lost (#9873)", async () => {
+    render();
+    await flush();
+    editContent("key = 1\nwork\n");
+    await flush();
+
+    lifecycle("sessionLost");
+    await flush();
+
+    const saveBtn = query("file-editor-save") as HTMLButtonElement;
+    expect(saveBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(saveBtn.getAttribute("aria-describedby")).toBeTruthy();
+    expect(offReasonOf(saveBtn)).toBe("Save is unavailable: the connection was lost");
+    expect(tooltipOf(saveBtn)).toBe("Save is unavailable: the connection was lost");
   });
 
   it("says why Save and close did not save while the link is down (#8663)", async () => {
@@ -630,7 +651,7 @@ describe("FileEditor — Reconnect (#8314)", () => {
     expect(currentModelValue).toBe("key = 1\nunsaved work\n");
     expect((query("mock-monaco") as HTMLTextAreaElement).value).toBe("key = 1\nunsaved work\n");
     expect(query("file-editor-link-save-local")).not.toBeNull();
-    expect((query("file-editor-save") as HTMLButtonElement).disabled).toBe(true);
+    expect(query("file-editor-save")?.getAttribute("aria-disabled")).toBe("true");
 
     await click("file-editor-link-new-shell");
     expect(startFreshShellForTab).toHaveBeenCalledWith(OWNER_TAB);
