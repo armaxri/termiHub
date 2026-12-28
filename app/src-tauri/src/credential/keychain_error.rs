@@ -1,4 +1,4 @@
-//! Describe and classify the `keyring` errors of the OS keychain store
+//! Describe and classify the `keyring-core` errors of the OS keychain store
 //! (#5514).
 //!
 //! A bare "Failed to read OS keychain entry" says nothing about *why*, so every
@@ -14,7 +14,7 @@
 //! index whether such an item is one of its own secrets (fail closed) or a
 //! leftover it never wrote (absent).
 
-use keyring::Error as KeyringError;
+use keyring_core::Error as KeyringError;
 
 /// `errSecUserCanceled`: the user declined the keychain access prompt.
 pub(crate) const ERR_SEC_USER_CANCELED: i32 = -128;

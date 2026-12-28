@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use termihub_core::util::quote_name::quote_name;
 
 use anyhow::{anyhow, Context, Result};
-use keyring::{Entry, Error as KeyringError};
+use keyring_core::{Entry, Error as KeyringError};
 use tracing::{debug, info, warn};
 use zeroize::Zeroize;
 
@@ -13,6 +13,7 @@ use super::keychain_error;
 use super::keychain_index::KeychainKeyIndex;
 use super::keychain_namespace::{KeychainNamespace, IS_ISOLATED_BUILD};
 use super::keychain_unread::{PlatformUnreadItems, UnreadItems};
+use super::keyring_backend::open_entry;
 use super::keyring_thread::off_runtime;
 use super::read_error::{CredentialReadErrorKind, StoreReadFailure};
 use super::types::{CredentialKey, CredentialStoreStatus, CredentialType};
@@ -89,8 +90,9 @@ impl ItemPolicy {
     }
 }
 
-/// Credential store backed by the native OS credential store via the
-/// [`keyring`](https://crates.io/crates/keyring) crate.
+/// Credential store backed by the native OS credential store via
+/// [`keyring-core`](https://crates.io/crates/keyring-core) and the platform
+/// store of `keyring_backend`.
 ///
 /// Maps to the macOS Keychain, the Windows Credential Manager, and the Linux
 /// Secret Service depending on the platform. Each credential is stored as a
@@ -103,11 +105,9 @@ impl ItemPolicy {
 /// store cannot be reached (no Secret Service on Linux, no keychain), which
 /// it reports as [`CredentialStoreStatus::Unavailable`] (#6964).
 ///
-/// Resolved [`keyring::Entry`] handles are cached per account name. A single
-/// `Entry` is reused across `get`/`set`/`remove` for the same credential, which
-/// is required for the `keyring` `mock` backend (it keeps state per `Entry`
-/// rather than globally by service/account) and is harmless for the real
-/// platform backends, where an `Entry` is just a lightweight handle.
+/// Resolved [`keyring_core::Entry`] handles are cached per account name. A
+/// single `Entry` is reused across `get`/`set`/`remove` for the same
+/// credential; an `Entry` is just a lightweight handle.
 ///
 /// Each keyring call runs through `off_runtime`, since the store is also used
 /// from async commands and a keyring call on a Tokio worker panics on Linux
@@ -377,7 +377,7 @@ impl OsKeychainStore {
         }
     }
 
-    /// Return a cached [`keyring::Entry`] for the given credential key,
+    /// Return a cached [`keyring_core::Entry`] for the given credential key,
     /// creating and caching it on first use.
     ///
     /// The account name is the canonical `"<connection-id>:<type>"` rendering of
@@ -387,14 +387,14 @@ impl OsKeychainStore {
             .with_context(|| format!("Failed to open OS keychain entry for {key}"))
     }
 
-    /// Return the cached [`keyring::Entry`] of `account`, creating it on
+    /// Return the cached [`keyring_core::Entry`] of `account`, creating it on
     /// first use.
     fn entry_for_account(&self, account: &str) -> Result<Arc<Entry>> {
         let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(entry) = entries.get(account) {
             return Ok(entry.clone());
         }
-        let entry = Arc::new(Entry::new(&self.service, account)?);
+        let entry = Arc::new(open_entry(&self.service, account)?);
         entries.insert(account.to_string(), entry.clone());
         Ok(entry)
     }
@@ -629,12 +629,15 @@ pub(crate) mod test_support {
     /// must not run concurrently. This mutex serializes them across modules.
     static MOCK_LOCK: Mutex<()> = Mutex::new(());
 
-    /// Install the process-global `keyring` mock backend for the duration of a
-    /// test. The returned guard must be held for the whole test body so the
-    /// mock is not swapped out from under a concurrently running test.
+    /// Install a fresh, empty `keyring-core` mock store as the process-global
+    /// default for the duration of a test. The returned guard must be held for
+    /// the whole test body so the mock is not swapped out from under a
+    /// concurrently running test.
     pub(crate) fn install_mock() -> MutexGuard<'static, ()> {
         let guard = MOCK_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        keyring::set_default_credential_builder(keyring::mock::default_credential_builder());
+        keyring_core::set_default_store(
+            keyring_core::mock::Store::new().expect("the keyring-core mock store"),
+        );
         guard
     }
 
@@ -645,7 +648,9 @@ pub(crate) mod test_support {
     /// the real keyring.
     pub(crate) fn install_platform() -> MutexGuard<'static, ()> {
         let guard = MOCK_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        keyring::set_default_credential_builder(keyring::default::default_credential_builder());
+        keyring_core::set_default_store(
+            crate::credential::keyring_backend::platform_store().expect("the platform store"),
+        );
         guard
     }
 }
@@ -746,7 +751,7 @@ mod tests {
 
     /// Arm `entry`'s mock to fail its next operation with `error`.
     fn arm(entry: &Entry, error: KeyringError) {
-        let mock: &keyring::mock::MockCredential = entry.get_credential().downcast_ref().unwrap();
+        let mock: &keyring_core::mock::Cred = entry.as_any().downcast_ref().unwrap();
         mock.set_error(error);
     }
 
@@ -917,7 +922,7 @@ mod tests {
         store.set(&key, "secret").unwrap();
 
         let entry = store.entry(&key).unwrap();
-        let mock: &keyring::mock::MockCredential = entry.get_credential().downcast_ref().unwrap();
+        let mock: &keyring_core::mock::Cred = entry.as_any().downcast_ref().unwrap();
         mock.set_error(KeyringError::PlatformFailure("denied".into()));
         assert!(store.remove(&key).is_err());
 
@@ -965,7 +970,7 @@ mod tests {
     /// test can tell whether anything touched the keychain.
     fn arm_failure(store: &OsKeychainStore, key: &CredentialKey) {
         let entry = store.entry(key).unwrap();
-        let mock: &keyring::mock::MockCredential = entry.get_credential().downcast_ref().unwrap();
+        let mock: &keyring_core::mock::Cred = entry.as_any().downcast_ref().unwrap();
         mock.set_error(KeyringError::PlatformFailure("touched".into()));
     }
 

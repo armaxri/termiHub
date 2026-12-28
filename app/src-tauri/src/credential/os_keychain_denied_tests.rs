@@ -7,7 +7,7 @@
 //! did write stays fail-closed. The `keyring` mock stands in for the keychain
 //! and returns the error class the real keychain returns.
 
-use keyring::Error as KeyringError;
+use keyring_core::Error as KeyringError;
 
 use super::test_support::install_mock;
 use super::*;
@@ -24,7 +24,7 @@ fn status_error(code: i32) -> KeyringError {
 /// macOS status `code`.
 fn arm_status(store: &OsKeychainStore, key: &CredentialKey, code: i32) {
     let entry = store.entry(key).unwrap();
-    let mock: &keyring::mock::MockCredential = entry.get_credential().downcast_ref().unwrap();
+    let mock: &keyring_core::mock::Cred = entry.as_any().downcast_ref().unwrap();
     mock.set_error(status_error(code));
 }
 
@@ -141,11 +141,11 @@ struct FakeUnread {
 }
 
 impl crate::credential::keychain_unread::UnreadItems for FakeUnread {
-    fn applies_to(&self, _entry: &keyring::Entry) -> bool {
+    fn applies_to(&self, _entry: &keyring_core::Entry) -> bool {
         true
     }
 
-    fn delete(&self, entry: &keyring::Entry) -> Result<bool, i32> {
+    fn delete(&self, entry: &keyring_core::Entry) -> Result<bool, i32> {
         if let Some(code) = self.fail_with {
             return Err(code);
         }
