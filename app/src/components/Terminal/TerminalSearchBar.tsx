@@ -159,6 +159,29 @@ export function TerminalSearchBar({ tabId }: TerminalSearchBarProps) {
     }
   }, [tabId, query, invalid, results, caseSensitive, useRegex, wholeWord, findPrevious]);
 
+  // Find next / previous in terminal (#9864) step from the terminal without
+  // taking focus; with nothing searched yet the field takes focus instead.
+  useEffect(() => {
+    if (!visible) return;
+    const onStep = (step: () => void) => (e: Event) => {
+      if ((e as CustomEvent<{ tabId: string }>).detail?.tabId !== tabId) return;
+      if (query) {
+        step();
+        return;
+      }
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    };
+    const next = onStep(handleFindNext);
+    const previous = onStep(handleFindPrevious);
+    window.addEventListener("termihub:find-next-in-terminal", next);
+    window.addEventListener("termihub:find-previous-in-terminal", previous);
+    return () => {
+      window.removeEventListener("termihub:find-next-in-terminal", next);
+      window.removeEventListener("termihub:find-previous-in-terminal", previous);
+    };
+  }, [visible, tabId, query, handleFindNext, handleFindPrevious]);
+
   // The query is kept (not cleared) so reopening the bar restores it.
   const handleClose = useCallback(() => {
     setVisible(tabId, false);
@@ -205,6 +228,18 @@ export function TerminalSearchBar({ tabId }: TerminalSearchBarProps) {
         e.preventDefault();
         inputRef.current?.focus();
         inputRef.current?.select();
+        return;
+      }
+      // Find next / previous in terminal (Cmd+G / Cmd+Shift+G on macOS)
+      // step here as Enter / Shift+Enter do (#9864).
+      if (eventMatchesSingleBinding(e.nativeEvent, "find-next-in-terminal")) {
+        e.preventDefault();
+        handleFindNext();
+        return;
+      }
+      if (eventMatchesSingleBinding(e.nativeEvent, "find-previous-in-terminal")) {
+        e.preventDefault();
+        handleFindPrevious();
         return;
       }
       if (e.key === "Escape") {

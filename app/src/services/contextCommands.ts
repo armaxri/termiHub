@@ -332,6 +332,22 @@ function findInActiveTerminal(): void {
 }
 
 /**
+ * Find next / previous in the focused terminal (#9864): steps the open find
+ * bar's query and leaves focus in the terminal; a closed bar opens instead,
+ * restoring the last query, so the next press steps it.
+ */
+function stepActiveTerminalSearch(direction: "next" | "previous"): void {
+  const tab = activeTerminalTab();
+  if (!tab) return;
+  const state = useAppStore.getState();
+  if (!state.terminalSearchVisible[tab.id]) {
+    state.openTerminalSearch(tab.id);
+    return;
+  }
+  dispatchToActiveTerminal(`termihub:find-${direction}-in-terminal`);
+}
+
+/**
  * Dispatch a terminal command event for the active terminal tab. The
  * {@link TerminalCommandBridge} (rendered inside the terminal registry provider)
  * listens and calls the matching registry method, so palette/keyboard callers
@@ -760,6 +776,16 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
   "find-in-terminal": {
     isAvailable: () => activeTerminalTab() !== null,
     run: findInActiveTerminal,
+    unavailableReason: NO_TERMINAL,
+  },
+  "find-next-in-terminal": {
+    isAvailable: () => activeTerminalTab() !== null,
+    run: () => stepActiveTerminalSearch("next"),
+    unavailableReason: NO_TERMINAL,
+  },
+  "find-previous-in-terminal": {
+    isAvailable: () => activeTerminalTab() !== null,
+    run: () => stepActiveTerminalSearch("previous"),
     unavailableReason: NO_TERMINAL,
   },
   // Session-only text size of the focused terminal (#6754).
