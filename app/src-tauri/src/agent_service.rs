@@ -259,16 +259,17 @@ pub fn waiting_reason(on: &WaitFor, until: DateTime<Local>) -> Reason {
     )
 }
 
-/// What the row of a service says whose wait is over.
+/// What the row of a service says whose wait is over. Its next step (Connect
+/// and start, Unlock) does what it waited for and starts it (#9318, #9819).
 pub fn waited_too_long(on: &WaitFor) -> Reason {
     let minutes = hosted::WAIT_LIMIT.as_secs() / 60;
     match on {
         WaitFor::Agent(_) => Reason::new(
-            format!("Not started: its agent was not connected within {minutes} minutes. Connect it, then start it again."),
+            format!("Not started: its agent was not connected within {minutes} minutes."),
             Some(ServiceCause::AgentOffline),
         ),
         WaitFor::CredentialStore => Reason::new(
-            format!("Not started: saved passwords stayed locked for {minutes} minutes. Unlock them, then start it again."),
+            format!("Not started: saved passwords stayed locked for {minutes} minutes."),
             Some(ServiceCause::StoreLocked),
         ),
     }
@@ -944,5 +945,23 @@ mod tests {
             );
             assert!(!reason.text.contains("Not started:"), "{}", reason.text);
         }
+    }
+
+    /// A wait that is over says why, not what to do next: its step connects
+    /// or unlocks and then starts the service (#9318, #9819).
+    #[test]
+    fn a_wait_that_is_over_names_no_second_step() {
+        let agent = waited_too_long(&WaitFor::Agent("edge".into()));
+        assert_eq!(
+            agent.text,
+            "Not started: its agent was not connected within 30 minutes."
+        );
+        assert_eq!(agent.cause, Some(ServiceCause::AgentOffline));
+        let store = waited_too_long(&WaitFor::CredentialStore);
+        assert_eq!(
+            store.text,
+            "Not started: saved passwords stayed locked for 30 minutes."
+        );
+        assert_eq!(store.cause, Some(ServiceCause::StoreLocked));
     }
 }

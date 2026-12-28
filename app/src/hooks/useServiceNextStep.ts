@@ -9,7 +9,7 @@ import type { ServiceKind, ServiceModel, ServiceNextStep } from "@/utils/service
 import { clearServiceFailure, showServiceFailure } from "@/store/serviceFailureToasts";
 import { quoteName } from "@/utils/joinWords";
 import { readConfigString } from "@/utils/connectionConfigFields";
-import { unlockThenStartService } from "@/utils/unlockThenStartService";
+import { thenStartService, unlockThenStartService } from "@/utils/unlockThenStartService";
 
 /** What a next step needs that only the place showing it knows. */
 export interface NextStepTargets {
@@ -110,7 +110,14 @@ export function useServiceStepRunner(): ServiceStepRunner {
         case "connectAgent":
           if (agentId === undefined) return;
           // Whether it connected shows on the agent's row; the step needs no answer.
-          return connectAgent(agentId).then(() => undefined);
+          if (!step.thenStart) return connectAgent(agentId).then(() => undefined);
+          // Its wait is over: start it once connected, as Unlock does (#9819).
+          return thenStartService(
+            { kind, id },
+            "agent connected",
+            () => connectAgent(agentId),
+            () => startService({ kind, id, name })
+          ).then(() => undefined);
         // Name the service in the dialog and start it once unlocked (#9318).
         case "unlock": {
           const ssh = connections.find((c) => c.id === sshConnectionId);

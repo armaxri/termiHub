@@ -296,7 +296,8 @@ describe("state, reason and next step", () => {
 
   it.each<[TunnelStatus, ServiceCause | undefined, string[]]>([
     ["error", "portInUse", ["Use 5433", "Change the port"]],
-    ["error", "agentOffline", ["Connect agent"]],
+    // Its wait is over: connect, then start it (#9819).
+    ["error", "agentOffline", ["Connect and start"]],
     ["waiting", "agentOffline", ["Connect agent"]],
     ["notReachable", "agentOffline", ["Connect agent"]],
     ["stopping", "agentOffline", ["Keep running", "Connect agent"]],
@@ -328,7 +329,7 @@ describe("state, reason and next step", () => {
     const offered = (cause: ServiceCause, over: Partial<EmbeddedServerConfig> = {}) =>
       steps(fileServerModel(server(over), { ...serverIn("error"), cause }, CONTEXT));
     expect(offered("portInUse")).toEqual(["Use 8081", "Change the port"]);
-    expect(offered("agentOffline", { host: EDGE })).toEqual(["Connect agent"]);
+    expect(offered("agentOffline", { host: EDGE })).toEqual(["Connect and start"]);
     expect(offered("storeLocked")).toEqual(["Unlock"]);
   });
 
