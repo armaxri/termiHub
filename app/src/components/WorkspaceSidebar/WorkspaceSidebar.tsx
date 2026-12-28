@@ -298,7 +298,16 @@ export function WorkspaceSidebar() {
     getNodeIndex: (id) => nodes.findIndex((n) => n.id === id),
     focusRow: (index) => nav.focusRow(index),
   });
-  const requestFolderDelete = tree.requestFolderDelete;
+  const requestDeleteOfFolder = tree.requestFolderDelete;
+  // Focus goes on to the next row, and back to the folder after Undo (#9734).
+  const requestFolderDelete = useCallback(
+    (id: string) =>
+      requestDeleteOfFolder(
+        id,
+        captureDeleteFocus(() => listRef.current, [`workspace-folder-toggle-${id}`])
+      ),
+    [requestDeleteOfFolder]
+  );
   // A row of a multi-selection moves the whole selection, as in Connections.
   const handleMoveToFolder = useCallback(
     (id: string, folderId: string | null) => {

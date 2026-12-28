@@ -3,8 +3,8 @@
  * Workspaces and Services select the same way, from one implementation, so one
  * parametrised suite proves it for all four. Shift+Arrow, Ctrl/Cmd+Space,
  * Ctrl/Cmd+A, Escape, Shift+F10 → the bulk menu, Delete on a selected row,
- * focus after the bulk delete and after its Undo, and a click on the list's
- * empty space.
+ * focus after the bulk delete and after its Undo, focus after a folder delete
+ * and after its Undo (#9734), and a click on the list's empty space.
  *
  * One known difference stays on purpose, and is pinned here: once the
  * selection is cleared (Escape, an empty-space click) the three flat lists
@@ -67,10 +67,15 @@ const IDS = ["a", "b", "c", "d"] as const;
 /** What the contract needs to know about one list. */
 interface ListAdapter {
   name: string;
-  /** Seed four selectable rows `a`…`d` (in that order) and render the list. */
-  render: () => Promise<void>;
+  /**
+   * Seed four selectable rows `a`…`d` (in that order) and render the list;
+   * with `withFolder`, also an empty top-level folder `f` above them.
+   */
+  render: (options?: { withFolder?: boolean }) => Promise<void>;
   /** The `data-testid` of row `id`. */
   rowTestId: (id: string) => string;
+  /** The `data-testid` of folder `id`'s row. */
+  folderTestId: (id: string) => string;
   /** The "N selected" line. */
   countTestId: string;
   /** The bulk menu's noun: "Delete 2 <noun>…". */
@@ -79,6 +84,8 @@ interface ListAdapter {
   tree: () => HTMLElement;
   /** Press the Undo of the last delete. */
   undo: () => void;
+  /** Press the Undo of the last folder delete, when it differs from {@link undo}. */
+  undoFolder?: () => void;
   /**
    * Once the selection is cleared (Escape, an empty-space click): the focused
    * row is drawn picked (flat lists) or none is (Connections). Waits on a
@@ -128,6 +135,15 @@ const tunnel = (id: string): TunnelConfig => ({
   autoStart: false,
   reconnectOnDisconnect: false,
 });
+const listFolder = (id: string): ListFolder => ({
+  id,
+  name: `Folder ${id}`,
+  parentId: null,
+  isExpanded: true,
+});
+/** The folders a list renders: folder `f` when asked for. */
+const foldersFor = (options?: { withFolder?: boolean }) =>
+  options?.withFolder ? [listFolder("f")] : [];
 function folderActions(): FolderListActions<ListFolder> {
   return {
     add: vi.fn(() => Promise.resolve("new")),
@@ -152,8 +168,9 @@ const byTestId = (testId: string) =>
 const ADAPTERS: ListAdapter[] = [
   {
     name: "Connections",
-    render: async () => {
+    render: async (options) => {
       const all = IDS.map(connection);
+      const folders = foldersFor(options);
       seedSettings({
         version: "1",
         externalConnectionFiles: [],
@@ -161,16 +178,23 @@ const ADAPTERS: ListAdapter[] = [
         fileBrowserEnabled: false,
         experimentalFeaturesEnabled: false,
       });
-      seedConnectionsRegion({ folders: [], connections: all });
+      seedConnectionsRegion({ folders, connections: all });
       useAppStore.setState({
         deleteConnectionsWithUndo: vi.fn((ids: readonly string[]) => {
           seedConnectionsRegion({ connections: all.filter((c) => !ids.includes(c.id)) });
           undoLast = () => seedConnectionsRegion({ connections: all });
         }),
+        // The store's folder delete, as it removes the folder and offers Undo.
+        deleteFolderWithUndo: vi.fn((id: string) => {
+          seedConnectionsRegion({ folders: folders.filter((f) => f.id !== id) });
+          undoLast = () => seedConnectionsRegion({ folders });
+          return Promise.resolve();
+        }),
       });
       await mount(<ConnectionList />);
     },
     rowTestId: (id) => `connection-item-${id}`,
+    folderTestId: (id) => `folder-toggle-${id}`,
     countTestId: "connection-selection-count",
     noun: "connections",
     tree: () => document.querySelector<HTMLElement>('[data-connection-tree="saved"]')!,
@@ -179,10 +203,10 @@ const ADAPTERS: ListAdapter[] = [
   },
   {
     name: "Automations",
-    render: async () => {
+    render: async (options) => {
       useAppStore.setState({
         ...automationLibraryState(IDS.map(automation)),
-        automationFolders: [],
+        automationFolders: foldersFor(options),
         loadAutomationRuns: vi.fn(() => Promise.resolve()),
       });
       useAutomationSections.setState(useAutomationSections.getInitialState());
@@ -190,6 +214,7 @@ const ADAPTERS: ListAdapter[] = [
       await mount(<AutomationSidebar />);
     },
     rowTestId: (id) => `automation-item-${id}`,
+    folderTestId: (id) => `folder-toggle-${id}`,
     countTestId: "automation-selection-count",
     noun: "automations",
     tree: () => byTestId("automation-list")!,
@@ -198,11 +223,15 @@ const ADAPTERS: ListAdapter[] = [
   },
   {
     name: "Workspaces",
-    render: async () => {
-      useAppStore.setState({ workspaces: IDS.map(workspace), workspaceFolders: [] });
+    render: async (options) => {
+      useAppStore.setState({
+        workspaces: IDS.map(workspace),
+        workspaceFolders: foldersFor(options),
+      });
       await mount(<WorkspaceSidebar />);
     },
     rowTestId: (id) => `workspace-item-${id}`,
+    folderTestId: (id) => `workspace-folder-toggle-${id}`,
     countTestId: "workspace-selection-count",
     noun: "workspaces",
     tree: () => byTestId("workspace-list")!,
@@ -211,7 +240,7 @@ const ADAPTERS: ListAdapter[] = [
   },
   {
     name: "Services",
-    render: async () => {
+    render: async (options) => {
       const all = IDS.map(tunnel);
       const states = Object.fromEntries(
         all.map(({ id }): [string, TunnelState] => [
@@ -224,7 +253,7 @@ const ADAPTERS: ListAdapter[] = [
         tunnelStates: states,
         embeddedServers: [],
         embeddedServerStates: {},
-        tunnelFolders: [],
+        tunnelFolders: foldersFor(options),
         tunnelFolderActions: folderActions(),
         embeddedServerFolderActions: folderActions(),
         // The store's bulk delete, as it hides the rows and offers one Undo.
@@ -240,10 +269,13 @@ const ADAPTERS: ListAdapter[] = [
       await mount(<ServicesSidebar />);
     },
     rowTestId: (id) => `tunnel-item-${id}`,
+    folderTestId: (id) => `service-folder-toggle-${id}`,
     countTestId: "service-selection-count",
     noun: "tunnels",
     tree: () => byTestId("services-list")!,
     undo: () => undoLast?.(),
+    // A folder delete offers its Undo from the shared hook's toast.
+    undoFolder: undoFromToast,
     clearedDrawsFocusedRow: true,
   },
 ];
@@ -310,6 +342,17 @@ describe.each(ADAPTERS)("$name: the multi-select keyboard contract (#9723)", (li
     expect(entry, "Shift+F10 shows the bulk Delete").toBeDefined();
     act(() => entry!.click());
     await flushAsync();
+  }
+  /** Undo from the toast: focus is in the toast, which then closes. */
+  function undoFromFocusedToast(undo = list.undo): void {
+    const toaster = document.createElement("section");
+    toaster.setAttribute("data-sonner-toaster", "");
+    const button = document.createElement("button");
+    toaster.appendChild(button);
+    document.body.appendChild(toaster);
+    act(() => button.focus());
+    act(() => undo());
+    act(() => toaster.remove());
   }
   function confirm(): void {
     const dialog = byTestId("confirm-delete-dialog");
@@ -381,15 +424,7 @@ describe.each(ADAPTERS)("$name: the multi-select keyboard contract (#9723)", (li
     await flushAsync();
     confirm();
     await focusLandsOn(() => row("d"));
-    // Undo from the toast: focus is in the toast, which then closes.
-    const toaster = document.createElement("section");
-    toaster.setAttribute("data-sonner-toaster", "");
-    const undo = document.createElement("button");
-    toaster.appendChild(undo);
-    document.body.appendChild(toaster);
-    act(() => undo.focus());
-    act(() => list.undo());
-    act(() => toaster.remove());
+    undoFromFocusedToast();
     await focusLandsOn(() => row("c"));
     expect(byTestId(list.rowTestId("b"))).not.toBeNull();
   });
@@ -402,5 +437,19 @@ describe.each(ADAPTERS)("$name: the multi-select keyboard contract (#9723)", (li
     await flushAsync();
     confirm();
     await focusLandsOn(() => row("b"));
+  });
+
+  it("Delete on a folder moves focus to the next row; Undo brings it back to the folder (#9734)", async () => {
+    await list.render({ withFolder: true });
+    const folder = () => byTestId(list.folderTestId("f"));
+    expect(folder(), "the folder row renders").not.toBeNull();
+    key(folder()!, { key: "Delete" });
+    await flushAsync();
+    expect(byTestId("confirm-delete-dialog")?.textContent).toContain("Folder f");
+    act(() => byTestId("confirm-delete-confirm")!.click());
+    await focusLandsOn(() => row("a"));
+    expect(folder()).toBeNull();
+    undoFromFocusedToast(list.undoFolder);
+    await focusLandsOn(folder);
   });
 });
