@@ -459,14 +459,38 @@ impl ServerActivity {
 
     /// Empty the log and reset the request/error/top counters. In-flight
     /// transfers are kept; `seq` keeps increasing and `epoch` is bumped.
-    pub fn clear(&self) {
+    ///
+    /// With `up_to_seq`, only entries with a `seq` at or below it are removed
+    /// (#9830): the requests that were shown when Clear was pressed. Requests
+    /// logged since then stay, and the counters count only them.
+    pub fn clear(&self, up_to_seq: Option<u64>) {
         let mut inner = self.lock();
-        inner.log.clear();
+        match up_to_seq {
+            Some(up_to) => inner.log.retain(|e| e.seq > up_to),
+            None => inner.log.clear(),
+        }
         inner.dropped = 0;
-        inner.total_requests = 0;
-        inner.errors = 0;
-        inner.paths = BoundedCounter::default();
-        inner.clients = BoundedCounter::default();
+        let ActivityInner {
+            log,
+            total_requests,
+            errors,
+            paths,
+            clients,
+            ..
+        } = &mut *inner;
+        // Count only the requests that stay.
+        *total_requests = log.len() as u64;
+        *errors = log.iter().filter(|e| !e.success).count() as u64;
+        *paths = BoundedCounter::default();
+        *clients = BoundedCounter::default();
+        for entry in log.iter() {
+            if let Some(p) = &entry.path {
+                paths.hit(p);
+            }
+            if let Some(c) = &entry.client {
+                clients.hit(c);
+            }
+        }
         inner.epoch += 1;
     }
 
@@ -704,7 +728,7 @@ mod tests {
         let activity = ServerActivity::new();
         activity.record(AccessRecord::new("GET", "500", false).path("/x"));
         let before = activity.snapshot(None, &live());
-        activity.clear();
+        activity.clear(None);
         let after = activity.snapshot(None, &live());
         assert!(after.entries.is_empty());
         assert_eq!(after.stats.total_requests, 0);
@@ -716,6 +740,57 @@ mod tests {
         activity.record(AccessRecord::new("GET", "200", true));
         let next = activity.snapshot(Some(after.latest_seq), &live());
         assert_eq!(next.entries[0].seq, before.latest_seq + 1);
+    }
+
+    /// A request recorded after Clear was pressed (inside its Undo window)
+    /// survives the deferred clear, and only it is counted (#9830).
+    #[test]
+    fn clear_up_to_keeps_newer_requests_and_recounts_them() {
+        let activity = ServerActivity::new();
+        activity.record(
+            AccessRecord::new("GET", "500", false)
+                .client(ip("10.0.0.1"))
+                .path("/old"),
+        );
+        activity.record(AccessRecord::new("GET", "200", true).path("/old"));
+        let shown = activity.snapshot(None, &live());
+        // Clear is pressed with seq 1..=2 shown; a request arrives meanwhile.
+        activity.record(
+            AccessRecord::new("GET", "404", false)
+                .client(ip("10.0.0.2"))
+                .path("/new"),
+        );
+        activity.clear(Some(shown.latest_seq));
+
+        let after = activity.snapshot(None, &live());
+        assert_eq!(after.entries.len(), 1);
+        assert_eq!(after.entries[0].seq, 3);
+        assert_eq!(after.entries[0].path.as_deref(), Some("/new"));
+        assert_eq!(after.epoch, shown.epoch + 1);
+        assert_eq!(after.dropped, 0);
+        assert_eq!(after.stats.total_requests, 1);
+        assert_eq!(after.stats.errors, 1);
+        assert_eq!(
+            after.stats.top_paths,
+            vec![TopEntry {
+                key: "/new".into(),
+                count: 1
+            }]
+        );
+        assert_eq!(after.stats.top_clients.len(), 1);
+        assert_eq!(after.stats.top_clients[0].key, "10.0.0.2");
+    }
+
+    /// Clearing up to a seq at or past the newest request empties the log.
+    #[test]
+    fn clear_up_to_latest_empties_the_log() {
+        let activity = ServerActivity::new();
+        activity.record(AccessRecord::new("GET", "200", true).path("/a"));
+        activity.clear(Some(99));
+        let after = activity.snapshot(None, &live());
+        assert!(after.entries.is_empty());
+        assert_eq!(after.stats.total_requests, 0);
+        assert!(after.stats.top_paths.is_empty());
     }
 
     #[test]

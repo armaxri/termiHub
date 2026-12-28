@@ -2616,6 +2616,11 @@ pub struct EmbeddedServerActivityResult {
 pub struct EmbeddedServerClearActivityParams {
     /// The hosted server's instance id (the desktop config id).
     pub server_id: String,
+    /// Clear only entries with a `seq` at or below this one: the requests shown
+    /// when Clear was pressed (protocol 0.68.0, #9830). The whole log when
+    /// absent; an older agent ignores it and clears the whole log.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub up_to_seq: Option<u64>,
 }
 
 /// Result of `embedded_server.clear_activity`.
@@ -3178,6 +3183,14 @@ mod tests {
         let c: EmbeddedServerClearActivityParams =
             serde_json::from_value(json!({ "serverId": "srv-2" })).unwrap();
         assert_eq!(c.server_id, "srv-2");
+        assert_eq!(c.up_to_seq, None);
+        assert_eq!(
+            serde_json::to_value(&c).unwrap(),
+            json!({ "serverId": "srv-2" })
+        );
+        let c: EmbeddedServerClearActivityParams =
+            serde_json::from_value(json!({ "serverId": "srv-2", "upToSeq": 41 })).unwrap();
+        assert_eq!(c.up_to_seq, Some(41));
         let r = serde_json::to_value(EmbeddedServerClearActivityResult { cleared: true }).unwrap();
         assert_eq!(r, json!({ "cleared": true }));
     }

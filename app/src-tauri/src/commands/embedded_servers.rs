@@ -169,20 +169,23 @@ pub async fn get_embedded_server_activity(
 }
 
 /// Clear a server's access log and its request/error/top counters — on the
-/// hosting agent for an agent-hosted server (#3453).
+/// hosting agent for an agent-hosted server (#3453). With `up_to_seq`, only
+/// the entries up to that `seq`: the requests shown when Clear was pressed, so
+/// one logged during the Undo window stays (#9830).
 #[tauri::command]
 pub async fn clear_embedded_server_activity(
     server_id: String,
+    up_to_seq: Option<u64>,
     manager: State<'_, Arc<EmbeddedServerManager>>,
 ) -> Result<(), TerminalError> {
     match manager.activity_route(&server_id)? {
-        ActivityRoute::Desktop => manager.clear_activity(&server_id),
+        ActivityRoute::Desktop => manager.clear_activity(&server_id, up_to_seq),
         ActivityRoute::Agent(agent_id) => {
             let Some(client) = manager.agent_client() else {
                 return Ok(());
             };
             tokio::task::spawn_blocking(move || {
-                clear_agent_activity(client.as_ref(), &agent_id, &server_id)
+                clear_agent_activity(client.as_ref(), &agent_id, &server_id, up_to_seq)
             })
             .await
             .map_err(|e| TerminalError::EmbeddedServerError(format!("Task join error: {e}")))?

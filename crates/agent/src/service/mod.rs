@@ -510,14 +510,15 @@ impl AgentServiceRegistry {
             .and_then(|rs| rs.service.access_activity(since))
     }
 
-    /// Clear the access log + counters of instance `instance_id` (#3453).
-    /// Returns whether a hosted instance that keeps a log was found.
-    pub async fn clear_activity(&self, instance_id: &str) -> bool {
+    /// Clear the access log + counters of instance `instance_id` (#3453); with
+    /// `up_to_seq`, only the entries up to that `seq` (#9830). Returns whether
+    /// a hosted instance that keeps a log was found.
+    pub async fn clear_activity(&self, instance_id: &str, up_to_seq: Option<u64>) -> bool {
         let hosted = self.hosted.lock().await;
         hosted
             .get(instance_id)
             .and_then(Hosted::running)
-            .is_some_and(|rs| rs.service.clear_access_activity())
+            .is_some_and(|rs| rs.service.clear_access_activity(up_to_seq))
     }
 
     /// The address instance `instance_id`'s listener actually bound, or `None`

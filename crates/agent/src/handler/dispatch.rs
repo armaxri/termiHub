@@ -380,7 +380,11 @@ use termihub_core::monitoring::{
 /// There (`IAC AYT`) to its server. An older desktop never calls it; an older
 /// agent does not advertise it, and the desktop offers neither on its telnet
 /// tabs.
-const AGENT_PROTOCOL_VERSION: &str = "0.67.0";
+/// Bumped to 0.68.0 for the additive, optional `upToSeq` param of
+/// `embedded_server.clear_activity` (#9830): clear only the requests shown when
+/// Clear was pressed, so one logged during the Undo window stays. An older
+/// agent ignores it and clears the whole log.
+const AGENT_PROTOCOL_VERSION: &str = "0.68.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -3160,7 +3164,7 @@ fn register_embedded_server_clear_activity(
             let p: EmbeddedServerClearActivityParams = params
                 .parse()
                 .map_err(|e| invalid_params("embedded_server.clear_activity", e))?;
-            let cleared = registry.clear_activity(&p.server_id).await;
+            let cleared = registry.clear_activity(&p.server_id, p.up_to_seq).await;
             to_result_value(&EmbeddedServerClearActivityResult { cleared })
         },
     )?;
@@ -4725,7 +4729,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.67.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.68.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and
@@ -7104,8 +7108,28 @@ mod tests {
             "{inc}"
         );
 
+        // A clear bounded below the request keeps it (#9830).
+        let bounded = dispatch(
+            &handler,
+            "embedded_server.clear_activity",
+            json!({ "serverId": "srv-log", "upToSeq": cursor - 1 }),
+            207,
+        )
+        .await;
+        assert_eq!(bounded["result"]["cleared"], true, "{bounded}");
+        let kept = dispatch(
+            &handler,
+            "embedded_server.activity",
+            json!({ "serverId": "srv-log" }),
+            208,
+        )
+        .await;
+        let k = &kept["result"]["activity"];
+        assert_eq!(k["entries"].as_array().map(Vec::len), Some(1), "{kept}");
+        assert_eq!(k["stats"]["totalRequests"], 1, "{kept}");
+
         // Clear resets the log and bumps the epoch.
-        let epoch = snap["epoch"].as_u64().expect("epoch");
+        let epoch = k["epoch"].as_u64().expect("epoch");
         let cleared = dispatch(
             &handler,
             "embedded_server.clear_activity",
