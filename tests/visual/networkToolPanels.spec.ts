@@ -46,17 +46,19 @@ const STATES = {
     "A port check before a run: its heading, Run on below it, host, ports, timeout and concurrency, then Start.",
   "port-scan--running":
     "A port check in progress: checked N of total with a bar, the ports found so far, and Stop.",
-  "port-scan--results": "A finished port check: open, closed and filtered ports, and the summary.",
+  "port-scan--results":
+    "A finished port check: the whole port list in Ports, Order and Show above the results (#9811), open, closed and filtered ports, and the summary.",
   "port-scan--error":
     "A port check that failed: host name not found, with a DNS lookup as the next step.",
   "dns--idle":
     "A DNS lookup before a run: the name, record type and DNS server (system default), then Start.",
-  "dns--results": "A DNS lookup's records with their TTLs and the query time.",
+  "dns--results":
+    "A DNS lookup's records with their TTLs and the query time; a long AAAA and a DKIM token wrap, so every TTL and row '…' stays in view at 800x600 (#9811).",
   "dns--error": "A DNS lookup that failed: the name does not exist.",
   "dns--no-records":
     "A DNS lookup whose name exists but has no record of the asked type (#8815): an empty answer with Try A / Try ANY.",
   "ping-sweep--idle":
-    "A ping sweep before a run: range, timeout, concurrency and order, then Start.",
+    "A ping sweep before a run: range, timeout and concurrency, then Start; Order comes with the results (#9811).",
   "ping-sweep--running":
     "A ping sweep in progress: swept N of total with a bar, the hosts up so far, and Stop.",
   "ping-sweep--results": "A finished ping sweep: the hosts that answered, and the up/down summary.",
@@ -111,6 +113,14 @@ const DNS_RESULT = {
       value: "2606:2800:21f:cb07:6820:80da:af6b:8b2c",
       ttl: 3600,
     },
+    // One unbreakable token, like a DKIM key (#9811): it wraps, never widens the table.
+    {
+      recordType: "TXT",
+      name: "selector1._domainkey.example.com",
+      value:
+        "v=DKIM1;k=rsa;p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAu5GkQ8b1zX9vT3mJqW0yPmLhRk4sNfE2cVdA7tYgH",
+      ttl: 300,
+    },
   ],
 };
 
@@ -155,6 +165,58 @@ async function boot(
 
 async function emit(page: Page, event: string, payload: unknown): Promise<void> {
   await page.evaluate(([e, p]) => window.__visual.emit(e as string, p), [event, payload]);
+}
+
+/**
+ * Every row's last short cell and its "…" sit inside the results pane (#9811):
+ * the table fits, so nothing hides behind a sideways scroll.
+ */
+async function expectRowsInPane(page: Page, prefix: string, lastKey: string): Promise<void> {
+  const report = await page.evaluate(
+    ({ prefix: p, lastKey: key }) => {
+      const wrapper = document.querySelector(".network-panel__table-wrapper");
+      if (!wrapper) return ["no results table"];
+      const pane = wrapper.getBoundingClientRect();
+      const problems: string[] = [];
+      if (wrapper.scrollWidth > wrapper.clientWidth + 1) {
+        problems.push(`table ${wrapper.scrollWidth}px wider than pane ${wrapper.clientWidth}px`);
+      }
+      const rows = document.querySelectorAll(`tr[data-testid^="${p}-"]`);
+      if (rows.length === 0) problems.push("no rows");
+      rows.forEach((row, i) => {
+        const cells = row.querySelectorAll("td");
+        const columnIndex = [...document.querySelectorAll(".network-panel__table thead th")]
+          .map((th) => th.textContent)
+          .indexOf(key);
+        const cell = cells[columnIndex];
+        const more = row.querySelector(`[data-testid="row-actions-${p}-${i}"]`);
+        for (const [name, el] of [
+          [key, cell],
+          ["…", more],
+        ] as const) {
+          if (!el) {
+            problems.push(`row ${i}: no ${name}`);
+            continue;
+          }
+          const box = el.getBoundingClientRect();
+          if (box.left < pane.left - 1 || box.right > pane.right + 1) {
+            problems.push(`row ${i}: ${name} outside the pane`);
+          }
+        }
+      });
+      return problems;
+    },
+    { prefix, lastKey }
+  );
+  expect(report, `${prefix} rows fit the pane`).toEqual([]);
+}
+
+/** A text field shows its whole value, nothing cut at the right edge (#9811). */
+async function expectWholeValue(page: Page, selector: string): Promise<void> {
+  const cut = await page
+    .locator(selector)
+    .evaluate((input: HTMLInputElement) => input.scrollWidth > input.clientWidth);
+  expect(cut, `${selector} shows its whole value`).toBe(false);
 }
 
 /** Tab from a panel's last field reaches its run button (#6479). */
@@ -467,6 +529,16 @@ for (const viewport of WINDOWS) {
           summary: { total: 5, open: 3, closed: 1, filtered: 1, elapsedMs: 1840 },
         });
         await expect(page.locator(id("port-scanner-footer"))).toContainText("3 open");
+        // The whole port list shows; Order and Show sit with the results (#9811).
+        await expectWholeValue(page, id("port-scanner-ports"));
+        for (const control of ["port-scanner-order", "port-scanner-show"]) {
+          await expect(
+            page.locator(`.network-panel__results-bar ${id(control)}`),
+            `${control} in the results bar`
+          ).toBeVisible();
+          await expect(page.locator(`.network-panel__form ${id(control)}`)).toHaveCount(0);
+        }
+        await expectRowsInPane(page, "port-scanner-result", "Latency");
         await shot(page, "port-scan--results");
       });
 
@@ -493,6 +565,8 @@ for (const viewport of WINDOWS) {
         await shot(page, "dns--idle");
         await page.locator(id("dns-run")).click();
         await expect(page.locator(".network-panel")).toContainText("93.184.215.14");
+        // A long AAAA and a DKIM token wrap: every TTL and "…" in view (#9811).
+        await expectRowsInPane(page, "dns-result", "TTL");
         await shot(page, "dns--results");
         await page.locator(id("dns-result-0")).click({ button: "right" });
         await expect(page.locator(id("row-copy-dns-result-value"))).toBeVisible();
@@ -558,7 +632,9 @@ for (const viewport of WINDOWS) {
         await expectToolIcon(page, "lucide-radar");
         await expectRunAfterFields(page, id("ping-sweep-run"));
         await page.locator(id("ping-sweep-host")).fill("192.168.1.0/24");
-        await expectTabReachesRun(page, id("ping-sweep-order"), id("ping-sweep-run"));
+        // Order sits with the results (#9811): Concurrency ends the run form.
+        await expect(page.locator(id("ping-sweep-order"))).toHaveCount(0);
+        await expectTabReachesRun(page, id("ping-sweep-concurrency"), id("ping-sweep-run"));
         await page.locator(id("ping-sweep-host")).focus();
         await shot(page, "ping-sweep--idle");
       });
