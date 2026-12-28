@@ -262,9 +262,9 @@ export function NativePluginGateSettings() {
         <ConfirmDialog
           open={confirmDisable}
           variant="warn"
-          title="Disable native plugins?"
+          title="Switch off native plugins?"
           message={`This ends the ${openSessionsLabel(openSessions)} of your native plugins.`}
-          confirmLabel="Disable"
+          confirmLabel="Switch off"
           confirmVariant="danger"
           confirmErrorToast={false}
           onConfirm={handleConfirmDisable}

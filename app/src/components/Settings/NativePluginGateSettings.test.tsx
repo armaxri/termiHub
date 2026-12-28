@@ -891,6 +891,11 @@ describe("NativePluginGateSettings", () => {
       await act(async () => query("settings-native-plugins-enabled")!.click());
       expect(setNativePluginsEnabled).not.toHaveBeenCalled();
       expect(inDoc("native-plugins-disable-dialog")!.textContent).toContain("3 open sessions");
+      // The switch's words, as the row reason line says them (#8176, #9850).
+      expect(inDoc("native-plugins-disable-dialog")!.textContent).toContain(
+        "Switch off native plugins?"
+      );
+      expect(inDoc("native-plugins-disable-confirm")!.textContent).toBe("Switch off");
       await act(async () => inDoc("native-plugins-disable-cancel")!.click());
       expect(setNativePluginsEnabled).not.toHaveBeenCalled();
       expect(query("settings-native-plugins-enabled")!.getAttribute("aria-checked")).toBe("true");

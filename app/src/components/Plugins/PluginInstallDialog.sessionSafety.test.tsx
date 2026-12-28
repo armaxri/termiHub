@@ -134,7 +134,13 @@ describe("PluginInstallDialog — replacing an installed plugin (#6924)", () => 
       selectPlugin,
     });
     render();
-    expect(byTestId("plugin-install-stays-disabled")!.textContent).toContain("It stays disabled");
+    // The app's words for a plugin's state: on and off (#8176, #9850).
+    const callout = byTestId("plugin-install-stays-disabled")!.textContent;
+    expect(callout).toContain("It stays off");
+    expect(callout).toContain(
+      "Kubernetes Exec is switched off and updating doesn't switch it on. Switch it on from its page when you want it to run."
+    );
+    expect(callout).not.toMatch(/enable|disable/i);
 
     await clickConfirm();
 

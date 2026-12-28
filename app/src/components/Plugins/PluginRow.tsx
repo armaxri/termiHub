@@ -153,15 +153,15 @@ export function PluginRow({
     mark?.kind === "updateFailed" ? updateCheckError : null
   );
   const takeStep = (step: PluginReasonStepId) => {
-    if (step === "retry") onEnable(plugin);
+    if (step === "retry" || step === "switchOn") onEnable(plugin);
     else if (step === "retryUpdateCheck") onCheckUpdate(plugin);
     else if (step === "details") onSelect(plugin);
     else if (gateWait) onOpenSettings(pluginGateSection(gateWait, id));
   };
 
-  // The line's steps its menu has no item for (#9338): Retry is Switch on,
-  // the update check's Retry is Check for update, Show details is the row's
-  // own Enter. Only a gate's step to Settings is left; it leads, as the fix.
+  // The line's steps its menu has no item for (#9338): Retry and Switch on
+  // are its Switch on, the update check's Retry is Check for update, Show
+  // details is the row's own Enter. Only a gate's step to Settings is left; it leads, as the fix.
   const lineOnlySteps = why?.steps.filter((step) => step.id === "openSettings") ?? [];
 
   const menu = (
