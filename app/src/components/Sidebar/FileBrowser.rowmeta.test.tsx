@@ -9,6 +9,7 @@ import { createRoot, Root } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { useAppStore } from "@/store/appStore";
 import { flushAsync } from "@/test/flushAsync";
+import { tooltipOf } from "@/test/tooltip";
 import { FileBrowser } from "./FileBrowser";
 import { TooltipProvider } from "@/components/ui";
 import type { TerminalTab, LeafPanel } from "@/types/terminal";
@@ -181,8 +182,15 @@ describe("FileBrowser – Modified / Size columns (#5623, #2798 regression)", ()
     const modified = rowButton("bigfile.bin")?.querySelector(".file-browser__modified");
     expect(modified?.classList.contains("file-browser__cell")).toBe(true);
     expect((modified?.textContent ?? "").length).toBeGreaterThan(0);
-    // The absolute timestamp is localized but always carries the full year.
-    expect(modified?.getAttribute("title")).toContain("2026");
+    // The full time is in the shared tooltip, never a native title (#9919).
+    expect(modified?.hasAttribute("title")).toBe(false);
+    // It mounts on the first hover; the absolute timestamp is localized but
+    // always carries the full year.
+    act(() => {
+      modified?.dispatchEvent(new MouseEvent("pointerover", { bubbles: true }));
+    });
+    const armed = rowButton("bigfile.bin")?.querySelector(".file-browser__modified") ?? null;
+    expect(tooltipOf(armed)).toContain("2026");
   });
 
   it("keeps an empty Size cell (no NaN) for a file with an unknown size", async () => {

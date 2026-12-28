@@ -589,6 +589,22 @@
   white-space: nowrap;
 }
 
+/* An attribute dialog's entry line (#9919): the path cut in its middle, its
+   file name kept; a "Target:" word before it stays whole. */
+.file-dialog-path {
+  display: flex;
+  gap: 0.5ch;
+  min-width: 0;
+}
+
+.file-dialog-path__label {
+  flex: none;
+}
+
+.file-dialog-path__path {
+  flex: 0 1 auto;
+}
+
 .owner-dialog__hint {
   margin: 0;
   font-size: var(--font-size-sm);
