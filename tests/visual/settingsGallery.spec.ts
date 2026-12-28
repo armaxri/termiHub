@@ -299,6 +299,8 @@ const STATES = {
   "general--other-shell-missing": "Notice that the Other shell path cannot start, and why (#7896).",
   "general--plugin-catalog-blocked":
     "See that a catalog plugin this computer cannot install is held back, not failed (#8239).",
+  "general--plugin-catalog-blocked-tooltip":
+    "Learn in plain words why a catalog plugin is held back, from the keyboard (#9849).",
   "general--row-actions":
     "Report a problem or export diagnostics: each row's buttons sit in the same place (#8056).",
   "security--row-actions":
@@ -920,10 +922,10 @@ for (const viewport of WINDOWS) {
         await page.locator(id("plugin-catalog-load")).click();
         const badge = page.locator(id("plugin-catalog-abi-kube-native"));
         await expect(badge).toHaveAttribute("data-tone", "blocked");
-        await expect(page.locator(id("plugin-catalog-abi-serial-tools"))).toHaveAttribute(
-          "data-tone",
-          "ok"
-        );
+        // Plain words, and a fitting entry draws no compatibility chips (#9849).
+        await expect(badge).toHaveText("Needs a newer termiHub");
+        await expect(page.locator(id("plugin-catalog-abi-serial-tools"))).toHaveCount(0);
+        await expect(page.locator(id("plugin-catalog-platform-serial-tools"))).toHaveCount(0);
         // The sidebar Blocked mark's amber "no" sign, not a failure's red.
         for (const key of ["abi", "toolchain"]) {
           const tone = await page.evaluate(meaningTone, {
@@ -933,6 +935,10 @@ for (const viewport of WINDOWS) {
         }
         await page.locator(id("plugin-catalog-entry-kube-native")).scrollIntoViewIfNeeded();
         await shot(page, "general--plugin-catalog-blocked");
+        // The badge explains itself in the shared Tooltip on keyboard focus (#9849).
+        await badge.focus();
+        await expect(page.getByRole("tooltip")).toContainText("needs a newer version of termiHub");
+        await shot(page, "general--plugin-catalog-blocked-tooltip");
       });
 
       test("default markers on the remaining pages (#7897)", async ({ page }) => {

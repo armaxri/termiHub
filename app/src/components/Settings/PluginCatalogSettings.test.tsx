@@ -14,7 +14,7 @@ import React from "react";
 import { createRoot, Root } from "react-dom/client";
 import type { AppSettings } from "@/types/connection";
 import type { InstalledPlugin, PluginIndexEntryView, PluginIndexResult } from "@/types/plugin";
-import { withTooltip } from "@/test/tooltip";
+import { tooltipOf, withTooltip } from "@/test/tooltip";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -331,9 +331,10 @@ describe("PluginCatalogSettings", () => {
     await click("plugin-catalog-load");
 
     expect(q("plugin-catalog-entry-alpha")).not.toBeNull();
-    expect(q("plugin-catalog-abi-alpha")!.dataset.tone).toBe("ok");
-    expect(q("plugin-catalog-platform-alpha")!.textContent).toContain("This computer");
-    expect(q("plugin-catalog-toolchain-alpha")).toBeNull();
+    // All fine: no compatibility chips at all, no build jargon (#9849).
+    for (const key of ["abi", "platform", "toolchain"]) {
+      expect(q(`plugin-catalog-${key}-alpha`)).toBeNull();
+    }
     expect(q("plugin-catalog-native-alpha")).toBeNull();
     expect((q("plugin-catalog-install-alpha") as HTMLButtonElement).disabled).toBe(false);
 
@@ -347,8 +348,25 @@ describe("PluginCatalogSettings", () => {
     // Held back on this computer, not failed: the Blocked "no" sign (#8235).
     expect(q("plugin-catalog-abi-beta")!.querySelector("svg.lucide-ban")).not.toBeNull();
     expect(q("plugin-catalog-abi-beta")!.querySelector("svg.lucide-circle-alert")).toBeNull();
-    expect(q("plugin-catalog-toolchain-beta")!.textContent).toContain("Toolchain mismatch");
+    // Plain words, not "ABI 2.0" / "Toolchain mismatch" (#9849).
+    expect(q("plugin-catalog-abi-beta")!.textContent).toBe("Needs a newer termiHub");
+    expect(q("plugin-catalog-platform-beta")).toBeNull();
+    expect(q("plugin-catalog-toolchain-beta")!.textContent).toBe("Built for another termiHub");
     expect(q("plugin-catalog-native-beta")).not.toBeNull();
+    // Each badge explains itself in the shared Tooltip, reachable by Tab (#9849).
+    for (const key of ["abi", "toolchain", "native"]) {
+      const badge = q(`plugin-catalog-${key}-beta`)!;
+      expect(badge.hasAttribute("title")).toBe(false);
+      expect(badge.tabIndex).toBe(0);
+      expect(tooltipOf(badge)).toBeTruthy();
+    }
+    expect(tooltipOf(q("plugin-catalog-abi-beta"))).toBe(
+      "This plugin needs a newer version of termiHub. Update termiHub to install it."
+    );
+    expect(tooltipOf(q("plugin-catalog-toolchain-beta"))).toBe(
+      "It was built for a different termiHub build, so this termiHub would refuse to load it."
+    );
+    expect(tooltipOf(q("plugin-catalog-native-beta"))).toContain("Enable native plugins");
     expect((q("plugin-catalog-install-beta") as HTMLButtonElement).disabled).toBe(true);
     expect(q("plugin-catalog-blocked-beta")!.textContent).toContain("ABI 2.0");
 
@@ -357,6 +375,27 @@ describe("PluginCatalogSettings", () => {
     expect(q("plugin-catalog-entry-beta")).not.toBeNull();
     type("plugin-catalog-search", "zzz");
     expect(q("plugin-catalog-empty")!.textContent).toContain("No plugins match");
+  });
+
+  it("flags a plugin not built for this computer or with an unknown build (#9849)", async () => {
+    fetchIndexMock.mockResolvedValue(
+      result([
+        view("gamma", { platformSupported: false, installable: false }),
+        view("delta", { toolchain: "undeclared" }, { native: true }),
+      ])
+    );
+    render();
+    await click("plugin-catalog-load");
+    const platform = q("plugin-catalog-platform-gamma")!;
+    expect(platform.textContent).toBe("Not for this computer");
+    expect(platform.dataset.tone).toBe("blocked");
+    expect(tooltipOf(platform)).toContain("no package for this computer");
+    expect(q("plugin-catalog-abi-gamma")).toBeNull();
+    const toolchain = q("plugin-catalog-toolchain-delta")!;
+    expect(toolchain.textContent).toBe("Build not checked yet");
+    expect(toolchain.dataset.tone).toBe("warn");
+    expect(toolchain.classList.contains("ui-badge--warning")).toBe(true);
+    expect(tooltipOf(toolchain)).toContain("checks it when the plugin loads");
   });
 
   it("shows an empty index and a load error clearly", async () => {
@@ -593,10 +632,12 @@ describe("PluginCatalogSettings", () => {
     render();
     await click("plugin-url-install-toggle");
     const button = () => q("plugin-url-install-download") as HTMLButtonElement;
-    expect(button().disabled).toBe(true);
+    // Off with its reason, reachable by Tab (#9849).
+    expect(button().getAttribute("aria-disabled")).toBe("true");
+    expect(tooltipOf(button())).toBe("Enter the package URL and its SHA-256 checksum.");
     type("plugin-url-install-url", "https://e.com/p.termihub-plugin");
     type("plugin-url-install-sha", "nope");
-    expect(button().disabled).toBe(true);
+    expect(button().getAttribute("aria-disabled")).toBe("true");
     type("plugin-url-install-sha", SHA);
     expect(button().disabled).toBe(false);
     await click("plugin-url-install-download");

@@ -275,6 +275,20 @@ describe("NativePluginGateSettings", () => {
     expect(query("native-plugin-revoke-echo")).toBeNull();
   });
 
+  it("says why Trust & load is off while native plugins are off (#9849)", async () => {
+    mockPlugins = [plugin("echo", "Echo", true)];
+    await renderFlushed();
+    const trust = query("native-plugin-trust-echo")!;
+    // Off with its reason, still reachable by Tab (the shared disabled-reason pattern).
+    expect(trust.getAttribute("aria-disabled")).toBe("true");
+    expect((trust as HTMLButtonElement).disabled).toBe(false);
+    const reason = query("native-plugin-trust-echo-reason")!;
+    expect(reason.textContent).toBe("Turn on “Enable native plugins” above first.");
+    expect(trust.getAttribute("aria-describedby")).toContain(reason.id);
+    await act(async () => trust.click());
+    expect(acknowledgeNativePlugin).not.toHaveBeenCalled();
+  });
+
   it("shows a Revoke control for an acknowledged native plugin and revokes it", async () => {
     getNativePluginTrust.mockResolvedValue({
       enabled: true,
@@ -705,6 +719,21 @@ describe("NativePluginGateSettings", () => {
       });
       await renderFlushed();
       expect(query("native-plugin-process-echo")!.textContent).toContain("Restarting (1/3)");
+    });
+
+    it("says why Load with reduced isolation is off while native plugins are off (#9849)", async () => {
+      getNativePluginTrust.mockResolvedValue({ ...trustedEcho, enabled: false });
+      withStatus({ isolation: "unavailable", missing: ["landlock"] });
+      await renderFlushed();
+      const button = query("native-plugin-load-reduced-echo")!;
+      expect(button.getAttribute("aria-disabled")).toBe("true");
+      expect(query("native-plugin-load-reduced-echo-reason")!.textContent).toBe(
+        "Turn on “Enable native plugins” above first."
+      );
+      await act(async () => button.click());
+      expect(
+        document.querySelector('[data-testid="native-plugin-reduced-dialog-echo"]')
+      ).toBeNull();
     });
 
     it("requires the reduced-isolation acknowledgement before loading", async () => {

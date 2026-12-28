@@ -14,8 +14,12 @@ import { SRC, componentSources, nativeTitles } from "./nativeTitles";
 /** The folders checked. */
 const DIRS = ["components/CommandPalette", "components/KeyboardShortcuts", "components/Settings"];
 
-/** Components that forward `title` to the DOM as a native tooltip. */
-const FORWARDING = ["Button"];
+/**
+ * Components that forward `title` to the DOM as a native tooltip. `Badge`
+ * spreads its props onto its `<span>`: its explanation goes in a shared
+ * `Tooltip` around it, with `tabIndex={0}` (#9849).
+ */
+const FORWARDING = ["Button", "Badge"];
 
 /** The native titles of `file`, each prefixed with the file. */
 function offendersIn(file: string): string[] {
