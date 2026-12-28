@@ -464,7 +464,8 @@ class TestRealHardware(
         """Open the "…" menu and read the serial rows; the menu is closed again.
 
         Each row maps to ``checked`` (``aria-checked``, for DTR and RTS),
-        ``disabled`` and its ``title``. The menu re-reads the line levels from
+        ``disabled`` and its ``text`` (a row says why it is off in its own
+        hint, #9861, not a native title). The menu re-reads the line levels from
         the backend when it opens, so the ticks are the backend's levels.
         """
         self.reveal_toolbar_action(_SERIAL_DTR, overflow=self.TERMINAL_MORE_ACTIONS)
@@ -480,7 +481,7 @@ class TestRealHardware(
                 rows[test_id] = {
                     "checked": self.driver.get_attribute(test_id, "aria-checked"),
                     "disabled": self.driver.get_attribute(test_id, "aria-disabled") == "true",
-                    "title": self.driver.get_attribute(test_id, "title") or "",
+                    "text": self.driver.get_text(test_id) or "",
                 }
         finally:
             self.driver.close_menus()
@@ -741,7 +742,7 @@ class TestRealHardware(
         rows = self._serial_rows()
         rts = rows[_SERIAL_RTS]
         assert rts["disabled"], f"RTS is settable under hardware flow control: {rows}"
-        assert rts["title"] == _RTS_FLOW_CONTROLLED, f"the RTS row does not say why: {rts}"
+        assert _RTS_FLOW_CONTROLLED in rts["text"], f"the RTS row does not say why: {rts}"
         assert not rows[_SERIAL_DTR]["disabled"], f"DTR is disabled under flow control: {rows}"
 
         self._serial_action(tab["id"], _SERIAL_BREAK, "break")

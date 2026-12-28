@@ -118,7 +118,7 @@ export function TerminalViewModeBanner({ tabId, cause, notice }: TerminalViewMod
           size="sm"
           icon={restart ? <RotateCcw size={ICON_SIZE.sm} /> : <RefreshCw size={ICON_SIZE.sm} />}
           onClick={handleReconnect}
-          title={reconnectTitle}
+          tooltip={reconnectTitle}
           data-testid="terminal-view-mode-reconnect-btn"
         >
           {actionLabel}
