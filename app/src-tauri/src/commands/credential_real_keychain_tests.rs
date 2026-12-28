@@ -19,7 +19,7 @@
 //! `scripts/internal/real-keychain-tests.sh` runs them in a throwaway
 //! keychain with a per-run namespace; CI runs it on the macOS `Run Tests` leg.
 
-use keyring::Entry;
+use keyring_core::Entry;
 
 use super::{collect_credentials_for_migration, migrate_credentials};
 use super::{perform_switch, MigrationStatus};
@@ -204,7 +204,10 @@ fn a_fresh_os_keychain_store_saves_resolves_and_switches_away() {
     let reopened = OsKeychainStore::new();
     assert_eq!(reopened.get(&password(id)).unwrap(), None);
     let probe = Entry::new(&service, &password(id).to_string()).unwrap();
-    assert!(matches!(probe.get_password(), Err(keyring::Error::NoEntry)));
+    assert!(matches!(
+        probe.get_password(),
+        Err(keyring_core::Error::NoEntry)
+    ));
 }
 
 /// A leftover item another binary wrote (here `/usr/bin/security`, whose

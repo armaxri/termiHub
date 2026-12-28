@@ -73,7 +73,7 @@ impl<T: SecretSlot + ?Sized> SecretSlot for Arc<T> {
     }
 }
 
-/// [`SecretSlot`] in the native OS credential store via `keyring`.
+/// [`SecretSlot`] in the native OS credential store via `keyring-core`.
 ///
 /// [`Self::for_profile`] holds a profile's biometric-unlock wrapping key;
 /// [`Self::new`] names any other entry (a backup restore's seal key, #4414).
@@ -82,7 +82,7 @@ impl<T: SecretSlot + ?Sized> SecretSlot for Arc<T> {
 pub struct KeyringSlot {
     service: String,
     account: String,
-    entry: Mutex<Option<Arc<keyring::Entry>>>,
+    entry: Mutex<Option<Arc<keyring_core::Entry>>>,
 }
 
 impl KeyringSlot {
@@ -112,19 +112,21 @@ impl KeyringSlot {
         }
     }
 
-    fn entry(&self) -> Result<Arc<keyring::Entry>> {
+    fn entry(&self) -> Result<Arc<keyring_core::Entry>> {
         let mut guard = self.entry.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(entry) = guard.as_ref() {
             return Ok(entry.clone());
         }
         let entry = Arc::new(
-            keyring::Entry::new(&self.service, &self.account).with_context(|| {
-                format!(
-                    "Failed to open the entry {} in {}",
-                    self.service,
-                    super::store_name::system_store_name().place
-                )
-            })?,
+            super::keyring_backend::open_entry(&self.service, &self.account).with_context(
+                || {
+                    format!(
+                        "Failed to open the entry {} in {}",
+                        self.service,
+                        super::store_name::system_store_name().place
+                    )
+                },
+            )?,
         );
         *guard = Some(entry.clone());
         Ok(entry)
@@ -139,7 +141,7 @@ impl SecretSlot for KeyringSlot {
         let entry = self.entry()?;
         match off_runtime(|| entry.get_password()) {
             Ok(value) => Ok(Some(Zeroizing::new(value))),
-            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(keyring_core::Error::NoEntry) => Ok(None),
             Err(e) => Err(e).with_context(|| format!("Failed to read the {} secret", self.service)),
         }
     }
@@ -153,7 +155,7 @@ impl SecretSlot for KeyringSlot {
     fn delete(&self) -> Result<()> {
         let entry = self.entry()?;
         match off_runtime(|| entry.delete_credential()) {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
             Err(e) => {
                 Err(e).with_context(|| format!("Failed to delete the {} secret", self.service))
             }

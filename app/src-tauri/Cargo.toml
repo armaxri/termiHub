@@ -210,9 +210,10 @@ tauri-plugin-updater = "2"
 rfd = { version = "0.18", default-features = false }
 if-addrs = "0.6"
 # Native OS credential store (macOS Keychain / Windows Credential Manager /
-# Linux Secret Service). Platform backends are enabled per-target below; the
-# base crate always provides the `mock` backend used in unit tests.
-keyring = { version = "3", default-features = false }
+# Linux Secret Service) through the keyring 4 ecosystem: `keyring-core` is the
+# entry API and its `mock` store backs the unit tests; one platform store crate
+# per target below (see `credential::keyring_backend`).
+keyring-core = "1"
 
 [target.'cfg(unix)'.dependencies]
 # Resolve the current uid for the per-user spawn socket path (#1364).
@@ -246,8 +247,10 @@ objc2-app-kit = { version = "0.3", features = [
     "NSAppearance",
     "NSWindow",
 ] }
-# macOS Keychain backend for the `keyring` crate.
-keyring = { version = "3", default-features = false, features = ["apple-native"] }
+# macOS Keychain store for `keyring-core`: generic passwords in the login
+# keychain, keyed by service and account exactly like keyring 3's
+# `apple-native` backend.
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
 # OS user verification (Touch ID / login password) via LocalAuthentication for
 # keychain-export re-authentication and biometric unlock (#3433).
 # Same objc2 family (and maintainer) as the objc2 crates above; Zlib OR
@@ -261,8 +264,8 @@ objc2-local-authentication = { version = "0.3", default-features = false, featur
 ] }
 block2 = "0.6"
 # OS-enforced biometric-unlock key (#3534): data-protection keychain item with
-# `SecAccessControl(.biometryCurrentSet)`. Already in the tree via `keyring`'s
-# apple-native backend; `OSX_10_15` exposes `kSecUseDataProtectionKeychain`.
+# `SecAccessControl(.biometryCurrentSet)`. Already in the tree via the
+# apple-native keyring store; `OSX_10_15` exposes `kSecUseDataProtectionKeychain`.
 security-framework = { version = "3", features = ["OSX_10_15"] }
 security-framework-sys = { version = "2.17", features = ["OSX_10_15"] }
 core-foundation = "0.10"
@@ -310,8 +313,10 @@ windows-sys = { version = "0.59", features = [
 # `windows-core` (same 0.62 line) provides `Interface::cast` for the event args.
 webview2-com = "0.39"
 windows-core = "0.62"
-# Windows Credential Manager backend for the `keyring` crate.
-keyring = { version = "3", default-features = false, features = ["windows-native"] }
+# Windows Credential Manager store for `keyring-core`: generic credentials
+# with target `<account>.<service>`, exactly like keyring 3's `windows-native`
+# backend. No search (it would pull `regex` for nothing).
+windows-native-keyring-store = { version = "1", default-features = false }
 # Windows Registry access for Explorer context-menu registration (#1368).
 # Writes user-level HKCU keys (no elevation); Windows-only by nature.
 winreg = "0.55"
@@ -353,17 +358,15 @@ webkit2gtk = "3"
 # (`percent-encoding` — used here on Linux to encode staged temp paths into
 # `file://` URIs for the clipboard sidecar — is declared once in the top-level
 # `[dependencies]` so it is available on every platform, see #2251.)
-# Linux Secret Service backend. The `async-secret-service` backend talks to the
-# Secret Service over the pure-Rust `zbus` transport (no `libdbus-sys` C
+# Linux Secret Service store for `keyring-core`. It talks to the Secret
+# Service over the pure-Rust `zbus` 5 transport (no `libdbus-sys` C
 # dependency), so it compiles in CI without `libdbus-1-dev` and without a live
-# D-Bus session at build time (D-Bus is only contacted at runtime). `crypto-rust`
-# keeps the session encryption pure-Rust and `tokio` drives the async backend
-# from keyring's synchronous `Entry` API.
-keyring = { version = "3", default-features = false, features = [
-    "async-secret-service",
-    "crypto-rust",
-    "tokio",
-] }
+# D-Bus session at build time (D-Bus is only contacted at runtime). The
+# `rt-async-io-crypto-rust` runtime keeps the session encryption pure-Rust and
+# leaves the shared zbus 5 on its default async-io executor (no `tokio`
+# feature), so the polkit client and the Tauri plugins see the same zbus as
+# before. keyring 3 pulled zbus 4, affected by RUSTSEC-2026-0724 (#9902).
+zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }
 # polkit D-Bus client for keychain-export re-authentication (#3535):
 # `CheckAuthorization` on the `com.termihub.app.reauthenticate` action through
 # the blocking API. zbus 5 with default features is already in the tree via

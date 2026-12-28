@@ -190,7 +190,7 @@ Related references: [Remote protocol](remote-protocol.md) (desktop–agent JSON-
 | Terminal rendering    | xterm.js with the WebGL renderer                                                                                                                                                                                          |
 | Editor                | Monaco                                                                                                                                                                                                                    |
 | Remote execution      | An agent started over SSH exec, JSON-RPC over stdio, sessions in detached daemons ([ADR-11](#adr-11-per-process-agent-workers-and-a-host-wide-registry-daemon))                                                           |
-| Credentials           | Optional store: master password (Argon2id + AES-256-GCM), OS keychain (`keyring`), or prompt-only ([ADR-6](#adr-6-credential-storage-modes))                                                                              |
+| Credentials           | Optional store: master password (Argon2id + AES-256-GCM), OS keychain (`keyring-core`), or prompt-only ([ADR-6](#adr-6-credential-storage-modes))                                                                         |
 | Extensibility         | Native plugins over a frozen C ABI in a sandboxed process ([ADR-15](#adr-15-native-plugin-abi-frozen-at-1x), [ADR-19](#adr-19-native-plugins-run-out-of-process-in-an-os-sandbox))                                        |
 | Diagnostics           | Local only, redacted, user-initiated export ([ADR-16](#adr-16-local-only-diagnosability-no-telemetry))                                                                                                                    |
 
@@ -247,7 +247,7 @@ macOS. WKWebView-specific rendering is verified by guided manual tests (see [Man
 
 **Decision:** three user-selectable modes: **master password** (Argon2id + AES-256-GCM, portable,
 with auto-lock), **OS keychain** (macOS Keychain, Windows Credential Manager, Linux Secret Service
-through the `keyring` crate), and **none** (prompt at connect).
+through `keyring-core` and its platform stores), and **none** (prompt at connect).
 
 **Why:** master password is the strong, identical-everywhere option and the recommended one. The
 keychain is a convenience mode for users who want secrets in the store their OS manages; it is not

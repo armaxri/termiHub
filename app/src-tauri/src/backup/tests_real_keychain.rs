@@ -21,7 +21,7 @@
 
 use std::path::Path;
 
-use keyring::Entry;
+use keyring_core::Entry;
 
 use super::deferred::{
     apply_deferred_import, DEFERRED_IMPORT_FILE, SEALED_IMPORT_FILE, SEAL_KEY_CLEANUP_FILE,
@@ -80,7 +80,7 @@ impl Drop for Cleanup<'_> {
         for (service, account) in credentials.chain(seal_keys) {
             let deleted = Entry::new(service, &account).and_then(|e| e.delete_credential());
             match deleted {
-                Ok(()) | Err(keyring::Error::NoEntry) => {}
+                Ok(()) | Err(keyring_core::Error::NoEntry) => {}
                 Err(e) => {
                     eprintln!("could not delete test keychain entry {service}/{account}: {e}")
                 }
