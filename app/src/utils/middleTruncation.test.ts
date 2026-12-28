@@ -488,6 +488,64 @@ describe("a dotted host in a tight label keeps a readable head (#9067)", () => {
   });
 });
 
+describe("a user@host whose whole host is its tail keeps the user (#9897)", () => {
+  const HOST = "ops@newhost.example";
+  /** A monospace label: 7px per code point. */
+  const measure = (text: string) => Array.from(text).length * 7;
+  /** What the label draws: the head cut to its room before the tail, with `…`. */
+  const drawn = (head: string, tail: string, room: number) => {
+    const headRoom = room - measure(tail);
+    if (measure(head) <= headRoom) return head + tail;
+    const chars = Math.max(0, Math.floor((headRoom - measure("…")) / 7));
+    const cut = Array.from(head)
+      .slice(0, chars)
+      .join("")
+      .replace(/[\s.-]+$/u, "");
+    return `${cut}…${tail}`;
+  };
+  const within = (text: string, chars: number) =>
+    splitNameAmongSiblingsWithin(text, [text], chars * 7, measure);
+
+  it("gives the host a shorter rung at its dot", () => {
+    const ladder = (text: string) =>
+      nameSplitLadder(text, splitNameForMiddleTruncation(text)).map((p) => p.tail);
+    expect(ladder(HOST)).toEqual([
+      "newhost.example",
+      "example",
+      // Then fewer of its last characters, so the user still fits.
+      "xample",
+      "ample",
+      "mple",
+      "ple",
+    ]);
+    expect(ladder("ops@newhost.example:2222").slice(0, 3)).toEqual([
+      "newhost.example:2222",
+      "example:2222",
+      "xample:2222",
+    ]);
+    expect(ladder("ops@newhost.example:2222").slice(-1)).toEqual(["ple:2222"]);
+    // A short host and an IP address are still never cut in their middle (#6388).
+    expect(ladder("ops@db.example")).toEqual(["db.example"]);
+    expect(ladder("deploy@192.168.100.200")).toEqual(["192.168.100.200"]);
+  });
+
+  it("keeps the user and the host's end, with a … wherever it is cut", () => {
+    // The connect button at the minimum sidebar width: `newhost.exam` before.
+    for (let chars = 8; chars < Array.from(HOST).length; chars++) {
+      const cut = within(HOST, chars);
+      const out = drawn(cut.head, cut.tail, chars * 7);
+      expect(out.startsWith("ops@"), `room ${chars}: ${out}`).toBe(true);
+      expect(HOST.endsWith(cut.tail) && cut.tail.length >= 3, `room ${chars}: ${out}`).toBe(true);
+      expect(out.includes("…"), `room ${chars}: ${out}`).toBe(true);
+    }
+    expect(drawn(within(HOST, 14).head, within(HOST, 14).tail, 14 * 7)).toBe("ops@ne…example");
+    // The host's whole last label while it leaves the user room, then its end.
+    expect(drawn(within(HOST, 12).head, within(HOST, 12).tail, 12 * 7)).toBe("ops@…example");
+    expect(drawn(within(HOST, 11).head, within(HOST, 11).tail, 11 * 7)).toBe("ops@…xample");
+    expect(within(HOST, 19).tail).toBe("newhost.example");
+  });
+});
+
 describe("splitNamesAmongSiblings: one pass per level (#6585)", () => {
   const PROD = "Kubernetes exec for the Frankfurt production cluster";
   const STAGING = "Kubernetes exec for the Frankfurt staging cluster";
