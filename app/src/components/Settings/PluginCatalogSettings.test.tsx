@@ -320,6 +320,97 @@ describe("PluginCatalogSettings", () => {
     expect(q("plugin-catalog-error")!.textContent).toContain("HTTP 404");
   });
 
+  describe("a failed index load (#9847)", () => {
+    function errorBox(): HTMLElement {
+      return q("plugin-catalog-error")!;
+    }
+
+    it("titles the failure, capitalises the reason and offers Retry", async () => {
+      fetchIndexMock.mockRejectedValueOnce({
+        kind: "unreachable",
+        message: "error sending request for url (https://e.com/index.json)",
+      });
+      render();
+      await click("plugin-catalog-load");
+      const box = errorBox();
+      expect(box.getAttribute("role")).toBe("alert");
+      expect(box.dataset.kind).toBe("unreachable");
+      expect(box.querySelector(".ui-callout__title")!.textContent).toBe(
+        "Couldn't load the plugin index"
+      );
+      expect(q("plugin-catalog-error-reason")!.textContent).toBe(
+        "Error sending request for url (https://e.com/index.json)"
+      );
+
+      fetchIndexMock.mockResolvedValueOnce(result([view("alpha")]));
+      await click("plugin-catalog-error-retry");
+      expect(fetchIndexMock).toHaveBeenCalledTimes(2);
+      expect(q("plugin-catalog-error")).toBeNull();
+      expect(q("plugin-catalog-entry-alpha")).not.toBeNull();
+    });
+
+    it("points at From file / From URL when the default index is unreachable", async () => {
+      fetchIndexMock.mockRejectedValueOnce({ kind: "unreachable", message: "HTTP 404" });
+      render();
+      await click("plugin-catalog-load");
+      expect(q("plugin-catalog-error-step")!.textContent).toBe(
+        "You can still install a plugin From file… or From URL…."
+      );
+      expect(q("plugin-catalog-error-use-default")).toBeNull();
+    });
+
+    it.each(["signatureMissing", "signatureInvalid"])(
+      "says a %s refusal could not be verified and installed nothing",
+      async (kind) => {
+        fetchIndexMock.mockRejectedValueOnce({
+          kind,
+          message: "the plugin index signature does not verify",
+        });
+        render();
+        await click("plugin-catalog-load");
+        expect(errorBox().dataset.kind).toBe(kind);
+        expect(q("plugin-catalog-error-step")!.textContent).toBe(
+          "The index was refused because it could not be verified. Nothing was installed."
+        );
+        expect(q("plugin-catalog-error-reason")!.textContent).toBe(
+          "The plugin index signature does not verify"
+        );
+        expect(q("plugin-catalog-error-retry")).not.toBeNull();
+      }
+    );
+
+    it("names a custom index and offers to switch back to the default", async () => {
+      mockSettings = {
+        ...mockSettings,
+        pluginIndexUrl: "https://plugins.example.org/index.json",
+      } as AppSettings;
+      fetchIndexMock.mockRejectedValueOnce({ kind: "unreachable", message: "dns error" });
+      render();
+      await click("plugin-catalog-load");
+      expect(q("plugin-catalog-error-step")!.textContent).toBe(
+        "Using a custom index: plugins.example.org"
+      );
+
+      fetchIndexMock.mockResolvedValueOnce(result([view("alpha")]));
+      await click("plugin-catalog-error-use-default");
+      expect(updateSettings).toHaveBeenCalledWith(
+        expect.objectContaining({ pluginIndexUrl: undefined })
+      );
+      // Switching back loads the default index straight away.
+      expect(fetchIndexMock).toHaveBeenCalledTimes(2);
+      expect(q("plugin-catalog-entry-alpha")).not.toBeNull();
+    });
+
+    it("words an untyped rejection the same way", async () => {
+      fetchIndexMock.mockRejectedValueOnce("something broke");
+      render();
+      await click("plugin-catalog-load");
+      expect(errorBox().dataset.kind).toBe("other");
+      expect(q("plugin-catalog-error-reason")!.textContent).toBe("Something broke");
+      expect(q("plugin-catalog-error-retry")).not.toBeNull();
+    });
+  });
+
   it("shows whether the loaded index signature was verified (#3716)", async () => {
     const cases: Array<[PluginIndexResult["signature"], string]> = [
       ["verified", "Signature verified"],

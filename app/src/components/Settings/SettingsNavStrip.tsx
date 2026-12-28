@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Check, MoreHorizontal, type LucideIcon } from "lucide-react";
 import {
   DropdownMenuContent,
   DropdownMenuRoot,
   DropdownMenuTrigger,
   MenuItemIndicator,
+  MenuLabel,
   MenuRadioGroup,
   MenuRadioItem,
+  MenuSeparator,
 } from "@/components/ui/Menu";
 import { Tooltip, TooltipProvider } from "@/components/ui/Tooltip";
 import { StatusDot } from "@/components/ui/StatusDot";
@@ -18,6 +20,19 @@ import { useStripLayout } from "./useStripFit";
 export interface CategoryItem {
   id: string;
   label: string;
+}
+
+/** A labelled run of categories: the wide nav's group (#9838). */
+export interface CategoryGroup {
+  id: string;
+  label: string;
+  categories: readonly string[];
+}
+
+/** One headed section of the More menu: a group's overflowed categories. */
+interface MenuSection {
+  group: CategoryGroup | undefined;
+  items: CategoryItem[];
 }
 
 /** Props for {@link SettingsNavStrip}. */
@@ -38,6 +53,44 @@ export interface SettingsNavStripProps {
   attention?: Partial<Record<string, Attention>>;
   /** The tab list's accessible name. */
   ariaLabel: string;
+  /**
+   * The wide nav's groups (#9838): the strip then overflows whole groups and
+   * the More menu heads its rows with them. Without, it splits item by item.
+   */
+  groups?: readonly CategoryGroup[];
+}
+
+/**
+ * The index after each run of `categories` that share a group, in order: where
+ * the strip may end without splitting a group. Empty without groups.
+ */
+export function groupEnds(
+  categories: readonly CategoryItem[],
+  groups: readonly CategoryGroup[] | undefined
+): number[] {
+  if (!groups || groups.length === 0) return [];
+  const groupOf = (id: string) => groups.find((g) => g.categories.includes(id));
+  const ends: number[] = [];
+  categories.forEach((cat, i) => {
+    const next = categories[i + 1];
+    if (!next || groupOf(next.id) !== groupOf(cat.id)) ends.push(i + 1);
+  });
+  return ends;
+}
+
+/** Split the menu's categories into runs of one group each, in order. */
+function menuSections(
+  items: readonly CategoryItem[],
+  groups: readonly CategoryGroup[] | undefined
+): MenuSection[] {
+  const sections: MenuSection[] = [];
+  for (const cat of items) {
+    const group = groups?.find((g) => g.categories.includes(cat.id));
+    const last = sections[sections.length - 1];
+    if (last && last.group === group) last.items.push(cat);
+    else sections.push({ group, items: [cat] });
+  }
+  return sections;
 }
 
 /**
@@ -66,6 +119,7 @@ export function SettingsNavStrip({
   onArrowKey,
   attention,
   ariaLabel,
+  groups,
 }: SettingsNavStripProps) {
   const stripRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
@@ -74,8 +128,11 @@ export function SettingsNavStrip({
   const activeIndex = categories.findIndex((c) => c.id === activeCategory);
   // During a search the matches stand out, not the page shown before it (#5860).
   const label = highlightedCategories ? undefined : categories[activeIndex]?.label;
-  const layout = useStripLayout(stripRef, labelRef, categories.length, activeIndex, label);
+  const ends = groupEnds(categories, groups);
+  const layout = useStripLayout(stripRef, labelRef, categories.length, activeIndex, label, ends);
   const overflow = layout.menu.map((i) => categories[i]);
+  const sections = menuSections(overflow, groups);
+  const headingIdBase = useId();
   const activeInMore = activeIndex >= 0 && !layout.shown[activeIndex];
   const activeLabel = activeInMore ? categories[activeIndex].label : undefined;
   // During a search, More stands out when the menu holds a match.
@@ -168,46 +225,70 @@ export function SettingsNavStrip({
                 if (target) quietFocus(target);
               }}
             >
-              <MenuRadioGroup value={activeCategory} onValueChange={onCategoryChange}>
-                {overflow.map((cat) => {
-                  const Icon = iconMap[cat.id];
-                  const mark = attention?.[cat.id];
-                  const dimmed =
-                    highlightedCategories !== undefined && !highlightedCategories.has(cat.id);
-                  return (
-                    <MenuRadioItem
-                      key={cat.id}
-                      value={cat.id}
-                      icon={<Icon size={ICON_SIZE.sm} aria-hidden="true" />}
-                      className={
-                        [
-                          cat.id === activeCategory && !highlightedCategories
-                            ? "settings-nav__more-item--active"
-                            : "",
-                          dimmed ? "settings-nav__more-item--dimmed" : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" ") || undefined
-                      }
-                      data-testid={`settings-more-category-${cat.id}`}
+              {sections.map((section, index) => {
+                // One labelled radio group per wide-nav group (#9838): the
+                // heading is the shared Menu label, which arrow keys skip.
+                const headingId = section.group
+                  ? `${headingIdBase}-${section.group.id}`
+                  : undefined;
+                return (
+                  <Fragment key={section.group?.id ?? `ungrouped-${index}`}>
+                    {index > 0 && <MenuSeparator />}
+                    {section.group && (
+                      <MenuLabel
+                        id={headingId}
+                        data-testid={`settings-more-group-${section.group.id}`}
+                      >
+                        {section.group.label}
+                      </MenuLabel>
+                    )}
+                    <MenuRadioGroup
+                      value={activeCategory}
+                      onValueChange={onCategoryChange}
+                      aria-labelledby={headingId}
                     >
-                      {cat.label}
-                      {mark && (
-                        <StatusDot
-                          tone={mark.tone}
-                          size="sm"
-                          className="settings-nav__more-dot"
-                          testId={`settings-more-category-${cat.id}-dot`}
-                          label={mark.label}
-                        />
-                      )}
-                      <MenuItemIndicator className="settings-nav__more-check">
-                        <Check size={ICON_SIZE.sm} aria-hidden="true" />
-                      </MenuItemIndicator>
-                    </MenuRadioItem>
-                  );
-                })}
-              </MenuRadioGroup>
+                      {section.items.map((cat) => {
+                        const Icon = iconMap[cat.id];
+                        const mark = attention?.[cat.id];
+                        const dimmed =
+                          highlightedCategories !== undefined && !highlightedCategories.has(cat.id);
+                        return (
+                          <MenuRadioItem
+                            key={cat.id}
+                            value={cat.id}
+                            icon={<Icon size={ICON_SIZE.sm} aria-hidden="true" />}
+                            className={
+                              [
+                                cat.id === activeCategory && !highlightedCategories
+                                  ? "settings-nav__more-item--active"
+                                  : "",
+                                dimmed ? "settings-nav__more-item--dimmed" : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" ") || undefined
+                            }
+                            data-testid={`settings-more-category-${cat.id}`}
+                          >
+                            {cat.label}
+                            {mark && (
+                              <StatusDot
+                                tone={mark.tone}
+                                size="sm"
+                                className="settings-nav__more-dot"
+                                testId={`settings-more-category-${cat.id}-dot`}
+                                label={mark.label}
+                              />
+                            )}
+                            <MenuItemIndicator className="settings-nav__more-check">
+                              <Check size={ICON_SIZE.sm} aria-hidden="true" />
+                            </MenuItemIndicator>
+                          </MenuRadioItem>
+                        );
+                      })}
+                    </MenuRadioGroup>
+                  </Fragment>
+                );
+              })}
             </DropdownMenuContent>
           </DropdownMenuRoot>
         )}

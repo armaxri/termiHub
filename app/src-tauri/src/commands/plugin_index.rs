@@ -32,8 +32,9 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 use termihub_core::plugin::{
     evaluate_index_entry, is_valid_plugin_id, is_valid_sha256_hex, parse_plugin_index, HostFacts,
-    IndexSignaturePolicy, IndexSignatureStatus, PluginIndex, PluginIndexEntryView, PluginManager,
-    INDEX_SIGNATURE_EXT, MAX_INDEX_BYTES, MAX_INDEX_SIGNATURE_BYTES, MAX_PACKAGE_SIZE_BYTES,
+    IndexSignatureError, IndexSignaturePolicy, IndexSignatureStatus, PluginIndex,
+    PluginIndexEntryView, PluginManager, INDEX_SIGNATURE_EXT, MAX_INDEX_BYTES,
+    MAX_INDEX_SIGNATURE_BYTES, MAX_PACKAGE_SIZE_BYTES,
 };
 
 use super::plugin_fetch::{download_verified, fetch_capped, sanitize_file_component, FetchPolicy};
@@ -78,6 +79,68 @@ pub struct PluginIndexResult {
         ts(type = "Array<import(\"./PluginIndexEntryView\").PluginIndexEntryView>")
     )]
     pub entries: Vec<PluginIndexEntryView>,
+}
+
+/// Why the plugin index could not be loaded (#9847), serialized to the
+/// frontend as `{ "kind": "<variant>", "message": "…" }` so Browse can show the
+/// next step that fits the cause by a stable `kind`, never by matching the
+/// English text. `message` is the cause itself, without a "could not fetch …"
+/// prefix: the UI supplies the title.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[derive(Debug, Clone, Serialize, thiserror::Error, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum PluginIndexError {
+    /// The index could not be fetched: offline, DNS, a refused connection, an
+    /// HTTP error status, a size cap, or a URL that is not https.
+    #[error("{message}")]
+    Unreachable { message: String },
+    /// The index requires a signature, but none could be fetched.
+    #[error("{message}")]
+    SignatureMissing { message: String },
+    /// A signature was served but is malformed or does not verify: the index
+    /// may have been tampered with, so it is refused.
+    #[error("{message}")]
+    SignatureInvalid { message: String },
+    /// The index was fetched (and, where required, verified) but is not a
+    /// valid plugin index.
+    #[error("{message}")]
+    InvalidIndex { message: String },
+    /// Anything else, e.g. the installed plugins could not be listed.
+    #[error("{message}")]
+    Other { message: String },
+}
+
+impl PluginIndexError {
+    /// A [`PluginIndexError::Unreachable`] with `message`.
+    pub fn unreachable(message: impl Into<String>) -> Self {
+        Self::Unreachable {
+            message: message.into(),
+        }
+    }
+
+    /// The serialized `kind` tag, e.g. `"signatureInvalid"`.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Unreachable { .. } => "unreachable",
+            Self::SignatureMissing { .. } => "signatureMissing",
+            Self::SignatureInvalid { .. } => "signatureInvalid",
+            Self::InvalidIndex { .. } => "invalidIndex",
+            Self::Other { .. } => "other",
+        }
+    }
+}
+
+impl From<IndexSignatureError> for PluginIndexError {
+    fn from(err: IndexSignatureError) -> Self {
+        let message = err.to_string();
+        match err {
+            IndexSignatureError::Missing => Self::SignatureMissing { message },
+            IndexSignatureError::Malformed(_) | IndexSignatureError::Invalid => {
+                Self::SignatureInvalid { message }
+            }
+        }
+    }
 }
 
 /// The configured index URL, or the default when unset / blank.
@@ -126,12 +189,12 @@ async fn load_index(
     url: &str,
     policy: FetchPolicy,
     trust: &IndexSignaturePolicy,
-) -> Result<(PluginIndex, IndexSignatureStatus), String> {
+) -> Result<(PluginIndex, IndexSignatureStatus), PluginIndexError> {
     let bytes = fetch_capped(url, MAX_INDEX_BYTES, INDEX_TIMEOUT, policy, "plugin-index")
         .await
-        .map_err(|e| format!("could not fetch the plugin index: {e}"))?;
+        .map_err(PluginIndexError::unreachable)?;
     let signature = if trust.has_trusted_keys() {
-        let sig_url = signature_url(url)?;
+        let sig_url = signature_url(url).map_err(PluginIndexError::unreachable)?;
         match fetch_capped(
             &sig_url,
             MAX_INDEX_SIGNATURE_BYTES,
@@ -143,10 +206,12 @@ async fn load_index(
         {
             Ok(sig) => Some(sig),
             Err(e) if trust.requires_signature() => {
-                return Err(format!(
-                    "could not fetch the plugin index signature (required for the default \
-                     index): {e}"
-                ));
+                return Err(PluginIndexError::SignatureMissing {
+                    message: format!(
+                        "the index signature (`.sig`), required for the default index, could \
+                         not be fetched: {e}"
+                    ),
+                });
             }
             Err(e) => {
                 tracing::info!(%sig_url, error = %e, "no plugin index signature; treating as unsigned");
@@ -157,9 +222,7 @@ async fn load_index(
         // Placeholder key: nothing can be verified, so don't fetch.
         None
     };
-    let status = trust
-        .check(&bytes, signature.as_deref())
-        .map_err(|e| e.to_string())?;
+    let status = trust.check(&bytes, signature.as_deref())?;
     match status {
         IndexSignatureStatus::Verified => {}
         IndexSignatureStatus::Unsigned => {
@@ -173,7 +236,9 @@ async fn load_index(
             );
         }
     }
-    let index = parse_plugin_index(&bytes).map_err(|e| e.to_string())?;
+    let index = parse_plugin_index(&bytes).map_err(|e| PluginIndexError::InvalidIndex {
+        message: e.to_string(),
+    })?;
     Ok((index, status))
 }
 
@@ -194,9 +259,10 @@ async fn browse(
     trust: &IndexSignaturePolicy,
     manager: &PluginManager,
     host: &HostFacts,
-) -> Result<PluginIndexResult, String> {
+) -> Result<PluginIndexResult, PluginIndexError> {
     let (index, signature) = load_index(url, policy, trust).await?;
-    let installed = installed_versions(manager)?;
+    let installed =
+        installed_versions(manager).map_err(|message| PluginIndexError::Other { message })?;
     Ok(PluginIndexResult {
         url: url.to_string(),
         is_default: url == DEFAULT_PLUGIN_INDEX_URL,
@@ -216,7 +282,7 @@ async fn browse(
 pub async fn fetch_plugin_index(
     manager: State<'_, PluginManager>,
     connections: State<'_, ConnectionManager>,
-) -> Result<PluginIndexResult, String> {
+) -> Result<PluginIndexResult, PluginIndexError> {
     let url = resolve_index_url(connections.get_settings().plugin_index_url.as_deref());
     let (fetch_url, policy) = index_fetch_target(&url);
     let result = browse(
@@ -233,7 +299,7 @@ pub async fn fetch_plugin_index(
         ..found
     });
     if let Err(error) = &result {
-        tracing::info!(%url, %error, "plugin index fetch failed");
+        tracing::info!(%url, kind = error.kind(), %error, "plugin index fetch failed");
     }
     result
 }
@@ -339,7 +405,9 @@ async fn download_index_entry(
     if !is_valid_plugin_id(plugin_id) {
         return Err(format!("`{plugin_id}` is not a valid plugin id"));
     }
-    let (index, _) = load_index(index_url, policy, trust).await?;
+    let (index, _) = load_index(index_url, policy, trust)
+        .await
+        .map_err(|e| format!("could not load the plugin index: {e}"))?;
     let entry = index
         .entry(plugin_id)
         .ok_or_else(|| format!("the plugin index no longer lists `{plugin_id}`"))?;

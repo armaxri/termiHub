@@ -1054,6 +1054,8 @@ const RETRY_SURFACES: string[] = [
   // The file browser's listing-error Retry, shared by the transfer panes and
   // the remote desktop's folder picker (#8479).
   path.join("components", "Sidebar", "FileListingError.tsx"),
+  // The plugin index load failure's Retry (#9847).
+  path.join("components", "Settings", "PluginIndexLoadError.tsx"),
   path.join("components", "Terminal", "ConnectFailure.tsx"),
   path.join("components", "Terminal", "TerminalConnectionOverlay.tsx"),
   // The session-end strips' Retry is the shared ConnectFailureActions row (#8496).

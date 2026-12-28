@@ -71,6 +71,7 @@ export type { NativePluginTrust } from "./generated/NativePluginTrust";
 export type { PluginUpdateCheckOutcome } from "./generated/PluginUpdateCheckOutcome";
 export type { PluginUpdateCheckResult } from "./generated/PluginUpdateCheckResult";
 export type { PluginIndexEntryView } from "./generated/PluginIndexEntryView";
+export type { PluginIndexError } from "./generated/PluginIndexError";
 export type { PluginIndexResult } from "./generated/PluginIndexResult";
 export type { PluginIndexSignatureStatus } from "./generated/PluginIndexSignatureStatus";
 export type { PluginSignerChange, PluginTrustInfo, PluginVersionChange };

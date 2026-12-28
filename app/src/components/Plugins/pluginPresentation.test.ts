@@ -333,6 +333,41 @@ describe("pluginsIndicatorCopy (#5931)", () => {
       "1 plugin installed, 0 on — click to open the plugin list"
     );
   });
+
+  it("has no tone while nothing needs a look", () => {
+    expect(pluginsIndicatorCopy(3, 2).tone).toBeNull();
+  });
+
+  // #9843: a failed, crashed or blocked plugin is said on the chip, as the Agents chip says one.
+  it("says failed, crashed and blocked plugins, red for a failure or crash", () => {
+    const copy = pluginsIndicatorCopy(5, 1, 0, { failed: 1, crashed: 1, blocked: 2 });
+    expect(copy.text).toBe("5 plugins · 1 failed · 1 crashed · 2 blocked");
+    expect(copy.label).toBe(
+      "5 plugins · 1 failed · 1 crashed · 2 blocked, 1 on — click to show the first that needs a look"
+    );
+    expect(copy.label.startsWith(copy.text)).toBe(true);
+    expect(copy.tone).toBe("error");
+    expect(pluginsIndicatorCopy(2, 0, 0, { crashed: 1 }).tone).toBe("error");
+  });
+
+  it("is amber for a blocked plugin or an update, with the update said last", () => {
+    expect(pluginsIndicatorCopy(3, 2, 0, { blocked: 1 }).tone).toBe("notice");
+    const copy = pluginsIndicatorCopy(3, 2, 1, { blocked: 1 });
+    expect(copy.text).toBe("3 plugins · 1 blocked · 1 update");
+    expect(copy.label).toBe(
+      "3 plugins · 1 blocked · 1 update available, 2 on — click to show the first that needs a look"
+    );
+    expect(copy.tone).toBe("notice");
+  });
+
+  it("keeps the update-only wording, now with the amber tone", () => {
+    const copy = pluginsIndicatorCopy(3, 2, 1);
+    expect(copy.text).toBe("3 plugins · 1 update");
+    expect(copy.label).toBe(
+      "3 plugins · 1 update available, 2 on — click to show the first that needs a look"
+    );
+    expect(copy.tone).toBe("notice");
+  });
 });
 
 describe("plugins waiting for a switch or trust (#6922)", () => {

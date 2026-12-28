@@ -93,13 +93,21 @@ describe("one failure line (#8616)", () => {
       "components/Settings/CredentialVaultImportDialog.tsx",
       "components/Settings/ConfirmedCommands.tsx",
       "components/Settings/SerialPortSettings.tsx",
-      "components/Settings/PluginCatalogSettings.tsx",
       "components/ExportImport/ExportDialog.tsx",
       "components/ExportImport/ImportDialog.tsx",
       "components/Sidebar/OwnerDialog.tsx",
     ]) {
       expect(readFileSync(`${SRC}${file}`, "utf8"), file).toMatch(/<InlineStatus\s+kind="error"/);
     }
+  });
+
+  it("a failed plugin index load renders through the danger Callout with Retry (#9847)", () => {
+    // A whole load failure with a title, a reason and actions is the shared
+    // failure callout (like FileListingError), which draws the failure glyph.
+    const catalog = readFileSync(`${SRC}components/Settings/PluginCatalogSettings.tsx`, "utf8");
+    expect(catalog).toMatch(/<PluginIndexLoadError\b/);
+    const source = readFileSync(`${SRC}components/Settings/PluginIndexLoadError.tsx`, "utf8");
+    expect(source).toMatch(/<Callout\s+tone="danger"/);
   });
 
   it("the sudo prompt shows its failure as the password field's own error", () => {
