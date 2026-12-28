@@ -7,7 +7,6 @@ import {
   Minimize,
   EyeOff,
   Columns2,
-  FolderOpen,
   Grid2x2,
   MoreHorizontal,
 } from "lucide-react";
@@ -399,7 +398,7 @@ export function RemoteDesktopToolbar({
               variant="ghost"
               size="sm"
               iconOnly
-              icon={<FolderOpen size={ICON_SIZE.sm} />}
+              icon={<MEANING_ICONS.remoteDesktopFiles size={ICON_SIZE.sm} />}
               aria-label="Files"
               aria-pressed={filesOpen}
               tooltip={filesOpen ? null : filesTitle}
