@@ -740,30 +740,35 @@ const NO_REQUESTS = {
     currentTransfers: [],
   },
 };
-/** Two clients, and one of them downloads. */
+/**
+ * Three clients, and one of them downloads. Two requests failed: one with
+ * nothing more to say (404), one with its reason (#9822).
+ */
 const REQUESTS = {
   ...NO_REQUESTS,
-  latestSeq: 4,
+  latestSeq: 5,
   entries: [
     request(1, "192.168.1.31", "/", 2048),
     request(2, "192.168.1.31", "/termiHub-0.1.0.dmg", 48_000_000),
     request(3, "192.168.1.44", "/old.zip", 0, "404"),
     request(4, "192.168.1.44", "/", 2048),
+    { ...request(5, "192.168.1.60", "/", 0, "throttled"), detail: "too many failed logins" },
   ],
   stats: {
     ...NO_REQUESTS.stats,
     activeConnections: 1,
     totalConnections: 5,
     bytesSent: 61_000_000,
-    totalRequests: 4,
-    errors: 1,
+    totalRequests: 5,
+    errors: 2,
     topPaths: [
-      { key: "/", count: 2 },
+      { key: "/", count: 3 },
       { key: "/termiHub-0.1.0.dmg", count: 1 },
     ],
     topClients: [
       { key: "192.168.1.31", count: 2 },
       { key: "192.168.1.44", count: 2 },
+      { key: "192.168.1.60", count: 1 },
     ],
     currentTransfers: [
       {
@@ -1566,6 +1571,15 @@ for (const viewport of WINDOWS) {
           if (!tunnel) await page.locator(id(`server-activity-${first.id}`)).waitFor();
           await page.mouse.move(viewport.width - 20, viewport.height / 2);
           await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+          if (state === "activity--server") {
+            // #9822: a failed request says why in its row, and differs by its glyph.
+            await expect(page.locator(id("server-activity-detail-5"))).toHaveText(
+              "too many failed logins"
+            );
+            await expect(
+              page.locator(id("server-activity-row-3")).locator("[data-icon=failure]")
+            ).toBeVisible();
+          }
           if (state === "activity--target-refused") {
             // #8499: it runs but fails: its row's warning triangle, never the green dot.
             const line = page.locator(".service-activity__state");
