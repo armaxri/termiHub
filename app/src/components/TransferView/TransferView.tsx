@@ -157,6 +157,13 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
   // (#7328): the pane waits for it like a restored view for its own.
   const [connectingId, setConnectingId] = useState<string | null>(null);
   const connectChoices = useTransferConnectChoices();
+  // The picker's Saved group (#9744): every saved connection the pane can
+  // browse, less the ones already open, which the Open group lists.
+  const allChoices = useTransferConnectChoices(Infinity);
+  const savedChoices = useMemo(() => {
+    const open = new Set(options.map((o) => tabContent[o.tabId]?.connectionId).filter(Boolean));
+    return allChoices.filter((c) => !open.has(c.id));
+  }, [allChoices, options, tabContent]);
   // A restored view waits for its saved connection and pairs with a connected
   // session of it once one is up (#7071); it never opens a connection itself.
   const waitingFor = remote ? null : (connectingId ?? meta.remoteConnectionId ?? null);
@@ -171,9 +178,16 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
   const { connect, dialog: connectDialog } = useGuardedConnect();
   // Connect from the empty pane. Only a connect that opened a tab is waited
   // for: backing out of a prompt leaves the choices in place.
+  // From the picker the pane may be paired already (#9744): it lets go of
+  // that remote only once the new connection opened, so a cancelled prompt
+  // leaves the pairing as it was.
   const connectAndPair = useCallback(
-    (connection: SavedConnection) => void connect(connection, () => setConnectingId(connection.id)),
-    [connect]
+    (connection: SavedConnection) =>
+      void connect(connection, () => {
+        setConnectingId(connection.id);
+        chooseRemote(null);
+      }),
+    [connect, chooseRemote]
   );
   // A remote desktop lists through its file side channel once it is open (#9290).
   const sessionId = useRemotePaneSession(remote);
@@ -415,8 +429,10 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
   const remotePicker = (
     <TransferRemotePicker
       options={options}
+      saved={savedChoices}
       value={remote ? remote.tabId : null}
       onChange={chooseRemote}
+      onConnect={connectAndPair}
       tabContent={tabContent}
     />
   );

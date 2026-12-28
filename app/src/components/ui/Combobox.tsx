@@ -25,6 +25,11 @@ export interface ComboboxOption {
    * without a group are listed without one.
    */
   group?: string;
+  /**
+   * A small glyph before the label, e.g. a connection's icon (#9744). It is
+   * decorative: the label names the option.
+   */
+  icon?: React.ReactNode;
 }
 
 /**
@@ -44,6 +49,8 @@ export interface ComboboxProps {
   id?: string;
   /** Placeholder of the input. */
   placeholder?: string;
+  /** Accessible name of the field, when no visible label names it. */
+  "aria-label"?: string;
   /** Marks the field required for assistive tech. */
   "aria-required"?: boolean;
   /** Space-separated ids of elements describing the field. */
@@ -234,6 +241,7 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
       onClick={() => pick(option)}
     >
       <span className="ui-combobox__option-label">
+        {option.icon}
         {option.label}
         {option.chip && (
           <Chip
@@ -268,6 +276,7 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
             aria-expanded={isOpen}
             aria-controls={isOpen ? listId : undefined}
             aria-activedescendant={isOpen && active >= 0 ? optionId(active) : undefined}
+            aria-label={rest["aria-label"]}
             aria-required={rest["aria-required"] || undefined}
             aria-describedby={rest["aria-describedby"]}
             error={error}
