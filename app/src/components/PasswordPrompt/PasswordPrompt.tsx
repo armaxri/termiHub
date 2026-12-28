@@ -8,6 +8,7 @@ import {
   SecretField,
   Disclosure,
   OffReasonNote,
+  Tooltip,
   TruncatedText,
 } from "@/components/ui";
 import "./PasswordPrompt.css";
@@ -41,9 +42,40 @@ export function waitingPromptsText(count: number, kinds: readonly PasswordPrompt
  * The prompt's description with its `user@host` kept on one line (#8469): a
  * host never breaks at its hyphen (`deploy@prod-` / `db.example.com`). Too
  * long for the line, it ends in "…" and the whole is in a tooltip, as a reason
- * line's host does (#6392).
+ * line's host does (#6392). A passphrase prompt's key file name carries its full
+ * path in the shared tooltip, never a native title (#9896).
  */
-function DescriptionText({ description, target }: { description: string; target: string }) {
+function DescriptionText({
+  description,
+  target,
+  keyName,
+  keyPath,
+}: {
+  description: string;
+  target: string;
+  /** The key's file name, named in the description of a passphrase prompt. */
+  keyName?: string;
+  /** The key's full path, in the shared tooltip on its name (#5838, #9896). */
+  keyPath?: string | null;
+}) {
+  const keyAt = keyName && keyPath ? description.indexOf(keyName) : -1;
+  if (keyName && keyPath && keyAt >= 0) {
+    return (
+      <>
+        <DescriptionText description={description.slice(0, keyAt)} target={target} />
+        <Tooltip content={keyPath}>
+          <span
+            className="password-prompt__key"
+            data-key-path={keyPath}
+            data-testid="password-prompt-key"
+          >
+            {keyName}
+          </span>
+        </Tooltip>
+        <DescriptionText description={description.slice(keyAt + keyName.length)} target={target} />
+      </>
+    );
+  }
   const at = description.indexOf(target);
   if (at < 0) return <>{description}</>;
   return (
@@ -294,12 +326,13 @@ export function PasswordPrompt() {
             <code className="password-prompt__notice-details-text">{noticeDetails}</code>
           </Disclosure>
         )}
-        <p
-          className="password-prompt__description"
-          title={isPassphrase && keyName ? keyPath : undefined}
-          data-testid="password-prompt-description"
-        >
-          <DescriptionText description={description} target={target} />
+        <p className="password-prompt__description" data-testid="password-prompt-description">
+          <DescriptionText
+            description={description}
+            target={target}
+            keyName={isPassphrase ? keyName : undefined}
+            keyPath={keyPath}
+          />
         </p>
         {unencrypted && (
           <Callout

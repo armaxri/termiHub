@@ -3,7 +3,7 @@ import { Clock } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import type { AgentUpdateRefused, AgentUpdateWaiting } from "@/store/slices/agentsSlice";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
-import { Button, ConfirmDialog, toast, Disclosure } from "@/components/ui";
+import { Button, ConfirmDialog, CutName, toast, Disclosure } from "@/components/ui";
 import {
   cancelAgentDeferredUpdate,
   requestAgentDeferredUpdate,
@@ -697,13 +697,14 @@ export function useAgentUpdateStrip({
         >
           <ul className="agent-update-banner__session-list">
             {sessionNames.map((name, i) => (
+              // A cut name shows in full in the shared tooltip, never a native
+              // title (#9896).
               <li
                 key={`${i}-${name}`}
                 className="agent-update-banner__session"
-                title={name}
                 data-testid={`agent-update-banner-session-${agentId}-${i}`}
               >
-                {name}
+                <CutName text={name} tooltip side="top" />
               </li>
             ))}
           </ul>

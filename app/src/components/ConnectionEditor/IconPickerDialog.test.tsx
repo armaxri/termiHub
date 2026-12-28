@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { IconPickerDialog } from "./IconPickerDialog";
+import { tooltipOf } from "@/test/tooltip";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -44,6 +45,16 @@ describe("IconPickerDialog", () => {
     expect(search).toBeTruthy();
     expect(search.classList.contains("ui-input")).toBe(true);
     expect(document.querySelector('[data-testid="icon-picker-grid"]')).toBeTruthy();
+  });
+
+  it("names each icon cell in the shared tooltip, never a native title (#9896)", () => {
+    render(<IconPickerDialog {...baseProps} />);
+    const cell = document.querySelector('[data-testid^="icon-picker-cell-"]');
+    expect(cell).not.toBeNull();
+    expect(document.querySelector('[data-testid="icon-picker-grid"] [title]')).toBeNull();
+    const name = cell?.getAttribute("aria-label");
+    expect(name).toBeTruthy();
+    expect(tooltipOf(cell)).toBe(name);
   });
 
   it("Apply fires onIconChange with the selected icon and closes", () => {

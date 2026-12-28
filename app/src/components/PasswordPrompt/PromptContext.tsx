@@ -1,4 +1,4 @@
-import { Button, Callout } from "@/components/ui";
+import { Button, Callout, TruncatedText } from "@/components/ui";
 import { tf } from "@/i18n/catalog";
 import "./PasswordPrompt.css";
 
@@ -9,11 +9,14 @@ import "./PasswordPrompt.css";
  * render these same pieces, so both dialogs look and read alike.
  */
 
-/** "Connection: prod" on one truncating line, the full name in a tooltip. */
+/**
+ * "Connection: prod" on one truncating line. Cut, the full name shows in the
+ * shared tooltip, never a native title (#9896).
+ */
 export function PromptConnectionLine({ name, testId }: { name: string; testId: string }) {
   return (
-    <p className="password-prompt__connection" title={name} data-testid={testId}>
-      {tf("passwordPrompt.connection", { name })}
+    <p className="password-prompt__connection" data-testid={testId}>
+      <TruncatedText tooltip={name}>{tf("passwordPrompt.connection", { name })}</TruncatedText>
     </p>
   );
 }

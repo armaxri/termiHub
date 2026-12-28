@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { ConnectionAppearanceSettings } from "./ConnectionAppearanceSettings";
+import { tooltipOf } from "@/test/tooltip";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -119,6 +120,10 @@ describe("ConnectionAppearanceSettings", () => {
     expect(query("icon-color-swatch-blue")?.getAttribute("aria-checked")).toBe("true");
     expect(query("icon-color-swatch-default")?.getAttribute("aria-checked")).toBe("false");
     expect(container.textContent).toContain("Enter a single emoji.");
+    // Each swatch names itself in the shared tooltip, never a native title (#9896).
+    expect(container.querySelector("[title]")).toBeNull();
+    expect(tooltipOf(query("icon-color-swatch-default"))).toBe("Default");
+    expect(tooltipOf(query("icon-color-swatch-custom"))).toBe("Custom…");
 
     act(() => (query("icon-color-swatch-green") as HTMLButtonElement).click());
     expect(onIconColorChange).toHaveBeenCalledWith("green");

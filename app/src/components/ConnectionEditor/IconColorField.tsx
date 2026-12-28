@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Ban, Pipette } from "lucide-react";
-import { Field } from "@/components/ui";
+import { Field, Tooltip } from "@/components/ui";
 import { ColorPickerDialog } from "@/components/Terminal/ColorPickerDialog";
 import { useIconSurfaces } from "@/hooks/useIconSurfaces";
 import { ICON_COLOR_PALETTE, isHexIconColor, resolveIconColor } from "@/utils/connectionIconStyle";
@@ -57,55 +57,59 @@ export function IconColorField({
             data-testid="connection-editor-icon-color"
             data-mixed={mixed || undefined}
           >
-            <button
-              type="button"
-              role="radio"
-              aria-checked={!mixed && !color}
-              aria-label="Default color"
-              title="Default"
-              className={swatchClass(!mixed && !color)}
-              onClick={() => onChange(undefined)}
-              data-testid="icon-color-swatch-default"
-            >
-              <Ban size={ICON_SIZE.sm} aria-hidden="true" />
-            </button>
-            {ICON_COLOR_PALETTE.map((entry) => (
+            {/* Each swatch names itself in the shared tooltip, on hover and on
+                focus, never a native title (#9896). */}
+            <Tooltip content="Default">
               <button
-                key={entry.name}
                 type="button"
                 role="radio"
-                aria-checked={color === entry.name}
-                aria-label={entry.label}
-                title={entry.label}
-                className={swatchClass(color === entry.name)}
-                onClick={() => onChange(entry.name)}
-                data-testid={`icon-color-swatch-${entry.name}`}
+                aria-checked={!mixed && !color}
+                aria-label="Default color"
+                className={swatchClass(!mixed && !color)}
+                onClick={() => onChange(undefined)}
+                data-testid="icon-color-swatch-default"
               >
-                <span
-                  className="connection-editor__swatch-dot"
-                  style={{ backgroundColor: resolveIconColor(entry.name, surfaces) }}
-                />
+                <Ban size={ICON_SIZE.sm} aria-hidden="true" />
               </button>
+            </Tooltip>
+            {ICON_COLOR_PALETTE.map((entry) => (
+              <Tooltip key={entry.name} content={entry.label}>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={color === entry.name}
+                  aria-label={entry.label}
+                  className={swatchClass(color === entry.name)}
+                  onClick={() => onChange(entry.name)}
+                  data-testid={`icon-color-swatch-${entry.name}`}
+                >
+                  <span
+                    className="connection-editor__swatch-dot"
+                    style={{ backgroundColor: resolveIconColor(entry.name, surfaces) }}
+                  />
+                </button>
+              </Tooltip>
             ))}
-            <button
-              type="button"
-              role="radio"
-              aria-checked={customHex !== undefined}
-              aria-label={customHex ? `Custom color ${customHex}` : "Custom color"}
-              title="Custom…"
-              className={swatchClass(customHex !== undefined)}
-              onClick={() => setCustomOpen(true)}
-              data-testid="icon-color-swatch-custom"
-            >
-              {customHex ? (
-                <span
-                  className="connection-editor__swatch-dot"
-                  style={{ backgroundColor: resolveIconColor(customHex, surfaces) }}
-                />
-              ) : (
-                <Pipette size={ICON_SIZE.sm} aria-hidden="true" />
-              )}
-            </button>
+            <Tooltip content="Custom…">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={customHex !== undefined}
+                aria-label={customHex ? `Custom color ${customHex}` : "Custom color"}
+                className={swatchClass(customHex !== undefined)}
+                onClick={() => setCustomOpen(true)}
+                data-testid="icon-color-swatch-custom"
+              >
+                {customHex ? (
+                  <span
+                    className="connection-editor__swatch-dot"
+                    style={{ backgroundColor: resolveIconColor(customHex, surfaces) }}
+                  />
+                ) : (
+                  <Pipette size={ICON_SIZE.sm} aria-hidden="true" />
+                )}
+              </button>
+            </Tooltip>
           </div>
         </>
       </Field>

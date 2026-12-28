@@ -261,7 +261,9 @@ describe("AgentUpdateBanner", () => {
       expect(actions?.nextElementSibling).toBe(list);
       const first = byTestId(`agent-update-banner-session-${AGENT_ID}-0`);
       expect(first?.textContent).toBe(long);
-      expect(first?.getAttribute("title")).toBe(long);
+      // A cut name shows in the shared tooltip, never a native title (#9896).
+      expect(first?.querySelector("[title]")).toBeNull();
+      expect(first?.hasAttribute("title")).toBe(false);
       expect(byTestId(`agent-update-banner-session-${AGENT_ID}-1`)?.textContent).toBe("bash 2");
       // Each name stays on one line (#5980), cut with an ellipsis.
       const rule = cssRule(".agent-update-banner__session");
