@@ -314,16 +314,17 @@ export interface TabOpenersSlice {
   /** Open (or focus) the editor tab of a file server; `null` makes one (#6028). */
   openServerEditorTab: (
     serverId: string | null,
-    options?: Pick<ServerEditorMeta, "serverType" | "copyOf" | "folder">
+    options?: Pick<ServerEditorMeta, "serverType" | "copyOf" | "folder" | "folderId">
   ) => void;
   /**
    * Open (or focus) the tunnel-editor tab for `tunnelId` (`null` = new tunnel).
    * `options.sshConnectionId` pre-selects the SSH connection of a NEW tunnel —
-   * used by the connection editor's "SSH tunnels" section.
+   * used by the connection editor's "SSH tunnels" section. `options.folderId`
+   * is the Services folder a NEW tunnel is saved in (#9823).
    */
   openTunnelEditorTab: (
     tunnelId: string | null,
-    options?: Pick<TunnelEditorMeta, "sshConnectionId" | "tunnelType">
+    options?: Pick<TunnelEditorMeta, "sshConnectionId" | "tunnelType" | "folderId">
   ) => void;
 
   // Plugins — installed-plugin list, derived backend/theme registries, and the
@@ -1073,6 +1074,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           ...(serverId === null && options?.serverType ? { serverType: options.serverType } : {}),
           ...(serverId === null && options?.copyOf ? { copyOf: options.copyOf } : {}),
           ...(serverId === null && options?.folder ? { folder: options.folder } : {}),
+          ...(serverId === null && options?.folderId ? { folderId: options.folderId } : {}),
         };
         const allLeaves = getAllLeaves(state.rootPanel);
         for (const leaf of allLeaves) {
@@ -1082,7 +1084,8 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
               open?.serverId === meta.serverId &&
               open.serverType === meta.serverType &&
               open.copyOf === meta.copyOf &&
-              open.folder === meta.folder
+              open.folder === meta.folder &&
+              open.folderId === meta.folderId
           );
           if (existing) {
             const rootPanel = updateLeaf(state.rootPanel, leaf.id, (l) => ({
@@ -1124,6 +1127,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         // editor as an open new-tunnel tab pre-bound to that same connection.
         const prefillConnectionId = tunnelId === null ? options?.sshConnectionId : undefined;
         const prefillType = tunnelId === null ? options?.tunnelType : undefined;
+        const prefillFolderId = tunnelId === null ? options?.folderId : undefined;
 
         // Look for an existing tunnel-editor tab for this tunnel
         for (const leaf of allLeaves) {
@@ -1132,7 +1136,8 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
               t.contentType === "tunnel-editor" &&
               t.tunnelEditorMeta?.tunnelId === tunnelId &&
               t.tunnelEditorMeta?.sshConnectionId === prefillConnectionId &&
-              t.tunnelEditorMeta?.tunnelType === prefillType
+              t.tunnelEditorMeta?.tunnelType === prefillType &&
+              t.tunnelEditorMeta?.folderId === prefillFolderId
           );
           if (existing) {
             const rootPanel = updateLeaf(state.rootPanel, leaf.id, (l) => ({
@@ -1162,6 +1167,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           tunnelId,
           ...(prefillConnectionId ? { sshConnectionId: prefillConnectionId } : {}),
           ...(prefillType ? { tunnelType: prefillType } : {}),
+          ...(prefillFolderId ? { folderId: prefillFolderId } : {}),
         };
         const newTab = createTab(title, "local", dummyConfig, targetPanelId, "tunnel-editor");
         newTab.tunnelEditorMeta = meta;

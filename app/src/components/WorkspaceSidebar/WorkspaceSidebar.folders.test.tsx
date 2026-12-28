@@ -16,6 +16,8 @@ import { chooseMenuItem, expectOneRowMenu, openMoreMenu } from "@/test/rowMenuCo
 import { expectFieldKeepsListKeys } from "@/test/folderInputKeys";
 import type { ListFolder } from "@/types/generated/ListFolder";
 import type { WorkspaceSummary } from "@/types/workspace";
+import type { LeafPanel, TerminalTab } from "@/types/terminal";
+import { seedLayoutState } from "@/test/layoutState";
 
 const invoke = vi.fn((..._args: unknown[]) => Promise.resolve([] as unknown));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
@@ -46,6 +48,27 @@ const folder = (id: string, name: string, parentId: string | null = null): ListF
   parentId,
   isExpanded: true,
 });
+
+/** One open tab, so the open layout can be saved (#9152). */
+function seedOpenTab(): void {
+  const tab = {
+    id: "open-1",
+    sessionId: null,
+    title: "Terminal",
+    connectionType: "local",
+    contentType: "terminal",
+    config: { type: "local", config: {} },
+    panelId: "p1",
+    isActive: true,
+  } as TerminalTab;
+  const leaf: LeafPanel = { type: "leaf", id: "p1", tabs: [tab], activeTabId: tab.id };
+  seedLayoutState({
+    rootPanel: leaf,
+    activePanelId: "p1",
+    activeTabGroupId: "g1",
+    tabGroups: [{ id: "g1", name: "Main", rootPanel: leaf, activePanelId: "p1" }],
+  });
+}
 
 let container: HTMLDivElement;
 let root: Root;
@@ -279,6 +302,7 @@ describe("workspace folders (#9419)", () => {
   });
 
   it("a folder opens the shared folder menu", async () => {
+    seedOpenTab();
     await render();
     const entries = expectOneRowMenu(q("workspace-folder-toggle-acme")!).map((e) =>
       e.replace(/(F2|Delete)$/, "")
@@ -304,6 +328,7 @@ describe("workspace folders (#9419)", () => {
         moveItemsToFolder,
       },
     });
+    seedOpenTab();
     await render();
     openMoreMenu(q("workspace-folder-toggle-acme")!);
     chooseMenuItem("context-folder-save-layout-here");
@@ -315,6 +340,12 @@ describe("workspace folders (#9419)", () => {
     await flushAsync();
     expect(save).toHaveBeenCalledWith("Lab", "all", undefined, undefined);
     expect(moveItemsToFolder).toHaveBeenCalledWith(["ws-new"], "acme");
+  });
+
+  it("a folder's save is off in an empty window, as the toolbar's is (#9823)", async () => {
+    await render();
+    openMoreMenu(q("workspace-folder-toggle-acme")!);
+    expect(q("context-folder-save-layout-here")!.getAttribute("aria-disabled")).toBe("true");
   });
 
   it("an overwrite from a folder's save keeps the workspace where it is (#9823)", async () => {
@@ -329,6 +360,7 @@ describe("workspace folders (#9419)", () => {
         moveItemsToFolder,
       },
     });
+    seedOpenTab();
     await render();
     openMoreMenu(q("workspace-folder-toggle-acme")!);
     chooseMenuItem("context-folder-save-layout-here");

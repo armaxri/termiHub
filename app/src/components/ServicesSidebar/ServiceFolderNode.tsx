@@ -13,6 +13,8 @@ import type { FlatRovingItemProps } from "@/hooks/useFlatRovingNav";
 import type { FolderRenameActions } from "@/hooks/useFolderRename";
 import { useFolderRowDnd } from "@/hooks/useFolderRowDnd";
 import type { ListFolder } from "@/types/generated/ListFolder";
+import { t } from "@/i18n/catalog";
+import { ICON_SIZE } from "@/components/ui/iconSize";
 import { findMatchRange } from "@/utils/searchHighlight";
 import type { FolderRow } from "@/utils/serviceRows";
 import { treeRowKeyShortcuts } from "@/utils/treeRowKeys";
@@ -23,6 +25,8 @@ import {
   serviceFolderDndId,
 } from "./useServiceFolders";
 import { SERVICE_REORDER_TYPE } from "./useServiceTree";
+import type { NewServiceEntry } from "./newServiceEntries";
+import { NewEntryLabel } from "./NewEntryLabel";
 
 /** Props of {@link ServiceFolderNode}. */
 export interface ServiceFolderNodeProps {
@@ -44,6 +48,10 @@ export interface ServiceFolderNodeProps {
   onToggle: (subtree?: boolean) => void;
   onSortByName: () => void;
   onDelete: () => void;
+  /** The kinds of its group, as the toolbar's New ▾ lists them: its New ▸ (#9823). */
+  newEntries: readonly NewServiceEntry[];
+  /** Why its group's services cannot be made now (a locked store, #9368), or `null`. */
+  newOffReason: string | null;
 }
 
 /**
@@ -65,6 +73,8 @@ export function ServiceFolderNode({
   onToggle,
   onSortByName,
   onDelete,
+  newEntries,
+  newOffReason,
 }: ServiceFolderNodeProps) {
   const { folder, kind, depth, isExpanded: expanded } = row;
   const { ref, role: _role, "aria-level": level, tabIndex, ...rovingProps } = rowProps;
@@ -113,6 +123,20 @@ export function ServiceFolderNode({
         items={
           <FolderRowMenuItems
             folder={folder}
+            newItem={{
+              label: t(
+                kind === "tunnel" ? "service.folder.new.tunnel" : "service.folder.new.fileServer"
+              ),
+              testId: `context-folder-new-${kind === "tunnel" ? "tunnel" : "file-server"}`,
+              choices: newEntries.map((entry) => ({
+                id: entry.id,
+                label: <NewEntryLabel entry={entry} />,
+                icon: <entry.icon size={ICON_SIZE.sm} />,
+                onSelect: () => entry.openIn(folder.id),
+                disabledReason: newOffReason,
+                testId: `context-folder-new-${entry.id}`,
+              })),
+            }}
             onNewSubfolder={() => {
               subfolderMenu.request();
               // The input shows inside the folder, so open it.

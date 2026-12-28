@@ -7,7 +7,7 @@ import type { Automation } from "@/types/generated/Automation";
 import type { AutomationStep } from "@/types/generated/AutomationStep";
 
 /** A new automation that is not stored yet; the backend stamps its timestamps. */
-function blankAutomation(steps: AutomationStep[]): Automation {
+function blankAutomation(steps: AutomationStep[], folderId?: string): Automation {
   return {
     id: newId("automation"),
     name: "",
@@ -16,6 +16,7 @@ function blankAutomation(steps: AutomationStep[]): Automation {
     triggers: [],
     createdAt: "",
     updatedAt: "",
+    ...(folderId ? { folderId } : {}),
   };
 }
 
@@ -27,6 +28,8 @@ export interface AutomationEditors {
    * entry uses this, so none asks for a kind up front.
    */
   newAutomation: () => void;
+  /** The same, saved into the folder whose menu made it (#9823). */
+  newAutomationIn: (folderId: string) => void;
   /** Create an automation that runs `automationId` as its first step. */
   newFromAutomation: (automationId: string) => void;
   /** Edit a stored automation, at `step` when given (a failed run's, #9304). */
@@ -39,6 +42,10 @@ export function useAutomationEditors(): AutomationEditors {
   const open = useAutomationEditor((s) => s.open);
 
   const newAutomation = useCallback(() => open(blankAutomation([]), true), [open]);
+  const newAutomationIn = useCallback(
+    (folderId: string) => open(blankAutomation([], folderId), true),
+    [open]
+  );
 
   const newFromAutomation = useCallback(
     (automationId: string) => {
@@ -60,5 +67,5 @@ export function useAutomationEditors(): AutomationEditors {
     [automations, open]
   );
 
-  return { newAutomation, newFromAutomation, edit };
+  return { newAutomation, newAutomationIn, newFromAutomation, edit };
 }

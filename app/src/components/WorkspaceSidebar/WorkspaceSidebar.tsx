@@ -390,6 +390,8 @@ export function WorkspaceSidebar() {
           onToggle={toggleFolder}
           onSortByName={(id) => folderActions.sortByName(id)}
           onDelete={requestFolderDelete}
+          onSaveLayoutHere={saveFlow.openSaveDialogIn}
+          saveOffReason={lockedReason ?? (hasSavableTabs ? null : t("workspace.saveCurrent.empty"))}
         />
       );
     }

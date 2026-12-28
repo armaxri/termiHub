@@ -417,6 +417,8 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
     startWithConnection: values.startWithConnection,
     reconnectOnDisconnect: values.reconnectOnDisconnect,
     companionOf: existingTunnel?.companionOf,
+    // A new one goes into the folder whose menu made it (#9823); an edit keeps its own.
+    folderId: existingTunnel ? existingTunnel.folderId : meta.folderId,
   });
 
   // A restart cuts off who is connected: asked as the row's Restart asks (#7873).

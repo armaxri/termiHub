@@ -1,15 +1,51 @@
 import type React from "react";
 import { ArrowDownAZ, FolderPlus, Plus } from "lucide-react";
-import { DeleteMenuItem, MenuItem, MenuSeparator, RenameMenuItem } from "@/components/ui";
+import {
+  DeleteMenuItem,
+  MenuItem,
+  MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+  RenameMenuItem,
+} from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { TreeFolder } from "@/utils/folderTree";
 import { FolderMoveMenuItems, type FolderMoveActions } from "./FolderMoveMenuItems";
 
+/** One kind a folder's "New … ▸" makes (a Services folder: each kind of its group). */
+export interface FolderNewChoice {
+  id: string;
+  label: React.ReactNode;
+  icon?: React.ReactNode;
+  onSelect: () => void;
+  testId: string;
+  /** Why this kind cannot be made now, or `null`. */
+  disabledReason?: string | null;
+}
+
+/**
+ * The list's "New …" in this folder: one item (New connection), or, where the
+ * list makes several kinds, a submenu of them (New tunnel ▸, #9823).
+ */
+export type FolderNewItem = {
+  label: string;
+  testId: string;
+  /** Why it cannot make one now (an empty window has no layout to save), or `null`. */
+  disabledReason?: string | null;
+} & (
+  | { onSelect: () => void; choices?: never }
+  | { choices: readonly FolderNewChoice[]; onSelect?: never }
+);
+
 /** Props for {@link FolderRowMenuItems}. */
 export interface FolderRowMenuItemsProps {
   folder: Pick<TreeFolder, "id" | "parentId">;
-  /** The list's "New …" in this folder (e.g. New connection); omit where there is none. */
-  newItem?: { label: string; onSelect: () => void; testId: string };
+  /**
+   * The list's "New …" in this folder, which makes the new item inside it
+   * (every foldered list has one, #9823).
+   */
+  newItem?: FolderNewItem;
   /** Opens the inline input for a subfolder. */
   onNewSubfolder: () => void;
   /** Starts the inline rename (F2 does the same). */
@@ -62,15 +98,7 @@ export function FolderRowMenuItems({
 }: FolderRowMenuItemsProps) {
   return (
     <>
-      {newItem && (
-        <MenuItem
-          disabledReason={disabledReason}
-          onSelect={newItem.onSelect}
-          data-testid={newItem.testId}
-        >
-          <Plus size={ICON_SIZE.sm} /> {newItem.label}
-        </MenuItem>
-      )}
+      {newItem && <FolderNewMenuItem item={newItem} disabledReason={disabledReason} />}
       <MenuItem
         disabledReason={disabledReason}
         onSelect={onNewSubfolder}
@@ -109,5 +137,42 @@ export function FolderRowMenuItems({
         testId={`${testIdPrefix}-delete`}
       />
     </>
+  );
+}
+
+/** The folder's "New …": one item, or a submenu of the kinds it makes. */
+function FolderNewMenuItem({
+  item,
+  disabledReason,
+}: {
+  item: FolderNewItem;
+  disabledReason: string | null;
+}) {
+  const off = disabledReason ?? item.disabledReason ?? null;
+  if (!item.choices) {
+    return (
+      <MenuItem disabledReason={off} onSelect={item.onSelect} data-testid={item.testId}>
+        <Plus size={ICON_SIZE.sm} /> {item.label}
+      </MenuItem>
+    );
+  }
+  return (
+    <MenuSub>
+      <MenuSubTrigger disabledReason={off} data-testid={item.testId}>
+        <Plus size={ICON_SIZE.sm} /> {item.label}
+      </MenuSubTrigger>
+      <MenuSubContent data-testid={`${item.testId}-submenu`}>
+        {item.choices.map((choice) => (
+          <MenuItem
+            key={choice.id}
+            disabledReason={choice.disabledReason ?? null}
+            onSelect={choice.onSelect}
+            data-testid={choice.testId}
+          >
+            {choice.icon} {choice.label}
+          </MenuItem>
+        ))}
+      </MenuSubContent>
+    </MenuSub>
   );
 }

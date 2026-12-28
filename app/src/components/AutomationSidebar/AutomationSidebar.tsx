@@ -263,7 +263,7 @@ export function AutomationSidebar() {
     [runAutomation, runTarget]
   );
 
-  const { edit, newAutomation, newFromAutomation } = useAutomationEditors();
+  const { edit, newAutomation, newAutomationIn, newFromAutomation } = useAutomationEditors();
 
   const handleStop = useCallback(
     (id: string) => {
@@ -476,6 +476,7 @@ export function AutomationSidebar() {
           onToggle={toggleFolder}
           onSortByName={sortFolderByName}
           onDelete={(id) => requestFolderDelete({ id })}
+          onNewAutomation={newAutomationIn}
         />
       );
     }
