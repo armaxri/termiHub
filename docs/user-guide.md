@@ -429,7 +429,7 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   background, the dock or taskbar marks it too. Repeated bells flash at most once a second and mark the window at most once every
   30 seconds. **Settings ▸ Terminal ▸ Bell** chooses **Visual** (the default) or **Off**; Off
   stops the flash and the window mark, and a tab that is not shown still gets its bell mark.
-- **Right-click** inside a terminal for Copy selection, Paste, Select all, Find in terminal, Split right and
+- **Right-click** inside a terminal for Copy selection (off until you select text), Paste, Select all, Find in terminal, Split right and
   Split down, then the same items as the tab menu, in the same order and words. Only the Move
   items and the bulk closes are left out.
 - When a session has ended, dropped or failed, both menus offer **Reconnect** (or **Restart** for a
