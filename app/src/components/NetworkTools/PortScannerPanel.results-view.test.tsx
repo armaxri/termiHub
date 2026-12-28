@@ -91,8 +91,10 @@ describe("PortScannerPanel — results view (#6834)", () => {
 
   it("shows only open ports for a CIDR scan, and the footer still counts all", async () => {
     await start("10.0.0.0/28");
-    expect(showValue()).toContain("Open only");
+    // Show sits with the results (#9811): there once the first one is in.
+    expect(byTestId("port-scanner-show")).toBeNull();
     await emit("10.0.0.1", 22, "open");
+    expect(showValue()).toContain("Open only");
     await emit("10.0.0.1", 80, "closed");
     await emit("10.0.0.2", 22, "filtered");
     await emit("10.0.0.2", 3306, "open");
@@ -133,8 +135,8 @@ describe("PortScannerPanel — results view (#6834)", () => {
 
   it("shows every result for a single host", async () => {
     await start("10.0.0.1");
-    expect(showValue()).toContain("All");
     await emit("10.0.0.1", 22, "open");
+    expect(showValue()).toContain("All");
     await emit("10.0.0.1", 80, "closed");
     await emit("10.0.0.1", 443, "filtered");
 

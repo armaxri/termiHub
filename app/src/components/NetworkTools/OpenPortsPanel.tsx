@@ -6,7 +6,7 @@ import type { DiagnosticStatus, OpenPort, OpenPortsPartial, PortProtocol } from 
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { NetworkToolError, useRunPlace } from "./NetworkToolError";
 import { HIDDEN_OWNER_TOOLTIP, openPortsFooter, openPortsPartialCopy } from "./openPortsPartial";
-import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
+import { DiagnosticResultsTable, type ResultColumn } from "./DiagnosticResultsTable";
 import { openPortsTable } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
 import { recordToolRun } from "./runHistory";
@@ -165,11 +165,11 @@ export function OpenPortsPanel() {
     return true;
   });
 
-  const columns = [
-    { key: "protocol", label: "Proto" },
-    { key: "localAddr", label: "Local address" },
-    { key: "pid", label: "PID" },
-    { key: "process", label: "Process" },
+  const columns: ResultColumn[] = [
+    { key: "protocol", label: "Proto", fit: "nowrap" },
+    { key: "localAddr", label: "Local address", fit: "wrap" },
+    { key: "pid", label: "PID", fit: "nowrap" },
+    { key: "process", label: "Process", fit: "wrap" },
   ];
 
   // Another user's socket whose owner could not be read says why (#9211).

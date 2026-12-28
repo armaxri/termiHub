@@ -7,13 +7,23 @@ import type { ResultRowAction } from "@/utils/networkToolActions";
 import type { RowCopy } from "./copyResults";
 import { ResultRowMenu } from "./ResultRowMenu";
 
-interface Column {
+export interface ResultColumn {
   key: string;
   label: string;
+  /**
+   * How the column's cells fit the pane (#9811): `"wrap"` breaks a long value
+   * (an IPv6 address, a TXT token) anywhere instead of widening the table past
+   * the pane; `"nowrap"` keeps a short value (TTL, RTT, port, state) on one
+   * line. Unset keeps the browser's default.
+   */
+  fit?: "wrap" | "nowrap";
 }
 
+/** The cell class for a column's {@link ResultColumn.fit}. */
+const fitClass = (col: ResultColumn) => (col.fit ? `network-panel__cell--${col.fit}` : undefined);
+
 interface DiagnosticResultsTableProps {
-  columns: Column[];
+  columns: ResultColumn[];
   /**
    * One record per row, keyed by column. A cell may be a rendered node, e.g.
    * a port state with its tone and icon (#6834); nullish renders as "—".
@@ -96,7 +106,9 @@ export function DiagnosticResultsTable({
           <thead>
             <tr>
               {columns.map((col) => (
-                <th key={col.key}>{col.label}</th>
+                <th key={col.key} className={fitClass(col)}>
+                  {col.label}
+                </th>
               ))}
               {withActions && (
                 <th className="network-panel__row-actions">
@@ -130,6 +142,7 @@ export function DiagnosticResultsTable({
                       {columns.map((col) => (
                         <td
                           key={col.key}
+                          className={fitClass(col)}
                           data-testid={
                             rowTestIdPrefix && cellTestIds
                               ? `${rowTestIdPrefix}-${i}-${col.key}`

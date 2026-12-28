@@ -1,15 +1,7 @@
 import { useState, useCallback, useMemo, useRef } from "react";
 import { Play, ShieldAlert } from "lucide-react";
 import { ExportIcon } from "@/components/ui/transferIcons";
-import {
-  Button,
-  ConfirmDialog,
-  Field,
-  Input,
-  NumberInput,
-  Select,
-  StopIcon,
-} from "@/components/ui";
+import { Button, ConfirmDialog, Field, Input, NumberInput, StopIcon } from "@/components/ui";
 import { NetworkToolError } from "./NetworkToolError";
 import { ResultStateBadge } from "./ResultStateBadge";
 import { exportNetworkResults, portScanResultsTable, portScanResultsToCsv } from "./exportResults";
@@ -29,7 +21,7 @@ import {
 import type { NetworkToolRun, PortScanSummary } from "@/types/network";
 import { formatLatencyMs } from "@/utils/formatters";
 import { resolveUiLocale } from "@/utils/locale";
-import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
+import { DiagnosticResultsTable, type ResultColumn } from "./DiagnosticResultsTable";
 import { portScanRowActions } from "@/utils/networkToolActions";
 import { validateHost, validateIntRange } from "@/utils/fieldValidation";
 import { estimateScanProbes } from "@/utils/scanEstimate";
@@ -38,6 +30,8 @@ import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { insertSortedByHost } from "@/utils/hostSort";
 import { HostOrderField } from "./HostOrderField";
+import { ResultsBar } from "./ResultsBar";
+import { ResultsViewField } from "./ResultsViewField";
 import { useHostOrder } from "./useHostOrder";
 import { serviceForPort } from "./wellKnownPorts";
 import { useReportNetworkRunState } from "./networkToolRunState";
@@ -233,20 +227,15 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
   // can grow to tens of thousands of rows on a CIDR-range scan.
   const showHostColumn = useMemo(() => new Set(results.map((r) => r.host)).size > 1, [results]);
 
-  const columns = showHostColumn
-    ? [
-        { key: "host", label: "Host" },
-        { key: "port", label: "Port" },
-        { key: "service", label: "Service" },
-        { key: "state", label: "State" },
-        { key: "latencyMs", label: "Latency" },
-      ]
-    : [
-        { key: "port", label: "Port" },
-        { key: "service", label: "Service" },
-        { key: "state", label: "State" },
-        { key: "latencyMs", label: "Latency" },
-      ];
+  const tail: ResultColumn[] = [
+    { key: "port", label: "Port", fit: "nowrap" },
+    { key: "service", label: "Service", fit: "wrap" },
+    { key: "state", label: "State", fit: "nowrap" },
+    { key: "latencyMs", label: "Latency", fit: "nowrap" },
+  ];
+  const columns: ResultColumn[] = showHostColumn
+    ? [{ key: "host", label: "Host", fit: "wrap" }, ...tail]
+    : tail;
 
   const show = showChoice ?? defaultPortScanShow(scanTarget || host);
   const displayed = order === "address" ? resultsByAddress : results;
@@ -393,26 +382,6 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
             data-testid="port-scanner-concurrency"
           />
         </Field>
-        <HostOrderField
-          id="port-scanner-order"
-          order={order}
-          onChange={setOrder}
-          data-testid="port-scanner-order"
-        />
-        <Field
-          className="network-panel__field network-panel__field--small"
-          label="Show"
-          htmlFor="port-scanner-show"
-        >
-          <Select
-            id="port-scanner-show"
-            value={show}
-            onChange={(value) => setShowChoice(value === "open" ? "open" : "all")}
-            options={SHOW_OPTIONS}
-            aria-label="Results to show"
-            data-testid="port-scanner-show"
-          />
-        </Field>
         <div className="network-panel__actions network-panel__actions--run">
           <Button
             variant="secondary"
@@ -469,6 +438,26 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
           label="Port check progress"
           data-testid="port-scanner-progress"
         />
+      )}
+
+      {results.length > 0 && (
+        <ResultsBar data-testid="port-scanner-results-bar">
+          <HostOrderField
+            id="port-scanner-order"
+            order={order}
+            onChange={setOrder}
+            data-testid="port-scanner-order"
+          />
+          <ResultsViewField
+            id="port-scanner-show"
+            label="Show"
+            value={show}
+            onChange={(value) => setShowChoice(value === "open" ? "open" : "all")}
+            options={SHOW_OPTIONS}
+            ariaLabel="Results to show"
+            data-testid="port-scanner-show"
+          />
+        </ResultsBar>
       )}
 
       {(hiddenCount > 0 || showsFiltered) && (

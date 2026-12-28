@@ -16,7 +16,7 @@ import { formatLatencyMs } from "@/utils/formatters";
 import { resolveUiLocale } from "@/utils/locale";
 import { NetworkToolError } from "./NetworkToolError";
 import { TcpFallbackNotice } from "./TcpFallbackNotice";
-import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
+import { DiagnosticResultsTable, type ResultColumn } from "./DiagnosticResultsTable";
 import { hostRowActions } from "@/utils/networkToolActions";
 import { exportNetworkResults, pingSweepResultsTable, tableToCsv } from "./exportResults";
 import { ResultStateBadge } from "./ResultStateBadge";
@@ -31,6 +31,7 @@ import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { insertSortedByHost } from "@/utils/hostSort";
 import { HostOrderField } from "./HostOrderField";
+import { ResultsBar } from "./ResultsBar";
 import { useHostOrder } from "./useHostOrder";
 import { useReportNetworkRunState } from "./networkToolRunState";
 import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
@@ -187,11 +188,11 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
     setWarnOpen(false);
   }, []);
 
-  const columns = [
-    { key: "host", label: "Host" },
-    { key: "status", label: "Status" },
-    { key: "latencyMs", label: "RTT" },
-    { key: "hostname", label: "Name" },
+  const columns: ResultColumn[] = [
+    { key: "host", label: "Host", fit: "nowrap" },
+    { key: "status", label: "Status", fit: "nowrap" },
+    { key: "latencyMs", label: "RTT", fit: "nowrap" },
+    { key: "hostname", label: "Name", fit: "wrap" },
   ];
 
   const displayed = order === "address" ? resultsByAddress : results;
@@ -303,12 +304,6 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
             data-testid="ping-sweep-concurrency"
           />
         </Field>
-        <HostOrderField
-          id="ping-sweep-order"
-          order={order}
-          onChange={setOrder}
-          data-testid="ping-sweep-order"
-        />
         <div className="network-panel__actions network-panel__actions--run">
           <Button
             variant="secondary"
@@ -366,6 +361,17 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
           label="Ping sweep progress"
           data-testid="ping-sweep-progress"
         />
+      )}
+
+      {results.length > 0 && (
+        <ResultsBar data-testid="ping-sweep-results-bar">
+          <HostOrderField
+            id="ping-sweep-order"
+            order={order}
+            onChange={setOrder}
+            data-testid="ping-sweep-order"
+          />
+        </ResultsBar>
       )}
 
       <DiagnosticResultsTable

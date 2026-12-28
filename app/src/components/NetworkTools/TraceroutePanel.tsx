@@ -16,7 +16,7 @@ import {
   onTracerouteError,
 } from "@/services/networkApi";
 import type { NetworkToolRun, TracerouteHop } from "@/types/network";
-import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
+import { DiagnosticResultsTable, type ResultColumn } from "./DiagnosticResultsTable";
 import { hopRowActions } from "@/utils/networkToolActions";
 import { useReportNetworkRunState } from "./networkToolRunState";
 import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
@@ -111,12 +111,12 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
   }, [host, hops]);
 
   // The column keeps the `ip` key: the live suite addresses its cells by it.
-  const columns = [
-    { key: "hop", label: "Hop" },
-    { key: "ip", label: "Router" },
-    { key: "rtt1", label: "RTT 1" },
-    { key: "rtt2", label: "RTT 2" },
-    { key: "rtt3", label: "RTT 3" },
+  const columns: ResultColumn[] = [
+    { key: "hop", label: "Hop", fit: "nowrap" },
+    { key: "ip", label: "Router", fit: "wrap" },
+    { key: "rtt1", label: "RTT 1", fit: "nowrap" },
+    { key: "rtt2", label: "RTT 2", fit: "nowrap" },
+    { key: "rtt3", label: "RTT 3", fit: "nowrap" },
   ];
 
   const formattedRows = hops.map((h) => ({

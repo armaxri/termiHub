@@ -270,6 +270,18 @@
   font-size: var(--font-size-sm);
 }
 
+/* Cells fit the pane (#9811): one unbreakable value (an IPv6 address, a long
+   TXT token) must not widen the table and push the short columns and the row
+   "…" behind a sideways scroll. Value cells break anywhere; short ones stay
+   on one line. */
+.network-panel__table .network-panel__cell--wrap {
+  overflow-wrap: anywhere;
+}
+
+.network-panel__table .network-panel__cell--nowrap {
+  white-space: nowrap;
+}
+
 .network-panel__table tr:hover td {
   background-color: var(--bg-hover);
 }
@@ -608,6 +620,21 @@
   font-family: var(--font-family);
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
+}
+
+/* The results bar (#9811): how the results are listed (Order, Show) sits
+   directly above the table it changes, never in the run form. Each control is
+   an inline label and a compact select. */
+.network-panel__results-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-xs) var(--spacing-md);
+}
+
+.network-panel__view-field {
+  flex-direction: row;
+  align-items: center;
 }
 
 .port-scan__note {

@@ -16,7 +16,7 @@ import type {
   DnsResult,
   NetworkToolRun,
 } from "@/types/network";
-import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
+import { DiagnosticResultsTable, type ResultColumn } from "./DiagnosticResultsTable";
 import { useReportNetworkRunState } from "./networkToolRunState";
 import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
 import { useRunLocationReady } from "./useRunLocationReady";
@@ -268,11 +268,11 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
     await exportNetworkResults(`dns-${hostname || "results"}`, dnsRecordsToCsv(records));
   }, [hostname, records]);
 
-  const columns = [
-    { key: "recordType", label: "Type" },
-    { key: "name", label: "Name" },
-    { key: "value", label: "Value" },
-    { key: "ttl", label: "TTL" },
+  const columns: ResultColumn[] = [
+    { key: "recordType", label: "Type", fit: "nowrap" },
+    { key: "name", label: "Name", fit: "wrap" },
+    { key: "value", label: "Value", fit: "wrap" },
+    { key: "ttl", label: "TTL", fit: "nowrap" },
   ];
 
   const footer =
