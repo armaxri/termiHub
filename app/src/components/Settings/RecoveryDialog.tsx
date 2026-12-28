@@ -14,6 +14,11 @@
  *   get the latest version (the same check as About ▸ Check for updates, whose
  *   result shows in the Updates view) or show the data folder.
  *
+ * Each row's tone follows its kind (#9803): a reset or a failed restore is a
+ * failure, the rest are warnings. When every attention row shares one kind,
+ * the lead says what happened and the rows show only the file, its backup and
+ * the technical details.
+ *
  * When both kinds occur, each gets its own heading. The folder actions sit on
  * the rows they belong to, so the footer holds only Close and the one primary
  * action and fits one row at the minimum window (#9667).
@@ -22,7 +27,14 @@
 import { useRef, useState } from "react";
 import { FolderOpen, RotateCcw } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { Callout, Modal, Button, Disclosure, InlineStatus } from "@/components/ui";
+import {
+  Callout,
+  Modal,
+  Button,
+  Disclosure,
+  InlineStatus,
+  type CalloutTone,
+} from "@/components/ui";
 import { RecoveryWarning } from "@/types/connection";
 import type { RecoveryWarningKind } from "@/types/generated/RecoveryWarningKind";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -110,6 +122,27 @@ function attentionHeading(warnings: RecoveryWarning[]): string {
   return kinds.size === 1 ? ATTENTION_WORDS[only].heading : ATTENTION_WORDS.recovered.heading;
 }
 
+/**
+ * A row's tone follows what happened to its file (#9803), as the shared
+ * Callout tones mean it (#9675): a file reset to defaults lost its contents and
+ * a failed restore did not complete, so they are failures; everything else
+ * (repaired, off until restart, recovered, saved by a newer termiHub) lost
+ * nothing and is a warning.
+ */
+export function rowTone(warning: RecoveryWarning): CalloutTone {
+  return warning.kind === "reset" || warning.kind === "restoreFailed" ? "danger" : "warning";
+}
+
+/**
+ * Whether the lead already says what each attention row's sentence would
+ * (#9803): every row shares one kind whose lead names the outcome. The
+ * `recovered` lead is neutral, so its rows keep their own sentence.
+ */
+function leadSaysIt(warnings: RecoveryWarning[]): boolean {
+  const kinds = new Set(warnings.map(attentionKind));
+  return kinds.size === 1 && !kinds.has("recovered");
+}
+
 /** What a row is about: its file, or a readable name for a pseudo-file. */
 function rowLabel(warning: RecoveryWarning): string {
   return warning.kind === "restoreFailed" ? "Backup restore" : warning.fileName;
@@ -139,7 +172,7 @@ function WarningList({
           <Callout
             as="li"
             key={i}
-            tone="warning"
+            tone={rowTone(warning)}
             title={
               <span className="recovery-dialog__row-head">
                 <span className="recovery-dialog__file-name">{rowLabel(warning)}</span>
@@ -323,6 +356,8 @@ export function RecoveryDialog({ open, onOpenChange, warnings }: RecoveryDialogP
             <WarningList
               warnings={recovered}
               testId="recovery-dialog-recovered-list"
+              // A single-kind lead already says it; a mixed one leaves it to each row.
+              showMessage={!leadSaysIt(recovered)}
               onShowFolder={backupRowFolder}
             />
           </section>
