@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
 import { installCanvas2DStub, type CanvasStubHandle } from "@/test/canvasMock";
-import { RemoteDesktopCanvas } from "./RemoteDesktopCanvas";
+import { CAPTURE_HINT_REVEAL_MS, RemoteDesktopCanvas } from "./RemoteDesktopCanvas";
 import { subscribeRemoteDesktopFrames } from "@/services/remoteDesktopFrames";
 import type {
   BinaryCursorShape,
@@ -689,8 +689,9 @@ describe("RemoteDesktopCanvas", () => {
       const id = canvasEl().getAttribute("aria-describedby");
       expect(id).toBeTruthy();
       const description = document.getElementById(id as string);
-      expect(description?.textContent).toContain("Ctrl+Shift+Alt");
-      expect(description?.textContent).toMatch(/return focus to termiHub/i);
+      expect(description?.textContent).toBe(
+        "Keyboard goes to the remote. Press Ctrl+Shift+Alt to release."
+      );
     });
 
     it("applies the captured focus-ring class only while focused", () => {
@@ -702,6 +703,57 @@ describe("RemoteDesktopCanvas", () => {
       act(() => canvasEl().blur());
       expect(canvasEl().classList.contains("rd-canvas__surface--captured")).toBe(false);
       expect(container.querySelector('[data-testid="remote-desktop-capture-hint"]')).toBeNull();
+    });
+
+    describe("captured pill (#9888)", () => {
+      const hint = () =>
+        container.querySelector<HTMLElement>('[data-testid="remote-desktop-capture-hint"]');
+
+      beforeEach(() => vi.useFakeTimers());
+      afterEach(() => vi.useRealTimers());
+
+      it("says where the keyboard goes in plain words", () => {
+        render();
+        act(() => canvasEl().focus());
+        expect(hint()?.textContent).toBe(
+          "Keyboard goes to the remote · press Ctrl+Shift+Alt to release"
+        );
+      });
+
+      it("fades out after the reveal so it no longer covers the remote's bottom edge", () => {
+        render();
+        act(() => canvasEl().focus());
+        expect(hint()?.getAttribute("data-state")).toBe("shown");
+        expect(hint()?.classList.contains("rd-canvas__hint--faded")).toBe(false);
+        act(() => vi.advanceTimersByTime(CAPTURE_HINT_REVEAL_MS - 10));
+        expect(hint()?.getAttribute("data-state")).toBe("shown");
+        act(() => vi.advanceTimersByTime(20));
+        expect(hint()?.getAttribute("data-state")).toBe("faded");
+        expect(hint()?.classList.contains("rd-canvas__hint--faded")).toBe(true);
+      });
+
+      it("shows again on each new capture", () => {
+        render();
+        act(() => canvasEl().focus());
+        act(() => vi.advanceTimersByTime(CAPTURE_HINT_REVEAL_MS + 10));
+        expect(hint()?.getAttribute("data-state")).toBe("faded");
+        act(() => canvasEl().blur());
+        expect(hint()).toBeNull();
+        act(() => canvasEl().focus());
+        expect(hint()?.getAttribute("data-state")).toBe("shown");
+        act(() => vi.advanceTimersByTime(CAPTURE_HINT_REVEAL_MS + 10));
+        expect(hint()?.getAttribute("data-state")).toBe("faded");
+      });
+
+      it("restarts the reveal when the capture is lost before it fades", () => {
+        render();
+        act(() => canvasEl().focus());
+        act(() => vi.advanceTimersByTime(CAPTURE_HINT_REVEAL_MS - 500));
+        act(() => canvasEl().blur());
+        act(() => canvasEl().focus());
+        act(() => vi.advanceTimersByTime(CAPTURE_HINT_REVEAL_MS - 10));
+        expect(hint()?.getAttribute("data-state")).toBe("shown");
+      });
     });
 
     it("reports capture and release to the tab (#5836)", () => {
@@ -753,7 +805,9 @@ describe("RemoteDesktopCanvas", () => {
       expect(region?.getAttribute("aria-live")).toBe("polite");
       expect(liveRegionText()).toBe("");
       act(() => canvasEl().focus());
-      expect(liveRegionText()).toBe("Keyboard captured — press Ctrl+Shift+Alt to release");
+      expect(liveRegionText()).toBe(
+        "Keyboard goes to the remote. Press Ctrl+Shift+Alt to release."
+      );
       act(() => canvasEl().blur());
       expect(liveRegionText()).toBe("Keyboard released to termiHub");
     });

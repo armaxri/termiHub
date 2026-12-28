@@ -499,9 +499,11 @@ same way.
 
 While a remote-desktop canvas has focus, it sends **every** key to the remote
 machine — including <kbd>Tab</kbd> and termiHub's own shortcuts — so you can use
-the remote desktop as if you were sitting at it. A highlighted border and a
-"Keyboard captured" hint show when the canvas holds the keyboard, and screen
-readers announce the capture.
+the remote desktop as if you were sitting at it. A highlighted border shows
+while the canvas holds the keyboard. A "Keyboard goes to the remote" hint
+appears at the bottom for a few seconds after each capture and then fades, so
+it never hides the remote's taskbar or dock; the toolbar keeps saying where the
+keys go. Screen readers announce the capture in the same words.
 
 To give the keyboard back to termiHub, press the **release chord** — by default
 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd> (on macOS the Alt key is

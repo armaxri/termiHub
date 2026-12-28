@@ -267,7 +267,7 @@ describe("RemoteDesktopToolbar", () => {
     render({ captured: true });
     const hint = query("remote-desktop-release-hint");
     expect(hint?.getAttribute("data-state")).toBe("captured");
-    expect(hint?.textContent).toContain("Keyboard to remote");
+    expect(hint?.textContent).toBe("Keyboard goes to the remote · press Ctrl+Shift+Alt to release");
     expect(hint?.querySelector("kbd")?.textContent).toBe("Ctrl+Shift+Alt");
   });
 

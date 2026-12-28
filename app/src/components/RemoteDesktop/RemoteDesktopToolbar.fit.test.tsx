@@ -135,7 +135,7 @@ describe("RemoteDesktopToolbar — fitting a narrow tab (#6938)", () => {
     expect(q("remote-desktop-more")).toBeNull();
     expect(container.querySelector(".rd-toolbar__res")?.textContent).toBe("2560×720");
     expect(q("remote-desktop-scale")?.textContent).toBe("Fit to tab");
-    expect(q("remote-desktop-release-hint")?.textContent).toContain("Keyboard to remote");
+    expect(q("remote-desktop-release-hint")?.textContent).toContain("Keyboard goes to the remote");
   });
 
   it("drops the resolution, then shortens the hint and the scale button", () => {
@@ -161,6 +161,18 @@ describe("RemoteDesktopToolbar — fitting a narrow tab (#6938)", () => {
     expect(hint?.querySelector("kbd")?.textContent).toBe("Ctrl+Shift+Alt");
     expect(q("remote-desktop-command-hint")?.textContent).toBe("⌘ = Win");
     expect(tooltipOf(hint)).toMatch(/⌘ is sent as the Windows key/);
+  });
+
+  it("words the short captured hint like the full one (#9888)", () => {
+    fitsAt = 2;
+    render({ captured: true, commandKey: null });
+    const hint = q("remote-desktop-release-hint");
+    expect(hint?.querySelector("[aria-hidden]:not(svg)")?.textContent).toBe(
+      "To remote · Ctrl+Shift+Alt releases"
+    );
+    expect(hint?.querySelector(".sr-only")?.textContent).toBe(
+      "Keyboard goes to the remote · press Ctrl+Shift+Alt to release"
+    );
   });
 
   it("moves the secondary actions into More actions, which runs them", () => {

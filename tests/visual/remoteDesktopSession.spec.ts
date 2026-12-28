@@ -364,6 +364,13 @@ for (const win of CAPTURE_WINDOWS) {
           "data-state",
           "captured"
         );
+        // The pill on the canvas shows on capture, then fades so the steady
+        // state leaves the remote's bottom edge (taskbar, dock) clear (#9888).
+        const pill = page.locator(id("remote-desktop-capture-hint"));
+        await expect(pill).toHaveText(/^Keyboard goes to the remote · press .+ to release$/);
+        await expect(pill).toHaveAttribute("data-state", "faded", { timeout: 10_000 });
+        await expect(pill).toHaveCSS("opacity", "0");
+        await hoverDesktop(page);
         await shoot(page, "toolbar-captured");
       });
 

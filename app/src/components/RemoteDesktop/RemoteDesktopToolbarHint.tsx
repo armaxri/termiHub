@@ -3,6 +3,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { Shortcut } from "@/components/ui/KeyCap";
 import { Tooltip } from "@/components/ui/Tooltip";
 import type { CommandKeyMode } from "./keyboardInput";
+import { CAPTURED_WORDING, capturedHintText } from "./releaseChord";
 
 /** The keyboard hint's ⌘ note (#6930): short in the bar, spelled out in its tooltip. */
 const COMMAND_KEY_NOTE: Record<CommandKeyMode, { label: string; short: string; title: string }> = {
@@ -31,7 +32,7 @@ interface RemoteDesktopToolbarHintProps {
   commandKey: CommandKeyMode | null;
   /**
    * The short form for a narrow toolbar (#6938): "To termiHub" / "To remote ·
-   * <chord> release". The full sentence stays the accessible text and tooltip.
+   * <chord> releases" (#9888). The full sentence stays the accessible text.
    */
   compact?: boolean;
   /** Leave the ⌘ note out of the bar (it stays in the tooltip and accessible text). */
@@ -91,6 +92,20 @@ export function RemoteDesktopToolbarHint({
   }
 
   const showNote = commandNote !== null && !hideCommandNote;
+  // The ⌘ note sits between the state and the chord; when the bar has no room
+  // for it, it stays in the accessible text only.
+  const visibleNote = showNote ? (
+    <>
+      <span data-testid="remote-desktop-command-hint">
+        {compact ? commandNote.short : commandNote.label}
+      </span>{" "}
+      ·{" "}
+    </>
+  ) : null;
+  const w = CAPTURED_WORDING;
+  const spoken = commandNote
+    ? `${w.state} · ${commandNote.label} · ${w.releaseBefore}${releaseChord}${w.releaseAfter}`
+    : capturedHintText(releaseChord);
   return (
     <Tooltip
       side="bottom"
@@ -109,18 +124,24 @@ export function RemoteDesktopToolbarHint({
         data-command-key={commandKey ?? undefined}
       >
         <Keyboard size={ICON_SIZE.sm} aria-hidden />
-        {compact ? <span className="sr-only">Keyboard to remote · </span> : "Keyboard to remote · "}
-        {compact && <span aria-hidden>To remote · </span>}
-        {showNote && (
+        {compact ? (
           <>
-            <span data-testid="remote-desktop-command-hint">
-              {compact ? commandNote.short : commandNote.label}
-            </span>{" "}
-            ·{" "}
+            <span aria-hidden>
+              {w.stateShort} · {visibleNote}
+              <Shortcut keys={releaseChord} />
+              {w.releaseShortAfter}
+            </span>
+            <span className="sr-only">{spoken}</span>
+          </>
+        ) : (
+          <>
+            {w.state} · {visibleNote}
+            {commandNote && !showNote && <span className="sr-only">{commandNote.label} · </span>}
+            {w.releaseBefore}
+            <Shortcut keys={releaseChord} />
+            {w.releaseAfter}
           </>
         )}
-        {commandNote && !showNote && <span className="sr-only">{commandNote.label} · </span>}
-        <Shortcut keys={releaseChord} /> release
       </span>
     </Tooltip>
   );

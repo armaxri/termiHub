@@ -69,6 +69,16 @@
   z-index: var(--z-raised);
 }
 
+/* "Keyboard goes to the remote" (#9888): shown briefly on each capture, then
+   faded, so it never sits on the remote's taskbar or dock for the session. */
+.rd-canvas__hint--captured {
+  transition: opacity var(--transition-slow);
+}
+
+.rd-canvas__hint--faded {
+  opacity: 0;
+}
+
 /* "Click the desktop to type into it" (#5836): only while hovering a canvas
    that does not hold the keyboard. */
 .rd-canvas__hint--idle {
@@ -206,7 +216,8 @@
   /* The connecting/reconnecting overlay's progress cue is the shared Spinner
      (#4699), which owns its rotation and reduced-motion handling. */
   .rd-toolbar,
-  .rd-canvas__hint--idle {
+  .rd-canvas__hint--idle,
+  .rd-canvas__hint--captured {
     transition: none;
   }
 }
