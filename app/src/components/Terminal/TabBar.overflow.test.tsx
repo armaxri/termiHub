@@ -393,7 +393,7 @@ describe("TabBar overflow button, hidden tabs' state (#7935)", () => {
     expect(mark?.classList.contains("tab__state-dot--failed")).toBe(true);
     expect(more.getAttribute("data-state")).toBe("failed");
     expect(more.getAttribute("aria-label")).toBe("7 more tabs, 1 failed, 1 ended");
-    expect(more.getAttribute("title")).toBe("7 more tabs, 1 failed, 1 ended");
+    expect(more.getAttribute("data-tooltip")).toBe("7 more tabs, 1 failed, 1 ended");
     act(() => useAppStore.setState({ terminalSpawnErrors: {}, remoteDesktopStates: {} }));
   });
 

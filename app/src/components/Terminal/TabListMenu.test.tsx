@@ -145,7 +145,7 @@ describe("TabListMenu (#6410)", () => {
     expect(more.textContent).toContain("2 more");
     // "+2" or "2 more", it is named and titled the same (#6443).
     expect(more.getAttribute("aria-label")).toBe("2 more tabs");
-    expect(more.getAttribute("title")).toBe("2 more tabs");
+    expect(more.getAttribute("data-tooltip")).toBe("2 more tabs");
   });
 
   it("names a service tab's state in the service's own words (#6784)", async () => {
@@ -178,7 +178,7 @@ describe("TabListMenu (#6410)", () => {
     expect(mark.querySelector("svg")).not.toBeNull();
     expect(mark.getAttribute("aria-hidden")).toBe("true");
     expect(more.getAttribute("aria-label")).toBe("4 more tabs, 1 ended, 1 exited, 1 connecting");
-    expect(more.getAttribute("title")).toBe(more.getAttribute("aria-label"));
+    expect(more.getAttribute("data-tooltip")).toBe(more.getAttribute("aria-label"));
   });
 
   it("has no mark while every hidden tab is healthy (#7935)", async () => {

@@ -65,6 +65,8 @@ const REPLACED = [
   "close-loss__pill",
   "plugin-detail__status",
   "session-restore__tab-background",
+  // #9751: the tab's "Spawned" word.
+  "tab__spawned-badge",
 ];
 
 /**
@@ -79,6 +81,7 @@ const LAYOUT_HOOKS = [
   "oc-row__state",
   "shell-integration__visibility",
   "update-indicator__channel",
+  "tab__spawned",
 ];
 
 /** Properties that make a badge's look: the shared rule owns them. */
@@ -109,7 +112,6 @@ const OWN_BADGES: Record<string, string> = {
   "tab__logging-badge--failing": "tab icon mark",
   "tab__persistent-badge": "tab icon mark",
   "tab__recording-badge": "tab icon mark",
-  "tab__spawned-badge": "tab icon mark",
   "tab__stop-badge": "tab icon mark",
   "tab__text-size-badge": "tab icon mark",
   "tab__unencrypted-badge": "tab icon mark",

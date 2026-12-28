@@ -10,6 +10,7 @@ import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { getActiveTabGroupId, getLayoutTabGroups } from "@/store/layoutSelectors";
 import { TooltipProvider } from "@/components/ui";
+import { tooltipOf } from "@/test/tooltip";
 import { settingsDoc, setupSettingsRegion } from "@/test/settingsRegionTestHarness";
 import { flushAsync } from "@/test/flushAsync";
 import { accessibleName } from "@/test/accessibleRoles";
@@ -84,7 +85,9 @@ describe("a tab group's chip shows its tabs' unseen activity (#8436)", () => {
     const mark = markOf(groupId)!;
     expect(mark.getAttribute("data-activity")).toBe("bell");
     expect(mark.getAttribute("aria-label")).toBe("1 bell");
-    expect(mark.getAttribute("title")).toBe("1 bell");
+    // In the shared tooltip, never a native title (#9751).
+    expect(mark.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(mark)).toBe("1 bell");
     expect(accessibleName(chipOf(groupId))).toContain("1 bell");
   });
 

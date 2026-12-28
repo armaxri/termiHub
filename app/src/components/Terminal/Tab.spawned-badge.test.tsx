@@ -60,15 +60,17 @@ describe("Tab — Spawned badge (#1446)", () => {
 
   it("renders a Spawned badge for a spawned tab", () => {
     root = renderTab(makeTab({ spawned: true }));
-    const badge = document.querySelector(".tab__spawned-badge");
+    const badge = document.querySelector('[data-testid="tab-spawned-badge-t1"]');
     expect(badge).not.toBeNull();
     expect(badge?.textContent).toContain("Spawned");
+    // The shared badge (#9751), not a hand-drawn tag.
+    expect(badge?.classList.contains("ui-badge")).toBe(true);
     // Stable per-tab testid for the bridge system tests (#4010).
     expect(badge?.getAttribute("data-testid")).toBe("tab-spawned-badge-t1");
   });
 
   it("does not render the badge for a regular tab", () => {
     root = renderTab(makeTab({ spawned: false }));
-    expect(document.querySelector(".tab__spawned-badge")).toBeNull();
+    expect(document.querySelector('[data-testid="tab-spawned-badge-t1"]')).toBeNull();
   });
 });
