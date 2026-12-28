@@ -238,9 +238,12 @@ while one is chosen).
 **Resolution precedence.** A connection with a reference resolves **only** the named credential —
 never its own per-connection secret, even if one is still stored — so a rotated shared secret can
 never be shadowed by a stale per-connection copy. Without a reference, the connection's own secret is used. A
-reference to a missing credential, or to one of the other kind, resolves to nothing and the connect
-flow prompts as for a missing per-connection secret (the editor warns about the dangling
-reference). The same precedence applies in the backend jump-host resolver, so a referenced hop
+reference to a missing credential, to one of the other kind, or to one with no saved secret
+resolves to no secret plus a typed reason (`NamedCredentialMissing`: `notFound`, `wrongKind` or
+`empty`). The connect prompt — for a saved connection and for a remote agent — states that reason
+in its notice and offers the fix: **Edit connection** (on its Password source field) for a missing
+or wrong-kind credential, or Settings ▸ Passwords ▸ Shared credentials for an empty one. The
+editor also warns about a dangling reference. The same precedence applies in the backend jump-host resolver, so a referenced hop
 connection uses its shared credential. On an authentication failure the shared credential is
 **never deleted** (other connections use it) and a prompted secret is **never saved per-connection**
 in its place (the prompt offers no Save box); the user rotates the shared credential instead.
