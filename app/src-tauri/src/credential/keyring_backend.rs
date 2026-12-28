@@ -61,7 +61,7 @@ pub(crate) fn platform_store() -> Result<Arc<CredentialStore>> {
 #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 pub(crate) fn platform_store() -> Result<Arc<CredentialStore>> {
     Err(keyring_core::Error::NotSupportedByStore(
-        "termiHub has no OS credential store on this platform".to_string(),
+        "termiHub can't keep saved passwords in the system on this platform".to_string(),
     ))
 }
 
