@@ -188,7 +188,7 @@ for (const theme of THEMES) {
     const success = page.locator(".terminal-command-mark--success");
     await expect(failure).toHaveCount(1);
     await expect(success).toHaveCount(1);
-    await expect(failure).toHaveAttribute("title", /exit code 1/);
+    await expect(failure).toHaveAttribute("aria-label", /exit code 1/);
     await page.mouse.move(1278, 400);
     await settle(page);
 
