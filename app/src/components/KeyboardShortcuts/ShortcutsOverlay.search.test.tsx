@@ -148,7 +148,7 @@ describe("ShortcutsOverlay — search by key, empty state, scope hints (#6905)",
   describe("scope hints", () => {
     function hint(action: string): string | null {
       return (
-        document.querySelector(`[data-testid="shortcut-row-${action}"] .shortcuts-overlay__scope`)
+        document.querySelector(`[data-testid="shortcut-row-${action}"] .shortcut-row__scope`)
           ?.textContent ?? null
       );
     }

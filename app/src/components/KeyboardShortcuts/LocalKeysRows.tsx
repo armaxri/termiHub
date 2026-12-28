@@ -8,6 +8,7 @@ import {
   type LocalKeyContext,
 } from "@/services/localKeys";
 import { shortcutMatchesQuery } from "./shortcutSearch";
+import { ShortcutRowLabel } from "./ShortcutRowLabel";
 
 /** One key of one widget, as the overlay lists it. */
 interface LocalKeyRow {
@@ -60,8 +61,7 @@ export function LocalKeysRows({ rows }: LocalKeysRowsProps) {
       {rows.map(({ context, key, caps }) => (
         <tr key={`${context.id}-${key.id}`} data-testid={`shortcut-local-${context.id}-${key.id}`}>
           <td className="shortcuts-overlay__action">
-            {key.action}
-            <span className="shortcuts-overlay__scope">{context.label}</span>
+            <ShortcutRowLabel name={key.action} changed={false} scopeHint={context.label} />
           </td>
           <td className="shortcuts-overlay__binding">
             {caps.map((cap) => (

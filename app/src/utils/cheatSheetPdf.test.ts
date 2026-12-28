@@ -23,8 +23,10 @@ describe("buildCheatSheetHtml", () => {
     expect(html).toContain("General");
     expect(html).toContain("Clipboard");
     expect(html).toContain("Terminal");
-    expect(html).toContain("Navigation / Split");
-    expect(html).toContain("Tab Groups");
+    // The one sentence-case label map of every shortcut list (#9774).
+    expect(html).toContain("<h3>Navigation / split</h3>");
+    expect(html).toContain("<h3>Tab groups</h3>");
+    expect(html).not.toContain("Tab Groups");
   });
 
   it("includes known shortcut labels", () => {
@@ -33,16 +35,35 @@ describe("buildCheatSheetHtml", () => {
     expect(html).toContain("New terminal");
   });
 
-  it("marks overridden bindings with the dagger symbol", () => {
+  it("marks a changed shortcut with the word Changed, no dagger or native title (#9774)", () => {
     setOverride("toggle-sidebar", { key: "b", ctrl: true, shift: true });
     const html = buildCheatSheetHtml();
-    expect(html).toContain("&dagger;");
-    expect(html).toContain("Custom binding");
+    expect(html).toMatch(/Toggle sidebar <span class="changed">Changed<\/span>/);
+    expect(html).not.toContain("&dagger;");
+    expect(html).not.toMatch(/\stitle=/);
   });
 
-  it("does not include the dagger symbol when there are no overrides", () => {
+  it("says nothing about changes when no shortcut is changed", () => {
     const html = buildCheatSheetHtml();
-    expect(html).not.toContain("&dagger;");
+    expect(html).not.toContain('class="changed"');
+  });
+
+  it("lists an action once, its second key inline and its scope hint (#9774)", () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+    );
+    const html = buildCheatSheetHtml();
+    // "Show keyboard shortcuts" has F1 and Ctrl+F1: one row, not two.
+    expect(html.match(/>Show keyboard shortcuts</g)).toHaveLength(1);
+    expect(html).toMatch(/<kbd>F1<\/kbd> <kbd>Ctrl\+F1<\/kbd> <span class="note">in terminals/);
+    expect(html).toContain('<span class="scope">Terminal tabs</span>');
+    vi.restoreAllMocks();
+  });
+
+  it("writes Not set as plain text, never in a key cap (#8538)", () => {
+    const html = buildCheatSheetHtml();
+    expect(html).not.toContain("<kbd>Not set</kbd>");
+    expect(html).toContain('<span class="unset">Not set</span>');
   });
 
   it("produces valid HTML with doctype", () => {
@@ -136,7 +157,7 @@ describe("buildCheatSheetHtml experimental gate (#5403)", () => {
       buildCheatSheetHtml(),
       buildCheatSheetHtml("all", { experimental: false }),
     ]) {
-      expect(html).not.toContain("<h3>Remote Desktop</h3>");
+      expect(html).not.toContain("<h3>Remote desktop</h3>");
       expect(html).not.toContain("Release remote desktop keyboard");
       expect(html).toContain("<h3>General</h3>");
     }
@@ -144,17 +165,17 @@ describe("buildCheatSheetHtml experimental gate (#5403)", () => {
 
   it("includes the Remote Desktop group while experimental features are on", () => {
     const html = buildCheatSheetHtml("current", { experimental: true });
-    expect(html).toContain("<h3>Remote Desktop</h3>");
+    expect(html).toContain("<h3>Remote desktop</h3>");
     expect(html).toContain("Release remote desktop keyboard");
   });
 
   it("passes the gate through when exporting", async () => {
     const { writeTextFile } = await import("@tauri-apps/plugin-fs");
     await exportCheatSheet("current", { experimental: true });
-    expect(vi.mocked(writeTextFile).mock.calls[0][1]).toContain("<h3>Remote Desktop</h3>");
+    expect(vi.mocked(writeTextFile).mock.calls[0][1]).toContain("<h3>Remote desktop</h3>");
     vi.mocked(writeTextFile).mockClear();
     await exportCheatSheet();
-    expect(vi.mocked(writeTextFile).mock.calls[0][1]).not.toContain("<h3>Remote Desktop</h3>");
+    expect(vi.mocked(writeTextFile).mock.calls[0][1]).not.toContain("<h3>Remote desktop</h3>");
   });
 
   it("keeps a Remote Desktop override stored while the group is hidden", () => {

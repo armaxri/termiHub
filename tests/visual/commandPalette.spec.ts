@@ -403,7 +403,7 @@ for (const viewport of [
         await expect(unset.locator(".unset-shortcut")).toHaveText("Not set");
         // A row that works everywhere carries no scope hint (#6905).
         await expect(
-          page.locator(id("shortcut-row-show-shortcuts")).locator(".shortcuts-overlay__scope")
+          page.locator(id("shortcut-row-show-shortcuts")).locator(".shortcut-row__scope")
         ).toHaveCount(0);
         await expect(page.locator(OVERLAY)).not.toContainText("Everywhere");
         await audit(page, OVERLAY, "shortcuts");

@@ -4,7 +4,6 @@ import type { KeyBinding, KeyCombo } from "@/types/keybindings";
 import {
   formatActionBindings,
   formatBindingForDisplay,
-  getActionScope,
   getDefaultCombo,
   getEffectiveCombo,
   isActionCustomized,
@@ -12,7 +11,8 @@ import {
   plusKeyNote,
   fnKeyNote,
 } from "@/services/keybindings";
-import { Badge, Button, Tooltip } from "@/components/ui";
+import { Button, Tooltip } from "@/components/ui";
+import { ShortcutRowLabel } from "@/components/KeyboardShortcuts/ShortcutRowLabel";
 import { recordModifierOnlyChord, type ModifierOnlyRejection } from "./modifierOnlyRecorder";
 import { recordedKeyFromEvent } from "./keybindingRecorder";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
@@ -32,6 +32,8 @@ export interface KeybindingRowProps {
   binding: KeyBinding;
   /** The row's visible name; both keys of a two-key action share one (#6549). */
   name?: string;
+  /** Where the key works, in the words every shortcut list uses (#9774). */
+  scopeHint?: string | null;
   /** Where this key of a two-key action works, when the scope note does not say. */
   pairNote?: string | null;
   /** The next row is this action's second key: no divider between them. */
@@ -186,6 +188,7 @@ export function recordingText(
 export function KeybindingRow({
   binding,
   name = binding.label,
+  scopeHint = null,
   pairNote = null,
   joinsNext = false,
   isRecording,
@@ -269,7 +272,6 @@ export function KeybindingRow({
     defaultCombo && !isUnboundCombo(defaultCombo)
       ? formatBindingForDisplay(defaultCombo)
       : undefined;
-  const yieldsToTerminal = getActionScope(binding.action) === "yields-to-terminal";
   // "=" needs Shift on German keyboards; their own "+" key works (#9410).
   const layoutNote = plusKeyNote(binding.action);
   // F-keys need fn on a Mac keyboard's top row (#9411).
@@ -332,17 +334,15 @@ export function KeybindingRow({
           className="keyboard-settings__action-cell"
           data-testid={`keybinding-action-${binding.action}`}
         >
-          <span data-testid={`keybinding-label-${binding.action}`}>{name}</span>
-          {isCustomized && (
-            // The one state worth a tag (#6698): the page's legend says every
-            // other row uses its default, so unchanged rows stay quiet (#6561).
-            <Badge
-              className="keyboard-settings__changed-tag"
-              data-testid={`keybinding-changed-${binding.action}`}
-            >
-              Changed
-            </Badge>
-          )}
+          {/* The overlay's own name, "Changed" badge and scope hint (#9774). */}
+          <ShortcutRowLabel
+            name={name}
+            changed={isCustomized}
+            scopeHint={scopeHint}
+            nameTestId={`keybinding-label-${binding.action}`}
+            changedTestId={`keybinding-changed-${binding.action}`}
+            scopeTestId={`keybinding-scope-hint-${binding.action}`}
+          />
           {pairNote && (
             <small
               className="keyboard-settings__scope-note"
@@ -367,9 +367,9 @@ export function KeybindingRow({
               {fnNote[0].toUpperCase() + fnNote.slice(1)}
             </small>
           )}
-          {/* A yielding action gives its key to the terminal on purpose; any
-              other row loses its key there to pass-through (#8909). */}
-          {(yieldsToTerminal || shellKeepsKey) && (
+          {/* A row that fires in terminals loses its key there to pass-through
+              (#8909); a yielding row's scope hint already says it gives way. */}
+          {shellKeepsKey && binding.scope !== "yields-to-terminal" && (
             <small
               className="keyboard-settings__scope-note"
               data-testid={`keybinding-scope-note-${binding.action}`}

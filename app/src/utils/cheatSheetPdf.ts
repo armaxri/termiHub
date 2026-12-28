@@ -5,34 +5,16 @@ import {
   formatActionBindings,
   formatBindingForDisplay,
   formatComboForDisplay,
-  getOverrides,
   isUnboundCombo,
 } from "@/services/keybindings";
-import { KeyBinding, KeyCombo, ShortcutCategory } from "@/types/keybindings";
+import { KeyBinding, KeyCombo } from "@/types/keybindings";
 import { resolveUiLocale } from "@/utils/locale";
 import { isMac } from "@/utils/platform";
-import { isShortcutCategoryVisible } from "@/utils/experimentalTypes";
 import { UNSET_SHORTCUT_TEXT } from "@/components/KeyboardShortcuts/unsetShortcutText";
-
-const CATEGORY_LABELS: Record<ShortcutCategory, string> = {
-  general: "General",
-  clipboard: "Clipboard",
-  terminal: "Terminal",
-  navigation: "Navigation / Split",
-  "tab-groups": "Tab Groups",
-  editor: "File Editor",
-  "remote-desktop": "Remote Desktop",
-};
-
-const CATEGORY_ORDER: ShortcutCategory[] = [
-  "general",
-  "clipboard",
-  "terminal",
-  "navigation",
-  "tab-groups",
-  "editor",
-  "remote-desktop",
-];
+import {
+  shortcutListModel,
+  type ShortcutListRow,
+} from "@/components/KeyboardShortcuts/shortcutListModel";
 
 const CHEAT_SHEET_FILENAME = "termihub-shortcuts.html";
 
@@ -53,24 +35,73 @@ export interface CheatSheetOptions {
   experimental?: boolean;
 }
 
-/** Display text for a combo, or "Not set" for none / an explicit unbind (#8538). */
-function bindingText(combo: KeyCombo | KeyCombo[] | null, mac: boolean): string {
-  return combo && !isUnboundCombo(combo)
-    ? formatBindingForDisplay(combo, mac)
-    : UNSET_SHORTCUT_TEXT;
+/** Display text for a combo, or `null` for none / an explicit unbind (#8538). */
+function bindingText(combo: KeyCombo | KeyCombo[] | null, mac: boolean): string | null {
+  return combo && !isUnboundCombo(combo) ? formatBindingForDisplay(combo, mac) : null;
+}
+
+/** Text safe to put in the sheet's HTML. */
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
 /**
- * A binding's key text for one platform. The running platform shows the
- * effective binding (user override or default); the other platform shows its
- * built-in default, since overrides are stored for this machine only.
+ * A binding's key text for one platform, or `null` when it has none. The
+ * running platform shows the effective binding (user override or default);
+ * the other platform shows its built-in default, since overrides are stored
+ * for this machine only.
  */
-function platformBindingText(binding: KeyBinding, mac: boolean): string {
-  if (mac === isMac()) return formatActionBindings(binding.action, mac) ?? UNSET_SHORTCUT_TEXT;
+function platformBindingText(binding: KeyBinding, mac: boolean): string | null {
+  if (mac === isMac()) return formatActionBindings(binding.action, mac);
   const text = bindingText(mac ? binding.macDefault : binding.winLinuxDefault, mac);
-  if (text === UNSET_SHORTCUT_TEXT) return text;
+  if (text === null) return null;
   const alternates = (mac ? binding.macAlternates : binding.winLinuxAlternates) ?? [];
   return [text, ...alternates.map((c) => formatComboForDisplay(c, mac))].join(" / ");
+}
+
+/**
+ * A row's keys for one platform, all on its one row (#9774): the one that
+ * yields to a terminal first, the other saying "in terminals", as the
+ * overlay writes them. "Not set" is plain text, never a key cap (#8538). The
+ * running platform also keeps the overlay's layout notes.
+ */
+function keysCell(row: ShortcutListRow, mac: boolean): string {
+  const current = mac === isMac();
+  const members = current
+    ? row.keys.map((k) => ({ text: k.text, note: k.note }))
+    : orderedKeys(row).flatMap(({ binding, inTerminals }) => {
+        const text = platformBindingText(binding, mac);
+        return text === null ? [] : [{ text, note: inTerminals ? "in terminals" : null }];
+      });
+  if (members.length === 0) return `<span class="unset">${UNSET_SHORTCUT_TEXT}</span>`;
+  return members
+    .map(
+      ({ text, note }) =>
+        `<kbd>${escapeHtml(text)}</kbd>${note ? ` <span class="note">${escapeHtml(note)}</span>` : ""}`
+    )
+    .join(" ");
+}
+
+/** A row's bindings in key order, whether bound on this platform or not. */
+function orderedKeys(row: ShortcutListRow): { binding: KeyBinding; inTerminals: boolean }[] {
+  const yields = row.members.some((b) => b.scope === "yields-to-terminal");
+  const first = row.members.filter((b) => yields && b.scope === "yields-to-terminal");
+  const rest = row.members.filter((b) => !first.includes(b));
+  return [...first, ...rest].map((binding) => ({
+    binding,
+    inTerminals: yields && row.members.length > 1 && binding.scope !== "yields-to-terminal",
+  }));
+}
+
+/** A row's action cell: its name, "Changed" as a word, and where it works (#9774). */
+function actionCell(row: ShortcutListRow): string {
+  const changed = row.changed ? ' <span class="changed">Changed</span>' : "";
+  const scope = row.scopeHint ? `<span class="scope">${escapeHtml(row.scopeHint)}</span>` : "";
+  return `${escapeHtml(row.name)}${changed}${scope}`;
 }
 
 /**
@@ -84,15 +115,10 @@ export function buildCheatSheetHtml(
   platforms: CheatSheetPlatforms = "current",
   { experimental = false }: CheatSheetOptions = {}
 ): string {
-  const bindings = getDefaultBindings();
-  const overriddenActions = new Set(getOverrides().map((o) => o.action));
+  // The one shortcut list (#9774): the groups, names, scope hints and
+  // "Changed" marks of the overlay and Settings ▸ Keyboard.
+  const groups = shortcutListModel(getDefaultBindings(), { experimental });
   const allPlatforms = platforms === "all";
-
-  const groups = CATEGORY_ORDER.map((cat) => ({
-    label: CATEGORY_LABELS[cat],
-    category: cat,
-    bindings: bindings.filter((b) => b.category === cat),
-  })).filter((g) => g.bindings.length > 0 && isShortcutCategoryVisible(g.category, experimental));
 
   const tableHead = allPlatforms
     ? '<thead><tr><th class="action">Action</th><th class="key">Win / Linux</th><th class="key">macOS</th></tr></thead>'
@@ -100,33 +126,29 @@ export function buildCheatSheetHtml(
 
   const gridHtml = groups
     .map((group) => {
-      const rows = group.bindings
-        .map((b) => {
-          const isOverride = overriddenActions.has(b.action);
-          const overrideMark = isOverride
-            ? '<span class="override-mark" title="Custom binding">&dagger;</span>'
-            : "";
+      const rows = group.rows
+        .map((row) => {
           const keyCells = allPlatforms
-            ? `<td class="key"><kbd>${platformBindingText(b, false)}</kbd></td>
-              <td class="key"><kbd>${platformBindingText(b, true)}</kbd></td>`
-            : `<td class="key"><kbd>${platformBindingText(b, isMac())}</kbd></td>`;
+            ? `<td class="key">${keysCell(row, false)}</td>
+              <td class="key">${keysCell(row, true)}</td>`
+            : `<td class="key">${keysCell(row, isMac())}</td>`;
           return `<tr>
-              <td class="action">${b.label}${overrideMark}</td>
+              <td class="action">${actionCell(row)}</td>
               ${keyCells}
             </tr>`;
         })
         .join("");
 
       return `<div class="group">
-          <h3>${group.label}</h3>
+          <h3>${escapeHtml(group.label)}</h3>
           <table>${tableHead}<tbody>${rows}</tbody></table>
         </div>`;
     })
     .join("");
 
-  const hasOverrides = overriddenActions.size > 0;
-  const footerNote = hasOverrides
-    ? '<p class="footer-note"><span class="override-mark">&dagger;</span> Custom binding (user override)</p>'
+  const hasChanged = groups.some((g) => g.rows.some((r) => r.changed));
+  const footerNote = hasChanged
+    ? '<p class="footer-note">Rows marked <span class="changed">Changed</span> use a shortcut you set</p>'
     : "<p></p>";
 
   const date = new Date().toLocaleDateString(resolveUiLocale(), {
@@ -188,7 +210,7 @@ export function buildCheatSheetHtml(
     th { font-size: 7pt; font-weight: 600; color: #777; padding: 0 2px 2px; text-align: left; }
     th.key { text-align: right; }
 
-    td.action { color: #1a1a1a; padding-right: 6px; white-space: nowrap; }
+    td.action { color: #1a1a1a; padding-right: 6px; }
     td.key    { text-align: right; white-space: nowrap; }
 
     kbd {
@@ -203,7 +225,17 @@ export function buildCheatSheetHtml(
       color: #222;
     }
 
-    .override-mark { color: #0066cc; font-size: 7pt; margin-left: 2px; vertical-align: super; }
+    .changed {
+      display: inline-block;
+      margin-left: 4px;
+      padding: 0 4px;
+      border: 1px solid #bbb;
+      border-radius: 3px;
+      font-size: 7pt;
+      color: #555;
+    }
+    .scope, .note, .unset { color: #666; font-size: 7.5pt; }
+    .scope { display: block; }
 
     footer {
       margin-top: 8px;
@@ -215,7 +247,6 @@ export function buildCheatSheetHtml(
     }
 
     footer p     { font-size: 7.5pt; color: #888; }
-    .footer-note { color: #0066cc !important; }
 
     @media print {
       body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }

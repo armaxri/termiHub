@@ -104,12 +104,6 @@
   font-size: var(--font-size-xs);
 }
 
-/* A changed row's state (#6698): the shared neutral badge (#9674); this only
-   spaces it from the action name. */
-.keyboard-settings__changed-tag {
-  margin-left: var(--spacing-xs);
-}
-
 /* How to read the rows' state and actions (#6698). */
 .keyboard-settings__legend {
   /* The section gap before the first group heading (#8406). */

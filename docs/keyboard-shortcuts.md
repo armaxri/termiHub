@@ -1083,8 +1083,12 @@ one **Shortcut** column with the bindings of the platform you are running on,
 including your own overrides. To change a binding, use its **Edit shortcuts…**
 button, which opens **Settings → Keyboard** — the panel with the
 interactive editor. A row that does not work everywhere says where it works:
-**Terminal tabs**, **Except in text fields and editors**, **Not inside a
-terminal**, **Focused remote desktop** or **Focused file browser**.
+**Terminal tabs**, **Except in text fields and editors**, **Not in a focused
+terminal**, **Focused remote desktop**, **Focused file browser** or **Focused
+file editor**. A shortcut you changed is marked **Changed**. The overlay,
+**Settings → Keyboard** and the saved cheat sheet list the same groups, names,
+places and **Changed** marks; a search that finds nothing offers **Clear
+search** in both the overlay and Settings.
 
 Shortcuts are dispatched by where focus is. Copy, paste and select-all step
 aside when a text field or an editor (such as the built-in file editor) has
@@ -1093,8 +1097,9 @@ and clear fire only in a terminal tab, so the editor's own find
 (<kbd>Cmd</kbd>+<kbd>F</kbd> / <kbd>Ctrl</kbd>+<kbd>F</kbd>) keeps working.
 
 **Save HTML cheat sheet** in that panel saves a self-contained, printable
-HTML page (`termihub-shortcuts.html` by default) for this platform, with your
-own bindings marked †; open it in a browser to print it or save it as PDF. Check **All platforms** first to list the Win / Linux and macOS
+HTML page (`termihub-shortcuts.html` by default) for this platform: one row
+per action with all of its keys, where it works, and **Changed** on the
+shortcuts you changed; open it in a browser to print it or save it as PDF. Check **All platforms** first to list the Win / Linux and macOS
 bindings side by side, for example to share with someone on another OS.
 
 At the top of that editor sit **Save HTML cheat sheet** and the **Import /
