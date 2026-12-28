@@ -7,6 +7,7 @@ import { formatElapsed } from "@/utils/formatters";
 import { ICON_SIZE } from "./iconSize";
 import "./ui.css";
 import { busyConnectHeading, connectionStateHeading } from "@/utils/connectionStateCopy";
+import { reconnectingHeading } from "@/utils/reconnectStatus";
 import { clock } from "@/utils/clock";
 import { t } from "@/i18n/catalog";
 
@@ -358,7 +359,11 @@ export function ConnectProgress({
   const heading =
     headingOverride ??
     look?.heading ??
-    busyConnectHeading(target, phase === "retrying", startsShell);
+    // A retry is worded by the one reconnecting helper, as every reconnect
+    // screen is (#9782): "Reconnecting to db…".
+    (phase === "retrying"
+      ? reconnectingHeading(target, startsShell)
+      : busyConnectHeading(target, false, startsShell));
 
   return (
     <div

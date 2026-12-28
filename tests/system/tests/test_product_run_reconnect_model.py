@@ -171,7 +171,7 @@ def test_grade_the_strip_needs_retry_now_and_the_last_attempt():
 
 
 def test_grade_the_strip_names_a_server_close():
-    text = "Reconnecting… After attempt 10, retrying stops and the tab offers Reconnect."
+    text = "Reconnecting to box… After attempt 10, retrying stops and the tab offers Reconnect."
     problems = notice_problems(
         variant="strip", text=text, cause="server", expected_cause="server", buttons=["Cancel"]
     )

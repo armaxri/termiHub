@@ -1,6 +1,15 @@
 import type { HTMLAttributes, ReactNode } from "react";
 import { Trash2 } from "lucide-react";
-import { Button, Toggle, Tooltip, EmptyState, InlineStatus, ListRow } from "@/components/ui";
+import {
+  Button,
+  Toggle,
+  Tooltip,
+  TruncatedText,
+  EmptyState,
+  InlineStatus,
+  ListRow,
+} from "@/components/ui";
+import { pathTailStart } from "@/components/Sidebar/agentSetupPathCut";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
@@ -88,11 +97,12 @@ export function ExternalFileList({
                 onCheckedChange={() => onToggle(file.path)}
                 data-testid="external-file-toggle"
               />
+              {/* A long path loses its middle directories and keeps its file
+                  name, naming itself in full in the shared tooltip (#9786). */}
               <span
-                className={`settings-panel__file-path settings-panel__file-path--rtl${!file.enabled ? " settings-panel__file-path--disabled" : ""}`}
-                title={file.path}
+                className={`settings-panel__file-path${!file.enabled ? " settings-panel__file-path--disabled" : ""}`}
               >
-                {file.path}
+                <TruncatedText tailStart={pathTailStart(file.path)}>{file.path}</TruncatedText>
               </span>
               <Tooltip content="Remove file">
                 <Button

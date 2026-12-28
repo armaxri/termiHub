@@ -1,5 +1,5 @@
 /**
- * The startup recovery dialog (#8571, #9370): a file saved by a newer
+ * The startup recovery dialog (#8571, #9370, #9803): a file saved by a newer
  * termiHub, a corrupt file reset with a backup, a store unavailable until
  * restart, and newer plus reset at once, at the minimum window in dark, light
  * and both high-contrast themes. The shots land in
@@ -183,6 +183,11 @@ for (const theme of THEMES) {
       await expect(page.locator(id("recovery-dialog-icon-failure"))).toBeVisible();
       await expect(page.locator(id("recovery-dialog-get-latest"))).toHaveCount(0);
       await expect(page.locator(id("recovery-dialog-restart"))).toHaveCount(0);
+      // A reset lost the file's contents: a failure row, and the lead's fact is
+      // said once, not again in the row (#9803).
+      const row = page.locator(`${id("recovery-dialog-recovered-list")} > .ui-callout`);
+      await expect(row).toHaveAttribute("data-tone", "danger");
+      await expect(row).not.toContainText(CORRUPT.message);
       await shot(page, "corrupt");
     });
 
@@ -217,6 +222,13 @@ for (const theme of THEMES) {
         page.locator(`${id("recovery-dialog-recovered-list")} ${id("recovery-dialog-show-folder")}`)
       ).toBeVisible();
       await expect(page.locator(id("recovery-dialog-get-latest"))).toBeFocused();
+      // The reset row matches its failure heading; the newer row stays a warning (#9803).
+      await expect(
+        page.locator(`${id("recovery-dialog-recovered-list")} > .ui-callout`)
+      ).toHaveAttribute("data-tone", "danger");
+      await expect(
+        page.locator(`${id("recovery-dialog-newer-list")} > .ui-callout`)
+      ).toHaveAttribute("data-tone", "warning");
       await shot(page, "both");
     });
   });

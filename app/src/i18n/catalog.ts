@@ -1900,6 +1900,7 @@ const en = {
   "service.next.editTarget": "Edit what to reach",
   "service.next.editSettings": "Edit settings",
   "service.next.connectAgent": "Connect agent",
+  "service.next.connectAndStart": "Connect and start",
   "monitor.next.setUpAgain": "Set it up again",
   "monitor.next.edit": "Edit…",
   "monitor.action.startNamed": "Start {name}",
@@ -2027,6 +2028,26 @@ const en = {
   "service.confirm.stopAll.inUse": "{count} are in use. Stopping cuts off everyone connected:",
   "service.confirm.stopAll.idle": "Nobody is connected to them now.",
   "service.confirm.stopAll.more": "and {count} more",
+  // A multi-selection's Restart N asks as Stop all does (#9818).
+  "service.confirm.restartAll.title": "Restart {count} running services?",
+  "service.confirm.restartAll.inUse.one":
+    "1 is in use. Restarting cuts off who is connected; they can connect again:",
+  "service.confirm.restartAll.inUse":
+    "{count} are in use. Restarting cuts off everyone connected; they can connect again:",
+  // The run items of a multi-selection's row menu (#9818), worded as Connect N.
+  "service.bulk.start": "Start {count}",
+  "service.bulk.stop": "Stop {count}",
+  "service.bulk.restart": "Restart {count}",
+  "service.bulk.withRest": "{action} ({rest})",
+  "service.bulk.alreadyRunning.one": "1 is already running",
+  "service.bulk.alreadyRunning": "{count} are already running",
+  "service.bulk.alreadyStopped.one": "1 is already stopped",
+  "service.bulk.alreadyStopped": "{count} are already stopped",
+  "service.bulk.notRunning.one": "1 is not running",
+  "service.bulk.notRunning": "{count} are not running",
+  "service.bulk.noneStopped": "All of them already run",
+  "service.bulk.noneRunning": "None of them runs",
+  "service.restartMany.failed": "Couldn't restart every service",
   "service.stopAll": "Stop all services",
   "service.openConnections": "Open connections",
   "service.stopAll.failed": "Not every service could be stopped",
@@ -2361,9 +2382,14 @@ const en = {
   "workspace.tooltip.changed": "The open tabs differ from the saved workspace",
   "workspace.update.matches": "Matches the saved workspace",
   // Leaving the active workspace (#8543): its settings stop applying, the tabs stay.
-  "workspace.leave": "Leave workspace",
   "workspace.leave.palette": "Leave workspace: {name}",
   "workspace.leave.failed": "Couldn't leave workspace “{name}”",
+  // Leave's Undo toast (#9801): Undo makes it active again without relaunching.
+  "workspace.leave.done": "Left workspace “{name}”",
+  "workspace.leave.changedNote": "Your changes to its tabs weren't saved into it.",
+  "workspace.leave.undoFailed": "Couldn't return to workspace “{name}”",
+  // Save current layout: a taken name warns before Save (#9802).
+  "workspace.save.nameTaken": "A workspace named “{name}” exists. Saving will ask to replace it.",
   "workspace.show": "Show workspaces",
   // The active workspace's row does not launch it again (#9152).
   "workspace.showTabs": "Show tabs",
@@ -2378,6 +2404,8 @@ const en = {
   "workspace.launching.wait": "Wait for {name} to finish launching",
   "workspace.launching.ignored": "{name} is still launching",
   "workspace.launching.ignoredDetail": "termiHub opens one workspace at a time.",
+  "workspace.launchCanceled": "Launch of {name} canceled",
+  "workspace.launchCanceled.detail": "Saved passwords stayed locked, so nothing opened.",
   // A workspace that opens nothing (#9277): why, and the way to fix it.
   "workspace.noTabs.title": "Workspace {name} had no launchable tabs",
   "workspace.noTabs.empty": "It has no tabs.",
@@ -2511,6 +2539,7 @@ const en = {
   "terminal.textSize.biggerOff": "Already the largest text size, {size} px",
   "terminal.textSize.smallerOff": "Already the smallest text size, {size} px",
   // The tab menus' one Output ▸ row (#8978): Copy all, Save to file…, Open in editor.
+  "terminal.session.menu": "Session",
   "terminal.output.menu": "Output",
 
   // ── Terminal toolbar (#5756) ────────────────────────────────────────────
@@ -2596,8 +2625,6 @@ const en = {
   "broadcast.activeScope.all": "Scope: All terminals in this tab group",
   "broadcast.activeScope.panel": "Scope: All in this panel",
   "broadcast.activeScope.custom": "Scope: Custom selection",
-  "broadcast.menu.start": "Broadcast input…",
-  "broadcast.menu.stop": "Stop broadcast",
   "broadcast.menu.add": "Add to broadcast",
   "broadcast.menu.remove": "Remove from broadcast",
   "broadcast.pill.all": "Broadcast ({terminals})",
@@ -2791,6 +2818,8 @@ const en = {
     "Shells, remote desktops and other connections start fresh: programs that were running are not restarted. Background sessions on a remote agent reattach.",
   "restore.prompt.reattachesHint":
     "A background session on a remote agent. It kept running, and the tab reattaches to it.",
+  // A tab whose target is unreachable for no known reason (#9804).
+  "restore.prompt.unreachable": "unavailable",
   "restore.prompt.confirm": "Reopen",
   "restore.prompt.confirmSelected": "Reopen {count} selected",
   "restore.prompt.confirmNone": "Reopen selected",
@@ -2805,6 +2834,25 @@ const en = {
   // "Always" asks instead after a crash, and says why (#9369).
   "restore.prompt.crash.askedInstead":
     "termiHub quit unexpectedly last time, so it asks before reopening. Choose which tabs to reopen.",
+  // ── Restore summary (raiseRestoreSummary, #1146 / #9799) ───────────────
+  // Worded for what placed the tabs: the startup restore, a workspace launch
+  // (named) or the bulk "Reconnect failed tabs".
+  "restore.summary.restored.one": "Restored 1 tab",
+  "restore.summary.restored.other": "Restored {count} tabs",
+  "restore.summary.restored.partial":
+    "Restored {restored} of {total} tabs — {failed} could not reconnect",
+  "restore.summary.opened.one": "Opened {name} · 1 tab",
+  "restore.summary.opened.other": "Opened {name} · {count} tabs",
+  "restore.summary.opened.partial":
+    "Opened {restored} of {total} tabs of {name} — {failed} couldn't connect",
+  "restore.summary.openedUnnamed.one": "Opened 1 tab",
+  "restore.summary.openedUnnamed.other": "Opened {count} tabs",
+  "restore.summary.openedUnnamed.partial":
+    "Opened {restored} of {total} tabs — {failed} couldn't connect",
+  "restore.summary.reconnected.one": "Reconnected 1 tab",
+  "restore.summary.reconnected.other": "Reconnected {count} tabs",
+  "restore.summary.reconnected.partial":
+    "Reconnected {restored} of {total} tabs — {failed} still failing",
   // ── Crash notice on the next start (CrashReportNotice, #8573) ──────────
   // It says plainly what happened and what became of the tabs, per restore mode.
   "crash.notice.title": "termiHub quit unexpectedly last time.",

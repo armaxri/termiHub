@@ -2,7 +2,7 @@
  * Regression tests for the Traceroute footer and hop rows:
  *  - the completed footer never renders "NaN" or a misleading "0 ms" when the
  *    last hop had no valid RTT (#1359),
- *  - a "canceled" footer appears after Stop (previously the table just froze),
+ *  - a "stopped" footer appears after Stop (previously the table just froze),
  *  - the footer says whether the target was reached and gives the target's
  *    round trip, not a route-wide average (#6835), and
  *  - the Router cell shows "name (ip)" and an explained "No reply" (#6835).
@@ -128,7 +128,7 @@ describe("TraceroutePanel — footer", () => {
     expect(footerText()).not.toContain("NaN");
   });
 
-  it("appends a canceled footer after Stop", async () => {
+  it("says the trace stopped after Stop (#9810)", async () => {
     await act(async () => {
       root.render(withTooltip(<TraceroutePanel prefillHost="example.com" />));
     });
@@ -141,7 +141,7 @@ describe("TraceroutePanel — footer", () => {
     });
     await flush();
 
-    expect(footerText().toLowerCase()).toContain("canceled");
+    expect(footerText()).toBe("Trace stopped after 1 hop");
     expect(networkTraceroute).toHaveBeenCalledTimes(1);
   });
 

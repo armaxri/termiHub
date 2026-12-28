@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { MAX_PALETTE_RECENTS, nextPaletteRecents, sanitizePaletteRecents } from "./paletteRecents";
+import {
+  MAX_PALETTE_RECENTS,
+  nextPaletteRecents,
+  restoredPaletteRecents,
+  sanitizePaletteRecents,
+} from "./paletteRecents";
 
 describe("paletteRecents (#6676)", () => {
   it("moves a pick to the front without repeating it", () => {
@@ -24,6 +29,22 @@ describe("paletteRecents (#6676)", () => {
     expect(sanitizePaletteRecents(undefined)).toEqual([]);
     expect(sanitizePaletteRecents("x")).toEqual([]);
     expect(sanitizePaletteRecents(["a", 3, "", "a", "b", "c", "d", "e", "f"])).toEqual([
+      "a",
+      "b",
+      "c",
+      "d",
+      "e",
+    ]);
+  });
+
+  it("puts a removed pick back where it was, after the list changed (#9780)", () => {
+    expect(restoredPaletteRecents(["a", "c"], "b", 1)).toEqual(["a", "b", "c"]);
+    // A list that shrank meanwhile takes it at its end.
+    expect(restoredPaletteRecents([], "b", 3)).toEqual(["b"]);
+    // Picked again meanwhile: it is not listed twice.
+    expect(restoredPaletteRecents(["b", "a"], "b", 1)).toEqual(["b", "a"]);
+    // A full list keeps the cap.
+    expect(restoredPaletteRecents(["a", "c", "d", "e", "f"], "b", 1)).toEqual([
       "a",
       "b",
       "c",

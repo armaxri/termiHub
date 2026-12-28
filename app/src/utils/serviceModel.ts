@@ -94,6 +94,12 @@ export interface ServiceNextStep {
    * as the button, in Retry's place, on every surface (#7874).
    */
   fix?: boolean;
+  /**
+   * `connectAgent`: start the service once its agent connected, as Unlock does
+   * (#9819). Only for one whose wait for its agent is over: a waiting one
+   * starts by itself.
+   */
+  thenStart?: boolean;
 }
 
 /**
@@ -454,7 +460,16 @@ function nextStepsFor(
       }
       // A stop that waits has Keep running as its button.
       const fix = state !== "stopping";
-      if (helps) steps.push({ id: "connectAgent", label: t("service.next.connectAgent"), fix });
+      // Its wait is over: nothing starts it by itself once the agent is back (#9819).
+      const thenStart = state === "error";
+      if (helps) {
+        steps.push({
+          id: "connectAgent",
+          label: t(thenStart ? "service.next.connectAndStart" : "service.next.connectAgent"),
+          fix,
+          ...(thenStart ? { thenStart } : {}),
+        });
+      }
       return steps;
     }
     case "agentSilent":

@@ -66,9 +66,9 @@ describe("DnsLookupPanel — Button migration", () => {
     expect(container.textContent).toContain("93.184.216.34");
   });
 
-  it("shows the pending affordance on the Button (not the gray footer) while in flight", async () => {
-    // #1344: pending must be driven by the shared Button lifecycle + pendingLabel,
-    // not the footer "Querying…" text.
+  it("swaps Start for Stop while in flight, like every other tool (#9810)", async () => {
+    // #1344 moved pending off the gray "Querying…" footer; #9810 swaps Start
+    // for Stop while the lookup runs, as the streaming tools do.
     let resolve!: (v: { records: []; queryMs: number }) => void;
     vi.mocked(networkDnsLookup).mockImplementationOnce(
       () =>
@@ -85,9 +85,9 @@ describe("DnsLookupPanel — Button migration", () => {
       btn.click();
     });
 
-    expect(btn.getAttribute("aria-busy")).toBe("true");
-    expect(btn.disabled).toBe(true);
-    expect(btn.textContent).toContain("Looking up…");
+    expect(container.querySelector('[data-testid="dns-run"]')).toBeNull();
+    expect(container.querySelector('[data-testid="dns-cancel"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="dns-footer"]')?.textContent).toBe("Looking up…");
     // The old gray-footer pending indicator is gone.
     expect(container.textContent).not.toContain("Querying…");
 

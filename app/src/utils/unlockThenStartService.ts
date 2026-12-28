@@ -33,34 +33,46 @@ export function serviceUnlockWaiter(service: UnlockingService): UnlockWaiter {
 }
 
 /**
- * Open the unlock dialog naming `service`, and run `start` once unlocked.
- * Resolves `true` when it was unlocked (the start's own failure shows on its
- * row and toast), `false` when the dialog was dismissed or this service
- * already waits.
+ * Run `gate` for `service` (what it waited for: an unlock, its agent's connect)
+ * and run `start` once it says `true` (#9318, #9819). Resolves `true` when the
+ * gate passed (the start's own failure shows on its row and toast), `false`
+ * when it did not or this service already waits. The one path behind every
+ * step that does what the service waited for and then starts it.
  */
-export async function unlockThenStartService(
-  service: UnlockingService,
+export async function thenStartService(
+  service: Pick<UnlockingService, "kind" | "id">,
+  what: string,
+  gate: () => Promise<boolean>,
   start: () => Promise<void>
 ): Promise<boolean> {
   const key = `${service.kind}:${service.id}`;
   if (inFlight.has(key)) return false;
   inFlight.add(key);
   try {
-    const unlocked = await useAppStore
-      .getState()
-      .requestUnlock({ waiter: serviceUnlockWaiter(service) });
-    if (!unlocked) return false;
-    frontendLog("credential", `unlocked for ${key}: starting it again`);
+    if (!(await gate())) return false;
+    frontendLog("service", `${what} for ${key}: starting it again`);
     // The start tells its own failure on the row and in a toast.
-    await withLoggedFallback(
-      start(),
-      undefined,
-      "credential",
-      `start ${key} after unlock`,
-      "debug"
-    );
+    await withLoggedFallback(start(), undefined, "service", `start ${key} after ${what}`, "debug");
     return true;
   } finally {
     inFlight.delete(key);
   }
+}
+
+/**
+ * Open the unlock dialog naming `service`, and run `start` once unlocked.
+ * Resolves `true` when it was unlocked (the start's own failure shows on its
+ * row and toast), `false` when the dialog was dismissed or this service
+ * already waits.
+ */
+export function unlockThenStartService(
+  service: UnlockingService,
+  start: () => Promise<void>
+): Promise<boolean> {
+  return thenStartService(
+    service,
+    "unlocked",
+    () => useAppStore.getState().requestUnlock({ waiter: serviceUnlockWaiter(service) }),
+    start
+  );
 }

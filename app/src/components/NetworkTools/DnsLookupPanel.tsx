@@ -22,12 +22,14 @@ import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
 import { useRunLocationReady } from "./useRunLocationReady";
 import { validateHost } from "@/utils/fieldValidation";
 import { isIpAddress } from "@/utils/quickConnect";
+import { dnsRecordRowActions } from "@/utils/networkToolActions";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { errorMessage } from "@/utils/errorMessage";
 import { parseBackendError } from "@/utils/backendErrorCode";
 import { frontendLog } from "@/utils/frontendLog";
 import { clock } from "@/utils/clock";
 import { countOf } from "@/utils/joinWords";
+import { stoppedText } from "./runProgress";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { NetworkPanelHeader } from "./NetworkPanelHeader";
@@ -190,19 +192,33 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
         table: dnsRecordsTable(result.records),
       });
     } catch (err) {
+      if (canceled) {
+        // The user stopped it: a neutral stopped line, never a failure notice
+        // (#9810). The tab's run mark shows Stopped.
+        setStatus("canceled");
+        void recordToolRun({
+          tool: "dns-lookup",
+          status: "canceled",
+          startedAt,
+          params,
+          runLocation,
+          summary: stoppedText("Lookup"),
+        });
+        return;
+      }
       const failure = parseBackendError(err);
       setError(failure.message);
       setErrorCode(failure.code ?? null);
-      setLastAsked(canceled ? null : { hostname, recordType, queryName: null });
-      setStatus(canceled ? "canceled" : "error");
+      setLastAsked({ hostname, recordType, queryName: null });
+      setStatus("error");
       void recordToolRun({
         tool: "dns-lookup",
-        status: canceled ? "canceled" : "error",
+        status: "error",
         startedAt,
         params,
         runLocation,
-        summary: canceled ? "Lookup canceled" : "Lookup failed",
-        error: canceled ? undefined : errorMessage(err),
+        summary: "Lookup failed",
+        error: errorMessage(err),
       });
       frontendLog("dns_lookup", `DNS lookup failed: ${errorMessage(err)}`);
       throw err; // keep the async Button in its error path (no false success flash)
@@ -260,7 +276,13 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
   ];
 
   const footer =
-    queryMs != null ? `Query time: ${queryMs}ms · ${recordCount(records.length)} found` : null;
+    queryMs != null
+      ? `Query time: ${queryMs}ms · ${recordCount(records.length)} found`
+      : status === "canceled"
+        ? stoppedText("Lookup")
+        : running
+          ? "Looking up…"
+          : null;
   const recordsTable = dnsRecordsTable(records);
   const copyText = () => resultsToText([answered, footer], recordsTable);
 
@@ -339,32 +361,37 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
             disabled={records.length === 0}
             data-testid="dns-copy"
           />
-          {running && (
+          {/* Keyed apart: the pending Start must not hand its state to Stop. */}
+          {running ? (
             <Button
               variant="danger"
+              key="stop"
               size="sm"
               icon={<StopIcon size={ICON_SIZE.sm} />}
+              pendingLabel="Stopping…"
               onClick={handleCancel}
               data-testid="dns-cancel"
             >
               Stop
             </Button>
+          ) : (
+            <Button
+              variant="primary"
+              key="start"
+              size="sm"
+              icon={<Play size={ICON_SIZE.sm} />}
+              pendingLabel="Looking up…"
+              errorToast={false}
+              successFlash={false}
+              type="submit"
+              disabled={!!hostnameError}
+              {...runPlace.startProps}
+              onClick={handleRun}
+              data-testid="dns-run"
+            >
+              Start
+            </Button>
           )}
-          <Button
-            variant="primary"
-            size="sm"
-            icon={<Play size={ICON_SIZE.sm} />}
-            pendingLabel="Looking up…"
-            errorToast={false}
-            successFlash={false}
-            type="submit"
-            disabled={!!hostnameError}
-            {...runPlace.startProps}
-            onClick={handleRun}
-            data-testid="dns-run"
-          >
-            Start
-          </Button>
         </div>
       </div>
 
@@ -402,7 +429,9 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
         columns={columns}
         rows={formattedRows}
         rowTestIdPrefix="dns-result"
+        footerTestId="dns-footer"
         rowCopies={(i) => rowCopies(recordsTable.rows[i], { id: "value", text: records[i]?.value })}
+        rowActions={(i) => (records[i] ? dnsRecordRowActions(records[i]) : [])}
         rowLabel={(i) => (records[i] ? `${records[i].recordType} ${records[i].value}` : "")}
         footer={footer}
       />

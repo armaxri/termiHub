@@ -86,7 +86,7 @@ describe("SaveWorkspaceDialog", () => {
     expect(document.querySelector('[data-testid="save-workspace-scope"]')).toBeTruthy();
   });
 
-  it("with an active workspace, Save as new leads and a hint explains why it is disabled (#6523, #9417)", () => {
+  it("with an active workspace, Save as new leads and the footer says why it is disabled (#6523, #9417, #9802)", () => {
     const onUpdate = vi.fn();
     render(<SaveWorkspaceDialog {...baseProps} updateName="sshtest" onUpdate={onUpdate} />);
     const q = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
@@ -98,22 +98,101 @@ describe("SaveWorkspaceDialog", () => {
     expect(update.classList.contains("ui-btn--primary")).toBe(false);
     expect(saveNew.classList.contains("ui-btn--primary")).toBe(true);
     expect(saveNew.disabled).toBe(true);
-    const hint = q("save-workspace-new-name-hint");
-    expect(hint?.textContent).toBe("Enter a new name to save a copy");
-    expect(saveNew.getAttribute("aria-describedby")).toBe(hint?.id);
+    const status = q("save-workspace-still-needed");
+    expect(status?.textContent).toBe("Still needed: a name");
+    expect(saveNew.getAttribute("aria-describedby")).toBe(status?.id);
 
-    // Typing a name makes Save as new the primary action and drops the hint.
+    // Typing a name makes Save as new the primary action and drops the line.
     typeInto(q("save-workspace-name") as HTMLInputElement, "copy");
     expect(saveNew.disabled).toBe(false);
     expect(saveNew.classList.contains("ui-btn--primary")).toBe(true);
     expect(update.classList.contains("ui-btn--primary")).toBe(false);
-    expect(q("save-workspace-new-name-hint")).toBeNull();
+    expect(q("save-workspace-still-needed")).toBeNull();
     expect(saveNew.hasAttribute("aria-describedby")).toBe(false);
   });
 
-  it("shows no new-name hint without an active workspace", () => {
-    render(<SaveWorkspaceDialog {...baseProps} />);
-    expect(document.querySelector('[data-testid="save-workspace-new-name-hint"]')).toBeNull();
+  // #9802: "Save as new" says why Save is off, like every other editor.
+  it("says what is still needed in Save as new mode, in the footer status row", () => {
+    render(<SaveWorkspaceDialog {...baseProps} mode="new" />);
+    const status = document.querySelector('[data-testid="save-workspace-still-needed"]');
+    expect(status?.textContent).toBe("Still needed: a name");
+    expect(status?.closest(".ui-modal__foot-status")).toBeTruthy();
+    const saveBtn = document.querySelector(
+      '[data-testid="save-workspace-confirm"]'
+    ) as HTMLButtonElement;
+    expect(saveBtn.getAttribute("aria-describedby")).toBe(status?.id);
+  });
+
+  it("the still-needed link focuses the Name field", () => {
+    render(<SaveWorkspaceDialog {...baseProps} mode="new" />);
+    const name = document.querySelector('[data-testid="save-workspace-name"]') as HTMLInputElement;
+    act(() => name.blur());
+    const link = document.querySelector(
+      '[data-testid="save-workspace-still-needed-name"]'
+    ) as HTMLElement;
+    act(() => link.click());
+    expect(document.activeElement).toBe(name);
+  });
+
+  it("a whitespace-only name still counts as missing", () => {
+    render(<SaveWorkspaceDialog {...baseProps} mode="new" />);
+    typeInto(
+      document.querySelector('[data-testid="save-workspace-name"]') as HTMLInputElement,
+      "   "
+    );
+    expect(document.querySelector('[data-testid="save-workspace-still-needed"]')).toBeTruthy();
+  });
+
+  it("draws Name and Description with the shared Field", () => {
+    render(<SaveWorkspaceDialog {...baseProps} mode="new" />);
+    const fields = Array.from(document.querySelectorAll(".save-workspace-dialog__form .ui-field"));
+    const labels = fields.map((f) => f.querySelector(".ui-field__label")?.textContent);
+    expect(labels).toEqual(["Name", "Description"]);
+    const nameLabel = fields[0].querySelector("label") as HTMLLabelElement;
+    expect(nameLabel.htmlFor).toBe("ws-save-name");
+  });
+
+  // #9802: a taken name warns before Save; the Overwrite confirm stays the second step.
+  describe("taken-name warning", () => {
+    const taken = (name: string) => name.trim().toLowerCase() === "sshtest";
+
+    it("warns under Name while it matches an existing workspace", () => {
+      const onSave = vi.fn();
+      render(<SaveWorkspaceDialog {...baseProps} mode="new" nameTaken={taken} onSave={onSave} />);
+      const name = document.querySelector(
+        '[data-testid="save-workspace-name"]'
+      ) as HTMLInputElement;
+      expect(document.querySelector('[data-testid="save-workspace-name-taken"]')).toBeNull();
+
+      typeInto(name, " SSHTest ");
+      const hint = document.querySelector('[data-testid="save-workspace-name-taken"]');
+      expect(hint?.textContent).toBe(
+        "A workspace named “SSHTest” exists. Saving will ask to replace it."
+      );
+      expect(hint?.classList.contains("ui-field__hint--warning")).toBe(true);
+      expect(name.getAttribute("aria-describedby")).toBe(hint?.id);
+
+      // Save stays on: it goes on to the Overwrite confirm.
+      const saveBtn = document.querySelector(
+        '[data-testid="save-workspace-confirm"]'
+      ) as HTMLButtonElement;
+      expect(saveBtn.disabled).toBe(false);
+      act(() => saveBtn.click());
+      expect(onSave).toHaveBeenCalledWith("SSHTest", "all", undefined);
+
+      typeInto(name, "fresh");
+      expect(document.querySelector('[data-testid="save-workspace-name-taken"]')).toBeNull();
+      expect(name.hasAttribute("aria-describedby")).toBe(false);
+    });
+
+    it("shows no warning without a nameTaken check", () => {
+      render(<SaveWorkspaceDialog {...baseProps} mode="new" />);
+      typeInto(
+        document.querySelector('[data-testid="save-workspace-name"]') as HTMLInputElement,
+        "sshtest"
+      );
+      expect(document.querySelector('[data-testid="save-workspace-name-taken"]')).toBeNull();
+    });
   });
 
   describe("Update carries the dialog's fields (#6558)", () => {

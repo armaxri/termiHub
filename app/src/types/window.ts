@@ -237,6 +237,23 @@ export type { WindowLayoutReport } from "./generated/WindowLayoutReport";
  */
 export interface WindowRestorePayload {
   tabGroups: WorkspaceTabGroupDef[];
+  /**
+   * Set when a workspace launch seeds the window (#9800), so it opens the
+   * groups the way the launching window does. Absent on a last-session restore.
+   */
+  launch?: WindowLaunchContext;
+}
+
+/**
+ * What a workspace launch's preparation (`prepareWorkspaceLaunch`) hands to a
+ * window it seeds (#9800). It carries no secrets: the window resolves the
+ * stored ones itself, from the store the launch already unlocked.
+ */
+export interface WindowLaunchContext {
+  /** The agents the launch connected; their tabs open live, not as errors. */
+  connectedAgentIds: string[];
+  /** The launched workspace's name: the window's summary names it (#9799). */
+  workspaceName: string;
 }
 
 /**

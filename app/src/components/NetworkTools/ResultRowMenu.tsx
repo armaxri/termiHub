@@ -45,7 +45,18 @@ export function useRunResultRowAction(): (action: ResultRowAction) => void {
   return useCallback(
     (action: ResultRowAction) => {
       if (action.kind === "tool") {
-        openNetworkDiagnosticTab(action.tool, action.host, undefined, action.ports);
+        if (action.runLocation) {
+          // Run where the row was found, e.g. the agent that listed a port (#9808).
+          openNetworkDiagnosticTab(
+            action.tool,
+            action.host,
+            undefined,
+            action.ports,
+            action.runLocation
+          );
+        } else {
+          openNetworkDiagnosticTab(action.tool, action.host, undefined, action.ports);
+        }
       } else {
         openConnectionEditorTab("new", null, undefined, action.prefill);
       }

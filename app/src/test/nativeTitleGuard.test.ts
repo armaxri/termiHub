@@ -17,21 +17,6 @@ const DIRS = ["components/CommandPalette", "components/KeyboardShortcuts", "comp
 /** Components that forward `title` to the DOM as a native tooltip. */
 const FORWARDING = ["Button"];
 
-/**
- * Settings files that still carry a native `title=`, from before this guard.
- * This list may only shrink: fix a file, then take it off (#9779 follow-up).
- */
-const KNOWN_OFFENDERS = new Set([
-  "components/Settings/BackupExportDialog.tsx",
-  "components/Settings/CredentialListRow.tsx",
-  "components/Settings/ExternalFileList.tsx",
-  "components/Settings/ExternalFilesSettings.tsx",
-  "components/Settings/FileTypeSettings.tsx",
-  "components/Settings/NativePluginSandboxStatus.tsx",
-  "components/Settings/PluginCatalogEntryCard.tsx",
-  "components/Settings/SecuritySettings.tsx",
-]);
-
 /** The native titles of `file`, each prefixed with the file. */
 function offendersIn(file: string): string[] {
   return nativeTitles(readFileSync(`${SRC}${file}`, "utf8"), FORWARDING).map(
@@ -49,13 +34,8 @@ describe("palette, shortcut lists and Settings: no native tooltips (#9779)", () 
   });
 
   it("puts no native title= on an element or a Button", () => {
-    const offenders = files.filter((f) => !KNOWN_OFFENDERS.has(f)).flatMap(offendersIn);
+    const offenders = files.flatMap(offendersIn);
     expect(offenders).toEqual([]);
-  });
-
-  it("keeps the known-offender list current: a fixed file comes off it", () => {
-    const fixed = [...KNOWN_OFFENDERS].filter((file) => offendersIn(file).length === 0);
-    expect(fixed).toEqual([]);
   });
 
   it("catches a Button's title behind an icon prop, and leaves a Modal's alone", () => {

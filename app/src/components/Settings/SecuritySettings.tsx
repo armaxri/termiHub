@@ -768,7 +768,7 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
                     size="sm"
                     data-testid="change-master-password-btn"
                     onClick={handleOpenChangePassword}
-                    title={
+                    tooltip={
                       credentialStoreStatus?.status === "locked"
                         ? t("savedPasswords.locked.settings")
                         : undefined

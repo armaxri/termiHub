@@ -39,6 +39,8 @@ const STATES = {
   "ping--idle": "Ping before a run: the host, interval and count, then Start.",
   "ping--running": "A ping in progress: replies so far, the live stats, and Stop.",
   "ping--results": "A finished ping: every reply, the latency graph and the closing stats.",
+  "ping--stopped":
+    "A ping the user stopped (#9810): the neutral 'Ping stopped after N replies' line where the running line was, and the closing stats.",
   "ping--error": "A ping that failed: host name not found, with a DNS lookup as the next step.",
   "port-scan--idle":
     "A port check before a run: its heading, Run on below it, host, ports, timeout and concurrency, then Start.",
@@ -70,11 +72,15 @@ const STATES = {
     "A finished traceroute after Copy (#7087): Copy beside Export flashes and confirms the copy.",
   "traceroute--row-menu":
     "A hop's menu (#7087): Copy address and Copy row above the tools it opens.",
-  "dns--row-menu": "A DNS record's menu (#7087): Copy value and Copy row.",
+  "dns--row-menu":
+    "A DNS record's menu (#7087, #9812): Copy value and Copy row above Ping, Traceroute and Check ports on the address.",
+  "dns--stopped":
+    "A DNS lookup the user stopped (#9810): the neutral 'Lookup stopped' footer, no failure notice, and Start back.",
   "traceroute--error":
     "A traceroute that failed: host name not found, with a DNS lookup as the next step.",
   "open-ports--running": "Open ports while the first listing loads, right after the tab opens.",
-  "open-ports--results": "The listening TCP and UDP ports with their processes, and Refresh.",
+  "open-ports--results":
+    'The listening TCP and UDP ports with their processes, each row\'s "…" menu, and Export, Copy and Refresh.',
   "open-ports--empty": "Open ports when nothing is listening.",
   "open-ports--partial":
     "Open ports listed without the rights to see every owner: the amber notice says some processes are hidden and why, the blank cells explain themselves, and the footer counts the hidden ones (#9211).",
@@ -397,6 +403,30 @@ for (const viewport of WINDOWS) {
         await shot(page, "ping--results");
       });
 
+      test("ping stopped", async ({ page }) => {
+        await startPing(page);
+        for (const [i, ms] of LATENCIES.slice(0, 4).entries()) {
+          await emit(page, "network-ping-result", ping(i + 1, ms));
+        }
+        await page.locator(id("ping-stop")).click();
+        await emit(page, "network-ping-complete", {
+          taskId: TASK,
+          canceled: true,
+          stats: {
+            sent: 4,
+            received: 4,
+            lossPercent: 0,
+            minMs: 11.8,
+            avgMs: 12.6,
+            maxMs: 13.4,
+            jitterMs: 0.6,
+          },
+        });
+        await expect(page.locator(id("ping-stopped"))).toHaveText("Ping stopped after 4 replies");
+        await expect(page.locator(id("ping-start"))).toBeVisible();
+        await shot(page, "ping--stopped");
+      });
+
       test("ping failed", async ({ page }) => {
         await startPing(page);
         await emit(page, "network-ping-error", {
@@ -467,7 +497,24 @@ for (const viewport of WINDOWS) {
         await shot(page, "dns--results");
         await page.locator(id("dns-result-0")).click({ button: "right" });
         await expect(page.locator(id("row-copy-dns-result-value"))).toBeVisible();
+        // An address leads on to the host tools, under the copies (#9812).
+        await expect(page.locator(id("row-action-dns-result-ping"))).toBeVisible();
+        await expect(page.locator(id("row-action-dns-result-traceroute"))).toBeVisible();
+        await expect(page.locator(id("row-action-dns-result-scan-ports"))).toBeVisible();
         await shot(page, "dns--row-menu");
+      });
+
+      test("dns stopped", async ({ page }) => {
+        await boot(page, theme, "dns-lookup", { pending: ["network_dns_lookup"] });
+        await page.locator(id("dns-hostname")).fill("example.com");
+        await page.locator(id("dns-run")).click();
+        // While it runs, Stop takes Start's place (#9810).
+        await expect(page.locator(id("dns-run"))).toHaveCount(0);
+        await page.locator(id("dns-cancel")).click();
+        await expect(page.locator(id("dns-footer"))).toHaveText("Lookup stopped");
+        await expect(page.locator(id("dns-lookup-error"))).toHaveCount(0);
+        await expect(page.locator(id("dns-run"))).toBeVisible();
+        await shot(page, "dns--stopped");
       });
 
       test("dns failed", async ({ page }) => {
@@ -636,6 +683,10 @@ for (const viewport of WINDOWS) {
         await boot(page, theme, "open-ports", { answers: { network_open_ports: OPEN_PORTS } });
         await expect(page.locator(".network-panel")).toContainText("mDNSResponder");
         await expect(page.locator(id("open-ports-refresh"))).toBeEnabled();
+        // Export, Copy and each row's "…" menu, like every other tool (#9808).
+        await expect(page.locator(id("open-ports-export"))).toBeEnabled();
+        await expect(page.locator(id("open-ports-copy"))).toBeEnabled();
+        await expect(page.locator(id("row-actions-open-ports-result-0"))).toBeVisible();
         await shot(page, "open-ports--results");
       });
 

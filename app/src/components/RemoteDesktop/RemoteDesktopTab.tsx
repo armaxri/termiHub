@@ -161,9 +161,17 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
   // A fixed-resolution session only offers Fit and 1:1: it scales
   // locally and never asks the remote to resize.
   const scaleModes = scaleModesFor(session.fixedResolution);
+  // A server that refused to resize (#9768) keeps its size: the tab then
+  // scales it as Fit does and says so, and Match window is off with the reason
+  // until a reconnect clears the refusal.
+  const resizeRefusedReason = session.resizeRefused?.reason ?? null;
   const scaleMode = effectiveScaleMode(
     scaleModeOverride ?? session.scaleMode,
-    session.fixedResolution
+    session.fixedResolution || resizeRefusedReason !== null
+  );
+  const scaleOffReasons = useMemo<Partial<Record<ScaleMode, string>>>(
+    () => (resizeRefusedReason ? { match: resizeRefusedReason } : {}),
+    [resizeRefusedReason]
   );
   // #3388 (single-attach for windows): another window of this app has
   // taken this graphical session over. The canvas stays mounted but frozen on
@@ -462,11 +470,15 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
     setClipboardDraft(text);
   }, []);
 
+  // One toolbar popover at a time (#9767): Files and Clipboard are separate
+  // dialogs that overlap in a narrow tab, so opening one closes the other. The
+  // clipboard draft lives in tab state and survives.
   const handleToggleClipboard = useCallback(() => {
-    setClipboardOpen((open) => {
-      const next = !open;
-      // Pull the current remote clipboard text + surfaced files when opening.
-      if (next && session.sessionId) {
+    const next = !clipboardOpen;
+    // Pull the current remote clipboard text + surfaced files when opening.
+    if (next) {
+      setFilesOpen(false);
+      if (session.sessionId) {
         draftEditedRef.current = false;
         setPendingRemoteClipboard(null);
         void remoteDesktopGetClipboard(session.sessionId)
@@ -480,18 +492,20 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
           });
         void session.remoteClipboardFiles().then(setClipboardFiles);
       }
-      return next;
-    });
-  }, [session, offerRemoteClipboard]);
+    }
+    setClipboardOpen(next);
+  }, [clipboardOpen, session, offerRemoteClipboard]);
 
   const handleToggleFiles = useCallback(() => {
-    setFilesOpen((open) => {
+    const next = !filesOpen;
+    if (next) {
+      setClipboardOpen(false);
       // Opening re-resolves the route, so a degraded one can recover (and a
       // linked SSH route asks for its missing password, #4265).
-      if (!open) void remoteFiles.refresh();
-      return !open;
-    });
-  }, [remoteFiles]);
+      void remoteFiles.refresh();
+    }
+    setFilesOpen(next);
+  }, [filesOpen, remoteFiles]);
 
   const handleCopyFilesToHost = useCallback(async () => {
     const count = await session.bindClipboardFiles();
@@ -551,6 +565,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
         toggleFiles: filesButton.state === "hidden" ? undefined : handleToggleFiles,
         filesUnavailableReason: filesButton.state === "disabled" ? filesButton.title : null,
         scaleModes,
+        scaleOffReasons,
         setScaleMode: setScaleModeOverride,
         toggleFullscreen: handleFullscreen,
       }
@@ -617,6 +632,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
           viewOnly={session.viewOnly}
           scaleMode={scaleMode}
           scaleModes={scaleModes}
+          resizeRefused={resizeRefusedReason}
           fullscreen={fullscreen}
           captured={captured}
           // While a popover (Files, Clipboard) is open the toolbar stays shown

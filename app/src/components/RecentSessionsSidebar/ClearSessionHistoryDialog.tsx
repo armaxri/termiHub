@@ -4,13 +4,26 @@ import { ConfirmDialog } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 
 /**
+ * The one confirmation text for clearing a recent list (#6810, #9780): how
+ * many entries go, named `noun.one` / `noun.many`, and how many of them are
+ * pinned.
+ */
+export function clearHistoryMessage(
+  total: number,
+  noun: { one: string; many: string },
+  pinned = 0
+): string {
+  const entries = total === 1 ? `1 ${noun.one}` : `all ${total} ${noun.many}`;
+  const pinnedPart = pinned > 0 ? `, including ${pinned} pinned` : "";
+  return `Remove ${entries}${pinnedPart}? This cannot be undone.`;
+}
+
+/**
  * The confirmation text for clearing the session history, naming how many
  * recorded sessions go and how many of them are pinned (#6810).
  */
 export function clearSessionHistoryMessage(total: number, pinned: number): string {
-  const sessions = total === 1 ? "1 recorded session" : `all ${total} recorded sessions`;
-  const pinnedPart = pinned > 0 ? `, including ${pinned} pinned` : "";
-  return `Remove ${sessions}${pinnedPart}? This cannot be undone.`;
+  return clearHistoryMessage(total, { one: "recorded session", many: "recorded sessions" }, pinned);
 }
 
 /** Props for {@link ClearSessionHistoryDialog}. */

@@ -9,12 +9,14 @@ import {
   failureStepRunLocation,
   connectionNetworkTarget,
   connectionToolPrefill,
+  dnsRecordRowActions,
   hopRowActions,
   hostRowActions,
   networkToolStepFor,
   newConnectionTitle,
   portScanRowActions,
 } from "./networkToolActions";
+import type { DnsRecordType } from "@/types/network";
 
 describe("connectionNetworkTarget (#6833)", () => {
   it("reads the host and port of a network connection", () => {
@@ -154,6 +156,58 @@ describe("result row actions (#6833)", () => {
   it("titles a prefilled new connection by its type", () => {
     expect(newConnectionTitle({ type: "ssh", config: {} })).toBe("New SSH connection");
     expect(newConnectionTitle({ type: "vnc", config: {} })).toBe("New connection");
+  });
+});
+
+describe("dnsRecordRowActions (#9812)", () => {
+  const record = (recordType: DnsRecordType, value: string) => ({ recordType, value });
+  const toolsOf = (actions: ReturnType<typeof dnsRecordRowActions>) =>
+    actions.map((a) => (a.kind === "tool" ? `${a.tool} ${a.host}` : a.id));
+
+  it("offers Ping, Traceroute and Port check on an A or AAAA address", () => {
+    expect(dnsRecordRowActions(record("A", "93.184.215.14"))).toEqual(
+      hostRowActions("93.184.215.14")
+    );
+    expect(toolsOf(dnsRecordRowActions(record("AAAA", "2606:2800::1")))).toEqual([
+      "ping 2606:2800::1",
+      "traceroute 2606:2800::1",
+      "port-scanner 2606:2800::1",
+    ]);
+  });
+
+  it("offers the host tools and Look up on a name, without its trailing dot", () => {
+    for (const type of ["CNAME", "NS", "PTR"] as const) {
+      expect(toolsOf(dnsRecordRowActions(record(type, "edge.example.net.")))).toEqual([
+        "ping edge.example.net",
+        "traceroute edge.example.net",
+        "port-scanner edge.example.net",
+        "dns-lookup edge.example.net",
+      ]);
+    }
+    const lookUp = dnsRecordRowActions(record("CNAME", "edge.example.net.")).slice(-1)[0];
+    expect(lookUp).toMatchObject({ id: "look-up", label: "Look up this name" });
+  });
+
+  it("takes the host part of an MX or SRV value", () => {
+    expect(toolsOf(dnsRecordRowActions(record("MX", "10 mx1.example.com.")))[0]).toBe(
+      "ping mx1.example.com"
+    );
+    expect(toolsOf(dnsRecordRowActions(record("SRV", "10 5 5060 sip.example.com.")))).toEqual([
+      "ping sip.example.com",
+      "traceroute sip.example.com",
+      "port-scanner sip.example.com",
+      "dns-lookup sip.example.com",
+    ]);
+  });
+
+  it("offers nothing on a value that is not a host", () => {
+    expect(dnsRecordRowActions(record("TXT", "v=spf1 -all"))).toEqual([]);
+    expect(
+      dnsRecordRowActions(record("SOA", "ns1.example.com. admin.example.com. 1 2 3 4 5"))
+    ).toEqual([]);
+    // A null MX ("0 .") says the domain takes no mail: no host to go to.
+    expect(dnsRecordRowActions(record("MX", "0 ."))).toEqual([]);
+    expect(dnsRecordRowActions(record("A", ""))).toEqual([]);
   });
 });
 

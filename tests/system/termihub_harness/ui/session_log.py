@@ -25,8 +25,10 @@ from .base import HarnessMixin
 TOGGLE_LOGGING = "terminal-view-toggle-logging"
 #: The toolbar's **Stop logging** chip, shown while the shown terminal logs.
 LOGGING_CHIP = "terminal-view-active-logging"
-#: The tab context-menu entry **Stop logging output**, present while that tab logs.
-CONTEXT_STOP_LOGGING = "tab-context-stop-logging"
+#: The tab context menu's **Session ▸** row, whose submenu holds the logging row (#9750).
+CONTEXT_SESSION = "tab-context-session"
+#: The Session submenu's check row **Log session output** (#9750), ticked while that tab logs.
+CONTEXT_LOGGING = "tab-context-logging"
 #: The toast raised when logging starts; names the transcript.
 STARTED_TOAST = "session-log-started"
 #: The toast raised when logging stops; names the saved transcript.
@@ -153,8 +155,11 @@ class SessionLogUi(HarnessMixin):
         return self.driver.get_text(SAVED_TOAST)
 
     def context_menu_offers_stop_logging(self) -> bool:
-        """Whether an open tab context menu holds **Stop logging output**."""
-        return self.driver.exists(CONTEXT_STOP_LOGGING)
+        """Whether an open tab context menu shows **Log session output** ticked (#9750)."""
+        return (
+            self.driver.exists(CONTEXT_LOGGING)
+            and self.driver.get_attribute(CONTEXT_LOGGING, "aria-checked") == "true"
+        )
 
     def tab_is_marked_logging(self, tab_id: str) -> bool:
         """Whether the tab ``tab_id`` carries the logging mark."""

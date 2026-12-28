@@ -183,16 +183,22 @@ export function DeleteMenuItem({
   disabledReason,
   label,
   kind = "item",
+  separated = true,
 }: RowMenuItemProps & {
   /**
    * A folder says "Delete folder…", a history entry "Remove from history", a
    * plugin "Uninstall…".
    */
   kind?: DeleteMenuItemKind;
+  /**
+   * The line above it, default on. Off where nothing comes before it, so a
+   * menu never opens on a lone line (#9818).
+   */
+  separated?: boolean;
 }) {
   return (
     <>
-      <MenuSeparator />
+      {separated && <MenuSeparator />}
       <MenuItem
         icon={<Trash2 size={ICON_SIZE.sm} />}
         danger

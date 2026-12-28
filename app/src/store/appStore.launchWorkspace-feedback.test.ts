@@ -120,6 +120,28 @@ describe("appStore — launchWorkspace failure feedback (#1146)", () => {
     expect(mockToast.info).not.toHaveBeenCalled();
   });
 
+  it("labels the placed tabs as a launch of the named workspace (#9799)", async () => {
+    mockLoad.mockResolvedValueOnce({
+      id: "ws-ok",
+      name: "Prod",
+      tabGroups: [
+        {
+          name: "Group 1",
+          layout: { type: "leaf", tabs: [{ inlineConfig: { type: "shell", config: {} } }] },
+        },
+      ],
+    });
+    const beginRestoreCohort = vi.fn();
+    useAppStore.setState({ beginRestoreCohort });
+
+    await useAppStore.getState().launchWorkspace("ws-ok");
+
+    expect(beginRestoreCohort).toHaveBeenCalledTimes(1);
+    expect(beginRestoreCohort.mock.calls[0][2]).toEqual({
+      label: { kind: "launch", name: "Prod" },
+    });
+  });
+
   it("says why nothing opened and offers the workspace's editor (#9277)", async () => {
     mockLoad.mockResolvedValueOnce({
       id: "ws-empty",

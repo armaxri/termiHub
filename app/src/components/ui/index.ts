@@ -126,6 +126,8 @@ export { HelpTip, helpTipLabel } from "./HelpTip";
 export type { HelpTipProps } from "./HelpTip";
 
 export { Tooltip, TooltipLines, TooltipProvider } from "./Tooltip";
+export { ActionKeyTooltip } from "./ActionKeyTooltip";
+export type { ActionKeyTooltipProps } from "./ActionKeyTooltip";
 export type { TooltipLinesProps, TooltipProps, TooltipProviderProps } from "./Tooltip";
 
 export { MenuEntries, ResponsiveToolbar } from "./ResponsiveToolbar";

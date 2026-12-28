@@ -448,6 +448,11 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
       : []),
     hiddenFilesAction("file-browser", input.showHiddenFiles, input.onToggleHidden),
     {
+      // Not the palette's "Open transfer view…" (`open-transfer-view`, #9792),
+      // so it shows no key of it: that one pairs the active tab's session and
+      // seeds no folder, while this one opens the view on the browsed
+      // connection (the local pane in local mode), seeded with the folder shown
+      // here. Listed as a look-alike in `services/actionLabel.guard.test.ts`.
       id: "transfer-view",
       label: "Open dual-pane transfer view",
       icon: <Columns2 size={ICON_SIZE.sm} />,

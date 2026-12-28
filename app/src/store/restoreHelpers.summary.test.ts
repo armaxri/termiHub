@@ -114,6 +114,68 @@ describe("raiseRestoreSummary — partial restore", () => {
   });
 });
 
+/** The summary title for one settled cohort (#9799). */
+function titleOf(summary: Parameters<typeof raiseRestoreSummary>[0]): string {
+  vi.clearAllMocks();
+  raiseRestoreSummary(summary, { retryTabIds: [], onReconnect: vi.fn() });
+  const call = summary.failed === 0 ? success.mock.calls[0] : warning.mock.calls[0];
+  return String(call[0]);
+}
+
+describe("raiseRestoreSummary — worded for what placed the tabs (#9799)", () => {
+  it("words a startup restore as before, also when the kind is given", () => {
+    expect(titleOf({ total: 1, restored: 1, failed: 0, kind: "restore" })).toBe("Restored 1 tab");
+    expect(titleOf({ total: 5, restored: 5, failed: 0, kind: "restore" })).toBe("Restored 5 tabs");
+    expect(titleOf({ total: 5, restored: 3, failed: 2, kind: "restore" })).toBe(
+      "Restored 3 of 5 tabs — 2 could not reconnect"
+    );
+  });
+
+  it("names the launched workspace and says the tabs opened", () => {
+    expect(titleOf({ total: 5, restored: 5, failed: 0, kind: "launch", name: "Prod" })).toBe(
+      "Opened “Prod” · 5 tabs"
+    );
+    expect(titleOf({ total: 1, restored: 1, failed: 0, kind: "launch", name: "Prod" })).toBe(
+      "Opened “Prod” · 1 tab"
+    );
+    expect(titleOf({ total: 5, restored: 3, failed: 2, kind: "launch", name: "Prod" })).toBe(
+      "Opened 3 of 5 tabs of “Prod” — 2 couldn't connect"
+    );
+  });
+
+  it("still says opened for a launch that carries no name", () => {
+    expect(titleOf({ total: 2, restored: 2, failed: 0, kind: "launch" })).toBe("Opened 2 tabs");
+    expect(titleOf({ total: 2, restored: 1, failed: 1, kind: "launch" })).toBe(
+      "Opened 1 of 2 tabs — 1 couldn't connect"
+    );
+  });
+
+  it("words the bulk retry as a reconnect", () => {
+    expect(titleOf({ total: 2, restored: 2, failed: 0, kind: "reconnect" })).toBe(
+      "Reconnected 2 tabs"
+    );
+    expect(titleOf({ total: 1, restored: 1, failed: 0, kind: "reconnect" })).toBe(
+      "Reconnected 1 tab"
+    );
+    expect(titleOf({ total: 2, restored: 1, failed: 1, kind: "reconnect" })).toBe(
+      "Reconnected 1 of 2 tabs — 1 still failing"
+    );
+  });
+
+  it("keeps the recovery of a partial launch exactly as for a restore", () => {
+    const onReconnect = vi.fn();
+    raiseRestoreSummary(
+      { total: 2, restored: 1, failed: 1, kind: "launch", name: "Prod", toastId: "t-1" },
+      { retryTabIds: ["a"], onReconnect, failedTabs: [{ title: "db" }] }
+    );
+    const { opts } = lastWarning();
+    expect(opts.action?.label).toBe("Reconnect failed tabs");
+    expect(opts.description).toBe("“db”");
+    expect(opts.testId).toBe("restore-partial-summary");
+    expect((opts as Opts & { id?: string }).id).toBe("t-1");
+  });
+});
+
 describe("failedTabsLine", () => {
   it("counts tabs it cannot name", () => {
     expect(failedTabsLine([{ title: "A" }], 3)).toBe("“A” and 2 other tabs");

@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act } from "react";
+import { act, createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { commandIcon } from "@/services/commandIcons";
 import { createRoot, Root } from "react-dom/client";
+import { tooltipOf } from "@/test/tooltip";
 import { RemoteDesktopToolbar, type FilesButtonState } from "./RemoteDesktopToolbar";
 import type { MonitorRect, ScaleMode } from "@/types/remoteDesktop";
 import { RELEASE_CHORD_ACTION, clearOverrides, setOverride } from "@/services/keybindings";
@@ -106,11 +109,24 @@ describe("RemoteDesktopToolbar", () => {
     expect(container.querySelector(".rd-toolbar__res")?.textContent).toBe("1280×720");
   });
 
+  it.each([false, true])(
+    "explains the host and the hint in the shared Tooltip, never a native title (captured: %s, #9770)",
+    (captured) => {
+      render({ host: "desk-1", captured });
+      expect(query("remote-desktop-toolbar")?.querySelectorAll("[title]")).toHaveLength(0);
+      expect(tooltipOf(container.querySelector(".rd-toolbar__host"))).toBe("desk-1");
+      const hint = query("remote-desktop-release-hint");
+      // Its instructions are reachable from the keyboard too.
+      expect(hint?.getAttribute("tabindex")).toBe("0");
+      expect(tooltipOf(hint)).toContain("Ctrl+Shift+Alt");
+    }
+  );
+
   it("discloses the keyboard release chord (#4328)", () => {
     render({ captured: true });
     const hint = query("remote-desktop-release-hint");
     expect(hint?.textContent).toContain("Ctrl+Shift+Alt");
-    expect(hint?.getAttribute("title")).toMatch(/return keyboard focus to termiHub/i);
+    expect(tooltipOf(hint)).toMatch(/return keyboard focus to termiHub/i);
   });
 
   it("shows a rebound release chord in the hint and its title (#4524)", () => {
@@ -119,9 +135,7 @@ describe("RemoteDesktopToolbar", () => {
       render({ captured: true });
       const hint = query("remote-desktop-release-hint");
       expect(hint?.querySelector("kbd")?.textContent).toBe("Ctrl+Alt");
-      expect(hint?.getAttribute("title")).toBe(
-        "Press Ctrl+Alt to return keyboard focus to termiHub"
-      );
+      expect(tooltipOf(hint)).toBe("Press Ctrl+Alt to return keyboard focus to termiHub");
     } finally {
       clearOverrides();
     }
@@ -185,6 +199,21 @@ describe("RemoteDesktopToolbar", () => {
     expect(container.querySelectorAll("svg.lucide-keyboard")).toHaveLength(1);
   });
 
+  it("draws Files with its own glyph, never the File browser's folder (#9769)", () => {
+    render({ filesButton: "active", onToggleFiles: vi.fn() });
+    const files = query("remote-desktop-files-btn");
+    const glyph = files?.querySelector("svg");
+    // The same glyph as the palette's "Files" command, from the meaning map.
+    const expected = renderToStaticMarkup(
+      createElement(commandIcon("remote-desktop-toggle-files"))
+    );
+    expect(expected).toContain("lucide-files");
+    expect(glyph?.classList.contains("lucide-files")).toBe(true);
+    for (const taken of ["lucide-folder-open", "lucide-folder-input", "lucide-download"]) {
+      expect(files?.querySelector(`svg.${taken}`), taken).toBeNull();
+    }
+  });
+
   it("names the active scale mode on the scaling menu's trigger (#5836, #8477)", () => {
     render({ scaleMode: "pixel" });
     const scale = query("remote-desktop-scale");
@@ -229,7 +258,7 @@ describe("RemoteDesktopToolbar", () => {
     expect(btn?.getAttribute("aria-pressed")).toBe("true");
     expect(btn?.querySelector("svg.lucide-minimize")).not.toBeNull();
     // With the keyboard held by the remote, the hint says how to leave.
-    expect(query("remote-desktop-release-hint")?.getAttribute("title")).toMatch(
+    expect(tooltipOf(query("remote-desktop-release-hint"))).toMatch(
       /Exit full screen is on this toolbar/
     );
   });
@@ -247,7 +276,7 @@ describe("RemoteDesktopToolbar", () => {
     const hint = query("remote-desktop-release-hint");
     expect(hint?.getAttribute("data-state")).toBe("released");
     expect(hint?.textContent).toBe("Keyboard to termiHub · click the desktop to type");
-    expect(hint?.getAttribute("title")).toContain("Ctrl+Shift+Alt");
+    expect(tooltipOf(hint)).toContain("Ctrl+Shift+Alt");
   });
 
   it("shows no keyboard state in a view-only session, which sends no keys (#5836)", () => {
@@ -433,7 +462,7 @@ describe("RemoteDesktopToolbar", () => {
       const hint = query("remote-desktop-release-hint");
       expect(hint?.textContent).toContain("⌘ = Ctrl");
       expect(hint?.getAttribute("data-command-key")).toBe("ctrl");
-      expect(hint?.getAttribute("title")).toMatch(/⌘ is sent as Ctrl/);
+      expect(tooltipOf(hint)).toMatch(/⌘ is sent as Ctrl/);
       const winKey = query("remote-desktop-windows-key");
       expect(winKey?.getAttribute("aria-label")).toBe("Send Windows key");
       act(() => winKey?.click());
@@ -450,7 +479,7 @@ describe("RemoteDesktopToolbar", () => {
       render({ captured: true, commandKey: null, onSendWindowsKey: vi.fn() });
       expect(query("remote-desktop-command-hint")).toBeNull();
       expect(query("remote-desktop-windows-key")).toBeNull();
-      expect(query("remote-desktop-release-hint")?.getAttribute("title")).toBe(
+      expect(tooltipOf(query("remote-desktop-release-hint"))).toBe(
         "Press Ctrl+Shift+Alt to return keyboard focus to termiHub"
       );
     });

@@ -246,7 +246,8 @@ describe("TerminalReconnectStrip — one model with the cause (#5831)", () => {
   it.each([
     ["remote_closed", "Server closed the connection — reconnecting…"],
     ["timeout", "Connection timed out — reconnecting…"],
-    ["io_error", "Reconnecting…"],
+    // No known cause: it names the host, as every reconnect screen (#9782).
+    ["io_error", "Reconnecting to web…"],
   ] as const)("an SSH drop with end cause %s reads %s", async (endCause, heading) => {
     seedTab(SSH);
     const strip = await renderWith(waiting(endCause));

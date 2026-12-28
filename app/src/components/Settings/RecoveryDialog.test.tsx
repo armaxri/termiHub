@@ -289,6 +289,63 @@ describe("RecoveryDialog", () => {
     });
   });
 
+  describe("row tone and sentence follow the rows (#9803)", () => {
+    function rows(warnings: RecoveryWarning[], list = "recovery-dialog-recovered-list") {
+      act(() => {
+        root.render(<RecoveryDialog open={true} onOpenChange={vi.fn()} warnings={warnings} />);
+      });
+      return Array.from(query(list)!.querySelectorAll<HTMLElement>(":scope > .ui-callout"));
+    }
+
+    it.each([
+      ["reset", DEFAULTS, "danger"],
+      ["restoreFailed", RESTORE_FAILED, "danger"],
+      ["repaired", CORRUPT, "warning"],
+      ["unavailableUntilRestart", UNAVAILABLE, "warning"],
+    ] as const)("a %s row is drawn in the %s tone", (_kind, warning, tone) => {
+      const [row] = rows([warning]);
+      expect(row.getAttribute("data-tone")).toBe(tone);
+    });
+
+    it("a recovered row is a warning", () => {
+      const [row] = rows([
+        { fileName: "a.json", message: "Removed an entry.", details: null, kind: "recovered" },
+      ]);
+      expect(row.getAttribute("data-tone")).toBe("warning");
+    });
+
+    it("a newer-version row stays a warning: nothing was lost", () => {
+      const [row] = rows([NEWER], "recovery-dialog-newer-list");
+      expect(row.getAttribute("data-tone")).toBe("warning");
+    });
+
+    it("mixed rows each take their own tone", () => {
+      const tones = rows([CORRUPT, DEFAULTS, UNAVAILABLE]).map((r) => r.getAttribute("data-tone"));
+      expect(tones).toEqual(["warning", "danger", "warning"]);
+    });
+
+    it("a reset row under the failure heading is drawn as a failure", () => {
+      const [row] = rows([NEWER, BACKED_UP]);
+      expect(row.getAttribute("data-tone")).toBe("danger");
+      const heading = query("recovery-dialog-recovered")!.querySelector("h3")!;
+      expect(heading.textContent).toBe("Reset to defaults");
+    });
+
+    it("a single-kind reset says what happened once: the lead, the file and its backup", () => {
+      const [row] = rows([BACKED_UP]);
+      expect(row.textContent).not.toContain(BACKED_UP.message);
+      expect(row.textContent).toContain("workspaces.json");
+      expect(row.querySelector('[data-testid="recovery-dialog-backup-path"]')).not.toBeNull();
+      expect(row.textContent).toContain("Technical details");
+    });
+
+    it("mixed rows keep each row's sentence, since the lead is neutral", () => {
+      const list = rows([CORRUPT, DEFAULTS]).map((r) => r.textContent);
+      expect(list[0]).toContain(CORRUPT.message);
+      expect(list[1]).toContain(DEFAULTS.message);
+    });
+  });
+
   describe("the lead matches the rows (#9370)", () => {
     function render(warnings: RecoveryWarning[]) {
       act(() => {

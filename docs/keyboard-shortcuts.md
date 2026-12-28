@@ -758,6 +758,8 @@ search field. While it is open:
 | <kbd>Enter</kbd>                                               | Run or open the highlighted result; with no match, connect to a typed host or search Settings |
 | <kbd>Alt</kbd>+<kbd>Enter</kbd>                                | On a connection that is already open, open another session (Enter goes to its tab)            |
 | <kbd>Backspace</kbd>                                           | With an empty search in a sub-list, go back to the main list                                  |
+| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                 | On a Recent result, open its menu (Remove from history, Clear history…)                       |
+| <kbd>Delete</kbd>                                              | With an empty search, remove the highlighted Recent result (Undo brings it back)              |
 | <kbd>Esc</kbd>                                                 | Close the palette                                                                             |
 
 When nothing matches, <kbd>Enter</kbd> searches Settings for what was typed. When the
@@ -780,13 +782,17 @@ Every command the palette runs can get a key. The ones below ship with **no
 key**: **Settings → Keyboard** lists each as "Not set" in its group (the **Not
 set** chip lists them on their own), and finds
 it by the same words the palette does ("ssh" finds New connection…). Once
-bound, the key runs the command from anywhere, and the palette row shows it. A
-picker's key opens the palette on that picker, as **Go to tab…** does.
+bound, the key runs the command from anywhere, and it shows wherever the
+command is offered: the palette row, the gear menu, the activity bar's
+tooltips and **More** menu, the Connections **New** menu, Leave workspace, the
+notification bell, the transfers item, the Network tools' launchers and the
+start screen's buttons. A picker's key opens the palette on that picker, as
+**Go to tab…** does.
 
 | Group                 | Commands                                                                                                                                                            |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | General               | Review plugin updates, Leave workspace, Customize layout…, Open connections, Recent notifications                                                                   |
-| Connections           | New connection…, Import from another tool…, Restore from backup…                                                                                                    |
+| Connections           | New connection…, New remote agent…, Import from another tool…, Restore from backup…                                                                                 |
 | Connections (pickers) | Browse files on…, Toggle favorite…, New service…, Use SSH connection as remote agent…                                                                               |
 | Navigation / split    | Show connections, Show file browser, Show recent sessions, Show workspaces, Show automations, Show network tools, Show plugins, Open transfer view…, Show transfers |
 | Terminal (pickers)    | Move tab to window…, Move all tabs to window…                                                                                                                       |

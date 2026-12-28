@@ -216,3 +216,45 @@ describe("onRestoreCohortSettled (#4387)", () => {
     expect(fired).toBe(1);
   });
 });
+
+describe("mirrorRestoreBegin labels (#9799)", () => {
+  let t: ManualAckTransport;
+
+  beforeEach(() => {
+    t = new ManualAckTransport();
+    setRestoreTransportForTest(t);
+  });
+
+  afterEach(() => setRestoreTransportForTest(null));
+
+  it("sends what placed the tabs and the workspace's name with the begin", () => {
+    mirrorRestoreBegin({
+      pendingTabIds: ["t1"],
+      preFailedCount: 0,
+      label: { kind: "launch", name: "Prod" },
+    });
+    expect(t.dispatched[0].payload).toEqual({
+      pendingTabIds: ["t1"],
+      preFailedCount: 0,
+      kind: "launch",
+      name: "Prod",
+    });
+  });
+
+  it("sends a kind without a name, and nothing for an unlabelled begin", () => {
+    mirrorRestoreBegin({
+      pendingTabIds: ["t1"],
+      preFailedCount: 0,
+      toastId: 7,
+      label: { kind: "reconnect" },
+    });
+    mirrorRestoreBegin({ pendingTabIds: ["t2"], preFailedCount: 1 });
+    expect(t.dispatched[0].payload).toEqual({
+      pendingTabIds: ["t1"],
+      preFailedCount: 0,
+      toastId: "7",
+      kind: "reconnect",
+    });
+    expect(t.dispatched[1].payload).toEqual({ pendingTabIds: ["t2"], preFailedCount: 1 });
+  });
+});

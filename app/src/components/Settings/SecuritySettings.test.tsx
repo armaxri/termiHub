@@ -28,6 +28,7 @@ vi.mock("@/components/ui", async () => {
 
 import { toast } from "@/components/ui";
 import { switchStorageTo } from "@/test/storageSwitch";
+import { withTooltip } from "@/test/tooltip";
 
 let backend: FakeBackend;
 const mockedToast = vi.mocked(toast);
@@ -69,7 +70,7 @@ let root: Root;
 
 async function render(props: { visibleFields?: Set<string> } = {}) {
   await act(async () => {
-    root.render(<SecuritySettings {...props} />);
+    root.render(withTooltip(<SecuritySettings {...props} />));
   });
 }
 

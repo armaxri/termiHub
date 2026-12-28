@@ -373,10 +373,14 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   **Rename** in its menu. <kbd>Enter</kbd> or clicking elsewhere saves, <kbd>Escape</kbd> cancels,
   and an empty name brings back the tab's own name (the connection's). A zoomed tab, which has no
   tab strip, renames in a small dialog.
-- **Right-click** a tab for its menu: Rename, Pin tab (Unpin tab on a pinned one), Run
-  automation…, End session (or Disconnect), Maximize panel, **Text size ▸**, Horizontal scrolling,
+- **Right-click** a tab for its menu: Rename, Pin tab (Unpin tab on a pinned one), **Session ▸**
+  (Start broadcasting input…, Log session output, Start recording in “tab”), Run automation…, End
+  session (or Disconnect), Maximize panel, **Text size ▸**, Horizontal scrolling,
   the Move items, **Output ▸** (Copy all, Save to file…, Open in editor), Clear terminal, Reset
   terminal, Set color… and the Close items. The terminal's right-click menu shows the same items.
+  Broadcast, logging and recording read and show their key as in the toolbar's **More terminal
+  actions** menu and the command palette; started from a tab's menu, logging and recording act on
+  that tab.
 - **Reopen closed tab** brings back the tab you closed last: `Ctrl+Cmd+T` (macOS) or
   `Alt+Shift+T` (Windows, Linux), the command palette, the first of the Close items in every tab
   menu, or **Reopen “name”** in an empty window or panel. Press it again for the tab closed before
@@ -532,7 +536,8 @@ command palette, and every shortcut is a default you can rebind under **Settings
 
 - **Split right** (`Cmd+\` / `Alt+Shift+\`) and **Split down** (`Cmd+Shift+\` / `Alt+Shift+-`)
   split the active panel. They are also the split buttons in the toolbar and in a terminal's
-  right-click menu. The new panel opens empty and gets the focus (see
+  right-click menu, which also offers **Merge panel** while the window is split. The new panel
+  opens empty and gets the focus (see
   [An empty panel](#an-empty-panel)). Each split needs room for two panels side by side (Split
   right) or stacked (Split down). When the panel is too narrow or too short, that split's button
   and menu row are off and say why, for example "This panel is too narrow to split right".
@@ -720,8 +725,8 @@ running: nothing reconnects, and the scrollback comes along.
 Broadcast input sends what you type in one terminal to several terminals at once. Each terminal
 keeps its own output.
 
-1. Focus a terminal and choose **Start broadcasting input…** from the toolbar's **More terminal actions**
-   menu, or **Broadcast input…** from the terminal's tab menu or right-click menu.
+1. Focus a terminal and choose **Start broadcasting input…** from the toolbar's **More terminal
+   actions** menu, or from **Session ▸** in the terminal's tab menu or its right-click menu.
 2. Under **Broadcast to**, pick **All terminals in this tab group**, **All in this panel**,
    **Custom selection…** (tick the terminals) or a saved group. Each choice counts the connected
    terminals it reaches, yours included, and adds "+1 not connected" when a member would miss the
@@ -746,9 +751,9 @@ you type in also stops it.
 - Only connected terminals in the current tab group receive input; tabs that are not terminals
   are never targets. Under All terminals in this tab group, new terminals join automatically
   (under All in this panel, only new terminals in that panel).
-- While broadcast is on, a terminal's tab menu and right-click menu offer **Add to broadcast**
+- While broadcast is on, **Session ▸** in a terminal's tab menu and right-click menu offers **Add to broadcast**
   (a terminal of the source's tab group that is not a member), **Remove from broadcast** (a
-  target) and **Stop broadcast**, so one terminal can join or leave without starting over.
+  target) and **Stop broadcasting input**, so one terminal can join or leave without starting over.
   Under All terminals in this tab group or All in this panel, adding or removing a terminal
   this way switches the broadcast to a custom selection of its current members: the status-bar
   menu reads **Scope: Custom selection**, and new terminals no longer join automatically.
@@ -765,13 +770,14 @@ the tab closes. The file holds whatever the session showed, including passwords,
 that a command printed, so treat it like the session itself.
 
 - **Log one session** — choose **Log session output** from the toolbar's **More terminal actions**
-  menu (or bind a shortcut to **Log session output**). A notice names the transcript and offers
+  menu, which logs the active terminal, or from **Session ▸** in a terminal's tab menu or
+  right-click menu, which logs that terminal (or bind a shortcut to **Log session output**). A notice names the transcript and offers
   **Show in folder** (worded **Reveal in Finder** or **Show in File Explorer** on those systems).
   While it runs, the toolbar shows a **Stop logging** chip, whose tooltip names the file; click it
   to stop. The toolbar-started log prefixes each line with a timestamp.
 - **See which terminals log** — every logging terminal carries a scroll mark on its tab, also
   while another tab is shown. Click the mark and choose **Stop logging output** in its menu, or
-  choose it in the tab's context menu, to stop.
+  clear **Log session output** under **Session ▸** in the tab's menu, to stop.
 - **Stop and find the file** — when logging stops, a notice names the saved transcript with
   **Open** (in termiHub's editor) and **Show in folder**. **Open transcripts folder** under
   **Settings → Terminal → Session transcripts** opens the `sessions` folder at any time.
@@ -807,7 +813,9 @@ Open the **Workspaces** view in the Activity Bar.
   **Update "name"** replaces its saved layout with the open tabs; its notification offers
   **Undo**, which puts the previous layout back. **Save as new workspace** keeps the open tabs
   as a new workspace with its own name and description; it never updates the active one, and
-  Enter saves only once a name is typed. Once you open, close or move tabs, the workspace item in the status bar
+  Enter saves only once a name is typed. Until then the dialog's footer reads "Still needed:
+  a name". A name that another workspace already has is flagged under **Name** as you type;
+  Save then asks whether to replace that workspace. Once you open, close or move tabs, the workspace item in the status bar
   reads "name · changed" and the workspace's row is marked **Active · changed**; **Update
   "name"** is also in the status-bar item's menu. While the open tabs match the saved
   workspace, Update is disabled ("Matches the saved workspace"). Settings tabs are never saved
@@ -838,6 +846,10 @@ Open the **Workspaces** view in the Activity Bar.
   opens the workspace in a new window and keeps the open tabs and their sessions running. The
   launch confirm offers it too; while live sessions would end it is the main choice, and
   **Launch** beside it replaces the open tabs.
+- Both ways open the workspace the same way: if your saved passwords are locked, termiHub asks
+  to unlock them once, before any tab opens, and connects remote agents that have saved
+  credentials first, so their tabs open live. Canceling the unlock cancels the launch, and a
+  notice says so.
 - On the **active** workspace's row, double-click, Enter and the first menu item are **Show
   tabs**: they bring its window to the front instead of launching it again. Once its tabs differ
   from the saved workspace, **Revert to saved…** reopens it as saved, after a confirm that says
@@ -852,8 +864,11 @@ Open the **Workspaces** view in the Activity Bar.
 - **Leave workspace** stops using the active workspace: its theme, font, default directory and
   environment variables stop applying, the global settings return and no row is marked
   **Active**. The open tabs stay open. It is in the active workspace's right-click menu, in the
-  menu of the workspace item in the status bar, and in the command palette. Closing the
-  workspace's tabs does not leave it.
+  menu of the workspace item in the status bar, and in the command palette. A toast offers
+  **Undo**, which makes the workspace active again without relaunching it, so its **changed**
+  mark and **Update** come back and no session ends. If the open tabs had changed, the toast
+  says those changes were not saved into the workspace. Closing the workspace's tabs does not
+  leave it.
 - **Folders** group workspaces, for example per customer or environment. They work as
   connection and automation folders do: **New folder** in the toolbar's **⋯** creates one, F2
   renames it, and you drag workspaces into it or use **Move to folder** in the row's menu.
@@ -1083,9 +1098,9 @@ termiHub has built-in **Ping**, **Traceroute**, **Ping sweep**, **Port check**, 
 - **A connection's right-click menu** — **Network tools** ▸ Ping, Traceroute, DNS lookup or Port check opens the tool filled in with the connection's host (Port check also with its port)
 - **A connection saved on a remote agent** — the same **Network tools** menu, and the tool then runs on that agent, where the connection connects from
 - **A failed connect** — when a host is unreachable or its name does not resolve, the error offers **Ping host** or **Look up host** as the next step
-- **A result row** — right-click a found host or an open port to ping it, check its ports, or start a new SSH or Telnet connection to it
+- **A result row** — right-click a found host, an open port or a resolved DNS record to ping it, check its ports, look up a name it points at, or start a new SSH or Telnet connection to it
 
-Below each tool's heading, **Run on** picks where it runs: this computer or a connected remote agent, so you can test the network from the agent's side. When the chosen agent is offline, the tool says so and offers **Connect agent**; Start stays unavailable until the agent is connected or you pick another place. Each result list can be copied or exported (**Export**), and finished runs are kept in the tool's **History** (stored only on this computer), where you can view, re-run or export them. Turn it off with the **Record network tool history** setting.
+Below each tool's heading, **Run on** picks where it runs: this computer or a connected remote agent, so you can test the network from the agent's side. When the chosen agent is offline, the tool says so and offers **Connect agent**; Start stays unavailable until the agent is connected or you pick another place. **Stop** ends a run with a line saying so, such as "Ping stopped after 12 replies"; if a run cannot be stopped, a notice says so and the run stays shown as running. Each result list can be copied or exported (**Export**), and finished runs are kept in the tool's **History** (stored only on this computer), where you can view, re-run or export them. Turn it off with the **Record network tool history** setting.
 
 What each tool adds:
 
@@ -1164,7 +1179,8 @@ An automation types into a terminal for you: a recording of what you typed, or s
 together. Open the **Automations** view in the Activity Bar.
 
 1. **Record one:** click **Record automation** (in the Automations view, the terminal's … menu or
-   the command palette), type in the terminal, then click the **Stop recording** chip and
+   the command palette), or **Start recording in “tab”** under **Session ▸** in a terminal's tab
+   menu or right-click menu, which records that terminal, type in the terminal, then click the **Stop recording** chip and
    save the recording as a new automation.
 2. **Run it:** **Run** on its row types it into the active terminal. **Run on…** in the row's menu
    runs it on several connected terminals at once, after a confirmation that names each one.

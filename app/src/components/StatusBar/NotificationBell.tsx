@@ -1,6 +1,7 @@
 import { Bell, BellDot } from "lucide-react";
 import { openNotificationHistory, useToastHistory } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { actionLabel, actionTitle } from "@/services/actionLabel";
 import { StatusBarTip } from "./StatusBarTip";
 
 /**
@@ -17,13 +18,13 @@ import { StatusBarTip } from "./StatusBarTip";
 export function NotificationBell() {
   const { missed, missedFailures } = useToastHistory();
   const tone = missedFailures > 0 ? " status-bar__item--failure" : " status-bar__item--warning";
-  const label =
-    missed > 0
-      ? `Recent notifications, ${missed} missed — click to open`
-      : "Recent notifications — click to open";
+  const missedText = missed > 0 ? `, ${missed} missed` : "";
+  const label = `${actionLabel("recent-notifications")}${missedText} — click to open`;
+  // The tooltip adds the key bound to Recent notifications (#9777).
+  const tip = `${actionTitle("recent-notifications")}${missedText} — click to open`;
   const Icon = missed > 0 ? BellDot : Bell;
   return (
-    <StatusBarTip content={label}>
+    <StatusBarTip content={tip}>
       <button
         type="button"
         className={`status-bar__item status-bar__item--interactive status-bar__item--with-icon${

@@ -1,7 +1,7 @@
 /**
  * A logging tab is marked whether or not it is shown (#8817), with the same
  * shared badge as recording: a click opens its menu with the stop, and the tab's context
- * menu offers "Stop logging output" for the keyboard.
+ * menu shows "Log session output" ticked (#9750), which stops it for the keyboard.
  */
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { act } from "react";
@@ -9,7 +9,16 @@ import { createRoot, Root } from "react-dom/client";
 import { Tab } from "./Tab";
 import { TooltipProvider } from "@/components/ui";
 import type { TerminalTab } from "@/types/terminal";
-import type { SessionLogInfo } from "@/store/sessionLoggingState";
+import { useSessionLoggingStore, type SessionLogInfo } from "@/store/sessionLoggingState";
+
+const logActions = vi.hoisted(() => ({
+  startSessionLogging: vi.fn(() => Promise.resolve()),
+  stopSessionLogging: vi.fn(() => Promise.resolve()),
+}));
+vi.mock("./sessionLoggingActions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./sessionLoggingActions")>()),
+  ...logActions,
+}));
 
 vi.mock("@dnd-kit/sortable", () => ({
   useSortable: () => ({
@@ -95,18 +104,23 @@ describe("Tab — logging mark (#8817)", () => {
     expect(badge()!.getAttribute("aria-label")).toContain("disk full");
   });
 
-  it("offers Stop logging output in the tab's context menu", () => {
-    const onStop = renderTab({ path: "/logs/sessions/bash-1.log" });
+  it("ticks Log session output in the tab's context menu, which stops this session's log", () => {
+    useSessionLoggingStore.setState({ sessions: new Set(["sess-1"]) });
+    renderTab({ path: "/logs/sessions/bash-1.log" });
     act(() => {
       document
         .querySelector('[data-testid="tab-t1"]')!
         .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
     });
+    // Logging sits in the Session submenu (#9750).
+    act(() => document.querySelector<HTMLElement>('[data-testid="tab-context-session"]')!.click());
     const item = document.querySelector(
-      '[data-testid="tab-context-stop-logging"]'
+      '[data-testid="tab-context-logging"]'
     ) as HTMLElement | null;
-    expect(item?.textContent).toContain("Stop logging output");
+    expect(item?.textContent).toContain("Log session output");
+    expect(item?.getAttribute("aria-checked")).toBe("true");
     act(() => item!.click());
-    expect(onStop).toHaveBeenCalled();
+    expect(logActions.stopSessionLogging).toHaveBeenCalledWith("sess-1");
+    useSessionLoggingStore.setState({ sessions: new Set() });
   });
 });

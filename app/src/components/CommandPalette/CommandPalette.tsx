@@ -11,6 +11,9 @@ import { PaletteSearchField } from "./PaletteSearchField";
 import { PaletteAnnouncements } from "./PaletteAnnouncements";
 import { PaletteList } from "./PaletteList";
 import { PaletteNoMatch } from "./PaletteNoMatch";
+import { usePaletteRecentRows } from "./usePaletteRecentRows";
+import type { PaletteEntry } from "./paletteEntry";
+import type { RowMenuSpec } from "./PaletteOption";
 
 /**
  * Command palette (Cmd/Ctrl+P): a keyboard-first modal that fuzzy-matches both
@@ -33,6 +36,10 @@ import { PaletteNoMatch } from "./PaletteNoMatch";
  * (`db01.example.com`, `user@10.0.0.5:2222`, #6685), else a blank new
  * connection, and the Settings search only when Settings would find
  * something the palette did not (#9223); Enter takes the first offer.
+ *
+ * A "Recent" row has the shared row menu (#9780): "Remove from history"
+ * (Delete on the highlighted row too) and "Clear history…", as Recent
+ * sessions' rows and toolbar have.
  */
 export function CommandPalette(): React.ReactElement {
   const open = useAppStore((s) => s.commandPaletteOpen);
@@ -55,6 +62,8 @@ export function CommandPalette(): React.ReactElement {
     setQuery("");
     inputRef.current?.focus();
   }, [setQuery]);
+  // Recent's rows are removed and the list cleared as Recent sessions' are (#9780).
+  const recentRows = usePaletteRecentRows(sections);
   const { nav, handleInputKeyDown } = usePaletteKeyboard({
     open,
     mode,
@@ -63,11 +72,28 @@ export function CommandPalette(): React.ReactElement {
     results,
     activate,
     fallbacks,
+    recentRows,
   });
+  const { keys: recentKeySet, menuOf: recentMenuOf } = recentRows;
+  const menuOf = useCallback(
+    (entry: PaletteEntry): RowMenuSpec | undefined =>
+      recentKeySet.has(entry.key)
+        ? {
+            items: recentMenuOf(entry),
+            // The field holds the palette's focus; a closed menu hands it back.
+            onCloseAutoFocus: (event) => {
+              event.preventDefault();
+              inputRef.current?.focus();
+            },
+          }
+        : undefined,
+    [recentKeySet, recentMenuOf]
+  );
 
   return (
     <>
       {insecureFtpDialog}
+      {recentRows.dialog}
       <Modal
         open={open}
         onOpenChange={setOpen}
@@ -117,6 +143,7 @@ export function CommandPalette(): React.ReactElement {
               mode={mode}
               runTarget={runTarget}
               activate={activate}
+              menuOf={menuOf}
             />
           )}
         </div>

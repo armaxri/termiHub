@@ -35,7 +35,7 @@ import {
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { NetworkPanelHeader } from "./NetworkPanelHeader";
 import { NetworkRunProgress } from "./NetworkRunProgress";
-import { runProgressText } from "./runProgress";
+import { runProgressText, stoppedText } from "./runProgress";
 import { useEditedFieldError } from "./useEditedFieldError";
 interface TraceroutePanelProps {
   prefillHost?: string;
@@ -90,6 +90,7 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
 
   const { status, error, errorCode, run, stop } = useNetworkTask({
     logScope: "traceroute",
+    stopFailedTitle: "Couldn't stop the trace",
     start: useCallback(() => {
       setRan({ host, maxHops: Number(maxHops) });
       reportRun(host);
@@ -134,7 +135,7 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
     status === "completed"
       ? outcome
       : status === "canceled"
-        ? `Trace canceled after ${hopCount}`
+        ? stoppedText("Trace", hops.length, "hop")
         : status === "running"
           ? runProgressText("Tracing… hop", hopProgress, { upTo: true })
           : null;
@@ -223,7 +224,9 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
               icon={<StopIcon size={ICON_SIZE.sm} />}
               pendingLabel="Stopping…"
               errorToast={false}
+              successFlash={false}
               onClick={stop}
+              data-testid="traceroute-stop"
             >
               Stop
             </Button>
