@@ -237,3 +237,48 @@ describe("Delete is a row menu's last item (#9714)", () => {
     }
   });
 });
+
+/**
+ * The tab menu, the terminal menu built from the same list and the tab-group
+ * chip menu end with their close rows (#9752), as a row menu ends with Delete
+ * (#9714). "Reopen closed tab" is the close group's first row, never after
+ * "Close all", where a slip of one row would close every tab.
+ */
+describe("close rows end the tab menu (#9752)", () => {
+  /** The source of `export function <name>` up to the next top-level function. */
+  const fnBody = (file: string, name: string) => {
+    const source = read(file);
+    const start = source.indexOf(`export function ${name}(`);
+    expect(start, `${file} defines ${name}`).toBeGreaterThanOrEqual(0);
+    const next = source.slice(start + 1).search(/\n(export )?function /);
+    return next < 0 ? source.slice(start) : source.slice(start, start + 1 + next);
+  };
+
+  it("TabManagementClose draws Reopen first and Close all last", () => {
+    const body = fnBody("components/Terminal/TabManagementMenu.tsx", "TabManagementClose");
+    const ids = [...body.matchAll(/data-testid="(tab-context-[\w-]+)"/g)].map((m) => m[1]);
+    expect(ids).toEqual([
+      "tab-context-reopen-closed",
+      "tab-context-close",
+      "tab-context-close-others",
+      "tab-context-close-right",
+      "tab-context-close-all",
+    ]);
+  });
+
+  it.each([
+    ["components/Terminal/terminalTabMenuItems.tsx", "terminalTabMenuItems", 'key: "close"'],
+    [
+      "components/Terminal/TabGroupChips.tsx",
+      "tabGroupChipMenuItems",
+      'testId: "tab-group-ctx-close-others"',
+    ],
+  ])("%s pushes nothing after its close rows", (file, name, closeRows) => {
+    const body = fnBody(file, name);
+    const at = body.lastIndexOf(closeRows);
+    expect(at, `${name} draws ${closeRows}`).toBeGreaterThanOrEqual(0);
+    const rest = body.slice(at);
+    // The close rows' own push ends; then only the list's return.
+    expect(rest.slice(rest.indexOf("});") + 3)).not.toMatch(/entries\.(push|unshift)\(/);
+  });
+});

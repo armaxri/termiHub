@@ -114,6 +114,12 @@ test("the tab menu offers Reopen closed tab with its key after a close (#9149)",
   await expect(shortcut(page, "tab-context-reopen-closed")).toHaveText(/T$/);
   const close = await menuLabelLeft(page, "tab-context-close");
   expect(await menuLabelLeft(page, "tab-context-reopen-closed")).toBeCloseTo(close, 0);
+  // Reopen leads the close group, and the menu ends with its close rows (#9752).
+  const top = async (id: string) =>
+    (await page.locator(`[data-testid=${id}]`).boundingBox())?.y ?? Number.NaN;
+  expect(await top("tab-context-reopen-closed")).toBeLessThan(await top("tab-context-close"));
+  const lastRow = page.locator("[role=menu]").last().locator('[role^="menuitem"]').last();
+  await expect(lastRow).toHaveAttribute("data-testid", "tab-context-close-all");
   await shoot(page, "tab-menu-reopen");
   await item.click();
   await expect(page.locator("[role=tab]", { hasText: "logs" })).toHaveCount(1);

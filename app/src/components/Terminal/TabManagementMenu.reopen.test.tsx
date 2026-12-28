@@ -1,6 +1,7 @@
 /**
  * The tab menu offers "Reopen closed tab" (#9149) with its shortcut, in every
- * tab kind's close section, while a closed tab is remembered.
+ * tab kind's close section, while a closed tab is remembered. It is the close
+ * group's first row, so the menu still ends with its close rows (#9752).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
@@ -22,7 +23,7 @@ let root: Root;
 
 const q = (testId: string) => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
 
-function openMenu() {
+function openMenu(bulk = false) {
   act(() =>
     root.render(
       <ContextMenuRoot>
@@ -30,7 +31,16 @@ function openMenu() {
           <div data-testid="tab">tab</div>
         </ContextMenuTrigger>
         <ContextMenuContent>
-          <TabManagementClose onClose={vi.fn()} />
+          {bulk ? (
+            <TabManagementClose
+              onClose={vi.fn()}
+              onCloseOthers={vi.fn()}
+              onCloseToRight={vi.fn()}
+              onCloseAll={vi.fn()}
+            />
+          ) : (
+            <TabManagementClose onClose={vi.fn()} />
+          )}
         </ContextMenuContent>
       </ContextMenuRoot>
     )
@@ -78,5 +88,48 @@ describe("tab menu Reopen closed tab (#9149)", () => {
     );
     act(() => item.click());
     expect(reopen).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** The open menu's rows, by test id, in order. */
+function rowIds(): (string | undefined)[] {
+  return Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).map(
+    (el) => el.dataset.testid
+  );
+}
+
+describe("the tab menu ends with its close rows (#9752)", () => {
+  const remember = () =>
+    recordClosedTab({
+      title: "build",
+      connectionType: "local",
+      config: { type: "local", config: {} },
+    });
+
+  it("puts Reopen closed tab first in the close group, before Close tab", () => {
+    remember();
+    openMenu(true);
+    expect(rowIds()).toEqual([
+      "tab-context-reopen-closed",
+      "tab-context-close",
+      "tab-context-close-others",
+      "tab-context-close-right",
+      "tab-context-close-all",
+    ]);
+  });
+
+  it("ends with Close all, with and without a closed tab to reopen", () => {
+    openMenu(true);
+    expect(rowIds().slice(-1)[0]).toBe("tab-context-close-all");
+    act(() => root.render(<></>));
+    remember();
+    openMenu(true);
+    expect(rowIds().slice(-1)[0]).toBe("tab-context-close-all");
+  });
+
+  it("ends with Close tab when the bulk closes are left out", () => {
+    remember();
+    openMenu();
+    expect(rowIds().slice(-1)[0]).toBe("tab-context-close");
   });
 });
