@@ -51,9 +51,9 @@ function unboundCommand(action: string, label: string, category: ShortcutCategor
  * Which keys they get, New connection first, is its own decision.
  */
 export const APP_COMMAND_BINDINGS: KeyBinding[] = [
-  unboundCommand("new-connection", "New connection…", "general"),
-  unboundCommand("import-from-tool", "Import from another tool…", "general"),
-  unboundCommand("restore-backup", "Restore from backup…", "general"),
+  unboundCommand("new-connection", "New connection…", "connections"),
+  unboundCommand("import-from-tool", "Import from another tool…", "connections"),
+  unboundCommand("restore-backup", "Restore from backup…", "connections"),
   unboundCommand("show-view-connections", "Show connections", "navigation"),
   unboundCommand("show-view-files", "Show file browser", "navigation"),
   unboundCommand("show-view-recent-sessions", "Show recent sessions", "navigation"),
@@ -61,26 +61,26 @@ export const APP_COMMAND_BINDINGS: KeyBinding[] = [
   unboundCommand("show-view-automations", "Show automations", "navigation"),
   unboundCommand("show-view-network-tools", "Show network tools", "navigation"),
   unboundCommand("show-view-plugins", "Show plugins", "navigation"),
-  unboundCommand("network-tool-ping", "Ping host…", "general"),
-  unboundCommand("network-tool-traceroute", "Traceroute…", "general"),
-  unboundCommand("network-tool-ping-sweep", "Ping sweep…", "general"),
-  unboundCommand("network-tool-port-scanner", "Port check…", "general"),
-  unboundCommand("network-tool-dns-lookup", "DNS lookup…", "general"),
-  unboundCommand("network-tool-wol", "Wake-on-LAN…", "general"),
-  unboundCommand("network-tool-open-ports", "View open ports", "general"),
+  unboundCommand("network-tool-ping", "Ping host…", "network-tools"),
+  unboundCommand("network-tool-traceroute", "Traceroute…", "network-tools"),
+  unboundCommand("network-tool-ping-sweep", "Ping sweep…", "network-tools"),
+  unboundCommand("network-tool-port-scanner", "Port check…", "network-tools"),
+  unboundCommand("network-tool-dns-lookup", "DNS lookup…", "network-tools"),
+  unboundCommand("network-tool-wol", "Wake-on-LAN…", "network-tools"),
+  unboundCommand("network-tool-open-ports", "View open ports", "network-tools"),
   unboundCommand("open-transfer-view", "Open transfer view…", "navigation"),
   unboundCommand("show-transfers", "Show transfers", "navigation"),
   unboundCommand("review-plugin-updates", "Review plugin updates", "general"),
   unboundCommand("leave-workspace", "Leave workspace", "general"),
   unboundCommand("customize-layout", "Customize layout…", "general"),
   unboundCommand("open-connections", "Open connections", "general"),
-  unboundCommand("updates", "Updates", "general"),
-  unboundCommand("export-diagnostics", "Export diagnostics…", "general"),
-  unboundCommand("documentation", "Documentation", "general"),
-  unboundCommand("release-notes", "Release notes for this version", "general"),
-  unboundCommand("report-problem", "Report a problem…", "general"),
-  unboundCommand("about", "About termiHub", "general"),
-  unboundCommand("log-viewer", "Log viewer", "general"),
+  unboundCommand("updates", "Updates", "help"),
+  unboundCommand("export-diagnostics", "Export diagnostics…", "help"),
+  unboundCommand("documentation", "Documentation", "help"),
+  unboundCommand("release-notes", "Release notes for this version", "help"),
+  unboundCommand("report-problem", "Report a problem…", "help"),
+  unboundCommand("about", "About termiHub", "help"),
+  unboundCommand("log-viewer", "Log viewer", "help"),
   unboundCommand("recent-notifications", "Recent notifications", "general"),
 ];
 
@@ -89,10 +89,10 @@ export const APP_COMMAND_BINDINGS: KeyBinding[] = [
  * A key opens the palette on that picker, as Go to tab… does.
  */
 export const PALETTE_PICKER_BINDINGS: KeyBinding[] = [
-  unboundCommand("browse-files-on", "Browse files on…", "general"),
-  unboundCommand("toggle-favorite", "Toggle favorite…", "general"),
-  unboundCommand("new-service", "New service…", "general"),
-  unboundCommand("agent-from-ssh", "Use SSH connection as remote agent…", "general"),
+  unboundCommand("browse-files-on", "Browse files on…", "connections"),
+  unboundCommand("toggle-favorite", "Toggle favorite…", "connections"),
+  unboundCommand("new-service", "New service…", "connections"),
+  unboundCommand("agent-from-ssh", "Use SSH connection as remote agent…", "connections"),
   // The tab menu called it "Move to window" before #9476.
   {
     ...unboundCommand("move-tab-to-window", "Move tab to window…", "terminal"),

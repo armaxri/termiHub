@@ -14,12 +14,15 @@ export interface KeyCombo {
 /** Categories for grouping shortcuts in the overlay and settings. */
 export type ShortcutCategory =
   | "general"
+  | "connections"
   | "clipboard"
   | "terminal"
   | "navigation"
   | "tab-groups"
   | "editor"
-  | "remote-desktop";
+  | "remote-desktop"
+  | "network-tools"
+  | "help";
 
 /**
  * Where an action is allowed to fire, relative to the active tab's content.

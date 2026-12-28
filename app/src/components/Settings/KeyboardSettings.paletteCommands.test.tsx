@@ -53,10 +53,12 @@ describe("KeyboardSettings — palette commands (#9478)", () => {
   });
 
   it.each([
-    ["new-connection", "General"],
-    ["documentation", "General"],
+    // Their own groups since #9775, not General.
+    ["new-connection", "Connections"],
+    ["documentation", "Help"],
+    ["network-tool-ping", "Network tools"],
     ["show-view-files", "Navigation / split"],
-    ["browse-files-on", "General"],
+    ["browse-files-on", "Connections"],
     ["move-all-tabs-to-window", "Terminal"],
   ])("lists %s under %s as Not set", async (action, group) => {
     await renderComponent();
