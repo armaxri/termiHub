@@ -6,7 +6,7 @@
   **Stop all** does. Space on a selected row starts the stopped ones, or stops the running ones
   (#9818).
 
-<!-- system-test-gap: #9825 the bulk Start / Stop / Restart N of file servers needs a step in test_list_multi_select.py -->
+<!-- system-test: tests/system/tests/test_list_multi_select.py -->
 
 ### Fixed
 

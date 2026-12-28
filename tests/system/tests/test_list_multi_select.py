@@ -25,7 +25,11 @@ journey and checks the rendered rows, the store and the store files:
    folder** files both in a tunnel folder (``tunnels.json`` records it).
 2. The row menu's **Delete 2 tunnels…** asks once; one **Undo** brings both
    back.
-3. Two file servers, one of them running: the bulk delete's confirm names the
+3. Two stopped file servers: the row menu's **Start 2** runs both; **Stop 2**
+   asks once ("Stop 2 running services?") and stops both; started again,
+   **Restart 2** asks once ("Restart 2 running services?") and both run
+   afterwards (#9825, from #9818).
+4. Two file servers, one of them running: the bulk delete's confirm names the
    running one ("… is running. Deleting stops it."); one **Undo** brings both
    back and starts the one that ran again. File servers carry this step
    because they run on this computer: a running tunnel would need an SSH
@@ -98,6 +102,13 @@ TUNNEL_BULK_MOVE = "tunnel-bulk-move-folder"
 TUNNEL_BULK_DELETE = "tunnel-bulk-delete"
 TUNNEL_UNDO = "tunnel-delete-undo-toast-undo"
 SERVER_BULK_DELETE = "server-bulk-delete"
+#: The bulk menu's run items (#9818): ``<prefix>-<run id>``.
+SERVER_BULK_START = "server-bulk-start"
+SERVER_BULK_STOP = "server-bulk-stop"
+SERVER_BULK_RESTART = "server-bulk-restart"
+#: Stop N / Restart N ask through the Stop all confirm (``ServicesSidebar``).
+LIFECYCLE_DIALOG = "confirm-service-lifecycle-dialog"
+LIFECYCLE_CONFIRM = "confirm-service-lifecycle-confirm"
 SERVER_UNDO = "server-delete-undo-toast-undo"
 
 
@@ -199,6 +210,13 @@ def running_sentence(name: str) -> str:
     """What a bulk delete's confirm says of one running service
     (``service.delete.many.running.one``, the name in curly quotes)."""
     return f"“{name}” is running. Deleting stops it."
+
+
+def run_many_title(kind: str, count: int) -> str:
+    """The confirm title of Stop N / Restart N when all of them run
+    (``service.confirm.stopAll.title`` / ``service.confirm.restartAll.title``)."""
+    verb = {"stop": "Stop", "restart": "Restart"}[kind]
+    return f"{verb} {count} running services?"
 
 
 def toggle_modifiers(platform: str = sys.platform) -> dict[str, bool]:
@@ -426,6 +444,41 @@ class TestListMultiSelect(
             self.wait(
                 lambda r=row: self.driver.exists(r) == shown,
                 what=f"the row {row} to {'show' if shown else 'go'} after {after}",
+            )
+
+    def _bulk_run(
+        self, rows: list[str], entry: str, label: str, asks: Optional[str] = None
+    ) -> None:
+        """Select ``rows``, pick the bulk menu's run item ``entry`` (``label``).
+
+        With ``asks``, the one Stop all confirm comes up titled so; it is
+        answered with its confirm button, which is worded as the item.
+        """
+        self._select_range(rows)
+        self._expect_selection(SERVICE_COUNT, rows, rows, f"a range for {label}")
+        self._right_click(rows[0])
+        self._bulk_entry(entry, label)
+        if asks is None:
+            return
+        self.wait(
+            lambda: self.driver.exists(LIFECYCLE_DIALOG), what=f"the {label} confirm"
+        )
+        text = self.driver.get_text(LIFECYCLE_DIALOG) or ""
+        assert asks in text, f"the {label} confirm does not say {asks!r}: {text!r}"
+        self.driver.click(LIFECYCLE_CONFIRM)
+        self.wait(
+            lambda: not self.driver.exists(LIFECYCLE_DIALOG),
+            what=f"the {label} confirm to close",
+        )
+
+    def _servers_run(self, server_ids: list[str], running: bool, after: str) -> None:
+        for server_id in server_ids:
+            self.wait(
+                lambda s=server_id: self.server_running(s) == running,
+                what=(
+                    f"the file server {server_id} to "
+                    f"{'run' if running else 'stop'} after {after}"
+                ),
             )
 
     def _undo(self, undo_testid: str) -> None:
@@ -679,7 +732,30 @@ class TestListMultiSelect(
         )
         self._rows_shown(tunnels, True, "the Undo")
 
-        # 3. One file server runs: the confirm names it, and the one Undo
+        # 3. Start 2 runs both stopped file servers; Stop 2 asks once and
+        # stops both; Restart 2 on two running ones asks once, and both run
+        # again afterwards (#9825). They end stopped, as step 4 wants.
+        self._bulk_run(servers, SERVER_BULK_START, "Start 2")
+        self._servers_run(server_ids, True, "Start 2")
+        self._bulk_run(
+            servers, SERVER_BULK_STOP, "Stop 2", asks=run_many_title("stop", 2)
+        )
+        self._servers_run(server_ids, False, "Stop 2")
+        self._bulk_run(servers, SERVER_BULK_START, "Start 2")
+        self._servers_run(server_ids, True, "Start 2 again")
+        self._bulk_run(
+            servers,
+            SERVER_BULK_RESTART,
+            "Restart 2",
+            asks=run_many_title("restart", 2),
+        )
+        self._servers_run(server_ids, True, "Restart 2")
+        self._bulk_run(
+            servers, SERVER_BULK_STOP, "Stop 2", asks=run_many_title("stop", 2)
+        )
+        self._servers_run(server_ids, False, "the last Stop 2")
+
+        # 4. One file server runs: the confirm names it, and the one Undo
         # brings both back and starts it again.
         self.start_server(server_ids[0])
         self._select_range(servers)
@@ -741,6 +817,8 @@ def test_the_words_the_app_shows():
     assert count_line(3) == "3 selected"
     assert delete_title(2, "automations") == "Delete 2 automations?"
     assert running_sentence("db") == "“db” is running. Deleting stops it."
+    assert run_many_title("stop", 2) == "Stop 2 running services?"
+    assert run_many_title("restart", 2) == "Restart 2 running services?"
 
 
 def test_the_toggle_chord_follows_the_platform():
@@ -775,3 +853,7 @@ def test_testid_builders():
     assert automation_move_entry_testid("f") == f"{AUTOMATION_BULK_MOVE}-f"
     assert workspace_move_entry_testid("f") == f"{WORKSPACE_BULK_MOVE}-f"
     assert tunnel_move_entry_testid("f") == f"{TUNNEL_BULK_MOVE}-f"
+    assert {SERVER_BULK_START, SERVER_BULK_STOP, SERVER_BULK_RESTART} == {
+        f"{SERVER_BULK_DELETE.removesuffix('-delete')}-{run}"
+        for run in ("start", "stop", "restart")
+    }
