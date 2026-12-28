@@ -148,6 +148,8 @@ describe("PingSweepPanel", () => {
     const notice = container.querySelector('[data-testid="ping-sweep-tcp-fallback"]');
     expect(notice?.textContent).toBe(TCP_FALLBACK_NOTICE);
     expect(notice?.textContent).toContain("port 80");
+    // The shared info Callout, not a hand-built box (#9813).
+    expect(notice?.classList).toContain("ui-callout--info");
   });
 
   it("cancels the sweep when Stop is pressed", async () => {

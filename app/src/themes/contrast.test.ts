@@ -454,44 +454,6 @@ describe("text on hovered --bg-selected-hover rows (WCAG 2.2 AA, #5406)", () => 
 });
 
 /**
- * Network-panel info banner (#5407). `.network-panel__info` paints
- * `--bg-selected` (18% accent) with an accent left border. Its old
- * `--text-accent` text measured Light 4.15:1, Solarized Dark 3.35:1 and
- * Solarized Light 2.73:1 over `bgPrimary`; it now uses `--text-primary`.
- */
-describe("network-panel info banner text (WCAG 2.2 AA, #5407)", () => {
-  const bannerRule = (): string => {
-    const css = readFileSync(join(SRC_DIR, "components/NetworkTools/NetworkTools.css"), "utf8");
-    const body = /\.network-panel__info\s*\{([^}]*)\}/.exec(css.replace(/\/\*[\s\S]*?\*\//g, ""));
-    if (!body) throw new Error("missing .network-panel__info rule");
-    return body[1];
-  };
-
-  it("paints --bg-selected and colours its text --text-primary", () => {
-    const body = bannerRule();
-    expect(body).toMatch(/background(-color)?:\s*var\(--bg-selected\)/);
-    expect(body).toMatch(/(^|[\s;])color:\s*var\(--text-primary\)/);
-  });
-
-  for (const theme of BUILT_IN_THEMES) {
-    for (const base of ["bgPrimary", "sidebarBg", "bgSecondary"] as const) {
-      const bg = composite(theme.colors.accentColor, theme.colors[base], BG_SELECTED_ALPHA);
-      const fg = theme.colors.textPrimary;
-      it(`${theme.id} textPrimary (${fg}) meets AA on --bg-selected over ${base} (${bg})`, () => {
-        expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(AA_NORMAL_TEXT);
-      });
-    }
-  }
-
-  it("documents the gap: textAccent fails on the banner in Light and both Solarized", () => {
-    for (const theme of [lightTheme, solarizedDarkTheme, solarizedLightTheme]) {
-      const bg = composite(theme.colors.accentColor, theme.colors.bgPrimary, BG_SELECTED_ALPHA);
-      expect(contrastRatio(theme.colors.textAccent, bg)).toBeLessThan(AA_NORMAL_TEXT);
-    }
-  });
-});
-
-/**
  * Solarized link and status colours (#5399). Within the canonical palette no
  * blue/red/yellow/green reaches AA on the Solarized surfaces (e.g. blue 3.53:1
  * on the Dark sidebar, 3.00:1 on Light's base2). The maintainer decision was a

@@ -30,8 +30,6 @@ const SELECTED_REDIRECTS: [string, string][] = [
  * with plain `--text-secondary` / `--text-muted`.
  */
 const EXEMPT: Record<string, string> = {
-  // Info banner: plain text in --text-primary (#5407), no secondary/muted children.
-  ".network-panel__info": "text is --text-primary",
   // xterm decoration overlay: no DOM text of its own.
   ".terminal-container .xterm-decoration.terminal-prompt-flash": "no text",
 };

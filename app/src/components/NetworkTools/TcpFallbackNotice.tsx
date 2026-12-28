@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { Callout } from "@/components/ui";
+
 /**
  * What the TCP fallback does, in the same words in Ping and Ping sweep (#8814).
  * The core probes port 80 (`TCP_FALLBACK_PORT` in `crates/core/src/network/ping.rs`).
@@ -14,12 +16,12 @@ interface TcpFallbackNoticeProps {
   "data-testid"?: string;
 }
 
-/** The one-line note a ping tool shows when its probes fell back to TCP. */
+/** The note a ping tool shows when its probes fell back to TCP: an info `Callout` (#9813). */
 export function TcpFallbackNotice({ children, "data-testid": testId }: TcpFallbackNoticeProps) {
   return (
-    <div className="network-panel__info" data-testid={testId}>
+    <Callout tone="info" data-testid={testId}>
       {TCP_FALLBACK_NOTICE}
       {children ? <> {children}</> : null}
-    </div>
+    </Callout>
   );
 }
