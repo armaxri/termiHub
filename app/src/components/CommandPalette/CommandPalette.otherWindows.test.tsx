@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
+import { withTooltip } from "@/test/tooltip";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
 import { useAppStore } from "@/store/appStore";
@@ -93,7 +94,7 @@ function tabRows(): HTMLElement[] {
 }
 
 async function render() {
-  await act(async () => root.render(React.createElement(CommandPalette)));
+  await act(async () => root.render(withTooltip(React.createElement(CommandPalette))));
   await flushAsync();
 }
 

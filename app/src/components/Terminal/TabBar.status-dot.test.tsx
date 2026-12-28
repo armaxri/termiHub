@@ -212,7 +212,10 @@ describe("TabBar — per-tab connection status dot", () => {
     expect(dot?.className).toContain("tab__state-dot--starting");
     expect(dot?.className).not.toContain("tab__state-dot--connected");
     expect(dot?.getAttribute("aria-label")).toBe("Waiting for the shell's first prompt");
-    expect(dot?.getAttribute("title")).toBe("Waiting for the shell's first prompt");
+    // The tab\'s one tooltip names the state (#9751).
+    expect(dot?.closest("[data-tooltip]")?.getAttribute("data-tooltip")).toContain(
+      "Waiting for the shell's first prompt"
+    );
     // A tab without shell integration is never marked and stays connected.
     expect(dotFor("t2")?.className).toContain("tab__state-dot--connected");
 
@@ -259,7 +262,8 @@ describe("TabBar — remote-desktop tab state (#7112)", () => {
       const mark = dotFor("d1");
       expect(mark?.className).toContain(`tab__state-dot--${dot}`);
       expect(mark?.getAttribute("aria-label")).toBe(label);
-      expect(mark?.getAttribute("title")).toBe(label);
+      // The tab\'s one tooltip names the state (#9751).
+      expect(mark?.closest("[data-tooltip]")?.getAttribute("data-tooltip")).toContain(label);
     }
   );
 

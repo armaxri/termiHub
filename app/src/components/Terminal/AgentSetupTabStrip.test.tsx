@@ -431,7 +431,7 @@ describe("AgentSetupTabStrip (#5865)", () => {
       const markHost = document.createElement("div");
       document.body.appendChild(markHost);
       const markRoot = createRoot(markHost);
-      act(() => markRoot.render(<TabStatusMark status={status} label="mark" />));
+      act(() => markRoot.render(<TabStatusMark status={status} label="mark" tooltip={false} />));
       const mark = markHost.querySelector(".tab__state-dot");
       expect(glyphOf(mark?.querySelector("svg"))).toBe(glyphOf(noticeIcon?.querySelector("svg")));
       expect(markColour(status), `${kind}: ${tone}`).toBe(TONE_COLOUR[tone ?? ""]);

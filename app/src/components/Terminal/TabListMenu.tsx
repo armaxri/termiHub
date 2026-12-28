@@ -12,6 +12,7 @@ import {
   MenuRadioItem,
   MenuSeparator,
   SearchInput,
+  Tooltip,
 } from "@/components/ui";
 import { itemMatchesQuery } from "@/hooks/useListFilter";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -238,41 +239,45 @@ export function TabListMenu({
         else setQuery("");
       }}
     >
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="xs"
-          className="tab-bar__more"
-          icon={<ChevronDown size={ICON_SIZE.sm} />}
-          // The same words whether the strip shows "8 more" or "+8" (#6443).
-          aria-label={moreLabel}
-          title={moreLabel}
-          data-testid="tab-bar-more"
-          data-state={worstHidden}
-        >
-          {worstHidden && (
-            <TabStatusMark
-              status={worstHidden}
-              endKind={worstHiddenEnd}
-              label={moreLabel}
-              decorative
-              className="tab-bar__more-state"
-              testId="tab-bar-more-state"
-            />
-          )}
-          {hiddenActivity.mark && (
-            <TabActivityMark
-              activity={hiddenActivity.mark}
-              decorative
-              className="tab-bar__more-activity"
-              testId="tab-bar-more-activity"
-            />
-          )}
-          {/* A narrow strip shows "+N" (#6443): its tabs keep the room. */}
-          <span className="tab-bar__more-count">{hiddenCount}</span>
-          <span className="tab-bar__more-word"> more</span>
-        </Button>
-      </DropdownMenuTrigger>
+      {/* Its words in the shared tooltip (#9751), never a native title; also
+          left on the button as `data-tooltip` for the system harness. */}
+      <Tooltip content={moreLabel} side="bottom">
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="xs"
+            className="tab-bar__more"
+            icon={<ChevronDown size={ICON_SIZE.sm} />}
+            // The same words whether the strip shows "8 more" or "+8" (#6443).
+            aria-label={moreLabel}
+            data-tooltip={moreLabel}
+            data-testid="tab-bar-more"
+            data-state={worstHidden}
+          >
+            {worstHidden && (
+              <TabStatusMark
+                status={worstHidden}
+                endKind={worstHiddenEnd}
+                label={moreLabel}
+                decorative
+                className="tab-bar__more-state"
+                testId="tab-bar-more-state"
+              />
+            )}
+            {hiddenActivity.mark && (
+              <TabActivityMark
+                activity={hiddenActivity.mark}
+                decorative
+                className="tab-bar__more-activity"
+                testId="tab-bar-more-activity"
+              />
+            )}
+            {/* A narrow strip shows "+N" (#6443): its tabs keep the room. */}
+            <span className="tab-bar__more-count">{hiddenCount}</span>
+            <span className="tab-bar__more-word"> more</span>
+          </Button>
+        </DropdownMenuTrigger>
+      </Tooltip>
       <DropdownMenuContent
         align="end"
         width="wide"

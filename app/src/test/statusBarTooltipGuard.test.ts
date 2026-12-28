@@ -8,49 +8,12 @@
  * A component prop named `title` (a dialog's, an empty state's) is fine: only
  * lowercase, intrinsic elements are checked.
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-
-const SRC = fileURLToPath(new URL("..", import.meta.url));
+import { SRC, componentSources, nativeTitles } from "./nativeTitles";
 
 /** The folders whose components render in the status bar. */
 const STATUS_BAR_DIRS = ["components/StatusBar", "components/CredentialStoreIndicator"];
-
-/** Every non-test component source under `dir` (relative to `src/`). */
-function componentSources(dir: string): string[] {
-  const out: string[] = [];
-  for (const name of readdirSync(`${SRC}${dir}`)) {
-    const rel = `${dir}/${name}`;
-    if (statSync(`${SRC}${rel}`).isDirectory()) out.push(...componentSources(rel));
-    else if (/\.tsx$/.test(name) && !/\.test\.tsx$/.test(name)) out.push(rel);
-  }
-  return out;
-}
-
-/** Source without comments, so a doc comment naming `title=` does not count. */
-function stripComments(source: string): string {
-  return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
-}
-
-/**
- * The native `title=` attributes in `source`: a `title=` whose nearest
- * opening tag before it is a lowercase (intrinsic) element.
- */
-export function nativeTitles(source: string): string[] {
-  const code = stripComments(source);
-  const found: string[] = [];
-  for (const match of code.matchAll(/\stitle=/g)) {
-    const before = code.slice(0, match.index);
-    const tags = [...before.matchAll(/<([A-Za-z][\w.]*)/g)];
-    const tag = tags[tags.length - 1]?.[1];
-    if (tag && /^[a-z]/.test(tag)) {
-      const line = before.split("\n").length;
-      found.push(`line ${line}: <${tag} title=…>`);
-    }
-  }
-  return found;
-}
 
 describe("status bar: one tooltip system (#8716)", () => {
   const files = STATUS_BAR_DIRS.flatMap(componentSources);

@@ -309,7 +309,8 @@ describe("status tints keep their labels at AA in every built-in theme (#5740)",
   const primary = labelled.filter((p) => p.fg !== "--text-disabled");
 
   it("grades a representative set of tints", () => {
-    expect(primary.length).toBeGreaterThan(20);
+    // 20 since the tab's "Spawned" tag moved onto the shared Badge (#9751).
+    expect(primary.length).toBeGreaterThanOrEqual(20);
     const keys = primary.map((p) => p.key);
     // The #5744 secondary-text and link pairs stay in scope.
     expect(keys).toContain("components/ui/PaneNotice.css :: .ui-pane-notice--warning");

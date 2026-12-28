@@ -9,6 +9,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { Tab } from "./Tab";
 import { TooltipProvider } from "@/components/ui";
+import { tooltipOf } from "@/test/tooltip";
 import type { ConnectionConfig, TerminalTab } from "@/types/terminal";
 
 // Stub the dnd-kit sortable wrapper so the Tab mounts without a DndContext.
@@ -71,7 +72,9 @@ describe("Tab — Unencrypted badge (#5749)", () => {
     expect(badge()?.querySelector("svg")).not.toBeNull();
     expect(badge()?.getAttribute("role")).toBe("img");
     expect(badge()?.getAttribute("aria-label")).toBe("Unencrypted");
-    expect(badge()?.getAttribute("title")).toBe(
+    // In the shared tooltip, never a native title (#9751).
+    expect(badge()?.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(badge())).toBe(
       "Unencrypted: Telnet sends everything unencrypted, passwords included."
     );
     // #5740: the warning tint (UnencryptedBadge.css), in its compact form.
@@ -82,7 +85,7 @@ describe("Tab — Unencrypted badge (#5749)", () => {
   it("keeps the full name as the tab's tooltip, the marker outside the title", () => {
     root = renderTab(makeTab({ type: "telnet", config: { host: "h" } }));
     const tab = document.querySelector('[data-testid="tab-t1"]')!;
-    expect(tab.getAttribute("title")).toBe("Lab switch");
+    expect(tab.getAttribute("data-tooltip")).toBe("Lab switch");
     expect(tab.querySelector(".tab__title")!.textContent).toBe("Lab switch");
     expect(tab.querySelector(".tab__title")!.contains(badge())).toBe(false);
   });

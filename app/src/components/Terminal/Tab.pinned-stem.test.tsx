@@ -118,7 +118,7 @@ describe("crowded pinned tabs (#8364)", () => {
     renderStrip([makeTab("t0", "db-primary"), makeTab("t1", "db-replica")], "connected");
     const accelerator = getActionAccelerator("toggle-pin-tab");
     expect(accelerator).toBeTruthy();
-    expect(q("tab-t0")!.getAttribute("title")).toBe(
+    expect(q("tab-t0")!.getAttribute("data-tooltip")).toBe(
       `db-primary\nConnected\nPinned. Unpin from the tab menu (${accelerator})`
     );
   });

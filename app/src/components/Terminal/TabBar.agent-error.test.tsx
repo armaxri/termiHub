@@ -118,7 +118,7 @@ describe("TabBar — an unavailable agent's placeholder tab (#9386)", () => {
     );
     // No placeholder glyph of its own: the connection icon, as any failed session.
     expect(byTestId("tab-icon-t1")).toBeNull();
-    expect(byTestId("tab-t1")?.getAttribute("title")).toContain(
+    expect(byTestId("tab-t1")?.getAttribute("data-tooltip")).toContain(
       "Connection failed. Agent “Build box” is not connected."
     );
   });

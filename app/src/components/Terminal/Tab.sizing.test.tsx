@@ -126,7 +126,8 @@ describe("flexible tab width (#5557)", () => {
 describe("tab tooltip (#5557)", () => {
   it("carries the full title, in full, in the tab's tooltip and text", () => {
     renderTab();
-    expect(tabEl().getAttribute("title")).toBe(TITLE);
+    // The full title leads; its state follows on a line of its own (#9751).
+    expect(tabEl().getAttribute("data-tooltip")).toBe(`${TITLE}\nConnected`);
     expect(container.querySelector(".tab__title")!.textContent).toBe(TITLE);
   });
 
@@ -135,7 +136,9 @@ describe("tab tooltip (#5557)", () => {
       tab: makeTab({ title: "Edit: Chooser test (SSH)", contentType: "connection-editor" }),
       isDirty: true,
     });
-    expect(tabEl().getAttribute("title")).toBe("Edit: Chooser test (SSH) (unsaved changes)");
+    expect(tabEl().getAttribute("data-tooltip")?.split("\n")[0]).toBe(
+      "Edit: Chooser test (SSH) (unsaved changes)"
+    );
     const dot = container.querySelector('[data-testid="tab-unsaved-t1"]')!;
     expect(dot.getAttribute("role")).toBe("img");
     expect(dot.getAttribute("aria-label")).toBe("Unsaved changes");

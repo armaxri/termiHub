@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
+import { withTooltip } from "@/test/tooltip";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
 import { getActiveTab, useAppStore } from "@/store/appStore";
@@ -123,7 +124,7 @@ async function render() {
     remoteAgents: [remoteAgent("lab")],
     agentDefinitions: { lab: [agentDef("d1", "Build shell"), agentDef("d2", "Bench shell")] },
   });
-  await act(async () => root.render(React.createElement(CommandPalette)));
+  await act(async () => root.render(withTooltip(React.createElement(CommandPalette))));
   await flushAsync();
 }
 

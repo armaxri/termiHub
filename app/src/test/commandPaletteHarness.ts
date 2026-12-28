@@ -16,6 +16,7 @@ import type { SavedConnection } from "@/types/connection";
 import type { Automation } from "@/types/generated/Automation";
 import { CommandPalette } from "@/components/CommandPalette/CommandPalette";
 import { clearPaletteRecents } from "@/components/CommandPalette/paletteRecents";
+import { withTooltip } from "@/test/tooltip";
 
 /** A saved SSH connection with agent auth. */
 export function sshConn(id: string, name: string, host: string): SavedConnection {
@@ -50,7 +51,9 @@ let root: Root;
  */
 export async function render() {
   await act(async () => {
-    root.render(React.createElement(CommandPalette));
+    // The app root's tooltip provider: an open tab's marks explain themselves
+    // in the shared tooltip (#9751).
+    root.render(withTooltip(React.createElement(CommandPalette)));
   });
   await flushAsync();
 }

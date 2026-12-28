@@ -10,6 +10,7 @@ import {
   MenuRadioGroup,
   MenuRadioItem,
   MenuSeparator,
+  Tooltip,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
@@ -108,27 +109,28 @@ export function TabGroupOverflowMenu({
 
   return (
     <DropdownMenuRoot>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="xs"
-          className="tab-group-chips__more"
-          icon={<ChevronDown size={ICON_SIZE.sm} />}
-          aria-label={moreLabel}
-          title="Show all tab groups"
-          data-testid="tab-group-more"
-        >
-          {hiddenActivity.mark && (
-            <TabActivityMark
-              activity={hiddenActivity.mark}
-              decorative
-              className="tab-bar__more-activity"
-              testId="tab-group-more-activity"
-            />
-          )}
-          {`${hidden.length} more`}
-        </Button>
-      </DropdownMenuTrigger>
+      <Tooltip content="Show all tab groups" side="bottom">
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="xs"
+            className="tab-group-chips__more"
+            icon={<ChevronDown size={ICON_SIZE.sm} />}
+            aria-label={moreLabel}
+            data-testid="tab-group-more"
+          >
+            {hiddenActivity.mark && (
+              <TabActivityMark
+                activity={hiddenActivity.mark}
+                decorative
+                className="tab-bar__more-activity"
+                testId="tab-group-more-activity"
+              />
+            )}
+            {`${hidden.length} more`}
+          </Button>
+        </DropdownMenuTrigger>
+      </Tooltip>
       <DropdownMenuContent
         align="end"
         width="wide"
