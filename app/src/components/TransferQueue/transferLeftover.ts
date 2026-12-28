@@ -43,8 +43,8 @@ export function largeKeptPartial(entry: TransferEntry): number | null {
   return entry.transferred >= LARGE_PARTIAL_BYTES ? entry.transferred : null;
 }
 
-/** What Cancel all would throw away (#9599). */
-export interface CancelAllLoss {
+/** What a Cancel would throw away: Cancel all's (#9599), a row's or a folder row's (#9742). */
+export interface CancelLoss {
   /** How many unfinished transfers it cancels. */
   count: number;
   /** The bytes the running and paused ones already copied, which a cancel discards. */
@@ -57,17 +57,18 @@ export interface CancelAllLoss {
   /**
    * Whether that is worth asking about first: at least
    * {@link LARGE_PARTIAL_BYTES} copied, or any started in-place upload. A
-   * queue that has copied little goes at once, as the row Cancel does.
+   * transfer or queue that has copied little goes at once.
    */
   asks: boolean;
 }
 
 /**
- * What cancelling every unfinished transfer of `entries` would discard
- * (#9599): the rule of {@link largeKeptPartial} applied to Cancel all. A
- * cancel deletes the partial file, so Retry starts over from zero.
+ * What cancelling every unfinished transfer of `entries` would discard: the
+ * rule of {@link largeKeptPartial} applied to Cancel all (#9599) and to a
+ * row's or folder row's own Cancel (#9742). A cancel deletes the partial file,
+ * so Retry starts over from zero.
  */
-export function cancelAllLoss(entries: readonly TransferEntry[]): CancelAllLoss {
+export function cancelLoss(entries: readonly TransferEntry[]): CancelLoss {
   const pending = entries.filter((e) => !isTerminalTransferState(e.state));
   const started = pending.filter((e) => e.state !== "queued");
   const copied = started.reduce((sum, e) => sum + Math.max(0, e.transferred), 0);

@@ -60,6 +60,8 @@ NO_REMOTE = "transfer-view-no-remote"
 REMOTE_PICKER = "transfer-view-remote-picker"
 COPY_TO_REMOTE = "transfer-view-copy-to-remote"
 CANCEL = "transfer-cancel"
+#: A cancel that discards 100 MB or more asks first (#9742).
+CANCEL_CONFIRM = "transfer-cancel-dialog-confirm"
 
 
 @pytest.mark.usefixtures("ssh_password_fixtures")
@@ -260,6 +262,14 @@ class TestTransferViewLive(
             what="the running upload's Cancel",
         )
         self.driver.click(CANCEL)
+        # Once 100 MB or more is copied, the row's Cancel asks first (#9742).
+        self.wait(
+            lambda: self.driver.exists(CANCEL_CONFIRM)
+            or (self._transfer_to(remote_path) or {}).get("state") not in ("queued", "active"),
+            what="the cancel to ask or to land",
+        )
+        if self.driver.exists(CANCEL_CONFIRM):
+            self.driver.click(CANCEL_CONFIRM)
         entry = self.wait(
             lambda: (lambda e: e if e and e.get("state") not in ("queued", "active") else None)(
                 self._transfer_to(remote_path)

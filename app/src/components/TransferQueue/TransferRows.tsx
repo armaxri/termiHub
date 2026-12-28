@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useTransferControls } from "@/hooks/useTransferControls";
 import { ROW_FOCUS_CLASS } from "@/components/ui";
 import type { TransferEntry } from "@/types/transfer";
@@ -12,6 +12,7 @@ import {
 } from "./transferGroups";
 import { failureLeftoverText } from "./transferLeftover";
 import { sortTransferRows } from "./transferRowOrder";
+import { useCancelConfirm } from "./useCancelConfirm";
 import { useTransferGroupControls } from "./useTransferGroupControls";
 import { useTransferRowsKeyboard } from "./useTransferRowsKeyboard";
 
@@ -64,6 +65,71 @@ const ITEM_CLASS = `transfer-queue__item ${ROW_FOCUS_CLASS}`;
 
 /** The type-ahead label of a row. */
 const labelOf = (row: NavRow) => row.entry.name;
+
+/** The per-row control handlers a row Cancel falls back on. */
+interface FileControls {
+  handleCancel: (id: string) => Promise<void>;
+  handlePause: (id: string) => Promise<void>;
+}
+
+/** The folder row controls a folder row Cancel falls back on. */
+interface FolderControls {
+  handleCancel: (rowId: string) => Promise<void>;
+  handlePause: (rowId: string) => Promise<void>;
+}
+
+/**
+ * A row's and a folder row's Cancel (#9742): through the confirm Cancel all
+ * uses, so a large partial, a started in-place upload or a folder copy that
+ * copied a lot is not thrown away on one click. "Pause instead" pauses the
+ * same files. The handlers are stable; they read the current rows through refs.
+ */
+function useRowCancel(
+  rows: readonly TransferQueueRow[],
+  groups: readonly TransferGroupRow[],
+  folder: FolderControls,
+  file: FileControls
+) {
+  const { requestCancel, dialog } = useCancelConfirm();
+  const entryById = useRef(new Map<string, TransferEntry>());
+  entryById.current = new Map(
+    rows.flatMap((row) => (row.kind === "file" ? [row.entry] : row.members)).map((e) => [e.id, e])
+  );
+  const groupById = useRef(new Map<string, TransferGroupRow>());
+  groupById.current = new Map(groups.map((g) => [g.entry.id, g]));
+  const { handleCancel, handlePause } = file;
+  const { handleCancel: cancelGroup, handlePause: pauseGroup } = folder;
+
+  const cancelFile = useCallback(
+    (id: string) => {
+      const entry = entryById.current.get(id);
+      if (!entry) return handleCancel(id);
+      return requestCancel({
+        entries: [entry],
+        target: { name: entry.name },
+        cancel: () => handleCancel(id),
+        pause: () => handlePause(id),
+      });
+    },
+    [requestCancel, handleCancel, handlePause]
+  );
+
+  const cancelFolder = useCallback(
+    (rowId: string) => {
+      const row = groupById.current.get(rowId);
+      if (!row) return cancelGroup(rowId);
+      return requestCancel({
+        entries: row.members,
+        target: { name: row.entry.name, folder: true },
+        cancel: () => cancelGroup(rowId),
+        pause: () => pauseGroup(rowId),
+      });
+    },
+    [requestCancel, cancelGroup, pauseGroup]
+  );
+
+  return { cancelFile, cancelFolder, dialog };
+}
 
 /** Props for {@link TransferRows}. */
 export interface TransferRowsProps {
@@ -131,6 +197,10 @@ export function TransferRows({
   // {@link useTransferControls}.
   const { handlePause, handleResume, handleCancel, handleRetry } = useTransferControls();
   const groupControls = useTransferGroupControls(groups, onRemoveAll);
+  const { cancelFile, cancelFolder, dialog } = useRowCancel(rows, groups, groupControls, {
+    handleCancel,
+    handlePause,
+  });
   const navRows = useMemo(() => navRowsOf(rows, expanded), [rows, expanded]);
   const navIndex = useMemo(
     () => new Map(navRows.map((row, index) => [row.entry.id, index])),
@@ -159,7 +229,7 @@ export function TransferRows({
       hideHost={hideHost}
       onPause={handlePause}
       onResume={handleResume}
-      onCancel={handleCancel}
+      onCancel={cancelFile}
       onRetry={handleRetry}
       onRemove={onRemove}
       controlTabIndex={-1}
@@ -167,76 +237,80 @@ export function TransferRows({
   );
 
   return (
-    // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
-    <div
-      ref={keyboard.listRef}
-      className={className}
-      role="tree"
-      aria-label={label}
-      onKeyDown={keyboard.onKeyDown}
-      onFocus={keyboard.onFocus}
-      data-testid={testId}
-    >
-      {rows.map((row) => {
-        if (row.kind === "file") {
+    <>
+      {/* Outside the tree: the confirm's keys must not reach the tree's key handler. */}
+      {dialog}
+      {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys */}
+      <div
+        ref={keyboard.listRef}
+        className={className}
+        role="tree"
+        aria-label={label}
+        onKeyDown={keyboard.onKeyDown}
+        onFocus={keyboard.onFocus}
+        data-testid={testId}
+      >
+        {rows.map((row) => {
+          if (row.kind === "file") {
+            return (
+              <div key={row.entry.id} {...itemProps(row.entry, 1)} className={ITEM_CLASS}>
+                {fileRow(row.entry)}
+              </div>
+            );
+          }
+          const open = expanded.has(row.group.id);
           return (
-            <div key={row.entry.id} {...itemProps(row.entry, 1)} className={ITEM_CLASS}>
-              {fileRow(row.entry)}
+            <div
+              key={row.entry.id}
+              {...itemProps(row.entry, 1, row)}
+              aria-expanded={open}
+              className={ITEM_CLASS}
+              data-testid="transfer-folder"
+            >
+              <TransferEntryRow
+                entry={row.entry}
+                compact={compact}
+                siblingNames={siblingNames}
+                host={hostOf(row.entry.sessionId)}
+                hideHost={hideHost}
+                onPause={groupControls.handlePause}
+                onResume={groupControls.handleResume}
+                onCancel={cancelFolder}
+                onRetry={groupControls.handleRetry}
+                onRemove={groupControls.handleRemove}
+                controlTabIndex={-1}
+                folder={{
+                  status: groupStatusLabel(row),
+                  reason: groupFailureText(row, (e) => failureReasonText(e, hostOf(e.sessionId))),
+                  leftover: groupLeftoverText(row, failureLeftoverText),
+                  expanded: open,
+                  onToggle: () => toggleGroup(row.group.id),
+                  filesId: filesIdOf(row),
+                }}
+              />
+              {open && (
+                <div
+                  id={filesIdOf(row)}
+                  role="group"
+                  aria-label={`Files of ${row.group.name}`}
+                  className="transfer-queue__files"
+                  data-testid="transfer-folder-files"
+                >
+                  {sortTransferRows(row.members).map((member) => (
+                    <div
+                      key={member.id}
+                      {...itemProps(member, 2)}
+                      className={`${ITEM_CLASS} transfer-queue__item--file`}
+                    >
+                      {fileRow(member)}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           );
-        }
-        const open = expanded.has(row.group.id);
-        return (
-          <div
-            key={row.entry.id}
-            {...itemProps(row.entry, 1, row)}
-            aria-expanded={open}
-            className={ITEM_CLASS}
-            data-testid="transfer-folder"
-          >
-            <TransferEntryRow
-              entry={row.entry}
-              compact={compact}
-              siblingNames={siblingNames}
-              host={hostOf(row.entry.sessionId)}
-              hideHost={hideHost}
-              onPause={groupControls.handlePause}
-              onResume={groupControls.handleResume}
-              onCancel={groupControls.handleCancel}
-              onRetry={groupControls.handleRetry}
-              onRemove={groupControls.handleRemove}
-              controlTabIndex={-1}
-              folder={{
-                status: groupStatusLabel(row),
-                reason: groupFailureText(row, (e) => failureReasonText(e, hostOf(e.sessionId))),
-                leftover: groupLeftoverText(row, failureLeftoverText),
-                expanded: open,
-                onToggle: () => toggleGroup(row.group.id),
-                filesId: filesIdOf(row),
-              }}
-            />
-            {open && (
-              <div
-                id={filesIdOf(row)}
-                role="group"
-                aria-label={`Files of ${row.group.name}`}
-                className="transfer-queue__files"
-                data-testid="transfer-folder-files"
-              >
-                {sortTransferRows(row.members).map((member) => (
-                  <div
-                    key={member.id}
-                    {...itemProps(member, 2)}
-                    className={`${ITEM_CLASS} transfer-queue__item--file`}
-                  >
-                    {fileRow(member)}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        );
-      })}
-    </div>
+        })}
+      </div>
+    </>
   );
 }

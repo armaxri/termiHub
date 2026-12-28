@@ -3118,6 +3118,11 @@ const en = {
   "transfer.cancelAll.confirm.one": "Cancel transfer",
   "transfer.cancelAll.confirm": "Cancel transfers",
   "transfer.cancelAll.keep": "Keep transferring",
+  // A row's and a folder row's own Cancel ask the same question (#9742), and
+  // every Cancel confirm offers to pause instead.
+  "transfer.cancel.title": "Cancel {name}?",
+  "transfer.cancel.title.folder": "Cancel folder {name}?",
+  "transfer.cancel.pauseInstead": "Pause instead",
   // Pause all / Resume all in the Transfers panel footer (#9599).
   "transfer.pauseAll.label": "Pause all",
   "transfer.pauseAll.tooltip": "Pause every running and queued transfer. Nothing is lost.",
