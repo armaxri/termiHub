@@ -30,3 +30,26 @@ describe("network panel layout (#6696)", () => {
     expect(wrapper).toMatch(/flex-shrink:\s*0/);
   });
 });
+
+describe("results tables fit the pane (#9811)", () => {
+  it("a value cell breaks a long token instead of widening the table", () => {
+    expect(rule(".network-panel__table .network-panel__cell--wrap")).toMatch(
+      /overflow-wrap:\s*anywhere/
+    );
+  });
+
+  it("a short cell and the row actions stay on one line", () => {
+    expect(rule(".network-panel__table .network-panel__cell--nowrap")).toMatch(
+      /white-space:\s*nowrap/
+    );
+    expect(rule(".network-panel__table .network-panel__row-actions")).toMatch(
+      /white-space:\s*nowrap/
+    );
+  });
+
+  it("the results bar lays its view controls out in one wrapping row", () => {
+    const bar = rule(".network-panel__results-bar");
+    expect(bar).toMatch(/display:\s*flex/);
+    expect(bar).toMatch(/flex-wrap:\s*wrap/);
+  });
+});

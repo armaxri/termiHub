@@ -86,4 +86,24 @@ describe("DiagnosticResultsTable — test-id plumbing", () => {
     expect(container.querySelector('[data-testid="dns-result-0"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="port-scanner-result-0"]')).toBeNull();
   });
+
+  it("marks value cells to wrap and short cells to stay on one line (#9811)", () => {
+    render(
+      <DiagnosticResultsTable
+        columns={[
+          { key: "value", label: "Value", fit: "wrap" },
+          { key: "ttl", label: "TTL", fit: "nowrap" },
+          { key: "name", label: "Name" },
+        ]}
+        rows={[{ value: "2606:2800:21f:cb07:6820:80da:af6b:8b2c", ttl: 3600, name: "a" }]}
+      />
+    );
+    const cells = container.querySelectorAll("tbody td");
+    expect(cells[0].classList.contains("network-panel__cell--wrap")).toBe(true);
+    expect(cells[1].classList.contains("network-panel__cell--nowrap")).toBe(true);
+    expect(cells[2].className).toBe("");
+    const heads = container.querySelectorAll("thead th");
+    expect(heads[0].classList.contains("network-panel__cell--wrap")).toBe(true);
+    expect(heads[1].classList.contains("network-panel__cell--nowrap")).toBe(true);
+  });
 });

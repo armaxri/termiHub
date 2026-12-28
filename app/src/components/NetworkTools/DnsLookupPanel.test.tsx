@@ -66,6 +66,40 @@ describe("DnsLookupPanel — Button migration", () => {
     expect(container.textContent).toContain("93.184.216.34");
   });
 
+  it("wraps the name and value and keeps the type and TTL on one line (#9811)", async () => {
+    vi.mocked(networkDnsLookup).mockResolvedValueOnce({
+      records: [
+        {
+          recordType: "AAAA",
+          name: "example.com",
+          value: "2606:2800:21f:cb07:6820:80da:af6b:8b2c",
+          ttl: 3600,
+        },
+      ],
+      queryMs: 12,
+    });
+    await act(async () => {
+      root.render(<DnsLookupPanel prefillHost="example.com" />);
+    });
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="dns-run"]')!.click();
+    });
+    await flush();
+
+    const cells = Array.from(
+      container.querySelectorAll<HTMLTableCellElement>('[data-testid="dns-result-0"] td')
+    );
+    const fit = cells.map((td) =>
+      td.classList.contains("network-panel__cell--wrap")
+        ? "wrap"
+        : td.classList.contains("network-panel__cell--nowrap")
+          ? "nowrap"
+          : "-"
+    );
+    // Type, Name, Value, TTL; the actions cell has its own rule.
+    expect(fit.slice(0, 4)).toEqual(["nowrap", "wrap", "wrap", "nowrap"]);
+  });
+
   it("swaps Start for Stop while in flight, like every other tool (#9810)", async () => {
     // #1344 moved pending off the gray "Querying…" footer; #9810 swaps Start
     // for Stop while the lookup runs, as the streaming tools do.
