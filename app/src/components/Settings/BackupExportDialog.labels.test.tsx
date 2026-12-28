@@ -15,6 +15,7 @@ import { readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { OS_AUTH_UNAVAILABLE } from "@/test/osAuthFixtures";
+import { tooltipOf, withTooltip } from "@/test/tooltip";
 
 vi.mock("@/services/api", async () => {
   const actual = await vi.importActual<typeof import("@/services/api")>("@/services/api");
@@ -88,7 +89,7 @@ function setInputValue(testId: string, value: string) {
 async function renderDialog(mode: "master_password" | "none") {
   useAppStore.setState({ credentialStoreStatus: { mode, status: "unlocked" } });
   await act(async () => {
-    root.render(<BackupExportDialog open onOpenChange={() => {}} />);
+    root.render(withTooltip(<BackupExportDialog open onOpenChange={() => {}} />));
   });
   await act(async () => {});
 }
@@ -231,9 +232,7 @@ describe("BackupExportDialog labels and layout (#5613, #5847)", () => {
     expect(query("backup-export-section-macros")).toBeNull();
     const line = query("backup-export-empty-sections")!;
     expect(line.textContent).toBe("3 other kinds have nothing saved yet.");
-    expect(line.getAttribute("title")).toBe(
-      "Nothing saved yet: shared credentials, workspaces, macros"
-    );
+    expect(tooltipOf(line)).toBe("Nothing saved yet: shared credentials, workspaces, macros");
     expect(query("backup-export-sections")!.contains(line)).toBe(false);
     expect(query("backup-export-section-settings")).not.toBeNull();
   });
