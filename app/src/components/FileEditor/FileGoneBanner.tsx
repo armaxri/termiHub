@@ -56,7 +56,7 @@ export function FileGoneBanner({
             size="sm"
             icon={<Save size={ICON_SIZE.sm} />}
             onClick={onRecreate}
-            title={`Write your text back to ${fileName}, creating the file again`}
+            tooltip={`Write your text back to ${fileName}, creating the file again`}
             data-testid="file-editor-gone-recreate"
           >
             Save to recreate it
@@ -66,7 +66,6 @@ export function FileGoneBanner({
             size="sm"
             icon={<Copy size={ICON_SIZE.sm} />}
             onClick={onSaveCopy}
-            title="Write your text to another file"
             data-testid="file-editor-gone-save-copy"
           >
             Save a copy…
@@ -76,7 +75,6 @@ export function FileGoneBanner({
             size="sm"
             icon={<X size={ICON_SIZE.sm} />}
             onClick={onClose}
-            title="Close this tab"
             data-testid="file-editor-gone-close"
           >
             Close tab

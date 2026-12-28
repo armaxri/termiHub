@@ -80,7 +80,7 @@ export function EditorLinkBanner({
       size="sm"
       icon={<MonitorDown size={ICON_SIZE.sm} />}
       onClick={() => void onSaveLocalCopy()}
-      title="Write your current text to a file on this computer"
+      tooltip="Write your current text to a file on this computer"
       data-testid="file-editor-link-save-local"
     >
       Save a copy on this computer…

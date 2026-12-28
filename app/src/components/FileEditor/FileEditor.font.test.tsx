@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import React from "react";
 import { createRoot, Root } from "react-dom/client";
+import { withTooltip } from "@/test/tooltip";
 import { invoke } from "@tauri-apps/api/core";
 
 import { useAppStore } from "@/store/appStore";
@@ -119,7 +120,9 @@ describe("FileEditor and CompareDialog follow the Appearance font (#8719)", () =
 
   it("gives the editor the family, size and line height", async () => {
     emitSettings({ fontFamily: "Iosevka", fontSize: 18, lineHeight: 1.5 });
-    act(() => root.render(<FileEditor tabId="tab-font" meta={LOCAL_META} isVisible={true} />));
+    act(() =>
+      root.render(withTooltip(<FileEditor tabId="tab-font" meta={LOCAL_META} isVisible={true} />))
+    );
     await flush();
     expect(lastOptions.editor).toMatchObject({
       fontFamily: `Iosevka, ${DEFAULT_FONT_FAMILY}`,
@@ -130,7 +133,9 @@ describe("FileEditor and CompareDialog follow the Appearance font (#8719)", () =
 
   it("updates an open editor when Appearance changes", async () => {
     emitSettings({ fontSize: 14 });
-    act(() => root.render(<FileEditor tabId="tab-font" meta={LOCAL_META} isVisible={true} />));
+    act(() =>
+      root.render(withTooltip(<FileEditor tabId="tab-font" meta={LOCAL_META} isVisible={true} />))
+    );
     await flush();
     expect(lastOptions.editor?.fontSize).toBe(14);
 
@@ -145,17 +150,19 @@ describe("FileEditor and CompareDialog follow the Appearance font (#8719)", () =
     emitSettings({ fontFamily: "Iosevka", fontSize: 20, lineHeight: 1.2 });
     act(() =>
       root.render(
-        <CompareDialog
-          open
-          fileName="notes.txt"
-          location={{ on: "on disk", from: "disk" }}
-          theirs="a"
-          yours="b"
-          theme="vs-dark"
-          onReload={vi.fn()}
-          onKeep={vi.fn()}
-          onClose={vi.fn()}
-        />
+        withTooltip(
+          <CompareDialog
+            open
+            fileName="notes.txt"
+            location={{ on: "on disk", from: "disk" }}
+            theirs="a"
+            yours="b"
+            theme="vs-dark"
+            onReload={vi.fn()}
+            onKeep={vi.fn()}
+            onClose={vi.fn()}
+          />
+        )
       )
     );
     expect(lastOptions.diff).toMatchObject({

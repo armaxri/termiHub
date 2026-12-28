@@ -6,6 +6,7 @@ import "@/utils/monacoEnvironment";
 import * as monaco from "monaco-editor";
 import { Save, FileEdit, Lock, ShieldCheck, Copy, Info } from "lucide-react";
 import { Badge, Button, ConfirmDialog, UnsavedChangesDialog, toast } from "@/components/ui";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { useEditorSave } from "@/hooks/useEditorSave";
 import {
   EDITOR_SAVE_UNAVAILABLE,
@@ -2567,39 +2568,53 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
             </Badge>
           )}
           {meta.isRemote && <EditorLinkBadge link={link} />}
+          {/* The badges explain themselves in the shared tooltip, focusable so a
+              keyboard user reaches it (#9873). */}
           {writable === false && (
-            <Badge
-              tone="warning"
-              icon={<Lock size={ICON_SIZE.xs} />}
-              data-testid="file-editor-readonly-badge"
-              title={
+            <Tooltip
+              side="bottom"
+              content={
                 meta.permissions
                   ? `Read-only (${meta.permissions})`
                   : "Read-only — you don't have write access to this file"
               }
             >
-              Read-only
-            </Badge>
+              <Badge
+                tone="warning"
+                icon={<Lock size={ICON_SIZE.xs} />}
+                tabIndex={0}
+                data-testid="file-editor-readonly-badge"
+              >
+                Read-only
+              </Badge>
+            </Tooltip>
           )}
           {isFtpTab && (
-            <Badge
-              tone="info"
-              icon={<Info size={ICON_SIZE.xs} />}
-              data-testid="file-editor-ftp-badge"
-              title={FTP_EDIT_LIMITS}
-            >
-              FTP
-            </Badge>
+            <Tooltip side="bottom" content={FTP_EDIT_LIMITS}>
+              <Badge
+                tone="info"
+                icon={<Info size={ICON_SIZE.xs} />}
+                tabIndex={0}
+                data-testid="file-editor-ftp-badge"
+              >
+                FTP
+              </Badge>
+            </Tooltip>
           )}
           {elevated && (
-            <Badge
-              tone="accent"
-              icon={<ShieldCheck size={ICON_SIZE.xs} />}
-              data-testid="file-editor-sudo-badge"
-              title="Elevated (sudo) edit mode — saves are written with root privileges"
+            <Tooltip
+              side="bottom"
+              content="Elevated (sudo) edit mode — saves are written with root privileges"
             >
-              sudo
-            </Badge>
+              <Badge
+                tone="accent"
+                icon={<ShieldCheck size={ICON_SIZE.xs} />}
+                tabIndex={0}
+                data-testid="file-editor-sudo-badge"
+              >
+                sudo
+              </Badge>
+            </Tooltip>
           )}
           {isUnsavedScratch && (
             <Badge icon={<FileEdit size={ICON_SIZE.xs} />} data-testid="file-editor-scratch-badge">
@@ -2615,7 +2630,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
             size="sm"
             icon={<Copy size={ICON_SIZE.sm} />}
             onClick={openSaveCopy}
-            title="Write your current text, unsaved changes included, to another file"
+            tooltip="Write your current text, unsaved changes included, to another file"
             data-testid="file-editor-save-copy"
           >
             Save a copy…
@@ -2627,10 +2642,12 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
             size="sm"
             icon={<ShieldCheck size={ICON_SIZE.sm} />}
             onClick={handleSaveClick}
+            // Nothing to save yet is plainly off: there is no reason to give.
             disabled={!isDirty}
+            disabledReason={null}
             pendingLabel="Saving…"
             errorToast={false}
-            title={saveWithSudoTitle(linkHost)}
+            tooltip={saveWithSudoTitle(linkHost)}
             data-testid="file-editor-save-with-sudo"
           >
             Save with sudo…
@@ -2641,10 +2658,11 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
             size="sm"
             icon={<Save size={ICON_SIZE.sm} />}
             onClick={handleSaveClick}
-            disabled={!isDirty || readOnly === "copy" || remoteLinkDown || encodingReadonly}
-            pendingLabel="Saving…"
-            errorToast={false}
-            title={
+            // Off with a reason (#9873): it stays focusable and says why in the
+            // shared tooltip, which a native title on a disabled button never
+            // showed in WebKit. Nothing to save yet is plainly off.
+            disabled={!isDirty}
+            disabledReason={
               remoteLinkDown
                 ? link === "reconnecting"
                   ? "Save waits until the connection is back"
@@ -2653,14 +2671,16 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
                   ? "This file isn't UTF-8 — saving is off to keep its bytes intact"
                   : readOnly === "copy"
                     ? "This file is read-only — use “Save a copy…”"
-                    : fileGone
-                      ? `${fileName} was deleted or moved — saving asks before re-creating it`
-                      : diskChangedWhileDirty
-                        ? `This file changed ${location.on} — saving asks before overwriting`
-                        : withActionAccelerator(
-                            isUnsavedScratch ? "Save as…" : "Save",
-                            "editor-save"
-                          )
+                    : null
+            }
+            pendingLabel="Saving…"
+            errorToast={false}
+            tooltip={
+              fileGone
+                ? `${fileName} was deleted or moved — saving asks before re-creating it`
+                : diskChangedWhileDirty
+                  ? `This file changed ${location.on} — saving asks before overwriting`
+                  : withActionAccelerator(isUnsavedScratch ? "Save as…" : "Save", "editor-save")
             }
             data-testid="file-editor-save"
           >

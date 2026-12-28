@@ -66,7 +66,7 @@ export function EditorLoadError({ failure, onRetry, onClose, onReconnect }: Edit
           {reconnect && (
             <ReconnectAndRetryButton
               onClick={reconnect}
-              title="Reconnect the session, then open the file again"
+              tooltip="Reconnect the session, then open the file again"
               testId="file-editor-error-reconnect"
             />
           )}
