@@ -33,3 +33,34 @@ export function useReleaseChordLabel(): string {
   useProjectedSettings();
   return releaseChordLabel();
 }
+
+/**
+ * One wording for "the remote desktop holds the keyboard" (#9888), shared by
+ * the on-canvas pill, the toolbar hint (full and compact), the live-region
+ * announcement and the canvas's description, so the state reads the same on
+ * every surface.
+ */
+export const CAPTURED_WORDING = {
+  /** Where the keys go, in full. */
+  state: "Keyboard goes to the remote",
+  /** Where the keys go, for a narrow toolbar. */
+  stateShort: "To remote",
+  /** Text before the chord in the full form: "press <chord> to release". */
+  releaseBefore: "press ",
+  /** Text after the chord in the full form. */
+  releaseAfter: " to release",
+  /** Text after the chord in the short form: "<chord> releases". */
+  releaseShortAfter: " releases",
+} as const;
+
+/** The captured state as one line: "Keyboard goes to the remote · press <chord> to release". */
+export function capturedHintText(chord: string): string {
+  const w = CAPTURED_WORDING;
+  return `${w.state} · ${w.releaseBefore}${chord}${w.releaseAfter}`;
+}
+
+/** The captured state as sentences for assistive tech (the announcement and description). */
+export function capturedSpokenText(chord: string): string {
+  const w = CAPTURED_WORDING;
+  return `${w.state}. Press ${chord}${w.releaseAfter}.`;
+}

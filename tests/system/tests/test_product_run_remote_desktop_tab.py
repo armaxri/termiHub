@@ -88,7 +88,8 @@ def test_released_toolbar_passes():
 
 def test_captured_toolbar_passes():
     toolbar = _toolbar(
-        keyboardState="captured", keyboardText="Keyboard to remote · Ctrl+Shift+Alt release"
+        keyboardState="captured",
+        keyboardText="Keyboard goes to the remote · press Ctrl+Shift+Alt to release",
     )
     assert remote_desktop_toolbar_problems(toolbar, captured=True) == []
 
@@ -266,10 +267,12 @@ class TestProductRunRemoteDesktopTab(
             assert not problems, problems
         with self.step(
             "rd-tab.captured",
-            "Typing into the desktop captures the keyboard: focus ring, 'Keyboard captured' "
-            "hint and the toolbar says keys go to the remote; the release chord hands it back",
-            expect="the VNC desktop with an accent focus ring, the bottom hint 'Keyboard "
-            "captured · Ctrl+Shift+Alt to release' and the toolbar's 'Keyboard to remote'",
+            "Typing into the desktop captures the keyboard: focus ring, a brief 'Keyboard goes "
+            "to the remote' hint and the toolbar says keys go to the remote; the release chord "
+            "hands it back",
+            expect="the VNC desktop with an accent focus ring, the bottom hint 'Keyboard goes "
+            "to the remote · press Ctrl+Shift+Alt to release' (it fades after a few seconds) "
+            "and the same words in the toolbar",
         ):
             self.require("rd-tab.toolbar")
             self.driver.press_key("Shift", self.CANVAS)

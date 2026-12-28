@@ -21,7 +21,13 @@ import type { Viewport } from "./monitorLayout";
 import { errorMessage } from "@/utils/errorMessage";
 import { LiveRegion } from "@/components/ui/LiveRegion";
 import { Shortcut } from "@/components/ui/KeyCap";
-import { isReleaseChord, useReleaseChordLabel } from "./releaseChord";
+import {
+  CAPTURED_WORDING,
+  capturedSpokenText,
+  isReleaseChord,
+  useReleaseChordLabel,
+} from "./releaseChord";
+import { clock } from "@/utils/clock";
 import { KeyTranslator } from "./keyboardInput";
 import {
   canvasLayout,
@@ -96,6 +102,13 @@ interface RemoteDesktopCanvasProps {
 
 /** Debounce interval for Match Window resize requests. */
 const RESIZE_DEBOUNCE_MS = 300;
+
+/**
+ * How long the "keyboard goes to the remote" pill stays on the canvas after a
+ * capture before it fades (#9888), so it never sits on the remote's taskbar or
+ * dock for the whole session.
+ */
+export const CAPTURE_HINT_REVEAL_MS = 3_000;
 
 /**
  * The one shared canvas surface for graphical remote-desktop sessions (#1680).
@@ -189,6 +202,15 @@ export function RemoteDesktopCanvas({
   // on-canvas release hint and the capture/release announcement.
   const [captured, setCaptured] = useState(false);
   const [announcement, setAnnouncement] = useState("");
+  // The captured pill covers the remote's bottom centre (taskbar, dock), so it
+  // shows briefly on each capture and then fades (#9888); the toolbar hint keeps
+  // saying how to release.
+  const [hintFaded, setHintFaded] = useState(false);
+  useEffect(() => {
+    if (!captured) return;
+    const timer = clock.setTimeout(() => setHintFaded(true), CAPTURE_HINT_REVEAL_MS);
+    return () => clock.clearTimeout(timer);
+  }, [captured]);
   const descriptionId = useId();
   const chord = useReleaseChordLabel();
 
@@ -560,9 +582,10 @@ export function RemoteDesktopCanvas({
   onCaptureChangeRef.current = onCaptureChange;
 
   const handleFocus = useCallback(() => {
+    setHintFaded(false);
     setCaptured(true);
     onCaptureChangeRef.current?.(true);
-    setAnnouncement(`Keyboard captured — press ${chord} to release`);
+    setAnnouncement(capturedSpokenText(chord));
   }, [chord]);
 
   const handleBlur = useCallback(() => {
@@ -595,15 +618,18 @@ export function RemoteDesktopCanvas({
         onBlur={handleBlur}
       />
       <span id={descriptionId} className="ui-visually-hidden">
-        Keyboard input goes to the remote machine. Press {chord} to return focus to termiHub.
+        {capturedSpokenText(chord)}
       </span>
       {captured && (
         <div
-          className="rd-canvas__hint"
+          className={`rd-canvas__hint rd-canvas__hint--captured${hintFaded ? " rd-canvas__hint--faded" : ""}`}
           aria-hidden="true"
           data-testid="remote-desktop-capture-hint"
+          data-state={hintFaded ? "faded" : "shown"}
         >
-          Keyboard captured · <Shortcut keys={chord} /> to release
+          {CAPTURED_WORDING.state} · {CAPTURED_WORDING.releaseBefore}
+          <Shortcut keys={chord} />
+          {CAPTURED_WORDING.releaseAfter}
         </div>
       )}
       {!captured && !viewOnly && (
