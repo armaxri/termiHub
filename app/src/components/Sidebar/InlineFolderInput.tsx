@@ -79,14 +79,14 @@ export function InlineFolderInput({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    // Every key typed here is the field's, never the list's navigation
+    // (type-ahead, Ctrl/Cmd+A, arrows, Home/End), as in InlineRenameInput (#9720).
+    e.stopPropagation();
     if (isImeComposing(e)) return;
     if (e.key === "Enter") {
-      // Keep the key away from the tree's own Enter/Escape handling.
-      e.stopPropagation();
       e.preventDefault();
       submit();
     } else if (e.key === "Escape") {
-      e.stopPropagation();
       e.preventDefault();
       cancel("escape");
     }

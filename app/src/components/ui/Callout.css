@@ -1,7 +1,9 @@
 /* The one in-dialog callout (#9675): every warning, info or refusal box inside
    a dialog, a settings page or a detail panel draws this. [icon | title, body,
    actions] in a tinted box. The tints are the pane notice's (PaneNotice.css):
-   a 12% status mix for the fill, a 30% status mix for the edge. Every line of
+   a 12% status mix for the fill, a 30% status mix for the edge. The fill mixes
+   into the opaque --bg-secondary, not transparent (#9712), so a warning stays
+   amber inside a tinted host such as a selected radio card. Every line of
    text is --text-primary (#5744: --text-secondary misses AA on the tints); the
    tint, edge and icon carry the tone. */
 .ui-callout {
@@ -27,25 +29,25 @@
 
 .ui-callout--info {
   border-color: color-mix(in srgb, var(--color-info) 30%, transparent);
-  background: color-mix(in srgb, var(--color-info) 12%, transparent);
+  background: color-mix(in srgb, var(--color-info) 12%, var(--bg-secondary));
   color: var(--text-primary);
 }
 
 .ui-callout--success {
   border-color: color-mix(in srgb, var(--color-success) 30%, transparent);
-  background: color-mix(in srgb, var(--color-success) 12%, transparent);
+  background: color-mix(in srgb, var(--color-success) 12%, var(--bg-secondary));
   color: var(--text-primary);
 }
 
 .ui-callout--warning {
   border-color: color-mix(in srgb, var(--color-warning) 30%, transparent);
-  background: color-mix(in srgb, var(--color-warning) 12%, transparent);
+  background: color-mix(in srgb, var(--color-warning) 12%, var(--bg-secondary));
   color: var(--text-primary);
 }
 
 .ui-callout--danger {
   border-color: color-mix(in srgb, var(--color-error) 30%, transparent);
-  background: color-mix(in srgb, var(--color-error) 12%, transparent);
+  background: color-mix(in srgb, var(--color-error) 12%, var(--bg-secondary));
   color: var(--text-primary);
 }
 

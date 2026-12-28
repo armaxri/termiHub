@@ -61,6 +61,11 @@ const REORDERABLE_LISTS: { name: string; row: string; list: string }[] = [
     list: "components/NetworkTools/MonitorsSection.tsx",
   },
   {
+    name: "Wake-on-LAN devices",
+    row: "components/NetworkTools/WolDeviceRow.tsx",
+    list: "components/NetworkTools/WolDeviceList.tsx",
+  },
+  {
     name: "Favorites",
     row: "components/Sidebar/FavoriteRow.tsx",
     list: "components/Sidebar/FavoritesGroup.tsx",

@@ -12,6 +12,7 @@ import { useAppStore } from "@/store/appStore";
 import { seedLayoutState } from "@/test/layoutState";
 import { setupConnectionsRegion } from "@/test/connectionsHarness";
 import { flushAsync } from "@/test/flushAsync";
+import { expectInfoIcon, expectOwnStatusRow } from "@/test/editorFootStatus";
 import { withTooltip } from "@/test/tooltip";
 import { click, typeInto, byTestId } from "@/test/dirtyDismiss";
 import { showUndoToast } from "@/utils/undoableDelete";
@@ -187,6 +188,9 @@ describe("WorkspaceEditor — a taken name blocks Save (#8955)", () => {
       expect(byTestId("workspace-editor-note")?.textContent).toContain(
         `Not saved: Name: ${reason}`
       );
+      // Its own row above the actions, with the info icon (#9713).
+      expectOwnStatusRow(byTestId("workspace-editor-note"), byTestId("workspace-editor-actions"));
+      expectInfoIcon(byTestId("workspace-editor-note"));
       expect(document.activeElement).toBe(byTestId("workspace-name-input"));
     }
   );

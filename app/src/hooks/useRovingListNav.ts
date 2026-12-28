@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { findTypeAheadIndex, typeAheadAppend } from "@/utils/fileBrowserNav";
 import { clock } from "@/utils/clock";
+import { isTextFieldTarget } from "@/utils/textFieldTarget";
 
 /**
  * Callbacks the keydown handler invokes for actions the hook itself does not own.
@@ -167,6 +168,9 @@ export function useRovingListNav<T, E extends HTMLElement = HTMLElement>(
 
   const makeKeyDownHandler = useCallback(
     (callbacks: RovingListNavCallbacks<T>) => (e: React.KeyboardEvent) => {
+      // A text field inside the list (a new-folder name, a filter) owns every
+      // key typed into it: letters, Ctrl/Cmd+A, arrows, Home/End (#9720).
+      if (isTextFieldTarget(e.target)) return;
       const entries = items;
       const len = entries.length;
       const key = e.key;

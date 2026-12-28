@@ -245,6 +245,8 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
       <button
         ref={composedRef}
         {...mergedProps}
+        // Never a form's submit: a row may sit in a panel's form (the WoL devices, #9686).
+        type="button"
         className={className}
         style={{ paddingLeft: indentPx }}
         data-testid={testId}
@@ -541,6 +543,8 @@ export const TreeItemRow = React.forwardRef<HTMLButtonElement, TreeItemRowProps>
       <button
         ref={composedRef}
         {...mergedProps}
+        // Never a form's submit: a row may sit in a panel's form (the WoL devices, #9686).
+        type="button"
         className={className}
         style={{ paddingLeft: indentPx }}
         data-testid={testId}

@@ -790,37 +790,41 @@ jobs:
   # workflow_dispatch run it; a red develop run is the alarm
   # (docs/contributing.md, "Post-merge lane"). Locally: `pnpm test:visual`.
   #
-  # Two parallel shards (#8250). As one job the suite reached its 105 min cap
-  # (~101 min green) and the tests past it never ran. Each shard
-  # (`--shard=N/2`) uploads its own screenshots and Playwright blob report;
-  # the `Rendered Visual Checks` job below merges them into one report, the
-  # complete `visual-check-screenshots` artifact and the stale-allowlist
+  # Eight parallel shards (#8250, #9702). As one job the suite reached its
+  # 105 min cap; as two shards each took 60-90 min, so develop's run rarely
+  # finished before the next merge. The suite is ~3000 tests of ~5 s each on a
+  # runner (the per-test app boot, CPU-bound at 2 workers): ~257 worker-minutes.
+  # Playwright splits the tests by count in file order; at eight shards the
+  # measured durations put each shard at 14-19 min plus ~3 min setup and upload.
+  # Each shard (`--shard=N/8`) uploads its own screenshots and Playwright blob
+  # report; the `Rendered Visual Checks` job below merges them into one report,
+  # the complete `visual-check-screenshots` artifact and the stale-allowlist
   # warning (staleAllowlist.ts), and is red when any shard is.
   #
   # Time bounds (#7475), per shard. On a degraded runner every test can take
   # several times longer, and an unbounded run would hold develop's Code
   # Quality group for hours. Three nested bounds stop that: Playwright's
-  # globalTimeout (100 min on CI, playwright.config.ts) ends the run with a
-  # report, the step's 105 min stops a Playwright that never exits, and the
-  # job's 120 min is the backstop. A step timeout fails the step without
+  # globalTimeout (45 min on CI, playwright.config.ts) ends the run with a
+  # report, the step's 50 min stops a Playwright that never exits, and the
+  # job's 60 min is the backstop. A step timeout fails the step without
   # cancelling it, so the screenshots are still uploaded. If a shard grows
   # past these, add a shard (VISUAL_SHARDS and the matrix) before raising them.
   visual-checks:
-    name: Rendered Visual Checks (shard ${{ matrix.shard }}/2)
+    name: Rendered Visual Checks (shard ${{ matrix.shard }}/8)
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     needs: changes
     if: >-
       ${{ !cancelled() && github.event_name != 'pull_request' &&
       needs.changes.outputs.frontend != 'false' }}
     strategy:
-      # Both shards always finish, so a red one still leaves the other's
+      # Every shard always finishes, so a red one still leaves the others'
       # results and screenshots for the merged report.
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
-      VISUAL_SHARDS: '2'
+      VISUAL_SHARDS: '8'
 
     steps:
       - name: Checkout code
@@ -847,7 +851,7 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Run rendered visual checks
-        timeout-minutes: 105
+        timeout-minutes: 50
         env:
           VISUAL_BLOB_REPORT: ${{ github.workspace }}/tests/visual/blob-report
           SHARD: ${{ matrix.shard }}
@@ -876,7 +880,7 @@ jobs:
   # the unsharded job had. It prints every failure like a single run would,
   # writes the whole suite's counts, failed and did-not-run tests to the job
   # summary (tests/visual/mergeSummary.ts), reports stale allowlist entries,
-  # and uploads both shards' screenshots as one `visual-check-screenshots`
+  # and uploads all shards' screenshots as one `visual-check-screenshots`
   # artifact. It fails when a shard failed or did not report. Post-merge only,
   # like the shards (pr-gate.mjs GATE_EXCLUDED).
   visual-checks-report:
@@ -888,7 +892,7 @@ jobs:
       ${{ !cancelled() && github.event_name != 'pull_request' &&
       needs.visual-checks.result != 'skipped' }}
     env:
-      VISUAL_SHARDS: '2'
+      VISUAL_SHARDS: '8'
 
     steps:
       - name: Checkout code

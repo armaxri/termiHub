@@ -36,7 +36,7 @@ from termihub_harness import (
     WindowsUi,
     unique_name,
 )
-from termihub_harness.ui.windows import CLOSE_DIALOG, CLOSE_DIALOG_CANCEL
+from termihub_harness.ui.windows import CLOSE_DIALOG, CLOSE_DIALOG_CANCEL, CLOSE_DIALOG_END
 
 pytestmark = pytest.mark.integration
 
@@ -60,8 +60,11 @@ CLOSE_CONFIRM_CANCEL = "confirm-dialog-cancel"
 #: The ended overlay's cause line (``RemoteDesktopOverlay.tsx``).
 ENDED_CAUSE = "remote-desktop-ended-cause"
 
-#: A session row's outcome pill in the quit dialog (``CloseLossList.tsx``).
-OUTCOME_PILL = "close-loss-outcome-terminate"
+#: A disconnect-only row's outcome pill in the quit dialog (``CloseLossList.tsx``, #9592).
+OUTCOME_PILL = "close-loss-outcome-disconnect"
+
+#: The red quit counts a disconnect apart from the sessions it ends (#9592).
+QUIT_BUTTON_DISCONNECT = "disconnect 1"
 
 #: What the copy says (``app/src/utils/paneSessionCloseCopy.ts``).
 CLOSE_WORDING = "disconnects the remote desktop"
@@ -192,6 +195,9 @@ class TestRemoteDesktopSessionControls(
         assert QUIT_OUTCOME in text, text
         assert self.driver.exists(OUTCOME_PILL)
         assert QUIT_OUTCOME in " ".join(self.driver.get_text(OUTCOME_PILL).split())
+        # The red quit does not claim the session ends (#9592).
+        button = " ".join(self.driver.get_text(CLOSE_DIALOG_END).split())
+        assert QUIT_BUTTON_DISCONNECT in button, button
 
         # Cancel: the app keeps running with the session up.
         self.driver.click(CLOSE_DIALOG_CANCEL)

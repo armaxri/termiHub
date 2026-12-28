@@ -10,6 +10,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
+import { expectStatusRow } from "./footStatusRow";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
 
@@ -123,5 +124,30 @@ for (const viewport of [
     // Scrolled to the settings, Save is still there.
     await page.locator(id("workspace-settings-section")).scrollIntoViewIfNeeded();
     await expect(page.locator(id("workspace-save-btn"))).toBeInViewport();
+  });
+
+  test(`the workspace editor says what Save still needs above its actions (${size})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await openEditor(page);
+    await page.locator(id("workspace-name-input")).fill("");
+    await page.locator(id("workspace-save-btn")).click({ force: true });
+    // #9713: one full-width row above the actions, with the info icon.
+    await expect(page.locator(id("workspace-editor-note"))).toContainText(
+      "Not saved. Still needed"
+    );
+    await expectStatusRow(page, id("workspace-editor-actions"), id("workspace-editor-note"));
+    await expect(
+      page.locator(id("workspace-editor-still-needed")).locator(".ui-inline-status__icon")
+    ).toBeVisible();
+    for (const theme of THEMES) {
+      await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+      await page.mouse.move(viewport.width - 5, viewport.height - 5);
+      await settle(page);
+      await page.screenshot({
+        path: join(SCREENS, "workspace-editor", `editor-still-needed-${size}-${theme}.png`),
+      });
+    }
   });
 }

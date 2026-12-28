@@ -3,6 +3,7 @@ import { serviceItemKey, useSavedRows } from "@/store/savedRows";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
+import { expectInfoIcon, expectNoIcon, expectOwnStatusRow } from "@/test/editorFootStatus";
 
 const { openFolder } = vi.hoisted(() => ({ openFolder: vi.fn() }));
 vi.mock("@/services/nativeDialog", () => ({ open: openFolder }));
@@ -468,6 +469,31 @@ describe("the footer's still-needed line (#8418)", () => {
     type("port", "8090");
     expect(note()).not.toContain("Not saved");
     expect(note()).not.toContain("Still needed");
+  });
+});
+
+describe("the footer's status row (#9713)", () => {
+  const noteEl = () => byTestId("server-editor-note");
+  const actionsEl = () => byTestId("server-editor-actions");
+
+  it("puts Still needed on its own row above the actions, with the info icon", async () => {
+    await render({ serverType: "http" });
+    type("root", "");
+    expectOwnStatusRow(noteEl(), actionsEl());
+    expectInfoIcon(noteEl());
+    await press("save-start");
+    expect(note()).toMatch(/^Not saved\. Still needed: the folder/);
+    expectOwnStatusRow(noteEl(), actionsEl());
+    expectInfoIcon(noteEl());
+  });
+
+  it("keeps a plain note on the same row, without an icon", async () => {
+    await render({ serverType: "http" });
+    type("root", "/srv/docs");
+    await press("bind-network");
+    expect(note()).toBe("Starts only when you start it.");
+    expectOwnStatusRow(noteEl(), actionsEl());
+    expectNoIcon(noteEl());
   });
 });
 

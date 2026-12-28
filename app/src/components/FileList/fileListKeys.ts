@@ -37,9 +37,3 @@ export function nextFileListCursor(key: string, current: number, count: number):
       return null;
   }
 }
-
-/** Whether `target` is a text field, whose keys are its own and never the list's. */
-export function isTextFieldTarget(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  return !!el?.closest?.("input, textarea, [contenteditable='true']");
-}

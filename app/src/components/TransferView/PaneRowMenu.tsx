@@ -73,7 +73,6 @@ export interface PaneRowMenuItemsProps {
   onRename: (entry: FileEntry) => void;
   /** Delete `entries`; `permanent` skips the Trash (#8802). */
   onDelete: (entries: FileEntry[], options?: { permanent?: boolean }) => void;
-  onNewFolder: () => void;
   /**
    * The rows that run on the pane's side (#9610): permissions, owner, symlink,
    * VS Code and "Open a terminal here" ({@link usePaneEntryActions}).
@@ -85,8 +84,10 @@ export interface PaneRowMenuItemsProps {
  * A transfer-view row's menu (#6643): its right-click menu and "…" button. It
  * is the sidebar File browser's own menu ({@link FileMenuItems}, #9598) with
  * the same labels, icons, keys and off reasons, led by "Copy to <other pane>"
- * (F5) and closed by New folder; the rows the transfer copy replaces are left
- * out ({@link PANE_OMITTED_ROWS}), the rest run on the pane's side (#9610). While the pane's session link is
+ * (F5) and closed by the delete rows, as every row menu is (#9714); the rows the
+ * transfer copy replaces are left out ({@link PANE_OMITTED_ROWS}), the rest run on
+ * the pane's side (#9610). New folder acts on the pane's folder, not the row: it
+ * is in the list's empty-space menu and the pane's "…" menu. While the pane's session link is
  * down (#8938) the changes are off and the menu's first line says why, as in
  * the sidebar; the off rows stay reachable by the arrows and say it too (#9283).
  */
@@ -101,7 +102,6 @@ export function PaneRowMenuItems({
   onEdit,
   onRename,
   onDelete,
-  onNewFolder,
   rows = NO_EXTRA_ROWS,
 }: PaneRowMenuItemsProps) {
   const prefix = `transfer-pane-${side}-menu`;
@@ -170,12 +170,6 @@ export function PaneRowMenuItems({
           <MenuSeparator />
         </>
       }
-      trailing={
-        <>
-          <MenuSeparator />
-          <PaneNewFolderItem side={side} onNewFolder={onNewFolder} />
-        </>
-      }
     />
   );
 }
@@ -219,7 +213,7 @@ function PaneCopyToOtherItem({
   );
 }
 
-/** "New folder" in the current folder; also the menu of the list's empty space. */
+/** "New folder" in the current folder: the menu of the list's empty space. */
 export function PaneNewFolderItem({
   side,
   onNewFolder,

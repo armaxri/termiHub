@@ -11,6 +11,7 @@ import { useAppStore } from "@/store/appStore";
 import { seedLayoutState } from "@/test/layoutState";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
 import { flushAsync } from "@/test/flushAsync";
+import { expectInfoIcon, expectOwnStatusRow } from "@/test/editorFootStatus";
 import { click, pressEscape, typeInto, unsavedPromptOpen, byTestId } from "@/test/dirtyDismiss";
 import { TunnelEditor } from "./TunnelEditor";
 import { TooltipProvider } from "@/components/ui";
@@ -206,6 +207,9 @@ describe("TunnelEditor — unsaved-changes prompt when the form cannot be saved"
     expect(useAppStore.getState().saveTunnel).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(byTestId("tunnel-editor-remote-host"));
     expect(byTestId("tunnel-editor-note")?.textContent).toMatch(/^Not saved\. Still needed/);
+    // Its own row above the actions, with the info icon (#9713).
+    expectOwnStatusRow(byTestId("tunnel-editor-note"), byTestId("tunnel-editor-actions"));
+    expectInfoIcon(byTestId("tunnel-editor-note"));
   });
 
   it("a Still needed link in the prompt leaves it and goes to that field", async () => {

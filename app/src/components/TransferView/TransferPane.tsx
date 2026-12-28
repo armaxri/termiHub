@@ -410,7 +410,6 @@ export function TransferPane({
                 if (!refused()) list.rename.start(target.path);
               }}
               onDelete={actions.remove}
-              onNewFolder={actions.newFolder}
               rows={entryActions.rows}
             />
           }
@@ -677,14 +676,12 @@ export function TransferPane({
                     </MenuAfterCloseContext.Provider>
                   </ContextMenuContent>
                 </ContextMenuRoot>
-                {selectedIds.size > 1 && (
-                  <SelectionCountLine
-                    count={selectedIds.size}
-                    onClear={clearSelection}
-                    noun="items"
-                    testIdPrefix={`transfer-pane-${side}-selected`}
-                  />
-                )}
+                <SelectionCountLine
+                  count={selectedIds.size}
+                  onClear={clearSelection}
+                  noun="items"
+                  testIdPrefix={`transfer-pane-${side}-selected`}
+                />
               </>
             )}
             {/* Mounted empty so a refused F5 is announced as it fills (#9291). */}

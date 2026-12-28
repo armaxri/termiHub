@@ -86,7 +86,7 @@ export const CI_LOCAL_JOBS = {
     omitted: "Frontend Code Quality: the advisory knip reports (default + --production)",
   },
   "visual-checks": { gates: ["Frontend: rendered visual checks"] },
-  // Merges CI's two visual-checks shards (#8250); the local run is unsharded.
+  // Merges CI's eight visual-checks shards (#8250, #9702); the local run is unsharded.
   "visual-checks-report": { gates: ["Frontend: rendered visual checks"] },
   // The same glyph specs the rendered visual checks run, on the local OS only.
   "terminal-glyph-checks": {

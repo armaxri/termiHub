@@ -185,6 +185,81 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
     expect(q("close-loss-outcome-terminate")).not.toBeNull();
   });
 
+  it("draws a remote desktop and a file browser as disconnects, not ends (#9592)", () => {
+    render();
+    act(() =>
+      useAppStore.getState().setPendingWindowClose(
+        request({
+          mode: "quit",
+          otherWindows: [],
+          sessions: [
+            {
+              tabId: "t2",
+              sessionId: "s2",
+              title: "build",
+              connectionType: "local",
+              contentType: "terminal",
+              outcome: "terminate",
+            },
+            {
+              tabId: "d",
+              sessionId: null,
+              title: "desk",
+              connectionType: "rdp",
+              contentType: "remote-desktop",
+              outcome: "terminate",
+            },
+            {
+              tabId: "f",
+              sessionId: null,
+              title: "files",
+              connectionType: "sftp",
+              contentType: "file-browser",
+              outcome: "terminate",
+              paneTransfer: "uploading “x.zip” (40%)",
+            },
+          ],
+        })
+      )
+    );
+    const disconnects = qa("close-loss-outcome-disconnect");
+    expect(disconnects.map((pill) => pill.textContent)).toEqual([
+      " Disconnects — remote programs keep running",
+      " Disconnects — stops uploading “x.zip” (40%)",
+    ]);
+    // Nothing is lost on the remote: neutral; a stopped upload is lost: red.
+    expect(disconnects[0].className).toContain("close-loss__pill--neutral");
+    expect(disconnects[1].className).toContain("close-loss__pill--lose");
+    expect(qa("close-loss-outcome-terminate")).toHaveLength(1);
+    expect(q("close-window-decision-end").textContent).toContain(
+      "Quit, end 1 session and disconnect 2"
+    );
+  });
+
+  it("names only the disconnect when no session ends (#9592)", () => {
+    render();
+    act(() =>
+      useAppStore.getState().setPendingWindowClose(
+        request({
+          mode: "quit",
+          otherWindows: [],
+          sessions: [
+            {
+              tabId: "d",
+              sessionId: null,
+              title: "desk",
+              connectionType: "rdp",
+              contentType: "remote-desktop",
+              outcome: "terminate",
+            },
+          ],
+        })
+      )
+    );
+    expect(q("close-window-decision-end").textContent).toContain("Quit and disconnect 1 session");
+    expect(q("close-window-decision-end").textContent).not.toContain("end 1");
+  });
+
   describe("rows follow the action about to be taken (#6474)", () => {
     const pills = () => qa("close-loss-session-row").map((row) => row.lastChild?.textContent);
 

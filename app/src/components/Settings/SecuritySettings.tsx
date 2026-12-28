@@ -3,7 +3,7 @@ import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { frontendLog } from "@/utils/frontendLog";
-import type { CredentialStorageMode } from "@/types/credential";
+import type { CredentialMigrationStatus, CredentialStorageMode } from "@/types/credential";
 import {
   countSavedCredentials,
   markCredentialStorageChosen,
@@ -13,7 +13,16 @@ import {
   isWrongMasterPasswordError,
   setAutoLockTimeout,
 } from "@/services/api";
-import { Button, InlineStatus, RadioGroup, SecretField, Select, toast } from "@/components/ui";
+import {
+  Button,
+  Callout,
+  InlineStatus,
+  RadioGroup,
+  SecretField,
+  Select,
+  toast,
+} from "@/components/ui";
+import type { CalloutTone } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
 import { PasswordBackupLink } from "./PasswordBackupLink";
 import { SharedCredentialsSettings } from "./SharedCredentialsSettings";
@@ -138,6 +147,13 @@ const AUTO_LOCK_SELECT_OPTIONS = AUTO_LOCK_OPTIONS.map((opt) => ({
   value: String(opt.value),
   label: opt.label,
 }));
+
+/** The callout tone of each storage switch outcome (#9712). */
+const MIGRATION_RESULT_TONE: Record<CredentialMigrationStatus, CalloutTone> = {
+  success: "success",
+  partial: "warning",
+  failed: "danger",
+};
 
 /**
  * Settings ▸ Passwords (category id `security`): where saved passwords are kept,
@@ -671,8 +687,9 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
           )}
 
           {migrationResult && (
-            <div
-              className={`settings-panel__migration-result settings-panel__migration-result--${migrationResult.status}${resultFading ? " settings-panel__migration-result--fading" : ""}`}
+            <Callout
+              tone={MIGRATION_RESULT_TONE[migrationResult.status]}
+              className={`settings-panel__migration-result${resultFading ? " settings-panel__migration-result--fading" : ""}`}
               data-testid="migration-result"
               data-status={migrationResult.status}
               role={migrationResult.status === "success" ? "status" : "alert"}
@@ -698,7 +715,7 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
                   ))}
                 </ul>
               )}
-            </div>
+            </Callout>
           )}
         </div>
       )}

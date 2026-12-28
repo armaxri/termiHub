@@ -4,7 +4,11 @@ import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Button } from "@/components/ui";
 import { CutName } from "@/components/ui/TruncatedText";
-import { windowCloseActivityLabel, windowCloseRowOutcome } from "@/utils/windowClose";
+import {
+  windowCloseActivityLabel,
+  windowCloseRowDisconnects,
+  windowCloseRowOutcome,
+} from "@/utils/windowClose";
 import type { WindowCloseDirtyEditor, WindowCloseSessionRow } from "@/types/window";
 import type { CloseLossSaves } from "./useCloseLossSaves";
 import "./CloseLossList.css";
@@ -177,14 +181,18 @@ export function CloseLossRow({
   );
 }
 
-/** The outcome pill: kept (green tint) or lost (red tint). */
+/**
+ * The outcome pill: kept (green tint), lost (red tint), or only disconnected
+ * (neutral tint, #9592): a remote desktop or file browser whose remote side
+ * keeps running.
+ */
 export function CloseLossPill({
   tone,
   icon,
   children,
   testId,
 }: {
-  tone: "keep" | "lose";
+  tone: "keep" | "lose" | "neutral";
   icon: ReactNode;
   children: ReactNode;
   testId?: string;
@@ -295,7 +303,7 @@ function EditorRow({
 /**
  * One session: icon, name, connection type, and the outcome pill of the choice
  * the user is about to take (#6474): it moves to `destination`, or closing
- * detaches or ends it. A connection still starting (#5112) says so: it is
+ * detaches, disconnects (#9592) or ends it. A connection still starting (#5112) says so: it is
  * ended either way.
  */
 function SessionRow({
@@ -352,6 +360,16 @@ function SessionRow({
             tone="keep"
             icon={<MEANING_ICONS.keepsRunning className="li" aria-hidden="true" />}
             testId="close-loss-outcome-detach"
+          >
+            {windowCloseRowOutcome(session)}
+          </CloseLossPill>
+        ) : windowCloseRowDisconnects(session) ? (
+          // A remote desktop or file browser only disconnects (#9592): the
+          // disconnect glyph, neutral unless the close stops a transfer.
+          <CloseLossPill
+            tone={session.paneTransfer ? "lose" : "neutral"}
+            icon={<MEANING_ICONS.disconnect className="li" aria-hidden="true" />}
+            testId="close-loss-outcome-disconnect"
           >
             {windowCloseRowOutcome(session)}
           </CloseLossPill>

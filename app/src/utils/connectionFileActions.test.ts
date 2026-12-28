@@ -131,6 +131,26 @@ describe("browseFilesOf / openTransferViewOf", () => {
     expect(open).not.toHaveBeenCalled();
   });
 
+  // #9606: Browse files toggled the view, so an open File browser collapsed.
+  it("leaves a File browser that already shows open", () => {
+    const realSetSidebarView = useAppStore.getInitialState().setSidebarView;
+    useAppStore.setState({
+      setSidebarView: realSetSidebarView,
+      sidebarView: "files",
+      sidebarCollapsed: false,
+      sidebarNarrow: false,
+    });
+    browseFilesOf(tab("t1"), vi.fn());
+    expect(useAppStore.getState().sidebarView).toBe("files");
+    expect(useAppStore.getState().sidebarCollapsed).toBe(false);
+  });
+
+  it("opens a collapsed sidebar on the File browser", () => {
+    useAppStore.setState({ sidebarView: "files", sidebarCollapsed: true, sidebarNarrow: false });
+    browseFilesOf(tab("t1"), vi.fn());
+    expect(setSidebarView).toHaveBeenCalledWith("files");
+  });
+
   it("connects first when the connection has no open tab", () => {
     const open = vi.fn();
     browseFilesOf(null, open);
