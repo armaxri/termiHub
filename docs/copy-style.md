@@ -584,19 +584,20 @@ The product run grades this in `tests/system/tests/test_product_run_rows_names.p
   In the status bar and the activity bar each mark is the one `AttentionMark`: the red failure
   octagon or the amber warning triangle, so the two tones differ by shape as well as colour
   (#9495). A count badge draws the same glyph before its number.
-- **Activity-bar count badge:** items inside that view need action. Plugins shows the number of
-  plugin updates (amber). Network tools shows the monitors that went down (red). Services shows
-  the services that need a look: red when one has an error, amber when they are only not
-  reachable or waiting. Connections shows the remote agents whose connection failed (red): a
-  reconnect that gave up or a drop, never one that is only not connected or not installed.
-  Automations shows the runs that failed since the History was last open (the same failures as
-  its "N new failures", from this session on) plus the schedules that are on but blocked: red
-  when a run failed, amber when they are only blocked. The button's accessible name says the
-  count ("Plugins, 1 update available", "Services, 3 errors", "Connections, 1 agent failed",
-  "Automations, 1 run failed, 1 schedule blocked"). A badge for what failed goes when the item
-  recovers or the user opens it: Network tools when the monitor is opened, Services and
-  Connections when the view shows it, Automations' failed runs once the History was open and
-  its blocked schedules when they can run again. No badge shows while its view is open.
+- **Activity-bar count badge:** items inside that view need action. Plugins counts the plugins the
+  status-bar plugins chip says: red when one failed or crashed, amber when they are only blocked or
+  have an update (#9853). Network tools shows the monitors that went down (red). Services shows the
+  services that need a look: red when one has an error, amber when they are only not reachable or
+  waiting. Connections shows the remote agents whose connection failed (red): a reconnect that gave
+  up or a drop, never one that is only not connected or not installed. Automations shows the runs
+  that failed since the History was last open (the same failures as its "N new failures", from this
+  session on) plus the schedules that are on but blocked: red when a run failed, amber when they are
+  only blocked. The button's accessible name says the count ("Plugins, 1 update available",
+  "Plugins, 1 failed", "Services, 3 errors", "Connections, 1 agent failed", "Automations, 1 run
+  failed, 1 schedule blocked"). A badge for what failed goes when the item recovers or the user
+  opens it: Network tools when the monitor is opened, Services and Connections when the view shows
+  it, Automations' failed runs once the History was open and its blocked schedules when they can run
+  again. No badge shows while its view is open.
 - **Gear mark:** an app-level step is pending. That means an app update is available, downloading
   or ready to restart. The gear menu's **Updates** item repeats the mark. The gear's name then says
   it ("Settings, update available"), so hiding the status bar never hides an update.

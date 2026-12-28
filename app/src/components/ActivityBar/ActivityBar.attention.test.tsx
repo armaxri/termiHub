@@ -129,6 +129,52 @@ describe("activity bar attention (#6901)", () => {
     );
   });
 
+  it("counts a failed plugin on the Plugins button, red, as the chip does (#9853)", () => {
+    useAppStore.setState({
+      plugins: [{ ...plugin("a"), state: "error" }, plugin("b")],
+    });
+    render();
+    const badge = el("activity-bar-badge-plugins")!;
+    expect(badge.textContent).toBe("1");
+    expect(badge.dataset.tone).toBe("error");
+    expect(badge.querySelector(".attention-mark")!.getAttribute("data-icon")).toBe("failure");
+    expect(el("activity-bar-plugins")!.getAttribute("aria-label")).toBe("Plugins, 1 failed");
+  });
+
+  it("counts a plugin the host switched off after crashes, red (#9853)", () => {
+    useAppStore.setState({
+      plugins: [{ ...plugin("a"), state: "disabled", errorMessage: "Disabled after 3 crashes" }],
+    });
+    render();
+    const badge = el("activity-bar-badge-plugins")!;
+    expect(badge.dataset.tone).toBe("error");
+    expect(el("activity-bar-plugins")!.getAttribute("aria-label")).toBe("Plugins, 1 crashed");
+  });
+
+  it("counts a blocked plugin with its updates, amber (#9853)", () => {
+    const blocked: InstalledPlugin = {
+      ...plugin("a"),
+      state: "error",
+      errorMessage: "native plugins are disabled",
+      manifest: {
+        ...plugin("a").manifest,
+        extensions: {
+          terminalBackend: { connectionType: "x", displayName: "X", configSchema: {} },
+        } as InstalledPlugin["manifest"]["extensions"],
+      },
+    };
+    useAppStore.setState({ plugins: [blocked, plugin("b")] });
+    usePluginUpdateStore.setState({ indexOffers: { b: offer("b") } });
+    render();
+    const badge = el("activity-bar-badge-plugins")!;
+    expect(badge.textContent).toBe("2");
+    expect(badge.dataset.tone).toBe("notice");
+    expect(badge.querySelector(".attention-mark")!.getAttribute("data-icon")).toBe("warning");
+    expect(el("activity-bar-plugins")!.getAttribute("aria-label")).toBe(
+      "Plugins, 1 blocked, 1 update available"
+    );
+  });
+
   it("keeps the down-monitor badge red", () => {
     useMonitorDownAlerts.setState({ downIds: ["m1"] });
     render();

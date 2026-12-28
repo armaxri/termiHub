@@ -340,6 +340,35 @@ export interface PluginLookCounts {
 }
 
 /**
+ * The attention tone of the plugins that need a look (#9843, #9853): red for a
+ * failed or crashed plugin, amber for a blocked one or an update, `null` when
+ * nothing needs a look. The status-bar chip and the activity-bar badge share it.
+ */
+export function pluginsAttentionTone(
+  updates: number,
+  { failed = 0, crashed = 0, blocked = 0 }: PluginLookCounts
+): AttentionTone | null {
+  return failed + crashed > 0 ? "error" : blocked + updates > 0 ? "notice" : null;
+}
+
+/**
+ * Each kind of plugin that needs a look by its row's word, the update last:
+ * ["1 failed", "2 blocked", "1 update"] (#9843). The chip joins them with
+ * " · ", the activity-bar badge's name with ", " (#9853).
+ */
+export function pluginLookWords(
+  updates: number,
+  { failed = 0, crashed = 0, blocked = 0 }: PluginLookCounts
+): string[] {
+  return [
+    failed > 0 && `${failed} failed`,
+    crashed > 0 && `${crashed} crashed`,
+    blocked > 0 && `${blocked} blocked`,
+    updates > 0 && updateCount(updates),
+  ].filter((word): word is string => Boolean(word));
+}
+
+/**
  * The status bar's plugin item (#5931): "N plugin(s)" in words, counting the
  * installed plugins, with the enabled count and what a click does in the
  * tooltip. A failed, crashed or blocked plugin and a waiting update are said
@@ -351,11 +380,10 @@ export function pluginsIndicatorCopy(
   installed: number,
   enabled: number,
   updates = 0,
-  { failed = 0, crashed = 0, blocked = 0 }: PluginLookCounts = {}
+  looks: PluginLookCounts = {}
 ): PluginsIndicatorCopy {
   const plugins = `${installed} ${installed === 1 ? "plugin" : "plugins"}`;
-  const tone: AttentionTone | null =
-    failed + crashed > 0 ? "error" : blocked + updates > 0 ? "notice" : null;
+  const tone = pluginsAttentionTone(updates, looks);
   if (tone === null) {
     return {
       text: plugins,
@@ -363,15 +391,7 @@ export function pluginsIndicatorCopy(
       tone,
     };
   }
-  const text = [
-    plugins,
-    failed > 0 && `${failed} failed`,
-    crashed > 0 && `${crashed} crashed`,
-    blocked > 0 && `${blocked} blocked`,
-    updates > 0 && updateCount(updates),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const text = [plugins, ...pluginLookWords(updates, looks)].join(" · ");
   return {
     text,
     label: `${text}${updates > 0 ? " available" : ""}, ${enabled} on — click to show the first that needs a look`,
