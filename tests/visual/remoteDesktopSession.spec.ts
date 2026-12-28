@@ -89,7 +89,7 @@ const STATES = {
   "session-ended-auto-reconnect-off":
     "The session dropped and Auto-reconnect is off: do I see why it did not retry, and where to turn it on?",
   "session-ended-gave-up":
-    "termiHub retried until it gave up: do I see that it tried, and can I still reconnect?",
+    "termiHub retried until it gave up: do I see that it tried, why it failed, and how to fix it?",
   "session-ended-by-server": "The remote signed me out: is it clear the server ended it?",
   "session-ended-window": "The session ended: does the status bar stop claiming a live resolution?",
   "background-reconnecting":
@@ -859,18 +859,24 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(id("remote-desktop-reconnect"))).toBeFocused();
         await shoot(page, "session-ended-auto-reconnect-off");
 
-        // A spent budget says how often termiHub tried; the last error waits
-        // behind Details.
+        // A spent budget says how often termiHub tried, then the last
+        // attempt's cause in plain words, with the raw text behind Details
+        // and the reconnecting screen's next steps after Reconnect (#9886).
         await state(page, {
           state: "disconnected",
           reconnect_attempt: 10,
           message: `Reconnect failed after 10 attempts: RDP TCP connect to ${HOST}:3389 failed: Connection refused (os error 61)`,
+          code: "refused",
         });
         await expect(page.locator(id("remote-desktop-reconnect-gave-up"))).toHaveText(
           "termiHub tried 10 times and stopped."
         );
         await expect(page.locator(id("remote-desktop-auto-reconnect-off"))).toHaveCount(0);
-        await expect(page.locator(id("terminal-connection-error-details"))).toBeVisible();
+        const lastError = page.locator(id("remote-desktop-ended-last-error"));
+        await expect(lastError).toContainText("nothing is accepting connections on this port");
+        await expect(lastError.locator(id("terminal-connection-error-details"))).toBeVisible();
+        await expect(page.locator(id("remote-desktop-ended-edit"))).toBeVisible();
+        await expect(page.locator(id("remote-desktop-reconnect"))).toBeFocused();
         await shoot(page, "session-ended-gave-up");
       });
 
