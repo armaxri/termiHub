@@ -473,12 +473,12 @@ export function PluginInstallDialog({
           <Callout
             tone="neutral"
             icon={<PowerOff />}
-            title="It stays disabled"
+            title="It stays off"
             className="plugin-install__callout"
             data-testid="plugin-install-stays-disabled"
           >
-            {manifest.name} is disabled now and is not turned on by {gerund}. Enable it from its
-            detail tab when you want it to run.
+            {manifest.name} is switched off and {gerund} doesn&apos;t switch it on. Switch it on
+            from its page when you want it to run.
           </Callout>
         )}
       </div>

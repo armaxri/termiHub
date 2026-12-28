@@ -9,3 +9,8 @@
   the reason ("Couldn't update “Docker Exec”: …"), with Cancel and the install button still there
   to try again. It no longer shows only an unnamed "Couldn't install plugin" toast behind the
   dialog (#9844).
+- Plugin surfaces now use the same words as the Plugins view: the install dialog says a
+  switched-off plugin "stays off", Settings ▸ Plugins says "Switch them on or off, or uninstall
+  them", and turning off native plugins asks "Switch off native plugins?". A plugin switched off
+  after crashes offers one word, **Switch on**, on its row, menu and terminal strip; the strip no
+  longer repeats what its button does (#9850).
