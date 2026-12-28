@@ -352,6 +352,10 @@ for (const win of CAPTURE_WINDOWS) {
         });
         const strip = page.locator(NOTICE);
         await expect(strip).toHaveAttribute("data-variant", "strip");
+        // Named through the one reconnecting helper, as every reconnect screen (#9782).
+        await expect(strip.locator(".ui-pane-notice__heading")).toHaveText(
+          "Reconnecting to build.example.com…"
+        );
         await expect(page.locator(id("terminal-auto-reconnect-countdown"))).toContainText(
           /attempt 3 of \d+/i
         );

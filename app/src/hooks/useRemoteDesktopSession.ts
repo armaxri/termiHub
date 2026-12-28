@@ -41,6 +41,7 @@ import { createOrderedSender, type OrderedSender } from "@/utils/orderedSender";
 import { supersedesQueuedInput, type QueuedInput } from "./remoteDesktopInputQueue";
 import { subscribeGuarded } from "./useTauriListener";
 import { toast } from "@/components/ui";
+import { resizeRefusalReason, type ResizeRefusal } from "@/components/RemoteDesktop/resizeRefusal";
 import { backendErrorMessage, isAuthFailure, parseBackendError } from "@/utils/backendErrorCode";
 import {
   connectionErrorKindFromCode,
@@ -109,6 +110,12 @@ export interface RemoteDesktopSession {
    * {@link resize} is a no-op.
    */
   fixedResolution: boolean;
+  /**
+   * The server refused to resize to follow the tab (#9768), with the reason in
+   * plain language; `null` (or absent) while it follows. Cleared on a
+   * reconnect, a new session, or a resize requested later that goes through.
+   */
+  resizeRefused?: ResizeRefusal | null;
   /** Whether the connection asks for more than one monitor (#3696). */
   multiMonitor: boolean;
   /**
@@ -287,6 +294,17 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
   // server that cannot resize (e.g. VNC without ExtendedDesktopSize) is
   // reported once, not on every debounced tab resize.
   const resizeNoticeSessionRef = useRef<string | null>(null);
+  // The refused resize as session state (#9768): which session, why, and the
+  // number of the request the server refused. A request resolving is only a
+  // success when it was asked after the refusal: an older one still in flight
+  // proves nothing, and a VNC server that prohibits resizing answers later
+  // requests quietly without resizing.
+  const [resizeRefusal, setResizeRefusal] = useState<{
+    sessionId: string;
+    reason: string;
+    request: number;
+  } | null>(null);
+  const resizeRequestRef = useRef(0);
   // Cancellation token for the on-unmount disconnect, deferred to a microtask so
   // a same-tick effect re-run (React StrictMode's dev unmount→remount) can cancel
   // it before the live session is disconnected. The re-run's effect body flips
@@ -324,6 +342,10 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
         graphicalConnectFailed(tabId);
       }
       setState(payload.state);
+      // A reconnect starts the remote afresh: it may follow the tab again.
+      if (payload.state === "reconnecting" || payload.state === "connecting") {
+        setResizeRefusal(null);
+      }
       setReconnectAttempt(payload.reconnect_attempt);
       // When the waiting loop re-dials (#9388), on this computer's clock.
       setNextAttemptAt(
@@ -689,16 +711,22 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
       // Another window sizes the remote while it controls the session (#3388);
       // the recorded size is re-asserted on Reclaim instead.
       if (isWindowEvicted(id)) return;
-      void remoteDesktopResize(id, size.width, size.height, scalePercent).catch((err) => {
-        const reason = backendErrorMessage(err);
-        frontendLog("remote_desktop", `resize failed: ${reason}`);
-        // The session keeps its size and the canvas scales locally; tell the
-        // user why the remote did not follow the tab, once per session.
-        if (resizeNoticeSessionRef.current === id) return;
-        resizeNoticeSessionRef.current = id;
-        // toast-policy: explains-outcome — the remote did not follow the tab size, and this says why
-        toast.info("Remote desktop not resized", { id: `rd-resize-${id}`, description: reason });
-      });
+      const request = ++resizeRequestRef.current;
+      void remoteDesktopResize(id, size.width, size.height, scalePercent).then(
+        () => setResizeRefusal((r) => (r && r.sessionId === id && r.request < request ? null : r)),
+        (err: unknown) => {
+          const reason = backendErrorMessage(err);
+          frontendLog("remote_desktop", `resize failed: ${reason}`);
+          // The session keeps its size and the canvas scales locally; the
+          // toolbar says so for as long as it lasts (#9768).
+          setResizeRefusal({ sessionId: id, reason: resizeRefusalReason(reason), request });
+          // Tell the user why the remote did not follow the tab, once per session.
+          if (resizeNoticeSessionRef.current === id) return;
+          resizeNoticeSessionRef.current = id;
+          // toast-policy: explains-outcome — the remote did not follow the tab size, and this says why
+          toast.info("Remote desktop not resized", { id: `rd-resize-${id}`, description: reason });
+        }
+      );
     },
     [fixedResolution]
   );
@@ -878,6 +906,10 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
     viewOnly,
     scaleMode,
     fixedResolution,
+    resizeRefused:
+      resizeRefusal && resizeRefusal.sessionId === sessionId
+        ? { reason: resizeRefusal.reason }
+        : null,
     multiMonitor,
     monitorLayoutVersion,
     sendInput,

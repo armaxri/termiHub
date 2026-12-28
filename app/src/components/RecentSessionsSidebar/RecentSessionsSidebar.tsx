@@ -25,6 +25,7 @@ import "./RecentSessionsSidebar.css";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { revealSidebarView } from "@/services/sidebarFocus";
+import { actionLabel } from "@/services/actionLabel";
 /**
  * Searchable text of a recent session: its title, dedup key, and connection
  * type. Passed to {@link useListFilter} — the recent-sessions entries carry
@@ -231,7 +232,8 @@ export function RecentSessionsSidebar() {
           title="No recent sessions yet"
           purpose="Each host you connect to shows up here, so you can reconnect in one click."
           primaryAction={{
-            label: "Show connections",
+            label: actionLabel("show-view-connections"),
+            action: "show-view-connections",
             icon: <Network size={ICON_SIZE.sm} />,
             onClick: () => revealSidebarView("connections"),
             testId: "recent-sessions-empty-show-connections",

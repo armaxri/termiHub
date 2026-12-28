@@ -11,6 +11,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { installResizeObserverMock, type ResizeObserverMock } from "@/test/resizeObserver";
+import { tooltipOf } from "@/test/tooltip";
 import { RemoteDesktopToolbar } from "./RemoteDesktopToolbar";
 import { MAX_FIT_LEVEL, toolbarFitAt } from "./toolbarFit";
 import type { CommandKeyMode } from "./keyboardInput";
@@ -159,7 +160,7 @@ describe("RemoteDesktopToolbar — fitting a narrow tab (#6938)", () => {
     const hint = q("remote-desktop-release-hint");
     expect(hint?.querySelector("kbd")?.textContent).toBe("Ctrl+Shift+Alt");
     expect(q("remote-desktop-command-hint")?.textContent).toBe("⌘ = Win");
-    expect(hint?.getAttribute("title")).toMatch(/⌘ is sent as the Windows key/);
+    expect(tooltipOf(hint)).toMatch(/⌘ is sent as the Windows key/);
   });
 
   it("moves the secondary actions into More actions, which runs them", () => {
@@ -204,7 +205,7 @@ describe("RemoteDesktopToolbar — fitting a narrow tab (#6938)", () => {
     fitsAt = 4;
     render({ host: "build-server.example" });
     const badge = container.querySelector(".rd-toolbar__host");
-    expect(badge?.getAttribute("title")).toBe("build-server.example");
+    expect(tooltipOf(badge)).toBe("build-server.example");
     expect(badge?.querySelector(".sr-only")?.textContent).toBe("build-server.example");
   });
 

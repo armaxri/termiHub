@@ -9,6 +9,7 @@ import { useTransferHosts } from "./useTransferHosts";
 import { transferIndicatorTooltip } from "@/utils/transferHost";
 import { onEachFrame } from "@/services/frameFocus";
 import { isFocusLost } from "@/utils/focusGuard";
+import { withActionAccelerator } from "@/services/keybindings";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** The indicator's test id, also how focus finds it once the panel collapses. */
@@ -67,7 +68,7 @@ export function TransferQueueIndicator() {
   const tooltip = transferIndicatorTooltip(sharedHost, failed);
 
   return (
-    <Tooltip content={tooltip} side="top">
+    <Tooltip content={withActionAccelerator(tooltip, "show-transfers")} side="top">
       <button
         className="status-bar__item status-bar__item--interactive"
         aria-label={tooltip}

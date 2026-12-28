@@ -109,7 +109,17 @@ describe("RemoteDesktopOverlay reconnecting (#9388)", () => {
     // The reason is announced with the attempt.
     const live = query("content-overlay-live");
     expect(live?.textContent ?? "").toContain(
-      `Reconnecting… Attempt 3 of 10. ${LAST_ATTEMPT_PREFIX}`
+      `Reconnecting to rd-host… Attempt 3 of 10. ${LAST_ATTEMPT_PREFIX}`
+    );
+  });
+
+  it("names the host in the headline and the announcement (#9771)", () => {
+    render({ message: null });
+    expect(container.querySelector(".ui-content-overlay__heading")?.textContent).toBe(
+      "Reconnecting to rd-host…"
+    );
+    expect(query("content-overlay-live")?.textContent).toBe(
+      "Reconnecting to rd-host… Attempt 3 of 10"
     );
   });
 

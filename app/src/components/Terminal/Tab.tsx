@@ -53,6 +53,7 @@ import { TabRecordingBadge } from "@/components/Recording/TabRecordingBadge";
 import { TabTextSizeBadge } from "./TabTextSizeBadge";
 import { BroadcastRoleBadge } from "./BroadcastRoleBadge";
 import { TerminalBroadcastMenuItems } from "./TerminalBroadcastMenuItems";
+import { TerminalSessionMenuItems } from "./TerminalSessionMenuItems";
 import type { BroadcastCue } from "@/utils/broadcastRole";
 import { useAppStore } from "@/store/appStore";
 import { terminalTextSizeMenuActions } from "@/services/terminalTextSize";
@@ -201,14 +202,14 @@ interface TabProps {
   runningAutomation?: RunningAutomationInfo | null;
   /** What is typed into this tab is recorded (#5818, slice 8). */
   isRecording?: boolean;
-  /** Stop the recording (the badge and the context menu). */
+  /** Stop the recording from its badge; the menus read the store (#9750). */
   onStopRecording?: () => void;
   /**
    * The session's output is logged to a file (#8817): its transcript, or
    * `null` while the file is not known yet. `undefined` while not logging.
    */
   logging?: SessionLogInfo | null;
-  /** Stop logging the session's output (the badge and the context menu). */
+  /** Stop logging from the badge; the menus read the store (#9750). */
   onStopLogging?: () => void;
   /** Stop the running automation on this tab (the badge and the context menu). */
   onStopAutomation?: () => void;
@@ -771,11 +772,13 @@ export function Tab({
     onRename,
     onPin,
     pinned,
-    onStopRecording: isRecording ? onStopRecording : undefined,
-    onStopLogging: logging !== undefined ? onStopLogging : undefined,
     onStopAutomation: runningAutomation ? onStopAutomation : undefined,
     onRunAutomation: isTerminalTab && !runningAutomation ? onRunAutomation : undefined,
     broadcastSection: isTerminalTab ? <TerminalBroadcastMenuItems tabId={tab.id} /> : undefined,
+    // Logging and recording act on this tab (#9750); a live session is one it can end.
+    sessionSection: isTerminalTab ? (
+      <TerminalSessionMenuItems tab={tab} live={!!onDisconnect} />
+    ) : undefined,
     onEndSession: holdsSession ? onDisconnect : undefined,
     onToggleMaximize,
     onRevealInFileBrowser,

@@ -5,7 +5,9 @@ import { flushAsync } from "@/test/flushAsync";
 import { openMenu } from "@/test/automationRowMenu";
 import { createRoot, Root } from "react-dom/client";
 import { RecentSessionsSidebar } from "./RecentSessionsSidebar";
-import { withTooltip } from "@/test/tooltip";
+import { tooltipOf, withTooltip } from "@/test/tooltip";
+import { clearOverrides, getActionAccelerator, setOverride } from "@/services/keybindings";
+import { actionTitle } from "@/services/actionLabel";
 import type { SessionHistoryEntry } from "@/types/sessionHistory";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -126,6 +128,25 @@ describe("RecentSessionsSidebar", () => {
     await render();
     expect(query("recent-sessions-empty")).not.toBeNull();
     expect(query("recent-sessions-list")).toBeNull();
+  });
+
+  it("shows the key bound to Show connections on the empty state's button (#9792)", async () => {
+    setOverride("show-view-connections", { key: "k", ctrl: true, alt: true, shift: true });
+    try {
+      await render();
+      const button = query("recent-sessions-empty-show-connections");
+      expect(button?.textContent).toContain("Show connections");
+      expect(tooltipOf(button)).toBe(actionTitle("show-view-connections"));
+      expect(tooltipOf(button)).toContain(getActionAccelerator("show-view-connections")!);
+    } finally {
+      clearOverrides();
+    }
+  });
+
+  it("adds no tooltip to Show connections while no key is bound (#9792)", async () => {
+    clearOverrides();
+    await render();
+    expect(tooltipOf(query("recent-sessions-empty-show-connections"))).toBeNull();
   });
 
   it("renders a row per history entry", async () => {

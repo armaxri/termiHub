@@ -99,6 +99,16 @@ const { splitActivePanel } = vi.hoisted(() => ({
 }));
 vi.mock("@/services/panelFocus", () => ({ splitActivePanel }));
 
+// Merge panel (#9750): each test says whether the panel has a neighbour.
+const merge = vi.hoisted(() => ({
+  target: null as { id: string } | null,
+  mergePanel: vi.fn((_panelId: string) => true),
+}));
+vi.mock("@/utils/panelMove", () => ({
+  panelMergeTarget: () => merge.target,
+  mergePanel: (panelId: string) => merge.mergePanel(panelId),
+}));
+
 // The panel's split check (#9034): each test says which directions it refuses.
 const refused = vi.hoisted(() => ({ reasons: {} as Record<string, string | null> }));
 vi.mock("./usePanelSplitRefusal", () => ({
@@ -139,6 +149,7 @@ vi.mock("@/utils/platform", async (importOriginal) => ({
 }));
 
 import { clearOverrides, getActionAccelerator, setOverride } from "@/services/keybindings";
+import { actionLabel } from "@/services/actionLabel";
 import type { TerminalTab } from "@/types/terminal";
 import { TerminalContextMenu, useTerminalQuickActionMode } from "./TerminalContextMenu";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
@@ -289,8 +300,8 @@ describe("TerminalContextMenu", () => {
       "|",
       "Rename",
       "Pin tab",
+      "Session",
       "Run automation…",
-      "Broadcast input…",
       "End session",
       "|",
       "Maximize panel",
@@ -438,6 +449,31 @@ describe("TerminalContextMenu", () => {
     } finally {
       store.zoomedTabId = null;
     }
+  });
+
+  it("offers Merge panel, with its key, after Split while the window is split (#9750)", () => {
+    merge.target = { id: "p2" };
+    act(() => root.render(<Harness panelId="p1" />));
+    rightClick(q("term")!);
+    const row = q("terminal-context-merge-panel")!;
+    expect(row.textContent).toContain(actionLabel("merge-panel"));
+    expect(shortcut("terminal-context-merge-panel")).toBe(
+      getActionAccelerator("merge-panel") ?? undefined
+    );
+    expect(row.previousElementSibling?.getAttribute("data-testid")).toBe(
+      "terminal-context-split-down"
+    );
+    select("terminal-context-merge-panel");
+    expect(merge.mergePanel).toHaveBeenCalledWith("p1");
+    merge.target = null;
+  });
+
+  it("offers no Merge panel in a window that is not split (#9750)", () => {
+    merge.target = null;
+    act(() => root.render(<Harness panelId="p1" />));
+    rightClick(q("term")!);
+    expect(q("terminal-context-split-right")).not.toBeNull();
+    expect(q("terminal-context-merge-panel")).toBeNull();
   });
 
   it("offers no split without a panel (the zoom overlay)", () => {

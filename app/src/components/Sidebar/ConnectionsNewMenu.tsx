@@ -2,6 +2,7 @@ import { FolderPlus, Plus } from "lucide-react";
 import type { ToolbarAction } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { FIRST_STEP_ACTIONS } from "@/utils/firstStepActions";
+import { actionMenuEntry } from "@/services/actionLabel";
 import type { LocalShellChoice, LocalShellChoices } from "@/utils/localShellChoices";
 import { shellChoiceMenuEntries } from "@/components/Terminal/shellChoiceMenu";
 
@@ -53,6 +54,9 @@ export function connectionsNewAction({
     menu: [
       {
         id: "connection",
+        // The key bound to New connection… (#9777), under the first-step
+        // menu label (#8537).
+        ...actionMenuEntry("new-connection"),
         label: FIRST_STEP_ACTIONS.newConnection.label,
         icon: <FIRST_STEP_ACTIONS.newConnection.icon size={ICON_SIZE.sm} />,
         onSelect: onNewConnection,

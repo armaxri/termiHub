@@ -41,6 +41,11 @@ export type ToolbarMenuEntry =
       disabledReason?: string | null;
       /** A destructive entry (e.g. Clear history…): drawn in the danger tone. */
       danger?: boolean;
+      /**
+       * The key bound to the entry's command (#9777), from `actionMenuEntry`;
+       * nothing renders while it is `null`.
+       */
+      shortcut?: string | null;
       testId?: string;
     }
   | { type: "separator"; id: string }
@@ -252,6 +257,7 @@ function renderEntries(
         disabled={entry.disabled}
         disabledReason={entry.disabledReason}
         danger={entry.danger}
+        shortcut={entry.shortcut}
         onSelect={select(entry.onSelect, entry.afterClose)}
         data-testid={entry.testId}
       >

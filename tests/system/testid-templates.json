@@ -91,8 +91,8 @@
     },
     {
       "globs": ["keyboard-settings-group-title-*"],
-      "source": "app/src/components/Settings/KeyboardSettings.tsx",
-      "extract": { "kind": "array", "const": "CATEGORY_ORDER" }
+      "source": "app/src/components/KeyboardShortcuts/shortcutCategories.ts",
+      "extract": { "kind": "array", "const": "SHORTCUT_CATEGORY_ORDER" }
     }
   ],
   "dynamic": {

@@ -2,7 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { Puzzle } from "lucide-react";
-import { withTooltip } from "@/test/tooltip";
+import { tooltipOf, withTooltip } from "@/test/tooltip";
+import { clearOverrides, setOverride } from "@/services/keybindings";
+import { actionTitle } from "@/services/actionLabel";
 import { SidebarEmptyState } from "./SidebarEmptyState";
 
 let container: HTMLDivElement;
@@ -149,5 +151,51 @@ describe("SidebarEmptyState (#6579)", () => {
   it("renders no action row without actions", () => {
     render(<SidebarEmptyState icon={Puzzle} title="No things yet" purpose="Things do stuff." />);
     expect(q(".ui-empty__actions")).toBeNull();
+  });
+
+  describe("an action's bound key (#9792)", () => {
+    afterEach(() => clearOverrides());
+
+    function renderWithActions() {
+      render(
+        withTooltip(
+          <SidebarEmptyState
+            icon={Puzzle}
+            title="No things yet"
+            purpose="Things live here."
+            primaryAction={{
+              label: "Show connections",
+              action: "show-view-connections",
+              onClick: vi.fn(),
+              testId: "p",
+            }}
+            secondaryAction={{
+              label: "Show file browser",
+              action: "show-view-files",
+              onClick: vi.fn(),
+              testId: "s",
+            }}
+            link={{ label: "Learn more…", onClick: vi.fn(), testId: "l" }}
+          />
+        )
+      );
+    }
+
+    it("shows the key bound to each button's action in its tooltip", () => {
+      setOverride("show-view-connections", { key: "k", ctrl: true, alt: true, shift: true });
+      setOverride("show-view-files", { key: "j", ctrl: true, alt: true, shift: true });
+      renderWithActions();
+      expect(tooltipOf(q('[data-testid="p"]'))).toBe(actionTitle("show-view-connections"));
+      expect(tooltipOf(q('[data-testid="s"]'))).toBe(actionTitle("show-view-files"));
+      expect(actionTitle("show-view-connections")).not.toBe("Show connections");
+      // A button without an action keeps no tooltip.
+      expect(tooltipOf(q('[data-testid="l"]'))).toBeNull();
+    });
+
+    it("adds no tooltip while no key is bound", () => {
+      renderWithActions();
+      expect(tooltipOf(q('[data-testid="p"]'))).toBeNull();
+      expect(tooltipOf(q('[data-testid="s"]'))).toBeNull();
+    });
   });
 });

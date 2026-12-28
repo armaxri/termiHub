@@ -506,7 +506,7 @@ test.describe("both terminal-tab menus show one item list (#7928)", () => {
     await expectWhole(page, "terminal menu", ["tab-context-close"]);
     const fromTerminal = await tabItemIds(page);
     // The strip's move items and bulk closes are the only ones left out.
-    const stripOnly = /^tab-context-(move-|close-(others|right|all)$|focus-|stop-)/;
+    const stripOnly = /^tab-context-(move-|close-(others|right|all)$|focus-|stop-automation$)/;
     expect(fromTerminal).toEqual(fromTab.filter((id) => !stripOnly.test(id)));
     await expect(page.locator("[data-testid='terminal-context-paste']")).toHaveCount(1);
     // A live terminal takes input: Paste is on (#9117).
@@ -577,6 +577,37 @@ test.describe("the terminal-tab menus fit the minimum window whole (#8978)", () 
     expect(box.y + box.height, "the submenu inside the window").toBeLessThanOrEqual(WINDOW.height);
     expect(box.x + box.width, "the submenu inside the window").toBeLessThanOrEqual(WINDOW.width);
     await shoot(page, "tab-menu-text-size");
+  });
+
+  test("Session ▸ holds broadcast, logging and recording, as the … menu words them (#9750)", async ({
+    page,
+  }) => {
+    const tabId = await openTabKind(page, "terminal");
+    await page.locator(`[data-testid='tab-${tabId}']`).click({ button: "right" });
+    await page.locator("[data-testid='tab-context-session']").click();
+    const sub = page.locator("[data-testid='tab-context-session-submenu']");
+    await expect(sub).toBeVisible();
+    const rows = await sub
+      .locator("[role=menuitem], [role=menuitemcheckbox]")
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
+    expect(rows).toEqual(["tab-context-broadcast", "tab-context-logging", "tab-context-record"]);
+    await expect(sub.locator("[data-testid='tab-context-broadcast']")).toContainText(
+      "Start broadcasting input…"
+    );
+    await expect(sub.locator("[data-testid='tab-context-logging']")).toContainText(
+      "Log session output"
+    );
+    await expect(sub.locator("[data-testid='tab-context-record']")).toContainText(
+      "Start recording in Shell"
+    );
+    // Every row with a key shows it, as in the "…" menu (#6524).
+    await expect(
+      sub.locator("[data-testid='tab-context-broadcast'] .ui-menu__shortcut")
+    ).not.toHaveText("");
+    const box = (await sub.boundingBox())!;
+    expect(box.y + box.height, "the submenu inside the window").toBeLessThanOrEqual(WINDOW.height);
+    expect(box.x + box.width, "the submenu inside the window").toBeLessThanOrEqual(WINDOW.width);
+    await shoot(page, "tab-menu-session");
   });
 
   test("Output ▸ holds Copy all, Save to file… and Open in editor", async ({ page }) => {

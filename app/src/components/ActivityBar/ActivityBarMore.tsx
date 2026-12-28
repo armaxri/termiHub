@@ -16,6 +16,8 @@ export interface MoreViewEntry {
   key: string;
   icon: LucideIcon;
   label: string;
+  /** The key bound to the item's command (#9777), or `null` while none is. */
+  shortcut?: string | null;
   /** The item's test id in the bar, kept on its menu row (#8762). */
   testId: string;
   /** A count that needs attention, as the bar item shows it. */
@@ -90,6 +92,7 @@ export function ActivityBarMore({ entries, horizontal, tabIndex }: ActivityBarMo
               data-testid={entry.testId}
               icon={<Icon size={ICON_SIZE.sm} />}
               hint={counted ? entry.badgeLabel : undefined}
+              shortcut={entry.shortcut}
             >
               {entry.label}
             </MenuItem>

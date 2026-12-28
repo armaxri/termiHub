@@ -46,7 +46,7 @@ import { useUpdateChip } from "@/components/StatusBar/useUpdateChip";
 import { usePluginUpdateCount } from "@/plugins/usePluginUpdateCount";
 import { appUpdateAttention, updatesAvailableLabel } from "@/utils/attention";
 import { getActionAccelerator } from "@/services/keybindings";
-import { actionLabel } from "@/services/actionLabel";
+import { actionLabel, actionMenuEntry, actionTitle } from "@/services/actionLabel";
 import { quitApp } from "@/services/quitApp";
 import { isMac } from "@/utils/platform";
 import { ActivityBarItem } from "./ActivityBarItem";
@@ -57,6 +57,7 @@ import {
   OPTIONAL_ITEMS,
   REQUIRED_ITEMS,
   isViewOffBySetting,
+  viewAction,
   type ActivityBarItemDef,
 } from "./activityBarItems";
 import { LOGS_ITEM_KEY, computeActivityBarOverflow } from "./activityBarOverflow";
@@ -188,7 +189,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
       return {
         key,
         icon: FileText,
-        label: "Log viewer",
+        ...actionMenuEntry("log-viewer"),
         testId: "activity-bar-logs",
         onSelect: openLogViewerTab,
       };
@@ -196,6 +197,8 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
     return {
       key,
       icon: item.icon,
+      // The view's own name, as its bar item has it, with its command's key (#9777).
+      ...actionMenuEntry(viewAction(item.view)),
       label: item.label,
       testId: itemTestId(item.label),
       ...badgeOf(item.view),
@@ -258,6 +261,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                 iconName={item.iconName}
                 label={item.label}
                 view={item.view}
+                action={viewAction(item.view)}
                 isActive={sidebarView === item.view && !sidebarHidden}
                 tabIndex={tabIndexOf(item.view)}
                 onClick={() => setSidebarView(item.view)}
@@ -267,10 +271,10 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
           </div>
           <div className="activity-bar__bottom">
             {logsShown && (
-              <Tooltip content="Log viewer" side={horizontal ? "bottom" : "right"}>
+              <Tooltip content={actionTitle("log-viewer")} side={horizontal ? "bottom" : "right"}>
                 <button
                   className="activity-bar__item"
-                  aria-label="Log viewer"
+                  aria-label={actionLabel("log-viewer")}
                   data-testid="activity-bar-logs"
                   tabIndex={tabIndexOf(LOGS_KEY)}
                   data-icon="file-text"
@@ -323,21 +327,27 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                 <MenuItem
                   onSelect={() => setLayoutDialogOpen(true)}
                   data-testid="settings-menu-customize-layout"
+                  shortcut={getActionAccelerator("customize-layout")}
                 >
                   <LayoutDashboard size={ICON_SIZE.sm} />
-                  Customize layout…
+                  {actionLabel("customize-layout")}
                 </MenuItem>
                 <MenuItem
                   onSelect={() => setConnectionsModalOpen(true)}
                   data-testid="settings-menu-open-connections"
+                  shortcut={getActionAccelerator("open-connections")}
                 >
                   <MEANING_ICONS.openConnections size={ICON_SIZE.sm} />
-                  Open connections
+                  {actionLabel("open-connections")}
                 </MenuItem>
                 <MenuSeparator />
-                <MenuItem onSelect={openUpdatesPage} data-testid="settings-menu-updates">
+                <MenuItem
+                  onSelect={openUpdatesPage}
+                  data-testid="settings-menu-updates"
+                  shortcut={getActionAccelerator("updates")}
+                >
                   <RefreshCw size={ICON_SIZE.sm} />
-                  Updates
+                  {actionLabel("updates")}
                   {appAttention && (
                     <AttentionMark
                       tone={appAttention.tone}
@@ -374,39 +384,51 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                   onSelect={() => runHelpAction(openDocumentation)}
                   opensExternal
                   data-testid="settings-menu-docs"
+                  shortcut={getActionAccelerator("documentation")}
                 >
                   <BookOpen size={ICON_SIZE.sm} />
-                  Documentation
+                  {actionLabel("documentation")}
                 </MenuItem>
                 <MenuItem
                   onSelect={() => runHelpAction(() => openReleaseNotes(appInfo))}
                   opensExternal
                   data-testid="settings-menu-release-notes"
+                  shortcut={getActionAccelerator("release-notes")}
                 >
                   <ScrollText size={ICON_SIZE.sm} />
                   {releaseNotesLabel(appInfo)}
                 </MenuItem>
-                <MenuItem onSelect={openLogViewerTab} data-testid="settings-menu-log-viewer">
+                <MenuItem
+                  onSelect={openLogViewerTab}
+                  data-testid="settings-menu-log-viewer"
+                  shortcut={getActionAccelerator("log-viewer")}
+                >
                   <FileText size={ICON_SIZE.sm} />
-                  Log viewer
+                  {actionLabel("log-viewer")}
                 </MenuItem>
                 <MenuItem
                   onSelect={() => openDiagnosticsExport()}
                   data-testid="settings-menu-export-diagnostics"
+                  shortcut={getActionAccelerator("export-diagnostics")}
                 >
                   <MEANING_ICONS.exportDiagnostics size={ICON_SIZE.sm} />
-                  Export diagnostics…
+                  {actionLabel("export-diagnostics")}
                 </MenuItem>
-                <MenuItem onSelect={openReportProblem} data-testid="settings-menu-report-problem">
+                <MenuItem
+                  onSelect={openReportProblem}
+                  data-testid="settings-menu-report-problem"
+                  shortcut={getActionAccelerator("report-problem")}
+                >
                   <MEANING_ICONS.reportProblem size={ICON_SIZE.sm} />
-                  Report a problem…
+                  {actionLabel("report-problem")}
                 </MenuItem>
                 <MenuItem
                   onSelect={() => openOverlayView("about")}
                   data-testid="settings-menu-about"
+                  shortcut={getActionAccelerator("about")}
                 >
                   <Info size={ICON_SIZE.sm} />
-                  About termiHub
+                  {actionLabel("about")}
                 </MenuItem>
                 <MenuSeparator />
                 {/* Windows/Linux have no app menu (#7187): the gear menu is where

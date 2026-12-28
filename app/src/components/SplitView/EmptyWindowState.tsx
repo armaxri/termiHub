@@ -5,7 +5,15 @@ import { openUpdatesPage } from "@/components/UpdateNotification/openUpdatesPage
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { useWindowInfo } from "@/hooks/useWindowInfo";
-import { Button, EmptyState, Shortcut, Tooltip, TruncatedText, toast } from "@/components/ui";
+import {
+  ActionKeyTooltip,
+  Button,
+  EmptyState,
+  Shortcut,
+  Tooltip,
+  TruncatedText,
+  toast,
+} from "@/components/ui";
 import { BackupRestoreDialog } from "@/components/Settings/BackupRestoreDialog";
 import { openDoc } from "@/services/helpActions";
 import { PRIVACY_DOC } from "@/services/helpLinks";
@@ -284,15 +292,17 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
             {welcome ? (
               <>
                 <div className="empty-window__row">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    icon={<newConnection.icon size={ICON_SIZE.sm} />}
-                    onClick={() => openConnectionEditorTab("new")}
-                    data-testid="empty-window-new-connection"
-                  >
-                    {newConnection.label}
-                  </Button>
+                  <ActionKeyTooltip action="new-connection">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      icon={<newConnection.icon size={ICON_SIZE.sm} />}
+                      onClick={() => openConnectionEditorTab("new")}
+                      data-testid="empty-window-new-connection"
+                    >
+                      {newConnection.label}
+                    </Button>
+                  </ActionKeyTooltip>
                   <NewTerminalSplitButton
                     title={newTerminal.label}
                     label={newTerminal.label}

@@ -744,6 +744,74 @@ describe("useRemoteDesktopSession", () => {
     );
   });
 
+  describe("a refused remote resize stays on the session (#9768)", () => {
+    const PROHIBITED = {
+      code: "internal",
+      message:
+        "The VNC desktop was not resized: the server does not allow clients to resize the desktop.",
+    };
+    const UNSUPPORTED = {
+      code: "internal",
+      message:
+        "This VNC server does not support resizing the desktop from the client " +
+        "(RFB ExtendedDesktopSize). Keeping 1024x768 and scaling it locally.",
+    };
+
+    async function refused(error: unknown) {
+      mockedResize.mockRejectedValueOnce(error);
+      const tabId = addTab();
+      const h = renderSession(tabId);
+      await flush();
+      expect(h.get().resizeRefused ?? null).toBeNull();
+      act(() => h.get().resize(640, 480));
+      await flush();
+      return h;
+    }
+
+    it("records the refusal with a plain-language reason", async () => {
+      const h = await refused(UNSUPPORTED);
+      expect(h.get().resizeRefused).toEqual({
+        reason: "This server can't change its screen size.",
+      });
+    });
+
+    it("says when the server does not allow it", async () => {
+      const h = await refused(PROHIBITED);
+      expect(h.get().resizeRefused).toEqual({
+        reason: "This server doesn't allow its screen size to change.",
+      });
+    });
+
+    it("clears it when the session reconnects", async () => {
+      const h = await refused(PROHIBITED);
+      dispatchState({ state: "reconnecting", reconnect_attempt: 1 });
+      expect(h.get().resizeRefused ?? null).toBeNull();
+    });
+
+    it("clears it when a later resize goes through", async () => {
+      const h = await refused(UNSUPPORTED);
+      act(() => h.get().resize(800, 600));
+      await flush();
+      expect(h.get().resizeRefused ?? null).toBeNull();
+    });
+
+    it("keeps it when an older request resolves after the refusal", async () => {
+      let resolveOld: () => void = () => {};
+      mockedResize
+        .mockReturnValueOnce(new Promise<void>((r) => (resolveOld = r)))
+        .mockRejectedValueOnce(PROHIBITED);
+      const tabId = addTab();
+      const h = renderSession(tabId);
+      await flush();
+      act(() => h.get().resize(640, 480));
+      act(() => h.get().resize(800, 600));
+      await flush();
+      await act(async () => resolveOld());
+      await flush();
+      expect(h.get().resizeRefused).not.toBeNull();
+    });
+  });
+
   it("sends clipboard and reflects remote clipboard events", async () => {
     const tabId = addTab();
     const h = renderSession(tabId);

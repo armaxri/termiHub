@@ -17,6 +17,7 @@ import { registerPaneSessionControls } from "./paneSessionControls";
 import { getAllLeaves } from "@/utils/panelTree";
 import { layoutState } from "@/test/layoutState";
 import { PICKER_COMMANDS } from "@/components/CommandPalette/paletteEntry";
+import { remoteAgentEntries } from "@/components/CommandPalette/paletteAgentEntries";
 
 /**
  * Make a file editor tab active, with an editor behind it: the editor's
@@ -116,6 +117,16 @@ const LISTED_WHILE_STATE_HOLDS: ReadonlySet<string> = new Set([
   "leave-workspace",
 ]);
 
+/** The palette's fixed remote agent commands, from its Remote agents rows (#9777). */
+function remoteAgentCommandIds(): string[] {
+  return remoteAgentEntries({
+    remoteAgents: [],
+    agentCandidates: [],
+    setupPhases: {},
+    desktopVersion: null,
+  }).map((e) => e.key.replace(/^command:/, ""));
+}
+
 describe("command palette action coverage", () => {
   beforeEach(() => {
     clearOverrides();
@@ -128,10 +139,12 @@ describe("command palette action coverage", () => {
       credentialStoreStatus: { mode: "master_password", status: "unlocked" },
     });
     const unregister = activateEditorTab();
-    // The palette's own pickers are its own rows (#9478), not buildCommands'.
+    // The palette's own pickers (#9478) and New remote agent… (#9777) are its
+    // own rows, not buildCommands'.
     const surfaced = new Set([
       ...buildCommands().map((c) => c.id),
       ...Object.keys(PICKER_COMMANDS),
+      ...remoteAgentCommandIds(),
     ]);
     unregister();
     const unregisterDesktop = activateRemoteDesktopTab();

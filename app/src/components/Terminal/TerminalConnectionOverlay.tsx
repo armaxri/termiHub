@@ -55,11 +55,10 @@ import { NetworkStepButton } from "./NetworkStepButton";
 import { markTerminalRefocusPending } from "./terminalRefocus";
 import { DEFAULT_SHELL_ANCHOR } from "@/components/Settings/settingsAnchors";
 import { MAX_AGENT_SPAWN_ATTEMPTS } from "./terminalConnectionPlan";
-import { reconnectAttemptLabel } from "@/utils/reconnectStatus";
+import { reconnectAttemptLabel, reconnectingHeading } from "@/utils/reconnectStatus";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TerminalConnectionOverlay.css";
 import {
-  busyConnectHeading,
   connectStageHeading,
   connectionStateHeading,
   connectionVerb,
@@ -549,7 +548,7 @@ export function TerminalConnectionOverlay({
           // Why the previous attempt failed, so the wait is never unexplained.
           status={lastAttemptError ? `Last attempt: ${lastAttemptError}` : undefined}
           announcement={busyAnnouncement(
-            busyConnectHeading(common.target, true, startsShell),
+            reconnectingHeading(common.target, startsShell),
             attemptLabel
           )}
           deadlineAt={undefined}
