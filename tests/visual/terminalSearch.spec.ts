@@ -243,6 +243,100 @@ for (const viewport of [
   }
 }
 
+/**
+ * Find in a split pane (#9860): after one Split right at 800x600 each pane is
+ * about 240 px wide, and a dragged divider stops at the 160 px panel minimum.
+ * In both the field keeps at least 120 px, so the query shows, the options
+ * fold into one "Find options" menu, and Previous, Next and Close stay inside
+ * the pane, with nothing in the bar overflowing.
+ */
+for (const theme of ["dark", "light"]) {
+  test.describe(`terminal search in a split pane at 800x600, ${theme}`, () => {
+    test.use({ viewport: { width: 800, height: 600 } });
+
+    /** Check the bar fits the pane holding `tabId`, then shoot it. */
+    async function checkFits(page: Page, name: string): Promise<void> {
+      await settle(page);
+      const fit = await page.evaluate(
+        ({ bar }) => {
+          const el = document.querySelector<HTMLElement>(bar)!;
+          const slot = el.closest<HTMLElement>(".terminal-context-trigger")!;
+          const rect = (sel: string) => el.querySelector<HTMLElement>(sel)!.getBoundingClientRect();
+          const pane = slot.getBoundingClientRect();
+          const inside = (r: DOMRect) =>
+            r.width > 0 && r.left >= pane.left - 0.5 && r.right <= pane.right + 0.5;
+          return {
+            pane: pane.width,
+            field: el.querySelector("input")!.getBoundingClientRect().width,
+            overflow: el.scrollWidth - el.clientWidth,
+            next: inside(rect('[aria-label="Next match"]')),
+            previous: inside(rect('[aria-label="Previous match"]')),
+            close: inside(rect('[aria-label="Close search"]')),
+            options: inside(rect('[aria-label="Find options"]')),
+            bar: inside(el.getBoundingClientRect()),
+          };
+        },
+        { bar: BAR }
+      );
+      const report = JSON.stringify(fit);
+      expect.soft(fit.field, `the field keeps 120 px, ${report}`).toBeGreaterThanOrEqual(120);
+      expect.soft(fit.overflow, `nothing overflows the bar, ${report}`).toBeLessThanOrEqual(0);
+      for (const key of ["bar", "previous", "next", "close", "options"] as const) {
+        expect.soft(fit[key], `${key} inside the pane, ${report}`).toBe(true);
+      }
+      const path = join(SCREENS, "terminal-search", `${name}--800x600--${theme}.png`);
+      await page.screenshot({ path });
+      await test.info().attach(`${name} (${theme})`, { path, contentType: "image/png" });
+    }
+
+    test("the field, Previous, Next and Close fit a 240 px and a 160 px pane", async ({ page }) => {
+      const tabId = await bootTerminal(page, theme);
+      await page.evaluate(() => {
+        const s = window.__visual.store.getState();
+        s.splitPanel("horizontal");
+        s.addTab("Other", "local", { type: "local", config: {} }, { contentType: "terminal" });
+      });
+      await expect(page.locator('[data-testid^="panel-content-"]')).toHaveCount(2);
+      await page.evaluate(
+        (id) => window.__visual.store.getState().setTerminalSearchVisible(id, true),
+        tabId
+      );
+      const input = page.locator(INPUT);
+      await expect(input).toBeFocused();
+      await input.fill("upstream");
+      await expect(page.locator(COUNT)).toHaveText("1 of 2");
+      await expect(input).toHaveValue("upstream");
+      // The inline toggles are folded away; the menu holds them, ticked.
+      await expect(page.locator(`${BAR} [aria-label="Match case"]`)).toBeHidden();
+      await checkFits(page, "split-pane");
+
+      await page.locator(`${BAR} [aria-label="Find options"]`).click();
+      const regex = page.getByRole("menuitemcheckbox", { name: /Use regular expression/ });
+      await expect(regex).toHaveAttribute("aria-checked", "false");
+      await shootOptions(page);
+      await regex.click();
+      await expect(page.getByRole("menu")).toBeHidden();
+      await expect(page.locator(BAR)).toBeVisible();
+
+      // Drag the divider left until the find pane stops at its minimum.
+      const handle = page.locator('.split-view__resize-handle[aria-orientation="vertical"]');
+      const box = (await handle.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(10, box.y + box.height / 2, { steps: 10 });
+      await page.mouse.up();
+      await checkFits(page, "minimum-pane");
+    });
+
+    async function shootOptions(page: Page): Promise<void> {
+      await settle(page);
+      const path = join(SCREENS, "terminal-search", `split-pane-options--800x600--${theme}.png`);
+      await page.screenshot({ path });
+      await test.info().attach(`split-pane options (${theme})`, { path, contentType: "image/png" });
+    }
+  });
+}
+
 /** WCAG contrast ratio of two RGB triples. */
 function contrast(a: number[], b: number[]): number {
   const lum = (c: number[]) => {
