@@ -2023,9 +2023,11 @@ async fn rdp_18_a_rejected_ssh_gateway_spawns_no_sidecar() {
         .connect(settings)
         .await
         .expect_err("RDP-18: a rejected gateway login fails the connect");
+    // Since #9101 the tunnel is the connection's Jump host route, and its
+    // errors say so ("Jump host connect failed: Authentication failed").
     assert!(
-        err.to_string().contains("SSH tunnel"),
-        "RDP-18: the error names the tunnel: {err}"
+        err.to_string().contains("Jump host"),
+        "RDP-18: the error names the jump host: {err}"
     );
     assert!(!rdp.is_connected());
     assert_no_helpers("RDP-18");
