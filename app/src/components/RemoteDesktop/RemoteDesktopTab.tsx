@@ -462,11 +462,15 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
     setClipboardDraft(text);
   }, []);
 
+  // One toolbar popover at a time (#9767): Files and Clipboard are separate
+  // dialogs that overlap in a narrow tab, so opening one closes the other. The
+  // clipboard draft lives in tab state and survives.
   const handleToggleClipboard = useCallback(() => {
-    setClipboardOpen((open) => {
-      const next = !open;
-      // Pull the current remote clipboard text + surfaced files when opening.
-      if (next && session.sessionId) {
+    const next = !clipboardOpen;
+    // Pull the current remote clipboard text + surfaced files when opening.
+    if (next) {
+      setFilesOpen(false);
+      if (session.sessionId) {
         draftEditedRef.current = false;
         setPendingRemoteClipboard(null);
         void remoteDesktopGetClipboard(session.sessionId)
@@ -480,18 +484,20 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
           });
         void session.remoteClipboardFiles().then(setClipboardFiles);
       }
-      return next;
-    });
-  }, [session, offerRemoteClipboard]);
+    }
+    setClipboardOpen(next);
+  }, [clipboardOpen, session, offerRemoteClipboard]);
 
   const handleToggleFiles = useCallback(() => {
-    setFilesOpen((open) => {
+    const next = !filesOpen;
+    if (next) {
+      setClipboardOpen(false);
       // Opening re-resolves the route, so a degraded one can recover (and a
       // linked SSH route asks for its missing password, #4265).
-      if (!open) void remoteFiles.refresh();
-      return !open;
-    });
-  }, [remoteFiles]);
+      void remoteFiles.refresh();
+    }
+    setFilesOpen(next);
+  }, [filesOpen, remoteFiles]);
 
   const handleCopyFilesToHost = useCallback(async () => {
     const count = await session.bindClipboardFiles();
