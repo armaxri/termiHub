@@ -17,11 +17,14 @@ import { folderListActions, type FolderListActions } from "@/store/folderListAct
 import type { ListFolder } from "@/types/generated/ListFolder";
 import { getActiveWorkspace, setActiveWorkspaceOrThrow } from "@/services/workspaceSettings";
 import { reorderAndPersist } from "@/store/listReorder";
-import { tf } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 import type { WorkspaceSummary, WorkspaceDefinition } from "@/types/workspace";
 import { frontendLog } from "@/utils/frontendLog";
 import { isWorkspaceUnloaded, UNLOADED_WORKSPACE_SAVE_REFUSED } from "@/store/unloadedWorkspaces";
-import { workspaceLayoutKey } from "@/utils/workspaceLayoutKey";
+import { openLayoutKey, workspaceLayoutKey } from "@/utils/workspaceLayoutKey";
+import { showUndoToast } from "@/utils/undoableDelete";
+import { getComposedLayout } from "@/store/layoutHelpers";
+import { currentConnectionsView } from "@/store/connectionsBridge";
 
 import type { AppState } from "../appStore";
 import { errorMessage } from "@/utils/errorMessage";
@@ -108,9 +111,49 @@ export interface WorkspacesSlice {
    * Leave the active workspace (#8543): no workspace is active afterwards, so
    * its theme, font, default directory and environment stop applying and the
    * global settings return. The open tabs stay as they are: nothing is closed,
-   * so nothing can be lost and no confirm is needed.
+   * so no confirm is needed. It offers the shared Undo (#9801), which makes the
+   * workspace active again without relaunching it and puts its saved layout
+   * back, so its "changed" mark and Update return. When the open tabs had
+   * changed, the toast says those changes were not saved into it.
    */
   leaveWorkspace: () => Promise<void>;
+}
+
+/** The open tabs keyed the way {@link ActiveWorkspaceBaseline.key} is compared with. */
+function openTabsKey(state: AppState): string {
+  return openLayoutKey(
+    getComposedLayout(state),
+    currentConnectionsView().connections,
+    state.tabColors
+  );
+}
+
+/** The workspace a Leave left, for its Undo (#9801). */
+interface LeftWorkspace {
+  id: string;
+  name: string;
+  baseline: ActiveWorkspaceBaseline | null;
+}
+
+/**
+ * Undo of a Leave (#9801): the workspace becomes active again and gets its
+ * saved layout back, without relaunching it, so no session ends. Nothing
+ * happens once another workspace became active meanwhile.
+ */
+async function rejoinWorkspace(
+  set: Parameters<StateCreator<AppState>>[0],
+  get: () => AppState,
+  left: LeftWorkspace
+): Promise<void> {
+  if (getActiveWorkspace() !== null || get().activeWorkspaceName !== null) return;
+  try {
+    await setActiveWorkspaceOrThrow(left.id);
+  } catch (err) {
+    frontendLog("app_store", `Failed to return to workspace: ${errorMessage(err)}`);
+    toast.failure({ title: tf("workspace.leave.undoFailed", { name: left.name }), reason: err });
+    return;
+  }
+  set({ activeWorkspaceName: left.name, activeWorkspaceBaseline: left.baseline });
 }
 
 export const createWorkspacesSlice: StateCreator<AppState, [], [], WorkspacesSlice> = (
@@ -209,8 +252,14 @@ export const createWorkspacesSlice: StateCreator<AppState, [], [], WorkspacesSli
     ),
 
   leaveWorkspace: async () => {
-    const name = getActiveWorkspace()?.name ?? get().activeWorkspaceName;
+    const info = getActiveWorkspace();
+    const name = info?.name ?? get().activeWorkspaceName;
     if (name === null) return;
+    const baseline = get().activeWorkspaceBaseline;
+    const id =
+      info?.id ?? baseline?.id ?? get().workspaces.find((ws) => ws.name === name)?.id ?? null;
+    // Read before leaving: the comparison needs the baseline that Leave clears.
+    const changed = baseline !== null && baseline.id === id && openTabsKey(get()) !== baseline.key;
     try {
       await setActiveWorkspaceOrThrow(null);
     } catch (err) {
@@ -222,9 +271,14 @@ export const createWorkspacesSlice: StateCreator<AppState, [], [], WorkspacesSli
       });
       return;
     }
-    // The feedback is in place: the "Active" mark and the status-bar item go,
-    // and the global theme and font return.
+    // The "Active" mark and the status-bar item go, the global theme and font return.
     set({ activeWorkspaceName: null, activeWorkspaceBaseline: null });
+    if (id === null) return;
+    showUndoToast(tf("workspace.leave.done", { name }), {
+      description: changed ? t("workspace.leave.changedNote") : undefined,
+      testId: "workspace-left-toast",
+      onUndo: () => void rejoinWorkspace(set, get, { id, name, baseline }),
+    });
   },
 
   duplicateWorkspaceInBackend: async (workspaceId) => {

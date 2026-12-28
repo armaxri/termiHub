@@ -858,8 +858,11 @@ Open the **Workspaces** view in the Activity Bar.
 - **Leave workspace** stops using the active workspace: its theme, font, default directory and
   environment variables stop applying, the global settings return and no row is marked
   **Active**. The open tabs stay open. It is in the active workspace's right-click menu, in the
-  menu of the workspace item in the status bar, and in the command palette. Closing the
-  workspace's tabs does not leave it.
+  menu of the workspace item in the status bar, and in the command palette. A toast offers
+  **Undo**, which makes the workspace active again without relaunching it, so its **changed**
+  mark and **Update** come back and no session ends. If the open tabs had changed, the toast
+  says those changes were not saved into the workspace. Closing the workspace's tabs does not
+  leave it.
 - **Folders** group workspaces, for example per customer or environment. They work as
   connection and automation folders do: **New folder** in the toolbar's **⋯** creates one, F2
   renames it, and you drag workspaces into it or use **Move to folder** in the row's menu.

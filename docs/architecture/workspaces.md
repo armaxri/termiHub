@@ -81,7 +81,8 @@ the same name, or a per-connection terminal font always wins.
 - **Active workspace.** Launching a workspace (or saving the current layout as one)
   marks it active on the backend (`set_active_workspace`). **Leave workspace** (the store's
   `leaveWorkspace`) clears it with `set_active_workspace(null)` and keeps the open tabs, so it
-  needs no confirm. The active workspace is not tied to its tabs: closing them does not
+  needs no confirm. It offers the shared Undo toast (`showUndoToast`); Undo sets the same
+  workspace active again and restores the `activeWorkspaceBaseline` it had, without a launch. The active workspace is not tied to its tabs: closing them does not
   clear it. The backend broadcasts
   `active-workspace-changed` to every window, including when the active workspace is
   edited or deleted; a newly opened window reads `get_active_workspace`.
