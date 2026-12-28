@@ -1,5 +1,5 @@
-import { Field, Select } from "@/components/ui";
 import type { HostOrder } from "./useHostOrder";
+import { ResultsViewField } from "./ResultsViewField";
 
 const ORDER_OPTIONS = [
   { value: "address", label: "Address" },
@@ -16,8 +16,8 @@ interface HostOrderFieldProps {
 
 /**
  * "Order" control for Network Tools host lists (#5067): numeric address order
- * or the order hosts responded in. Sits in the panel's form row next to the
- * other inputs, like the Open Ports protocol filter.
+ * or the order hosts responded in. It changes only how the results are listed,
+ * so it sits in the results bar above the table (#9811), not in the run form.
  */
 export function HostOrderField({
   id,
@@ -26,15 +26,14 @@ export function HostOrderField({
   "data-testid": testId,
 }: HostOrderFieldProps) {
   return (
-    <Field className="network-panel__field network-panel__field--small" label="Order" htmlFor={id}>
-      <Select
-        id={id}
-        value={order}
-        onChange={(value) => onChange(value === "response" ? "response" : "address")}
-        options={ORDER_OPTIONS}
-        aria-label="Result order"
-        data-testid={testId}
-      />
-    </Field>
+    <ResultsViewField
+      id={id}
+      label="Order"
+      value={order}
+      options={ORDER_OPTIONS}
+      onChange={(value) => onChange(value === "response" ? "response" : "address")}
+      ariaLabel="Result order"
+      data-testid={testId}
+    />
   );
 }
