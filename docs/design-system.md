@@ -78,7 +78,9 @@ A modal footer is one row: a note at its left (why the primary is greyed, what i
 never pushes an action onto a second row. A leading action set apart at the left edge (Back in a
 stepped dialog) takes `ui-modal__foot-lead`; every action stays a direct child of the footer, lead
 first and primary last. When the actions do not fit the default width on one row, the dialog takes
-`size="lg"` rather than wrapping one of them onto a row of its own.
+`size="lg"` rather than wrapping one of them onto a row of its own. A `ConfirmDialog` keeps its
+buttons in one group (`ui-confirm__actions`): one row while they fit, one right-aligned column when
+they do not, so no button is ever left alone on a second row.
 
 The high-contrast themes set `data-contrast="high"` on the root, and `app/src/styles/high-contrast.css`
 adds shape cues (thicker focus ring, outlined rows, borders on every button) so no state is told by
@@ -617,8 +619,9 @@ Fixed behavior:
 - A confirm button that is off says why the same way: give it `confirmDisabledReason`; Enter does
   nothing while it is off.
 - Both are off with a reason (see [Disabled states](#disabled-states)): they stay in the tab order,
-  and every reason shows in one place, the foot-note at the left of the footer, tied to its button
-  with `aria-describedby`. A counted confirm ("Reopen 4 selected") drops the count at
+  and every reason shows in one place, the foot-note on its own row above the buttons
+  (`ModalFootStatus`, as the editors' status lines), tied to its button with `aria-describedby`.
+  Keep a reason to one short line. A counted confirm ("Reopen 4 selected") drops the count at
   zero ("Reopen selected"), never "0 selected" (`pickActionLabel`).
 - A name in the title or message goes in `ConfirmName` ("Paste 11 lines into router-1?"): it stays
   on one line, never split at a hyphen, and a long one is cut in its middle with the full name on

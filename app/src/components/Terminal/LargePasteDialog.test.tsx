@@ -220,8 +220,8 @@ describe("LargePasteDialog", () => {
       const button = byId("large-paste-one-line") as HTMLButtonElement;
       expect(button.getAttribute("aria-disabled")).toBe("true");
       const reason = byId("large-paste-one-line-reason");
-      expect(reason.textContent).toContain("Paste as one line is off");
-      expect(reason.textContent).toContain("can be joined into one line");
+      // One short line (#9863), not a six-line column beside the buttons.
+      expect(reason.textContent).toBe("Too long to join into one line (over 5,000 characters).");
       expect(button.getAttribute("aria-describedby")).toBe(reason.id);
     });
 
