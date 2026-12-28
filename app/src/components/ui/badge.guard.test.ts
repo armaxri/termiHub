@@ -74,7 +74,7 @@ const REPLACED = [
  * layout (margins, flex, overflow, white-space), never the look.
  */
 const LAYOUT_HOOKS = [
-  "keyboard-settings__changed-tag",
+  "shortcut-row__changed",
   "settings-default-marker__tag",
   "automation-history__tag",
   "file-type-settings__mark",

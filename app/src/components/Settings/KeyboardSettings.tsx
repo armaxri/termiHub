@@ -1,11 +1,10 @@
-import { useState, useCallback, useEffect, useId } from "react";
+import { useState, useCallback, useEffect, useId, useRef } from "react";
 import { Download } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
-import { KeyCombo, KeyBinding, ShortcutCategory } from "@/types/keybindings";
+import { KeyCombo, KeyBinding } from "@/types/keybindings";
 import {
   getDefaultBindings,
-  getEffectiveCombo,
   formatBindingForDisplay,
   formatActionBindings,
   setOverride,
@@ -17,7 +16,6 @@ import {
   withShiftForTerminal,
   getOverrides,
   unbindAction,
-  isUnboundCombo,
   isValidModifierOnlyCombo,
   isActionCustomized,
   releaseBindingFrom,
@@ -46,21 +44,23 @@ import { KeybindingRow, type RecordRejection } from "./KeybindingRow";
 import type { RowNotice } from "./KeybindingNoticeRow";
 import { rowCollisionOf } from "./KeybindingCollisionNote";
 import { exportCheatSheet } from "@/utils/cheatSheetPdf";
-import { Badge, Button, Checkbox, Chip, EmptyState, Field, SearchInput } from "@/components/ui";
+import { Badge, Button, Checkbox, Chip, Field, SearchInput } from "@/components/ui";
 import { hasVisibleKeyboardField, KeyboardBehaviourFields } from "./KeyboardBehaviourFields";
 import { showUndoToast } from "@/utils/undoableDelete";
 import { restoreKeybindings } from "./restoreKeybindings";
-import { orderKeyPairs, pairKeyNote, settingsRowLabel } from "./keybindingPairs";
+import { pairKeyNote } from "./keybindingPairs";
 import { ShortcutFileTransferField } from "./ShortcutFileTransferField";
 import { useKeybindingFileTransfer } from "./useKeybindingFileTransfer";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import { isShortcutCategoryVisible } from "@/utils/experimentalTypes";
 import "./KeyboardSettings.css";
+import { revealFirstShortcut } from "./revealFirstShortcut";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import {
-  bindingMatchesQuery,
-  SHORTCUT_CATEGORY_LABELS,
-} from "@/components/KeyboardShortcuts/shortcutSearch";
+  bindingScopeHint,
+  shortcutListModel,
+} from "@/components/KeyboardShortcuts/shortcutListModel";
+import { ShortcutsEmptyState } from "@/components/KeyboardShortcuts/ShortcutsEmptyState";
 import { UNSET_SHORTCUT_TEXT } from "@/components/KeyboardShortcuts/unsetShortcutText";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -71,44 +71,6 @@ import { useSettingsSaveScope } from "./settingsSavedAck";
 
 /** The setting this page saves, named in a failed save's toast (#9431). */
 const SHORTCUTS_SETTING = "Keyboard shortcuts";
-/**
- * The words and key text a row is found by besides its names (#9143): "not
- * set" and its alias "unbound" (#8538), the "Changed" tag it shows and its
- * synonym "custom" (#8913, #8985), and the keys it shows.
- */
-function keybindingSearchExtras(binding: KeyBinding): {
-  extraWords: string[];
-  keyTexts: string[];
-} {
-  const effective = getEffectiveCombo(binding.action);
-  const combo = effective ?? binding.winLinuxDefault;
-  const unbound = isUnboundCombo(effective);
-  const keyText = unbound
-    ? ""
-    : effective
-      ? (formatActionBindings(binding.action) ?? "")
-      : combo
-        ? formatBindingForDisplay(combo)
-        : "";
-  const extraWords = [
-    ...(unbound ? [`${UNSET_SHORTCUT_TEXT} unbound`] : []),
-    ...(isActionCustomized(binding.action) ? ["changed", "custom"] : []),
-  ];
-  return { extraWords, keyTexts: keyText ? [keyText] : [] };
-}
-
-const CATEGORY_LABELS = SHORTCUT_CATEGORY_LABELS;
-
-const CATEGORY_ORDER: ShortcutCategory[] = [
-  "general",
-  "clipboard",
-  "terminal",
-  "navigation",
-  "tab-groups",
-  "editor",
-  "remote-desktop",
-];
-
 /**
  * Spoken instructions while a binding is being recorded. Tab and Shift+Tab on
  * their own are reserved for focus navigation (pressing them leaves recording,
@@ -177,19 +139,6 @@ interface KeyboardSettingsProps {
   onRequestedQueryApplied?: () => void;
 }
 
-/**
- * The bindings the shortcut search finds (#9143): by name, alias or former
- * name, every word in any order, or by keys however they are written (`⌘⇧P`,
- * `cmd shift p`, `Strg+K`, `option`), as the shortcuts overlay and the
- * Settings search find them.
- */
-function filterBindings(bindings: KeyBinding[], query: string): KeyBinding[] {
-  if (!query.trim()) return bindings;
-  return bindings.filter((binding) =>
-    bindingMatchesQuery(binding, query, keybindingSearchExtras(binding))
-  );
-}
-
 export function KeyboardSettings({
   visibleFields,
   requestedQuery = null,
@@ -226,10 +175,13 @@ export function KeyboardSettings({
   const searchId = useId();
   // "Changed only" lists just the shortcuts the user changed (#8913, #8985).
   const [changedOnly, setChangedOnly] = useState(false);
+  // The one shortcut list (#9774): the overlay's groups, rows and search.
   // Not memoized: a rebinding changes which rows are changed (forceRender).
-  const filteredBindings = filterBindings(bindings, query).filter(
-    (binding) => !changedOnly || isActionCustomized(binding.action)
-  );
+  const groups = shortcutListModel(bindings, {
+    query,
+    experimental,
+    include: (binding) => !changedOnly || isActionCustomized(binding.action),
+  });
   const changedCount = bindings.filter(
     (b) => isShortcutCategoryVisible(b.category, experimental) && isActionCustomized(b.action)
   ).length;
@@ -454,19 +406,36 @@ export function KeyboardSettings({
     setFocusAction(null);
   }, [focusAction, query, changedOnly]);
 
+  // The pinned search bar and the table under it (#9778).
+  const searchBarRef = useRef<HTMLDivElement>(null);
+  const groupsRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  // A changed search brings its first match into view, the caret staying in
+  // the field (#9778). A requested action scrolls to its own row instead.
+  const revealedQuery = useRef(query);
+  useEffect(() => {
+    if (revealedQuery.current === query) return;
+    revealedQuery.current = query;
+    if (!query.trim() || focusAction !== null) return;
+    revealFirstShortcut(groupsRef.current, searchBarRef.current);
+  }, [query, focusAction]);
+
   /**
    * "Show": go to the action that already has the shortcut (#8406), also when
    * the shortcut search hides its row. The notice stays, to come back to.
    */
   const handleShowConflict = useCallback(
     (other: KeyBinding) => {
-      if (!filteredBindings.some((b) => b.action === other.action)) {
+      const shown = groups.some((g) =>
+        g.rows.some((r) => r.members.some((b) => b.action === other.action))
+      );
+      if (!shown) {
         setQuery("");
         setChangedOnly(false);
       }
       setFocusAction(other.action);
     },
-    [filteredBindings]
+    [groups]
   );
 
   /**
@@ -556,12 +525,11 @@ export function KeyboardSettings({
   // Keys two actions share however they came in (#8910), marked on both rows.
   const collisions = findKeybindingCollisions();
 
-  const groupedBindings = CATEGORY_ORDER.map((cat) => ({
-    category: cat,
-    label: CATEGORY_LABELS[cat],
-    // A two-key action's rows stay together (#6549).
-    bindings: orderKeyPairs(filteredBindings.filter((b) => b.category === cat)),
-  })).filter((g) => g.bindings.length > 0 && isShortcutCategoryVisible(g.category, experimental));
+  /** Empty the table search and put the caret back in it (#9774). */
+  const handleClearSearch = () => {
+    setQuery("");
+    searchRef.current?.focus();
+  };
 
   return (
     <div {...saveScope.scopeProps} className="settings-panel__category">
@@ -571,34 +539,6 @@ export function KeyboardSettings({
       </SettingsSectionHeading>
 
       <KeyboardBehaviourFields />
-
-      {/* The table's own search, labelled and placed right above the table, so
-          it never reads as a second copy of the Settings search over the page
-          (#8538). */}
-      <Field
-        {...settingAnchorProps(settingAnchor("keybindings"))}
-        label="Find a shortcut by name or key"
-        htmlFor={searchId}
-        className="keyboard-settings__search"
-        labelTestId="keyboard-settings-search-label"
-      >
-        <div className="keyboard-settings__search-row">
-          <SearchInput
-            id={searchId}
-            placeholder={searchPlaceholder("shortcuts")}
-            value={query}
-            onValueChange={setQuery}
-            clearLabel="Clear shortcut search"
-            data-testid="keyboard-settings-search"
-          />
-          <Chip
-            label={`Changed only · ${changedCount}`}
-            pressed={changedOnly}
-            onPressedChange={setChangedOnly}
-            data-testid="keyboard-settings-changed-only"
-          />
-        </div>
-      </Field>
 
       {/* The page-wide actions sit above the 86 rows, not below them (#8913).
           Resetting the shortcuts is the page's own "Reset this page" (#8985). */}
@@ -611,7 +551,6 @@ export function KeyboardSettings({
             void exportCheatSheet(cheatSheetAllPlatforms ? "all" : "current", { experimental })
           }
           data-testid="keyboard-settings-export-pdf"
-          title="Save a one-page HTML cheat sheet of all shortcuts"
         >
           Save HTML cheat sheet
         </Button>
@@ -652,79 +591,128 @@ export function KeyboardSettings({
         default. Clear removes a shortcut, Reset to default brings back the built-in one.
       </p>
 
-      {groupedBindings.length === 0 && (
-        <EmptyState
-          announce
-          title={changedOnly ? "No changed shortcuts" : "No shortcuts match"}
-          description={
-            changedOnly && changedCount === 0
-              ? "Every shortcut uses its default."
-              : "Try other words, or clear the search."
-          }
-          data-testid="keyboard-settings-no-match"
-        />
-      )}
+      {/* The table's own search sits right on the rows it filters and stays
+          pinned while the table scrolls (#8538, #9778), so it never reads as a
+          second copy of the Settings search over the page. */}
+      <div
+        ref={searchBarRef}
+        className="keyboard-settings__search-bar"
+        data-testid="keyboard-settings-search-bar"
+      >
+        <Field
+          {...settingAnchorProps(settingAnchor("keybindings"))}
+          label="Find a shortcut by name or key"
+          htmlFor={searchId}
+          className="keyboard-settings__search"
+          labelTestId="keyboard-settings-search-label"
+        >
+          <div className="keyboard-settings__search-row">
+            <SearchInput
+              ref={searchRef}
+              id={searchId}
+              placeholder={searchPlaceholder("shortcuts")}
+              value={query}
+              onValueChange={setQuery}
+              clearLabel="Clear shortcut search"
+              data-testid="keyboard-settings-search"
+            />
+            <Chip
+              label={`Changed only · ${changedCount}`}
+              pressed={changedOnly}
+              onPressedChange={setChangedOnly}
+              data-testid="keyboard-settings-changed-only"
+            />
+          </div>
+        </Field>
+      </div>
 
-      {groupedBindings.map((group) => (
-        <div key={group.category} className="keyboard-settings__group">
-          <h4
-            className="keyboard-settings__group-title"
-            data-testid={`keyboard-settings-group-title-${group.category}`}
-          >
-            {group.label}
-          </h4>
-          <table className="keyboard-settings__table">
-            <thead>
-              <tr>
-                <th>Action</th>
-                <th>Binding</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {group.bindings.map((binding, i) => (
-                <KeybindingRow
-                  key={binding.action}
-                  binding={binding}
-                  name={settingsRowLabel(binding, bindings)}
-                  pairNote={pairKeyNote(binding, bindings)}
-                  joinsNext={group.bindings[i + 1]?.sameActionAs === binding.action}
-                  isRecording={recordingAction === binding.action}
-                  notice={notice?.action === binding.action ? notice : null}
-                  collision={rowCollisionOf(collisions, bindings, binding.action)}
-                  shellKeepsKey={passthroughEnabled && actionStaysWithShell(binding.action)}
-                  onUseAlternative={(combo) => handleUseAlternative(binding, combo)}
-                  onShowCollision={handleShowConflict}
-                  onStartRecording={() => handleStartRecording(binding)}
-                  onRecordComplete={(combo) => handleRecordComplete(binding, combo)}
-                  onRecordRejected={(reason) => handleRecordRejected(binding, reason)}
-                  onCancel={() => handleCancelRecording(binding)}
-                  onReset={() => handleResetOne(binding)}
-                  onUnbind={() => clearWithUndo(binding)}
-                  onReassign={() => {
-                    const conflict = notice?.conflict;
-                    if (conflict?.other) {
-                      handleReassign(binding, conflict.combo, conflict.other, conflict.reset);
-                    } else if (conflict?.automation) {
-                      handleReassignFromAutomation(binding, conflict.combo, conflict.automation);
-                    }
-                  }}
-                  onShowConflict={
-                    notice?.conflict
-                      ? () => {
-                          const conflict = notice.conflict;
-                          if (conflict?.other) handleShowConflict(conflict.other);
-                          else if (conflict?.automation) handleShowAutomation(conflict.automation);
+      <div
+        ref={groupsRef}
+        className="keyboard-settings__groups"
+        data-testid="keyboard-settings-groups"
+      >
+        {groups.length === 0 && (
+          <ShortcutsEmptyState
+            query={query}
+            onClearSearch={handleClearSearch}
+            emptyTitle={changedOnly ? "No changed shortcuts" : undefined}
+            emptyDescription={changedCount === 0 ? "Every shortcut uses its default." : undefined}
+            data-testid="keyboard-settings-no-match"
+            clearTestId="keyboard-settings-clear-search"
+          />
+        )}
+
+        {groups.map((group) => (
+          <div key={group.category} className="keyboard-settings__group">
+            <h4
+              className="keyboard-settings__group-title"
+              data-testid={`keyboard-settings-group-title-${group.category}`}
+            >
+              {group.label}
+            </h4>
+            <table className="keyboard-settings__table">
+              <thead>
+                <tr>
+                  <th>Action</th>
+                  <th>Binding</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {/* One row per key, so each can be changed; a two-key action's
+                    rows carry its one name and stay together (#6549, #9774). */}
+                {group.rows.flatMap((row) =>
+                  row.members.map((binding, i) => (
+                    <KeybindingRow
+                      key={binding.action}
+                      binding={binding}
+                      name={row.name}
+                      scopeHint={bindingScopeHint(binding)}
+                      pairNote={pairKeyNote(binding, bindings)}
+                      joinsNext={i < row.members.length - 1}
+                      isRecording={recordingAction === binding.action}
+                      notice={notice?.action === binding.action ? notice : null}
+                      collision={rowCollisionOf(collisions, bindings, binding.action)}
+                      shellKeepsKey={passthroughEnabled && actionStaysWithShell(binding.action)}
+                      onUseAlternative={(combo) => handleUseAlternative(binding, combo)}
+                      onShowCollision={handleShowConflict}
+                      onStartRecording={() => handleStartRecording(binding)}
+                      onRecordComplete={(combo) => handleRecordComplete(binding, combo)}
+                      onRecordRejected={(reason) => handleRecordRejected(binding, reason)}
+                      onCancel={() => handleCancelRecording(binding)}
+                      onReset={() => handleResetOne(binding)}
+                      onUnbind={() => clearWithUndo(binding)}
+                      onReassign={() => {
+                        const conflict = notice?.conflict;
+                        if (conflict?.other) {
+                          handleReassign(binding, conflict.combo, conflict.other, conflict.reset);
+                        } else if (conflict?.automation) {
+                          handleReassignFromAutomation(
+                            binding,
+                            conflict.combo,
+                            conflict.automation
+                          );
                         }
-                      : undefined
-                  }
-                  onDismissNotice={() => setNotice(null)}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ))}
+                      }}
+                      onShowConflict={
+                        notice?.conflict
+                          ? () => {
+                              const conflict = notice.conflict;
+                              if (conflict?.other) handleShowConflict(conflict.other);
+                              else if (conflict?.automation)
+                                handleShowAutomation(conflict.automation);
+                            }
+                          : undefined
+                      }
+                      onDismissNotice={() => setNotice(null)}
+                    />
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        ))}
+      </div>
 
       {shortcutFiles.importDialog}
     </div>

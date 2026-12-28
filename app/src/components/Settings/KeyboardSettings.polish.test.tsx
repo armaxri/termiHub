@@ -207,7 +207,9 @@ describe("KeyboardSettings polish (#5561)", () => {
     expect(byTestId("keybinding-pair-note-show-shortcuts")?.textContent).toBe(
       "Also works in a focused terminal"
     );
-    expect(byTestId("keybinding-scope-note-show-shortcuts-outside-terminal")).not.toBeNull();
+    expect(byTestId("keybinding-scope-hint-show-shortcuts-outside-terminal")?.textContent).toBe(
+      "Not in a focused terminal"
+    );
     expect(byTestId("keybinding-scope-note-show-shortcuts")).toBeNull();
     expect(cell("show-shortcuts")).not.toBe(cell("show-shortcuts-outside-terminal"));
   });

@@ -1,132 +1,26 @@
 import { Fragment, useRef, useState } from "react";
 import { Pencil } from "lucide-react";
-import { Modal, Button, SearchInput, EmptyState, Shortcut } from "@/components/ui";
+import { Modal, Button, SearchInput, Shortcut } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
-import { isShortcutCategoryVisible } from "@/utils/experimentalTypes";
-import { ShortcutCategory, ShortcutScope, KeyBinding } from "@/types/keybindings";
-import {
-  getDefaultBindings,
-  formatActionBindings,
-  findKeybindingCollisions,
-  plusKeyNote,
-  fnKeyNote,
-} from "@/services/keybindings";
+import { KeyBinding } from "@/types/keybindings";
+import { getDefaultBindings, findKeybindingCollisions } from "@/services/keybindings";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { LocalKeysRows, matchingLocalKeyRows } from "./LocalKeysRows";
-import { bindingMatchesQuery } from "./shortcutSearch";
+import { shortcutListModel } from "./shortcutListModel";
+import { ShortcutRowLabel } from "./ShortcutRowLabel";
+import { ShortcutsEmptyState } from "./ShortcutsEmptyState";
 import { UnsetShortcut } from "./UnsetShortcut";
 import {
   KeybindingCollisionNote,
   rowCollisionOf,
 } from "@/components/Settings/KeybindingCollisionNote";
 import "./ShortcutsOverlay.css";
-import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
-
-/**
- * Where an action works, in plain words (#6478). A row that works everywhere
- * says nothing: the hint is there for the actions that are limited (#6905).
- */
-const SCOPE_HINTS: Record<ShortcutScope, string | null> = {
-  global: null,
-  terminal: "Terminal tabs",
-  "editor-delegated": "Except in text fields and editors",
-  "yields-to-terminal": "Not inside a terminal",
-  "remote-desktop": "Focused remote desktop",
-  "file-browser": "Focused file browser",
-  editor: "Focused file editor",
-};
-
-const CATEGORY_LABELS: Record<ShortcutCategory, string> = {
-  general: "General",
-  clipboard: "Clipboard",
-  terminal: "Terminal",
-  navigation: "Navigation / Split",
-  "tab-groups": "Tab groups",
-  editor: "File editor",
-  "remote-desktop": "Remote desktop",
-};
-
-const CATEGORY_ORDER: ShortcutCategory[] = [
-  "general",
-  "clipboard",
-  "terminal",
-  "navigation",
-  "tab-groups",
-  "editor",
-  "remote-desktop",
-];
+import { searchPlaceholder } from "@/utils/searchHighlight";
 
 interface ShortcutsOverlayProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}
-
-/** One user-facing action: its own binding and the second keys it shares (#6478). */
-interface ShortcutRow {
-  binding: KeyBinding;
-  companions: KeyBinding[];
-}
-
-/** A key the row lists, and where it works when the row has keys for both places. */
-interface RowKey {
-  action: string;
-  text: string;
-  note: string | null;
-}
-
-/**
- * The keys of a row on the running platform: the user override when one exists,
- * else the platform default (#4711), alternates included ("Cmd+P / Cmd+Shift+P",
- * #5084). When one key yields to a focused terminal and another works there too
- * (F1 and Ctrl+F1), the second says "in terminals" (#6478). Unbound keys are left
- * out; a row with none says "Not set". A plain "=" key also names the "+" key
- * of German and other layouts (#9410), and on macOS an F-key says it takes fn
- * on a laptop keyboard (#9411).
- */
-function rowKeys({ binding, companions }: ShortcutRow): RowKey[] {
-  const members = [binding, ...companions];
-  const yields = members.some((b) => b.scope === "yields-to-terminal");
-  const ordered = yields
-    ? [
-        ...members.filter((b) => b.scope === "yields-to-terminal"),
-        ...members.filter((b) => b.scope !== "yields-to-terminal"),
-      ]
-    : members;
-  return ordered.flatMap((b) => {
-    const text = formatActionBindings(b.action);
-    if (text === null) return [];
-    const note = yields && members.length > 1 && b.scope !== "yields-to-terminal";
-    // "=" needs Shift on German keyboards; their own "+" key works (#9410).
-    // A Mac keyboard's top row needs fn for F-keys (#9411).
-    const notes = [note ? "in terminals" : plusKeyNote(b.action), fnKeyNote(b.action)];
-    return [{ action: b.action, text, note: notes.filter(Boolean).join(", ") || null }];
-  });
-}
-
-/** Where a row works: everywhere when one of its keys does. */
-function rowScope({ binding, companions }: ShortcutRow): ShortcutScope {
-  const scopes = [binding, ...companions].map((b) => b.scope ?? "global");
-  return scopes.includes("global") ? "global" : scopes[0];
-}
-
-/**
- * One row per user-facing action (#6478): a binding that is a second key for
- * another action is listed on that action's row. A row shows when its action or
- * one of its second keys matches the search.
- */
-function shortcutRows(all: KeyBinding[], matching: KeyBinding[]): ShortcutRow[] {
-  const shown = new Set(matching.map((b) => b.action));
-  return all
-    .filter((b) => b.sameActionAs === undefined)
-    .map((binding) => ({
-      binding,
-      companions: all.filter((b) => b.sameActionAs === binding.action),
-    }))
-    .filter(
-      ({ binding, companions }) =>
-        shown.has(binding.action) || companions.some((b) => shown.has(b.action))
-    );
 }
 
 /**
@@ -170,17 +64,11 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
   // Keys two actions share (#8917), marked on both rows as in Settings (#8910).
   const collisions = findKeybindingCollisions();
 
-  const rows = shortcutRows(
-    bindings,
-    // Read at render, so an override made while the overlay is open is
-    // searched too; the same matcher as Settings ▸ Keyboard (#6905, #9143).
-    bindings.filter((b) => bindingMatchesQuery(b, query))
-  );
-  const groupedRows = CATEGORY_ORDER.map((cat) => ({
-    category: cat,
-    label: CATEGORY_LABELS[cat],
-    rows: rows.filter((r) => r.binding.category === cat),
-  })).filter((g) => g.rows.length > 0 && isShortcutCategoryVisible(g.category, experimental));
+  // The one shortcut list (#9774), read at render, so an override made while
+  // the overlay is open shows and is searched too; the same rows, names and
+  // search as Settings ▸ Keyboard and the cheat sheet (#6905, #9143).
+  const groupedRows = shortcutListModel(bindings, { query, experimental });
+  const rows = groupedRows.flatMap((g) => g.rows);
 
   /**
    * "Show" on a shared-key note (#8917): scroll to the other action's row,
@@ -249,10 +137,8 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
                 </td>
               </tr>
               {group.rows.map((row) => {
-                const { binding } = row;
-                const keys = rowKeys(row);
-                const scopeHint = SCOPE_HINTS[rowScope(row)];
-                const shared = [binding, ...row.companions].flatMap((member) => {
+                const { binding, keys } = row;
+                const shared = row.members.flatMap((member) => {
                   const collision = rowCollisionOf(collisions, bindings, member.action);
                   return collision ? [{ member, collision }] : [];
                 });
@@ -260,8 +146,13 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
                   <Fragment key={binding.action}>
                     <tr data-testid={`shortcut-row-${binding.action}`}>
                       <td className="shortcuts-overlay__action">
-                        {binding.displayLabel ?? binding.label}
-                        {scopeHint && <span className="shortcuts-overlay__scope">{scopeHint}</span>}
+                        <ShortcutRowLabel
+                          name={row.name}
+                          changed={row.changed}
+                          scopeHint={row.scopeHint}
+                          changedTestId={`shortcut-changed-${binding.action}`}
+                          scopeTestId={`shortcut-scope-${binding.action}`}
+                        />
                       </td>
                       <td className="shortcuts-overlay__binding">
                         {keys.length === 0 ? (
@@ -270,9 +161,9 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
                         ) : (
                           keys.map((key) => (
                             <span
-                              key={key.action}
+                              key={key.binding.action}
                               className="shortcuts-overlay__key"
-                              data-testid={`shortcut-key-${key.action}`}
+                              data-testid={`shortcut-key-${key.binding.action}`}
                             >
                               <Shortcut keys={key.text} />
                               {key.note && (
@@ -302,19 +193,10 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
           {nothingMatches && (
             <tr data-testid="shortcuts-overlay-empty">
               <td colSpan={2}>
-                <EmptyState
-                  announce
-                  title={noResultsLabel("shortcuts", query)}
-                  action={
-                    <Button
-                      variant="link"
-                      size="sm"
-                      onClick={handleClearSearch}
-                      data-testid="shortcuts-overlay-clear-search"
-                    >
-                      Clear search
-                    </Button>
-                  }
+                <ShortcutsEmptyState
+                  query={query}
+                  onClearSearch={handleClearSearch}
+                  clearTestId="shortcuts-overlay-clear-search"
                 />
               </td>
             </tr>

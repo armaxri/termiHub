@@ -123,7 +123,7 @@ describe("ShortcutsOverlay", () => {
     act(() => {
       root.render(<ShortcutsOverlay open={true} onOpenChange={vi.fn()} />);
     });
-    const hints = Array.from(document.querySelectorAll(".shortcuts-overlay__scope")).map(
+    const hints = Array.from(document.querySelectorAll(".shortcut-row__scope")).map(
       (el) => el.textContent
     );
     // The terminal-scoped find and an editor-delegated clipboard action; a
@@ -223,7 +223,7 @@ describe("ShortcutsOverlay", () => {
           ?.textContent
       ).toBe("F1");
       // It works everywhere, so the row carries no scope hint (#6905).
-      expect(row?.querySelector(".shortcuts-overlay__scope")).toBeNull();
+      expect(row?.querySelector(".shortcut-row__scope")).toBeNull();
     });
 
     it("finds a row by its second key's name", () => {
@@ -254,7 +254,7 @@ describe("ShortcutsOverlay", () => {
       root.render(<ShortcutsOverlay open={true} onOpenChange={vi.fn()} />);
     });
     const row = document.querySelector('[data-testid="shortcut-row-find-in-terminal"]');
-    expect(row?.querySelector(".shortcuts-overlay__scope")?.textContent).toBe("Terminal tabs");
+    expect(row?.querySelector(".shortcut-row__scope")?.textContent).toBe("Terminal tabs");
   });
 
   it("renders an 'Edit shortcuts' action that links to the editor", () => {
@@ -484,7 +484,7 @@ describe("ShortcutsOverlay", () => {
         root.render(<ShortcutsOverlay open={true} onOpenChange={vi.fn()} />);
       });
       const row = document.querySelector('[data-testid="shortcut-row-focus-next-region"]');
-      expect(row?.querySelector(".shortcuts-overlay__scope")).toBeNull();
+      expect(row?.querySelector(".shortcut-row__scope")).toBeNull();
       expect(
         row?.querySelector('[data-testid="shortcut-key-focus-next-region"]')?.textContent
       ).toBe("F6");

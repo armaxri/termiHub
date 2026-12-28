@@ -3,7 +3,8 @@ import {
   formatActionBindings,
   formatComboForDisplay,
 } from "@/services/keybindings";
-import type { KeyBinding, ShortcutCategory } from "@/types/keybindings";
+import type { KeyBinding } from "@/types/keybindings";
+import { SHORTCUT_CATEGORY_LABELS } from "./shortcutCategories";
 import { textFieldsMatchQuery } from "@/utils/searchMatching";
 import { isMac } from "@/utils/platform";
 import { paletteCommandAliases } from "@/services/commands";
@@ -272,16 +273,8 @@ export function formatKeyQuery(query: string, mac: boolean = isMac()): string {
   return [...modifiers, ...others].join("+");
 }
 
-/** Each shortcut group's name on the Keyboard page, so "navigation" finds its rows. */
-export const SHORTCUT_CATEGORY_LABELS: Record<ShortcutCategory, string> = {
-  general: "General",
-  clipboard: "Clipboard",
-  terminal: "Terminal",
-  navigation: "Navigation / split",
-  "tab-groups": "Tab groups",
-  editor: "File editor",
-  "remote-desktop": "Remote desktop",
-};
+/** Each shortcut group's name, so "navigation" finds its rows (#9774: one map). */
+export { SHORTCUT_CATEGORY_LABELS };
 
 /**
  * Words people use for an action that its name does not contain. "New tab"

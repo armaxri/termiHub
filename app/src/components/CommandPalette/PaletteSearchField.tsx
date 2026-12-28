@@ -1,5 +1,5 @@
 import { ChevronLeft } from "lucide-react";
-import { SearchInput } from "@/components/ui";
+import { Button, SearchInput } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { searchPlaceholder } from "@/utils/searchHighlight";
 import type { ComboboxListNav } from "@/hooks/useComboboxListNav";
@@ -20,6 +20,15 @@ interface PaletteSearchFieldProps {
   onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void;
   /** Some entry is listed. */
   expanded: boolean;
+}
+
+/**
+ * The back button's tooltip (#9779): where it goes and the key that goes
+ * there too, "Back to commands (Esc)", or "(Backspace)" when Esc closes the
+ * palette instead (#8733).
+ */
+function backTooltip(escapeGoesBack: boolean): string {
+  return `Back to commands (${escapeGoesBack ? "Esc" : "Backspace"})`;
 }
 
 /**
@@ -47,14 +56,18 @@ export function PaletteSearchField({
   return (
     <>
       {mode !== "root" && (
-        <button
-          type="button"
+        // The shared ghost Button with the shared Tooltip (#9779), naming the
+        // key that goes back: Esc, or Backspace when Esc closes the palette.
+        <Button
+          variant="ghost"
+          size="sm"
           className="command-palette__picker"
+          icon={<ChevronLeft size={ICON_SIZE.sm} aria-hidden="true" />}
           onClick={onBack}
-          title={escapeGoesBack ? "Back to commands (Esc)" : "Back to commands (Backspace)"}
+          tooltip={backTooltip(escapeGoesBack)}
+          tooltipSide="bottom"
           data-testid="command-palette-picker"
         >
-          <ChevronLeft size={ICON_SIZE.sm} aria-hidden="true" />
           {PICKERS[mode].title}
           {escapeGoesBack && (
             <span
@@ -65,7 +78,7 @@ export function PaletteSearchField({
               Esc
             </span>
           )}
-        </button>
+        </Button>
       )}
       <SearchInput
         ref={inputRef}

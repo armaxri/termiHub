@@ -1,0 +1,11 @@
+/* The action cell of every shortcut list (#9774): name, "Changed", where. */
+.shortcut-row__changed {
+  margin-left: var(--spacing-xs);
+}
+
+.shortcut-row__scope {
+  display: block;
+  margin-top: var(--spacing-xxs);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}

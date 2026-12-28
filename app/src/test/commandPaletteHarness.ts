@@ -7,6 +7,7 @@
  * `useConnectSavedConnection`, because Vitest hoists mocks per file.
  */
 import { vi, beforeEach, afterEach } from "vitest";
+import { withTooltip } from "@/test/tooltip";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
@@ -16,7 +17,6 @@ import type { SavedConnection } from "@/types/connection";
 import type { Automation } from "@/types/generated/Automation";
 import { CommandPalette } from "@/components/CommandPalette/CommandPalette";
 import { clearPaletteRecents } from "@/components/CommandPalette/paletteRecents";
-import { withTooltip } from "@/test/tooltip";
 
 /** A saved SSH connection with agent auth. */
 export function sshConn(id: string, name: string, host: string): SavedConnection {
