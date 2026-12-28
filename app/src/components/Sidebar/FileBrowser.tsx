@@ -21,7 +21,7 @@ import {
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore, getActiveTab } from "@/store/appStore";
 import { openEditorFile } from "@/utils/showTabInWindow";
-import { FileBrowserEmptyActions } from "./FileBrowserEmptyActions";
+import { FileBrowserEmptyActions, FileBrowserStatusActions } from "./FileBrowserEmptyActions";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
@@ -35,7 +35,6 @@ import {
   Spinner,
   EmptyState,
   SidebarEmptyState,
-  Button,
   toast,
   ContextMenuContent,
   ContextMenuRoot,
@@ -68,7 +67,7 @@ import { fileManagerActionLabel, getPlatform, isMac } from "@/utils/platform";
 import { frontendLog } from "@/utils/frontendLog";
 import { getBasename, toDisplayPath } from "@/utils/paths";
 import { osDropWriteRequest, refuseOsFileDrop } from "@/utils/osFileDrop";
-import { readConfigString } from "@/utils/connectionConfigFields";
+import { readConfigBoolean, readConfigString } from "@/utils/connectionConfigFields";
 import { localKeyShortcut } from "@/services/localKeys";
 import { useOsFileDrop } from "@/hooks/useOsFileDrop";
 import { useLocalDirWatch } from "@/hooks/useLocalDirWatch";
@@ -82,7 +81,7 @@ import {
   resolveFileBrowserPlaceholder,
   type FileBrowserStatusPlaceholder,
 } from "./fileBrowserPlaceholder";
-import { agentFeatureEnabled, EDIT_AGENT_LABEL } from "@/utils/agentFeatures";
+import { agentFeatureEnabled } from "@/utils/agentFeatures";
 import {
   showFileOpFailure as showFileOpFailureToast,
   useFileAttributeDialogs,
@@ -1181,6 +1180,8 @@ function useFileBrowserSync() {
         activeTabConnectionType === "remote-session"
           ? globalFileBrowserEnabled
           : !!fileBrowserEnabled,
+      connectionTurnsFileBrowserOff:
+        !!activeTab && readConfigBoolean(activeTab.config, "enableFileBrowser") === false,
       connectionTypes,
       agentTypeInfo,
       agentId: agent?.id,
@@ -1246,8 +1247,6 @@ export function FileBrowser() {
   // The refresh spinner is static under reduced motion (#4039); the refresh
   // button then carries a steady "Refreshing…" label instead.
   const reducedMotion = usePrefersReducedMotion();
-  // The agent-off placeholder's Edit agent opens the agent's settings (#9472).
-  const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
 
   const {
     fileEntries,
@@ -2111,26 +2110,10 @@ export function FileBrowser() {
             title={fileBrowserPlaceholderTitle(placeholder)}
             description={fileBrowserPlaceholderDescription(placeholder)}
             action={
-              placeholder.kind === "agent-disabled" ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => openConnectionEditorTab(placeholder.agentId)}
-                  data-testid="file-browser-placeholder-edit-agent"
-                >
-                  {EDIT_AGENT_LABEL}
-                </Button>
-              ) : placeholder.kind === "remote-files-ready" ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  icon={<FolderOpen size={ICON_SIZE.sm} />}
-                  onClick={browseRemoteFiles}
-                  data-testid="file-browser-placeholder-browse-remote"
-                >
-                  Browse remote files
-                </Button>
-              ) : undefined
+              <FileBrowserStatusActions
+                placeholder={placeholder}
+                onBrowseRemoteFiles={browseRemoteFiles}
+              />
             }
             data-testid="file-browser-placeholder"
           />

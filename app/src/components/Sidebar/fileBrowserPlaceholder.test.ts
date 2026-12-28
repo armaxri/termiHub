@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { ConnectionTypeInfo } from "@/services/api";
 import {
+  fileBrowserPlaceholderActions,
   fileBrowserPlaceholderDescription,
   fileBrowserPlaceholderTitle,
   resolveFileBrowserPlaceholder,
@@ -159,5 +160,60 @@ describe("resolveFileBrowserPlaceholder (#5299)", () => {
       })
     );
     expect(p.kind).toBe("unavailable");
+  });
+});
+
+describe("fileBrowserPlaceholderActions (#9875)", () => {
+  // Every status placeholder offers a way on, and "this computer" is one of them.
+  const cases: [FileBrowserStatusPlaceholder, string[]][] = [
+    [{ kind: "unsupported", typeLabel: "Serial" }, ["browse-local"]],
+    [{ kind: "disabled", by: "setting" }, ["file-browser-setting", "browse-local"]],
+    [{ kind: "disabled", by: "connection" }, ["browse-local"]],
+    [{ kind: "agent-disabled", agentId: "a-1" }, ["edit-agent", "browse-local"]],
+    [{ kind: "connecting" }, ["browse-local"]],
+    [{ kind: "transfer-view" }, ["browse-local"]],
+    [{ kind: "remote-files-ready", host: "nas" }, ["browse-remote", "browse-local"]],
+    [{ kind: "remote-files-unavailable", reason: "noRoute" }, ["browse-local"]],
+    [{ kind: "unavailable" }, ["browse-local"]],
+  ];
+
+  it.each(cases)("%j offers %j", (placeholder, actions) => {
+    expect(fileBrowserPlaceholderActions(placeholder)).toEqual(actions);
+  });
+
+  it("covers every status placeholder kind", () => {
+    const kinds = new Set(cases.map(([p]) => p.kind));
+    expect(kinds.size).toBe(8);
+  });
+});
+
+describe("the disabled placeholder's cause (#9875)", () => {
+  it("blames the global setting when the connection has no override", () => {
+    const p = resolveFileBrowserPlaceholder(
+      input({ connectionType: "ssh", fileBrowserEnabled: false })
+    );
+    expect(p).toEqual({ kind: "disabled", by: "setting" });
+  });
+
+  it("blames the connection when its own override turns browsing off", () => {
+    const p = resolveFileBrowserPlaceholder(
+      input({
+        connectionType: "ssh",
+        fileBrowserEnabled: false,
+        connectionTurnsFileBrowserOff: true,
+      })
+    );
+    expect(p).toEqual({ kind: "disabled", by: "connection" });
+  });
+
+  it("blames the global setting for an agent session", () => {
+    const p = resolveFileBrowserPlaceholder(
+      input({
+        connectionType: "remote-session",
+        fileBrowserEnabled: false,
+        agentTypeInfo: type("shell", "Shell", true),
+      })
+    );
+    expect(p).toEqual({ kind: "disabled", by: "setting" });
   });
 });

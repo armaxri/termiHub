@@ -11,6 +11,8 @@ import { setupAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { setupFileBrowsersRegion } from "@/test/fileBrowsersRegionTestHarness";
 import { flushAsync } from "@/test/flushAsync";
 import { seedLayoutState } from "@/test/layoutState";
+import { seedSettings, setupSettingsRegion } from "@/test/settingsRegionTestHarness";
+import { settingAnchor } from "@/components/Settings/settingsAnchors";
 import { FileBrowser } from "./FileBrowser";
 import { FILE_BROWSER_PURPOSE } from "./fileBrowserPlaceholder";
 import { TooltipProvider } from "@/components/ui";
@@ -47,6 +49,7 @@ let root: Root;
 
 setupAgentsRegion();
 setupFileBrowsersRegion();
+setupSettingsRegion();
 
 const SERIAL: ConnectionTypeInfo = {
   typeId: "serial",
@@ -56,9 +59,23 @@ const SERIAL: ConnectionTypeInfo = {
   capabilities: { monitoring: false, fileBrowser: false, resize: false, persistent: false },
 } as ConnectionTypeInfo;
 
+const SSH: ConnectionTypeInfo = {
+  typeId: "ssh",
+  displayName: "SSH",
+  icon: "ssh",
+  schema: { groups: [] },
+  capabilities: { monitoring: true, fileBrowser: true, resize: true, persistent: false },
+} as ConnectionTypeInfo;
+
+/** Make `tab` the one active tab. */
+function seedTab(tab: TerminalTab) {
+  const panel: LeafPanel = { type: "leaf", id: tab.panelId, tabs: [tab], activeTabId: tab.id };
+  seedLayoutState({ activePanelId: tab.panelId, rootPanel: panel });
+}
+
 /** Make a serial terminal tab active. */
 function seedSerialTab() {
-  const tab: TerminalTab = {
+  seedTab({
     id: "serial-tab",
     sessionId: "serial-1",
     title: "Serial /dev/ttyUSB0",
@@ -67,13 +84,25 @@ function seedSerialTab() {
     config: { type: "serial", config: { port: "/dev/ttyUSB0" } },
     panelId: "panel-1",
     isActive: true,
-  };
-  const panel: LeafPanel = { type: "leaf", id: tab.panelId, tabs: [tab], activeTabId: tab.id };
-  seedLayoutState({ activePanelId: tab.panelId, rootPanel: panel });
+  });
+}
+
+/** Make an SSH tab active: `sessionId` null while it connects. */
+function seedSshTab(sessionId: string | null, config: Record<string, unknown> = {}) {
+  seedTab({
+    id: "ssh-tab",
+    sessionId,
+    title: "build-host",
+    connectionType: "ssh",
+    contentType: "terminal",
+    config: { type: "ssh", config: { host: "build-host", ...config } },
+    panelId: "panel-1",
+    isActive: true,
+  });
 }
 
 async function renderBrowser() {
-  useAppStore.setState({ sidebarView: "files", connectionTypes: [SERIAL] });
+  useAppStore.setState({ sidebarView: "files", connectionTypes: [SERIAL, SSH] });
   await act(async () => {
     root.render(
       <TooltipProvider delayDuration={0}>
@@ -124,11 +153,61 @@ describe("FileBrowser — empty states (#5299)", () => {
     expect(addLocalShellTab).toHaveBeenCalledWith();
   });
 
-  it("names an unsupported connection type and offers no action", async () => {
+  it("names an unsupported connection type and offers Browse this computer (#9875)", async () => {
     seedSerialTab();
     await renderBrowser();
     const placeholder = q("file-browser-placeholder");
     expect(placeholder?.textContent).toContain("Serial connections have no file system");
     expect(q("file-browser-placeholder-new-terminal")).toBeNull();
+    expect(q("file-browser-placeholder-browse-local")?.textContent).toBe("Browse this computer");
+  });
+
+  it("browses this computer from a status placeholder (#9875)", async () => {
+    const setFileBrowserMode = vi.fn();
+    seedSerialTab();
+    await renderBrowser();
+    act(() => useAppStore.setState({ setFileBrowserMode }));
+    await act(async () => {
+      q("file-browser-placeholder-browse-local")?.click();
+    });
+    expect(setFileBrowserMode).toHaveBeenCalledWith("local");
+  });
+
+  it("offers Browse this computer while the connection opens (#9875)", async () => {
+    seedSshTab(null);
+    await renderBrowser();
+    expect(q("file-browser-placeholder")?.textContent).toContain(
+      "Waiting for the connection to open"
+    );
+    expect(q("file-browser-placeholder-browse-local")).not.toBeNull();
+  });
+
+  it("opens the File browser setting when the setting turned browsing off (#9875)", async () => {
+    const openSettingsTab = vi.fn();
+    seedSettings({ fileBrowserEnabled: false });
+    seedSshTab("ssh-1");
+    useAppStore.setState({ openSettingsTab });
+    await renderBrowser();
+    expect(q("file-browser-placeholder")?.textContent).toContain(
+      "File browsing is turned off for this connection"
+    );
+    expect(q("file-browser-placeholder-browse-local")).not.toBeNull();
+    await act(async () => {
+      q("file-browser-placeholder-file-browser-setting")?.click();
+    });
+    expect(openSettingsTab).toHaveBeenCalledWith({
+      category: "connection-defaults",
+      section: settingAnchor("fileBrowser"),
+    });
+  });
+
+  it("offers no setting when the connection itself turns browsing off (#9875)", async () => {
+    seedSshTab("ssh-1", { enableFileBrowser: false });
+    await renderBrowser();
+    expect(q("file-browser-placeholder")?.textContent).toContain(
+      "File browsing is turned off for this connection"
+    );
+    expect(q("file-browser-placeholder-file-browser-setting")).toBeNull();
+    expect(q("file-browser-placeholder-browse-local")).not.toBeNull();
   });
 });
