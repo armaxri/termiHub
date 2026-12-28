@@ -71,6 +71,12 @@ describe("Plugins list: focus after an uninstall (#9846)", () => {
   });
 
   afterEach(() => {
+    // Focus taken elsewhere ends any focus rescue still watching, so no timer
+    // of it outlives the test (#9846).
+    const elsewhere = document.createElement("button");
+    document.body.appendChild(elsewhere);
+    elsewhere.focus();
+    elsewhere.remove();
     act(() => root.unmount());
     container.remove();
   });

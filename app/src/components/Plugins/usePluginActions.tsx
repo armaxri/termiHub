@@ -6,7 +6,8 @@ import { useLayoutRenderTree } from "@/store/layoutSelectors";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import type { InstalledPlugin } from "@/types/plugin";
 import { withLoggedFallback } from "@/utils/loggedFallback";
-import { captureDeleteFocus, followDeleteFocus, type DeleteFocus } from "@/utils/deleteFocus";
+import { captureDeleteFocus, type DeleteFocus } from "@/utils/deleteFocus";
+import { rescueFocusAfterRemoval } from "@/utils/treeRowKeys";
 import {
   countPluginSavedConnections,
   countPluginSessions,
@@ -16,9 +17,11 @@ import {
 
 /**
  * The Plugins list, looked up afresh: it stays rendered when its last row
- * goes, holding the empty state instead (#9846).
+ * goes, holding the empty state instead (#9846). `null` once there is no
+ * document (a torn-down window or test), which ends the focus watch.
  */
-const pluginList = (): Element | null => document.querySelector('[data-testid="plugin-list"]');
+const pluginList = (): Element | null =>
+  typeof document === "undefined" ? null : document.querySelector('[data-testid="plugin-list"]');
 
 /** What {@link usePluginActions} returns. */
 export interface PluginActions {
@@ -80,7 +83,9 @@ export function usePluginActions(): PluginActions {
   // tab, and its confirmation toast must not land in the closing dialog's
   // status line. The loading toast shows the progress; a failure toasts its
   // reason. Focus then moves to the next row, the previous one, or the empty
-  // state (#9846); an uninstall has no Undo to bring it back.
+  // state (#9846). An uninstall has no Undo, so only the removal half of the
+  // shared path runs (`followDeleteFocus` would also watch ~7 s for an Undo):
+  // the rescue ends as soon as focus lands, or after its short window.
   const handleUninstall = () => {
     const plugin = uninstalling;
     const focus = deleteFocusRef.current;
@@ -94,7 +99,7 @@ export function usePluginActions(): PluginActions {
       "uninstall failed (the store toasted it)",
       "debug"
     );
-    if (focus) followDeleteFocus(focus, settled);
+    if (focus) rescueFocusAfterRemoval(focus.after, { settled });
     return settled;
   };
   const handleConfirmDisable = async () => {
