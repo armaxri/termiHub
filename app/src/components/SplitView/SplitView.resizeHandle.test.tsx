@@ -119,6 +119,23 @@ describe("split resize handle (#3693)", () => {
     expect(document.activeElement).toBe(handle);
   });
 
+  // The hint goes through the shared Tooltip, so keyboard focus shows it too,
+  // and the handle keeps its accessible name (#9917).
+  it("shows its hint in the shared tooltip on keyboard focus, not a native title (#9917)", async () => {
+    seedSplit("horizontal");
+    await act(async () => {
+      root.render(<App />);
+    });
+    const handle = container.querySelector<HTMLElement>(".split-view__resize-handle")!;
+    expect(handle.hasAttribute("title")).toBe(false);
+    expect(handle.getAttribute("aria-label")).toBeTruthy();
+    await act(async () => handle.focus());
+    const tip = document.querySelector('[role="tooltip"]');
+    expect(tip?.textContent).toContain("Drag to resize, double-click to even out");
+    expect(tip?.textContent).toContain("arrow keys");
+    expect(handle.getAttribute("aria-describedby")).toBeTruthy();
+  });
+
   it("the app's sidebar handle is a keyboard separator too (#4329)", async () => {
     seedSplit("horizontal");
     await act(async () => {

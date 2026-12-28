@@ -26,9 +26,14 @@ export function componentSources(dir: string): string[] {
   return out;
 }
 
-/** Source without comments, so a doc comment naming `title=` does not count. */
+/**
+ * Source without comments, so a doc comment naming `title=` does not count. A
+ * block comment keeps its line breaks, so reported lines still match the file.
+ */
 function stripComments(source: string): string {
-  return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ""))
+    .replace(/(^|[^:])\/\/.*$/gm, "$1");
 }
 
 /**
