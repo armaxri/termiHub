@@ -1005,12 +1005,10 @@ for (const viewport of AGENT_FAILED_WINDOWS) {
       }));
       expect(seen.inPanel, "the agents chip stays in the bar").toBe(false);
       expect(seen.red, "the agents chip carries the red mark").toBe(true);
-      if (seen.compact) {
-        // Shrunk: the 1 failed agent, never the 3 connected beside a red mark.
-        expect(seen.visible).toEqual(["1"]);
-      } else {
-        expect(seen.visible.join(" ")).toBe("3 agents connected · 1 failed");
-      }
+      // At 800 px the busy bar has no room for its words: it shrinks.
+      expect(seen.compact, "the agents chip is in its short form").toBe(true);
+      // Shrunk: the 1 failed agent, never the 3 connected beside a red mark.
+      expect(seen.visible).toEqual(["1"]);
     });
   });
 }
