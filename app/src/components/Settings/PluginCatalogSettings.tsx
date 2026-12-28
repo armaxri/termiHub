@@ -5,10 +5,11 @@ import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { downloadPluginFromIndex, fetchPluginIndex } from "@/services/api";
 import type {
   PluginIndexEntryView,
+  PluginIndexError,
   PluginIndexResult,
   PluginIndexSignatureStatus,
 } from "@/types/plugin";
-import { Button, EmptyState, InlineStatus, SearchInput, toast } from "@/components/ui";
+import { Button, EmptyState, SearchInput, toast } from "@/components/ui";
 import { PluginInstallDialog } from "@/components/Plugins/PluginInstallDialog";
 import { reviewDownloadedPackage } from "@/components/Plugins/pluginDownloadReview";
 import { errorMessage } from "@/utils/errorMessage";
@@ -17,6 +18,9 @@ import { usePluginUpdateStore } from "@/plugins/pluginUpdateStore";
 import { PluginCatalogEntryCard } from "./PluginCatalogEntryCard";
 import { PluginUrlInstall } from "./PluginUrlInstall";
 import { PluginIndexUrlOverride } from "./PluginIndexUrlOverride";
+import { PluginIndexLoadError, toPluginIndexError } from "./PluginIndexLoadError";
+import { useProjectedSettings } from "@/store/useProjectedSettings";
+import { useSettingsSave } from "./settingsSave";
 import { usePluginFileInstall } from "@/components/Plugins/usePluginFileInstall";
 import "./PluginCatalogSettings.css";
 import { itemMatchesQuery } from "@/hooks/useListFilter";
@@ -31,7 +35,7 @@ type LoadState =
   | { phase: "idle" }
   | { phase: "loading" }
   | { phase: "loaded"; result: PluginIndexResult }
-  | { phase: "error"; error: string };
+  | { phase: "error"; error: PluginIndexError };
 
 /** The searchable fields of a catalog entry: name, id, author and description. */
 function catalogEntryFields(view: PluginIndexEntryView): ReadonlyArray<string> {
@@ -117,6 +121,8 @@ export function PluginCatalogSettings({
   revealUrlInstall = false,
 }: PluginCatalogSettingsProps = {}) {
   const plugins = useAppStore((s) => s.plugins);
+  const customIndexUrl = useProjectedSettings().pluginIndexUrl?.trim() || null;
+  const saveSettings = useSettingsSave();
 
   const [load, setLoad] = useState<LoadState>({ phase: "idle" });
   const [query, setQuery] = useState("");
@@ -139,11 +145,19 @@ export function PluginCatalogSettings({
       usePluginUpdateStore.getState().recordIndex(result);
       setLoad({ phase: "loaded", result });
     } catch (err) {
-      const error = errorMessage(err);
-      frontendLog("plugin_catalog", `Loading the plugin index failed: ${errorMessage(error)}`);
+      const error = toPluginIndexError(err);
+      frontendLog(
+        "plugin_catalog",
+        `Loading the plugin index failed (${error.kind}): ${error.message}`
+      );
       setLoad({ phase: "error", error });
     }
   }, []);
+
+  // A failed load from a custom index: go back to the default one and load it.
+  const handleUseDefaultIndex = useCallback(async () => {
+    if (await saveSettings((s) => ({ ...s, pluginIndexUrl: undefined }))) await handleLoad();
+  }, [saveSettings, handleLoad]);
 
   const handleInstall = useCallback(
     async (view: PluginIndexEntryView) => {
@@ -246,11 +260,11 @@ export function PluginCatalogSettings({
 
         {load.phase === "loading" && <EmptyState loading title="Loading plugin index…" />}
         {load.phase === "error" && (
-          <InlineStatus
-            kind="error"
-            role="alert"
-            message={load.error}
-            testId="plugin-catalog-error"
+          <PluginIndexLoadError
+            error={load.error}
+            customIndexUrl={customIndexUrl}
+            onRetry={() => void handleLoad()}
+            onUseDefault={() => void handleUseDefaultIndex()}
           />
         )}
         {load.phase === "loaded" && (
