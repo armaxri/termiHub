@@ -6,13 +6,14 @@
  * dropped link reads identically wherever it happens:
  *
  * - heading: {@link RECONNECTING_HEADING} ("Reconnecting…", from the one
- *   connection-state map, #6159);
+ *   connection-state map, #6159), or {@link reconnectingHeading}
+ *   ("Reconnecting to db…") where the screen shows no host chip (#9771);
  * - progress: {@link reconnectAttemptLabel} ("Attempt 3 of 10"), the budget being
  *   the shared `RECONNECT_POLICY.maxAttempts`;
  * - monitoring: one badge at a time, by {@link monitorStatusBadge}'s precedence.
  */
 import type { MonitorStatus } from "@/types/monitoring";
-import { connectionStateHeading } from "@/utils/connectionStateCopy";
+import { busyConnectHeading, connectionStateHeading } from "@/utils/connectionStateCopy";
 
 /**
  * Prefix of the line that says why a reconnect loop's last attempt failed
@@ -23,6 +24,17 @@ export const LAST_ATTEMPT_PREFIX = "Last attempt:";
 
 /** The heading shown while an automatic reconnect loop is running. */
 export const RECONNECTING_HEADING = connectionStateHeading("reconnecting");
+
+/**
+ * The heading of a reconnect screen that names its host (#9771): "Reconnecting
+ * to db…", worded like the connect headline ("Connecting to db…",
+ * `connectStageHeading`). A busy screen shows no host chip, so the headline
+ * names the host; the announcement leads with it too.
+ */
+export function reconnectingHeading(target: string): string {
+  const heading = busyConnectHeading(target, true);
+  return heading.endsWith("…") ? heading : `${heading}…`;
+}
 
 /**
  * The attempt-progress label for a running reconnect loop: `Attempt n of N`, or

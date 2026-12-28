@@ -5,12 +5,21 @@ import {
   isFrozenMonitorBadge,
   monitorStatusBadge,
   reconnectAttemptLabel,
+  reconnectingHeading,
 } from "./reconnectStatus";
+import { connectStageHeading } from "./connectionStateCopy";
 import { RECONNECT_POLICY } from "./reconnectBackoff";
 
 describe("reconnectStatus — shared wording (#3730)", () => {
   it("uses one heading for every reconnecting surface", () => {
     expect(RECONNECTING_HEADING).toBe("Reconnecting…");
+  });
+
+  it("names the host it reconnects to, worded like the connect headline (#9771)", () => {
+    expect(reconnectingHeading("desk.example")).toBe("Reconnecting to desk.example…");
+    expect(reconnectingHeading("db")).toBe(
+      connectStageHeading("db", "connect").replace(/^Connecting/, "Reconnecting")
+    );
   });
 
   it("labels attempt progress against the shared budget", () => {
