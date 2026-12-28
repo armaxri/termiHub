@@ -9,6 +9,12 @@ import {
 
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 
+const toastFailure = vi.hoisted(() => vi.fn());
+vi.mock("@/components/ui/Toast/toast", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/ui/Toast/toast")>();
+  return { ...actual, toast: { ...actual.toast, failure: toastFailure } };
+});
+
 function Harness({
   opts,
   onResult,
@@ -37,6 +43,7 @@ describe("useNetworkTask", () => {
         c.register(unlisten);
       }),
       logScope: "test",
+      toolName: "test",
       ...overrides,
     };
     act(() => {
@@ -181,6 +188,31 @@ describe("useNetworkTask", () => {
     expect(opts.cancel).toHaveBeenCalledWith("task-1");
     expect(latest.status).toBe("canceled");
     expect(unlisten).toHaveBeenCalledTimes(1);
+  });
+
+  it("a failed stop keeps the run going and says the stop failed (#9810)", async () => {
+    const cancel = vi.fn(() => Promise.reject(new Error("agent unreachable")));
+    const { unlisten } = mount({ cancel, toolName: "trace" });
+    await act(async () => {
+      await latest.run();
+    });
+    await act(async () => {
+      await latest.stop();
+    });
+    expect(cancel).toHaveBeenCalledWith("task-1");
+    // The run may still be going: never claim it stopped.
+    expect(latest.status).toBe("running");
+    expect(unlisten).not.toHaveBeenCalled();
+    expect(toastFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Couldn't stop the trace" })
+    );
+    // A retried Stop still reaches the same task.
+    cancel.mockImplementationOnce(() => Promise.resolve());
+    await act(async () => {
+      await latest.stop();
+    });
+    expect(cancel).toHaveBeenLastCalledWith("task-1");
+    expect(latest.status).toBe("canceled");
   });
 
   it("stop is a no-op when nothing is running", async () => {
