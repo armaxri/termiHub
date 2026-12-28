@@ -6,4 +6,4 @@
   connection connects it, with the same warnings as the sidebar, and the remote pane switches
   to it once it is up, even when another connection is already open (#9744).
 
-<!-- system-test-gap: #9746 needs a real SSH server; covered by vitest and the remote picker visual check -->
+<!-- system-test: tests/system/tests/test_transfer_view_live.py -->

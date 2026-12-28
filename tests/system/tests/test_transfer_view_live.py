@@ -11,7 +11,13 @@ native sshd fixture, #5421, #5449) and checks the bytes, not just the listing:
 - **cancel a large transfer** — a 2 GiB upload cancelled from its row settles on
   ``cancelled`` and never reaches the host at full size;
 - **close the SSH tab, then re-pick a remote** — the view outlives its session,
-  asks for a remote, and browses the one picked from the header.
+  asks for a remote, and browses the one picked from the header;
+- **pick a saved connection from the picker** (#9744, #9746) — typing part of a
+  saved connection's name narrows the picker to it in the **Saved** group;
+  picking it connects it and the pane pairs with the new session. A plain-FTP
+  saved connection shows the insecure-FTP warning first: Cancel leaves the
+  pairing as it was, and "Connect anyway" lets go of it and waits for the
+  FTP connection.
 
 The view is opened the way a user does: the SFTP browser's "Open dual-pane
 transfer view" button. The local pane is pointed at a fresh temp dir (removed
@@ -22,12 +28,14 @@ path is a unique name in the test user's home, removed afterwards.
 from __future__ import annotations
 
 import shutil
+import socket
 import tempfile
 from pathlib import Path
 
 import pytest
 
 from termihub_harness import (
+    BridgeError,
     ConnectionsUi,
     ComposeFixtureFailed,
     ContainerRuntimeUnavailable,
@@ -36,6 +44,8 @@ from termihub_harness import (
     ProjectionHarness,
     SftpUi,
     SidebarUi,
+    SSH_HOST,
+    SSH_PASSWORD_PORT,
     SSH_USERNAME,
     SshUi,
     SystemTest,
@@ -57,9 +67,30 @@ LARGE_BYTES = 2 * 1024 * 1024 * 1024
 OPEN_TRANSFER_VIEW = "file-browser-open-transfer-view"
 VIEW = "transfer-view"
 NO_REMOTE = "transfer-view-no-remote"
+WAITING_REMOTE = "transfer-view-waiting-remote"
 REMOTE_PICKER = "transfer-view-remote-picker"
 COPY_TO_REMOTE = "transfer-view-copy-to-remote"
 CANCEL = "transfer-cancel"
+INSECURE_FTP_WARNING = "insecure-ftp-warning"
+WARNING_CANCEL = "confirm-dialog-cancel"
+WARNING_CONFIRM = "confirm-dialog-confirm"
+
+
+def picker_tab_option(tab_id: str) -> str:
+    """The remote picker's option value for an open tab (``TransferRemotePicker``)."""
+    return f"tab:{tab_id}"
+
+
+def picker_saved_option(connection_id: str) -> str:
+    """The remote picker's option value for a saved connection (#9744)."""
+    return f"saved:{connection_id}"
+
+
+def closed_local_port() -> int:
+    """A localhost TCP port nothing listens on: a connect to it is refused."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
 @pytest.mark.usefixtures("ssh_password_fixtures")
@@ -197,6 +228,23 @@ class TestTransferViewLive(
         queue = (cache.get("view") or {}).get("queue") or {}
         return next((e for e in queue.values() if e.get("path") == remote_path), None)
 
+    def _paired_remote(self, view: str) -> str | None:
+        """The tab the view's remote pane is paired with, from its tab meta."""
+        try:
+            content = self.driver.get_state("tabContent") or {}
+        except BridgeError:
+            return None
+        meta = (content.get(view) or {}).get("transferViewMeta") or {}
+        return meta.get("remoteTabId")
+
+    def _picker_shows(self, query: str) -> list[str]:
+        """Type ``query`` into the remote picker; return the options it then lists."""
+        self.driver.type(REMOTE_PICKER, query)
+        return self.wait(
+            lambda: self.driver.select_options(REMOTE_PICKER) or None,
+            what=f"the remote picker to list matches for {query!r}",
+        )
+
     # -- tests -------------------------------------------------------------------
     def test_arrow_uploads_the_selected_local_file(self):
         name = f"{unique_name('tv-up')}.txt"
@@ -288,6 +336,93 @@ class TestTransferViewLive(
         second = self._connect()
         self.switch_to_tab(view)
         self.wait(lambda: self.driver.exists(VIEW), what="the transfer view")
-        self.driver.select(REMOTE_PICKER, second)
+        self.driver.select(REMOTE_PICKER, picker_tab_option(second))
         self.wait(lambda: not self.driver.exists(NO_REMOTE), what="the picked remote to attach")
         self.wait_for_transfer_pane_row("remote", name)
+
+    def test_picking_a_saved_connection_connects_and_pairs_it(self):
+        name = f"{unique_name('tv-pick')}.txt"
+        self._host.write_file(self._remote(name), "picked\n", user=SSH_USERNAME)
+        # Saved, not open: the picker lists both in its Saved group. The FTP
+        # one points at a closed port, so its connect never pairs.
+        saved_ssh = unique_name("tv-saved")
+        self.create_ssh_connection(
+            saved_ssh, host=SSH_HOST, port=SSH_PASSWORD_PORT, username=SSH_USERNAME
+        )
+        ssh_id = self.require_stable_connection(saved_ssh)["id"]
+        saved_ftp = unique_name("tv-ftp")
+        self.create_ftp_connection(
+            saved_ftp, host="127.0.0.1", port=closed_local_port(), anonymous=True
+        )
+        ftp_id = self.require_stable_connection(saved_ftp)["id"]
+
+        first = self._open_view()
+        view = self._view_tab_id()
+        self.wait(lambda: self._paired_remote(view) == first, what="the view to pair the SSH tab")
+
+        # Typing part of the saved name narrows the picker to it, in Saved.
+        shown = self._picker_shows("tv-saved")
+        assert picker_saved_option(ssh_id) in shown, f"the saved SSH connection is missing: {shown}"
+        assert picker_tab_option(first) not in shown, f"the open tab should not match: {shown}"
+        assert picker_saved_option(ftp_id) not in shown, f"the FTP one should not match: {shown}"
+
+        # Picking it connects it (the sidebar's password prompt), then pairs.
+        before = set(self.tab_ids())
+        self.wait(
+            lambda: self._try_select(REMOTE_PICKER, picker_saved_option(ssh_id)),
+            what="the saved SSH connection to pick",
+        )
+        self.handle_password_prompt()
+        second = self.wait(
+            lambda: next((t for t in self.tab_ids() if t not in before), None),
+            what="the picked connection's SSH tab",
+        )
+        self.switch_to_tab(view)
+        self.wait(lambda: self.driver.exists(VIEW), what="the transfer view")
+        self.wait(
+            lambda: self._paired_remote(view) == second,
+            what="the view to pair the new session",
+        )
+        self.wait(
+            lambda: self.driver.get_value(REMOTE_PICKER) == saved_ssh,
+            what="the picker to name the new session",
+        )
+        self.wait_for_transfer_pane_row("remote", name)
+
+        # A plain-FTP pick asks first; Cancel leaves the pairing as it was.
+        tabs = set(self.tab_ids())
+        self._picker_shows("tv-ftp")
+        self.wait(
+            lambda: self._try_select(REMOTE_PICKER, picker_saved_option(ftp_id)),
+            what="the saved FTP connection to pick",
+        )
+        self.wait(lambda: self.driver.exists(INSECURE_FTP_WARNING), what="the insecure-FTP warning")
+        assert set(self.tab_ids()) == tabs, "the FTP connection opened before the warning"
+        self.driver.click(WARNING_CANCEL)
+        self.wait(
+            lambda: not self.driver.exists(INSECURE_FTP_WARNING), what="the warning to close"
+        )
+        assert set(self.tab_ids()) == tabs, "Cancel still opened the FTP connection"
+        assert self._paired_remote(view) == second, "Cancel changed the pairing"
+        assert self.driver.get_value(REMOTE_PICKER) == saved_ssh
+        assert self.transfer_pane_row_exists("remote", name)
+
+        # "Connect anyway" lets go of the paired session and waits for the FTP
+        # connection, which never comes up (its port is closed).
+        self.wait(
+            lambda: self._try_select(REMOTE_PICKER, picker_saved_option(ftp_id)),
+            what="the saved FTP connection to pick again",
+        )
+        self.wait(lambda: self.driver.exists(INSECURE_FTP_WARNING), what="the insecure-FTP warning")
+        self.driver.click(WARNING_CONFIRM)
+        self.wait(
+            lambda: next((t for t in self.tab_ids() if t not in tabs), None),
+            what="the FTP connection's tab",
+        )
+        self.switch_to_tab(view)
+        self.wait(
+            lambda: self.driver.exists(WAITING_REMOTE)
+            and self.driver.get_text(WAITING_REMOTE) == f"Waiting for {saved_ftp} to connect.",
+            what="the pane to wait for the FTP connection",
+        )
+        assert self._paired_remote(view) is None, "the pane kept the SSH pairing"
