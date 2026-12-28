@@ -23,7 +23,7 @@ import {
 import type { NamedCredential } from "@/types/generated/NamedCredential";
 import type { NamedCredentialEntry } from "@/types/generated/NamedCredentialEntry";
 import type { NamedCredentialUsage } from "@/types/generated/NamedCredentialUsage";
-import { credentialStorageOffText } from "@/utils/credentialStorageCopy";
+import { useSharedCredentialStore } from "@/hooks/useSharedCredentialStore";
 import {
   kindLabel,
   SharedCredentialDialog,
@@ -70,8 +70,7 @@ interface InUseShown extends SharedCredentialInUse {
  * opens the same in-use dialog.
  */
 export function SharedCredentialsSettings() {
-  const credentialStoreStatus = useAppStore((s) => s.credentialStoreStatus);
-  const requestUnlock = useAppStore((s) => s.requestUnlock);
+  const { storageOff, unavailable, ensureUnlocked } = useSharedCredentialStore();
   const { entries } = useNamedCredentials();
   const [dialog, setDialog] = useState<SharedCredentialDialogMode | null>(null);
   const [pendingDelete, setPendingDelete] = useState<NamedCredential | null>(null);
@@ -79,23 +78,6 @@ export function SharedCredentialsSettings() {
   // The row to focus once the in-use dialog is gone (#9755).
   const refocusRef = useRef<string | null>(null);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
-
-  const mode = credentialStoreStatus?.mode ?? "none";
-  const status = credentialStoreStatus?.status;
-  // With passwords not saved the section collapses to its heading and the
-  // one storage-off line: no paragraph about a feature that cannot work (#5875).
-  const storageOff = mode === "none";
-  const unavailable =
-    mode === "none"
-      ? credentialStorageOffText("use shared credentials")
-      : mode === "master_password" && status === "unavailable"
-        ? "Set up a master password first."
-        : null;
-
-  const ensureUnlocked = useCallback(async (): Promise<boolean> => {
-    if (mode === "master_password" && status === "locked") return await requestUnlock();
-    return true;
-  }, [mode, status, requestUnlock]);
 
   const open = useCallback(
     async (next: SharedCredentialDialogMode) => {
