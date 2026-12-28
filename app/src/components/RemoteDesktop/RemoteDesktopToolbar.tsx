@@ -305,14 +305,18 @@ export function RemoteDesktopToolbar({
         data-revealed={revealed ? "true" : undefined}
         data-fit={fitLevel}
       >
-        <span className="rd-toolbar__host" title={host}>
-          <ConnectionTypeIcon
-            type={protocol}
-            size={ICON_SIZE.sm}
-            aria-hidden={fit.hostIconOnly || undefined}
-          />
-          {fit.hostIconOnly ? <span className="sr-only">{host}</span> : host}
-        </span>
+        {/* The host names itself in the shared Tooltip (#9770): at the narrow
+            fit levels only its type glyph is left in the bar. */}
+        <Tooltip content={host} side="bottom">
+          <span className="rd-toolbar__host">
+            <ConnectionTypeIcon
+              type={protocol}
+              size={ICON_SIZE.sm}
+              aria-hidden={fit.hostIconOnly || undefined}
+            />
+            {fit.hostIconOnly ? <span className="sr-only">{host}</span> : host}
+          </span>
+        </Tooltip>
         {viewOnly && (
           // A status chip, so it stands with the host, before the actions:
           // Disconnect stays the last control in every state (#8477).

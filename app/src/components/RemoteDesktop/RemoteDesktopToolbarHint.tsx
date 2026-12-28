@@ -1,9 +1,10 @@
 import { Keyboard } from "lucide-react";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { Shortcut } from "@/components/ui/KeyCap";
+import { Tooltip } from "@/components/ui/Tooltip";
 import type { CommandKeyMode } from "./keyboardInput";
 
-/** The keyboard hint's ⌘ note (#6930): short in the bar, spelled out on hover. */
+/** The keyboard hint's ⌘ note (#6930): short in the bar, spelled out in its tooltip. */
 const COMMAND_KEY_NOTE: Record<CommandKeyMode, { label: string; short: string; title: string }> = {
   ctrl: {
     label: "⌘ = Ctrl",
@@ -48,7 +49,8 @@ const FULLSCREEN_NOTE = ". Exit full screen is on this toolbar";
 /**
  * Where the keyboard goes (#5836): to termiHub until the desktop is clicked, or
  * to the remote desktop with the chord that releases it — plus what ⌘ sends on
- * macOS (#6930).
+ * macOS (#6930). The full explanation opens in the shared Tooltip below the
+ * toolbar (#9770), on hover and on keyboard focus, never a native `title`.
  */
 export function RemoteDesktopToolbarHint({
   captured,
@@ -63,51 +65,63 @@ export function RemoteDesktopToolbarHint({
 
   if (!captured) {
     return (
-      <span
-        className={`rd-toolbar__hint${compact ? " rd-toolbar__hint--compact" : ""}`}
-        title={`Click the remote desktop to type into it; press ${releaseChord} to release it again${fullscreenNote}`}
-        data-testid="remote-desktop-release-hint"
-        data-state="released"
+      <Tooltip
+        side="bottom"
+        content={`Click the remote desktop to type into it; press ${releaseChord} to release it again${fullscreenNote}`}
       >
-        {compact ? (
-          <>
-            <Keyboard size={ICON_SIZE.sm} aria-hidden />
-            <span aria-hidden>To termiHub</span>
-            <span className="sr-only">{RELEASED_TEXT}</span>
-          </>
-        ) : (
-          RELEASED_TEXT
-        )}
-      </span>
+        <span
+          className={`rd-toolbar__hint${compact ? " rd-toolbar__hint--compact" : ""}`}
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable so a keyboard user can open its tooltip (WCAG 1.4.13); the tooltip becomes its description
+          tabIndex={0}
+          data-testid="remote-desktop-release-hint"
+          data-state="released"
+        >
+          {compact ? (
+            <>
+              <Keyboard size={ICON_SIZE.sm} aria-hidden />
+              <span aria-hidden>To termiHub</span>
+              <span className="sr-only">{RELEASED_TEXT}</span>
+            </>
+          ) : (
+            RELEASED_TEXT
+          )}
+        </span>
+      </Tooltip>
     );
   }
 
   const showNote = commandNote !== null && !hideCommandNote;
   return (
-    <span
-      className={`rd-toolbar__hint rd-toolbar__hint--captured${compact ? " rd-toolbar__hint--compact" : ""}`}
-      title={
+    <Tooltip
+      side="bottom"
+      content={
         (commandNote
           ? `${commandNote.title}. Press ${releaseChord} to return keyboard focus to termiHub`
           : `Press ${releaseChord} to return keyboard focus to termiHub`) + fullscreenNote
       }
-      data-testid="remote-desktop-release-hint"
-      data-state="captured"
-      data-command-key={commandKey ?? undefined}
     >
-      <Keyboard size={ICON_SIZE.sm} aria-hidden />
-      {compact ? <span className="sr-only">Keyboard to remote · </span> : "Keyboard to remote · "}
-      {compact && <span aria-hidden>To remote · </span>}
-      {showNote && (
-        <>
-          <span data-testid="remote-desktop-command-hint">
-            {compact ? commandNote.short : commandNote.label}
-          </span>{" "}
-          ·{" "}
-        </>
-      )}
-      {commandNote && !showNote && <span className="sr-only">{commandNote.label} · </span>}
-      <Shortcut keys={releaseChord} /> release
-    </span>
+      <span
+        className={`rd-toolbar__hint rd-toolbar__hint--captured${compact ? " rd-toolbar__hint--compact" : ""}`}
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable so a keyboard user can open its tooltip (WCAG 1.4.13); the tooltip becomes its description
+        tabIndex={0}
+        data-testid="remote-desktop-release-hint"
+        data-state="captured"
+        data-command-key={commandKey ?? undefined}
+      >
+        <Keyboard size={ICON_SIZE.sm} aria-hidden />
+        {compact ? <span className="sr-only">Keyboard to remote · </span> : "Keyboard to remote · "}
+        {compact && <span aria-hidden>To remote · </span>}
+        {showNote && (
+          <>
+            <span data-testid="remote-desktop-command-hint">
+              {compact ? commandNote.short : commandNote.label}
+            </span>{" "}
+            ·{" "}
+          </>
+        )}
+        {commandNote && !showNote && <span className="sr-only">{commandNote.label} · </span>}
+        <Shortcut keys={releaseChord} /> release
+      </span>
+    </Tooltip>
   );
 }
