@@ -112,6 +112,7 @@ export function AutomationEditorHost() {
           automation={editing.automation}
           isNew={editing.isNew}
           step={editing.step}
+          atTriggers={editing.triggers}
           onClose={close}
           onSave={save}
         />

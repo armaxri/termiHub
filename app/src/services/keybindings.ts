@@ -1396,6 +1396,17 @@ export function formatBindingForDisplay(
   return formatComboForDisplay(combo, mac);
 }
 
+/**
+ * An automation's stored hotkey (`serializeCombo`'s text, e.g.
+ * `Shift+Alt+Cmd+K`) as every other key is shown (#9776): `Option+Shift+Cmd+K`
+ * on macOS, `Shift+Alt+Win+K` on Windows. Display only; the trigger keeps the
+ * stored text. An empty hotkey is empty.
+ */
+export function formatHotkeyForDisplay(binding: string, mac: boolean = isMac()): string {
+  const stored = binding.trim();
+  return stored === "" ? "" : formatBindingForDisplay(parseBinding(stored), mac);
+}
+
 /** Normalize key names for display. */
 function normalizeKeyDisplay(key: string): string {
   const MAP: Record<string, string> = {

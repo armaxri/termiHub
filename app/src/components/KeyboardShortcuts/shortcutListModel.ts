@@ -2,6 +2,7 @@ import {
   fnKeyNote,
   formatActionBindings,
   formatBindingForDisplay,
+  formatHotkeyForDisplay,
   getEffectiveCombo,
   isActionCustomized,
   isUnboundCombo,
@@ -9,12 +10,20 @@ import {
 } from "@/services/keybindings";
 import type { KeyBinding, ShortcutCategory, ShortcutScope } from "@/types/keybindings";
 import { isShortcutCategoryVisible } from "@/utils/experimentalTypes";
+import { compareNames } from "@/utils/locale";
+import type { Automation } from "@/types/generated/Automation";
+import { hotkeyBindings, triggersArmed } from "@/components/AutomationSidebar/automationRowInfo";
 import {
+  AUTOMATIONS_GROUP_LABEL,
   SHORTCUT_CATEGORY_LABELS,
   SHORTCUT_CATEGORY_ORDER,
   SHORTCUT_SCOPE_HINTS,
 } from "./shortcutCategories";
-import { bindingMatchesQuery, type BindingMatchOptions } from "./shortcutSearch";
+import {
+  bindingMatchesQuery,
+  shortcutMatchesQuery,
+  type BindingMatchOptions,
+} from "./shortcutSearch";
 import { UNSET_SHORTCUT_TEXT } from "./unsetShortcutText";
 
 /**
@@ -209,4 +218,58 @@ export function shortcutListModel(
       rows: rows.filter((r) => r.binding.category === category),
     }))
     .filter((g) => g.rows.length > 0);
+}
+
+/** An automation whose hotkey starts it (#9776), as the shortcut lists show it. */
+export interface AutomationShortcutRow {
+  automationId: string;
+  /** The automation's name. */
+  name: string;
+  /** Its hotkeys as stored, for a list that writes another platform's words. */
+  bindings: string[];
+  /** Its hotkeys on this platform, as every key is shown. */
+  keys: string[];
+}
+
+/** The last group of the overlay and the cheat sheet: the automations' hotkeys (#9776). */
+export interface AutomationShortcutGroup {
+  label: string;
+  rows: AutomationShortcutRow[];
+}
+
+/** Options of {@link automationShortcutGroup}. */
+export interface AutomationShortcutOptions {
+  /** The shortcut search; empty lists every row. */
+  query?: string;
+  /** The platform whose words the keys are in; the running one by default. */
+  mac?: boolean;
+}
+
+/**
+ * The automations' hotkeys as one read-only group after the app's shortcuts
+ * (#9776): each automation with a hotkey that starts it now (its triggers on),
+ * by name, its keys in the words every key is shown in. Found by its name, by
+ * "automation" and by its keys however they are written, as the other rows
+ * are. `null` when no automation has one, or none matches.
+ */
+export function automationShortcutGroup(
+  automations: readonly Automation[],
+  { query = "", mac }: AutomationShortcutOptions = {}
+): AutomationShortcutGroup | null {
+  const rows = automations
+    .map((a): AutomationShortcutRow => {
+      const bindings = triggersArmed(a) ? hotkeyBindings(a.triggers ?? []) : [];
+      return {
+        automationId: a.id,
+        name: a.name,
+        bindings,
+        keys: bindings.map((b) => formatHotkeyForDisplay(b, mac)),
+      };
+    })
+    .filter((row) => row.bindings.length > 0)
+    .filter((row) =>
+      shortcutMatchesQuery([row.name, "automation", AUTOMATIONS_GROUP_LABEL], row.keys, query)
+    )
+    .sort((a, b) => compareNames(a.name, b.name));
+  return rows.length > 0 ? { label: AUTOMATIONS_GROUP_LABEL, rows } : null;
 }

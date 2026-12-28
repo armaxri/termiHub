@@ -5,6 +5,7 @@ import {
   formatActionBindings,
   formatBindingForDisplay,
   formatComboForDisplay,
+  formatHotkeyForDisplay,
   isUnboundCombo,
 } from "@/services/keybindings";
 import { KeyBinding, KeyCombo } from "@/types/keybindings";
@@ -16,9 +17,11 @@ import {
   unsetShortcutsSentence,
 } from "@/components/KeyboardShortcuts/unsetShortcutText";
 import {
+  automationShortcutGroup,
   shortcutListModel,
   type ShortcutListRow,
 } from "@/components/KeyboardShortcuts/shortcutListModel";
+import type { Automation } from "@/types/generated/Automation";
 
 const CHEAT_SHEET_FILENAME = "termihub-shortcuts.html";
 
@@ -37,6 +40,11 @@ export interface CheatSheetOptions {
    * gated connection types, such as Remote Desktop, are left out (#5403).
    */
   experimental?: boolean;
+  /**
+   * The automation library (#9776): the ones with a hotkey are listed in a
+   * last "Automations" group. Omitted: none.
+   */
+  automations?: readonly Automation[];
 }
 
 /** Display text for a combo, or `null` for none / an explicit unbind (#8538). */
@@ -112,6 +120,36 @@ function actionCell(row: ShortcutListRow): string {
 }
 
 /**
+ * The automations' hotkeys as the sheet's last group (#9776), each platform
+ * column in its own words; empty when no automation has a hotkey.
+ */
+function automationsGroupHtml(
+  automations: readonly Automation[],
+  platforms: readonly boolean[],
+  tableHead: string
+): string {
+  const group = automationShortcutGroup(automations);
+  if (!group) return "";
+  const rows = group.rows
+    .map((row) => {
+      const cells = platforms
+        .map((mac) => {
+          const keys = row.bindings
+            .map((b) => `<kbd>${escapeHtml(formatHotkeyForDisplay(b, mac))}</kbd>`)
+            .join(" ");
+          return `<td class="key">${keys}</td>`;
+        })
+        .join("");
+      return `<tr><td class="action">${escapeHtml(row.name)}</td>${cells}</tr>`;
+    })
+    .join("");
+  return `<div class="group">
+          <h3>${escapeHtml(group.label)}</h3>
+          <table>${tableHead}<tbody>${rows}</tbody></table>
+        </div>`;
+}
+
+/**
  * Build a self-contained HTML document for the keyboard shortcut cheat sheet.
  *
  * @param platforms - `"current"` (default) for the running platform only, or
@@ -120,7 +158,7 @@ function actionCell(row: ShortcutListRow): string {
  */
 export function buildCheatSheetHtml(
   platforms: CheatSheetPlatforms = "current",
-  { experimental = false }: CheatSheetOptions = {}
+  { experimental = false, automations = [] }: CheatSheetOptions = {}
 ): string {
   // The one shortcut list (#9774): the groups, names, scope hints and
   // "Changed" marks of the overlay and Settings ▸ Keyboard.
@@ -140,27 +178,28 @@ export function buildCheatSheetHtml(
     ? '<thead><tr><th class="action">Action</th><th class="key">Win / Linux</th><th class="key">macOS</th></tr></thead>'
     : "";
 
-  const gridHtml = groups
-    .map((group) => {
-      const rows = group.rows
-        .map((row) => {
-          const keyCells = allPlatforms
-            ? `<td class="key">${keysCell(row, false)}</td>
+  const gridHtml =
+    groups
+      .map((group) => {
+        const rows = group.rows
+          .map((row) => {
+            const keyCells = allPlatforms
+              ? `<td class="key">${keysCell(row, false)}</td>
               <td class="key">${keysCell(row, true)}</td>`
-            : `<td class="key">${keysCell(row, isMac())}</td>`;
-          return `<tr>
+              : `<td class="key">${keysCell(row, isMac())}</td>`;
+            return `<tr>
               <td class="action">${actionCell(row)}</td>
               ${keyCells}
             </tr>`;
-        })
-        .join("");
+          })
+          .join("");
 
-      return `<div class="group">
+        return `<div class="group">
           <h3>${escapeHtml(group.label)}</h3>
           <table>${tableHead}<tbody>${rows}</tbody></table>
         </div>`;
-    })
-    .join("");
+      })
+      .join("") + automationsGroupHtml(automations, sheetPlatforms, tableHead);
 
   const hasChanged = groups.some((g) => g.rows.some((r) => r.changed));
   const footerNote = hasChanged

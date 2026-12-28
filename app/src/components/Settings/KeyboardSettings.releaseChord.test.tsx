@@ -268,7 +268,7 @@ describe("KeyboardSettings — experimental gate (#5365)", () => {
           .querySelector<HTMLElement>('[data-testid="keyboard-settings-export-pdf"]')
           ?.click();
       });
-      expect(exportCheatSheet).toHaveBeenCalledWith("current", { experimental });
+      expect(exportCheatSheet).toHaveBeenCalledWith("current", { experimental, automations: [] });
     }
   );
 });

@@ -1104,6 +1104,15 @@ shows it as **Not set**. The overlay,
 places and **Changed** marks; a search that finds nothing offers **Clear
 search** in both the overlay and Settings.
 
+The overlay and the saved cheat sheet end with an **Automations** group: each
+automation whose hotkey can start it (its triggers are on), with that hotkey.
+A search by name or by keys finds it there too. In the overlay, **Change**
+opens the automation's editor on its triggers. An automation's hotkey reads
+the same as every other key: <kbd>Option</kbd>+<kbd>Shift</kbd>+<kbd>Cmd</kbd>+<kbd>K</kbd>
+on macOS, <kbd>Win</kbd> (Windows) or <kbd>Super</kbd> (Linux) for that key
+elsewhere, in its row, its editor, the command palette (at the end of its
+row, where a command shows its key) and the overlay.
+
 Shortcuts are dispatched by where focus is. Copy, paste and select-all step
 aside when a text field or an editor (such as the built-in file editor) has
 focus, so that field handles the key itself; terminal-only actions such as find

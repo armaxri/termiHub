@@ -585,7 +585,10 @@ export function KeyboardSettings({
           size="sm"
           icon={<Download size={ICON_SIZE.sm} />}
           onClick={() =>
-            void exportCheatSheet(cheatSheetAllPlatforms ? "all" : "current", { experimental })
+            void exportCheatSheet(cheatSheetAllPlatforms ? "all" : "current", {
+              experimental,
+              automations,
+            })
           }
           data-testid="keyboard-settings-export-pdf"
         >

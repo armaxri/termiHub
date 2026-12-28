@@ -21,6 +21,7 @@ import { formatDayTime, formatRelativeTime } from "@/utils/formatters";
 import { automationRunTargets } from "./historyFormat";
 import { triggerBlocked } from "@/utils/triggerBlocked";
 import { joinWords } from "@/utils/joinWords";
+import { formatHotkeyForDisplay } from "@/services/keybindings";
 
 /** How many bound connection names a trigger lists before collapsing to "+N". */
 const MAX_SUMMARY_CONNECTIONS = 2;
@@ -64,9 +65,25 @@ export function triggersArmed(automation: Automation): boolean {
   return automation.triggersEnabled !== false;
 }
 
-/** The keys its hotkey triggers name. */
-function hotkeyBindings(triggers: readonly AutomationTrigger[]): string[] {
-  return triggers.flatMap((t) => (t.kind === "hotkey" && t.binding ? [t.binding] : []));
+/** The keys its hotkey triggers name, as stored. */
+export function hotkeyBindings(triggers: readonly AutomationTrigger[]): string[] {
+  return triggers.flatMap((t) => (t.kind === "hotkey" && t.binding.trim() ? [t.binding] : []));
+}
+
+/**
+ * The keys its hotkey triggers name, as every key is shown (#9776):
+ * "Option+Shift+Cmd+K" on macOS, never "Cmd" for the Windows key.
+ */
+function hotkeyTexts(triggers: readonly AutomationTrigger[]): string[] {
+  return hotkeyBindings(triggers).map((binding) => formatHotkeyForDisplay(binding));
+}
+
+/**
+ * The hotkeys that start the automation now, in display words (#9776): none
+ * while its triggers are off. The palette row and the shortcut lists show them.
+ */
+export function automationHotkeyTexts(automation: Automation): string[] {
+  return triggersArmed(automation) ? hotkeyTexts(automation.triggers ?? []) : [];
 }
 
 /** The bound connections' names, the first few listed and the rest counted. */
@@ -86,7 +103,8 @@ export function triggerSummary(automation: Automation, connectionName: Connectio
   const parts: string[] = [];
   for (const trigger of automation.triggers) {
     if (trigger.kind === "hotkey") {
-      if (trigger.binding) parts.push(`${triggerKindLabel("hotkey")} ${trigger.binding}`);
+      const keys = formatHotkeyForDisplay(trigger.binding);
+      if (keys) parts.push(`${triggerKindLabel("hotkey")} ${keys}`);
     } else if (watched.has(trigger)) {
       parts.push(
         `${triggerKindLabel(trigger.kind)} · ${connectionList(trigger.connectionIds, connectionName)}`
@@ -130,7 +148,7 @@ export function triggerPhrases(
   connectionName: ConnectionName
 ): string[] {
   return [
-    ...hotkeyBindings(triggers).map((keys) => tf("automation.trigger.hotkey", { keys })),
+    ...hotkeyTexts(triggers).map((keys) => tf("automation.trigger.hotkey", { keys })),
     ...boundTriggers(triggers).map((trigger) =>
       tf(TRIGGER_PHRASE[trigger.kind], {
         connections: connectionList(trigger.connectionIds, connectionName),

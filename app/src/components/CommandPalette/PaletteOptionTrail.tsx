@@ -6,6 +6,7 @@ import type { TabActivity } from "@/components/Terminal/tabActivity";
 import { favoriteToggleLabel } from "@/utils/connectionFavorites";
 import { connectTypeLabel } from "@/utils/connectStages";
 import { AGENT_ROW_ACTIONS } from "@/components/Sidebar/AgentNode/agentRowAction";
+import { automationHotkeyTexts } from "@/components/AutomationSidebar/automationRowInfo";
 import { t, tf } from "@/i18n/catalog";
 import { OpenTabTrail } from "./OpenTabTrail";
 import { PALETTE_TRAIL_SEPARATOR, PaletteTrail } from "./PaletteTrail";
@@ -121,13 +122,26 @@ export function PaletteOptionTrail({
           }
         />
       );
-    case "automation":
+    case "automation": {
+      // Its hotkey where a command shows its key, in the same words (#9776).
+      const [hotkey] = automationHotkeyTexts(entry.automation);
       return (
         <PaletteTrail
           target={automationTargetText(entry, context.runTarget, context.anyTerminal)}
           kind="Automation"
+          accelerator={
+            hotkey ? (
+              <span
+                className="command-palette__accelerator"
+                data-testid={`command-palette-hotkey-${entry.key}`}
+              >
+                {hotkey}
+              </span>
+            ) : null
+          }
         />
       );
+    }
     case "broadcast":
     case "broadcast-pick":
       return <PaletteTrail kind="Broadcast" />;

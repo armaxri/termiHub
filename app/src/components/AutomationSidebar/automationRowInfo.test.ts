@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Automation } from "@/types/generated/Automation";
 import type { ScheduleView } from "@/types/schedule";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import {
   automaticTriggers,
+  automationHotkeyTexts,
   automationRowTooltip,
   nextScheduledRun,
   summarizeRuns,
@@ -75,6 +76,39 @@ describe("triggers", () => {
     );
   });
 
+  it("writes a hotkey as every key is shown, never as stored (#9776)", () => {
+    const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15";
+    const win = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
+    const hot = automation({ triggers: [{ kind: "hotkey", binding: "Shift+Alt+Cmd+K" }] });
+    const ua = vi.spyOn(navigator, "userAgent", "get");
+    try {
+      ua.mockReturnValue(mac);
+      expect(triggerSummary(hot, nameOf)).toBe("Hotkey Option+Shift+Cmd+K");
+      expect(triggerState(hot, { connectionName: nameOf, resolve: () => undefined })!.text).toBe(
+        "Triggers on · Hotkey Option+Shift+Cmd+K"
+      );
+      expect(automationHotkeyTexts(hot)).toEqual(["Option+Shift+Cmd+K"]);
+      ua.mockReturnValue(win);
+      expect(triggerSummary(hot, nameOf)).toBe("Hotkey Shift+Alt+Win+K");
+      expect(automationHotkeyTexts(hot)).toEqual(["Shift+Alt+Win+K"]);
+    } finally {
+      ua.mockRestore();
+    }
+  });
+
+  it("lists the hotkeys that can start it, none while its triggers are off (#9776)", () => {
+    const hot = automation({
+      triggers: [
+        { kind: "hotkey", binding: "Ctrl+Alt+D" },
+        { kind: "hotkey", binding: "" },
+        { kind: "on-connect", connectionIds: ["c1"] },
+      ],
+    });
+    expect(automationHotkeyTexts(hot)).toEqual(["Ctrl+Alt+D"]);
+    expect(automationHotkeyTexts({ ...hot, triggersEnabled: false })).toEqual([]);
+    expect(automationHotkeyTexts(automation())).toEqual([]);
+  });
+
   describe("what starts it, in the row's words", () => {
     const a = automation({
       triggers: [
@@ -102,8 +136,9 @@ describe("triggers", () => {
         triggersEnabled: false,
       });
       const off = triggerState(hot, context)!;
-      expect(off.text).toBe("Triggers off · Hotkey Ctrl+Alt+Shift+F9");
-      expect(off.text.slice(-off.triggersLength!)).toBe("Hotkey Ctrl+Alt+Shift+F9");
+      // Shown as every key is shown (#9776), not as stored.
+      expect(off.text).toBe("Triggers off · Hotkey Ctrl+Shift+Alt+F9");
+      expect(off.text.slice(-off.triggersLength!)).toBe("Hotkey Ctrl+Shift+Alt+F9");
     });
 
     it("says what does not start it while they are off, and that it still runs", () => {

@@ -38,6 +38,7 @@ import { triggerKindLabel } from "@/components/AutomationEditor/stepText";
 import { referencedAutomations } from "@/services/automationRunner";
 import { newId } from "@/services/transport/ids";
 import { joinWords } from "@/utils/joinWords";
+import { formatHotkeyForDisplay } from "@/services/keybindings";
 import { macroToAutomation, workflowToAutomation } from "@/store/slices/automationViews";
 import type { Automation } from "@/types/generated/Automation";
 import type { AutomationStep } from "@/types/generated/AutomationStep";
@@ -342,10 +343,11 @@ export interface AutomationImport {
   addedFolders: AutomationFolder[];
 }
 
-/** A trigger in the dialog's words: "Hotkey F9", "On connect". */
+/** A trigger in the dialog's words: "Hotkey F9", "On connect"; keys as shown everywhere (#9776). */
 function triggerName(trigger: AutomationTrigger): string {
   const label = triggerKindLabel(trigger.kind);
-  return trigger.kind === "hotkey" && trigger.binding ? `${label} ${trigger.binding}` : label;
+  const keys = trigger.kind === "hotkey" ? formatHotkeyForDisplay(trigger.binding) : "";
+  return keys ? `${label} ${keys}` : label;
 }
 
 /** `name`, or `name (imported)`, `name (imported 2)`, … when it is taken. */
