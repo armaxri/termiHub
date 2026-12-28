@@ -45,15 +45,66 @@ export async function copyTerminalOutput(
   content: string,
   writeClipboard: (text: string) => Promise<void>
 ): Promise<void> {
+  await copyLinesWithFeedback(content, writeClipboard, {
+    empty: "Nothing to copy",
+    failure: "Couldn't copy the terminal output",
+  });
+}
+
+/**
+ * Copy a command's output (OSC 133 marks) and say so, as Copy all does
+ * (#9862): "Copied N lines", a note when the command printed nothing, or a
+ * failure toast for a rejected clipboard write. `output` is `null` when the
+ * command printed nothing; `command` is `null` when no command has finished.
+ * `scope` words the empty note for the last command or for a chosen one.
+ */
+export async function copyCommandOutput(
+  command: object | null,
+  output: string | null,
+  writeClipboard: (text: string) => Promise<void>,
+  scope: "last" | "chosen" = "last"
+): Promise<void> {
+  if (!command) {
+    // toast-policy: explains-outcome — nothing was copied, and nothing shows it
+    toast.info("No command has finished yet");
+    return;
+  }
+  await copyLinesWithFeedback(output ?? "", writeClipboard, {
+    empty: scope === "last" ? "The last command printed nothing" : "The command printed nothing",
+    failure: "Couldn't copy the command output",
+  });
+}
+
+/** Copy the command line a command mark stands for, and say so (#9862). */
+export async function copyCommandLine(
+  line: string,
+  writeClipboard: (text: string) => Promise<void>
+): Promise<void> {
+  try {
+    await writeClipboard(line);
+  } catch (err) {
+    toast.failure({ title: "Couldn't copy the command", reason: err });
+    return;
+  }
+  // toast-policy: no-in-place-surface — the command is on the clipboard
+  toast.success("Copied the command");
+}
+
+/** The shared body of the copies that report "Copied N lines". */
+async function copyLinesWithFeedback(
+  content: string,
+  writeClipboard: (text: string) => Promise<void>,
+  words: { empty: string; failure: string }
+): Promise<void> {
   if (content.trim() === "") {
     // toast-policy: explains-outcome — nothing was copied, and nothing shows it
-    toast.info("Nothing to copy");
+    toast.info(words.empty);
     return;
   }
   try {
     await writeClipboard(content);
   } catch (err) {
-    toast.failure({ title: "Couldn't copy the terminal output", reason: err });
+    toast.failure({ title: words.failure, reason: err });
     return;
   }
   const lines = content.replace(/\n+$/, "").split("\n").length;

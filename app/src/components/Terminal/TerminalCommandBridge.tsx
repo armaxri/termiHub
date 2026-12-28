@@ -2,19 +2,25 @@ import { useEffect } from "react";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { getCommandMarkTracker } from "@/services/commandMarks";
 import { useTerminalRegistry } from "./TerminalRegistry";
+import { copyCommandOutput } from "./terminalClipboardFeedback";
 import { TERMINAL_NOTE_EVENT, type TerminalNoteDetail } from "@/services/serialLine";
 
 /**
  * Copy the output of the tab's last finished command (OSC 133 marks, #3415) to
- * the OS clipboard. A no-op when the shell emits no marks or no command with
- * output has finished yet.
+ * the OS clipboard, saying what happened (#9862): the lines copied, that the
+ * command printed nothing or none has finished, or why the copy failed.
  */
 async function copyLastCommandOutput(tabId: string): Promise<void> {
-  const text = getCommandMarkTracker(tabId)?.getLastCommandOutput();
-  if (!text) return;
+  const tracker = getCommandMarkTracker(tabId);
+  if (!tracker) return;
+  const command = tracker.lastCommand();
   // Tauri clipboard plugin, like the other copy paths: the web clipboard API
   // rejects on macOS/WKWebView when the document isn't focused.
-  await writeClipboard(text);
+  await copyCommandOutput(
+    command,
+    command ? tracker.getCommandOutput(command) : null,
+    writeClipboard
+  );
 }
 
 /**
