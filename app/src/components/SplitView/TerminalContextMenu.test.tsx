@@ -20,6 +20,7 @@ const registry = {
   clearTerminal: vi.fn(),
   resetTerminal: vi.fn(),
   isMouseReportingActive: vi.fn(() => false),
+  getTerminalHandles: vi.fn((_tabId: string): unknown => undefined),
 };
 
 vi.mock("@/components/Terminal/useTerminalTabMenuState", () => ({
@@ -153,6 +154,7 @@ import { actionLabel } from "@/services/actionLabel";
 import type { TerminalTab } from "@/types/terminal";
 import { TerminalContextMenu, useTerminalQuickActionMode } from "./TerminalContextMenu";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { registerCommandMarkTracker, type CommandMarkTracker } from "@/services/commandMarks";
 import {
   answerTerminalLinkConfirm,
   clearHoveredTerminalLink,
@@ -623,5 +625,65 @@ describe("TerminalContextMenu on a link (#8494)", () => {
       text: "docs",
     });
     expect(openExternalUrl).not.toHaveBeenCalled();
+  });
+});
+
+describe("TerminalContextMenu inside a marked command (#9862)", () => {
+  const command = { exitCode: 2 };
+  const tracker = {
+    commandAtLine: vi.fn((line: number) => (line === 3 ? command : null)),
+    getCommandOutput: vi.fn(() => "alpha\nbeta"),
+    selectCommandOutput: vi.fn(() => true),
+  };
+  let unregister: () => void;
+
+  /** A terminal of 10 rows, 16px each, scrolled so its top row is buffer line 3. */
+  function xtermAt(viewportY: number) {
+    const element = document.createElement("div");
+    element.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 400, height: 160, right: 400, bottom: 160 }) as DOMRect;
+    return { element, rows: 10, buffer: { active: { viewportY } } };
+  }
+
+  beforeEach(() => {
+    unregister = registerCommandMarkTracker("t1", tracker as unknown as CommandMarkTracker);
+  });
+  afterEach(() => {
+    unregister();
+    registry.getTerminalHandles.mockImplementation(() => undefined);
+  });
+
+  function withXterm(viewportY: number) {
+    registry.getTerminalHandles.mockImplementation(() => ({ xterm: xtermAt(viewportY) }));
+  }
+
+  it("adds Copy output and Select output for the command under the pointer", async () => {
+    withXterm(3); // the right-click at y=10 lands on row 0 = buffer line 3
+    act(() => root.render(<Harness />));
+    rightClick(q("term")!);
+
+    expect(tracker.commandAtLine).toHaveBeenCalledWith(3);
+    const copy = q("terminal-context-copy-output")!;
+    expect(copy.textContent).toContain("Copy output");
+    expect(q("terminal-context-select-output")!.textContent).toContain("Select output");
+    // The command's rows lead the menu, above Paste.
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    expect(rows.indexOf(copy)).toBeLessThan(rows.indexOf(q("terminal-context-paste")!));
+
+    act(() => {
+      copy.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    });
+    await act(async () => {});
+    expect(tracker.getCommandOutput).toHaveBeenCalledWith(command);
+    expect(writeText).toHaveBeenCalledWith("alpha\nbeta");
+  });
+
+  it("adds nothing when the right-click is outside every marked command", () => {
+    withXterm(20);
+    act(() => root.render(<Harness />));
+    rightClick(q("term")!);
+
+    expect(q("terminal-context-paste")).not.toBeNull();
+    expect(q("terminal-context-copy-output")).toBeNull();
   });
 });

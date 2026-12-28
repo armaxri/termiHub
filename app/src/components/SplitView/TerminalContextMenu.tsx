@@ -56,6 +56,11 @@ import {
 import { usePanelSplitRefusal } from "./usePanelSplitRefusal";
 import { MergePanelMenuItem } from "./MergePanelMenuItem";
 import { useInputPauseReason } from "@/components/Terminal/useInputPauseReason";
+import { CommandMarkMenuItems } from "@/components/Terminal/CommandMarkMenuItems";
+import {
+  commandUnderPointer,
+  type CommandUnderPointer,
+} from "@/components/Terminal/commandUnderPointer";
 import { inputPausedReasonText } from "@/components/Terminal/inputReady";
 
 // Re-exported for the callers that import them from here (#7012).
@@ -206,6 +211,7 @@ export function TerminalContextMenu({
     pasteToTerminal,
     selectAllInTerminal,
     isMouseReportingActive,
+    getTerminalHandles,
   } = useTerminalRegistry();
   const openTerminalSearch = useAppStore((s) => s.openTerminalSearch);
   const setActivePanel = useAppStore((s) => s.setActivePanel);
@@ -242,6 +248,10 @@ export function TerminalContextMenu({
   // The link under the pointer when the menu opened (#8494): Open link and
   // Copy link address act on it.
   const [menuLink, setMenuLink] = useState<HoveredTerminalLink | null>(null);
+  // The marked command the right-click landed in (#9862): its Copy output and
+  // Select output rows lead the menu.
+  const pointerYRef = useRef<number | null>(null);
+  const [menuCommand, setMenuCommand] = useState<CommandUnderPointer | null>(null);
 
   // Capture selection BEFORE right-click modifies it (xterm auto-selects word on right-click)
   const preRightClickSelectionRef = useRef<string | null>(null);
@@ -311,6 +321,10 @@ export function TerminalContextMenu({
           if (open) {
             setMenuSelection(getTerminalSelection(tabId) ?? null);
             setMenuLink(getHoveredTerminalLink(tabId));
+            const y = pointerYRef.current;
+            setMenuCommand(
+              y === null ? null : commandUnderPointer(tabId, getTerminalHandles(tabId)?.xterm, y)
+            );
           }
         }}
       >
@@ -318,7 +332,10 @@ export function TerminalContextMenu({
           asChild
           // Preventing default before Radix's own handler keeps the menu
           // closed when the right-click belongs to the app (#3801).
-          onContextMenu={(e) => rightClickRouting.claimRightClick(e, tabId)}
+          onContextMenu={(e) => {
+            pointerYRef.current = e.clientY;
+            rightClickRouting.claimRightClick(e, tabId);
+          }}
         >
           <div
             data-testid={triggerTestId}
@@ -340,6 +357,12 @@ export function TerminalContextMenu({
         >
           {/* Mounted only while open, so each opening reads the current bindings. */}
           {menuLink && <TerminalLinkMenuItems link={menuLink} />}
+          {menuCommand && (
+            <>
+              <CommandMarkMenuItems {...menuCommand} testIdPrefix="terminal-context" />
+              <MenuSeparator />
+            </>
+          )}
           {menuSelection && (
             <MenuItem
               icon={<Copy size={ICON_SIZE.sm} />}
