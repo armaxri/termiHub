@@ -1,6 +1,7 @@
 import React from "react";
 import type { LucideIcon } from "lucide-react";
-import { Button } from "./Button";
+import { ActionKeyTooltip } from "./ActionKeyTooltip";
+import { Button, type ButtonVariant } from "./Button";
 import { EmptyState } from "./EmptyState";
 import { ICON_SIZE } from "./iconSize";
 
@@ -21,6 +22,12 @@ export interface SidebarEmptyAction {
    * button's `disabledReason`, so it stays reachable and says why.
    */
   disabledReason?: string | null;
+  /**
+   * The bindable command the button runs (`services/keybindings.ts`), if any
+   * (#9792): a key bound to it shows in the button's tooltip
+   * ({@link ActionKeyTooltip}), as on every other way in to the command.
+   */
+  action?: string;
 }
 
 /** Props for {@link SidebarEmptyState}. */
@@ -87,45 +94,9 @@ export function SidebarEmptyState({
   const buttons =
     primaryAction || secondaryAction || link ? (
       <>
-        {primaryAction && (
-          <Button
-            variant="primary"
-            size="sm"
-            icon={primaryAction.icon}
-            onClick={primaryAction.onClick}
-            disabled={primaryAction.disabled}
-            disabledReason={primaryAction.disabledReason}
-            data-testid={primaryAction.testId}
-          >
-            {primaryAction.label}
-          </Button>
-        )}
-        {secondaryAction && (
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={secondaryAction.icon}
-            onClick={secondaryAction.onClick}
-            disabled={secondaryAction.disabled}
-            disabledReason={secondaryAction.disabledReason}
-            data-testid={secondaryAction.testId}
-          >
-            {secondaryAction.label}
-          </Button>
-        )}
-        {link && (
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={link.icon}
-            onClick={link.onClick}
-            disabled={link.disabled}
-            disabledReason={link.disabledReason}
-            data-testid={link.testId}
-          >
-            {link.label}
-          </Button>
-        )}
+        {primaryAction && <EmptyActionButton entry={primaryAction} variant="primary" />}
+        {secondaryAction && <EmptyActionButton entry={secondaryAction} variant="secondary" />}
+        {link && <EmptyActionButton entry={link} variant="ghost" />}
       </>
     ) : null;
 
@@ -141,5 +112,33 @@ export function SidebarEmptyState({
         .join(" ")}
       data-testid={dataTestId}
     />
+  );
+}
+
+/** One button of a {@link SidebarEmptyState}, with its action's bound key (#9792). */
+function EmptyActionButton({
+  entry,
+  variant,
+}: {
+  entry: SidebarEmptyAction;
+  variant: ButtonVariant;
+}): React.ReactElement {
+  const button = (
+    <Button
+      variant={variant}
+      size="sm"
+      icon={entry.icon}
+      onClick={entry.onClick}
+      disabled={entry.disabled}
+      disabledReason={entry.disabledReason}
+      data-testid={entry.testId}
+    >
+      {entry.label}
+    </Button>
+  );
+  return entry.action ? (
+    <ActionKeyTooltip action={entry.action}>{button}</ActionKeyTooltip>
+  ) : (
+    button
   );
 }

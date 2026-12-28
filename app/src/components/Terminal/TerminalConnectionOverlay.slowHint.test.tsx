@@ -152,7 +152,7 @@ describe("TerminalConnectionOverlay — slow hint and retry wording (#8642)", ()
     ).toBe("Retry now");
     expect(slowHint()).toBeNull();
     // The announcement says reconnecting, matching the button.
-    expect(container.textContent).toContain("Reconnecting to my-server");
+    expect(container.textContent).toContain("Reconnecting to my-server…");
   });
 
   it("keeps Abort for a first connect", async () => {

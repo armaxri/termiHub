@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CircleDot, Merge, Columns3, MoreHorizontal, Play, Radio } from "lucide-react";
+import { Merge, Columns3, MoreHorizontal, Play, Radio } from "lucide-react";
 import {
   Button,
   DropdownMenuContent,
@@ -18,6 +18,7 @@ import { getActionAccelerator, withActionAccelerator } from "@/services/keybindi
 import { actionLabel, actionTitle } from "@/services/actionLabel";
 import { useAppStore } from "@/store/appStore";
 import { selectRunTarget } from "@/hooks/useCommandStateLabels";
+import { broadcastRow, loggingRow, recordRow } from "./sessionActionRows";
 import { SerialLineMenuItems } from "./SerialLineMenuItems";
 import { TelnetMenuItems } from "./TelnetMenuItems";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
@@ -227,6 +228,10 @@ function MoreMenuItems({
   // settings name it; a toggle by what a click does now.
   const runTarget = useAppStore(selectRunTarget);
   const MaximizeIcon = maximized ? MEANING_ICONS.restorePanel : MEANING_ICONS.maximizePanel;
+  // The session rows are the tab and terminal menus' own (#9750).
+  const broadcast = broadcastRow(broadcastActive);
+  const logging = loggingRow(loggingActive);
+  const record = recordRow(recording, runTarget);
   return (
     <>
       {onToggleMaximize && (
@@ -266,34 +271,33 @@ function MoreMenuItems({
         </>
       )}
       <MenuItem
-        icon={<Radio size={ICON_SIZE.sm} />}
-        shortcut={getActionAccelerator("toggle-broadcast")}
+        icon={<broadcast.icon size={ICON_SIZE.sm} />}
+        shortcut={broadcast.shortcut}
         onSelect={onToggleBroadcast}
         data-active={broadcastActive}
         data-testid="terminal-view-broadcast"
       >
-        {/* A click asks for the scope (#1956), so the idle row never names one. */}
-        {actionLabel("toggle-broadcast", { broadcasting: broadcastActive })}
+        {broadcast.label}
       </MenuItem>
       <MenuCheckboxItem
-        shortcut={getActionAccelerator("toggle-session-logging")}
-        checked={loggingActive}
+        shortcut={logging.shortcut}
+        checked={logging.checked}
         onSelect={onToggleLogging}
-        description={t("terminalToolbar.logging.description")}
+        description={logging.description}
         data-active={loggingActive}
         data-testid="terminal-view-toggle-logging"
       >
-        {actionLabel("toggle-session-logging")}
+        {logging.label}
       </MenuCheckboxItem>
       <MenuSeparator />
       <MenuItem
-        icon={recording ? <StopIcon size={ICON_SIZE.xs} /> : <CircleDot size={ICON_SIZE.sm} />}
-        shortcut={getActionAccelerator("toggle-macro-recording")}
+        icon={<record.icon size={ICON_SIZE.sm} />}
+        shortcut={record.shortcut}
         onSelect={onToggleRecording}
         data-active={recording}
         data-testid="terminal-view-record"
       >
-        {actionLabel("toggle-macro-recording", { recording, runTarget })}
+        {record.label}
       </MenuItem>
       <MenuItem
         icon={run ? <StopIcon size={ICON_SIZE.xs} /> : <Play size={ICON_SIZE.sm} />}

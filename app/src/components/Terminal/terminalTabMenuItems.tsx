@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import {
   ALargeSmall,
+  Cast,
   ClipboardCopy,
   Eraser,
   FileDown,
@@ -134,11 +135,10 @@ export const SESSION_ACTION_ICONS: Record<SessionMenuAction, LucideIcon> = {
 /**
  * Items of the tab menu that only a tab in a strip offers, because they need
  * the strip around it (#7928): the move items, the bulk closes, the stop
- * buttons of the tab's own badges and "Focus <window>". The in-terminal menu
+ * button of the tab's automation badge and "Focus <window>". The in-terminal menu
  * leaves them out; every other tab item is in both menus.
  */
 export const STRIP_ONLY_TAB_ITEMS: readonly string[] = [
-  "tab-context-stop-recording",
   "tab-context-stop-automation",
   "tab-context-move-left",
   "tab-context-move-right",
@@ -188,22 +188,25 @@ export interface TerminalTabMenuInput extends Pick<
   onSessionAction?: (action: SessionMenuAction) => void;
   /** End the live session, keeping the tab (#7077); omitted when there is none. */
   onEndSession?: () => void;
-  /** Stop the recording of this tab; omitted when none runs. */
-  onStopRecording?: () => void;
-  /** Stop logging this tab's output (#8817); omitted while it does not log. */
-  onStopLogging?: () => void;
   /** Stop the automation typing into this tab; omitted when none runs. */
   onStopAutomation?: () => void;
   /** Run an automation into this terminal (#7159); omitted while one runs. */
   onRunAutomation?: () => void;
   /**
    * The terminal's Broadcast rows (#9116), `<TerminalBroadcastMenuItems>`:
-   * "Broadcast input…" while none runs, else "Add to / Remove from broadcast"
-   * and "Stop broadcast". Omitted for a tab that is not a terminal. Passed in,
-   * as the move items are, because the rows read the store, which this list
-   * must not import.
+   * "Start broadcasting input…" while none runs, else "Add to / Remove from
+   * broadcast" and "Stop broadcasting input". Omitted for a tab that is not a
+   * terminal. Passed in, as the move items are, because the rows read the
+   * store, which this list must not import.
    */
   broadcastSection?: ReactNode;
+  /**
+   * The terminal's logging and recording rows (#9750),
+   * `<TerminalSessionMenuItems>`: "Log session output" and "Start recording in
+   * <tab>" / "Stop recording", acting on this tab. Omitted for a tab that is
+   * not a terminal; passed in for the same reason as {@link broadcastSection}.
+   */
+  sessionSection?: ReactNode;
   /**
    * An editor tab's file (#9234): open the file browser at its folder with
    * the file selected, the words and glyph of a terminal path link's item.
@@ -265,6 +268,10 @@ export type TabMenuEntry =
       label: string;
       /** No icon: the shared row's check box stands in the icon column (#8367). */
       checked: boolean;
+      /** The key hint from the one keymap; `null` when the action has none. */
+      shortcut?: string | null;
+      /** A muted line under the label saying what it does. */
+      description?: string;
       onSelect: () => void;
     }
   | { kind: "separator" }
@@ -280,6 +287,8 @@ export type TabMenuEntry =
       /** Trailing secondary text on the row (the tab's own text size). */
       hint?: string;
       items: TabMenuItemEntry[];
+      /** Shared sections the submenu renders after its items (the Session rows, #9750). */
+      content?: ReactNode;
     }
   /** A shared section that renders its own items (rename, colour, close, move). */
   | { kind: "node"; key: string; node: ReactNode };
@@ -314,22 +323,24 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
     key: "identity",
     node: <TabManagementTop onRename={input.onRename} onPin={input.onPin} pinned={input.pinned} />,
   });
-  if (input.onStopRecording) {
+  // What runs in the tab (#9750): Broadcast, Log session output and Record,
+  // in the toolbar "…" menu's order and words, share one "Session ▸" row, so
+  // the menus still fit the minimum window whole with all three. A running
+  // broadcast's Add / Remove rows go there too, and do not lengthen the menu.
+  if (input.broadcastSection || input.sessionSection) {
     entries.push({
-      kind: "item",
-      testId: "tab-context-stop-recording",
-      label: "Stop recording",
-      icon: StopIcon,
-      onSelect: input.onStopRecording,
-    });
-  }
-  if (input.onStopLogging) {
-    entries.push({
-      kind: "item",
-      testId: "tab-context-stop-logging",
-      label: t("terminalToolbar.logging.stop"),
-      icon: StopIcon,
-      onSelect: input.onStopLogging,
+      kind: "submenu",
+      testId: "tab-context-session",
+      label: t("terminal.session.menu"),
+      // Not the pulse: that glyph means Ping only (#8177).
+      icon: Cast,
+      items: [],
+      content: (
+        <>
+          {input.broadcastSection}
+          {input.sessionSection}
+        </>
+      ),
     });
   }
   if (input.onStopAutomation) {
@@ -349,9 +360,6 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
       icon: Play,
       onSelect: input.onRunAutomation,
     });
-  }
-  if (input.broadcastSection) {
-    entries.push({ kind: "node", key: "broadcast", node: input.broadcastSection });
   }
   // End session only while there is a live session; an ended one offers the
   // session action above instead. It closes the group of what runs in the
@@ -583,6 +591,8 @@ export function TabMenuEntries({ entries }: { entries: readonly TabMenuEntry[] }
               <MenuCheckboxItem
                 key={entry.testId}
                 checked={entry.checked}
+                shortcut={entry.shortcut ?? undefined}
+                description={entry.description}
                 onSelect={() => entry.onSelect()}
                 data-testid={entry.testId}
               >
@@ -607,6 +617,7 @@ export function TabMenuEntries({ entries }: { entries: readonly TabMenuEntry[] }
                   {entry.items.map((item) => (
                     <TabMenuItemRow key={item.testId} entry={item} />
                   ))}
+                  {entry.content}
                 </MenuSubContent>
               </MenuSub>
             );

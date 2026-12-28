@@ -115,7 +115,10 @@ export const REMOTE_DESKTOP_COMMANDS: Record<string, ContextCommand> = {
       action,
       toolbarCommand(
         (t) => () => t.setScaleMode(mode),
-        (t) => (t.scaleModes.includes(mode) ? undefined : "The session has a fixed resolution")
+        (t) =>
+          t.scaleModes.includes(mode)
+            ? t.scaleOffReasons?.[mode]
+            : "The session has a fixed resolution"
       ),
     ])
   ),

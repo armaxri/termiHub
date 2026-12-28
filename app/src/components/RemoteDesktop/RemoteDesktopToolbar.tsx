@@ -7,7 +7,6 @@ import {
   Minimize,
   EyeOff,
   Columns2,
-  FolderOpen,
   Grid2x2,
   MoreHorizontal,
 } from "lucide-react";
@@ -28,7 +27,7 @@ import {
   TooltipProvider,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import { useKeepFocusFromMenuItem } from "@/components/ui/useKeepFocusFromMenuItem";
 import type { MonitorRect, ScaleMode } from "@/types/remoteDesktop";
@@ -37,6 +36,7 @@ import { monitorLabel } from "./monitorLayout";
 import { useReleaseChordLabel } from "./releaseChord";
 import type { CommandKeyMode } from "./keyboardInput";
 import { RemoteDesktopToolbarHint } from "./RemoteDesktopToolbarHint";
+import { RemoteDesktopToolbarMark } from "./RemoteDesktopToolbarMark";
 import { toolbarFitAt, useToolbarFit } from "./toolbarFit";
 
 interface RemoteDesktopToolbarProps {
@@ -58,6 +58,12 @@ interface RemoteDesktopToolbarProps {
    * session has no "Match window"). Defaults to every mode.
    */
   scaleModes?: readonly ScaleMode[];
+  /**
+   * Why the server refused to resize to follow the tab (#9768), or `null`.
+   * The scaling control then carries the warning mark, and "Match window" is
+   * off with this reason. {@link scaleMode} is already the mode in effect.
+   */
+  resizeRefused?: string | null;
   /** Whether the remote desktop fills the screen: the button then offers to exit. */
   fullscreen?: boolean;
   onSendCtrlAltDel: () => void;
@@ -164,6 +170,7 @@ export function RemoteDesktopToolbar({
   viewOnly,
   scaleMode,
   scaleModes = ALL_SCALE_MODES,
+  resizeRefused = null,
   fullscreen = false,
   onSendCtrlAltDel,
   commandKey = null,
@@ -213,6 +220,7 @@ export function RemoteDesktopToolbar({
     showWindowsKey,
     showFiles,
     scaleMode,
+    resizeRefused !== null,
     fullscreen,
     showMonitor ? monitorText : "",
   ].join("|");
@@ -276,6 +284,7 @@ export function RemoteDesktopToolbar({
           key={mode}
           value={mode}
           onSelect={select(() => onScaleModeChange(mode))}
+          disabledReason={mode === "match" ? resizeRefused : null}
           data-testid={`remote-desktop-scale-${mode}`}
         >
           <MenuTick />
@@ -295,14 +304,18 @@ export function RemoteDesktopToolbar({
         data-revealed={revealed ? "true" : undefined}
         data-fit={fitLevel}
       >
-        <span className="rd-toolbar__host" title={host}>
-          <ConnectionTypeIcon
-            type={protocol}
-            size={ICON_SIZE.sm}
-            aria-hidden={fit.hostIconOnly || undefined}
-          />
-          {fit.hostIconOnly ? <span className="sr-only">{host}</span> : host}
-        </span>
+        {/* The host names itself in the shared Tooltip (#9770): at the narrow
+            fit levels only its type glyph is left in the bar. */}
+        <Tooltip content={host} side="bottom">
+          <span className="rd-toolbar__host">
+            <ConnectionTypeIcon
+              type={protocol}
+              size={ICON_SIZE.sm}
+              aria-hidden={fit.hostIconOnly || undefined}
+            />
+            {fit.hostIconOnly ? <span className="sr-only">{host}</span> : host}
+          </span>
+        </Tooltip>
         {viewOnly && (
           // A status chip, so it stands with the host, before the actions:
           // Disconnect stays the last control in every state (#8477).
@@ -371,17 +384,21 @@ export function RemoteDesktopToolbar({
           />
         </Tooltip>
         {showFiles && (
-          // The span holds the warning badge (rd-tab-1, #7524). A Files button
+          // The mark holds the warning badge (rd-tab-1, #7524). A Files button
           // without a file route is off with a reason (#7622, #9023): it stays
           // in the tab order, its tooltip says why on keyboard focus too, and
           // screen readers hear the reason as its description.
-          <span className="rd-toolbar__files">
+          <RemoteDesktopToolbarMark
+            className="rd-toolbar__files"
+            warning={filesButton === "warning"}
+            testId="remote-desktop-files-warning"
+          >
             <Button
               ref={filesButtonRef}
               variant="ghost"
               size="sm"
               iconOnly
-              icon={<FolderOpen size={ICON_SIZE.sm} />}
+              icon={<MEANING_ICONS.remoteDesktopFiles size={ICON_SIZE.sm} />}
               aria-label="Files"
               aria-pressed={filesOpen}
               tooltip={filesOpen ? null : filesTitle}
@@ -391,53 +408,50 @@ export function RemoteDesktopToolbar({
               data-testid="remote-desktop-files-btn"
               data-state={filesButton}
             />
-            {filesButton === "warning" && (
-              // The warning triangle, not a coloured dot, so the warning
-              // never differs from the normal state by colour alone (#8477).
-              <span className="rd-toolbar__warning" data-testid="remote-desktop-files-warning">
-                <MEANING_ICONS.warning
-                  size={ICON_SIZE.xs}
-                  className={MEANING_TONE_CLASS.warning}
-                  aria-hidden
-                />
-              </span>
-            )}
-          </span>
+          </RemoteDesktopToolbarMark>
         )}
         {!fit.overflowActions && (
           // A drop-down of the three modes (#8477), drawn like every toolbar
           // drop-down (ResponsiveToolbar): the current mode by name and a
           // chevron, the modes ticked inside.
-          <DropdownMenuRoot open={scaleOpen} onOpenChange={setScaleOpen}>
-            <Tooltip content="Scaling" side="bottom">
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  iconOnly={fit.iconOnlyScale}
-                  icon={<Proportions size={ICON_SIZE.sm} />}
-                  aria-label={scaleTitle}
-                  data-testid="remote-desktop-scale"
-                  data-scale-mode={scaleMode}
-                >
-                  {fit.iconOnlyScale ? undefined : (
-                    <>
-                      {scaleLabel}
-                      <ChevronDown size={ICON_SIZE.xs} aria-hidden />
-                    </>
-                  )}
-                </Button>
-              </DropdownMenuTrigger>
-            </Tooltip>
-            <DropdownMenuContent
-              align="start"
-              sideOffset={4}
-              onCloseAutoFocus={scaleMenu.onCloseAutoFocus}
-              data-testid="remote-desktop-scale-menu"
-            >
-              {scaleChoices(scaleMenu.select)}
-            </DropdownMenuContent>
-          </DropdownMenuRoot>
+          <RemoteDesktopToolbarMark
+            warning={resizeRefused !== null}
+            testId="remote-desktop-scale-warning"
+          >
+            <DropdownMenuRoot open={scaleOpen} onOpenChange={setScaleOpen}>
+              <Tooltip
+                content={resizeRefused ? `Scaling: ${resizeRefused}` : "Scaling"}
+                side="bottom"
+              >
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    iconOnly={fit.iconOnlyScale}
+                    icon={<Proportions size={ICON_SIZE.sm} />}
+                    aria-label={scaleTitle}
+                    data-testid="remote-desktop-scale"
+                    data-scale-mode={scaleMode}
+                  >
+                    {fit.iconOnlyScale ? undefined : (
+                      <>
+                        {scaleLabel}
+                        <ChevronDown size={ICON_SIZE.xs} aria-hidden />
+                      </>
+                    )}
+                  </Button>
+                </DropdownMenuTrigger>
+              </Tooltip>
+              <DropdownMenuContent
+                align="start"
+                sideOffset={4}
+                onCloseAutoFocus={scaleMenu.onCloseAutoFocus}
+                data-testid="remote-desktop-scale-menu"
+              >
+                {scaleChoices(scaleMenu.select)}
+              </DropdownMenuContent>
+            </DropdownMenuRoot>
+          </RemoteDesktopToolbarMark>
         )}
         {showMonitor && !fit.overflowMonitor && (
           <Tooltip content={`${monitorTitle} — show the next`} side="bottom">

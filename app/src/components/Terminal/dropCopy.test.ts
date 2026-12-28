@@ -10,10 +10,12 @@ import {
   reconnectDetailFor,
   reconnectHeadingFor,
   reconnectStatusFor,
+  reconnectTargetOf,
   reconnectedMarker,
   resumedMarker,
   sessionEndSeparator,
 } from "./dropCopy";
+import { reconnectingHeading } from "@/utils/reconnectStatus";
 
 const AT = new Date(2026, 10, 13, 9, 5, 7);
 
@@ -61,9 +63,34 @@ describe("reconnect strip copy", () => {
     }
   });
 
-  it("keeps the shared heading for SSH and agent drops", () => {
+  it("keeps the shared heading for SSH and agent drops of an unknown target", () => {
     expect(reconnectHeadingFor("ssh")).toBe("Reconnecting…");
     expect(reconnectHeadingFor("agent")).toBe("Reconnecting…");
+  });
+
+  it("names the target through the one reconnecting helper (#9782)", () => {
+    expect(reconnectHeadingFor("ssh", undefined, "db.example")).toBe(
+      reconnectingHeading("db.example")
+    );
+    expect(reconnectHeadingFor("agent", "lost", "build-box")).toBe("Reconnecting to build-box…");
+    // A known cause still leads (#5831).
+    expect(reconnectHeadingFor("ssh", "server", "db.example")).toBe(
+      "Server closed the connection — reconnecting…"
+    );
+  });
+
+  it("picks what the strip names: the host, the device, the agent of a shell, else the tab", () => {
+    expect(reconnectTargetOf({ sessionType: "ssh", viaAgent: false, target: "db" }, "t")).toBe(
+      "db"
+    );
+    expect(
+      reconnectTargetOf({ sessionType: "serial", viaAgent: false, target: "/dev/ttyUSB0" }, "t")
+    ).toBe("ttyUSB0");
+    expect(
+      reconnectTargetOf({ sessionType: "local", viaAgent: true, target: "zsh" }, "t", "build-box")
+    ).toBe("build-box");
+    expect(reconnectTargetOf({ sessionType: "ssh", viaAgent: false }, "My tab")).toBe("My tab");
+    expect(reconnectTargetOf(undefined, undefined)).toBeUndefined();
   });
 });
 

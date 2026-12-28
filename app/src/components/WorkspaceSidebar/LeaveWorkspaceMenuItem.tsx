@@ -2,7 +2,8 @@ import { DoorOpen } from "lucide-react";
 import { MenuItem } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAppStore } from "@/store/appStore";
-import { t } from "@/i18n/catalog";
+import { getActionAccelerator } from "@/services/keybindings";
+import { actionLabel } from "@/services/actionLabel";
 
 /**
  * The glyph of "Leave workspace" (#8543), on every surface that offers it: the
@@ -25,8 +26,9 @@ export function LeaveWorkspaceMenuItem({ testId }: { testId: string }) {
       icon={<LEAVE_WORKSPACE_ICON size={ICON_SIZE.sm} aria-hidden="true" />}
       onSelect={leaveActiveWorkspace}
       data-testid={testId}
+      shortcut={getActionAccelerator("leave-workspace")}
     >
-      {t("workspace.leave")}
+      {actionLabel("leave-workspace")}
     </MenuItem>
   );
 }

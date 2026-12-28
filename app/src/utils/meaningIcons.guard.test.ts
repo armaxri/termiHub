@@ -224,6 +224,10 @@ const ACTION_MEANINGS: IconMeaning[] = [
   // "trusted", on a key nobody had checked (#8844). It now draws the shield
   // with a question mark, which only the map imports.
   "unverifiedIdentity",
+  // The remote desktop toolbar's Files button drew the open folder, which the
+  // Files popover's "Browse remote files…" draws for the File browser (#9769).
+  // It now draws its own glyph, which only the map imports.
+  "remoteDesktopFiles",
 ];
 
 describe("one action glyph, one meaning (#8177)", () => {

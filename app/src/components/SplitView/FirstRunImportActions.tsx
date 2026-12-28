@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { FileDown, FileInput } from "lucide-react";
-import { Button } from "@/components/ui";
+import { ActionKeyTooltip, Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
@@ -103,25 +103,31 @@ export function FirstRunImportActions({ onRestore }: FirstRunImportActionsProps 
       )}
       {/* The quiet links stay together on one line (#9106). */}
       <div className="empty-window__row" data-testid="empty-window-import-links">
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<FIRST_STEP_ACTIONS.importFromTool.icon size={ICON_SIZE.sm} />}
-          onClick={() => openSettingsTab({ category: "import", section: IMPORT_FROM_TOOL_ANCHOR })}
-          data-testid="empty-window-import-other"
-        >
-          {FIRST_STEP_ACTIONS.importFromTool.label}
-        </Button>
-        {onRestore && (
+        <ActionKeyTooltip action="import-from-tool">
           <Button
             variant="ghost"
             size="sm"
-            icon={<FIRST_STEP_ACTIONS.restoreFromBackup.icon size={ICON_SIZE.sm} />}
-            onClick={onRestore}
-            data-testid="empty-window-restore"
+            icon={<FIRST_STEP_ACTIONS.importFromTool.icon size={ICON_SIZE.sm} />}
+            onClick={() =>
+              openSettingsTab({ category: "import", section: IMPORT_FROM_TOOL_ANCHOR })
+            }
+            data-testid="empty-window-import-other"
           >
-            {FIRST_STEP_ACTIONS.restoreFromBackup.label}
+            {FIRST_STEP_ACTIONS.importFromTool.label}
           </Button>
+        </ActionKeyTooltip>
+        {onRestore && (
+          <ActionKeyTooltip action="restore-backup">
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<FIRST_STEP_ACTIONS.restoreFromBackup.icon size={ICON_SIZE.sm} />}
+              onClick={onRestore}
+              data-testid="empty-window-restore"
+            >
+              {FIRST_STEP_ACTIONS.restoreFromBackup.label}
+            </Button>
+          </ActionKeyTooltip>
         )}
       </div>
       {sshHosts > 0 && (

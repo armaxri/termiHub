@@ -4,8 +4,8 @@
  * Keyboard lists them as "Not set", a bound key runs them outside the palette,
  * and the palette shows the key a user bound.
  */
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -14,6 +14,7 @@ import { buildAppCommands } from "./appCommands";
 import {
   APP_COMMAND_BINDINGS,
   DEFAULT_BINDINGS,
+  PALETTE_AGENT_BINDINGS,
   PALETTE_PICKER_BINDINGS,
   clearOverrides,
   getActionAccelerator,
@@ -24,6 +25,7 @@ import { usePluginUpdateStore } from "@/plugins/pluginUpdateStore";
 import { setActiveWorkspaceLocal } from "@/services/workspaceSettings";
 import { commandEntries } from "@/components/CommandPalette/paletteCommandEntries";
 import { PICKER_COMMANDS, PICKERS } from "@/components/CommandPalette/paletteEntry";
+import { remoteAgentEntries } from "@/components/CommandPalette/paletteAgentEntries";
 import { shortcutNameMatchesQuery } from "@/components/KeyboardShortcuts/shortcutSearch";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import type { InstalledPlugin, PluginIndexEntryView } from "@/types/plugin";
@@ -61,6 +63,23 @@ const PICKERS_OPENED_BY: Readonly<Record<string, string>> = {
  *   it only while broadcasting is on.
  */
 const NOT_BINDABLE_PICKERS: ReadonlySet<string> = new Set(["broadcast"]);
+
+const PALETTE_DIR = resolve(__dirname, "..", "components", "CommandPalette");
+
+/**
+ * The palette's fixed `command:` entry keys, read from its sources (#9777): a
+ * key written as a template (`command:${verb}-agent-${agent.id}`) is a
+ * per-item row (an agent's, a service's, a shell's), which no key binds.
+ */
+function fixedCommandKeys(): string[] {
+  return readdirSync(PALETTE_DIR)
+    .filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name))
+    .flatMap((name) =>
+      [...readFileSync(join(PALETTE_DIR, name), "utf8").matchAll(/key:\s*"command:([^"]+)"/g)].map(
+        (m) => m[1]
+      )
+    );
+}
 
 const DOCS = resolve(__dirname, "..", "..", "..", "docs", "keyboard-shortcuts.md");
 
@@ -119,6 +138,13 @@ describe("every palette command is a key binding (#9478)", () => {
     expect(ids.filter((id) => !known.has(id) && !NOT_BINDABLE.has(id))).toEqual([]);
   });
 
+  it("binds every fixed palette command, wherever its entry is built (#9777)", () => {
+    const keys = fixedCommandKeys();
+    expect(keys).toContain("new-remote-agent");
+    const known = new Set(DEFAULT_BINDINGS.map((b) => b.action));
+    expect(keys.filter((id) => !known.has(id) && !NOT_BINDABLE.has(id))).toEqual([]);
+  });
+
   it("binds no app command or picker that the palette does not offer", () => {
     const offered = new Set(everyAppCommand().map((c) => c.id));
     expect(APP_COMMAND_BINDINGS.map((b) => b.action).filter((a) => !offered.has(a))).toEqual([]);
@@ -162,7 +188,11 @@ describe("every palette command is a key binding (#9478)", () => {
   });
 
   it("ships each with no default key on either platform", () => {
-    for (const b of [...APP_COMMAND_BINDINGS, ...PALETTE_PICKER_BINDINGS]) {
+    for (const b of [
+      ...APP_COMMAND_BINDINGS,
+      ...PALETTE_PICKER_BINDINGS,
+      ...PALETTE_AGENT_BINDINGS,
+    ]) {
       expect(b.macDefault, b.action).toBeNull();
       expect(b.winLinuxDefault, b.action).toBeNull();
       expect(b.configurable, b.action).toBe(true);
@@ -201,6 +231,32 @@ describe("a bound key shows on the palette row (#9478)", () => {
     expect(row?.kind === "command" && row.accelerator).toBe(
       getActionAccelerator("browse-files-on")
     );
+  });
+});
+
+describe("New remote agent… is bindable like New connection… (#9777)", () => {
+  const newAgentRow = () =>
+    remoteAgentEntries({
+      remoteAgents: [],
+      agentCandidates: [],
+      setupPhases: {},
+      desktopVersion: null,
+    }).find((e) => e.key === "command:new-remote-agent");
+
+  it("is a binding in New connection's group, with the palette row's name", () => {
+    expect(binding("new-remote-agent")?.category).toBe(binding("new-connection")?.category);
+    expect(binding("new-remote-agent")?.label).toBe(newAgentRow()?.label);
+  });
+
+  it("shows a bound key on its palette row", () => {
+    const accelerator = () => {
+      const row = newAgentRow();
+      return row?.kind === "command" ? row.accelerator : undefined;
+    };
+    expect(accelerator()).toBeNull();
+    setOverride("new-remote-agent", COMBO);
+    expect(getActionAccelerator("new-remote-agent")).toMatch(/K$/);
+    expect(accelerator()).toBe(getActionAccelerator("new-remote-agent"));
   });
 });
 
@@ -261,6 +317,15 @@ describe("a bound key runs the command outside the palette (#9478)", () => {
     expect(openConnectionEditorTab).toHaveBeenCalledWith("new");
   });
 
+  it("opens New remote agent on its key (#9777)", () => {
+    const openConnectionEditorTab = vi.fn();
+    useAppStore.setState({ openConnectionEditorTab });
+    setOverride("new-remote-agent", COMBO);
+
+    expect(press(COMBO)).toBe(true);
+    expect(openConnectionEditorTab).toHaveBeenCalledWith("new-remote-agent");
+  });
+
   it("opens the palette on a picker, as Go to tab… does", () => {
     setOverride("browse-files-on", COMBO);
 
@@ -270,7 +335,11 @@ describe("a bound key runs the command outside the palette (#9478)", () => {
   });
 
   it("has a runner for every palette command binding", () => {
-    for (const b of [...APP_COMMAND_BINDINGS, ...PALETTE_PICKER_BINDINGS]) {
+    for (const b of [
+      ...APP_COMMAND_BINDINGS,
+      ...PALETTE_PICKER_BINDINGS,
+      ...PALETTE_AGENT_BINDINGS,
+    ]) {
       expect(PALETTE_COMMAND_RUNNERS[b.action], b.action).toBeDefined();
     }
   });
