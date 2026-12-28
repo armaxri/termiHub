@@ -80,8 +80,15 @@ const STATES = {
     "Open ports listed without the rights to see every owner: the amber notice says some processes are hidden and why, the blank cells explain themselves, and the footer counts the hidden ones (#9211).",
   "open-ports--error":
     "Open ports when listing needs more rights: an amber notice that none can be listed on this computer, and a safe way on.",
-  "wol--idle": "Wake-on-LAN before a send: MAC, broadcast and port, no saved devices.",
+  "wol--idle":
+    "Wake-on-LAN before a send: MAC, broadcast and port, and the saved devices' first-use empty with Save current as its primary (#9739).",
   "wol--results": "Wake-on-LAN after a send: the sent confirmation and two saved devices.",
+  "wol--row-hover":
+    "A saved Wake-on-LAN device hovered: Wake and “…” show next to its name, in a list capped at the panel-list width (#9739).",
+  "wol--row-menu":
+    "A saved Wake-on-LAN device's row menu, opened from its “…”: Wake, Edit…, Rename, Duplicate, Move and Delete… (#9739).",
+  "wol--delete-confirm":
+    "The shared delete confirm for a saved Wake-on-LAN device, before the Undo toast (#9739).",
   "wol--error": "Wake-on-LAN when the send failed.",
   "http-monitor--error":
     "A new HTTP monitor that could not be saved: the shared failure notice naming the action, a plain sentence, Details and Retry, in view above Save and start (#8434).",
@@ -685,9 +692,50 @@ for (const viewport of WINDOWS) {
         await expectRunAfterFields(page, id("wol-send"));
         await fillWol(page);
         await expectTabReachesRun(page, id("wol-port"), id("wol-send"));
-        await expect(page.locator(id("wol-devices-empty"))).toBeVisible();
+        // The shared first-use empty (#9739): what the list is for, and Save
+        // current as its one primary.
+        const empty = page.locator(id("wol-devices-empty"));
+        await expect(empty).toBeVisible();
+        await expect(empty).toContainText("No saved devices yet");
+        await expect(empty.locator(id("wol-save-device"))).toHaveClass(/ui-btn--primary/);
+        await expect(page.locator(id("wol-save-device"))).toHaveCount(1);
         await page.locator(id("wol-mac")).focus();
         await shot(page, "wol--idle");
+      });
+
+      /** Boots Wake-on-LAN with two saved devices and hovers the first. */
+      async function hoverWolRow(page: Page): Promise<void> {
+        await boot(page, theme, "wol", { answers: { network_wol_devices_list: WOL_DEVICES } });
+        await fillWol(page);
+        await page.locator(id("wol-device-row-wol-1")).hover();
+        await expect(page.locator(id("wol-device-wake-wol-1"))).toBeVisible();
+      }
+
+      test("wol row hover", async ({ page }) => {
+        await hoverWolRow(page);
+        // The list stops at the panel-list width (#9739), so Wake and "…" sit
+        // within a short reach of the name, not at the tab's far edge.
+        const name = await page.locator(id("wol-device-name-wol-1")).boundingBox();
+        const more = await page.locator(id("wol-device-more-wol-1")).boundingBox();
+        const list = await page.locator(id("wol-devices-list")).boundingBox();
+        expect(list!.width).toBeLessThanOrEqual(400);
+        expect(more!.x + more!.width - name!.x).toBeLessThanOrEqual(400);
+        await shot(page, "wol--row-hover");
+      });
+
+      test("wol row menu", async ({ page }) => {
+        await hoverWolRow(page);
+        await page.locator(id("wol-device-more-wol-1")).click();
+        await expect(page.locator(id("wol-device-menu-delete-wol-1"))).toBeVisible();
+        await shot(page, "wol--row-menu");
+      });
+
+      test("wol delete confirm", async ({ page }) => {
+        await hoverWolRow(page);
+        await page.locator(id("wol-device-more-wol-1")).click();
+        await page.locator(id("wol-device-menu-delete-wol-1")).click();
+        await expect(page.locator(id("confirm-delete-dialog"))).toContainText("Office NAS");
+        await shot(page, "wol--delete-confirm");
       });
 
       test("wol sent", async ({ page }) => {

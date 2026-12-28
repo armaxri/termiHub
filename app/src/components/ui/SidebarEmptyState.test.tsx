@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { Puzzle } from "lucide-react";
+import { withTooltip } from "@/test/tooltip";
 import { SidebarEmptyState } from "./SidebarEmptyState";
 
 let container: HTMLDivElement;
@@ -97,6 +98,38 @@ describe("SidebarEmptyState (#6579)", () => {
     expect(empty.querySelector(".ui-empty__icon")).toBeNull();
     expect(empty.querySelector(".ui-empty__title")?.textContent).toBe("No monitors yet");
     expect(q('[data-testid="p"]')?.classList.contains("ui-btn--primary")).toBe(true);
+  });
+
+  it("keeps an off first step reachable and says why (#9739)", () => {
+    const onClick = vi.fn();
+    render(
+      withTooltip(
+        <SidebarEmptyState
+          compact
+          icon={Puzzle}
+          title="No saved devices yet"
+          purpose="Save a device to wake it later."
+          primaryAction={{
+            label: "Save current",
+            onClick,
+            disabledReason: "Enter a valid MAC address first",
+            testId: "p",
+          }}
+        />
+      )
+    );
+    const button = q('[data-testid="p"]') as HTMLButtonElement;
+    // Off with a reason: aria-disabled, still in the tab order, described by its reason.
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    const describedBy = button.getAttribute("aria-describedby") ?? "";
+    const reason = describedBy
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent)
+      .join(" ");
+    expect(reason).toContain("Enter a valid MAC address first");
+    act(() => button.click());
+    expect(onClick).not.toHaveBeenCalled();
   });
 
   it("shows the choices in place of the buttons for a pick-a-kind area", () => {
