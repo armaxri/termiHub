@@ -295,6 +295,12 @@ export interface VisualScenario {
    */
   agentDefinitions?: Record<string, unknown[]>;
   /**
+   * The agents of {@link VisualScenario.agentDefinitions} report capabilities
+   * with the built-in Shell, Serial and Docker types, so an agent connection's
+   * editor has a Type to show (#9892).
+   */
+  agentConnectionTypes?: boolean;
+  /**
    * Seed the file-browser region's local pane and `local_list_dir` with
    * {@link LOCAL_ENTRIES}, and offer a browsable local type, so the file
    * browser has rows (#5591).
@@ -555,6 +561,17 @@ const AGENTS_VIEW = {
   sessions: {},
   definitions: {},
   folders: {},
+};
+
+/** An agent's capabilities with the built-in Shell, Serial and Docker types (#9892). */
+const AGENT_TYPE_CAPABILITIES = {
+  connectionTypes: BUILTIN_CONNECTION_TYPES.filter((t) =>
+    ["local", "serial", "docker"].includes(t.typeId)
+  ),
+  maxSessions: 10,
+  availableShells: ["bash", "zsh"],
+  availableSerialPorts: [],
+  availableDockerImages: [],
 };
 
 /** A saved serial connection on the lab agent (#6956). */
@@ -1501,7 +1518,15 @@ function regionView(region: string, populated: boolean): unknown {
       return {
         ...AGENTS_VIEW,
         agents: AGENTS_VIEW.agents.map((a) =>
-          agentDefinitions[a.id] ? { ...a, isExpanded: true } : a
+          agentDefinitions[a.id]
+            ? {
+                ...a,
+                isExpanded: true,
+                ...(window.__VISUAL_SCENARIO__?.agentConnectionTypes
+                  ? { capabilities: AGENT_TYPE_CAPABILITIES }
+                  : {}),
+              }
+            : a
         ),
         definitions: agentDefinitions,
       };
