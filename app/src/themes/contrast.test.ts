@@ -1152,48 +1152,40 @@ describe("ansi palettes keep their canonical values (#5309)", () => {
 /**
  * Credential-storage chooser polish (#5560, #5673). The "Recommended" badge was
  * accent text on the selected card's accent tint (~3.5:1), then a filled accent
- * pill as heavy as the primary button (#5673). It is now subtle: a `--color-info`
- * outline (`--accent-color` fell to ~2.5:1 in Solarized Dark) around a
- * `--bg-selected-hover` tint with `--text-primary` text, graded on the plain,
- * hovered, selected and hovered-selected card. The master-password warning callout puts
- * primary text on `--bg-warning` over the dialog surface. Both are read from
- * the shipped stylesheet so a later CSS edit cannot silently swap the tokens.
+ * pill as heavy as the primary button (#5673). It is now the shared badge's
+ * `info` tone (#9674): a `--color-info` outline (`--accent-color` fell to ~2.5:1
+ * in Solarized Dark) around an info tint with `--text-primary` text, graded on
+ * the plain, hovered, selected and hovered-selected card, read from the shipped
+ * stylesheet so a later CSS edit cannot silently swap the tokens. The
+ * master-password warning is the shared `Callout` (#9718).
  */
 describe("credential-storage chooser contrast (WCAG 2.2 AA, #5560)", () => {
   const css = readFileSync(
     join(SRC_DIR, "components/CredentialStorage/CredentialStorageChooser.css"),
     "utf8"
   );
-  /** The declarations of the first rule whose selector is exactly `selector`. */
-  function rule(selector: string): string {
-    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const m = new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`).exec(css);
-    if (!m) throw new Error(`no ${selector} rule in CredentialStorageChooser.css`);
-    return m[1];
-  }
 
-  it("the Recommended badge is a subtle outlined tint with primary text (#5673)", () => {
-    const badge = rule(".credential-storage-option__badge");
+  it("the Recommended badge is the shared info badge: outlined tint, primary text (#5673, #9674)", () => {
+    expect(css).not.toMatch(/__badge\b/);
+    const badge = INFO_BADGE;
     expect(badge).toMatch(/(?:^|\n)\s*color:\s*var\(--text-primary\);/);
-    expect(badge).toMatch(/background:\s*var\(--bg-selected-hover\);/);
-    expect(badge).toMatch(/border:\s*1px solid var\(--color-info\);/);
+    expect(badge).toMatch(/border-color:\s*var\(--color-info\);/);
+    expect(Number.isFinite(INFO_BADGE_ALPHA)).toBe(true);
     // Only the primary button carries solid accent on the chooser.
-    expect(badge).not.toMatch(/background:\s*var\(--accent-color\)/);
+    expect(badge).not.toMatch(/background(?:-color)?:\s*var\(--accent-color\)/);
     expect(badge).not.toMatch(/--text-on-accent/);
   });
 
-  it("the warning callout paints primary text on the warning surface", () => {
-    const warning = rule(".credential-storage-warning");
-    expect(warning).toMatch(/(?:^|\n)\s*color:\s*var\(--text-primary\);/);
-    expect(warning).toMatch(/background:\s*var\(--bg-warning\);/);
-  });
-
-  const varsCss = readFileSync(join(SRC_DIR, "styles/variables.css"), "utf8");
-  const warnMix =
-    /--bg-warning:\s*color-mix\(in srgb, var\(--color-warning\) (\d+)%, transparent\)/.exec(
-      varsCss
+  it("the master-password warning is the shared Callout, not a box of its own (#9718)", () => {
+    expect(css).not.toMatch(/credential-storage-warning/);
+    const fields = readFileSync(
+      join(SRC_DIR, "components/CredentialStorage/NewSecretFields.tsx"),
+      "utf8"
     );
-  const BG_WARNING_ALPHA = Number(warnMix?.[1] ?? NaN) / 100;
+    // Its text on the warning tint is graded with every Callout tone in
+    // statusTextOnTint.test.ts.
+    expect(fields).toMatch(/<Callout tone="warning"/);
+  });
 
   // The radio card's own accent tints (plain, checked, hovered checked), read
   // from ui.css so the grade follows the shipped card styles.
@@ -1206,6 +1198,17 @@ describe("credential-storage chooser contrast (WCAG 2.2 AA, #5560)", () => {
     if (!m) throw new Error(`no accent tint on ${selector} in ui.css`);
     return Number(m[1]) / 100;
   }
+  const INFO_BADGE = (() => {
+    const m = /(?:^|\n)\.ui-badge--info\s*\{([^}]*)\}/.exec(uiCss);
+    if (!m) throw new Error("no .ui-badge--info rule in ui.css");
+    return m[1];
+  })();
+  const INFO_BADGE_ALPHA =
+    Number(
+      /background-color:\s*color-mix\(in srgb, var\(--color-info\) (\d+)%, transparent\)/.exec(
+        INFO_BADGE
+      )?.[1] ?? NaN
+    ) / 100;
   const CARD_TINTS = [
     0,
     cardTint('.ui-radio-card[data-state="checked"]'),
@@ -1224,7 +1227,7 @@ describe("credential-storage chooser contrast (WCAG 2.2 AA, #5560)", () => {
 
     it(`${theme.id} badge text meets AA on its tint on every card state`, () => {
       for (const card of cards) {
-        const badgeBg = composite(c.accentColor, card, BG_SELECTED_HOVER_ALPHA);
+        const badgeBg = composite(c.colorInfo, card, INFO_BADGE_ALPHA);
         expect(contrastRatio(c.textPrimary, badgeBg), `on ${badgeBg}`).toBeGreaterThanOrEqual(
           AA_NORMAL_TEXT
         );
@@ -1236,14 +1239,6 @@ describe("credential-storage chooser contrast (WCAG 2.2 AA, #5560)", () => {
         expect(contrastRatio(c.colorInfo, card), `on ${card}`).toBeGreaterThanOrEqual(
           UI_COMPONENT_MIN
         );
-      }
-    });
-
-    it(`${theme.id} warning callout text meets AA on --bg-warning`, () => {
-      expect(Number.isFinite(BG_WARNING_ALPHA)).toBe(true);
-      for (const surface of [c.bgSecondary, c.bgPrimary]) {
-        const bg = composite(c.colorWarning, surface, BG_WARNING_ALPHA);
-        expect(contrastRatio(c.textPrimary, bg)).toBeGreaterThanOrEqual(AA_NORMAL_TEXT);
       }
     });
   }
@@ -1267,15 +1262,17 @@ describe("unencrypted badge contrast (WCAG 2.2 AA, #5749)", () => {
     return m[1];
   }
 
-  it.each([
-    ["components/UnencryptedBadge/UnencryptedBadge.css", ".unencrypted-badge"],
-    ["components/PasswordPrompt/PasswordPrompt.css", ".password-prompt__unencrypted"],
-  ])("%s paints primary text on the warning tint", (file, selector) => {
-    const rule = declarations(file, selector);
-    expect(rule).toMatch(/(?:^|\n)\s*color:\s*var\(--text-primary\);/);
-    expect(rule).toMatch(/background:\s*var\(--bg-warning\);/);
-    expect(rule).toMatch(/border:\s*1px solid var\(--border-warning\);/);
-  });
+  // The telnet password prompt's line is the shared warning Callout (#9718),
+  // graded with every Callout tone in statusTextOnTint.test.ts.
+  it.each([["components/UnencryptedBadge/UnencryptedBadge.css", ".unencrypted-badge"]])(
+    "%s paints primary text on the warning tint",
+    (file, selector) => {
+      const rule = declarations(file, selector);
+      expect(rule).toMatch(/(?:^|\n)\s*color:\s*var\(--text-primary\);/);
+      expect(rule).toMatch(/background:\s*var\(--bg-warning\);/);
+      expect(rule).toMatch(/border:\s*1px solid var\(--border-warning\);/);
+    }
+  );
 
   const varsCss = readFileSync(join(SRC_DIR, "styles/variables.css"), "utf8");
   const warnMix =

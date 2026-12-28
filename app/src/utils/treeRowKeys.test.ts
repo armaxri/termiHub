@@ -8,8 +8,10 @@ import {
   captureNeighborFocus,
   handleTreeRowActionKey,
   rescueFocusAfterRemoval,
+  ROW_RUN_KEY,
   treeRowKeyShortcuts,
 } from "./treeRowKeys";
+import { SERVICE_RUN_KEY } from "./serviceModel";
 
 interface FakeEvent {
   key: string;
@@ -93,6 +95,27 @@ describe("handleTreeRowActionKey", () => {
     expect(onDelete).toHaveBeenCalledWith(rows[0]);
   });
 
+  it("Space calls onRun with the row, and a held-down Space runs it once (#9554)", () => {
+    const { rows } = makeTree(1);
+    const onRun = vi.fn();
+    const e = keyEvent(rows[0], " ");
+    expect(handleTreeRowActionKey(asReact(e), { onRun })).toBe(true);
+    expect(onRun).toHaveBeenCalledWith(rows[0]);
+    expect(e.preventDefault).toHaveBeenCalled();
+    const held = { ...keyEvent(rows[0], " "), repeat: true };
+    expect(handleTreeRowActionKey(asReact(held), { onRun })).toBe(true);
+    expect(onRun).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves Space unhandled on a row without a run control, or with a modifier", () => {
+    const { rows } = makeTree(1);
+    const onRun = vi.fn();
+    expect(handleTreeRowActionKey(asReact(keyEvent(rows[0], " ")), {})).toBe(false);
+    const chord = keyEvent(rows[0], " ", { ctrlKey: true });
+    expect(handleTreeRowActionKey(asReact(chord), { onRun })).toBe(false);
+    expect(onRun).not.toHaveBeenCalled();
+  });
+
   it("leaves F2 / Delete unhandled when the row has no such action", () => {
     const { rows } = makeTree(1);
     expect(handleTreeRowActionKey(asReact(keyEvent(rows[0], "F2")), {})).toBe(false);
@@ -137,6 +160,12 @@ describe("treeRowKeyShortcuts", () => {
     expect(treeRowKeyShortcuts({})).toBe("Shift+F10");
     expect(treeRowKeyShortcuts({ delete: true })).toBe("Shift+F10 Delete");
     expect(treeRowKeyShortcuts({ rename: true, delete: true })).toBe("Shift+F10 F2 Delete");
+    expect(treeRowKeyShortcuts({ delete: true, run: true })).toBe("Shift+F10 Delete Space");
+  });
+
+  it("names the one run key every list shares, the Services row's too (#9554)", () => {
+    expect(ROW_RUN_KEY).toBe("Space");
+    expect(SERVICE_RUN_KEY).toBe(ROW_RUN_KEY);
   });
 });
 

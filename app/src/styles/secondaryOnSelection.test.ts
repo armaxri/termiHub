@@ -47,7 +47,7 @@ const ROW_STATE_REDIRECTS: [string, string][] = [
   ["components/ui/ui.css", ".ui-menu__item:hover"],
   ["components/ui/ui.css", '.ui-menu__sub-trigger[data-state="open"]'],
   ["components/ui/ui.css", ".ui-radio-card:hover:not(:disabled)"],
-  ["styles/settings-form.css", ".settings-form__container-option:hover"],
+  ["components/ui/ui.css", ".ui-combobox__option[data-active]"],
 ];
 
 /** Map each selector in `css` to the declarations of the rule it heads. */

@@ -99,7 +99,7 @@ export const FRONTEND_PLUGIN_RISK_TITLE = "JavaScript — weakly isolated";
 
 /** The install dialog's JavaScript call-out text (#6923). */
 export const FRONTEND_PLUGIN_RISK_DESCRIPTION =
-  `this plugin runs JavaScript inside termiHub with ${FRONTEND_PLUGIN_ACCESS}, ` +
+  `This plugin runs JavaScript inside termiHub with ${FRONTEND_PLUGIN_ACCESS}, ` +
   "whatever it lists below. Frontend plugins are experimental, so only install them from " +
   "sources you trust.";
 
@@ -494,7 +494,7 @@ export function fingerprintShort(keyId: string | null | undefined): string {
 }
 
 /** The colour tone of the install dialog's provenance banner. */
-export type TrustBannerTone = "verified" | "warning" | "danger";
+export type TrustBannerTone = "success" | "warning" | "danger";
 
 /** The presentation of the provenance banner for one trust level. */
 export interface TrustBanner {
@@ -517,17 +517,17 @@ export function trustBanner(trust: PluginTrustInfo): TrustBanner {
   switch (trust.level) {
     case "verified":
       return {
-        tone: "verified",
+        tone: "success",
         icon: ShieldCheck,
         title: "Verified publisher",
-        description: `signed by ${trust.publisher ?? "a trusted publisher"} (trusted). ${fp}`,
+        description: `Signed by ${trust.publisher ?? "a trusted publisher"} (trusted). ${fp}`,
       };
     case "signed":
       return {
         tone: "warning",
         icon: KeyRound,
         title: "Signed — new publisher",
-        description: `valid signature from an unrecognised key. ${fp}`,
+        description: `Valid signature from an unrecognised key. ${fp}`,
       };
     case "tampered":
       return {

@@ -4,6 +4,7 @@ import {
   windowCloseActivityLabel,
   windowCloseEndLabel,
   windowCloseIsAppWide,
+  windowCloseRowDisconnects,
   windowCloseWords,
   windowCloseEndsOnlyIdleSessions,
   windowCloseRowOutcome,
@@ -12,7 +13,8 @@ import {
 import type { TerminalTab } from "@/types/terminal";
 import type { WindowCloseSessionRow } from "@/types/window";
 import type { CommandActivity } from "@/services/commandMarks";
-import type { TabSessionLiveness } from "@/utils/tabLiveSession";
+import { tabSessionLiveness, type TabSessionLiveness } from "@/utils/tabLiveSession";
+import { connecting } from "@/test/sessionLifecycleRegionTestHarness";
 
 /** Build a minimal terminal tab for classification tests. */
 function tab(overrides: Partial<TerminalTab>): TerminalTab {
@@ -149,15 +151,52 @@ describe("classifyWindowCloseSessions — the one close rule (#8643)", () => {
     expect(rows).toMatchObject([{ tabId: "dialing", sessionId: null, starting: true }]);
   });
 
-  it("a connect that is not starting here ends nothing", () => {
+  it("a connect with no session that is not starting here ends nothing", () => {
     const rows = classifyWindowCloseSessions(
-      [tab({ id: "dialing", sessionId: "s-old" })],
+      [tab({ id: "dialing", sessionId: null })],
       new Set(),
       running,
       livenessOf
     );
     expect(rows).toEqual([]);
   });
+
+  // #9636: `create_connection` returned, the tab left `startingConnects` and
+  // holds its `sessionId`, but the `session.connected` fold has not reached the
+  // projected view, which still reads `connecting`. A quit then ends the session.
+  // The rows come from the shared close rule (#9640), as the store passes it.
+  it.each(["local", "ssh", "remote-session"])(
+    "lists a %s session whose projected lifecycle still reads connecting (#9636)",
+    (connectionType) => {
+      const shared = (t: TerminalTab) =>
+        tabSessionLiveness(t, {
+          terminalExitedTabs: {},
+          terminalSpawnErrors: {},
+          sessions: { dialing: connecting() },
+          startingConnects: {},
+        });
+      const rows = classifyWindowCloseSessions(
+        [tab({ id: "dialing", sessionId: "s-new", title: "box", connectionType })],
+        new Set(),
+        running,
+        shared
+      );
+      expect(rows).toEqual([
+        {
+          tabId: "dialing",
+          sessionId: "s-new",
+          title: "box",
+          connectionType,
+          contentType: "terminal",
+          outcome: "terminate",
+          activity: { state: "unknown" },
+        },
+      ]);
+      expect(windowCloseWouldLoseData(rows)).toBe(true);
+      // Its activity is not known yet, so "only when a program runs" still asks.
+      expect(windowCloseEndsOnlyIdleSessions(rows)).toBe(false);
+    }
+  );
 
   it("still detaches a background session", () => {
     const rows = classifyWindowCloseSessions(
@@ -280,6 +319,35 @@ describe("window close wording (#6889)", () => {
     expect(windowCloseEndLabel(false, 2, 0)).toBe("Close and end 2 sessions");
     expect(windowCloseEndLabel(true, 0, 3)).toBe("Quit and discard 3 editors");
     expect(windowCloseEndLabel(false, 0, 0)).toBeNull();
+  });
+
+  it("counts the sessions that only disconnect apart from those that end (#9592)", () => {
+    expect(windowCloseEndLabel("quit", 1, 0, false, 1)).toBe(
+      "Quit, end 1 session and disconnect 1"
+    );
+    expect(windowCloseEndLabel("quit", 0, 0, false, 2)).toBe("Quit and disconnect 2 sessions");
+    expect(windowCloseEndLabel("close", 0, 1, false, 1)).toBe(
+      "Close, disconnect 1 session and discard 1 editor"
+    );
+    expect(windowCloseEndLabel("quit", 2, 1, false, 1)).toBe(
+      "Quit, end 2 sessions, disconnect 1 and discard 1 editor"
+    );
+    expect(windowCloseEndLabel("restartToUpdate", 0, 0, false, 1)).toBe(
+      "Restart and update, disconnect 1 session"
+    );
+  });
+
+  it("knows which rows only disconnect (#9592)", () => {
+    const row = (over: Partial<WindowCloseSessionRow>) => ({
+      contentType: "remote-desktop" as const,
+      outcome: "terminate" as const,
+      ...over,
+    });
+    expect(windowCloseRowDisconnects(row({}))).toBe(true);
+    expect(windowCloseRowDisconnects(row({ contentType: "file-browser" }))).toBe(true);
+    expect(windowCloseRowDisconnects(row({ contentType: "terminal" }))).toBe(false);
+    expect(windowCloseRowDisconnects(row({ starting: true }))).toBe(false);
+    expect(windowCloseRowDisconnects(row({ outcome: "detach" }))).toBe(false);
   });
 
   it("words a restart termiHub starts like a quit, with its own verb (#8569)", () => {

@@ -19,3 +19,7 @@ export const hiddenAutomationFolders = createHiddenSet();
 export const hiddenServiceFolders = createHiddenSet();
 /** Workspaces folders (#9419). */
 export const hiddenWorkspaceFolders = createHiddenSet();
+/** Network tool runs removed from a tool's History (#9687). */
+export const hiddenNetworkToolRuns = createHiddenSet();
+/** Saved Wake-on-LAN devices (#9686). */
+export const hiddenWolDevices = createHiddenSet();

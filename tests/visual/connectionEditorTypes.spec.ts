@@ -147,7 +147,7 @@ const FIRST_FIELD: Partial<Record<TypeState, string>> = {
 type TestState = "test-reached" | "test-refused" | "test-canceled";
 type WslState = "wsl-no-distributions" | "wsl-distribution-missing";
 type SshState = "ssh-new" | "ssh-auth-open" | "ssh-agent-method";
-type DockerState = "docker-stopped-picked";
+type DockerState = "docker-stopped-picked" | "docker-container-list";
 type TypeChangeState = "ssh-to-telnet" | "type-drop-note";
 
 /** A Docker connection to the listed container that is stopped (#8757). */
@@ -167,6 +167,8 @@ const STATES: Record<
   "docker-compose": "Edit a Docker connection to a Compose service.",
   "docker-stopped-picked":
     "Edit a Docker connection to a stopped container: what happens when I connect?",
+  "docker-container-list":
+    "Pick the container from what Docker lists: which ones run, and which project are they in?",
   wsl: "Edit a WSL connection: distribution and starting directory.",
   ftp: "Edit an anonymous FTP connection.",
   vnc: "Edit a VNC connection.",
@@ -377,10 +379,11 @@ async function expectDockerExistingLayout(page: Page): Promise<void> {
   expect(at("containerMode")).toBeGreaterThanOrEqual(0);
   expect(at("runtime"), "Runtime right under the mode").toBe(at("containerMode") + 1);
   expect(at("runtime")).toBeLessThan(at("existingContainer"));
-  await expect(editor.locator(id("field-existingContainer-stopped-postgres"))).toHaveText(
-    "Stopped"
+  // One picker, one status line; the list opens from the chevron (#9505).
+  await expect(editor.locator(id("field-existingContainer-status"))).toHaveText(
+    "2 containers found"
   );
-  await expect(editor.locator(id("field-existingContainer-stopped-shop-web-1"))).toHaveCount(0);
+  await expect(editor.locator(id("field-existingContainer-listbox"))).toHaveCount(0);
   await expect(editor.locator(id("field-shell-toggle"))).toBeVisible();
   await expect(editor.locator(id("dynamic-field-workingDirectory"))).toContainText(
     "Starting directory"
@@ -449,10 +452,10 @@ for (const win of CAPTURE_WINDOWS) {
           if (state === "docker-existing") await expectDockerExistingLayout(page);
           if (state === "serial") {
             // The Port field counts the detected ports and names the device (#6932).
-            await expect(page.locator(`${EDITOR} ${id("field-port-count")}`)).toHaveText(
+            await expect(page.locator(`${EDITOR} ${id("field-port-status")}`)).toHaveText(
               "3 ports found"
             );
-            await expect(page.locator(`${EDITOR} ${id("field-port-device")}`)).toHaveText(
+            await expect(page.locator(`${EDITOR} ${id("field-port-note")}`)).toHaveText(
               "FT232R USB UART"
             );
             // Framing folds into one collapsed group that says it (#9105).
@@ -484,8 +487,31 @@ for (const win of CAPTURE_WINDOWS) {
         await CAPTURES.shoot(page, "docker-stopped-picked", win, theme, EDITOR);
       });
 
+      // #9505: the container list opens from the picker's chevron, grouped by
+      // Compose project, the stopped container chipped.
+      test("Docker: the container list open", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await openEditor(page, ROWS["docker-existing"].id);
+        const field = page.locator(`${EDITOR} ${id("dynamic-field-existingContainer")}`);
+        await field.evaluate((el) => el.scrollIntoView({ block: "start" }));
+        await page.locator(`${EDITOR} ${id("field-existingContainer-toggle")}`).click();
+        const list = page.locator(id("field-existingContainer-listbox"));
+        await expect(list).toBeVisible();
+        await expect(list.locator(".ui-combobox__group-label")).toHaveText([
+          "Compose project: shop",
+          "Other containers",
+        ]);
+        await expect(page.locator(id("field-existingContainer-chip-postgres"))).toHaveText(
+          "Stopped"
+        );
+        await expect(page.locator(id("field-existingContainer-chip-shop-web-1"))).toHaveCount(0);
+        await restPointer(page);
+        await CAPTURES.shoot(page, "docker-container-list", win, theme, EDITOR);
+      });
+
       // #6991: no distribution installed shows how to install one, not an
       // empty locked select; a removed one stays visible as "(not found)".
+      // #9505: both on the picker's one status line, with Refresh.
       test("WSL: no distributions", async ({ page }) => {
         await boot(
           page,
@@ -496,13 +522,17 @@ for (const win of CAPTURE_WINDOWS) {
           theme
         );
         await openEditor(page, ROWS.wsl.id);
-        const notice = page.locator(`${EDITOR} ${id("wsl-no-distributions-notice")}`);
+        const notice = page.locator(`${EDITOR} ${id("field-distribution-status")}`);
+        await expect(notice).toHaveAttribute("data-state", "empty");
         await expect(notice).toContainText("No WSL distributions are installed");
         await expect(notice).toContainText("wsl --install");
+        await expect(page.locator(`${EDITOR} ${id("field-distribution-refresh")}`)).toBeVisible();
         await expect(page.locator(`${EDITOR} ${id("connection-editor-env-var-hint")}`)).toHaveCount(
           0
         );
-        await notice.evaluate((el) => el.scrollIntoView({ block: "start" }));
+        await page
+          .locator(`${EDITOR} ${id("dynamic-field-distribution")}`)
+          .evaluate((el) => el.scrollIntoView({ block: "start" }));
         await restPointer(page);
         await CAPTURES.shoot(page, "wsl-no-distributions", win, theme, EDITOR);
       });
@@ -521,10 +551,15 @@ for (const win of CAPTURE_WINDOWS) {
           theme
         );
         await openEditor(page, STALE_WSL_ROW.id);
-        const select = page.locator(`${EDITOR} ${id("field-distribution")}`);
-        await expect(select).toContainText("Ubuntu-22.04 (not found)");
-        await expect(select).toBeEnabled();
-        await expect(page.locator(`${EDITOR} ${id("field-distribution-stale")}`)).toBeVisible();
+        const input = page.locator(`${EDITOR} ${id("field-distribution")}`);
+        await expect(input).toHaveValue("Ubuntu-22.04");
+        await expect(input).toBeEnabled();
+        await expect(page.locator(`${EDITOR} ${id("field-distribution-unlisted")}`)).toContainText(
+          "is not available on this computer any more"
+        );
+        await expect(page.locator(`${EDITOR} ${id("field-distribution-status")}`)).toHaveText(
+          "1 distribution found"
+        );
         await page
           .locator(`${EDITOR} ${id("dynamic-field-distribution")}`)
           .evaluate((el) => el.scrollIntoView({ block: "start" }));

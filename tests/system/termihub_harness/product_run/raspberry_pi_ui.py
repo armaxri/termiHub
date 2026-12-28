@@ -28,8 +28,8 @@ HOSTKEY_ACCEPT_REMEMBER = "ssh-hostkey-accept-remember"
 STOP_RECONNECTING = "terminal-auto-reconnect-cancel-btn"
 #: The agent-definition editor's serial port field and its device line.
 PORT_FIELD = "field-port"
-PORT_DEVICE = "field-port-device"
-PORT_COUNT = "field-port-count"
+PORT_DEVICE = "field-port-note"
+PORT_COUNT = "field-port-status"
 
 _MARKERS = itertools.count(1)
 

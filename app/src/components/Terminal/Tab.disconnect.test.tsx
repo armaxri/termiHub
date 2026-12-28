@@ -12,6 +12,7 @@ import { createRoot, Root } from "react-dom/client";
 import { Tab } from "./Tab";
 import { TooltipProvider } from "@/components/ui";
 import { TerminalTab } from "@/types/terminal";
+import type { SessionMenuAction } from "./terminalTabMenuItems";
 
 vi.mock("@dnd-kit/sortable", () => ({
   useSortable: () => ({
@@ -40,7 +41,14 @@ function makeTab(overrides: Partial<TerminalTab> = {}): TerminalTab {
   };
 }
 
-function renderTab(opts: { tab?: TerminalTab; onDisconnect?: () => void } = {}) {
+function renderTab(
+  opts: {
+    tab?: TerminalTab;
+    onDisconnect?: () => void;
+    sessionAction?: SessionMenuAction | null;
+    onSessionAction?: (action: SessionMenuAction) => void;
+  } = {}
+) {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   act(() => {
     root.render(
@@ -50,6 +58,8 @@ function renderTab(opts: { tab?: TerminalTab; onDisconnect?: () => void } = {}) 
           onActivate={() => {}}
           onClose={() => {}}
           onDisconnect={opts.onDisconnect}
+          sessionAction={opts.sessionAction}
+          onSessionAction={opts.onSessionAction}
           onRename={() => {}}
         />
       </TooltipProvider>
@@ -121,5 +131,40 @@ describe("Tab — Disconnect command", () => {
       const item = document.querySelector('[data-testid="tab-context-disconnect"]');
       expect(item?.textContent?.trim()).toBe("Disconnect");
     }
+  });
+
+  describe("a remote desktop tab (#9542)", () => {
+    const desktop = () =>
+      makeTab({
+        contentType: "remote-desktop",
+        connectionType: "rdp",
+        title: "desk.example",
+        config: { type: "rdp", config: { host: "desk.example" } },
+      });
+
+    it("offers 'Disconnect' (the terminal's item) while live", () => {
+      const onDisconnect = vi.fn();
+      root = renderTab({ tab: desktop(), onDisconnect });
+      openMenu();
+      const item = document.querySelector(
+        '[data-testid="tab-context-disconnect"]'
+      ) as HTMLElement | null;
+      expect(item?.textContent?.trim()).toBe("Disconnect");
+      act(() => item!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+      expect(onDisconnect).toHaveBeenCalledOnce();
+    });
+
+    it("offers 'Reconnect' once it ended", () => {
+      const onSessionAction = vi.fn();
+      root = renderTab({ tab: desktop(), sessionAction: "reconnect", onSessionAction });
+      openMenu();
+      const item = document.querySelector(
+        '[data-testid="tab-context-session-action"]'
+      ) as HTMLElement | null;
+      expect(item?.textContent?.trim()).toBe("Reconnect");
+      expect(document.querySelector('[data-testid="tab-context-disconnect"]')).toBeNull();
+      act(() => item!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+      expect(onSessionAction).toHaveBeenCalledWith("reconnect");
+    });
   });
 });

@@ -69,6 +69,7 @@ import { TreeMatchLabel } from "./TreeMatchLabel";
 import { useConnectionClipboard } from "./useConnectionClipboard";
 import {
   bulkCountFor,
+  bulkTargets,
   extendSelectionDelta,
   isToggleSelectKey,
   selectedConnectionsInOrder,
@@ -185,6 +186,7 @@ import {
   renamedConnectionTarget,
   type RenamedConnectionFocus,
 } from "./renamedConnectionFocus";
+import { revealSidebarView } from "@/services/sidebarFocus";
 
 /** Whether the saved connections hold a match for `filter` (a folder name counts, #6840). */
 function savedMatch(filter: ConnectionTreeFilter): boolean {
@@ -702,7 +704,6 @@ const ConnectionItem = memo(function ConnectionItem({
   const plugins = useAppStore((s) => s.plugins);
   const pluginsLoaded = useAppStore((s) => s.pluginsLoaded);
   const selectPlugin = useAppStore((s) => s.selectPlugin);
-  const setSidebarView = useAppStore((s) => s.setSidebarView);
   const openTunnelEditorTab = useAppStore((s) => s.openTunnelEditorTab);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   // Remote agents are experimental (#8516): so is starting one from a row (#9470).
@@ -716,8 +717,8 @@ const ConnectionItem = memo(function ConnectionItem({
   const handleManagePlugin = useCallback(() => {
     if (!pluginIssue) return;
     if (pluginIssue.installed) selectPlugin(pluginIssue.pluginId);
-    else setSidebarView("plugins");
-  }, [pluginIssue, selectPlugin, setSidebarView]);
+    else revealSidebarView("plugins");
+  }, [pluginIssue, selectPlugin]);
 
   const jumpHosts = getJumpHosts(connection.config);
   // Where the connection connects to, for its "Network tools" submenu (#6833).
@@ -1181,12 +1182,8 @@ function ConnectionListView() {
   // selection when the row is in a multi-selection, else the row alone. A bulk
   // action never reaches a row the user cannot see as selected (#6838).
   const bulkTargetsFor = useCallback(
-    (connectionId: string): string[] => {
-      if (!selectedConnectionIds.has(connectionId) || selectedConnectionIds.size < 2) {
-        return [connectionId];
-      }
-      return flatVisibleConnectionIds.filter((id) => selectedConnectionIds.has(id));
-    },
+    (connectionId: string): string[] =>
+      bulkTargets(selectedConnectionIds, flatVisibleConnectionIds, connectionId),
     [selectedConnectionIds, flatVisibleConnectionIds]
   );
 
@@ -2217,7 +2214,7 @@ function ConnectionListView() {
             {/* The section's content, named by its header's aria-controls; it
                 lays out as if the wrapper were not there. */}
             <div id={savedContentId} className="connection-list__group-content">
-              {!localCollapsed && selectedConnectionIds.size > 1 && (
+              {!localCollapsed && (
                 <SelectionCountLine
                   count={selectedConnectionIds.size}
                   onClear={clearConnectionSelection}

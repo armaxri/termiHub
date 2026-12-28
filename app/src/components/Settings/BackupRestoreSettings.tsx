@@ -17,6 +17,7 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { settingAnchor } from "./settingsAnchors";
+import { BACKUP_ROW_HINT } from "./backupContents";
 /** "2 restored entries that start by themselves are still off." */
 export function restoredOffText(count: number): string {
   return count === 1
@@ -32,8 +33,9 @@ interface BackupRestoreSettingsProps {
 /**
  * Settings → Backup & restore: back up all app data — connections,
  * settings (incl. themes and keyboard shortcuts), workspaces, macros,
- * workflows, tunnels, embedded servers, network tools and, optionally, the
- * saved passwords — to one file, and restore it. It is the one backup flow
+ * workflows, tunnels, embedded servers, network tools, plugins, trusted host
+ * keys and, optionally, the saved passwords — to one file, and restore it. The
+ * row says so in {@link BACKUP_ROW_HINT}, shared with Import & migration (#9433). It is the one backup flow
  * (#5860): Security links here, and an older passwords-only export is
  * restored here too ({@link OlderPasswordImport}).
  */
@@ -58,7 +60,7 @@ export function BackupRestoreSettings({ visibleFields }: BackupRestoreSettingsPr
           <SettingsField
             anchor={settingAnchor("backupRestore")}
             label="Everything in one file"
-            hint="Save your connections, settings and saved passwords to one passphrase-locked file, and restore it on any computer."
+            hint={BACKUP_ROW_HINT}
             hintTestId="backup-restore-description"
             actions={
               <>

@@ -3,7 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ArrowRight, KeyRound, Power, Save, Trash2 } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { BLOCKED_GLYPH } from "@/components/Sidebar/wordMark";
-import { Button, ConfirmDialog, Select, toast } from "@/components/ui";
+import { Button, Callout, ConfirmDialog, Select, toast } from "@/components/ui";
 import type { ConfirmFooterAction } from "@/components/ui/ConfirmDialog";
 import { useAppStore } from "@/store/appStore";
 import { locateTab, showEditorTab } from "@/utils/showEditorTab";
@@ -24,6 +24,7 @@ import {
   quitDialogRequest,
   windowCloseEndLabel,
   windowCloseIsAppWide,
+  windowCloseRowDisconnects,
   windowCloseWords,
 } from "@/utils/windowClose";
 import { servicesAtQuitSentence } from "@/utils/servicesAtQuit";
@@ -300,23 +301,28 @@ function DecisionDialog({ request, windowLosses }: DecisionDialogProps) {
       ? "close"
       : "move";
   // Sessions the destructive button ends: every non-persistent one and every
-  // connection still starting. Persistent ones only detach (#6474).
-  const endedCount = allSessions.filter(
-    (session) => session.starting || session.outcome !== "detach"
-  ).length;
+  // connection still starting. Persistent ones only detach (#6474), and a
+  // remote desktop or file browser only disconnects (#9592).
+  const disconnectedCount = allSessions.filter(windowCloseRowDisconnects).length;
+  const endedCount =
+    allSessions.filter((session) => session.starting || session.outcome !== "detach").length -
+    disconnectedCount;
   // The destructive button names everything it destroys (#6889): the sessions
-  // it ends and the unsaved editors it discards.
+  // it ends or disconnects and the unsaved editors it discards.
   // Beside "Save all and …" it leads with the plain verb, so the row fits (#9151).
   const endLabel = windowCloseEndLabel(
     request.mode ?? "close",
     endedCount,
     dirtyCount,
-    showSaveAll
+    showSaveAll,
+    disconnectedCount
   );
   const servicesOnly = count === 0 && dirtyCount === 0 && services.length > 0;
   const endIcon =
     recording || (endedCount === 0 && dirtyCount > 0) ? (
       <Trash2 className="li" aria-hidden="true" />
+    ) : endedCount === 0 && disconnectedCount > 0 ? (
+      <MEANING_ICONS.disconnect className="li" aria-hidden="true" />
     ) : (
       <Power className="li" aria-hidden="true" />
     );
@@ -417,8 +423,9 @@ function DecisionDialog({ request, windowLosses }: DecisionDialogProps) {
       </div>
 
       {showMove && moveBlocked && (
-        <p
-          className="close-window-decision__blocked"
+        <Callout
+          tone="warning"
+          className="close-window-decision__note"
           data-testid="close-window-decision-move-blocked"
         >
           {blockedEditors.length === 0 ? (
@@ -430,7 +437,7 @@ function DecisionDialog({ request, windowLosses }: DecisionDialogProps) {
               {blockedEditors.length === 1 ? "it" : "them"} to move the tabs.
             </>
           )}
-        </p>
+        </Callout>
       )}
 
       {showMove && secretEditors.length > 0 && <SecretsNote editors={secretEditors} />}
@@ -543,24 +550,23 @@ function quotedTitles(tabs: ReadonlyArray<{ title: string }>): string {
  */
 function SecretsNote({ editors }: { editors: ReadonlyArray<WindowCloseDirtyEditor> }) {
   return (
-    <div
-      className="close-window-decision__secrets"
+    <Callout
+      tone="warning"
+      icon={<KeyRound className="li" aria-hidden="true" />}
+      className="close-window-decision__note"
       data-testid="close-window-decision-secrets-note"
     >
-      <KeyRound className="li close-window-decision__secrets-icon" aria-hidden="true" />
-      <div>
-        {editors.map((editor) => {
-          const secrets = editor.clearedSecrets ?? [];
-          return (
-            <p key={editor.tabId} data-testid="close-window-decision-secrets-row">
-              {quoteName(editor.title)} moves without the {joinWords(secrets)} typed into it, since
-              typed secrets are never copied to another window. Type{" "}
-              {secrets.length === 1 ? "it" : "them"} again there.
-            </p>
-          );
-        })}
-      </div>
-    </div>
+      {editors.map((editor) => {
+        const secrets = editor.clearedSecrets ?? [];
+        return (
+          <p key={editor.tabId} data-testid="close-window-decision-secrets-row">
+            {quoteName(editor.title)} moves without the {joinWords(secrets)} typed into it, since
+            typed secrets are never copied to another window. Type{" "}
+            {secrets.length === 1 ? "it" : "them"} again there.
+          </p>
+        );
+      })}
+    </Callout>
   );
 }
 

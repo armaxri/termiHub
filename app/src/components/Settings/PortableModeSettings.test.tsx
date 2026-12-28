@@ -302,7 +302,7 @@ describe("PortableModeSettings", () => {
       ]);
       expect(q('[data-testid="migration-dialog"]')).toBeNull();
       const result = q('[data-testid="migration-result"]')!;
-      expect(result.classList.contains("portable-mode__result--success")).toBe(true);
+      expect(result.getAttribute("data-tone")).toBe("success");
       expect(result.textContent).toBe(
         "Copied 2 file(s) to /media/usb/termihub/data (credentials.enc skipped)"
       );
@@ -395,7 +395,7 @@ describe("PortableModeSettings", () => {
       expect(m.exportConfigToPortable).not.toHaveBeenCalled();
 
       const result = q('[data-testid="migration-result"]')!;
-      expect(result.classList.contains("portable-mode__result--error")).toBe(true);
+      expect(result.getAttribute("data-tone")).toBe("danger");
       expect(result.textContent).toBe("source directory is unreadable");
       expect(result.textContent).not.toContain("Copied");
 
@@ -453,7 +453,7 @@ describe("PortableModeSettings", () => {
 
       expect(q('[data-testid="migration-dialog"]')).toBeNull();
       const result = q('[data-testid="migration-result"]')!;
-      expect(result.classList.contains("portable-mode__result--success")).toBe(true);
+      expect(result.getAttribute("data-tone")).toBe("success");
       expect(result.textContent).toBe("Copied 2 file(s) from /portable/data");
     });
 
@@ -469,7 +469,7 @@ describe("PortableModeSettings", () => {
 
         expect(q('[data-testid="migration-dialog"]')).toBeNull();
         const result = q('[data-testid="migration-result"]')!;
-        expect(result.classList.contains("portable-mode__result--error")).toBe(true);
+        expect(result.getAttribute("data-tone")).toBe("danger");
         expect(result.textContent).toBe("permission denied");
         expect(m.exportConfigToPortable).not.toHaveBeenCalled();
         expect(m.importConfigFromPortable).not.toHaveBeenCalled();

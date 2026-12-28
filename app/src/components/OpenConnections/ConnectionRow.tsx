@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { AppWindow, HardDrive } from "lucide-react";
-import { Button, Tooltip } from "@/components/ui";
+import { Badge, Button, Tooltip, type BadgeTone } from "@/components/ui";
 import { CutName } from "@/components/ui/TruncatedText";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { failingGlyph, failureGlyph } from "@/components/Sidebar/wordMark";
@@ -145,10 +145,15 @@ export function ConnectionRow({
   const below = PROBLEM_BADGES.has(badge) ? [reasonLine, ...lines] : [...lines, reasonLine];
   const hasBelow = !!reason || lines.length > 0;
   const chip = (
-    <span className={`oc-row__badge oc-row__badge--${badge}`} data-testid="oc-row-badge">
-      {badgeGlyph(badge)}
+    <Badge
+      tone={BADGE_TONE[badge]}
+      icon={badgeGlyph(badge)}
+      className="oc-row__state"
+      data-state={badge}
+      data-testid="oc-row-badge"
+    >
       {badgeLabel ?? (badge === "notReachable" ? serviceStateLabel(badge).toLowerCase() : badge)}
-    </span>
+    </Badge>
   );
   const kill = onKill && (
     <Button
@@ -214,6 +219,32 @@ export function ConnectionRow({
   );
 }
 
+/**
+ * The shared badge's tone for each row state, by meaning (#9683, see
+ * docs/design-system.md > Status badges): running is a passed check, ended or
+ * failed is a failure, on the way or held back is a warning, a termiHub-owned X
+ * server is a mode termiHub runs, a spawned child is worth knowing, the rest
+ * are plain facts.
+ */
+const BADGE_TONE: Record<BadgeVariant, BadgeTone> = {
+  alive: "success",
+  connected: "success",
+  up: "success",
+  dead: "danger",
+  down: "danger",
+  error: "danger",
+  connecting: "warning",
+  reconnecting: "warning",
+  paused: "warning",
+  notReachable: "warning",
+  orphaned: "warning",
+  failing: "warning",
+  stopped: "neutral",
+  external: "neutral",
+  spawned: "info",
+  managed: "accent",
+};
+
 /** The chips whose row has a problem: its reason comes first (#9040). */
 const PROBLEM_BADGES: ReadonlySet<BadgeVariant> = new Set(["error", "failing", "notReachable"]);
 
@@ -222,10 +253,10 @@ const PROBLEM_BADGES: ReadonlySet<BadgeVariant> = new Set(["error", "failing", "
  * octagon for an error, the triangle for one that runs but fails (#8499). An
  * offline one says its word only, as its row in Services does.
  */
-function badgeGlyph(badge: BadgeVariant): ReactNode {
-  if (badge === "failing") return failingGlyph("oc-row__badge-glyph");
-  if (badge === "error") return failureGlyph(`oc-row__badge-glyph ${MEANING_TONE_CLASS.failure}`);
-  return null;
+function badgeGlyph(badge: BadgeVariant): ReactNode | undefined {
+  if (badge === "failing") return failingGlyph();
+  if (badge === "error") return failureGlyph(MEANING_TONE_CLASS.failure);
+  return undefined;
 }
 
 /** The three control cells of a service row (#9040): its lead step, its Activity, its run control. */

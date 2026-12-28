@@ -124,6 +124,16 @@ describe("ConnectionMultiPicker (#9305)", () => {
     expect(q("t-folder-fa")!.textContent).toContain("alpha.example.com");
   });
 
+  it("draws a folder as the shared folder row: icon, box, connections indented (#9664)", () => {
+    render();
+    const group = q("t-folder-fa")!;
+    expect(group.classList.contains("ui-pick-folder")).toBe(true);
+    expect(group.querySelector(".ui-pick-folder__head svg.ui-pick-folder__icon")).not.toBeNull();
+    // The connections sit in the folder's indented child list.
+    expect(q("t-folder-fa-children")!.contains(box("t-p1"))).toBe(true);
+    expect(q("t-folder-fa-children")!.contains(box("t-p2"))).toBe(true);
+  });
+
   it("filters by name, by host and by folder name", () => {
     render();
     typeSearch("beta.example");

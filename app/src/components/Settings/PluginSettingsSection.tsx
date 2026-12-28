@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Puzzle } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { useKeyedDebouncedCallback } from "@/hooks/useDebounce";
 import type { InstalledPlugin, JsonValue } from "@/types/plugin";
-import { Button, EmptyState } from "@/components/ui";
+import { Badge, Button, EmptyState } from "@/components/ui";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { ConnectionSettingsForm } from "@/components/DynamicForm";
@@ -18,6 +17,7 @@ import { scrollIntoViewRespectingMotion } from "@/utils/reduceMotion";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { settingAnchor, settingAnchorProps } from "./settingsAnchors";
+import { revealSidebarView } from "@/services/sidebarFocus";
 /** Debounce before a plugin's edited settings are persisted. */
 const SAVE_DEBOUNCE_MS = 300;
 /** How long the inline per-plugin "Saved" acknowledgment stays visible. */
@@ -186,9 +186,7 @@ export function PluginSettingsSection({ focusPluginId }: PluginSettingsSectionPr
  */
 function OpenPluginsViewButton() {
   const showPluginsView = useCallback(() => {
-    const { sidebarView, setSidebarView } = useAppStore.getState();
-    const sidebarHidden = !sidebarShown(useAppStore.getState());
-    if (sidebarView !== "plugins" || sidebarHidden) setSidebarView("plugins");
+    revealSidebarView("plugins");
   }, []);
   return (
     <Button
@@ -240,7 +238,7 @@ function PluginSettingsGroup({
       <div className="plugin-settings__header">
         <Icon size={ICON_SIZE.md} className="plugin-settings__icon" aria-hidden="true" />
         <SettingsSectionHeading>{manifest.name}</SettingsSectionHeading>
-        <span className="settings-panel__badge">plugin</span>
+        <Badge>plugin</Badge>
         <span
           className={`plugin-settings__saved${saved ? " plugin-settings__saved--visible" : ""}`}
           role="status"

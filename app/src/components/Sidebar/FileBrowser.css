@@ -312,35 +312,10 @@
   border-color: var(--text-accent);
 }
 
-/* Error display: the failed-listing banner stacks its message over the
-   Retry / Dismiss recovery controls so both fit the narrow sidebar. */
-.file-browser__error {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs);
-  padding: var(--spacing-xs) var(--spacing-sm);
-  font-size: var(--font-size-xs);
-  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint keeps
-     the status cue, the label uses --text-primary. */
-  color: var(--text-primary);
-  background: var(--color-error-bg);
-  border-bottom: 1px solid var(--border-secondary);
-}
-
-.file-browser__error-message {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--spacing-xs);
-}
-
-.file-browser__error span {
-  flex: 1;
-  word-break: break-word;
-}
-
-/* A permanent cause's "Retry won't help until …" hint (#6522, #8389). */
-.file-browser__error-hint {
-  margin: 0;
+/* A failed listing: the shared danger callout (FileListingError, #9718), its
+   message over the Retry / Close controls so both fit the narrow sidebar. */
+.ui-callout.file-browser__error {
+  margin: var(--spacing-xs) var(--spacing-sm);
 }
 
 /* The session's agent is reconnecting: why its change actions are disabled
@@ -376,8 +351,8 @@
 /* Recovery controls (Retry / Dismiss) shown under a failed-connect message. */
 .file-browser__error-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--spacing-xs);
-  margin-top: var(--spacing-xs);
 }
 
 /* Sort sub-bar (issue 1361), under the one sidebar search (#8572). */
@@ -508,23 +483,10 @@
   white-space: nowrap;
 }
 
-.permissions-dialog__unknown {
-  padding: var(--spacing-sm);
-  border-radius: var(--radius-sm);
-  background-color: color-mix(in srgb, var(--color-warning) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--color-warning) 28%, transparent);
-}
-
-.permissions-dialog__unknown p {
-  /* Secondary text misses AA on the warning tint (#5740); use the primary text colour. */
-  margin: 0;
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
-}
-
-.permissions-dialog__unknown code {
+/* The unknown-mode note is the shared warning Callout (#9712); the raw mode
+   string inside it is monospace. */
+.permissions-dialog code {
   font-family: var(--font-mono);
-  color: var(--text-primary);
 }
 
 .permissions-dialog__grid {

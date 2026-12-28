@@ -6,7 +6,7 @@ import { BuildInfoBlock, CopyBuildInfoButton } from "@/components/Help/BuildInfo
 import { BuildInfoRow } from "@/components/Help/BuildInfoRow";
 import { frontendLog } from "@/utils/frontendLog";
 import { formatDateTime } from "@/utils/formatters";
-import { Button, StatusDot, Toggle, toast } from "@/components/ui";
+import { Badge, Button, StatusDot, Toggle, toast } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import {
   describeDevelopBuild,
@@ -180,7 +180,7 @@ export function UpdateSettings({ visibleFields, onScreen = true }: UpdateSetting
                     size="sm"
                     className="update-indicator__dot"
                   />
-                  <span className="build-info__id" data-testid="update-latest-version">
+                  <span className="update-settings__version" data-testid="update-latest-version">
                     v{updateInfo.latestVersion}
                   </span>
                   <span
@@ -190,7 +190,9 @@ export function UpdateSettings({ visibleFields, onScreen = true }: UpdateSetting
                     available
                   </span>
                   {updateInfo.isSecurity && (
-                    <span className="update-settings__security-badge">Security</span>
+                    <Badge tone="danger" data-testid="update-security-badge">
+                      Security
+                    </Badge>
                   )}
                 </span>
               ) : updateCheckState === "up-to-date" && notChecked ? (

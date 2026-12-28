@@ -106,17 +106,9 @@
   color: var(--color-error);
 }
 
-/* What is still missing: its own row above the buttons, so they stay one
-   row (#8080). */
-.automation-editor__still-needed {
-  display: flex;
-  flex-basis: 100%;
-  min-width: 0;
-}
-
 /* The terminal's name is cut rather than the buttons pushed out. */
 .automation-editor__save-run {
-  /* Geometry: what fits beside the note and two buttons in the dialog. */
+  /* Geometry: what fits beside Cancel and Save in the dialog. */
   --automation-editor-save-run-max: 240px;
 
   max-width: var(--automation-editor-save-run-max);
@@ -407,14 +399,6 @@
   font-size: var(--font-size-sm);
 }
 
-.automation-step__source-status--untrusted {
-  padding: var(--spacing-xs-sm);
-  color: var(--text-primary);
-  background: var(--bg-warning);
-  border: 1px solid var(--border-warning);
-  border-radius: var(--radius-sm);
-}
-
 .automation-step__source-actions {
   display: flex;
   flex-wrap: wrap;
@@ -461,14 +445,6 @@
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
-}
-
-.automation-step__note--warning {
-  padding: var(--spacing-xs-sm);
-  color: var(--text-primary);
-  background: var(--bg-warning);
-  border: 1px solid var(--border-warning);
-  border-radius: var(--radius-sm);
 }
 
 /* ── Type keys ───────────────────────────────────────────────────────── */

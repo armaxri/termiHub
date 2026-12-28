@@ -80,12 +80,13 @@
   margin: var(--spacing-xs) 0 0;
 }
 
-/* Always in view: what will happen once this is saved (#6024). */
+/* Always in view: what will happen once this is saved (#6024). Its row
+   (full width, above the actions) is the shared `.ui-modal__foot-status`
+   rule (#9665): no flex or align-self here, or this later, equally specific
+   rule would put the summary back beside the buttons. */
 .schedule-editor__summary {
   display: flex;
-  flex: 1;
   flex-direction: column;
-  align-self: center;
   min-width: 0;
   color: var(--text-secondary);
   font-size: var(--font-size-xs);

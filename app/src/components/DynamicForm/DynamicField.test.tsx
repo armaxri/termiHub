@@ -622,7 +622,7 @@ describe("DynamicField", () => {
       await act(async () => {
         renderField(serialPortField, "/dev/ttyUSB1", vi.fn());
       });
-      const hint = query("field-port-disconnected");
+      const hint = query("field-port-unlisted");
       expect(hint).toBeTruthy();
       expect(hint?.textContent).toContain("not connected");
     });
@@ -631,14 +631,14 @@ describe("DynamicField", () => {
       await act(async () => {
         renderField(serialPortField, "/dev/ttyUSB0", vi.fn());
       });
-      expect(query("field-port-disconnected")).toBeNull();
+      expect(query("field-port-unlisted")).toBeNull();
     });
 
     it("does not show the hint when the value is empty", async () => {
       await act(async () => {
         renderField(serialPortField, "", vi.fn());
       });
-      expect(query("field-port-disconnected")).toBeNull();
+      expect(query("field-port-unlisted")).toBeNull();
     });
 
     it("calls listSerialPortInfos on mount", async () => {
@@ -670,7 +670,7 @@ describe("DynamicField", () => {
           availablePorts: ["/dev/ttyAMA0"],
         });
       });
-      const hint = query("field-port-disconnected");
+      const hint = query("field-port-unlisted");
       expect(hint).toBeTruthy();
       expect(hint?.textContent).toContain("not connected");
     });

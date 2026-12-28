@@ -11,14 +11,6 @@ use crate::files::FileEntry;
 use crate::utils::errors::TerminalError;
 use crate::utils::vscode;
 
-/// Cancel an in-flight transfer by id. Unknown / already-finished ids are a
-/// harmless no-op (issue #1245).
-#[tauri::command]
-pub fn sftp_cancel_transfer(transfer_id: String, registry: State<'_, TransferRegistry>) {
-    debug!(transfer_id, "SFTP cancel transfer");
-    registry.cancel(&transfer_id);
-}
-
 // --- Local filesystem commands ---
 
 /// Start a user-visible local copy, through the transfer queue when it is big

@@ -91,7 +91,6 @@ export const OFF_MAIN_THREAD_FILES = ["commands/files.rs"];
  * @type {Map<string, string>}
  */
 export const SYNC_FILE_COMMAND_ALLOWLIST = new Map([
-  ["sftp_cancel_transfer", "flips an in-memory cancel flag"],
   ["get_home_dir", "reads the environment, never a device"],
   ["unwatch_local_file", "drops an in-memory watcher"],
   ["unwatch_local_dir", "drops an in-memory watcher"],

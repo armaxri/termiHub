@@ -103,7 +103,7 @@ describe("OpenConnectionsModal — Establishing / recovering section", () => {
 
     const row = rowFor("build-box");
     expect(row).toBeTruthy();
-    expect(row?.querySelector(".oc-row__badge--connecting")).toBeTruthy();
+    expect(row?.querySelector('.oc-row__state[data-state="connecting"]')).toBeTruthy();
 
     const killBtn = row?.querySelector(".oc-row__kill") as HTMLButtonElement;
     await act(async () => killBtn.click());
@@ -115,7 +115,7 @@ describe("OpenConnectionsModal — Establishing / recovering section", () => {
 
     const row = rowFor("edge-node");
     expect(row).toBeTruthy();
-    expect(row?.querySelector(".oc-row__badge--reconnecting")).toBeTruthy();
+    expect(row?.querySelector('.oc-row__state[data-state="reconnecting"]')).toBeTruthy();
 
     const killBtn = row?.querySelector(".oc-row__kill") as HTMLButtonElement;
     await act(async () => killBtn.click());

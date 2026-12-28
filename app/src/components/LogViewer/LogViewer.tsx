@@ -26,8 +26,10 @@ import {
   MatchText,
   MenuItem,
   MenuSeparator,
+  PaneNotice,
   SidebarNoResults,
 } from "@/components/ui";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { getLogs, clearLogs, getLogFilePath } from "@/services/api";
 import { onLogEntry } from "@/services/events";
 import {
@@ -39,7 +41,6 @@ import {
 import { errorMessage } from "@/utils/errorMessage";
 import { subscribeGuarded } from "@/hooks/useTauriListener";
 import { findMatchRange, matchCountLabel, searchPlaceholder } from "@/utils/searchHighlight";
-import { isImeComposing } from "@/utils/imeComposition";
 import { isMac } from "@/utils/platform";
 import { isFindKey } from "@/utils/findKey";
 import { MASKED_IDENTIFIERS_NOTE, redactForExport } from "@/utils/exportRedaction";
@@ -306,15 +307,6 @@ export function LogViewer({ isVisible }: LogViewerProps) {
   const clearSearch = useCallback(() => setSearch(""), []);
   const levelsNarrowed = activeLevels.size < LEVELS.length;
 
-  // Escape in the field clears the search, explicitly rather than by the
-  // WebView's own clear of a search field (#8574), as in Settings.
-  const handleSearchKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (isImeComposing(e) || e.key !== "Escape") return;
-    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    e.preventDefault();
-    setSearch("");
-  }, []);
-
   const openLogFolder = useCallback(async () => {
     try {
       const path = await getLogFilePath();
@@ -369,7 +361,6 @@ export function LogViewer({ isVisible }: LogViewerProps) {
           aria-keyshortcuts="Escape Control+F Meta+F"
           value={search}
           onValueChange={setSearch}
-          onKeyDown={handleSearchKeyDown}
           clearLabel="Clear log search"
           data-testid="log-viewer-search"
         />
@@ -428,18 +419,26 @@ export function LogViewer({ isVisible }: LogViewerProps) {
         </span>
       </div>
       {truncated && (
-        <div className="log-viewer__cap-notice" role="status" data-testid="log-viewer-cap-notice">
-          <span>Showing the latest {MAX_ENTRIES} entries. Older lines are in the log file.</span>
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<FolderOpen size={ICON_SIZE.sm} />}
-            onClick={openLogFolder}
-            data-testid="log-viewer-open-log-folder"
-          >
-            Open log folder
-          </Button>
-        </div>
+        <PaneNotice
+          tone="warning"
+          placement="stacked"
+          icon={<MEANING_ICONS.warning className={MEANING_TONE_CLASS.warning} />}
+          heading={`Showing the latest ${MAX_ENTRIES} entries. Older lines are in the log file.`}
+          announce="polite"
+          liveTestId="log-viewer-cap-notice-live"
+          data-testid="log-viewer-cap-notice"
+          actions={
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<FolderOpen size={ICON_SIZE.sm} />}
+              onClick={openLogFolder}
+              data-testid="log-viewer-open-log-folder"
+            >
+              Open log folder
+            </Button>
+          }
+        />
       )}
       <div className="log-viewer__list" ref={listRef}>
         {nothingShown && entries.length > 0 && search !== "" ? (

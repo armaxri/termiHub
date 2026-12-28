@@ -1,15 +1,18 @@
 /**
- * The WSL form (#6991): no distribution installed shows a notice in place of
- * the empty, locked Distribution select; a saved distribution that is gone
- * stays visible and blocks Save; the `${VAR}` note stays off a form whose
- * fields expand nothing. An unreadable list (#8848) shows its own notice and
- * takes a typed distribution name.
+ * The WSL form's Distribution on the shared detected-target picker (#9505):
+ * the installed distributions with WSL's default marked, Refresh while the
+ * list is populated (and once on show), "N found"; no distribution installed
+ * says how to install one (#6991); a saved distribution that is gone stays
+ * visible and blocks Save; an unreadable list (#8848) says why on the status
+ * line and takes a typed name. The `${VAR}` note stays off a form whose
+ * fields expand nothing.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import type { SettingsSchema } from "@/types/schema";
 import { ConnectionSettingsForm } from "./ConnectionSettingsForm";
+import { wslDetectedTarget } from "@/components/ConnectionEditor/wslDetectedTarget";
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn().mockResolvedValue(null) }));
 vi.mock("@/services/api", () => ({ listSerialPorts: vi.fn().mockResolvedValue([]) }));
@@ -17,7 +20,9 @@ vi.mock("@/services/api", () => ({ listSerialPorts: vi.fn().mockResolvedValue([]
 let container: HTMLDivElement;
 let root: Root;
 
-const query = (testId: string) => container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+const query = (testId: string) => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+
+const status = () => query("field-distribution-status");
 
 /** The WSL schema's shape: every field says it expands no `${VAR}`. */
 function wslSchema(distros: string[]): SettingsSchema {
@@ -35,6 +40,7 @@ function wslSchema(distros: string[]): SettingsSchema {
               options: distros.map((d) => ({ value: d, label: d })),
             },
             required: true,
+            default: distros[0],
             supportsEnvExpansion: false,
           },
           {
@@ -82,7 +88,9 @@ function unreadableWslSchema(): SettingsSchema {
 function render(
   schema: SettingsSchema,
   settings: Record<string, unknown>,
-  onValidityChange?: (valid: boolean, errors: Record<string, string>) => void
+  onValidityChange?: (valid: boolean, errors: Record<string, string>) => void,
+  /** `null`: this computer cannot re-detect (an agent's form). */
+  onRefresh: (() => Promise<void>) | null = vi.fn().mockResolvedValue(undefined)
 ) {
   act(() => {
     root.render(
@@ -92,14 +100,7 @@ function render(
         onChange={() => {}}
         onValidityChange={onValidityChange}
         leadNote={<p data-testid="lead-note">note</p>}
-        emptySelectNotice={{
-          key: "distribution",
-          node: <p data-testid="no-distros">No WSL distributions are installed.</p>,
-        }}
-        noticeOverride={{
-          key: "distributionListUnreadable",
-          render: (message) => <p data-testid="list-unreadable">{message}</p>,
-        }}
+        detectedTarget={wslDetectedTarget(onRefresh ?? undefined)}
       />
     );
   });
@@ -116,27 +117,58 @@ afterEach(() => {
   container.remove();
 });
 
-describe("ConnectionSettingsForm — WSL (#6991)", () => {
-  it("shows the notice in place of an empty Distribution select", () => {
+describe("ConnectionSettingsForm — WSL (#6991, #9505)", () => {
+  it("says how to install a distribution when none is, and keeps the field", () => {
     render(wslSchema([]), {});
-    expect(query("no-distros")).not.toBeNull();
-    expect(query("field-distribution")).toBeNull();
+    expect(status()?.getAttribute("data-state")).toBe("empty");
+    expect(status()?.textContent).toBe(
+      "No WSL distributions are installed. Install one with wsl --install, then refresh."
+    );
+    expect(status()?.querySelector("code")?.textContent).toBe("wsl --install");
+    expect(query("field-distribution")).not.toBeNull();
     // The rest of the form still renders.
     expect(query("field-startingDirectory")).not.toBeNull();
   });
 
-  it("shows the select, not the notice, when distributions are installed", () => {
-    render(wslSchema(["Ubuntu-24.04"]), { distribution: "Ubuntu-24.04" });
-    expect(query("no-distros")).toBeNull();
-    expect(query("field-distribution")).not.toBeNull();
+  it("counts the installed distributions and marks WSL's default (#9505)", () => {
+    render(wslSchema(["Ubuntu-24.04", "Debian"]), { distribution: "Debian" });
+    expect(status()?.getAttribute("data-state")).toBe("found");
+    expect(status()?.textContent).toBe("2 distributions found");
+    act(() => query("field-distribution-toggle")?.click());
+    expect(query("field-distribution-chip-Ubuntu-24.04")?.textContent).toBe("default");
+    expect(query("field-distribution-chip-Debian")).toBeNull();
+  });
+
+  it("rescans when shown and offers Refresh while the list is populated (#9505)", async () => {
+    const onRefresh = vi.fn().mockResolvedValue(undefined);
+    render(wslSchema(["Ubuntu-24.04"]), { distribution: "Ubuntu-24.04" }, undefined, onRefresh);
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    // The show-time rescan settles before Refresh is live again.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const refresh = query("field-distribution-refresh") as HTMLButtonElement;
+    expect(refresh).not.toBeNull();
+    await act(async () => {
+      refresh.click();
+    });
+    expect(onRefresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers no Refresh where this computer cannot re-detect", () => {
+    render(wslSchema([]), {}, undefined, null);
+    expect(query("field-distribution-refresh")).toBeNull();
+    expect(status()?.textContent).toBe(
+      "No WSL distributions are installed. Install one with wsl --install."
+    );
   });
 
   it("keeps a missing saved distribution visible and blocks Save", () => {
     const validity = vi.fn();
     render(wslSchema(["Ubuntu-24.04"]), { distribution: "Ubuntu-22.04" }, validity);
-    const trigger = query("field-distribution") as HTMLButtonElement;
-    expect(trigger.textContent).toContain("Ubuntu-22.04 (not found)");
-    expect(trigger.hasAttribute("disabled")).toBe(false);
+    const input = query("field-distribution") as HTMLInputElement;
+    expect(input.value).toBe("Ubuntu-22.04");
+    expect(input.disabled).toBe(false);
     const [valid, errors] = validity.mock.calls[validity.mock.calls.length - 1] as [
       boolean,
       Record<string, string>,
@@ -145,11 +177,14 @@ describe("ConnectionSettingsForm — WSL (#6991)", () => {
     expect(errors.distribution).toContain("“Ubuntu-22.04” is not available");
   });
 
-  it("shows the unreadable notice with its reason, not the none-installed one (#8848)", () => {
+  it("says why the list is unreadable on the status line, not as a separate notice (#8848)", () => {
     render(unreadableWslSchema(), {});
-    expect(query("list-unreadable")!.textContent).toBe(UNREADABLE_MESSAGE);
-    expect(query("no-distros")).toBeNull();
+    expect(status()?.getAttribute("data-state")).toBe("unavailable");
+    expect(status()?.textContent).toBe(UNREADABLE_MESSAGE);
+    expect(status()?.querySelector("code")?.textContent).toBe("wsl --status");
+    expect(container.textContent?.split("couldn't list your WSL").length).toBe(2);
     expect(query("field-distribution")).not.toBeNull();
+    expect(query("field-distribution-refresh")).not.toBeNull();
   });
 
   it("accepts a typed distribution name when the list is unreadable (#8848)", async () => {

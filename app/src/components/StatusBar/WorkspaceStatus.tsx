@@ -1,6 +1,5 @@
 import { LayoutGrid } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { MenuItem, Spinner } from "@/components/ui";
 import {
   isOverriddenByWorkspace,
@@ -21,6 +20,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { StatusBarName } from "./StatusBarLabel";
 import { StatusBarMenu } from "./StatusBarMenu";
 import { quoteName } from "@/utils/joinWords";
+import { revealSidebarView } from "@/services/sidebarFocus";
 
 /** The overridable settings, in the words the status item uses. */
 const OVERRIDE_WORDS: readonly [WorkspaceOverridableKey, string][] = [
@@ -76,9 +76,7 @@ export function WorkspaceStatus() {
     " Click to show workspaces or leave it.";
 
   const showWorkspaces = () => {
-    const { sidebarView, setSidebarView } = useAppStore.getState();
-    const sidebarHidden = !sidebarShown(useAppStore.getState());
-    if (sidebarView !== "workspaces" || sidebarHidden) setSidebarView("workspaces");
+    revealSidebarView("workspaces");
   };
 
   return (

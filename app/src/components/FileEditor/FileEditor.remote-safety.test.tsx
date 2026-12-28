@@ -554,7 +554,7 @@ describe("FileEditor — connection state (#7097)", () => {
     lifecycle("failed", { error: "timed out" });
     await flush();
     expect(query("file-editor-link-badge")?.textContent).toBe("Connection failed");
-    expect(query("file-editor-link-badge")?.className).toMatch(/--error/);
+    expect(query("file-editor-link-badge")?.className).toMatch(/ui-badge--danger/);
 
     lifecycle("sessionLost");
     await flush();
@@ -579,7 +579,7 @@ describe("FileEditor — connection state (#7097)", () => {
 });
 
 describe("FileEditor — Reconnect (#8314)", () => {
-  it("offers Reconnect in the failed banner, wired to the owning session", async () => {
+  it("offers Retry in the failed banner, wired to the owning session (#9601)", async () => {
     const reconnectTerminal = vi.fn();
     useAppStore.setState({ reconnectTerminal } as never);
     render();
@@ -592,7 +592,9 @@ describe("FileEditor — Reconnect (#8314)", () => {
 
     lifecycle("failed", { error: "timed out" });
     await flush();
-    expect(query("file-editor-link-banner")?.textContent).toMatch(/Reconnect/);
+    // The terminal's verb for a failed connection, not Reconnect (#9601).
+    expect(query("file-editor-link-reconnect")?.textContent).toBe("Retry");
+    expect(query("file-editor-link-banner")?.textContent).toContain("Connection failed");
     await click("file-editor-link-reconnect");
     expect(reconnectTerminal).toHaveBeenCalledWith(OWNER_TAB);
   });

@@ -129,6 +129,22 @@ describe("StatusBar — persistent-session count segment", () => {
     expect(useAppStore.getState().sidebarView).toBe("connections");
   });
 
+  // #9606: the click toggled the view, so Connections already showing collapsed.
+  it("leaves the Connections sidebar open when it already shows", async () => {
+    useAppStore.setState({ sidebarView: "connections", sidebarCollapsed: false });
+    setSessions({ a: entry("a", "running") });
+
+    act(() => renderStatusBar(root));
+    await flushAsync();
+
+    act(() => {
+      query()!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(useAppStore.getState().sidebarView).toBe("connections");
+    expect(useAppStore.getState().sidebarCollapsed).toBe(false);
+  });
+
   // #7498: the chip said "1 in background" while that session was the
   // foreground tab. It names what it counts, background sessions (copy-style:
   // "Background session"), and its tooltip lists them by name.

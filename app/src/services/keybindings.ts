@@ -8,6 +8,7 @@ import {
   ShortcutScope,
 } from "@/types/keybindings";
 import { getPlatform, isMac } from "@/utils/platform";
+import { SCALE_MODE_LABELS } from "@/types/remoteDesktop";
 import { clock } from "@/utils/clock";
 
 /**
@@ -91,6 +92,7 @@ export const PALETTE_PICKER_BINDINGS: KeyBinding[] = [
   unboundCommand("browse-files-on", "Browse files on…", "general"),
   unboundCommand("toggle-favorite", "Toggle favorite…", "general"),
   unboundCommand("new-service", "New service…", "general"),
+  unboundCommand("agent-from-ssh", "Use SSH connection as remote agent…", "general"),
   // The tab menu called it "Move to window" before #9476.
   {
     ...unboundCommand("move-tab-to-window", "Move tab to window…", "terminal"),
@@ -1031,6 +1033,18 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     configurable: true,
     scope: "file-browser",
   },
+  // Undo the last move or rename in a focused file browser or transfer pane
+  // (#9600), as in Finder and Explorer. Scoped like the keys above, so a
+  // terminal and the file editor keep their own Cmd/Ctrl+Z.
+  {
+    action: "file-browser-undo",
+    label: "File browser: undo move or rename",
+    category: "navigation",
+    macDefault: { key: "z", meta: true },
+    winLinuxDefault: { key: "z", ctrl: true },
+    configurable: true,
+    scope: "file-browser",
+  },
 
   // File editor (#8666). Scoped to a focused file editor, which matches these
   // keys itself before Monaco sees them, so they never reach a terminal: Ctrl+S
@@ -1100,6 +1114,62 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     configurable: true,
     scope: "remote-desktop",
     modifierOnly: true,
+  },
+  // The toolbar's actions (#9545), unbound so every key still reaches the
+  // remote machine. Matched by the remote desktop tab itself (scope
+  // `remote-desktop`), so a bound key works while the canvas holds the
+  // keyboard and a terminal never loses it.
+  {
+    ...unboundCommand("remote-desktop-send-ctrl-alt-del", "Send Ctrl+Alt+Del", "remote-desktop"),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand("remote-desktop-send-windows-key", "Send Windows key", "remote-desktop"),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand(
+      "remote-desktop-toggle-clipboard",
+      "Remote desktop clipboard",
+      "remote-desktop"
+    ),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand("remote-desktop-toggle-files", "Remote desktop files", "remote-desktop"),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand(
+      "remote-desktop-scale-fit",
+      `Scaling: ${SCALE_MODE_LABELS.fit}`,
+      "remote-desktop"
+    ),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand(
+      "remote-desktop-scale-pixel",
+      `Scaling: ${SCALE_MODE_LABELS.pixel}`,
+      "remote-desktop"
+    ),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand(
+      "remote-desktop-scale-match",
+      `Scaling: ${SCALE_MODE_LABELS.match}`,
+      "remote-desktop"
+    ),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand("remote-desktop-toggle-fullscreen", "Full screen", "remote-desktop"),
+    scope: "remote-desktop",
+  },
+  {
+    ...unboundCommand("remote-desktop-disconnect", "Disconnect remote desktop", "remote-desktop"),
+    scope: "remote-desktop",
   },
 
   // Palette commands without a default key (#9478)
@@ -1747,6 +1817,15 @@ export function getOverrides(): KeybindingOverrideEntry[] {
 /** Clear all overrides (reset to defaults). */
 export function clearOverrides(): void {
   overrides = [];
+  notifyOverridesReplaced();
+}
+
+/**
+ * Replace the whole override set from outside a view (the Undo of a settings
+ * reset, #9433), and tell a listing view, like {@link clearOverrides}.
+ */
+export function replaceOverrides(entries: KeybindingOverrideEntry[]): void {
+  setOverrides(entries);
   notifyOverridesReplaced();
 }
 

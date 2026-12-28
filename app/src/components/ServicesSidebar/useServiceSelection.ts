@@ -1,0 +1,104 @@
+import { useCallback } from "react";
+import type { BulkRowMenuItemsProps } from "@/components/Sidebar/BulkRowMenuItems";
+import { useListSelection, type ListSelection } from "@/hooks/useListSelection";
+import { serviceItemKey } from "@/store/savedRows";
+import type { ServiceKind } from "@/utils/serviceModel";
+import type { ServiceRow } from "@/utils/serviceRows";
+import type { useFileServerActions } from "./useFileServerActions";
+import type { ServiceFolders } from "./useServiceFolders";
+import type { useTunnelActions } from "./useTunnelActions";
+
+/**
+ * The id a row joins the multi-selection by (#9698): a service at its group's
+ * top or in its folders. A chained hop goes with its parent and an offline
+ * agent's service cannot move to a folder, so neither joins; nor do group
+ * lines, agent lines and folders.
+ */
+function selectableId(row: ServiceRow): string | null {
+  if (row.type !== "service" || row.inAgent !== undefined || row.entry.parentId !== undefined) {
+    return null;
+  }
+  return serviceItemKey(row.entry.model.kind, row.entry.model.id);
+}
+
+/** The group (kind) of a selection id, `tunnel:<id>` → `tunnel`. */
+const groupOf = (key: string) => key.slice(0, key.indexOf(":"));
+
+/** The service id of a selection id, `tunnel:<id>` → `<id>`. */
+const idOfKey = (key: string) => key.slice(key.indexOf(":") + 1);
+
+/**
+ * The Services list's multi-selection (#9698), the one every foldered list has
+ * (#9685): the shared `useListSelection`, kept within one group.
+ */
+export function useServiceSelection(rows: readonly ServiceRow[]): ListSelection<ServiceRow> {
+  return useListSelection(rows, selectableId, groupOf);
+}
+
+const NOUNS: Record<ServiceKind, string> = { tunnel: "tunnels", fileServer: "file servers" };
+// The bulk menu's test id stems, one literal each so the testid catalog (and
+// with it the harness's drift guard) sees both families.
+const tunnelBulkTestIdPrefix = "tunnel-bulk";
+const serverBulkTestIdPrefix = "server-bulk";
+
+/** What {@link useServiceBulkActions} needs. */
+export interface ServiceBulkSources {
+  selection: ListSelection<ServiceRow>;
+  tunnelActions: ReturnType<typeof useTunnelActions>;
+  serverActions: ReturnType<typeof useFileServerActions>;
+  folderTree: ServiceFolders;
+}
+
+/**
+ * What a service row's Delete and menu do with the selection (#9698): on a
+ * row of a multi-selection they act on the whole selection, as in Connections
+ * (#6838); elsewhere on the row alone.
+ */
+export function useServiceBulkActions({
+  selection,
+  tunnelActions,
+  serverActions,
+  folderTree,
+}: ServiceBulkSources) {
+  const { targetsFor, bulkCountOf } = selection;
+  const clear = selection.selection.clearSelection;
+
+  /** Delete the row, or the selection it is part of: one confirm, one Undo. */
+  const remove = useCallback(
+    (kind: ServiceKind, id: string) => {
+      const ids = targetsFor(serviceItemKey(kind, id)).map(idOfKey);
+      const actions = kind === "tunnel" ? tunnelActions : serverActions;
+      if (ids.length > 1) actions.removeMany(ids);
+      else actions.remove(id);
+    },
+    [targetsFor, tunnelActions, serverActions]
+  );
+
+  /** The bulk menu of a row in a multi-selection, else none. */
+  const bulkOf = useCallback(
+    (kind: ServiceKind, id: string): BulkRowMenuItemsProps | undefined => {
+      const key = serviceItemKey(kind, id);
+      const count = bulkCountOf(key);
+      if (count === 0) return undefined;
+      const folders = folderTree.targets[kind];
+      return {
+        count,
+        nouns: NOUNS[kind],
+        ...(folders.length > 0
+          ? {
+              folderTargets: folders,
+              onMoveToFolder: (folderId: string | null) => {
+                folderTree.actions[kind].moveItemsToFolder(targetsFor(key).map(idOfKey), folderId);
+                clear();
+              },
+            }
+          : {}),
+        onDelete: () => remove(kind, id),
+        testIdPrefix: kind === "tunnel" ? tunnelBulkTestIdPrefix : serverBulkTestIdPrefix,
+      };
+    },
+    [bulkCountOf, targetsFor, folderTree, clear, remove]
+  );
+
+  return { remove, bulkOf };
+}

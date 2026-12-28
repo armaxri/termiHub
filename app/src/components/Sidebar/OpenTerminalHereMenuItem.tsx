@@ -1,7 +1,11 @@
 import { MenuItem } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { commandIcon } from "@/services/commandIcons";
-import { OPEN_TERMINAL_HERE_LABEL, useOpenTerminalHere } from "./openTerminalHere";
+import {
+  OPEN_TERMINAL_HERE_LABEL,
+  useOpenTerminalHere,
+  type OpenTerminalHereSource,
+} from "./openTerminalHere";
 
 /** Props of {@link OpenTerminalHereMenuItem}. */
 export interface OpenTerminalHereMenuItemProps {
@@ -15,6 +19,8 @@ export interface OpenTerminalHereMenuItemProps {
   disabledReason?: string | null;
   /** Test id prefix of the menu (`<prefix>-open-terminal-here`). */
   testIdPrefix: string;
+  /** Whose files the folder is (a transfer pane's side, #9610); the sidebar browser's by default. */
+  source?: OpenTerminalHereSource;
 }
 
 /**
@@ -26,8 +32,9 @@ export function OpenTerminalHereMenuItem({
   path,
   disabledReason = null,
   testIdPrefix,
+  source,
 }: OpenTerminalHereMenuItemProps) {
-  const openHere = useOpenTerminalHere();
+  const openHere = useOpenTerminalHere(source);
   if (!openHere) return null;
   const Icon = commandIcon("new-terminal");
   return (

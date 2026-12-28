@@ -18,6 +18,14 @@ function formatNumber(value: number, minFractionDigits: number, maxFractionDigit
   }).format(value);
 }
 
+/**
+ * A whole count in the UI locale's digit grouping: `1,000` in `en-US`,
+ * `1.000` in `de-DE` (#9457).
+ */
+export function formatCount(value: number): string {
+  return formatNumber(value, 0, 0);
+}
+
 /** Binary byte-size units, ascending. Also the `maxUnit` cap values. */
 const BYTE_UNITS = ["B", "KB", "MB", "GB"] as const;
 /** A binary byte-size unit label. */

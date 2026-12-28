@@ -263,9 +263,7 @@ describe("status text never sits on a status tint (#5740)", () => {
   it("finds the tinted chips, badges and banners", () => {
     expect(PAIRS.length).toBeGreaterThan(25);
     const keys = PAIRS.map((p) => p.key);
-    expect(keys).toContain(
-      "components/AgentVersionBadge/AgentVersionBadge.css :: .agent-version-badge__state--up-to-date"
-    );
+    expect(keys).toContain("components/ui/ui.css :: .ui-badge--success");
     expect(keys).toContain(
       "components/LogViewer/LogViewer.css :: .log-viewer__level-filter--active.log-viewer__level-filter--error"
     );
@@ -309,12 +307,12 @@ describe("status tints keep their labels at AA in every built-in theme (#5740)",
     const keys = primary.map((p) => p.key);
     // The #5744 secondary-text and link pairs stay in scope.
     expect(keys).toContain("components/ui/PaneNotice.css :: .ui-pane-notice--warning");
-    // The plugin install dialog's native-code note lost its tint in #6475; the
-    // plugin detail panel's error block stays graded.
-    expect(keys).toContain("components/Plugins/Plugins.css :: .plugin-detail__error");
-    expect(keys).toContain(
-      "components/ServiceEditor/ServiceEditor.css :: .service-editor__warning-link"
-    );
+    // Every in-dialog callout draws the shared ui/Callout (#9675): its tints stay graded.
+    expect(keys).toContain("components/ui/Callout.css :: .ui-callout--warning");
+    expect(keys).toContain("components/ui/Callout.css :: .ui-callout--danger");
+    expect(keys).toContain("components/ui/Callout.css :: .ui-callout--info");
+    // The service editor's warning link now sits on the shared warning Callout
+    // (#9718): its `--text-link-on-tint` is graded on the 12% tint below.
   });
 
   it("resolves the derived on-tint link token (#5744)", () => {

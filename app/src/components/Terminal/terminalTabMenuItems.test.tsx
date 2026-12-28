@@ -292,6 +292,30 @@ describe("the tab menu's Text size submenu (#8835, #8978)", () => {
     expect(useAppStore.getState().tabTextSize["t1"]).toBeUndefined();
   });
 
+  it("turns Bigger off at 32 px with its reason, Smaller still on (#9460)", () => {
+    useAppStore.getState().setTabTextSize("t1", 32);
+    renderStripTab(makeTab(SSH), makeActions(), { liveSession: true, sessionAction: null });
+    openTextSize();
+    const bigger = q("tab-context-text-bigger")!;
+    expect(bigger.getAttribute("aria-disabled")).toBe("true");
+    expect(offReasonOf(bigger)).toBe("Already the largest text size, 32 px");
+    expect(q("tab-context-text-smaller")!.hasAttribute("aria-disabled")).toBe(false);
+    act(() => bigger.click());
+    expect(useAppStore.getState().tabTextSize["t1"]).toBe(32);
+  });
+
+  it("turns Smaller off at 8 px with its reason, Bigger still on (#9460)", () => {
+    useAppStore.getState().setTabTextSize("t1", 8);
+    renderStripTab(makeTab(SSH), makeActions(), { liveSession: true, sessionAction: null });
+    openTextSize();
+    const smaller = q("tab-context-text-smaller")!;
+    expect(smaller.getAttribute("aria-disabled")).toBe("true");
+    expect(offReasonOf(smaller)).toBe("Already the smallest text size, 8 px");
+    expect(q("tab-context-text-bigger")!.hasAttribute("aria-disabled")).toBe(false);
+    act(() => smaller.click());
+    expect(useAppStore.getState().tabTextSize["t1"]).toBe(8);
+  });
+
   it("shows no size on the row while the tab follows the setting", () => {
     renderStripTab(makeTab(SSH), makeActions(), { liveSession: true, sessionAction: null });
     expect(q("tab-context-text-size")!.querySelector(".ui-menu__hint")).toBeNull();

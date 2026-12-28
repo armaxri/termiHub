@@ -1,14 +1,17 @@
 import { useMemo } from "react";
-import { Folder } from "lucide-react";
-import { Button, Checkbox, PickAllHeader, type PickNoun } from "@/components/ui";
-import { ICON_SIZE } from "@/components/ui/iconSize";
-import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
+import {
+  Button,
+  Callout,
+  Checkbox,
+  PickAllHeader,
+  PickFolder,
+  type PickNoun,
+} from "@/components/ui";
 import {
   buildPickTree,
-  folderChecked,
   missingIncludes,
   setPicked,
-  type PickFolder,
+  type PickFolder as PickTreeFolder,
   type PickItem,
   type PickNode,
 } from "@/utils/exportPick";
@@ -21,7 +24,7 @@ export type { PickNoun };
 export interface ExportPickerProps {
   items: readonly PickItem[];
   /** The list's folders; a list without folders (workspaces) leaves it out. */
-  folders?: readonly PickFolder[];
+  folders?: readonly PickTreeFolder[];
   /** The ticked item ids. */
   selected: ReadonlySet<string>;
   onChange: (next: Set<string>) => void;
@@ -36,7 +39,7 @@ export interface ExportPickerProps {
  * The one picker of the Settings exports (#8203): every item of a list with a
  * checkbox, in its folders, under the shared {@link PickAllHeader} (#8547), the
  * same rows as the import
- * previews. Everything starts ticked; a folder's box ticks all that is in it.
+ * previews, its folders the shared {@link PickFolder} rows (#9664). Everything starts ticked; a folder's box ticks all that is in it.
  * When an item runs others (`includes`), ticking it ticks them too, and a line
  * names any it runs that would be left out, with a button to add them.
  */
@@ -57,39 +60,31 @@ export function ExportPicker({
   const pick = (pickIds: readonly string[], on: boolean) =>
     onChange(setPicked(selected, pickIds, on, includes));
 
-  const renderNode = (node: PickNode, depth: number) => {
-    // Nested like the sidebars' folder trees.
-    const indent = { paddingLeft: treeRowPaddingLeft(depth) };
+  // A folder is the shared PickFolder row (#9664), nested like the sidebars'
+  // folder trees: the schedule and trigger connection pickers draw theirs the
+  // same way.
+  const renderNode = (node: PickNode) => {
     if (node.kind === "folder") {
       const { folder, itemIds, children } = node;
       return (
-        <li key={`folder-${folder.id}`}>
-          <label
-            className="bulk-ssh-import__row export-picker__folder"
-            style={indent}
-            data-testid={`${testIdPrefix}-folder-${folder.id}`}
-          >
-            <Checkbox
-              checked={folderChecked(itemIds, selected)}
-              onCheckedChange={(on) => pick(itemIds, on)}
-              aria-label={`Select folder ${folder.name}`}
-              data-testid={`${testIdPrefix}-folder-check-${folder.id}`}
-            />
-            <Folder size={ICON_SIZE.sm} aria-hidden className="export-picker__folder-icon" />
-            <span className="ssh-config-import__row-name">{folder.name}</span>
-          </label>
-          <ul className="export-picker__children">
-            {children.map((c) => renderNode(c, depth + 1))}
-          </ul>
-        </li>
+        <PickFolder
+          key={`folder-${folder.id}`}
+          name={folder.name}
+          total={itemIds.length}
+          ticked={itemIds.filter((id) => selected.has(id)).length}
+          onCheckedChange={(on) => pick(itemIds, on)}
+          checkboxLabel={`Select folder ${folder.name}`}
+          testIdPrefix={`${testIdPrefix}-folder-${folder.id}`}
+        >
+          {children.map(renderNode)}
+        </PickFolder>
       );
     }
     const { item } = node;
     return (
       <li key={item.id}>
         <label
-          className="bulk-ssh-import__row"
-          style={indent}
+          className="bulk-ssh-import__row export-picker__row"
           data-testid={`${testIdPrefix}-row-${item.id}`}
         >
           <Checkbox
@@ -117,27 +112,30 @@ export function ExportPicker({
         testIdPrefix={testIdPrefix}
       />
       {missing.length > 0 && (
-        <div className="export-picker__missing" data-testid={`${testIdPrefix}-missing`}>
-          <span>
-            Not ticked, but run by a ticked {noun.one}:{" "}
-            {missing.map((id) => `“${names.get(id)}”`).join(", ")}. Without{" "}
-            {missing.length === 1 ? "it" : "them"} that step does not work on the other computer.
-          </span>
-          <Button
-            variant="link"
-            size="sm"
-            onClick={() => pick(missing, true)}
-            data-testid={`${testIdPrefix}-add-missing`}
-          >
-            Add {missing.length === 1 ? "it" : "them"}
-          </Button>
-        </div>
+        <Callout
+          tone="warning"
+          data-testid={`${testIdPrefix}-missing`}
+          actions={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => pick(missing, true)}
+              data-testid={`${testIdPrefix}-add-missing`}
+            >
+              Add {missing.length === 1 ? "it" : "them"}
+            </Button>
+          }
+        >
+          Not ticked, but run by a ticked {noun.one}:{" "}
+          {missing.map((id) => `“${names.get(id)}”`).join(", ")}. Without{" "}
+          {missing.length === 1 ? "it" : "them"} that step does not work on the other computer.
+        </Callout>
       )}
       <ul
         className="ssh-config-import__list export-picker__list"
         data-testid={`${testIdPrefix}-list`}
       >
-        {tree.map((node) => renderNode(node, 0))}
+        {tree.map(renderNode)}
       </ul>
     </div>
   );

@@ -17,6 +17,7 @@ import type { SavedConnection } from "@/types/connection";
 import { INVENTORY_FORMAT_HINT } from "./importFileMessages";
 import { frontendError } from "@/utils/frontendLog";
 import { inRowActionsSlot } from "@/test/settingsRowActions";
+import { withTooltip } from "@/test/tooltip";
 import {
   IMPORT_AUTOMATIONS_ANCHOR,
   IMPORT_WORKSPACES_ANCHOR,
@@ -76,7 +77,7 @@ let root: Root;
 
 async function renderSettings() {
   await act(async () => {
-    root.render(<ImportMigrationSettings />);
+    root.render(withTooltip(<ImportMigrationSettings />));
   });
   for (let i = 0; i < 3; i += 1) {
     await act(async () => {
@@ -291,6 +292,14 @@ describe("ImportMigrationSettings", () => {
     const row = q("import-migration-json")!.querySelector(".settings-form__field--actions")!;
     expect(row.querySelector(".settings-form__hint")?.textContent).toContain(
       "Move saved connections and folders between termiHub installs"
+    );
+  });
+
+  it("describes a backup's contents in the words Backup & restore uses (#9433)", async () => {
+    mockedDiscover.mockResolvedValue([]);
+    await renderSettings();
+    expect(q("import-migration-backup-hint")?.textContent).toBe(
+      "To move all app data to a new machine (connections, settings, plugins, host keys and saved passwords), use Backup & restore."
     );
   });
 
@@ -597,6 +606,95 @@ describe("ImportMigrationSettings", () => {
         });
         expect(useAppStore.getState().puttyImportOpen).toBe(true);
       });
+    });
+  });
+
+  describe("a newer termiHub's data is locked (#9383)", () => {
+    /** Lock `files` the way the backend reports it: a `newerVersion` warning each. */
+    function lock(...files: string[]) {
+      useAppStore.setState({
+        recoveryWarnings: files.map((fileName) => ({
+          fileName,
+          message: "m",
+          details: null,
+          kind: "newerVersion" as const,
+        })),
+      });
+    }
+
+    const CONNECTION_IMPORTERS = [
+      "import-migration-mobaxterm-btn",
+      "import-migration-putty-btn",
+      "import-migration-ssh-config-btn",
+      "import-migration-csv-btn",
+      "import-migration-json-import-btn",
+    ];
+    const CONNECTIONS_REASON =
+      "Your connections were saved by a newer termiHub. Get the latest version to add more.";
+
+    /** Off with a reason: reachable by Tab (not natively disabled) and saying why. */
+    function expectOffWithReason(testid: string, reason: string) {
+      const btn = q(testid)!;
+      expect(btn.getAttribute("aria-disabled"), testid).toBe("true");
+      expect(btn.hasAttribute("disabled"), testid).toBe(false);
+      expect(q(`${testid}-reason`)?.textContent, testid).toBe(reason);
+    }
+
+    beforeEach(() => mockedDiscover.mockResolvedValue([]));
+
+    it("turns every connection importer off with the reason, before it starts", async () => {
+      lock("connections.json");
+      await renderSettings();
+      for (const testid of CONNECTION_IMPORTERS) expectOffWithReason(testid, CONNECTIONS_REASON);
+
+      await act(async () => {
+        for (const testid of CONNECTION_IMPORTERS) q(testid)!.click();
+      });
+      const state = useAppStore.getState();
+      expect(state.mobaxtermImportOpen).toBe(false);
+      expect(state.puttyImportOpen).toBe(false);
+      expect(mockedOpen).not.toHaveBeenCalled();
+      expect(document.querySelector('[data-testid="bulk-ssh-import-dialog"]')).toBeNull();
+      // Exporting what this version shows still works; workspaces are not locked.
+      expect(q("import-migration-json-export-btn")?.getAttribute("aria-disabled")).toBeNull();
+      expect(q("import-migration-workspaces-import-btn")?.getAttribute("aria-disabled")).toBeNull();
+    });
+
+    it("turns the onboarding's New connection off too", async () => {
+      mockConnections = [];
+      lock("connections.json");
+      await renderSettings();
+      expectOffWithReason("import-migration-csv-new-connection", CONNECTIONS_REASON);
+    });
+
+    it("turns the workspace import off when the workspaces are locked", async () => {
+      lock("workspaces.json");
+      await renderSettings();
+      expectOffWithReason(
+        "import-migration-workspaces-import-btn",
+        "Your workspaces were saved by a newer termiHub. Get the latest version to add more."
+      );
+      expect(q("import-migration-mobaxterm-btn")?.getAttribute("aria-disabled")).toBeNull();
+    });
+
+    it("says why at the top, with a link that reopens the recovery dialog", async () => {
+      lock("connections.json", "workspaces.json");
+      await renderSettings();
+      expect(q("import-migration-locked")?.textContent).toContain(
+        "Your connections and workspaces were saved by a newer termiHub"
+      );
+      expect(useAppStore.getState().recoveryDialogOpen).toBe(false);
+      act(() => q("import-migration-locked-details")!.click());
+      expect(useAppStore.getState().recoveryDialogOpen).toBe(true);
+    });
+
+    it("shows no locked state and leaves the importers on otherwise", async () => {
+      lock("tunnels.json");
+      await renderSettings();
+      expect(q("import-migration-locked")).toBeNull();
+      for (const testid of CONNECTION_IMPORTERS) {
+        expect(q(testid)?.getAttribute("aria-disabled"), testid).toBeNull();
+      }
     });
   });
 });

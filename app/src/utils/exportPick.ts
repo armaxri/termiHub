@@ -4,7 +4,6 @@
  * all export through the one picker: a list of items, optionally in folders,
  * every item ticked by default.
  */
-import type { CheckboxChecked } from "@/components/ui/Checkbox";
 
 /** One thing the user can tick: a connection, an automation, a workspace. */
 export interface PickItem {
@@ -58,16 +57,6 @@ export function buildPickTree(
     return nodes;
   };
   return level(null);
-}
-
-/** A folder's box: ticked when all of its items are, mixed when some are. */
-export function folderChecked(
-  itemIds: readonly string[],
-  selected: ReadonlySet<string>
-): CheckboxChecked {
-  const ticked = itemIds.filter((id) => selected.has(id)).length;
-  if (ticked === 0) return false;
-  return ticked === itemIds.length ? true : "indeterminate";
 }
 
 /**

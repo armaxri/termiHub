@@ -175,7 +175,9 @@ FEATURE_AREAS: "dict[str, tuple[str, ...]]" = {
     "password prompt": ("password_prompt",),
     "config recovery": ("config_recovery",),
     "terminal": ("terminal",),
-    "sidebar": ("sidebar",),
+    # list_multi_select (#9699): range, toggle, count line, bulk move and bulk
+    # delete with one Undo in Automations, Workspaces and Services (#9685, #9698).
+    "sidebar": ("sidebar", "list_multi_select"),
     "shells (windows/wsl/git bash)": ("windows_shells", "wsl", "git_bash"),
     # product_run_finder_drop (#5093): a real Finder drag onto a split pane on
     # the Retina display (and its pure helpers).
@@ -204,7 +206,14 @@ FEATURE_AREAS: "dict[str, tuple[str, ...]]" = {
     "backup / restore": ("backup",),
     "portable mode": ("portable",),
     "crash reports": ("crash",),
-    "shell integration": ("shell_integration", "command_marks", "psreadline"),
+    # docker_initial_command (#9521): a Docker session's initial command and
+    # shell hook (command marks) against real containers (#9504).
+    "shell integration": (
+        "shell_integration",
+        "command_marks",
+        "psreadline",
+        "docker_initial_command",
+    ),
     "notifications": ("toast",),
 }
 

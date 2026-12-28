@@ -12,6 +12,8 @@ import { createRoot, Root } from "react-dom/client";
 import {
   networkHttpMonitorList,
   networkHttpMonitorPause,
+  networkHttpMonitorResume,
+  networkHttpMonitorStop,
   networkHttpMonitorUpdate,
 } from "@/services/networkApi";
 import { expectOneRowMenu, keyDown, pressOnRow, renameField, typeIn } from "@/test/rowMenuContract";
@@ -226,9 +228,9 @@ describe("NetworkToolsSidebar — monitor rows on the shared tree row (#5193, #8
     it("opens the same menu by right-click, … and Shift+F10, in the shared words", async () => {
       await render([monitor("run")]);
       const words = expectOneRowMenu(row("run")).map((e) =>
-        e.replace(/(Enter|F2|Delete)$/, "").replace(/(Ctrl|⌘|Cmd)\+Shift\+[↑↓]$/, "")
+        e.replace(/(Enter|Space|F2|Delete)$/, "").replace(/(Ctrl|⌘|Cmd)\+Shift\+[↑↓]$/, "")
       );
-      // Move up / Move down: the user's order (#7977).
+      // Duplicate as in every saved-item list (#9686); Move up / down: the user's order (#7977).
       expect(words).toEqual([
         "Open",
         "Pause",
@@ -236,11 +238,38 @@ describe("NetworkToolsSidebar — monitor rows on the shared tree row (#5193, #8
         "---",
         "Edit…",
         "Rename",
+        "Duplicate",
         "Move up",
         "Move down",
         "---",
         "Delete…",
       ]);
+    });
+
+    it("pauses with Space, its hover action, and shows the key on Pause (#9580)", async () => {
+      await render([monitor("run")]);
+      expect(row("run").getAttribute("aria-keyshortcuts")!.split(" ")).toContain("Space");
+      pressOnRow(row("run"), " ");
+      await act(async () => await Promise.resolve());
+      expect(networkHttpMonitorPause).toHaveBeenCalledWith("run");
+      expect(networkHttpMonitorStop).not.toHaveBeenCalled();
+      // A held-down Space pauses it once; a modified Space is not the run key.
+      keyDown(row("run"), " ", { repeat: true });
+      keyDown(row("run"), " ", { ctrlKey: true });
+      await act(async () => await Promise.resolve());
+      expect(networkHttpMonitorPause).toHaveBeenCalledTimes(1);
+      // The menu shows the key on the item Space does, and on no other.
+      const entries = expectOneRowMenu(row("run"));
+      expect(entries).toContain("PauseSpace");
+      expect(entries).toContain("Stop");
+    });
+
+    it("resumes a paused monitor with Space (#9580)", async () => {
+      await render([monitor("halt", { paused: true })]);
+      pressOnRow(row("halt"), " ");
+      await act(async () => await Promise.resolve());
+      expect(networkHttpMonitorResume).toHaveBeenCalledWith("halt");
+      expect(expectOneRowMenu(row("halt"))).toContain("ResumeSpace");
     });
 
     it("renames in place with F2, keeping its settings", async () => {

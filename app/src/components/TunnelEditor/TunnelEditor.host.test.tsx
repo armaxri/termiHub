@@ -8,6 +8,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
+import { expectNoIcon, expectOwnStatusRow } from "@/test/editorFootStatus";
 import { useAppStore } from "@/store/appStore";
 import { seedLayoutState } from "@/test/layoutState";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
@@ -213,5 +214,8 @@ describe("TunnelEditor — tunnel host (S3, #2155)", () => {
     expect(field()).toContain("Saving stops it");
     // It is stopped, not restarted.
     expect(q("tunnel-editor-note")?.textContent).toBe("Starts only when you start it.");
+    // A plain note: the same row above the actions, no icon (#9713).
+    expectOwnStatusRow(q("tunnel-editor-note"), q("tunnel-editor-actions"));
+    expectNoIcon(q("tunnel-editor-note"));
   });
 });

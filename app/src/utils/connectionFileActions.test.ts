@@ -88,6 +88,16 @@ describe("agentDefinitionFileActions", () => {
     expect(agentDefinitionFileActions("vnc", [type("vnc", true)], true).browse).toBe(false);
     expect(agentDefinitionFileActions("ssh", [type("ssh", true)], false).browse).toBe(false);
   });
+
+  it("offers nothing while the agent turned its file browser off (#9472)", () => {
+    const off = { agentSettings: { enableFileBrowser: false } };
+    expect(agentDefinitionFileActions("ssh", [type("ssh", true)], true, off)).toEqual({
+      browse: false,
+      transfer: false,
+    });
+    const on = { agentSettings: { enableFileBrowser: true } };
+    expect(agentDefinitionFileActions("ssh", [type("ssh", true)], true, on).browse).toBe(true);
+  });
 });
 
 describe("fileCapableConnections", () => {
@@ -119,6 +129,26 @@ describe("browseFilesOf / openTransferViewOf", () => {
     expect(setSidebarView).toHaveBeenCalledWith("files");
     expect(setActiveTab).toHaveBeenCalledWith("t1", "p1");
     expect(open).not.toHaveBeenCalled();
+  });
+
+  // #9606: Browse files toggled the view, so an open File browser collapsed.
+  it("leaves a File browser that already shows open", () => {
+    const realSetSidebarView = useAppStore.getInitialState().setSidebarView;
+    useAppStore.setState({
+      setSidebarView: realSetSidebarView,
+      sidebarView: "files",
+      sidebarCollapsed: false,
+      sidebarNarrow: false,
+    });
+    browseFilesOf(tab("t1"), vi.fn());
+    expect(useAppStore.getState().sidebarView).toBe("files");
+    expect(useAppStore.getState().sidebarCollapsed).toBe(false);
+  });
+
+  it("opens a collapsed sidebar on the File browser", () => {
+    useAppStore.setState({ sidebarView: "files", sidebarCollapsed: true, sidebarNarrow: false });
+    browseFilesOf(tab("t1"), vi.fn());
+    expect(setSidebarView).toHaveBeenCalledWith("files");
   });
 
   it("connects first when the connection has no open tab", () => {

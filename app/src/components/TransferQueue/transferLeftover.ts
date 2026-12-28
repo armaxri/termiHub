@@ -1,5 +1,5 @@
 import { t, tf } from "@/i18n/catalog";
-import type { TransferEntry } from "@/types/transfer";
+import { isTerminalTransferState, type TransferEntry } from "@/types/transfer";
 import { formatBytes } from "@/utils/formatters";
 
 /**
@@ -41,4 +41,43 @@ export const LARGE_PARTIAL_BYTES = 100 * 1024 * 1024;
 export function largeKeptPartial(entry: TransferEntry): number | null {
   if (entry.state !== "failed" || entry.direction !== "download") return null;
   return entry.transferred >= LARGE_PARTIAL_BYTES ? entry.transferred : null;
+}
+
+/** What Cancel all would throw away (#9599). */
+export interface CancelAllLoss {
+  /** How many unfinished transfers it cancels. */
+  count: number;
+  /** The bytes the running and paused ones already copied, which a cancel discards. */
+  copied: number;
+  /**
+   * The started in-place uploads (#7299), by name: the server can't replace
+   * their file in one step, so a cancel may leave it partly written.
+   */
+  inPlace: string[];
+  /**
+   * Whether that is worth asking about first: at least
+   * {@link LARGE_PARTIAL_BYTES} copied, or any started in-place upload. A
+   * queue that has copied little goes at once, as the row Cancel does.
+   */
+  asks: boolean;
+}
+
+/**
+ * What cancelling every unfinished transfer of `entries` would discard
+ * (#9599): the rule of {@link largeKeptPartial} applied to Cancel all. A
+ * cancel deletes the partial file, so Retry starts over from zero.
+ */
+export function cancelAllLoss(entries: readonly TransferEntry[]): CancelAllLoss {
+  const pending = entries.filter((e) => !isTerminalTransferState(e.state));
+  const started = pending.filter((e) => e.state !== "queued");
+  const copied = started.reduce((sum, e) => sum + Math.max(0, e.transferred), 0);
+  const inPlace = started
+    .filter((e) => e.direction === "upload" && e.inPlace === true)
+    .map((e) => e.name);
+  return {
+    count: pending.length,
+    copied,
+    inPlace,
+    asks: pending.length > 0 && (copied >= LARGE_PARTIAL_BYTES || inPlace.length > 0),
+  };
 }

@@ -4,6 +4,7 @@ import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { BUILT_IN_FILENAME_MAPPINGS, BUILT_IN_EXTENSION_MAPPINGS } from "@/utils/languageMapping";
 import { getAvailableLanguages } from "@/utils/monacoLanguages";
 import {
+  Badge,
   Button,
   ConfirmDialog,
   InlineStatus,
@@ -11,6 +12,7 @@ import {
   SearchInput,
   Tooltip,
   EmptyState,
+  ListRow,
 } from "@/components/ui";
 import { compareNames } from "@/utils/locale";
 import { isImeComposing } from "@/utils/imeComposition";
@@ -271,9 +273,9 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
             ) : (
               <ul className="settings-panel__file-list">
                 {userEntries.map(([pattern, language]) => (
-                  <li
+                  <ListRow
                     key={pattern}
-                    className="settings-panel__file-item file-type-settings__custom-row"
+                    className="file-type-settings__custom-row"
                     data-testid={`file-type-custom-row-${pattern}`}
                   >
                     <span className="settings-panel__file-path" style={{ fontFamily: "monospace" }}>
@@ -287,12 +289,13 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
                       → {language}
                     </span>
                     {!languageIds.has(language) && (
-                      <span
-                        className="settings-panel__badge file-type-settings__badge"
+                      <Badge
+                        tone="warning"
+                        className="file-type-settings__mark"
                         data-testid={`file-type-unknown-language-${pattern}`}
                       >
                         unknown language
-                      </span>
+                      </Badge>
                     )}
                     <Tooltip content={`Remove mapping for ${pattern}`}>
                       <Button
@@ -305,7 +308,7 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
                         data-testid={`file-type-remove-${pattern}`}
                       />
                     </Tooltip>
-                  </li>
+                  </ListRow>
                 ))}
               </ul>
             )}

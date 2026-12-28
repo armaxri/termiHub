@@ -34,27 +34,6 @@
   overflow-wrap: break-word;
 }
 
-.recording-save__secrets {
-  display: flex;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-sm);
-  border: 1px solid var(--border-warning);
-  border-radius: var(--radius-sm);
-  background: var(--bg-warning);
-  font-size: var(--font-size-sm);
-}
-
-.recording-save__secrets > div {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs-sm);
-  min-width: 0;
-}
-
-.recording-save__secrets > svg {
-  flex-shrink: 0;
-}
-
 /* Keeping is apart from the two that decide what becomes of the recording. */
 .ui-btn.recording-save__keep {
   margin-right: auto;

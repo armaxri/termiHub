@@ -179,6 +179,22 @@ describe("StatusBar — connected-agent update summary (#1347)", () => {
     expect(useAppStore.getState().sidebarView).toBe("connections");
   });
 
+  // #9606: with nothing to look at, the click toggled Connections shut.
+  it("leaves the Connections sidebar open when it already shows", async () => {
+    useAppStore.setState({ sidebarView: "connections", sidebarCollapsed: false });
+    seedAgentsRegion({ remoteAgents: [agent("a", "connected", DESKTOP_VERSION)] });
+
+    act(() => renderStatusBar(root));
+    await flushAsync();
+
+    act(() => {
+      indicator()!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(useAppStore.getState().sidebarView).toBe("connections");
+    expect(useAppStore.getState().sidebarCollapsed).toBe(false);
+  });
+
   it("stays when the only agent failed, with the red dot (#7128)", async () => {
     useAppStore.setState({ sidebarView: "services" });
     seedAgentsRegion({

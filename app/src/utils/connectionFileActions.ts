@@ -15,10 +15,12 @@ import { currentSettingsView } from "@/store/settingsBridge";
 import { currentTransfersView } from "@/store/transfersBridge";
 import type { SavedConnection } from "@/types/connection";
 import type { TerminalTab } from "@/types/terminal";
+import { agentFeatureEnabled, type AgentFeatureSource } from "@/utils/agentFeatures";
 import { findAgentConnectionType } from "@/utils/agentSessionType";
 import { isAgentTunnelledGraphicalType } from "@/utils/agentGraphicalTunnel";
 import { resolveFeatureEnabled } from "@/utils/featureFlags";
-import { getAllLeaves } from "@/utils/panelTree";
+import { findLeafByTab, getAllLeaves } from "@/utils/panelTree";
+import { revealSidebarView, showSidebarView } from "@/services/sidebarFocus";
 import { toast } from "@/components/ui";
 
 /** Types that browse this computer's disk: they have no remote pane to pair (#3558). */
@@ -59,15 +61,21 @@ export function connectionFileActions(
 
 /**
  * What a connection saved on an agent offers for files: its session type, in
- * the agent's own registry, must browse files. A VNC or RDP definition opens
- * a remote-desktop tab on this computer, never a file session.
+ * the agent's own registry, must browse files, and the agent's own File
+ * browser switch must be on (#9472). A VNC or RDP definition opens a
+ * remote-desktop tab on this computer, never a file session.
  */
 export function agentDefinitionFileActions(
   sessionType: string,
   agentTypes: ConnectionTypeInfo[],
-  globalFileBrowserEnabled: boolean
+  globalFileBrowserEnabled: boolean,
+  agent?: AgentFeatureSource | null
 ): ConnectionFileActions {
-  if (!globalFileBrowserEnabled || isAgentTunnelledGraphicalType(sessionType)) {
+  if (
+    !globalFileBrowserEnabled ||
+    !agentFeatureEnabled(agent, "fileBrowser") ||
+    isAgentTunnelledGraphicalType(sessionType)
+  ) {
     return NO_FILE_ACTIONS;
   }
   const fileBrowser = findAgentConnectionType(agentTypes, sessionType)?.capabilities.fileBrowser;
@@ -137,9 +145,34 @@ function showTab(tab: TerminalTab): void {
  * active tab, so it lists that session's files once it is up.
  */
 export function browseFilesOf(existing: TerminalTab | null, open: OpenConnectionTab): void {
-  useAppStore.getState().setSidebarView("files");
+  revealSidebarView("files");
   if (existing) showTab(existing);
   else open(() => {});
+}
+
+/**
+ * Open the File browser on the session of open tab `tabId` (#4078, #9597):
+ * bring the tab to the front, since the browser follows the active tab, then
+ * show the File browser and move focus into it. A browser that already shows
+ * stays open. The next step of a tab with no terminal of its own: a
+ * files-only SSH session or a terminal-less connection such as FTP.
+ */
+export function showFilesOfTab(tabId: string): void {
+  const state = useAppStore.getState();
+  const { rootPanel, activePanelId } = getComposedLayout(state);
+  const leaf = findLeafByTab(rootPanel, tabId);
+  if (leaf && (leaf.activeTabId !== tabId || activePanelId !== leaf.id)) {
+    state.setActiveTab(tabId, leaf.id);
+  }
+  showSidebarView("files");
+}
+
+/**
+ * The transfer view paired with open tab `tabId`'s session (#9597): the tab's
+ * own "Open transfer view", for a tab already connected.
+ */
+export function openTransferViewOfTab(tabId: string): void {
+  useAppStore.getState().openTransferViewTab({ remoteTabId: tabId });
 }
 
 /**
@@ -148,10 +181,8 @@ export function browseFilesOf(existing: TerminalTab | null, open: OpenConnection
  * waits for the session while it connects.
  */
 export function openTransferViewOf(existing: TerminalTab | null, open: OpenConnectionTab): void {
-  const openView = (tabId: string) =>
-    useAppStore.getState().openTransferViewTab({ remoteTabId: tabId });
-  if (existing) openView(existing.id);
-  else open(openView);
+  if (existing) openTransferViewOfTab(existing.id);
+  else open(openTransferViewOfTab);
 }
 
 /**

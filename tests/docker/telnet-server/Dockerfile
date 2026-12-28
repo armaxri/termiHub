@@ -20,8 +20,9 @@ RUN useradd -m -s /bin/bash testuser \
 # On Ubuntu 24.04 the `telnetd` package is a transitional shim for
 # `inetutils-telnetd`, which installs the daemon at /usr/sbin/telnetd (there is
 # no /usr/sbin/in.telnetd). `-h` (--no-hostinfo) suppresses host-specific info
-# before login but still shows /etc/issue.net and the `login:` prompt; the
-# default login program (/bin/login) is used.
+# before login; the default login program (/bin/login) is used. In practice the
+# client sees only the `login:` prompt: /etc/issue.net below is not shown, so
+# tests must not wait for its banner (#9623).
 RUN printf '%s\n' \
     'service telnet' \
     '{' \

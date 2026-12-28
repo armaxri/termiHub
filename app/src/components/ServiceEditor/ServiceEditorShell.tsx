@@ -6,11 +6,16 @@ import {
   type FocusEvent,
 } from "react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { BreakableToken, TOAST_AVOID_FORM_PROPS, TOAST_AVOID_PROPS } from "@/components/ui";
+import {
+  BreakableToken,
+  ModalFootStatus,
+  TOAST_AVOID_FORM_PROPS,
+  TOAST_AVOID_PROPS,
+} from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 import { focusRovingTab, rovingTabIndexFromKey } from "@/utils/rovingTablist";
 import type { EditorView } from "./editorView";
-import { ICON_SIZE } from "@/components/ui/iconSize";
+import { Callout } from "@/components/ui/Callout";
 import { STILL_NEEDED_PART_SEPARATOR } from "@/components/ui/stillNeeded";
 import "./ServiceEditor.css";
 
@@ -26,7 +31,10 @@ interface ServiceEditorShellProps {
   /** Marks the fields, see `useRevealOnSave`. */
   rootProps?: { ref: RefObject<HTMLDivElement>; onBlurCapture: (event: FocusEvent) => void };
   onKeyDown?: KeyboardEventHandler;
-  /** Why it cannot be saved yet, or what Save will do; see {@link footerNote}. */
+  /**
+   * Why it cannot be saved yet, or what Save will do; see {@link footerNote}.
+   * A "Still needed" line comes as an info `InlineStatus`, as in every editor.
+   */
   note?: ReactNode;
   /** Cancel, Save and Save and start, in this order. */
   actions: ReactNode;
@@ -49,8 +57,8 @@ const VIEW_TEST_IDS = {
 
 /**
  * The one style of the service editors (#6028, slices 7 and 8): what it is for on
- * top, the fields in between, and Save always on screen, with the reason beside it
- * while it cannot save. The workspace editor shares it (#8544), so its Save stays
+ * top, the fields in between, and Save always on screen, with the reason on its
+ * own row above it while it cannot save (`ModalFootStatus`, #9713). The workspace editor shares it (#8544), so its Save stays
  * on screen in a small window too.
  */
 export function ServiceEditorShell({
@@ -154,14 +162,24 @@ export function ServiceEditorShell({
           data-testid={`${testId}-actions`}
           {...TOAST_AVOID_PROPS}
         >
-          <span className="service-editor__note" data-testid={`${testId}-note`}>
-            {note}
-          </span>
+          {/* Its own full-width row above the actions, every editor's status row
+              (#9665, #9713): beside three buttons it wrapped to a narrow column. */}
+          {hasNote(note) && (
+            <ModalFootStatus className="service-editor__note" data-testid={`${testId}-note`}>
+              {note}
+            </ModalFootStatus>
+          )}
           {actions}
         </div>
       </div>
     </div>
   );
+}
+
+/** Whether the footer has anything to say: an empty note draws no row. */
+function hasNote(note: ReactNode): boolean {
+  if (note === null || note === undefined || note === false || note === "") return false;
+  return !Array.isArray(note) || note.length > 0;
 }
 
 /**
@@ -236,14 +254,14 @@ export function ServiceEditorWarning({
   children: ReactNode;
 }) {
   return (
-    <div className="service-editor__warning" role="status" data-testid={testId}>
-      <MEANING_ICONS.warning
-        size={ICON_SIZE.sm}
-        aria-hidden="true"
-        className={`service-editor__warning-icon ${MEANING_TONE_CLASS.warning}`}
-      />
-      <span>{children}</span>
-    </div>
+    <Callout
+      tone="warning"
+      role="status"
+      icon={<MEANING_ICONS.warning aria-hidden="true" className={MEANING_TONE_CLASS.warning} />}
+      data-testid={testId}
+    >
+      {children}
+    </Callout>
   );
 }
 

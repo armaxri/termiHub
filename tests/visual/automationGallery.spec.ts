@@ -63,6 +63,8 @@ const STATES = {
   "sidebar--failed-reason":
     "An automation's last run failed: read why under its row and take the way on (#9304).",
   "sidebar--running": "Something runs in another tab: see where and which step, get there.",
+  "status-bar--running":
+    "An automation runs, its toast hidden: see it in the status bar, show its terminal or stop it (#9552).",
   "sidebar--two-runs": "Two automations run in three terminals: tell them apart, stop one.",
   "sidebar--waiting": "One run waits for the user, another one goes on: which needs something?",
   "sidebar--switched-off": "Triggers were just switched off: what no longer happens?",
@@ -164,7 +166,10 @@ const STATES = {
     "A run failed because the automation is wrong: edit the step, first (#9303).",
   "run--history-room": "Look through the recent runs at the smallest window: several at once.",
   "editor--triggers-deleted": "The connection a trigger watched was deleted: see and fix it.",
-  "schedules--list": "See what runs by itself and when; turn one off.",
+  "schedules--list":
+    "See what runs by itself and when, and why one failed, under its row (#9551); turn one off.",
+  "schedules--run-now":
+    "Run a schedule now to check it works, without waiting for tomorrow (#9551).",
   "schedules--list-room":
     "Schedules is open: the automations above still show whole, warnings included (#6115).",
   "schedules--missed": "A scheduled run was missed and one failed: find out why.",
@@ -1402,6 +1407,14 @@ for (const viewport of WINDOWS) {
         await page.locator("[role=tab]").first().click();
         await expect(page.locator(id("automation-running-health"))).toBeVisible();
         await shot(page, "sidebar--running", SIDEBAR);
+        // The status bar says it too, and its menu shows or stops the run (#9552).
+        const barChip = page.locator(id("automation-run-status"));
+        await expect(barChip).toHaveText("1 automation running · step 2 of 3");
+        await barChip.click();
+        await expect(page.locator(id("automation-run-status-menu"))).toBeVisible();
+        await shot(page, "status-bar--running", id("automation-run-status-menu"));
+        await page.keyboard.press("Escape");
+        await expect(page.locator(id("automation-run-status-menu"))).toHaveCount(0);
         await runOn(page, "typing");
         await page.locator(id("run-targets-target-pick")).click();
         await page
@@ -2382,6 +2395,15 @@ for (const viewport of WINDOWS) {
         await page.locator(SCHEDULE_EDITOR).waitFor();
         await page.getByText("On. Next run: tomorrow 02:00 on Build Box.").waitFor();
         await shot(page, "schedules--editor", SCHEDULE_EDITOR);
+      });
+
+      test("schedules, run now", async ({ page }) => {
+        await bootSchedules(page, SCHEDULES);
+        // #9551: Run now… leads the row menu and asks before it types anywhere.
+        await page.locator(id("schedule-item-s1")).click({ button: "right" });
+        await page.locator(id("schedule-menu-run-now-s1")).click();
+        await page.locator(id("schedule-run-now-confirm")).waitFor();
+        await shot(page, "schedules--run-now", id("schedule-run-now-confirm"));
       });
 
       test("schedules, switched on for the first time", async ({ page }) => {

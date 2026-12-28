@@ -10,12 +10,7 @@ import type { ToastFailure } from "@/components/ui";
 import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
-import {
-  networkWolSend,
-  networkWolDevicesList,
-  networkWolDeviceDelete,
-  networkWolDeviceSave,
-} from "@/services/networkApi";
+import { networkWolSend, networkWolDevicesList } from "@/services/networkApi";
 import { toast } from "@/components/ui";
 import { withTooltip } from "@/test/tooltip";
 import { checkA11y } from "@/test/axe";
@@ -150,46 +145,5 @@ describe("WolPanel — Button migration", () => {
     expect(networkWolSend).toHaveBeenCalledWith("11:22:33:44:55:66", "255.255.255.255", 9);
     expect(toast.info).toHaveBeenCalledWith(expect.stringContaining("NAS"), expect.anything());
   });
-
-  it("toasts an error when deleting a saved device fails", async () => {
-    vi.mocked(networkWolDevicesList).mockResolvedValueOnce([
-      { id: "d1", name: "NAS", mac: "11:22:33:44:55:66", broadcast: "255.255.255.255", port: 9 },
-    ]);
-    vi.mocked(networkWolDeviceDelete).mockRejectedValueOnce(new Error("nope"));
-
-    await renderPanel();
-
-    await act(async () => {
-      container.querySelector<HTMLButtonElement>('[aria-label="Delete NAS"]')!.click();
-    });
-    await flush();
-
-    expect(networkWolDeviceDelete).toHaveBeenCalledWith("d1");
-    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/^Couldn't delete /));
-  });
-
-  // #6831: a saved device is deleted with Undo, which saves it back as it was.
-  it("offers Undo after deleting a saved device, which saves it back", async () => {
-    const nas = {
-      id: "d1",
-      name: "NAS",
-      mac: "11:22:33:44:55:66",
-      broadcast: "255.255.255.255",
-      port: 9,
-    };
-    vi.mocked(networkWolDevicesList).mockResolvedValueOnce([nas]);
-    await renderPanel();
-
-    await act(async () => {
-      container.querySelector<HTMLButtonElement>('[aria-label="Delete NAS"]')!.click();
-    });
-    await flush();
-
-    expect(networkWolDeviceDelete).toHaveBeenCalledWith("d1");
-    const [message, opts] = vi.mocked(toast.info).mock.calls[0];
-    expect(message).toBe("Deleted device “NAS”.");
-    expect(opts?.action?.label).toBe("Undo");
-    await act(async () => opts?.action?.onClick());
-    expect(networkWolDeviceSave).toHaveBeenCalledWith(nas);
-  });
+  // Deleting a saved device: the shared confirm, then Undo (WolPanel.devices.test.tsx, #9686).
 });

@@ -122,6 +122,8 @@ export const CHECKED_TITLES: Record<string, Record<string, string>> = {
   },
   "components/ServicesSidebar/useFileServerActions.ts": {
     'deleteFailedTitle("fileServer", name)': "deleteWording.test.ts checks every deleteFailedTitle",
+    'deleteFailedManyTitle("fileServer", ids.length)':
+      "deleteWording.test.ts checks every deleteFailedManyTitle",
   },
   "components/UpdateNotification/appUpdateActions.ts": {
     "copy.title": "appUpdateError.test.ts checks every describeAppUpdateError title",
@@ -135,7 +137,7 @@ export const CHECKED_TITLES: Record<string, Record<string, string>> = {
   "components/ExportImport/chooseConnectionsFile.ts": {
     "readFailureTitle(filePath)": "importFileMessages.test.ts checks readFailureTitle",
   },
-  "components/Sidebar/FileBrowser.tsx": {
+  "components/Sidebar/useFileAttributeDialogs.tsx": {
     "failure.title": "fileOpError.test.ts checks every describeFileOpFailure title",
   },
   // The one connect / reconnect failure title (#8558).

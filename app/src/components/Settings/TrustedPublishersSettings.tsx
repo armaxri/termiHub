@@ -3,7 +3,7 @@ import { Trash2 } from "lucide-react";
 import { useTauriListener } from "@/hooks/useTauriListener";
 import { listTrustedPublishers, revokeTrustedPublisher } from "@/services/api";
 import type { TrustedPublisher } from "@/types/plugin";
-import { Button, Tooltip, EmptyState, toast } from "@/components/ui";
+import { Button, Tooltip, EmptyState, toast, ListRow } from "@/components/ui";
 import { fingerprintShort } from "@/components/Plugins/pluginPresentation";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
@@ -79,11 +79,7 @@ export function TrustedPublishersSettings() {
         ) : (
           <ul className="settings-panel__file-list">
             {publishers.map((p) => (
-              <li
-                key={p.keyId}
-                className="settings-panel__file-item"
-                data-testid="trusted-publisher-row"
-              >
+              <ListRow key={p.keyId} data-testid="trusted-publisher-row">
                 <div>
                   <span className="settings-panel__subsection-title">{p.label}</span>{" "}
                   <code className="settings-panel__file-path">{fingerprintShort(p.keyId)}</code>{" "}
@@ -105,7 +101,7 @@ export function TrustedPublishersSettings() {
                     />
                   </Tooltip>
                 )}
-              </li>
+              </ListRow>
             ))}
           </ul>
         )}

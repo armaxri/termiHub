@@ -24,13 +24,14 @@ export default defineConfig({
   retries: 0,
   workers: process.env.CI ? 2 : undefined,
   timeout: 120_000,
-  // Each CI shard's bound (#7475, #8250). Unsharded green CI runs took 56-102
-  // min; on a degraded runner every test ran ~5x slower and the job held
-  // develop's Code Quality group for hours. Past this, Playwright stops, reports the tests that
-  // did not run and fails. The workflow step (105 min) and job (120 min) bounds
-  // in code-quality.yml sit just above it. Local runs are unbounded.
-  globalTimeout: process.env.CI ? 100 * 60_000 : 0,
-  // CI runs the suite as two shards (#8250); each also writes a blob report to
+  // Each CI shard's bound (#7475, #8250, #9702). A green shard of eight takes
+  // 14-19 min; on a degraded runner every test ran ~5x slower and the job held
+  // develop's Code Quality group for hours. Past this, Playwright stops,
+  // reports the tests that did not run and fails. The workflow step (50 min)
+  // and job (60 min) bounds in code-quality.yml sit just above it. Local runs
+  // are unbounded.
+  globalTimeout: process.env.CI ? 45 * 60_000 : 0,
+  // CI runs the suite as eight shards (#9702); each also writes a blob report to
   // VISUAL_BLOB_REPORT, which the merge job combines with merge.config.ts.
   reporter: process.env.CI
     ? [

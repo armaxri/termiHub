@@ -10,6 +10,8 @@ import { createRoot, Root } from "react-dom/client";
 import { TunnelListItem } from "./TunnelListItem";
 import { EmbeddedServerItem } from "./EmbeddedServerItem";
 import { NO_CONTEXT } from "@/test/serviceContext";
+import { serviceItemKey } from "@/store/savedRows";
+import { ServiceRunList } from "@/test/serviceRunList";
 import { withTooltip } from "@/test/tooltip";
 import type { TunnelConfig, TunnelState } from "@/types/tunnel";
 import type { EmbeddedServerConfig, ServerState } from "@/types/embeddedServer";
@@ -51,18 +53,20 @@ function renderTunnel(state: TunnelState) {
   act(() => {
     root.render(
       withTooltip(
-        <TunnelListItem
-          tunnel={TUNNEL}
-          state={state}
-          context={NO_CONTEXT}
-          onStart={vi.fn()}
-          onStop={onStop}
-          onReconnect={onReconnect}
-          onEdit={vi.fn()}
-          onDuplicate={vi.fn()}
-          onDelete={vi.fn()}
-          onUsePort={vi.fn()}
-        />
+        <ServiceRunList rowKey={serviceItemKey("tunnel", TUNNEL.id)}>
+          <TunnelListItem
+            tunnel={TUNNEL}
+            state={state}
+            context={NO_CONTEXT}
+            onStart={vi.fn()}
+            onStop={onStop}
+            onReconnect={onReconnect}
+            onEdit={vi.fn()}
+            onDuplicate={vi.fn()}
+            onDelete={vi.fn()}
+            onUsePort={vi.fn()}
+          />
+        </ServiceRunList>
       )
     );
   });
@@ -72,18 +76,20 @@ function renderServer(state: ServerState) {
   act(() => {
     root.render(
       withTooltip(
-        <EmbeddedServerItem
-          config={SERVER}
-          state={state}
-          context={NO_CONTEXT}
-          onStart={vi.fn()}
-          onStop={onStop}
-          onRestart={onRestart}
-          onEdit={vi.fn()}
-          onDuplicate={vi.fn()}
-          onDelete={vi.fn()}
-          onUsePort={vi.fn()}
-        />
+        <ServiceRunList rowKey={serviceItemKey("fileServer", SERVER.id)}>
+          <EmbeddedServerItem
+            config={SERVER}
+            state={state}
+            context={NO_CONTEXT}
+            onStart={vi.fn()}
+            onStop={onStop}
+            onRestart={onRestart}
+            onEdit={vi.fn()}
+            onDuplicate={vi.fn()}
+            onDelete={vi.fn()}
+            onUsePort={vi.fn()}
+          />
+        </ServiceRunList>
       )
     );
   });

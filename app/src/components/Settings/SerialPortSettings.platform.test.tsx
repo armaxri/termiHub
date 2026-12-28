@@ -66,7 +66,7 @@ describe("SerialPortSettings per platform (#5712)", () => {
     const grid = q("settings-serial-prefix-grid");
     expect(grid).not.toBeNull();
     expect(grid?.querySelectorAll(".settings-panel__prefix-chip")).toHaveLength(3);
-    expect(grid?.querySelector(".settings-panel__file-item")).toBeNull();
+    expect(grid?.querySelector(".ui-list-row")).toBeNull();
     expect(prefixToggles()).toHaveLength(4);
     expect(q("settings-serial-prefixes-note")).toBeNull();
     expect(q("settings-serial-prefixes-disclosure")).toBeNull();

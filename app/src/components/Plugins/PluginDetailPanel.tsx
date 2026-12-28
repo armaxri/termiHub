@@ -1,11 +1,10 @@
 import { Power, PowerOff, Settings2, Shield, SlidersHorizontal, Trash2 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
-import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { t } from "@/i18n/catalog";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { PluginDetailMeta } from "@/types/terminal";
-import { Button, StatusDot, EmptyState } from "@/components/ui";
+import { Button, Callout, StatusDot, EmptyState } from "@/components/ui";
 import {
   permissionDescription,
   PERMISSION_LABELS,
@@ -36,6 +35,7 @@ import { currentIndexOffer, usePluginUpdateStore } from "@/plugins/pluginUpdateS
 import { usePluginHostPlatform } from "@/hooks/usePluginHostPlatform";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./Plugins.css";
+import { revealSidebarView } from "@/services/sidebarFocus";
 
 /** Props for {@link PluginDetailPanel}. */
 export interface PluginDetailPanelProps {
@@ -74,7 +74,6 @@ export interface PluginDetailPanelProps {
 export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
   const plugin = useAppStore((s) => s.plugins.find((p) => p.manifest.id === meta.pluginId));
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
-  const setSidebarView = useAppStore((s) => s.setSidebarView);
   const frontendPluginsEnabled = useProjectedSettings().frontendPluginsEnabled ?? false;
 
   // The same questions as the Plugins list's row menu and keys (#7967).
@@ -99,12 +98,7 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => {
-                const state = useAppStore.getState();
-                // setSidebarView folds an open view, so only switch when needed.
-                if (state.sidebarView !== "plugins" || !sidebarShown(state))
-                  setSidebarView("plugins");
-              }}
+              onClick={() => revealSidebarView("plugins")}
               data-testid="plugin-detail-missing-show-plugins"
             >
               Show plugins
@@ -195,34 +189,35 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
       {manifest.description && <p className="plugin-detail__desc">{manifest.description}</p>}
 
       {isError && errorMessage && (
-        <div className="plugin-detail__error" data-testid="plugin-detail-error">
-          <span className="plugin-detail__error-icon" data-testid="plugin-detail-error-icon">
-            {stateMark?.glyph}
-          </span>
-          <div>
-            {errorMessage}
-            {isInvalidManifest && (
-              <div data-testid="plugin-detail-invalid-hint">
-                This plugin's manifest is invalid, so it cannot be switched on. Uninstall it or
-                install a fixed version.
-              </div>
-            )}
-          </div>
-        </div>
+        <Callout
+          tone="danger"
+          icon={stateMark?.glyph}
+          iconTestId="plugin-detail-error-icon"
+          className="plugin-detail__callout"
+          data-testid="plugin-detail-error"
+        >
+          <p>{errorMessage}</p>
+          {isInvalidManifest && (
+            <p data-testid="plugin-detail-invalid-hint">
+              This plugin's manifest is invalid, so it cannot be switched on. Uninstall it or
+              install a fixed version.
+            </p>
+          )}
+        </Callout>
       )}
 
       {gateWait && gateCopy && (
-        <div
-          className="plugin-detail__notice"
+        <Callout
+          tone="warning"
           role="status"
+          icon={stateMark?.glyph}
+          iconTestId="plugin-detail-gate-wait-icon"
+          className="plugin-detail__callout"
           data-testid="plugin-detail-gate-wait"
           data-gate={gateWait}
         >
-          <span className="plugin-detail__notice-icon" data-testid="plugin-detail-gate-wait-icon">
-            {stateMark?.glyph}
-          </span>
-          <div>{gateCopy.reason}</div>
-        </div>
+          {gateCopy.reason}
+        </Callout>
       )}
 
       {!isInvalidManifest && (
@@ -307,32 +302,20 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
       {(manifest.updateUrl || hasIndexOffer) && <PluginUpdateSection plugin={plugin} />}
 
       {disabledReason && (
-        <div
-          // A crash is a failure (#8286): its banner takes the failure's red.
-          className={`plugin-detail__notice${
-            stateMark?.kind === "crashed" ? " plugin-detail__notice--failure" : ""
-          }`}
+        <Callout
+          // A crash is a failure (#8286): its callout takes the failure's red.
+          tone={stateMark?.kind === "crashed" ? "danger" : "warning"}
           role="status"
+          icon={stateMark?.glyph ?? warningGlyph()}
+          iconTestId="plugin-detail-disabled-reason-icon"
+          className="plugin-detail__callout"
           data-testid="plugin-detail-disabled-reason"
         >
-          <span
-            className="plugin-detail__notice-icon"
-            data-testid="plugin-detail-disabled-reason-icon"
-          >
-            {stateMark?.glyph ?? warningGlyph()}
-          </span>
-          <div>
-            {disabledReason}
-            {exitReason && (
-              <div
-                className="plugin-detail__notice-detail"
-                data-testid="plugin-detail-disabled-reason-exit"
-              >
-                Last exit: {exitReason}
-              </div>
-            )}
-          </div>
-        </div>
+          <p>{disabledReason}</p>
+          {exitReason && (
+            <p data-testid="plugin-detail-disabled-reason-exit">Last exit: {exitReason}</p>
+          )}
+        </Callout>
       )}
 
       <div className="plugin-detail__actions">

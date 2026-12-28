@@ -25,20 +25,23 @@ describe("AgentVersionBadge", () => {
     container.remove();
   });
 
-  it("renders the version chip prefixed with v", () => {
+  it("renders the version as the shared neutral monospace badge, prefixed with v", () => {
     render(<AgentVersionBadge version="0.1.0" state="up-to-date" />);
-    const chip = container.querySelector(".agent-version-badge__chip");
+    const chip = container.querySelector('[data-part="version"]');
     expect(chip?.textContent).toBe("v0.1.0");
+    expect(chip?.className).toBe("ui-badge ui-badge--neutral ui-badge--mono");
   });
 
   it.each([
-    ["up-to-date", "agent-version-badge__state--up-to-date"],
-    ["update-available", "agent-version-badge__state--update-available"],
-    ["incompatible", "agent-version-badge__state--incompatible"],
-    ["updating", "agent-version-badge__state--updating"],
-  ] as const)("applies the %s state modifier class", (state, expectedClass) => {
+    ["up-to-date", "ui-badge--success"],
+    ["update-available", "ui-badge--warning"],
+    ["incompatible", "ui-badge--danger"],
+    ["updating", "ui-badge--accent"],
+  ] as const)("draws the %s state as the shared %s badge (#9674)", (state, expectedClass) => {
     render(<AgentVersionBadge version="0.1.0" state={state} />);
-    expect(container.querySelector(`.${expectedClass}`)).toBeTruthy();
+    const badge = container.querySelector('[data-part="state"]');
+    expect(badge?.getAttribute("data-state")).toBe(state);
+    expect(badge?.classList.contains(expectedClass)).toBe(true);
   });
 
   // #2603: while updating, the badge icon is the sole "work in progress" cue.
@@ -63,9 +66,9 @@ describe("AgentVersionBadge", () => {
     const motion = mockReducedMotion(true);
     try {
       render(<AgentVersionBadge version="0.1.0" state="updating" />);
-      expect(container.querySelector(".agent-version-badge__label")?.textContent).toBe("Updating…");
+      expect(container.querySelector('[data-part="state"]')?.textContent).toBe("Updating…");
       render(<AgentVersionBadge version="0.1.0" state="up-to-date" />);
-      expect(container.querySelector(".agent-version-badge__label")).toBeNull();
+      expect(container.querySelector('[data-part="state"]')?.textContent).toBe("");
     } finally {
       motion.restore();
     }
@@ -75,7 +78,7 @@ describe("AgentVersionBadge", () => {
     const motion = mockReducedMotion(false);
     try {
       render(<AgentVersionBadge version="0.1.0" state="updating" />);
-      expect(container.querySelector(".agent-version-badge__label")).toBeNull();
+      expect(container.querySelector('[data-part="state"]')?.textContent).toBe("");
     } finally {
       motion.restore();
     }
@@ -83,22 +86,20 @@ describe("AgentVersionBadge", () => {
 
   it("exposes an accessible label describing the update state", () => {
     render(<AgentVersionBadge version="0.1.0" state="update-available" />);
-    const badge = container.querySelector(".agent-version-badge__state");
+    const badge = container.querySelector('[data-part="state"]');
     expect(badge?.getAttribute("aria-label")).toMatch(/update available/i);
   });
 
   it("renders a text label when showLabel is set", () => {
     render(<AgentVersionBadge version="0.1.0" state="update-available" showLabel />);
-    const label = container.querySelector(".agent-version-badge__label");
+    const label = container.querySelector('[data-part="state"]');
     expect(label?.textContent).toMatch(/update available/i);
   });
 
   it("says an incompatible agent needs an update, never a reinstall (#7127)", () => {
     render(<AgentVersionBadge version="0.2.1" state="incompatible" showLabel />);
     const badge = container.querySelector("[aria-label]");
-    expect(container.querySelector(".agent-version-badge__label")?.textContent).toBe(
-      "Update required"
-    );
+    expect(container.querySelector('[data-part="state"]')?.textContent).toBe("Update required");
     expect(badge?.getAttribute("aria-label")).toBe(
       "Agent v0.2.1 does not work with this termiHub — update required"
     );

@@ -179,6 +179,24 @@ describe("TerminalConnectionOverlay — connect stages", () => {
     expect(container.querySelector(".ui-connect-progress__steps")).toBeNull();
   });
 
+  it("shows no one-step stepper when a local, WSL, Docker or plugin connect fails (#9663)", () => {
+    for (const sessionType of ["local", "wsl", "docker", "my-plugin"]) {
+      useAppStore.setState({ terminalSpawnErrors: { [TAB_ID]: "Couldn't start the shell" } });
+      render({ sessionType, target: undefined, details: [] });
+      expect(container.querySelector(".ui-connect-progress")?.getAttribute("data-phase")).toBe(
+        "failed"
+      );
+      expect(container.querySelector(".ui-connect-progress__steps")).toBeNull();
+      expect(states()).toEqual([]);
+    }
+  });
+
+  it("still marks the failed step of an agent-hosted connect (#9663)", () => {
+    useAppStore.setState({ terminalSpawnErrors: { [TAB_ID]: "boom" } });
+    render({ sessionType: "local", viaAgent: true });
+    expect(states()).toEqual(["Agent:done", "Start session:failed"]);
+  });
+
   it("shows the timed-out and aborted resting phases", () => {
     useAppStore.setState({
       terminalSpawnErrors: { [TAB_ID]: connectTimeoutMessage("connecting") },

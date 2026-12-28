@@ -202,24 +202,27 @@ RDP sidecar with its scripted server. Run it on `ubuntu-24.04`, the image it was
 built on. The resolver accepts only a `push` run of `dev-build.yml` on the branch
 in this repository, because the consumer executes what it downloads.
 
-## Rendered visual checks: two shards
+## Rendered visual checks: eight shards
 
 The [rendered visual checks](visual.md#ci) run post-merge in
-[`code-quality.yml`](../../.github/workflows/code-quality.yml) as two parallel
+[`code-quality.yml`](../../.github/workflows/code-quality.yml) as eight parallel
 Playwright shards plus one merge job:
 
-| Job                                       | Does                                                                                                                                                        |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| _Rendered Visual Checks (shard 1/2, 2/2)_ | `pnpm test:visual --shard=N/2`; uploads `visual-check-screenshots-N` and the blob report `visual-check-blob-N` (both kept 3 days)                           |
-| _Rendered Visual Checks_                  | merges the blob reports, lists every failure, writes the counts and the failed and did-not-run tests to the job summary, uploads `visual-check-screenshots` |
+| Job                                      | Does                                                                                                                                                        |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| _Rendered Visual Checks (shard 1/8–8/8)_ | `pnpm test:visual --shard=N/8`; uploads `visual-check-screenshots-N` and the blob report `visual-check-blob-N` (both kept 3 days)                           |
+| _Rendered Visual Checks_                 | merges the blob reports, lists every failure, writes the counts and the failed and did-not-run tests to the job summary, uploads `visual-check-screenshots` |
 
 The merge job is red when a shard is red or did not upload its blob report.
-`visual-check-screenshots` holds both shards' screenshots, so read that
-artifact, not the per-shard ones. Each shard keeps the same time bounds (100 min
-Playwright `globalTimeout`, 105 min step, 120 min job); a shard that outgrows
-them gets a third shard (`VISUAL_SHARDS` and the matrix) rather than a higher
-cap. Both shards run to the end (`fail-fast: false`), so one red shard never
-hides the other's results.
+`visual-check-screenshots` holds every shard's screenshots, so read that
+artifact, not the per-shard ones. Playwright splits the tests by count in file
+order. The suite is about 3000 tests of about 5 s each on a runner, mostly the
+fresh app boot per test, so a shard of eight takes 14–19 minutes plus about 3
+minutes of setup and upload. Each shard keeps the same time bounds (45 min
+Playwright `globalTimeout`, 50 min step, 60 min job); a shard that outgrows
+them gets another shard (`VISUAL_SHARDS` and the matrix) rather than a higher
+cap. Every shard runs to the end (`fail-fast: false`), so one red shard never
+hides the others' results.
 
 ## Harness binding guard: test ids, UI copy and store keys
 

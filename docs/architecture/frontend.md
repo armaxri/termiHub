@@ -144,7 +144,7 @@ coordinates them (`WindowManager`, `app/src-tauri/src/window/mod.rs`):
   move left without tabs closes; the main window stays. The backend refuses a hand-off to a window
   that is gone or hidden by the close flow, and the source keeps the tab and shows a failure toast
   with Retry.
-- **Moving many tabs.** The group chip's **Move group to window**, the tab menu's **Move all to
+- **Moving many tabs.** The group chip's **Move group to window**, the tab menu's **Move panel to
   window** (the tab's panel) and **Move all tabs to window** (gear menu, command palette) run
   `app/src/store/tabWindowMoves.ts`. They send every tab through the batch hand-off the close
   dialog's **Move tabs** uses (`app/src/store/handoffBatch.ts`). Sending stops at the first

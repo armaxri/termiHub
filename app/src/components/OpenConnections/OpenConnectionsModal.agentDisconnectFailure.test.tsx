@@ -39,7 +39,6 @@ vi.mock("@/services/api", () => ({
   cancelConnectAgent: (id: string) => cancelConnectAgent(id),
   disconnectAgent: (id: string, opts?: unknown) =>
     opts === undefined ? disconnectAgent(id) : disconnectAgent(id, opts),
-  sftpCancelTransfer: vi.fn(() => Promise.resolve()),
   pruneDeadAgents: vi.fn(() => Promise.resolve([])),
   xServerStatus: vi.fn(() =>
     Promise.resolve({ state: "absent", platform: "linux", managed: false, sessionCount: 0 })

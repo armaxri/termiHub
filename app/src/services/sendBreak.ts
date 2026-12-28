@@ -94,10 +94,10 @@ export function breakTargetOf(
   return null;
 }
 
-/** Each telnet command's scrollback marker and failure title. */
-const TELNET_COMMAND_TEXT: Record<TelnetCommand, { marker: MessageId; failed: MessageId }> = {
-  break: { marker: "serialLine.marker.break", failed: "sendBreak.failed" },
-  areYouThere: { marker: "telnetAyt.marker", failed: "telnetAyt.failed" },
+/** Each telnet command's scrollback marker. */
+const TELNET_COMMAND_MARKER: Record<TelnetCommand, MessageId> = {
+  break: "serialLine.marker.break",
+  areYouThere: "telnetAyt.marker",
 };
 
 /**
@@ -106,16 +106,18 @@ const TELNET_COMMAND_TEXT: Record<TelnetCommand, { marker: MessageId; failed: Me
  * —"), and a failure toasts.
  */
 export async function runTelnetCommand(tab: BreakTab, command: TelnetCommand): Promise<void> {
-  const text = TELNET_COMMAND_TEXT[command];
   try {
     await sendTelnetCommand(tab.sessionId, command);
     const detail: TerminalNoteDetail = {
       tabId: tab.id,
-      text: tf(text.marker, { time: formatClock(new Date()) }),
+      text: tf(TELNET_COMMAND_MARKER[command], { time: formatClock(new Date()) }),
     };
     window.dispatchEvent(new CustomEvent(TERMINAL_NOTE_EVENT, { detail }));
   } catch (err) {
-    toast.failure({ title: t(text.failed), reason: err });
+    toast.failure({
+      title: command === "break" ? t("sendBreak.failed") : t("telnetAyt.failed"),
+      reason: err,
+    });
   }
 }
 

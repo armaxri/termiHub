@@ -10,8 +10,9 @@ import { mergePanel, mergeTabGroups } from "@/utils/panelMove";
 import { closeTabGroupsNow } from "@/utils/tabGroupCloseGuard";
 import type { SessionCloseConfirmRequest } from "@/types/terminal";
 import { joinWordsCapped, quoteName } from "@/utils/joinWords";
-import { windowCloseEndLabel } from "@/utils/windowClose";
+import { windowCloseEndLabel, windowCloseRowDisconnects } from "@/utils/windowClose";
 import { showEditorTab } from "@/utils/showEditorTab";
+import { paneSessionCloseMessage } from "@/utils/paneSessionCloseCopy";
 import { CloseLossList } from "./CloseLossList";
 import { useCloseLossSaves } from "./useCloseLossSaves";
 import { SavesIncompleteError, saveAllLabel } from "./closeLossSaveAll";
@@ -136,7 +137,12 @@ function SessionCloseConfirm({ request }: SessionCloseConfirmProps) {
   const closeLabel =
     request.kind === "tab"
       ? confirmLabel
-      : closeAndEndLabel(request.liveCount, dirtyCount, confirmLabel);
+      : closeAndEndLabel(
+          request.liveCount,
+          rows?.sessions.filter(windowCloseRowDisconnects).length ?? 0,
+          dirtyCount,
+          confirmLabel
+        );
 
   return (
     <ConfirmDialog
@@ -208,7 +214,7 @@ function dialogCopy(request: SessionCloseConfirmRequest): {
         title: "Close panel?",
         message: closeMessage(
           request.mergeInto
-            ? `Merge ${request.tabCount === 1 ? "it" : "them"} into ${panelName(request.mergeInto.place)}`
+            ? `Merge ${request.tabCount === 1 ? "its tab" : "its tabs"} into ${panelName(request.mergeInto.place)}`
             : undefined,
           request.automationCount
         ),
@@ -252,11 +258,15 @@ function dialogCopy(request: SessionCloseConfirmRequest): {
  * last saw before the drop. An automation running in the tab is named too
  * (#9028): "Closing “Bash 2” stops “Deploy” (step 2 of 5)". When the close
  * ends no session (`keeps`), the body is about the automation only and says
- * what happens to the session instead (#9027).
+ * what happens to the session instead (#9027). A live remote desktop's or
+ * file browser's body says it only disconnects (#9542, #9550,
+ * {@link paneSessionCloseMessage}), and names an upload it stops (#9557).
  */
 function tabMessage(request: Extract<SessionCloseConfirmRequest, { kind: "tab" }>): string {
-  const { label, running, agentReconnecting, automation, keeps } = request;
+  const { label, running, agentReconnecting, automation, keeps, paneSession, paneTransfer } =
+    request;
   const name = quoteName(label);
+  if (paneSession && !keeps) return paneSessionCloseMessage(paneSession, label, paneTransfer);
   const andStops = automation ? ` and stops ${automation}` : "";
   if (keeps && automation) {
     return `Closing ${name} stops ${automation}.${keepsNote(keeps)}`;
@@ -291,7 +301,7 @@ function keepsNote(
 
 /**
  * The one sentence of every multi-tab close dialog (#8440, #9148): with a way
- * out, "Merge them into the left panel to keep everything, or close and lose
+ * out, "Merge its tabs into the left panel to keep everything, or close and lose
  * what's marked below."; without one, "Closing loses what's marked below."
  * Automations are not rows of the list, so the stop is said here (#9028).
  */
@@ -346,8 +356,18 @@ function mergeLabel(place: string): string {
  * The destructive secondary beside Merge, Move tabs or Save all: everything
  * closing destroys, in the window close's words (#6750, #8363, #9148): "Close,
  * end 2 sessions and discard 1 editor"; else the plain close label ("Close
- * panel", "Close group").
+ * panel", "Close group"). Of `liveCount`, the `disconnectCount` remote desktops
+ * and file browsers only disconnect, and the label says so (#9592): "Close,
+ * end 1 session and disconnect 1".
  */
-function closeAndEndLabel(liveCount: number, dirtyCount: number, plain: string): string {
-  return windowCloseEndLabel("close", liveCount, dirtyCount) ?? plain;
+function closeAndEndLabel(
+  liveCount: number,
+  disconnectCount: number,
+  dirtyCount: number,
+  plain: string
+): string {
+  return (
+    windowCloseEndLabel("close", liveCount - disconnectCount, dirtyCount, false, disconnectCount) ??
+    plain
+  );
 }

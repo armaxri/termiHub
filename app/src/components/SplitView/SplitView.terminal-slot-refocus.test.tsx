@@ -201,3 +201,35 @@ describe("TerminalSlot focus around the taken-over overlay (#4514)", () => {
     expect(document.activeElement).toBe(outside);
   });
 });
+
+describe("TerminalSlot focus while a menu is open (#9627)", () => {
+  /** A menu surface outside the panel, as Radix portals it, holding focus. */
+  function focusMenuRow(state: "open" | "closed"): HTMLElement {
+    const menu = document.createElement("div");
+    menu.setAttribute("data-radix-menu-content", "");
+    menu.setAttribute("data-state", state);
+    const row = document.createElement("button");
+    row.textContent = "Move all tabs to window";
+    menu.appendChild(row);
+    container.appendChild(menu);
+    row.focus();
+    return row;
+  }
+
+  it("leaves focus in an open menu when the tab becomes visible", () => {
+    // A fresh window's terminals mount while the user is in its gear menu:
+    // taking the focus would close the menu's open submenu.
+    const row = focusMenuRow("open");
+    render(false);
+    render(true);
+    expect(focusTerminal).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(row);
+  });
+
+  it("still focuses the terminal when the menu holding focus is closing", () => {
+    focusMenuRow("closed");
+    render(false);
+    render(true);
+    expect(focusTerminal).toHaveBeenCalledWith(TAB);
+  });
+});

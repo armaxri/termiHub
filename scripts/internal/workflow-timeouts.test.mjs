@@ -8,8 +8,8 @@
 //   - Rendered Visual Checks nests its bounds per shard: Playwright's CI
 //     globalTimeout < the step's timeout < the job's timeout, so the run ends
 //     with a report and the screenshots are still uploaded;
-//   - it runs as two shards (#8250) that one merge job reports on, under the
-//     job name and with the `visual-check-screenshots` artifact the unsharded
+//   - it runs as eight shards (#8250, #9702) that one merge job reports on,
+//     under the job name and with the `visual-check-screenshots` artifact the unsharded
 //     job had.
 // Text-based like the other workflow tests: the workflow layout is the contract.
 
@@ -130,8 +130,9 @@ describe("Rendered Visual Checks shards (#8250)", () => {
 
   it("runs every shard to the end, each with its own artifacts", () => {
     expect(shards).toMatch(/\n {6}fail-fast: false\n/);
-    expect(shards).toMatch(/\n {8}shard: \[1, 2\]\n/);
-    expect(shards).toMatch(/\n {6}VISUAL_SHARDS: '2'\n/);
+    expect(shards).toMatch(/\n {8}shard: \[1, 2, 3, 4, 5, 6, 7, 8\]\n/);
+    expect(shards).toMatch(/\n {6}VISUAL_SHARDS: '8'\n/);
+    expect(shards).toContain("name: Rendered Visual Checks (shard ${{ matrix.shard }}/8)");
     expect(shards).toContain('run: pnpm test:visual --shard="${SHARD}/${VISUAL_SHARDS}"');
     expect(shards).toContain("name: visual-check-screenshots-${{ matrix.shard }}");
     expect(shards).toContain("name: visual-check-blob-${{ matrix.shard }}");
@@ -141,7 +142,7 @@ describe("Rendered Visual Checks shards (#8250)", () => {
   it("merges them under the unsharded job's name and artifact", () => {
     expect(report).toMatch(/\n {4}name: Rendered Visual Checks\n/);
     expect(report).toMatch(/\n {4}needs: visual-checks\n/);
-    expect(report).toMatch(/\n {6}VISUAL_SHARDS: '2'\n/);
+    expect(report).toMatch(/\n {6}VISUAL_SHARDS: '8'\n/);
     expect(report).toMatch(/\n {10}name: visual-check-screenshots\n/);
     expect(report).toContain("pattern: visual-check-screenshots-*");
     expect(report).toContain("pattern: visual-check-blob-*");

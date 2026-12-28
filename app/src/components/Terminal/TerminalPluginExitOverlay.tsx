@@ -1,12 +1,11 @@
-import { useCallback, useId } from "react";
+import { useCallback } from "react";
 import { Power, RotateCcw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { getComposedLayout } from "@/store/layoutHelpers";
 import type { PluginSessionExit } from "@/store/sessionBridge";
 import { usePluginSandbox } from "@/store/usePluginSandbox";
 import { findLeafByTab } from "@/utils/panelTree";
-import { t } from "@/i18n/catalog";
-import { Button, PANE_NOTICE_ICON_SIZE } from "@/components/ui";
+import { Button, Disclosure, PANE_NOTICE_ICON_SIZE } from "@/components/ui";
 import { TerminalPaneNotice } from "./TerminalPaneNotice";
 import { pluginExitHeading, pluginExitReason } from "./pluginExitCopy";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -32,15 +31,22 @@ export interface TerminalPluginExitOverlayProps {
  * shown when the session ended because its sandboxed plugin process crashed,
  * stopped responding, used too much memory or sent invalid data. Names the
  * plugin, says termiHub and the other sessions are unaffected, reports the
- * restart count from the `plugin-sandbox` region and shows the exit reason.
+ * restart count from the `plugin-sandbox` region, and keeps the raw exit
+ * reason ("Plugin process exited with signal 11") behind **Details**, as every
+ * other failure strip keeps the backend's words (#9666).
  * Plugin types have no auto-reconnect, so the user decides:
  * **Restart session** or **Close tab**.
  *
  * A plugin that termiHub turned off after repeated crashes cannot restart, so
  * the strip offers **Switch on…** instead (#7160): it opens the plugin's own
  * page in Plugins (#8557), the one place its Switch on button is, and the text
- * says why. That page's crash banner shows the same exit reason as this strip
- * (`pluginExitReason`).
+ * says why. That page's crash banner shows the same exit reason as this
+ * strip's Details (`pluginExitReason`).
+ *
+ * The strip has no dismiss "x" (#9666, as #9057 did for the agent-setup
+ * strip): it is the tab's outcome and stays until the tab closes, so its only
+ * actions are the next step and **Close tab**, and the tab's own "x" never has
+ * a look-alike under it.
  *
  * A crash is a failure (#8286): the strip draws the failure octagon
  * (`MEANING_ICONS.failure`), as a failed connect does and as Settings ▸
@@ -56,9 +62,7 @@ export function TerminalPluginExitOverlay({
   exit,
   isActive = false,
 }: TerminalPluginExitOverlayProps) {
-  const reasonId = useId();
   const reconnectTerminal = useAppStore((s) => s.reconnectTerminal);
-  const dismissTerminalDisconnect = useAppStore((s) => s.dismissTerminalDisconnect);
   const closeTab = useAppStore((s) => s.closeTab);
   const selectPlugin = useAppStore((s) => s.selectPlugin);
   const sandbox = usePluginSandbox();
@@ -71,10 +75,6 @@ export function TerminalPluginExitOverlay({
   const handleReenable = useCallback(() => {
     selectPlugin(exit.pluginId);
   }, [exit.pluginId, selectPlugin]);
-
-  const handleDismiss = useCallback(() => {
-    dismissTerminalDisconnect(tabId);
-  }, [tabId, dismissTerminalDisconnect]);
 
   const handleClose = useCallback(() => {
     const leaf = findLeafByTab(getComposedLayout(useAppStore.getState()).rootPanel, tabId);
@@ -96,10 +96,7 @@ export function TerminalPluginExitOverlay({
     <TerminalPaneNotice
       variant="plugin-exit"
       tone="error"
-      onDismiss={handleDismiss}
-      dismissLabel={t("terminal.notice.dismiss")}
       data-testid="terminal-disconnect-overlay"
-      dismissTestId="terminal-disconnect-dismiss-btn"
       bodyTestId="terminal-plugin-exit"
       icon={
         <MEANING_ICONS.failure
@@ -110,10 +107,9 @@ export function TerminalPluginExitOverlay({
       }
       heading={heading}
       subheading={subheading}
-      // A failure the user must act on (#4514): the reason lives in children.
+      // A failure the user must act on (#4514). It is said in plain words, the
+      // heading and the lead sentence; the raw reason stays behind Details.
       announce="assertive"
-      announcement={`${heading}. ${reason}`}
-      describedBy={reasonId}
       autoFocusPrimaryAction={isActive}
       actions={
         <>
@@ -149,14 +145,18 @@ export function TerminalPluginExitOverlay({
         </>
       }
     >
-      <div
-        className="terminal-disconnect-overlay__error-box"
-        data-testid="terminal-plugin-exit-reason"
+      <Disclosure
+        className="terminal-disconnect-overlay__details"
+        data-testid="terminal-plugin-exit-reason-details"
+        summary="Details"
       >
-        <span id={reasonId} className="terminal-disconnect-overlay__error-text">
+        <pre
+          className="terminal-disconnect-overlay__details-text"
+          data-testid="terminal-plugin-exit-reason"
+        >
           {reason}
-        </span>
-      </div>
+        </pre>
+      </Disclosure>
     </TerminalPaneNotice>
   );
 }

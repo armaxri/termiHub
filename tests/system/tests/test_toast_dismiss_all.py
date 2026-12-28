@@ -201,7 +201,7 @@ class TestDismissAllNotifications(PluginsUi, SettingsUi, SidebarUi, SystemTest):
     def extra_app_env(cls, request: pytest.FixtureRequest) -> dict[str, str]:
         listener = SilentListener()
         listener.start()
-        request.addfinalizer(listener.close)
+        request.addfinalizer(listener.stop)
         cls.listener = listener
         cls.url_attempts = 0
         return {}

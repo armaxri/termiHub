@@ -188,7 +188,7 @@ test("the keyboard table shows no reset on default rows (#5561)", async ({ page 
 test.describe("shared settings layout (#5843)", () => {
   test.use({ viewport: { width: 1600, height: 900 } });
 
-  test("compact numbers, a plain Default marker and one centred page", async ({ page }) => {
+  test("compact numbers, a neutral Default badge and one centred page", async ({ page }) => {
     await boot(page);
     await openSettings(page, "appearance");
     const fontSize = page.locator("[data-testid=settings-font-size-input]");
@@ -197,13 +197,13 @@ test.describe("shared settings layout (#5843)", () => {
     expect(width, "the font size input is compact").toBeLessThanOrEqual(140);
     await expect(page.locator("[data-testid=settings-font-size-unit]")).toHaveText("px");
 
+    // Since #9674 the Default marker is the shared neutral status Badge, not plain text.
     const tag = page.locator("[data-testid=settings-font-size-default]");
-    const tagStyle = await tag.evaluate((el) => {
-      const s = getComputedStyle(el);
-      return { border: s.borderTopWidth, background: s.backgroundColor };
-    });
-    expect(tagStyle.border, "the Default marker has no border").toBe("0px");
-    expect(tagStyle.background, "the Default marker has no fill").toBe("rgba(0, 0, 0, 0)");
+    await expect(tag, "the Default marker is the shared Badge").toHaveClass(/\bui-badge\b/);
+    await expect(tag, "the Default marker uses the neutral tone").toHaveClass(
+      /\bui-badge--neutral\b/
+    );
+    await expect(tag).toHaveText("Default");
 
     const frame = await page.evaluate((selector) => {
       const panel = document.querySelector(selector)!;

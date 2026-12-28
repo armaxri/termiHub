@@ -31,6 +31,29 @@ export const SHELL_LABELS: Record<string, string> = {
 };
 
 /**
+ * Shell values that name a shell kind rather than a program path: the kinds
+ * the backend resolves itself (`crates/core/src/session/shell.rs`,
+ * `shell_to_command`). The connection editor saves a typed one as the kind,
+ * not as a custom path (#9582).
+ */
+const SHELL_KINDS: ReadonlySet<string> = new Set([
+  "zsh",
+  "bash",
+  "sh",
+  "cmd",
+  "powershell",
+  "pwsh",
+  "gitbash",
+  "fish",
+  "nushell",
+]);
+
+/** Whether `value` names a shell kind (`zsh`, `gitbash`, `wsl:Ubuntu`), not a path. */
+export function isShellKind(value: string): boolean {
+  return SHELL_KINDS.has(value) || value.startsWith("wsl:");
+}
+
+/**
  * Program names that name a shell kind under another id: the Nushell binary is
  * `nu`. Every other kind's program is its id (`zsh`, `pwsh`, `cmd`).
  */
@@ -58,6 +81,32 @@ export function shellDisplayName(shell: ShellType | string | null | undefined): 
   if (!program) return t("statusBar.local.unknownShell");
   const kind = program.toLowerCase();
   return SHELL_LABELS[PROGRAM_KINDS[kind] ?? kind] ?? program;
+}
+
+/**
+ * The text a shell picker's field shows for `value` (#9654): a shell kind by
+ * its display name (`gitbash` → `Git Bash`), so the field names a shell the
+ * way its list does; a typed path or any other text exactly as typed.
+ */
+export function shellFieldText(value: string): string {
+  return isShellKind(value) ? shellDisplayName(value) : value;
+}
+
+/**
+ * The value a shell picker stores for the text in its field (#9654), the
+ * reverse of {@link shellFieldText}: a shell's display name, in any case,
+ * stores its kind (`Git Bash` → `gitbash`, `WSL: Ubuntu` → `wsl:Ubuntu`);
+ * any other text is stored as typed.
+ */
+export function shellValueFromText(text: string): string {
+  if (isShellKind(text)) return text;
+  const wsl = /^WSL: (.+)$/iu.exec(text);
+  if (wsl) return `wsl:${wsl[1]}`;
+  const name = text.toLowerCase();
+  for (const kind of SHELL_KINDS) {
+    if (shellDisplayName(kind).toLowerCase() === name) return kind;
+  }
+  return text;
 }
 
 /**

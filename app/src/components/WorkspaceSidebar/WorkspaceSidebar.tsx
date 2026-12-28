@@ -12,6 +12,10 @@ import { isSavedInWorkspace } from "@/utils/workspaceTabKinds";
 import { loadWorkspace } from "@/services/workspaceApi";
 import { showOpenTabs } from "@/services/showOpenTabs";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
+import { useListSelection } from "@/hooks/useListSelection";
+import { SelectionCountLine } from "@/components/Sidebar/SelectionCountLine";
+import { bulkNamesList } from "@/components/Sidebar/connectionSelection";
+import { deleteTitleMany } from "@/utils/deleteWording";
 import { handleFolderTreeKey } from "@/hooks/folderTreeKeys";
 import { useFolderRename } from "@/hooks/useFolderRename";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
@@ -57,6 +61,9 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 
 /** A tree row's name, for type-ahead. */
 const nodeName = (node: WorkspaceTreeNode) => node.folder?.name ?? node.item?.name ?? "";
+
+/** The id a row joins the multi-selection by (#9685); a folder joins none. */
+const selectableId = (node: WorkspaceTreeNode) => (node.kind === "folder" ? null : node.id);
 
 /**
  * The toolbar "…" of the Workspaces list (#9419): New folder, then Collapse /
@@ -151,16 +158,36 @@ export function WorkspaceSidebar() {
   const lockedReason = useLockedStores().includes("workspaces")
     ? lockedCreateReason(["workspaces"])
     : null;
+  // The multi-selection (#9685), the one Connections has: Shift/Ctrl/Cmd+click,
+  // Shift+Arrow, Ctrl/Cmd+A, and the menu's bulk Move to folder and Delete.
+  const listSelection = useListSelection(nodes, selectableId);
+  const { targetsFor, bulkCountOf } = listSelection;
+  const clearSelection = listSelection.selection.clearSelection;
   // The delete flow comes from the shared sidebar hook.
-  const workspaceDelete = useUndoableDelete<{ id: string; name: string }>({
+  const workspaceDelete = useUndoableDelete<{ ids: string[] }>({
     entity: "workspace",
-    describe: ({ name }) => ({ name }),
+    describe: ({ ids }) => {
+      const nameOf = (id: string) => workspaces.find((w) => w.id === id)?.name ?? id;
+      if (ids.length === 1) return { name: nameOf(ids[0]) };
+      // A bulk delete names what goes and always asks, as Connections' does.
+      return {
+        name: "",
+        title: deleteTitleMany("workspace", ids.length),
+        details: [`${bulkNamesList(ids.map(nameOf))}.`],
+        alwaysAsk: true,
+      };
+    },
     removal: {
       hidden: hiddenWorkspaces,
-      id: ({ id }) => id,
-      // The store removes it from local state only once the backend resolved.
-      commit: ({ id }) => deleteWorkspace(id),
+      id: ({ ids }) => ids,
+      // The store removes each from local state only once the backend resolved.
+      commit: async ({ ids }) => {
+        for (const id of ids) await deleteWorkspace(id);
+      },
       toastTestId: "workspace-delete-undo-toast",
+    },
+    onDeleted: ({ ids }) => {
+      if (ids.length > 1) clearSelection();
     },
   });
   const requestDelete = workspaceDelete.request;
@@ -204,13 +231,13 @@ export function WorkspaceSidebar() {
 
   // Open the confirmation dialog rather than deleting immediately — delete is a
   // destructive one-click action on a named workspace.
+  // A row of a multi-selection deletes the whole selection, as in Connections.
   const handleDelete = useCallback(
     (workspaceId: string) => {
-      const workspace = workspaces.find((ws) => ws.id === workspaceId);
-      if (!workspace) return;
-      requestDelete({ id: workspace.id, name: workspace.name });
+      const ids = targetsFor(workspaceId).filter((id) => workspaces.some((ws) => ws.id === id));
+      if (ids.length > 0) requestDelete({ ids });
     },
-    [workspaces, requestDelete]
+    [workspaces, requestDelete, targetsFor]
   );
 
   // Roving-tabindex keyboard navigation over the flat workspace list, matching
@@ -265,9 +292,14 @@ export function WorkspaceSidebar() {
     focusRow: (index) => nav.focusRow(index),
   });
   const requestFolderDelete = tree.requestFolderDelete;
+  // A row of a multi-selection moves the whole selection, as in Connections.
   const handleMoveToFolder = useCallback(
-    (id: string, folderId: string | null) => folderActions.moveItemsToFolder([id], folderId),
-    [folderActions]
+    (id: string, folderId: string | null) => {
+      const ids = targetsFor(id);
+      folderActions.moveItemsToFolder(ids, folderId);
+      if (ids.length > 1) clearSelection();
+    },
+    [folderActions, targetsFor, clearSelection]
   );
   // The user's order (#7906): drag, the move keys and the menu's Move up /
   // down, among the rows of the workspace's folder, the same as in
@@ -284,6 +316,7 @@ export function WorkspaceSidebar() {
     onDelete: (node) =>
       node.kind === "folder" ? requestFolderDelete(node.id) : handleDelete(node.id),
     onMove: (node, delta) => tree.moveItem(node.id, delta),
+    select: listSelection.select,
   });
   // A moved folder keeps focus by its id: its rows move with it (#9419).
   const refocusFolderRef = useRef<string | null>(null);
@@ -359,6 +392,7 @@ export function WorkspaceSidebar() {
         rename={renaming.fieldFor(workspace.id, workspace.name)}
         onDuplicate={handleDuplicate}
         onDelete={handleDelete}
+        bulkCount={bulkCountOf(workspace.id)}
         launchingName={launchingName}
         launching={workspace.id === launchingWorkspaceId}
         opensNothing={opensNothing[workspace.id] ?? null}
@@ -465,47 +499,58 @@ export function WorkspaceSidebar() {
           onSaveCurrent={saveFlow.openSaveDialog}
         />
       ) : nothingMatches ? null : (
-        // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
-        <div
-          className="workspace-sidebar__list"
-          data-testid="workspace-list"
-          role="tree"
-          aria-label="Workspaces"
-          onKeyDown={handleListKeyDown}
-        >
-          <ReorderList
-            type={WORKSPACE_REORDER_TYPE}
-            items={allWorkspaces}
-            onReorder={(move) => void reorderWorkspaces(move.oldIndex, move.newIndex)}
-            onDrop={tree.onDrop}
-            previewTypes={[WORKSPACE_FOLDER_DRAG_TYPE]}
-            nameOf={(id) =>
-              allWorkspaces.find((w) => w.id === id)?.name ??
-              folders.find((f) => `folder-drag:${f.id}` === id)?.name ??
-              id
-            }
+        <>
+          {/* "3 selected · Clear" while workspaces are multi-selected (#9685). Always
+              mounted, so a screen reader hears the count and the clear (#9722). */}
+          <SelectionCountLine
+            count={listSelection.count}
+            onClear={clearSelection}
+            noun="workspaces"
+            testIdPrefix="workspace-selection"
+          />
+          {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys */}
+          <div
+            className="workspace-sidebar__list"
+            data-testid="workspace-list"
+            role="tree"
+            aria-label="Workspaces"
+            aria-multiselectable="true"
+            onKeyDown={handleListKeyDown}
           >
-            <FolderTreeRoot
-              dropId={WORKSPACE_ROOT_DROP_ID}
-              dropType={WORKSPACE_ROOT_DROP_TYPE}
-              enabled={folders.length > 0}
-              testId="workspace-tree-root"
+            <ReorderList
+              type={WORKSPACE_REORDER_TYPE}
+              items={allWorkspaces}
+              onReorder={(move) => void reorderWorkspaces(move.oldIndex, move.newIndex)}
+              onDrop={tree.onDrop}
+              previewTypes={[WORKSPACE_FOLDER_DRAG_TYPE]}
+              nameOf={(id) =>
+                allWorkspaces.find((w) => w.id === id)?.name ??
+                folders.find((f) => `folder-drag:${f.id}` === id)?.name ??
+                id
+              }
             >
-              {creatingIn === null && (
-                <InlineFolderInput
-                  depth={0}
-                  validate={(name) => folderRename.validateNew(null, name)}
-                  onConfirm={(name) => {
-                    setCreatingIn(undefined);
-                    void folderActions.add(name, null);
-                  }}
-                  onCancel={() => setCreatingIn(undefined)}
-                />
-              )}
-              {nodes.map((node, index) => renderNode(node, index))}
-            </FolderTreeRoot>
-          </ReorderList>
-        </div>
+              <FolderTreeRoot
+                dropId={WORKSPACE_ROOT_DROP_ID}
+                dropType={WORKSPACE_ROOT_DROP_TYPE}
+                enabled={folders.length > 0}
+                testId="workspace-tree-root"
+              >
+                {creatingIn === null && (
+                  <InlineFolderInput
+                    depth={0}
+                    validate={(name) => folderRename.validateNew(null, name)}
+                    onConfirm={(name) => {
+                      setCreatingIn(undefined);
+                      void folderActions.add(name, null);
+                    }}
+                    onCancel={() => setCreatingIn(undefined)}
+                  />
+                )}
+                {nodes.map((node, index) => renderNode(node, index))}
+              </FolderTreeRoot>
+            </ReorderList>
+          </div>
+        </>
       )}
       {saveFlow.dialogs}
       {workspaceDelete.dialog}

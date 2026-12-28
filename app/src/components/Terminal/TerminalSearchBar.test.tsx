@@ -466,3 +466,146 @@ describe("TerminalSearchBar Previous/Next with nothing to go to (#8493)", () => 
     );
   });
 });
+
+describe("TerminalSearchBar find requests, capped counts and option keys (#9457)", () => {
+  let emit: ((r: { resultIndex: number; resultCount: number }) => void) | null = null;
+
+  beforeEach(() => {
+    emit = null;
+    onSearchResults.mockImplementation(
+      (_tabId: string, listener: (r: { resultIndex: number; resultCount: number }) => void) => {
+        emit = listener;
+        return vi.fn();
+      }
+    );
+    useAppStore.setState({ terminalSearchFocusRequest: {} });
+  });
+
+  function field(): HTMLInputElement {
+    return container.querySelector<HTMLInputElement>(".terminal-search-bar__input")!;
+  }
+
+  function count(): string | null {
+    return container.querySelector(".terminal-search-bar__count")!.textContent;
+  }
+
+  /** Let the bar's requestAnimationFrame focus step run. */
+  async function nextFrame() {
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
+  }
+
+  async function typeQuery(text: string) {
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      "value"
+    )!.set!;
+    await act(async () => {
+      setter.call(field(), text);
+      field().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await flush();
+  }
+
+  function press(init: KeyboardEventInit & { altGraph?: boolean }): KeyboardEvent {
+    const { altGraph, ...rest } = init;
+    const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...rest });
+    if (altGraph) {
+      Object.defineProperty(event, "getModifierState", {
+        value: (key: string) => key === "AltGraph",
+      });
+    }
+    act(() => {
+      field().dispatchEvent(event);
+    });
+    return event;
+  }
+
+  it("an open bar takes focus and selects its query on another find request", async () => {
+    await render();
+    await nextFrame();
+    await typeQuery("needle");
+    const outside = document.createElement("button");
+    document.body.appendChild(outside);
+    outside.focus();
+    expect(document.activeElement).toBe(outside);
+
+    await act(async () => {
+      useAppStore.getState().openTerminalSearch(TAB_ID);
+    });
+    await nextFrame();
+
+    expect(document.activeElement).toBe(field());
+    expect(field().selectionStart).toBe(0);
+    expect(field().selectionEnd).toBe("needle".length);
+    outside.remove();
+  });
+
+  it("a find request on an open bar takes up a new single-line selection", async () => {
+    await render();
+    await typeQuery("old");
+    getTerminalSelection.mockReturnValue("picked line");
+    await act(async () => {
+      useAppStore.getState().openTerminalSearch(TAB_ID);
+    });
+    await flush();
+    expect(field().value).toBe("picked line");
+  });
+
+  it("says when the count reached the limit instead of passing it off as the total", async () => {
+    await render();
+    await typeQuery("e");
+    // Exactly the limit is still an exact count.
+    await act(async () => emit!({ resultIndex: 0, resultCount: 5000 }));
+    expect(count()).toBe("1 of 5,000");
+    // One past the limit: the addon stopped collecting.
+    await act(async () => emit!({ resultIndex: 1, resultCount: 5001 }));
+    expect(count()).toBe("2 of 5,000+");
+    // The current match lies past the limit: no position, still capped.
+    await act(async () => emit!({ resultIndex: -1, resultCount: 5001 }));
+    expect(count()).toBe("5,000+ matches");
+    await act(async () => emit!({ resultIndex: 5000, resultCount: 5001 }));
+    expect(count()).toBe("5,000+ matches");
+  });
+
+  it("Alt+C / Alt+W / Alt+R toggle the options, as in the editor's find", async () => {
+    await render();
+    const pressed = (label: string) => buttonByLabel(label).getAttribute("aria-pressed");
+
+    const c = press({ key: "c", code: "KeyC", altKey: true });
+    expect(c.defaultPrevented).toBe(true);
+    expect(pressed("Match case")).toBe("true");
+    press({ key: "w", code: "KeyW", altKey: true });
+    expect(pressed("Match whole word")).toBe("true");
+    press({ key: "r", code: "KeyR", altKey: true });
+    expect(pressed("Use regular expression")).toBe("true");
+    press({ key: "c", code: "KeyC", altKey: true });
+    expect(pressed("Match case")).toBe("false");
+  });
+
+  it("leaves AltGr characters and other Alt chords to the field", async () => {
+    await render();
+    const pressed = (label: string) => buttonByLabel(label).getAttribute("aria-pressed");
+
+    const altGr = press({ key: "c", code: "KeyC", altKey: true, altGraph: true });
+    expect(altGr.defaultPrevented).toBe(false);
+    press({ key: "C", code: "KeyC", altKey: true, shiftKey: true });
+    press({ key: "c", code: "KeyC", altKey: true, ctrlKey: true });
+    press({ key: "c", code: "KeyC" });
+    expect(pressed("Match case")).toBe("false");
+  });
+
+  it("names the option keys in the tooltips and aria-keyshortcuts", async () => {
+    await render();
+    for (const [label, key] of [
+      ["Match case", "Alt+C"],
+      ["Match whole word", "Alt+W"],
+      ["Use regular expression", "Alt+R"],
+    ]) {
+      const button = buttonByLabel(label);
+      expect(button.getAttribute("aria-keyshortcuts")).toBe(key);
+      expect(tooltipOf(button)).toContain(`${label} (${key})`);
+    }
+  });
+});

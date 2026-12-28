@@ -60,7 +60,9 @@ type ModelOf = (id: string) => Pick<ServiceModel, "name" | "counters">;
 /** What the rows of the tunnels do. */
 export function useTunnelActions(
   modelOf: ModelOf,
-  requestLifecycle: ServiceLifecycleConfirm["request"]
+  requestLifecycle: ServiceLifecycleConfirm["request"],
+  /** Runs once a bulk delete starts (#9698): the list clears its selection. */
+  onBulkDeleted?: () => void
 ) {
   const tunnels = useAppStore((s) => s.tunnels);
   const start = useAppStore((s) => s.startTunnel);
@@ -69,7 +71,11 @@ export function useTunnelActions(
   const saveTunnel = useAppStore((s) => s.saveTunnel);
   // Confirm + Undo, shared with the connection editor's SSH tunnels
   // (#5158, #5216).
-  const { requestDelete, dialog: deleteDialog } = useTunnelDeleteConfirm();
+  const {
+    requestDelete,
+    requestDeleteMany,
+    dialog: deleteDialog,
+  } = useTunnelDeleteConfirm(onBulkDeleted);
 
   // Its editor, on Settings or on Activity (#6028, slice 9), as the palette opens it.
   const edit = useCallback((id: string) => openServiceEditor("tunnel", id, "settings"), []);
@@ -117,6 +123,7 @@ export function useTunnelActions(
     duplicate,
     usePort,
     remove: requestDelete,
+    removeMany: requestDeleteMany,
     deleteDialog,
   };
 }

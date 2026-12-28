@@ -84,10 +84,13 @@ function renderPane(entry: FileEntry, side: PaneSide) {
           side={side}
           entry={entry}
           targets={[entry]}
+          otherTitle="Other"
+          copyBlocker={{ kind: "none" }}
+          onCopy={vi.fn()}
+          onEdit={vi.fn()}
           onOpen={vi.fn()}
           onRename={vi.fn()}
           onDelete={vi.fn()}
-          onNewFolder={vi.fn()}
         />
       </OpenTestMenu>
     );
@@ -151,19 +154,32 @@ describe("transfer pane and sidebar row menus share their rows (#8998)", () => {
   });
 });
 
-describe("both menus render the one shared implementation (#8998)", () => {
-  it("builds the shared rows from FileEntryMenuRows in both menus", async () => {
+describe("both menus render the one shared implementation (#8998, #9598)", () => {
+  it("builds the sidebar menu's rows from FileEntryMenuRows", async () => {
     const { readFileSync } = await import("node:fs");
-    for (const path of [
-      "app/src/components/TransferView/PaneRowMenu.tsx",
-      "app/src/components/Sidebar/FileBrowser.tsx",
+    const path = "app/src/components/Sidebar/FileBrowser.tsx";
+    const source = readFileSync(path, "utf8");
+    expect(source, path).toMatch(/<FileCopyTextSubmenu\b/);
+    expect(source, path).toMatch(/<ShowInFileManagerItem\b/);
+    // No hand-kept copies of the rows the shared block draws.
+    expect(source, path).not.toMatch(/<MenuSubTrigger[^>]*copy-text/s);
+    expect(source, path).not.toMatch(/<CopyNameMenuItem\b/);
+  });
+
+  it("builds the pane menu from the sidebar's FileMenuItems, with no rows of its own copied", async () => {
+    const { readFileSync } = await import("node:fs");
+    const path = "app/src/components/TransferView/PaneRowMenu.tsx";
+    const source = readFileSync(path, "utf8");
+    expect(source, path).toMatch(/<FileMenuItems\b/);
+    for (const copy of [
+      /<FileCopyTextSubmenu\b/,
+      /<ShowInFileManagerItem\b/,
+      /<DeleteMenuItems\b/,
+      /<CopyNameMenuItem\b/,
+      /> Rename\b/,
+      /> Open\b/,
     ]) {
-      const source = readFileSync(path, "utf8");
-      expect(source, path).toMatch(/<FileCopyTextSubmenu\b/);
-      expect(source, path).toMatch(/<ShowInFileManagerItem\b/);
-      // No hand-kept copies of the rows the shared block draws.
-      expect(source, path).not.toMatch(/<MenuSubTrigger[^>]*copy-text/s);
-      expect(source, path).not.toMatch(/<CopyNameMenuItem\b/);
+      expect(source, path).not.toMatch(copy);
     }
   });
 });

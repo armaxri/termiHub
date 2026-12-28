@@ -118,6 +118,13 @@
   background: color-mix(in srgb, var(--color-error) 16%, transparent);
 }
 
+.close-loss__pill--neutral {
+  /* #9592: a remote desktop or file browser only disconnects; its remote side keeps
+     running, so the pill is neither kept (green) nor lost (red). */
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--text-secondary) 18%, transparent);
+}
+
 /* Why a row's save did not write (#9148): its own line under the row. */
 .close-loss__row-error {
   display: flex;

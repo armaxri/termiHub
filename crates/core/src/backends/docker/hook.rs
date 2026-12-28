@@ -24,8 +24,8 @@ use std::time::{Duration, Instant};
 use tracing::debug;
 
 use crate::output::prompt_settle::OutputSettle;
-use crate::output::setup_echo::{SetupEchoFilter, SETUP_DONE_PRINTF};
-use crate::session::shell::osc7_setup_command;
+use crate::output::setup_echo::SetupEchoFilter;
+use crate::session::shell::posix_typed_setup_command;
 
 /// How long the hook waits for the shell's first prompt before it is skipped.
 pub(super) const HOOK_READY_CAP: Duration = Duration::from_secs(10);
@@ -46,30 +46,13 @@ fn takes_the_hook(shell: Option<&str>) -> bool {
 /// The hook line typed into the container's `shell` (with its newline), or
 /// `None` for a shell that gets no hook.
 ///
-/// It is SSH's bash / zsh hook run through `eval` only under bash or zsh, so
-/// a plain sh parses it without error; it starts with a space (kept out of
-/// the history where the shell ignores such lines) and always ends by
-/// printing the setup-done mark the echo filter waits for.
+/// It is the SSH POSIX login shell's line
+/// ([`posix_typed_setup_command`]): the bash / zsh hook run only under bash
+/// or zsh, so a plain sh parses it without error, ending with the setup-done
+/// mark the echo filter waits for, spelled so dash prints it too.
 pub(super) fn hook_line(shell: Option<&str>) -> Option<String> {
-    if !takes_the_hook(shell) {
-        return None;
-    }
-    let typed = osc7_setup_command("bash")?;
-    let body = typed
-        .strip_prefix(' ')?
-        .strip_suffix(SETUP_DONE_PRINTF)?
-        .trim_end()
-        .strip_suffix(';')?;
-    let quoted = body.replace('\'', r"'\''");
-    Some(format!(
-        " if [ -n \"${{BASH_VERSION-}}${{ZSH_VERSION-}}\" ]; then eval '{quoted}'; fi; \
-         {DONE_PRINTF_OCTAL}\n"
-    ))
+    takes_the_hook(shell).then(|| format!("{}\n", posix_typed_setup_command()))
 }
-
-/// The setup-done mark as a `printf` every POSIX shell understands: dash's
-/// `printf` knows no `\e`, so the escape is spelled in octal.
-const DONE_PRINTF_OCTAL: &str = r"printf '\033]6973;termihub-setup-done\007'";
 
 /// The typed hook, until it has been typed.
 struct Hook {

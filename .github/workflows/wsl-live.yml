@@ -32,7 +32,9 @@ name: WSL Live (Windows)
 # the job imports Alpine's minirootfs (3.6 MB, pinned by SHA-256) next to
 # Debian; the two report different `ID=`s in /etc/os-release. The same job
 # grades a WSL default shell (#8874): Settings > Default shell set to the
-# second distribution makes New terminal open a WSL tab of it.
+# second distribution makes New terminal open a WSL tab of it, and the WSL
+# shell User setting (#9528): User root opens a root shell, a missing user
+# fails before the shell starts and Edit connection focuses User.
 
 on:
   schedule:
@@ -81,6 +83,10 @@ on:
       - "app/src/utils/defaultShellConfig.ts"
       - "app/src/utils/localShellChoices.ts"
       - "tests/system/tests/test_shell_picker.py"
+      # The WSL shell User setting the same job grades (#9528).
+      - "app/src/components/Terminal/shellStartFailure.ts"
+      - "app/src/utils/connectionErrorHints.ts"
+      - "tests/system/tests/test_wsl_docker_shell_user.py"
       # The WSL install itself (#5317).
       - ".github/actions/setup-wsl-debian/**"
       - "scripts/internal/fetch-wsl-distro.sh"
@@ -302,7 +308,7 @@ jobs:
           TERMIHUB_SKIP_GUARD_LANE: wsl-live
         run: >-
           ./tests/system/pytest.sh -m integration
-          -k "TestWslSpawnGrades or TestShellPickerWslDefault" -v
+          -k "TestWslSpawnGrades or TestShellPickerWslDefault or TestWslShellUser" -v
           -n 1 --dist loadscope --reruns 0 -r aR
 
       - name: Upload failure artifacts

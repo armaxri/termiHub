@@ -303,6 +303,60 @@ describe("ConfirmSessionCloseDialog", () => {
       expect(text()).not.toContain("live session");
     });
 
+    it("a live remote desktop says it only disconnects (#9542)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "tab",
+          tabId: "t",
+          panelId: "p",
+          label: "desk.example",
+          reopen: null,
+          paneSession: "remote-desktop",
+        })
+      );
+      expect(text()).toContain(
+        "Closing “desk.example” disconnects the remote desktop. Programs on the remote computer keep running."
+      );
+      expect(text()).not.toContain("live session");
+    });
+
+    it("a live file browser says it only disconnects (#9550)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "tab",
+          tabId: "t",
+          panelId: "p",
+          label: "ftp.example",
+          reopen: null,
+          paneSession: "file-browser",
+        })
+      );
+      expect(text()).toContain(
+        "Closing “ftp.example” disconnects the file browser from the server."
+      );
+      expect(text()).not.toContain("live session");
+    });
+
+    it("a remote desktop names the upload the close stops (#9557)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "tab",
+          tabId: "t",
+          panelId: "p",
+          label: "desk",
+          reopen: null,
+          paneSession: "remote-desktop",
+          paneTransfer: "uploading “x.zip” (40%)",
+        })
+      );
+      expect(text()).toContain(
+        "Closing “desk” disconnects the remote desktop and stops uploading “x.zip” (40%)."
+      );
+    });
+
     it("a tab whose activity is unknown keeps the live-session copy", () => {
       render();
       act(() =>
@@ -460,7 +514,24 @@ describe("ConfirmSessionCloseDialog", () => {
         })
       );
       expect(text()).toContain(
-        "Merge them into the left panel to keep everything, or close and lose what's marked below."
+        "Merge its tabs into the left panel to keep everything, or close and lose what's marked below."
+      );
+    });
+
+    it("a one-tab panel close names its tab, not a bare 'it' (#9421)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "panel",
+          panelId: "p",
+          liveCount: 1,
+          tabCount: 1,
+          dirtyCount: 0,
+          mergeInto: { panelId: "q", place: "Left" },
+        })
+      );
+      expect(text()).toContain(
+        "Merge its tab into the left panel to keep everything, or close and lose what's marked below."
       );
     });
 
@@ -479,6 +550,49 @@ describe("ConfirmSessionCloseDialog", () => {
       expect(text()).toContain(
         "Move the tabs into “Main” to keep everything, or close and lose what's marked below."
       );
+    });
+
+    it("a remote desktop row only disconnects, and the red button counts it apart (#9592)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "group",
+          tabGroupId: "g",
+          label: "Staging",
+          liveCount: 2,
+          dirtyCount: 0,
+          mergeInto: { tabGroupId: "m", name: "Main" },
+          rows: {
+            sessions: [
+              {
+                tabId: "b",
+                sessionId: "s1",
+                title: "build",
+                connectionType: "local",
+                contentType: "terminal",
+                outcome: "terminate",
+              },
+              {
+                tabId: "d",
+                sessionId: null,
+                title: "desk",
+                connectionType: "rdp",
+                contentType: "remote-desktop",
+                outcome: "terminate",
+              },
+            ],
+            editors: [],
+          },
+        })
+      );
+      const pill = document.querySelector('[data-testid="close-loss-outcome-disconnect"]');
+      expect(pill?.textContent).toContain("Disconnects — remote programs keep running");
+      expect(pill?.className).toContain("close-loss__pill--neutral");
+      expect(
+        document.querySelectorAll('[data-testid="close-loss-outcome-terminate"]')
+      ).toHaveLength(1);
+      expect(text()).toContain("Close, end 1 session and disconnect 1");
+      expect(text()).not.toContain("end 2 sessions");
     });
 
     it("close other groups names the one group it closes (#8440)", () => {

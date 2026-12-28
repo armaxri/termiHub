@@ -91,7 +91,8 @@ color alone.
 | `Button`                                                | Every button. Variants `primary` (default), `secondary`, `ghost`, `link`, `danger`, `danger-filled`; sizes `md` 32, `sm` 28, `xs` 24 px                                                                                                |
 | `Input`, `NumberInput`, `Textarea`, `SearchInput`       | Text, numeric (`number \| ""`, a cleared field stays blank), multi-line and search fields                                                                                                                                              |
 | `ColorInput`                                            | A color swatch picker                                                                                                                                                                                                                  |
-| `Combobox`                                              | An editable field with a list of suggestions                                                                                                                                                                                           |
+| `Combobox`                                              | An editable field with a list of suggestions; options may carry a chip and a group heading                                                                                                                                             |
+| `DetectedTargetPicker`                                  | Every target termiHub detects (serial port, container, WSL distribution, shell): pick or type, one refresh, one status line                                                                                                            |
 | `Select` (+ `SelectItem`, `SelectGroup`, …)             | Picking one value from a fixed list                                                                                                                                                                                                    |
 | `Field`                                                 | Label + control + inline hint or error; `variant="settings"` for the settings layout                                                                                                                                                   |
 | `SecretField`                                           | Every password and passphrase prompt: a visible label, no placeholder, show/hide and the Caps Lock warning                                                                                                                             |
@@ -109,12 +110,15 @@ color alone.
 | `Disclosure`                                            | A "Details" / "Show more" control that opens content in place, see [Disclosures](#disclosures)                                                                                                                                         |
 | `Spinner`, `Progress`                                   | Indeterminate and determinate progress; `Progress` is the one bar, see [Bars](#bars)                                                                                                                                                   |
 | `TreeRow`, `TreeListRow`, `rowClassName`                | Sidebar and list rows: `TreeRow` for trees, `TreeListRow` for every sidebar list (#8114, #8147). They take hover, selected and focus from `ui/row.css`; a list never draws its own. "Active" is a marker, not a second selection style |
+| `ListRow`                                               | The one editable list row in Settings and the editors (#9677): a raised row with the sidebar's `--bg-hover` band (`.ui-list-row`, `ui/row.css`). A list never sets its padding, ground or hover                                        |
 | `StatusDot`, `AttentionMark`, `Chip`                    | A status dot (tone mapped to status tokens); the one attention mark of the status bar and activity bar (red octagon or amber triangle, #9495); a small icon + label pill                                                               |
+| `Badge`                                                 | The one small read-only status tag beside a name ("plugin", "Security", "Read-only", "Changed", "Default", a version), toned by meaning, see [Status badges](#status-badges)                                                           |
 | `ShowOnlyChips`, `ShowOnlyShown`, `NewMark`             | A list's counts as "Show only" chips and the "Only …. Show all" line under them (Services, Automation History, Monitors); the one "New" mark on an unseen entry (notifications, History runs)                                          |
 | `ContentOverlay`, `ConnectProgress`                     | The centered overlay over a terminal or remote desktop; the shared connecting surface                                                                                                                                                  |
 | `DetailsList`, `DetailsRow`                             | The label / value details under a `ContentOverlay` (changed-connection prompt, deleted-connection tab) : left-aligned body text that wraps only between words (#9020)                                                                  |
 | `PaneNotice`                                            | The one notice pinned to the top of a pane: session ended, reconnecting, advisories                                                                                                                                                    |
 | `InlineStatus`                                          | An action's result shown beside the button                                                                                                                                                                                             |
+| `Callout`                                               | A warning, info or refusal box inside a dialog, a settings page or a detail panel                                                                                                                                                      |
 | `PickList`, `PickRow`                                   | A list of entries to tick ("which of these should come back?"): check box, name with its kind at the end of the line, details and a warning or failure line below (#8439)                                                              |
 | `LiveRegion`, `Announcer`                               | Screen-reader announcements                                                                                                                                                                                                            |
 | `ErrorBoundary`, `CrashFallback`                        | Containing a render crash to one region, with Retry                                                                                                                                                                                    |
@@ -166,6 +170,21 @@ is up (`attention`, an accent ring once; held still under reduced motion) and th
 says what was not sent. One rule decides "input is paused" for every surface
 (`Terminal/inputReady.ts`); the terminal menu's **Paste** is off then and gives the reason.
 
+A warning, info or refusal box inside a dialog, a settings page or a detail panel is a `Callout`
+(#9675): the plugin install and detail views, agent setup, agent update, the credential vault and
+backups, Run targets, portable mode, the recovery dialog and X server setup. It is a tinted box: the
+tone's 16px meaning icon (or the caller's glyph), an optional title in semibold, the body under it,
+then optional actions. The tone is `neutral` (a note that changes no risk), `info`, `success`,
+`warning` (weigh this before going on) or `danger` (refused, or failed). The tints are the
+`PaneNotice` ones: a 12% status mix for the fill and a 30% mix for the edge; `emphasis` adds a thick
+edge for the strongest callout in a dialog. All text is `--text-primary`. A host stylesheet only
+places a callout (margins); it never paints its own tinted box. `callout.guard.test.ts` enforces this.
+
+Pane notice or callout: a notice about the session of a whole pane (it ended, it reconnects, an
+advisory about the terminal) is a `PaneNotice` pinned to the pane. A box that explains something
+inside a dialog or a page's flow is a `Callout`. An action's result beside its button is an
+`InlineStatus`.
+
 A failure shown inside a panel's flow uses the same notice with `placement="inline"`: it sits
 between the form and the results, framed on every side in its tone. A network tool's failure is
 one: the failure glyph in the `error` tone (a permission limit in `warning`), the heading, one
@@ -185,6 +204,31 @@ An async `onClick` on `Button` drives its lifecycle: pending (disabled, spinner,
 `pendingLabel`), then a success flash (`successFlash`), or an error toast on rejection
 (`errorToast`, on by default). Under reduced motion the spinner is still and the button reads
 "Working…".
+
+## Status badges
+
+A small boxed word beside a name is a `Badge` (#9674; `components/ui/Badge.tsx`, `.ui-badge` in
+`ui.css`): one radius (`--radius-sm`), one padding, one weight, a 1px outline and a light fill. It is a
+status, never a control: it has no hover and no pointer cursor. Its tone says what it means, never
+what a screen used to draw:
+
+| Tone      | Means                                     | Examples                                                                                                                                                                                                   |
+| --------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `neutral` | A plain fact or state (the default)       | "plugin", "Remote", "Unsaved", "Preview", "Default", "Changed", "overridden", "Extended", "stopped", an adopted X server, a version, a count, a plugin's trust, an automation run's trigger                |
+| `info`    | Worth knowing, or a recommendation        | "Recommended" (password storage), "FTP" (its edit limits in the tooltip), "develop" (the build), a spawned session                                                                                         |
+| `accent`  | A mode the user turned on                 | "sudo" in the file editor, "Always" (a shell integration entry), a termiHub-managed X server, an agent update in progress                                                                                  |
+| `success` | A check that passed                       | a plugin's "Compatible" / "This computer", an agent that is up to date, a live connection or service ("alive", "Connected", "up")                                                                          |
+| `warning` | A limit, or something waiting on the user | "Read-only", "View only", "Native", "restart required", "unknown language", "Connecting…", "Reconnecting…", "paused", a service that runs but fails, an agent update available, a held-back plugin install |
+| `danger`  | A failure or something urgent             | "Security" (update), "Connection failed", "Session ended", "dead", "Error", an agent that needs an update                                                                                                  |
+
+A toned badge keeps its label in `--text-primary` on its tint (#5740); the outline, the tint and its
+glyph carry the tone, and the word or glyph carries the meaning, so the tone is never told by colour
+alone. A badge with a tooltip a keyboard user must reach takes `tabIndex={0}`. A component may give a
+badge a class for its place in a row (margins, flex, a cut), never for its look:
+`components/ui/badge.guard.test.ts` fails on a new badge-named rule outside `components/ui/` and on
+a look property in such a layout class. An access summary or a toggle is a `Chip`, not a badge. A
+status bar segment (the monitor's "Paused", "Stale", "Reconnecting…") is a `status-bar__item`, not a
+badge: it is not boxed.
 
 ## Disabled states
 
@@ -253,7 +297,11 @@ the background (an automation or scheduled run, an agent setup or update, a bulk
 `toast.progress`: a loading toast that always offers Hide, which takes it away while the work goes
 on (later updates stay hidden, the outcome still toasts), and Stop or Cancel when the work can be
 stopped. A bare `toast.loading` is only for a short action on the allow-list in
-`app/src/test/toastLoadingGuard.test.ts`. A warning is for something that
+`app/src/test/toastLoadingGuard.test.ts`. An outcome the subject's own strip or row already
+shows on screen is not toasted a second time, but it is still recorded: raise the toast as usual
+with `quiet: true` (`toast.failure({ …, quiet })`). Nothing goes on screen, any toast under its id is
+taken down, and Recent notifications keeps the entry with its description, Details, buttons and
+link (`app/src/test/quietOutcomes.test.ts`). A warning is for something that
 wants a look but is not a failed action, such as unsaved text a restart could not bring back. Every `toast.success`, `toast.info` and
 `toast.promise` call carries a `// toast-policy: <reason>` comment within three lines above it, with
 one of `background`, `off-screen`, `undo`, `no-in-place-surface`, `dialog-status` or
@@ -724,7 +772,10 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
   down, stopped after a failed check or not started, and a failed or unlinked tunnel or file
   server (also in the connection editor's SSH tunnels section), and a blocked, failed or crashed
   plugin (#9055: the switch or trust step that frees it, Retry, or Show details; a plugin the user
-  switched off says none) use it; nothing else under a list row. A service line leads with the step that fixes it, then its other next steps, and offers
+  switched off says none), a blocked or failed automation (#9304), and a schedule that is blocked,
+  whose last run failed or did not (fully) run (#9551: Choose a connection or Edit for a blocked
+  one, Edit · History for a failure, History for a run that did not happen, in the automation
+  row's words) use it; nothing else under a list row. A service line leads with the step that fixes it, then its other next steps, and offers
   Retry only when no step fixes it. A running service that fails (#9037), counted as failing, says
   it too: its warning mark, and the line in the warning tone, led by the step that makes it work
   ("Edit what to reach"), never Retry, since it runs. An overdue monitor says it the same way
@@ -836,13 +887,14 @@ show the same items (#7908).
   and comes last, after a separator. Shortcut hints come from the one keymap.
 - Keys work the same in every list:
 
-| Key                      | Action                                         |
-| ------------------------ | ---------------------------------------------- |
-| Shift+F10, the Menu key  | Opens the row menu                             |
-| F2                       | Renames inline, wherever the item has a name   |
-| Enter, or "Edit…"        | Opens the editor (launches, for a launch item) |
-| Delete                   | Deletes, through the delete flow below         |
-| Arrow keys, Home and End | Move through the rows (roving focus)           |
+| Key                      | Action                                                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| Shift+F10, the Menu key  | Opens the row menu                                                                                                        |
+| F2                       | Renames inline, wherever the item has a name                                                                              |
+| Enter, or "Edit…"        | Opens the editor (launches, for a launch item)                                                                            |
+| Delete                   | Deletes, through the delete flow below                                                                                    |
+| Space                    | Runs or stops: the row's hover action (Connect, Start / Stop, Run / Stop, Switch on / off, Pause / Resume), `ROW_RUN_KEY` |
+| Arrow keys, Home and End | Move through the rows (roving focus)                                                                                      |
 
 - **Connect entries**: every row you connect to (a saved connection, a favorite, an agent's
   connection, a recent session) opens its menu with "Connect", then "Connect in new panel", from
@@ -852,10 +904,11 @@ show the same items (#7908).
   in that one panel (#8464).
 - **Order**: the item's own actions first (Open, Run, Connect, Launch), a separator, then "Edit…",
   "Rename", "Duplicate", the list's own management items, and "Delete…" last after its separator.
-  In Recent and in the automation history the last item is "Remove from history"; in Plugins it is
+  In Recent, the automation history and a network tool's run history the last item is "Remove
+  from history" (#9687); in Plugins it is
   "Uninstall…", which asks first because an uninstall cannot be undone (#7967). A plugin's name is
   its manifest's and a run has no name of its own, so neither offers F2. In the automation history
-  Enter shows or hides a row's details.
+  Enter shows or hides a row's details; in a network tool's run history it opens the run.
 - **Rename** is inline: F2 or "Rename" turns the name into an inline input, Enter commits, Escape
   cancels. One inline-rename hook serves folders, connections, automations, file rows, session
   tabs and tab-group chips. Where an item has an automatic name (a tab's connection name, "Group
@@ -921,14 +974,14 @@ Every saved item deletes through one flow (#7909): the shared delete confirmatio
 [ConfirmDialog](#confirmdialog) with "Don't ask again"), then an Undo toast that restores the item.
 The message names the item in curly quotes, says what goes with it, and whether it can be undone.
 This covers connections, agent connections, folders, automations, schedules, workspaces, tunnels,
-file servers and monitors.
+file servers, monitors and saved Wake-on-LAN devices (#9686).
 
 Exceptions:
 
 - **Remote file deletes** (File browser, Transfer) confirm only. They cannot be undone, and the
   dialog says so.
-- **Removing a history entry** ("Remove from history" in Recent) needs no confirmation; it offers
-  Undo.
+- **Removing a history entry** ("Remove from history" in Recent, the automation history and a
+  network tool's run history) needs no confirmation; it offers Undo.
 
 It is implemented once: `useUndoableDelete` (`app/src/hooks/`) renders the one `ConfirmDeleteDialog`
 (`app/src/components/ui/`) and shows the Undo toast, and the wording comes from the `delete.*`
@@ -972,14 +1025,36 @@ confirmation of its own.
   list wires them with `useListMoves` and `useFlatRovingNav`'s `onMove`; its store action goes
   through `reorderAndPersist`, and the backend stores the order with `reorder_by_ids`
   (`termihub_core::util::reorder`). Connections, folders, remote agents, automations, workspaces,
-  schedules, network monitors, favorites and services use them; a guard test fails when a list reorders
+  schedules, network monitors, saved Wake-on-LAN devices (#9686), favorites and services use
+  them; a guard test fails when a list reorders
   another way.
 - **Folders exist where the collection grows**: connections, agent connections, automations
   (#7907), each Services group, SSH tunnels and file servers (#9278), and workspaces (#9419).
   They share one folder tree and behave identically: create, inline rename, collapse (the
   state persists), nest and move by drag, collapse all, expand all, sort by name, the empty-folder
-  hint, tree keyboard navigation and multi-select with the selection count line. Search shows
-  matches with their folder path.
+  hint and tree keyboard navigation. Search shows matches with their folder path.
+- **Multi-select is implemented once** (#6838, #9685, #9698). Connections, agent connections,
+  automations, workspaces and services multi-select, and so do the file lists. The keys and clicks
+  are the same everywhere:
+  - Ctrl/Cmd+click toggles a row, and Shift+click selects the range.
+  - Shift+ArrowUp/Down extends the selection, and Ctrl/Cmd+Space toggles the focused row.
+  - Ctrl/Cmd+A selects every visible row, and Escape clears the selection.
+  - Plain arrow keys move focus and leave a multi-selection alone.
+
+  A folder never joins a selection. While one is held, `SelectionCountLine` shows "N selected ·
+  Clear". The row menu of a selected row acts on the whole selection: "Move N to folder" and
+  "Delete N …", which asks once, always, and offers one Undo for all of them. Move up and Move
+  down are left out, and so is anything else that acts on one item. `useTreeSelection` holds the
+  selection; a flat foldered list wires it with `useListSelection` and `useFlatRovingNav`'s
+  `select`, and draws its bulk menu with `BulkRowMenuItems`.
+
+  Services selects within one group: a tunnel and a file server never share a selection, a row
+  of the other group starts a new one, and Ctrl/Cmd+A selects the selection's group
+  (`useListSelection`'s `groupOf`). A chained hop and an offline agent's services do not join.
+  Its bulk delete names which services run and are stopped; the stores delete them in turn
+  (`deleteTunnels`, `deleteEmbeddedServers`), and the one Undo brings them all back and starts
+  again what ran.
+
 - **The folder tree is implemented once.** `utils/folderTree.ts` flattens and filters folders and
   items (`flattenFolderTree`, `filterFolderTree`, `withoutHiddenFolders` while a delete waits for
   Undo); `TreeFolderRow` draws the folder row; `useFolderRowDnd` makes it a drop target and drags
@@ -1030,6 +1105,15 @@ helpers live in `app/src/utils/searchHighlight.ts` with their catalog keys (`sid
 use them. A count that is not a search's (the Log Viewer's level chips alone: "6 of 34 entries")
 keeps its own words. `app/src/test/searchWordingGuard.test.ts` rejects a placeholder or no-results
 line written by hand outside these pieces.
+
+**Escape** works the same in every search field, because `SearchInput` owns it (#9684): with a
+query, Escape clears the query, the focus stays in the field, and a dialog, popover or menu around
+it stays open. On an empty field Escape does nothing special, so the dialog or menu closes, a
+sidebar search folds or leaves the field, as before. A caller's `onKeyDown` runs first and can take
+the key with `preventDefault()`; an IME composition keeps its Escape. A window capture listener
+(`app/src/components/ui/searchEscape.ts`) marks the clearing Escape before Radix layers see it in
+the document's capture phase. No view clears its query on Escape itself;
+`app/src/components/ui/searchEscape.guard.test.ts` rejects such a copy.
 
 ### Empty and no results
 

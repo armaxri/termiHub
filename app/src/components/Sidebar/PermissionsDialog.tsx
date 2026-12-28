@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Modal, Button, Input, Checkbox } from "@/components/ui";
+import { Modal, Button, Callout, Input, Checkbox } from "@/components/ui";
 import type { FileEntry } from "@/types/connection";
 import {
   parsePermissionString,
@@ -155,16 +155,12 @@ export function PermissionsDialog({ entry, onApply, onClose }: PermissionsDialog
         </p>
 
         {unknownMode && (
-          <div
-            className="permissions-dialog__unknown"
-            role="note"
-            data-testid="permissions-unknown"
-          >
+          <Callout tone="warning" role="note" data-testid="permissions-unknown">
             <p>
               <UnknownModeReason permissions={entry?.permissions ?? null} /> To change them, type
               the full octal mode, for example 644 or 755.
             </p>
-          </div>
+          </Callout>
         )}
 
         <table

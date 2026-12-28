@@ -5,7 +5,7 @@ import { readTextFile } from "@tauri-apps/plugin-fs";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { registerCustomGrammars } from "@/utils/monacoCustomLanguages";
 import type { CustomLanguageGrammar } from "@/types/connection";
-import { Button, InlineStatus, Input, Tooltip, EmptyState } from "@/components/ui";
+import { Button, InlineStatus, Input, Tooltip, EmptyState, ListRow } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
@@ -291,7 +291,7 @@ export function CustomGrammarsSettings({ visibleFields }: CustomGrammarsSettings
             ) : (
               <ul className="settings-panel__file-list">
                 {existing.map((g) => (
-                  <li key={g.id} className="settings-panel__file-item">
+                  <ListRow key={g.id}>
                     <span className="settings-panel__file-path" style={{ fontFamily: "monospace" }}>
                       {g.id}
                     </span>
@@ -312,7 +312,7 @@ export function CustomGrammarsSettings({ visibleFields }: CustomGrammarsSettings
                         data-testid={`custom-grammar-remove-${g.id}`}
                       />
                     </Tooltip>
-                  </li>
+                  </ListRow>
                 ))}
               </ul>
             )}

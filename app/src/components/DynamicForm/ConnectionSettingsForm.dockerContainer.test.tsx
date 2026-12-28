@@ -93,14 +93,16 @@ describe("ConnectionSettingsForm container picker source (#3424)", () => {
     await renderForm({ localContainerListing: false, containerListingAgentId: "agent-7" });
     expect(mockedAgent).toHaveBeenCalledWith("agent-7", "podman");
     expect(mockedLocal).not.toHaveBeenCalled();
-    expect(q("field-existingContainer-listing-unavailable")).toBeNull();
+    expect(q("field-existingContainer-status")?.getAttribute("data-state")).not.toBe("unavailable");
   });
 
   it("keeps the typed-only field when local listing is off and no agent id is given", async () => {
     await renderForm({ localContainerListing: false });
     expect(mockedLocal).not.toHaveBeenCalled();
     expect(mockedAgent).not.toHaveBeenCalled();
-    expect(q("field-existingContainer-listing-unavailable")).not.toBeNull();
+    expect(q("field-existingContainer-status")?.textContent).toContain(
+      "Container listing is not available for agent connections"
+    );
   });
 });
 
@@ -170,7 +172,7 @@ describe("ConnectionSettingsForm Compose-service option (#3784)", () => {
     await renderMode({ containerMode: "compose", composeService: "" });
     expect(q("field-composeService")).not.toBeNull();
     expect(q("field-existingContainer")).toBeNull();
-    expect(q("field-composeService-option-shop/web")).not.toBeNull();
+    expect(q("field-composeService-status")?.textContent).toBe("1 service found");
   });
 
   it("keeps the existing-container picker for existing mode", async () => {

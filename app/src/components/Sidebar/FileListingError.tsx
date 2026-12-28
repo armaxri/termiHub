@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { Button } from "@/components/ui";
+import { Button, Callout } from "@/components/ui";
 import { isConnectionLostFailure } from "@/utils/fileOpError";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
@@ -117,7 +117,8 @@ export interface FileListingErrorProps {
 }
 
 /**
- * A file listing's failure block: the failure glyph in the failure tone, the
+ * A file listing's failure block, the shared danger `Callout` (#9718): the
+ * failure glyph in the failure tone, the
  * reason, the "Retry won't help…" hint when the cause is permanent (#6522),
  * then Retry and Close. A lost connection while the surface's lost-link line
  * shows renders nothing: the line names it once, with its one Reconnect
@@ -137,28 +138,30 @@ export function FileListingError({
   if (sessionLineShown && isConnectionLostFailure(error)) return null;
   const hint = permanentFailureHint(error);
   return (
-    <div className="file-browser__error" role="alert" data-testid={testId}>
-      <div className="file-browser__error-message">
+    <Callout
+      tone="danger"
+      role="alert"
+      className="file-browser__error"
+      icon={
         <MEANING_ICONS.failure
-          size={ICON_SIZE.sm}
           className={MEANING_TONE_CLASS.failure}
           aria-hidden="true"
           data-icon="failure"
         />
-        <span>{error}</span>
-      </div>
-      {hint && (
-        <p className="file-browser__error-hint" data-testid={`${testIdPrefix}-hint`}>
-          {hint}
-        </p>
-      )}
-      <FileBrowserErrorActions
-        onRetry={onRetry}
-        onDismiss={onDismiss}
-        testIdPrefix={testIdPrefix}
-        permanent={hint !== null}
-        currentFolder={currentFolder}
-      />
-    </div>
+      }
+      data-testid={testId}
+      actions={
+        <FileBrowserErrorActions
+          onRetry={onRetry}
+          onDismiss={onDismiss}
+          testIdPrefix={testIdPrefix}
+          permanent={hint !== null}
+          currentFolder={currentFolder}
+        />
+      }
+    >
+      <p className="file-browser__error-message">{error}</p>
+      {hint && <p data-testid={`${testIdPrefix}-hint`}>{hint}</p>}
+    </Callout>
   );
 }

@@ -768,6 +768,7 @@ export interface Commands {
   };
   network_traceroute_cancel: { args: { taskId: string }; result: unknown };
   network_wol_device_delete: { args: { deviceId: string }; result: unknown };
+  network_wol_device_reorder: { args: { deviceIds: Array<string> }; result: unknown };
   network_wol_device_save: { args: { device: WolDevice }; result: unknown };
   network_wol_devices_list: { args: undefined; result: Array<WolDevice> };
   network_wol_send: { args: { mac: string; broadcast: string; port: number }; result: unknown };
@@ -1038,6 +1039,7 @@ export interface Commands {
     };
     result: LocalProcessOutcome;
   };
+  run_schedule_now: { args: { scheduleId: string }; result: unknown };
   save_agent_definition: {
     args: { agentId: string; definition: ConnectionCreateParams };
     result: AgentDefinitionInfo;
@@ -1213,7 +1215,6 @@ export interface Commands {
     args: { agentId: string; config: RemoteAgentConfig; setupConfig: AgentSetupConfig };
     result: AgentSetupResult;
   };
-  sftp_cancel_transfer: { args: { transferId: string }; result: unknown };
   shutdown_agent: { args: { agentId: string; reason: null | string }; result: number };
   skip_update_version: { args: { version: string }; result: unknown };
   ssh_host_key_decision: {

@@ -7,6 +7,7 @@ import { needsLook } from "@/utils/serviceRows";
 import { showServicesView } from "@/components/ServicesSidebar/servicesView";
 import { useAppStore, getActiveTab, monitorKeyForTab } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
+import { agentIdOfConfig } from "@/utils/agentFeatures";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { useProjectedMonitors } from "@/store/useProjectedMonitors";
 import {
@@ -76,6 +77,7 @@ import { UpdateIndicator } from "./UpdateIndicator";
 import { NotificationBell } from "./NotificationBell";
 import { BroadcastStatus } from "./BroadcastStatus";
 import { ScheduleStatus } from "./ScheduleStatus";
+import { AutomationRunStatus } from "./AutomationRunStatus";
 import { WorkspaceStatus } from "./WorkspaceStatus";
 import { PluginStatusBarWidgets } from "./PluginStatusBarWidgets";
 import { LocalShellStatus, SerialStatus, SshStatus, TelnetStatus } from "./SessionChips";
@@ -136,6 +138,7 @@ import {
 import { StatusBarTip } from "./StatusBarTip";
 import { countOf } from "@/utils/joinWords";
 import { StatusBarMenu } from "./StatusBarMenu";
+import { revealSidebarView } from "@/services/sidebarFocus";
 
 /**
  * Format a kB count (as reported by the system monitor) into a human-readable,
@@ -212,6 +215,10 @@ export function StatusBar() {
           </StatusBarSlot>
           <StatusBarSlot id="schedules" {...statusBarRank("schedules")} label="Schedules">
             <ScheduleStatus />
+          </StatusBarSlot>
+          {/* Running automations (#9552), next to the schedules that start some. */}
+          <StatusBarSlot id="automations" {...statusBarRank("automations")} label="Automations">
+            <AutomationRunStatus />
           </StatusBarSlot>
           <StatusBarSlot id="portable" {...statusBarRank("portable")} label="Portable mode">
             <PortableBadge />
@@ -622,7 +629,6 @@ function ServicesIndicator() {
  */
 function PluginsIndicator() {
   const plugins = useAppStore((s) => s.plugins);
-  const setSidebarView = useAppStore((s) => s.setSidebarView);
   const updates = usePluginUpdateCount();
 
   const total = plugins.length;
@@ -637,7 +643,7 @@ function PluginsIndicator() {
         className="status-bar__item status-bar__item--interactive status-bar__item--with-icon"
         aria-label={label}
         data-testid="plugins-indicator"
-        onClick={() => setSidebarView("plugins")}
+        onClick={() => revealSidebarView("plugins")}
       >
         <StatusBarCount icon={<Puzzle size={ICON_SIZE.xs} aria-hidden="true" />} text={text} />
         {updates > 0 && (
@@ -664,7 +670,6 @@ function PluginsIndicator() {
  */
 function AgentUpdatesIndicator() {
   const { remoteAgents } = useProjectedAgents();
-  const setSidebarView = useAppStore((s) => s.setSidebarView);
   const desktopVersion = useDesktopVersion();
   const failed = useFailedAgents();
 
@@ -696,7 +701,7 @@ function AgentUpdatesIndicator() {
         aria-label={copy.label}
         data-testid="agent-updates-indicator"
         data-status-warning={failed.length > 0 ? "true" : undefined}
-        onClick={() => (lookAt ? showRemoteAgent(lookAt.id) : setSidebarView("connections"))}
+        onClick={() => (lookAt ? showRemoteAgent(lookAt.id) : revealSidebarView("connections"))}
       >
         {/* An agent is the server glyph, the one the Remote agents rows draw;
             the count in words and the dot every attention mark uses (#6901). */}
@@ -742,6 +747,12 @@ function MonitoringStatus() {
   const activeTabId = useAppStore((s) => getActiveTab(s)?.id ?? null);
   const activeTabConnectionType = useAppStore((s) => getActiveTab(s)?.connectionType ?? null);
   const activeTabConfig = useAppStore((s) => getActiveTab(s)?.config ?? undefined);
+  // The agent hosting an agent session, for its own monitoring switch (#9472).
+  const { remoteAgents } = useProjectedAgents();
+  const activeTabAgentId = agentIdOfConfig(activeTabConfig);
+  const activeTabAgent = activeTabAgentId
+    ? remoteAgents.find((a) => a.id === activeTabAgentId)
+    : undefined;
   // #2621 mount-gate cut: the active tab's exited state, region-derived (OR'd with
   // the local slice). The hook is called unconditionally with a stable "" key when
   // no tab is active (an empty key never matches a session, so `exited` is false).
@@ -788,6 +799,7 @@ function MonitoringStatus() {
         config: activeTabConfig,
         globalEnabled: globalMonitoringEnabled,
         monitorLocalShells,
+        agent: activeTabAgent,
       })
     : false;
 
@@ -1088,7 +1100,7 @@ function MonitoringStatus() {
       {isPausedBadge && (
         <StatusBarTip content="Monitoring is paused — collection is stopped but the connection stays open.">
           <span
-            className="status-bar__item monitoring-status__paused-badge"
+            className="status-bar__item status-bar__item--with-icon"
             data-testid="monitoring-paused"
           >
             <Pause size={ICON_SIZE.xs} />
@@ -1133,7 +1145,7 @@ function MonitoringStatus() {
           {isStale && (
             <StatusBarTip content="Monitoring data is stale — the connection dropped and the numbers below are frozen at their last-known values.">
               <span
-                className="status-bar__item monitoring-status__stale-badge"
+                className="status-bar__item status-bar__item--with-icon status-bar__item--warning"
                 data-testid="monitoring-stale"
               >
                 <MEANING_ICONS.warning className={MEANING_TONE_CLASS.warning} size={ICON_SIZE.xs} />
@@ -1151,7 +1163,7 @@ function MonitoringStatus() {
           {isReconnecting && (
             <StatusBarTip content="Monitoring lost the connection and is reconnecting — the numbers below are frozen at their last-known values until it recovers.">
               <span
-                className="status-bar__item monitoring-status__reconnecting-badge"
+                className="status-bar__item status-bar__item--with-icon status-bar__item--warning"
                 data-testid="monitoring-reconnecting"
               >
                 <Spinner size="xs" label={null} />

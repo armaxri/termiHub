@@ -33,6 +33,11 @@ pub struct ScheduleFire {
     pub targets: ScheduleTargets,
     /// `true` when this is a catch-up for a missed slot.
     pub catch_up: bool,
+    /// `true` when the user started it with the row's "Run now…" (#9551): the
+    /// window records its runs as the user's, under the same unattended rules.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub manual: bool,
     /// For a schedule with "Connect if not connected" (#3527): the one window
     /// that connects the targets not connected there — unattended — before it
     /// runs, and closes the tabs it opened afterwards. Every other window runs
@@ -301,6 +306,7 @@ fn fired_result(
         outcome,
         message,
         catch_up,
+        manual: false,
         missed_due_at: None,
     }
 }
@@ -321,6 +327,7 @@ pub(crate) fn skipped(
         outcome: ScheduleRunOutcome::Skipped,
         message: Some(message.into()),
         catch_up,
+        manual: false,
         missed_due_at: None,
     }
 }

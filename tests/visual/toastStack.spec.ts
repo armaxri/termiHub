@@ -510,6 +510,54 @@ for (const viewport of WINDOWS) {
         ).toBeVisible();
       });
 
+      test("the hidden 'Dismiss all' row takes no clicks (#9615)", async ({ page }) => {
+        // A short window folds two toasts into one and "+1 more": no reveal row there.
+        test.skip(viewport.height < SHORT_WINDOW, "the row shows '+N more' in a short window");
+        await boot(page, theme);
+        await page.evaluate(async () => {
+          const { toast } = await import("/app/src/components/ui/Toast/toast.ts");
+          for (const message of ["Transfer finished", "Reconnected to “db”"]) {
+            // toast-policy: background — a visual fixture
+            toast.info(message, { duration: Infinity });
+          }
+        });
+        await expect.poll(async () => (await visibleToasts(page)).length).toBe(2);
+        const row = page.locator(`${id("toast-more")}.th-toast-more--reveal`);
+        const dismissAll = page.locator(id("toast-dismiss-all"));
+        await expect(row).toHaveCount(1);
+
+        /** The test id of the element a click at the centre of `testId`'s box lands on. */
+        const hitAtCentreOf = (testId: string) =>
+          page.evaluate((tid) => {
+            const el = document.querySelector(`[data-testid="${tid}"]`)!;
+            const r = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+            return hit?.closest("[data-testid]")?.getAttribute("data-testid") ?? null;
+          }, testId);
+
+        // Pointer away: the row is out of sight and out of hit testing, its
+        // empty strip and its button alike, so the page below takes the click.
+        await page.mouse.move(2, viewport.height / 2);
+        await expect(dismissAll).toBeHidden();
+        await expect.poll(() => hitAtCentreOf("toast-more")).not.toMatch(/^toast-/);
+        await expect.poll(() => hitAtCentreOf("toast-dismiss-all")).not.toMatch(/^toast-/);
+
+        // Pointer on the stack: the button shows, and the pointer can cross
+        // the gap down to it and press it.
+        const toastBox = (await page.locator("[data-sonner-toast]").first().boundingBox())!;
+        await page.mouse.move(toastBox.x + toastBox.width - 40, toastBox.y + toastBox.height / 2);
+        await expect(dismissAll).toBeVisible();
+        expect(await hitAtCentreOf("toast-dismiss-all")).toBe("toast-dismiss-all");
+        const button = (await dismissAll.boundingBox())!;
+        await page.mouse.move(button.x + button.width / 2, button.y + button.height / 2, {
+          steps: 8,
+        });
+        await expect(dismissAll).toBeVisible();
+        await page.mouse.down();
+        await page.mouse.up();
+        await expect.poll(async () => (await visibleToasts(page)).length).toBe(0);
+      });
+
       test("the bell and the recent notifications panel (#6904)", async ({ page }) => {
         await boot(page, theme);
         await page.evaluate(async () => {
@@ -698,9 +746,11 @@ for (const viewport of WINDOWS) {
           await state.loadCredentialStoreStatus?.();
           state.openSettingsTab({ category: "security" });
         });
-        const rotate = page.locator(id(`shared-credential-rotate-${CREDENTIAL}`));
-        await rotate.scrollIntoViewIfNeeded();
-        await rotate.click();
+        // "Change secret…" is in the row's shared menu (#9688).
+        const more = page.locator(id(`shared-credential-${CREDENTIAL}-menu`));
+        await more.scrollIntoViewIfNeeded();
+        await more.click();
+        await page.locator(id(`shared-credential-rotate-${CREDENTIAL}`)).click();
         await page.locator(id("shared-credential-secret")).fill("n3w-s3cret");
         await page.locator(id("shared-credential-confirm")).fill("n3w-s3cret");
         await page.locator(id("shared-credential-submit")).click();

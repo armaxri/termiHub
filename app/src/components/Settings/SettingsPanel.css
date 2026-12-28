@@ -219,13 +219,6 @@
   gap: var(--spacing-xs);
 }
 
-.settings-panel__description {
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
-  margin: 0 0 var(--spacing-md);
-  line-height: 1.4;
-}
-
 /* === Create file prompt === */
 .settings-panel__create-prompt {
   display: flex;
@@ -259,16 +252,6 @@
 .settings-panel__create-input.ui-input {
   height: var(--control-height-md);
   font-size: var(--font-size-sm);
-}
-
-.settings-panel__badge {
-  flex-shrink: 0;
-  font-size: var(--font-size-xs);
-  padding: 1px var(--spacing-xs);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-warning);
-  color: var(--bg-primary);
-  font-weight: var(--font-weight-semibold);
 }
 
 /* === Spin animation for reload === */
@@ -430,28 +413,10 @@
 }
 
 /* === Migration result === */
+/* The result is the shared Callout (#9712), toned by the switch's outcome; only
+   the gap below it and the fade are the panel's. */
 .settings-panel__migration-result {
-  padding: var(--spacing-sm) var(--spacing-md);
   margin-bottom: var(--spacing-md);
-  background-color: color-mix(in srgb, var(--color-success) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--color-success) 25%, transparent);
-  border-radius: var(--radius-md);
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
-}
-
-.settings-panel__migration-result--partial {
-  background-color: color-mix(in srgb, var(--color-warning) 10%, transparent);
-  border-color: color-mix(in srgb, var(--color-warning) 30%, transparent);
-}
-
-.settings-panel__migration-result--failed {
-  background-color: color-mix(in srgb, var(--color-error) 10%, transparent);
-  border-color: color-mix(in srgb, var(--color-error) 30%, transparent);
-}
-
-.settings-panel__migration-result p {
-  margin: 0;
 }
 
 /* A clean switch result fades out after a few seconds (#5837). */
@@ -479,12 +444,6 @@
 }
 
 /* === Serial port scan prefix section === */
-
-.settings-panel__section-badge {
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
 
 /* Linux: built-in prefixes as a compact chip grid, not one full-width row each
    (#5712). Each chip is a small switch + the monospace prefix. */
@@ -560,24 +519,15 @@
 .settings-panel__list {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-xs);
+  gap: var(--spacing-xxs);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.settings-panel__list-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-xs) var(--spacing-sm);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-sm);
-  background: var(--bg-secondary);
-}
-
-.settings-panel__list-item code {
+/* Each entry is a ListRow (ui/row.css, #9677). A command or program name may
+   be one long token: it breaks anywhere rather than widen the row. */
+.settings-panel__list .ui-list-row code {
   word-break: break-all;
 }
 

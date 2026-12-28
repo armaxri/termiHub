@@ -51,12 +51,11 @@
 /* Action buttons pinned at the bottom. One row that never wraps, so a test
    result or "Cancel test" appearing never moves Cancel / Save (#5835). */
 .connection-editor__actions {
-  container: connection-editor-actions / inline-size;
   position: relative;
   display: flex;
-  /* Wraps only where a status line takes a full row: a narrow pane (#6702), or
-     a failed test or blocked save (#8296), below; otherwise the Test side
-     shrinks and the row stays one line. */
+  /* Wraps only where the status line takes a full row: a narrow footer
+     (#6702), or a failed test or blocked save (#8296), below; otherwise the
+     Test side shrinks and the row stays one line. */
   flex-wrap: wrap;
   align-items: center;
   gap: var(--spacing-sm);
@@ -74,44 +73,65 @@
   min-width: 0;
 }
 
-/* The result stays on one line; a long name is cut, never wrapped. */
-.connection-editor__actions-test .ui-inline-status__text {
+/* The status lines (ModalFootStatus): beside Test, one line, a long name cut. */
+.connection-editor__status {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  min-width: 0;
+}
+
+.connection-editor__status .ui-inline-status__text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* A narrow pane (#6702): beside the buttons a status line was cut to "Still
-   needed: a na…", the very reason Save is off. There the status lines move to
-   their own full-width row above the buttons and wrap, so they read in full;
-   Test stays at the left of the button row and Cancel starts the right group.
-   An empty status line is visually hidden (out of the flow), so the row only
-   appears while there is something to say. */
-@container connection-editor-actions (max-width: 640px) {
-  .connection-editor__actions-test {
-    display: contents;
-  }
+/* Nothing to say: out of the flow, so no empty row or gap appears, but its
+   live regions stay in the tree and still announce (like an empty
+   InlineStatus). */
+.connection-editor__status:not(:has(.ui-inline-status:not(:empty))) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 
-  .connection-editor__actions-test > .ui-inline-status:not(:empty),
-  .connection-editor__test-outcome:has(> .ui-inline-status:not(:empty)) {
-    order: -1;
-    flex-basis: 100%;
-    margin-right: 0;
-  }
+/* A narrow footer (#6702): beside the buttons a status line was cut to "Still
+   needed: a na…", the very reason Save is off. A failed test, or a blocked
+   save, is what the user has to read and act on: at any width it gets the
+   same layout (#8296). There the status lines move to their own full-width
+   row above the buttons (the shared `.ui-modal__foot-status` rule, #9671) and
+   wrap, so they read in full; Test stays at the left of the button row and
+   Cancel starts the right group. A success in a wide footer stays beside Test
+   on one line. */
+.connection-editor__actions--status-row .connection-editor__actions-test {
+  display: contents;
+}
 
-  /* A failed test's "Go to <field>" and Details wrap under its line (#6645). */
-  .connection-editor__test-outcome {
-    flex-wrap: wrap;
-  }
+.connection-editor__status.ui-modal__foot-status {
+  flex-direction: column;
+  align-items: stretch;
+}
 
-  .connection-editor__actions-test .ui-inline-status__text {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
+.connection-editor__status.ui-modal__foot-status > * {
+  align-self: stretch;
+  margin-right: 0;
+}
 
-  .connection-editor__actions-cancel {
-    margin-left: auto;
-  }
+/* A failed test's "Go to <field>" and Details wrap under its line (#6645). */
+.connection-editor__status.ui-modal__foot-status .connection-editor__test-outcome {
+  flex-wrap: wrap;
+}
+
+.connection-editor__status.ui-modal__foot-status .ui-inline-status__text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.connection-editor__actions--status-row .connection-editor__actions-cancel {
+  margin-left: auto;
 }
 
 /* A failed test's line, "Go to <field>" and Details sit together (#6645). */
@@ -123,6 +143,11 @@
   margin-right: auto;
 }
 
+/* No result yet: no box, so it adds no gap to the status lines. */
+.connection-editor__test-outcome:not(:has(> .ui-inline-status:not(:empty))) {
+  display: contents;
+}
+
 .connection-editor__test-outcome .ui-inline-status {
   margin-right: 0;
 }
@@ -132,37 +157,6 @@
   flex-shrink: 0;
   align-items: center;
   gap: var(--spacing-xs);
-}
-
-/* A failed test, or a blocked save, is what the user has to read and act on:
-   at any width it gets the narrow pane's layout (#6702, above), its own
-   full-width row above the buttons, wrapped and never cut (#8296). A success
-   stays beside Test on one line. Placed after the base rules so it wins. */
-.connection-editor__actions--status-row .connection-editor__actions-test {
-  display: contents;
-}
-
-.connection-editor__actions--status-row
-  .connection-editor__actions-test
-  > .ui-inline-status:not(:empty),
-.connection-editor__actions--status-row
-  .connection-editor__test-outcome:has(> .ui-inline-status:not(:empty)) {
-  order: -1;
-  flex-basis: 100%;
-  margin-right: 0;
-}
-
-.connection-editor__actions--status-row .connection-editor__test-outcome {
-  flex-wrap: wrap;
-}
-
-.connection-editor__actions--status-row .connection-editor__actions-test .ui-inline-status__text {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.connection-editor__actions--status-row .connection-editor__actions-cancel {
-  margin-left: auto;
 }
 
 /* The shared disclosure's summary (#8120): small, muted, one line. */
@@ -371,24 +365,10 @@
   margin-bottom: var(--spacing-xs);
 }
 
+/* The errors are the shared danger Callout (#9712); only the gap below is the
+   section's. */
 .jump-host__errors {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--spacing-xs-sm);
-  padding: var(--spacing-sm) var(--spacing-sm-md);
   margin-bottom: var(--spacing-md);
-  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint and border keeps
-     the status cue, the label uses --text-primary. */
-  color: var(--text-primary);
-  background-color: color-mix(in srgb, var(--color-error) 12%, transparent);
-  border: 1px solid var(--color-error);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-sm);
-}
-
-.jump-host__errors svg {
-  flex-shrink: 0;
-  margin-top: var(--spacing-xxs);
 }
 
 .jump-host__error-list {
@@ -397,7 +377,7 @@
 }
 
 /* A plugin-provided connection type in the type selector (#2002): its name
-   preceded by a puzzle-piece badge, distinguishing it from the built-ins. */
+   preceded by the puzzle-piece glyph in the type icon's slot. */
 .connection-editor__plugin-type {
   display: inline-flex;
   align-items: center;
@@ -413,23 +393,6 @@
 
 .connection-editor__type-icon {
   flex-shrink: 0;
-}
-
-/* Neutral "Preview" badge on an experimental (remote-desktop) type (#5873):
-   a quiet outlined pill, not a warning colour. */
-.connection-editor__preview-badge {
-  flex-shrink: 0;
-  padding: 0 var(--spacing-xs);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-  line-height: 1.4;
-}
-
-.connection-editor__plugin-badge {
-  flex-shrink: 0;
-  color: var(--text-accent);
 }
 
 /* The tunnels of an SSH connection (#6028, slice 13): the Services rows. */

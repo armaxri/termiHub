@@ -1,6 +1,6 @@
 /**
  * History section of a network-tool panel: lists only this tool's
- * recorded runs, opens one read-only, re-runs, deletes, exports and clears.
+ * recorded runs, opens one read-only, re-runs, removes, exports and clears.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -8,6 +8,9 @@ import { createRoot, Root } from "react-dom/client";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import type { NetworkToolRun } from "@/types/network";
+import { flushPendingDeletes } from "@/utils/undoableDelete";
+import { withTooltip } from "@/test/tooltip";
+import { chooseMenuItem, pressOnRow } from "@/test/rowMenuContract";
 
 const api = vi.hoisted(() => ({
   listNetworkToolRuns: vi.fn(),
@@ -70,7 +73,7 @@ async function flush() {
 
 async function renderExpanded() {
   await act(async () => {
-    root.render(<NetworkToolHistory tool="ping" onRerun={onRerun} />);
+    root.render(withTooltip(<NetworkToolHistory tool="ping" onRerun={onRerun} />));
   });
   await flush();
   await act(async () => q("network-history-toggle")!.click());
@@ -94,7 +97,7 @@ afterEach(() => {
 describe("NetworkToolHistory", () => {
   it("loads the history and lists only this tool's runs once expanded", async () => {
     await act(async () => {
-      root.render(<NetworkToolHistory tool="ping" onRerun={onRerun} />);
+      root.render(withTooltip(<NetworkToolHistory tool="ping" onRerun={onRerun} />));
     });
     await flush();
     expect(api.listNetworkToolRuns).toHaveBeenCalledTimes(1);
@@ -110,7 +113,7 @@ describe("NetworkToolHistory", () => {
 
   it("opens a run read-only with params, summary, rows and the trimmed note", async () => {
     await renderExpanded();
-    await act(async () => q("network-history-view")!.click());
+    await act(async () => q("network-history-row")!.click());
 
     const dialog = q("network-run-detail")!;
     expect(dialog).not.toBeNull();
@@ -128,19 +131,22 @@ describe("NetworkToolHistory", () => {
     await act(async () => q("network-history-rerun")!.click());
     expect(onRerun).toHaveBeenCalledWith(pingRun);
 
-    await act(async () => q("network-history-view")!.click());
+    await act(async () => q("network-history-row")!.click());
     await act(async () => q("network-run-detail-rerun")!.click());
     expect(onRerun).toHaveBeenCalledTimes(2);
     expect(q("network-run-detail")).toBeNull();
   });
 
-  it("deletes one run", async () => {
+  it("removes one run at once, and from the store once the Undo window ends (#9687)", async () => {
     await renderExpanded();
-    await act(async () => q("network-history-delete")!.click());
-    await flush();
-    expect(api.deleteNetworkToolRun).toHaveBeenCalledWith("ping-1");
+    pressOnRow(q("network-history-row")!, "F10", { shiftKey: true });
+    chooseMenuItem("network-history-menu-remove-ping-1");
+    expect(q("confirm-delete-dialog")).toBeNull();
     expect(qa("network-history-row")).toHaveLength(0);
     expect(q("network-history-empty")).not.toBeNull();
+    expect(api.deleteNetworkToolRun).not.toHaveBeenCalled();
+    await act(() => flushPendingDeletes());
+    expect(api.deleteNetworkToolRun).toHaveBeenCalledWith("ping-1");
   });
 
   it("clears this tool's history after confirmation", async () => {
@@ -161,28 +167,27 @@ describe("NetworkToolHistory", () => {
     const json = vi.mocked(writeTextFile).mock.calls[0][1] as string;
     expect(JSON.parse(json)).toEqual([pingRun]);
 
-    await act(async () => q("network-history-view")!.click());
+    await act(async () => q("network-history-row")!.click());
     await act(async () => q("network-run-detail-export-csv")!.click());
     await flush();
     expect(vi.mocked(writeTextFile).mock.calls[1][1]).toBe("seq,latency_ms\n1,11\n2,13\n");
   });
 
-  it("draws each status as the shared state cell: glyph and word (#8435)", async () => {
+  it("draws each status as the automation history's outcome mark and word (#9716)", async () => {
     api.listNetworkToolRuns.mockResolvedValue([
       pingRun,
       { ...pingRun, id: "ping-2", status: "error", summary: "", error: "x" },
       { ...pingRun, id: "ping-3", status: "canceled" },
     ]);
     await renderExpanded();
-    const cells = Array.from(
-      document.body.querySelectorAll<HTMLElement>(".network-history__status .network-result-state")
-    );
-    expect(cells.map((c) => c.textContent)).toEqual(["Completed", "Failed", "Canceled"]);
-    expect(cells[0].querySelector("svg.lucide-circle-check")).not.toBeNull();
-    expect(cells[1].classList.contains("network-result-state--failure")).toBe(true);
-    expect(cells[1].querySelector("svg.lucide-octagon-x")).not.toBeNull();
-    expect(cells[2].classList.contains("network-result-state--neutral")).toBe(true);
-    expect(cells[2].querySelector("svg.lucide-circle-check, svg.lucide-octagon-x")).toBeNull();
+    const rows = qa("network-history-row");
+    const icons = rows.map((r) => r.querySelector(".automation-history__outcome-icon")!);
+    expect(icons.map((i) => i.getAttribute("data-tone"))).toEqual(["success", "error", "neutral"]);
+    expect(icons[0].matches("svg.lucide-circle-check-big, svg.lucide-circle-check")).toBe(true);
+    expect(icons[1].matches("svg.lucide-octagon-x")).toBe(true);
+    const words = rows.map((r) => r.querySelector(".automation-history__outcome")!.textContent);
+    expect(words).toEqual(["Completed", "Failed", "Canceled"]);
+    expect(document.body.querySelector(".network-history__status")).toBeNull();
   });
 
   it("shows a failed run's reason in the panel's words in place of its summary (#8435)", async () => {
@@ -200,7 +205,7 @@ describe("NetworkToolHistory", () => {
     expect(summary.textContent).toBe("Host name not found");
     expect(summary.getAttribute("title")).toContain("nodename nor servname");
 
-    await act(async () => q("network-history-view")!.click());
+    await act(async () => q("network-history-row")!.click());
     const notice = q("network-run-detail-error")!;
     expect(notice.querySelector(".network-error__heading")!.textContent).toBe(
       "Host name not found"
@@ -212,7 +217,7 @@ describe("NetworkToolHistory", () => {
 
   it("labels a past run's parameters as its form does (#8435)", async () => {
     await renderExpanded();
-    await act(async () => q("network-history-view")!.click());
+    await act(async () => q("network-history-row")!.click());
     const labels = Array.from(
       document.body.querySelectorAll(".network-run-detail__param dt"),
       (dt) => dt.textContent

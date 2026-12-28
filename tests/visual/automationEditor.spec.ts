@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 import type { VisualHandle } from "./harness/visualHandle";
+import { expectStatusRow } from "./footStatusRow";
 import { auditLayout } from "./layoutAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
@@ -101,6 +102,8 @@ for (const viewport of [
         expect(box.height).toBeLessThanOrEqual(48);
         expect(box.y + box.height).toBeLessThanOrEqual(save.y);
       }
+      // Why it cannot run (a local program, switched off) reads above the actions.
+      await expectStatusRow(page, `${DIALOG} .ui-modal__foot`, id("automation-editor-footer-note"));
       await check(page, "steps");
       await page.locator(id("automation-editor-add-step")).click();
       await page.locator(id("automation-editor-add-step-loop")).waitFor();
@@ -126,6 +129,8 @@ for (const viewport of [
       await edit(page, "wf-2");
       await page.locator(id("automation-editor-when-toggle")).click();
       await page.locator(id("automation-trigger-pattern-0")).scrollIntoViewIfNeeded();
+      await expect(page.locator(id("automation-editor-footer-note"))).toBeVisible();
+      await expectStatusRow(page, `${DIALOG} .ui-modal__foot`, id("automation-editor-footer-note"));
       await check(page, "triggers");
     });
 
@@ -140,6 +145,11 @@ for (const viewport of [
       await check(page, "new-keys");
       await expect(page.locator(id("automation-editor-still-needed"))).toContainText(
         "Still needed:"
+      );
+      await expectStatusRow(
+        page,
+        `${DIALOG} .ui-modal__foot`,
+        id("automation-editor-still-needed")
       );
       // The line has its own row above the actions; the actions stay one row (#8080).
       const line = (await page.locator(id("automation-editor-still-needed")).boundingBox())!;
@@ -205,6 +215,12 @@ for (const viewport of [
       );
       await expect(schedule.locator(".ui-field__required")).toHaveCount(4);
       await settle(page);
+      await expect(page.locator(id("schedule-editor-still-needed"))).toContainText("Still needed:");
+      await expectStatusRow(
+        page,
+        `${id("schedule-editor-dialog")} .ui-modal__foot`,
+        id("schedule-editor-summary")
+      );
       await page.screenshot({
         path: join(SCREENS, "automation-editor", `schedule-new-${size}.png`),
       });

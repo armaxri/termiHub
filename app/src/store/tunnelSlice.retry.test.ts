@@ -226,7 +226,7 @@ describe("tunnelSlice — failure toast Retry re-sends the action", () => {
 
     failure.retry();
     await vi.waitFor(() => expect(sent()).toHaveLength(2));
-    expect(sent()[1]).toEqual(["tunnel.create", makeTunnel("tun-1", "Web")]);
+    expect(sent()[1]).toEqual(["tunnel.restore", { id: "tun-1" }]);
     await Promise.resolve();
     expect(failures).toHaveLength(1);
   });

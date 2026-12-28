@@ -161,18 +161,6 @@
   flex-shrink: 0;
 }
 
-.oc-row__badge {
-  /* A chip carries its meaning's glyph before its word (#8499, #9040). */
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-xxs);
-  font-size: var(--font-size-xs);
-  padding: 1px var(--spacing-xs-sm);
-  border-radius: var(--radius-full);
-  font-weight: var(--font-weight-medium);
-  flex-shrink: 0;
-}
-
 /* Owning-window "focus this window" chip (issue 1926): a compact ghost button
    shown per row only when more than one window is open. */
 .oc-row__window {
@@ -202,54 +190,6 @@
   flex-shrink: 0;
 }
 
-.oc-row__badge--alive,
-.oc-row__badge--connected,
-.oc-row__badge--up {
-  background: color-mix(in srgb, var(--color-success) 18%, transparent);
-  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint keeps
-     the status cue, the label uses --text-primary. */
-  color: var(--text-primary);
-}
-
-.oc-row__badge--dead,
-.oc-row__badge--down,
-.oc-row__badge--error {
-  background: color-mix(in srgb, var(--color-error) 18%, transparent);
-  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint keeps
-     the status cue, the label uses --text-primary. */
-  color: var(--text-primary);
-}
-
-.oc-row__badge--connecting,
-.oc-row__badge--reconnecting,
-.oc-row__badge--paused,
-.oc-row__badge--notReachable,
-.oc-row__badge--orphaned {
-  background: color-mix(in srgb, var(--color-warning) 18%, transparent);
-  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint keeps
-     the status cue, the label uses --text-primary. */
-  color: var(--text-primary);
-}
-
-/* Runs but does not work (#8499): the warning tint and its rows' triangle. */
-.oc-row__badge--failing {
-  background: color-mix(in srgb, var(--color-warning) 18%, transparent);
-  /* #5740: the tint keeps the cue, the label uses --text-primary. */
-  color: var(--text-primary);
-}
-
-.oc-row__badge--stopped {
-  background: color-mix(in srgb, var(--text-secondary) 18%, transparent);
-  color: var(--text-secondary);
-}
-
-.oc-row__badge--spawned {
-  background: color-mix(in srgb, var(--color-info) 18%, transparent);
-  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint keeps
-     the status cue, the label uses --text-primary. */
-  color: var(--text-primary);
-}
-
 /* Transfer row (issue 1247): the icon + Cancel button flank a stacked body that
    holds the file name, an inline progress bar, and a byte/percentage meta line. */
 /* The Transfers section draws the compact transfer rows (#9406). The dialog
@@ -257,21 +197,6 @@
    "Waiting for build-box to reconnect" gets room to be read whole. */
 .oc-transfers .transfer-row--compact .transfer-row__status {
   max-width: 24em;
-}
-
-/* termiHub-managed X server: accent to signal termiHub ownership. */
-.oc-row__badge--managed {
-  background: color-mix(in srgb, var(--accent-color) 18%, transparent);
-  /* #5727: --text-accent misses AA on its own accent tint (Light, Solarized);
-     the tint keeps the accent cue, the label uses --text-primary. */
-  color: var(--text-primary);
-}
-
-/* Adopted external X server: neutral, matches the section count chip. */
-.oc-row__badge--external {
-  background: var(--bg-tertiary);
-  /* #5459: on --bg-tertiary plain --text-muted falls below AA. */
-  color: var(--text-muted-on-selection);
 }
 
 /* X11 forwarding mode chip on an SSH session row (#5586): quiet when the
@@ -345,7 +270,8 @@
   grid-row: 1;
 }
 
-.oc-row--grid > .oc-row__badge {
+/* The state badge (a shared `Badge`, #9683): its column only. */
+.oc-row--grid > .oc-row__state {
   grid-column: 3;
   grid-row: 1;
   justify-self: end;

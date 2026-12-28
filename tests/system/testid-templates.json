@@ -15,6 +15,15 @@
       "extract": { "kind": "object-field", "const": "CATEGORIES", "field": "id" }
     },
     {
+      "globs": ["settings-nav-*", "settings-category-icon-*"],
+      "source": "app/src/components/ConnectionEditor/ConnectionEditor.tsx",
+      "extract": {
+        "kind": "object-field",
+        "const": ["EDITOR_CATEGORIES", "AGENT_TRANSPORT_CATEGORIES", "AGENT_DEF_CATEGORIES"],
+        "field": "id"
+      }
+    },
+    {
       "globs": ["settings-navgroup-*", "settings-navgroup-*-toggle"],
       "source": "app/src/components/Settings/settingsRegistry.ts",
       "extract": { "kind": "object-field", "const": "CATEGORY_GROUPS", "field": "id" }

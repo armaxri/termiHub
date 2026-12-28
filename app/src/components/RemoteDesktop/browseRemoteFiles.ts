@@ -10,20 +10,12 @@ import {
   remoteDesktopOpenFileBrowser,
   sessionListFiles,
 } from "@/services/api";
-import { useAppStore } from "@/store/appStore";
-import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { useRemoteDesktopBrowseStore } from "@/store/remoteDesktopBrowseStore";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import { compareNames } from "@/utils/locale";
 import type { FileEntry } from "@/types/connection";
-
-/** Show the Files sidebar (expanding it if collapsed) without toggling it shut. */
-function showFilesSidebar(): void {
-  const { sidebarView, setSidebarView } = useAppStore.getState();
-  const sidebarHidden = !sidebarShown(useAppStore.getState());
-  if (sidebarView !== "files" || sidebarHidden) setSidebarView("files");
-}
+import { revealSidebarView } from "@/services/sidebarFocus";
 
 /**
  * Register the side channel of `sessionId` as the File Browser source of tab
@@ -45,7 +37,7 @@ export async function openRemoteDesktopBrowser(
       channel: opened.channel,
       dir: opened.startDir,
     });
-    if (reveal) showFilesSidebar();
+    if (reveal) revealSidebarView("files");
     return true;
   } catch (err) {
     frontendLog("remote_desktop_files", `open file browser failed: ${errorMessage(err)}`);

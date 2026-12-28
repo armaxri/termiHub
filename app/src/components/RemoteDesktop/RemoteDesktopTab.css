@@ -162,16 +162,6 @@
   white-space: nowrap;
 }
 
-.rd-toolbar__badge {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  padding: 0 var(--spacing-xs-sm);
-  border-left: 1px solid var(--border-primary);
-  color: var(--color-warning);
-  white-space: nowrap;
-}
-
 /* Connection-state overlays. The body layout (icon/heading/message/actions)
    comes from the shared `.ui-content-overlay` primitive; this is only
    the positioned backdrop that the body fills. */
@@ -539,8 +529,8 @@
   font-size: var(--font-size-xs);
 }
 
-/* A listing that failed is the file browser's failure block with Retry
-   (FileListingError, #8479); inside the picker it keeps the picker's corners. */
-.rd-folder-picker .file-browser__error {
-  border-bottom: none;
+/* A listing that failed is the file browser's failure callout with Retry
+   (FileListingError, #8479, #9718); the picker's own padding spaces it. */
+.rd-folder-picker .ui-callout.file-browser__error {
+  margin: 0;
 }

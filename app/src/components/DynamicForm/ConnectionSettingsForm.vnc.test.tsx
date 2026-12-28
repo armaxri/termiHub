@@ -228,7 +228,7 @@ describe("ConnectionSettingsForm — VNC file-transfer host notice (#4198)", () 
     expect(warning()?.textContent).toBe(
       "Files would go to bastion.corp, not to the desktop host 10.0.4.17."
     );
-    expect(warning()?.className).toContain("settings-form__notice--warning");
+    expect(warning()?.getAttribute("data-tone")).toBe("warning");
   });
 
   it("shows the info notice when the VNC host is loopback on the SSH host", () => {

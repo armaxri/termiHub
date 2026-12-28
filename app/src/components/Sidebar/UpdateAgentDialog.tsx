@@ -1,6 +1,6 @@
 import React from "react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { ConfirmDialog, toast } from "@/components/ui";
+import { Callout, ConfirmDialog, toast } from "@/components/ui";
 import { formatRelativeTime } from "@/utils/formatters";
 import { frontendLog } from "@/utils/frontendLog";
 import {
@@ -296,34 +296,28 @@ export function UpdateAgentDialog({
       </div>
 
       {hasOtherHosts ? (
-        <div className="update-agent-dialog__warning" data-testid="update-agent-other-hosts">
-          <MEANING_ICONS.warning
-            className={`update-agent-dialog__warning-icon ${MEANING_TONE_CLASS.warning}`}
-            size={ICON_SIZE.md}
-            aria-hidden="true"
-          />
-          <div>
+        <Callout
+          tone="warning"
+          icon={<MEANING_ICONS.warning className={MEANING_TONE_CLASS.warning} />}
+          data-testid="update-agent-other-hosts"
+        >
+          <p>
             {tf(
               otherHosts.length === 1
                 ? "agent.update.othersConnected.one"
                 : "agent.update.othersConnected.other",
               { count: otherHosts.length }
             )}
-            <ul className="update-agent-dialog__hosts">
-              {otherHosts.map((host) => (
-                <li key={host.clientId}>
-                  {host.client}{" "}
-                  <span className="update-agent-dialog__host-time">
-                    — connected {formatRelativeTime(host.connectedSince)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <div className="update-agent-dialog__warning-hint">
-              Their sessions keep running. They switch to the new version when they reconnect.
-            </div>
-          </div>
-        </div>
+          </p>
+          <ul className="update-agent-dialog__hosts">
+            {otherHosts.map((host) => (
+              <li key={host.clientId}>
+                {host.client} — connected {formatRelativeTime(host.connectedSince)}
+              </li>
+            ))}
+          </ul>
+          <p>Their sessions keep running. They switch to the new version when they reconnect.</p>
+        </Callout>
       ) : (
         <p className="update-agent-dialog__note">{t("agent.update.othersNone")}</p>
       )}
