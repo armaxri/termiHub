@@ -119,12 +119,35 @@ async function settle() {
   }
 }
 
-/** The text of the tab's editor in the panels (not the zoom overlay). */
-function panelEditorText(): string {
+/**
+ * Wait until `ready()` holds, with every wait inside `act()` (`flushAsync`).
+ *
+ * The lazy FileEditor chunk and its file read resolve on real time. Waiting for
+ * them between `act()` calls (as `vi.waitFor` does with its retry timer) lets a
+ * slow, loaded runner resolve them outside `act()`: the whole editor subtree then
+ * mounts unwrapped and logs ~120 KiB of "not wrapped in act(...)" warnings,
+ * over the console budget (#3356). Inside `act()` those updates are wrapped.
+ */
+async function settleUntil(ready: () => boolean, timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
+  while (!ready() && Date.now() < deadline) {
+    await flushAsync();
+  }
+  await settle();
+}
+
+/** The text of the tab's editor in the panels (not the zoom overlay), or null. */
+function editorTextOrNull(): string | null {
   const panel = document.getElementById(`session-tabpanel-${TAB}`) ?? null;
   const ta = (panel ?? document).querySelector<HTMLTextAreaElement>('[data-testid="fake-monaco"]');
-  if (!ta) throw new Error("no editor mounted");
-  return ta.value;
+  return ta ? ta.value : null;
+}
+
+/** The text of the tab's editor in the panels (not the zoom overlay). */
+function panelEditorText(): string {
+  const text = editorTextOrNull();
+  if (text === null) throw new Error("no editor mounted");
+  return text;
 }
 
 function zoomEditor(): HTMLTextAreaElement | null {
@@ -186,13 +209,8 @@ beforeEach(async () => {
     root.render(withTooltip(<SplitView />));
   });
   // FileEditor is lazy-loaded; wait for it and its file load.
-  await vi.waitFor(
-    async () => {
-      await settle();
-      expect(panelEditorText()).toBe("on disk\n");
-    },
-    { timeout: 15000 }
-  );
+  await settleUntil(() => editorTextOrNull() === "on disk\n");
+  expect(panelEditorText()).toBe("on disk\n");
   const ta = document.querySelector<HTMLTextAreaElement>('[data-testid="fake-monaco"]')!;
   type(ta, EDITED);
   await settle();
