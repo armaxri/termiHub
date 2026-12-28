@@ -195,7 +195,8 @@ function newAgentEntry(): PaletteEntry {
     kind: "command",
     key: "command:new-remote-agent",
     label,
-    accelerator: null,
+    // A key the user bound to it (#9777).
+    accelerator: getActionAccelerator("new-remote-agent"),
     available: true,
     aliases: [label, t("agent.palette.words")],
     icon: Plus,

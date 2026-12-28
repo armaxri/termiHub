@@ -56,6 +56,8 @@ import { TransferQueueIndicator } from "./TransferQueueIndicator";
 import { countRowsBelow } from "@/hooks/useRowsBelow";
 import { resetTransferSummaries, showTransferSummary } from "./transferSummaryVisibility";
 import { TooltipProvider, toast } from "@/components/ui";
+import { clearOverrides, getActionAccelerator, setOverride } from "@/services/keybindings";
+import { tooltipOf } from "@/test/tooltip";
 import { useAppStore } from "@/store/appStore";
 import { transferCancel, transferPause, transferResume, transferRetry } from "@/services/api";
 import { ensureTransfersSubscribed, currentTransfersView } from "@/store/transfersBridge";
@@ -999,6 +1001,21 @@ describe("TransferQueueIndicator (minimized)", () => {
       expect(indicator?.getAttribute("aria-label")).toBe("Show transfers (2 failed)");
       const failed = indicator?.querySelector('[data-testid="transfer-summary-failed"]');
       expect(failed?.querySelector("svg.ui-meaning-tone--failure")).not.toBeNull();
+    });
+
+    it("shows a key bound to Show transfers in its tooltip (#9777)", () => {
+      seed([entry({ id: "f1", state: "failed" })], true);
+      setOverride("show-transfers", { key: "k", ctrl: true, alt: true, shift: true });
+      try {
+        renderIndicator();
+        const indicator = query("transfer-queue-indicator");
+        expect(tooltipOf(indicator)).toBe(
+          `Show transfers (1 failed) (${getActionAccelerator("show-transfers")})`
+        );
+        expect(indicator?.getAttribute("aria-label")).toBe("Show transfers (1 failed)");
+      } finally {
+        clearOverrides();
+      }
     });
 
     it("never says 'done' alone when transfers failed", () => {

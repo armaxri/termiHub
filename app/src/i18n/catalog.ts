@@ -2361,7 +2361,6 @@ const en = {
   "workspace.tooltip.changed": "The open tabs differ from the saved workspace",
   "workspace.update.matches": "Matches the saved workspace",
   // Leaving the active workspace (#8543): its settings stop applying, the tabs stay.
-  "workspace.leave": "Leave workspace",
   "workspace.leave.palette": "Leave workspace: {name}",
   "workspace.leave.failed": "Couldn't leave workspace “{name}”",
   "workspace.show": "Show workspaces",

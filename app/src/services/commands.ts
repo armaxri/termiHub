@@ -1,5 +1,6 @@
 import {
   APP_COMMAND_BINDINGS,
+  PALETTE_AGENT_BINDINGS,
   getDefaultBindings,
   getActionAccelerator,
 } from "@/services/keybindings";
@@ -127,6 +128,12 @@ function appCommandRunner(action: string): ContextCommand {
   };
 }
 
+/** New remote agent… (#9777): opens the editor, as its palette row does. */
+const newRemoteAgentRunner: ContextCommand = {
+  isAvailable: () => true,
+  run: () => useAppStore.getState().openConnectionEditorTab("new-remote-agent"),
+};
+
 /**
  * The runners of the palette's commands that ship without a key (#9478): the
  * app commands ({@link buildAppCommands}) and the palette's own pickers. A key
@@ -139,6 +146,7 @@ export const PALETTE_COMMAND_RUNNERS: Record<string, ContextCommand> = {
   ...Object.fromEntries(
     APP_COMMAND_BINDINGS.map(({ action }) => [action, appCommandRunner(action)])
   ),
+  ...Object.fromEntries(PALETTE_AGENT_BINDINGS.map(({ action }) => [action, newRemoteAgentRunner])),
   ...Object.fromEntries(
     Object.entries(PICKER_COMMANDS).map(([action, picker]) => [
       action,

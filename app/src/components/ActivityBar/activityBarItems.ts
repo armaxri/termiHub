@@ -47,3 +47,12 @@ export function isViewOffBySetting(
 ): boolean {
   return view === "recent-sessions" && settings.showRecentSessions === false;
 }
+
+/**
+ * The bindable command that shows `view` (#9777): `show-view-<view>`, and
+ * Services' own "Show services" (#6028). Its bar item's tooltip and "More
+ * views" row show the key bound to it.
+ */
+export function viewAction(view: SidebarView): string {
+  return view === "services" ? "show-services" : `show-view-${view}`;
+}
