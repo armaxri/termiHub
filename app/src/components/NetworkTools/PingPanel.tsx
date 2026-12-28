@@ -23,6 +23,12 @@ import {
 } from "@/services/networkApi";
 import type { PingResult, PingStats, DiagnosticStatus, NetworkToolRun } from "@/types/network";
 import { LatencyChart } from "./LatencyChart";
+import {
+  MAX_KEPT_PING_REPLIES,
+  PING_CHART_WINDOW,
+  appendPingReply,
+  pingTruncationNote,
+} from "./pingReplies";
 import { deriveLivePingStats, pingRunningText } from "./pingStats";
 import { validateHost, validateIntRange } from "@/utils/fieldValidation";
 import { errorMessage } from "@/utils/errorMessage";
@@ -37,8 +43,6 @@ import { useRunLocationReady } from "./useRunLocationReady";
 interface PingPanelProps {
   prefillHost?: string;
 }
-
-const MAX_CHART_POINTS = 120; // 2 minutes at 1s interval
 
 /**
  * Ping diagnostic tab content.
@@ -56,7 +60,11 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
   const [intervalMs, setIntervalMs] = useState<number | "">(1000);
   const [count, setCount] = useState<number | "">(""); // empty = infinite
   const [status, setStatus] = useState<DiagnosticStatus>("idle");
-  const [results, setResults] = useState<PingResult[]>([]);
+  // Every reply of the run (up to MAX_KEPT_PING_REPLIES) for Export, Copy and
+  // the history; only the chart is windowed (#9809). Kept in a ref and grown in
+  // place, with `replyCount` (every reply received this run) driving renders.
+  const repliesRef = useRef<PingResult[]>([]);
+  const [replyCount, setReplyCount] = useState(0);
   const [stats, setStats] = useState<PingStats | null>(null);
   const [tcpFallback, setTcpFallback] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -116,7 +124,8 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
     reportRun(host);
     setRunTarget({ host: host.trim(), count: count === "" ? null : Number(count) });
     setStatus("running");
-    setResults([]);
+    repliesRef.current = [];
+    setReplyCount(0);
     setStats(null);
     setTcpFallback(false);
     setError(null);
@@ -141,9 +150,8 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
           gate.deliver(payload.taskId, () => {
             const result = payload.result;
             if (result.tcpFallback) setTcpFallback(true);
-            setResults((prev) =>
-              prev.length >= MAX_CHART_POINTS ? [...prev.slice(1), result] : [...prev, result]
-            );
+            appendPingReply(repliesRef.current, result, MAX_KEPT_PING_REPLIES);
+            setReplyCount((n) => n + 1);
           })
         )
       );
@@ -219,8 +227,11 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
   }, []);
 
   const handleExport = useCallback(async () => {
-    await exportNetworkResults(`ping-${host || "results"}`, pingResultsToCsv(results));
-  }, [host, results]);
+    const replies = repliesRef.current;
+    const note = pingTruncationNote(replies.length, replyCount);
+    const csv = pingResultsToCsv(replies);
+    await exportNetworkResults(`ping-${host || "results"}`, note ? `# ${note}\n${csv}` : csv);
+  }, [host, replyCount]);
 
   // Record every finished run to the local history.
   // The tab shows whether the ping is going, done or failed (#7088).
@@ -233,8 +244,8 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
     },
     summary: stats
       ? `${stats.received}/${stats.sent} received, ${stats.lossPercent.toFixed(1)}% loss, avg ${formatLatencyMs(stats.avgMs)}`
-      : `${results.length} repl${results.length === 1 ? "y" : "ies"}`,
-    table: pingResultsTable(results),
+      : `${replyCount} repl${replyCount === 1 ? "y" : "ies"}`,
+    table: pingResultsTable(repliesRef.current),
     error,
   }));
 
@@ -263,7 +274,10 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
     };
   }, []);
 
-  const latencyPoints = results.map((r) => r.latencyMs ?? null);
+  const results = repliesRef.current;
+  const truncationNote = pingTruncationNote(results.length, replyCount);
+  const chartWindowed = results.length > PING_CHART_WINDOW;
+  const latencyPoints = results.slice(-PING_CHART_WINDOW).map((r) => r.latencyMs ?? null);
 
   // While running, show stats derived live from the replies received so far; on
   // completion the backend's authoritative closing stats take over.
@@ -271,7 +285,10 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
   const displayStats = stats ?? liveStats;
   const statsLines = displayStats ? pingStatsLines(displayStats) : null;
   const copyText = () =>
-    resultsToText([`Ping ${host}`, ...(statsLines ?? [])], pingResultsTable(results));
+    resultsToText(
+      [`Ping ${host}`, ...(statsLines ?? []), truncationNote],
+      pingResultsTable(repliesRef.current)
+    );
 
   return (
     <form className="network-panel" data-testid="ping-panel">
@@ -377,7 +394,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
       {status === "running" && runTarget && (
         <div className="network-panel__info network-panel__running" data-testid="ping-running">
           <LoaderCircle size={ICON_SIZE.sm} aria-hidden className="motion-essential-spinner" />
-          <span>{pingRunningText(runTarget.host, runTarget.count, results.length)}</span>
+          <span>{pingRunningText(runTarget.host, runTarget.count, replyCount)}</span>
         </div>
       )}
       {tcpFallback && (
@@ -387,7 +404,9 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
 
       {results.length > 0 && (
         <div className="network-panel__chart-section" data-testid="ping-chart">
-          <span className="network-panel__chart-title">Latency graph</span>
+          <span className="network-panel__chart-title">
+            {chartWindowed ? `Latency graph · last ${PING_CHART_WINDOW} replies` : "Latency graph"}
+          </span>
           <LatencyChart
             points={latencyPoints}
             intervalMs={intervalMs === "" ? undefined : intervalMs}
@@ -399,6 +418,11 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
         <div className="network-panel__stats" data-testid="ping-stats">
           <span>{statsLines[0]}</span>
           <span>{statsLines[1]}</span>
+        </div>
+      )}
+      {truncationNote && (
+        <div className="network-panel__info" data-testid="ping-truncated">
+          {truncationNote}
         </div>
       )}
       {status === "running" && !displayStats && (
