@@ -74,7 +74,8 @@ const STATES = {
   "traceroute--error":
     "A traceroute that failed: host name not found, with a DNS lookup as the next step.",
   "open-ports--running": "Open ports while the first listing loads, right after the tab opens.",
-  "open-ports--results": "The listening TCP and UDP ports with their processes, and Refresh.",
+  "open-ports--results":
+    'The listening TCP and UDP ports with their processes, each row\'s "…" menu, and Export, Copy and Refresh.',
   "open-ports--empty": "Open ports when nothing is listening.",
   "open-ports--partial":
     "Open ports listed without the rights to see every owner: the amber notice says some processes are hidden and why, the blank cells explain themselves, and the footer counts the hidden ones (#9211).",
@@ -636,6 +637,10 @@ for (const viewport of WINDOWS) {
         await boot(page, theme, "open-ports", { answers: { network_open_ports: OPEN_PORTS } });
         await expect(page.locator(".network-panel")).toContainText("mDNSResponder");
         await expect(page.locator(id("open-ports-refresh"))).toBeEnabled();
+        // Export, Copy and each row's "…" menu, like every other tool (#9808).
+        await expect(page.locator(id("open-ports-export"))).toBeEnabled();
+        await expect(page.locator(id("open-ports-copy"))).toBeEnabled();
+        await expect(page.locator(id("row-actions-open-ports-result-0"))).toBeVisible();
         await shot(page, "open-ports--results");
       });
 
