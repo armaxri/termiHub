@@ -134,6 +134,22 @@ describe("RemoteDesktopClipboard", () => {
     );
   });
 
+  it("draws every action with the Files popover's shared action (#9769)", async () => {
+    await render({ draft: "hello", files: FILES });
+    for (const id of [
+      "remote-desktop-clipboard-send",
+      "remote-desktop-clipboard-copy-text",
+      "remote-desktop-clipboard-copy-image",
+      "remote-desktop-clipboard-send-image",
+      "remote-desktop-clipboard-copy-files",
+    ]) {
+      const button = byTestId(id);
+      expect(button?.classList.contains("rd-popover-action"), id).toBe(true);
+      expect(button?.classList.contains("ui-btn--secondary"), id).toBe(true);
+      expect(button?.closest(".rd-popover-actions"), id).not.toBeNull();
+    }
+  });
+
   it("says the remote copied new text and offers to use it", async () => {
     await render({ draft: "typed", pending: "remote text" });
     const notice = byTestId("remote-desktop-clipboard-changed");

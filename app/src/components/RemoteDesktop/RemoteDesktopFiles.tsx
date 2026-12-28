@@ -1,5 +1,5 @@
 import { useMemo, useState, type RefObject } from "react";
-import { Download, FolderOpen, ShieldCheck, Upload } from "lucide-react";
+import { FolderInput, FolderOpen, ShieldCheck, Upload } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Button, Spinner } from "@/components/ui";
 import { t } from "@/i18n/catalog";
@@ -16,6 +16,10 @@ import { routeCarrier, unavailableCopy } from "./fileTransfer";
 import { RemoteDesktopUploadFolderDialog } from "./RemoteDesktopUploadFolderDialog";
 import { listRemoteFolders } from "./browseRemoteFiles";
 import { RemoteDesktopPopover } from "./RemoteDesktopPopover";
+import {
+  RemoteDesktopPopoverAction,
+  RemoteDesktopPopoverActions,
+} from "./RemoteDesktopPopoverAction";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 interface RemoteDesktopFilesProps {
@@ -173,44 +177,36 @@ export function RemoteDesktopFiles({
       returnFocusRef={returnFocusRef}
     >
       <RouteStatus files={files} destDir={destDir} onRetry={onRetry} />
-      <div className="rd-files__actions">
-        <Button
-          variant="ghost"
-          size="sm"
-          fullWidth
-          icon={<Upload size={ICON_SIZE.sm} />}
+      {/* The Clipboard popover's action look (#9769): a ready action reads as
+          enabled. Each glyph means its deed: Upload to folder is the arrow into a
+          folder, not the toolbar Files button's open folder; Browse is the File
+          browser's own glyph, never the download arrow. */}
+      <RemoteDesktopPopoverActions>
+        <RemoteDesktopPopoverAction
+          icon={Upload}
+          label="Upload files…"
+          hint="or drop on screen"
           disabledReason={offReason}
           onClick={() => onUpload()}
           pendingLabel="Uploading…"
           data-testid="remote-desktop-files-upload"
-        >
-          <span className="rd-files__label">Upload files…</span>
-          <span className="rd-files__hint">or drop on screen</span>
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          fullWidth
-          icon={<FolderOpen size={ICON_SIZE.sm} />}
+        />
+        <RemoteDesktopPopoverAction
+          icon={FolderInput}
+          label="Upload to folder…"
           disabledReason={offReason}
           onClick={() => setFolderOpen(true)}
           data-testid="remote-desktop-files-upload-folder"
-        >
-          <span className="rd-files__label">Upload to folder…</span>
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          fullWidth
-          icon={<Download size={ICON_SIZE.sm} />}
+        />
+        <RemoteDesktopPopoverAction
+          icon={FolderOpen}
+          label="Browse remote files…"
+          hint="in the File browser"
           disabledReason={offReason}
           onClick={onBrowse}
           data-testid="remote-desktop-files-browse"
-        >
-          <span className="rd-files__label">Browse remote files…</span>
-          <span className="rd-files__hint">in the File browser</span>
-        </Button>
-      </div>
+        />
+      </RemoteDesktopPopoverActions>
       {rows.length > 0 && (
         <>
           <TransferRows
