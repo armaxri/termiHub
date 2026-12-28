@@ -8,7 +8,9 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { TooltipProvider } from "@/components/ui";
 import type { KeybindingOverrideEntry } from "@/types/keybindings";
-import { clearOverrides, setOverrides } from "@/services/keybindings";
+import { clearOverrides, getDefaultBindings, setOverrides } from "@/services/keybindings";
+import { isShortcutSet } from "@/components/KeyboardShortcuts/shortcutListModel";
+import { isShortcutCategoryVisible } from "@/utils/experimentalTypes";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 import { KeyboardSettings } from "./KeyboardSettings";
 import { SETTINGS_ANCHOR_FLASH_ATTR } from "./settingsAnchors";
@@ -131,6 +133,57 @@ describe("KeyboardSettings — changed filter, actions on top, landing on a row 
       expect(byTestId("keybinding-changed-toggle-sidebar")?.textContent).toBe("Changed");
       expect(byTestId("keyboard-settings-legend")?.textContent).toContain("Rows marked Changed");
       expect(container.textContent).not.toMatch(/\bCustom\b/);
+    });
+  });
+
+  describe("Not set (#9775)", () => {
+    const unsetCount = () =>
+      getDefaultBindings().filter(
+        (b) => isShortcutCategoryVisible(b.category, false) && !isShortcutSet(b)
+      ).length;
+
+    it("is a chip beside Changed only that counts the shortcuts with no key", async () => {
+      await renderComponent();
+      const chip = byTestId("keyboard-settings-unset-only");
+      expect(chip?.tagName).toBe("BUTTON");
+      expect(chip?.className).toContain("ui-chip");
+      expect(chip?.getAttribute("aria-pressed")).toBe("false");
+      expect(chip?.textContent).toBe(`Not set · ${unsetCount()}`);
+      expect(byTestId("keyboard-settings-changed-only")?.nextElementSibling).toBe(chip);
+    });
+
+    it("lists only the shortcuts with no key while pressed", async () => {
+      await renderComponent();
+      const all = rowActions().length;
+      await click("keyboard-settings-unset-only");
+      expect(byTestId("keyboard-settings-unset-only")?.getAttribute("aria-pressed")).toBe("true");
+      const unset = rowActions();
+      expect(unset).toContain("new-connection");
+      // Cleared by the user, so it has no key either.
+      expect(unset).toContain("open-settings");
+      expect(unset).not.toContain("toggle-sidebar");
+      expect(unset.length).toBeLessThan(all);
+      await click("keyboard-settings-unset-only");
+      expect(rowActions()).toHaveLength(all);
+    });
+
+    it("combines with Changed only", async () => {
+      await renderComponent();
+      await click("keyboard-settings-unset-only");
+      await click("keyboard-settings-changed-only");
+      expect(rowActions()).toEqual(["open-settings"]);
+    });
+
+    it("turns on when requested, e.g. from the shortcuts overlay", async () => {
+      const applied = vi.fn();
+      await renderComponent({
+        requestedQuery: "connection",
+        requestedUnsetOnly: true,
+        onRequestedQueryApplied: applied,
+      });
+      expect(byTestId("keyboard-settings-unset-only")?.getAttribute("aria-pressed")).toBe("true");
+      expect(rowActions()).toContain("new-connection");
+      expect(applied).toHaveBeenCalled();
     });
   });
 

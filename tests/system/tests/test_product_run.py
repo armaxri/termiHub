@@ -115,8 +115,18 @@ ALL_CATEGORIES = (
 ).split()
 #: Always-open Settings nav headings (``settingsRegistry.ts`` CATEGORY_GROUPS, #5561).
 SETTINGS_NAV_GROUPS = ("general", "terminal", "connections", "automation", "security")
-#: Keyboard shortcut groups (``KeyboardSettings.tsx`` CATEGORY_ORDER).
-KEYBOARD_GROUPS = ("general", "clipboard", "terminal", "navigation", "tab-groups", "remote-desktop")
+#: Keyboard shortcut groups (``shortcutCategories.ts`` SHORTCUT_CATEGORY_ORDER).
+KEYBOARD_GROUPS = (
+    "general",
+    "connections",
+    "clipboard",
+    "terminal",
+    "navigation",
+    "tab-groups",
+    "remote-desktop",
+    "network-tools",
+    "help",
+)
 
 _QUESTION_ZSHRC = """HISTFILE="$ZDOTDIR/.zsh_history"
 print -P "%F{yellow}[product-run] .zshrc asks a one-key question:%f"

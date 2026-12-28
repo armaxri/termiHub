@@ -241,6 +241,15 @@ describe("ShortcutsOverlay", () => {
 
     it('says "Not set" as plain text, not as a key cap', () => {
       render();
+      // An unset action shows on a name search only (#9775).
+      act(() => {
+        const input = document.querySelector<HTMLInputElement>(
+          'input[data-testid="shortcuts-overlay-search"]'
+        )!;
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        setter.call(input, "show services");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
       const row = document.querySelector('[data-testid="shortcut-row-show-services"]');
       expect(row?.querySelector("kbd")).toBeNull();
       // The shared UnsetShortcut, as Settings ▸ Keyboard renders it (#8538).

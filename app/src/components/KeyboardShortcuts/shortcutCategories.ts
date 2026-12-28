@@ -8,23 +8,29 @@ import type { ShortcutCategory, ShortcutScope } from "@/types/keybindings";
  */
 export const SHORTCUT_CATEGORY_ORDER: readonly ShortcutCategory[] = [
   "general",
+  "connections",
   "clipboard",
   "terminal",
   "navigation",
   "tab-groups",
   "editor",
   "remote-desktop",
+  "network-tools",
+  "help",
 ];
 
 /** Each shortcut group's name (#9774); see {@link SHORTCUT_CATEGORY_ORDER}. */
 export const SHORTCUT_CATEGORY_LABELS: Readonly<Record<ShortcutCategory, string>> = {
   general: "General",
+  connections: "Connections",
   clipboard: "Clipboard",
   terminal: "Terminal",
   navigation: "Navigation / split",
   "tab-groups": "Tab groups",
   editor: "File editor",
   "remote-desktop": "Remote desktop",
+  "network-tools": "Network tools",
+  help: "Help",
 };
 
 /**

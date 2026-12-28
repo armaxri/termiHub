@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { buildCheatSheetHtml, exportCheatSheet } from "./cheatSheetPdf";
-import { setOverride, clearOverrides, RELEASE_CHORD_ACTION } from "@/services/keybindings";
+import {
+  setOverride,
+  clearOverrides,
+  getDefaultBindings,
+  RELEASE_CHORD_ACTION,
+} from "@/services/keybindings";
+import { unsetShortcutCount } from "@/components/KeyboardShortcuts/shortcutListModel";
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ save: vi.fn() }));
 vi.mock("@tauri-apps/plugin-fs", () => ({ writeTextFile: vi.fn() }));
@@ -60,10 +66,43 @@ describe("buildCheatSheetHtml", () => {
     vi.restoreAllMocks();
   });
 
-  it("writes Not set as plain text, never in a key cap (#8538)", () => {
+  it("lists only actions with a key, and never Not set in a key cap (#8538, #9775)", () => {
     const html = buildCheatSheetHtml();
-    expect(html).not.toContain("<kbd>Not set</kbd>");
+    expect(html).not.toContain("<kbd>Not set");
+    expect(html).not.toContain("Not set");
+    expect(html).not.toContain("New connection…");
+    expect(html).toContain("Toggle sidebar");
+  });
+
+  it("ends with one line counting the actions with no key (#9775)", () => {
+    const count = unsetShortcutCount(getDefaultBindings());
+    const html = buildCheatSheetHtml();
+    expect(html).toContain(
+      `<p class="unset-note">${count} actions have no key. Set one in Settings ▸ Keyboard</p>`
+    );
+  });
+
+  it("lists an action bound on the other platform only, Not set as plain text", () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+    );
+    // A key on this platform only: the other column reads Not set, no key cap.
+    setOverride("new-connection", { key: "y", ctrl: true, shift: true });
+    const html = buildCheatSheetHtml("all");
+    expect(html).toContain("New connection…");
     expect(html).toContain('<span class="unset">Not set</span>');
+    expect(html).not.toContain("<kbd>Not set");
+    vi.restoreAllMocks();
+  });
+
+  it("files the new commands under Connections, Network tools and Help (#9775)", () => {
+    setOverride("new-connection", { key: "y", ctrl: true, shift: true });
+    setOverride("network-tool-ping", { key: "u", ctrl: true, shift: true });
+    setOverride("about", { key: "i", ctrl: true, shift: true });
+    const html = buildCheatSheetHtml();
+    expect(html).toContain("<h3>Connections</h3>");
+    expect(html).toContain("<h3>Network tools</h3>");
+    expect(html).toContain("<h3>Help</h3>");
   });
 
   it("produces valid HTML with doctype", () => {

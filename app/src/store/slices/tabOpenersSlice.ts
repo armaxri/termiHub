@@ -117,6 +117,8 @@ export interface TabOpenersSlice {
    * notice (#8988). `shortcutSearch` opens the Keyboard page with its shortcut
    * search filled in, landing on `shortcutAction`'s row when one is given,
    * e.g. from the shortcuts overlay's "Edit shortcuts…" (#9143).
+   * `shortcutUnsetOnly` also turns on that page's "Not set" filter, e.g. from
+   * the overlay's line about the actions with no key (#9775).
    */
   openSettingsTab: (target?: {
     category?: string;
@@ -126,6 +128,7 @@ export interface TabOpenersSlice {
     changedShortcuts?: boolean;
     shortcutSearch?: string;
     shortcutAction?: string;
+    shortcutUnsetOnly?: boolean;
   }) => void;
 
   /**
@@ -175,10 +178,10 @@ export interface TabOpenersSlice {
   /**
    * The shortcut search the Keyboard settings page should fill in, and the
    * action whose row it should land on, when the panel next reads this
-   * (#9143), or `null`. Set by {@link openSettingsTab} and cleared by the
-   * panel after it applies.
+   * (#9143), or `null`; `unsetOnly` turns on the "Not set" filter (#9775).
+   * Set by {@link openSettingsTab} and cleared by the panel after it applies.
    */
-  pendingSettingsShortcutSearch: { text: string; action?: string } | null;
+  pendingSettingsShortcutSearch: { text: string; action?: string; unsetOnly?: boolean } | null;
 
   openLogViewerTab: () => void;
 
@@ -437,6 +440,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
               : {
                   text: target.shortcutSearch,
                   ...(target.shortcutAction ? { action: target.shortcutAction } : {}),
+                  ...(target.shortcutUnsetOnly ? { unsetOnly: true } : {}),
                 },
           // No deep link: the search is where the user goes next (#7174).
           pendingSettingsFocusSearch: !target?.category && !target?.pluginId && !target?.section,

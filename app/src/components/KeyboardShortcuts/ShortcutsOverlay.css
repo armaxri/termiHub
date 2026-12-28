@@ -33,3 +33,10 @@
   color: var(--text-secondary);
   white-space: pre;
 }
+
+/* The one line under the table about the actions with no key (#9775). */
+.shortcuts-overlay__unset-note {
+  margin-top: var(--spacing-md);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}

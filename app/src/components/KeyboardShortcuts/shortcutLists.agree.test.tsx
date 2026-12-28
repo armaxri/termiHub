@@ -116,11 +116,14 @@ describe("the overlay, Settings ▸ Keyboard and the cheat sheet agree (#9774)",
     const sheet = cheatSheetView();
 
     expect(overlay.groups.length).toBeGreaterThan(3);
-    expect(settings.groups).toEqual(overlay.groups);
     expect(sheet.groups).toEqual(overlay.groups);
-
     expect(sheet.rows).toEqual(overlay.rows);
-    expect(settings.rows).toEqual(overlay.rows.map((r) => r.split(" · ")[0]));
+    // Settings lists every action; the overlay and the sheet only those with
+    // a key (#9775), in the same groups and order.
+    expect(settings.groups.filter((g) => overlay.groups.includes(g))).toEqual(overlay.groups);
+    const overlayNames = overlay.rows.map((r) => r.split(" · ")[0]);
+    expect(settings.rows.filter((name) => overlayNames.includes(name))).toEqual(overlayNames);
+    expect(settings.rows.length).toBeGreaterThan(overlayNames.length);
     expect(overlay.rows).toContain(row("Toggle sidebar", "", true));
     expect(overlay.rows).toContain(row("Find in terminal", "Terminal tabs", false));
   });

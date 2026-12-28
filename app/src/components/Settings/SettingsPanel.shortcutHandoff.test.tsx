@@ -180,4 +180,23 @@ describe("SettingsPanel — shortcut search hand-offs (#9143)", () => {
     expect(keyboardRows()).toContain("command-palette");
     expect(useAppStore.getState().pendingSettingsShortcutSearch).toBeNull();
   });
+
+  it("the overlay's unset link opens the table filtered to Not set (#9775)", async () => {
+    onPlatform(WINDOWS);
+    await render();
+    act(() =>
+      useAppStore.getState().openSettingsTab({
+        category: "keyboard",
+        shortcutSearch: "",
+        shortcutUnsetOnly: true,
+      })
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(navItem("keyboard")?.getAttribute("aria-selected")).toBe("true");
+    expect(byTestId("keyboard-settings-unset-only")?.getAttribute("aria-pressed")).toBe("true");
+    expect(keyboardRows()).toContain("new-connection");
+    expect(keyboardRows()).not.toContain("toggle-sidebar");
+  });
 });
