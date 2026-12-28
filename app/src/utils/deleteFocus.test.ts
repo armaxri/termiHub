@@ -81,6 +81,22 @@ describe("captureDeleteFocus", () => {
     expect(list.getAttribute("tabindex")).toBe("-1");
   });
 
+  // #9846: the list's empty state shows in its place; its first action takes focus.
+  it("takes the empty state's first action when no row is left", () => {
+    const rows = makeList(["a"]);
+    rows[0].focus();
+    const focus = captureDeleteFocus(list, testIds("a"))!;
+    rows[0].remove();
+    const empty = document.createElement("div");
+    empty.className = "ui-empty ui-empty--sidebar";
+    const disabled = document.createElement("button");
+    disabled.disabled = true;
+    const first = document.createElement("button");
+    empty.append(disabled, first, document.createElement("button"));
+    list.appendChild(empty);
+    expect(focus.after()).toBe(first);
+  });
+
   it("anchors on the first removed row when focus is elsewhere (a menu)", () => {
     const rows = makeList(["a", "b", "c", "d"]);
     const focus = captureDeleteFocus(list, testIds("c", "b"))!;

@@ -38,9 +38,18 @@ function resolver(scope: ListScope): () => Element | null {
   return () => (scope?.isConnected ? scope : null);
 }
 
-/** The list itself as the last resort, focusable for the purpose. */
+/** The first action of an empty state shown in a list (#9846). */
+const EMPTY_ACTION_SELECTOR = ".ui-empty--sidebar button:not(:disabled)";
+
+/**
+ * With no row left: the first action of the list's empty state, when it shows
+ * one in place of the rows (#9846), else the list itself, focusable for the
+ * purpose.
+ */
 function focusableList(list: Element | null): HTMLElement | null {
   if (!(list instanceof HTMLElement)) return null;
+  const action = list.querySelector<HTMLElement>(EMPTY_ACTION_SELECTOR);
+  if (action) return action;
   if (!list.hasAttribute("tabindex")) list.setAttribute("tabindex", "-1");
   return list;
 }
@@ -48,7 +57,8 @@ function focusableList(list: Element | null): HTMLElement | null {
 /**
  * Capture where focus goes when the rows with `removedTestIds` are deleted from
  * `list`, the one focus path every sidebar list shares (#9723): the next row
- * after the deleted ones, else the previous one, else the list itself. Call it
+ * after the deleted ones, else the previous one, else the empty state's first
+ * action, else the list itself. Call it
  * when the delete is requested, while the rows are still rendered.
  *
  * The anchor is the deleted row that holds focus (a keyboard delete), else the
