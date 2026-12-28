@@ -131,7 +131,7 @@ class FileBrowserPathReads(HarnessMixin):
         """The path currently shown in the file browser (empty if none)."""
         if not self.driver.exists(self.CURRENT_PATH):
             return ""
-        return self.driver.get_attribute(self.CURRENT_PATH, "title") or ""
+        return self.driver.get_attribute(self.CURRENT_PATH, "data-path") or ""
 
     def reveal_file_browser_action(self, action: str) -> bool:
         """Make header action ``action`` clickable, opening the "…" menu if needed.

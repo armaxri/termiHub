@@ -98,7 +98,7 @@ class _Browser:
 
     def get_attribute(self, test_id, attribute):
         if test_id == "file-browser-current-path":
-            return self.path if attribute == "title" else None
+            return self.path if attribute == "data-path" else None
         if attribute == "disabled":
             stack = self.back if test_id == "file-browser-back" else self.forward
             return None if stack else ""
@@ -347,7 +347,7 @@ class _LaggingBrowser(_Browser):
         self.lag = 2
 
     def get_attribute(self, test_id, attribute):
-        if test_id == "file-browser-current-path" and attribute == "title" and self.lag > 0:
+        if test_id == "file-browser-current-path" and attribute == "data-path" and self.lag > 0:
             self.lag -= 1
             return self.shown
         self.shown = self.path

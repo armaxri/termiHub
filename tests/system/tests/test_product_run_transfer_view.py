@@ -171,7 +171,7 @@ class TestProductRunTransferView(
 
     def _pane_path(self, side: str) -> str:
         bar = f"transfer-pane-{side}-current-path"
-        return (self.driver.get_attribute(bar, "title") or "") if self.driver.exists(bar) else ""
+        return (self.driver.get_attribute(bar, "data-path") or "") if self.driver.exists(bar) else ""
 
     def _pane_rect(self, side: str) -> dict:
         return self.driver.measure_element(f"transfer-pane-{side}")["rect"]
