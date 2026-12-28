@@ -2,6 +2,7 @@ import { openServiceEditor } from "@/components/ServiceEditor/openServiceEditor"
 import { useCallback } from "react";
 import { toast } from "@/components/ui";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
+import type { DeleteFocus } from "@/utils/deleteFocus";
 import type { ServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
 import { t } from "@/i18n/catalog";
 import { newId } from "@/services/transport/ids";
@@ -147,10 +148,10 @@ export function useFileServerActions(
     },
   });
   const request = deletion.request;
-  const remove = useCallback((id: string) => request([id]), [request]);
+  const remove = useCallback((id: string, focus?: DeleteFocus) => request([id], focus), [request]);
   const removeMany = useCallback(
-    (ids: readonly string[]) => {
-      if (ids.length > 0) request(ids);
+    (ids: readonly string[], focus?: DeleteFocus) => {
+      if (ids.length > 0) request(ids, focus);
     },
     [request]
   );

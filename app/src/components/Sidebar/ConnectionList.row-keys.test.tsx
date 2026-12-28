@@ -286,7 +286,7 @@ describe("ConnectionList — row action keys (#5181)", () => {
       expect((document.activeElement as HTMLElement).getAttribute("role")).toBe("treeitem");
     });
 
-    it("an undo of the folder delete does not pull focus back into the tree (#5248)", async () => {
+    it("an undo of the folder delete puts focus on the restored folder (#5248, #9723)", async () => {
       await render();
       press(focused(folderRow("work")), "Delete");
       await flushAsync();
@@ -300,7 +300,9 @@ describe("ConnectionList — row action keys (#5181)", () => {
       act(() => undo.remove());
       await settleFocus();
       expect(folderRow("work")).not.toBeNull();
-      expect(document.activeElement).toBe(document.body);
+      // Focus was lost with the toast: it goes to the restored row, never to
+      // the row that stood in its place (#5248).
+      expect(document.activeElement).toBe(folderRow("work"));
     });
   });
 

@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import type { BulkRowMenuItemsProps } from "@/components/Sidebar/BulkRowMenuItems";
 import { useListSelection, type ListSelection } from "@/hooks/useListSelection";
 import { serviceItemKey } from "@/store/savedRows";
+import { captureDeleteFocus } from "@/utils/deleteFocus";
 import type { ServiceKind } from "@/utils/serviceModel";
 import type { ServiceRow } from "@/utils/serviceRows";
 import type { useFileServerActions } from "./useFileServerActions";
@@ -36,6 +37,11 @@ export function useServiceSelection(rows: readonly ServiceRow[]): ListSelection<
 }
 
 const NOUNS: Record<ServiceKind, string> = { tunnel: "tunnels", fileServer: "file servers" };
+/** A service row's `data-testid` before its id (`serviceRowTestIds`). */
+const ROW_PREFIX: Record<ServiceKind, string> = {
+  tunnel: "tunnel-item-",
+  fileServer: "server-item-",
+};
 // The bulk menu's test id stems, one literal each so the testid catalog (and
 // with it the harness's drift guard) sees both families.
 const tunnelBulkTestIdPrefix = "tunnel-bulk";
@@ -47,6 +53,8 @@ export interface ServiceBulkSources {
   tunnelActions: ReturnType<typeof useTunnelActions>;
   serverActions: ReturnType<typeof useFileServerActions>;
   folderTree: ServiceFolders;
+  /** The list's `role="tree"` element, looked up afresh: where focus goes after a delete. */
+  list: () => Element | null;
 }
 
 /**
@@ -59,6 +67,7 @@ export function useServiceBulkActions({
   tunnelActions,
   serverActions,
   folderTree,
+  list,
 }: ServiceBulkSources) {
   const { targetsFor, bulkCountOf } = selection;
   const clear = selection.selection.clearSelection;
@@ -68,10 +77,15 @@ export function useServiceBulkActions({
     (kind: ServiceKind, id: string) => {
       const ids = targetsFor(serviceItemKey(kind, id)).map(idOfKey);
       const actions = kind === "tunnel" ? tunnelActions : serverActions;
-      if (ids.length > 1) actions.removeMany(ids);
-      else actions.remove(id);
+      // Focus goes on to the next row, and back after Undo (#9723).
+      const focus = captureDeleteFocus(
+        list,
+        ids.map((v) => `${ROW_PREFIX[kind]}${v}`)
+      );
+      if (ids.length > 1) actions.removeMany(ids, focus);
+      else actions.remove(id, focus);
     },
-    [targetsFor, tunnelActions, serverActions]
+    [targetsFor, tunnelActions, serverActions, list]
   );
 
   /** The bulk menu of a row in a multi-selection, else none. */
