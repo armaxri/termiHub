@@ -413,6 +413,30 @@ describe("appStore — plugins (#1993)", () => {
     expect(apiListPlugins).not.toHaveBeenCalled();
   });
 
+  it("installPlugin names the plugin in its failure and records it quietly for the dialog (#9844)", async () => {
+    vi.mocked(apiInstallPlugin).mockRejectedValueOnce(new Error("disk full"));
+
+    await expect(
+      useAppStore.getState().installPlugin(
+        "/tmp/x.termihub-plugin",
+        true,
+        false,
+        {},
+        {
+          name: "Docker Exec",
+          verb: "update",
+          quiet: true,
+        }
+      )
+    ).rejects.toThrow("disk full");
+
+    expect(toastFailure.mock.calls[0][0]).toMatchObject({
+      title: "Couldn't update “Docker Exec”",
+      quiet: true,
+      id: "toast-id",
+    });
+  });
+
   it("uninstallPlugin removes, refreshes and confirms with a toast (#7160)", async () => {
     useAppStore.setState({ plugins: [makePlugin("gone", "active")] });
     vi.mocked(apiListPlugins).mockResolvedValueOnce([]);

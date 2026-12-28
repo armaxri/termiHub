@@ -2,6 +2,7 @@ import { useState } from "react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Braces, Cpu, MonitorX, Package, PowerOff, ShieldAlert } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
+import { failureReason } from "@/components/ui/Toast/failureReason";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type {
   PluginAccessDiff,
@@ -31,10 +32,15 @@ import { PluginAccessDiffSection } from "./PluginAccessDiffSection";
 import { PluginFilesystemPaths } from "./PluginFilesystemPaths";
 import { PluginPlatformList } from "./PluginPlatformList";
 import { PluginRefusedPaths } from "./PluginRefusedPaths";
+import {
+  PluginInstallFailureStatus,
+  type PluginInstallFailure,
+} from "./PluginInstallFailureStatus";
 import { PluginSignerChangeDialog } from "./PluginSignerChangeDialog";
 import { PluginVersionChangeDialog } from "./PluginVersionChangeDialog";
 import { openSessionsText, usePluginOpenSessions } from "./pluginSessionImpact";
 import { getBasename } from "@/utils/paths";
+import { quoteName } from "@/utils/joinWords";
 import "./Plugins.css";
 
 /** Props for {@link PluginInstallDialog}. */
@@ -218,6 +224,8 @@ export function PluginInstallDialog({
 
   const [trustPublisher, setTrustPublisher] = useState(false);
   const [pending, setPending] = useState<PluginInstallPendingConfirmation | null>(null);
+  // Why the last attempt failed, shown in the footer until the next (#9844).
+  const [failure, setFailure] = useState<PluginInstallFailure | null>(null);
 
   const banner = trustBanner(trust);
   const BannerIcon = banner.icon;
@@ -239,13 +247,24 @@ export function PluginInstallDialog({
   const staysDisabled = replaced?.state === "disabled";
 
   const runInstall = async (confirmations: PluginInstallConfirmations) => {
-    // installPlugin / enablePlugin own their own pending → success/error toasts
-    // and re-throw on failure, so the async Button keeps the dialog open (and
-    // shows the error) when the install fails. `acceptUntrusted` acknowledges an
-    // unsigned package's risk; `trustPublisher` pins a signed key on first use.
+    // A failed install is said here, in the footer, with the confirm button
+    // there to try again (#9844); the store records it quietly, without a
+    // toast behind the dialog. `acceptUntrusted` acknowledges an unsigned
+    // package's risk; `trustPublisher` pins a signed key on first use.
     const acceptUntrusted = trust.level === "untrusted";
     const doTrust = trust.level === "signed" && trustPublisher;
-    const next = await installPlugin(filePath, acceptUntrusted, doTrust, confirmations);
+    const feedback = { name: manifest.name, verb: kind, quiet: true };
+    setFailure(null);
+    let next: PluginInstallPendingConfirmation | null;
+    try {
+      next = await installPlugin(filePath, acceptUntrusted, doTrust, confirmations, feedback);
+    } catch (err) {
+      setFailure({
+        title: `Couldn't ${verb} ${quoteName(manifest.name)}`,
+        reason: failureReason(err).description,
+      });
+      return;
+    }
     if (next) {
       // Downgrade / rebuild and/or publisher-key change: nothing was installed;
       // ask first. Confirmations already given stay given on the re-issue.
@@ -256,7 +275,7 @@ export function PluginInstallDialog({
       try {
         await enablePlugin(manifest.id);
       } catch {
-        // Installed, but it did not start: enablePlugin has toasted why. Close
+        // Installed, but it did not start: enablePlugin has said why. Close
         // and show the plugin, whose detail tab carries the error and Retry —
         // the Install button here would only install it again (#6924).
       }
@@ -276,6 +295,7 @@ export function PluginInstallDialog({
         version={pending.version}
         onConfirm={() => runInstall({ confirmSignerChange: true, confirmVersionChange })}
         onCancel={onClose}
+        footStatus={<PluginInstallFailureStatus failure={failure} />}
       />
     );
   }
@@ -286,6 +306,7 @@ export function PluginInstallDialog({
         change={pending.version}
         onConfirm={() => runInstall({ confirmVersionChange: true })}
         onCancel={onClose}
+        footStatus={<PluginInstallFailureStatus failure={failure} />}
       />
     );
   }
@@ -306,6 +327,7 @@ export function PluginInstallDialog({
           </Button>
         ) : (
           <>
+            <PluginInstallFailureStatus failure={failure} />
             <Button variant="secondary" onClick={onClose} data-testid="plugin-install-cancel">
               Cancel
             </Button>

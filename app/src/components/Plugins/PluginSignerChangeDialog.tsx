@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { PluginSignerChange, PluginVersionChange } from "@/types/plugin";
 import { Callout, Checkbox, ConfirmDialog } from "@/components/ui";
 import { versionChangeCopy } from "./PluginVersionChangeDialog";
@@ -16,6 +16,8 @@ export interface PluginSignerChangeDialogProps {
   version: PluginVersionChange | null;
   /** Re-issue the install with the confirmation flag(s) set. */
   onConfirm: () => Promise<void>;
+  /** Why the confirmed install failed, in the footer's status row (#9844). */
+  footStatus?: ReactNode;
   /** Abandon the replace; the installed plugin stays as it is. */
   onCancel: () => void;
 }
@@ -94,6 +96,7 @@ export function PluginSignerChangeDialog({
   version,
   onConfirm,
   onCancel,
+  footStatus,
 }: PluginSignerChangeDialogProps) {
   const [acknowledged, setAcknowledged] = useState(false);
   const copy = signerChangeCopy(signer);
@@ -114,6 +117,7 @@ export function PluginSignerChangeDialog({
       data-testid="plugin-signer-change-dialog"
       onConfirm={onConfirm}
       onCancel={onCancel}
+      footStatus={footStatus}
     >
       <p className="plugin-signer-change__message" data-testid="plugin-signer-change-message">
         {copy.message}

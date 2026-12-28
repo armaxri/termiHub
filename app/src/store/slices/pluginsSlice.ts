@@ -21,6 +21,7 @@ import type {
   JsonValue,
   PluginBackendType,
   PluginInstallConfirmations,
+  PluginInstallFeedback,
   PluginInstallPendingConfirmation,
 } from "@/types/plugin";
 import { frontendLog } from "@/utils/frontendLog";
@@ -144,12 +145,16 @@ export interface PluginsSlice {
    * when the backend requires confirmation of a downgrade / same-version rebuild
    * and/or a publisher-key change (#3489); re-call with the matching
    * `confirmations` once the user agrees.
+   *
+   * `feedback` names the failure, "Couldn't update “X”", and makes it quiet
+   * while the install dialog shows it in place (#9844).
    */
   installPlugin: (
     filePath: string,
     acceptUntrusted: boolean,
     trustPublisher: boolean,
-    confirmations?: PluginInstallConfirmations
+    confirmations?: PluginInstallConfirmations,
+    feedback?: PluginInstallFeedback
   ) => Promise<PluginInstallPendingConfirmation | null>;
   /**
    * Uninstall a plugin by id, then refresh the list. On success it closes the
@@ -271,7 +276,13 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
     }
   },
 
-  installPlugin: async (filePath, acceptUntrusted, trustPublisher, confirmations = {}) => {
+  installPlugin: async (
+    filePath,
+    acceptUntrusted,
+    trustPublisher,
+    confirmations = {},
+    feedback = {}
+  ) => {
     const toastId = toast.loading("Installing plugin…");
     try {
       const result = await apiInstallPlugin(
@@ -303,7 +314,15 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
       }
       return null;
     } catch (err) {
-      toast.failure({ title: `Couldn't install plugin`, reason: err, id: toastId });
+      // Named, as the install dialog names it in place (#9844).
+      const { name, verb = "install" } = feedback;
+      const title = `Couldn't ${verb} ${name ? quoteName(name) : "plugin"}`;
+      toast.failure({
+        title,
+        reason: err,
+        id: toastId,
+        quiet: feedback.quiet,
+      });
       throw err;
     }
   },
