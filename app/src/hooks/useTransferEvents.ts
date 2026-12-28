@@ -9,6 +9,7 @@ import {
   onTransferGroupSettled,
 } from "@/hooks/batchTransferToasts";
 import {
+  failureRetryAdvice,
   reportSettledGroup,
   terminalFailureReason,
   transferHostOf,
@@ -20,6 +21,7 @@ import { isTransferSummaryHosted } from "@/components/TransferQueue/transferSumm
 import { revealDownload, revealDownloadLabel } from "@/components/TransferQueue/revealDownload";
 import { currentTransfersView } from "@/store/transfersBridge";
 import { clock } from "@/utils/clock";
+import { showTransfers } from "@/utils/connectionFileActions";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import { transferHostPhrase } from "@/utils/transferHost";
@@ -38,7 +40,9 @@ import { transferHostPhrase } from "@/utils/transferHost";
  *   for a queued local copy).
  * - `error`     → `toast.failure` ("Couldn't download “a.txt” from deploy@build
  *   (SFTP)", naming the host as the Transfers row does, #8810) with the backend
- *   `message` as the reason and a Retry that re-queues the transfer (#7098).
+ *   `message` as the reason, a Retry that re-queues the transfer (#7098) and
+ *   a Show transfers link. A cause the row says Retry won't help (#8961) gets
+ *   no Retry: the toast shows the row's hint and Show transfers instead (#9743).
  * - `cancelled` → stay quiet: the user initiated the cancel, and the Cancel
  *   button already raises its own "Transfer cancelled" confirmation
  *   (`FileBrowser`/`OpenConnectionsModal`), so toasting the `cancelled` phase
@@ -96,12 +100,32 @@ function toastTerminalPhase(progress: TransferProgress, mayHoldBack = true): voi
     // A typed cause is worded like the row says it (#9130); the engine's own
     // words are the reason only when the cause is unknown.
     const reason = terminalFailureReason(progress, host);
+    const title = `Couldn't ${verb} \u201c${fileName}\u201d${transferHostPhrase(verb, host)}`;
+    // The row keeps the leftover-partial note and Remove (#9743).
+    const show = {
+      label: "Show transfers",
+      onClick: showTransfers,
+      testId: "transfer-error-toast-show",
+    };
+    const advice = failureRetryAdvice(progress);
+    if (advice.kind === "fix-first") {
+      // The row says Retry won't help: the toast says what must change first (#9743).
+      toast.failure({
+        title,
+        reason,
+        next: advice.hint,
+        action: show,
+        testId: "transfer-error-toast",
+      });
+      return;
+    }
     // The queue keeps the failed row, so Retry re-queues it (#7098).
     toast.failure({
-      title: `Couldn't ${verb} \u201c${fileName}\u201d${transferHostPhrase(verb, host)}`,
+      title,
       reason,
       retry: () => retryFailedTransfer(progress.transferId),
       retryTestId: "transfer-error-toast-retry",
+      link: show,
       testId: "transfer-error-toast",
     });
   }
