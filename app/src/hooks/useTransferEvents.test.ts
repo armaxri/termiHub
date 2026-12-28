@@ -365,6 +365,50 @@ describe("useTransferEvents — terminal-phase toasts (D2, #1286)", () => {
     expect(vi.mocked(toast.info)).not.toHaveBeenCalled();
   });
 
+  it("offers Retry and Show transfers for a cause Retry may fix (#9743)", async () => {
+    await mountHook();
+
+    act(() => {
+      emit!(progress({ phase: "error", message: "link dropped", code: "connection_lost" }));
+    });
+
+    const failure = vi.mocked(toast.failure).mock.calls[0][0] as {
+      retry?: () => void;
+      next?: string;
+      action?: unknown;
+      link?: { label: string; testId?: string };
+    };
+    expect(failure.retry).toBeTypeOf("function");
+    expect(failure.next).toBeUndefined();
+    expect(failure.action).toBeUndefined();
+    expect(failure.link).toMatchObject({
+      label: "Show transfers",
+      testId: "transfer-error-toast-show",
+    });
+  });
+
+  it("offers no Retry the row says won't help, and shows its hint (#9743)", async () => {
+    await mountHook();
+
+    act(() => {
+      emit!(progress({ phase: "error", message: "os error 13", code: "permission_denied" }));
+    });
+
+    const failure = vi.mocked(toast.failure).mock.calls[0][0] as {
+      retry?: () => void;
+      next?: string;
+      action?: { label: string; testId?: string };
+      link?: unknown;
+    };
+    expect(failure.retry).toBeUndefined();
+    expect(failure.next).toBe("Retry won't help until the permissions allow it.");
+    expect(failure.action).toMatchObject({
+      label: "Show transfers",
+      testId: "transfer-error-toast-show",
+    });
+    expect(failure.link).toBeUndefined();
+  });
+
   it("says so when the toast's Retry finds nothing to retry", async () => {
     vi.mocked(transferRetry).mockResolvedValueOnce(false);
     await mountHook();
