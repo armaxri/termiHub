@@ -6,6 +6,8 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { storeCredential } from "@/services/api";
+import { useAppStore } from "@/store/appStore";
+import type { PasswordPromptOptions } from "@/store/slices/passwordPromptSlice";
 import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/connection";
 import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlocked";
 import {
@@ -169,5 +171,82 @@ describe("connectAgentWithCredentials — rejected saved password (#8842)", () =
     ).rejects.toBe(error);
     expect(requestPassword).not.toHaveBeenCalled();
     expect(vi.mocked(storeCredential)).not.toHaveBeenCalled();
+  });
+});
+
+// #9754: a shared credential that gives no secret opens the prompt with the
+// cause and the fix, never a bare prompt.
+describe("connectAgentWithCredentials — shared credential with no secret (#9754)", () => {
+  const openConnectionEditorTab = vi.fn();
+  const openSettingsTab = vi.fn();
+
+  function sharedAgent(): RemoteAgentDefinition {
+    const a = agent("password", false);
+    return { ...a, config: { ...a.config, credentialRef: "nc-ops" } };
+  }
+
+  beforeEach(() => {
+    useAppStore.setState({ openConnectionEditorTab, openSettingsTab });
+    requestPassword.mockResolvedValue({ password: TYPED, shouldSave: true });
+  });
+
+  it.each([
+    {
+      missing: { reason: "notFound" } as const,
+      notice:
+        "This remote agent uses a shared credential that no longer exists. Enter the password for this connect, then choose another source in Edit remote agent.",
+      action: "Edit remote agent",
+    },
+    {
+      missing: { reason: "wrongKind", name: "Deploy key", kind: "key_passphrase" } as const,
+      notice:
+        "The shared credential “Deploy key” holds a key passphrase, not a password. Enter the password for this connect, then choose another source in Edit remote agent.",
+      action: "Edit remote agent",
+    },
+    {
+      missing: { reason: "empty", name: "Ops team password" } as const,
+      notice:
+        "The shared credential “Ops team password” has no saved password. Enter it for this connect, or set it in Settings ▸ Passwords.",
+      action: "Open shared credentials",
+    },
+  ])(
+    "$missing.reason: the prompt says why and offers $action",
+    async ({ missing, notice, action }) => {
+      vi.mocked(resolveConnectionCredential).mockResolvedValue(
+        resolution({ namedCredentialId: "nc-ops", sharedCredentialMissing: missing })
+      );
+
+      await connectAgentWithCredentials(sharedAgent(), { requestPassword, connectRemoteAgent });
+
+      expect(requestPassword).toHaveBeenCalledWith(
+        "build.example.com",
+        "ci",
+        notice,
+        "password",
+        expect.objectContaining({
+          allowSave: false,
+          noticeAction: expect.objectContaining({ label: action }),
+        })
+      );
+      // A typed secret is never saved per-agent in place of the shared one.
+      expect(vi.mocked(storeCredential)).not.toHaveBeenCalled();
+      expect(connectRemoteAgent).toHaveBeenCalledWith("agent-6977", TYPED);
+    }
+  );
+
+  it("Edit remote agent opens the agent's editor on its source field", async () => {
+    vi.mocked(resolveConnectionCredential).mockResolvedValue(
+      resolution({ namedCredentialId: "nc-ops", sharedCredentialMissing: { reason: "notFound" } })
+    );
+
+    await connectAgentWithCredentials(sharedAgent(), { requestPassword, connectRemoteAgent });
+    const options = requestPassword.mock.calls[0]?.[4] as PasswordPromptOptions;
+    options.noticeAction?.onSelect();
+
+    expect(openConnectionEditorTab).toHaveBeenCalledWith(
+      "agent-6977",
+      undefined,
+      expect.objectContaining({ field: "credentialRef" })
+    );
   });
 });
