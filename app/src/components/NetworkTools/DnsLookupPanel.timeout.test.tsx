@@ -65,7 +65,8 @@ describe("DnsLookupPanel — timeout / cancel", () => {
     });
     await flush();
 
-    expect(container.textContent?.toLowerCase()).toContain("cancel");
+    // A neutral stopped line, never a failure notice (#9810).
+    expect(container.textContent).toContain("Lookup stopped");
     // The Cancel affordance is gone once the lookup ends.
     expect(container.querySelector('[data-testid="dns-cancel"]')).toBeNull();
   });

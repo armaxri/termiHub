@@ -43,7 +43,7 @@ describe("useNetworkTask", () => {
         c.register(unlisten);
       }),
       logScope: "test",
-      toolName: "test",
+      stopFailedTitle: "Couldn't stop the test",
       ...overrides,
     };
     act(() => {
@@ -191,8 +191,8 @@ describe("useNetworkTask", () => {
   });
 
   it("a failed stop keeps the run going and says the stop failed (#9810)", async () => {
-    const cancel = vi.fn(() => Promise.reject(new Error("agent unreachable")));
-    const { unlisten } = mount({ cancel, toolName: "trace" });
+    const cancel = vi.fn((): Promise<void> => Promise.reject(new Error("agent unreachable")));
+    const { unlisten } = mount({ cancel, stopFailedTitle: "Couldn't stop the trace" });
     await act(async () => {
       await latest.run();
     });

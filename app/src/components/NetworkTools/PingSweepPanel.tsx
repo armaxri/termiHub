@@ -35,7 +35,7 @@ import { useHostOrder } from "./useHostOrder";
 import { useReportNetworkRunState } from "./networkToolRunState";
 import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
 import { NetworkRunProgress } from "./NetworkRunProgress";
-import { runProgressText, useRunProgress } from "./runProgress";
+import { runProgressText, stoppedText, useRunProgress } from "./runProgress";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { NetworkPanelHeader } from "./NetworkPanelHeader";
@@ -146,6 +146,7 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
 
   const { status, error, errorCode, run, stop } = useNetworkTask({
     logScope: "ping_sweep",
+    stopFailedTitle: "Couldn't stop the ping sweep",
     start: useCallback(() => {
       reportRun(host);
       return networkPingSweep(host, Number(timeoutMs), Number(concurrency), undefined, runLocation);
@@ -204,14 +205,14 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
   const footer = summary
     ? `Swept ${summary.total} host${summary.total === 1 ? "" : "s"} in ${(
         summary.elapsedMs / 1000
-      ).toFixed(1)}s — ${summary.up} up, ${summary.down} down${
-        status === "canceled" ? " (sweep canceled)" : ""
-      }`
-    : status === "running"
-      ? progress.total == null
-        ? `Sweeping… ${results.length} up so far`
-        : runProgressText("Swept", progress, { extras: [`${results.length} up`] })
-      : null;
+      ).toFixed(1)}s — ${summary.up} up, ${summary.down} down`
+    : status === "canceled"
+      ? stoppedText("Sweep", progress.done, "host")
+      : status === "running"
+        ? progress.total == null
+          ? `Sweeping… ${results.length} up so far`
+          : runProgressText("Swept", progress, { extras: [`${results.length} up`] })
+        : null;
   // The responders as text, in the order shown (#7087).
   const displayedTable = pingSweepResultsTable(displayed);
   const copyText = () => resultsToText([`Ping sweep ${host}`, footer], displayedTable);
@@ -331,6 +332,7 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
               icon={<StopIcon size={ICON_SIZE.sm} />}
               pendingLabel="Stopping…"
               errorToast={false}
+              successFlash={false}
               onClick={stop}
               data-testid="ping-sweep-stop"
             >

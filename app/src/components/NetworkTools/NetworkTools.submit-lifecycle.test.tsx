@@ -103,13 +103,6 @@ async function release<T>(gate: { resolve: (value: T) => void }, value: T) {
   await flush();
 }
 
-/** True when the Button is showing its async pending affordance. */
-function isPending(button: HTMLButtonElement): boolean {
-  return (
-    button.classList.contains("ui-btn--pending") && button.getAttribute("aria-busy") === "true"
-  );
-}
-
 describe("Network Tools — submit lifecycle parity (#1414)", () => {
   beforeEach(() => {
     container = document.createElement("div");
@@ -123,7 +116,7 @@ describe("Network Tools — submit lifecycle parity (#1414)", () => {
     vi.clearAllMocks();
   });
 
-  it("DNS: clicking Run shows the pending affordance", async () => {
+  it("DNS: clicking Run swaps Start for Stop", async () => {
     const gate = deferred<{ records: never[]; queryMs: number }>();
     vi.mocked(networkApi.networkDnsLookup).mockReturnValueOnce(gate.promise);
     await render(<DnsLookupPanel />);
@@ -131,11 +124,13 @@ describe("Network Tools — submit lifecycle parity (#1414)", () => {
 
     await click("dns-run");
 
-    expect(isPending(get<HTMLButtonElement>("dns-run"))).toBe(true);
+    // Running: Stop replaces Start, like every other tool (#9810).
+    expect(get<HTMLButtonElement>("dns-cancel")).toBeTruthy();
+    expect(container.querySelector('[data-testid="dns-run"]')).toBeNull();
     await release(gate, { records: [], queryMs: 1 });
   });
 
-  it("DNS: pressing Enter shows the SAME pending affordance as clicking", async () => {
+  it("DNS: pressing Enter swaps Start for Stop, the same as clicking", async () => {
     const gate = deferred<{ records: never[]; queryMs: number }>();
     vi.mocked(networkApi.networkDnsLookup).mockReturnValueOnce(gate.promise);
     await render(<DnsLookupPanel />);
@@ -144,7 +139,8 @@ describe("Network Tools — submit lifecycle parity (#1414)", () => {
     await submit("dns-lookup-panel");
 
     expect(networkApi.networkDnsLookup).toHaveBeenCalledTimes(1);
-    expect(isPending(get<HTMLButtonElement>("dns-run"))).toBe(true);
+    expect(get<HTMLButtonElement>("dns-cancel")).toBeTruthy();
+    expect(container.querySelector('[data-testid="dns-run"]')).toBeNull();
     await release(gate, { records: [], queryMs: 1 });
   });
 
