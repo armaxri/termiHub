@@ -2,7 +2,8 @@
  * Delayed-render paste of remote-copied files (#1804 macOS, #1814 Windows,
  * #1815/#1847 Linux): opening the clipboard panel lists the files the remote
  * copied under "Files", and "Copy files to this computer" binds them onto the host
- * OS clipboard and confirms with an "N file(s) ready" toast (#4004).
+ * OS clipboard and confirms "N file(s) copied" in the open panel (#4004,
+ * #9887: in place, not in a toast).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -174,30 +175,32 @@ describe("RemoteDesktopTab — remote clipboard files (#1804/#1814/#1815)", () =
     expect(byTestId("remote-desktop-clipboard-copy-files")).toBeNull();
   });
 
-  it("binds the files to the host clipboard and toasts 'N files copied'", async () => {
+  it("binds the files to the host clipboard and confirms 'N files copied' in place", async () => {
     await openPanel([file(0, "a.txt"), file(1, "b.txt")]);
     await clickCopy();
     expect(hoisted.session.bindClipboardFiles).toHaveBeenCalledTimes(1);
-    expect(hoisted.toastSuccess).toHaveBeenCalledWith(
-      "2 files copied to this computer — paste into any app",
-      expect.any(Object)
+    expect(byTestId("remote-desktop-clipboard-files-status")?.textContent).toBe(
+      "2 files copied to this computer — paste into any app"
     );
+    expect(hoisted.toastSuccess).not.toHaveBeenCalled();
   });
 
   it("uses the singular for one file", async () => {
     await openPanel([file(0, "only.txt")]);
     await clickCopy();
-    expect(hoisted.toastSuccess).toHaveBeenCalledWith(
-      "1 file copied to this computer — paste into any app",
-      expect.any(Object)
+    expect(byTestId("remote-desktop-clipboard-files-status")?.textContent).toBe(
+      "1 file copied to this computer — paste into any app"
     );
   });
 
-  it("reports when nothing could be bound", async () => {
+  it("reports in place when nothing could be bound", async () => {
     await openPanel([file(0, "gone.txt")], 0);
     await clickCopy();
+    expect(byTestId("remote-desktop-clipboard-files-status")?.textContent).toBe(
+      "No remote files to paste"
+    );
     expect(hoisted.toastSuccess).not.toHaveBeenCalled();
-    expect(hoisted.toastInfo).toHaveBeenCalledWith("No remote files to paste", expect.any(Object));
+    expect(hoisted.toastInfo).not.toHaveBeenCalled();
   });
 
   it("shows a persistent error when the remote clipboard cannot be read (#4333)", async () => {
