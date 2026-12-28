@@ -113,6 +113,21 @@ describe("the fix of each cause (#7874)", () => {
     );
   });
 
+  it("an agent waited for too long: the fix connects it and starts the service (#9819)", () => {
+    const host = { host: EDGE };
+    const fix = serviceFix(tunnelWith("error", "agentOffline", host));
+    expect(fix).toMatchObject({ id: "connectAgent", label: "Connect and start", thenStart: true });
+    // Still within its wait, it starts by itself once the agent connects.
+    const waiting = tunnelWith("waiting", "agentOffline", host).nextSteps;
+    expect(waiting.find((s) => s.id === "connectAgent")).toMatchObject({
+      label: "Connect agent",
+    });
+    expect(waiting.some((s) => s.thenStart)).toBe(false);
+    // It may still run there: connecting is all that helps.
+    const away = tunnelWith("notReachable", "agentOffline", host).nextSteps;
+    expect(away.some((s) => s.thenStart)).toBe(false);
+  });
+
   it("the same for a file server", () => {
     expect(serviceFix(serverWith("portInUse"))?.label).toBe("Use 8081");
     expect(serviceFix(serverWith("folderMissing"))?.id).toBe("chooseFolder");

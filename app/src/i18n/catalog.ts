@@ -1900,6 +1900,7 @@ const en = {
   "service.next.editTarget": "Edit what to reach",
   "service.next.editSettings": "Edit settings",
   "service.next.connectAgent": "Connect agent",
+  "service.next.connectAndStart": "Connect and start",
   "monitor.next.setUpAgain": "Set it up again",
   "monitor.next.edit": "Edit…",
   "monitor.action.startNamed": "Start {name}",
