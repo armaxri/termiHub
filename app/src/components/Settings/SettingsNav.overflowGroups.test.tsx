@@ -262,15 +262,22 @@ describe("SettingsNav compact strip with groups (#9838)", () => {
     await openMore();
     const first = q("settings-more-category-terminal")!;
     act(() => first.focus());
-    // Radix moves the roving focus on a timer after the key.
-    const down = async (el: Element, next: string) => {
-      act(() => {
-        el.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-      });
-      await vi.waitFor(() => expect(document.activeElement).toBe(q(next)));
-    };
-    await down(first, "settings-more-category-sessions");
-    await down(document.activeElement!, "settings-more-category-security");
+    // Radix moves the roving focus on a timer after the key: run it inside
+    // act(), so its state update is not reported as outside act().
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const down = (el: Element) =>
+        act(() => {
+          el.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+          vi.runOnlyPendingTimers();
+        });
+      down(first);
+      expect(document.activeElement).toBe(q("settings-more-category-sessions"));
+      down(document.activeElement!);
+      expect(document.activeElement).toBe(q("settings-more-category-security"));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("has no axe violations with the grouped menu open", async () => {
