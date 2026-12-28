@@ -30,7 +30,7 @@ import type {
 } from "@/types/plugin";
 import { BLOCKED_WORD, blockedMark } from "@/components/Sidebar/wordMark";
 import { t, tf } from "@/i18n/catalog";
-import { updateCount } from "@/utils/attention";
+import { updateCount, type AttentionTone } from "@/utils/attention";
 import { rowTooltip } from "@/utils/rowTooltip";
 
 /**
@@ -321,34 +321,61 @@ export function pluginDotLabel(state: PluginDisplayState, crashed = false): stri
 
 /** The status bar's plugin item: its visible text and its tooltip/accessible name. */
 export interface PluginsIndicatorCopy {
-  /** Visible text, e.g. "1 plugin", "3 plugins" or "3 plugins · 1 update". */
+  /** Visible text, e.g. "1 plugin", "3 plugins" or "3 plugins · 1 failed · 1 update". */
   text: string;
   /** Tooltip and accessible name; starts with {@link text} (label in name). */
   label: string;
+  /**
+   * The attention dot (#9843): red for a failed or crashed plugin, amber for a
+   * blocked one or an update, `null` when nothing needs a look.
+   */
+  tone: AttentionTone | null;
+}
+
+/** The plugins that need a look, by kind (#9843). */
+export interface PluginLookCounts {
+  failed?: number;
+  crashed?: number;
+  blocked?: number;
 }
 
 /**
  * The status bar's plugin item (#5931): "N plugin(s)" in words, counting the
  * installed plugins, with the enabled count and what a click does in the
- * tooltip. Replaces the cryptic "N · M".
+ * tooltip. A failed, crashed or blocked plugin and a waiting update are said
+ * on the chip (#6901, #9843), each by its row's word: "5 plugins · 1 failed ·
+ * 2 blocked · 1 update", the update last. With any of them a click shows the
+ * first one, as the Agents chip shows the agent that failed.
  */
 export function pluginsIndicatorCopy(
   installed: number,
   enabled: number,
-  updates = 0
+  updates = 0,
+  { failed = 0, crashed = 0, blocked = 0 }: PluginLookCounts = {}
 ): PluginsIndicatorCopy {
   const plugins = `${installed} ${installed === 1 ? "plugin" : "plugins"}`;
-  if (updates === 0) {
+  const tone: AttentionTone | null =
+    failed + crashed > 0 ? "error" : blocked + updates > 0 ? "notice" : null;
+  if (tone === null) {
     return {
       text: plugins,
       label: `${plugins} installed, ${enabled} on — click to open the plugin list`,
+      tone,
     };
   }
-  // An update waiting is said on the chip itself (#6901): "3 plugins · 1 update".
-  const text = `${plugins} · ${updateCount(updates)}`;
+  const text = [
+    plugins,
+    failed > 0 && `${failed} failed`,
+    crashed > 0 && `${crashed} crashed`,
+    blocked > 0 && `${blocked} blocked`,
+    updates > 0 && updateCount(updates),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return {
     text,
-    label: `${text} available, ${enabled} on — click to open the plugin list`,
+    label: `${text}${updates > 0 ? " available" : ""}, ${enabled} on — click to show the first that needs a look`,
+    tone,
   };
 }
 

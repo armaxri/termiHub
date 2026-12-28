@@ -45,7 +45,8 @@ import { openDocumentation, openReleaseNotes, runHelpAction } from "@/services/h
 import { useAppStore } from "@/store/appStore";
 import { showSidebarView } from "@/services/sidebarFocus";
 import { currentSettingsView } from "@/store/settingsBridge";
-import { currentPluginUpdateCount } from "@/plugins/usePluginUpdateCount";
+import { currentFirstPluginUpdate, currentPluginUpdateCount } from "@/plugins/usePluginUpdateCount";
+import { showPlugin } from "@/components/Plugins/showPlugin";
 import { NETWORK_TOOL_ICON } from "@/components/NetworkTools/networkToolIcon";
 import { NETWORK_TOOL_QUICK_ACTIONS } from "@/utils/networkToolActions";
 import { openTransferViewForActiveTab, showTransfers } from "@/utils/connectionFileActions";
@@ -153,8 +154,9 @@ function viewCommands(): AppCommand[] {
 }
 
 /**
- * "Review plugin updates" while a plugin update waits (#6901): opens the
- * Plugins view, where each plugin with an update carries the amber dot.
+ * "Review plugin updates" while a plugin update waits (#6901): shows the first
+ * plugin with an update (#9843), so its detail panel's Download & install… is
+ * one step away.
  */
 function pluginUpdateCommands(): AppCommand[] {
   const count = currentPluginUpdateCount();
@@ -164,7 +166,11 @@ function pluginUpdateCommands(): AppCommand[] {
       id: "review-plugin-updates",
       label: `Review ${count} plugin ${count === 1 ? "update" : "updates"}`,
       icon: Puzzle,
-      run: () => showSidebarView("plugins"),
+      run: () => {
+        const pluginId = currentFirstPluginUpdate();
+        if (pluginId) showPlugin(pluginId);
+        else showSidebarView("plugins");
+      },
     },
   ];
 }
