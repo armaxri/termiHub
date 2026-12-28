@@ -8,8 +8,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
+import { withTooltip } from "@/test/tooltip";
 import type { XServerError, XServerProgress } from "@/types/xserver";
 import { XServerSetupContent } from "./XServerSetupContent";
+
+/** Render under the shared tooltip provider the app root mounts (the copy button's tooltip). */
+const renderInto = (r: Root, el: React.ReactElement) => r.render(withTooltip(el));
 
 describe("XServerSetupContent", () => {
   let container: HTMLDivElement;
@@ -43,7 +47,8 @@ describe("XServerSetupContent", () => {
   function renderContent(o: Overrides = {}) {
     const prefix = o.prefix ?? "x-server-setup";
     act(() => {
-      root.render(
+      renderInto(
+        root,
         React.createElement(XServerSetupContent, {
           open: true,
           onOpenChange: () => {},

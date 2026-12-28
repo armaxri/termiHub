@@ -97,6 +97,9 @@ describe("NetworkDiagnosticPanel run state (#7088)", () => {
     await start();
     expect(runState()).toBe("running");
     expect(q("ping-running")?.textContent).toBe("Pinging db1.example.com until stopped…");
+    // Said once (#9813): no second "Waiting for first reply…" line, no info box.
+    expect(document.body.textContent).not.toContain("Waiting for first reply");
+    expect(q("ping-running")!.classList).not.toContain("network-panel__info");
     expect(q("ping-stop")).not.toBeNull();
     await act(async () => {
       handlers.result!({

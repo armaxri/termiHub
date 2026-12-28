@@ -54,6 +54,9 @@ function trust(overrides: Partial<PluginTrustInfo> = {}): PluginTrustInfo {
   };
 }
 
+/** What every install asks the store to say if it fails: quietly, named (#9844). */
+const FEEDBACK = expect.objectContaining({ name: "Kubernetes Exec", quiet: true });
+
 let container: HTMLDivElement;
 let root: Root;
 const onClose = vi.fn();
@@ -316,7 +319,8 @@ describe("PluginInstallDialog (#1997/#2036)", () => {
       "/tmp/k8s-exec-1.2.0.termihub-plugin",
       true,
       false,
-      {}
+      {},
+      FEEDBACK
     );
     expect(enablePlugin).toHaveBeenCalledWith("k8s");
     expect(selectPlugin).toHaveBeenCalledWith("k8s");
@@ -347,7 +351,8 @@ describe("PluginInstallDialog (#1997/#2036)", () => {
       "/tmp/k8s-exec-1.2.0.termihub-plugin",
       false,
       false,
-      {}
+      {},
+      FEEDBACK
     );
   });
 
@@ -380,7 +385,8 @@ describe("PluginInstallDialog (#1997/#2036)", () => {
       "/tmp/k8s-exec-1.2.0.termihub-plugin",
       false,
       true,
-      {}
+      {},
+      FEEDBACK
     );
   });
 
@@ -463,7 +469,8 @@ describe("PluginInstallDialog (#1997/#2036)", () => {
         "/tmp/k8s-exec-1.2.0.termihub-plugin",
         true,
         false,
-        {}
+        {},
+        FEEDBACK
       );
       expect(enablePlugin).not.toHaveBeenCalled();
       const prompt = document.querySelector('[data-testid="plugin-version-change-dialog"]');
@@ -478,7 +485,8 @@ describe("PluginInstallDialog (#1997/#2036)", () => {
         "/tmp/k8s-exec-1.2.0.termihub-plugin",
         true,
         false,
-        { confirmVersionChange: true }
+        { confirmVersionChange: true },
+        FEEDBACK
       );
       expect(enablePlugin).toHaveBeenCalledWith("k8s");
       expect(selectPlugin).toHaveBeenCalledWith("k8s");
@@ -589,7 +597,8 @@ describe("PluginInstallDialog (#1997/#2036)", () => {
         "/tmp/k8s-exec-1.2.0.termihub-plugin",
         false,
         false,
-        { confirmSignerChange: true, confirmVersionChange: false }
+        { confirmSignerChange: true, confirmVersionChange: false },
+        FEEDBACK
       );
       expect(enablePlugin).toHaveBeenCalledWith("k8s");
       expect(onClose).toHaveBeenCalled();
@@ -623,7 +632,8 @@ describe("PluginInstallDialog (#1997/#2036)", () => {
         "/tmp/k8s-exec-1.2.0.termihub-plugin",
         false,
         false,
-        { confirmSignerChange: true, confirmVersionChange: true }
+        { confirmSignerChange: true, confirmVersionChange: true },
+        FEEDBACK
       );
     });
 

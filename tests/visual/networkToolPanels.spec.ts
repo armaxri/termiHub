@@ -76,6 +76,10 @@ const STATES = {
     "A hop's menu (#7087): Copy address and Copy row above the tools it opens.",
   "dns--row-menu":
     "A DNS record's menu (#7087, #9812): Copy value and Copy row above Ping, Traceroute and Check ports on the address.",
+  "dns--ip-hint":
+    "An IP address asked for an A record (#9813): the failure, then the info callout saying to ask for its PTR record, with Try PTR as its action.",
+  "ping-sweep--tcp-fallback":
+    "A finished ping sweep whose probes fell back to TCP (#9813): the shared info callout explains the port 80 fallback above the results.",
   "dns--stopped":
     "A DNS lookup the user stopped (#9810): the neutral 'Lookup stopped' footer, no failure notice, and Start back.",
   "traceroute--error":
@@ -604,6 +608,19 @@ for (const viewport of WINDOWS) {
         await shot(page, "dns--error");
       });
 
+      test("dns ip address asked for an address record", async ({ page }) => {
+        await boot(page, theme, "dns-lookup", {
+          rejects: { network_dns_lookup: "No records found for 8.8.8.8 (NXDOMAIN)" },
+        });
+        await page.locator(id("dns-hostname")).fill("8.8.8.8");
+        await page.locator(id("dns-run")).click();
+        // The shared info callout, its Try PTR in the actions (#9813).
+        const hint = page.locator(id("dns-ip-hint"));
+        await expect(hint).toHaveClass(/ui-callout--info/);
+        await expect(hint.locator(`.ui-callout__actions ${id("dns-try-ptr")}`)).toBeVisible();
+        await shot(page, "dns--ip-hint");
+      });
+
       test("dns no records of that type", async ({ page }) => {
         await boot(page, theme, "dns-lookup", {
           answers: { network_dns_lookup: { records: [], queryMs: 9 } },
@@ -661,6 +678,19 @@ for (const viewport of WINDOWS) {
           page.locator(`${id("ping-sweep-result-0")} .network-result-state[data-state="up"] svg`)
         ).toBeVisible();
         await shot(page, "ping-sweep--results");
+      });
+
+      test("ping sweep fell back to tcp", async ({ page }) => {
+        await startSweep(page);
+        for (const result of SWEEP) await emit(page, "network-sweep-result", result);
+        await emit(page, "network-sweep-complete", {
+          taskId: TASK,
+          canceled: false,
+          summary: { total: 254, up: 5, down: 249, elapsedMs: 3120, tcpFallback: true },
+        });
+        // The fallback note is the shared info callout (#9813).
+        await expect(page.locator(id("ping-sweep-tcp-fallback"))).toHaveClass(/ui-callout--info/);
+        await shot(page, "ping-sweep--tcp-fallback");
       });
 
       test("ping sweep failed", async ({ page }) => {

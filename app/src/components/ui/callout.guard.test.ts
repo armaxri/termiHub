@@ -65,6 +65,8 @@ const RETIRED_CLASSES = [
   "settings-form__notice--info",
   // The conflict prompts' in-place warning, plain amber text (#9741).
   "file-move-conflict__in-place",
+  // The network panels' accent-tinted info box (#9813).
+  "network-panel__info",
 ];
 
 /** The files that used to define or render a retired class. */
@@ -129,6 +131,10 @@ const RETIRED_HOSTS = [
   // #9741
   "components/Sidebar/FileMoveConflictDialog.css",
   "components/Sidebar/FileMoveConflictDialog.tsx",
+  // #9813
+  "components/NetworkTools/TcpFallbackNotice.tsx",
+  "components/NetworkTools/DnsLookupPanel.tsx",
+  "components/NetworkTools/NetworkToolHistory.tsx",
 ];
 
 /**

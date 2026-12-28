@@ -21,11 +21,13 @@ import type {
   JsonValue,
   PluginBackendType,
   PluginInstallConfirmations,
+  PluginInstallFeedback,
   PluginInstallPendingConfirmation,
 } from "@/types/plugin";
 import { frontendLog } from "@/utils/frontendLog";
 import { getAllLeaves } from "@/utils/panelTree";
 import { getComposedLayout } from "@/store/layoutHelpers";
+import { pluginShownInPlace } from "@/store/shownInPlace";
 
 import type { AppState } from "../appStore";
 import { errorMessage } from "@/utils/errorMessage";
@@ -143,12 +145,16 @@ export interface PluginsSlice {
    * when the backend requires confirmation of a downgrade / same-version rebuild
    * and/or a publisher-key change (#3489); re-call with the matching
    * `confirmations` once the user agrees.
+   *
+   * `feedback` names the failure, "Couldn't update “X”", and makes it quiet
+   * while the install dialog shows it in place (#9844).
    */
   installPlugin: (
     filePath: string,
     acceptUntrusted: boolean,
     trustPublisher: boolean,
-    confirmations?: PluginInstallConfirmations
+    confirmations?: PluginInstallConfirmations,
+    feedback?: PluginInstallFeedback
   ) => Promise<PluginInstallPendingConfirmation | null>;
   /**
    * Uninstall a plugin by id, then refresh the list. On success it closes the
@@ -156,9 +162,12 @@ export interface PluginsSlice {
    * the reason and rejects.
    */
   uninstallPlugin: (pluginId: string) => Promise<void>;
-  /** Enable (activate) a plugin by id, then refresh the list. Toasts feedback; rejects on failure. */
+  /**
+   * Switch a plugin on by id, then refresh the list. The row is the feedback;
+   * a failure toasts only while the row is off screen (#9845). Rejects on failure.
+   */
   enablePlugin: (pluginId: string) => Promise<void>;
-  /** Disable a plugin by id, then refresh the list. Toasts feedback; rejects on failure. */
+  /** Switch a plugin off by id, as {@link enablePlugin} switches it on. */
   disablePlugin: (pluginId: string) => Promise<void>;
   /**
    * Read a plugin's stored settings (#2000). Resolves to the persisted key→value
@@ -190,6 +199,39 @@ function closePluginDetailTabs(get: () => AppState, pluginId: string): void {
         get().closeTab(tab.id, leaf.id);
       }
     }
+  }
+}
+
+/** The plugin's name for feedback, or its id when it is not in the list. */
+function pluginName(get: () => AppState, pluginId: string): string {
+  return get().plugins.find((p) => p.manifest.id === pluginId)?.manifest.name ?? pluginId;
+}
+
+/**
+ * Switch plugin `pluginId` on or off (#9845), as a service is started or
+ * stopped from its row (#9820): no loading toast, the row's mark and the
+ * detail panel's pill are the feedback. A failure refreshes the list, so the
+ * row shows its Error mark and reason with Retry, and is recorded quietly
+ * while the Plugins view or the plugin's page shows it; elsewhere (the
+ * palette, Settings) it toasts. Rejects on failure.
+ */
+async function switchPlugin(
+  get: () => AppState,
+  pluginId: string,
+  to: "on" | "off"
+): Promise<void> {
+  const name = pluginName(get, pluginId);
+  try {
+    await (to === "on" ? apiEnablePlugin(pluginId) : apiDisablePlugin(pluginId));
+    await get().loadPlugins();
+  } catch (err) {
+    await get().loadPlugins();
+    toast.failure({
+      title: `Couldn't switch ${to} ${quoteName(name)}`,
+      reason: err,
+      quiet: pluginShownInPlace(get(), pluginId),
+    });
+    throw err;
   }
 }
 
@@ -234,7 +276,13 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
     }
   },
 
-  installPlugin: async (filePath, acceptUntrusted, trustPublisher, confirmations = {}) => {
+  installPlugin: async (
+    filePath,
+    acceptUntrusted,
+    trustPublisher,
+    confirmations = {},
+    feedback = {}
+  ) => {
     const toastId = toast.loading("Installing plugin…");
     try {
       const result = await apiInstallPlugin(
@@ -266,20 +314,27 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
       }
       return null;
     } catch (err) {
-      toast.failure({ title: `Couldn't install plugin`, reason: err, id: toastId });
+      // Named, as the install dialog names it in place (#9844).
+      const { name, verb = "install" } = feedback;
+      const title = `Couldn't ${verb} ${name ? quoteName(name) : "plugin"}`;
+      toast.failure({
+        title,
+        reason: err,
+        id: toastId,
+        quiet: feedback.quiet,
+      });
       throw err;
     }
   },
 
   uninstallPlugin: async (pluginId) => {
-    const name = get().plugins.find((p) => p.manifest.id === pluginId)?.manifest.name ?? pluginId;
-    const toastId = toast.loading(`Uninstalling ${name}…`);
+    const name = pluginName(get, pluginId);
+    // No loading toast over the row: the confirm's button shows the wait (#9845).
     try {
       await apiUninstallPlugin(pluginId);
       await get().loadPlugins();
-      toast.dismiss(toastId);
     } catch (err) {
-      toast.failure({ title: `Couldn't uninstall ${quoteName(name)}`, reason: err, id: toastId });
+      toast.failure({ title: `Couldn't uninstall ${quoteName(name)}`, reason: err });
       throw err;
     }
     closePluginDetailTabs(get, pluginId);
@@ -288,31 +343,9 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
     toast.success(`Uninstalled ${name}`);
   },
 
-  enablePlugin: async (pluginId) => {
-    const name = get().plugins.find((p) => p.manifest.id === pluginId)?.manifest.name ?? pluginId;
-    const toastId = toast.loading(`Enabling ${name}…`);
-    try {
-      await apiEnablePlugin(pluginId);
-      await get().loadPlugins();
-      toast.dismiss(toastId);
-    } catch (err) {
-      toast.failure({ title: `Couldn't enable ${quoteName(name)}`, reason: err, id: toastId });
-      throw err;
-    }
-  },
+  enablePlugin: (pluginId) => switchPlugin(get, pluginId, "on"),
 
-  disablePlugin: async (pluginId) => {
-    const name = get().plugins.find((p) => p.manifest.id === pluginId)?.manifest.name ?? pluginId;
-    const toastId = toast.loading(`Disabling ${name}…`);
-    try {
-      await apiDisablePlugin(pluginId);
-      await get().loadPlugins();
-      toast.dismiss(toastId);
-    } catch (err) {
-      toast.failure({ title: `Couldn't disable ${quoteName(name)}`, reason: err, id: toastId });
-      throw err;
-    }
-  },
+  disablePlugin: (pluginId) => switchPlugin(get, pluginId, "off"),
 
   getPluginSettings: async (pluginId) => {
     try {

@@ -136,7 +136,7 @@ export function PluginSettingsSection({ focusPluginId }: PluginSettingsSectionPr
           description={
             none
               ? "Add one with Browse, From file or From URL below."
-              : "Enable, disable or remove them in the Plugins view."
+              : "Switch them on or off, or uninstall them, in the Plugins view."
           }
           // With nothing installed the next step is the "Add a plugin" section
           // below, which the text points at; the sidebar has nothing to show (#8452).

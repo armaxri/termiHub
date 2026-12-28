@@ -240,4 +240,12 @@ describe("NetworkToolHistory", () => {
     await renderExpanded();
     expect(q("network-history-disabled")).not.toBeNull();
   });
+
+  it("draws the off note as the shared info Callout (#9813)", async () => {
+    settings.view = { networkToolHistoryEnabled: false };
+    await renderExpanded();
+    const note = q("network-history-disabled")!;
+    expect(note.classList).toContain("ui-callout--info");
+    expect(note.classList).not.toContain("network-panel__info");
+  });
 });

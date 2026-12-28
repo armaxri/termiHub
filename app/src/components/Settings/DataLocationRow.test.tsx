@@ -57,9 +57,9 @@ describe("DataLocationRow (#7140)", () => {
     vi.clearAllMocks();
     api.getConfigDir.mockResolvedValue(DIR);
     api.listConfigFiles.mockResolvedValue([
-      { name: "connections.json", present: true },
-      { name: "settings.json", present: true },
-      { name: "credentials.enc", present: false },
+      { name: "connections.json", label: "Connections", present: true },
+      { name: "settings.json", label: "Settings", present: true },
+      { name: "credentials.enc", label: "Saved passwords (encrypted)", present: false },
     ]);
     api.localOpenFolder.mockResolvedValue(undefined);
     clipboard.writeText.mockResolvedValue(undefined);
@@ -80,8 +80,7 @@ describe("DataLocationRow (#7140)", () => {
     const files = q("stored-data-location-files")?.textContent ?? "";
     expect(files).toContain("connections.json");
     expect(files).toContain("present");
-    expect(files).toContain("credentials.enc");
-    expect(files).toContain("not created yet");
+    expect(files).toContain("Not created yet: Saved passwords (encrypted)");
   });
 
   it("leads each file with what it holds, the filename muted beside it (#8405)", async () => {
@@ -90,9 +89,17 @@ describe("DataLocationRow (#7140)", () => {
     const labels = [...list.querySelectorAll(".portable-mode__file-label")].map(
       (l) => l.textContent
     );
-    expect(labels).toEqual(["Connections", "Settings", "Saved passwords (encrypted)"]);
+    expect(labels).toEqual(["Connections", "Settings"]);
     const names = [...list.querySelectorAll(".portable-mode__file-name")].map((n) => n.textContent);
-    expect(names).toEqual(["connections.json", "settings.json", "credentials.enc"]);
+    expect(names).toEqual(["connections.json", "settings.json"]);
+  });
+
+  it("names every kind of data the backend lists, also those not created yet (#9837)", async () => {
+    await render();
+    expect(q("stored-data-location-files-absent")?.textContent).toBe(
+      "Not created yet: Saved passwords (encrypted)"
+    );
+    expect(q("stored-data-location-hint")?.textContent).toContain("installed plugins");
   });
 
   it("copies the path and says so in place", async () => {

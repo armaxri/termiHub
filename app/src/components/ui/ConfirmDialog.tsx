@@ -217,6 +217,11 @@ export interface ConfirmDialogProps {
    */
   confirmErrorToast?: boolean;
   /**
+   * The footer's status line (#9844): a `ModalFootStatus` on its own row
+   * above the actions, e.g. why the confirm just failed, shown in place.
+   */
+  footStatus?: React.ReactNode;
+  /**
    * Whether pressing Enter in the dialog confirms (defaults to `true`). Enter
    * never confirms from a focused control that has its own Enter or Space
    * meaning — Cancel and the other action buttons, a checkbox, radio, switch,
@@ -314,6 +319,7 @@ export function ConfirmDialog({
   confirmDisabled,
   confirmDisabledReason,
   confirmErrorToast,
+  footStatus,
   confirmOnEnter = true,
   dontAskAgain,
   alternateAction,
@@ -439,6 +445,7 @@ export function ConfirmDialog({
       }}
       footer={
         <>
+          {footStatus}
           {/* Every off action's reason in one place, the foot-note (#9023). */}
           <OffReasonNote reasons={offReasons} />
           <Button

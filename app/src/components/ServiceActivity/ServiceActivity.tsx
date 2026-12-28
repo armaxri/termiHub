@@ -168,11 +168,8 @@ function ServiceActivity({
       {address?.copy && (
         <div className="service-activity__address">
           {/* One line, never broken inside the host (#6117). */}
-          <code
-            className="service-activity__url"
-            title={address.copy}
-            data-testid="service-activity-address"
-          >
+          {/* A cut address names itself in the shared tooltip (#9821). */}
+          <code className="service-activity__url" data-testid="service-activity-address">
             <MiddleEllipsis text={address.copy} />
           </code>
           {offered.filter(({ id }) => id === "copyAddress" || id === "openInBrowser").map(button)}

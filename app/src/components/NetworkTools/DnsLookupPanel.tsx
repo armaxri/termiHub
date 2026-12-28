@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef } from "react";
 import { Play } from "lucide-react";
 import { ExportIcon } from "@/components/ui/transferIcons";
-import { Button, EmptyState, Field, Input, Select, StopIcon } from "@/components/ui";
+import { Button, Callout, EmptyState, Field, Input, Select, StopIcon } from "@/components/ui";
 import { NetworkToolError } from "./NetworkToolError";
 import { dnsRecordsTable, dnsRecordsToCsv, exportNetworkResults } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
@@ -398,14 +398,13 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
       {error && <NetworkToolError error={error} code={errorCode} tool="dns-lookup" />}
 
       {error && isIpNotPtr(lastAsked) && (
-        <div className="network-panel__info" data-testid="dns-ip-hint">
-          <span>{`${lastAsked?.hostname} is an IP address. Ask for its PTR record to find its name.`}</span>
-          <div className="network-panel__actions">{tryButton("PTR")}</div>
-        </div>
+        <Callout tone="info" actions={tryButton("PTR")} data-testid="dns-ip-hint">
+          {`${lastAsked?.hostname} is an IP address. Ask for its PTR record to find its name.`}
+        </Callout>
       )}
 
       {lastAsked?.queryName && records.length > 0 && (
-        <div className="network-panel__info" data-testid="dns-asked">
+        <div className="network-panel__caption" data-testid="dns-asked">
           {`PTR for ${askedLabel(lastAsked)}`}
         </div>
       )}

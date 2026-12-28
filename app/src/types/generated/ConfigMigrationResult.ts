@@ -3,4 +3,10 @@
 /**
  * Result of a config export or import operation.
  */
-export type ConfigMigrationResult = { filesCopied: Array<string>, warnings: Array<string>, };
+export type ConfigMigrationResult = { filesCopied: Array<string>, warnings: Array<string>, 
+/**
+ * Import only: the folder holding a copy of the data files as they were
+ * before the import (laid out as a data folder, so Import can bring it
+ * back). The import itself is applied when termiHub restarts.
+ */
+safetyCopyDir: string | null, };

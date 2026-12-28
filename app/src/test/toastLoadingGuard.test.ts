@@ -34,8 +34,9 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   },
   "components/Settings/PluginUrlInstall.tsx": { count: 1, why: "short: download one plugin" },
   "store/slices/pluginsSlice.ts": {
-    count: 4,
-    why: "short: install, uninstall, enable, disable a plugin",
+    count: 1,
+    // Switching on or off and uninstalling show on the row alone (#9845).
+    why: "short: install a plugin",
   },
   "store/serviceDeleteUndo.ts": {
     count: 2,

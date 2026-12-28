@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
+import { withTooltip } from "@/test/tooltip";
 import type { XServerError, XServerStatusReport } from "@/types/xserver";
 
 const xServerEnsure = vi.fn<() => Promise<XServerStatusReport>>();
@@ -50,6 +51,9 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+/** Render under the shared tooltip provider the app root mounts (the copy button's tooltip). */
+const renderInto = (r: Root, el: React.ReactElement) => r.render(withTooltip(el));
+
 describe("XServerSetupDialog", () => {
   let container: HTMLDivElement;
   let root: Root;
@@ -75,7 +79,8 @@ describe("XServerSetupDialog", () => {
     onProvisioned?: (report: XServerStatusReport) => void;
   }) {
     act(() => {
-      root.render(
+      renderInto(
+        root,
         React.createElement(XServerSetupDialog, {
           open: true,
           onOpenChange: props.onOpenChange ?? (() => {}),
@@ -136,7 +141,7 @@ describe("XServerSetupDialog", () => {
     const calls = recordToastCalls(vi.spyOn(toast, "success"));
     // A parent that really closes the dialog.
     const onOpenChange = (open: boolean) =>
-      root.render(React.createElement(XServerSetupDialog, { open, onOpenChange }));
+      renderInto(root, React.createElement(XServerSetupDialog, { open, onOpenChange }));
     renderDialog({ onOpenChange });
 
     await act(async () => {

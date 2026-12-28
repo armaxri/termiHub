@@ -188,7 +188,7 @@ export function XServerSetupContent({
               iconOnly
               icon={<Copy size={ICON_SIZE.md} aria-hidden />}
               aria-label="Copy command"
-              title="Copy command"
+              tooltip="Copy command"
               data-testid={`${testIdPrefix}-copy-command`}
               onClick={() => copyInstallCommand(installCommand)}
             />

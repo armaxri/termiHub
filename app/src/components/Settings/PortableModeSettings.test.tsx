@@ -35,11 +35,20 @@ vi.mock("@/services/api", () => ({
   getConfigDir: vi.fn(() => Promise.resolve("/home/me/.config/termihub")),
   localOpenFolder: vi.fn(() => Promise.resolve()),
   exportConfigToPortable: vi.fn(() =>
-    Promise.resolve({ filesCopied: ["connections.json"], warnings: [] })
+    Promise.resolve({ filesCopied: ["connections.json"], warnings: [], safetyCopyDir: null })
   ),
   importConfigFromPortable: vi.fn(() =>
-    Promise.resolve({ filesCopied: ["connections.json"], warnings: [] })
+    Promise.resolve({
+      filesCopied: ["connections.json"],
+      warnings: [],
+      safetyCopyDir: "/home/me/.config/termihub/portable-import-safety/x",
+    })
   ),
+  restartAfterBackupRestore: vi.fn(() => Promise.resolve()),
+}));
+
+vi.mock("@/utils/appRestartGuard", () => ({
+  confirmAppRestart: vi.fn(() => Promise.resolve(true)),
 }));
 
 // The shared data-location row reads its folder through this hook; mocking it
@@ -47,7 +56,7 @@ vi.mock("@/services/api", () => ({
 const location = vi.hoisted(() => ({
   value: {
     dir: "/home/me/.config/termihub" as string | null,
-    files: [] as { name: string; present: boolean }[],
+    files: [] as { name: string; label: string; present: boolean }[],
     error: null as string | null,
   },
 }));
@@ -153,8 +162,8 @@ describe("PortableModeSettings", () => {
     location.value = {
       dir: "/data",
       files: [
-        { name: "connections.json", present: true },
-        { name: "embedded_servers.json", present: false },
+        { name: "connections.json", label: "Connections", present: true },
+        { name: "embedded_servers.json", label: "Embedded servers", present: false },
       ],
       error: null,
     };
@@ -169,8 +178,10 @@ describe("PortableModeSettings", () => {
 
     const files = container.querySelector('[data-testid="stored-data-location-files"]');
     const labels = [...(files?.querySelectorAll(".portable-mode__file-label") ?? [])];
-    expect(labels.map((l) => l.textContent)).toEqual(["Connections", "File servers"]);
-    expect(files?.textContent).toContain("embedded_servers.json");
+    expect(labels.map((l) => l.textContent)).toEqual(["Connections"]);
+    expect(files?.textContent).toContain("connections.json");
+    // What is not created yet still shows, on one line (#9837).
+    expect(files?.textContent).toContain("Not created yet: Embedded servers");
   });
 
   it("ends both picker buttons in an ellipsis (#8405)", async () => {
@@ -185,43 +196,30 @@ describe("PortableModeSettings", () => {
     );
   });
 
-  it("renders a structured IPC error's message when export fails (#4104)", async () => {
-    const { open } = await import("@tauri-apps/plugin-dialog");
-    const { exportConfigToPortable } = await import("@/services/api");
-    vi.mocked(open).mockResolvedValueOnce("/target");
-    vi.mocked(exportConfigToPortable).mockRejectedValueOnce({
-      code: "io_error",
-      message: "target directory is read-only",
-    });
+  describe("config migration (#5304, #9837)", () => {
+    const LIVE = "/home/me/.config/termihub";
+    const STICK = "/media/usb/termihub/data";
+    const f = (name: string, label: string, present: boolean) => ({ name, label, present });
 
-    await act(async () => {
-      root.render(<PortableModeSettings />);
-    });
-    await act(async () => {
-      container.querySelector<HTMLButtonElement>('[data-testid="export-config-btn"]')!.click();
-    });
-    await act(async () => {
-      container.querySelector<HTMLButtonElement>('[data-testid="migration-confirm"]')!.click();
-    });
-
-    const result = container.querySelector('[data-testid="migration-result"]');
-    expect(result?.textContent).toContain("target directory is read-only");
-    expect(result?.textContent).not.toContain("[object Object]");
-  });
-
-  describe("config migration (#5304)", () => {
-    async function setup() {
+    async function setup(listings: Record<string, ReturnType<typeof f>[]>) {
       const dialog = await import("@tauri-apps/plugin-dialog");
       const api = await import("@/services/api");
+      const guard = await import("@/utils/appRestartGuard");
+      vi.mocked(api.listConfigFiles).mockImplementation((dir: string) =>
+        Promise.resolve(listings[dir] ?? [])
+      );
       return {
         open: vi.mocked(dialog.open),
         listConfigFiles: vi.mocked(api.listConfigFiles),
         exportConfigToPortable: vi.mocked(api.exportConfigToPortable),
         importConfigFromPortable: vi.mocked(api.importConfigFromPortable),
+        restart: vi.mocked(api.restartAfterBackupRestore),
+        confirmAppRestart: vi.mocked(guard.confirmAppRestart),
       };
     }
 
-    const q = <T extends Element = HTMLElement>(sel: string) => container.querySelector<T>(sel);
+    // The dialogs are portalled to the document body.
+    const q = <T extends Element = HTMLElement>(sel: string) => document.querySelector<T>(sel);
 
     async function clickTestId(testId: string) {
       await act(async () => {
@@ -233,14 +231,18 @@ describe("PortableModeSettings", () => {
       return q<HTMLButtonElement>(`[role="checkbox"][aria-label="${name}"]`)!;
     }
 
+    function rowOf(name: string) {
+      return fileCheckbox(name).closest("label")!;
+    }
+
     async function renderPanel() {
       await act(async () => {
         root.render(<PortableModeSettings />);
       });
     }
 
-    it("a cancelled export dialog lists nothing, opens no dialog and copies nothing", async () => {
-      const m = await setup();
+    it("a cancelled picker lists nothing, opens no dialog and copies nothing", async () => {
+      const m = await setup({});
       m.open.mockResolvedValueOnce(null);
       await renderPanel();
 
@@ -249,245 +251,226 @@ describe("PortableModeSettings", () => {
       expect(m.open).toHaveBeenCalledWith({ directory: true, multiple: false });
       expect(m.listConfigFiles).not.toHaveBeenCalled();
       expect(q('[data-testid="migration-dialog"]')).toBeNull();
-      expect(q('[data-testid="migration-result"]')).toBeNull();
       expect(m.exportConfigToPortable).not.toHaveBeenCalled();
     });
 
-    it("a cancelled import dialog does nothing", async () => {
-      const m = await setup();
-      m.open.mockResolvedValueOnce(null);
+    it("export offers what exists here and marks files already at the destination as replaced", async () => {
+      const m = await setup({
+        [LIVE]: [
+          f("connections.json", "Connections", true),
+          f("automations.json", "Automations", true),
+          f("macros.json", "Macros", false),
+        ],
+        [STICK]: [
+          f("connections.json", "Connections", true),
+          f("automations.json", "Automations", false),
+          f("macros.json", "Macros", false),
+        ],
+      });
+      m.open.mockResolvedValueOnce(STICK);
       await renderPanel();
 
-      await clickTestId("import-config-btn");
+      await clickTestId("export-config-btn");
 
-      expect(m.listConfigFiles).not.toHaveBeenCalled();
+      // Present here: offered and ticked, also when the destination has it.
+      expect(fileCheckbox("connections.json").disabled).toBe(false);
+      expect(fileCheckbox("connections.json").getAttribute("aria-checked")).toBe("true");
+      expect(rowOf("connections.json").textContent).toContain("will be replaced");
+      expect(rowOf("connections.json").textContent).not.toContain("not");
+      expect(fileCheckbox("automations.json").getAttribute("aria-checked")).toBe("true");
+      expect(rowOf("automations.json").textContent).not.toContain("will be replaced");
+      // Missing here: not offered.
+      expect(fileCheckbox("macros.json").disabled).toBe(true);
+      expect(rowOf("macros.json").textContent).toContain("not created yet");
+
+      await clickTestId("migration-confirm");
+
+      expect(m.exportConfigToPortable).toHaveBeenCalledWith(STICK, [
+        "connections.json",
+        "automations.json",
+      ]);
       expect(q('[data-testid="migration-dialog"]')).toBeNull();
-      expect(m.importConfigFromPortable).not.toHaveBeenCalled();
+      expect(q('[data-testid="migration-result"]')!.textContent).toBe(
+        `Copied Connections to ${STICK}.`
+      );
     });
 
-    it("the export picker passes the chosen directory through to the copy", async () => {
-      const m = await setup();
-      m.open.mockResolvedValueOnce("/media/usb/termihub/data");
-      // The destination already holds settings.json, so it is not offered for export.
-      m.listConfigFiles.mockResolvedValueOnce([
-        { name: "connections.json", present: false },
-        { name: "settings.json", present: true },
-      ]);
+    it("says what was copied in plain words", async () => {
+      const m = await setup({
+        [LIVE]: ["a", "b", "c", "d"].map((n) => f(`${n}.json`, n.toUpperCase(), true)),
+      });
+      m.open.mockResolvedValueOnce(STICK);
       m.exportConfigToPortable.mockResolvedValueOnce({
-        filesCopied: ["connections.json", "tunnels.json"],
-        warnings: ["credentials.enc skipped"],
-      });
-      await renderPanel();
-
-      await clickTestId("export-config-btn");
-
-      expect(m.listConfigFiles).toHaveBeenCalledWith("/media/usb/termihub/data");
-      const dialog = q('[data-testid="migration-dialog"]')!;
-      expect(dialog.textContent).toContain("Export config to portable");
-      expect(dialog.textContent).toContain("/media/usb/termihub/data");
-      expect(fileCheckbox("settings.json").disabled).toBe(true);
-
-      // Deselect workspaces.json; the rest of the offered files stay selected.
-      await act(async () => {
-        fileCheckbox("workspaces.json").click();
-      });
-      await clickTestId("migration-confirm");
-
-      expect(m.exportConfigToPortable).toHaveBeenCalledTimes(1);
-      expect(m.exportConfigToPortable).toHaveBeenCalledWith("/media/usb/termihub/data", [
-        "connections.json",
-        "tunnels.json",
-        "embedded_servers.json",
-        "credentials.enc",
-      ]);
-      expect(q('[data-testid="migration-dialog"]')).toBeNull();
-      const result = q('[data-testid="migration-result"]')!;
-      expect(result.getAttribute("data-tone")).toBe("success");
-      expect(result.textContent).toBe(
-        "Copied 2 file(s) to /media/usb/termihub/data (credentials.enc skipped)"
-      );
-    });
-
-    it("uses the first entry when the picker returns an array", async () => {
-      const m = await setup();
-      m.open.mockResolvedValueOnce(["/picked/a", "/picked/b"] as unknown as string);
-      await renderPanel();
-
-      await clickTestId("export-config-btn");
-
-      expect(m.listConfigFiles).toHaveBeenCalledWith("/picked/a");
-    });
-
-    it("toggling a file off and on again changes the import selection", async () => {
-      const m = await setup();
-      m.open.mockResolvedValueOnce("/portable/data");
-      m.listConfigFiles.mockResolvedValueOnce([
-        { name: "connections.json", present: true },
-        { name: "settings.json", present: true },
-        { name: "tunnels.json", present: false },
-      ]);
-      await renderPanel();
-      await clickTestId("import-config-btn");
-
-      // Present files start selected; the missing one is disabled and unselected.
-      expect(fileCheckbox("connections.json").getAttribute("aria-checked")).toBe("true");
-      expect(fileCheckbox("settings.json").getAttribute("aria-checked")).toBe("true");
-      expect(fileCheckbox("tunnels.json").getAttribute("aria-checked")).toBe("false");
-      expect(fileCheckbox("tunnels.json").disabled).toBe(true);
-      expect(q('[data-testid="migration-dialog"]')!.textContent).toContain("not found");
-
-      await act(async () => {
-        fileCheckbox("connections.json").click();
-      });
-      expect(fileCheckbox("connections.json").getAttribute("aria-checked")).toBe("false");
-      await act(async () => {
-        fileCheckbox("settings.json").click();
-      });
-      // Nothing selected: Copy is disabled.
-      expect(q<HTMLButtonElement>('[data-testid="migration-confirm"]')!.disabled).toBe(true);
-
-      await act(async () => {
-        fileCheckbox("connections.json").click();
-      });
-      expect(fileCheckbox("connections.json").getAttribute("aria-checked")).toBe("true");
-      await clickTestId("migration-confirm");
-
-      expect(m.importConfigFromPortable).toHaveBeenCalledWith("/portable/data", [
-        "connections.json",
-      ]);
-    });
-
-    it("cancel in the migration dialog closes it without copying", async () => {
-      const m = await setup();
-      m.open.mockResolvedValueOnce("/portable/data");
-      m.listConfigFiles.mockResolvedValueOnce([{ name: "connections.json", present: true }]);
-      await renderPanel();
-      await clickTestId("import-config-btn");
-      expect(q('[data-testid="migration-dialog"]')).not.toBeNull();
-
-      await clickTestId("migration-cancel");
-
-      expect(q('[data-testid="migration-dialog"]')).toBeNull();
-      expect(m.importConfigFromPortable).not.toHaveBeenCalled();
-      expect(q('[data-testid="migration-result"]')).toBeNull();
-    });
-
-    it("a rejected import renders the failure result and migrates nothing else", async () => {
-      const m = await setup();
-      m.open.mockResolvedValueOnce("/portable/data");
-      m.listConfigFiles.mockResolvedValueOnce([
-        { name: "connections.json", present: true },
-        { name: "settings.json", present: true },
-      ]);
-      m.importConfigFromPortable.mockRejectedValueOnce({
-        code: "io_error",
-        message: "source directory is unreadable",
-      });
-      await renderPanel();
-      await clickTestId("import-config-btn");
-      await clickTestId("migration-confirm");
-
-      expect(m.importConfigFromPortable).toHaveBeenCalledTimes(1);
-      expect(m.importConfigFromPortable).toHaveBeenCalledWith("/portable/data", [
-        "connections.json",
-        "settings.json",
-      ]);
-      expect(m.exportConfigToPortable).not.toHaveBeenCalled();
-
-      const result = q('[data-testid="migration-result"]')!;
-      expect(result.getAttribute("data-tone")).toBe("danger");
-      expect(result.textContent).toBe("source directory is unreadable");
-      expect(result.textContent).not.toContain("Copied");
-
-      // The dialog stays open (not running any more) so the user can retry or cancel.
-      expect(q('[data-testid="migration-dialog"]')).not.toBeNull();
-      const confirm = q<HTMLButtonElement>('[data-testid="migration-confirm"]')!;
-      expect(confirm.disabled).toBe(false);
-      expect(confirm.textContent).toBe("Copy");
-    });
-
-    it("shows Copying… and disables the dialog while the import runs", async () => {
-      const m = await setup();
-      m.open.mockResolvedValueOnce("/portable/data");
-      m.listConfigFiles.mockResolvedValueOnce([{ name: "connections.json", present: true }]);
-      let resolveImport!: (v: { filesCopied: string[]; warnings: string[] }) => void;
-      m.importConfigFromPortable.mockReturnValueOnce(
-        new Promise((r) => {
-          resolveImport = r;
-        })
-      );
-      await renderPanel();
-      await clickTestId("import-config-btn");
-      await clickTestId("migration-confirm");
-
-      const confirm = q<HTMLButtonElement>('[data-testid="migration-confirm"]')!;
-      expect(confirm.textContent).toBe("Copying…");
-      expect(confirm.disabled).toBe(true);
-      expect(q<HTMLButtonElement>('[data-testid="migration-cancel"]')!.disabled).toBe(true);
-      expect(fileCheckbox("connections.json").disabled).toBe(true);
-
-      await act(async () => {
-        resolveImport({ filesCopied: ["connections.json"], warnings: [] });
-      });
-      expect(q('[data-testid="migration-dialog"]')).toBeNull();
-    });
-
-    it("a successful import renders success and closes the dialog", async () => {
-      const m = await setup();
-      m.open.mockResolvedValueOnce("/portable/data");
-      m.listConfigFiles.mockResolvedValueOnce([
-        { name: "connections.json", present: true },
-        { name: "settings.json", present: true },
-      ]);
-      m.importConfigFromPortable.mockResolvedValueOnce({
-        filesCopied: ["connections.json", "settings.json"],
+        filesCopied: ["a.json", "b.json", "c.json", "d.json"],
         warnings: [],
+        safetyCopyDir: null,
       });
       await renderPanel();
-      await clickTestId("import-config-btn");
-
-      expect(q('[data-testid="migration-dialog"]')!.textContent).toContain(
-        "Import config from portable"
-      );
+      await clickTestId("export-config-btn");
       await clickTestId("migration-confirm");
 
-      expect(q('[data-testid="migration-dialog"]')).toBeNull();
-      const result = q('[data-testid="migration-result"]')!;
-      expect(result.getAttribute("data-tone")).toBe("success");
-      expect(result.textContent).toBe("Copied 2 file(s) from /portable/data");
+      const text = q('[data-testid="migration-result"]')!.textContent;
+      expect(text).toBe(`Copied A, B and 2 more to ${STICK}.`);
+      expect(text).not.toContain("file(s)");
+    });
+
+    it("a failed export shows the error in the dialog, which stays open", async () => {
+      const m = await setup({ [LIVE]: [f("connections.json", "Connections", true)] });
+      m.open.mockResolvedValueOnce(STICK);
+      m.exportConfigToPortable.mockRejectedValueOnce({
+        code: "io_error",
+        message: "target directory is read-only",
+      });
+      await renderPanel();
+      await clickTestId("export-config-btn");
+      await clickTestId("migration-confirm");
+
+      expect(q('[data-testid="migration-dialog"]')).not.toBeNull();
+      const error = q('[data-testid="migration-dialog-error"]')!.textContent;
+      expect(error).toContain("target directory is read-only");
+      expect(error).not.toContain("[object Object]");
+      expect(q<HTMLButtonElement>('[data-testid="migration-confirm"]')!.disabled).toBe(false);
     });
 
     it.each(["export-config-btn", "import-config-btn"])(
       "a failed listing of the picked directory renders a failure result (%s)",
       async (button) => {
-        const m = await setup();
+        const m = await setup({});
         m.open.mockResolvedValueOnce("/unreadable");
-        m.listConfigFiles.mockRejectedValueOnce({ code: "io", message: "permission denied" });
+        m.listConfigFiles.mockRejectedValue({ code: "io", message: "permission denied" });
         await renderPanel();
 
         await clickTestId(button);
 
         expect(q('[data-testid="migration-dialog"]')).toBeNull();
-        const result = q('[data-testid="migration-result"]')!;
-        expect(result.getAttribute("data-tone")).toBe("danger");
-        expect(result.textContent).toBe("permission denied");
+        expect(q('[data-testid="migration-result"]')!.textContent).toBe("permission denied");
         expect(m.exportConfigToPortable).not.toHaveBeenCalled();
         expect(m.importConfigFromPortable).not.toHaveBeenCalled();
       }
     );
 
-    it("starting a new migration clears the previous result", async () => {
-      const m = await setup();
-      m.open.mockResolvedValueOnce("/portable/data").mockResolvedValueOnce("/portable/data");
-      m.listConfigFiles.mockResolvedValue([{ name: "connections.json", present: true }]);
-      m.importConfigFromPortable.mockRejectedValueOnce(new Error("boom"));
+    const importListings = {
+      [STICK]: [
+        f("connections.json", "Connections", true),
+        f("schedules.json", "Schedules", true),
+        f("macros.json", "Macros", false),
+      ],
+      [LIVE]: [
+        f("connections.json", "Connections", true),
+        f("schedules.json", "Schedules", false),
+        f("macros.json", "Macros", true),
+      ],
+    };
+
+    it("import offers what is in the folder and never copies before a confirmation", async () => {
+      const m = await setup(importListings);
+      m.open.mockResolvedValueOnce(STICK);
+      await renderPanel();
+      await clickTestId("import-config-btn");
+
+      expect(fileCheckbox("connections.json").getAttribute("aria-checked")).toBe("true");
+      expect(rowOf("connections.json").textContent).toContain("will be replaced");
+      expect(fileCheckbox("macros.json").disabled).toBe(true);
+      expect(rowOf("macros.json").textContent).toContain("not in this folder");
+
+      await clickTestId("migration-confirm");
+
+      // The danger confirmation names what gets replaced and what is added.
+      expect(m.importConfigFromPortable).not.toHaveBeenCalled();
+      expect(q('[data-testid="migration-import-replaces"]')!.textContent).toContain(
+        "replaces your current Connections"
+      );
+      expect(q('[data-testid="migration-import-adds"]')!.textContent).toContain("Schedules");
+    });
+
+    it("cancelling the confirmation imports nothing", async () => {
+      const m = await setup(importListings);
+      m.open.mockResolvedValueOnce(STICK);
       await renderPanel();
       await clickTestId("import-config-btn");
       await clickTestId("migration-confirm");
-      expect(q('[data-testid="migration-result"]')).not.toBeNull();
 
+      await clickTestId("migration-import-confirm-cancel");
+
+      expect(m.importConfigFromPortable).not.toHaveBeenCalled();
+      expect(m.restart).not.toHaveBeenCalled();
+    });
+
+    it("a confirmed import asks the windows, stages the files and restarts", async () => {
+      const m = await setup(importListings);
+      m.open.mockResolvedValueOnce(STICK);
+      await renderPanel();
       await clickTestId("import-config-btn");
-      expect(q('[data-testid="migration-result"]')).toBeNull();
+      await clickTestId("migration-confirm");
+
+      await clickTestId("migration-import-confirm-confirm");
+
+      expect(m.confirmAppRestart).toHaveBeenCalledWith("restoreAndRestart");
+      expect(m.importConfigFromPortable).toHaveBeenCalledWith(STICK, [
+        "connections.json",
+        "schedules.json",
+      ]);
+      expect(m.restart).toHaveBeenCalledTimes(1);
+      expect(m.importConfigFromPortable.mock.invocationCallOrder[0]).toBeLessThan(
+        m.restart.mock.invocationCallOrder[0]
+      );
+    });
+
+    it("a refused restart consent imports nothing", async () => {
+      const m = await setup(importListings);
+      m.confirmAppRestart.mockResolvedValueOnce(false);
+      m.open.mockResolvedValueOnce(STICK);
+      await renderPanel();
+      await clickTestId("import-config-btn");
+      await clickTestId("migration-confirm");
+      await clickTestId("migration-import-confirm-confirm");
+
+      expect(m.importConfigFromPortable).not.toHaveBeenCalled();
+      expect(m.restart).not.toHaveBeenCalled();
+    });
+
+    it("a failed import shows the error in the dialog and does not restart", async () => {
+      const m = await setup(importListings);
+      m.open.mockResolvedValueOnce(STICK);
+      m.importConfigFromPortable.mockRejectedValueOnce(new Error("schedules.json is not valid"));
+      await renderPanel();
+      await clickTestId("import-config-btn");
+      await clickTestId("migration-confirm");
+      await clickTestId("migration-import-confirm-confirm");
+
+      expect(m.restart).not.toHaveBeenCalled();
+      expect(q('[data-testid="migration-dialog-error"]')!.textContent).toContain(
+        "schedules.json is not valid"
+      );
+      expect(q('[data-testid="migration-dialog"]')).not.toBeNull();
+    });
+
+    it("Cancel closes the migration dialog without copying", async () => {
+      const m = await setup(importListings);
+      m.open.mockResolvedValueOnce(STICK);
+      await renderPanel();
+      await clickTestId("import-config-btn");
+
+      await clickTestId("migration-cancel");
+
+      expect(q('[data-testid="migration-dialog"]')).toBeNull();
+      expect(m.importConfigFromPortable).not.toHaveBeenCalled();
+    });
+
+    it("unticking every file disables the confirm button", async () => {
+      const m = await setup(importListings);
+      m.open.mockResolvedValueOnce(STICK);
+      await renderPanel();
+      await clickTestId("import-config-btn");
+
+      await act(async () => {
+        fileCheckbox("connections.json").click();
+      });
+      await act(async () => {
+        fileCheckbox("schedules.json").click();
+      });
+
+      expect(q<HTMLButtonElement>('[data-testid="migration-confirm"]')!.disabled).toBe(true);
     });
   });
 });

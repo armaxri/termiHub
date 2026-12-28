@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useEditorViews } from "@/components/ServiceEditor/editorView";
-import { Button } from "@/components/ui";
+import { Button, TruncatedText } from "@/components/ui";
 import { told, useServiceNextStep } from "@/hooks/useServiceNextStep";
 import { t, tf } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
@@ -85,11 +85,11 @@ export function ServiceRemedies({
       key={step.id}
       variant={step === fix ? "secondary" : "ghost"}
       size="sm"
-      title={step.label}
       onClick={() => fireAndForget(Promise.resolve(take(step)), `${step.id} ${model.id}`)}
       data-testid={`${ids}-next-${step.id}`}
     >
-      <span className="oc-row__step-label">{step.label}</span>
+      {/* The label is the button's name; a cut one shows in the shared tooltip (#9821). */}
+      <TruncatedText className="oc-row__step-label">{step.label}</TruncatedText>
     </Button>
   );
   return (

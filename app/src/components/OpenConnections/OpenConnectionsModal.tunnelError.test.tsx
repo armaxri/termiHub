@@ -186,7 +186,9 @@ describe("OpenConnectionsModal — errored tunnels (#1240)", () => {
     const row = tunnelRows()[0];
     const reason = row.querySelector<HTMLElement>("[data-testid='oc-row-reason']");
     expect(reason?.textContent).toBeTruthy();
-    expect(reason?.getAttribute("title")).toBe(reason?.textContent);
+    // A reason cut to two lines names itself in the shared tooltip (#9821).
+    expect(reason?.hasAttribute("title")).toBe(false);
+    expect(reason?.hasAttribute("data-full-text-tooltip")).toBe(true);
     expect(row.querySelector(".oc-row__state")?.textContent).toBe("Error");
   });
 
@@ -224,6 +226,9 @@ describe("OpenConnectionsModal — errored tunnels (#1240)", () => {
     )!;
     const retry = row.querySelector<HTMLElement>("[data-testid='oc-row-retry']")!;
     expect(fix.className).toContain("ui-btn--secondary");
+    // The step's label is its name; a cut one shows in the shared tooltip (#9821).
+    expect(fix.hasAttribute("title")).toBe(false);
+    expect(fix.querySelector(".oc-row__step-label[data-full-text-tooltip]")).not.toBeNull();
     expect(retry.className).not.toContain("ui-btn--secondary");
     // The fix first, then Retry.
     expect(fix.compareDocumentPosition(retry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
