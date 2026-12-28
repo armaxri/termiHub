@@ -23,3 +23,5 @@ export const hiddenWorkspaceFolders = createHiddenSet();
 export const hiddenNetworkToolRuns = createHiddenSet();
 /** Saved Wake-on-LAN devices (#9686). */
 export const hiddenWolDevices = createHiddenSet();
+/** A file server's requests, cleared from its Activity, by `<serverId>:<seq>` (#9822). */
+export const hiddenAccessLogEntries = createHiddenSet();
