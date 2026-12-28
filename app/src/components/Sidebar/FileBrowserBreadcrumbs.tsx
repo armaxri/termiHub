@@ -17,6 +17,7 @@ import { MIDDLE_TRUNCATION_TAIL_CHARS, splitForMiddleTruncation } from "@/utils/
 import { fileDropClassName, useFileDropTarget } from "@/components/FileList";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { rowTooltipPlacement } from "@/components/ui/rowTooltipPlacement";
 /** Props for {@link CollapsingBreadcrumbs}. */
 export interface CollapsingBreadcrumbsProps {
   /** The path currently shown by the file browser. */
@@ -118,7 +119,7 @@ interface CrumbProps {
    * or a leaf wider than its room (#6396).
    */
   truncated?: boolean;
-  /** Native tooltip of a truncated segment (its name, or the full path for the leaf). */
+  /** Tooltip of a truncated segment (its name, or the full path for the leaf). */
   tooltip?: string;
   /** The filesystem / drive / share root: one marker style for icon and text (#6396). */
   isRoot?: boolean;
@@ -154,30 +155,36 @@ function Crumb({
   );
   const editsPath = isLeaf && !!onEdit;
   return (
-    // eslint-disable-next-line jsx-a11y/role-supports-aria-props -- aria-description is an ARIA 1.3 global attribute the lint does not know yet; a hidden describedby node would split the crumb, and the text is a fixed hint
-    <button
-      ref={setNodeRef}
-      type="button"
-      className={`file-browser__crumb${isRoot ? " file-browser__crumb--root" : ""}${
-        editsPath ? " file-browser__crumb--edit" : ""
-      }${highlight ? ` ${fileDropClassName(highlight)}` : ""}`}
-      onClick={() => (isLeaf ? onEdit?.() : onNavigate(path))}
-      disabled={isLeaf && !onEdit}
-      aria-current={isLeaf ? "location" : undefined}
-      aria-description={editsPath ? "Edit path" : undefined}
-      // A cut segment's visible text is not its name (#7247): name it whole.
-      aria-label={label === "/" ? "Root folder (/)" : truncated ? (text ?? label) : undefined}
-      title={truncated ? tooltip : undefined}
-      // Per-segment id so a drag can target one ancestor (`dragTo`, #4007).
-      data-testid={`${testIdPrefix}-crumb-${label}`}
-      data-drop-highlight={highlight ?? undefined}
-    >
-      <CrumbText
-        label={text ?? label}
-        truncated={truncated}
-        tailChars={isLeaf ? leafTailChars(text ?? label) : undefined}
-      />
-    </button>
+    // A cut segment names itself whole in the shared tooltip (#9874); a whole
+    // one stays quiet. Held shut rather than unwrapped, so the button keeps its
+    // node (and its drop target) as the row folds and unfolds.
+    <Tooltip content={tooltip} side="bottom" open={truncated && tooltip ? undefined : false}>
+      {/* eslint-disable-next-line jsx-a11y/role-supports-aria-props -- aria-description is an ARIA 1.3 global attribute the lint does not know yet; a hidden describedby node would split the crumb, and the text is a fixed hint */}
+      <button
+        ref={setNodeRef}
+        type="button"
+        className={`file-browser__crumb${isRoot ? " file-browser__crumb--root" : ""}${
+          editsPath ? " file-browser__crumb--edit" : ""
+        }${highlight ? ` ${fileDropClassName(highlight)}` : ""}`}
+        onClick={() => (isLeaf ? onEdit?.() : onNavigate(path))}
+        disabled={isLeaf && !onEdit}
+        aria-current={isLeaf ? "location" : undefined}
+        aria-description={editsPath ? "Edit path" : undefined}
+        // A cut segment's visible text is not its name (#7247): name it whole.
+        aria-label={label === "/" ? "Root folder (/)" : truncated ? (text ?? label) : undefined}
+        // The tooltip's text, for the audits and harness that read it (#9874).
+        data-tooltip={truncated ? tooltip : undefined}
+        // Per-segment id so a drag can target one ancestor (`dragTo`, #4007).
+        data-testid={`${testIdPrefix}-crumb-${label}`}
+        data-drop-highlight={highlight ?? undefined}
+      >
+        <CrumbText
+          label={text ?? label}
+          truncated={truncated}
+          tailChars={isLeaf ? leafTailChars(text ?? label) : undefined}
+        />
+      </button>
+    </Tooltip>
   );
 }
 
@@ -226,15 +233,22 @@ function CollapsedCrumbs({
       </Tooltip>
       <DropdownMenuContent align="start" sideOffset={4} data-testid={`${testIdPrefix}-crumb-menu`}>
         {hidden.map((crumb) => (
-          <MenuItem
+          // Each folded folder names its full path beside its row (#9874).
+          <Tooltip
             key={crumb.path}
-            icon={<Folder size={ICON_SIZE.sm} />}
-            onSelect={() => onNavigate(crumb.path)}
-            title={formatPath(crumb.path)}
-            data-testid={`${testIdPrefix}-crumb-menu-${crumb.label}`}
+            content={formatPath(crumb.path)}
+            side="right"
+            placeAt={rowTooltipPlacement}
+            closeOnLeave
           >
-            {crumb.label}
-          </MenuItem>
+            <MenuItem
+              icon={<Folder size={ICON_SIZE.sm} />}
+              onSelect={() => onNavigate(crumb.path)}
+              data-testid={`${testIdPrefix}-crumb-menu-${crumb.label}`}
+            >
+              {crumb.label}
+            </MenuItem>
+          </Tooltip>
         ))}
         {onCopyPath && (
           <>
@@ -347,7 +361,9 @@ export function CollapsingBreadcrumbs({
       ref={observeNav}
       className="file-browser__breadcrumbs"
       aria-label={label}
-      title={formatPath(currentPath)}
+      // The shown path, for the harness that reads which folder is open; not a
+      // tooltip (#9874: a native title here stacked on the crumbs' own).
+      data-path={formatPath(currentPath)}
       data-testid={`${testIdPrefix}-current-path`}
       data-collapsed={hidden.length > 0 ? hidden.length : undefined}
     >

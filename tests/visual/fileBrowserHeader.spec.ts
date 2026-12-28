@@ -63,7 +63,7 @@ interface CellReport {
   leafLines: number;
   /** Visible segment labels ("…" for the fold), in order. */
   labels: string[];
-  /** The leaf segment's own `title` (set only when it is cut, #6396). */
+  /** The leaf segment's tooltip text (set only when it is cut, #6396, #9874). */
   leafTitle: string | null;
   /** The leaf's last characters are fully visible inside the bar (#6396). */
   leafEndVisible: boolean;
@@ -150,7 +150,7 @@ test("the file browser header keeps long paths legible and its actions on one ro
         return {
           id: cell.dataset.testid!.replace("fbg-cell-", ""),
           path: cell.dataset.path!,
-          title: nav.getAttribute("title"),
+          title: nav.getAttribute("data-path"),
           collapsed: nav.hasAttribute("data-collapsed"),
           firstLabel: labels[0] ?? "",
           leafLabel: labels[labels.length - 1] ?? "",
@@ -162,7 +162,7 @@ test("the file browser header keeps long paths legible and its actions on one ro
           leafLines: Math.max(1, Math.round(leafText / lineHeight)),
           copyInBar: !!copy && within(box(copy), box(bar)) && box(copy).width > 2,
           labels,
-          leafTitle: leaf?.getAttribute("title") ?? null,
+          leafTitle: leaf?.getAttribute("data-tooltip") ?? null,
           leafEndVisible:
             !!leaf &&
             (tail
@@ -190,7 +190,7 @@ test("the file browser header keeps long paths legible and its actions on one ro
     for (const c of cells) {
       const where = `${theme} / ${c.id}`;
       expect.soft(c.issues, where).toEqual([]);
-      expect.soft(c.title, `${where}: the full path is the tooltip`).toBe(c.path);
+      expect.soft(c.title, `${where}: the bar shows the full path`).toBe(c.path);
       expect
         .soft(c.leafLabel, `${where}: the leaf folder stays visible`)
         .toBe(c.path.split("/").filter(Boolean).pop());
@@ -613,7 +613,9 @@ test("a cut current folder never shows a bare stub around the minimum width (#72
   const leaf = wideCell.locator(`[data-testid="file-browser-crumb-${wideName}"]`);
   await resize(wide, ellipsisOnlyAt[0]);
   await expect(leaf).toHaveAttribute("aria-label", wideName);
-  await expect(leaf).toHaveAttribute("title", `/srv/${wideName}`);
+  // Its tooltip is the shared one (#9874), never a native title.
+  await expect(leaf).not.toHaveAttribute("title");
+  await expect(leaf).toHaveAttribute("data-tooltip", `/srv/${wideName}`);
   const lone = join(SCREENS, "file-browser-header", "issue-7247-ellipsis-only.png");
   await wideCell.screenshot({ path: lone });
   await testInfo.attach(`#7247 lone "…" at ${ellipsisOnlyAt[0]}px`, {

@@ -13,6 +13,8 @@ vi.mock("@/hooks/useElementWidth", () => ({
 
 import { TooltipProvider } from "@/components/ui";
 import { clearOverrides, setOverride } from "@/services/keybindings";
+import { tooltipOf } from "@/test/tooltip";
+import { offReasonOf } from "@/test/offReason";
 import { openFileBrowserMenuButton, openFileBrowserMoreMenu } from "@/test/fileBrowserMenu";
 import { FileBrowserActions, fitInlineActions, type FileBrowserAction } from "./FileBrowserActions";
 import { buildFileBrowserActions, type FileBrowserActionsInput } from "./fileBrowserHeaderActions";
@@ -503,7 +505,8 @@ describe("file browser menu state and grouping (#5832)", () => {
     // The first row, after the hidden "more above" scroll cue (#6660).
     expect(menu.querySelector(":scope > :not([data-scroll-cue])")).toBe(heading);
     expect(heading.textContent?.trim()).toBe("projects");
-    expect(heading.getAttribute("title")).toBe("/home/user/projects");
+    expect(heading.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(heading)).toBe("/home/user/projects");
     expect(heading.getAttribute("role") ?? "").not.toMatch(/^menuitem/);
     expect(menu.querySelectorAll('[role="separator"]').length).toBe(5);
   });
@@ -517,5 +520,54 @@ describe("file browser menu state and grouping (#5832)", () => {
     expect(trigger.getAttribute("aria-label")).toBe("Sort by: Size, descending");
     expect(el("file-browser-sort-current")?.textContent).toBe("Size");
     expect(el("file-browser-sort-current")?.querySelector(".lucide-chevron-down")).not.toBeNull();
+  });
+});
+
+describe("inline header actions say why they are off (#9874)", () => {
+  const button = (id: string) =>
+    container.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
+
+  it("keeps a greyed Upload reachable and names why in its tooltip", () => {
+    render(
+      buildFileBrowserActions(
+        input({ mode: "session", sessionDown: true, changesUnavailable: "The session is down" })
+      )
+    );
+    const upload = button("file-browser-upload");
+    // Off with a reason: focusable, inert, and described by the reason.
+    expect(upload.disabled).toBe(false);
+    expect(upload.getAttribute("aria-disabled")).toBe("true");
+    expect(offReasonOf(upload)).toBe("The session is down");
+    expect(tooltipOf(upload)).toBe("The session is down");
+  });
+
+  it("shows its own tooltip while on", () => {
+    render(buildFileBrowserActions(input({ mode: "session" })));
+    const upload = button("file-browser-upload");
+    expect(upload.getAttribute("aria-disabled")).toBeNull();
+    expect(offReasonOf(upload)).toBeNull();
+    expect(tooltipOf(upload)).toBe("Upload files…");
+  });
+
+  it("does not run a greyed action on click", () => {
+    const onClick = vi.fn();
+    render([
+      {
+        id: "x",
+        label: "Do it",
+        icon: null,
+        onClick,
+        disabled: true,
+        disabledReason: "Not now",
+        testId: "x-action",
+        group: "view",
+        inline: 0,
+        pinned: true,
+      } as FileBrowserAction,
+    ]);
+    const x = button("x-action");
+    act(() => x.click());
+    expect(onClick).not.toHaveBeenCalled();
+    expect(offReasonOf(x)).toBe("Not now");
   });
 });

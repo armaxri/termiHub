@@ -22,6 +22,9 @@ import {
   DropdownMenuRoot,
   DropdownMenuTrigger,
   MenuItem,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
 } from "./Menu";
 import { Tooltip, TooltipProvider } from "./Tooltip";
 
@@ -190,5 +193,37 @@ describe("ui/Menu: Escape over a tooltip (#6711)", () => {
 
     pressEscape(document.activeElement ?? document);
     expect(q("menu")).toBeNull();
+  });
+});
+
+describe("ui/Menu: a tooltip inside an open sub-menu (#9874)", () => {
+  it("opens on a sub-menu row, though the parent menu does not contain it", () => {
+    act(() =>
+      root.render(
+        <TooltipProvider delayDuration={0}>
+          <DropdownMenuRoot open>
+            <DropdownMenuTrigger asChild>
+              <button type="button">More</button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent data-testid="menu">
+              <MenuSub open>
+                <MenuSubTrigger>Bookmarks</MenuSubTrigger>
+                <MenuSubContent data-testid="sub">
+                  <Tooltip content="/srv/app" data-testid="sub-tip">
+                    <MenuItem data-testid="sub-item">app</MenuItem>
+                  </Tooltip>
+                </MenuSubContent>
+              </MenuSub>
+            </DropdownMenuContent>
+          </DropdownMenuRoot>
+        </TooltipProvider>
+      )
+    );
+    const item = q("sub-item")!;
+    expect(q("menu")!.contains(item)).toBe(false);
+    act(() => {
+      item.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    });
+    expect(q("sub-tip")?.textContent).toContain("/srv/app");
   });
 });

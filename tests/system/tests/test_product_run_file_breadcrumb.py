@@ -15,7 +15,7 @@ even at the minimum width (#6691).
 The grade opens the local file browser five long folders deep, then a short
 current folder (the run's shape), and at the normal and the minimum sidebar
 width checks the current folder is whole and inside the bar, the middle
-folds, the tooltip is the full path and "Copy path" is in the bar. It
+folds, the bar shows the full path and "Copy path" is in the bar. It
 then opens the "…" menu, checks it lists the folded folders in order and
 navigates to one. The copy click itself is graded by the component tests: the
 live run must not overwrite the operator's clipboard. No servers needed.
@@ -79,10 +79,10 @@ def _measured(x: float, width: float, *, text: str = "", sw: float | None = None
 def _bar(*, leaf: dict[str, Any] | None, overflow: bool = True, copy: bool = True,
          title: str = "/deep/" + LEAF, items: list[dict[str, Any]] | None = None) -> dict:
     nav = _measured(10.0, 180.0)
-    nav["title"] = title
     nav["items"] = items or []
     return {
         "nav": nav,
+        "path": title,
         "leaf": leaf,
         "overflow": _measured(12.0, 18.0, text="…") if overflow else None,
         "copy": _measured(192.0, 20.0) if copy else None,
@@ -130,17 +130,17 @@ def test_grade_spilling_segment_fails():
     assert any("spill" in p for p in problems)
 
 
-def test_grade_no_fold_no_copy_wrong_tooltip_fail():
+def test_grade_no_fold_no_copy_wrong_path_fail():
     problems = breadcrumb_problems(
         _bar(leaf=_wrapped_leaf(), overflow=False, copy=False, title="/deep"),
         full="/deep/" + LEAF, leaf=LEAF,
     )
     assert any("'…' button" in p for p in problems)
     assert any("'Copy path'" in p for p in problems)
-    assert any("tooltip" in p for p in problems)
+    assert any("not the full path" in p for p in problems)
 
 
-def test_grade_windows_tooltip_matches_either_separator():
+def test_grade_windows_path_matches_either_separator():
     # A Windows bar may show the path with backslashes (#7960).
     bar = _bar(leaf=_wrapped_leaf(), title="C:\\deep\\" + LEAF)
     assert breadcrumb_problems(bar, full="C:/deep/" + LEAF, leaf=LEAF) == []

@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
-import { Button, InlineStatus, Input, Tooltip } from "@/components/ui";
+import { Button, InlineStatus, Input, Tooltip, TooltipLines } from "@/components/ui";
 import { CollapsingBreadcrumbs } from "./FileBrowserBreadcrumbs";
 import { FileBrowserDrivePicker } from "./FileBrowserDrivePicker";
 import { isImeComposing } from "@/utils/imeComposition";
@@ -255,7 +255,6 @@ export const FileBrowserPathBar = forwardRef<FileBrowserPathBarHandle, FileBrows
             }}
             onBlur={cancel}
             aria-label={`Edit ${label.charAt(0).toLowerCase()}${label.slice(1)}`}
-            title={show(currentPath)}
             data-testid={`${testIdPrefix}-path-input`}
           />
           {error && (
@@ -293,7 +292,14 @@ export const FileBrowserPathBar = forwardRef<FileBrowserPathBarHandle, FileBrows
           formatPath={show}
         />
         {onCopyPath && !disabled && (
-          <Tooltip content={copyPathUnavailable || "Copy path"} side="bottom">
+          // The full path, in its native form, is named here (#9874): the bar
+          // carries no native title of its own over the crumbs.
+          <Tooltip
+            content={
+              copyPathUnavailable || <TooltipLines lines={["Copy path", show(currentPath)]} />
+            }
+            side="bottom"
+          >
             <Button
               variant="ghost"
               size="xs"

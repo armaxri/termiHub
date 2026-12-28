@@ -17,6 +17,7 @@ import type { ToastFailure } from "@/components/ui";
 import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
 import { flushAsync } from "@/test/flushAsync";
+import { tooltipOf } from "@/test/tooltip";
 import { installMemoryStorage } from "@/test/memoryStorage";
 import { createRoot, Root } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
@@ -439,7 +440,9 @@ describe("FileBrowser — mutating/clipboard action feedback (#1399)", () => {
 
     it("copies the current folder and shows its tooltip with native backslashes", async () => {
       await renderLocalAt("C:/Users/me");
-      expect(q("file-browser-current-path").getAttribute("title")).toBe("C:\\Users\\me");
+      // "Copy path" names the folder natively; the bar has no native title (#9874).
+      expect(q("file-browser-current-path").hasAttribute("title")).toBe(false);
+      expect(tooltipOf(q("file-browser-path-copy"))).toBe("Copy path\nC:\\Users\\me");
 
       await act(async () => {
         q("file-browser-path-copy").click();

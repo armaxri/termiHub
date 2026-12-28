@@ -4,6 +4,7 @@
  * path bar (#5541): the sidebar's folding breadcrumbs with an edit mode.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { tooltipOf } from "@/test/tooltip";
 import { act, StrictMode } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { DndContext } from "@dnd-kit/core";
@@ -172,7 +173,7 @@ describe("TransferPane reset effect (#4370)", () => {
     render(listing("/home"), onSelectedChange);
     render(listing("/var/log"), onSelectedChange);
 
-    expect(q("transfer-pane-local-current-path")?.getAttribute("title")).toBe("/var/log");
+    expect(tooltipOf(q("transfer-pane-local-path-copy"))).toBe("Copy path\n/var/log");
   });
 
   it("shows the local pane's Windows path with native backslashes (#7186)", () => {
@@ -181,7 +182,7 @@ describe("TransferPane reset effect (#4370)", () => {
       .mockReturnValue("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
     try {
       render(listing("C:/Users/me"), vi.fn());
-      expect(q("transfer-pane-local-current-path")?.getAttribute("title")).toBe("C:\\Users\\me");
+      expect(tooltipOf(q("transfer-pane-local-path-copy"))).toBe("Copy path\nC:\\Users\\me");
     } finally {
       ua.mockRestore();
     }
@@ -213,7 +214,9 @@ describe("TransferPane path bar (#5541)", () => {
   it("shows the path as breadcrumbs with the full path as the tooltip", () => {
     render(listing("/srv/app/releases"), vi.fn());
     const nav = q("transfer-pane-local-current-path");
-    expect(nav?.getAttribute("title")).toBe("/srv/app/releases");
+    // "Copy path" names the full path; the bar has no native title (#9874).
+    expect(nav?.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(q("transfer-pane-local-path-copy"))).toBe("Copy path\n/srv/app/releases");
     expect(nav?.getAttribute("aria-label")).toBe("Local path");
     const crumbs = Array.from(nav!.querySelectorAll("button")).map((b) => b.dataset.testid);
     expect(crumbs).toEqual([

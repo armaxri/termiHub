@@ -188,11 +188,11 @@ class TestTransferViewLive(
         return ssh_tab
 
     def _pane_path(self, side: str) -> str:
-        """The path a pane shows: its breadcrumb bar's tooltip (#5541)."""
+        """The path a pane shows: its breadcrumb bar's ``data-path`` (#5541, #9874)."""
         bar = f"transfer-pane-{side}-current-path"
         if not self.driver.exists(bar):
             return ""
-        return self.driver.get_attribute(bar, "title") or ""
+        return self.driver.get_attribute(bar, "data-path") or ""
 
     def _point_local_pane(self) -> None:
         # Forward slashes: the local listing accepts them on Windows too (#2683).

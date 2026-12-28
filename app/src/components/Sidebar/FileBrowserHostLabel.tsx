@@ -15,8 +15,8 @@ export interface FileBrowserHostLabelProps {
 /**
  * The file browser's "whose filesystem is this" line (#5623): a distinct icon
  * for this computer vs. a remote host, plus the host's name. At narrow widths
- * the name loses its middle, never its end (#6413), and the full name is the
- * line's tooltip.
+ * the name loses its middle, never its end (#6413), and a cut name names
+ * itself in full in the shared tooltip (#9874), not a native title.
  */
 export function FileBrowserHostLabel({ host }: FileBrowserHostLabelProps) {
   if (!host) return null;
@@ -26,13 +26,12 @@ export function FileBrowserHostLabel({ host }: FileBrowserHostLabelProps) {
       className={`file-browser-host file-browser-host--${host.kind}`}
       data-testid="file-browser-host"
       data-host-kind={host.kind}
-      title={host.label}
     >
       <Icon size={ICON_SIZE.xs} className="file-browser-host__icon" aria-hidden="true" />
       <TruncatedText
         className="file-browser-host__label"
         keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}
-        noTooltip
+        side="bottom"
       >
         {host.label}
       </TruncatedText>

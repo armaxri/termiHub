@@ -113,7 +113,7 @@ test("transfer panes keep long paths legible with the current folder visible", a
           id: cell.dataset.testid!.replace("tpg-cell-", ""),
           path: cell.dataset.path!,
           side: cell.dataset.side!,
-          title: nav.getAttribute("title"),
+          title: nav.getAttribute("data-path"),
           collapsed: nav.hasAttribute("data-collapsed"),
           firstLabel: labels[0] ?? "",
           leafLabel: labels[labels.length - 1] ?? "",
@@ -127,7 +127,7 @@ test("transfer panes keep long paths legible with the current folder visible", a
     for (const c of cells.filter((cell) => !ROOTS.includes(cell.id))) {
       const where = `${theme} / ${c.id}`;
       expect.soft(c.issues, where).toEqual([]);
-      expect.soft(c.title, `${where}: the full path is the tooltip`).toBe(nativePath(c));
+      expect.soft(c.title, `${where}: the bar shows the full path`).toBe(nativePath(c));
       expect
         .soft(c.leafLabel, `${where}: the current folder stays visible`)
         .toBe(c.path.split("/").pop());

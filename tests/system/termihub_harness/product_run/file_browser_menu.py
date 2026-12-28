@@ -61,7 +61,8 @@ def read_menu(driver: Any) -> dict[str, Any]:
 
     return {
         "folder_text": text(MENU_FOLDER),
-        "folder_title": attr(MENU_FOLDER, "title"),
+        # The folder's full path; its tooltip is the shared one now (#9874).
+        "folder_title": attr(MENU_FOLDER, "data-path"),
         "hidden_role": attr(TOGGLE_HIDDEN, "role"),
         "hidden_checked": attr(TOGGLE_HIDDEN, "aria-checked"),
         "cwd_role": attr(GO_TO_CWD, "role"),

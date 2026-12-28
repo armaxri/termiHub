@@ -67,6 +67,8 @@ def measure_breadcrumb(driver: Any, leaf: str) -> dict[str, Any]:
 
     return {
         "nav": driver.measure_element(PATH_BAR, "text"),
+        # The shown path (#9874: no native title on the bar any more).
+        "path": driver.get_attribute(PATH_BAR, "data-path"),
         "leaf": measured(crumb_testid(leaf)),
         "overflow": measured(CRUMB_OVERFLOW),
         "copy": measured(PATH_COPY),
@@ -82,7 +84,7 @@ def breadcrumb_problems(
     The leaf segment exists, reads its whole name, is neither ellipsized nor
     clamped (no horizontal or vertical overflow) and lies inside the bar; no
     visible segment spills past the bar; a path that does not fit
-    (``expect_fold``) folds into a "…" button; the bar's tooltip is the full path; and a "Copy path"
+    (``expect_fold``) folds into a "…" button; the bar shows the full path; and a "Copy path"
     button is rendered inside the sidebar.
     """
     problems: list[str] = []
@@ -106,8 +108,8 @@ def breadcrumb_problems(
     overflow = m.get("overflow")
     if expect_fold and not (overflow and overflow["rect"]["width"] > 2):
         problems.append("a long path does not fold its middle into a '…' button")
-    if not same_path(nav.get("title") or "", full):
-        problems.append(f"the bar's tooltip is {nav.get('title')!r}, not the full path")
+    if not same_path(m.get("path") or "", full):
+        problems.append(f"the bar shows {m.get('path')!r}, not the full path")
     copy = m.get("copy")
     if not copy:
         problems.append("no 'Copy path' button in the bar")
