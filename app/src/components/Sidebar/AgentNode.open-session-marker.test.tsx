@@ -10,6 +10,7 @@ import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { AgentNode } from "./AgentNode";
 import { TooltipProvider } from "@/components/ui";
+import { tooltipOf } from "@/test/tooltip";
 import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/connection";
 import type { AgentDefinitionInfo, AgentSessionInfo } from "@/services/api";
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
@@ -340,7 +341,9 @@ describe("AgentNode — the session an open tab shows (#5960)", () => {
       `[data-testid="agent-session-open-${AGENT_SESSION_ID}"]`
     );
     expect(marker?.classList.contains("tab__state-dot--connected")).toBe(true);
-    expect(marker?.getAttribute("title")).toBe("Connected, open in a tab");
+    // In the shared tooltip, never a native title (#9751).
+    expect(marker?.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(marker ?? null)).toBe("Connected, open in a tab");
     // No bare window glyph any more: the mark is the tab's.
     expect(marker?.querySelector(".lucide-app-window")).toBeNull();
   });

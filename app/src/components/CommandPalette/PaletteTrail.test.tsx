@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { act } from "react";
+import { withTooltip } from "@/test/tooltip";
 import { createRoot, type Root } from "react-dom/client";
 import type { OpenTabPlace } from "@/store/openTabPlaces";
 import type { TerminalTab } from "@/types/terminal";
@@ -140,7 +141,9 @@ function trailOf(entry: PaletteEntry, anotherId?: string): HTMLElement {
   const root = createRoot(container);
   mounted.push(root);
   act(() =>
-    root.render(<PaletteOptionTrail entry={entry} context={context} anotherId={anotherId} />)
+    root.render(
+      withTooltip(<PaletteOptionTrail entry={entry} context={context} anotherId={anotherId} />)
+    )
   );
   return container;
 }

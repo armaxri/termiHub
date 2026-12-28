@@ -138,10 +138,6 @@ const RETIRED_HOSTS = [
  * never grow: a new box is a `Callout`, a pane notice a `PaneNotice`.
  */
 const ALLOWED_TINTS: Record<string, { selectors: string[]; reason: string }> = {
-  "components/Terminal/TabBar.css": {
-    selectors: [".tab__spawned-badge"],
-    reason: "a badge on a tab, not a box",
-  },
   "components/UnencryptedBadge/UnencryptedBadge.css": {
     selectors: [".unencrypted-badge"],
     reason: "an inline state badge, not a box",
