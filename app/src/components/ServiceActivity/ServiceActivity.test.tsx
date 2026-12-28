@@ -136,6 +136,9 @@ describe("a running tunnel", () => {
     expect(q("service-activity-state")!.textContent).toBe("Running");
     expect(q("service-activity-since")!.textContent).toBe(`Since ${formatServiceClock(2000)}`);
     expect(q("service-activity-address")!.textContent).toBe("localhost:15432");
+    // The cut address names itself in the shared tooltip: no native title (#9821).
+    expect(q("service-activity-address")!.hasAttribute("title")).toBe(false);
+    expect(q("service-activity-address")!.querySelector("[title]")).toBeNull();
     expect(q("service-activity-use")!.textContent).toContain("Point your program");
     expect(q("service-activity-reach")!.textContent).toBe("Who reaches it: only this computer.");
     expect(q("service-activity-counter-total")!.textContent).toBe("3");

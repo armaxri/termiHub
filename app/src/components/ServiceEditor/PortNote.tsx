@@ -1,6 +1,7 @@
 import { t, tf } from "@/i18n/catalog";
 import { getPlatform, type Platform } from "@/utils/platform";
 import type { ServiceContext } from "@/utils/serviceModel";
+import { Button } from "@/components/ui";
 import { ServiceEditorWarning } from "./ServiceEditorShell";
 
 /** The first port from `port` on that no service of this computer is set to. */
@@ -57,14 +58,14 @@ export function PortTakenNote({ testId, taken, onUse }: PortTakenNoteProps) {
   return (
     <ServiceEditorWarning testId={`${testId}-port-taken`}>
       {tf("service.editor.portTaken", { port: String(taken.port), name: taken.name })}{" "}
-      <button
-        type="button"
+      <Button
+        variant="link"
         className="service-editor__warning-link"
         onClick={() => onUse(taken.free)}
         data-testid={`${testId}-use-port`}
       >
         {tf("service.next.usePort", { port: String(taken.free) })}
-      </button>
+      </Button>
     </ServiceEditorWarning>
   );
 }

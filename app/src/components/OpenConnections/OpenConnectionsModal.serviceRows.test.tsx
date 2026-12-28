@@ -155,6 +155,10 @@ describe("OpenConnectionsModal — service rows as in Services (#6775)", () => {
     const where = r.querySelector('[data-testid="oc-row-where"]')?.textContent ?? "";
     expect(where.startsWith(AGENT)).toBe(true);
     expect(where).not.toContain("0.0.0.0");
+    // The detail and the machine name it full in the shared tooltip, never a
+    // native title (#9821).
+    expect(r.querySelector(".oc-row__detail")?.hasAttribute("data-full-text-tooltip")).toBe(true);
+    expect(r.querySelector("[title]")).toBeNull();
   });
 
   it("says this computer's address and who reaches it, not the raw bind", async () => {
@@ -179,8 +183,11 @@ describe("OpenConnectionsModal — service rows as in Services (#6775)", () => {
     );
     const traffic = r.querySelector('[data-testid="oc-row-traffic"]');
     expect(traffic?.textContent).toBe(serviceTrafficLine(STATS));
-    // Cut on screen only, then the title has all of it.
-    expect(traffic?.getAttribute("title")).toBe(serviceTrafficLine(STATS));
+    // Cut on screen only, then the shared tooltip has all of it (#9821).
+    expect(traffic?.querySelector("[data-full-text-tooltip]")?.textContent).toBe(
+      serviceTrafficLine(STATS)
+    );
+    expect(r.querySelector("[title]")).toBeNull();
     expect(traffic?.textContent).not.toContain("↑");
   });
 
@@ -341,5 +348,10 @@ describe("OpenConnectionsModal.css — the name keeps its room (#6775)", () => {
     expect(detail.get("flex")).toBe("0 1 auto");
     expect(detail.get("min-width")).toBe("0");
     expect(detail.get("text-overflow")).toBe("ellipsis");
+  });
+
+  it("keeps a reason's two lines as the shared cut label (#9821)", () => {
+    // The shared label is one line; a reason wraps to its two-line clamp.
+    expect(rule(".oc-row__reason.ui-truncate").get("white-space")).toBe("normal");
   });
 });
