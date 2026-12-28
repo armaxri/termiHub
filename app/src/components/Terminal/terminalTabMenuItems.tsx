@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import {
-  Activity,
   ALargeSmall,
+  Cast,
   ClipboardCopy,
   Eraser,
   FileDown,
@@ -332,7 +332,8 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
       kind: "submenu",
       testId: "tab-context-session",
       label: t("terminal.session.menu"),
-      icon: Activity,
+      // Not the pulse: that glyph means Ping only (#8177).
+      icon: Cast,
       items: [],
       content: (
         <>
