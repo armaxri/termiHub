@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act } from "react";
+import { act, createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { commandIcon } from "@/services/commandIcons";
 import { createRoot, Root } from "react-dom/client";
 import { tooltipOf } from "@/test/tooltip";
 import { RemoteDesktopToolbar, type FilesButtonState } from "./RemoteDesktopToolbar";
@@ -195,6 +197,21 @@ describe("RemoteDesktopToolbar", () => {
     expect(cad?.querySelector("svg.lucide-shield-ellipsis")).not.toBeNull();
     expect(cad?.querySelector("svg.lucide-keyboard")).toBeNull();
     expect(container.querySelectorAll("svg.lucide-keyboard")).toHaveLength(1);
+  });
+
+  it("draws Files with its own glyph, never the File browser's folder (#9769)", () => {
+    render({ filesButton: "active", onToggleFiles: vi.fn() });
+    const files = query("remote-desktop-files-btn");
+    const glyph = files?.querySelector("svg");
+    // The same glyph as the palette's "Files" command, from the meaning map.
+    const expected = renderToStaticMarkup(
+      createElement(commandIcon("remote-desktop-toggle-files"))
+    );
+    expect(expected).toContain("lucide-files");
+    expect(glyph?.classList.contains("lucide-files")).toBe(true);
+    for (const taken of ["lucide-folder-open", "lucide-folder-input", "lucide-download"]) {
+      expect(files?.querySelector(`svg.${taken}`), taken).toBeNull();
+    }
   });
 
   it("names the active scale mode on the scaling menu's trigger (#5836, #8477)", () => {
