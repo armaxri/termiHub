@@ -739,7 +739,9 @@ describe("useRemoteDesktopSession", () => {
     expect(toast.info).toHaveBeenCalledWith(
       "Remote desktop not resized",
       expect.objectContaining({
-        description: "The VNC desktop was not resized: resizing is prohibited.",
+        description:
+          "This server doesn't allow its screen size to change. " +
+          "termiHub scales the desktop to fit the tab instead.",
       })
     );
   });
@@ -773,6 +775,21 @@ describe("useRemoteDesktopSession", () => {
       expect(h.get().resizeRefused).toEqual({
         reason: "This server can't change its screen size.",
       });
+    });
+
+    it("gives the toast the same plain reason as the scaling menu (#9889)", async () => {
+      const h = await refused(UNSUPPORTED);
+      const description =
+        "This server can't change its screen size. " +
+        "termiHub scales the desktop to fit the tab instead.";
+      expect(toast.info).toHaveBeenCalledWith(
+        "Remote desktop not resized",
+        expect.objectContaining({ description })
+      );
+      expect(description).toContain(h.get().resizeRefused?.reason ?? "missing");
+      expect(JSON.stringify(vi.mocked(toast.info).mock.calls)).not.toMatch(
+        /RFB|ExtendedDesktopSize/
+      );
     });
 
     it("says when the server does not allow it", async () => {

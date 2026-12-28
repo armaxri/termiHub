@@ -1,5 +1,5 @@
 /**
- * The graphical connect stepper (#5626): Connect → Authenticate → First frame,
+ * The graphical connect stepper (#5626): Connect → Authenticate → Picture,
  * with a jump-host step first for a routed session, and the
  * "via SSH user@host" label read from the connection config.
  */
@@ -10,21 +10,21 @@ const states = (at: Parameters<typeof graphicalStages>[0], tunnelled: boolean) =
   graphicalStages(at, tunnelled).map((s) => `${s.label}:${s.state}`);
 
 describe("graphicalStages", () => {
-  it("walks Connect → Authenticate → First frame for a direct session", () => {
+  it("walks Connect → Authenticate → Picture for a direct session", () => {
     expect(states("connect", false)).toEqual([
       "Connect:active",
       "Authenticate:pending",
-      "First frame:pending",
+      "Picture:pending",
     ]);
     expect(states("authenticate", false)).toEqual([
       "Connect:done",
       "Authenticate:active",
-      "First frame:pending",
+      "Picture:pending",
     ]);
     expect(states("firstFrame", false)).toEqual([
       "Connect:done",
       "Authenticate:done",
-      "First frame:active",
+      "Picture:active",
     ]);
   });
 
@@ -33,13 +33,13 @@ describe("graphicalStages", () => {
       "Jump host:active",
       "Connect:pending",
       "Authenticate:pending",
-      "First frame:pending",
+      "Picture:pending",
     ]);
     expect(states("firstFrame", true)).toEqual([
       "Jump host:done",
       "Connect:done",
       "Authenticate:done",
-      "First frame:active",
+      "Picture:active",
     ]);
   });
 

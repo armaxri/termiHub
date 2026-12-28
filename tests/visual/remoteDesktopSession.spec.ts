@@ -450,6 +450,10 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(match).toHaveAccessibleDescription(
           "This server can't change its screen size."
         );
+        // The toast gives the menu's plain reason, never the protocol name (#9889).
+        const toastText = page.locator("[data-sonner-toast]");
+        await expect(toastText).toContainText("This server can't change its screen size.");
+        await expect(toastText).not.toContainText("ExtendedDesktopSize");
         await match.focus();
         await shoot(page, "toolbar-scale-refused");
       });

@@ -59,8 +59,9 @@ describe("RemoteDesktopFirstFrameOverlay", () => {
     render(false);
     const overlay = q("remote-desktop-overlay-first-frame");
     expect(overlay).not.toBeNull();
-    expect(overlay?.textContent).toContain("Connected, waiting for the first frame");
-    expect(overlay?.textContent).toContain("First frame");
+    expect(overlay?.textContent).toContain("Connected, waiting for the picture");
+    expect(overlay?.textContent).toContain("Picture");
+    expect(overlay?.textContent).not.toMatch(/frame/i);
     expect(q("remote-desktop-overlay-no-frame")).toBeNull();
   });
 

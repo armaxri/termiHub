@@ -13,7 +13,7 @@ const LABELS: Record<GraphicalStep, string> = {
   tunnel: "Jump host",
   connect: "Connect",
   authenticate: "Authenticate",
-  firstFrame: "First frame",
+  firstFrame: "Picture",
 };
 
 /**

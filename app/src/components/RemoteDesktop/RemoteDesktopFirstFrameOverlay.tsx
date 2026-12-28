@@ -159,7 +159,7 @@ export function RemoteDesktopFirstFrameOverlay({
     );
   }
 
-  const status = "Connected, waiting for the first frame…";
+  const status = "Connected, waiting for the picture…";
   return (
     <div className="rd-overlay" data-testid="remote-desktop-overlay-first-frame">
       <ConnectProgress
