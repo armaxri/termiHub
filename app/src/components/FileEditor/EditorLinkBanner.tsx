@@ -102,7 +102,7 @@ export function EditorLinkBanner({
             {newShell ? (
               <SessionNewShellButton
                 onClick={newShell}
-                title="Start a new shell in the session's tab so you can save"
+                tooltip="Start a new shell in the session's tab so you can save"
                 testId="file-editor-link-new-shell"
               />
             ) : (
