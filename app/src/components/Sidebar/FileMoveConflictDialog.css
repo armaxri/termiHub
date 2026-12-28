@@ -4,10 +4,10 @@
   margin-top: var(--spacing-md);
 }
 
-/* A replace that can only write the file in place says so (#9214). */
-.file-move-conflict__in-place {
-  margin: var(--spacing-md) 0 0;
-  color: var(--color-warning);
+/* The in-place warning (#9214) is the shared Callout (#9741); this only
+   spaces it from the message above. */
+.file-move-conflict__callout {
+  margin-top: var(--spacing-md);
 }
 
 /* The existing and the new copy's size and date (#6621), under the message. */

@@ -3092,6 +3092,15 @@ const en = {
   // ... and a failed in-place upload says what it left behind (#9135).
   "transfer.failed.inPlace.note":
     "This server can't replace the file in one step, so the remote file may be left partly written. Retry to finish it.",
+  // ── The conflict prompts' in-place warning (#9214, #9741) ────────────────
+  // Every conflict prompt that would replace a file the server can only
+  // write in place says so, in the same words as the Cancel and failed notes.
+  // {verb} is the lowercase action ("upload", "copy").
+  "transfer.conflict.inPlace.one":
+    "This server can't replace the file in one step. If the {verb} stops, {name} is left partly written.",
+  "transfer.conflict.inPlace":
+    "This server can't replace files in one step. If the {verb} stops, the files it was replacing are left partly written.",
+  // ─────────────────────────────────────────────────────────────────────────
   // A failed download keeps its partial for Retry (#9135); Remove discards it.
   "transfer.failed.kept.note": "{size} kept to resume. Remove discards it.",
   "transfer.failed.kept.diskFull.note":

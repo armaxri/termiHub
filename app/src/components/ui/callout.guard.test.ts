@@ -63,6 +63,8 @@ const RETIRED_CLASSES = [
   "tunnel-chain-preview__note",
   "settings-form__notice--warning",
   "settings-form__notice--info",
+  // The conflict prompts' in-place warning, plain amber text (#9741).
+  "file-move-conflict__in-place",
 ];
 
 /** The files that used to define or render a retired class. */
@@ -125,6 +127,9 @@ const RETIRED_HOSTS = [
   "components/TunnelEditor/TunnelChainPreviewDialog.tsx",
   "styles/settings-form.css",
   "components/DynamicForm/DynamicField.tsx",
+  // #9741
+  "components/Sidebar/FileMoveConflictDialog.css",
+  "components/Sidebar/FileMoveConflictDialog.tsx",
 ];
 
 /**
