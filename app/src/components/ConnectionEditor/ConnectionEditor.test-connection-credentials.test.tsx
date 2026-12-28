@@ -227,6 +227,20 @@ function testedSettings(): Record<string, unknown> {
   return (calls[0][1] as { settings: Record<string, unknown> }).settings;
 }
 
+/** The footer says the test was canceled, and why (#9891). */
+function expectTestCanceledLine(detail: string) {
+  const line = container.querySelector<HTMLElement>(
+    '[data-testid="connection-editor-test-result"]'
+  );
+  expect(line?.textContent).toContain("Test canceled");
+  expect(line?.textContent).toContain(detail);
+  expect(
+    container
+      .querySelector('[data-testid="connection-editor-test"]')
+      ?.getAttribute("data-test-outcome")
+  ).toBe("canceled");
+}
+
 /** Nothing was persisted and no session was opened. */
 function expectNothingPersisted() {
   expect(commandCalls("store_credential")).toHaveLength(0);
@@ -358,7 +372,9 @@ describe("ConnectionEditor — Test Connection credential resolution (#3284)", (
     expect(commandCalls("test_connection")).toHaveLength(0);
     expect(toastError).not.toHaveBeenCalled();
     expect(toastSuccess).not.toHaveBeenCalled();
-    expect(toastInfo).toHaveBeenCalledWith("Connection test canceled.");
+    // The outcome reads in the footer like Cancel test's, not in a toast (#9891).
+    expect(toastInfo).not.toHaveBeenCalled();
+    expectTestCanceledLine("No password entered.");
     expectNothingPersisted();
   });
 
@@ -377,7 +393,8 @@ describe("ConnectionEditor — Test Connection credential resolution (#3284)", (
     expect(requestUnlockOutcome).toHaveBeenCalled();
     expect(commandCalls("test_connection")).toHaveLength(0);
     expect(toastError).not.toHaveBeenCalled();
-    expect(toastInfo).toHaveBeenCalledWith("Connection test canceled.");
+    expect(toastInfo).not.toHaveBeenCalled();
+    expectTestCanceledLine("Saved passwords stayed locked.");
     expectNothingPersisted();
   });
 

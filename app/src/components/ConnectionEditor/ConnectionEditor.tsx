@@ -235,11 +235,22 @@ const LOCAL_ENV_PRECEDENCE_NOTE = {
 };
 
 /**
+ * A field-secret reason, worded for a connect ("Connect canceled — API Token is
+ * required."), as the detail of the footer's "Test canceled" line (#9891).
+ */
+function testCanceledReason(reason: string): string {
+  const prefix = "Connect canceled — ";
+  if (!reason.startsWith(prefix)) return reason;
+  const rest = reason.slice(prefix.length);
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
+/**
  * Thrown from `handleSaveAndConnect` / `handleTest` when the user dismisses a
  * credential prompt (password or store-unlock). Both Buttons suppress their default
  * error toast (`errorToast={false}`), so this rejection lands the Button back at
- * idle — no false success flash — while the handler surfaces its own recoverable
- * `toast.info`. See #1344.
+ * idle — no false success flash. Test shows "Test canceled" in the footer
+ * (#9891); Save and connect explains itself. See #1344.
  */
 class PromptCanceledError extends Error {
   constructor() {
@@ -1290,6 +1301,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   const refusedSave = useRefusedSave(canSave);
   const blockedShown = refusedSave.refused;
   const markSaveRefused = refusedSave.markRefused;
+  // Why the last Save stopped on a declined unlock (#9891): it reads in the
+  // footer's refused-save line, not in a toast. Cleared by the next save and
+  // by any edit.
+  const [saveStoppedReason, setSaveStoppedReason] = useState<string | null>(null);
 
   // Category navigation
   const [activeCategory, setActiveCategory] = useState<EditorCategory>("connection");
@@ -1589,8 +1604,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   const applyOwnSecretClears = useCallback(async (): Promise<boolean> => {
     if (!ownSecrets.hasPendingClears) return true;
     if (!(await ensureCredentialStoreUnlocked({ authMethod: "", fieldSecrets: true }))) {
-      // toast-policy: explains-outcome — nothing is saved, and this says why
-      toast.info(t("savedPasswords.editor.unlockToClearPassword"));
+      setSaveStoppedReason(t("savedPasswords.editor.unlockToClearPassword"));
       return false;
     }
     try {
@@ -1610,6 +1624,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
    */
   const saveAgentDefinition = useCallback(async (): Promise<boolean> => {
     if (!name.trim() || !existingAgent) return false;
+    setSaveStoppedReason(null);
     if (!(await applyOwnSecretClears())) return false;
     const draft = {
       name: name.trim(),
@@ -1670,6 +1685,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     if (!name.trim()) return null;
     if (nameError) return null;
     if (jumpHostValidation.errors.length > 0) return null;
+    setSaveStoppedReason(null);
     if (!(await applyOwnSecretClears())) return null;
 
     if (isAgentTransportMode) {
@@ -1684,8 +1700,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         unticksSave &&
         !(await ensureCredentialStoreUnlocked({ authMethod: "", fieldSecrets: true }))
       ) {
-        // toast-policy: explains-outcome — nothing is saved, and this says why
-        toast.info(t("savedPasswords.editor.unlockToRemovePassword"));
+        setSaveStoppedReason(t("savedPasswords.editor.unlockToRemovePassword"));
         return null;
       }
       if (existingAgent) {
@@ -1716,7 +1731,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     }
 
     // A generated key's passphrase is saved with "Save credentials" on (#7075).
-    if (!(await generatedKey.prepareSave(connSettings))) return null;
+    if (!(await generatedKey.prepareSave(connSettings, setSaveStoppedReason))) return null;
 
     // A typed schema secret other than `password` is written to the credential
     // store on save (#4289), so a locked store is unlocked first (#4429).
@@ -1724,8 +1739,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       hasFieldSecretsToSave(currentTypeInfo?.schema, connSettings) &&
       !(await ensureCredentialStoreUnlocked({ authMethod: "", fieldSecrets: true }))
     ) {
-      // toast-policy: explains-outcome — nothing is saved, and this says why
-      toast.info(t("savedPasswords.editor.unlockToKeepSecrets"));
+      setSaveStoppedReason(t("savedPasswords.editor.unlockToKeepSecrets"));
       return null;
     }
 
@@ -1734,8 +1748,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     // carries only what is left. A locked store is unlocked first.
     if (storedSecrets.hasPendingClears) {
       if (!(await ensureCredentialStoreUnlocked({ authMethod: "", fieldSecrets: true }))) {
-        // toast-policy: explains-outcome — nothing is saved, and this says why
-        toast.info(t("savedPasswords.editor.unlockToClearSecrets"));
+        setSaveStoppedReason(t("savedPasswords.editor.unlockToClearSecrets"));
         return null;
       }
       try {
@@ -2214,6 +2227,28 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       setTestOutcome(null);
     }
   }, [testOutcome, formConfigKey]);
+  // Why a test ended canceled before it ran, e.g. a dismissed prompt (#9891).
+  const [testCanceledDetail, setTestCanceledDetail] = useState<string | undefined>(undefined);
+  // A save stopped on a declined unlock: an edit makes that reason history.
+  useEffect(() => {
+    setSaveStoppedReason(null);
+  }, [formConfigKey]);
+
+  /**
+   * A prompt dismissed during Test ends it as canceled (#9891): the footer
+   * says "Test canceled" with `detail`, like Cancel test does, and no toast.
+   * Returns the error the caller throws.
+   */
+  const cancelTestBeforeProbe = useCallback(
+    (detail: string): PromptCanceledError => {
+      testedConfigRef.current = formConfigKey;
+      setTestFailure(null);
+      setTestCanceledDetail(detail);
+      setTestOutcome("canceled");
+      return new PromptCanceledError();
+    },
+    [formConfigKey]
+  );
 
   const handleTest = useCallback(async () => {
     if (!canSave) {
@@ -2221,6 +2256,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       return;
     }
     setTestOutcome(null);
+    setTestCanceledDetail(undefined);
     // Build the connect config from the live form WITHOUT persisting it — the
     // same routing Save and connect uses (agent-definition → remote-session; a
     // direct connection → its type + config), minus any save.
@@ -2258,9 +2294,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         label: testLabel,
       });
       if (fieldSecrets.status !== "resolved") {
-        // toast-policy: explains-outcome — no test runs, and this says why
-        toast.info(fieldSecrets.reason);
-        throw new PromptCanceledError();
+        throw cancelTestBeforeProbe(testCanceledReason(fieldSecrets.reason));
       }
       config = { ...config, config: fieldSecrets.settings };
       const secret = await resolveConnectSecret({
@@ -2279,11 +2313,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         knownKeyPassphrase: generatedKey.knownPassphrase(fieldSecrets.settings),
       });
       if (secret.status === "canceled") {
-        // Cancel cleanly: no probe ran, so no auth-failure toast. Rethrow so the
-        // async Button returns to idle rather than flashing success.
-        // toast-policy: explains-outcome — no test runs, and this says why
-        toast.info("Connection test canceled.");
-        throw new PromptCanceledError();
+        // Cancel cleanly: no probe ran, so no auth-failure line. The throw
+        // returns the async Button to idle rather than flashing success.
+        throw cancelTestBeforeProbe(
+          secret.at === "unlock" ? "Saved passwords stayed locked." : "No password entered."
+        );
       }
       if (secret.status === "resolved") {
         config = {
@@ -2365,6 +2399,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     formConfigKey,
     generatedKey,
     connections,
+    cancelTestBeforeProbe,
   ]);
 
   // A failed test's line and its "Go to <field>" step (#6645).
@@ -2372,7 +2407,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // The footer's status line takes its own full-width row above the buttons in
   // a narrow footer (#6702), and for a failed test or a blocked save at any
   // width (#8296); a passed test stays beside Test in a wide one.
-  const statusRow = narrowFooter || shownFailure !== null || (blockedShown && saveBlocker !== null);
+  const statusRow =
+    narrowFooter ||
+    shownFailure !== null ||
+    (blockedShown && saveBlocker !== null) ||
+    saveStoppedReason !== null;
   const failureFieldLabel = shownFailure
     ? testFailureFieldLabel(
         isAgentTransportMode ? AGENT_SCHEMA : currentTypeInfo?.schema,
@@ -3412,7 +3451,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
               kind="info"
               message={
                 !blockedShown
-                  ? null
+                  ? saveStoppedReason
                   : renderSaveBlocker(
                       refusedSave.lead,
                       goToStillNeededField,
@@ -3425,7 +3464,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             <InlineStatus
               kind="info"
               message={
-                !blockedShown && !testOutcome && stillNeeded.length > 0 ? (
+                !blockedShown && !saveStoppedReason && !testOutcome && stillNeeded.length > 0 ? (
                   <StillNeededMessage
                     fields={stillNeeded}
                     onGoToField={goToStillNeededField}
@@ -3450,7 +3489,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
                 detail={
                   testOutcome === "success"
                     ? "Nothing was saved."
-                    : (shownFailure?.hint ?? undefined)
+                    : testOutcome === "canceled"
+                      ? testCanceledDetail
+                      : (shownFailure?.hint ?? undefined)
                 }
                 testId="connection-editor-test-result"
               />

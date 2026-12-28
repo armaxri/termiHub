@@ -157,7 +157,12 @@ describe("ConnectionEditor — unticking an agent's Save credentials (#6977)", (
     const updateRemoteAgent = await renderAndSave(true, true);
 
     expect(updateRemoteAgent).not.toHaveBeenCalled();
-    expect(toastInfo).toHaveBeenCalledWith(expect.stringContaining("unlock saved passwords"));
+    // The reason reads in the footer's refused-save line, not in a toast (#9891).
+    expect(toastInfo).not.toHaveBeenCalled();
+    const line = container.querySelector('[data-testid="connection-editor-blocked"]');
+    expect(line?.textContent).toBe(
+      "Not saved — unlock saved passwords to remove the saved password."
+    );
   });
 
   it("needs no unlock when the flag is not being turned off", async () => {

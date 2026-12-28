@@ -327,7 +327,10 @@ describe("ConnectionEditor — stored field secrets (#4431)", () => {
     expect(requestUnlock).toHaveBeenCalledTimes(1);
     expect(commandCalls("clear_field_secrets")).toHaveLength(0);
     expect(commandCalls("save_connection")).toHaveLength(0);
-    expect(toastInfo).toHaveBeenCalled();
+    expect(toastInfo).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-testid="connection-editor-blocked"]')?.textContent).toBe(
+      "Not saved — unlock saved passwords to remove the cleared secrets."
+    );
   });
 
   it("shows nothing while the store cannot list the names", async () => {
