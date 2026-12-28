@@ -59,3 +59,60 @@
 .terminal-search-bar__count--invalid {
   color: var(--color-error);
 }
+
+/* The buttons as one group (#9860): the option toggles (or the Find options
+   menu that stands in for them), Previous, Next and Close. Every button is a
+   28 px icon-only square, so the group never shrinks. */
+.terminal-search-bar__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--spacing-xxs);
+}
+
+/* The Find options "…" menu stands in for the three toggles only in a narrow
+   slot (below). Scoped to the bar so it wins over the .ui-btn display. */
+.terminal-search-bar .terminal-search-bar__options {
+  display: none;
+}
+
+/* A narrow terminal slot (#9860): a split pane, down to the 160 px panel
+   minimum. The field takes its own row and keeps at least 120 px; the count
+   and the buttons share the row under it (the buttons wrap onto a third row
+   only where the count leaves them no room), and the three toggles fold into
+   the one Find options menu, so Previous, Next and Close always stay inside
+   the pane. The bar spans the slot less a small inset on each side. */
+@container terminal-slot (max-width: 359px) {
+  .terminal-search-bar {
+    flex-wrap: wrap;
+    row-gap: var(--spacing-xs);
+    right: var(--spacing-xs);
+    max-width: calc(100% - 2 * var(--spacing-xs));
+  }
+
+  .terminal-search-bar .terminal-search-bar__input {
+    flex: 1 0 100%;
+    width: auto;
+    min-width: 120px;
+  }
+
+  /* Its text's own width, at the row's start: a fixed 15ch slot would crowd
+     the buttons out of a 240 px pane. */
+  .terminal-search-bar__count {
+    flex: 1 0 auto;
+    width: auto;
+    text-align: start;
+  }
+
+  .terminal-search-bar__actions {
+    margin-left: auto;
+  }
+
+  .terminal-search-bar .terminal-search-bar__toggle {
+    display: none;
+  }
+
+  .terminal-search-bar .terminal-search-bar__options {
+    display: inline-flex;
+  }
+}

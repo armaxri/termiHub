@@ -10,6 +10,9 @@
 .terminal-context-trigger {
   position: absolute;
   inset: 0;
+  /* The find bar lays itself out by the slot's width (#9860): a split pane is
+     narrower than the window, so a viewport media query cannot see it. */
+  container: terminal-slot / inline-size;
 }
 
 .terminal-context-trigger--hidden {
