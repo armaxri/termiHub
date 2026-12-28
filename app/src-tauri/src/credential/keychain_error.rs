@@ -81,17 +81,26 @@ pub(crate) fn is_access_denied(error: &KeyringError) -> bool {
 /// (`errSecNotAvailable`, `errSecNoSuchKeychain`, `errSecInvalidKeychain`).
 const UNAVAILABLE_STATUSES: [i32; 3] = [-25291, -25294, -25295];
 
+/// `OSStatus` codes the keychain store of keyring 4 reports as
+/// `NoStorageAccess` although the keychain answered (keyring 3 reported them
+/// as `PlatformFailure`): `wrPermErr`, `errSecInvalidOwnerEdit` and
+/// `errSecDuplicateItem` (#9902).
+const ANSWERED_STATUSES: [i32; 3] = [-61, -25244, ERR_SEC_DUPLICATE_ITEM];
+
 /// Whether the platform store could not be reached at all (#6964): no
 /// storage access (for example no Secret Service on Linux), or a macOS
-/// status saying no keychain is available. Never true for a missing item or
-/// an access denial.
+/// status saying no keychain is available. Never true for a missing item, an
+/// access denial or a status the keychain answered with.
 pub(crate) fn is_unavailable(error: &KeyringError) -> bool {
     if is_access_denied(error) {
         return false;
     }
+    let status = os_status(error);
     match error {
-        KeyringError::NoStorageAccess(_) => true,
-        _ => os_status(error).is_some_and(|code| UNAVAILABLE_STATUSES.contains(&code)),
+        KeyringError::NoStorageAccess(_) => {
+            !status.is_some_and(|code| ANSWERED_STATUSES.contains(&code))
+        }
+        _ => status.is_some_and(|code| UNAVAILABLE_STATUSES.contains(&code)),
     }
 }
 
