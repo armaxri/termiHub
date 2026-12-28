@@ -159,6 +159,7 @@ import {
 } from "@/utils/remoteAgentConfig";
 import { AgentSettingsForm } from "./AgentSettingsForm";
 import { AgentDockerOffNote } from "./AgentDockerOffNote";
+import { AgentTypeLockedNote } from "./AgentTypeLockedNote";
 import {
   AGENT_DOCKER_TYPE_ID,
   agentFeatureEnabled,
@@ -2900,6 +2901,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   const routeSlots: GroupSlot[] =
     routeSections && schemaHasAuthGroup ? [{ key: SSH_AUTH_GROUP_KEY, node: routeSections }] : [];
 
+  // A saved agent connection keeps its type (#9892).
+  const typeLocked = isAgentDefinitionMode && !!existingAgentDef;
+  const typeHintId = `${typeSelectId}-hint`;
+
   const renderConnectionContent = () => (
     <>
       <div className="settings-panel__category">
@@ -2912,9 +2917,19 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             htmlFor={typeSelectId}
             // A preview (experimental) type says what that means and its known
             // limits in one line, instead of an unexplained suffix (#5873).
+            hintId={typeLocked ? typeHintId : undefined}
             hint={
-              selectedTypeIsPreview || typeDropNote || agentDockerOff ? (
+              selectedTypeIsPreview || typeDropNote || agentDockerOff || typeLocked ? (
                 <>
+                  {/* A saved agent connection keeps its type: say so in place,
+                      with the way to another type (#9892). */}
+                  {typeLocked && existingAgent && (
+                    <AgentTypeLockedNote
+                      agentId={existingAgent.id}
+                      agentName={existingAgent.name}
+                      folderId={existingAgentDef?.folderId ?? null}
+                    />
+                  )}
                   {agentDockerOff && existingAgent && (
                     <AgentDockerOffNote agentId={existingAgent.id} />
                   )}
@@ -2939,7 +2954,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
               id={typeSelectId}
               value={selectedType}
               onChange={handleTypeChange}
-              disabled={isAgentDefinitionMode ? !!existingAgentDef : false}
+              disabled={typeLocked}
+              aria-describedby={typeLocked ? typeHintId : undefined}
               aria-label="Type"
               data-testid="connection-editor-type-select"
             >
