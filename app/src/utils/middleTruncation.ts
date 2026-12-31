@@ -362,8 +362,47 @@ export function nameSplitLadder(
     if (next === narrow && cutsWord(text, narrow) && !cutsWord(text, last)) continue;
     if (next.tail !== "" && next.tail.length < last.tail.length) ladder.push(next);
   }
+  if (!first.wholeHead) {
+    for (const next of shorterWordTails(text, ladder[ladder.length - 1])) ladder.push(next);
+  }
   for (const next of shorterHostTails(text, ladder[ladder.length - 1])) ladder.push(next);
   return ladder;
+}
+
+/** A joint between the words of an id-like name (`eu-west`, `eu_west`). */
+const WORD_JOINT = /[-_]/u;
+
+/** The fewest characters a word tail keeps ({@link shorterWordTails}). */
+const WORD_TAIL_MIN_CHARS = 3;
+
+/**
+ * The shorter tails an id-like tail of several words may give way to
+ * (#9979), longest first: it loses one leading word at a time, each starting
+ * after a `-` or `_` (`primary-eu-west` → `eu-west` → `west`). The token cut
+ * keeps the shortest run of whole segments of at least its tail's length, so
+ * a name whose last words are short (`build-primary-eu-west`) keeps three of
+ * them; without these rungs a tight label (a layout designer tab) squeezed
+ * the head to a sliver of its first glyph with no "…" (`tprimary-eu-west`).
+ * A rung starts with a letter and keeps at least
+ * {@link WORD_TAIL_MIN_CHARS} characters, so a date or a number is never cut
+ * (`2026-12-08`, not `12-08`); a tail with a space, a host or an address
+ * keeps its ladder as it was.
+ */
+function shorterWordTails(text: string, last: MiddleTruncationParts): MiddleTruncationParts[] {
+  const tail = Array.from(last.tail);
+  if (tail.length === 0 || tail.some((c) => WHITESPACE.test(c))) return [];
+  if (DOMAIN_TAIL.test(last.tail) || IPV4_TAIL.test(last.tail) || /[@:/.]/u.test(last.tail))
+    return [];
+  const offset = Array.from(text).length - tail.length;
+  const chars = Array.from(text);
+  const rungs: MiddleTruncationParts[] = [];
+  for (let i = 1; i < tail.length; i++) {
+    if (!WORD_JOINT.test(tail[i - 1]) || !/\p{L}/u.test(tail[i])) continue;
+    if (tail.length - i < WORD_TAIL_MIN_CHARS) break;
+    const start = offset + i;
+    rungs.push({ head: chars.slice(0, start).join(""), tail: chars.slice(start).join("") });
+  }
+  return rungs;
 }
 
 /** A dotted host's kept domain and optional port: the tail of a long host. */

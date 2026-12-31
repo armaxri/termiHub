@@ -805,6 +805,41 @@ test("a sibling tail never leaves its head without its ellipsis (#6471)", async 
   expect(problems.some((p) => p.includes('no room for its "…" (#6471)'))).toBe(true);
 });
 
+test("a tail of several short words gives them up before the head is a stub (#9979)", async ({
+  page,
+}) => {
+  await page.goto("/tests/visual/harness/sibling-cuts.html");
+  await page.locator("[data-testid=sibling-cuts-gallery]").waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await settle(page);
+  const problems = await page.evaluate(middleEllipsisProblems);
+  expect(problems.filter((p) => p.includes("build-primary"))).toEqual([]);
+  const rows = await page.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLElement>(".word-tail-cuts__row")).map((row) => {
+      const head = row.querySelector<HTMLElement>(".ui-truncate__head");
+      return {
+        width: Number(row.dataset.width),
+        tail: row.querySelector(".ui-truncate__tail")?.textContent ?? "",
+        cut: !!head && head.scrollWidth > head.clientWidth,
+        headWidth: head?.getBoundingClientRect().width ?? 0,
+      };
+    })
+  );
+  expect(rows).toHaveLength(5);
+  expect(rows.find((r) => r.width === 200)?.cut).toBe(false);
+  // A layout designer tab at a 160px panel: `tprimary-eu-west` before.
+  const tight = rows.find((r) => r.width === 86)!;
+  expect(["eu-west", "west"]).toContain(tight.tail);
+  for (const row of rows.filter((r) => r.cut)) {
+    expect(row.tail, `${row.width}px`).not.toBe("primary-eu-west");
+    // Room for at least a few letters and the "…".
+    expect(row.headWidth, `${row.width}px`).toBeGreaterThan(20);
+  }
+  await page
+    .locator("[data-testid=sibling-cuts-gallery]")
+    .screenshot({ path: join(DIR, "word-tail-cuts.png") });
+});
+
 test("a squeezed head never leaves a gap after its ellipsis (#6484)", async ({ page }) => {
   await page.goto("/tests/visual/harness/sibling-cuts.html");
   await page.locator("[data-testid=sibling-cuts-gallery]").waitFor();
