@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { Modal, Button, SearchInput, EmptyState } from "@/components/ui";
+import { Modal, Button, SearchInput, EmptyState, Tooltip } from "@/components/ui";
 import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
 import { getIconCatalog, IconByName, type IconCatalogEntry } from "@/utils/connectionIcons";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -82,15 +82,19 @@ export function IconPickerDialog({
 
       <div className="icon-picker__grid" data-testid="icon-picker-grid">
         {filtered.slice(0, 200).map((entry) => (
-          <button
-            key={entry.name}
-            className={`icon-picker__cell ${selected === entry.name ? "icon-picker__cell--active" : ""}`}
-            onClick={() => setSelected(entry.name)}
-            title={entry.displayName}
-            data-testid={`icon-picker-cell-${entry.name}`}
-          >
-            <IconByName name={entry.name} size={ICON_SIZE.lg} />
-          </button>
+          // The icon's name in the shared tooltip, on hover and on focus, and
+          // as the cell's accessible name; never a native title (#9896).
+          <Tooltip key={entry.name} content={entry.displayName}>
+            <button
+              type="button"
+              className={`icon-picker__cell ${selected === entry.name ? "icon-picker__cell--active" : ""}`}
+              onClick={() => setSelected(entry.name)}
+              aria-label={entry.displayName}
+              data-testid={`icon-picker-cell-${entry.name}`}
+            >
+              <IconByName name={entry.name} size={ICON_SIZE.lg} />
+            </button>
+          </Tooltip>
         ))}
         {filtered.length === 0 && <EmptyState announce title={noResultsLabel("icons", query)} />}
         {filtered.length > 200 && (

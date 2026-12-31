@@ -314,7 +314,7 @@ export function JumpHostSection({
             variant="ghost"
             size="xs"
             className="jump-host__action"
-            title="Replaces the jump-host chain with the ProxyJump hops of one OpenSSH config entry."
+            tooltip="Replaces the jump-host chain with the ProxyJump hops of one OpenSSH config entry."
             icon={<FileDown size={ICON_SIZE.xs} aria-hidden />}
             onClick={() => setImportOpen(true)}
             data-testid="jump-host-import-open"

@@ -11,7 +11,7 @@ import {
   pickCountLabel,
   type PickNoun,
 } from "@/components/ui";
-import { toast } from "@/components/ui";
+import { toast, Tooltip } from "@/components/ui";
 import type { InventoryHost, SavedConnection } from "@/types/connection";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
@@ -247,7 +247,14 @@ export function FleetOnboardDialog({
         <div className="bulk-ssh-import">
           {sourcePath && (
             <p className="fleet-onboard__source" data-testid="fleet-onboard-source">
-              Reading hosts from <span title={sourcePath}>{pathBaseName(sourcePath)}</span>
+              {/* The file's full path in the shared tooltip, never a native
+                  title (#9896). */}
+              Reading hosts from{" "}
+              <Tooltip content={sourcePath}>
+                <span data-path={sourcePath} data-testid="fleet-onboard-source-file">
+                  {pathBaseName(sourcePath)}
+                </span>
+              </Tooltip>
             </p>
           )}
           <div className="bulk-ssh-import__folder">

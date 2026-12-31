@@ -1,6 +1,6 @@
 import { EmojiPicker, type EmojiPickerListCategoryHeaderProps } from "frimousse";
 import type { EmojiPickerListEmojiProps, EmojiPickerListRowProps } from "frimousse";
-import { Modal, Button, Spinner } from "@/components/ui";
+import { Modal, Button, Spinner, Tooltip } from "@/components/ui";
 import { resolveBundledEmojiData } from "@/utils/emojiPickerData";
 import "./EmojiPickerDialog.css";
 import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
@@ -84,12 +84,14 @@ export function EmojiPickerDialog({ open, onOpenChange, onEmojiSelect }: EmojiPi
             autoFocus
             data-testid="emoji-picker-search"
           />
-          <EmojiPicker.SkinToneSelector
-            className="emoji-picker__skin-tone"
-            aria-label="Change skin tone"
-            title="Change skin tone"
-            data-testid="emoji-picker-skin-tone"
-          />
+          {/* Named in the shared tooltip, on hover and on focus (#9896). */}
+          <Tooltip content="Change skin tone">
+            <EmojiPicker.SkinToneSelector
+              className="emoji-picker__skin-tone"
+              aria-label="Change skin tone"
+              data-testid="emoji-picker-skin-tone"
+            />
+          </Tooltip>
         </div>
         <EmojiPicker.Viewport className="emoji-picker__viewport">
           <EmojiPicker.Loading className="emoji-picker__status">

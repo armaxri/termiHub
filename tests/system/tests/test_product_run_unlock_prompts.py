@@ -379,7 +379,8 @@ class TestProductRunUnlockPrompts(
             try:
                 self.shot(label="passphrase-prompt")
                 description = self.password_prompt_description()
-                tooltip = self.driver.get_attribute("password-prompt-description", "title")
+                # The key name carries its full path for the shared tooltip (#9896).
+                tooltip = self.driver.get_attribute("password-prompt-key", "data-key-path")
                 self.evidence(f"description {description!r}; tooltip {tooltip!r}")
                 problems = key_name_problems(description, tooltip, str(SSH_KEY_PASSPHRASE_PATH))
                 assert not problems, problems

@@ -3082,7 +3082,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
                       variant="ghost"
                       size="xs"
                       className="connection-editor__label-action"
-                      title={
+                      tooltip={
                         isAgentTransportMode
                           ? "Copies host, user, port and key from one OpenSSH config entry. Review before saving."
                           : "Copies host, user, port, key and jump hosts from one OpenSSH config entry. Review before saving."
