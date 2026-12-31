@@ -97,7 +97,10 @@ describe("LayoutTabRow (#8544)", () => {
     render(leaf({ connectionRef: "Gone/old db", title: "old db" }));
     const mark = q("layout-tab-0-0-gone");
     expect(mark).not.toBeNull();
-    expect(mark?.getAttribute("aria-label")).toMatch(/^Deleted connection “old db” · /);
+    // The mark says what the reason line under the row says (#9947).
+    expect(mark?.getAttribute("aria-label")).toBe(
+      "Connection “old db” was deleted. This tab won't open."
+    );
     expect(mark?.className).toContain("tree-row-mark--warning");
   });
 

@@ -185,14 +185,15 @@ describe("LayoutDesigner", () => {
     expect(allText).not.toContain("Panel 2");
   });
 
-  it("shows empty state prompt for empty leaf", () => {
+  it("shows the empty panel's Add connection button for an empty leaf (#9947)", () => {
     const onChange = vi.fn();
     act(() => {
       root.render(withTooltip(<LayoutDesigner layout={leaf()} onChange={onChange} />));
     });
 
     const emptyEl = container.querySelector('[data-testid="layout-leaf-empty"]');
-    expect(emptyEl?.textContent).toContain("Click + to add a connection");
+    expect(emptyEl?.textContent).toContain("No connections in this panel");
+    expect(query("layout-leaf-empty-add-0")?.textContent).toContain("Add connection");
   });
 
   it("shows inline split and add buttons on each leaf", () => {

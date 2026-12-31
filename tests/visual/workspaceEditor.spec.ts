@@ -209,3 +209,46 @@ test("the Add connection picker draws the shared rows (800x600, #9946)", async (
   await expect(inline).toHaveCount(0);
   await shoot("no-hits");
 });
+
+test("the layout designer repairs a deleted connection and fills an empty panel (800x600, #9947)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 600 });
+  await openEditor(page);
+
+  // The deleted connection says why under its row, with its fix, without hovering.
+  const reason = page.locator(id("layout-tab-2-0-reason"));
+  await expect(reason).toContainText("Connection “old db” was deleted. This tab won't open.");
+  await expect(page.locator(id("layout-tab-2-0-pick"))).toHaveText("Pick another connection…");
+  // Each tab has its move handle.
+  await expect(page.locator(id("layout-tab-0-0-grip"))).toBeVisible();
+
+  // A new panel offers Add connection as a button.
+  await page.locator(id("layout-leaf-split-h-0")).click();
+  const add = page.locator(id("layout-leaf-empty-add-1"));
+  await expect(add).toBeVisible();
+  await expect(add).toContainText("Add connection");
+
+  // The new panel's button fits inside it, not cut on its border.
+  const newPanel = (await page.locator(id("layout-leaf-1")).boundingBox())!;
+  const addBox = (await add.boundingBox())!;
+  expect(addBox.x + addBox.width).toBeLessThanOrEqual(newPanel.x + newPanel.width + 0.5);
+
+  const shoot = async (name: string) => {
+    for (const theme of THEMES) {
+      await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+      await page.mouse.move(795, 595);
+      await settle(page);
+      await page.screenshot({
+        path: join(SCREENS, "workspace-editor", `repair-${name}-800x600-${theme}.png`),
+      });
+    }
+  };
+  await shoot("empty-panel");
+  await page.locator(id("layout-tab-3-0-reason")).scrollIntoViewIfNeeded();
+  await shoot("deleted-connection");
+
+  // Pick another connection… opens the Add connection picker.
+  await page.locator(id("layout-tab-3-0-pick")).click();
+  await expect(page.locator(id("connection-picker"))).toBeVisible();
+});

@@ -748,6 +748,10 @@ folder, <kbd>Enter</kbd> opens or closes it, <kbd>F2</kbd> renames it, <kbd>Dele
 deletes it (what it held moves a level up) and the move keys move it among its sibling
 folders.
 
+In the workspace editor's layout designer, a tab moves with the same move keys on its
+handle: past the first or last tab of its panel it moves into the panel before or after.
+Dragging the handle onto another tab or panel moves it there.
+
 ## Automation step keys
 
 In the automation editor, a step's handle (the grip at the start of its row) answers

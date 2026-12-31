@@ -61,6 +61,8 @@ const FILE_CONTEXTS: Record<string, LocalKeyContextId[]> = {
   "components/TransferView/TransferPane.tsx": ["transferList"],
   "components/TransferView/TransferCopyButton.tsx": ["transferList"],
   "components/WorkspaceEditor/WorkspaceEditor.tsx": ["workspaceGroupTab"],
+  // A layout designer tab's handle moves with the shared list reorder keys (#9947).
+  "components/WorkspaceEditor/LayoutTabRow.tsx": ["listRow"],
 };
 
 /**
