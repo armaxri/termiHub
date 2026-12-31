@@ -84,6 +84,9 @@ const STATES = {
   "clipboard-pending":
     "I am editing clipboard text and the remote copied something new: do I notice, and can I take it?",
   "clipboard-files": "The remote copied files and an image: can I bring them to this computer?",
+  "clipboard-empty-send-reason":
+    "The clipboard box is empty: is Send off, and does it say why before I clear the remote's clipboard?",
+  "clipboard-sent": "I sent text to the remote: do I see it worked right where I clicked?",
   reconnecting: "The connection dropped and termiHub retries: how far is it, can I stop it?",
   "session-ended": "The session dropped and no retry runs: what happened, what now?",
   "session-ended-auto-reconnect-off":
@@ -730,6 +733,42 @@ for (const win of CAPTURE_WINDOWS) {
         await page.locator(id("remote-desktop-clipboard-copy-image")).waitFor();
         await restPointer(page);
         await shoot(page, "clipboard-files");
+      });
+
+      test("clipboard panel: empty Send says why, a send confirms in place (#9887)", async ({
+        page,
+      }) => {
+        await openDesktop(page, theme, scenario({ remote_desktop_send_clipboard: true }, DESKTOP));
+        await live(page);
+        await openClipboard(page);
+        await expect(page.locator(id("remote-desktop-clipboard-image"))).toBeVisible();
+        // An empty box has nothing to send: Send is off and its tooltip says why.
+        const send = page.locator(id("remote-desktop-clipboard-send"));
+        await expect(send).toHaveAttribute("aria-disabled", "true");
+        await expect(page.locator(id("remote-desktop-clipboard-copy-text"))).toHaveAttribute(
+          "aria-disabled",
+          "true"
+        );
+        await send.hover();
+        const tip = page.locator(".ui-tooltip__content");
+        await expect(tip).toContainText("Type or paste text to send");
+        // The tooltip floats over the text box by design.
+        await CAPTURES.shoot(page, "clipboard-empty-send-reason", win, theme, "body", [
+          {
+            kind: "text-overlap",
+            match: /Type or paste text to send/,
+            why: "the off-reason tooltip floats over the text box",
+          },
+        ]);
+
+        // With text, Send runs and the popover confirms it under the buttons.
+        await page.locator(id("remote-desktop-clipboard-text")).fill("kubectl get pods -n web");
+        await send.click();
+        await expect(page.locator(id("remote-desktop-clipboard-text-status"))).toHaveText(
+          "Text sent to remote"
+        );
+        await restPointer(page);
+        await shoot(page, "clipboard-sent");
       });
 
       for (const type of ["rdp", "vnc"] as const) {

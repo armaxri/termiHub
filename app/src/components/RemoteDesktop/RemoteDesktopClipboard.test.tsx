@@ -8,6 +8,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import type { RemoteClipboardFile } from "@/types/remoteDesktop";
+import { withTooltip } from "@/test/tooltip";
+import { offReasonOf } from "@/test/offReason";
 
 const hoisted = vi.hoisted(() => ({
   writeText: vi.fn(),
@@ -56,8 +58,8 @@ interface RenderOptions {
 const handlers = {
   onDraftChange: vi.fn(),
   onUsePending: vi.fn(),
-  onSend: vi.fn(async () => {}),
-  onCopyFiles: vi.fn(async () => {}),
+  onSend: vi.fn(async () => true),
+  onCopyFiles: vi.fn(async () => 0),
   onClose: vi.fn(),
 };
 
@@ -69,14 +71,16 @@ async function render({
 }: RenderOptions = {}) {
   await act(async () => {
     root.render(
-      <RemoteDesktopClipboard
-        sessionId="rd-1"
-        viewOnly={viewOnly}
-        draft={draft}
-        pendingRemoteText={pending}
-        files={files}
-        {...handlers}
-      />
+      withTooltip(
+        <RemoteDesktopClipboard
+          sessionId="rd-1"
+          viewOnly={viewOnly}
+          draft={draft}
+          pendingRemoteText={pending}
+          files={files}
+          {...handlers}
+        />
+      )
     );
   });
 }
@@ -166,10 +170,78 @@ describe("RemoteDesktopClipboard", () => {
       byTestId<HTMLButtonElement>("remote-desktop-clipboard-copy-text")?.click();
     });
     expect(hoisted.writeText).toHaveBeenCalledWith("kubectl get pods");
-    expect(hoisted.toastSuccess).toHaveBeenCalledWith(
-      "Text copied to this computer",
-      expect.anything()
+    // Confirmed in the open popover, next to the button (#9887), not in a toast.
+    expect(byTestId("remote-desktop-clipboard-text-status")?.textContent).toBe(
+      "Text copied to this computer"
     );
+    expect(byTestId("remote-desktop-clipboard-text-status")?.getAttribute("role")).toBe("status");
+    expect(hoisted.toastSuccess).not.toHaveBeenCalled();
+    expect(hoisted.toastInfo).not.toHaveBeenCalled();
+  });
+
+  it("confirms a send in place, not in a toast (#9887)", async () => {
+    await render({ draft: "hello" });
+    await act(async () => {
+      byTestId<HTMLButtonElement>("remote-desktop-clipboard-send")?.click();
+    });
+    expect(handlers.onSend).toHaveBeenCalledTimes(1);
+    expect(byTestId("remote-desktop-clipboard-text-status")?.textContent).toBe(
+      "Text sent to remote"
+    );
+    expect(hoisted.toastSuccess).not.toHaveBeenCalled();
+  });
+
+  it("shows nothing in place when the send failed (its failure toasts)", async () => {
+    handlers.onSend.mockResolvedValueOnce(false);
+    await render({ draft: "hello" });
+    await act(async () => {
+      byTestId<HTMLButtonElement>("remote-desktop-clipboard-send")?.click();
+    });
+    expect(byTestId("remote-desktop-clipboard-text-status")?.textContent).toBe("");
+  });
+
+  it("drops the text confirmation once the box changes", async () => {
+    await render({ draft: "hello" });
+    await act(async () => {
+      byTestId<HTMLButtonElement>("remote-desktop-clipboard-send")?.click();
+    });
+    await render({ draft: "hello again" });
+    expect(byTestId("remote-desktop-clipboard-text-status")?.textContent).toBe("");
+  });
+
+  it("confirms the files copy in place with the count (#9887)", async () => {
+    handlers.onCopyFiles.mockResolvedValueOnce(2);
+    await render({ files: FILES });
+    await act(async () => {
+      byTestId<HTMLButtonElement>("remote-desktop-clipboard-copy-files")?.click();
+    });
+    expect(byTestId("remote-desktop-clipboard-files-status")?.textContent).toBe(
+      "2 files copied to this computer — paste into any app"
+    );
+    expect(hoisted.toastSuccess).not.toHaveBeenCalled();
+  });
+
+  it("uses the singular for one copied file", async () => {
+    handlers.onCopyFiles.mockResolvedValueOnce(1);
+    await render({ files: FILES });
+    await act(async () => {
+      byTestId<HTMLButtonElement>("remote-desktop-clipboard-copy-files")?.click();
+    });
+    expect(byTestId("remote-desktop-clipboard-files-status")?.textContent).toBe(
+      "1 file copied to this computer — paste into any app"
+    );
+  });
+
+  it("says in place when no files could be copied", async () => {
+    handlers.onCopyFiles.mockResolvedValueOnce(0);
+    await render({ files: FILES });
+    await act(async () => {
+      byTestId<HTMLButtonElement>("remote-desktop-clipboard-copy-files")?.click();
+    });
+    expect(byTestId("remote-desktop-clipboard-files-status")?.textContent).toBe(
+      "No remote files to paste"
+    );
+    expect(hoisted.toastInfo).not.toHaveBeenCalled();
   });
 
   it("reports a failed copy with its reason", async () => {
@@ -182,12 +254,33 @@ describe("RemoteDesktopClipboard", () => {
     expect(hoisted.toastError).toHaveBeenCalledWith("Couldn't copy the text", expect.anything());
   });
 
-  it("disables the copy when the text box is empty", async () => {
+  it("turns both text actions off with a reason while the box is empty (#9887)", async () => {
     await render({ draft: "" });
-    expect(
-      byTestId<HTMLButtonElement>("remote-desktop-clipboard-copy-text")?.disabled ||
-        byTestId("remote-desktop-clipboard-copy-text")?.getAttribute("aria-disabled") === "true"
-    ).toBe(true);
+    const send = byTestId<HTMLButtonElement>("remote-desktop-clipboard-send")!;
+    const copy = byTestId<HTMLButtonElement>("remote-desktop-clipboard-copy-text")!;
+    expect(send.getAttribute("aria-disabled")).toBe("true");
+    expect(offReasonOf(send)).toContain("Type or paste text to send");
+    expect(copy.getAttribute("aria-disabled")).toBe("true");
+    expect(offReasonOf(copy)).toContain("The box is empty");
+  });
+
+  it("never sends an empty box, which would clear the remote clipboard (#9887)", async () => {
+    await render({ draft: "" });
+    await act(async () => {
+      byTestId<HTMLButtonElement>("remote-desktop-clipboard-send")?.click();
+    });
+    expect(handlers.onSend).not.toHaveBeenCalled();
+    expect(byTestId("remote-desktop-clipboard-text-status")?.textContent).toBe("");
+  });
+
+  it("turns both text actions on once the box holds text", async () => {
+    await render({ draft: "x" });
+    expect(byTestId("remote-desktop-clipboard-send")?.getAttribute("aria-disabled")).not.toBe(
+      "true"
+    );
+    expect(byTestId("remote-desktop-clipboard-copy-text")?.getAttribute("aria-disabled")).not.toBe(
+      "true"
+    );
   });
 
   it("hides every Send in a view-only session but keeps the copies", async () => {
