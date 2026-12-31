@@ -607,6 +607,34 @@ describe("TerminalContextMenu on a link (#8494)", () => {
     expect(q("terminal-context-copy-link")).toBeNull();
   });
 
+  it("leaves the off Copy selection row out under a path, whose own Copy path leads (#9864)", () => {
+    // The minimum window holds the menu whole only without it (#8978).
+    registry.getTerminalSelection.mockReturnValue(undefined);
+    rememberHoveredTerminalLink("t1", {
+      uri: "/work/repo/notes.txt",
+      text: "notes.txt",
+      file: { path: "/work/repo/notes.txt" },
+    });
+    act(() => root.render(<Harness panelId="p1" />));
+    rightClick(q("term")!);
+
+    expect(q("terminal-context-copy-path")).not.toBeNull();
+    expect(q("terminal-context-copy-selection")).toBeNull();
+  });
+
+  it("keeps Copy selection under a link while text is selected (#9864)", () => {
+    registry.getTerminalSelection.mockReturnValue("picked");
+    rememberHoveredTerminalLink("t1", {
+      uri: "https://example.com/x",
+      text: "https://example.com/x",
+    });
+    act(() => root.render(<Harness panelId="p1" />));
+    rightClick(q("term")!);
+
+    expect(q("terminal-context-copy-link")).not.toBeNull();
+    expect(q("terminal-context-copy-selection")!.getAttribute("data-disabled")).toBeNull();
+  });
+
   const hint = (testId: string) =>
     q(testId)!.querySelector(".ui-menu__shortcut")?.textContent ?? undefined;
 
@@ -731,6 +759,16 @@ describe("TerminalContextMenu inside a marked command (#9862)", () => {
     await act(async () => {});
     expect(tracker.getCommandOutput).toHaveBeenCalledWith(command);
     expect(writeText).toHaveBeenCalledWith("alpha\nbeta");
+  });
+
+  it("leaves the off Copy selection row out under a command, whose Copy output leads (#9864)", () => {
+    registry.getTerminalSelection.mockReturnValue(undefined);
+    withXterm(3);
+    act(() => root.render(<Harness />));
+    rightClick(q("term")!);
+
+    expect(q("terminal-context-copy-output")).not.toBeNull();
+    expect(q("terminal-context-copy-selection")).toBeNull();
   });
 
   it("adds nothing when the right-click is outside every marked command", () => {
