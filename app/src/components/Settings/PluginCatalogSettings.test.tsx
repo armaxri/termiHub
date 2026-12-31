@@ -66,6 +66,10 @@ vi.mock("@/store/appStore", () => ({
   useAppStore: <T,>(selector: (s: FakeStoreState) => T): T =>
     selector({ updateSettings, updateSettingsWith, plugins: mockPlugins }),
 }));
+const checkForUpdatesAndOpenMock = vi.fn();
+vi.mock("@/components/UpdateNotification/openUpdatesPage", () => ({
+  checkForUpdatesAndOpen: () => checkForUpdatesAndOpenMock(),
+}));
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 vi.mock("@/components/ui", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/ui")>()),
@@ -367,7 +371,23 @@ describe("PluginCatalogSettings", () => {
     expect(tooltipOf(q("plugin-catalog-native-beta"))).toContain("Enable native plugins");
     expect((q("plugin-catalog-install-beta") as HTMLButtonElement).disabled).toBe(true);
     // The line beside the button gives the one next step, without "ABI" (#9949).
-    expect(q("plugin-catalog-blocked-beta")!.textContent).toBe("Update termiHub to install it.");
+    expect(q("plugin-catalog-blocked-beta")!.textContent).toBe(
+      "Update termiHub to install it. Check for updates"
+    );
+    // The button is described by the next step only, not the link's words.
+    const describedBy = q("plugin-catalog-install-beta")!.getAttribute("aria-describedby")!;
+    expect(document.getElementById(describedBy)!.textContent).toBe(
+      "Update termiHub to install it."
+    );
+    // One click from the card to the update check, in the shared inline link
+    // look of every other next-step line (#9975).
+    const link = q("plugin-catalog-check-updates-beta")!;
+    expect(link.classList.contains("ui-field-link")).toBe(true);
+    checkForUpdatesAndOpenMock.mockClear();
+    act(() => link.click());
+    expect(checkForUpdatesAndOpenMock).toHaveBeenCalledTimes(1);
+    // A cause updating termiHub cannot fix has no such link.
+    expect(q("plugin-catalog-check-updates-alpha")).toBeNull();
 
     type("plugin-catalog-search", "beta things");
     expect(q("plugin-catalog-entry-alpha")).toBeNull();
@@ -415,13 +435,15 @@ describe("PluginCatalogSettings", () => {
     expect(toolchain.dataset.tone).toBe("blocked");
     expect(q("plugin-catalog-abi-eps")).toBeNull();
     expect(q("plugin-catalog-blocked-eps")!.textContent).toBe(reason);
+    // Toolchain mismatch is not fixed by updating: no update link (#9975).
+    expect(q("plugin-catalog-check-updates-eps")).toBeNull();
   });
 
   it("shows an empty index and a load error clearly", async () => {
     fetchIndexMock.mockResolvedValueOnce(result([]));
     render();
     await click("plugin-catalog-load");
-    expect(q("plugin-catalog-empty")!.textContent).toContain("lists no plugins yet");
+    expect(q("plugin-catalog-empty")!.textContent).toContain("No plugins in this index yet");
 
     fetchIndexMock.mockRejectedValueOnce("could not fetch the plugin index: HTTP 404");
     await click("plugin-catalog-load");

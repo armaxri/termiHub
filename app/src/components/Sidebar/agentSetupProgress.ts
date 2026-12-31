@@ -86,7 +86,7 @@ const FAILURE_COPY: Record<AgentSetupFailureKind, { title: string; nextStep: str
   },
   unsupportedArchitecture: {
     title: "No agent for this host's platform",
-    nextStep: "Pick the host's architecture above, or use a local binary built for it.",
+    nextStep: "Pick the host's build under Details, or use an agent file built for its processor.",
   },
   downloadFailed: {
     title: "Could not download the agent",

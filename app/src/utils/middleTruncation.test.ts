@@ -653,3 +653,58 @@ describe("cutMiddle (#8082)", () => {
     expect(cut).toMatch(/^😀+…😀+$/u);
   });
 });
+
+describe("a tail that keeps several words gives way word by word (#9979)", () => {
+  const NAME = "build-primary-eu-west";
+  /** A monospace label: 7px per code point. */
+  const measure = (text: string) => Array.from(text).length * 7;
+  /** What the label draws: the head cut to its room before the tail, with `…`. */
+  const drawn = (head: string, tail: string, room: number) => {
+    const headRoom = room - measure(tail);
+    if (measure(head) <= headRoom) return head + tail;
+    const chars = Math.max(0, Math.floor((headRoom - measure("…")) / 7));
+    const cut = Array.from(head)
+      .slice(0, chars)
+      .join("")
+      .replace(/[\s._-]+$/u, "");
+    return `${cut}…${tail}`;
+  };
+  const within = (text: string, chars: number) =>
+    splitNameAmongSiblingsWithin(text, [text], chars * 7, measure);
+  const ladder = (text: string) =>
+    nameSplitLadder(text, splitNameForMiddleTruncation(text)).map((p) => p.tail);
+
+  it("offers the tail's last words as shorter rungs", () => {
+    expect(splitNameForMiddleTruncation(NAME).tail).toBe("primary-eu-west");
+    expect(ladder(NAME)).toEqual(["primary-eu-west", "eu-west", "west"]);
+    expect(ladder("build-secondary-us-east")).toEqual(["us-east", "east"]);
+    expect(ladder("nightly_backup_frankfurt_eu_west")).toEqual(["eu_west", "west"]);
+  });
+
+  it("keeps a readable head and its … at every width", () => {
+    // A layout designer tab at a 160px panel: `tprimary-eu-west` before.
+    expect(drawn(within(NAME, 13).head, within(NAME, 13).tail, 13 * 7)).toBe("build…eu-west");
+    expect(drawn(within(NAME, 9).head, within(NAME, 9).tail, 9 * 7)).toBe("buil…west");
+    for (let chars = 9; chars < Array.from(NAME).length; chars++) {
+      const cut = within(NAME, chars);
+      const out = drawn(cut.head, cut.tail, chars * 7);
+      expect(NAME.endsWith(cut.tail), `room ${chars}: ${out}`).toBe(true);
+      expect(out.includes("…"), `room ${chars}: ${out}`).toBe(true);
+      expect(out.indexOf("…"), `room ${chars}: ${out}`).toBeGreaterThanOrEqual(MIN_HEAD_READ_CHARS);
+    }
+    // Room for the whole name: nothing is cut.
+    expect(within(NAME, 21).tail).toBe("primary-eu-west");
+  });
+
+  it("gives no rung that is a number, a stub or part of a host", () => {
+    expect(ladder("/var/log/nginx/access.log.2026-12-08")).toEqual(["2026-12-08"]);
+    expect(ladder("zzqx-build-server-frankfurt-0d8db725")).toEqual(["0d8db725"]);
+    expect(ladder("release-pipeline-for-ab-cd")).not.toContain("cd");
+    expect(ladder("socks5://openwrt.lab:1080")).toEqual(["openwrt.lab:1080"]);
+    // Prose keeps its whole-word rungs as before.
+    expect(ladder("Nightly backup of the Frankfurt database replica")).toEqual([
+      "database replica",
+      "replica",
+    ]);
+  });
+});

@@ -156,7 +156,7 @@ describe("AgentSetupDialog Windows support", () => {
     expect(q("agent-setup-source-local-help")).toBeNull();
     // Said once (#6721): the help leaves out the lead that restates the summary.
     expect(q("agent-setup-source-github-help")?.textContent).toBe(
-      "It is the build for the system and processor chosen above. " +
+      "It is built for the system shown above. To pick another build, open Details. " +
         "Pick this unless you were asked to test a build."
     );
     await act(async () => local.click());

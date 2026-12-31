@@ -2235,7 +2235,8 @@ const en = {
   "connection.tunnels.hint":
     "The tunnels through this connection. They are the same as in Services; changes apply at once.",
   "connection.tunnels.showServices": "Show in Services",
-  "connection.tunnels.none": "No tunnels go through this connection yet.",
+  "connection.tunnels.none": "No tunnels through this connection yet",
+  "connection.tunnels.noneHint": "Use New tunnel to forward a port through this connection.",
   "connection.tunnels.new": "New tunnel",
   "connection.tunnels.unsaved": "Tunnels go through a saved connection and are saved on their own.",
   "connection.tunnels.saveAndAdd": "Save and add tunnel",
@@ -2833,7 +2834,7 @@ const en = {
   "choice.agentBinarySource.github.lead":
     "termiHub downloads the agent released with this version of termiHub.",
   "choice.agentBinarySource.github.how":
-    "It is the build for the system and processor chosen above.",
+    "It is built for the system shown above. To pick another build, open Details.",
   "choice.agentBinarySource.github.example": "Pick this unless you were asked to test a build.",
   "choice.agentBinarySource.branch.summary": "A test build of a branch",
   "choice.agentBinarySource.branch.lead":
@@ -2845,7 +2846,7 @@ const en = {
   "choice.agentBinarySource.local.lead":
     "termiHub copies an agent file you already have to the machine.",
   "choice.agentBinarySource.local.how":
-    "It must be built for the system and processor chosen above, or it will not start.",
+    "It must be built for the system shown above, or it will not start.",
   "choice.agentBinarySource.local.example": "No internet here, or an agent you built yourself.",
   // How far each source is trusted, said before it is picked (#7879). A dev
   // build names its dev channel instead of "the released agent".

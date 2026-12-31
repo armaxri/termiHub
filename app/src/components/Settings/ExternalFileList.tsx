@@ -5,7 +5,7 @@ import {
   Toggle,
   Tooltip,
   TruncatedText,
-  EmptyState,
+  ListEmptyState,
   InlineStatus,
   ListRow,
 } from "@/components/ui";
@@ -20,7 +20,7 @@ export interface ExternalFileEntry {
 }
 
 /** Text of the list's empty state, the same in Settings and the agent editor. */
-export const EXTERNAL_FILES_EMPTY_TEXT = "No external connection files configured.";
+export const EXTERNAL_FILES_EMPTY_TEXT = "No external connection files yet";
 
 /** Shown in place when an added path is already in the list (#9679). */
 export const EXTERNAL_FILES_DUPLICATE_TEXT = "That file is already in the list.";
@@ -35,6 +35,11 @@ export interface ExternalFileListProps {
   actions?: ReactNode;
   /** One-line intro under the heading, in the shared description style. */
   intro: ReactNode;
+  /**
+   * The empty list's one sentence on the first step, naming the caller's own
+   * add action ("Use Add file to …").
+   */
+  emptyHint: string;
   /** Content between the intro and the list (e.g. Settings' create prompt). */
   children?: ReactNode;
   /** Add control below the list (e.g. the agent editor's remote path input). */
@@ -61,6 +66,7 @@ export function ExternalFileList({
   heading,
   actions,
   intro,
+  emptyHint,
   children,
   addControl,
   duplicate = false,
@@ -86,7 +92,11 @@ export function ExternalFileList({
       <p className="settings-panel__description">{intro}</p>
       {children}
       {files.length === 0 ? (
-        <EmptyState variant="panel" title={EXTERNAL_FILES_EMPTY_TEXT} />
+        <ListEmptyState
+          title={EXTERNAL_FILES_EMPTY_TEXT}
+          hint={emptyHint}
+          data-testid="external-files-empty"
+        />
       ) : (
         <ul className="settings-panel__file-list" data-testid="external-file-list">
           {files.map((file) => (

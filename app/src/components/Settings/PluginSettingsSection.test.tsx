@@ -213,7 +213,7 @@ describe("PluginSettingsSection (#2000)", () => {
     useAppStore.setState({ plugins: [] });
     await render();
     const empty = query("plugin-settings-empty");
-    expect(empty?.textContent).toContain("No plugins installed yet.");
+    expect(empty?.textContent).toContain("No plugins yet");
     expect(empty?.textContent).not.toContain("settings");
   });
 

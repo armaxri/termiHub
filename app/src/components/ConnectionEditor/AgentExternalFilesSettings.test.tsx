@@ -117,7 +117,7 @@ describe("AgentExternalFilesSettings", () => {
   // #9679: the agent editor draws the same list as Settings ▸ External files.
   it("shows the shared empty state when no files are configured", () => {
     render([], vi.fn());
-    expect(container.textContent).toContain("No external connection files configured.");
+    expect(container.textContent).toContain("No external connection files yet");
     expect(container.querySelector(".ui-empty")).not.toBeNull();
   });
 

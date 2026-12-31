@@ -5,7 +5,8 @@
  * sibling-aware tail itself. A tail that keeps the word the names part by is
  * longer than the plain one; where it would leave the head no room for its
  * first character and "…" (`Kproduction cluster`), the name is cut as it is
- * alone. Each cut name shows itself in full in the shared tooltip (#6462).
+ * alone. A name whose tail keeps several short words (`build-primary-eu-west`)
+ * gives them up one at a time (#9979). Each cut name shows itself in full in the shared tooltip (#6462).
  * Audited, hovered and screenshotted by tests/visual/nameCuts.spec.ts.
  */
 
@@ -23,6 +24,12 @@ const STAGING = "Kubernetes exec for the Frankfurt staging cluster";
 const SIBLINGS = [PROD, STAGING];
 /** Label widths in CSS pixels, from roomy to narrower than `production cluster`. */
 const WIDTHS = [360, 240, 200, 180, 170, 160, 150, 140, 130, 120, 110];
+/**
+ * A name whose tail keeps several short words (#9979): it gives them up one
+ * at a time (`eu-west`, `west`), never squeezing its head to a stray glyph.
+ */
+const WORD_TAIL = "build-primary-eu-west";
+const WORD_TAIL_WIDTHS = [200, 140, 110, 86, 70];
 
 function Gallery(): React.ReactElement {
   return (
@@ -50,6 +57,24 @@ function Gallery(): React.ReactElement {
           </div>
         ))
       )}
+      {WORD_TAIL_WIDTHS.map((width) => (
+        <div
+          key={`word-tail-${width}`}
+          className="word-tail-cuts__row"
+          data-width={width}
+          title={WORD_TAIL}
+          style={{
+            display: "flex",
+            width,
+            overflow: "hidden",
+            whiteSpace: "nowrap",
+            color: "var(--text-primary)",
+            outline: "1px dashed var(--border-primary, #444)",
+          }}
+        >
+          <CutName text={WORD_TAIL} tooltip />
+        </div>
+      ))}
     </div>
   );
 }

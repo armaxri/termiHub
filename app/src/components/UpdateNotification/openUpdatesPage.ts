@@ -10,3 +10,15 @@ import { useAppStore } from "@/store/appStore";
 export function openUpdatesPage(): void {
   useAppStore.getState().openSettingsTab({ category: "updates" });
 }
+
+/**
+ * Run the manual update check and open Settings ▸ Updates, which shows its
+ * result with the download or install action (#8409, #9373). The one action
+ * behind "Get the latest version" on data a newer termiHub saved and the
+ * plugin catalog's "Check for updates" on a plugin that needs a newer
+ * termiHub (#9975).
+ */
+export function checkForUpdatesAndOpen(): void {
+  void useAppStore.getState().checkForUpdates(true);
+  openUpdatesPage();
+}

@@ -81,7 +81,9 @@ describe("RdpTrustSettings", () => {
   it("shows the empty state when nothing is remembered", async () => {
     setup([]);
     await render();
-    expect(query("rdp-trust-empty")).not.toBeNull();
+    expect(query("rdp-trust-empty")?.querySelector(".ui-empty__title")?.textContent).toBe(
+      "No remembered RDP certificates yet"
+    );
     expect(mockedInvoke).toHaveBeenCalledWith("rdp_trust_list");
   });
 

@@ -171,9 +171,12 @@ describe("the tunnels of a connection (#6028, slice 13)", () => {
   it("says when none goes through it, and makes a new one with it chosen", async () => {
     seed([tunnel("t2", "other")]);
     await render("conn-1");
-    expect(byTestId("connection-port-forwarding-empty")!.textContent).toContain(
-      "No tunnels go through this connection yet."
+    const empty = byTestId("connection-port-forwarding-empty")!;
+    expect(empty.className).toContain("ui-empty--panel");
+    expect(empty.querySelector(".ui-empty__title")!.textContent).toBe(
+      "No tunnels through this connection yet"
     );
+    expect(empty.textContent).toContain("Use New tunnel");
     await click(byTestId("connection-port-forwarding-add"));
     expect(byTestId("connection-port-forwarding-add")!.textContent).toBe("New tunnel");
     expect(actions.openTunnelEditorTab).toHaveBeenCalledWith(null, { sshConnectionId: "conn-1" });

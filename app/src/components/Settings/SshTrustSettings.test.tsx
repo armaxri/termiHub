@@ -81,7 +81,9 @@ describe("SshTrustSettings", () => {
   it("shows the empty state when nothing is remembered", async () => {
     setup([]);
     await render();
-    expect(query("ssh-trust-empty")).not.toBeNull();
+    expect(query("ssh-trust-empty")?.querySelector(".ui-empty__title")?.textContent).toBe(
+      "No remembered SSH host keys yet"
+    );
     expect(mockedInvoke).toHaveBeenCalledWith("ssh_trust_list");
   });
 

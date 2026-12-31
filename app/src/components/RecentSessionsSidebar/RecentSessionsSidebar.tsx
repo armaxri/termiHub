@@ -4,7 +4,9 @@ import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
-import { toast, SidebarEmptyState, SidebarSearch } from "@/components/ui";
+import { useProjectedAgents } from "@/store/useProjectedAgents";
+import { FIRST_STEP_ACTIONS } from "@/utils/firstStepActions";
+import { toast, SidebarEmptyState, SidebarSearch, type SidebarEmptyAction } from "@/components/ui";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { useConnectInNewPanel } from "@/components/Sidebar/ConnectMenuItems";
 import { useOpenUnsavedConnection, useQuickConnectDefaults } from "@/hooks/useQuickConnect";
@@ -44,6 +46,9 @@ function entryFields(entry: SessionHistoryEntry): string[] {
  * Recording, deduplication, and eviction live in the store + backend; this
  * panel is the browse-and-reconnect surface.
  */
+/** The header's Quick connect action, which the empty state offers too (#9988). */
+const QUICK_CONNECT_LABEL = "Quick connect…";
+
 /** A history entry's id: its dedup key. */
 function historyKey(entry: SessionHistoryEntry): string {
   return entry.dedupKey;
@@ -56,7 +61,13 @@ export function RecentSessionsSidebar() {
     useAppStore((s) => s.sessionHistory),
     historyKey
   );
-  const { folders } = useProjectedConnections();
+  const { folders, connections } = useProjectedConnections();
+  const { agentDefinitions } = useProjectedAgents();
+  // Anything saved, locally or on an agent (#9988): only then does "Show
+  // connections" lead somewhere other than a second empty list.
+  const hasSavedConnections =
+    connections.length > 0 || Object.values(agentDefinitions).some((defs) => defs.length > 0);
+  const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   const quickConnectDefaults = useQuickConnectDefaults();
   const addConnection = useAppStore((s) => s.addConnection);
   const pinHistoryEntry = useAppStore((s) => s.pinHistoryEntry);
@@ -165,6 +176,31 @@ export function RecentSessionsSidebar() {
     { onDelete: (entry) => handleRemove(entry) }
   );
 
+  // The empty state's first step (#9988). With nothing saved, "Show
+  // connections" would open a second empty list, so it offers the header's own
+  // Quick connect… (the same field, focused) and New connection instead.
+  const showConnectionsAction: SidebarEmptyAction = {
+    label: actionLabel("show-view-connections"),
+    action: "show-view-connections",
+    icon: <Network size={ICON_SIZE.sm} />,
+    onClick: () => revealSidebarView("connections"),
+    testId: "recent-sessions-empty-show-connections",
+  };
+  const quickConnectAction: SidebarEmptyAction = {
+    label: QUICK_CONNECT_LABEL,
+    icon: <MEANING_ICONS.connect size={ICON_SIZE.sm} />,
+    onClick: () => setQuickConnectOpen(true),
+    testId: "recent-sessions-empty-quick-connect",
+  };
+  const { newConnection } = FIRST_STEP_ACTIONS;
+  const newConnectionAction: SidebarEmptyAction = {
+    label: newConnection.label,
+    action: "new-connection",
+    icon: <newConnection.icon size={ICON_SIZE.sm} />,
+    onClick: () => openConnectionEditorTab("new"),
+    testId: "recent-sessions-empty-new-connection",
+  };
+
   return (
     <div ref={rootRef} className="recent-sessions" data-testid="recent-sessions-sidebar">
       {/* The one header order (#8144, #8179): Recent's own action, Quick
@@ -192,7 +228,7 @@ export function RecentSessionsSidebar() {
             : [
                 {
                   id: "quick-connect",
-                  label: "Quick connect…",
+                  label: QUICK_CONNECT_LABEL,
                   icon: <MEANING_ICONS.connect size={ICON_SIZE.sm} />,
                   primary: true,
                   onClick: () => setQuickConnectOpen(true),
@@ -231,13 +267,8 @@ export function RecentSessionsSidebar() {
           icon={History}
           title="No recent sessions yet"
           purpose="Each host you connect to shows up here, so you can reconnect in one click."
-          primaryAction={{
-            label: actionLabel("show-view-connections"),
-            action: "show-view-connections",
-            icon: <Network size={ICON_SIZE.sm} />,
-            onClick: () => revealSidebarView("connections"),
-            testId: "recent-sessions-empty-show-connections",
-          }}
+          primaryAction={hasSavedConnections ? showConnectionsAction : quickConnectAction}
+          secondaryAction={hasSavedConnections ? undefined : newConnectionAction}
           data-testid="recent-sessions-empty"
         />
       ) : filtered.length === 0 ? null : (

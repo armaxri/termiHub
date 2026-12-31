@@ -9,7 +9,7 @@ import type {
   PluginIndexResult,
   PluginIndexSignatureStatus,
 } from "@/types/plugin";
-import { Button, EmptyState, SearchInput, toast } from "@/components/ui";
+import { Button, EmptyState, ListEmptyState, SearchInput, toast } from "@/components/ui";
 import { PluginInstallDialog } from "@/components/Plugins/PluginInstallDialog";
 import { reviewDownloadedPackage } from "@/components/Plugins/pluginDownloadReview";
 import { errorMessage } from "@/utils/errorMessage";
@@ -317,14 +317,16 @@ export function PluginCatalogSettings({
                 data-testid="plugin-catalog-search"
               />
             )}
-            {visible.length === 0 ? (
+            {entries.length === 0 ? (
+              <ListEmptyState
+                title="No plugins in this index yet"
+                hint="Plugins its publisher adds to the index are listed here."
+                data-testid="plugin-catalog-empty"
+              />
+            ) : visible.length === 0 ? (
               <EmptyState
-                announce={entries.length > 0}
-                title={
-                  entries.length === 0
-                    ? "This index lists no plugins yet."
-                    : noResultsLabel("plugins", query)
-                }
+                announce
+                title={noResultsLabel("plugins", query)}
                 data-testid="plugin-catalog-empty"
               />
             ) : (

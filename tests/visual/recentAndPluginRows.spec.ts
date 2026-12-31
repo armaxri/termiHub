@@ -300,7 +300,8 @@ test("plugins: a blocked, failed or crashed row says why under it at rest (#9055
     ],
     [INSTALLED_PLUGIN_IDS.frontendWaiting, "warning", "openSettings", /Frontend \(JavaScript\)/],
     [INSTALLED_PLUGIN_IDS.disabled, "error", "switchOn", /Switched off after 3 crashes/],
-    [INSTALLED_PLUGIN_IDS.invalid, "error", "details", /unknown permission/],
+    // Plain words, never the manifest's raw text (#9976).
+    [INSTALLED_PLUGIN_IDS.invalid, "error", "details", /can't be switched on because/],
   ] as const;
   for (const [pid, tone, step, text] of expected) {
     await expect(line(pid)).toBeVisible();

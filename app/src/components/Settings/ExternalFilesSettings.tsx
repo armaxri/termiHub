@@ -149,6 +149,7 @@ export function ExternalFilesSettings() {
     <div className="settings-panel__category" data-testid="settings-external-files">
       <ExternalFileList
         files={settings.externalConnectionFiles}
+        emptyHint="Use Add file to load connections from a shared JSON file."
         sectionProps={{
           ...saveScope.scopeProps,
           ...settingAnchorProps(settingAnchor("externalConnectionFiles")),

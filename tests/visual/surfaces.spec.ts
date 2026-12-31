@@ -716,7 +716,12 @@ for (const win of WINDOWS) {
           ).toHaveCount(1);
         }
         if (kind === "invalid") {
-          await expect(detail.locator("[data-testid=plugin-detail-invalid-hint]")).toBeVisible();
+          // #9976: plain words lead; the manifest's raw text waits under Details.
+          await expect(detail.locator("[data-testid=plugin-detail-error-summary]")).toHaveText(
+            /can't be switched on because its package is invalid\. Uninstall it/
+          );
+          await expect(detail.locator("[data-testid=plugin-detail-error-details]")).toBeVisible();
+          await expect(detail.getByText("unknown permission")).toBeHidden();
           // #8227: the row's failure mark on the pill and the banner, the crossed octagon.
           await expect(
             detail.locator("[data-testid=plugin-detail-status] svg[data-icon=failure]")
@@ -816,7 +821,9 @@ for (const win of WINDOWS) {
       await report.check("sidebar/remote-agents-empty", "[data-testid=sidebar]");
       for (const [view, button] of [
         ["workspaces", "workspace-empty-new-btn"],
-        ["recent-sessions", "recent-sessions-empty-show-connections"],
+        // Nothing saved yet: its first step is Quick connect, never a second
+        // empty list (#9988).
+        ["recent-sessions", "recent-sessions-empty-quick-connect"],
         ["network-tools", "network-monitors-empty-new"],
       ] as const) {
         await showSidebar(page, view);
@@ -979,7 +986,7 @@ for (const win of WINDOWS) {
       await browse.waitFor();
       await expect(browse.getByRole("heading", { name: "Add a plugin" })).toBeInViewport();
       const settingsEmpty = page.locator("[data-testid=plugin-settings-empty]");
-      await expect(settingsEmpty).toContainText("No plugins installed yet.");
+      await expect(settingsEmpty).toContainText("No plugins yet");
       await expect(settingsEmpty).toContainText(
         "Add one with Browse, From file or From URL below."
       );
@@ -1175,6 +1182,14 @@ for (const win of EMPTY_STATE_WINDOWS) {
           await expectOnlyWelcomePrimary(page, view);
           await report.check(`sidebar/${view}-empty`, "[data-testid=sidebar]");
         }
+        // Recent sessions on a fresh profile starts a connection (#9988).
+        await showSidebar(page, "recent-sessions");
+        await expect(
+          sidebar.locator("[data-testid=recent-sessions-empty-quick-connect]")
+        ).toBeVisible();
+        await expect(
+          sidebar.locator("[data-testid=recent-sessions-empty-show-connections]")
+        ).toHaveCount(0);
         // The views without a screen of their own here keep to the rule too.
         for (const view of ["connections", "services", "automations", "plugins"]) {
           await showSidebar(page, view);

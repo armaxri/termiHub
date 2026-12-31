@@ -17,7 +17,7 @@ import {
   NumberInput,
   Select,
   Toggle,
-  EmptyState,
+  ListEmptyState,
   ListRow,
 } from "@/components/ui";
 import { CustomRuleEditor } from "@/components/Settings/CustomRuleEditor";
@@ -141,8 +141,9 @@ function ConnectionAdditionalRules({ options, onChange }: ConnectionTerminalSett
       {/* Fragment: the rule list is a composite whose controls name themselves. */}
       <>
         {rules.length === 0 && editor?.mode !== "new" ? (
-          <EmptyState
-            title="No connection-specific rules yet. Add one to highlight patterns for this connection only."
+          <ListEmptyState
+            title="No connection-specific rules yet"
+            hint="Use Add rule to highlight patterns for this connection only."
             data-testid="connection-additional-rules-empty"
           />
         ) : null}

@@ -298,7 +298,7 @@ const STATES = {
     "Make a shell termiHub does not detect the default for New terminal (#7896).",
   "general--other-shell-missing": "Notice that the Other shell path cannot start, and why (#7896).",
   "general--plugin-catalog-blocked":
-    "See that a catalog plugin this computer cannot install is held back, not failed (#8239).",
+    "See that a catalog plugin this computer cannot install is held back, not failed (#8239), with one click to the update check (#9975).",
   "general--plugin-catalog-blocked-tooltip":
     "Learn in plain words why a catalog plugin is held back, from the keyboard (#9849).",
   "general--row-actions":
@@ -935,7 +935,11 @@ for (const viewport of WINDOWS) {
         // One cause, one badge and one next step, no "ABI" jargon (#9949).
         await expect(page.locator(id("plugin-catalog-toolchain-kube-native"))).toHaveCount(0);
         await expect(page.locator(id("plugin-catalog-blocked-kube-native"))).toHaveText(
-          "Update termiHub to install it."
+          "Update termiHub to install it. Check for updates"
+        );
+        // One click to the update check, in the shared inline link look (#9975).
+        await expect(page.locator(id("plugin-catalog-check-updates-kube-native"))).toHaveClass(
+          /ui-field-link/
         );
         await page.locator(id("plugin-catalog-entry-kube-native")).scrollIntoViewIfNeeded();
         await shot(page, "general--plugin-catalog-blocked");

@@ -3,6 +3,7 @@ import {
   Button,
   Tooltip,
   EmptyState,
+  ListEmptyState,
   FingerprintText,
   SearchInput,
   toast,
@@ -39,10 +40,10 @@ export interface TrustedIdentityListCopy {
   description: ReactNode;
   /** An optional second note under the description. */
   note?: ReactNode;
-  /** Empty-state title. */
+  /** Empty-state title, "No remembered <things> yet". */
   emptyTitle: string;
-  /** Optional empty-state description. */
-  emptyDescription?: string;
+  /** The empty state's one sentence on how entries get here. */
+  emptyHint: string;
   /** What one remembered item is called, e.g. "host key" or "certificate". */
   itemNoun: string;
   /** Log tag and toast subject for a failed load, e.g. "remembered SSH host keys". */
@@ -190,10 +191,9 @@ export function TrustedIdentityList<H extends TrustedIdentityHost>({
         {loading ? (
           <EmptyState variant="panel" loading />
         ) : hosts.length === 0 ? (
-          <EmptyState
-            variant="panel"
+          <ListEmptyState
             title={copy.emptyTitle}
-            description={copy.emptyDescription}
+            hint={copy.emptyHint}
             data-testid={testIds.emptyTestId}
           />
         ) : shown.length === 0 ? (

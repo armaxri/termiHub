@@ -3326,6 +3326,24 @@ label[data-disabled] {
   white-space: pre;
 }
 
+/* A cut name's head squeezed below its first character and "…" (#9979): the
+   browser never ellipsizes a line's first character, so it would show a
+   sliver of it and no "…" ("tprimary-eu-west"). The gap-closing hook marks
+   it; it then draws "…" alone and keeps that "…"'s width. The tooltip and the
+   DOM keep the whole name. */
+.ui-truncate__head[data-ellipsis-only] {
+  position: relative;
+  visibility: hidden;
+}
+
+.ui-truncate__head[data-ellipsis-only]::after {
+  content: "…";
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: visible;
+}
+
 .ui-truncate__tail {
   flex: 0 0 auto;
   white-space: pre;

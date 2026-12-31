@@ -3,7 +3,15 @@ import { Puzzle } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useKeyedDebouncedCallback } from "@/hooks/useDebounce";
 import type { InstalledPlugin, JsonValue } from "@/types/plugin";
-import { Badge, Button, Callout, EmptyState, InlineStatus, toast } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  Callout,
+  EmptyState,
+  ListEmptyState,
+  InlineStatus,
+  toast,
+} from "@/components/ui";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { ConnectionSettingsForm } from "@/components/DynamicForm";
@@ -211,19 +219,23 @@ export function PluginSettingsSection({ focusPluginId }: PluginSettingsSectionPr
         data-testid="plugin-settings-section"
       >
         <SettingsSectionHeading>Installed plugins</SettingsSectionHeading>
-        <EmptyState
-          variant="panel"
-          title={none ? "No plugins installed yet." : "Installed plugins have no settings."}
-          description={
-            none
-              ? "Add one with Browse, From file or From URL below."
-              : "Switch them on or off, or uninstall them, in the Plugins view."
-          }
+        {none ? (
           // With nothing installed the next step is the "Add a plugin" section
           // below, which the text points at; the sidebar has nothing to show (#8452).
-          action={none ? undefined : <OpenPluginsViewButton />}
-          data-testid="plugin-settings-empty"
-        />
+          <ListEmptyState
+            title="No plugins yet"
+            hint="Add one with Browse, From file or From URL below."
+            data-testid="plugin-settings-empty"
+          />
+        ) : (
+          <EmptyState
+            variant="panel"
+            title="Installed plugins have no settings."
+            description="Switch them on or off, or uninstall them, in the Plugins view."
+            action={<OpenPluginsViewButton />}
+            data-testid="plugin-settings-empty"
+          />
+        )}
       </div>
     );
   }

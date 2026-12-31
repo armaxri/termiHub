@@ -5,6 +5,8 @@ import type { PluginIndexEntryView } from "@/types/plugin";
 import { Badge, Button, Tooltip, type BadgeProps, type BadgeTone } from "@/components/ui";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { FieldLink } from "@/components/ui/FieldLink";
+import { checkForUpdatesAndOpen } from "@/components/UpdateNotification/openUpdatesPage";
 /** Props for {@link PluginCatalogEntryCard}. */
 export interface PluginCatalogEntryCardProps {
   view: PluginIndexEntryView;
@@ -38,6 +40,9 @@ const ABI_NEXT_STEP_DETAIL =
 
 /** The one next step beside the button when the plugin needs a newer termiHub. */
 const ABI_NEXT_STEP = "Update termiHub to install it.";
+
+/** The link after the ABI next step: the one manual update check (#9975). */
+const CHECK_FOR_UPDATES_LABEL = "Check for updates";
 
 /**
  * The line beside the disabled button. The "Needs a newer termiHub" badge
@@ -237,11 +242,23 @@ export function PluginCatalogEntryCard({
         )}
         {showReason && (
           <span
-            id={blockedId}
             className="plugin-catalog__entry-blocked"
             data-testid={`plugin-catalog-blocked-${entry.id}`}
           >
-            {reason}
+            <span id={blockedId}>{reason}</span>
+            {/* Needs a newer termiHub: one click to the update check, in the
+                shared inline link of every next-step line (#9975). */}
+            {!view.abiCompatible && (
+              <>
+                {" "}
+                <FieldLink
+                  onGoToField={checkForUpdatesAndOpen}
+                  testId={`plugin-catalog-check-updates-${entry.id}`}
+                >
+                  {CHECK_FOR_UPDATES_LABEL}
+                </FieldLink>
+              </>
+            )}
           </span>
         )}
         <Button

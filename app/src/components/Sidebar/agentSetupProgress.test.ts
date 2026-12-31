@@ -70,6 +70,16 @@ describe("setupFailureView (#6647)", () => {
   });
 });
 
+describe("unsupported architecture next step (#9973)", () => {
+  it("points at the build under Details and says agent file", () => {
+    const { nextStep } = setupFailureView("unsupportedArchitecture", "x");
+    expect(nextStep).toBe(
+      "Pick the host's build under Details, or use an agent file built for its processor."
+    );
+    expect(nextStep).not.toMatch(/binary|above/);
+  });
+});
+
 describe("setupFailureKindOfError (#6647)", () => {
   it("reads a rejected sign-in from the error code", () => {
     expect(setupFailureKindOfError({ code: "auth_failed", message: "denied" })).toBe(
