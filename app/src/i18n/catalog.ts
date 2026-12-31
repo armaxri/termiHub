@@ -2041,6 +2041,7 @@ const en = {
   // The run items of a multi-selection's row menu (#9818), worded as Connect N.
   "service.bulk.start": "Start {count}",
   "service.bulk.stop": "Stop {count}",
+  "service.bulk.pause": "Pause {count}",
   "service.bulk.restart": "Restart {count}",
   "service.bulk.withRest": "{action} ({rest})",
   "service.bulk.alreadyRunning.one": "1 is already running",
