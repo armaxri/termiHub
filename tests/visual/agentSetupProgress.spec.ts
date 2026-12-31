@@ -220,7 +220,7 @@ for (const viewport of WINDOWS) {
             }
             case "unsupported": {
               const warning = page.locator(id("agent-setup-arch-warning"));
-              await expect(warning).toContainText("no agent is built for Linux / riscv64");
+              await expect(warning).toContainText("no agent is built for Linux on riscv64");
               await expect(page.locator(id("agent-setup-arch-select"))).toHaveAttribute(
                 "data-value",
                 ""
