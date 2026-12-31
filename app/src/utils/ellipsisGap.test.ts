@@ -263,3 +263,32 @@ describe("a head too narrow for its first character and … (#7247)", () => {
     expect(head.style.minWidth).toBe("");
   });
 });
+
+describe("a name's head squeezed below its first character and … (#9979)", () => {
+  it("draws … alone instead of a stray glyph, and never narrower than that …", () => {
+    stubLayout();
+    // The tail took the label: the row gives the head 4px, less than "b…".
+    const { head, tail } = label("build-", 4);
+    tail.dataset.cut = "word";
+    Object.defineProperty(head.parentElement!, "clientWidth", { value: 40, configurable: true });
+    closeEllipsisGap(tail);
+    expect(head.hasAttribute("data-ellipsis-only")).toBe(true);
+    expect(head.style.minWidth).toBe("6px");
+
+    // Room for `build…` again: the browser draws it, the mark goes.
+    head.getBoundingClientRect = () => rect(100, 40);
+    Object.defineProperty(head, "clientWidth", { value: 40, configurable: true });
+    Object.defineProperty(head.parentElement!, "clientWidth", { value: 200 });
+    closeEllipsisGap(tail);
+    expect(head.hasAttribute("data-ellipsis-only")).toBe(false);
+  });
+
+  it("leaves a word-cut head alone that has room for its start and …", () => {
+    stubLayout();
+    const { head, tail } = label("Production database replica ", 70);
+    tail.dataset.cut = "word";
+    Object.defineProperty(head.parentElement!, "clientWidth", { value: 200 });
+    closeEllipsisGap(tail);
+    expect(head.hasAttribute("data-ellipsis-only")).toBe(false);
+  });
+});
