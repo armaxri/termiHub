@@ -1,12 +1,14 @@
 /**
  * Opened for an agent too old to connect, the setup dialog keeps the step's
  * words: "Update agent on …", an Update button and the versions it moves
- * between (#7127). Opened to set up a new agent it is unchanged.
+ * between (#7127). It opens with the same Installed → Available block as the
+ * Update agent confirm, with the setup fields folded under Details (#9962).
+ * Opened to set up a new agent it is unchanged.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
-import { AgentSetupDialog, agentUpdateVersions } from "./AgentSetupDialog";
+import { AgentSetupDialog } from "./AgentSetupDialog";
 import { withTooltip } from "@/test/tooltip";
 import type { RemoteArchInfo } from "@/services/api";
 import type { RemoteAgentDefinition } from "@/types/connection";
@@ -93,14 +95,6 @@ function byTestId(id: string): HTMLElement | null {
   return document.querySelector(`[data-testid="${id}"]`);
 }
 
-describe("agentUpdateVersions", () => {
-  it("names both versions when the installed one is known, else the new one", () => {
-    expect(agentUpdateVersions("0.2.1", "0.4.0")).toBe("v0.2.1 → v0.4.0");
-    expect(agentUpdateVersions(null, "0.4.0")).toBe("v0.4.0");
-    expect(agentUpdateVersions("0.2.1", null)).toBeNull();
-  });
-});
-
 describe("AgentSetupDialog update mode (#7127)", () => {
   beforeEach(() => {
     container = document.createElement("div");
@@ -118,7 +112,32 @@ describe("AgentSetupDialog update mode (#7127)", () => {
     expect(document.body.textContent).toContain("Update agent on Build Box");
     expect(document.body.textContent).not.toContain("Set up agent");
     expect(byTestId("agent-setup-submit")?.textContent).toBe("Update");
-    expect(byTestId("agent-setup-update-versions")?.textContent).toContain("v0.2.1 → v0.4.0");
+    const versions = byTestId("agent-setup-update-versions");
+    expect(versions?.textContent).toContain("Installedv0.2.1");
+    expect(versions?.textContent).toContain("Availablev0.4.0");
+  });
+
+  it("opens with the shared Installed → Available block, as the confirm does (#9962)", async () => {
+    await renderDialog({ mode: "update", installedVersion: "0.2.1", availableVersion: "0.4.0" });
+    const versions = byTestId("agent-setup-update-versions")!;
+    expect(versions.classList.contains("agent-version-change")).toBe(true);
+    const body = document.querySelector(".agent-setup-dialog__body")!;
+    expect(body.firstElementChild).toBe(versions);
+    // Its Update draws the confirm's circled up arrow.
+    expect(byTestId("agent-setup-submit")?.querySelector("svg")?.classList).toContain(
+      "lucide-circle-arrow-up"
+    );
+  });
+
+  it("folds the setup fields under Details in update mode (#9962)", async () => {
+    await renderDialog({ mode: "update", installedVersion: "0.2.1", availableVersion: "0.4.0" });
+    const details = byTestId("agent-setup-details")!;
+    expect(details.hasAttribute("open")).toBe(false);
+    expect(details.contains(byTestId("agent-setup-source-github"))).toBe(true);
+    expect(details.contains(byTestId("agent-setup-system"))).toBe(true);
+    expect(details.contains(byTestId("agent-setup-arch-select"))).toBe(true);
+    expect(byTestId("agent-setup-submit")).not.toBeNull();
+    expect((byTestId("agent-setup-submit") as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("keeps the setup words when opened to set up an agent", async () => {
@@ -126,5 +145,9 @@ describe("AgentSetupDialog update mode (#7127)", () => {
     expect(document.body.textContent).toContain("Set up agent: Build Box");
     expect(byTestId("agent-setup-submit")?.textContent).toBe("Start setup");
     expect(byTestId("agent-setup-update-versions")).toBeNull();
+    // A new setup still leads with where the agent comes from.
+    expect(byTestId("agent-setup-details")?.contains(byTestId("agent-setup-source-github"))).toBe(
+      false
+    );
   });
 });

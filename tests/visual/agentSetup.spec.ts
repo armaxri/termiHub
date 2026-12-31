@@ -7,7 +7,8 @@
  * it. #9936: the ready form leads in plain words with the detected system as a
  * fact line and the build and install path folded behind Details, with no
  * scrolling at the minimum window; the same form in update mode, for an agent
- * too old to connect. The detecting, uploading and
+ * too old to connect, which opens with the Update agent confirm's Installed →
+ * Available block and folds the source under Details too (#9962). The detecting, uploading and
  * failed-setup states are agentSetupProgress.spec.ts's (#6647). Each at the
  * default and the minimum window, in dark and light, audited for layout.
  *
@@ -150,13 +151,25 @@ for (const win of CAPTURE_WINDOWS) {
               await expect(page.locator(id("agent-setup-submit"))).toBeInViewport({ ratio: 1 });
               break;
             case "update":
+              // #9962: the same Installed → Available block the Update agent
+              // confirm opens with, then the lead; how it installs is folded.
               await expect(page.locator(id("agent-setup-update-versions"))).toContainText(
+                "Installed"
+              );
+              await expect(page.locator(id("agent-setup-update-versions"))).toContainText(
+                "Available"
+              );
+              await expect(page.locator(id("agent-setup-update-description"))).toContainText(
                 "termiHub updates its agent on agent-edge.example.com"
               );
+              await expect(page.locator(id("agent-setup-details"))).not.toHaveAttribute("open");
+              await expect(page.locator(id("agent-setup-source-github"))).toBeHidden();
+              await expect(page.locator(id("agent-setup-system"))).toBeHidden();
+              await page.locator(id("agent-setup-details-summary")).click();
               await expect(page.locator(id("agent-setup-system"))).toHaveText(
                 "For Linux on ARM (aarch64)"
               );
-              await expect(page.locator(id("agent-setup-details"))).not.toHaveAttribute("open");
+              await page.locator(id("agent-setup-details-summary")).click();
               await expect(page.locator(id("agent-setup-submit"))).toHaveText("Update");
               await expect(page.locator(id("agent-setup-submit"))).toBeEnabled();
               break;
@@ -206,7 +219,7 @@ for (const win of CAPTURE_WINDOWS) {
                 ratio: 1,
               });
               await expect(page.locator(id("agent-setup-submit-reason"))).toHaveText(
-                "Confirm the unverified binary above."
+                "Confirm the unverified file above."
               );
               break;
             case "detection-failed":

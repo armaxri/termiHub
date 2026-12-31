@@ -116,6 +116,14 @@ describe("UpdateAgentDialog", () => {
     expect(dialog?.textContent).toContain("0.3.0");
   });
 
+  it("opens with the shared Installed → Available block (#9962)", () => {
+    render(<UpdateAgentDialog {...baseProps()} />);
+    const versions = document.querySelector('[data-testid="update-agent-versions"]');
+    expect(versions?.classList.contains("agent-version-change")).toBe(true);
+    expect(versions?.textContent).toContain("Installedv0.2.1");
+    expect(versions?.textContent).toContain("Availablev0.3.0");
+  });
+
   it("omits the other-hosts warning and offers a plain Update when no other hosts", () => {
     render(<UpdateAgentDialog {...baseProps()} otherHosts={[]} />);
     expect(document.querySelector('[data-testid="update-agent-other-hosts"]')).toBeNull();

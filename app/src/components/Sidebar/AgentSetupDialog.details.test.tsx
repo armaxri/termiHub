@@ -220,18 +220,20 @@ describe("AgentSetupDialog leads in plain words and folds the details (#9936)", 
     expect(document.body.textContent).not.toContain("Target architecture");
   });
 
-  it("keeps update mode: its own lead, the versions and Update", async () => {
+  it("keeps update mode: the versions, its own lead and Update, the setup folded (#9962)", async () => {
     await renderDialog(makeArchInfo(), {
       mode: "update",
       installedVersion: "0.2.1",
       availableVersion: "0.4.0",
     });
-    expect(text("agent-setup-update-versions")).toBe(
-      "termiHub updates its agent on host.local (v0.2.1 → v0.4.0) so it works with this " +
-        "termiHub. You can watch it in an SSH terminal."
+    expect(text("agent-setup-update-versions")).toBe("Installedv0.2.1Availablev0.4.0");
+    expect(text("agent-setup-update-description")).toBe(
+      "termiHub updates its agent on host.local so it works with this termiHub. You can " +
+        "watch it in an SSH terminal."
     );
     expect(text("agent-setup-system")).toBe("For Linux on Intel or AMD (x86_64)");
     expect(details().open).toBe(false);
+    expect(details().contains(document.querySelector('[role="radiogroup"]'))).toBe(true);
     expect(submit().textContent).toBe("Update");
     expect(submit().disabled).toBe(false);
   });

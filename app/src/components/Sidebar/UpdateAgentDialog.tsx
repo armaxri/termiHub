@@ -25,6 +25,7 @@ import {
 } from "@/components/AgentUpdateBanner/agentUpdateError";
 import { backendErrorMessage } from "@/utils/backendErrorCode";
 import { t, tf } from "@/i18n/catalog";
+import { AgentVersionChange } from "@/components/AgentVersionChange/AgentVersionChange";
 import "./UpdateAgentDialog.css";
 import { quoteName } from "@/utils/joinWords";
 
@@ -72,8 +73,9 @@ export interface UpdateAgentDialogProps {
 }
 
 /**
- * Update Prompt dialog (see `docs/user-guide.md#remote-agents`). Shows
- * installed vs. available versions and — when other hosts are
+ * Update Prompt dialog (see `docs/user-guide.md#remote-agents`). Opens with
+ * the shared Installed → Available block, as the setup dialog's update mode
+ * does (#9962), and — when other hosts are
  * connected to the agent — an amber warning listing them. Updating does not cut
  * those hosts off: each runs its own agent worker, which keeps running until
  * that host reconnects, and their sessions survive either way (#4037). With
@@ -282,18 +284,11 @@ export function UpdateAgentDialog({
       confirmErrorToast={false}
       onCancel={() => onOpenChange(false)}
     >
-      <div className="update-agent-dialog__versions">
-        <div className="update-agent-dialog__ver-line">
-          <span className="update-agent-dialog__ver-label">Installed</span>
-          <span className="update-agent-dialog__ver-value">
-            {installedVersion ? `v${installedVersion}` : "unknown"}
-          </span>
-        </div>
-        <div className="update-agent-dialog__ver-line">
-          <span className="update-agent-dialog__ver-label">Available</span>
-          <span className="update-agent-dialog__ver-value">v{availableVersion}</span>
-        </div>
-      </div>
+      <AgentVersionChange
+        installedVersion={installedVersion}
+        availableVersion={availableVersion}
+        testId="update-agent-versions"
+      />
 
       {hasOtherHosts ? (
         <Callout

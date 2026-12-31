@@ -6,7 +6,8 @@
  * detected system as one fact line and offers where the agent comes from
  * (GitHub download by default, a local file as fallback). The build and the
  * install path sit behind a folded Details, which opens by itself when they
- * matter (#9936).
+ * matter (#9936). In update mode the dialog opens with the versions instead,
+ * as the Update agent confirm does, and the source sits in Details too (#9962).
  */
 
 import { useState, useCallback, useEffect, useId, useRef } from "react";
@@ -26,6 +27,7 @@ import { isSetupOutcome, useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { useAgentSetupElapsed } from "@/hooks/useAgentSetupElapsed";
 import { useListenerGroup } from "@/hooks/useTauriListener";
 import { useAppStore } from "@/store/appStore";
+import { AgentVersionChange } from "@/components/AgentVersionChange/AgentVersionChange";
 import {
   Modal,
   Button,
@@ -82,7 +84,8 @@ interface AgentSetupDialogProps {
   /**
    * `update`: opened for an agent too old to connect (#7127). The same install
    * runs, but the dialog says "Update agent on …" with an Update button and
-   * the versions, so the step's words carry through. `replace`: opened to
+   * opens with the Installed → Available block the Update agent confirm shows,
+   * the setup fields folded under Details (#9962). `replace`: opened to
    * replace an Unverified agent with a verified one (#7880), again the same
    * install, said as a replacement. Default `setup`.
    */
@@ -104,15 +107,6 @@ export type AgentSetupDialogMode = "setup" | "update" | "replace";
 
 /** Where the setup dialog takes the agent binary from. */
 export type AgentSetupSource = "github" | "branch" | "local";
-
-/** "v0.2.1 → v0.4.0", "v0.4.0" or `null`: the versions an update moves between. */
-export function agentUpdateVersions(
-  installed: string | null | undefined,
-  available: string | null | undefined
-): string | null {
-  if (!available) return null;
-  return installed ? `v${installed} → v${available}` : `v${available}`;
-}
 
 type DialogPhase =
   | { kind: "detecting" }
@@ -250,7 +244,6 @@ export function AgentSetupDialog({
 }: AgentSetupDialogProps) {
   const updating = mode === "update";
   const replacing = mode === "replace";
-  const versions = updating ? agentUpdateVersions(installedVersion, availableVersion) : null;
   const [loading, setLoading] = useState(false);
   const busyLabel = updating ? "Updating…" : replacing ? "Replacing…" : "Setting up…";
   const [phase, setPhase] = useState<DialogPhase>({ kind: "detecting" });
@@ -769,6 +762,74 @@ export function AgentSetupDialog({
     </SourceOption>
   );
 
+  // The detected system and where the agent comes from. A setup leads with
+  // them; an update folds them under Details, below the versions (#9962).
+  const readyArch = phase.kind === "ready" ? phase : null;
+  const systemLine = readyArch && (
+    <p className="agent-setup-dialog__system" data-testid="agent-setup-system">
+      {selectedArch !== null
+        ? `For ${ARCH_OPTIONS.find((o) => o.suffix === selectedArch)!.system}`
+        : `Detected ${readyArch.archInfo.os} on ${readyArch.archInfo.arch}`}
+    </p>
+  );
+  const sourceField = (
+    <div className="agent-setup-dialog__field">
+      <span className="agent-setup-dialog__label" id="agent-setup-binary-source-label">
+        Where the agent comes from
+      </span>
+      {lastDownloadFailed && (
+        <span
+          className="agent-setup-dialog__arch-hint"
+          role="status"
+          data-testid="agent-setup-last-download-failed"
+        >
+          The last download failed. Pick another source, such as a local file.
+        </span>
+      )}
+      <RadioGroup
+        className="agent-setup-dialog__source-selector"
+        value={binarySource}
+        onValueChange={(v) => setBinarySource(v as AgentSetupSource)}
+        aria-labelledby="agent-setup-binary-source-label"
+      >
+        {localFirst && localOption}
+        <SourceOption
+          value="github"
+          selected={binarySource === "github"}
+          label="Download from GitHub"
+          devChannel={devChannel}
+          disabledReason={networkSourcesReason}
+        >
+          {effectiveDownloadUrl && <AgentSetupUrl url={effectiveDownloadUrl} />}
+        </SourceOption>
+
+        {branchBuildsAllowed && (
+          <SourceOption
+            value="branch"
+            selected={binarySource === "branch"}
+            label="Branch build"
+            devChannel={devChannel}
+            disabledReason={networkSourcesReason}
+          >
+            {binarySource === "branch" && (
+              <>
+                <Input
+                  value={branchName}
+                  onChange={(e) => setBranchName(e.target.value)}
+                  placeholder="e.g. feature/666-my-branch"
+                  data-testid="agent-setup-branch-name"
+                />
+                {branchBuildUrl && <AgentSetupUrl url={branchBuildUrl} />}
+              </>
+            )}
+          </SourceOption>
+        )}
+
+        {!localFirst && localOption}
+      </RadioGroup>
+    </div>
+  );
+
   // Why Start setup is off, said beside it (#8519); only while the form shows.
   const submitBlocker =
     phase.kind === "ready" && !loading
@@ -829,7 +890,14 @@ export function AgentSetupDialog({
             {phase.kind !== "error" && (
               <Button
                 variant="primary"
-                icon={retrying ? <MEANING_ICONS.retry size={ICON_SIZE.sm} /> : undefined}
+                icon={
+                  retrying ? (
+                    <MEANING_ICONS.retry size={ICON_SIZE.sm} />
+                  ) : updating ? (
+                    // The Update agent confirm's glyph: one update, one look (#9962).
+                    <MEANING_ICONS.update size={ICON_SIZE.xs} aria-hidden="true" />
+                  ) : undefined
+                }
                 onClick={handleSetup}
                 disabled={isSubmitDisabled}
                 aria-describedby={submitBlocker ? SUBMIT_REASON_ID : undefined}
@@ -844,11 +912,20 @@ export function AgentSetupDialog({
     >
       <div className="agent-setup-dialog__body">
         {updating ? (
-          <p className="agent-setup-dialog__description" data-testid="agent-setup-update-versions">
-            termiHub updates its agent on {agent.config.host}
-            {versions ? ` (${versions})` : ""} so it works with this termiHub. You can watch it in
-            an SSH terminal.
-          </p>
+          <>
+            <AgentVersionChange
+              installedVersion={installedVersion}
+              availableVersion={availableVersion}
+              testId="agent-setup-update-versions"
+            />
+            <p
+              className="agent-setup-dialog__description"
+              data-testid="agent-setup-update-description"
+            >
+              termiHub updates its agent on {agent.config.host} so it works with this termiHub. You
+              can watch it in an SSH terminal.
+            </p>
+          </>
         ) : replacing ? (
           <p
             className="agent-setup-dialog__description"
@@ -920,11 +997,7 @@ export function AgentSetupDialog({
 
         {phase.kind === "ready" && (
           <>
-            <p className="agent-setup-dialog__system" data-testid="agent-setup-system">
-              {selectedArch !== null
-                ? `For ${ARCH_OPTIONS.find((o) => o.suffix === selectedArch)!.system}`
-                : `Detected ${phase.archInfo.os} on ${phase.archInfo.arch}`}
-            </p>
+            {!updating && systemLine}
             <AgentSetupArchNotice
               hostOs={phase.archInfo.os}
               hostArch={phase.archInfo.arch}
@@ -933,61 +1006,7 @@ export function AgentSetupDialog({
               allowMismatch={allowMismatch}
               onAllowMismatchChange={setAllowMismatch}
             />
-            <div className="agent-setup-dialog__field">
-              <span className="agent-setup-dialog__label" id="agent-setup-binary-source-label">
-                Where the agent comes from
-              </span>
-              {lastDownloadFailed && (
-                <span
-                  className="agent-setup-dialog__arch-hint"
-                  role="status"
-                  data-testid="agent-setup-last-download-failed"
-                >
-                  The last download failed. Pick another source, such as a local file.
-                </span>
-              )}
-              <RadioGroup
-                className="agent-setup-dialog__source-selector"
-                value={binarySource}
-                onValueChange={(v) => setBinarySource(v as AgentSetupSource)}
-                aria-labelledby="agent-setup-binary-source-label"
-              >
-                {localFirst && localOption}
-                <SourceOption
-                  value="github"
-                  selected={binarySource === "github"}
-                  label="Download from GitHub"
-                  devChannel={devChannel}
-                  disabledReason={networkSourcesReason}
-                >
-                  {effectiveDownloadUrl && <AgentSetupUrl url={effectiveDownloadUrl} />}
-                </SourceOption>
-
-                {branchBuildsAllowed && (
-                  <SourceOption
-                    value="branch"
-                    selected={binarySource === "branch"}
-                    label="Branch build"
-                    devChannel={devChannel}
-                    disabledReason={networkSourcesReason}
-                  >
-                    {binarySource === "branch" && (
-                      <>
-                        <Input
-                          value={branchName}
-                          onChange={(e) => setBranchName(e.target.value)}
-                          placeholder="e.g. feature/666-my-branch"
-                          data-testid="agent-setup-branch-name"
-                        />
-                        {branchBuildUrl && <AgentSetupUrl url={branchBuildUrl} />}
-                      </>
-                    )}
-                  </SourceOption>
-                )}
-
-                {!localFirst && localOption}
-              </RadioGroup>
-            </div>
+            {!updating && sourceField}
 
             <Disclosure
               className="agent-setup-dialog__details"
@@ -998,6 +1017,9 @@ export function AgentSetupDialog({
               summaryProps={{ "data-testid": "agent-setup-details-summary" }}
             >
               <div className="agent-setup-dialog__details-body">
+                {/* An update leads with the versions; how it installs is detail (#9962). */}
+                {updating && systemLine}
+                {updating && sourceField}
                 <div className="agent-setup-dialog__field">
                   <label className="agent-setup-dialog__label" htmlFor="arch-select">
                     Agent build

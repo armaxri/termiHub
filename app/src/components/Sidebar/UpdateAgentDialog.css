@@ -1,27 +1,3 @@
-.update-agent-dialog__versions {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs);
-  margin-bottom: var(--spacing-md);
-}
-
-.update-agent-dialog__ver-line {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--spacing-md);
-  font-size: var(--font-size-sm);
-}
-
-.update-agent-dialog__ver-label {
-  color: var(--text-secondary);
-}
-
-.update-agent-dialog__ver-value {
-  font-family: var(--font-mono);
-  color: var(--text-primary);
-}
-
 .update-agent-dialog__note {
   font-size: var(--font-size-sm);
   color: var(--text-secondary);

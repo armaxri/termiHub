@@ -239,7 +239,7 @@ for (const viewport of WINDOWS) {
               await expect(page.locator(id("agent-setup-source-branch"))).toHaveCount(0);
               await expect(warning.getByRole("button")).toHaveCount(0);
               await expect(page.locator(id("agent-setup-submit-reason"))).toHaveText(
-                "Choose the agent binary to install."
+                "Choose the agent file to install."
               );
               await expect(warning).toBeInViewport({ ratio: 1 });
               await expect(local).toBeInViewport({ ratio: 1 });
