@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { SquareSplitHorizontal, SquareSplitVertical, SquareX, Plus, RotateCcw } from "lucide-react";
-import { Button, NumberInput, Tooltip, EmptyState, toast } from "@/components/ui";
+import { DndContext, DragOverlay, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
+import { SquareSplitHorizontal, SquareSplitVertical, RotateCcw } from "lucide-react";
+import { Button, NumberInput, Tooltip, toast } from "@/components/ui";
+import { DND_KEYBOARD_ROUTE, useDndSetup } from "@/components/ui/dndSetup";
+import { DRAG_OVERLAY_CLASS } from "@/components/ui/dragOverlay";
+import "@/components/ui/row.css";
+import { announceReorder } from "@/hooks/useListReorder";
+import { announce } from "@/services/announcer";
 import { showUndoToast } from "@/utils/undoableDelete";
 import { WorkspaceLayoutNode, WorkspaceSplitNode, WorkspaceTabDef } from "@/types/workspace";
 import {
@@ -17,8 +23,32 @@ import { ConnectionPicker } from "./ConnectionPicker";
 import { isImeComposing } from "@/utils/imeComposition";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { t } from "@/i18n/catalog";
-import { LayoutTabRow, useHeldTabs } from "./LayoutTabRow";
+import { t, tf } from "@/i18n/catalog";
+import { useHeldTabs } from "./LayoutTabRow";
+import { LayoutLeafPanel } from "./LayoutLeafPanel";
+import {
+  keyMoveTarget,
+  moveTabInLayout,
+  replaceTabConnection,
+  type LayoutTabSlot,
+} from "@/utils/workspaceLayoutArrange";
+import { layoutTabCollision, layoutTabDrop } from "./layoutTabDrag";
+
+/**
+ * The pointer distance before a press on a tab's handle becomes a drag. One
+ * object for every render: dnd-kit memoises a sensor on its options' identity.
+ */
+const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 8 } };
+
+/** Where `tab` (by identity) stands in `layout`, or `null`. */
+function slotOfTab(layout: WorkspaceLayoutNode, tab: WorkspaceTabDef): LayoutTabSlot | null {
+  const leaves = getWorkspaceLeaves(layout);
+  for (let leaf = 0; leaf < leaves.length; leaf++) {
+    const index = leaves[leaf].tabs.indexOf(tab);
+    if (index !== -1) return { leaf, tab: index };
+  }
+  return null;
+}
 /**
  * Build a map from leaf node reference to its depth-first index.
  * This is computed once per layout change and passed through the tree,
@@ -39,6 +69,17 @@ interface LayoutDesignerProps {
 export function LayoutDesigner({ layout, onChange }: LayoutDesignerProps) {
   const [selectedLeaf, setSelectedLeaf] = useState<number>(0);
   const [pickerLeafIdx, setPickerLeafIdx] = useState<number | null>(null);
+  // The tab whose deleted connection the picker replaces (#9947).
+  const [repickSlot, setRepickSlot] = useState<LayoutTabSlot | null>(null);
+  // The tab a key move moved: its handle takes focus once it is drawn there.
+  const [pendingFocus, setPendingFocus] = useState<LayoutTabSlot | null>(null);
+  // The dragged tab's name, for the preview under the pointer.
+  const [draggingName, setDraggingName] = useState<string | null>(null);
+  const designerRef = useRef<HTMLDivElement>(null);
+  const dnd = useDndSetup({
+    pointer: POINTER_SENSOR_OPTIONS,
+    keyboardRoute: DND_KEYBOARD_ROUTE.moveKeys,
+  });
   const leafIndexMap = useMemo(() => buildLeafIndexMap(layout), [layout]);
   const leafCount = leafIndexMap.size;
   const heldTabs = useHeldTabs(layout);
@@ -59,6 +100,79 @@ export function LayoutDesigner({ layout, onChange }: LayoutDesignerProps) {
       setPickerLeafIdx(null);
     },
     [layout, onChange]
+  );
+
+  useEffect(() => {
+    if (pendingFocus === null) return;
+    setPendingFocus(null);
+    designerRef.current
+      ?.querySelector<HTMLElement>(
+        `[data-testid="layout-tab-${pendingFocus.leaf}-${pendingFocus.tab}-grip"]`
+      )
+      ?.focus();
+  }, [pendingFocus]);
+
+  // Move a tab within its panel or to another one (#9947), and say where it went.
+  const handleMoveTab = useCallback(
+    (from: LayoutTabSlot, to: LayoutTabSlot, name: string, keepFocus: boolean) => {
+      const moved = getWorkspaceLeaves(layout)[from.leaf]?.tabs[from.tab];
+      const result = moveTabInLayout(layout, from, to);
+      if (!moved || result === layout) return;
+      onChange(result);
+      const landed = slotOfTab(result, moved);
+      if (!landed) return;
+      setSelectedLeaf(landed.leaf);
+      if (keepFocus) setPendingFocus(landed);
+      const count = getWorkspaceLeaves(result)[landed.leaf].tabs.length;
+      if (landed.leaf === from.leaf) {
+        announceReorder(name, landed.tab + 1, count);
+      } else {
+        announce(
+          tf("workspace.layout.movedToPanel", {
+            name,
+            panel: landed.leaf + 1,
+            position: landed.tab + 1,
+            count,
+          })
+        );
+      }
+    },
+    [layout, onChange]
+  );
+
+  const handleKeyMove = useCallback(
+    (leafIdx: number, tabIdx: number, delta: -1 | 1, name: string) => {
+      const from = { leaf: leafIdx, tab: tabIdx };
+      const to = keyMoveTarget(layout, from, delta);
+      if (to) handleMoveTab(from, to, name, true);
+    },
+    [layout, handleMoveTab]
+  );
+
+  const handleDragStart = useCallback((event: DragStartEvent) => {
+    const title = event.active.data.current?.title;
+    setDraggingName(typeof title === "string" ? title : null);
+  }, []);
+
+  const handleDragEnd = useCallback(
+    (event: DragEndEvent) => {
+      setDraggingName(null);
+      const active = event.active.data.current;
+      const move = layoutTabDrop(layout, active, event.over?.data.current);
+      if (!move) return;
+      const title = typeof active?.title === "string" ? active.title : "";
+      handleMoveTab(move.from, move.to, title, false);
+    },
+    [layout, handleMoveTab]
+  );
+
+  // A picked connection in place of a tab's deleted one (#9947).
+  const handleRepick = useCallback(
+    (picked: WorkspaceTabDef) => {
+      if (repickSlot) onChange(replaceTabConnection(layout, repickSlot, picked));
+      setRepickSlot(null);
+    },
+    [layout, repickSlot, onChange]
   );
 
   const handleRemoveTab = useCallback(
@@ -147,29 +261,49 @@ export function LayoutDesigner({ layout, onChange }: LayoutDesignerProps) {
   );
 
   return (
-    <div className="layout-designer" data-testid="layout-designer">
-      <div className="layout-designer__canvas" data-testid="layout-canvas">
-        <LayoutNodePreview
-          node={layout}
-          leafIndexMap={leafIndexMap}
-          selectedLeaf={selectedLeaf}
-          leafCount={leafCount}
-          heldTabs={heldTabs}
-          onSelectLeaf={setSelectedLeaf}
-          onRemoveTab={handleRemoveTab}
-          onRemoveLeaf={handleRemoveLeaf}
-          onSplit={handleSplit}
-          onAddTab={setPickerLeafIdx}
-          onSplitContainer={handleSplitContainer}
-          onUpdateSizes={handleUpdateSizes}
-        />
-      </div>
+    <div className="layout-designer" data-testid="layout-designer" ref={designerRef}>
+      <DndContext
+        {...dnd}
+        collisionDetection={layoutTabCollision}
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
+        onDragCancel={() => setDraggingName(null)}
+      >
+        <div className="layout-designer__canvas" data-testid="layout-canvas">
+          <LayoutNodePreview
+            node={layout}
+            leafIndexMap={leafIndexMap}
+            selectedLeaf={selectedLeaf}
+            leafCount={leafCount}
+            heldTabs={heldTabs}
+            onSelectLeaf={setSelectedLeaf}
+            onRemoveTab={handleRemoveTab}
+            onRemoveLeaf={handleRemoveLeaf}
+            onSplit={handleSplit}
+            onAddTab={setPickerLeafIdx}
+            onMoveTab={handleKeyMove}
+            onPickTab={(leaf, tab) => setRepickSlot({ leaf, tab })}
+            onSplitContainer={handleSplitContainer}
+            onUpdateSizes={handleUpdateSizes}
+          />
+        </div>
+        <DragOverlay className={DRAG_OVERLAY_CLASS}>
+          {draggingName !== null ? (
+            <div className="ui-drag-preview" data-testid="layout-tab-drag-preview">
+              <span>{draggingName}</span>
+            </div>
+          ) : null}
+        </DragOverlay>
+      </DndContext>
 
       {pickerLeafIdx !== null && (
         <ConnectionPicker
           onSelect={(tab) => handleAddTab(pickerLeafIdx, tab)}
           onCancel={() => setPickerLeafIdx(null)}
         />
+      )}
+      {repickSlot !== null && (
+        <ConnectionPicker onSelect={handleRepick} onCancel={() => setRepickSlot(null)} />
       )}
     </div>
   );
@@ -186,6 +320,8 @@ interface LayoutNodePreviewProps {
   onRemoveLeaf: (leafIdx: number) => void;
   onSplit: (leafIdx: number, direction: "horizontal" | "vertical") => void;
   onAddTab: (leafIdx: number) => void;
+  onMoveTab: (leafIdx: number, tabIdx: number, delta: -1 | 1, name: string) => void;
+  onPickTab: (leafIdx: number, tabIdx: number) => void;
   onSplitContainer: (splitNode: WorkspaceSplitNode, direction: "horizontal" | "vertical") => void;
   onUpdateSizes: (splitNode: WorkspaceSplitNode, sizes: number[] | null) => void;
 }
@@ -201,6 +337,8 @@ function LayoutNodePreview({
   onRemoveLeaf,
   onSplit,
   onAddTab,
+  onMoveTab,
+  onPickTab,
   onSplitContainer,
   onUpdateSizes,
 }: LayoutNodePreviewProps) {
@@ -208,7 +346,7 @@ function LayoutNodePreview({
     const idx = leafIndexMap.get(node) ?? 0;
 
     return (
-      <LeafPanel
+      <LayoutLeafPanel
         node={node}
         idx={idx}
         isSelected={idx === selectedLeaf}
@@ -216,6 +354,8 @@ function LayoutNodePreview({
         heldTabs={heldTabs}
         onSelect={() => onSelectLeaf(idx)}
         onRemoveTab={(tabIdx) => onRemoveTab(idx, tabIdx)}
+        onMoveTab={(tabIdx, delta, name) => onMoveTab(idx, tabIdx, delta, name)}
+        onPickTab={(tabIdx) => onPickTab(idx, tabIdx)}
         onRemove={() => onRemoveLeaf(idx)}
         onSplitH={() => onSplit(idx, "horizontal")}
         onSplitV={() => onSplit(idx, "vertical")}
@@ -300,6 +440,8 @@ function LayoutNodePreview({
                 onRemoveLeaf={onRemoveLeaf}
                 onSplit={onSplit}
                 onAddTab={onAddTab}
+                onMoveTab={onMoveTab}
+                onPickTab={onPickTab}
                 onSplitContainer={onSplitContainer}
                 onUpdateSizes={onUpdateSizes}
               />
@@ -388,133 +530,5 @@ function SizeBadge({ size, isCustom, splitNode, childIndex, onUpdateSizes }: Siz
         {Math.round(size)}%
       </button>
     </Tooltip>
-  );
-}
-
-interface LeafPanelProps {
-  node: WorkspaceLayoutNode & { type: "leaf" };
-  idx: number;
-  isSelected: boolean;
-  leafCount: number;
-  heldTabs: ReadonlySet<WorkspaceTabDef>;
-  onSelect: () => void;
-  onRemoveTab: (tabIdx: number) => void;
-  onRemove: () => void;
-  onSplitH: () => void;
-  onSplitV: () => void;
-  onAddTab: () => void;
-}
-
-function LeafPanel({
-  node,
-  idx,
-  isSelected,
-  leafCount,
-  heldTabs,
-  onSelect,
-  onRemoveTab,
-  onRemove,
-  onSplitH,
-  onSplitV,
-  onAddTab,
-}: LeafPanelProps) {
-  const className = ["layout-leaf", isSelected && "layout-leaf--selected"]
-    .filter(Boolean)
-    .join(" ");
-  const removePanelLabel = t(
-    node.tabs.length > 0 ? "workspace.layout.removePanelAndTabs" : "workspace.layout.removePanel"
-  );
-
-  return (
-    // A named group of the panel's controls. Focus entering it selects the
-    // panel (the keyboard path); a click anywhere on it does the same.
-    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/click-events-have-key-events -- the click is the pointer twin of onFocus
-    <div
-      className={className}
-      role="group"
-      aria-label={`Panel ${idx + 1}`}
-      onFocus={onSelect}
-      onClick={onSelect}
-      data-testid={`layout-leaf-${idx}`}
-    >
-      <div className="layout-leaf__header">
-        <div className="layout-leaf__actions">
-          <Tooltip content="Split right" side="top">
-            <Button
-              variant="secondary"
-              size="xs"
-              iconOnly
-              icon={<SquareSplitHorizontal size={ICON_SIZE.xs} />}
-              onClick={(e) => {
-                e.stopPropagation();
-                onSplitH();
-              }}
-              aria-label="Split right"
-              data-testid={`layout-leaf-split-h-${idx}`}
-            />
-          </Tooltip>
-          <Tooltip content="Split down" side="top">
-            <Button
-              variant="secondary"
-              size="xs"
-              iconOnly
-              icon={<SquareSplitVertical size={ICON_SIZE.xs} />}
-              onClick={(e) => {
-                e.stopPropagation();
-                onSplitV();
-              }}
-              aria-label="Split down"
-              data-testid={`layout-leaf-split-v-${idx}`}
-            />
-          </Tooltip>
-          <Tooltip content="Add connection" side="top">
-            <Button
-              variant="secondary"
-              size="xs"
-              iconOnly
-              icon={<Plus size={ICON_SIZE.xs} />}
-              onClick={(e) => {
-                e.stopPropagation();
-                onAddTab();
-              }}
-              aria-label="Add connection"
-              data-testid={`layout-leaf-add-tab-${idx}`}
-            />
-          </Tooltip>
-        </div>
-        {leafCount > 1 && (
-          // Its own glyph, so it is not read as the first tab's remove ✕ below it (#8544).
-          <Tooltip content={removePanelLabel} side="top">
-            <button
-              className="layout-leaf__remove"
-              onClick={(e) => {
-                e.stopPropagation();
-                onRemove();
-              }}
-              aria-label={removePanelLabel}
-              data-testid={`layout-remove-leaf-${idx}`}
-            >
-              <SquareX size={ICON_SIZE.xs} aria-hidden />
-            </button>
-          </Tooltip>
-        )}
-      </div>
-      <div className="layout-leaf__tabs">
-        {node.tabs.length === 0 ? (
-          <EmptyState title="Click + to add a connection" data-testid="layout-leaf-empty" />
-        ) : (
-          node.tabs.map((tab, tabIdx) => (
-            <LayoutTabRow
-              key={tabIdx}
-              tab={tab}
-              held={heldTabs.has(tab)}
-              onRemove={() => onRemoveTab(tabIdx)}
-              testId={`layout-tab-${idx}-${tabIdx}`}
-              removeTestId={`layout-remove-tab-${idx}-${tabIdx}`}
-            />
-          ))
-        )}
-      </div>
-    </div>
   );
 }

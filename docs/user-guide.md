@@ -829,7 +829,11 @@ Open the **Workspaces** view in the Activity Bar.
   launch"), and the empty Workspaces view offers only **New workspace**.
 - **New workspace** opens the workspace editor: name and description, its tab groups (add,
   rename, remove), and a layout designer where you split panels right or down,
-  set their sizes and add saved or inline connections to each panel. **Workspace settings**
+  set their sizes and add saved or inline connections to each panel. Drag a tab by its handle
+  to reorder it or move it to another panel, or use <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd>
+  / <kbd>↓</kbd> on the handle. A tab whose connection was deleted says so under it and offers
+  **Pick another connection…**, which keeps its title and settings; an empty panel offers
+  **Add connection**. **Workspace settings**
   override the theme, the terminal and editor font family and size, the default working directory and
   environment variables for new local shells while the workspace is active. A connection's own
   setting still wins, and Settings marks an overridden setting with a **Reset to global**

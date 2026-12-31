@@ -9,7 +9,15 @@ const OPAQUE_ID = /^[0-9a-f-]{16,}$|^conn-\d+$/i;
  * part is the name it had.
  */
 export function deletedConnectionLabel(id: string): string {
+  const name = deletedConnectionName(id);
+  return name === null ? t("connection.deleted") : tf("connection.deletedNamed", { name });
+}
+
+/**
+ * The name a deleted connection had, from its id (the last part of its folder
+ * path), or `null` when the id is generated and says nothing to the user.
+ */
+export function deletedConnectionName(id: string): string | null {
   const name = id.split("/").pop()?.trim() ?? "";
-  if (name === "" || OPAQUE_ID.test(name)) return t("connection.deleted");
-  return tf("connection.deletedNamed", { name });
+  return name === "" || OPAQUE_ID.test(name) ? null : name;
 }

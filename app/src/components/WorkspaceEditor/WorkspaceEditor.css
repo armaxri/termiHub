@@ -260,13 +260,6 @@
   background: color-mix(in srgb, var(--accent-color) 8%, transparent);
 }
 
-.layout-leaf--drop-target {
-  border-color: var(--accent-color);
-  border-width: 2px;
-  border-style: dashed;
-  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
-}
-
 .layout-leaf__header {
   display: flex;
   align-items: center;
@@ -311,14 +304,62 @@
   gap: var(--spacing-xxs);
 }
 
+/* One tab and, for a deleted connection, its reason line (#9947). It is the
+   drop target of a dragged tab: the shared reorder look (ui/row.css). */
+.layout-tab-item {
+  background: var(--bg-secondary);
+  border-radius: var(--radius-xs);
+}
+
 .layout-tab {
   display: flex;
   align-items: center;
   gap: var(--spacing-xs);
   padding: var(--spacing-xxs) var(--spacing-xs);
-  background: var(--bg-secondary);
-  border-radius: var(--radius-xs);
   font-size: var(--font-size-xs);
+}
+
+/* The handle a tab is dragged by and takes the move keys on, as an
+   automation step's (#9306). */
+.layout-tab__grip {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--text-secondary);
+  cursor: grab;
+}
+
+.layout-tab__grip:focus-visible {
+  outline: none;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-focus);
+}
+
+.layout-tab__grip:active {
+  cursor: grabbing;
+}
+
+/* An empty panel's Add connection button (#9947): a narrow panel wraps its
+   label rather than cutting it off at the panel's border. */
+.layout-leaf__tabs > .ui-empty {
+  min-width: 0;
+  padding: var(--spacing-xs);
+}
+
+.layout-leaf__tabs > .ui-empty .ui-btn {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  text-align: start;
+}
+
+/* The shared reason line under the row, at the row's own inset rather than
+   the sidebar's child-row indent. */
+.layout-tab-item .agent-node__reason {
+  padding: 0 var(--spacing-xs) var(--spacing-xxs);
 }
 
 .layout-tab__glyph {
@@ -363,22 +404,6 @@
 
 .layout-tab__remove:hover {
   color: var(--color-error);
-}
-
-.layout-tab--dragging {
-  opacity: 0.3;
-}
-
-.layout-tab--drag-overlay {
-  background: var(--bg-secondary);
-  border: 1px solid var(--accent-color);
-  border-radius: var(--radius-xs);
-  padding: var(--spacing-xxs) var(--spacing-xs);
-  font-size: var(--font-size-xs);
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  white-space: nowrap;
 }
 
 /* Connection Picker — the body of the shared ui/Modal (#4332). The dialog

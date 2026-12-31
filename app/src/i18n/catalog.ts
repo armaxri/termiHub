@@ -2446,6 +2446,13 @@ const en = {
   "workspace.deletedTab.keepsRef": "{workspace} keeps the deleted connection until you update it",
   "workspace.deletedTab.useForAll": "Use for all {count} tabs",
   "workspace.layout.tabHeld": "Needs confirming on this machine before it runs or connects",
+  // Arranging and repairing a layout in the designer (#9947).
+  "workspace.layout.tabGoneNamed": "Connection “{name}” was deleted. This tab won't open.",
+  "workspace.layout.tabGoneUnnamed": "Its connection was deleted. This tab won't open.",
+  "workspace.layout.moveTab": "Move {name}",
+  "workspace.layout.movedToPanel": "Moved {name} to panel {panel}, position {position} of {count}",
+  "workspace.layout.emptyPanel": "No connections in this panel",
+  "workspace.layout.addConnection": "Add connection",
   "agent.tooltip.address": "{user}@{host}:{port}",
   "agent.tooltip.version": "Agent version {version}",
   // An agent lost while the Connections view did not show it (#7128).

@@ -40,6 +40,13 @@ export const DND_KEYBOARD_ROUTE = {
   stepKeys:
     "To move it from the keyboard, press Ctrl or Cmd with Shift and an arrow key, or open " +
     "its … menu.",
+  /**
+   * A row moved by the move keys on its handle, no menu: a layout designer
+   * tab (#9947), which crosses into the next panel at its panel's end.
+   */
+  moveKeys:
+    "To move it from the keyboard, press Ctrl or Cmd with Shift and the up or down arrow on " +
+    "its handle.",
 } as const;
 
 /** The description of a draggable in a context that registers the keyboard sensor. */
