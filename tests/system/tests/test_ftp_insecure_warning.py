@@ -23,6 +23,7 @@ import pytest
 
 from termihub_harness import (
     ConnectionsUi,
+    SidebarUi,
     SystemTest,
     TabsUi,
     unique_name,
@@ -36,7 +37,7 @@ CANCEL = "confirm-dialog-cancel"
 DONT_WARN = "confirm-dialog-dont-ask-again"
 
 
-class TestInsecureFtpWarning(ConnectionsUi, TabsUi, SystemTest):
+class TestInsecureFtpWarning(ConnectionsUi, TabsUi, SidebarUi, SystemTest):
     """FTP-SEC-01: the plaintext-FTP warning modal gates the sidebar connect."""
 
     def _warning_open(self) -> bool:
@@ -103,7 +104,10 @@ class TestInsecureFtpWarning(ConnectionsUi, TabsUi, SystemTest):
         )
 
         # Second connect: the modal is skipped and a second tab opens directly.
+        # Connecting a terminal-less connection (FTP) reveals the File browser
+        # beside its tab (#9597), so go back to the connections list first.
         before = self.tab_count()
+        self.switch_to_connections_sidebar()
         self.connect_connection(name)
         self.wait(lambda: self.tab_count() > before, what="a second FTP tab to open")
         assert not self._warning_open()
