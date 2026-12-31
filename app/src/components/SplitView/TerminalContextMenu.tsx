@@ -412,19 +412,23 @@ export function TerminalContextMenu({
               <MenuSeparator />
             </>
           )}
-          {/* Always the first general row (#9864), after any link or command
-              rows: off with a reason without a selection, as Paste is while
-              input is paused. */}
-          <MenuItem
-            icon={<Copy size={ICON_SIZE.sm} />}
-            shortcut={getActionAccelerator("copy")}
-            onSelect={() => copySelectionToClipboard(tabId)}
-            disabledReason={menuSelection ? null : COPY_OFF_REASON}
-            description={menuSelection ? undefined : COPY_OFF_REASON}
-            data-testid="terminal-context-copy-selection"
-          >
-            {actionLabel("copy")}
-          </MenuItem>
+          {/* The first general row (#9864), after any link or command rows:
+              off with a reason without a selection, as Paste is while input is
+              paused. Under a link, path or marked command the menu already
+              leads with that row's own copy, so the off row is left out: with
+              it the menu no longer fits the minimum window whole (#8978). */}
+          {(menuSelection || (!menuLink && !menuCommand)) && (
+            <MenuItem
+              icon={<Copy size={ICON_SIZE.sm} />}
+              shortcut={getActionAccelerator("copy")}
+              onSelect={() => copySelectionToClipboard(tabId)}
+              disabledReason={menuSelection ? null : COPY_OFF_REASON}
+              description={menuSelection ? undefined : COPY_OFF_REASON}
+              data-testid="terminal-context-copy-selection"
+            >
+              {actionLabel("copy")}
+            </MenuItem>
+          )}
           <MenuItem
             icon={<ClipboardPaste size={ICON_SIZE.sm} />}
             shortcut={getActionAccelerator("paste")}
