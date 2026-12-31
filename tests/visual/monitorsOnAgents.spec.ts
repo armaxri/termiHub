@@ -48,6 +48,8 @@ const STATES = {
     "Monitors folded with problems (#9344): its header names the first two in the group-line style, a Services group's look, and the rest in its tooltip.",
   panel:
     "The monitor page with one open: its state and actions on its header, and why it does not check.",
+  "panel--long-name":
+    "An Up monitor with a 30-character name open at 800x600 (#9971): the page names it once, the section under it says only “Checks”, and Edit, Pause, Stop and … sit together on that one line; the subtitle reads “HTTP monitor · Up”.",
   "panel--new":
     "A new monitor's draft: its own heading and Save and start, the URL on a row of its own.",
   "panel--edit":
@@ -169,6 +171,18 @@ const OVERDUE = {
   running: true,
   paused: false,
   lastResult: { ...ok("overdue"), timestampMs: AT - 10 * 60_000 },
+  status: "running",
+};
+
+/** Up, with a 30-character name (#9971). */
+const LONG_NAME = {
+  config: {
+    ...config("long", "https://billing.example.com/health"),
+    name: "Customer billing API (primary)",
+  },
+  running: true,
+  paused: false,
+  lastResult: ok("long"),
   status: "running",
 };
 
@@ -513,6 +527,46 @@ for (const viewport of WINDOWS) {
         expect.soft(actions.height).toBeLessThan(button.height * 1.5);
         await page.locator(id("http-monitor-page-title")).scrollIntoViewIfNeeded();
         await shot(page, "panel", id("http-monitor-panel"));
+      });
+
+      test("panel--long-name", async ({ page }) => {
+        await boot(page, theme, { network_http_monitor_list: [LONG_NAME, ...MONITORS] });
+        await openMonitor(page, "long");
+        const name = LONG_NAME.config.name;
+        await expect(page.locator(id("http-monitor-page-title"))).toHaveText(name);
+        // The page names the monitor once: the checks are only "Checks" (#9971).
+        await expect(page.locator(id("http-monitor-checks-heading"))).toHaveText("Checks");
+        // A space on each side of the dot, before the state (#9971).
+        const subtitle = page.locator(id("http-monitor-page-subtitle"));
+        await expect(subtitle).toHaveText("HTTP monitor · Up");
+        // The dot, the state's mark and its word each stand apart: the mark
+        // glued to "Up" read as "·Up".
+        const gaps = await subtitle.evaluate((el) => {
+          const text = [...el.childNodes].find((n) => n.textContent?.includes("·"))!;
+          const range = document.createRange();
+          const at = text.textContent!.indexOf("·");
+          range.setStart(text, at);
+          range.setEnd(text, at + 1);
+          const box = (testId: string) =>
+            el.querySelector(`[data-testid="${testId}"]`)!.getBoundingClientRect();
+          const mark = box("http-monitor-state-mark");
+          return {
+            dotToMark: mark.left - range.getBoundingClientRect().right,
+            markToWord: box("http-monitor-state-word").left - mark.right,
+          };
+        });
+        expect(gaps.dotToMark).toBeGreaterThanOrEqual(4);
+        expect(gaps.markToWord).toBeGreaterThanOrEqual(4);
+        // Edit, Pause, Stop and … on one line, the heading's one line (#9971).
+        await expect(page.locator(id("http-monitor-actions"))).toHaveText(/^Edit\s*Pause\s*Stop$/);
+        const edit = (await page.locator(id("http-monitor-edit")).boundingBox())!;
+        const more = (await page.locator(id("http-monitor-more")).boundingBox())!;
+        const heading = (await page.locator(id("http-monitor-checks-heading")).boundingBox())!;
+        expect(Math.abs(more.y + more.height / 2 - (edit.y + edit.height / 2))).toBeLessThan(2);
+        expect(more.x).toBeGreaterThan(edit.x);
+        expect(heading.height).toBeLessThan(edit.height * 1.5);
+        await page.locator(id("http-monitor-page-title")).scrollIntoViewIfNeeded();
+        await shot(page, "panel--long-name", id("http-monitor-panel"));
       });
 
       test("panel--new", async ({ page }) => {

@@ -88,6 +88,27 @@ describe("HttpMonitorChecks wording", () => {
     expect(container.querySelector('[data-testid="chart-failed"]')?.textContent).toBe("false,true");
   });
 
+  it("heads its checks with the monitor's name when the page does not (#9971)", async () => {
+    await render([check(0, true)]);
+    expect(
+      container.querySelector('[data-testid="http-monitor-checks-heading"]')?.textContent
+    ).toBe("Checks of Shop");
+  });
+
+  it("says only “Checks” when the page title names the monitor (#9971)", async () => {
+    await act(async () => {
+      root.render(
+        <HttpMonitorChecks history={[check(0, true)]} onExport={vi.fn()} title="Shop" pageNamesIt />
+      );
+    });
+    const heading = container.querySelector('[data-testid="http-monitor-checks-heading"]');
+    expect(heading?.textContent).toBe("Checks");
+    // Screen readers still hear whose checks they are; the eye sees the name once.
+    const displayed = container.querySelector('[data-testid="http-monitor-displayed-title"]');
+    expect(displayed?.textContent).toBe("Checks of Shop");
+    expect(displayed?.querySelector(".ui-visually-hidden")?.textContent).toBe(" of Shop");
+  });
+
   it("names a check without a response in the chart's legend", async () => {
     await render([check(0, true)]);
     expect(container.querySelector('[data-testid="chart-drop-label"]')?.textContent).toBe(

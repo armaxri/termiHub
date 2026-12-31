@@ -649,6 +649,7 @@ export function HttpMonitorPanel() {
               intervalMs={activeMonitor?.config.intervalMs}
               onExport={handleExport}
               title={openName}
+              pageNamesIt={headsOpen}
               state={headsOpen ? undefined : openState}
               actions={
                 <HttpMonitorOpenActions

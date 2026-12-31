@@ -5,7 +5,7 @@ import type { HttpCheckResult } from "@/types/network";
 import { resolveUiLocale } from "@/utils/locale";
 import { LatencyChart } from "./LatencyChart";
 import { ResultStateBadge } from "./ResultStateBadge";
-import { tf } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** How many of the newest checks the "Recent Checks" table lists. */
@@ -20,6 +20,11 @@ interface HttpMonitorChecksProps {
   onExport: () => Promise<void>;
   /** The displayed monitor's name (or URL), heading its checks (#6341). */
   title: string;
+  /**
+   * The page title names the monitor already (#9971): the heading says only
+   * "Checks", its name kept for screen readers.
+   */
+  pageNamesIt?: boolean;
   /** The displayed monitor's state, beside its name (#9093). */
   state?: ReactNode;
   /** What can be done with the displayed monitor, on its header (#7955). */
@@ -29,8 +34,8 @@ interface HttpMonitorChecksProps {
 }
 
 /**
- * The HTTP monitor panel's check view of one saved monitor: its name and state
- * (#9093) with what can be done with it (#7955), the response-time chart, summary stats and the most recent
+ * The HTTP monitor panel's check view of one saved monitor: "Checks", with its
+ * name when the page title does not name it (#9971), and its state (#9093) with what can be done with it (#7955), the response-time chart, summary stats and the most recent
  * checks. The checks come from the persisted history (#3462) plus live ones,
  * so they survive a stop/resume and an app restart. Before any check has a
  * response time the chart area says so instead of drawing an empty axis (#6341).
@@ -40,6 +45,7 @@ export function HttpMonitorChecks({
   intervalMs,
   onExport,
   title,
+  pageNamesIt = false,
   state,
   actions,
   reason,
@@ -55,7 +61,18 @@ export function HttpMonitorChecks({
       <div className="ui-section-label network-panel__section-title network-panel__section-title--with-action">
         <span className="network-panel__open-title">
           <span data-testid="http-monitor-displayed-title">
-            {tf("monitor.checks.title", { name: title })}
+            {pageNamesIt ? (
+              <>
+                <span data-testid="http-monitor-checks-heading">{t("monitor.checks.heading")}</span>
+                <span className="ui-visually-hidden">
+                  {tf("monitor.checks.headingName", { name: title })}
+                </span>
+              </>
+            ) : (
+              <span data-testid="http-monitor-checks-heading">
+                {tf("monitor.checks.title", { name: title })}
+              </span>
+            )}
           </span>
           {state}
         </span>

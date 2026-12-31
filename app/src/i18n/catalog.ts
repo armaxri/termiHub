@@ -1957,6 +1957,8 @@ const en = {
   "monitor.form.saved": "Saved and started “{name}”.",
   "monitor.form.repairKeeps": "{name} keeps its recorded checks.",
   "monitor.checks.title": "Checks of {name}",
+  "monitor.checks.heading": "Checks",
+  "monitor.checks.headingName": " of {name}",
   "monitor.form.editTitle": "Edit {name}",
   "monitor.form.save": "Save",
   "monitor.form.saveAndRestart": "Save and restart",
