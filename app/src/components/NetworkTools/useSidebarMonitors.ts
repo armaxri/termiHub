@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAppStore } from "@/store/appStore";
 import {
+  networkHttpMonitorFolders,
   networkHttpMonitorList,
   networkHttpMonitorStop,
   networkHttpMonitorPause,
@@ -49,14 +50,24 @@ export function useSidebarMonitors() {
   const now = useMonitorNow();
 
   // Load monitors on mount.
+  const setHttpMonitorFolders = useAppStore((s) => s.setHttpMonitorFolders);
   const refreshMonitors = useCallback(async () => {
+    // The folders on their own (#9935): the monitors show whatever they say.
+    const folders = (async () => {
+      try {
+        setHttpMonitorFolders((await networkHttpMonitorFolders()) ?? []);
+      } catch (err) {
+        frontendLog("network_sidebar", `Failed to load monitor folders: ${errorMessage(err)}`);
+      }
+    })();
     try {
       const monitors = await networkHttpMonitorList();
       setHttpMonitors(monitors);
     } catch (err) {
       frontendLog("network_sidebar", `Failed to load monitors: ${errorMessage(err)}`);
     }
-  }, [setHttpMonitors]);
+    await folders;
+  }, [setHttpMonitors, setHttpMonitorFolders]);
 
   useEffect(() => {
     void refreshMonitors();

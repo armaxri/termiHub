@@ -22,6 +22,8 @@ import { useAppStore } from "@/store/appStore";
 import { withTooltip } from "@/test/tooltip";
 import { flushAsync } from "@/test/flushAsync";
 import { openRowMore } from "@/test/sharedRow";
+import { typeInto } from "@/test/dirtyDismiss";
+import { openMenu } from "@/test/automationRowMenu";
 import { useSidebarSections } from "@/components/Sidebar/sidebarSections";
 import { NetworkToolsSidebar } from "./NetworkToolsSidebar";
 import { useDeletedMonitors } from "./monitorDelete";
@@ -72,11 +74,9 @@ let container: HTMLDivElement;
 let root: Root;
 const q = (testId: string) => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
 const rowOrder = () =>
-  Array.from(
-    container.querySelectorAll(
-      '[data-testid^="monitor-row-"], [data-testid^="monitor-folder-toggle-"]'
-    )
-  ).map((r) => r.getAttribute("data-testid"));
+  Array.from(container.querySelectorAll('[role="treeitem"]')).map((r) =>
+    r.getAttribute("data-testid")
+  );
 const selected = () =>
   Array.from(container.querySelectorAll('[role="treeitem"][aria-selected="true"]')).map((el) =>
     el.getAttribute("data-testid")
@@ -130,7 +130,7 @@ describe("Monitors folders (#9935)", () => {
       "monitor-row-b",
     ]);
     // A closed folder says what it holds.
-    expect(q("monitor-folder-toggle-lab")!.textContent).toContain("1 monitor");
+    expect(q("monitor-folder-toggle-lab")!.getAttribute("aria-label")).toContain("1 monitor");
   });
 
   it("opens and closes a folder, remembering it", async () => {
@@ -167,15 +167,12 @@ describe("Monitors folders (#9935)", () => {
 
   it("makes a folder from the toolbar's menu", async () => {
     await render([monitor("a")]);
-    await openRowMore("network-tools-more");
+    openMenu("network-tools-more");
     act(() => q("network-new-monitor-folder")!.click());
     await flushAsync();
-    const input = container.querySelector<HTMLInputElement>("input")!;
-    act(() => {
-      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-      setValue.call(input, "Prod");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    const input = q("inline-folder-name-input") as HTMLInputElement;
+    expect(input).not.toBeNull();
+    typeInto("inline-folder-name-input", "Prod");
     act(() => {
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
@@ -197,6 +194,8 @@ describe("Monitors multi-select and bulk actions (#9935)", () => {
     expect(selected()).toEqual(["monitor-row-a", "monitor-row-c"]);
     act(() => q("monitor-selection-clear")!.click());
     expect(q("monitor-selection-count")).toBeNull();
+    // Only a plain click opens a monitor; a Shift or Cmd+click only selects.
+    expect(useAppStore.getState().openNetworkDiagnosticTab).toHaveBeenCalledTimes(1);
   });
 
   it("pauses, stops and starts the selection from its bulk menu", async () => {

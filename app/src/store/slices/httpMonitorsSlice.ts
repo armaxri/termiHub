@@ -2,8 +2,18 @@ import { StateCreator } from "zustand";
 
 import type { AppState } from "../appStore";
 import type { HttpMonitorState } from "@/types/network";
-import { networkHttpMonitorReorder } from "@/services/networkApi";
+import {
+  networkHttpMonitorDeleteFolder,
+  networkHttpMonitorFolders,
+  networkHttpMonitorList,
+  networkHttpMonitorMoveToFolder,
+  networkHttpMonitorReorder,
+  networkHttpMonitorSaveFolders,
+} from "@/services/networkApi";
+import { newId } from "@/services/transport/ids";
 import { reorderAndPersist } from "@/store/listReorder";
+import { folderListActions, type FolderListActions } from "@/store/folderListActions";
+import type { ListFolder } from "@/types/generated/ListFolder";
 
 /**
  * HTTP monitors domain slice (extracted under #2077 via #2300): the list of
@@ -28,7 +38,35 @@ export interface HttpMonitorsSlice {
    * order does (#7906): shown at once, then stored; put back on failure.
    */
   reorderHttpMonitors: (oldIndex: number, newIndex: number) => Promise<void>;
+  /** The Monitors folders, in sibling order (#9935). */
+  httpMonitorFolders: ListFolder[];
+  /** Replace the Monitors folders with what the backend stores. */
+  setHttpMonitorFolders: (folders: ListFolder[]) => void;
+  /** The Monitors folder actions (#9935), the one folder tree's. */
+  httpMonitorFolderActions: FolderListActions<ListFolder>;
 }
+
+/** A monitor as the folder actions see it: by id, name and folder. */
+interface MonitorFolderItem {
+  id: string;
+  name: string;
+  folderId?: string | null;
+  monitor: HttpMonitorState;
+}
+
+/** A monitor as a folder item. */
+const folderItemOf = (monitor: HttpMonitorState): MonitorFolderItem => ({
+  id: monitor.config.id,
+  name: monitor.config.name?.trim() || monitor.config.url,
+  folderId: monitor.config.folderId ?? null,
+  monitor,
+});
+
+/** The monitor of a folder item, in the folder the item is in now. */
+const monitorOf = ({ monitor, folderId }: MonitorFolderItem): HttpMonitorState => {
+  const { folderId: _was, ...config } = monitor.config;
+  return { ...monitor, config: folderId ? { ...config, folderId } : config };
+};
 
 /** A monitor as the shared reorder sees it: by its config's id. */
 interface MonitorItem {
@@ -42,6 +80,35 @@ export const createHttpMonitorsSlice: StateCreator<AppState, [], [], HttpMonitor
 ) => ({
   httpMonitors: [],
   setHttpMonitors: (monitors) => set({ httpMonitors: monitors }),
+  httpMonitorFolders: [],
+  setHttpMonitorFolders: (folders) => set({ httpMonitorFolders: folders }),
+  httpMonitorFolderActions: folderListActions<MonitorFolderItem, ListFolder>(
+    {
+      items: () => get().httpMonitors.map(folderItemOf),
+      folders: () => get().httpMonitorFolders,
+      setItems: (items) => set({ httpMonitors: items.map(monitorOf) }),
+      setFolders: (httpMonitorFolders) => set({ httpMonitorFolders }),
+      // What the backend stores, after a change it refused or a delete.
+      restore: async () => {
+        const [monitors, folders] = await Promise.all([
+          networkHttpMonitorList(),
+          networkHttpMonitorFolders(),
+        ]);
+        set({ httpMonitors: monitors, httpMonitorFolders: folders });
+      },
+      newFolderId: () => newId("monitor-folder"),
+      makeFolder: (folder) => folder,
+      things: "monitors",
+      logName: "Monitor folder",
+    },
+    {
+      // Called through, so a test's mock of the API module is read when used.
+      saveFolders: (folders) => networkHttpMonitorSaveFolders(folders),
+      deleteFolder: (id) => networkHttpMonitorDeleteFolder(id),
+      moveToFolder: (ids, folderId) => networkHttpMonitorMoveToFolder(ids, folderId),
+      reorder: (ids) => networkHttpMonitorReorder(ids),
+    }
+  ),
   reorderHttpMonitors: (oldIndex, newIndex) =>
     reorderAndPersist<MonitorItem>(
       {

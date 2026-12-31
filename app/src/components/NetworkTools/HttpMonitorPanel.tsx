@@ -46,7 +46,8 @@ import {
   type HttpMonitorDraft,
 } from "./httpMonitorDraft";
 import { useMonitorEditRequest, type MonitorEditKind } from "./monitorEditRequest";
-import { useMonitorShowRequest } from "./monitorShowRequest";
+import { takeNewMonitorFolder, useMonitorShowRequest } from "./monitorShowRequest";
+import { placeInFolder } from "./monitorFolders";
 import { useMonitorDelete, useShownMonitors } from "./monitorDelete";
 import { savedStatusNow } from "./httpMonitorSaved";
 import { monitorNextSteps, monitorRunActions, type MonitorNextStep } from "./monitorRow";
@@ -326,6 +327,8 @@ export function HttpMonitorPanel() {
       if (!held) return;
 
       const monitorId = await networkHttpMonitorStart(...draftArgs(draft, draft.runLocation));
+      // Made from a folder's "New monitor": it goes into that folder (#9935).
+      await placeInFolder(monitorId, takeNewMonitorFolder());
       activeMonitorIdRef.current = monitorId;
       setActiveMonitorId(monitorId);
       // Reconcile any checks buffered before the id was known (see the listener).
