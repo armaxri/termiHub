@@ -151,13 +151,15 @@ export function PluginCatalogSettings({
 
   const resetLoad = useCallback(() => setLoad({ phase: "idle" }), []);
 
-  const handleLoad = useCallback(async () => {
+  /** Load the index; resolves `false` when it failed (the error state shows why). */
+  const handleLoad = useCallback(async (): Promise<boolean> => {
     setLoad({ phase: "loading" });
     try {
       const result = await fetchPluginIndex();
       // Share the offers with the Plugins sidebar badge and detail panel.
       usePluginUpdateStore.getState().recordIndex(result);
       setLoad({ phase: "loaded", result });
+      return true;
     } catch (err) {
       const error = toPluginIndexError(err);
       frontendLog(
@@ -165,8 +167,16 @@ export function PluginCatalogSettings({
         `Loading the plugin index failed (${error.kind}): ${error.message}`
       );
       setLoad({ phase: "error", error });
+      return false;
     }
   }, []);
+
+  // Browse… / Refresh: a failed load rejects, so the async Button ends idle
+  // instead of flashing success (#9995). The error callout is the report, so
+  // the Button adds no toast (errorToast={false}).
+  const handleLoadClick = useCallback(async () => {
+    if (!(await handleLoad())) throw new Error("The plugin index did not load");
+  }, [handleLoad]);
 
   // "Browse plugins…" (#9848): load on arrival, unless a list is already shown.
   // Taken at once, so revisiting the page later does not fetch again.
@@ -252,7 +262,7 @@ export function PluginCatalogSettings({
                     <Store size={ICON_SIZE.sm} />
                   )
                 }
-                onClick={handleLoad}
+                onClick={handleLoadClick}
                 disabled={load.phase === "loading" || urlInvalid}
                 errorToast={false}
                 data-testid="plugin-catalog-load"
