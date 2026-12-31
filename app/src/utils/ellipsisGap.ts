@@ -532,14 +532,26 @@ export function closeEllipsisGaps(
   }
   // Reads: what each written head really got.
   for (const m of batch) {
-    if (m.cut) m.recut = headRecut(m.cut);
+    if (m.cut) {
+      m.recut = headRecut(m.cut);
+      // #9979: a row that gives the head less than its first character and
+      // "…" would draw a sliver of that character and no "…".
+      m.ellipsisOnly = headTooNarrowForEllipsis(m.cut.head) ? m.cut.ellipsisWidth : null;
+    }
     options.measured?.(m.tail);
   }
   // Writes.
   for (const m of batch) {
-    if (!m.cut || m.recut === null) continue;
-    m.cut.head.style.minWidth = "";
-    m.cut.head.style.maxWidth = m.recut;
+    if (m.cut && m.recut !== null) {
+      m.cut.head.style.minWidth = "";
+      m.cut.head.style.maxWidth = m.recut;
+    }
+    if (!m.head || m.tail.dataset.cut !== "word" || m.tail.dataset.bareHead === "ellipsis")
+      continue;
+    // Its widths were reset above: only the mark may be left from before.
+    if (m.cut && m.ellipsisOnly) writeEllipsisOnly(m.head, m.ellipsisOnly);
+    else if (m.head.hasAttribute("data-ellipsis-only"))
+      m.head.removeAttribute("data-ellipsis-only");
   }
   // A listener re-renders its label: only once every cut is written.
   const asked = batch.filter((m) => m.fitting !== undefined);
