@@ -1,3 +1,4 @@
+import { MissingStep } from "@/components/Sidebar/MissingStep";
 import { t } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
 
@@ -10,15 +11,12 @@ export function EmptyText({ noConnection }: { noConnection: boolean }) {
       {noConnection && (
         <>
           {" "}
-          {t("service.empty.noConnection")}{" "}
-          <button
-            type="button"
-            className="service-row__next"
-            onClick={() => openConnectionEditorTab("new")}
-            data-testid="services-empty-connection"
-          >
-            {t("service.empty.newConnection")}
-          </button>
+          <MissingStep
+            needs={t("service.empty.noConnection")}
+            step={t("service.empty.newConnection")}
+            onStep={() => openConnectionEditorTab("new")}
+            testId="services-empty-connection"
+          />
         </>
       )}
     </>
