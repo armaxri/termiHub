@@ -4,7 +4,13 @@ import { CircleDot, FolderPlus, Plus } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { getActiveTab, useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
-import { SidebarEmptyState, SidebarSearch, toast, StopIcon } from "@/components/ui";
+import {
+  SidebarEmptyState,
+  SidebarPrimaryElsewhere,
+  SidebarSearch,
+  toast,
+  StopIcon,
+} from "@/components/ui";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
 import { RunTargetsDialog } from "@/components/Automations/RunTargetsDialog";
@@ -454,6 +460,8 @@ export function AutomationSidebar() {
   // The search hid every automation (#8175): the search shows the one
   // no-results block and "All automations", filtered to zero, hides.
   const nothingMatches = hasRows && nodes.length === 0 && creatingIn === undefined;
+  // Nothing saved yet: the first-use card stands in for the list.
+  const showsFirstUseCard = !hasRows && creatingIn === undefined;
   const reorderAutomations = useAppStore((s) => s.reorderAutomations);
 
   /** One row of the tree, with what shows below a folder (#7907). */
@@ -631,7 +639,7 @@ export function AutomationSidebar() {
           data-testid="automation-list-header"
         />
       ) : null}
-      {(hasRows && !listOpen) || nothingMatches ? null : !hasRows && creatingIn === undefined ? (
+      {(hasRows && !listOpen) || nothingMatches ? null : showsFirstUseCard ? (
         <div className="automation-sidebar__list">
           <SidebarEmptyState
             icon={MEANING_ICONS.automation}
@@ -717,7 +725,11 @@ export function AutomationSidebar() {
           </div>
         </>
       )}
-      <SchedulesSection collapse={{ expanded: schedulesOpen, onChange: setSchedulesOpen }} />
+      {/* The area's first-use card above holds the one primary button while it
+          shows, so the Schedules group's first step is secondary (#9989). */}
+      <SidebarPrimaryElsewhere when={showsFirstUseCard}>
+        <SchedulesSection collapse={{ expanded: schedulesOpen, onChange: setSchedulesOpen }} />
+      </SidebarPrimaryElsewhere>
       <HistorySection
         automationId={historyAutomationId}
         onFilterChange={setHistoryAutomationId}

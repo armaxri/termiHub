@@ -160,8 +160,16 @@ export type { SpinnerProps, SpinnerSize } from "./Spinner";
 
 export { EmptyState } from "./EmptyState";
 export type { EmptyStateProps, EmptyStateVariant } from "./EmptyState";
-export { SidebarEmptyState } from "./SidebarEmptyState";
-export type { SidebarEmptyStateProps, SidebarEmptyAction } from "./SidebarEmptyState";
+export {
+  SidebarEmptyState,
+  SidebarPrimaryElsewhere,
+  useSidebarFirstStepVariant,
+} from "./SidebarEmptyState";
+export type {
+  SidebarEmptyStateProps,
+  SidebarEmptyAction,
+  SidebarPrimaryElsewhereProps,
+} from "./SidebarEmptyState";
 export { ListEmptyState } from "./ListEmptyState";
 export type { ListEmptyStateProps } from "./ListEmptyState";
 export { MatchText } from "./MatchText";

@@ -808,7 +808,7 @@ for (const win of WINDOWS) {
 
     test("first-use empty sidebar areas share one pattern", async ({ page }, testInfo) => {
       // #6579/#6580: each area shows its icon, "No … yet", what it is for and
-      // one primary button. Remote agents says what an agent is.
+      // its first step. Remote agents says what an agent is.
       const report = new SurfaceReport(page, testInfo, win.name);
       await boot(page, {
         populated: false,
@@ -1128,6 +1128,24 @@ async function expandGroup(page: Page, toggle: string): Promise<void> {
   await expect(button).toHaveAttribute("aria-expanded", "true");
 }
 
+/**
+ * One primary on screen (#9989): on an empty profile the window's welcome
+ * holds it ("New connection"), so no sidebar view adds a primary of its own.
+ */
+async function expectOnlyWelcomePrimary(page: Page, where: string): Promise<void> {
+  await expect(page.locator("button.ui-btn--primary:visible"), where).toHaveText([
+    "New connection",
+  ]);
+}
+
+/** How far the title of an empty state sits from the sidebar's left edge, in px. */
+async function emptyTitleInset(page: Page, empty: string): Promise<number> {
+  const sidebar = await page.locator("[data-testid=sidebar]").boundingBox();
+  const title = await page.locator(`${empty} .ui-empty__title`).boundingBox();
+  if (!sidebar || !title) throw new Error(`${empty}: not laid out`);
+  return Math.round(title.x - sidebar.x);
+}
+
 /** Boot an empty profile in `theme`, with no tab open. */
 async function bootEmpty(page: Page, theme: string, scenario: VisualScenario = {}): Promise<void> {
   await boot(page, { populated: false, ...scenario });
@@ -1144,7 +1162,8 @@ for (const win of EMPTY_STATE_WINDOWS) {
 
       test("sidebar empty states", async ({ page }, testInfo) => {
         // #6582: every sidebar a new user opens on an empty profile, with its
-        // collapsible groups expanded so their empty states show.
+        // collapsible groups expanded so their empty states show. Beside the
+        // welcome none adds a primary of its own (#9989).
         const report = new SurfaceReport(page, testInfo, where);
         await bootEmpty(page, theme);
         const sidebar = page.locator("[data-testid=sidebar]");
@@ -1160,6 +1179,7 @@ for (const win of EMPTY_STATE_WINDOWS) {
         for (const { view, empty } of cases) {
           await showSidebar(page, view);
           await expect(sidebar.locator(empty)).toBeVisible();
+          await expectOnlyWelcomePrimary(page, view);
           await report.check(`sidebar/${view}-empty`, "[data-testid=sidebar]");
         }
         // Recent sessions on a fresh profile starts a connection (#9988).
@@ -1170,6 +1190,14 @@ for (const win of EMPTY_STATE_WINDOWS) {
         await expect(
           sidebar.locator("[data-testid=recent-sessions-empty-show-connections]")
         ).toHaveCount(0);
+        // The views without a screen of their own here keep to the rule too.
+        for (const view of ["connections", "services", "automations", "plugins"]) {
+          await showSidebar(page, view);
+          await expectOnlyWelcomePrimary(page, view);
+        }
+        // Every compact group empty starts at one inset (#9989).
+        await showSidebar(page, "network-tools");
+        const monitorsInset = await emptyTitleInset(page, "[data-testid=network-monitors-empty]");
         // Files with no tab open offers a terminal, and this computer (#7099).
         await showSidebar(page, "files");
         await expect(
@@ -1185,6 +1213,8 @@ for (const win of EMPTY_STATE_WINDOWS) {
         const agents = sidebar.locator("[data-testid=remote-agents-none]");
         await agents.scrollIntoViewIfNeeded();
         await expect(agents).toBeVisible();
+        await expectOnlyWelcomePrimary(page, "remote agents");
+        const agentsInset = await emptyTitleInset(page, "[data-testid=remote-agents-none]");
         await report.check("sidebar/remote-agents-empty", "[data-testid=sidebar]");
 
         // Schedules sit collapsed under the automations: open the group.
@@ -1200,6 +1230,9 @@ for (const win of EMPTY_STATE_WINDOWS) {
           "aria-disabled",
           "true"
         );
+        await expectOnlyWelcomePrimary(page, "schedules");
+        const schedulesInset = await emptyTitleInset(page, "[data-testid=schedules-empty]");
+        expect([monitorsInset, schedulesInset]).toEqual([agentsInset, agentsInset]);
         await report.check("sidebar/schedules-empty", "[data-testid=sidebar]");
         // Reached all the same (an automation row's Schedule…), each empty
         // picker of the dialog names its next step.

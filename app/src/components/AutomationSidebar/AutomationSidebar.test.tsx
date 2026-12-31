@@ -295,6 +295,20 @@ describe("empty state", () => {
     expect(query("automation-editor-no-steps")).not.toBeNull();
   });
 
+  it("leaves the one primary to the card: the Schedules group's first step is secondary (#9989)", async () => {
+    await render([]);
+    click("schedules-section-toggle");
+    expect(query("automation-empty-record-btn")!.classList).toContain("ui-btn--primary");
+    expect(query("schedules-empty-new-btn")!.classList).toContain("ui-btn--secondary");
+    expect(document.querySelectorAll(".ui-btn--primary")).toHaveLength(1);
+  });
+
+  it("gives the Schedules group its primary back once an automation exists (#9989)", async () => {
+    await render();
+    click("schedules-section-toggle");
+    expect(query("schedules-empty-new-btn")!.classList).toContain("ui-btn--primary");
+  });
+
   it("without a terminal offers to open one and record there", async () => {
     const recordInNewTerminal = vi.fn(async () => true);
     seedLayoutState({

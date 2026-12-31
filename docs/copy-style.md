@@ -643,9 +643,22 @@ Every sidebar area that has nothing yet shows the same empty state (#6579), thro
   step is choosing a kind (Services) lists the kinds instead.
 - Optionally one quieter **link** under the buttons for another way in (Connections: "Import from
   another tool…", #6578).
-- One primary on screen: while the main area shows the first-run welcome ("Start with a
-  connection", whose primary is **New connection**), the Connections card's button is secondary
-  (#6578).
+
+One primary on screen, in every area (#9989). `SidebarEmptyState` shows its first step as
+secondary inside a `SidebarPrimaryElsewhere` that says another surface already holds the primary,
+so no call site picks the variant itself:
+
+- While the window is empty, its welcome ("Start with a connection", primary **New connection**) or
+  its **New terminal** holds the primary. The sidebar wraps every view in one, so Files, Workspaces,
+  Recent sessions, Network tools ▸ Monitors, Remote agents, Automations, Plugins and Services show
+  their first step as secondary. The Connections card collapses to its compact line instead
+  (#9106). An area whose first step is its own buttons (Files) reads the same rule through
+  `useSidebarFirstStepVariant`.
+- A group's empty under an area whose first-use card shows wraps in one too: Automations ▸
+  Schedules is secondary while "No automations yet" shows above it.
+
+`sidebarEmptyStateGuard.test.ts` rejects a sidebar area that hard-codes `variant="primary"`, and the
+visual check asserts exactly one visible primary for every sidebar view on an empty profile.
 
 An area whose first step needs something made elsewhere says so after its sentence and links that
 step, through `MissingStep` (`app/src/components/Sidebar/MissingStep.tsx`, #9987): Services
@@ -654,7 +667,8 @@ automation first. New automation"). Its own first step stays on screen, off, wit
 so it never opens a form that cannot be saved.
 
 A group inside an area (Remote agents, Monitors, Schedules) uses the `compact` form: no icon, the
-same title, sentence and button. Search with no results is the one `SidebarNoResults`, which
+same title, sentence and button. Every compact empty starts at the same left inset, wherever its group
+sits (#9989). Search with no results is the one `SidebarNoResults`, which
 the search renders under its field ("No sessions match “x”." with a **Clear search** button). `app/src/components/ui/sidebarEmptyStateGuard.test.ts` checks every use for
 an icon and the title form.
 

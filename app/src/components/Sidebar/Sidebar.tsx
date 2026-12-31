@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import { useAppStore } from "@/store/appStore";
 import { sidebarShown } from "@/store/slices/uiChromeSlice";
+import { useWindowEmpty } from "@/store/layoutSelectors";
+import { SidebarPrimaryElsewhere } from "@/components/ui";
 import { isFindKey } from "@/utils/findKey";
 import { isMac } from "@/utils/platform";
 import { ConnectionList } from "./ConnectionList";
@@ -26,6 +28,9 @@ export function Sidebar({ width }: SidebarProps) {
   // Collapsed, or in a narrow window with its drawer closed (#8770).
   const hidden = useAppStore((s) => !sidebarShown(s));
   const asideRef = useRef<HTMLElement>(null);
+  // The empty window's welcome (or its New terminal) holds the one primary
+  // button on screen meanwhile, so no view's first-use empty adds a second (#9989).
+  const windowEmpty = useWindowEmpty();
 
   // Cmd/Ctrl+F anywhere in the sidebar focuses the shown view's search and
   // selects its text (#8576), as in Settings. Bound here, not globally, so a
@@ -76,14 +81,16 @@ export function Sidebar({ width }: SidebarProps) {
           label={`sidebar ${sidebarView}`}
           testId="sidebar-crash"
         >
-          {sidebarView === "connections" && <ConnectionList />}
-          {sidebarView === "files" && <FileBrowser />}
-          {sidebarView === "services" && <ServicesSidebar />}
-          {sidebarView === "workspaces" && <WorkspaceSidebar />}
-          {sidebarView === "automations" && <AutomationSidebar />}
-          {sidebarView === "recent-sessions" && <RecentSessionsSidebar />}
-          {sidebarView === "network-tools" && <NetworkToolsSidebar />}
-          {sidebarView === "plugins" && <PluginManagerView />}
+          <SidebarPrimaryElsewhere when={windowEmpty}>
+            {sidebarView === "connections" && <ConnectionList />}
+            {sidebarView === "files" && <FileBrowser />}
+            {sidebarView === "services" && <ServicesSidebar />}
+            {sidebarView === "workspaces" && <WorkspaceSidebar />}
+            {sidebarView === "automations" && <AutomationSidebar />}
+            {sidebarView === "recent-sessions" && <RecentSessionsSidebar />}
+            {sidebarView === "network-tools" && <NetworkToolsSidebar />}
+            {sidebarView === "plugins" && <PluginManagerView />}
+          </SidebarPrimaryElsewhere>
         </RegionErrorBoundary>
       </div>
     </aside>
