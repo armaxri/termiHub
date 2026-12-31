@@ -182,7 +182,11 @@
   border-radius: var(--radius-sm);
   padding: var(--spacing-xs);
   min-height: 150px;
+  min-width: 0;
   display: flex;
+  /* Panels keep a readable width (#9972): a layout wider than the area
+     scrolls sideways rather than squeezing every tab to "b B…". */
+  overflow-x: auto;
 }
 
 /* Layout Preview Nodes — Split Containers */
@@ -235,6 +239,17 @@
   flex-direction: column;
 }
 
+/* The whole layout keeps its panels' readable width too (#9972). */
+.layout-designer__canvas > .layout-split-container {
+  min-width: min-content;
+}
+
+/* A side-by-side panel or split keeps its readable width (#9972); the canvas
+   scrolls when they do not fit. */
+.layout-split-container__content--horizontal > .layout-split-container__child {
+  min-width: min-content;
+}
+
 /* A stacked panel grows to its tab list rather than cutting its last row on
    its border (#8544); the split sizes still share out any extra room. */
 .layout-split-container__content--vertical > .layout-split-container__child {
@@ -250,8 +265,12 @@
   flex-direction: column;
   gap: var(--spacing-xxs);
   cursor: pointer;
-  min-width: 80px;
+  /* About ten characters of a tab's title beside its handle, glyph, mark and
+     remove, and Add connection on one line (#9972). Its tabs' names do not
+     widen it: they are cut to the panel's width instead. */
+  min-width: 200px;
   min-height: 60px;
+  container: layout-leaf / inline-size;
 }
 
 .layout-leaf--selected {
@@ -319,18 +338,11 @@
   font-size: var(--font-size-xs);
 }
 
-/* An empty panel's Add connection button (#9947): a narrow panel wraps its
-   label rather than cutting it off at the panel's border. */
+/* An empty panel's Add connection button (#9947): the panel's minimum width
+   keeps its label on one line (#9972). */
 .layout-leaf__tabs > .ui-empty {
   min-width: 0;
   padding: var(--spacing-xs);
-}
-
-.layout-leaf__tabs > .ui-empty .ui-btn {
-  max-width: 100%;
-  height: auto;
-  white-space: normal;
-  text-align: start;
 }
 
 /* The shared reason line under the row, at the row's own inset rather than
@@ -362,6 +374,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A narrow panel keeps the title over the connection's name (#9972), as a
+   narrow sidebar row keeps its name over its actions: the muted name steps
+   back before the title is cut. The handle's label still names the tab. */
+@container layout-leaf (max-width: 239px) {
+  .layout-tab__detail {
+    display: none;
+  }
 }
 
 .layout-tab__remove {
