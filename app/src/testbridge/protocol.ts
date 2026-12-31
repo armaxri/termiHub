@@ -1405,7 +1405,7 @@ export interface PointTerminalCommand {
 /** The value of a {@link PointTerminalCommand}. */
 export interface PointTerminalResult {
   /**
-   * The terminal element's `title` after the gesture: the hovered link's
+   * The terminal's hover tip after the gesture (#9861): the hovered link's
    * target and the key that opens it, `null` while no link is hovered.
    */
   title: string | null;

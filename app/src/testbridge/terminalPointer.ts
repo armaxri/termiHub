@@ -10,12 +10,15 @@
  * hover it, then `mousedown` / `mouseup` / `click` to click it. With
  * `linkModifier` every event carries the key that opens a link.
  *
- * The result is the terminal element's `title`, which the app sets to the
- * hovered link's target and the key that opens it, and clears when the
- * pointer leaves the link: the hovered-link state a user sees as a tooltip.
+ * The result is the text of the terminal's shared hover tip (#9861): the
+ * hovered link's target and the key that opens it, `null` once the pointer
+ * leaves the link. It is what a user sees as the link's tooltip. Since #9861
+ * the app no longer sets the terminal element's native `title`, which is read
+ * only as a fallback.
  */
 import type { Terminal as XTerm } from "@xterm/xterm";
 import { isMac } from "@/utils/platform";
+import { terminalHoverTipText } from "@/services/terminalHoverTip";
 import type { PointTerminalCommand, PointTerminalResult } from "./protocol";
 
 /** The client point at the centre of viewport cell (`row`, `col`), or an error. */
@@ -75,5 +78,5 @@ export function pointTerminal(
     target.dispatchEvent(new MouseEvent("mouseup", init(0, 0)));
     target.dispatchEvent(new MouseEvent("click", init(0, 0)));
   }
-  return { title: element.getAttribute("title") };
+  return { title: terminalHoverTipText(xterm) ?? element.getAttribute("title") };
 }
