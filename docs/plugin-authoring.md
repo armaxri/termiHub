@@ -1093,6 +1093,7 @@ ships for (Windows uses `x86_64-pc-windows-msvc`, not `-gnu`):
 - The install dialog and the plugin detail panel list a native package's
   **Supported platforms** by friendly name (_macOS (Apple Silicon)_, _Windows x64_,
   _Linux ARM64_, …; any other triple is shown as-is) and mark _This computer_.
+  A friendly name's tooltip shows its target triple.
 
 **Building one.** Without `--target`, `package-plugin` builds for this machine
 and stages the library under its triple. Build every target on one machine when
