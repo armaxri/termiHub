@@ -49,8 +49,7 @@ class TestEditorRevertToSaved(
     TerminalUi, TabsUi, SidebarUi, FilesUi, EditorUi, ShellFsUi, SystemTest
 ):
     def reset_before_rerun(self) -> None:
-        if self.driver.exists(PALETTE_INPUT):
-            self.driver.press_key("Escape", PALETTE_INPUT)
+        self.close_command_palette()
 
     # -- the palette -------------------------------------------------------------
     def _open_palette_at_revert(self) -> None:
@@ -67,8 +66,7 @@ class TestEditorRevertToSaved(
         self.wait(lambda: self.driver.exists(REVERT_ROW), what="the palette's Revert to saved row")
 
     def _close_palette(self) -> None:
-        self.driver.press_key("Escape", PALETTE_INPUT)
-        self.wait(lambda: not self.driver.exists(PALETTE_INPUT), what="the palette to close")
+        self.close_command_palette()
 
     def _revert_row_disabled(self) -> bool:
         return self.driver.get_attribute(REVERT_ROW, "aria-disabled") == "true"

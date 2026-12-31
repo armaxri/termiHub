@@ -752,3 +752,56 @@ def test_move_all_tabs_via_gear_reopens_a_submenu_that_closed(closes_first_open)
     trigger_clicks = driver.clicks.count(SubmenuDriver.TRIGGER)
     assert trigger_clicks == (2 if closes_first_open else 1)
     assert driver.clicks[-1] == f"{SubmenuDriver.TRIGGER}-main"
+
+
+class PaletteDriver:
+    """The command palette's Escape rules (#9684, #8733), with no app.
+
+    Escape on a field with text clears it and keeps the palette open; on the
+    empty field it goes back from a sub-picker to the root list, or closes the
+    palette from the root list.
+    """
+
+    INPUT = "command-palette-input"
+
+    def __init__(self, *, query: str = "", in_picker: bool = False, open_: bool = True):
+        self.query = query
+        self.in_picker = in_picker
+        self.open = open_
+        self.escapes = 0
+
+    def exists(self, test_id):
+        return self.open and test_id == self.INPUT
+
+    def get_value(self, test_id):
+        if not self.exists(test_id):
+            raise BridgeError(f"no element {test_id}")
+        return self.query
+
+    def press_key(self, key, test_id=None, **_mods):
+        assert (key, test_id) == ("Escape", self.INPUT)
+        assert self.open, "Escape pressed on a closed palette"
+        self.escapes += 1
+        if self.query:
+            self.query = ""
+        elif self.in_picker:
+            self.in_picker = False
+        else:
+            self.open = False
+
+
+@pytest.mark.parametrize(
+    ("query", "in_picker", "escapes"),
+    [("", False, 1), ("Revert to saved", False, 2), ("ssh", True, 3)],
+)
+def test_close_command_palette_presses_escape_until_it_is_gone(query, in_picker, escapes):
+    driver = PaletteDriver(query=query, in_picker=in_picker)
+    FakeHarness(driver).close_command_palette()
+    assert not driver.open
+    assert driver.escapes == escapes
+
+
+def test_close_command_palette_is_a_no_op_while_it_is_closed():
+    driver = PaletteDriver(open_=False)
+    FakeHarness(driver).close_command_palette()
+    assert driver.escapes == 0

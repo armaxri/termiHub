@@ -207,8 +207,7 @@ class TestDismissAllNotifications(PluginsUi, SettingsUi, SidebarUi, SystemTest):
         return {}
 
     def reset_before_rerun(self) -> None:
-        if self.driver.exists(PALETTE_INPUT):
-            self.driver.press_key("Escape", PALETTE_INPUT)
+        self.close_command_palette()
         if self.driver.exists(HISTORY):
             self.driver.press_key("Escape", HISTORY)
 

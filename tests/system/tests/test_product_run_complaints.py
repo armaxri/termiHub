@@ -267,8 +267,7 @@ class TestProductRunComplaints(
                 item = f"command-palette-item-automation:{ids[kind]}"
                 self.wait(lambda i=item: self.driver.exists(i), what=f"the {kind} entry")
                 self._row_grade(item, name, f"palette {kind}", palette=True)
-        if self.driver.exists("command-palette-input"):
-            self.driver.press_key("Escape", "command-palette-input")
+        self.close_command_palette()
 
     # ── 2 + 3. file browser header (#5520) and long paths (#5521) ────────────
     def _sidebar_min(self) -> float:

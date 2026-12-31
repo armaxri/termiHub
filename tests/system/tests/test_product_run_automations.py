@@ -394,8 +394,7 @@ class TestProductRunAutomations(
             origins = [r.get("origin") for r in self.automation_runs(self.ids["macro"])]
             self.evidence(f"run origins: {origins}")
             assert "palette" in origins, "the palette run was not recorded as a palette run"
-        if self.driver.exists("command-palette-input"):
-            self.driver.press_key("Escape", "command-palette-input")
+        self.close_command_palette()
 
     # ── schedule ─────────────────────────────────────────────────────────────
     def test_60_schedule(self):

@@ -480,8 +480,7 @@ class TestTelnetSendBreak(LayoutUi, TerminalUi, TabsUi, ConnectionsUi, SystemTes
     server: TelnetServer
 
     def reset_before_rerun(self) -> None:
-        if self.driver.exists(PALETTE_INPUT):
-            self.driver.press_key("Escape", PALETTE_INPUT)
+        self.close_command_palette()
         self.driver.close_menus()
 
     def _markers(self, tab_id: str) -> int:
@@ -686,8 +685,7 @@ class TestTelnetAreYouThere(LayoutUi, TerminalUi, TabsUi, ConnectionsUi, SystemT
     server: TelnetServer
 
     def reset_before_rerun(self) -> None:
-        if self.driver.exists(PALETTE_INPUT):
-            self.driver.press_key("Escape", PALETTE_INPUT)
+        self.close_command_palette()
         self.driver.close_menus()
 
     def _assert_one_more_ayt(
