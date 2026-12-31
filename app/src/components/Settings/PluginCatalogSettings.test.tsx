@@ -450,6 +450,39 @@ describe("PluginCatalogSettings", () => {
     expect(q("plugin-catalog-error")!.textContent).toContain("HTTP 404");
   });
 
+  describe("the Browse… button's own feedback (#9995)", () => {
+    it("does not flash success when the index fails to load", async () => {
+      fetchIndexMock.mockRejectedValueOnce({ kind: "unreachable", message: "no route to host" });
+      render();
+      await click("plugin-catalog-load");
+      expect(q("plugin-catalog-error")).not.toBeNull();
+      const button = q("plugin-catalog-load")!;
+      expect(button.classList.contains("ui-btn--success")).toBe(false);
+      expect(button.classList.contains("ui-btn--pending")).toBe(false);
+      // The callout is the report; the button adds no generic failure toast.
+      expect(toastMock.error).not.toHaveBeenCalled();
+    });
+
+    it("does not flash success when Refresh fails after a good load", async () => {
+      fetchIndexMock.mockResolvedValueOnce(result([]));
+      render();
+      await click("plugin-catalog-load");
+      act(() => vi.runOnlyPendingTimers());
+      fetchIndexMock.mockRejectedValueOnce({ kind: "unreachable", message: "no route to host" });
+      await click("plugin-catalog-load");
+      expect(q("plugin-catalog-error")).not.toBeNull();
+      expect(q("plugin-catalog-load")!.classList.contains("ui-btn--success")).toBe(false);
+      expect(toastMock.error).not.toHaveBeenCalled();
+    });
+
+    it("still flashes success when the index loads", async () => {
+      fetchIndexMock.mockResolvedValueOnce(result([]));
+      render();
+      await click("plugin-catalog-load");
+      expect(q("plugin-catalog-load")!.classList.contains("ui-btn--success")).toBe(true);
+    });
+  });
+
   describe("a failed index load (#9847)", () => {
     function errorBox(): HTMLElement {
       return q("plugin-catalog-error")!;
