@@ -318,3 +318,76 @@ test("plugins: a blocked, failed or crashed row says why under it at rest (#9055
   await settle(page);
   await page.locator(id("sidebar")).screenshot({ path: join(DIR, "plugins--reason-lines.png") });
 });
+
+test("plugins: a crashed or switched-off plugin's reason and Switch on are in view at 800x600 (#9948)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 600 });
+  // Kubernetes Exec lists three platforms, three permissions with folders, a
+  // connection policy and an update source: the page a real plugin fills.
+  const kube = INSTALLED_PLUGINS.find((p) => p.manifest.id === INSTALLED_PLUGIN_IDS.active)!;
+  const cases = [
+    {
+      name: "crashed",
+      word: "Crashed",
+      errorMessage: "Switched off after 3 crashes",
+      reason: "Switched off after 3 crashes",
+    },
+    {
+      name: "auto-disabled",
+      word: "Off",
+      errorMessage: "Disabled: it needs host API 1.3; update the plugin, then re-enable it",
+      reason: "Switched off: it needs host API 1.3; update the plugin, then switch it on",
+    },
+    { name: "switched-off", word: "Off", errorMessage: undefined, reason: null },
+  ] as const;
+  for (const c of cases) {
+    const scenario: VisualScenario = {
+      installedPlugins: true,
+      answers: {
+        list_plugins: INSTALLED_PLUGINS.map((p) =>
+          p === kube ? { ...p, state: "disabled", errorMessage: c.errorMessage } : p
+        ),
+      },
+    };
+    await boot(page, scenario, "plugins", "dark");
+    await sizeSidebarToMin(page);
+    await page.locator(id(`plugin-row-${INSTALLED_PLUGIN_IDS.active}`)).click();
+    await page.mouse.move(799, 599);
+    await settle(page);
+    const detail = page.locator(id("plugin-detail"));
+    await expect(page.locator(id("plugin-detail-status"))).toHaveText(c.word);
+    // The page really is full: every reference section is there.
+    await expect(detail.locator(id("plugin-detail-permissions"))).toBeVisible();
+    await expect(detail.locator(id("plugin-detail-platforms"))).toBeAttached();
+    const switchOn = page.locator(id("plugin-action-enable"));
+    await expect(switchOn).toHaveText("Switch on");
+    const inPanel = async (target: typeof switchOn) => {
+      await expect(target).toBeInViewport({ ratio: 1 });
+      const panel = (await detail.boundingBox())!;
+      const box = (await target.boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(panel.y + panel.height);
+    };
+    await inPanel(switchOn);
+    const banner = page.locator(id("plugin-detail-disabled-reason"));
+    if (c.reason) {
+      await expect(banner).toContainText(c.reason);
+      await inPanel(banner);
+    } else {
+      await expect(banner).toHaveCount(0);
+    }
+    // No scroll needed: the panel still sits at its top.
+    expect(await detail.evaluate((el) => el.scrollTop)).toBe(0);
+    // Platform rows name the platform; the triple is in the tooltip only.
+    await expect(
+      detail.locator(id("plugin-detail-platform-x86_64-unknown-linux-gnu"))
+    ).not.toContainText("x86_64-unknown-linux-gnu");
+    await page.screenshot({ path: join(DIR, `plugins--reason-in-view--${c.name}.png`) });
+  }
+  // The triple shows on the platform name's tooltip.
+  const label = page.locator(id("plugin-detail-platform-label-x86_64-unknown-linux-gnu"));
+  await label.scrollIntoViewIfNeeded();
+  await label.hover();
+  await expect(page.getByRole("tooltip")).toHaveText("x86_64-unknown-linux-gnu");
+  await page.screenshot({ path: join(DIR, "plugins--platform-triple-tooltip.png") });
+});
