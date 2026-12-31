@@ -524,6 +524,8 @@ describe("TerminalContextMenu on a link (#8494)", () => {
       q(testId)!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     });
   };
+  /** Open the file path's "Path ▸" submenu (#9938). */
+  const openPath = () => act(() => q("terminal-context-path")!.click());
   const flush = async () => {
     await act(async () => {
       for (let i = 0; i < 5; i++) await Promise.resolve();
@@ -585,7 +587,7 @@ describe("TerminalContextMenu on a link (#8494)", () => {
     expect(openExternalUrl).toHaveBeenCalledWith("https://example.com/x");
   });
 
-  it("offers Open file, Reveal in file browser and Copy path on a file path (#8834, #8872)", () => {
+  it("leads with Open file on a file path and folds Reveal and Copy path into Path ▸ (#8834, #9938)", () => {
     rememberHoveredTerminalLink("t1", {
       uri: "/work/repo/src/main.rs",
       text: "src/main.rs:42:7",
@@ -599,12 +601,24 @@ describe("TerminalContextMenu on a link (#8494)", () => {
     );
     expect(items[0].dataset.testid).toBe("terminal-context-open-file");
     expect(items[0].textContent).toContain("Open file");
-    expect(items[1].dataset.testid).toBe("terminal-context-reveal-in-file-browser");
-    expect(items[1].textContent).toContain("Reveal in file browser");
-    expect(items[2].dataset.testid).toBe("terminal-context-copy-path");
-    expect(items[2].textContent).toContain("Copy path");
+    expect(items[1].dataset.testid).toBe("terminal-context-path");
+    expect(items[1].textContent?.trim()).toBe("Path");
+    // Neither is a row of the menu itself: the minimum window holds it whole (#8978).
+    expect(q("terminal-context-reveal-in-file-browser")).toBeNull();
+    expect(q("terminal-context-copy-path")).toBeNull();
     expect(q("terminal-context-open-link")).toBeNull();
     expect(q("terminal-context-copy-link")).toBeNull();
+
+    openPath();
+    const rows = Array.from(
+      q("terminal-context-path-submenu")!.querySelectorAll<HTMLElement>('[role="menuitem"]')
+    );
+    expect(rows.map((el) => el.dataset.testid)).toEqual([
+      "terminal-context-reveal-in-file-browser",
+      "terminal-context-copy-path",
+    ]);
+    expect(rows[0].textContent).toContain("Reveal in file browser");
+    expect(rows[1].textContent).toContain("Copy path");
   });
 
   it("leaves the off Copy selection row out under a path, whose own Copy path leads (#9864)", () => {
@@ -618,7 +632,7 @@ describe("TerminalContextMenu on a link (#8494)", () => {
     act(() => root.render(<Harness panelId="p1" />));
     rightClick(q("term")!);
 
-    expect(q("terminal-context-copy-path")).not.toBeNull();
+    expect(q("terminal-context-path")).not.toBeNull();
     expect(q("terminal-context-copy-selection")).toBeNull();
   });
 
@@ -667,6 +681,8 @@ describe("TerminalContextMenu on a link (#8494)", () => {
     rightClick(q("term")!);
 
     expect(q("terminal-context-open-file")).toBeNull();
+    // Two rows of its own, no Path ▸: a folder's group is already as short.
+    expect(q("terminal-context-path")).toBeNull();
     expect(q("terminal-context-copy-path")).not.toBeNull();
     select("terminal-context-reveal-in-file-browser");
     await flush();
@@ -690,10 +706,23 @@ describe("TerminalContextMenu on a link (#8494)", () => {
     rememberHoveredTerminalLink("t1", { uri: file.path, text: "src/main.rs:42", file });
     act(() => root.render(<Harness />));
     rightClick(q("term")!);
+    openPath();
     select("terminal-context-copy-path");
     await flush();
 
     expect(writeText).toHaveBeenCalledWith("/work/repo/src/main.rs");
+  });
+
+  it("reveals a file path from Path ▸ (#9938)", async () => {
+    const file = { path: "/work/repo/src/main.rs" };
+    rememberHoveredTerminalLink("t1", { uri: file.path, text: "src/main.rs", file });
+    act(() => root.render(<Harness />));
+    rightClick(q("term")!);
+    openPath();
+    select("terminal-context-reveal-in-file-browser");
+    await flush();
+
+    expect(revealTerminalFileTarget).toHaveBeenCalledWith(file);
   });
 
   it("keeps the OSC 8 confirmation when the link text is not its target", async () => {
@@ -717,6 +746,8 @@ describe("TerminalContextMenu inside a marked command (#9862)", () => {
     commandAtLine: vi.fn((line: number) => (line === 3 ? command : null)),
     getCommandOutput: vi.fn(() => "alpha\nbeta"),
     selectCommandOutput: vi.fn(() => true),
+    // Output ▸'s last-command rows read whether the shell marks commands.
+    hasMarks: vi.fn(() => true),
   };
   let unregister: () => void;
 
@@ -769,6 +800,78 @@ describe("TerminalContextMenu inside a marked command (#9862)", () => {
 
     expect(q("terminal-context-copy-output")).not.toBeNull();
     expect(q("terminal-context-copy-selection")).toBeNull();
+  });
+
+  describe("on a link or path inside the command (#9938)", () => {
+    afterEach(() => clearHoveredTerminalLink("t1"));
+    const rowIds = () =>
+      Array.from(document.querySelectorAll<HTMLElement>('[role="menu"] > [role="menuitem"]')).map(
+        (el) => el.dataset.testid
+      );
+
+    for (const selection of [undefined, "picked"]) {
+      it(`leads with the path and moves the command's rows into Output ▸${selection ? ", with a selection" : ""}`, async () => {
+        registry.getTerminalSelection.mockReturnValue(selection);
+        withXterm(3);
+        rememberHoveredTerminalLink("t1", {
+          uri: "/work/repo/notes.txt",
+          text: "notes.txt",
+          file: { path: "/work/repo/notes.txt" },
+        });
+        act(() => root.render(<Harness panelId="p1" />));
+        rightClick(q("term")!);
+
+        const ids = rowIds();
+        expect(ids.slice(0, 2)).toEqual(["terminal-context-open-file", "terminal-context-path"]);
+        expect(ids).not.toContain("terminal-context-copy-output");
+        expect(ids).not.toContain("terminal-context-select-output");
+        expect(ids.includes("terminal-context-copy-selection")).toBe(selection !== undefined);
+
+        act(() => q("tab-context-output")!.click());
+        const sub = q("tab-context-output-submenu")!;
+        const subIds = Array.from(sub.querySelectorAll<HTMLElement>('[role="menuitem"]')).map(
+          (el) => el.dataset.testid
+        );
+        // After the whole output's rows, before the last command's.
+        expect(subIds).toEqual([
+          "tab-context-copy",
+          "tab-context-save",
+          "tab-context-open-in-editor",
+          "terminal-context-copy-output",
+          "terminal-context-select-output",
+          "tab-context-copy-last-output",
+          "tab-context-select-last-output",
+        ]);
+        expect(q("terminal-context-copy-output")!.textContent).toContain(
+          "Copy this command's output"
+        );
+        expect(q("terminal-context-select-output")!.textContent).toContain(
+          "Select this command's output"
+        );
+
+        act(() => {
+          q("terminal-context-copy-output")!.dispatchEvent(
+            new MouseEvent("click", { bubbles: true, cancelable: true })
+          );
+        });
+        await act(async () => {});
+        expect(writeText).toHaveBeenCalledWith("alpha\nbeta");
+      });
+    }
+
+    it("keeps the command's rows leading without a link (#9862)", () => {
+      registry.getTerminalSelection.mockReturnValue("picked");
+      withXterm(3);
+      act(() => root.render(<Harness panelId="p1" />));
+      rightClick(q("term")!);
+
+      expect(rowIds().slice(0, 3)).toEqual([
+        "terminal-context-copy-output",
+        "terminal-context-select-output",
+        "terminal-context-copy-selection",
+      ]);
+      expect(q("terminal-context-copy-output")!.textContent).toContain("Copy output");
+    });
   });
 
   it("adds nothing when the right-click is outside every marked command", () => {
@@ -921,6 +1024,8 @@ describe("TerminalContextMenu quick copy/paste routes to the menu (#9859)", () =
     pointerRightClick(q("term")!);
 
     expect(registry.pasteToTerminal).not.toHaveBeenCalled();
+    // Reveal sits in the path's Path ▸ (#9938).
+    act(() => q("terminal-context-path")!.click());
     expect(q("terminal-context-reveal-in-file-browser")).not.toBeNull();
   });
 
