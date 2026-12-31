@@ -119,7 +119,10 @@
     },
     "onlyBuiltDependencies": [
       "esbuild"
-    ]
+    ],
+    "patchedDependencies": {
+      "@radix-ui/react-dismissable-layer@1.1.11": "patches/@radix-ui__react-dismissable-layer@1.1.11.patch"
+    }
   },
   "devDependencies": {
     "@commitlint/cli": "^20.5.3",

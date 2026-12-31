@@ -1,0 +1,28 @@
+diff --git a/dist/index.js b/dist/index.js
+index 16c48898e85048392a31e654c9c072c0d8d7ad18..2215db3bc0dd0afa081f2b423b21b0b57c3c45db 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -95,7 +95,8 @@ var DismissableLayer = React.forwardRef(
+       if (!event.defaultPrevented) onDismiss?.();
+     }, ownerDocument);
+     (0, import_react_use_escape_keydown.useEscapeKeydown)((event) => {
+-      const isHighestLayer = index === context.layers.size - 1;
++      const activeLayers = Array.from(context.layers);
++      const isHighestLayer = node != null && activeLayers[activeLayers.length - 1] === node;
+       if (!isHighestLayer) return;
+       onEscapeKeyDown?.(event);
+       if (!event.defaultPrevented && onDismiss) {
+diff --git a/dist/index.mjs b/dist/index.mjs
+index d668167e42ed3bacb20bf72ae6bbb78e411c378e..18b09ff3b01079782832cda257da1f45d2385e2a 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -57,7 +57,8 @@ var DismissableLayer = React.forwardRef(
+       if (!event.defaultPrevented) onDismiss?.();
+     }, ownerDocument);
+     useEscapeKeydown((event) => {
+-      const isHighestLayer = index === context.layers.size - 1;
++      const activeLayers = Array.from(context.layers);
++      const isHighestLayer = node != null && activeLayers[activeLayers.length - 1] === node;
+       if (!isHighestLayer) return;
+       onEscapeKeyDown?.(event);
+       if (!event.defaultPrevented && onDismiss) {
