@@ -19,7 +19,7 @@ interface PendingFocus {
 }
 
 const FOCUS_SELECTOR: Record<PendingFocus["target"], string> = {
-  grip: ".automation-step__grip",
+  grip: ":scope > .automation-step__header > .ui-drag-handle",
   toggle: ".automation-step__toggle",
   field: ".automation-step__body :is(input, textarea, button):not(.type-keys__more)",
 };

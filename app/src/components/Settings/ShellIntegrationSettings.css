@@ -54,20 +54,6 @@
   border-radius: var(--radius-md);
 }
 
-.shell-integration__grip {
-  display: inline-flex;
-  align-items: center;
-  padding: 0;
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  cursor: grab;
-}
-
-.shell-integration__grip:active {
-  cursor: grabbing;
-}
-
 .shell-integration__entry-idx {
   min-width: 1.2em;
   font-size: var(--font-size-xs);

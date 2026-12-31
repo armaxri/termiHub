@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { DndContext, DragEndEvent } from "@dnd-kit/core";
 import { useDndSetup } from "@/components/ui/dndSetup";
 import {
@@ -20,7 +20,16 @@ import type {
   ShellIntegrationSettings as ShellIntegrationSettingsType,
   ShellIntegrationStatus,
 } from "@/types/connection";
-import { Badge, Button, Select, StatusDot, Toggle, Tooltip, toast } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  DragHandle,
+  Select,
+  StatusDot,
+  Toggle,
+  Tooltip,
+  toast,
+} from "@/components/ui";
 import type { ToastPromiseMessages } from "@/components/ui";
 import {
   getShellIntegrationStatus,
@@ -89,9 +98,9 @@ export function ShellIntegrationSettings() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<ShellEntry | null>(null);
 
-  // The grip is a drag-only button, so it also takes the keyboard sensor
-  // (Space to lift, arrows to move, Space to drop); the Move up/down buttons are
-  // the simpler keyboard path (#4329).
+  // The grip (the shared DragHandle, #9961) also takes the keyboard sensor
+  // (Space to lift, arrows to move, Space to drop) and the shared reorder keys;
+  // the Move up/down buttons are the simpler keyboard path (#4329).
   const dnd = useDndSetup({
     pointer: POINTER_SENSOR_OPTIONS,
     keyboard: KEYBOARD_SENSOR_OPTIONS,
@@ -471,15 +480,12 @@ function SortableEntryRow({
       className="shell-integration__entry-row"
       data-testid={`shell-integration-entry-${entry.id}`}
     >
-      <button
-        type="button"
-        className="shell-integration__grip"
-        aria-label="Drag to reorder"
-        {...attributes}
-        {...listeners}
-      >
-        <GripVertical size={ICON_SIZE.sm} />
-      </button>
+      <DragHandle
+        label={`Move ${entry.name}`}
+        drag={{ attributes, listeners }}
+        onMove={(delta) => (delta < 0 ? onMoveUp() : onMoveDown())}
+        testId={`shell-integration-entry-${entry.id}-grip`}
+      />
       <span className="shell-integration__entry-idx">{index + 1}</span>
       <span className="shell-integration__entry-name">{entry.name}</span>
       <span className="shell-integration__entry-conn">{connectionLabel}</span>

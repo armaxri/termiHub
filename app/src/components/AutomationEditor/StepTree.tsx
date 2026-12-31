@@ -74,7 +74,7 @@ export function StepTree({ steps, onChange }: StepTreeProps) {
     const row = Array.from(
       rootRef.current?.querySelectorAll<HTMLElement>("[data-step-uid]") ?? []
     ).find((el) => el.dataset.stepUid === pendingFocus);
-    row?.querySelector<HTMLElement>(".automation-step__grip")?.focus();
+    row?.querySelector<HTMLElement>(":scope > .automation-step__header > .ui-drag-handle")?.focus();
   }, [pendingFocus]);
 
   /** Open the container `ref` sits in, and the ones around it, so the moved step shows. */

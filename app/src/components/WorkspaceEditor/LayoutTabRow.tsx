@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { GripVertical, X, type LucideIcon } from "lucide-react";
-import { Tooltip } from "@/components/ui";
+import { X, type LucideIcon } from "lucide-react";
+import { DragHandle, Tooltip } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
 import { TreeRowMark } from "@/components/Sidebar/TreeListRow";
@@ -12,7 +12,7 @@ import { networkToolIcon } from "@/components/NetworkTools/networkToolIcon";
 import { ConnectionIcon } from "@/utils/connectionIcons";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { deletedConnectionLabel, deletedConnectionName } from "@/utils/deletedConnection";
-import { reorderKeyShortcuts, reorderShortcutDelta, useReorderRow } from "@/hooks/useListReorder";
+import { useReorderRow } from "@/hooks/useListReorder";
 import type { LayoutTabSlot } from "@/utils/workspaceLayoutArrange";
 import { LAYOUT_TAB_DRAG_TYPE, layoutTabDragId } from "./layoutTabDrag";
 import { getBasename } from "@/utils/paths";
@@ -165,14 +165,6 @@ export function LayoutTabRow({
     data: { leaf: slot.leaf, tab: slot.tab, title },
   });
 
-  const handleGripKey = (e: React.KeyboardEvent) => {
-    const delta = reorderShortcutDelta(e);
-    if (delta === null) return;
-    e.preventDefault();
-    e.stopPropagation();
-    onMove(delta, title);
-  };
-
   let glyph;
   if (KindIcon) {
     glyph = <KindIcon size={ICON_SIZE.sm} aria-hidden data-testid={`${testId}-glyph`} />;
@@ -211,18 +203,12 @@ export function LayoutTabRow({
       data-testid={`${testId}-item`}
     >
       <div className="layout-tab" data-testid={testId}>
-        <button
-          type="button"
-          className="layout-tab__grip"
-          data-testid={`${testId}-grip`}
-          {...reorder.attributes}
-          {...reorder.listeners}
-          onKeyDown={handleGripKey}
-          aria-keyshortcuts={reorderKeyShortcuts()}
-          aria-label={tf("workspace.layout.moveTab", { name: title })}
-        >
-          <GripVertical size={ICON_SIZE.sm} aria-hidden />
-        </button>
+        <DragHandle
+          label={tf("workspace.layout.moveTab", { name: title })}
+          drag={reorder}
+          onMove={(delta) => onMove(delta, title)}
+          testId={`${testId}-grip`}
+        />
         <span className="layout-tab__glyph">{glyph}</span>
         <span className="layout-tab__name">
           <CutName text={title} tooltip />

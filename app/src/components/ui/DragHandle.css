@@ -1,0 +1,23 @@
+/* The grip a reorderable row is dragged by and takes the move keys on
+   (ui/DragHandle.tsx, #9961): automation steps, layout designer tabs and
+   shell integration entries. */
+.ui-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--text-secondary);
+  cursor: grab;
+}
+
+.ui-drag-handle:focus-visible {
+  outline: none;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-focus);
+}
+
+.ui-drag-handle:active {
+  cursor: grabbing;
+}

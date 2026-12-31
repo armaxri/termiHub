@@ -319,29 +319,6 @@
   font-size: var(--font-size-xs);
 }
 
-/* The handle a tab is dragged by and takes the move keys on, as an
-   automation step's (#9306). */
-.layout-tab__grip {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  border: none;
-  background: none;
-  padding: 0;
-  color: var(--text-secondary);
-  cursor: grab;
-}
-
-.layout-tab__grip:focus-visible {
-  outline: none;
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-focus);
-}
-
-.layout-tab__grip:active {
-  cursor: grabbing;
-}
-
 /* An empty panel's Add connection button (#9947): a narrow panel wraps its
    label rather than cutting it off at the panel's border. */
 .layout-leaf__tabs > .ui-empty {

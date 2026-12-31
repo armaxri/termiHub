@@ -8,6 +8,7 @@ import type { ShellIntegrationStatus } from "@/types/connection";
 import * as api from "@/services/api";
 import { ShellIntegrationSettings } from "./ShellIntegrationSettings";
 import { defaultShellIntegrationSettings } from "./shellIntegrationEntries";
+import { reorderKeyShortcuts } from "@/hooks/useListReorder";
 
 vi.mock("@/themes", () => ({
   applyTheme: vi.fn(),
@@ -326,6 +327,62 @@ describe("ShellIntegrationSettings", () => {
       expect(byTestId("shell-integration-entry-move-down-e2")?.getAttribute("aria-label")).toBe(
         "Move Entry e2 down"
       );
+    });
+  });
+
+  describe("the shared drag handle (#9961)", () => {
+    const entry = (id: string) => ({
+      id,
+      name: `Entry ${id}`,
+      visibility: "always" as const,
+      showFor: { folders: true, files: false, folderBackground: false },
+    });
+
+    beforeEach(() => {
+      seedSettings({
+        shellIntegration: {
+          ...defaultShellIntegrationSettings(),
+          entries: [entry("e1"), entry("e2")],
+        },
+      });
+    });
+
+    const grip = (id: string) => byTestId(`shell-integration-entry-${id}-grip`)!;
+    const chord = (el: HTMLElement, key: string) =>
+      act(async () => {
+        el.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key,
+            ctrlKey: true,
+            shiftKey: true,
+            bubbles: true,
+            cancelable: true,
+          })
+        );
+      });
+
+    it("draws each entry's grip through the one primitive, named for its entry", async () => {
+      await render();
+      expect(grip("e1").className).toBe("ui-drag-handle");
+      expect(grip("e1").getAttribute("aria-label")).toBe("Move Entry e1");
+      expect(grip("e1").getAttribute("aria-keyshortcuts")).toBe(reorderKeyShortcuts());
+    });
+
+    it("moves the entry with the shared reorder keys on its grip", async () => {
+      await render();
+      await chord(grip("e1"), "ArrowDown");
+      expect(
+        mockedApi.saveShellIntegrationSettings.mock.calls[0][0].entries.map(
+          (e: { id: string }) => e.id
+        )
+      ).toEqual(["e2", "e1"]);
+    });
+
+    it("does nothing past either end", async () => {
+      await render();
+      await chord(grip("e1"), "ArrowUp");
+      await chord(grip("e2"), "ArrowDown");
+      expect(mockedApi.saveShellIntegrationSettings).not.toHaveBeenCalled();
     });
   });
 
