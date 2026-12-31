@@ -75,11 +75,22 @@ screenshots and `index.json` land in `tests/visual/test-results/screens/remote-d
     scrolled so its hint is in view;
   - the first-use empty states on an empty profile, at 1280x800 and
     800x600 in the dark and light themes (screens in
-    `screens/empty-states/<window>--<theme>/`): Workspaces, Recent sessions,
-    Files with no tab open, Network tools with no monitors, Remote agents and
-    Schedules expanded and empty, and the first launch (empty window with its
-    first step and empty Connections list; the file-manager offer, though due,
-    waits for a saved connection);
+    `screens/empty-states/<window>--<theme>/`). They boot with default
+    settings, as a real first launch has them, so experimental features are
+    off:
+    - the first launch: the empty window with its first step and the compact
+      Connections line (the file-manager offer, though due, waits for a saved
+      connection);
+    - the sidebars Workspaces, Recent sessions, Files with no tab open,
+      Network tools with no monitors, Services, Automations, Plugins and
+      Schedules (expanded), and the schedule editor with nothing to pick;
+    - Connections as its full card, beside an open Settings tab;
+    - the empty Settings lists External files, Trusted hosts, the plugin
+      index, Trusted publishers, File types and Syntax highlighting;
+    - Remote agents expanded and empty, the one capture with experimental
+      features on;
+  - Settings → Plugins with an index that fails to load: the backend's reason
+    and the next step;
   - General and Sessions at a ~420px Settings tab (1024x700 only);
   - per sidebar at 1280x800 (MT-UI-53): every action a toolbar shows at
     a wide sidebar is still reachable at the minimum width, and each item of

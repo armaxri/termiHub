@@ -991,7 +991,43 @@ for (const win of WINDOWS) {
         "Add one with Browse, From file or From URL below."
       );
       await expect(page.locator("[data-testid=plugin-settings-open-view]")).toHaveCount(0);
+      // The harness answers an empty index, never a harness error (#9986).
+      await expect(page.locator("[data-testid=plugin-catalog-empty]")).toBeVisible();
+      await expect(page.locator("[data-testid=plugin-catalog-error]")).toHaveCount(0);
       await report.check("settings/plugins-empty", SETTINGS_PANEL);
+      await report.finish();
+    });
+
+    test("plugin index that fails to load names its cause", async ({ page }, testInfo) => {
+      // #9986: a failed load shows the backend's reason and the next step,
+      // not a raw TypeError from the harness.
+      const report = new SurfaceReport(page, testInfo, win.name);
+      await boot(page, {
+        rejects: {
+          fetch_plugin_index: {
+            kind: "unreachable",
+            message:
+              "error sending request for url (raw.githubusercontent.com): connection refused",
+          },
+        },
+      });
+      await openSettings(page, "plugins");
+      const load = page.locator("[data-testid=plugin-catalog-load]");
+      await load.click();
+      const error = page.locator("[data-testid=plugin-catalog-error]");
+      await expect(error).toBeVisible();
+      // Browse… still flashes success after a failed load (#9995): the
+      // shot waits until the flash has passed.
+      await expect(load).not.toHaveClass(/ui-btn--success/);
+      await error.scrollIntoViewIfNeeded();
+      await expect(page.locator("[data-testid=plugin-catalog-error-reason]")).toHaveText(
+        "Error sending request for url (raw.githubusercontent.com): connection refused"
+      );
+      await expect(page.locator("[data-testid=plugin-catalog-error-step]")).toHaveText(
+        "You can still install a plugin From file… or From URL…."
+      );
+      await expect(error).not.toContainText("Cannot read properties");
+      await report.check("settings/plugins-index-unreachable", SETTINGS_PANEL);
       await report.finish();
     });
 
@@ -1163,9 +1199,10 @@ for (const win of EMPTY_STATE_WINDOWS) {
       test("sidebar empty states", async ({ page }, testInfo) => {
         // #6582: every sidebar a new user opens on an empty profile, with its
         // collapsible groups expanded so their empty states show. Beside the
-        // welcome none adds a primary of its own (#9989).
+        // welcome none adds a primary of its own (#9989). Default settings,
+        // as a real first launch has them: experimental off (#9986).
         const report = new SurfaceReport(page, testInfo, where);
-        await bootEmpty(page, theme);
+        await bootEmpty(page, theme, { experimentalOff: true });
         const sidebar = page.locator("[data-testid=sidebar]");
         const cases = [
           { view: "workspaces", empty: "[data-testid=workspace-empty-message]" },
@@ -1175,6 +1212,9 @@ for (const win of EMPTY_STATE_WINDOWS) {
             view: "network-tools",
             empty: "[data-testid=network-monitors-section] .ui-empty",
           },
+          { view: "services", empty: "[data-testid=services-empty]" },
+          { view: "automations", empty: "[data-testid=automation-empty]" },
+          { view: "plugins", empty: "[data-testid=plugin-list-empty]" },
         ] as const;
         for (const { view, empty } of cases) {
           await showSidebar(page, view);
@@ -1190,11 +1230,12 @@ for (const win of EMPTY_STATE_WINDOWS) {
         await expect(
           sidebar.locator("[data-testid=recent-sessions-empty-show-connections]")
         ).toHaveCount(0);
-        // The views without a screen of their own here keep to the rule too.
-        for (const view of ["connections", "services", "automations", "plugins"]) {
-          await showSidebar(page, view);
-          await expectOnlyWelcomePrimary(page, view);
-        }
+        // Connections keeps to the rule too, and shows no experimental group.
+        await showSidebar(page, "connections");
+        await expectOnlyWelcomePrimary(page, "connections");
+        await expect(
+          sidebar.locator("[data-testid=connection-list-remote-agents-toggle]")
+        ).toHaveCount(0);
         // Every compact group empty starts at one inset (#9989).
         await showSidebar(page, "network-tools");
         const monitorsInset = await emptyTitleInset(page, "[data-testid=network-monitors-empty]");
@@ -1206,16 +1247,6 @@ for (const win of EMPTY_STATE_WINDOWS) {
         await expect(
           sidebar.locator("[data-testid=file-browser-placeholder-browse-local]")
         ).toBeVisible();
-
-        // Remote agents start collapsed on a new profile: open the group.
-        await showSidebar(page, "connections");
-        await expandGroup(page, "connection-list-remote-agents-toggle");
-        const agents = sidebar.locator("[data-testid=remote-agents-none]");
-        await agents.scrollIntoViewIfNeeded();
-        await expect(agents).toBeVisible();
-        await expectOnlyWelcomePrimary(page, "remote agents");
-        const agentsInset = await emptyTitleInset(page, "[data-testid=remote-agents-none]");
-        await report.check("sidebar/remote-agents-empty", "[data-testid=sidebar]");
 
         // Schedules sit collapsed under the automations: open the group.
         await showSidebar(page, "automations");
@@ -1232,7 +1263,7 @@ for (const win of EMPTY_STATE_WINDOWS) {
         );
         await expectOnlyWelcomePrimary(page, "schedules");
         const schedulesInset = await emptyTitleInset(page, "[data-testid=schedules-empty]");
-        expect([monitorsInset, schedulesInset]).toEqual([agentsInset, agentsInset]);
+        expect(schedulesInset).toBe(monitorsInset);
         await report.check("sidebar/schedules-empty", "[data-testid=sidebar]");
         // Reached all the same (an automation row's Schedule…), each empty
         // picker of the dialog names its next step.
@@ -1245,6 +1276,81 @@ for (const win of EMPTY_STATE_WINDOWS) {
         await report.finish();
       });
 
+      test("remote agents empty with experimental features on", async ({ page }, testInfo) => {
+        // Remote agents are experimental (#8516): a new user sees the group
+        // only after turning experimental features on (#9986).
+        const report = new SurfaceReport(page, testInfo, where);
+        await bootEmpty(page, theme, { settingsOverrides: { experimentalFeaturesEnabled: true } });
+        const sidebar = page.locator("[data-testid=sidebar]");
+        await showSidebar(page, "network-tools");
+        const monitorsInset = await emptyTitleInset(page, "[data-testid=network-monitors-empty]");
+        // Remote agents start collapsed on a new profile: open the group.
+        await showSidebar(page, "connections");
+        await expandGroup(page, "connection-list-remote-agents-toggle");
+        const agents = sidebar.locator("[data-testid=remote-agents-none]");
+        await agents.scrollIntoViewIfNeeded();
+        await expect(agents).toBeVisible();
+        await expectOnlyWelcomePrimary(page, "remote agents");
+        // Every compact group empty starts at one inset (#9989).
+        expect(await emptyTitleInset(page, "[data-testid=remote-agents-none]")).toBe(monitorsInset);
+        await report.check("sidebar/remote-agents-empty", "[data-testid=sidebar]");
+        await report.finish();
+      });
+
+      test("connections full card beside a settings tab", async ({ page }, testInfo) => {
+        // With a tab open the welcome is gone, so the empty Connections list
+        // makes the pitch itself: the full card with its own first step (#9106).
+        const report = new SurfaceReport(page, testInfo, where);
+        await bootEmpty(page, theme, { experimentalOff: true });
+        await openSettings(page, "general");
+        await showSidebar(page, "connections");
+        await expect(page.locator("[data-testid=empty-window-state]")).toHaveCount(0);
+        const card = page.locator("[data-testid=connections-empty-state]");
+        await expect(card).toBeVisible();
+        await expect(card).not.toHaveClass(/connections-empty--compact/);
+        await expect(card.locator("[data-testid=connections-empty-new-connection]")).toBeVisible();
+        await rest(page);
+        await report.check("sidebar/connections-empty", "[data-testid=sidebar]");
+        await report.finish();
+      });
+
+      test("settings empty lists", async ({ page }, testInfo) => {
+        // Every Settings list a new user can open is empty and says so, with
+        // its next step (#9986). The plugin index loads, empty, with no error.
+        const report = new SurfaceReport(page, testInfo, where);
+        await bootEmpty(page, theme, { experimentalOff: true });
+        const cases = [
+          { category: "external-files", name: "external-files", empty: "external-files-empty" },
+          { category: "trusted-hosts", name: "trusted-hosts", empty: "ssh-trust-empty" },
+          { category: "plugins", name: "plugin-index", empty: "plugin-catalog-empty" },
+          {
+            category: "plugins",
+            name: "trusted-publishers",
+            empty: "trusted-publishers-empty",
+          },
+          { category: "editor", name: "file-types", empty: "file-type-custom-empty" },
+          { category: "terminal", name: "syntax-highlighting", empty: "syntax-custom-rules-empty" },
+        ] as const;
+        for (const { category, name, empty } of cases) {
+          await openSettings(page, category);
+          // The index loads on Browse…, as a user asks for it; the shot waits
+          // until the button's success flash has passed.
+          if (name === "plugin-index") {
+            const load = page.locator("[data-testid=plugin-catalog-load]");
+            await load.click();
+            await expect(load).toHaveText("Refresh");
+            await expect(load).not.toHaveClass(/ui-btn--success/);
+          }
+          const list = page.locator(`${SETTINGS_PANEL} [data-testid=${empty}]`);
+          await list.scrollIntoViewIfNeeded();
+          await expect(list).toBeVisible();
+          await expect(page.locator("[data-testid=plugin-catalog-error]")).toHaveCount(0);
+          await rest(page);
+          await report.check(`settings/${name}-empty`, SETTINGS_PANEL);
+        }
+        await report.finish();
+      });
+
       test("first launch", async ({ page }, testInfo) => {
         // #6582: what a new user sees first: the empty window with its one
         // first step (#6578) and the empty connections list. The one-time
@@ -1252,11 +1358,15 @@ for (const win of EMPTY_STATE_WINDOWS) {
         // so it never covers the start screen (#6578). Beside the welcome the
         // sidebar shows its compact line, not a second pitch (#9106).
         const report = new SurfaceReport(page, testInfo, where);
-        await bootEmpty(page, theme, { firstLaunch: true });
+        // Default settings, as a real first launch has them (#9986).
+        await bootEmpty(page, theme, { firstLaunch: true, experimentalOff: true });
         await expect(page.locator("[data-testid=empty-window-new-connection]")).toBeVisible();
         await expect(page.locator("[data-testid=connections-empty-state]")).toHaveClass(
           /connections-empty--compact/
         );
+        await expect(
+          page.locator("[data-testid=connection-list-remote-agents-toggle]")
+        ).toHaveCount(0);
         await report.check("window/first-launch", "body");
         await expect(page.locator("[data-testid=file-manager-offer]")).toHaveCount(0);
         await report.finish();
