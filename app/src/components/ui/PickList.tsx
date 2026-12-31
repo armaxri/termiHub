@@ -3,7 +3,7 @@ import { Folder, Info } from "lucide-react";
 import { Checkbox } from "./Checkbox";
 import { ICON_SIZE } from "./iconSize";
 import { InlineStatus } from "./InlineStatus";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import type { ComboboxOptionProps } from "@/hooks/useComboboxListNav";
 import "./ui.css";
 
@@ -424,7 +424,10 @@ export function PickOption({
         {details != null && <div className="ui-pick-row__details">{details}</div>}
         {status && StatusIcon && (
           <div className="ui-pick-row__status ui-inline-status" data-kind={status.kind}>
-            <StatusIcon className="ui-inline-status__icon" aria-hidden="true" />
+            <StatusIcon
+              className={`ui-inline-status__icon${status.kind === "warning" ? ` ${MEANING_TONE_CLASS.warning}` : ""}`}
+              aria-hidden="true"
+            />
             <span className="ui-inline-status__text">{status.message}</span>
           </div>
         )}
