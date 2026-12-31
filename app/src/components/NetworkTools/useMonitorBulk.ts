@@ -1,13 +1,14 @@
 import { createElement, useCallback } from "react";
 import { Pause, Play } from "lucide-react";
 import type { BulkRowMenuItemsProps } from "@/components/Sidebar/BulkRowMenuItems";
-import { bulkRunItem } from "@/components/Sidebar/bulkRunItems";
+import { bulkRunItem, type BulkLeftCause } from "@/components/Sidebar/bulkRunItems";
 import { StopIcon } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { ListSelection } from "@/hooks/useListSelection";
 import { t } from "@/i18n/catalog";
 import type { HttpMonitorState } from "@/types/network";
 import { hostChoice } from "@/utils/hostChoice";
+import { monitorServiceState } from "@/utils/serviceState";
 import type { MonitorFolders, MonitorListRow } from "./monitorFolders";
 import { MONITOR_GROUP } from "./monitorFolders";
 import { monitorRunActions, type MonitorRunControl } from "./monitorRow";
@@ -32,6 +33,25 @@ export interface MonitorBulkSources {
 /** Whether a monitor can do `control` now, where it runs. */
 const can = (control: MonitorRunControl) => (monitor: HttpMonitorState) =>
   monitorRunActions(monitor, hostChoice(monitor.config.host))[control];
+
+/**
+ * Why a monitor can't do `control`, when it is not simply in that state
+ * already (#9969): one termiHub cannot read where it runs must be set up
+ * again before it can start; one that stops is stopping; one that is paused
+ * is already paused.
+ */
+const whyNot =
+  (control: MonitorRunControl) =>
+  (monitor: HttpMonitorState): BulkLeftCause | null => {
+    const state = monitorServiceState(monitor);
+    if (state === "stopping") return "stopping";
+    if (control === "resume") {
+      const halted = state === "stopped" || state === "error";
+      return halted && hostChoice(monitor.config.host).kind === "unreadable" ? "setUpAgain" : null;
+    }
+    if (control === "pause" && state === "running" && monitor.paused) return "paused";
+    return null;
+  };
 
 /**
  * What a monitor row's Delete, Space and menu do with the multi-selection
@@ -92,24 +112,27 @@ export function useMonitorBulk({
         runItems: [
           bulkRunItem({
             id: "start",
-            acting: chosen.filter(can("resume")),
-            selected: chosen.length,
+            items: chosen,
+            acts: can("resume"),
+            whyNot: whyNot("resume"),
             icon: icon(Play),
             run: runEach("resume"),
             noneReason: t("service.bulk.noneStopped"),
           }),
           bulkRunItem({
             id: "pause",
-            acting: chosen.filter(can("pause")),
-            selected: chosen.length,
+            items: chosen,
+            acts: can("pause"),
+            whyNot: whyNot("pause"),
             icon: icon(Pause),
             run: runEach("pause"),
             noneReason: t("service.bulk.noneRunning"),
           }),
           bulkRunItem({
             id: "stop",
-            acting: chosen.filter(can("stop")),
-            selected: chosen.length,
+            items: chosen,
+            acts: can("stop"),
+            whyNot: whyNot("stop"),
             icon: createElement(StopIcon, { size: ICON_SIZE.sm }),
             run: runEach("stop"),
             noneReason: t("service.bulk.noneRunning"),

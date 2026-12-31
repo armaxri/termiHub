@@ -1,7 +1,7 @@
 import { createElement, useCallback } from "react";
 import { ActionIcon } from "@/components/ServiceListItem";
 import type { BulkRunItem } from "@/components/Sidebar/BulkRowMenuItems";
-import { bulkRunAction, bulkRunItem } from "@/components/Sidebar/bulkRunItems";
+import { bulkRunAction, bulkRunItem, type BulkLeftCause } from "@/components/Sidebar/bulkRunItems";
 import { toast } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { ServiceLifecycle, ServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
@@ -19,6 +19,20 @@ const canStart = ({ actions }: ServiceModel) =>
   actions.some(({ id }) => id === "start" || id === "retry");
 /** Whether `model` can restart now: it runs. */
 const canRestart = ({ actions }: ServiceModel) => actions.some(({ id }) => id === "restart");
+
+/**
+ * Why `model` is left out, when it is not simply in that state already
+ * (#9969): an unlinked tunnel needs its SSH connection chosen before it can
+ * start; one that stops is stopping.
+ */
+const whyNot =
+  (start: boolean) =>
+  ({ state }: ServiceModel): BulkLeftCause | null =>
+    state === "stopping"
+      ? "stopping"
+      : start && state === "needsConnection"
+        ? "chooseConnection"
+        : null;
 
 /** What {@link useServiceBulkRuns} needs. */
 export interface ServiceBulkRunSources {
@@ -108,28 +122,30 @@ export function useServiceBulkRuns({ entries, targetsFor, lifecycle }: ServiceBu
       const models = modelsOf(serviceItemKey(kind, id));
       const icon = (action: "start" | "stop" | "restart") =>
         createElement(ActionIcon, { id: action, size: ICON_SIZE.sm });
-      const selected = models.length;
       return [
         bulkRunItem({
           id: "start",
-          acting: models.filter(canStart),
-          selected,
+          items: models,
+          acts: canStart,
+          whyNot: whyNot(true),
           icon: icon("start"),
           run: start,
           noneReason: t("service.bulk.noneStopped"),
         }),
         bulkRunItem({
           id: "stop",
-          acting: models.filter(canStop),
-          selected,
+          items: models,
+          acts: canStop,
+          whyNot: whyNot(false),
           icon: icon("stop"),
           run: (acting) => void lifecycleMany("stop", acting),
           noneReason: t("service.bulk.noneRunning"),
         }),
         bulkRunItem({
           id: "restart",
-          acting: models.filter(canRestart),
-          selected,
+          items: models,
+          acts: canRestart,
+          whyNot: whyNot(false),
           icon: icon("restart"),
           run: (acting) => void lifecycleMany("restart", acting),
           noneReason: t("service.bulk.noneRunning"),
