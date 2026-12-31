@@ -1178,7 +1178,22 @@ for (const win of EMPTY_STATE_WINDOWS) {
         const schedules = sidebar.locator("[data-testid=schedules-empty]");
         await schedules.scrollIntoViewIfNeeded();
         await expect(schedules).toBeVisible();
+        // A fresh profile has no automation: the empty state names it and
+        // offers it, and New schedule is off rather than a dead end (#9987).
+        await expect(sidebar.locator("[data-testid=schedules-empty-new-automation]")).toBeVisible();
+        await expect(sidebar.locator("[data-testid=schedules-empty-new-btn]")).toHaveAttribute(
+          "aria-disabled",
+          "true"
+        );
         await report.check("sidebar/schedules-empty", "[data-testid=sidebar]");
+        // Reached all the same (an automation row's Schedule…), each empty
+        // picker of the dialog names its next step.
+        await store(page, "openScheduleEditor");
+        const editor = page.locator("[data-testid=schedule-editor-dialog]");
+        await expect(editor.locator("[data-testid=schedule-editor-new-automation]")).toBeVisible();
+        await expect(editor.locator("[data-testid=schedule-editor-new-connection]")).toBeVisible();
+        await report.check("dialog/schedule-editor-empty", "[data-testid=schedule-editor-dialog]");
+        await page.keyboard.press("Escape");
         await report.finish();
       });
 

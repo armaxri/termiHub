@@ -27,6 +27,8 @@ import { ScheduleRunNow } from "./ScheduleRunNow";
 import { stopScheduledRun } from "@/store/scheduledRunStops";
 import { concernText, lastRunAttention } from "./scheduleStatus";
 import { useScheduleLabels } from "./useScheduleLabels";
+import { useScheduleFirstStep } from "./useScheduleFirstStep";
+import { MissingStep } from "@/components/Sidebar/MissingStep";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { ROW_JUST_SAVED_MS } from "@/components/ui/rowState";
 import "./Schedules.css";
@@ -88,6 +90,8 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
   const saveSchedule = useAppStore((s) => s.saveSchedule);
   const duplicateSchedule = useAppStore((s) => s.duplicateSchedule);
   const labels = useScheduleLabels();
+  // A fresh profile: no automation, or no connection to run it on (#9987).
+  const firstStep = useScheduleFirstStep();
   const [confirming, setConfirming] = useState<ScheduleView | null>(null);
   const [runningNow, setRunningNow] = useState<ScheduleView | null>(null);
   const [headerRef, headerWidth] = useElementWidth<HTMLElement>();
@@ -302,6 +306,8 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
               iconOnly: true,
               primary: true,
               onClick: openNew,
+              // Never a dialog that cannot be saved: off, saying why (#9987).
+              ...(firstStep ? { disabled: true, tooltip: firstStep.needs } : {}),
               testId: "schedules-new-btn",
             },
           ]}
@@ -368,11 +374,27 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
             compact
             icon={CalendarClock}
             title="No schedules yet"
-            purpose="Schedule an automation to run it on saved connections at set times."
+            purpose={
+              <>
+                {t("schedule.empty.purpose")}
+                {firstStep && (
+                  <>
+                    {" "}
+                    <MissingStep
+                      needs={firstStep.needs}
+                      step={firstStep.step}
+                      onStep={firstStep.onStep}
+                      testId={`schedules-empty-new-${firstStep.kind}`}
+                    />
+                  </>
+                )}
+              </>
+            }
             primaryAction={{
               label: "New schedule",
               icon: <Plus size={ICON_SIZE.sm} />,
               onClick: () => openScheduleEditor(),
+              disabledReason: firstStep?.needs ?? null,
               testId: "schedules-empty-new-btn",
             }}
             data-testid="schedules-empty"

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppStore } from "@/store/appStore";
 import { useAutomationEditor } from "@/components/AutomationEditor/automationEditorStore";
 import { useAutomationSections } from "@/components/AutomationSidebar/automationSections";
+import { useAutomationEditors } from "@/components/AutomationSidebar/useAutomationEditors";
 import { toast } from "@/components/ui";
 import type { ScheduleInput, ScheduleRule } from "@/types/schedule";
 import { t, tf } from "@/i18n/catalog";
@@ -26,6 +27,8 @@ export function ScheduleEditorHost() {
   const saveSchedule = useAppStore((s) => s.saveSchedule);
   const setScheduleEnabled = useAppStore((s) => s.setScheduleEnabled);
   const openAutomationEditor = useAutomationEditor((s) => s.open);
+  const { newAutomation } = useAutomationEditors();
+  const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   // Saved to be switched on: the hosts are still to be confirmed.
   const [switchOnId, setSwitchOnId] = useState<string | null>(null);
   const closeScheduleEditor = useAppStore((s) => s.closeScheduleEditor);
@@ -134,6 +137,15 @@ export function ScheduleEditorHost() {
         onEditAutomation={
           fromEditor ? undefined : (automation) => openAutomationEditor(automation, false)
         }
+        // A fresh profile (#9987): the missing step, in the dialog's place.
+        onNewAutomation={() => {
+          closeScheduleEditor();
+          newAutomation();
+        }}
+        onNewConnection={() => {
+          closeScheduleEditor();
+          openConnectionEditorTab("new");
+        }}
         startAtConnections={editor?.startAtConnections}
         backLabel={fromEditor ? "Back to the automation" : undefined}
       />
