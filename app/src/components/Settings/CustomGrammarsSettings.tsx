@@ -5,7 +5,7 @@ import { readTextFile } from "@tauri-apps/plugin-fs";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { registerCustomGrammars } from "@/utils/monacoCustomLanguages";
 import type { CustomLanguageGrammar } from "@/types/connection";
-import { Button, InlineStatus, Input, Tooltip, EmptyState, ListRow } from "@/components/ui";
+import { Button, InlineStatus, Input, Tooltip, ListEmptyState, ListRow } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
@@ -287,7 +287,11 @@ export function CustomGrammarsSettings({ visibleFields }: CustomGrammarsSettings
             )}
 
             {existing.length === 0 && !draft ? (
-              <EmptyState variant="panel" title="No custom grammars imported." />
+              <ListEmptyState
+                title="No custom grammars yet"
+                hint="Use Import grammar file to highlight a language termiHub does not know."
+                data-testid="custom-grammars-empty"
+              />
             ) : (
               <ul className="settings-panel__file-list">
                 {existing.map((g) => (

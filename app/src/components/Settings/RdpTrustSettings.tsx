@@ -28,7 +28,8 @@ const RDP_COPY: TrustedIdentityListCopy = {
   description:
     "Hosts whose RDP server certificate you chose to trust (“Accept for host”) are remembered " +
     "here. Revoke a single fingerprint or forget a host to be prompted again on the next connect.",
-  emptyTitle: "No remembered RDP certificates.",
+  emptyTitle: "No remembered RDP certificates yet",
+  emptyHint: "Certificates you trust on first connect are listed here.",
   itemNoun: "certificate",
   listNoun: "remembered RDP certificates",
   logCategory: "rdp_trust_settings",

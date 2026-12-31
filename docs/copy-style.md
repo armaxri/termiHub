@@ -660,6 +660,23 @@ and it offers **Get the latest version**, **Show in folder** and **What happened
 dialog again). It never offers to create or import, and the list's New entries are off with the
 same reason.
 
+## Empty lists in Settings and editors
+
+Every list in Settings and the connection editor that has nothing yet shows the same empty state
+(#9990), through `ListEmptyState` in `app/src/components/ui/ListEmptyState.tsx`, the panel
+counterpart of `SidebarEmptyState`:
+
+- The panel look: a dashed box, the same on every page.
+- The title **"No <things> yet"**, with no final period ("No custom mappings yet", not "No custom
+  mappings configured."). No instruction in the title.
+- Optionally one plain sentence on the next step, naming the page's own add button ("Use Add rule
+  to highlight your own patterns in every terminal."), or saying how entries get here when they
+  are added elsewhere ("Hosts you trust on first connect are listed here.").
+
+Loading placeholders and searches with no matches stay plain `EmptyState`s.
+`app/src/components/ui/listEmptyStateGuard.test.ts` checks every use for the title form and fails
+on a plain `EmptyState` in those folders that is neither.
+
 ## Changing existing copy
 
 - Update every test, system test and visual expectation that asserts the old string.

@@ -2230,7 +2230,8 @@ const en = {
   "connection.tunnels.hint":
     "The tunnels through this connection. They are the same as in Services; changes apply at once.",
   "connection.tunnels.showServices": "Show in Services",
-  "connection.tunnels.none": "No tunnels go through this connection yet.",
+  "connection.tunnels.none": "No tunnels through this connection yet",
+  "connection.tunnels.noneHint": "Use New tunnel to forward a port through this connection.",
   "connection.tunnels.new": "New tunnel",
   "connection.tunnels.unsaved": "Tunnels go through a saved connection and are saved on their own.",
   "connection.tunnels.saveAndAdd": "Save and add tunnel",

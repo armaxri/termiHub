@@ -12,6 +12,7 @@ import {
   SearchInput,
   Tooltip,
   EmptyState,
+  ListEmptyState,
   ListRow,
 } from "@/components/ui";
 import { compareNames } from "@/utils/locale";
@@ -269,7 +270,11 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
 
             {/* Existing overrides */}
             {userEntries.length === 0 ? (
-              <EmptyState variant="panel" title="No custom mappings configured." />
+              <ListEmptyState
+                title="No custom mappings yet"
+                hint="Add a file pattern and its language above to open matching files in that language."
+                data-testid="file-type-custom-empty"
+              />
             ) : (
               <ul className="settings-panel__file-list">
                 {userEntries.map(([pattern, language]) => (

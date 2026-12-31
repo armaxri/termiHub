@@ -3,7 +3,7 @@ import { Trash2 } from "lucide-react";
 import { useTauriListener } from "@/hooks/useTauriListener";
 import { listTrustedPublishers, revokeTrustedPublisher } from "@/services/api";
 import type { TrustedPublisher } from "@/types/plugin";
-import { Button, Tooltip, EmptyState, toast, ListRow } from "@/components/ui";
+import { Button, Tooltip, EmptyState, ListEmptyState, toast, ListRow } from "@/components/ui";
 import { fingerprintShort } from "@/components/Plugins/pluginPresentation";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
@@ -71,9 +71,9 @@ export function TrustedPublishersSettings() {
         {loading ? (
           <EmptyState variant="panel" loading />
         ) : publishers.length === 0 ? (
-          <EmptyState
-            variant="panel"
-            title="No trusted publishers yet. Trust a publisher when installing a signed plugin."
+          <ListEmptyState
+            title="No trusted publishers yet"
+            hint="Trust a publisher when you install a plugin it signed."
             data-testid="trusted-publishers-empty"
           />
         ) : (

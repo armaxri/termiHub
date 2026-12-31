@@ -45,8 +45,9 @@ const SSH_COPY: TrustedIdentityListCopy = {
       you confirm.
     </>
   ),
-  emptyTitle: "No remembered SSH host keys.",
-  emptyDescription: "Hosts in ~/.ssh/known_hosts are trusted without being listed here.",
+  emptyTitle: "No remembered SSH host keys yet",
+  emptyHint:
+    "Hosts you trust on first connect are listed here; hosts in ~/.ssh/known_hosts are trusted without being listed.",
   itemNoun: "host key",
   listNoun: "remembered SSH host keys",
   logCategory: "ssh_trust_settings",

@@ -108,7 +108,7 @@ color alone.
 | `Tooltip`, `HelpTip`                                    | Hover/focus hints; a "?" help tip beside a label                                                                                                                                                                                       |
 | `ResponsiveToolbar`                                     | A toolbar that folds its secondary actions into one "…" menu when narrow                                                                                                                                                               |
 | `TruncatedText`, `CutName`, `UrlCut`, `BreakableToken`  | Long names cut in the middle, URLs, and paths that wrap only at `/ \ - _ . : @`                                                                                                                                                        |
-| `EmptyState`, `SidebarEmptyState`                       | Empty and loading states; the one first-use layout for sidebar areas                                                                                                                                                                   |
+| `EmptyState`, `SidebarEmptyState`, `ListEmptyState`     | Empty and loading states; the one first-use layout for sidebar areas and for lists in Settings and editors                                                                                                                             |
 | `Disclosure`                                            | A "Details" / "Show more" control that opens content in place, see [Disclosures](#disclosures)                                                                                                                                         |
 | `Spinner`, `Progress`                                   | Indeterminate and determinate progress; `Progress` is the one bar, see [Bars](#bars)                                                                                                                                                   |
 | `TreeRow`, `TreeListRow`, `rowClassName`                | Sidebar and list rows: `TreeRow` for trees, `TreeListRow` for every sidebar list (#8114, #8147). They take hover, selected and focus from `ui/row.css`; a list never draws its own. "Active" is a marker, not a second selection style |
@@ -1145,6 +1145,8 @@ the document's capture phase. No view clears its query on Escape itself;
 
 - **First use** (the list has no items yet): `SidebarEmptyState`, see
   [Empty sidebar areas](copy-style.md#empty-sidebar-areas).
+  A list in Settings or the connection editor uses `ListEmptyState` instead, see
+  [Empty lists in Settings and editors](copy-style.md#empty-lists-in-settings-and-editors).
 - **No results** (the search hides every item): the view passes `nothingMatches` to its
   `SidebarSearch`, which renders the one `SidebarNoResults` (`app/src/components/ui/`) right under
   the field, the same place in every view. It reads `No <things> match “<query>”.` with a

@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { Plus } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { Button, ConfirmDialog, EmptyState, Toggle, toast } from "@/components/ui";
+import { Button, ConfirmDialog, ListEmptyState, Toggle, toast } from "@/components/ui";
 import { TunnelListItem } from "@/components/ServicesSidebar/TunnelListItem";
 import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntries";
 import { useTunnelActions } from "@/components/ServicesSidebar/useTunnelActions";
@@ -112,8 +112,9 @@ export function ConnectionPortForwardingSection({
             </button>
           </p>
           {bound.length === 0 ? (
-            <EmptyState
+            <ListEmptyState
               title={t("connection.tunnels.none")}
+              hint={t("connection.tunnels.noneHint")}
               data-testid="connection-port-forwarding-empty"
             />
           ) : (
