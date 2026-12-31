@@ -211,7 +211,13 @@ fn evaluates_compatibility_and_install_status() {
         let v = evaluate_index_entry(&native_entry(Some(tc)), &host(), &none);
         assert_eq!(v.toolchain, ToolchainStatus::Mismatch);
         assert!(!v.installable);
-        assert!(v.blocked_reason.unwrap().contains("toolchain"));
+        // Plain words, no build jargon (#9949).
+        let reason = v.blocked_reason.unwrap();
+        assert!(reason.contains("another termiHub build"), "{reason}");
+        assert!(
+            !reason.contains("toolchain") && !reason.contains("Rust"),
+            "{reason}"
+        );
     }
 
     // Undeclared toolchain: the loader decides; still installable.
@@ -224,7 +230,16 @@ fn evaluates_compatibility_and_install_status() {
     e.min_host_abi = "2.0".into();
     let v = evaluate_index_entry(&e, &host(), &none);
     assert!(!v.abi_compatible && !v.installable);
-    assert!(v.blocked_reason.unwrap().contains("ABI 2.0"));
+    // One plain reason and one next step; the numbers stay for the log, without
+    // the "ABI" jargon (#9949).
+    let reason = v.blocked_reason.unwrap();
+    assert!(reason.starts_with("Needs a newer termiHub"), "{reason}");
+    assert!(
+        reason.contains("Update termiHub to install it."),
+        "{reason}"
+    );
+    assert!(reason.contains("2.0") && reason.contains("1.1"), "{reason}");
+    assert!(!reason.contains("ABI"), "{reason}");
 
     // No package for this platform.
     let mut other = host();

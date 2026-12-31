@@ -515,8 +515,11 @@ pub fn evaluate_index_entry(
         },
     };
     let blocked_reason = if !abi_compatible {
+        // Plain words, one reason and one next step; the numbers stay for the
+        // install error and the log (#9949).
         Some(format!(
-            "Needs plugin ABI {}; this termiHub provides {}. Update termiHub first.",
+            "Needs a newer termiHub (plugin interface {}; this termiHub has {}). Update \
+             termiHub to install it.",
             entry.min_host_abi, host.abi
         ))
     } else if !platform_supported {
@@ -526,8 +529,7 @@ pub fn evaluate_index_entry(
         ))
     } else if toolchain == ToolchainStatus::Mismatch {
         Some(
-            "Built with a different Rust toolchain than this termiHub; it would be refused at \
-             load time."
+            "Built for another termiHub build, so this termiHub would refuse to load it."
                 .to_string(),
         )
     } else {

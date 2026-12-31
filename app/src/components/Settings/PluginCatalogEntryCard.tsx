@@ -32,6 +32,23 @@ interface CompatibilityBadge {
   detail: string;
 }
 
+/** The ABI badge's explanation; its next step is the blocked line (#9949). */
+const ABI_NEXT_STEP_DETAIL =
+  "This plugin needs a newer version of termiHub. Update termiHub to install it.";
+
+/** The one next step beside the button when the plugin needs a newer termiHub. */
+const ABI_NEXT_STEP = "Update termiHub to install it.";
+
+/**
+ * The line beside the disabled button. The "Needs a newer termiHub" badge
+ * already names the cause, so the line gives only the next step rather than
+ * the backend's sentence a second time (#9949); other causes keep the
+ * backend's plain reason.
+ */
+function blockedLine(view: PluginIndexEntryView): string | undefined {
+  return view.abiCompatible ? view.blockedReason : ABI_NEXT_STEP;
+}
+
 /**
  * The compatibility badges for one entry, only for what the user needs to
  * know: a blocker or a warning, in plain words. An entry that fits this
@@ -45,7 +62,9 @@ function compatibilityBadges(view: PluginIndexEntryView): CompatibilityBadge[] {
       key: "abi",
       tone: "blocked",
       label: "Needs a newer termiHub",
-      detail: "This plugin needs a newer version of termiHub. Update termiHub to install it.",
+      detail:
+        `${ABI_NEXT_STEP_DETAIL} ` +
+        `It needs plugin interface ${entry.minHostAbi}; this termiHub has ${view.hostAbi}.`,
     });
   }
   if (!view.platformSupported) {
@@ -57,7 +76,9 @@ function compatibilityBadges(view: PluginIndexEntryView): CompatibilityBadge[] {
       detail: `There is no package for this computer. It is offered for: ${platforms}.`,
     });
   }
-  if (entry.native && view.toolchain === "mismatch") {
+  // A plugin that needs a newer termiHub cannot have its build checked against
+  // this one, and the fix is the same (update termiHub): one cause, one badge (#9949).
+  if (entry.native && view.toolchain === "mismatch" && view.abiCompatible) {
     badges.push({
       key: "toolchain",
       tone: "blocked",
@@ -158,7 +179,8 @@ export function PluginCatalogEntryCard({
   // real blocker (ABI, platform, toolchain) needs its reason spelled out.
   const alreadyInstalled =
     current || view.installStatus === "installed" || view.installStatus === "installedNewer";
-  const showReason = !installable && !alreadyInstalled && Boolean(view.blockedReason);
+  const reason = blockedLine(view);
+  const showReason = !installable && !alreadyInstalled && Boolean(reason);
   // The reason sits on screen beside the button, so the button points at it
   // rather than repeating it in a tooltip; an installed version's status line
   // already says why it is off (#9786).
@@ -219,7 +241,7 @@ export function PluginCatalogEntryCard({
             className="plugin-catalog__entry-blocked"
             data-testid={`plugin-catalog-blocked-${entry.id}`}
           >
-            {view.blockedReason}
+            {reason}
           </span>
         )}
         <Button

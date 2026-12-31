@@ -317,7 +317,8 @@ describe("PluginCatalogSettings", () => {
             abiCompatible: false,
             installable: false,
             toolchain: "mismatch",
-            blockedReason: "Needs plugin ABI 2.0; update termiHub first.",
+            blockedReason:
+              "Needs a newer termiHub (plugin interface 2.0; this termiHub has 1.1). Update termiHub to install it.",
           },
           {
             native: true,
@@ -340,35 +341,33 @@ describe("PluginCatalogSettings", () => {
 
     expect(q("plugin-catalog-abi-beta")!.dataset.tone).toBe("blocked");
     // The sidebar Blocked mark's amber tone, not the red of a failure (#8239).
-    for (const key of ["abi", "toolchain"]) {
-      const badge = q(`plugin-catalog-${key}-beta`)!;
-      expect(badge.classList.contains("ui-badge--warning")).toBe(true);
-      expect(badge.querySelector("svg.lucide-ban")).not.toBeNull();
-    }
+    expect(q("plugin-catalog-abi-beta")!.classList.contains("ui-badge--warning")).toBe(true);
     // Held back on this computer, not failed: the Blocked "no" sign (#8235).
     expect(q("plugin-catalog-abi-beta")!.querySelector("svg.lucide-ban")).not.toBeNull();
     expect(q("plugin-catalog-abi-beta")!.querySelector("svg.lucide-circle-alert")).toBeNull();
     // Plain words, not "ABI 2.0" / "Toolchain mismatch" (#9849).
     expect(q("plugin-catalog-abi-beta")!.textContent).toBe("Needs a newer termiHub");
     expect(q("plugin-catalog-platform-beta")).toBeNull();
-    expect(q("plugin-catalog-toolchain-beta")!.textContent).toBe("Built for another termiHub");
+    // One cause, one badge: the ABI mismatch suppresses the toolchain badge,
+    // which cannot be checked meaningfully then (#9949).
+    expect(q("plugin-catalog-toolchain-beta")).toBeNull();
     expect(q("plugin-catalog-native-beta")).not.toBeNull();
     // Each badge explains itself in the shared Tooltip, reachable by Tab (#9849).
-    for (const key of ["abi", "toolchain", "native"]) {
+    for (const key of ["abi", "native"]) {
       const badge = q(`plugin-catalog-${key}-beta`)!;
       expect(badge.hasAttribute("title")).toBe(false);
       expect(badge.tabIndex).toBe(0);
       expect(tooltipOf(badge)).toBeTruthy();
     }
+    // The numbers live in the tooltip, in plain words (#9949).
     expect(tooltipOf(q("plugin-catalog-abi-beta"))).toBe(
-      "This plugin needs a newer version of termiHub. Update termiHub to install it."
-    );
-    expect(tooltipOf(q("plugin-catalog-toolchain-beta"))).toBe(
-      "It was built for a different termiHub build, so this termiHub would refuse to load it."
+      "This plugin needs a newer version of termiHub. Update termiHub to install it. " +
+        "It needs plugin interface 2.0; this termiHub has 1.1."
     );
     expect(tooltipOf(q("plugin-catalog-native-beta"))).toContain("Enable native plugins");
     expect((q("plugin-catalog-install-beta") as HTMLButtonElement).disabled).toBe(true);
-    expect(q("plugin-catalog-blocked-beta")!.textContent).toContain("ABI 2.0");
+    // The line beside the button gives the one next step, without "ABI" (#9949).
+    expect(q("plugin-catalog-blocked-beta")!.textContent).toBe("Update termiHub to install it.");
 
     type("plugin-catalog-search", "beta things");
     expect(q("plugin-catalog-entry-alpha")).toBeNull();
@@ -396,6 +395,26 @@ describe("PluginCatalogSettings", () => {
     expect(toolchain.dataset.tone).toBe("warn");
     expect(toolchain.classList.contains("ui-badge--warning")).toBe(true);
     expect(tooltipOf(toolchain)).toContain("checks it when the plugin loads");
+  });
+
+  it("flags a build for another termiHub when the plugin interface fits (#9949)", async () => {
+    const reason = "Built for another termiHub build, so this termiHub would refuse to load it.";
+    fetchIndexMock.mockResolvedValue(
+      result([
+        view(
+          "eps",
+          { toolchain: "mismatch", installable: false, blockedReason: reason },
+          { native: true }
+        ),
+      ])
+    );
+    render();
+    await click("plugin-catalog-load");
+    const toolchain = q("plugin-catalog-toolchain-eps")!;
+    expect(toolchain.textContent).toBe("Built for another termiHub");
+    expect(toolchain.dataset.tone).toBe("blocked");
+    expect(q("plugin-catalog-abi-eps")).toBeNull();
+    expect(q("plugin-catalog-blocked-eps")!.textContent).toBe(reason);
   });
 
   it("shows an empty index and a load error clearly", async () => {
