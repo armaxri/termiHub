@@ -192,7 +192,7 @@ describe("AgentSetupDialog leads in plain words and folds the details (#9936)", 
   it("opens Details by itself on a processor no agent is built for", async () => {
     await renderDialog(makeArchInfo(RISCV));
     expect(details().open).toBe(true);
-    expect(text("agent-setup-system")).toBe("Detected Linux on riscv64");
+    expect(text("agent-setup-system")).toBe("For Linux on riscv64");
   });
 
   it("opens Details by itself when the user picks a local file", async () => {
