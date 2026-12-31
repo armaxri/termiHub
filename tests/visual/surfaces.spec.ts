@@ -1016,9 +1016,8 @@ for (const win of WINDOWS) {
       await load.click();
       const error = page.locator("[data-testid=plugin-catalog-error]");
       await expect(error).toBeVisible();
-      // Browse… still flashes success after a failed load (#9995): the
-      // shot waits until the flash has passed.
-      await expect(load).not.toHaveClass(/ui-btn--success/);
+      // A failed load never flashes Browse… green (#9995).
+      expect(await load.getAttribute("class")).not.toMatch(/ui-btn--success/);
       await error.scrollIntoViewIfNeeded();
       await expect(page.locator("[data-testid=plugin-catalog-error-reason]")).toHaveText(
         "Error sending request for url (raw.githubusercontent.com): connection refused"
