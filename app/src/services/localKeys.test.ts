@@ -61,6 +61,9 @@ const FILE_CONTEXTS: Record<string, LocalKeyContextId[]> = {
   "components/WorkspaceEditor/WorkspaceEditor.tsx": ["workspaceGroupTab"],
   // A layout designer tab's handle moves with the shared list reorder keys (#9947).
   "components/WorkspaceEditor/LayoutTabRow.tsx": ["listRow"],
+  // The one drag handle (#9961) names the shared list reorder keys unless its
+  // row passes its own (checked where the row passes them as `ariaKeyShortcuts=`).
+  "components/ui/DragHandle.tsx": ["listRow"],
 };
 
 /**
@@ -84,6 +87,10 @@ const DYNAMIC_VALUES: Record<string, () => string[]> = {
       findOptionAriaKeyShortcut(option, true),
     ]),
   "reorderKeyShortcuts()": () => [reorderKeyShortcuts(true), reorderKeyShortcuts(false)],
+  "ariaKeyShortcuts ?? reorderKeyShortcuts()": () => [
+    reorderKeyShortcuts(true),
+    reorderKeyShortcuts(false),
+  ],
   // Checked where each surface passes its keys in as `ariaKeyShortcuts=`.
   ariaKeyShortcuts: () => [],
 };

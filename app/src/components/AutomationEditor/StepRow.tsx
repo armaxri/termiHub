@@ -1,10 +1,10 @@
 import type React from "react";
 import { flushSync } from "react-dom";
 import { useReorderRow } from "@/hooks/useListReorder";
-import { ChevronRight, GripVertical } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { BLOCKED_GLYPH, BLOCKED_WORD } from "@/components/Sidebar/wordMark";
 import { t } from "@/i18n/catalog";
-import { Button, Callout } from "@/components/ui";
+import { Button, Callout, DragHandle } from "@/components/ui";
 import { useLocalProcessSwitches } from "@/hooks/useExperimentalFeatures";
 import { localProcessSwitchOff } from "@/utils/localProcessGate";
 import { fromStepDraft, type StepDraft } from "./automationDraft";
@@ -126,14 +126,14 @@ export function StepRow({
   const moveInto = (focus: boolean) =>
     tree.apply(moveStepIntoAbove(tree.steps, draft.uid), draft.uid, focus);
 
-  // The shared reorder chord moves the step; with Left / Right it leaves or
-  // enters a condition or loop; Delete deletes it, with Undo (#9306).
+  // The shared reorder chord moves the step (the handle takes it); with Left /
+  // Right it leaves or enters a condition or loop; Delete deletes it, with
+  // Undo (#9306).
   const handleGripKey = (e: React.KeyboardEvent) => {
     const action = stepKeyAction(e);
-    if (!action) return;
+    if (!action || action.kind === "move") return;
     e.preventDefault();
-    if (action.kind === "move") onMove(action.delta, true);
-    else if (action.kind === "out") moveOut(true);
+    if (action.kind === "out") moveOut(true);
     else if (action.kind === "into") moveInto(true);
     else onDelete();
   };
@@ -153,18 +153,14 @@ export function StepRow({
       data-testid={`automation-editor-step-${path}`}
     >
       <div className="automation-step__header">
-        <button
-          type="button"
-          className="automation-step__grip"
-          data-testid={`automation-editor-step-grip-${path}`}
-          {...reorder.attributes}
-          {...reorder.listeners}
+        <DragHandle
+          label={`Reorder step ${index + 1}`}
+          drag={reorder}
+          onMove={(delta) => onMove(delta, true)}
           onKeyDown={handleGripKey}
-          aria-keyshortcuts={stepKeyShortcuts()}
-          aria-label={`Reorder step ${index + 1}`}
-        >
-          <GripVertical size={ICON_SIZE.sm} />
-        </button>
+          ariaKeyShortcuts={stepKeyShortcuts()}
+          testId={`automation-editor-step-grip-${path}`}
+        />
         <span className="automation-step__index">{index + 1}</span>
         <button
           type="button"

@@ -1022,7 +1022,11 @@ confirmation of its own.
 - **Reorder is implemented once.** `useListReorder` (`app/src/hooks/`) holds the moves, the
   keys (Ctrl/Cmd+Shift+ArrowUp/Down), the announcement ("Moved … to position 2 of 5") and
   `useReorderRow`, which makes a row draggable and a drop target; `ReorderList`
-  (`app/src/components/ui/`) is a flat list's drag context (`useReorderDnd`); `MoveMenuItems` gives the row menu
+  (`app/src/components/ui/`) is a flat list's drag context (`useReorderDnd`); a row dragged by a
+  grip rather than by its whole body (an automation step, a layout designer tab, a shell
+  integration entry) draws it with `DragHandle` (`ui/`, #9961): the grip glyph, grab cursor,
+  focus ring, the row's drag attributes and the move keys, and no component styles a grip of its
+  own; `MoveMenuItems` gives the row menu
   **Move up** / **Move down**; `ui/row.css` draws the one look (`.ui-row--reorder-over`, a solid
   accent line at the top of the row the dragged one lands on, `.ui-row--dragging`, and the
   drag preview `.ui-drag-preview`). Moving into a folder has one look too (#7993), for a

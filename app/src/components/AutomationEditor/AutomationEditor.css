@@ -220,26 +220,6 @@
   gap: var(--spacing-sm);
 }
 
-.automation-step__grip {
-  display: inline-flex;
-  align-items: center;
-  border: none;
-  background: none;
-  padding: 0;
-  color: var(--text-secondary);
-  cursor: grab;
-}
-
-.automation-step__grip:focus-visible {
-  outline: none;
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-focus);
-}
-
-.automation-step__grip:active {
-  cursor: grabbing;
-}
-
 .automation-step__index {
   flex-shrink: 0;
   width: 18px;
