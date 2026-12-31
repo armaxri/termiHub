@@ -2,7 +2,9 @@
  * The workspace editor (#8544) in the rendered app: each layout tab shows what
  * it opens (its type's or kind's glyph and its connection's name), a deleted
  * connection and a held imported tab are marked, the split containers say
- * "Side by side" / "Stacked", and Save stays on screen at 800x600.
+ * "Side by side" / "Stacked", and Save stays on screen at 800x600. Its Add
+ * connection picker (#9946) draws the shared pick rows: glyphs, kind names,
+ * folders as folder rows, an offline agent's Connect, and a search with no hits.
  * Shots land in `test-results/screens/workspace-editor/`.
  */
 
@@ -151,3 +153,59 @@ for (const viewport of [
     }
   });
 }
+
+test("the Add connection picker draws the shared rows (800x600, #9946)", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 600 });
+  await page.addInitScript(() => {
+    window.__VISUAL_SCENARIO__ = { populated: true };
+  });
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator("[data-testid=sidebar]").waitFor();
+  await page.evaluate(() => window.__visual.store.getState().openWorkspaceEditorTab(null));
+  await page.locator(id("layout-designer")).waitFor();
+  await page.locator(id("layout-leaf-add-tab-0")).click();
+  const picker = page.locator(id("connection-picker"));
+  await picker.waitFor();
+
+  // Local shell and every saved connection lead with their glyph; no raw type words.
+  const inline = picker.locator(id("connection-picker-inline"));
+  await expect(inline.locator(".ui-pick-row__icon svg")).toBeVisible();
+  await expect(
+    picker.locator(".ui-pick-row__kind", { hasText: /^(inline|local|ssh)$/ })
+  ).toHaveCount(0);
+  // Folders are the shared folder row: its icon, its rows indented under it.
+  const folder = picker.locator(id("connection-picker-folder-Work"));
+  await expect(folder.locator(".ui-pick-folder__head svg").first()).toBeVisible();
+  const head = (await folder.locator(".ui-pick-folder__head").boundingBox())!;
+  const firstChild = (await folder
+    .locator(".ui-pick-folder__children > li")
+    .first()
+    .boundingBox())!;
+  expect(firstChild.x).toBeGreaterThan(head.x);
+  // The offline agent offers Connect.
+  await expect(picker.locator(id("connection-picker-agent-connect-agent-edge"))).toContainText(
+    "Connect"
+  );
+
+  const shoot = async (name: string) => {
+    for (const theme of THEMES) {
+      await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+      await page.mouse.move(5, 595);
+      await settle(page);
+      await page.screenshot({
+        path: join(SCREENS, "workspace-editor", `picker-${name}-800x600-${theme}.png`),
+      });
+    }
+  };
+  await shoot("folders");
+
+  await picker.locator(id("connection-picker-agent-agent-edge")).scrollIntoViewIfNeeded();
+  await shoot("offline-agent");
+
+  // A search with no hits: no Local shell above the empty state.
+  await picker.locator(`input${id("connection-picker-search")}`).fill("zzzz-nothing");
+  await expect(picker.locator(id("connection-picker-empty"))).toBeVisible();
+  await expect(inline).toHaveCount(0);
+  await shoot("no-hits");
+});

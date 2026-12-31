@@ -1,8 +1,10 @@
 import { useId, type ReactNode } from "react";
-import { Folder } from "lucide-react";
+import { Folder, Info } from "lucide-react";
 import { Checkbox } from "./Checkbox";
 import { ICON_SIZE } from "./iconSize";
 import { InlineStatus } from "./InlineStatus";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
+import type { ComboboxOptionProps } from "@/hooks/useComboboxListNav";
 import "./ui.css";
 
 /** Props for {@link PickList}. */
@@ -11,6 +13,12 @@ export interface PickListProps {
   children: ReactNode;
   /** Extra class for the list (e.g. a height cap). */
   className?: string;
+  /** Id of the list: a single-select list's listbox id (`nav.listboxProps`). */
+  id?: string;
+  /** `listbox` for a single-select list of {@link PickOption}s. */
+  role?: "listbox";
+  /** Accessible name of the list. */
+  "aria-label"?: string;
   /** Test hook on the `<ul>`. */
   "data-testid"?: string;
 }
@@ -347,6 +355,126 @@ export function PickRow({
           </div>
         )}
       </div>
+    </li>
+  );
+}
+
+/** A note under a {@link PickOption}'s name: why it cannot be picked, what it waits for. */
+export interface PickOptionStatus {
+  /** Tone and glyph, as the shared inline status draws them. */
+  kind: "info" | "warning";
+  /** What to say. */
+  message: ReactNode;
+}
+
+const PICK_OPTION_STATUS_ICONS = { info: Info, warning: MEANING_ICONS.warning } as const;
+
+/** Props for {@link PickOption}. */
+export interface PickOptionProps {
+  /**
+   * The combobox's props for the option (`nav.getOptionProps(index)`). Without
+   * them the option is shown but cannot be picked (`aria-disabled`).
+   */
+  option?: ComboboxOptionProps;
+  /** The leading glyph: the connection's icon, the sidebar's. */
+  icon?: ReactNode;
+  /** The name. */
+  name: ReactNode;
+  /** What kind of thing it is ("SSH", "Local shell"), at the end of the name line. */
+  kind?: ReactNode;
+  /** A secondary line under the name: the host. */
+  details?: ReactNode;
+  /** A note under the details, glyph included. */
+  status?: PickOptionStatus;
+  /** Test hook on the `<li>`. */
+  "data-testid"?: string;
+}
+
+/**
+ * A single-select row of a {@link PickList} (#9946): the {@link PickRow} look
+ * without its check box, as a listbox option a combobox drives (focus stays in
+ * the search box, the active option is `aria-selected`). Glyph, name with its
+ * kind at the end of the line, a detail line and a note below. The row of
+ * every "pick one connection" list — same look, same implementation.
+ */
+export function PickOption({
+  option,
+  icon,
+  name,
+  kind,
+  details,
+  status,
+  ...rest
+}: PickOptionProps) {
+  const StatusIcon = status ? PICK_OPTION_STATUS_ICONS[status.kind] : null;
+  const optionAttrs = option ?? { role: "option" as const, "aria-selected": false };
+  return (
+    <li
+      className="ui-pick-row ui-pick-option"
+      {...optionAttrs}
+      aria-disabled={option ? undefined : true}
+      {...rest}
+    >
+      {icon != null && <span className="ui-pick-row__icon">{icon}</span>}
+      <div className="ui-pick-row__body">
+        <div className="ui-pick-row__head">
+          <span className="ui-pick-row__name">{name}</span>
+          {kind != null && <span className="ui-pick-row__kind">{kind}</span>}
+        </div>
+        {details != null && <div className="ui-pick-row__details">{details}</div>}
+        {status && StatusIcon && (
+          <div className="ui-pick-row__status ui-inline-status" data-kind={status.kind}>
+            <StatusIcon className="ui-inline-status__icon" aria-hidden="true" />
+            <span className="ui-inline-status__text">{status.message}</span>
+          </div>
+        )}
+      </div>
+    </li>
+  );
+}
+
+/** Props for {@link PickOptionFolder}. */
+export interface PickOptionFolderProps {
+  /** The folder's name (or its path, e.g. "Work / Dev"): the group's name. */
+  name: ReactNode;
+  /** The head's glyph; the folder icon by default. */
+  icon?: ReactNode;
+  /** A mark after the name (e.g. an agent's "Not connected"). */
+  mark?: ReactNode;
+  /** Its {@link PickOption}s. */
+  children: ReactNode;
+  /** Test hook on the `<li>`. */
+  "data-testid"?: string;
+}
+
+/**
+ * A folder in a single-select pick list (#9946): the {@link PickFolder} row —
+ * folder icon, name, its rows indented one tree step — without the box, as a
+ * listbox `group` named by its head. A remote agent's connections group under
+ * the same row with the agent's glyph.
+ */
+export function PickOptionFolder({
+  name,
+  icon,
+  mark,
+  children,
+  "data-testid": testId,
+}: PickOptionFolderProps) {
+  const labelId = useId();
+  return (
+    <li className="ui-pick-folder" role="group" aria-labelledby={labelId} data-testid={testId}>
+      <div className="ui-pick-folder__head">
+        <span className="ui-pick-folder__icon">
+          {icon ?? <Folder size={ICON_SIZE.sm} aria-hidden />}
+        </span>
+        <span id={labelId} className="ui-pick-folder__label ui-pick-folder__label--static">
+          {name}
+        </span>
+        {mark}
+      </div>
+      <ul className="ui-pick-folder__children" role="none">
+        {children}
+      </ul>
     </li>
   );
 }

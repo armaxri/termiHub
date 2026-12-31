@@ -4027,6 +4027,8 @@ label[data-disabled] {
 }
 
 .ui-pick-folder__icon {
+  display: inline-flex;
+  align-items: center;
   flex-shrink: 0;
   color: var(--text-secondary);
 }
@@ -4116,4 +4118,40 @@ label[data-disabled] {
 .ui-pick-row__status {
   overflow-wrap: break-word;
   font-size: var(--font-size-sm);
+}
+
+/* A single-select pick row (#9946): a listbox option the search box drives.
+   The active option takes the palette's selection look. */
+.ui-pick-option {
+  cursor: pointer;
+}
+
+.ui-pick-option[aria-selected="true"] {
+  --text-secondary: var(--text-secondary-on-selection);
+  background: var(--bg-active);
+  border-color: var(--accent-color);
+}
+
+.ui-pick-option[aria-disabled="true"] {
+  cursor: default;
+}
+
+/* A notice row (nothing to pick) reads quieter than the rows that pick. */
+.ui-pick-option[aria-disabled="true"] .ui-pick-row__name {
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+/* The glyph sits level with the name line, like the check box. */
+.ui-pick-row__icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  min-height: calc(var(--font-size-sm) * 1.6);
+  color: var(--text-secondary);
+}
+
+/* A single-select folder's name groups its rows; it picks nothing. */
+.ui-pick-folder__label--static {
+  cursor: default;
 }
