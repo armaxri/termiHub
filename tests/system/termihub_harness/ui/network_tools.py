@@ -9,10 +9,27 @@ view), so suites combine it alongside :class:`~termihub_harness.SystemTest`.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from ..bridge import BridgeError
 from .base import HarnessMixin
+
+#: The store's monitor states and Monitors folders (#9935).
+MONITORS_STATE = "httpMonitors"
+MONITOR_FOLDERS_STATE = "httpMonitorFolders"
+#: The Network tools toolbar's "…" and its New folder entry (#9935).
+NETWORK_TOOLS_OVERFLOW = "network-tools-more"
+NEW_MONITOR_FOLDER = "network-new-monitor-folder"
+
+
+def monitor_row_testid(monitor_id: str) -> str:
+    """A monitor's sidebar row (``monitor-row-<id>``), the focusable tree item."""
+    return f"monitor-row-{monitor_id}"
+
+
+def monitor_folder_row_testid(folder_id: str) -> str:
+    """A Monitors folder row (``monitor-folder-toggle-<id>``, #9935)."""
+    return f"monitor-folder-toggle-{folder_id}"
 
 
 class NetworkToolsUi(HarnessMixin):
@@ -173,19 +190,65 @@ class NetworkToolsUi(HarnessMixin):
         description the sidebar shows (#5789).
         """
         self.open_http_monitor()
+        self.fill_and_start_http_monitor(
+            url,
+            allow_private_network=allow_private_network,
+            name=name,
+            description=description,
+        )
+
+    def fill_and_start_http_monitor(
+        self,
+        url: str,
+        *,
+        allow_private_network: bool = False,
+        name: Optional[str] = None,
+        description: Optional[str] = None,
+    ) -> None:
+        """Fill the open New monitor form and press its Save and start.
+
+        :meth:`start_http_monitor` opens the form from the toolbar first; a
+        Monitors folder's row menu ▸ **New monitor** opens it for that folder
+        (#9935), and the toolbar's button would forget the folder, so a suite
+        that made it there calls this directly. The arguments are
+        :meth:`start_http_monitor`'s.
+        """
+        self.wait(
+            lambda: self.driver.exists("http-monitor-url"),
+            what="the New monitor form",
+        )
         self.driver.type("http-monitor-url", url)
         if name is not None:
             self.driver.type("http-monitor-name", name)
         if description is not None:
             self.driver.type("http-monitor-description", description)
         if allow_private_network:
-            self.driver.click("http-monitor-allow-private")
+            if self.driver.get_attribute("http-monitor-allow-private", "aria-checked") != "true":
+                self.driver.click("http-monitor-allow-private")
             self.wait(
                 lambda: self.driver.get_attribute("http-monitor-allow-private", "aria-checked")
                 == "true",
                 what="the private-network opt-in to be checked",
             )
         self.driver.click("http-monitor-start")
+
+    # ── Monitors folders (#9935) ────────────────────────────────────────────────
+
+    def request_new_monitor_folder(self) -> None:
+        """The toolbar's "…" ▸ **New folder**: the folder name input opens at
+        the top of Monitors (``InlineFolderInput``), for the caller to fill."""
+        self.open_network_tools_sidebar()
+        self.invoke_toolbar_action(NEW_MONITOR_FOLDER, overflow=NETWORK_TOOLS_OVERFLOW)
+
+    def monitor_states(self) -> list[dict[str, Any]]:
+        """The store's monitor states (``httpMonitors``), each id in ``config``."""
+        states = self.driver.get_state(MONITORS_STATE)
+        return [s for s in states if isinstance(s, dict)] if isinstance(states, list) else []
+
+    def monitor_folders(self) -> list[dict[str, Any]]:
+        """The store's Monitors folders (``httpMonitorFolders``, #9935)."""
+        folders = self.driver.get_state(MONITOR_FOLDERS_STATE)
+        return [f for f in folders if isinstance(f, dict)] if isinstance(folders, list) else []
 
     def stop_http_monitor(self) -> None:
         """Stop a running HTTP monitor, if the Stop button is present."""
