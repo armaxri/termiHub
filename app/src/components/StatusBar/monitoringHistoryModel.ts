@@ -325,6 +325,61 @@ export function thresholdGuides(
   return [{ severity: "warning", value: thresholds.warning }, critical];
 }
 
+/** A shaded band on a percentage chart, from a threshold up to the next (#9937). */
+export interface ThresholdBand {
+  /** The band's tone. */
+  severity: Exclude<Severity, "normal">;
+  /** Its lower edge, in percent: the threshold. */
+  from: number;
+  /** Its upper edge, in percent: the next threshold, or the top of the scale. */
+  to: number;
+}
+
+/**
+ * The bands a chart shades above its guides (#9937): amber from the warn
+ * threshold up to the critical one, red from there to the top of the scale.
+ * A faint band reads as a zone where two dashed lines a few pixels apart did not.
+ */
+export function thresholdBands(guides: ThresholdGuide[], max: number): ThresholdBand[] {
+  return guides.map((guide, i) => ({
+    severity: guide.severity,
+    from: guide.value,
+    to: Math.max(guide.value, guides[i + 1]?.value ?? max),
+  }));
+}
+
+/** The least vertical room (px) a guide label needs from the one below it. */
+export const GUIDE_LABEL_MIN_GAP_PX = 12;
+
+/**
+ * The guides whose labels fit (#9937). Labels go up from the warn guide; one
+ * that would sit closer than {@link GUIDE_LABEL_MIN_GAP_PX} to the label below
+ * it is dropped, so the default 90% and 95% (about 3 px apart on a 64 px chart)
+ * show one band label, "90%", instead of two on top of each other. The legend
+ * above the charts still names both.
+ */
+export function labelledGuides(
+  guides: ThresholdGuide[],
+  min: number,
+  max: number,
+  plotHeightPx: number
+): ThresholdGuide[] {
+  if (max <= min) return guides.slice(0, 1);
+  const pxPerUnit = plotHeightPx / (max - min);
+  const kept: ThresholdGuide[] = [];
+  for (const guide of guides) {
+    const below = kept[kept.length - 1];
+    if (below && (guide.value - below.value) * pxPerUnit < GUIDE_LABEL_MIN_GAP_PX) continue;
+    kept.push(guide);
+  }
+  return kept;
+}
+
+/** The label at the bottom of a block's scale (#9937): "0%" for percent, none for rates. */
+export function scaleMinLabel(block: MetricBlock): string | null {
+  return block.unit === "percent" ? "0%" : null;
+}
+
 /**
  * The severity of a block's latest reading on the shared scale (#9341), the
  * band the host menu's bar for it shows. A rate, or a block with no reading,
