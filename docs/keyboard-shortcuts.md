@@ -293,7 +293,9 @@ other shell integrations (starship, VS Code's scripts, …) emit them natively.
   **Copy output**, **Select output**, **Copy command**, and its exit code and
   run time. Right-clicking inside a marked command's rows adds the same **Copy
   output** and **Select output** to the terminal menu, so any earlier command's
-  output is two clicks away.
+  output is two clicks away. On a link or path inside the command, the link's
+  rows lead the menu and the command's rows sit in **Output ▸** as **Copy this
+  command's output** and **Select this command's output**.
 - **No marks, no change:** if the shell emits no OSC 133, the palette entries are
   disabled and the prompt-jump keys are passed through to the shell exactly as
   before.

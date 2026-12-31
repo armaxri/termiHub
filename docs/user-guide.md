@@ -501,8 +501,10 @@ integration (OSC 7 or OSC 9;9); without it only absolute paths open. Hovering a 
 only when the file or folder exists, and shows the full path, the key that opens it and where:
 `/work/app/src/main.rs:42:7 · Cmd+click to open in editor` for a file and
 `/work/app/src · Cmd+click to show in file browser` for a folder.
-Right-click a path for **Open file**, **Reveal in file browser** (the folder holding the file, or
-the folder itself) and **Copy path**, which copies the full path.
+Right-click a file path for **Open file** and **Path ▸**, which holds **Reveal in file browser**
+(the folder holding the file) and **Copy path**, which copies the full path. A folder path offers
+**Reveal in file browser** (the folder itself) and **Copy path** directly. Inside a marked command's
+output, the path's rows lead the menu and the command's own rows move into **Output ▸**.
 
 In an SSH or agent tab the path is on the remote host. termiHub checks and opens it through that
 session's own file access, the same one its file browser uses, so the editor saves back to the
