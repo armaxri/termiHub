@@ -110,7 +110,7 @@ const STATES = {
   "recording--record-steps": "Record the next step for the editor, and get back.",
   "run--target-picker": "Choose where to run.",
   "run--pick-not-connected":
-    "Pick terminals with one not connected: why can I not tick it, in words? (#9950)",
+    "Pick terminals with one not connected: why can I not tick it, and what do I do? (#9950, #9970)",
   "run--confirmation": "About to type into several terminals: check which.",
   "run--running": "The automation types into this terminal: see progress, stop it.",
   "run--running-steps":
@@ -1982,6 +1982,11 @@ for (const viewport of WINDOWS) {
         await expect(reason).toHaveText("Not connected");
         await expect(page.locator(id(`run-targets-terminal-${tabs[1]}`))).toBeDisabled();
         await expect(page.locator(id(`run-targets-terminal-${tabs[0]}-reason`))).toHaveCount(0);
+        // A live terminal is listed but none is ticked: ask to tick one (#9970).
+        await expect(page.locator(id("run-targets-hint"))).toHaveText(
+          "Tick the terminals to run it on."
+        );
+        await expect(page.locator(id("run-targets-run"))).toHaveAttribute("aria-disabled", "true");
         await shot(page, "run--pick-not-connected", id("run-targets-dialog"));
       });
 
