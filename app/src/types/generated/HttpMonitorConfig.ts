@@ -40,4 +40,10 @@ allowPrivateNetwork?: boolean,
  * Kept verbatim when this build cannot read it, and the monitor is then
  * not checked at all. The desktop's own field: an agent is not sent it.
  */
-host?: import("./RunLocation").RunLocation, };
+host?: import("./RunLocation").RunLocation, 
+/**
+ * The Monitors folder it is in (#9935); absent at the top level. Only the
+ * folder actions change it: an edit keeps the stored one. The desktop's
+ * own field: an agent is not sent it.
+ */
+folderId?: string, };

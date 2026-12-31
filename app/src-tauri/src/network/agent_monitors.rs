@@ -310,6 +310,7 @@ pub(super) fn agent_of(config: &HttpMonitorConfig) -> Option<&str> {
 pub(super) fn for_agent(config: &HttpMonitorConfig) -> HttpMonitorConfig {
     let mut config = without_extra(config);
     config.host = ServiceHost::default();
+    config.folder_id = None;
     config
 }
 

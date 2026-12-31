@@ -185,9 +185,12 @@ fn a_start_its_agent_never_answered_says_so_once_it_is_certain() {
 
 #[test]
 fn the_agent_is_not_sent_the_desktops_own_fields() {
-    let config = on_edge("m");
+    let mut config = on_edge("m");
+    config.folder_id = Some("prod".into());
     let sent = serde_json::to_value(for_agent(&config)).unwrap();
     assert!(sent.get("host").is_none(), "{sent}");
+    // Its Monitors folder is the desktop's own too (#9935).
+    assert!(sent.get("folderId").is_none(), "{sent}");
     assert_eq!(agent_of(&config), Some("edge"));
     assert_eq!(
         agent_of(&HttpMonitorConfig::new("u".into(), 1, "GET".into(), 200, 1)),

@@ -12,6 +12,7 @@ mod entry_extra_tests;
 pub mod events;
 pub mod http_monitor;
 pub mod http_monitor_storage;
+mod monitor_folders;
 pub mod monitor_history;
 pub mod monitor_history_manager;
 pub mod monitor_history_storage;
@@ -118,6 +119,9 @@ pub struct NetworkManager {
     /// configs, in the order `http-monitors.json` stores them. The list is
     /// shown in this order; see `monitor_order`.
     monitor_order: Mutex<Vec<String>>,
+    /// The Monitors folder of each persisted monitor that is in one (#9935),
+    /// by monitor id; see `monitor_folders`.
+    monitor_folders: Mutex<HashMap<String, String>>,
     /// Saved Wake-on-LAN devices (persisted to disk).
     wol_devices: Mutex<Vec<WolDevice>>,
     /// App config directory for persistence.
@@ -145,6 +149,7 @@ impl NetworkManager {
             run_locations: Mutex::new(HashMap::new()),
             tool_registry: Arc::new(ToolRegistry::with_builtin_network_tools()),
             monitor_order: Mutex::new(Vec::new()),
+            monitor_folders: Mutex::new(HashMap::new()),
             wol_devices: Mutex::new(Vec::new()),
             config_dir: PathBuf::new(),
             app_handle: Arc::new(Mutex::new(None)),
@@ -844,19 +849,19 @@ impl NetworkManager {
 
     /// Load the persisted HTTP monitor configs from disk (empty on any error).
     fn load_persisted_monitor_configs(&self) -> Vec<HttpMonitorConfig> {
-        match http_monitor_storage::load_http_monitors(&self.config_dir) {
-            Ok(configs) => configs,
-            Err(e) => {
-                error!("Failed to load persisted HTTP monitors: {e}");
-                Vec::new()
-            }
-        }
+        self.load_monitor_store().monitors
     }
 
     /// Persist a single monitor config, replacing any existing entry with the
     /// same ID.
     fn persist_monitor_config(&self, config: HttpMonitorConfig) -> Result<(), TerminalError> {
         let mut configs = self.load_persisted_monitor_configs();
+        // Only the folder actions move it (#9935): a save keeps its folder.
+        let mut config = config;
+        config.folder_id = configs
+            .iter()
+            .find(|c| c.id == config.id)
+            .and_then(|c| c.folder_id.clone());
         // Keep the entry's unknown on-disk fields, drop the IPC copy's (#3951).
         upsert_keeping_extra(&mut configs, config);
         self.save_monitor_configs(&configs)
@@ -917,6 +922,8 @@ impl NetworkManager {
         states.extend(self.agent_monitors.states(self.app_handle().as_ref()));
         // In the user's order (#7977), not the maps' random one.
         self.sort_in_monitor_order(&mut states);
+        // Each in the folder it is stored in (#9935).
+        self.place_in_folders(&mut states);
         states
     }
 

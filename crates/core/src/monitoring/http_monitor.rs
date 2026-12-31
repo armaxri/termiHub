@@ -43,6 +43,7 @@ use crate::service::{
     ServiceRegistry, ServiceStatus,
 };
 use crate::util::entry_extra::{EntryExtra, StoreEntry};
+use crate::util::list_folders::FolderedEntry;
 use crate::util::service_host::ServiceHost;
 
 /// Machine-readable service id used in the [`ServiceRegistry`] and run-location
@@ -135,6 +136,12 @@ pub struct HttpMonitorConfig {
     #[serde(default, skip_serializing_if = "ServiceHost::is_absent")]
     #[cfg_attr(test, ts(optional, type = "import(\"./RunLocation\").RunLocation"))]
     pub host: ServiceHost,
+    /// The Monitors folder it is in (#9935); absent at the top level. Only the
+    /// folder actions change it: an edit keeps the stored one. The desktop's
+    /// own field: an agent is not sent it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub folder_id: Option<String>,
     /// Unknown fields of this entry in `http-monitors.json`, kept verbatim so
     /// an older build's save does not erase them (#3951). Not part of the
     /// generated TS type; see [`crate::util::entry_extra`].
@@ -251,8 +258,21 @@ impl HttpMonitorConfig {
             timeout_ms,
             allow_private_network: false,
             host: ServiceHost::default(),
+            folder_id: None,
             extra: EntryExtra::new(),
         }
+    }
+}
+
+impl FolderedEntry for HttpMonitorConfig {
+    fn foldered_id(&self) -> &str {
+        &self.id
+    }
+    fn folder_id(&self) -> Option<&str> {
+        self.folder_id.as_deref()
+    }
+    fn set_folder_id(&mut self, folder_id: Option<String>) {
+        self.folder_id = folder_id;
     }
 }
 
@@ -1796,6 +1816,23 @@ mod tests {
             serde_json::from_str(&serde_json::to_string(&config).unwrap()).unwrap();
         assert_eq!(back.name.as_deref(), Some("Shop"));
         assert_eq!(back.description.as_deref(), Some("Front page health"));
+    }
+
+    /// #9935: a monitor's folder is optional and backward compatible — one
+    /// stored before folders loads at the top level and saves without the
+    /// key; a set one round-trips.
+    #[test]
+    fn folder_is_optional_and_round_trips() {
+        let json = r#"{"id":"m","url":"https://example.com","intervalMs":30000,
+            "method":"GET","expectedStatus":200,"timeoutMs":5000}"#;
+        let mut config: HttpMonitorConfig = serde_json::from_str(json).unwrap();
+        assert_eq!(config.folder_id, None);
+        assert!(!serde_json::to_string(&config).unwrap().contains("folderId"));
+
+        config.set_folder_id(Some("prod".into()));
+        let back: HttpMonitorConfig =
+            serde_json::from_str(&serde_json::to_string(&config).unwrap()).unwrap();
+        assert_eq!(back.folder_id(), Some("prod"));
     }
 
     // ── Service trait impl ────────────────────────────────────────────────────

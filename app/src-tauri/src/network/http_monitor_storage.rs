@@ -21,6 +21,7 @@ use crate::utils::migrate::{
     guard_not_newer, load_store_with_recovery, read_unknown_fields, salvage_list_store, Salvage,
     VersionedStore,
 };
+use termihub_core::util::list_folders::{self, ListFolder};
 
 const HTTP_MONITORS_FILE: &str = "http-monitors.json";
 
@@ -32,6 +33,11 @@ pub(crate) struct HttpMonitorsFile {
     #[serde(default = "current_version")]
     pub(crate) version: String,
     pub(crate) monitors: Vec<HttpMonitorConfig>,
+    /// The Monitors folders (#9935), in sibling order; each monitor names its
+    /// own in `folderId`. A file from before folders has none, and every
+    /// monitor of it is at the top level.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) folders: Vec<ListFolder>,
     /// Unknown top-level fields, carried through a save verbatim.
     #[serde(flatten, default)]
     pub(crate) extra: Map<String, Value>,
@@ -46,6 +52,7 @@ impl Default for HttpMonitorsFile {
         Self {
             version: current_version(),
             monitors: Vec::new(),
+            folders: Vec::new(),
             extra: Map::new(),
         }
     }
@@ -84,7 +91,9 @@ pub fn load_http_monitors_with_recovery(
 }
 
 /// Load saved HTTP monitor configs, logging (not returning) any recovery
-/// warnings.
+/// warnings. The app reads them with their folders
+/// ([`load_http_monitor_store`]); the tests read the list alone.
+#[cfg(test)]
 pub fn load_http_monitors(config_dir: &Path) -> Result<Vec<HttpMonitorConfig>> {
     let result = load_http_monitors_with_recovery(config_dir)?;
     for w in &result.warnings {
@@ -93,12 +102,63 @@ pub fn load_http_monitors(config_dir: &Path) -> Result<Vec<HttpMonitorConfig>> {
     Ok(result.data)
 }
 
-/// Persist the current HTTP monitor config list to disk.
+/// The monitors and their folders as stored (#9935).
+#[derive(Debug, Default, Clone)]
+pub struct HttpMonitorStore {
+    pub monitors: Vec<HttpMonitorConfig>,
+    pub folders: Vec<ListFolder>,
+}
+
+/// Load the monitors with their folders (#9935), logging (not returning) any
+/// recovery warnings. Whatever a hand-edited file holds, the folders hold
+/// together and a monitor whose folder is gone is at the top level.
+pub fn load_http_monitor_store(config_dir: &Path) -> Result<HttpMonitorStore> {
+    let result = load_store_with_recovery::<HttpMonitorsFile>(
+        &monitors_path(config_dir),
+        HTTP_MONITORS_FILE,
+    )?;
+    for w in &result.warnings {
+        tracing::warn!("{}: {}", w.file_name, w.message);
+    }
+    let HttpMonitorsFile {
+        mut monitors,
+        mut folders,
+        ..
+    } = result.data;
+    list_folders::repair_loaded(&mut folders, &mut monitors);
+    Ok(HttpMonitorStore { monitors, folders })
+}
+
+/// Persist the current HTTP monitor config list to disk, keeping the stored
+/// folders (#9935).
 ///
 /// Refuses to overwrite a file written by a newer schema (the version is
 /// re-read from disk here, so this holds across restarts), stamps the current
 /// version, and carries the file's unknown top-level fields forward.
 pub fn save_http_monitors(config_dir: &Path, monitors: &[HttpMonitorConfig]) -> Result<()> {
+    let mut extra = read_unknown_fields(&monitors_path(config_dir), &["version", "monitors"]);
+    let folders = extra
+        .remove("folders")
+        .and_then(|value| serde_json::from_value(value).ok())
+        .unwrap_or_default();
+    write_store(config_dir, monitors, folders, extra)
+}
+
+/// Persist the monitors and their folders (#9935), as [`save_http_monitors`].
+pub fn save_http_monitor_store(config_dir: &Path, store: &HttpMonitorStore) -> Result<()> {
+    let extra = read_unknown_fields(
+        &monitors_path(config_dir),
+        &["version", "monitors", "folders"],
+    );
+    write_store(config_dir, &store.monitors, store.folders.clone(), extra)
+}
+
+fn write_store(
+    config_dir: &Path,
+    monitors: &[HttpMonitorConfig],
+    folders: Vec<ListFolder>,
+    extra: Map<String, Value>,
+) -> Result<()> {
     let path = monitors_path(config_dir);
     guard_not_newer(
         &path,
@@ -108,7 +168,8 @@ pub fn save_http_monitors(config_dir: &Path, monitors: &[HttpMonitorConfig]) -> 
     let file = HttpMonitorsFile {
         version: current_version(),
         monitors: monitors.to_vec(),
-        extra: read_unknown_fields(&path, &["version", "monitors"]),
+        folders,
+        extra,
     };
     let content = serde_json::to_string_pretty(&file).context("serialising HTTP monitors")?;
     write_atomic(&path, &content).with_context(|| format!("writing {}", path.display()))?;
@@ -122,6 +183,106 @@ mod tests {
 
     fn make_config(url: &str) -> HttpMonitorConfig {
         HttpMonitorConfig::new(url.to_string(), 30_000, "GET".into(), 200, 5_000)
+    }
+
+    fn folder(id: &str, name: &str, parent: Option<&str>) -> ListFolder {
+        ListFolder {
+            id: id.into(),
+            name: name.into(),
+            parent_id: parent.map(str::to_string),
+            is_expanded: true,
+            extra: Map::new(),
+        }
+    }
+
+    /// #9935: a file from before folders loads with none, every monitor at
+    /// the top level, and saves without a `folders` key.
+    #[test]
+    fn a_file_from_before_folders_loads_every_monitor_at_the_top() {
+        let dir = TempDir::new().unwrap();
+        let legacy = serde_json::json!({
+            "version": "1",
+            "monitors": [config_json("https://a.example.com"), config_json("https://b.example.com")]
+        });
+        std::fs::write(monitors_path(dir.path()), legacy.to_string()).unwrap();
+
+        let store = load_http_monitor_store(dir.path()).unwrap();
+        assert!(store.folders.is_empty());
+        assert_eq!(store.monitors.len(), 2);
+        assert!(store.monitors.iter().all(|m| m.folder_id.is_none()));
+
+        save_http_monitor_store(dir.path(), &store).unwrap();
+        let raw: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(monitors_path(dir.path())).unwrap())
+                .unwrap();
+        assert!(raw.get("folders").is_none(), "{raw}");
+        assert!(raw["monitors"][0].get("folderId").is_none(), "{raw}");
+    }
+
+    /// #9935: the folders and each monitor's folder round-trip.
+    #[test]
+    fn folders_round_trip_with_each_monitors_folder() {
+        let dir = TempDir::new().unwrap();
+        let mut a = make_config("https://a.example.com");
+        a.folder_id = Some("prod".into());
+        let b = make_config("https://b.example.com");
+        let store = HttpMonitorStore {
+            monitors: vec![a.clone(), b.clone()],
+            folders: vec![
+                folder("prod", "Prod", None),
+                folder("eu", "EU", Some("prod")),
+            ],
+        };
+        save_http_monitor_store(dir.path(), &store).unwrap();
+
+        let back = load_http_monitor_store(dir.path()).unwrap();
+        assert_eq!(back.folders, store.folders);
+        assert_eq!(back.monitors[0].folder_id.as_deref(), Some("prod"));
+        assert_eq!(back.monitors[1].folder_id, None);
+    }
+
+    /// #9935: a save of the monitors alone (add, edit, delete, reorder)
+    /// keeps the stored folders.
+    #[test]
+    fn saving_the_monitors_keeps_the_folders() {
+        let dir = TempDir::new().unwrap();
+        let mut a = make_config("https://a.example.com");
+        a.folder_id = Some("prod".into());
+        save_http_monitor_store(
+            dir.path(),
+            &HttpMonitorStore {
+                monitors: vec![a.clone()],
+                folders: vec![folder("prod", "Prod", None)],
+            },
+        )
+        .unwrap();
+
+        save_http_monitors(dir.path(), &[a, make_config("https://b.example.com")]).unwrap();
+
+        let back = load_http_monitor_store(dir.path()).unwrap();
+        assert_eq!(back.folders, vec![folder("prod", "Prod", None)]);
+        assert_eq!(back.monitors.len(), 2);
+        assert_eq!(back.monitors[0].folder_id.as_deref(), Some("prod"));
+    }
+
+    /// #9935: a monitor whose folder is gone (a hand-edited file) loads at
+    /// the top level, so it never hides.
+    #[test]
+    fn a_monitor_in_a_missing_folder_loads_at_the_top() {
+        let dir = TempDir::new().unwrap();
+        let mut a = make_config("https://a.example.com");
+        a.folder_id = Some("gone".into());
+        save_http_monitor_store(
+            dir.path(),
+            &HttpMonitorStore {
+                monitors: vec![a],
+                folders: vec![folder("prod", "Prod", None)],
+            },
+        )
+        .unwrap();
+
+        let back = load_http_monitor_store(dir.path()).unwrap();
+        assert_eq!(back.monitors[0].folder_id, None);
     }
 
     #[test]
