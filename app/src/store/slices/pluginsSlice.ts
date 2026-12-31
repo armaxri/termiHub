@@ -351,8 +351,8 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
     try {
       return await apiGetPluginSettings(pluginId);
     } catch (err) {
-      // Read-only fetch: log rather than toast; the caller falls back to
-      // schema defaults so the form still renders.
+      // Read-only fetch: log rather than toast; the settings card shows the
+      // failure in place with Retry and mounts no form (#9951).
       frontendLog(
         "app_store",
         `Failed to load settings for plugin ${pluginId}: ${errorMessage(err)}`
@@ -361,15 +361,9 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
     }
   },
 
-  updatePluginSettings: async (pluginId, settings) => {
-    const name = get().plugins.find((p) => p.manifest.id === pluginId)?.manifest.name ?? pluginId;
-    try {
-      await apiUpdatePluginSettings(pluginId, settings);
-    } catch (err) {
-      toast.failure({ title: `Couldn't save ${quoteName(name)} settings`, reason: err });
-      throw err;
-    }
-  },
+  // No toast here: the Plugins settings card shows a failed save in place, and
+  // toasts it only when the card is gone (#9951).
+  updatePluginSettings: (pluginId, settings) => apiUpdatePluginSettings(pluginId, settings),
 
   selectedPluginId: null,
 });

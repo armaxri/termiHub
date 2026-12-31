@@ -129,10 +129,8 @@ describe("HttpMonitorPanel — one failure per action (#8434)", () => {
     expect(q("http-monitor-error-details")?.textContent).toContain(
       "request timed out after 10000 ms"
     );
-    // In view where it was pressed: above the form's actions, scrolled to.
-    expect(q("http-monitor-error")?.nextElementSibling?.className).toBe(
-      "network-panel__editor-actions"
-    );
+    // In view where it was pressed: the pinned footer's status row (#9934).
+    expect(q("http-monitor-page-note")?.contains(q("http-monitor-error"))).toBe(true);
     expect(scrolled).toHaveBeenCalledWith({ block: "nearest" });
 
     // Retry runs the same save again; on success the notice goes.
@@ -228,9 +226,9 @@ describe("HttpMonitorPanel — Run on placement (#8434)", () => {
 
   it("puts Run on first, under the form's heading, as every tool shows it", async () => {
     await render();
-    const title = q("http-monitor-form-title")!;
     const runOn = q("http-monitor-runon")!;
-    expect(title.nextElementSibling).toBe(runOn);
+    // The shell heads the form (#9934); Run on is its first field.
+    expect(q("http-monitor-editor")!.firstElementChild).toBe(runOn);
     expect(runOn.className).toBe("network-panel__runon");
     expect(runOn.querySelector('[data-testid="http-monitor-run-location"]')).not.toBeNull();
     expect(runOn.querySelector(".network-panel__runon-label")?.textContent).toBe("Run on");

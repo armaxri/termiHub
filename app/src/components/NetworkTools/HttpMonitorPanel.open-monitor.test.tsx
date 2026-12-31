@@ -17,6 +17,7 @@ import {
 import type { HttpMonitorState } from "@/types/network";
 import { flushPendingDeletes } from "@/utils/undoableDelete";
 import { withTooltip } from "@/test/tooltip";
+import { chooseOpenMenuItem, openRowMenuByTestId } from "@/test/monitorRowMenu";
 import { HttpMonitorPanel } from "./HttpMonitorPanel";
 import { useDeletedMonitors } from "./monitorDelete";
 import { useMonitorShowRequest } from "./monitorShowRequest";
@@ -107,13 +108,14 @@ describe("HttpMonitorPanel — the open monitor's header (#7955)", () => {
     expect(container.textContent).not.toContain("Show checks");
   });
 
-  it("a running monitor's header offers Edit, Pause, Stop and Delete", async () => {
+  it("a running monitor's header offers Edit, Pause, Stop and a '…' with Delete", async () => {
     await openMonitor([monitor()]);
     expect(q("http-monitor-displayed-title")?.textContent).toContain("Shop");
     expect(q("http-monitor-edit")).not.toBeNull();
     expect(q("http-monitor-pause")).not.toBeNull();
     expect(q("http-monitor-stop")).not.toBeNull();
-    expect(q("http-monitor-delete")).not.toBeNull();
+    // Delete… is the "…" menu's (#9934).
+    expect(q("http-monitor-more")).not.toBeNull();
     expect(q("http-monitor-resume")).toBeNull();
     await click("http-monitor-pause");
     expect(networkHttpMonitorPause).toHaveBeenCalledWith("mon-1");
@@ -137,7 +139,8 @@ describe("HttpMonitorPanel — the open monitor's header (#7955)", () => {
 
   it("Delete asks first, then removes it once the Undo window ends", async () => {
     await openMonitor([monitor({ running: false })]);
-    await click("http-monitor-delete");
+    await openRowMenuByTestId("http-monitor-more");
+    await chooseOpenMenuItem("http-monitor-delete");
     await act(async () => {
       document.querySelector<HTMLButtonElement>('[data-testid="confirm-delete-confirm"]')!.click();
     });
@@ -159,6 +162,6 @@ describe("HttpMonitorPanel — the open monitor's header (#7955)", () => {
     ]);
     expect(q("http-monitor-reason")?.textContent).toContain("cannot read where it runs");
     await click("http-monitor-step-setUpAgain");
-    expect(q("http-monitor-form-title")?.textContent).toBe("Set up Shop again");
+    expect(q("http-monitor-page-title")?.textContent).toBe("Set up Shop again");
   });
 });

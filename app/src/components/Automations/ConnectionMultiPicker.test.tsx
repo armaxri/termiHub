@@ -118,6 +118,23 @@ describe("ConnectionMultiPicker (#9305)", () => {
     expect(kinds.every((k) => k === "SSH")).toBe(true);
   });
 
+  it("draws a connection without a type with no kind, not a crash (#9945)", () => {
+    const untyped = { id: "u", name: "odd", folderId: null, config: {} } as SavedConnection;
+    act(() =>
+      root.render(
+        <ConnectionMultiPicker
+          connections={[untyped]}
+          selected={[]}
+          onChange={onChange}
+          testIdPrefix="t"
+          aria-label="Connections"
+        />
+      )
+    );
+    expect(box("t-u")).not.toBeNull();
+    expect(container.querySelector(".ui-pick-row__kind")).toBeNull();
+  });
+
   it("groups connections under their folders, top-level ones first", () => {
     render();
     expect(q("t-folder-fa-label")?.textContent).toBe("Alpha");

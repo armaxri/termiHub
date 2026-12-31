@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
-import { Plus } from "lucide-react";
-import { Button, toast, InlineStatus } from "@/components/ui";
+import { toast, InlineStatus } from "@/components/ui";
+import { ServiceEditorShell } from "@/components/ServiceEditor/ServiceEditorShell";
 import { parseBackendError } from "@/utils/backendErrorCode";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { useAppStore } from "@/store/appStore";
@@ -31,6 +31,9 @@ import { HttpMonitorOpenState } from "./HttpMonitorOpenState";
 import { useMonitorNow } from "./useSidebarMonitors";
 import {
   HttpMonitorEditor,
+  HttpMonitorEditorActions,
+  HttpMonitorEditorNote,
+  httpMonitorEditorTitle,
   monitorTitle,
   type HttpMonitorEditorMode,
   type SavedStatus,
@@ -47,15 +50,15 @@ import { useMonitorShowRequest } from "./monitorShowRequest";
 import { useMonitorDelete, useShownMonitors } from "./monitorDelete";
 import { savedStatusNow } from "./httpMonitorSaved";
 import { monitorNextSteps, monitorRunActions, type MonitorNextStep } from "./monitorRow";
-import { t, tf } from "@/i18n/catalog";
+import { tf } from "@/i18n/catalog";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { exportNetworkResults } from "./exportResults";
 import { httpMonitorChecksToCsv, mergeChecks } from "./httpMonitorHistory";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { normalizeItemDescription } from "@/utils/itemDescription";
-import { ICON_SIZE } from "@/components/ui/iconSize";
-import { NetworkPanelHeader } from "./NetworkPanelHeader";
+import { useMonitorTabTitle } from "./useMonitorTabTitle";
+import { NETWORK_TOOL_TAB_LABEL } from "@/utils/networkToolTabTitle";
 
 /** How many of the newest checks the chart shows (and loads from history). */
 const MAX_HISTORY = 120;
@@ -549,105 +552,132 @@ export function HttpMonitorPanel() {
       ? monitorNextSteps(activeMonitor, activeHost, activeAgent?.connectionState === "connected")
       : [];
   const folded = !(formOpen || (!activeMonitorId && !showRequest));
-  // A form action's failure shows above the form's actions; a stop, pause or
-  // resume failure under the open monitor's header, where it was pressed.
+  // A form action's failure shows in the footer's status row, beside the
+  // button that ran it (#9934); a stop, pause or resume failure under the
+  // open monitor's header, where it was pressed.
   const failureNotice = failure && <HttpMonitorFailure failure={failure} />;
   const formFailure = failure && FORM_ACTIONS.has(failure.action) ? failureNotice : null;
   const monitorFailure = failure && !FORM_ACTIONS.has(failure.action) ? failureNotice : null;
+  const savedNow = savedStatusNow(saved, monitors);
+  // The page is headed like a service editor (#9934): what the form does, or
+  // the open monitor's name, with its state in the subtitle when the heading
+  // names it.
+  const formMonitorId = shownMode.kind === "new" ? null : shownMode.monitor.config.id;
+  const headsOpen = activeMonitorId !== null && (folded || formMonitorId === activeMonitorId);
+  const openName = activeMonitor ? monitorTitle(activeMonitor) : (saved?.name ?? "");
+  const pageTitle = !folded
+    ? httpMonitorEditorTitle(shownMode)
+    : openName || NETWORK_TOOL_TAB_LABEL["http-monitor"];
+  const openState = activeMonitor && activeHost && (
+    <HttpMonitorOpenState
+      monitor={activeMonitor}
+      now={now}
+      host={activeHost}
+      agentConnected={activeAgent?.connectionState === "connected"}
+    />
+  );
+  // The tab names the monitor the page shows, as a service editor's tab does.
+  useMonitorTabTitle(folded || shownMode.kind !== "new" ? pageTitle : null);
 
   return (
     <>
-      <form className="network-panel" data-testid="http-monitor-panel">
-        <NetworkPanelHeader
-          titleTestId="http-monitor-title"
-          title="HTTP monitor"
-          // No Refresh (#9094): the page lists no monitors, and the sidebar's
-          // list is live (#8180); each action here reloads it.
-        />
-
-        {!folded ? (
-          <HttpMonitorEditor
-            key={editorKey}
-            mode={shownMode}
-            draft={draft}
-            onChange={(patch) => setDraft((prev) => ({ ...prev, ...patch }))}
-            agents={agents}
-            saved={savedStatusNow(saved, monitors)}
-            urlRef={urlRef}
-            onSaveAndRun={shownMode.kind === "new" ? handleStart : () => handleSaveEdit(true)}
-            onSave={() => handleSaveEdit(false)}
-            onCancel={resetDraft}
-            failure={formFailure}
-          />
-        ) : (
-          <div className="network-panel__new-monitor-row">
-            <Button
-              variant="secondary"
-              size="sm"
-              className="network-panel__new-monitor"
-              icon={<Plus size={ICON_SIZE.sm} />}
-              onClick={openForm}
-              data-testid="http-monitor-new"
-            >
-              {t("monitor.form.title")}
-            </Button>
-            {/* What the last save did, the form being folded (#7955). */}
+      <form className="http-monitor-page" data-testid="http-monitor-panel">
+        <ServiceEditorShell
+          testId="http-monitor-page"
+          isVisible
+          title={pageTitle}
+          subtitle={
+            <>
+              {NETWORK_TOOL_TAB_LABEL["http-monitor"]}
+              {headsOpen && openState && (
+                <>
+                  {" · "}
+                  {openState}
+                </>
+              )}
+            </>
+          }
+          note={
+            // An empty note draws no status row.
+            !folded && (formFailure || shownMode.kind === "repair" || savedNow) ? (
+              <HttpMonitorEditorNote mode={shownMode} saved={savedNow} failure={formFailure} />
+            ) : undefined
+          }
+          actions={
+            folded ? undefined : (
+              <HttpMonitorEditorActions
+                mode={shownMode}
+                draft={draft}
+                onSaveAndRun={shownMode.kind === "new" ? handleStart : () => handleSaveEdit(true)}
+                onSave={() => handleSaveEdit(false)}
+                onCancel={
+                  shownMode.kind !== "new"
+                    ? resetDraft
+                    : activeMonitorId
+                      ? () => setFormOpen(false)
+                      : undefined
+                }
+              />
+            )
+          }
+        >
+          {!folded ? (
+            <HttpMonitorEditor
+              key={editorKey}
+              mode={shownMode}
+              draft={draft}
+              onChange={(patch) => setDraft((prev) => ({ ...prev, ...patch }))}
+              agents={agents}
+              urlRef={urlRef}
+            />
+          ) : (
+            // What the last save did, the form being folded (#7955).
             <InlineStatus
               kind="success"
-              message={savedStatusNow(saved, monitors)?.message ?? null}
+              message={savedNow?.message ?? null}
               testId="http-monitor-saved"
             />
-          </div>
-        )}
+          )}
 
-        {/* Displayed monitor's checks — persisted history plus live (#3462) */}
-        {activeMonitorId && (
-          <HttpMonitorChecks
-            history={history}
-            intervalMs={activeMonitor?.config.intervalMs}
-            onExport={handleExport}
-            title={activeMonitor ? monitorTitle(activeMonitor) : (saved?.name ?? "")}
-            state={
-              activeMonitor &&
-              activeHost && (
-                <HttpMonitorOpenState
+          {/* Displayed monitor's checks — persisted history plus live (#3462) */}
+          {activeMonitorId && (
+            <HttpMonitorChecks
+              history={history}
+              intervalMs={activeMonitor?.config.intervalMs}
+              onExport={handleExport}
+              title={openName}
+              state={headsOpen ? undefined : openState}
+              actions={
+                <HttpMonitorOpenActions
                   monitor={activeMonitor}
-                  now={now}
-                  host={activeHost}
-                  agentConnected={activeAgent?.connectionState === "connected"}
+                  runs={activeRuns}
+                  // It is in the form already: Edit would reset the draft (#9093).
+                  inForm={formMonitorId === activeMonitorId && mode.kind !== "new"}
+                  onEdit={() => handleEdit(activeMonitorId)}
+                  onPause={() => handlePauseMonitor(activeMonitorId)}
+                  onResume={() => handleResumeMonitor(activeMonitorId)}
+                  onStop={handleStop}
+                  onDelete={() => handleRemoveMonitor(activeMonitorId)}
                 />
-              )
-            }
-            actions={
-              <HttpMonitorOpenActions
-                monitor={activeMonitor}
-                runs={activeRuns}
-                // It is in the form already: Edit would reset the draft (#9093).
-                inForm={mode.kind !== "new" && mode.monitor.config.id === activeMonitorId}
-                onEdit={() => handleEdit(activeMonitorId)}
-                onPause={() => handlePauseMonitor(activeMonitorId)}
-                onResume={() => handleResumeMonitor(activeMonitorId)}
-                onStop={handleStop}
-                onDelete={() => handleRemoveMonitor(activeMonitorId)}
-              />
-            }
-            reason={
-              <>
-                {monitorFailure}
-                {activeMonitor && (
-                  <HttpMonitorOpenReason
-                    monitor={activeMonitor}
-                    nextSteps={activeSteps}
-                    onNextStep={(step) => handleNextStep(step, activeMonitorId)}
-                  />
-                )}
-              </>
-            }
-          />
-        )}
+              }
+              reason={
+                <>
+                  {monitorFailure}
+                  {activeMonitor && (
+                    <HttpMonitorOpenReason
+                      monitor={activeMonitor}
+                      nextSteps={activeSteps}
+                      onNextStep={(step) => handleNextStep(step, activeMonitorId)}
+                    />
+                  )}
+                </>
+              }
+            />
+          )}
 
-        {/* The sidebar is the one list of monitors (#7955), and its shared
-            empty state the one first-use state (#9094). */}
+          {/* The sidebar is the one list of monitors (#7955), and its shared
+              empty state the one first-use state (#9094). */}
+        </ServiceEditorShell>
       </form>
       {monitorDelete.dialog}
     </>

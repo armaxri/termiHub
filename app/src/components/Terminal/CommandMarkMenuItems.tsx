@@ -38,6 +38,11 @@ export interface CommandMarkMenuItemsProps {
   testIdPrefix: string;
   /** The mark's own menu adds Copy command and the outcome line. */
   full?: boolean;
+  /**
+   * In the Output submenu (#9938) the rows say which output they act on, next
+   * to Copy all and the last command's rows: "Copy this command's output".
+   */
+  inOutputMenu?: boolean;
 }
 
 /**
@@ -52,6 +57,7 @@ export function CommandMarkMenuItems({
   command,
   testIdPrefix,
   full = false,
+  inOutputMenu = false,
 }: CommandMarkMenuItemsProps) {
   const output = tracker.getCommandOutput(command);
   const outputOff = output === null ? NO_COMMAND_OUTPUT_REASON : null;
@@ -67,7 +73,7 @@ export function CommandMarkMenuItems({
         onSelect={() => void copyCommandOutput(command, output, writeClipboard, "chosen")}
         data-testid={`${testIdPrefix}-copy-output`}
       >
-        Copy output
+        {inOutputMenu ? "Copy this command's output" : "Copy output"}
       </MenuItem>
       <MenuItem
         icon={<SelectIcon size={ICON_SIZE.sm} />}
@@ -75,7 +81,7 @@ export function CommandMarkMenuItems({
         onSelect={() => tracker.selectCommandOutput(command)}
         data-testid={`${testIdPrefix}-select-output`}
       >
-        Select output
+        {inOutputMenu ? "Select this command's output" : "Select output"}
       </MenuItem>
       {full && (
         <MenuItem

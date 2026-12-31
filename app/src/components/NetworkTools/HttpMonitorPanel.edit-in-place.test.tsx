@@ -112,7 +112,7 @@ describe("HttpMonitorPanel — edit a saved monitor in place (#6343)", () => {
   it("loads a stopped monitor into the form, titled by its name", async () => {
     await render([saved(false)]);
     await edit();
-    expect(q("http-monitor-form-title")?.textContent).toBe("Edit Shop");
+    expect(q("http-monitor-page-title")?.textContent).toBe("Shop");
     expect(input("http-monitor-url").value).toBe("https://shop.example/health");
     expect(input("http-monitor-name").value).toBe("Shop");
     expect(input("http-monitor-description").value).toBe("Shop health");
@@ -146,11 +146,12 @@ describe("HttpMonitorPanel — edit a saved monitor in place (#6343)", () => {
     // monitor form with a Save and start that would make another one.
     expect(q("http-monitor-editor")).toBeNull();
     expect(q("http-monitor-start")).toBeNull();
-    expect(q("http-monitor-new")?.textContent).toBe("New monitor");
+    expect(q("http-monitor-new")).toBeNull();
     expect(q("http-monitor-displayed-title")?.textContent).toContain("Shop");
     // New monitor, behind its button, is a blank draft.
-    await click("http-monitor-new");
-    expect(q("http-monitor-form-title")?.textContent).toBe("New monitor");
+    await act(async () => useMonitorShowRequest.getState().requestNew());
+    await flush();
+    expect(q("http-monitor-page-title")?.textContent).toBe("New monitor");
     expect(input("http-monitor-name").value).toBe("");
   });
 
@@ -159,7 +160,7 @@ describe("HttpMonitorPanel — edit a saved monitor in place (#6343)", () => {
     await act(async () => useMonitorShowRequest.getState().request("mon-1"));
     await flush();
     await click("http-monitor-edit");
-    expect(q("http-monitor-form-title")?.textContent).toBe("Edit Shop");
+    expect(q("http-monitor-page-title")?.textContent).toBe("Shop");
     await click("http-monitor-save");
     expect(q("http-monitor-editor")).toBeNull();
     expect(q("http-monitor-displayed-title")?.textContent).toContain("Shop");
@@ -195,14 +196,14 @@ describe("HttpMonitorPanel — edit a saved monitor in place (#6343)", () => {
     await edit();
     await click("http-monitor-edit-cancel");
     expect(networkHttpMonitorUpdate).not.toHaveBeenCalled();
-    expect(q("http-monitor-form-title")?.textContent).toBe("New monitor");
+    expect(q("http-monitor-page-title")?.textContent).toBe("New monitor");
     expect(input("http-monitor-url").value).toBe("https://");
   });
 
   it("takes an Edit asked for from the sidebar", async () => {
     useMonitorEditRequest.getState().request("mon-1");
     await render([saved(false)]);
-    expect(q("http-monitor-form-title")?.textContent).toBe("Edit Shop");
+    expect(q("http-monitor-page-title")?.textContent).toBe("Shop");
     expect(useMonitorEditRequest.getState().editId).toBeNull();
   });
 });

@@ -4103,6 +4103,14 @@ label[data-disabled] {
   cursor: pointer;
 }
 
+/* Why a disabled row cannot be picked (#9950): a muted word after the name.
+   Outside the label, which label[data-disabled] dims, so it stays readable. */
+.ui-pick-row__reason {
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
 .ui-pick-row__kind {
   flex-shrink: 0;
   font-size: var(--font-size-xs);
