@@ -816,7 +816,9 @@ for (const win of WINDOWS) {
       await report.check("sidebar/remote-agents-empty", "[data-testid=sidebar]");
       for (const [view, button] of [
         ["workspaces", "workspace-empty-new-btn"],
-        ["recent-sessions", "recent-sessions-empty-show-connections"],
+        // Nothing saved yet: its first step is Quick connect, never a second
+        // empty list (#9988).
+        ["recent-sessions", "recent-sessions-empty-quick-connect"],
         ["network-tools", "network-monitors-empty-new"],
       ] as const) {
         await showSidebar(page, view);
@@ -1155,6 +1157,14 @@ for (const win of EMPTY_STATE_WINDOWS) {
           await expect(sidebar.locator(empty)).toBeVisible();
           await report.check(`sidebar/${view}-empty`, "[data-testid=sidebar]");
         }
+        // Recent sessions on a fresh profile starts a connection (#9988).
+        await showSidebar(page, "recent-sessions");
+        await expect(
+          sidebar.locator("[data-testid=recent-sessions-empty-quick-connect]")
+        ).toBeVisible();
+        await expect(
+          sidebar.locator("[data-testid=recent-sessions-empty-show-connections]")
+        ).toHaveCount(0);
         // Files with no tab open offers a terminal, and this computer (#7099).
         await showSidebar(page, "files");
         await expect(
