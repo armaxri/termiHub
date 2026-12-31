@@ -111,6 +111,9 @@ describe("HttpMonitorPanel — the open monitor's header (#7955)", () => {
   it("a running monitor's header offers Edit, Pause, Stop and a '…' with Delete", async () => {
     await openMonitor([monitor()]);
     expect(q("http-monitor-displayed-title")?.textContent).toContain("Shop");
+    // The page title names it: the section is only "Checks" (#9971).
+    expect(q("http-monitor-page-title")?.textContent).toBe("Shop");
+    expect(q("http-monitor-checks-heading")?.textContent).toBe("Checks");
     expect(q("http-monitor-edit")).not.toBeNull();
     expect(q("http-monitor-pause")).not.toBeNull();
     expect(q("http-monitor-stop")).not.toBeNull();
