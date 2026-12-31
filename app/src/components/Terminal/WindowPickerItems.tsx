@@ -15,6 +15,13 @@ export interface WindowPickerItemsProps {
   testIdPrefix: string;
   /** The "New window" row's key, when the move has one. */
   newWindowShortcut?: string | null;
+  /** The "New window" row's test id; `<prefix>-new` when omitted. */
+  newWindowTestId?: string;
+  /**
+   * No separator between "New window" and the windows: the tab menu's
+   * "Move to ▸" (#9916) separates its kinds instead, not each kind's rows.
+   */
+  compact?: boolean;
 }
 
 /**
@@ -28,17 +35,19 @@ export function WindowPickerItems({
   onPickWindow,
   testIdPrefix,
   newWindowShortcut = null,
+  newWindowTestId,
+  compact = false,
 }: WindowPickerItemsProps) {
   return (
     <>
       <MenuItem
         onSelect={() => onNewWindow()}
         shortcut={newWindowShortcut}
-        data-testid={`${testIdPrefix}-new`}
+        data-testid={newWindowTestId ?? `${testIdPrefix}-new`}
       >
         <Plus size={ICON_SIZE.sm} /> New window
       </MenuItem>
-      {entries.length > 0 && <MenuSeparator />}
+      {entries.length > 0 && !compact && <MenuSeparator />}
       {entries.map((entry) => {
         const hint = entry.isCurrent ? "current" : windowPickerHint(entry);
         return (

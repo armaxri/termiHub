@@ -202,6 +202,7 @@ class TestProductRunRaspberryPi(
                 "?",
             )
             self.evidence(f"detected build {build!r}; binary source {source!r}")
+            self.open_setup_details()
             self.shot(label="wizard", expect=self.SETUP_ARCH)
             assert build == "linux-arm64", f"the wizard picked {build!r}, not linux-arm64"
             self.submit_agent_setup()

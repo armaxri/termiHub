@@ -247,19 +247,40 @@ describe("MonitoringHistoryPanel", () => {
             onOpenChange={() => {}}
             host="example"
             histories={histories({ disk: [60, 61], netRx: [0, 1000], netTx: [0, 10] })}
-            thresholds={{ warning: 70, critical: 85 }}
+            thresholds={{ warning: 60, critical: 85 }}
           />
         );
       });
       const warn = q("monitoring-history-disk-guide-warning") as HTMLElement;
       const crit = q("monitoring-history-disk-guide-critical") as HTMLElement;
-      expect(warn.textContent).toBe("70%");
-      expect(crit.textContent).toBe("85%");
+      expect(warn.getAttribute("data-value")).toBe("60");
+      expect(crit.getAttribute("data-value")).toBe("85");
       expect(warn.className).toContain("ui-progress--warning");
       expect(crit.className).toContain("ui-progress--critical");
+      // 25% apart: both labels fit, beside the plot rather than over the line (#9937).
+      expect(q("monitoring-history-disk-guide-label-warning")?.textContent).toBe("60%");
+      expect(q("monitoring-history-disk-guide-label-critical")?.textContent).toBe("85%");
       expect(q("monitoring-history-netRx-guide-warning")).toBeNull();
       // The legend names the same scale, under the span.
-      expect(q("monitoring-thresholds")?.textContent).toBe("Amber from 70%Red from 85%");
+      expect(q("monitoring-thresholds")?.textContent).toBe("Amber from 60%Red from 85%");
+    });
+
+    it("labels close default thresholds once, and the axis 0% and 100% (#9937)", async () => {
+      await act(async () => {
+        root.render(
+          <MonitoringHistoryPanel
+            open
+            onOpenChange={() => {}}
+            host="example"
+            histories={histories({ disk: [90, 97] })}
+          />
+        );
+      });
+      expect(q("monitoring-history-disk-guide-label-warning")?.textContent).toBe("90%");
+      expect(q("monitoring-history-disk-guide-label-critical")).toBeNull();
+      expect(q("monitoring-history-disk-guide-critical")).not.toBeNull();
+      expect(q("monitoring-history-disk-scale")?.textContent).toBe("100%");
+      expect(q("monitoring-history-disk-scale-min")?.textContent).toBe("0%");
     });
 
     it("tints the latest value with the bars' severity tone", async () => {

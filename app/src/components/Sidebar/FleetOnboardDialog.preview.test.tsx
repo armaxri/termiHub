@@ -12,6 +12,7 @@ import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connection
 import { FleetOnboardDialog } from "./FleetOnboardDialog";
 import { TooltipProvider } from "@/components/ui";
 import type { InventoryHost, SavedConnection } from "@/types/connection";
+import { tooltipOf } from "@/test/tooltip";
 
 vi.mock("@/services/api", () => ({}));
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
@@ -142,8 +143,8 @@ describe("FleetOnboardDialog preview (#6698)", () => {
   it("names the source file, its full path in the tooltip", async () => {
     await render("/home/me/inventory/hosts.csv");
     expect(text("fleet-onboard-source")).toBe("Reading hosts from hosts.csv");
-    expect(q("fleet-onboard-source").querySelector("span")?.getAttribute("title")).toBe(
-      "/home/me/inventory/hosts.csv"
-    );
+    // In the shared tooltip, never a native title (#9896).
+    expect(q("fleet-onboard-source").querySelector("[title]")).toBeNull();
+    expect(tooltipOf(q("fleet-onboard-source-file"))).toBe("/home/me/inventory/hosts.csv");
   });
 });

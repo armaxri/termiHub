@@ -2,7 +2,7 @@ import { CheckCircle2, Loader2 } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import type { AgentUpdateState } from "@/utils/agentVersion";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
-import { Badge, type BadgeTone } from "@/components/ui";
+import { Badge, Tooltip, type BadgeTone } from "@/components/ui";
 import "./AgentVersionBadge.css";
 
 /** Per-state icon, short label, and accessible description (version interpolated). */
@@ -79,30 +79,35 @@ export function AgentVersionBadge({
 
   return (
     <span className="agent-version-badge" data-testid={testId}>
-      <Badge mono title={`Agent binary version v${version}`} data-part="version">
-        v{version}
-      </Badge>
-      <Badge
-        tone={meta.tone}
-        role="status"
-        aria-label={description}
-        title={description}
-        data-part="state"
-        data-state={state}
-        icon={
-          <meta.Icon
-            className={
-              state === "updating"
-                ? "agent-version-badge__icon motion-essential-spinner"
-                : state === "incompatible"
-                  ? `agent-version-badge__icon ${MEANING_TONE_CLASS.failure}`
-                  : "agent-version-badge__icon"
-            }
-          />
-        }
-      >
-        {labelVisible && meta.label}
-      </Badge>
+      {/* Each badge says what it means in the shared tooltip, never a native
+          title (#9896). */}
+      <Tooltip content={`Agent binary version v${version}`}>
+        <Badge mono data-part="version">
+          v{version}
+        </Badge>
+      </Tooltip>
+      <Tooltip content={description}>
+        <Badge
+          tone={meta.tone}
+          role="status"
+          aria-label={description}
+          data-part="state"
+          data-state={state}
+          icon={
+            <meta.Icon
+              className={
+                state === "updating"
+                  ? "agent-version-badge__icon motion-essential-spinner"
+                  : state === "incompatible"
+                    ? `agent-version-badge__icon ${MEANING_TONE_CLASS.failure}`
+                    : "agent-version-badge__icon"
+              }
+            />
+          }
+        >
+          {labelVisible && meta.label}
+        </Badge>
+      </Tooltip>
     </span>
   );
 }

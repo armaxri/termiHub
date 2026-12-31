@@ -231,7 +231,7 @@ describe("AgentSetupDialog — preset to the verified download (#7880)", () => {
 
     expect(document.body.textContent).toContain("Replace agent on Test Host");
     expect(text("agent-setup-replace-description")).toContain(
-      "Replace the unverified agent on host.local with a verified one"
+      "termiHub replaces the unverified agent on host.local with a verified one"
     );
     expect(submit().textContent).toBe("Replace");
   });

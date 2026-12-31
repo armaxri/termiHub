@@ -53,7 +53,7 @@ const SHARED_ITEMS = [
   "tab-context-move-right",
   "tab-context-move-new-panel",
   "tab-context-move-new-window",
-  "tab-context-move-window",
+  "tab-context-move-to",
   "tab-context-set-color",
   "tab-context-close",
   "tab-context-close-others",
@@ -161,6 +161,15 @@ function openMenu() {
   act(() => {
     q("tab-t1")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
   });
+  // The destinations are rows of "Move to ▸" (#9916); open it when it is there.
+  const moveTo = q("tab-context-move-to");
+  if (!moveTo) return;
+  act(() => moveTo.focus());
+  act(() => {
+    moveTo.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true })
+    );
+  });
 }
 
 function click(id: string) {
@@ -226,7 +235,7 @@ describe("tab menu per tab kind (#7061)", () => {
     renderStripTab(makeTab("editor", {}), makeActions());
     openMenu();
     expect(q("tab-context-move-new-window")).toBeNull();
-    expect(q("tab-context-move-window")).toBeNull();
+    expect(document.querySelector('[data-testid^="tab-context-move-window-"]')).toBeNull();
     // The rest of the shared section stays.
     expect(q("tab-context-rename")).not.toBeNull();
     expect(q("tab-context-close-others")).not.toBeNull();

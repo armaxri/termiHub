@@ -189,7 +189,7 @@ class AgentDeployUi:
             return outcome
         self.click_failure_step(name, "setup")
         self.wait_setup_ready()
-        self.driver.type(self.SETUP_REMOTE_PATH, str(target))
+        self.set_setup_install_path(str(target))
         self.start_local_agent_setup(str(binary))
         self.wait(
             lambda: not self.driver.exists(self.SETUP_CANCEL_RUNNING)

@@ -251,10 +251,10 @@ for (const viewport of WINDOWS) {
         await boot(page, theme, true);
         await page.locator(id(`agent-update-banner-sessions-toggle-${AGENT}`)).click();
         await expect(page.locator(id(`agent-update-banner-session-${AGENT}-2`))).toBeVisible();
-        await expect(page.locator(id(`agent-update-banner-session-${AGENT}-0`))).toHaveAttribute(
-          "title",
-          SESSIONS[0].title
-        );
+        // A cut name shows in the shared tooltip, never a native title (#9896).
+        const first = page.locator(id(`agent-update-banner-session-${AGENT}-0`));
+        await expect(first).not.toHaveAttribute("title");
+        await expect(first.locator("[title]")).toHaveCount(0);
         // Opening the list never pushes the primary out of view: it sits above.
         expect(await fullyInView(apply(page)), "the primary is in view").toBe(true);
         await shot(page, "waiting-expanded");

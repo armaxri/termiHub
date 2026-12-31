@@ -661,11 +661,13 @@ for (const win of CAPTURE_WINDOWS) {
         expect.soft(short.leafWhole, "the current folder shows its whole name").toBe(true);
         expect.soft(short.overlaps, "no segments overlap").toEqual([]);
         expect.soft(short.outside, "every segment ends inside the bar").toEqual([]);
-        // The full path is the row's tooltip.
-        await expect(page.locator(id("file-browser-current-path"))).toHaveAttribute(
-          "title",
-          DEEP_SHORT_LEAF
-        );
+        // The bar shows this folder and carries no native title (#9874): the
+        // full path is Copy path's shared tooltip.
+        const bar = page.locator(id("file-browser-current-path"));
+        await expect(bar).toHaveAttribute("data-path", DEEP_SHORT_LEAF);
+        await expect(bar).not.toHaveAttribute("title");
+        await page.locator(id("file-browser-path-copy")).hover();
+        await expect(page.getByRole("tooltip")).toContainText(DEEP_SHORT_LEAF);
         await expect(page.locator(id("file-browser-crumb-breadcrumb-leaf"))).toHaveAttribute(
           "aria-current",
           "location"

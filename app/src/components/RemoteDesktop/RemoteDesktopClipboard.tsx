@@ -1,4 +1,4 @@
-import { useCallback, type RefObject } from "react";
+import { useCallback, useEffect, type RefObject } from "react";
 import { Download, FileDown, Upload } from "lucide-react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { Button, Textarea, toast } from "@/components/ui";
@@ -11,6 +11,8 @@ import { RemoteDesktopPopover } from "./RemoteDesktopPopover";
 import {
   RemoteDesktopPopoverAction,
   RemoteDesktopPopoverActions,
+  RemoteDesktopPopoverStatus,
+  usePopoverStatus,
 } from "./RemoteDesktopPopoverAction";
 
 interface RemoteDesktopClipboardProps {
@@ -25,12 +27,16 @@ interface RemoteDesktopClipboardProps {
   pendingRemoteText: string | null;
   /** Put the pending remote text into the box. */
   onUsePending: () => void;
-  /** Send the box's text to the remote clipboard. */
-  onSend: () => Promise<void>;
+  /**
+   * Send the box's text to the remote clipboard. Resolves `true` once the
+   * remote holds it (the popover confirms in place), `false` when it did not
+   * happen (the caller has already said why).
+   */
+  onSend: () => Promise<boolean>;
   /** Files the remote copied (#1804). */
   files: RemoteClipboardFile[];
-  /** Put the remote's copied files on this computer's clipboard. */
-  onCopyFiles: () => Promise<void>;
+  /** Put the remote's copied files on this computer's clipboard; resolves how many. */
+  onCopyFiles: () => Promise<number>;
   onClose: () => void;
   /** Where focus returns when the panel closes: the toolbar's Clipboard button. */
   returnFocusRef?: RefObject<HTMLElement | null>;
@@ -41,6 +47,11 @@ interface RemoteDesktopClipboardProps {
  * **Text**, **Image**, **Files** — and every action names its direction
  * with one verb each way: **Send … to remote** (this computer → remote) and
  * **Copy … to this computer** (remote → this computer).
+ *
+ * A done action is confirmed in its section's status line, not in a toast:
+ * the popover is open where the user clicked (#9887). Failures still toast.
+ * An empty text box has nothing to send or copy, so both text actions are off
+ * and say why — sending `""` would clear the remote clipboard.
  */
 export function RemoteDesktopClipboard({
   sessionId,
@@ -55,6 +66,32 @@ export function RemoteDesktopClipboard({
   onClose,
   returnFocusRef,
 }: RemoteDesktopClipboardProps) {
+  const { status: textStatus, show: showText, clear: clearTextStatus } = usePopoverStatus();
+  const { status: filesStatus, show: showFiles } = usePopoverStatus();
+  const empty = draft === "";
+
+  // A confirmation is about the text that was sent or copied: once the box
+  // holds other text it is stale.
+  useEffect(() => {
+    clearTextStatus();
+  }, [draft, clearTextStatus]);
+
+  const handleSend = useCallback(async () => {
+    if (await onSend()) showText("success", "Text sent to remote");
+  }, [onSend, showText]);
+
+  const handleCopyFiles = useCallback(async () => {
+    const count = await onCopyFiles();
+    if (count > 0) {
+      showFiles(
+        "success",
+        `${count} file${count === 1 ? "" : "s"} copied to this computer — paste into any app`
+      );
+    } else {
+      showFiles("info", "No remote files to paste");
+    }
+  }, [onCopyFiles, showFiles]);
+
   const handleCopyText = useCallback(async () => {
     try {
       // Tauri clipboard plugin: navigator.clipboard rejects on macOS/WKWebView
@@ -65,9 +102,8 @@ export function RemoteDesktopClipboard({
       toast.failure({ title: "Couldn't copy the text", reason: err });
       return;
     }
-    // toast-policy: no-in-place-surface — the text is on this computer's clipboard
-    toast.success("Text copied to this computer");
-  }, [draft]);
+    showText("success", "Text copied to this computer");
+  }, [draft, showText]);
 
   return (
     <RemoteDesktopPopover
@@ -110,7 +146,8 @@ export function RemoteDesktopClipboard({
             <RemoteDesktopPopoverAction
               icon={Upload}
               label="Send to remote"
-              onClick={onSend}
+              onClick={handleSend}
+              disabledReason={empty ? "Type or paste text to send" : null}
               pendingLabel="Sending…"
               data-testid="remote-desktop-clipboard-send"
             />
@@ -118,11 +155,15 @@ export function RemoteDesktopClipboard({
           <RemoteDesktopPopoverAction
             icon={Download}
             label="Copy to this computer"
-            disabled={draft === ""}
+            disabledReason={empty ? "The box is empty" : null}
             onClick={handleCopyText}
             data-testid="remote-desktop-clipboard-copy-text"
           />
         </RemoteDesktopPopoverActions>
+        <RemoteDesktopPopoverStatus
+          status={textStatus}
+          testId="remote-desktop-clipboard-text-status"
+        />
       </section>
       {sessionId && <RemoteDesktopClipboardImage sessionId={sessionId} viewOnly={viewOnly} />}
       {files.length > 0 && (
@@ -143,11 +184,15 @@ export function RemoteDesktopClipboard({
             <RemoteDesktopPopoverAction
               icon={FileDown}
               label="Copy files to this computer"
-              onClick={onCopyFiles}
+              onClick={handleCopyFiles}
               pendingLabel="Preparing…"
               data-testid="remote-desktop-clipboard-copy-files"
             />
           </RemoteDesktopPopoverActions>
+          <RemoteDesktopPopoverStatus
+            status={filesStatus}
+            testId="remote-desktop-clipboard-files-status"
+          />
         </section>
       )}
     </RemoteDesktopPopover>

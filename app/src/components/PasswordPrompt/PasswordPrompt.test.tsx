@@ -4,6 +4,7 @@ import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import type { PasswordPromptAnswer } from "@/store/slices/passwordPromptSlice";
 import { PasswordPrompt } from "./PasswordPrompt";
+import { tooltipOf } from "@/test/tooltip";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -713,7 +714,9 @@ describe("PasswordPrompt", () => {
         "Enter the passphrase for key prod-db-ed25519, used by ops@db.example"
       );
       expect(description.textContent).not.toContain("/Users/");
-      expect(description.getAttribute("title")).toBe(keyPath);
+      // The full path is in the shared tooltip on the key name (#9896).
+      expect(description.hasAttribute("title")).toBe(false);
+      expect(tooltipOf(query("password-prompt-key"))).toBe(keyPath);
     });
 
     it("names a Windows key path by its file name too", async () => {
@@ -862,7 +865,9 @@ describe("PasswordPrompt", () => {
       expect(document.querySelector(".ui-modal__title")?.textContent).toBe("SSH password");
       const line = query("password-prompt-connection");
       expect(line?.textContent).toBe("Connection: Prod DB");
-      expect(line?.getAttribute("title")).toBe("Prod DB");
+      // Cut, the name shows in the shared tooltip, never a native title (#9896).
+      expect(line?.querySelector("[title]")).toBeNull();
+      expect(line?.hasAttribute("title")).toBe(false);
       expect(line?.classList.contains("password-prompt__connection")).toBe(true);
     });
 

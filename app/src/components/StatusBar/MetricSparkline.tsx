@@ -2,7 +2,8 @@ import { useMemo } from "react";
 import type uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import { cssVar, useUplot } from "@/components/charts/uplot";
-import { buildSparklineData, isLoneSample } from "./metricSparklineData";
+import { buildSparklineData, isLoneSample, thresholdToneStops } from "./metricSparklineData";
+import type { Severity, SeverityThresholds } from "./monitoringSeverity";
 
 interface MetricSparklineProps {
   /** Series values (oldest first). `null` entries render as gaps. */
@@ -23,7 +24,20 @@ interface MetricSparklineProps {
    * like `.ui-progress--neutral`), so a frozen rate never reads as live.
    */
   frozen?: boolean;
+  /**
+   * The warn and critical thresholds on this scale (#9937): the part of the
+   * line above each takes its tone (amber, red), so a red-zone reading reads
+   * red. Omitted (or frozen), the line keeps one tone.
+   */
+  thresholds?: SeverityThresholds;
 }
+
+/** The design token each band's line tone resolves from: the bars' colours. */
+const TONE_TOKEN: Record<Severity, string> = {
+  normal: "--accent-color",
+  warning: "--color-warning",
+  critical: "--color-error",
+};
 
 /** Diameter (px) of the dot that marks a lone sample (#8343). */
 const LONE_POINT_SIZE = 6;
@@ -31,6 +45,32 @@ const LONE_POINT_SIZE = 6;
 /** Default sparkline dimensions — compact enough for a status-bar dropdown. */
 const SPARK_HEIGHT = 32;
 const SPARK_WIDTH = 176;
+
+/**
+ * A stroke that tones the line by band (#9937): a vertical gradient with hard
+ * stops at the thresholds, laid over the plot's y scale in canvas pixels, so
+ * each segment takes the colour of the band it is drawn in.
+ */
+function tonedStroke(
+  styles: CSSStyleDeclaration,
+  min: number,
+  max: number,
+  thresholds: SeverityThresholds
+): (self: uPlot) => CanvasGradient {
+  const colors: Record<Severity, string> = {
+    normal: cssVar(styles, TONE_TOKEN.normal),
+    warning: cssVar(styles, TONE_TOKEN.warning),
+    critical: cssVar(styles, TONE_TOKEN.critical),
+  };
+  const stops = thresholdToneStops(min, max, thresholds);
+  return (self) => {
+    const top = self.valToPos(max, "y", true);
+    const bottom = self.valToPos(min, "y", true);
+    const gradient = self.ctx.createLinearGradient(0, top, 0, bottom);
+    for (const stop of stops) gradient.addColorStop(stop.offset, colors[stop.tone]);
+    return gradient;
+  };
+}
 
 /**
  * Compact, axis-less uPlot sparkline for a single metric series.
@@ -52,13 +92,16 @@ export function MetricSparkline({
   width = SPARK_WIDTH,
   ariaLabel,
   frozen = false,
+  thresholds,
 }: MetricSparklineProps) {
   const chart = useMemo(() => buildSparklineData(values), [values]);
 
   const makeOptions = (container: HTMLDivElement): uPlot.Options => {
     const styles = getComputedStyle(container);
     // Frozen numbers drop the live accent, the same neutral the bars take (#8441).
-    const stroke = cssVar(styles, frozen ? "--text-secondary" : "--accent-color");
+    const plain = cssVar(styles, frozen ? "--text-secondary" : "--accent-color");
+    const stroke: uPlot.Series["stroke"] =
+      frozen || !thresholds ? plain : tonedStroke(styles, min, max, thresholds);
     return {
       width: container.clientWidth || width,
       height,
@@ -91,7 +134,7 @@ export function MetricSparkline({
     data: chart.data,
     makeOptions,
     // Recreate on structural options (range / height / tone); useUplot adds the theme.
-    recreateDeps: [min, max, height, width, frozen],
+    recreateDeps: [min, max, height, width, frozen, thresholds?.warning, thresholds?.critical],
   });
 
   return (

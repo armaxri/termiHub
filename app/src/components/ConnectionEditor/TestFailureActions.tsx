@@ -57,7 +57,7 @@ export function TestFailureActions({ failure, fieldLabel, onGoToField }: TestFai
                   size="sm"
                   icon={<Copy size={ICON_SIZE.sm} aria-hidden />}
                   aria-label={t("connection.details.copy")}
-                  title={t("connection.details.copy")}
+                  tooltip={t("connection.details.copy")}
                   data-testid="connection-editor-test-copy"
                   onClick={() => copyError(failure.raw)}
                 />

@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { EmojiPickerDialog } from "./EmojiPickerDialog";
+import { tooltipOf } from "@/test/tooltip";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -77,6 +78,10 @@ describe("EmojiPickerDialog", () => {
       root.render(<EmojiPickerDialog open onOpenChange={vi.fn()} onEmojiSelect={vi.fn()} />)
     );
     await waitFor(() => emojis().length > 0);
-    expect(document.querySelector('[data-testid="emoji-picker-skin-tone"]')).not.toBeNull();
+    const skinTone = document.querySelector('[data-testid="emoji-picker-skin-tone"]');
+    expect(skinTone).not.toBeNull();
+    // Named in the shared tooltip, never a native title (#9896).
+    expect(skinTone?.hasAttribute("title")).toBe(false);
+    expect(tooltipOf(skinTone)).toBe("Change skin tone");
   });
 });

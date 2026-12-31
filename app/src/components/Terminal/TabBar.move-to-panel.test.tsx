@@ -63,7 +63,8 @@ async function openMenu(tabId: string) {
 }
 
 async function openSubmenu() {
-  const trigger = q("tab-context-move-panel")!;
+  // The destinations are in "Move to ▸" (#9916).
+  const trigger = q("tab-context-move-to")!;
   await act(async () => {
     trigger.focus();
     trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
@@ -90,8 +91,9 @@ describe("TabBar — Move to panel ▸ (#6750)", () => {
     const tabId = useAppStore.getState().addTab("only", "local");
     renderBar(layoutState().activePanelId!);
     await openMenu(tabId);
+    if (q("tab-context-move-to")) await openSubmenu();
     expect(q("tab-context-move-new-panel")).toBeNull();
-    expect(q("tab-context-move-panel")).toBeNull();
+    expect(document.querySelector('[data-testid^="tab-context-move-panel-"]')).toBeNull();
   });
 
   it("lists the other panel by place with its active tab and moves the tab there", async () => {
@@ -107,7 +109,7 @@ describe("TabBar — Move to panel ▸ (#6750)", () => {
     await openMenu(tabId);
     await openSubmenu();
     const item = q(`tab-context-move-panel-${rightId}`)!;
-    expect(item.textContent).toContain("Right");
+    expect(item.textContent).toContain("Right panel");
     expect(item.textContent).toContain("build");
 
     await act(async () => {

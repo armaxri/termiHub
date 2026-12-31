@@ -109,6 +109,8 @@ const STATES = {
   "recording--quit": "Quit while recording: do not lose what was typed.",
   "recording--record-steps": "Record the next step for the editor, and get back.",
   "run--target-picker": "Choose where to run.",
+  "run--pick-not-connected":
+    "Pick terminals with one not connected: why can I not tick it, in words? (#9950)",
   "run--confirmation": "About to type into several terminals: check which.",
   "run--running": "The automation types into this terminal: see progress, stop it.",
   "run--running-steps":
@@ -1951,6 +1953,36 @@ for (const viewport of WINDOWS) {
         await page.locator(id("run-targets-run")).click();
         await page.locator(id("run-targets-confirm-step")).waitFor();
         await shot(page, "run--confirmation", id("run-targets-dialog"));
+      });
+
+      test("run, a terminal not connected", async ({ page }) => {
+        // #9950: a greyed terminal says why in words after its name, the dot kept.
+        await bootWithTerminals(page, theme, 2);
+        const tabs = await page
+          .locator("[data-testid^='tab-close-']")
+          .evaluateAll((els) =>
+            els.map((el) => el.getAttribute("data-testid")!.slice("tab-close-".length))
+          );
+        await page.evaluate(
+          (tab) =>
+            window.__visual.setSessions({
+              [tab]: {
+                status: "disconnected",
+                reconnect: { phase: "idle", attempt: 0, delayMs: 0 },
+                endReason: "unexpected",
+                endCause: "remote_closed",
+                exit: { reason: "dropped", code: null },
+              },
+            }),
+          tabs[1]
+        );
+        await runOn(page, "keys");
+        await page.locator(id("run-targets-target-pick")).click();
+        const reason = page.locator(id(`run-targets-terminal-${tabs[1]}-reason`));
+        await expect(reason).toHaveText("Not connected");
+        await expect(page.locator(id(`run-targets-terminal-${tabs[1]}`))).toBeDisabled();
+        await expect(page.locator(id(`run-targets-terminal-${tabs[0]}-reason`))).toHaveCount(0);
+        await shot(page, "run--pick-not-connected", id("run-targets-dialog"));
       });
 
       test("run, a password", async ({ page }) => {

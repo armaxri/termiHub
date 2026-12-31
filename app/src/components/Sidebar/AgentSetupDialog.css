@@ -244,3 +244,23 @@
   color: var(--text-primary);
   pointer-events: none;
 }
+
+/* The detected system, said as one fact line under the lead (#9936). */
+.agent-setup-dialog__system {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+}
+
+/* The build and the install path, folded behind the shared Disclosure (#9936). */
+.agent-setup-dialog__details {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+.agent-setup-dialog__details-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  margin-top: var(--spacing-sm);
+}

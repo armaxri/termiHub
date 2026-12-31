@@ -16,6 +16,7 @@ import {
   NumberInput,
   Select,
   Toggle,
+  Tooltip,
 } from "@/components/ui";
 import { choiceHelp, schemaChoiceTopic } from "@/utils/choiceHelp";
 import { isStaleSelectValue, staleSelectLabel, staleSelectMessage } from "@/utils/staleSelectValue";
@@ -1130,20 +1131,20 @@ function ObjectListField({
         <div key={index} className="settings-form__list-row">
           {fieldType.fields.map((subField) => {
             if (subField.fieldType.type === "boolean") {
+              // The short label names itself in full in the shared tooltip, on
+              // hover and on the toggle's focus, never a native title (#9896).
               return (
-                <label
-                  key={subField.key}
-                  className="settings-form__list-checkbox"
-                  title={subField.label}
-                >
-                  <Toggle
-                    checked={(item[subField.key] as boolean) ?? false}
-                    onCheckedChange={(checked) => handleUpdate(index, subField.key, checked)}
-                    aria-label={subField.label}
-                    data-testid={`${testIdBase}-${subField.key}-${index}`}
-                  />
-                  {subField.label.length <= 3 ? subField.label : subField.label.slice(0, 2)}
-                </label>
+                <Tooltip key={subField.key} content={subField.label}>
+                  <label className="settings-form__list-checkbox">
+                    <Toggle
+                      checked={(item[subField.key] as boolean) ?? false}
+                      onCheckedChange={(checked) => handleUpdate(index, subField.key, checked)}
+                      aria-label={subField.label}
+                      data-testid={`${testIdBase}-${subField.key}-${index}`}
+                    />
+                    {subField.label.length <= 3 ? subField.label : subField.label.slice(0, 2)}
+                  </label>
+                </Tooltip>
               );
             }
             if (subField.fieldType.type === "filePath" && subField.fieldType.kind === "directory") {
@@ -1182,7 +1183,7 @@ function ObjectListField({
             size="sm"
             className="settings-form__list-remove"
             onClick={() => handleRemove(index)}
-            title="Remove"
+            tooltip="Remove"
             aria-label="Remove"
             data-testid={`${testIdBase}-remove-${index}`}
           >

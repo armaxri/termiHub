@@ -26,8 +26,12 @@ import {
   MenuAfterCloseContext,
   MenuItem,
   MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
   useMenuAfterClose,
 } from "@/components/ui";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { isWindows } from "@/utils/platform";
 import { fireAndForget } from "@/utils/frontendLog";
 import {
@@ -85,15 +89,45 @@ export async function copyTerminalLinkAddress(uri: string, what = "link address"
   toast.success(`Copied the ${what}`);
 }
 
+/** The submenu row a file path's Reveal and Copy path fold into (#9938). */
+const PATH_SUBMENU_LABEL = "Path";
+
 /**
  * The rows a link under the pointer adds to the terminal menu (#8494, #8834):
- * Open link / Copy link address for a web link; Open file, Reveal in file
- * browser and Copy path for a file, Reveal in file browser and Copy path for
- * a folder (#8872).
+ * Open link / Copy link address for a web link; Open file, then "Path ▸"
+ * holding Reveal in file browser and Copy path, for a file (#9938); Reveal in
+ * file browser and Copy path for a folder (#8872).
+ *
+ * A file's three rows used to stand on their own, and with a selection or a
+ * marked command the menu no longer fit the minimum window whole (#8978).
+ * Open file, the action a path is there for, stays one click away (and
+ * Cmd/Ctrl+click opens it without the menu); the two rows about where the file
+ * lies share one submenu row. A link's and a folder's two rows already fit.
  */
 function TerminalLinkMenuItems({ link }: { link: HoveredTerminalLink }) {
   const file = link.file;
   const isFolder = file?.kind === "dir";
+  const reveal = file && (
+    <MenuItem
+      icon={<FolderOpen size={ICON_SIZE.sm} />}
+      onSelect={() => revealTerminalFileTarget(file)}
+      data-testid="terminal-context-reveal-in-file-browser"
+    >
+      {REVEAL_IN_FILE_BROWSER_LABEL}
+    </MenuItem>
+  );
+  const copy = (
+    <MenuItem
+      icon={<Copy size={ICON_SIZE.sm} />}
+      onSelect={() =>
+        void copyTerminalLinkAddress(file ? file.path : link.uri, file ? "path" : "link address")
+      }
+      data-testid={file ? "terminal-context-copy-path" : "terminal-context-copy-link"}
+    >
+      {file ? COPY_PATH_LABEL : "Copy link address"}
+    </MenuItem>
+  );
+  const PathIcon = MEANING_ICONS.copyPath;
   return (
     <>
       {!isFolder && (
@@ -114,24 +148,25 @@ function TerminalLinkMenuItems({ link }: { link: HoveredTerminalLink }) {
           {file ? "Open file" : "Open link"}
         </MenuItem>
       )}
-      {file && (
-        <MenuItem
-          icon={<FolderOpen size={ICON_SIZE.sm} />}
-          onSelect={() => revealTerminalFileTarget(file)}
-          data-testid="terminal-context-reveal-in-file-browser"
-        >
-          {REVEAL_IN_FILE_BROWSER_LABEL}
-        </MenuItem>
+      {file && !isFolder ? (
+        <MenuSub>
+          <MenuSubTrigger
+            icon={<PathIcon size={ICON_SIZE.sm} />}
+            data-testid="terminal-context-path"
+          >
+            {PATH_SUBMENU_LABEL}
+          </MenuSubTrigger>
+          <MenuSubContent sideOffset={4} data-testid="terminal-context-path-submenu">
+            {reveal}
+            {copy}
+          </MenuSubContent>
+        </MenuSub>
+      ) : (
+        <>
+          {reveal}
+          {copy}
+        </>
       )}
-      <MenuItem
-        icon={<Copy size={ICON_SIZE.sm} />}
-        onSelect={() =>
-          void copyTerminalLinkAddress(file ? file.path : link.uri, file ? "path" : "link address")
-        }
-        data-testid={file ? "terminal-context-copy-path" : "terminal-context-copy-link"}
-      >
-        {file ? COPY_PATH_LABEL : "Copy link address"}
-      </MenuItem>
       <MenuSeparator />
     </>
   );
@@ -406,25 +441,32 @@ export function TerminalContextMenu({
         >
           {/* Mounted only while open, so each opening reads the current bindings. */}
           {menuLink && <TerminalLinkMenuItems link={menuLink} />}
-          {menuCommand && (
+          {/* The command's rows lead the menu (#9862), unless a link or path
+              under the pointer leads it: then they move into Output ▸, so the
+              menu still fits the minimum window whole (#9938). */}
+          {menuCommand && !menuLink && (
             <>
               <CommandMarkMenuItems {...menuCommand} testIdPrefix="terminal-context" />
               <MenuSeparator />
             </>
           )}
-          {/* Always the first general row (#9864), after any link or command
-              rows: off with a reason without a selection, as Paste is while
-              input is paused. */}
-          <MenuItem
-            icon={<Copy size={ICON_SIZE.sm} />}
-            shortcut={getActionAccelerator("copy")}
-            onSelect={() => copySelectionToClipboard(tabId)}
-            disabledReason={menuSelection ? null : COPY_OFF_REASON}
-            description={menuSelection ? undefined : COPY_OFF_REASON}
-            data-testid="terminal-context-copy-selection"
-          >
-            {actionLabel("copy")}
-          </MenuItem>
+          {/* The first general row (#9864), after any link or command rows:
+              off with a reason without a selection, as Paste is while input is
+              paused. Under a link, path or marked command the menu already
+              leads with that row's own copy, so the off row is left out: with
+              it the menu no longer fits the minimum window whole (#8978). */}
+          {(menuSelection || (!menuLink && !menuCommand)) && (
+            <MenuItem
+              icon={<Copy size={ICON_SIZE.sm} />}
+              shortcut={getActionAccelerator("copy")}
+              onSelect={() => copySelectionToClipboard(tabId)}
+              disabledReason={menuSelection ? null : COPY_OFF_REASON}
+              description={menuSelection ? undefined : COPY_OFF_REASON}
+              data-testid="terminal-context-copy-selection"
+            >
+              {actionLabel("copy")}
+            </MenuItem>
+          )}
           <MenuItem
             icon={<ClipboardPaste size={ICON_SIZE.sm} />}
             shortcut={getActionAccelerator("paste")}
@@ -503,6 +545,7 @@ export function TerminalContextMenu({
             onRename={onRename}
             onSetColor={onSetColor}
             onClose={onClose}
+            outputCommand={menuLink ? menuCommand : null}
           />
         </ContextMenuContent>
       </ContextMenuRoot>

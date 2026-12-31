@@ -85,8 +85,11 @@ function valueClass(block: MetricBlock, frozen: boolean, thresholds: SeverityThr
     : `${base} monitoring-history__value--toned ${progressToneClass(band)}`;
 }
 
-/** Chart height (px) for a panel metric — taller than the dropdown sparkline. */
-const PANEL_CHART_HEIGHT = 64;
+/**
+ * Chart height (px) for a panel metric — taller than the dropdown sparkline,
+ * so the zones above the thresholds have room to read (#9937).
+ */
+const PANEL_CHART_HEIGHT = 80;
 
 /** Whether a block has its one reading so far: a dot, no line yet (#8343). */
 function isSingleReading(block: MetricBlock): boolean {
@@ -120,8 +123,9 @@ export function singleReadingNote(allSingle: boolean): string {
  * refresh rate, each header gives latest, peak and average, and each chart
  * states its scale and reads out a point on hover or with the arrow keys (#9207).
  *
- * Percentage charts carry faint warn and critical guides at the user's
- * thresholds, the header's latest value takes the bars' severity tone, and the
+ * Percentage charts carry faint warn and critical zones at the user's
+ * thresholds, their line turns amber or red inside them (#9937), the header's
+ * latest value takes the bars' severity tone, and the
  * menu's "Amber from … · Red from …" legend sits under the span (#9341). A
  * frozen monitor (paused, stale, reconnecting, offline) leads with the menu's
  * own state line, draws every chart in the neutral tone, and ends its axis at

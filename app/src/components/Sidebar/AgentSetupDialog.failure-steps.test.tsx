@@ -203,7 +203,11 @@ describe("AgentSetupDialog — failure steps (#8519)", () => {
 
     const change = byTestId("agent-setup-error-change-path")!;
     expect(change.textContent).toBe("Change install path");
+    // The path sits in the folded Details (#9936): the fix opens it first.
+    const details = byTestId<HTMLDetailsElement>("agent-setup-details")!;
+    expect(details.open).toBe(false);
     await act(async () => change.click());
+    expect(details.open).toBe(true);
     expect(document.activeElement).toBe(byTestId("agent-setup-remote-path"));
   });
 

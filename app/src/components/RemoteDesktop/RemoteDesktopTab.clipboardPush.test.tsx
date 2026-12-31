@@ -227,12 +227,15 @@ describe("RemoteDesktopTab — Send to remote reports the real outcome (#6927)",
     });
   }
 
-  it("shows the success toast only once the send is confirmed", async () => {
+  it("confirms in the open panel once the send is confirmed, not in a toast (#9887)", async () => {
     render(null);
     await openPanel();
     type("hello");
     await send();
-    expect(toast.success).toHaveBeenCalledWith("Text sent to remote", expect.anything());
+    expect(byTestId("remote-desktop-clipboard-text-status")?.textContent).toBe(
+      "Text sent to remote"
+    );
+    expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
   });
 
@@ -247,6 +250,7 @@ describe("RemoteDesktopTab — Send to remote reports the real outcome (#6927)",
     type("hello");
     await send();
     expect(toast.success).not.toHaveBeenCalled();
+    expect(byTestId("remote-desktop-clipboard-text-status")?.textContent).toBe("");
     expect(toast.error).toHaveBeenCalledWith(
       "Couldn't send the text to remote",
       expect.objectContaining({ description: "This window does not control the session." })

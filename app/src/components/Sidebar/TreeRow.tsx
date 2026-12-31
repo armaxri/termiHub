@@ -218,11 +218,16 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
     if (drop) className += ` ${drop}`;
     if (dragging) className += ` ${reorderRowClassName({ dragging })}`;
     // Same merge as TreeItemRow: dnd-kit's handlers compose with Radix's.
-    const mergedProps = mergeButtonProps(
-      dragAttributes as unknown as Record<string, unknown> | undefined,
-      dragListeners as unknown as Record<string, unknown> | undefined,
-      rest as unknown as Record<string, unknown>
-    );
+    // The tooltip is the shared styled one, on the name (#8147): never a
+    // native title, so a `title` passed in never reaches the DOM.
+    const mergedProps = {
+      ...mergeButtonProps(
+        dragAttributes as unknown as Record<string, unknown> | undefined,
+        dragListeners as unknown as Record<string, unknown> | undefined,
+        rest as unknown as Record<string, unknown>
+      ),
+      title: undefined,
+    };
     if (containsActiveLabel) className += " connection-tree__folder--contains-active";
     // A marked folder's tooltip names it in full and explains the dot (#5855,
     // #6393). Otherwise the label itself tooltips its full name when cut; a row
@@ -260,8 +265,6 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
         // row (#8147): a marked folder's says what its dot means (#5855).
         aria-description={rest["aria-description"] ?? tooltip}
         tabIndex={tabIndex}
-        // The tooltip is the shared styled one, on the name (#8147): never a native title.
-        title={undefined}
       >
         <Chevron
           size={ICON_SIZE.md}

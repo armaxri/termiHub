@@ -3,6 +3,7 @@ import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { AgentVersionBadge } from "./AgentVersionBadge";
 import { mockReducedMotion } from "@/test/reducedMotion";
+import { tooltipOf } from "@/test/tooltip";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -30,6 +31,15 @@ describe("AgentVersionBadge", () => {
     const chip = container.querySelector('[data-part="version"]');
     expect(chip?.textContent).toBe("v0.1.0");
     expect(chip?.className).toBe("ui-badge ui-badge--neutral ui-badge--mono");
+  });
+
+  it("says what each badge means in the shared tooltip, never a native title (#9896)", () => {
+    render(<AgentVersionBadge version="0.1.0" state="up-to-date" />);
+    expect(container.querySelector("[title]")).toBeNull();
+    const version = container.querySelector('[data-part="version"]');
+    const state = container.querySelector('[data-part="state"]');
+    expect(tooltipOf(version)).toBe("Agent binary version v0.1.0");
+    expect(tooltipOf(state)).toBe(state?.getAttribute("aria-label"));
   });
 
   it.each([

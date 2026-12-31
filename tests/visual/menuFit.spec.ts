@@ -353,8 +353,8 @@ const TAB_KINDS: Array<{ name: string; open: string }> = [
 const SHARED_TAB_ITEMS = [
   "tab-context-rename",
   "tab-context-move-right",
-  "tab-context-move-new-panel",
-  "tab-context-move-new-window",
+  // Every destination is a row of "Move to ▸" (#9916).
+  "tab-context-move-to",
   "tab-context-set-color",
   "tab-context-close",
   "tab-context-close-others",
@@ -478,6 +478,71 @@ test.describe("every tab kind offers the shared tab menu (#7061)", () => {
   }
 });
 
+/**
+ * #9916: a split, a second window and a remembered closed tab each used to add
+ * a row to the tab menu, and together pushed Close others / Close all off the
+ * minimum window. The destinations share one "Move to ▸" row, so the menu
+ * still fits whole, and the submenu lists them all inside the window.
+ */
+test.describe("the tab menu fits with a split, two windows and a closed tab (#9916)", () => {
+  test("Close all stays in view; Move to ▸ holds every destination", async ({ page }) => {
+    const tabId = await openTabKind(page, "terminal", {
+      ...SCENARIO,
+      windows: [
+        { label: "main", tabCount: 3, activeTabTitle: "Shell" },
+        { label: "win-2", tabCount: 1, activeTabTitle: "deploy" },
+      ],
+    });
+    await page.evaluate(() => {
+      const store = window.__visual.store;
+      const local = { type: "local", config: {} };
+      const left = (store.getState().getAllPanels() as { id: string }[])[0].id;
+      store.getState().splitPanel("horizontal");
+      const right = (store.getState().getAllPanels() as { id: string }[])[1].id;
+      store.getState().addTab("logs", "local", local, { contentType: "terminal", panelId: right });
+      // A closed tab is remembered, so the menu offers Reopen closed tab.
+      const gone = store.getState().addTab("scratch", "local", local, {
+        contentType: "terminal",
+        panelId: left,
+      }) as string;
+      store.getState().closeTab(gone, left);
+    });
+    await page.locator(`[data-testid='tab-${tabId}']`).click({ button: "right" });
+    await expectFits(page, "split tab menu");
+    await expect(page.locator(`${MENU} [data-testid='tab-context-reopen-closed']`)).toHaveCount(1);
+    await expectWhole(page, "split tab menu", [
+      "tab-context-close",
+      "tab-context-close-others",
+      "tab-context-close-right",
+      "tab-context-close-all",
+    ]);
+    await shoot(page, "tab-menu-terminal-split-two-windows");
+
+    await page.locator("[data-testid='tab-context-move-to']").hover();
+    const submenu = page.locator("[data-testid='tab-context-move-to-submenu']");
+    await submenu.waitFor();
+    await settle(page);
+    for (const id of [
+      "tab-context-move-new-panel",
+      "tab-context-move-group-new",
+      "tab-context-move-new-window",
+      "tab-context-move-window-win-2",
+      "tab-context-move-all-window",
+    ]) {
+      await expect(submenu.locator(`[data-testid='${id}']`), id).toHaveCount(1);
+    }
+    await expect(submenu.locator("[data-testid^='tab-context-move-panel-']")).toContainText(
+      "Right panel"
+    );
+    const box = (await submenu.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(WINDOW.width);
+    expect(box.y + box.height).toBeLessThanOrEqual(WINDOW.height);
+    await shoot(page, "tab-menu-move-to");
+  });
+});
+
 /** The open menu's tab items (#7928), in order. */
 async function tabItemIds(page: Page): Promise<string[]> {
   return page
@@ -529,6 +594,79 @@ test.describe("both terminal-tab menus show one item list (#7928)", () => {
   });
 });
 
+const ESC = "\x1b";
+const BEL = "\x07";
+const osc133 = (body: string) => `${ESC}]133;${body}${BEL}`;
+const NOTES_PATH = "/home/visual/notes.txt";
+
+/**
+ * #9938: open the in-terminal menu on a file path in the terminal's second
+ * row. `marked` prints the row as the output of a finished `ls` the shell hook
+ * marked; `select` selects the first row's text before the right-click.
+ */
+async function openTerminalMenuOnPath(
+  page: Page,
+  { select, marked }: { select: boolean; marked: boolean }
+): Promise<string> {
+  const tabId = await openTabKind(page, "terminal", {
+    ...SCENARIO,
+    settingsOverrides: { rightClickBehavior: "contextMenu" },
+  });
+  await page.locator(`[data-testid='tab-${tabId}']`).click();
+  const trigger = page.locator(`[data-testid='terminal-context-trigger-${tabId}']`);
+  await trigger.locator(".xterm-screen").waitFor();
+  const text = marked
+    ? `${osc133("A")}$ ${osc133("B")}ls\r\n${osc133("C")}${NOTES_PATH}\r\n${osc133("D;0")}` +
+      `${osc133("A")}$ ${osc133("B")}`
+    : `$ ls\r\n${NOTES_PATH}\r\n$ `;
+  await page.evaluate(
+    async ([id, data]) => {
+      const content = window.__visual.store.getState().tabContent as unknown as Record<
+        string,
+        { sessionId?: string }
+      >;
+      const session = content[id]?.sessionId;
+      if (!session) throw new Error(`tab ${id} has no session`);
+      // UTF-8 safe base64 of the printed text.
+      const bytes = new TextEncoder().encode(data);
+      let bin = "";
+      bytes.forEach((b) => (bin += String.fromCharCode(b)));
+      await window.__visual.emit("terminal-output", { session_id: session, data: btoa(bin) });
+    },
+    [tabId, text]
+  );
+  await settle(page);
+  // The rows are laid out by height: row n spans [top + n*h, top + (n+1)*h).
+  const rowY = async (row: number) =>
+    trigger.locator(".xterm-screen").evaluate((el, n) => {
+      const r = el.getBoundingClientRect();
+      const rows = el.closest(".xterm")?.querySelectorAll(".xterm-rows > div").length ?? 0;
+      const h = rows > 0 ? r.height / rows : 17;
+      return { x: r.left, y: r.top + h * (n + 0.5) };
+    }, row);
+  if (select) {
+    // Select all through the menu itself: a mouse drag over xterm is timing-bound.
+    const first = await rowY(0);
+    await page.mouse.click(first.x + 30, first.y, { button: "right" });
+    await page.locator("[data-testid='terminal-context-select-all']").click();
+    await expect(page.locator(MENU)).toHaveCount(0);
+  }
+  await page.evaluate(
+    ([id, path]) => {
+      window.__visual.hoverTerminalLink(id, {
+        uri: path,
+        text: path,
+        file: { path, kind: "file" },
+      });
+    },
+    [tabId, NOTES_PATH]
+  );
+  const second = await rowY(1);
+  await page.mouse.click(second.x + 30, second.y, { button: "right" });
+  await page.locator(MENU).first().waitFor();
+  return tabId;
+}
+
 test.describe("the terminal-tab menus fit the minimum window whole (#8978)", () => {
   test("the in-terminal menu on a file path", async ({ page }) => {
     const tabId = await openTabKind(page, "terminal", {
@@ -548,11 +686,86 @@ test.describe("the terminal-tab menus fit the minimum window whole (#8978)", () 
       .locator(`[data-testid='terminal-context-trigger-${tabId}']`)
       .click({ button: "right", position: { x: 200, y: 150 } });
     await expect(page.locator("[data-testid='terminal-context-open-file']")).toHaveCount(1);
-    await expect(page.locator("[data-testid='terminal-context-copy-path']")).toHaveCount(1);
+    // Reveal and Copy path sit in Path ▸ (#9938).
+    await expect(page.locator("[data-testid='terminal-context-path']")).toHaveCount(1);
+    // Copy path leads; the off Copy selection row stays out, so it fits (#9864).
+    await expect(page.locator("[data-testid='terminal-context-copy-selection']")).toHaveCount(0);
     await expectFits(page, "terminal menu on a path");
     await expectWhole(page, "terminal menu on a path", ["tab-context-close"]);
     await shoot(page, "terminal-menu-path");
   });
+
+  // #9938: a path under the pointer with text selected, and a path inside a
+  // marked command's output (with and without a selection), still fit whole.
+  for (const { name, select, marked } of [
+    { name: "path-selection", select: true, marked: false },
+    { name: "path-command", select: false, marked: true },
+    { name: "path-command-selection", select: true, marked: true },
+  ]) {
+    test(`the in-terminal menu on a ${name.replace(/-/g, ", ")}`, async ({ page }) => {
+      const tabId = await openTerminalMenuOnPath(page, { select, marked });
+      await expect(page.locator("[data-testid='terminal-context-open-file']")).toHaveCount(1);
+      // Without a selection a macOS right-click still selects the word under
+      // it (xterm), so only the selected cases pin the Copy selection row.
+      if (select) {
+        await expect(page.locator("[data-testid='terminal-context-copy-selection']")).toHaveCount(
+          1
+        );
+      }
+      // The path leads; a marked command's rows move into Output ▸.
+      await expect(page.locator("[data-testid='terminal-context-path']")).toHaveCount(1);
+      await expect(page.locator("[data-testid='terminal-context-copy-output']")).toHaveCount(0);
+      expect(tabId).not.toBe("");
+      await expectFits(page, `terminal menu on a ${name}`);
+      await expectWhole(page, `terminal menu on a ${name}`, ["tab-context-close"]);
+      await page
+        .locator(MENU)
+        .first()
+        .evaluate((el) => el.scrollTo({ top: 0 }));
+      await settle(page);
+      await shoot(page, `terminal-menu-${name}`);
+
+      // Every folded row stays one submenu away.
+      const [trigger, rows] = marked
+        ? [
+            "tab-context-output",
+            [
+              "tab-context-copy",
+              "tab-context-save",
+              "tab-context-open-in-editor",
+              "terminal-context-copy-output",
+              "terminal-context-select-output",
+              "tab-context-copy-last-output",
+              "tab-context-select-last-output",
+            ],
+          ]
+        : [
+            "terminal-context-path",
+            ["terminal-context-reveal-in-file-browser", "terminal-context-copy-path"],
+          ];
+      await page.locator(`[data-testid='${trigger}']`).click();
+      const sub = page.locator(`[data-testid='${trigger}-submenu']`);
+      await expect(sub).toBeVisible();
+      const ids = await sub
+        .locator("[role=menuitem]")
+        .evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
+      expect(ids).toEqual(rows);
+      if (marked) {
+        await expect(sub.locator("[data-testid='terminal-context-copy-output']")).toContainText(
+          "Copy this command's output"
+        );
+        await expect(
+          sub.locator("[data-testid='terminal-context-copy-output']")
+        ).not.toHaveAttribute("aria-disabled", "true");
+      }
+      const box = (await sub.boundingBox())!;
+      expect(box.y + box.height, "the submenu inside the window").toBeLessThanOrEqual(
+        WINDOW.height
+      );
+      expect(box.x + box.width, "the submenu inside the window").toBeLessThanOrEqual(WINDOW.width);
+      await shoot(page, `terminal-menu-${name}-submenu`);
+    });
+  }
 
   test("Text size ▸ holds bigger, smaller and reset", async ({ page }) => {
     const tabId = await openTabKind(page, "terminal");
@@ -610,7 +823,9 @@ test.describe("the terminal-tab menus fit the minimum window whole (#8978)", () 
     await shoot(page, "tab-menu-session");
   });
 
-  test("Output ▸ holds Copy all, Save to file… and Open in editor", async ({ page }) => {
+  test("Output ▸ holds Copy all, Save to file…, Open in editor and the last command's rows (#9862)", async ({
+    page,
+  }) => {
     const tabId = await openTabKind(page, "terminal");
     await page.locator(`[data-testid='tab-${tabId}']`).click({ button: "right" });
     await page.locator("[data-testid='tab-context-output']").click();
@@ -618,8 +833,33 @@ test.describe("the terminal-tab menus fit the minimum window whole (#8978)", () 
     await expect(sub).toBeVisible();
     const rows = await sub
       .locator("[role=menuitem]")
-      .evaluateAll((els) => els.map((el) => el.textContent?.trim()));
-    expect(rows).toEqual(["Copy all", "Save to file…", "Open in editor"]);
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
+    expect(rows).toEqual([
+      "tab-context-copy",
+      "tab-context-save",
+      "tab-context-open-in-editor",
+      "tab-context-copy-last-output",
+      "tab-context-select-last-output",
+    ]);
+    await expect(sub.locator("[data-testid='tab-context-copy']")).toHaveText("Copy all");
+    await expect(sub.locator("[data-testid='tab-context-save']")).toHaveText("Save to file…");
+    await expect(sub.locator("[data-testid='tab-context-open-in-editor']")).toHaveText(
+      "Open in editor"
+    );
+    // This shell sends no command marks: the last command's rows are off and
+    // say how to get them.
+    for (const [id, label] of [
+      ["tab-context-copy-last-output", "Copy last command output"],
+      ["tab-context-select-last-output", "Select last command output"],
+    ]) {
+      const row = sub.locator(`[data-testid='${id}']`);
+      await expect(row).toContainText(label);
+      await expect(row).toHaveAttribute("aria-disabled", "true");
+      await expect(row).toContainText("Turn on the shell hook in Settings ▸ Terminal.");
+    }
+    const box = (await sub.boundingBox())!;
+    expect(box.y + box.height, "the submenu inside the window").toBeLessThanOrEqual(WINDOW.height);
+    expect(box.x + box.width, "the submenu inside the window").toBeLessThanOrEqual(WINDOW.width);
     await shoot(page, "tab-menu-output");
   });
 });

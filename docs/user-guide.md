@@ -188,10 +188,12 @@ the agent runs as that user.
    click **Save and connect** (or **Save** to connect later).
 4. On a server without the agent yet, the new agent's row says the agent is not installed.
    Click **Set up agent** (also in the agent's … menu as **Set up agent…**).
-5. The setup dialog detects the server's platform. Check **Target architecture**, pick the
-   **Binary source** (**Download from GitHub** fetches the build that matches this termiHub;
-   **Use local file** sends a binary you already have) and the **Remote install path**, then
-   click **Start setup**. A local file with a `.sig` signature file next to it
+5. The setup dialog detects the server's system and says it in one line (for example "For
+   Linux on ARM (aarch64)"). Pick **Where the agent comes from** (**Download from GitHub**
+   fetches the build that matches this termiHub; **Use local file** sends an agent file you
+   already have), then click **Start setup**. The build and the install path sit under
+   **Details**, which opens by itself when no agent is built for the server's processor or
+   you pick a local file. A local file with a `.sig` signature file next to it
    (`termihub-agent.sig`) is checked: a valid termiHub signature shows it as verified, and a
    signature that does not verify stops the setup. Without a signature, termiHub cannot verify
    the file, so the dialog says so and asks you to confirm that you trust it before it installs
@@ -429,9 +431,15 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   background, the dock or taskbar marks it too. Repeated bells flash at most once a second and mark the window at most once every
   30 seconds. **Settings ▸ Terminal ▸ Bell** chooses **Visual** (the default) or **Off**; Off
   stops the flash and the window mark, and a tab that is not shown still gets its bell mark.
-- **Right-click** inside a terminal for Copy selection (off until you select text), Paste, Select all, Find in terminal, Split right and
-  Split down, then the same items as the tab menu, in the same order and words. Only the Move
+- **Right-click** inside a terminal for Copy selection (off until you select text; on a link, path
+  or marked command, whose own copy rows lead the menu, it shows only while text is selected),
+  Paste, Select all, Find in terminal, Split right and Split down, then the same items as the tab
+  menu, in the same order and words. Only the move
   items and the bulk closes are left out.
+- The tab menu has **Move left** and **Move right**, with their keys, and one **Move to ▸** row.
+  **Move to ▸** lists every place the tab can go: **New panel** and the other panels, **New tab
+  group** and the other groups, **New window** and the other windows, and **Whole panel to window
+  ▸** for every tab of the panel. Each row shows its shortcut when it has one.
 - When a session has ended, dropped or failed, both menus offer **Reconnect** (or **Restart** for a
   local shell) at the top of the tab's items, the same action as the button in the terminal.
 - Each item shows its keyboard shortcut, including any you rebound.
@@ -493,8 +501,10 @@ integration (OSC 7 or OSC 9;9); without it only absolute paths open. Hovering a 
 only when the file or folder exists, and shows the full path, the key that opens it and where:
 `/work/app/src/main.rs:42:7 · Cmd+click to open in editor` for a file and
 `/work/app/src · Cmd+click to show in file browser` for a folder.
-Right-click a path for **Open file**, **Reveal in file browser** (the folder holding the file, or
-the folder itself) and **Copy path**, which copies the full path.
+Right-click a file path for **Open file** and **Path ▸**, which holds **Reveal in file browser**
+(the folder holding the file) and **Copy path**, which copies the full path. A folder path offers
+**Reveal in file browser** (the folder itself) and **Copy path** directly. Inside a marked command's
+output, the path's rows lead the menu and the command's own rows move into **Output ▸**.
 
 In an SSH or agent tab the path is on the remote host. termiHub checks and opens it through that
 session's own file access, the same one its file browser uses, so the editor saves back to the
@@ -544,7 +554,7 @@ command palette, and every shortcut is a default you can rebind under **Settings
 - **Drag a tab** to the edge of a panel to split there with that tab. While you drag, the
   highlighted area says what the drop does: **Split right**, **Split down** (and left/up), or
   **Move here**. A panel shows no edge for a split it has no room for.
-- Right-click a tab for **Move to new panel**, or a connection for **Connect in new panel**.
+- Right-click a tab for **Move to ▸ New panel**, or a connection for **Connect in new panel**.
 - Splits can be nested (horizontal within vertical and vice versa).
 
 ### Move between panels
@@ -558,7 +568,7 @@ has a frame around it and a tinted tab strip. Click a panel to make it active, o
 Moving a tab keeps its session running.
 
 - Drag a tab into another panel's tab strip, or onto the panel (**Move here**).
-- Right-click a tab and choose **Move to panel ▸**. It lists the other panels by where they sit
+- Right-click a tab and choose **Move to ▸**. It lists the other panels by where they sit
   and the tab each one shows.
 - **Move tab to panel left / right / above / below** move the active tab: `Option+Shift+Cmd+<Arrow>`
   on macOS, unbound on Windows/Linux.
@@ -651,9 +661,8 @@ sessions in a hidden group keep running, so switching groups never disconnects a
   fit move into an "N more" menu.
 - **Drag a tab onto a chip** to move it into that group. Hold it over the chip for half a second
   and termiHub switches to the group, so you can drop the tab on a panel edge there.
-- **Right-click a tab → Move to tab group** moves it without dragging: the submenu lists the other
-  groups, with their color dot, then **New tab group**. With one group the item reads **Move to
-  new tab group**. **Move tab to tab group…** in the command palette does the same for the
+- **Right-click a tab → Move to ▸** moves it without dragging: the submenu lists **New tab
+  group**, then the other groups with their color dot. **Move tab to tab group…** in the command palette does the same for the
   active tab; it has no key by default, and you can bind one under **Settings → Keyboard**. The
   group the tab moved to is shown with the tab active.
 - Closing a group (its ×, Delete on the focused chip, `Cmd+Shift+W` / `Ctrl+Shift+F4`) asks
@@ -678,8 +687,8 @@ running: nothing reconnects, and the scrollback comes along.
   title shows its name after the active tab ("build-server — Window 2 — termiHub"), so the macOS
   Window menu, Mission Control, Alt+Tab and the taskbar tell the windows apart. The status bar
   shows the name too.
-- **Right-click a tab → Move tab to new window** moves it into a new window. With more than one window
-  open, **Move tab to window** lists the other windows as destinations, each with its active tab and
+- **Right-click a tab → Move to ▸ New window** moves it into a new window. With more than one window
+  open, **Move to ▸** also lists the other windows as destinations, each with its active tab and
   tab count. From the keyboard, **Move tab to window…** in the command palette lists **New window**
   and the other windows the same way, and moves the current tab to the one you pick.
 - **Merge a window into another**: **Move all tabs to window** in the gear menu, or
@@ -688,7 +697,7 @@ running: nothing reconnects, and the scrollback comes along.
 - **Drag a tab out of the window**: released over another termiHub window, it moves into that
   window; released over the desktop, it opens in a new window at the pointer.
 - **Move several tabs at once**: right-click a tab group's chip and choose **Move group to
-  window**, or right-click a tab in a split and choose **Move panel to window** to move every tab
+  window**, or right-click a tab in a split and choose **Move to ▸ Whole panel to window** to move every tab
   of its panel. Both offer **New window** and the other open windows. A group that moves out
   closes in the window it left and opens in the other window as a group with the same name, color
   and split panels, even when that window already has a group with that name. If some tabs cannot

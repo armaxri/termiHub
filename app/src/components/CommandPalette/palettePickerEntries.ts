@@ -152,7 +152,7 @@ export function moveTabEntries(
 
 /**
  * "Move tab to tab group…" (#9418): the window's other tab groups by name,
- * then "New tab group", as the tab menu's "Move to tab group ▸" lists them.
+ * then "New tab group"; the tab menu's "Move to ▸" lists the same groups (#9916).
  */
 export function moveTabToGroupEntries(
   groups: readonly TabGroupChoice[],

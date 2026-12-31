@@ -95,10 +95,11 @@ describe("RemoteDesktopClipboardImage", () => {
     hoisted.copy.mockResolvedValue({ width: 2, height: 3 });
     await click("remote-desktop-clipboard-copy-image");
     expect(hoisted.copy).toHaveBeenCalledWith("rd-1");
-    expect(hoisted.toastSuccess).toHaveBeenCalledWith(
-      "Image copied to this computer (2 × 3)",
-      expect.any(Object)
+    // Confirmed in place, in the open popover (#9887), not in a toast.
+    expect(query("remote-desktop-clipboard-image-status")?.textContent).toBe(
+      "Image copied to this computer (2 × 3)"
     );
+    expect(hoisted.toastSuccess).not.toHaveBeenCalled();
   });
 
   it("sends the local image and confirms with its size", async () => {
@@ -106,20 +107,30 @@ describe("RemoteDesktopClipboardImage", () => {
     hoisted.send.mockResolvedValue({ width: 800, height: 600 });
     await click("remote-desktop-clipboard-send-image");
     expect(hoisted.send).toHaveBeenCalledWith("rd-1");
-    expect(hoisted.toastSuccess).toHaveBeenCalledWith(
-      "Image sent to remote (800 × 600)",
-      expect.any(Object)
+    expect(query("remote-desktop-clipboard-image-status")?.textContent).toBe(
+      "Image sent to remote (800 × 600)"
     );
+    expect(hoisted.toastSuccess).not.toHaveBeenCalled();
   });
 
   it("tells the user when the local clipboard holds no image", async () => {
     await render({ supported: true, image: null });
     hoisted.send.mockResolvedValue(null);
     await click("remote-desktop-clipboard-send-image");
-    expect(hoisted.toastInfo).toHaveBeenCalledWith(
-      "No image on this computer's clipboard",
-      expect.any(Object)
+    expect(query("remote-desktop-clipboard-image-status")?.textContent).toBe(
+      "No image on this computer's clipboard"
     );
+    expect(hoisted.toastInfo).not.toHaveBeenCalled();
+  });
+
+  it("tells the user in place when the remote holds no image to copy", async () => {
+    await render({ supported: true, image: { width: 2, height: 3 } });
+    hoisted.copy.mockResolvedValue(null);
+    await click("remote-desktop-clipboard-copy-image");
+    expect(query("remote-desktop-clipboard-image-status")?.textContent).toBe(
+      "No remote image to copy"
+    );
+    expect(hoisted.toastInfo).not.toHaveBeenCalled();
   });
 
   it("shows an error toast when the local image exceeds the 32 MiB cap (#4088)", async () => {

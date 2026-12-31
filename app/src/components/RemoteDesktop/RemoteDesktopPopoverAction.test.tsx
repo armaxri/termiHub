@@ -12,6 +12,8 @@ import { offReasonOf } from "@/test/offReason";
 import {
   RemoteDesktopPopoverAction,
   RemoteDesktopPopoverActions,
+  RemoteDesktopPopoverStatus,
+  usePopoverStatus,
 } from "./RemoteDesktopPopoverAction";
 
 let container: HTMLDivElement;
@@ -104,5 +106,49 @@ describe("RemoteDesktopPopoverAction (#9769)", () => {
     expect(offReasonOf(b)).toContain("No file route");
     act(() => b.click());
     expect(onClick).not.toHaveBeenCalled();
+  });
+});
+
+describe("RemoteDesktopPopoverStatus (#9887)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  let api: ReturnType<typeof usePopoverStatus> | null = null;
+
+  function Harness() {
+    const status = usePopoverStatus();
+    api = status;
+    return <RemoteDesktopPopoverStatus status={status.status} testId="status" />;
+  }
+
+  function line(): HTMLElement {
+    return container.querySelector('[data-testid="status"]') as HTMLElement;
+  }
+
+  it("is an empty polite live region until an action reports", () => {
+    act(() => root.render(<Harness />));
+    expect(line().getAttribute("role")).toBe("status");
+    expect(line().getAttribute("aria-live")).toBe("polite");
+    expect(line().textContent).toBe("");
+  });
+
+  it("shows a success or info outcome in place, and clears", () => {
+    act(() => root.render(<Harness />));
+    act(() => api?.show("success", "Text sent to remote"));
+    expect(line().textContent).toBe("Text sent to remote");
+    expect(line().getAttribute("data-kind")).toBe("success");
+    act(() => api?.show("info", "No remote files to paste"));
+    expect(line().textContent).toBe("No remote files to paste");
+    expect(line().getAttribute("data-kind")).toBe("info");
+    act(() => api?.clear());
+    expect(line().textContent).toBe("");
   });
 });

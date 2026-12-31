@@ -160,10 +160,11 @@ class TestProductRunAgent(
             binary = self.state["binary"]
             self.click_failure_step(self.name, "setup")
             self.wait_setup_ready()
+            self.open_setup_details()
             arch = self.driver.get_text(self.SETUP_ARCH)
             self.evidence(f"detected target: {arch.strip()!r}")
             target = self._install_path()
-            self.driver.type(self.SETUP_REMOTE_PATH, str(target))
+            self.set_setup_install_path(str(target))
             self.shot(label="wizard")
             self.start_local_agent_setup(str(binary))
             self.wait(

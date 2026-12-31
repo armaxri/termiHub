@@ -526,53 +526,84 @@
   font-size: var(--font-size-sm);
 }
 
-/* A View history chart: scale label, point marker, time axis (#9207). */
+/* A View history chart: scale label, point marker, time axis (#9207). The plot
+   sits between two gutters (#9937): the y axis (100% / 0%) on the left, the
+   threshold labels on the right, so no label lies on the line. */
 .metric-history {
+  --metric-history-gutter: 4.5ch;
   display: flex;
   flex-direction: column;
   gap: var(--spacing-xxs);
+  font-size: var(--font-size-xs);
 }
 
-/* The top border is the top of the y scale the label above names. */
+.metric-history__frame {
+  display: grid;
+  grid-template-columns: var(--metric-history-gutter) minmax(0, 1fr) var(--metric-history-gutter);
+}
+
+/* The top border is the top of the y scale the label beside (or above) names. */
 .metric-history__plot {
   position: relative;
   border-top: 1px dashed var(--border-primary);
+  border-bottom: 1px solid var(--border-primary);
   cursor: crosshair;
 }
 
+/* The line draws over the zones. */
+.metric-history__plot .metric-sparkline {
+  position: relative;
+}
+
+/* A rate chart's "max …" label, over the plot column. */
 .metric-history__scale {
+  margin-inline: var(--metric-history-gutter);
   color: var(--text-secondary);
-  font-size: var(--font-size-xs);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
 
-/* A faint warn or critical guide at the user's threshold (#9341); the tone
-   class (progressToneClass) gives it the bars' colour. */
+.metric-history__y-axis,
+.metric-history__guide-labels {
+  position: relative;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.metric-history__y-max,
+.metric-history__y-min {
+  position: absolute;
+  right: var(--spacing-xxs);
+}
+
+.metric-history__y-max {
+  top: 0;
+}
+
+.metric-history__y-min {
+  bottom: 0;
+}
+
+/* A faint warn or critical zone from the user's threshold up (#9341, #9937);
+   the tone class (progressToneClass) gives it the bars' colour. */
 .metric-history__guide {
   position: absolute;
   left: 0;
   right: 0;
-  height: 0;
-  border-top: 1px dashed var(--ui-progress-fill);
-  opacity: 0.6;
+  background-color: color-mix(in srgb, var(--ui-progress-fill) 18%, transparent);
   pointer-events: none;
 }
 
+/* A threshold label beside the plot, centred on its line, kept inside the
+   plot's height. */
 .metric-history__guide-label {
   position: absolute;
-  right: var(--spacing-xxs);
-  bottom: 0;
+  left: var(--spacing-xxs);
   color: var(--ui-progress-fill);
-  font-size: var(--font-size-xs);
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-/* The warn line sits a few percent under the critical one: its label steps
-   left so "90%" and "95%" read side by side, never on top of each other. */
-.metric-history__guide--warning .metric-history__guide-label {
-  right: calc(var(--spacing-xxs) + 4ch);
+  transform: translateY(-50%);
+  white-space: nowrap;
 }
 
 .metric-history__marker {
@@ -588,6 +619,7 @@
   display: flex;
   justify-content: space-between;
   gap: var(--spacing-md);
+  margin-inline: var(--metric-history-gutter);
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
   font-variant-numeric: tabular-nums;
