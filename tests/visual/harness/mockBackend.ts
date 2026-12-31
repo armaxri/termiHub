@@ -795,10 +795,23 @@ const BUILTIN_SERIAL_PREFIXES = [
 ];
 
 /**
+ * What `fetch_plugin_index` answers (#9986): the default index, verified, with
+ * nothing listed yet, so Settings ▸ Plugins ▸ Add a plugin shows its empty
+ * catalog. A spec covers a failed load with `rejects.fetch_plugin_index`.
+ */
+const EMPTY_PLUGIN_INDEX = {
+  url: "https://raw.githubusercontent.com/armaxri/termiHub/main/docs/plugin-index/index.json",
+  isDefault: true,
+  signature: "verified",
+  entries: [],
+};
+
+/**
  * A fresh-install settings document (the backend's seed baseline), with the
  * experimental sidebars switched on so every sidebar can be captured and the
  * first-launch shell-integration banner dismissed so it does not cover the
- * status bar in every screenshot.
+ * status bar in every screenshot. A first-use capture boots with
+ * `experimentalOff`, as a real first launch has it (#9986).
  */
 const FRESH_SETTINGS = {
   version: "2",
@@ -2067,6 +2080,8 @@ export function handleCommand(cmd: string, args: Args): unknown {
       return scenario.installedPlugins ? INSTALLED_PLUGINS : [];
     case "get_plugin_host_platform":
       return scenario.installedPlugins ? HOST_PLATFORM : null;
+    case "fetch_plugin_index":
+      return EMPTY_PLUGIN_INDEX;
     case "list_named_credentials":
       return scenario.editorPickers ? NAMED_CREDENTIALS : [];
     case "validate_ssh_key":
