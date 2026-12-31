@@ -614,6 +614,8 @@ test.describe("the terminal-tab menus fit the minimum window whole (#8978)", () 
       .click({ button: "right", position: { x: 200, y: 150 } });
     await expect(page.locator("[data-testid='terminal-context-open-file']")).toHaveCount(1);
     await expect(page.locator("[data-testid='terminal-context-copy-path']")).toHaveCount(1);
+    // Copy path leads; the off Copy selection row stays out, so it fits (#9864).
+    await expect(page.locator("[data-testid='terminal-context-copy-selection']")).toHaveCount(0);
     await expectFits(page, "terminal menu on a path");
     await expectWhole(page, "terminal menu on a path", ["tab-context-close"]);
     await shoot(page, "terminal-menu-path");
@@ -675,7 +677,9 @@ test.describe("the terminal-tab menus fit the minimum window whole (#8978)", () 
     await shoot(page, "tab-menu-session");
   });
 
-  test("Output ▸ holds Copy all, Save to file… and Open in editor", async ({ page }) => {
+  test("Output ▸ holds Copy all, Save to file…, Open in editor and the last command's rows (#9862)", async ({
+    page,
+  }) => {
     const tabId = await openTabKind(page, "terminal");
     await page.locator(`[data-testid='tab-${tabId}']`).click({ button: "right" });
     await page.locator("[data-testid='tab-context-output']").click();
@@ -683,8 +687,33 @@ test.describe("the terminal-tab menus fit the minimum window whole (#8978)", () 
     await expect(sub).toBeVisible();
     const rows = await sub
       .locator("[role=menuitem]")
-      .evaluateAll((els) => els.map((el) => el.textContent?.trim()));
-    expect(rows).toEqual(["Copy all", "Save to file…", "Open in editor"]);
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
+    expect(rows).toEqual([
+      "tab-context-copy",
+      "tab-context-save",
+      "tab-context-open-in-editor",
+      "tab-context-copy-last-output",
+      "tab-context-select-last-output",
+    ]);
+    await expect(sub.locator("[data-testid='tab-context-copy']")).toHaveText("Copy all");
+    await expect(sub.locator("[data-testid='tab-context-save']")).toHaveText("Save to file…");
+    await expect(sub.locator("[data-testid='tab-context-open-in-editor']")).toHaveText(
+      "Open in editor"
+    );
+    // This shell sends no command marks: the last command's rows are off and
+    // say how to get them.
+    for (const [id, label] of [
+      ["tab-context-copy-last-output", "Copy last command output"],
+      ["tab-context-select-last-output", "Select last command output"],
+    ]) {
+      const row = sub.locator(`[data-testid='${id}']`);
+      await expect(row).toContainText(label);
+      await expect(row).toHaveAttribute("aria-disabled", "true");
+      await expect(row).toContainText("Turn on the shell hook in Settings ▸ Terminal.");
+    }
+    const box = (await sub.boundingBox())!;
+    expect(box.y + box.height, "the submenu inside the window").toBeLessThanOrEqual(WINDOW.height);
+    expect(box.x + box.width, "the submenu inside the window").toBeLessThanOrEqual(WINDOW.width);
     await shoot(page, "tab-menu-output");
   });
 });
