@@ -43,7 +43,7 @@ const STATES = {
   "sidebar--folders":
     "Monitors in folders, as Services groups its services (#9935): an open folder with its monitors indented under it, a closed one saying how many it holds, the rest at the top.",
   "sidebar--selection":
-    "Two monitors of a folder selected with Shift+click (#9935): the shared “2 selected · Clear” line above the list and the bulk menu with Start, Pause, Stop, Move 2 to folder and Delete 2 monitors….",
+    "Two monitors of a folder selected with Shift+click (#9935): the shared “2 selected · Clear” line above the list and the bulk menu with Start (off, its reason under it: one already runs, one needs setting up again), Pause, Stop, Move 2 to folder and Delete 2 monitors… (#9969).",
   "sidebar--closed":
     "Monitors folded with problems (#9344): its header names the first two in the group-line style, a Services group's look, and the rest in its tooltip.",
   panel:
@@ -429,6 +429,15 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("monitor-selection-count"))).toContainText("2 selected");
         await openMore(page, "here");
         await expect(page.locator(id("monitor-bulk-pause"))).toContainText("Pause 1");
+        // Start acts on none: no "Start 0", and the reason it is off stands under
+        // it for a mouse user too, naming the real cause (#9969).
+        const start = page.locator(id("monitor-bulk-start"));
+        await expect(start).toHaveAttribute("aria-disabled", "true");
+        await expect(start).not.toContainText("Start 0");
+        await expect(start.locator(".ui-menu__description")).toHaveText(
+          "1 is already running, 1 needs setting up again"
+        );
+        await expect(start.locator(".ui-menu__description")).toBeVisible();
         await expect(page.locator(id("monitor-bulk-move-folder"))).toContainText(
           "Move 2 to folder"
         );
