@@ -386,6 +386,24 @@ describe("service multi-select run actions (#9818)", () => {
     expect(q("tunnel-bulk-start")!.getAttribute("aria-disabled")).not.toBe("true");
   });
 
+  it("says an unlinked tunnel needs an SSH connection, never 'Start 0' (#9969)", async () => {
+    seed(["a"]);
+    const states = useAppStore.getState().tunnelStates;
+    useAppStore.setState({
+      tunnelStates: { ...states, b: { ...states.b, status: "missingConnection" } },
+    });
+    await render();
+    click("tunnel-item-a");
+    click("tunnel-item-b", { shiftKey: true });
+    await openRowMore("tunnel-more-a");
+    const start = q("tunnel-bulk-start")!;
+    expect(start.getAttribute("aria-disabled")).toBe("true");
+    expect(start.textContent).not.toContain("Start 0");
+    expect(start.querySelector(".ui-menu__description")!.textContent).toBe(
+      "1 is already running, 1 needs an SSH connection chosen"
+    );
+  });
+
   it("Space on a row of the selection starts the stopped ones of the selection", async () => {
     seed(["b"]);
     await render();

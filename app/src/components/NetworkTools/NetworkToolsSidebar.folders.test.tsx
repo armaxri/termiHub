@@ -220,6 +220,24 @@ describe("Monitors multi-select and bulk actions (#9935)", () => {
     expect(vi.mocked(networkHttpMonitorResume).mock.calls.map(([id]) => id)).toEqual(["c"]);
   });
 
+  it("says a monitor needs setting up again, never 'Start 0' (#9969)", async () => {
+    const cloud = {
+      ...monitor("b"),
+      config: { ...monitor("b").config, host: { kind: "cloud", region: "eu" } },
+    } as unknown as HttpMonitorState;
+    await render([monitor("a", { running: true }), cloud]);
+    click("monitor-row-a");
+    click("monitor-row-b", { shiftKey: true });
+    await openRowMore("monitor-more-a");
+    const start = q("monitor-bulk-start")!;
+    expect(start.getAttribute("aria-disabled")).toBe("true");
+    expect(start.textContent).not.toContain("Start 0");
+    expect(start.querySelector(".ui-menu__description")!.textContent).toBe(
+      "1 is already running, 1 needs setting up again"
+    );
+    expect(start.textContent).not.toContain("All of them already run");
+  });
+
   it("moves the selection into a folder", async () => {
     await render([monitor("a"), monitor("b")], [folder("prod", "Prod")]);
     click("monitor-row-a");
