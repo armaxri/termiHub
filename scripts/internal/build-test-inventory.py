@@ -145,7 +145,9 @@ FEATURE_AREAS: "dict[str, tuple[str, ...]]" = {
     "monitoring": ("monitoring",),
     "credential store": ("credential",),
     "embedded servers": ("embedded_services", "transfer", "ftp_insecure", "services_order"),
-    "network tools": ("network_tools",),
+    # monitor_folders (#9954): the Monitors list's folders, multi-select and
+    # bulk actions in the Network tools sidebar (#9935).
+    "network tools": ("network_tools", "monitor_folders"),
     "workspace / automation": ("workflow", "workspace", "automation", "schedule"),
     "remote agent": ("agent", "product_run_raspberry_pi"),
     "connection editor": (

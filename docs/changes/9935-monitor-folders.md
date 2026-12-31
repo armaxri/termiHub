@@ -7,4 +7,4 @@
   starts, pauses, stops, moves or deletes them all at once, with one Undo. Each monitor's
   folder is stored in `http-monitors.json`; existing monitors start at the top level.
 
-<!-- system-test-gap: #9954 no system test drives monitor folders in the built app yet; Rust storage, store, sidebar and visual tests cover them -->
+<!-- system-test: tests/system/tests/test_monitor_folders.py -->
