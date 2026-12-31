@@ -35,16 +35,7 @@ interface HttpMonitorEditorProps {
   draft: HttpMonitorDraft;
   onChange: (patch: Partial<HttpMonitorDraft>) => void;
   agents: RemoteAgentDefinition[];
-  saved: SavedStatus | null;
   urlRef?: Ref<HTMLInputElement>;
-  /** Save, then run: start a new or stopped one, restart a running one. */
-  onSaveAndRun: () => Promise<void>;
-  /** Save a stopped saved monitor without starting it. */
-  onSave: () => Promise<void>;
-  /** Leave editing / setting up again: the form is a new monitor's again. */
-  onCancel: () => void;
-  /** A failed save or start (#8434), shown right above the actions that ran it. */
-  failure?: ReactNode;
 }
 
 /** A monitor's name for headings, without a bare URL's trailing slash. */
@@ -53,114 +44,150 @@ export function monitorTitle(monitor: HttpMonitorState): string {
 }
 
 /**
- * The HTTP monitor form, in the one style of the service editors: what it is
- * for on top ("New monitor", "Edit <name>" or "Set up <name> again", #9094),
- * Run on, the fields, a failed save right above its actions (#8434), and its
- * actions at its foot: Cancel, Save and Save and start, or Save and restart
- * while the edited monitor runs (#6343).
+ * The page's title while the form shows (#9094, #9934): "New monitor", a
+ * saved one's name, as a saved service's editor is headed, or "Set up <name>
+ * again".
+ */
+export function httpMonitorEditorTitle(mode: HttpMonitorEditorMode): string {
+  if (mode.kind === "edit") return monitorTitle(mode.monitor);
+  if (mode.kind === "repair")
+    return tf("monitor.repair.title", { name: monitorTitle(mode.monitor) });
+  return t("monitor.form.title");
+}
+
+/**
+ * The HTTP monitor form's fields, inside the service editors' shell (#9934):
+ * the shell heads it and pins its actions ({@link HttpMonitorEditorActions})
+ * and their status row ({@link HttpMonitorEditorNote}) at its foot.
  */
 export function HttpMonitorEditor({
   mode,
   draft,
   onChange,
   agents,
-  saved,
   urlRef,
-  onSaveAndRun,
-  onSave,
-  onCancel,
-  failure,
 }: HttpMonitorEditorProps) {
   // The URL says it is wrong once it was left, not before it was typed.
   const [urlLeft, setUrlLeft] = useState(false);
-  const errors = draftErrors(draft, urlLeft);
-  const editing = mode.kind === "edit" ? mode.monitor : null;
-  const running = editing?.running ?? false;
-  // One heading per mode, saying what the form does (#9094).
-  const title =
-    mode.kind === "edit"
-      ? tf("monitor.form.editTitle", { name: monitorTitle(mode.monitor) })
-      : mode.kind === "repair"
-        ? tf("monitor.repair.title", { name: monitorTitle(mode.monitor) })
-        : t("monitor.form.title");
-
   return (
     <section
       className="network-panel__editor"
-      aria-labelledby="http-monitor-form-title"
+      aria-label={httpMonitorEditorTitle(mode)}
       data-testid="http-monitor-editor"
       data-mode={mode.kind}
     >
-      <div
-        className="ui-section-label network-panel__section-title"
-        id="http-monitor-form-title"
-        data-testid="http-monitor-form-title"
-      >
-        {title}
-      </div>
       <HttpMonitorFields
         draft={draft}
         onChange={onChange}
-        errors={errors}
+        errors={draftErrors(draft, urlLeft)}
         agents={agents}
         urlRef={urlRef}
         onUrlLeft={() => setUrlLeft(true)}
       />
-      {failure}
-      <div className="network-panel__editor-actions">
-        {mode.kind === "repair" ? (
-          <span className="network-panel__editor-note" data-testid="http-monitor-repair-note">
-            {tf("monitor.form.repairKeeps", { name: monitorTitle(mode.monitor) })}
-          </span>
-        ) : (
-          <InlineStatus
-            kind="success"
-            message={saved?.message ?? null}
-            detail={saved?.detail}
-            testId="http-monitor-saved"
-          />
-        )}
-        {mode.kind !== "new" && (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={onCancel}
-            data-testid={
-              mode.kind === "repair" ? "http-monitor-repair-cancel" : "http-monitor-edit-cancel"
-            }
-          >
-            Cancel
-          </Button>
-        )}
-        {editing && !running && (
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<Save size={ICON_SIZE.sm} />}
-            pendingLabel="Saving…"
-            errorToast={false}
-            disabled={!errors.valid}
-            onClick={onSave}
-            data-testid="http-monitor-save"
-          >
-            {t("monitor.form.save")}
-          </Button>
-        )}
-        <Button
-          variant="primary"
-          size="sm"
-          icon={running ? <RotateCcw size={ICON_SIZE.sm} /> : <Play size={ICON_SIZE.sm} />}
-          pendingLabel={running ? "Restarting…" : "Starting…"}
-          errorToast={false}
-          successFlash={false}
-          type="submit"
-          disabled={!errors.valid}
-          onClick={onSaveAndRun}
-          data-testid="http-monitor-start"
-        >
-          {t(running ? "monitor.form.saveAndRestart" : "monitor.form.saveAndStart")}
-        </Button>
-      </div>
     </section>
   );
 }
+
+interface HttpMonitorEditorNoteProps {
+  mode: HttpMonitorEditorMode;
+  saved: SavedStatus | null;
+  /** A failed save or start (#8434), beside the button that ran it. */
+  failure?: ReactNode;
+}
+
+/**
+ * The footer's status row (#9934): a failed save, what setting one up again
+ * keeps, or what the last save did. `null` when there is nothing to say.
+ */
+export function HttpMonitorEditorNote({ mode, saved, failure }: HttpMonitorEditorNoteProps) {
+  if (failure) return <>{failure}</>;
+  if (mode.kind === "repair") {
+    return (
+      <span data-testid="http-monitor-repair-note">
+        {tf("monitor.form.repairKeeps", { name: monitorTitle(mode.monitor) })}
+      </span>
+    );
+  }
+  if (!saved) return null;
+  return (
+    <InlineStatus
+      kind="success"
+      message={saved.message}
+      detail={saved.detail}
+      testId="http-monitor-saved"
+    />
+  );
+}
+
+interface HttpMonitorEditorActionsProps {
+  mode: HttpMonitorEditorMode;
+  draft: HttpMonitorDraft;
+  /** Save, then run: start a new or stopped one, restart a running one. */
+  onSaveAndRun: () => Promise<void>;
+  /** Save a stopped saved monitor without starting it. */
+  onSave: () => Promise<void>;
+  /**
+   * Leave the form: editing or setting up again makes it a new monitor's
+   * again; a new one's form folds back to the open monitor. A new monitor
+   * with no monitor to go back to has none.
+   */
+  onCancel?: () => void;
+}
+
+/**
+ * The form's actions in the shell's pinned footer, always on screen (#9934):
+ * Cancel, Save and Save and start, or Save and restart while the edited
+ * monitor runs (#6343).
+ */
+export function HttpMonitorEditorActions({
+  mode,
+  draft,
+  onSaveAndRun,
+  onSave,
+  onCancel,
+}: HttpMonitorEditorActionsProps) {
+  const valid = draftErrors(draft, false).valid;
+  const editing = mode.kind === "edit" ? mode.monitor : null;
+  const running = editing?.running ?? false;
+  return (
+    <>
+      {onCancel && (
+        <Button variant="secondary" onClick={onCancel} data-testid={CANCEL_TEST_ID[mode.kind]}>
+          {t("service.action.cancel")}
+        </Button>
+      )}
+      {editing && !running && (
+        <Button
+          variant="secondary"
+          icon={<Save size={ICON_SIZE.sm} />}
+          pendingLabel="Saving…"
+          errorToast={false}
+          disabled={!valid}
+          onClick={onSave}
+          data-testid="http-monitor-save"
+        >
+          {t("monitor.form.save")}
+        </Button>
+      )}
+      <Button
+        variant="primary"
+        icon={running ? <RotateCcw size={ICON_SIZE.sm} /> : <Play size={ICON_SIZE.sm} />}
+        pendingLabel={running ? "Restarting…" : "Starting…"}
+        errorToast={false}
+        successFlash={false}
+        type="submit"
+        disabled={!valid}
+        onClick={onSaveAndRun}
+        data-testid="http-monitor-start"
+      >
+        {t(running ? "monitor.form.saveAndRestart" : "monitor.form.saveAndStart")}
+      </Button>
+    </>
+  );
+}
+
+const CANCEL_TEST_ID: Record<HttpMonitorEditorMode["kind"], string> = {
+  new: "http-monitor-new-cancel",
+  edit: "http-monitor-edit-cancel",
+  repair: "http-monitor-repair-cancel",
+};

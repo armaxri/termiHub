@@ -431,8 +431,10 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   background, the dock or taskbar marks it too. Repeated bells flash at most once a second and mark the window at most once every
   30 seconds. **Settings ▸ Terminal ▸ Bell** chooses **Visual** (the default) or **Off**; Off
   stops the flash and the window mark, and a tab that is not shown still gets its bell mark.
-- **Right-click** inside a terminal for Copy selection (off until you select text), Paste, Select all, Find in terminal, Split right and
-  Split down, then the same items as the tab menu, in the same order and words. Only the move
+- **Right-click** inside a terminal for Copy selection (off until you select text; on a link, path
+  or marked command, whose own copy rows lead the menu, it shows only while text is selected),
+  Paste, Select all, Find in terminal, Split right and Split down, then the same items as the tab
+  menu, in the same order and words. Only the move
   items and the bulk closes are left out.
 - The tab menu has **Move left** and **Move right**, with their keys, and one **Move to ▸** row.
   **Move to ▸** lists every place the tab can go: **New panel** and the other panels, **New tab
@@ -499,8 +501,10 @@ integration (OSC 7 or OSC 9;9); without it only absolute paths open. Hovering a 
 only when the file or folder exists, and shows the full path, the key that opens it and where:
 `/work/app/src/main.rs:42:7 · Cmd+click to open in editor` for a file and
 `/work/app/src · Cmd+click to show in file browser` for a folder.
-Right-click a path for **Open file**, **Reveal in file browser** (the folder holding the file, or
-the folder itself) and **Copy path**, which copies the full path.
+Right-click a file path for **Open file** and **Path ▸**, which holds **Reveal in file browser**
+(the folder holding the file) and **Copy path**, which copies the full path. A folder path offers
+**Reveal in file browser** (the folder itself) and **Copy path** directly. Inside a marked command's
+output, the path's rows lead the menu and the command's own rows move into **Output ▸**.
 
 In an SSH or agent tab the path is on the remote host. termiHub checks and opens it through that
 session's own file access, the same one its file browser uses, so the editor saves back to the
@@ -1125,9 +1129,11 @@ What each tool adds:
   which name it asked.
 - **HTTP monitor** keeps checking a URL in the background. A monitor that goes down shows a toast
   and a badge on the Network tools icon until it answers again or you open it. Monitors are listed
-  in the Network tools view; open one to see its checks, with **Edit**, **Pause**, **Start**,
-  **Stop** and **Delete** above them, its response-time chart (a dashed line marks a check that
-  got no response) and how many checks failed. A monitor whose last check failed says why on its
+  in the Network tools view; open one to see it: its page and tab carry its name and state, and
+  its checks have **Edit**, **Pause**, **Start** and **Stop** above them, with **Delete…** in the
+  **…** menu, its response-time chart (a dashed line marks a check that got no response) and how
+  many checks failed. The monitor form is laid out like a service editor: **Save and start** stays
+  at the bottom of the page, on screen in a small window too. A monitor whose last check failed says why on its
   row, with **Edit…** and **Start**.
 - **Wake-on-LAN** sends a magic packet and keeps a list of **Saved devices**. Wake-on-LAN gets
   no reply, so a send only says the packet was sent: the device may take a minute to start. A

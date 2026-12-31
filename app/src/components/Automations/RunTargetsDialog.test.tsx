@@ -228,8 +228,8 @@ describe("RunTargetsDialog (#5818 slice 5)", () => {
     const onRun = render();
     click("run-targets-target-pick");
     const list = q("run-targets-terminal-list");
-    expect(list.querySelectorAll('[aria-label="Live"]')).toHaveLength(2);
-    expect(list.querySelectorAll('[aria-label="Not connected"]')).toHaveLength(1);
+    expect(list.querySelectorAll(".status-dot--connected")).toHaveLength(2);
+    expect(list.querySelectorAll(".ui-pick-row__reason")).toHaveLength(1);
     // The active terminal starts picked; a not-connected one cannot be picked.
     expect(q("run-targets-terminal-a").getAttribute("aria-checked")).toBe("true");
     expect((q("run-targets-terminal-c") as HTMLButtonElement).disabled).toBe(true);
@@ -237,6 +237,28 @@ describe("RunTargetsDialog (#5818 slice 5)", () => {
     click("run-targets-run");
     click("run-targets-run");
     expect(onRun).toHaveBeenCalledWith("m1", ["a", "b"], { parallel: true });
+  });
+
+  it("says in words why a not-connected terminal cannot be picked (#9950)", () => {
+    seedTabs([term("a", "s-a"), term("c", null)]);
+    render();
+    click("run-targets-target-pick");
+    // The greyed row says its state in visible text, not by the dot alone,
+    // through the shared pick row's disabled reason.
+    const box = q("run-targets-terminal-c") as HTMLButtonElement;
+    expect(box.disabled).toBe(true);
+    const word = q("run-targets-terminal-c-reason");
+    expect(word.textContent).toBe("Not connected");
+    expect(box.getAttribute("aria-describedby")).toBe(word.id);
+    // The dot stays, beside the name.
+    const row = box.closest("li")!;
+    expect(row.classList.contains("ui-pick-row")).toBe(true);
+    expect(row.querySelector(".status-dot--disconnected")).not.toBeNull();
+    // A live terminal needs no word.
+    expect(q("run-targets-terminal-a-reason")).toBeNull();
+    expect(
+      q("run-targets-terminal-a").closest("li")!.querySelector(".status-dot--connected")
+    ).not.toBeNull();
   });
 
   it("runs on a saved broadcast group's live members", () => {

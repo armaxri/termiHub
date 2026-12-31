@@ -160,37 +160,29 @@
   min-width: 240px;
 }
 
-/* A form with its own heading and action line (the HTTP monitor's "New
-   monitor" draft, #6341): the heading's rule replaces the form's top rule. */
+/* The HTTP monitor page (#9934): the service editors' shell fills it, so its
+   footer with Save stays pinned on screen while the fields and checks scroll. */
+.http-monitor-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  color: var(--text-primary);
+  font-size: var(--font-size-md);
+}
+
+.http-monitor-page > .service-editor {
+  flex: 1;
+  min-height: 0;
+}
+
+/* The monitor's fields inside the shell: the shell heads them, no rule above. */
 .network-panel__editor {
   display: flex;
   flex-direction: column;
 }
 
-/* The folded New monitor form (#6830): a button, not a full-width bar. */
-.network-panel__new-monitor {
-  align-self: flex-start;
-}
-
 .network-panel__editor .network-panel__form {
   border-top: none;
-}
-
-.network-panel__editor-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--spacing-sm);
-  padding-top: var(--spacing-sm);
-}
-
-.network-panel__editor-actions > :first-child {
-  margin-right: auto;
-}
-
-.network-panel__editor-note {
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
 }
 
 /* A plain status line or caption (#9813): Ping's stopped line, its "last N
@@ -451,14 +443,6 @@
 /* Why it does not check, or why its last check failed, under its title. */
 .network-panel__open-reason {
   font-size: var(--font-size-sm);
-}
-
-/* New monitor, folded, with what the last save did beside it. */
-.network-panel__new-monitor-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spacing-sm);
 }
 
 /* ===================================================================

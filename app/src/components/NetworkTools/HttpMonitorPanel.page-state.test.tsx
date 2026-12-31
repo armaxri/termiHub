@@ -164,7 +164,7 @@ describe("Edit never throws a draft away (#9093)", () => {
   it("leaves out Edit while that monitor is in the form, and keeps the typed change", async () => {
     await openMonitor([monitor()]);
     await click("http-monitor-edit");
-    expect(q("http-monitor-form-title")?.textContent).toBe("Edit Shop");
+    expect(q("http-monitor-page-title")?.textContent).toBe("Shop");
     act(() => setInputValue(input("http-monitor-name"), "Shop front"));
     await flush();
     // The header offers no Edit that would reload the form.
@@ -187,8 +187,8 @@ describe("the page has one heading per state and no leftovers (#9094)", () => {
     ]);
     await act(async () => useMonitorEditRequest.getState().request("mon-1", "repair"));
     await flush();
-    expect(q("http-monitor-form-title")?.textContent).toBe("Set up Shop again");
-    expect(q("http-monitor-title")?.textContent).toBe("HTTP monitor");
+    expect(q("http-monitor-page-title")?.textContent).toBe("Set up Shop again");
+    expect(q("http-monitor-page-subtitle")?.textContent).toBe("HTTP monitor");
   });
 
   it("shows no empty state of its own with no monitors, the sidebar's being the one", async () => {

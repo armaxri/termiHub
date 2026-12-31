@@ -107,7 +107,6 @@ const MIGRATED: [string, string, string][] = [
     // #5744: the action sits on the warning tint, where plain --text-link misses AA.
     "--text-link-on-tint",
   ],
-  ["components/Settings/PluginSettingsSection.css", ".plugin-settings__saved", "--text-accent"],
   ["components/LogViewer/LogViewer.css", ".log-viewer__level--INFO", "--text-accent"],
   // The shared badge's accent tone (#9674): primary text on its accent tint.
   ["components/ui/ui.css", ".ui-badge--accent", "--text-primary"],

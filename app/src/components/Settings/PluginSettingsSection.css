@@ -30,26 +30,22 @@
   display: none;
 }
 
+/* Holds the shared "Saved" / "Not saved" mark at the header's end (#9951). */
 .plugin-settings__saved {
   display: inline-flex;
   align-items: center;
-  gap: var(--spacing-xs);
   margin-left: auto;
-  font-size: var(--font-size-xs);
-  color: var(--text-accent);
-  opacity: 0;
-  transition: opacity var(--transition-normal);
-}
-
-.plugin-settings__saved--visible {
-  opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .plugin-settings__group,
-  .plugin-settings__saved {
+  .plugin-settings__group {
     transition: none;
   }
+}
+
+/* A failed save sits between the header and the form (#9951). */
+.plugin-settings__group > .ui-inline-status {
+  margin-bottom: var(--spacing-sm);
 }
 
 /* "Show plugins in the sidebar" under the intro: where the list is managed (#6476). */

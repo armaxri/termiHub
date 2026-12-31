@@ -611,7 +611,7 @@ describe("appStore — plugins (#1993)", () => {
       expect(result).toEqual({ namespace: "prod" });
     });
 
-    it("getPluginSettings rethrows on failure so the caller can fall back", async () => {
+    it("getPluginSettings rethrows on failure so the caller can show it (#9951)", async () => {
       vi.mocked(apiGetPluginSettings).mockRejectedValueOnce(new Error("read failed"));
       await expect(useAppStore.getState().getPluginSettings("k8s")).rejects.toThrow("read failed");
     });
@@ -621,13 +621,14 @@ describe("appStore — plugins (#1993)", () => {
       expect(apiUpdatePluginSettings).toHaveBeenCalledWith("k8s", { namespace: "prod" });
     });
 
-    it("updatePluginSettings toasts a named error and rethrows on failure", async () => {
+    it("updatePluginSettings rethrows on failure without a toast (#9951)", async () => {
       useAppStore.setState({ plugins: [makePlugin("k8s", "active")] });
       vi.mocked(apiUpdatePluginSettings).mockRejectedValueOnce(new Error("disk full"));
       await expect(
         useAppStore.getState().updatePluginSettings("k8s", { namespace: "prod" })
       ).rejects.toThrow("disk full");
-      expect(toastError).toHaveBeenCalledWith("Couldn't save “Plugin k8s” settings — disk full");
+      // The settings card says it in place (#9951).
+      expect(toastError).not.toHaveBeenCalled();
     });
   });
 
@@ -704,12 +705,12 @@ describe("appStore — plugins (#1993)", () => {
       await expect(useAppStore.getState().getPluginSettings("k8s")).rejects.toBe("no such key");
     });
 
-    it("updatePluginSettings toasts a non-Error rejection via String(err) and rethrows", async () => {
+    it("updatePluginSettings rethrows a non-Error rejection as is (#9951)", async () => {
       vi.mocked(apiUpdatePluginSettings).mockRejectedValueOnce("quota exceeded");
       await expect(useAppStore.getState().updatePluginSettings("k8s", { a: 1 })).rejects.toBe(
         "quota exceeded"
       );
-      expect(toastError).toHaveBeenCalledWith("Couldn't save “k8s” settings — quota exceeded");
+      expect(toastError).not.toHaveBeenCalled();
     });
   });
 
