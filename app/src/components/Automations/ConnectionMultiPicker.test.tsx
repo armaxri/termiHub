@@ -111,6 +111,13 @@ afterEach(() => {
 });
 
 describe("ConnectionMultiPicker (#9305)", () => {
+  it("names each row's kind as the palette does, never the raw type id (#9945)", () => {
+    render();
+    const kinds = [...container.querySelectorAll(".ui-pick-row__kind")].map((k) => k.textContent);
+    expect(kinds.length).toBeGreaterThan(0);
+    expect(kinds.every((k) => k === "SSH")).toBe(true);
+  });
+
   it("groups connections under their folders, top-level ones first", () => {
     render();
     expect(q("t-folder-fa-label")?.textContent).toBe("Alpha");

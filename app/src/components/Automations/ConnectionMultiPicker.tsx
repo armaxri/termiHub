@@ -12,6 +12,7 @@ import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import type { SavedConnection } from "@/types/connection";
 import { connectionConfigHost } from "@/utils/connectionConfigFields";
+import { useConnectionTypeName } from "@/utils/connectionTypeDisplayName";
 import { groupConnectionsByFolder } from "@/utils/connectionFolderGroups";
 import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
 import "./ConnectionMultiPicker.css";
@@ -72,6 +73,7 @@ export function ConnectionMultiPicker({
 }: ConnectionMultiPickerProps) {
   const { folders } = useProjectedConnections();
   const { remoteAgents } = useProjectedAgents();
+  const typeName = useConnectionTypeName();
   const [search, setSearch] = useState("");
   const baseId = useId();
 
@@ -99,7 +101,7 @@ export function ConnectionMultiPicker({
       checked={selected.includes(conn.id)}
       onCheckedChange={(checked) => toggle([conn.id], checked)}
       name={conn.name}
-      kind={conn.config.type}
+      kind={typeName(conn.config.type)}
       details={connectionConfigHost(conn.config) || undefined}
       checkboxInvalid={invalid}
       checkboxTestId={`${testIdPrefix}-${conn.id}`}

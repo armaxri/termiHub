@@ -1,4 +1,7 @@
+import { useCallback } from "react";
 import { useAppStore } from "@/store/appStore";
+import type { ConnectionTypeInfo } from "@/types/generated/ConnectionTypeInfo";
+import { connectTypeLabel } from "./connectStages";
 
 /**
  * Display name of a registered connection type (e.g. `"Telnet"` for
@@ -9,4 +12,24 @@ import { useAppStore } from "@/store/appStore";
  */
 export function connectionTypeDisplayName(typeId: string): string | undefined {
   return useAppStore.getState().connectionTypes.find((t) => t.typeId === typeId)?.displayName;
+}
+
+/**
+ * A connection type's own name ("SSH", "Local shell", a plugin's display
+ * name), sentence case like the rest (#6183): the registry's, else the shared
+ * label, never the raw id (#8737). The one name a connection's kind goes by
+ * wherever it is shown as a word: the palette, the connection pickers, the
+ * close and launch loss lists and fleet onboarding (#9945).
+ */
+export function connectionTypeName(
+  types: readonly Pick<ConnectionTypeInfo, "typeId" | "displayName">[],
+  typeId: string
+): string {
+  return types.find((ct) => ct.typeId === typeId)?.displayName ?? connectTypeLabel(typeId);
+}
+
+/** {@link connectionTypeName} over the live registry in the store. */
+export function useConnectionTypeName(): (typeId: string) => string {
+  const types = useAppStore((s) => s.connectionTypes);
+  return useCallback((typeId: string) => connectionTypeName(types, typeId), [types]);
 }

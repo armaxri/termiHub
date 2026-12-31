@@ -22,6 +22,7 @@ import {
 } from "@/services/sshConfigImport";
 import { buildTemplatedConnections, isHostTemplate } from "@/services/fleetOnboard";
 import { compareNames } from "@/utils/locale";
+import { connectionTypeName } from "@/utils/connectionTypeDisplayName";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import { pathBaseName } from "@/services/importLocalPaths";
@@ -97,9 +98,12 @@ export function FleetOnboardDialog({
   const templateOptions = useMemo(
     () =>
       templateCandidates
-        .map((c) => ({ value: c.id, label: `${c.name} (${c.config.type})` }))
+        .map((c) => ({
+          value: c.id,
+          label: `${c.name} (${connectionTypeName(connectionTypes, c.config.type)})`,
+        }))
         .sort((a, b) => compareNames(a.label, b.label)),
-    [templateCandidates]
+    [templateCandidates, connectionTypes]
   );
   const folderOptions = useMemo(() => importFolderOptions(folders), [folders]);
 

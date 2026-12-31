@@ -175,6 +175,20 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
     expect(q("close-window-decision-dialog-more-below").textContent).toBe("1 more below");
   });
 
+  it("names each session's kind as the palette does, never the raw type id (#9945)", () => {
+    useAppStore.setState({
+      connectionTypes: [{ typeId: "ssh", displayName: "SSH" }],
+    } as never);
+    render();
+    act(() => useAppStore.getState().setPendingWindowClose(request({ otherWindows: [] })));
+
+    const kinds = qa("close-loss-session-row").map(
+      (row) => row.querySelector(".close-loss__row-type")?.firstChild?.textContent
+    );
+    // The registry's name, else the shared label while it has not loaded.
+    expect(kinds).toEqual(["SSH", "Local shell"]);
+  });
+
   it("lists per-session close outcomes (detach vs terminate)", () => {
     render();
     act(() => useAppStore.getState().setPendingWindowClose(request({ otherWindows: [] })));
