@@ -1012,8 +1012,13 @@ for (const win of WINDOWS) {
         },
       });
       await openSettings(page, "plugins");
-      await page.locator("[data-testid=plugin-catalog-load]").click();
+      const load = page.locator("[data-testid=plugin-catalog-load]");
+      await load.click();
       const error = page.locator("[data-testid=plugin-catalog-error]");
+      await expect(error).toBeVisible();
+      // Browse… still flashes success after a failed load (#9995): the
+      // shot waits until the flash has passed.
+      await expect(load).not.toHaveClass(/ui-btn--success/);
       await error.scrollIntoViewIfNeeded();
       await expect(page.locator("[data-testid=plugin-catalog-error-reason]")).toHaveText(
         "Error sending request for url (raw.githubusercontent.com): connection refused"
@@ -1328,9 +1333,14 @@ for (const win of EMPTY_STATE_WINDOWS) {
         ] as const;
         for (const { category, name, empty } of cases) {
           await openSettings(page, category);
-          // The index loads on Browse…, as a user asks for it.
-          if (name === "plugin-index")
-            await page.locator("[data-testid=plugin-catalog-load]").click();
+          // The index loads on Browse…, as a user asks for it; the shot waits
+          // until the button's success flash has passed.
+          if (name === "plugin-index") {
+            const load = page.locator("[data-testid=plugin-catalog-load]");
+            await load.click();
+            await expect(load).toHaveText("Refresh");
+            await expect(load).not.toHaveClass(/ui-btn--success/);
+          }
           const list = page.locator(`${SETTINGS_PANEL} [data-testid=${empty}]`);
           await list.scrollIntoViewIfNeeded();
           await expect(list).toBeVisible();
