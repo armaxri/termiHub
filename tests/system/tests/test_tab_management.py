@@ -157,19 +157,14 @@ class TestTabManagement(TerminalUi, TabsUi, SystemTest):
         return _leaf_tab_ids((group or {}).get("rootPanel"))
 
     def _move_tab_via_group_menu(self, tab: str, item: str) -> None:
-        """Right-click ``tab`` and pick ``item`` under "Move to tab group" (#9418).
+        """Right-click ``tab`` and pick the tab group ``item`` (#9418).
 
-        With one group the menu has the lone "Move to new tab group" item; with
-        more it is a submenu that ends with "New tab group".
+        The tab groups are rows of the tab menu's "Move to" submenu (#9916):
+        "New tab group", then the window's other groups.
         """
         self.driver.context_menu(f"tab-{tab}")
-        self.wait(
-            lambda: self.driver.exists("tab-context-move-group")
-            or self.driver.exists("tab-context-move-group-new"),
-            what="the Move to tab group item",
-        )
-        if self.driver.exists("tab-context-move-group"):
-            self.driver.click("tab-context-move-group")
+        self.wait(lambda: self.driver.exists("tab-context-move-to"), what="the Move to item")
+        self.driver.click("tab-context-move-to")
         self.wait(lambda: self.driver.exists(item), what=f"the {item} entry")
         self.driver.click(item)
 

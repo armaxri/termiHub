@@ -1,21 +1,9 @@
-import {
-  X,
-  ArrowLeft,
-  ArrowRight,
-  ExternalLink,
-  LayoutGrid,
-  Palette,
-  Pin,
-  PinOff,
-  SquareSplitHorizontal,
-} from "lucide-react";
-import { MenuItem, MenuSub, MenuSubContent, MenuSubTrigger, RenameMenuItem } from "@/components/ui";
+import { X, ArrowLeft, ArrowRight, Palette, Pin, PinOff } from "lucide-react";
+import { MenuItem, RenameMenuItem } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { MoveWindowTarget, WindowInfo } from "@/types/window";
 import type { PanelMoveTarget } from "@/utils/panelTargets";
-import { hasOtherWindows } from "@/utils/windowPicker";
-import { MoveToWindowSubmenu } from "./MoveToWindowSubmenu";
-import { MoveToTabGroupSubmenu } from "./MoveToTabGroupSubmenu";
+import { MoveToSubmenu } from "./MoveToSubmenu";
 import type { TabGroupChoice, TabGroupMoveTarget } from "@/utils/tabGroupMove";
 import { keepsPinnedHint } from "@/utils/pinnedTabs";
 import { getActionAccelerator } from "@/services/keybindings";
@@ -63,11 +51,11 @@ export interface TabManagementActions {
   moveOffReasons?: MoveOffReasons;
   /** Split out into a new panel (#4329); omitted when the tab is alone. */
   onMoveToNewPanel?: () => void;
-  /** The group's other panels for "Move to panel ▸" (#6750). */
+  /** The group's other panels, listed in "Move to ▸" (#6750, #9916). */
   moveTargets?: readonly PanelMoveTarget[];
   /** Move into the existing panel `panelId` (#6750). */
   onMoveToPanel?: (panelId: string) => void;
-  /** The window's other tab groups for "Move to tab group ▸" (#9418). */
+  /** The window's other tab groups, listed in "Move to ▸" (#9418, #9916). */
   tabGroupTargets?: readonly TabGroupChoice[];
   /** Move to another or a new tab group (#9418); omitted where the tab cannot move. */
   onMoveToTabGroup?: (target: TabGroupMoveTarget) => void;
@@ -187,24 +175,17 @@ export function MoveLeftRightItems({
 }
 
 /**
- * Moving the tab without dragging it (#4329, #6750, #1901, #9418): left/right,
- * to a new or existing panel, to a new or existing tab group, to a new or
- * existing window — and the whole panel to a window (#8685).
+ * Moving the tab without dragging it (#4329, #6750, #1901, #9418, #8685):
+ * Move left and Move right with their keys, then every destination (a new or
+ * existing panel, tab group or window, and the whole panel to a window) in
+ * one "Move to ▸" row (#9916), so the menu still fits a small window whole
+ * with a split, a second window and a remembered closed tab.
  */
 export function TabManagementMove({
   onMoveLeft,
   onMoveRight,
   moveOffReasons,
-  onMoveToNewPanel,
-  moveTargets,
-  onMoveToPanel,
-  tabGroupTargets = [],
-  onMoveToTabGroup,
-  onMoveToNewWindow,
-  onMoveToWindow,
-  onMovePanelToWindow,
-  windows = [],
-  currentWindowLabel = null,
+  ...destinations
 }: Omit<
   TabManagementActions,
   | "onRename"
@@ -217,7 +198,6 @@ export function TabManagementMove({
   | "onCloseAll"
   | "keepsPinned"
 >) {
-  const showMoveToExisting = !!onMoveToNewWindow && hasOtherWindows(windows, currentWindowLabel);
   return (
     <>
       <MoveLeftRightItems
@@ -225,76 +205,7 @@ export function TabManagementMove({
         onMoveRight={onMoveRight}
         moveOffReasons={moveOffReasons}
       />
-      {onMoveToNewPanel && (
-        <MenuItem onSelect={() => onMoveToNewPanel()} data-testid="tab-context-move-new-panel">
-          <SquareSplitHorizontal size={ICON_SIZE.sm} /> Move to new panel
-        </MenuItem>
-      )}
-      {moveTargets && moveTargets.length > 0 && onMoveToPanel && (
-        <MenuSub>
-          <MenuSubTrigger data-testid="tab-context-move-panel">
-            <LayoutGrid size={ICON_SIZE.sm} /> Move to panel
-          </MenuSubTrigger>
-          <MenuSubContent data-testid="tab-context-move-panel-submenu">
-            {moveTargets.map((target) => (
-              <MenuItem
-                key={target.panelId}
-                onSelect={() => onMoveToPanel(target.panelId)}
-                shortcut={
-                  target.direction
-                    ? getActionAccelerator(`move-tab-to-panel-${target.direction}`)
-                    : null
-                }
-                data-testid={`tab-context-move-panel-${target.panelId}`}
-              >
-                <LayoutGrid size={ICON_SIZE.sm} /> {target.place}
-                {target.activeTitle && <span className="ui-menu__hint">{target.activeTitle}</span>}
-              </MenuItem>
-            ))}
-          </MenuSubContent>
-        </MenuSub>
-      )}
-      {onMoveToTabGroup && (
-        <MoveToTabGroupSubmenu
-          testIdPrefix="tab-context-move-group"
-          groups={tabGroupTargets}
-          onMoveToGroup={(groupId) => onMoveToTabGroup({ kind: "existing", groupId })}
-          onMoveToNewGroup={() => onMoveToTabGroup({ kind: "new" })}
-        />
-      )}
-      {onMoveToNewWindow && (
-        <MenuItem
-          onSelect={() => onMoveToNewWindow()}
-          shortcut={getActionAccelerator("move-tab-to-new-window")}
-          data-testid="tab-context-move-new-window"
-        >
-          <ExternalLink size={ICON_SIZE.sm} /> {actionLabel("move-tab-to-new-window")}
-        </MenuItem>
-      )}
-      {showMoveToExisting && (
-        <MoveToWindowSubmenu
-          // The palette's "Move tab to window…" by the same name (#9476).
-          label="Move tab to window"
-          testIdPrefix="tab-context-move-window"
-          windows={windows}
-          currentWindowLabel={currentWindowLabel}
-          onMoveToNewWindow={onMoveToNewWindow}
-          onMoveToWindow={(label) => onMoveToWindow?.(label)}
-          newWindowShortcut={getActionAccelerator("move-tab-to-new-window")}
-        />
-      )}
-      {onMovePanelToWindow && (
-        <MoveToWindowSubmenu
-          // Every tab of this panel, named like "Move group to window": not the
-          // palette's "Move all tabs to window…", which empties the window (#9476).
-          label="Move panel to window"
-          testIdPrefix="tab-context-move-all-window"
-          windows={windows}
-          currentWindowLabel={currentWindowLabel}
-          onMoveToNewWindow={() => onMovePanelToWindow({ kind: "new" })}
-          onMoveToWindow={(label) => onMovePanelToWindow({ kind: "existing", label })}
-        />
-      )}
+      <MoveToSubmenu {...destinations} />
     </>
   );
 }

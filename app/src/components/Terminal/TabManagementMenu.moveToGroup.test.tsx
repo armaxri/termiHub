@@ -1,7 +1,7 @@
 /**
- * "Move to tab group ▸" (#9418): the tab menu moves a tab to another tab group
- * without dragging it. The submenu lists the window's other groups, then
- * "New tab group"; with one group the lone item "Move to new tab group" says it.
+ * Moving to a tab group (#9418): the tab menu moves a tab to another tab group
+ * without dragging it. "Move to ▸" (#9916) lists "New tab group", then the
+ * window's other groups.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
@@ -47,8 +47,9 @@ function openMenu(
   });
 }
 
+/** Open "Move to ▸" (#9916), where the tab groups are listed. */
 function openGroupSubmenu() {
-  const trigger = q("tab-context-move-group")!;
+  const trigger = q("tab-context-move-to")!;
   act(() => trigger.focus());
   act(() => {
     trigger.dispatchEvent(
@@ -72,7 +73,7 @@ describe("Move to tab group (#9418)", () => {
   it("lists the other groups by name, then New tab group, and moves to the one picked", () => {
     const move = vi.fn();
     openMenu(move);
-    expect(q("tab-context-move-group")!.textContent).toContain("Move to tab group");
+    expect(q("tab-context-move-group")).toBeNull();
     openGroupSubmenu();
     // Each other group by name, with its colour dot.
     const lab = q("tab-context-move-group-g-lab")!;
@@ -93,23 +94,22 @@ describe("Move to tab group (#9418)", () => {
     expect(move).toHaveBeenCalledWith({ kind: "new" });
   });
 
-  it("with one group, offers only Move to new tab group", () => {
+  it("with one group, offers only New tab group", () => {
     const move = vi.fn();
     openMenu(move, []);
-    expect(q("tab-context-move-group")).toBeNull();
-    expect(q("tab-context-move-group-new")!.textContent).toContain("Move to new tab group");
+    openGroupSubmenu();
+    expect(q("tab-context-move-group-new")!.textContent).toContain("New tab group");
     act(() => q("tab-context-move-group-new")!.click());
     expect(move).toHaveBeenCalledWith({ kind: "new" });
   });
 
   it("is left out when the tab cannot move", () => {
     openMenu(undefined);
-    expect(q("tab-context-move-group")).toBeNull();
+    expect(q("tab-context-move-to")).toBeNull();
     expect(q("tab-context-move-group-new")).toBeNull();
   });
 
   it("is one of the strip's move items", () => {
-    expect(STRIP_ONLY_TAB_ITEMS).toContain("tab-context-move-group");
-    expect(STRIP_ONLY_TAB_ITEMS).toContain("tab-context-move-group-new");
+    expect(STRIP_ONLY_TAB_ITEMS).toContain("tab-context-move-to");
   });
 });
