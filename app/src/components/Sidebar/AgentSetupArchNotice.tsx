@@ -50,8 +50,8 @@ export function AgentSetupArchNotice({
         // The local file source is chosen and leads the list right under this
         // warning, with its own Browse: no second picker here (#8519).
         <p>
-          Use an agent file built for {hostArch} (below). A build for another processor will not run
-          on this host.
+          Use an agent file built for {hostArch} (below). A build for another processor will not
+          start on this host.
         </p>
       )}
       {mismatchedBuild !== null && (
