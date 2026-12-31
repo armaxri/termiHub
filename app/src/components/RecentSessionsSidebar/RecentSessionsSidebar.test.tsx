@@ -9,6 +9,8 @@ import { tooltipOf, withTooltip } from "@/test/tooltip";
 import { clearOverrides, getActionAccelerator, setOverride } from "@/services/keybindings";
 import { actionTitle } from "@/services/actionLabel";
 import type { SessionHistoryEntry } from "@/types/sessionHistory";
+import type { SavedConnection } from "@/types/connection";
+import type { AgentDefinitionInfo } from "@/services/api";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(vi.fn()) }));
@@ -37,6 +39,7 @@ import { useAppStore } from "@/store/appStore";
 import { flushPendingDeletes } from "@/utils/undoableDelete";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
+import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { __trustAllSavedConnectionsForTest } from "@/services/savedConnectionTrust";
 
 // The connect flow under test, not the check of changed connections (#6065).
@@ -88,9 +91,27 @@ const splitPanel = vi.fn();
 const pinHistoryEntry = vi.fn().mockResolvedValue(undefined);
 const removeHistoryEntry = vi.fn().mockResolvedValue(undefined);
 const clearSessionHistory = vi.fn().mockResolvedValue(undefined);
+const openConnectionEditorTab = vi.fn();
 
 setupConnectionsRegion();
 setupSettingsRegion();
+setupAgentsRegion();
+
+const savedConnection: SavedConnection = {
+  id: "conn-1",
+  name: "Web server",
+  folderId: null,
+  config: { type: "ssh", config: { host: "web.example.com", port: 22, username: "deploy" } },
+};
+
+const agentDefinition: AgentDefinitionInfo = {
+  id: "def-1",
+  name: "Build Shell",
+  sessionType: "shell",
+  config: {},
+  persistent: true,
+  folderId: null,
+};
 
 describe("RecentSessionsSidebar", () => {
   beforeEach(() => {
@@ -110,6 +131,7 @@ describe("RecentSessionsSidebar", () => {
       clearSessionHistory,
       markHistoryPromoted: vi.fn().mockResolvedValue(undefined),
       addConnection: vi.fn(),
+      openConnectionEditorTab,
     });
     seedSettings({ defaultUser: "root" });
   });
@@ -130,7 +152,51 @@ describe("RecentSessionsSidebar", () => {
     expect(query("recent-sessions-list")).toBeNull();
   });
 
+  describe("the empty state's first step (#9988)", () => {
+    it("offers Quick connect while nothing is saved, never Show connections", async () => {
+      await render();
+      const primary = query("recent-sessions-empty-quick-connect");
+      expect(primary?.textContent).toContain("Quick connect…");
+      expect(query("recent-sessions-empty-show-connections")).toBeNull();
+      // New connection is the other way in.
+      expect(query("recent-sessions-empty-new-connection")?.textContent).toContain(
+        "New connection"
+      );
+    });
+
+    it("opens the header's quick-connect field, focused, from the empty state", async () => {
+      await render();
+      act(() => (query("recent-sessions-empty-quick-connect") as HTMLButtonElement).click());
+      const field = query("quick-connect-input") as HTMLInputElement;
+      expect(field).not.toBeNull();
+      expect(field.closest(".sidebar-toolbar")).not.toBeNull();
+      expect(document.activeElement).toBe(field);
+    });
+
+    it("opens the new-connection editor from its secondary button", async () => {
+      await render();
+      act(() => (query("recent-sessions-empty-new-connection") as HTMLButtonElement).click());
+      expect(openConnectionEditorTab).toHaveBeenCalledWith("new");
+    });
+
+    it("keeps Show connections while a local connection is saved", async () => {
+      seedConnectionsRegion({ connections: [savedConnection] });
+      await render();
+      expect(query("recent-sessions-empty-show-connections")).not.toBeNull();
+      expect(query("recent-sessions-empty-quick-connect")).toBeNull();
+      expect(query("recent-sessions-empty-new-connection")).toBeNull();
+    });
+
+    it("keeps Show connections while an agent holds a saved connection", async () => {
+      seedAgentsRegion({ agentDefinitions: { "agent-1": [agentDefinition] } });
+      await render();
+      expect(query("recent-sessions-empty-show-connections")).not.toBeNull();
+      expect(query("recent-sessions-empty-quick-connect")).toBeNull();
+    });
+  });
+
   it("shows the key bound to Show connections on the empty state's button (#9792)", async () => {
+    seedConnectionsRegion({ connections: [savedConnection] });
     setOverride("show-view-connections", { key: "k", ctrl: true, alt: true, shift: true });
     try {
       await render();
@@ -144,6 +210,7 @@ describe("RecentSessionsSidebar", () => {
   });
 
   it("adds no tooltip to Show connections while no key is bound (#9792)", async () => {
+    seedConnectionsRegion({ connections: [savedConnection] });
     clearOverrides();
     await render();
     expect(tooltipOf(query("recent-sessions-empty-show-connections"))).toBeNull();
