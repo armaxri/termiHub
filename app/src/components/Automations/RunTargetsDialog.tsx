@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type React from "react";
 import {
   BreakableToken,
@@ -90,6 +90,16 @@ function activeNotLiveHint(active: RunTargetOptions["active"]): string {
         subject: "This terminal",
         state: connectionStateWord("notConnected"),
       });
+}
+
+/**
+ * Why "Pick terminals…" reaches no terminal (#9970): a live terminal is listed
+ * but none is ticked, or no listed terminal is connected at all.
+ */
+function pickEmptyHint(options: RunTargetOptions): string {
+  return options.terminals.some((t) => t.live)
+    ? "Tick the terminals to run it on."
+    : "No terminal here is connected. Connect one first.";
 }
 
 /** The radio options the current tabs support, in a fixed order. */
@@ -283,8 +293,14 @@ export function RunTargetsDialog({
             ? options.terminals.length === 0
               ? "No terminal is connected. Open one first."
               : activeNotLiveHint(options.active)
-            : "No live terminals in this choice."
+            : choice.kind === "pick"
+              ? pickEmptyHint(options)
+              : "No live terminals in this choice."
           : null;
+  // Off with a reason (#9023, #9970): the greyed-out Run points at the line
+  // that says why, so it stays focusable and reads that line as its description.
+  const hintId = useId();
+  const runOffReasonId = !canRun && hint && !confirming ? hintId : undefined;
 
   const body = confirming ? (
     <div className="run-targets__confirm" data-testid="run-targets-confirm-step">
@@ -404,7 +420,7 @@ export function RunTargetsDialog({
       )}
       {notice}
       {hint && (
-        <p className="run-targets__hint" role="status" data-testid="run-targets-hint">
+        <p id={hintId} className="run-targets__hint" role="status" data-testid="run-targets-hint">
           {hint}
         </p>
       )}
@@ -436,6 +452,7 @@ export function RunTargetsDialog({
               handleRun();
             }}
             disabled={!canRun}
+            disabledReasonId={runOffReasonId}
             data-testid="run-targets-run"
           >
             {runLabel}
