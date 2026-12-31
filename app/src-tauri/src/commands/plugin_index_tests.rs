@@ -198,7 +198,7 @@ async fn index_download_refuses_unlisted_and_blocked_entries_before_downloading(
     let err = download_index_entry(&url, "demo", P, &no_key(), &fx.dir(), &fx.manager, &host)
         .await
         .unwrap_err();
-    assert!(err.contains("ABI 9.0"), "{err}");
+    assert!(err.contains("plugin interface 9.0"), "{err}");
     let err = download_index_entry(&url, "../evil", P, &no_key(), &fx.dir(), &fx.manager, &host)
         .await
         .unwrap_err();
