@@ -104,6 +104,56 @@ describe("PickRow (#8439)", () => {
     );
     expect(q('[data-testid="check"]')!.getAttribute("aria-label")).toBe("Reopen Build box");
   });
+
+  it("says in words why a row cannot be picked (#9950)", () => {
+    const onChange = vi.fn();
+    render(
+      <PickList>
+        <PickRow
+          id="r1"
+          checked={false}
+          onCheckedChange={onChange}
+          name="Build box"
+          kind="SSH"
+          disabledReason="Not connected"
+          checkboxTestId="check"
+        />
+      </PickList>
+    );
+    const box = q('[data-testid="check"]') as HTMLButtonElement;
+    expect(box.disabled).toBe(true);
+    // The name dims with the box, as every disabled choice's label does.
+    expect(q("label")!.hasAttribute("data-disabled")).toBe(true);
+    // The reason is visible text after the name, and the box's description.
+    const reason = q('[data-testid="check-reason"]')!;
+    expect(reason.textContent).toBe("Not connected");
+    expect(reason.classList.contains("ui-pick-row__reason")).toBe(true);
+    expect(reason.closest("label")).toBeNull();
+    expect(box.getAttribute("aria-describedby")).toBe(reason.id);
+    const head = Array.from(q(".ui-pick-row__head")!.children).map((el) => el.className);
+    expect(head).toEqual(["ui-pick-row__name", "ui-pick-row__reason", "ui-pick-row__kind"]);
+    act(() => box.click());
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("an enabled row has no reason and no description", () => {
+    render(
+      <PickList>
+        <PickRow
+          id="r1"
+          checked
+          onCheckedChange={vi.fn()}
+          name="Build box"
+          checkboxTestId="check"
+        />
+      </PickList>
+    );
+    const box = q('[data-testid="check"]') as HTMLButtonElement;
+    expect(box.disabled).toBe(false);
+    expect(box.hasAttribute("aria-describedby")).toBe(false);
+    expect(q(".ui-pick-row__reason")).toBeNull();
+    expect(q("label")!.hasAttribute("data-disabled")).toBe(false);
+  });
 });
 
 describe("pickActionLabel (#8439)", () => {
