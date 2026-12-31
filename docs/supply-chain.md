@@ -61,6 +61,16 @@ Bump it only together with the other Radix layers.
 | `monaco-editor>dompurify`                                   | `>=3.5.0 <4`     | monaco-editor 0.57.0 (`3.4.15`, exact; 0.58.0 pins `3.4.17`)                                        | GHSA-hrxw-jjj6-2g2j (#6377)                                                                                                              | monaco-editor depends on dompurify >=3.5.0                                   |
 | `@radix-ui/react-tooltip>@radix-ui/react-dismissable-layer` | `1.1.11`         | @radix-ui/react-tooltip 1.2.11 (`1.1.14`, exact); Menu, Dialog and Select pin `1.1.11`              | none (behaviour): two copies keep two layer stacks, so a lingering tooltip ate the Escape meant for a menu (#6711)                       | tooltip, menu, dialog and select all depend on one dismissable-layer version |
 
+## Patched dependencies
+
+`pnpm.patchedDependencies` in `package.json` applies a patch from `patches/` at install time.
+pnpm fails the install when the patched version leaves the tree, so a Radix bump has to
+revisit every patch here.
+
+| Package                                    | Patch                                                     | Why                                                                                                                                                                                                                                                                                                                                              | Removal condition                                                                          |
+| ------------------------------------------ | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `@radix-ui/react-dismissable-layer@1.1.11` | `patches/@radix-ui__react-dismissable-layer@1.1.11.patch` | The Escape handler compared the layer's index from its last render with the live stack size. Just after a layer opened, or after another layer (a tooltip) left, that index was stale until a later re-render, and the Escape went to no layer or to the dialog under the menu (#10004). The patch reads the live stack, as upstream 1.3.x does. | every Radix layer package depends on dismissable-layer 1.3.0 or later; then drop the patch |
+
 ## Audit gates
 
 The npm audit runs in the **Security Audit** workflow
