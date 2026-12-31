@@ -13,6 +13,7 @@ import { createRoot, Root } from "react-dom/client";
 import { networkHttpMonitorList, networkHttpMonitorStart } from "@/services/networkApi";
 import type { HttpMonitorState } from "@/types/network";
 import { HttpMonitorPanel } from "./HttpMonitorPanel";
+import { useMonitorShowRequest } from "./monitorShowRequest";
 import { withTooltip } from "@/test/tooltip";
 
 vi.mock("@/services/networkApi", () => ({
@@ -102,10 +103,10 @@ describe("HttpMonitorPanel — one editing meaning (#6341)", () => {
 
   it("titles the form as a new monitor and saves it with one 'Save and start'", async () => {
     await render();
-    expect(q("http-monitor-form-title")?.textContent).toBe("New monitor");
+    expect(q("http-monitor-page-title")?.textContent).toBe("New monitor");
     expect(q("http-monitor-start")?.textContent).toContain("Save and start");
-    // The form's action is part of the form, not the page header.
-    expect(q("http-monitor-editor")?.contains(q("http-monitor-start"))).toBe(true);
+    // The form's action is in the shell's pinned footer, not the page header (#9934).
+    expect(q("http-monitor-page-actions")?.contains(q("http-monitor-start"))).toBe(true);
   });
 
   it("folds the form after Save and start and shows the new monitor, as an edit does (#7999)", async () => {
@@ -118,14 +119,14 @@ describe("HttpMonitorPanel — one editing meaning (#6341)", () => {
     // New monitor, "Saved …" beside it, the new monitor's checks in view.
     expect(q("http-monitor-editor")).toBeNull();
     expect(q("http-monitor-start")).toBeNull();
-    expect(q("http-monitor-new")?.textContent).toBe("New monitor");
+    expect(q("http-monitor-new")).toBeNull();
     expect(q("http-monitor-saved")?.textContent).toContain("Saved and started “Shop”");
     expect(q("http-monitor-displayed-title")?.textContent).toContain("Shop");
     expect(q("http-monitor-edit")).not.toBeNull();
     // New monitor, behind its button, is a blank draft.
-    await act(async () => q("http-monitor-new")!.click());
+    await act(async () => useMonitorShowRequest.getState().requestNew());
     await flush();
-    expect(q("http-monitor-form-title")?.textContent).toBe("New monitor");
+    expect(q("http-monitor-page-title")?.textContent).toBe("New monitor");
     expect(input("http-monitor-name").value).toBe("");
     expect(input("http-monitor-description").value).toBe("");
     expect(input("http-monitor-url").value).toBe("https://");

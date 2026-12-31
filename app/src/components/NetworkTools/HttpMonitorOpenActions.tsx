@@ -1,7 +1,7 @@
-import { Pause, Pencil, Play, Trash2 } from "lucide-react";
-import { Button, StopIcon } from "@/components/ui";
+import { Pause, Pencil, Play } from "lucide-react";
+import { Button, DeleteMenuItem, RowMenuButton, StopIcon } from "@/components/ui";
 import type { HttpMonitorState } from "@/types/network";
-import { t } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { MonitorRunActions } from "./monitorRow";
 
@@ -21,7 +21,9 @@ interface HttpMonitorOpenActionsProps {
 
 /**
  * What can be done with the monitor the page shows (#7955): Edit, Pause,
- * Start or Resume, Stop and Delete, on its header. The sidebar is the one list
+ * Start or Resume, Stop, and a "…" menu with Delete…, on its header. Stop is a
+ * plain action like Pause, as a service's (#9934): stopping loses nothing; the
+ * one destructive action is the menu's danger item, as on every saved item. The sidebar is the one list
  * of monitors; this is the header of the one that is open. Edit is left out
  * while it is in the form, so it never throws away a draft (#9093), and each
  * button's accessible name starts with its visible verb (WCAG 2.5.3).
@@ -81,7 +83,7 @@ export function HttpMonitorOpenActions({
       )}
       {runs.stop && (
         <Button
-          variant="danger"
+          variant="ghost"
           size="sm"
           icon={<StopIcon size={ICON_SIZE.sm} />}
           pendingLabel="Stopping…"
@@ -94,16 +96,17 @@ export function HttpMonitorOpenActions({
         </Button>
       )}
       {monitor && label && (
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<Trash2 size={ICON_SIZE.sm} />}
-          onClick={onDelete}
-          aria-label={`Delete monitor ${label}`}
-          data-testid="http-monitor-delete"
-        >
-          Delete
-        </Button>
+        <RowMenuButton
+          label={tf("rowMenu.more", { name: label })}
+          testId="http-monitor-more"
+          contentTestId="http-monitor-menu"
+          items={
+            // Its only item, and so its last (#9714).
+            <>
+              <DeleteMenuItem onSelect={onDelete} separated={false} testId="http-monitor-delete" />
+            </>
+          }
+        />
       )}
     </span>
   );

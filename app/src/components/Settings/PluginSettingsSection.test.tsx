@@ -9,6 +9,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import React from "react";
 import { useAppStore } from "@/store/appStore";
+import { toast } from "@/components/ui";
 import type { InstalledPlugin, PluginManifest, PluginSettingSchema } from "@/types/plugin";
 import { REDUCE_MOTION_ATTRIBUTE } from "@/utils/reduceMotion";
 import { PluginSettingsSection } from "./PluginSettingsSection";
@@ -351,7 +352,8 @@ describe("PluginSettingsSection (#2000)", () => {
       );
     });
 
-    it("cancels (does not flush) pending saves on unmount", async () => {
+    // #9951: an edit made just before leaving Settings is saved, not dropped.
+    it("flushes pending saves on unmount (#9951)", async () => {
       const updatePluginSettings = vi.fn(() => Promise.resolve());
       twoPlugins(updatePluginSettings);
       await render();
@@ -361,13 +363,164 @@ describe("PluginSettingsSection (#2000)", () => {
       act(() => setNativeValue(query("field-region") as HTMLInputElement, "y"));
       act(() => root.unmount());
       expect(vi.getTimerCount()).toBe(0);
-      act(() => {
-        vi.advanceTimersByTime(1000);
-      });
-      expect(updatePluginSettings).not.toHaveBeenCalled();
+      expect(updatePluginSettings).toHaveBeenCalledTimes(2);
+      expect(updatePluginSettings).toHaveBeenCalledWith(
+        "alpha",
+        expect.objectContaining({ namespace: "x" })
+      );
+      expect(updatePluginSettings).toHaveBeenCalledWith(
+        "beta",
+        expect.objectContaining({ region: "y" })
+      );
 
       root = createRoot(container);
       vi.useRealTimers();
+    });
+
+    // #9951: a flushed save that fails after the card is gone still says so,
+    // in a toast, since nothing on screen can.
+    it("toasts a flushed save that fails after unmount (#9951)", async () => {
+      const failure = vi.spyOn(toast, "failure").mockImplementation(() => "id");
+      const updatePluginSettings = vi.fn(() => Promise.reject(new Error("disk full")));
+      twoPlugins(updatePluginSettings);
+      await render();
+
+      act(() => setNativeValue(query("field-namespace") as HTMLInputElement, "x"));
+      act(() => root.unmount());
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(updatePluginSettings).toHaveBeenCalledTimes(1);
+      expect(failure).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Couldn't save “Plugin alpha” settings", quiet: false })
+      );
+
+      root = createRoot(container);
+    });
+  });
+
+  // #9951: a failed read never shows defaults as if they were saved.
+  describe("failed read (#9951)", () => {
+    it("shows the failure with Retry in place of the form, so nothing can be saved", async () => {
+      const getPluginSettings = vi.fn(() => Promise.reject(new Error("settings file locked")));
+      const updatePluginSettings = vi.fn(() => Promise.resolve());
+      useAppStore.setState({
+        plugins: [
+          plugin("k8s", { namespace: { type: "string", default: "default", description: "" } }),
+        ],
+        getPluginSettings,
+        updatePluginSettings,
+      });
+      await render();
+
+      const error = query("plugin-settings-read-error-k8s");
+      expect(error).not.toBeNull();
+      expect(error?.getAttribute("role")).toBe("alert");
+      expect(error?.textContent).toContain("Couldn't read the saved settings");
+      expect(error?.textContent).toContain("Settings file locked");
+      // No form: the schema defaults are never shown as the saved values.
+      expect(query("field-namespace")).toBeNull();
+      expect(query("plugin-settings-loading-k8s")).toBeNull();
+      expect(updatePluginSettings).not.toHaveBeenCalled();
+    });
+
+    it("loads the stored values on Retry", async () => {
+      const getPluginSettings = vi
+        .fn<() => Promise<Record<string, string>>>()
+        .mockRejectedValueOnce(new Error("locked"))
+        .mockResolvedValueOnce({ namespace: "kube-system" });
+      useAppStore.setState({
+        plugins: [
+          plugin("k8s", { namespace: { type: "string", default: "default", description: "" } }),
+        ],
+        getPluginSettings,
+      });
+      await render();
+      expect(query("field-namespace")).toBeNull();
+
+      await act(async () => {
+        query("plugin-settings-read-retry-k8s")!.dispatchEvent(
+          new MouseEvent("click", { bubbles: true })
+        );
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(getPluginSettings).toHaveBeenCalledTimes(2);
+      expect(query("plugin-settings-read-error-k8s")).toBeNull();
+      expect((query("field-namespace") as HTMLInputElement).value).toBe("kube-system");
+    });
+  });
+
+  // #9951: a failed save is told on the card, not only in a toast.
+  describe("failed save (#9951)", () => {
+    function k8s(updatePluginSettings: () => Promise<void>) {
+      useAppStore.setState({
+        plugins: [
+          plugin("k8s", { namespace: { type: "string", default: "default", description: "" } }),
+        ],
+        getPluginSettings: vi.fn(() => Promise.resolve({ namespace: "default" })),
+        updatePluginSettings,
+      });
+    }
+
+    async function editAndWait(value: string) {
+      act(() => setNativeValue(query("field-namespace") as HTMLInputElement, value));
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 350));
+      });
+    }
+
+    it("shows the failure on the card with its reason and a Not saved mark", async () => {
+      const failure = vi.spyOn(toast, "failure").mockImplementation(() => "id");
+      k8s(vi.fn(() => Promise.reject(new Error("disk full"))));
+      await render();
+      await editAndWait("prod");
+
+      const error = query("plugin-settings-save-error-k8s");
+      expect(error).not.toBeNull();
+      expect(error?.getAttribute("role")).toBe("alert");
+      expect(error?.textContent).toContain("Couldn't save the last change.");
+      expect(error?.textContent).toContain("Disk full");
+      expect(
+        query("plugin-settings-k8s")?.querySelector('[data-testid="settings-not-saved-mark"]')
+      ).not.toBeNull();
+      expect(query("plugin-settings-saved-k8s")?.textContent).not.toContain("Saved");
+      // Shown in place, so the record is kept quietly rather than as a toast.
+      expect(failure).toHaveBeenCalledWith(expect.objectContaining({ quiet: true }));
+    });
+
+    it("saves the latest values again on Retry and clears the failure", async () => {
+      vi.spyOn(toast, "failure").mockImplementation(() => "id");
+      const updatePluginSettings = vi
+        .fn<() => Promise<void>>()
+        .mockRejectedValueOnce(new Error("disk full"))
+        .mockResolvedValueOnce(undefined);
+      k8s(updatePluginSettings);
+      await render();
+      await editAndWait("prod");
+      expect(query("plugin-settings-save-error-k8s")).not.toBeNull();
+
+      await act(async () => {
+        query("plugin-settings-save-retry-k8s")!.dispatchEvent(
+          new MouseEvent("click", { bubbles: true })
+        );
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(updatePluginSettings).toHaveBeenCalledTimes(2);
+      expect(updatePluginSettings).toHaveBeenLastCalledWith(
+        "k8s",
+        expect.objectContaining({ namespace: "prod" })
+      );
+      expect(query("plugin-settings-save-error-k8s")).toBeNull();
+      expect(query("plugin-settings-saved-k8s")?.textContent).toContain("Saved");
     });
   });
 });

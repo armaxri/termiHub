@@ -1,4 +1,7 @@
 import { useAppStore } from "@/store/appStore";
+import { CommandMarkMenuItems } from "@/components/Terminal/CommandMarkMenuItems";
+import type { CommandUnderPointer } from "@/components/Terminal/commandUnderPointer";
+import { MenuSeparator } from "@/components/ui";
 import { CommandOutputMenuItems } from "@/components/Terminal/CommandOutputMenuItems";
 import { useTerminalRegistry } from "@/components/Terminal/TerminalRegistry";
 import { TabMenuEntries, terminalTabMenuItems } from "@/components/Terminal/terminalTabMenuItems";
@@ -24,6 +27,11 @@ export interface TerminalTabMenuSectionProps {
   onSetColor: () => void;
   /** Close the tab through the shared close flow; omitted where it cannot close. */
   onClose?: () => void;
+  /**
+   * A marked command whose rows go into Output ▸ (#9938): the in-terminal menu
+   * moves them there when a link or path under the pointer leads the menu.
+   */
+  outputCommand?: CommandUnderPointer | null;
 }
 
 /**
@@ -44,6 +52,7 @@ export function TerminalTabMenuSection({
   onRename,
   onSetColor,
   onClose,
+  outputCommand,
 }: TerminalTabMenuSectionProps) {
   const {
     saveTerminalToFile,
@@ -82,7 +91,21 @@ export function TerminalTabMenuSection({
           onSave: () => saveTerminalToFile(tab.id),
           onOpenInEditor: () => openTerminalInEditor(tab.id, tab.title),
           onCopyAll: () => copyTerminalToClipboard(tab.id),
-          outputSection: <CommandOutputMenuItems tabId={tab.id} />,
+          outputSection: (
+            <>
+              {outputCommand && (
+                <>
+                  <MenuSeparator />
+                  <CommandMarkMenuItems
+                    {...outputCommand}
+                    testIdPrefix="terminal-context"
+                    inOutputMenu
+                  />
+                </>
+              )}
+              <CommandOutputMenuItems tabId={tab.id} />
+            </>
+          ),
           onClear: () => clearTerminal(tab.id),
           onReset: () => resetTerminal(tab.id),
           ...terminalTextSizeMenuActions(tab.id, textSizeOverride),

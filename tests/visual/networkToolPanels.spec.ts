@@ -414,7 +414,8 @@ for (const viewport of WINDOWS) {
         await settle(page);
         await page.screenshot({ path: join(DIR, `${state}--${size}--${theme}.png`) });
         const issues = await page.evaluate(auditLayout, {
-          root: ".network-panel",
+          // The HTTP monitor page is the service editors' shell (#9934).
+          root: state.startsWith("http-monitor") ? id("http-monitor-panel") : ".network-panel",
           styledClasses: STYLED_CLASSES,
         });
         expect.soft(issues, state).toEqual([]);
@@ -954,8 +955,10 @@ for (const viewport of WINDOWS) {
         await expect(error.locator(id("http-monitor-error-retry"))).toBeVisible();
         // Seen where the user looks: in the window even at 800x600 (#8434).
         await expect(error).toBeInViewport();
+        // Beside the button to press again, in the pinned footer (#9934).
+        await expect(page.locator(id("http-monitor-start"))).toBeInViewport();
         // Run on is the editor's first row, under its heading, as in every tool.
-        const title = await page.locator(id("http-monitor-form-title")).boundingBox();
+        const title = await page.locator(id("http-monitor-page-title")).boundingBox();
         const runOn = await page.locator(id("http-monitor-runon")).boundingBox();
         const url = await page.locator(id("http-monitor-url")).boundingBox();
         expect(title!.y).toBeLessThan(runOn!.y);

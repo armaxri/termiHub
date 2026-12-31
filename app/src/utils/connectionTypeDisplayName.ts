@@ -20,16 +20,23 @@ export function connectionTypeDisplayName(typeId: string): string | undefined {
  * label, never the raw id (#8737). The one name a connection's kind goes by
  * wherever it is shown as a word: the palette, the connection pickers, the
  * close and launch loss lists and fleet onboarding (#9945).
+ *
+ * A connection without a type (an old or hand-edited file, a half-loaded row)
+ * names nothing: `""`, so the caller shows no kind rather than a made-up one.
  */
 export function connectionTypeName(
   types: readonly Pick<ConnectionTypeInfo, "typeId" | "displayName">[],
-  typeId: string
+  typeId: string | null | undefined
 ): string {
+  if (!typeId) return "";
   return types.find((ct) => ct.typeId === typeId)?.displayName ?? connectTypeLabel(typeId);
 }
 
 /** {@link connectionTypeName} over the live registry in the store. */
-export function useConnectionTypeName(): (typeId: string) => string {
+export function useConnectionTypeName(): (typeId: string | null | undefined) => string {
   const types = useAppStore((s) => s.connectionTypes);
-  return useCallback((typeId: string) => connectionTypeName(types, typeId), [types]);
+  return useCallback(
+    (typeId: string | null | undefined) => connectionTypeName(types, typeId),
+    [types]
+  );
 }
