@@ -716,7 +716,12 @@ for (const win of WINDOWS) {
           ).toHaveCount(1);
         }
         if (kind === "invalid") {
-          await expect(detail.locator("[data-testid=plugin-detail-invalid-hint]")).toBeVisible();
+          // #9976: plain words lead; the manifest's raw text waits under Details.
+          await expect(detail.locator("[data-testid=plugin-detail-error-summary]")).toHaveText(
+            /can't be switched on because its package is invalid\. Uninstall it/
+          );
+          await expect(detail.locator("[data-testid=plugin-detail-error-details]")).toBeVisible();
+          await expect(detail.getByText("unknown permission")).toBeHidden();
           // #8227: the row's failure mark on the pill and the banner, the crossed octagon.
           await expect(
             detail.locator("[data-testid=plugin-detail-status] svg[data-icon=failure]")

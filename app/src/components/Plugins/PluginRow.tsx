@@ -17,6 +17,7 @@ import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/S
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { failureMark, updateMark } from "@/components/Sidebar/wordMark";
 import { t, tf } from "@/i18n/catalog";
+import { pluginErrorCopy } from "./pluginErrorCopy";
 import type { InstalledPlugin } from "@/types/plugin";
 import type { SearchHit } from "@/utils/searchHighlight";
 import {
@@ -97,9 +98,6 @@ export interface PluginRowProps {
  * detail panel; Delete uninstalls. A plugin's name is its manifest's, so there
  * is no Rename.
  */
-/** Why an invalid plugin's Switch on is off (#4392), as its detail panel says. */
-const INVALID_MANIFEST_REASON = "This plugin's manifest is invalid, so it cannot be switched on.";
-
 export function PluginRow({
   plugin,
   frontendPluginsEnabled,
@@ -187,7 +185,10 @@ export function PluginRow({
           )
         }
         onSelect={() => (enabled ? onDisable(plugin) : onEnable(plugin))}
-        disabledReason={!enabled && !canSwitchOn ? INVALID_MANIFEST_REASON : null}
+        disabledReason={
+          // Why an invalid plugin's Switch on is off (#4392), in its page's words (#9976).
+          !enabled && !canSwitchOn ? (pluginErrorCopy(plugin)?.lead ?? null) : null
+        }
         data-testid={`plugin-menu-${enabled ? "disable" : "enable"}-${id}`}
       >
         {enabled ? t("plugin.menu.switchOff") : enableWord}

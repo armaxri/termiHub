@@ -5,9 +5,9 @@ import {
   nativePluginTrustAnchor,
 } from "@/components/Settings/settingsAnchors";
 import type { InstalledPlugin } from "@/types/plugin";
+import { pluginErrorCopy } from "./pluginErrorCopy";
 import {
   pluginCrashed,
-  pluginDotState,
   pluginGateWait,
   pluginGateWaitCopy,
   pluginOffReason,
@@ -81,13 +81,11 @@ export function pluginRowReason(
   }
 
   const state = plugin.state;
-  if (pluginDotState(state) === "error") {
-    const said = plugin.errorMessage?.trim();
-    const text =
-      said ||
-      (state === "incompatible"
-        ? `${name} does not work with this version of termiHub.`
-        : `${name} failed to start.`);
+  const failure = pluginErrorCopy(plugin);
+  if (failure) {
+    // The plugin page's plain lead (#9976): the host's raw text stays on the
+    // page, under Details, for plugin authors.
+    const text = failure.lead;
     // Retrying an incompatible plugin cannot help: its page says why.
     const lead = state === "error" && canRetry ? retry : details;
     return { text, steps: [lead], tone: "error" };

@@ -479,3 +479,23 @@
   margin: var(--spacing-md) 0 0;
   max-width: 560px;
 }
+
+/* A failed plugin's raw host text, under Details for plugin authors (#9976):
+   the look of the update failure's Details. */
+.plugin-detail__error-details {
+  margin-top: var(--spacing-xs);
+  color: var(--text-secondary);
+}
+
+.plugin-detail__error-raw {
+  display: block;
+  margin-top: var(--spacing-xs);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
