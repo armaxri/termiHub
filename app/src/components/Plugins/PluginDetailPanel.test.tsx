@@ -178,9 +178,16 @@ describe("PluginDetailPanel (#1997)", () => {
     useAppStore.setState({ plugins: [plugin("error")], enablePlugin });
     render();
 
-    expect(container.querySelector('[data-testid="plugin-detail-error"]')?.textContent).toContain(
-      "dependency aws CLI not found"
+    // A plain lead and next step first; the host's raw text under Details (#9976).
+    expect(
+      container.querySelector('[data-testid="plugin-detail-error-summary"]')?.textContent
+    ).toBe(
+      "Kubernetes Exec failed to start. Retry. If it keeps failing, uninstall it or ask its author."
     );
+    const details = container.querySelector('[data-testid="plugin-detail-error-details"]');
+    expect(details?.tagName).toBe("DETAILS");
+    expect(details?.hasAttribute("open")).toBe(false);
+    expect(details?.textContent).toContain("dependency aws CLI not found in PATH");
     // A load failure keeps its full layout (#4578): meta line, extension
     // points, and no invalid-manifest hint.
     expect(container.querySelector(".plugin-detail__meta")?.textContent).toContain(
@@ -189,7 +196,6 @@ describe("PluginDetailPanel (#1997)", () => {
     expect(
       container.querySelector('[data-testid="plugin-detail-extension-points"]')
     ).not.toBeNull();
-    expect(container.querySelector('[data-testid="plugin-detail-invalid-hint"]')).toBeNull();
     const btn = container.querySelector('[data-testid="plugin-action-retry"]');
     expect(btn).not.toBeNull();
     await act(async () => {
@@ -454,10 +460,15 @@ describe("PluginDetailPanel (#1997)", () => {
     expect(container.querySelector('[data-testid="plugin-detail-meta"]')?.textContent).toBe(
       "v1.2.3"
     );
-    expect(container.querySelector('[data-testid="plugin-detail-invalid-hint"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="plugin-detail-error"]')?.textContent).toContain(
-      reason
+    // Plain words first, the manifest's raw reason under Details (#9976).
+    expect(
+      container.querySelector('[data-testid="plugin-detail-error-summary"]')?.textContent
+    ).toBe(
+      "Old Plugin can't be switched on because its package is invalid. Uninstall it or install a fixed version."
     );
+    expect(
+      container.querySelector('[data-testid="plugin-detail-error-details"]')?.textContent
+    ).toContain(reason);
     act(() =>
       container
         .querySelector('[data-testid="plugin-action-uninstall"]')!

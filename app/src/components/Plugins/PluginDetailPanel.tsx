@@ -4,7 +4,15 @@ import { useAppStore } from "@/store/appStore";
 import { t } from "@/i18n/catalog";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { PluginDetailMeta } from "@/types/terminal";
-import { Badge, Button, Callout, StatusDot, EmptyState, type BadgeTone } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  Callout,
+  Disclosure,
+  StatusDot,
+  EmptyState,
+  type BadgeTone,
+} from "@/components/ui";
 import type { TreeRowMarkTone } from "@/components/Sidebar/TreeListRow";
 import {
   permissionDescription,
@@ -21,6 +29,7 @@ import {
   pluginTypeLabel,
 } from "./pluginPresentation";
 import { pluginStateMark } from "./pluginStateMark";
+import { pluginErrorCopy } from "./pluginErrorCopy";
 import { warningGlyph } from "@/components/Sidebar/wordMark";
 import { pluginPlatformSupport } from "./pluginPlatforms";
 import { PluginPlatformList } from "./PluginPlatformList";
@@ -132,7 +141,7 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
     );
   }
 
-  const { manifest, errorMessage } = plugin;
+  const { manifest } = plugin;
   const gateWait = pluginGateWait(plugin, frontendPluginsEnabled);
   const state = gateWait ? "waiting" : plugin.state;
   const gateCopy = gateWait ? pluginGateWaitCopy(gateWait, manifest.name) : undefined;
@@ -140,6 +149,8 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
   const TypeIcon = pluginTypeIcon(manifest.extensions);
   const points = extensionPoints(manifest.extensions);
   const isError = dot === "error";
+  // Why it failed, in plain words, with the host's raw text under Details (#9976).
+  const failure = gateWait ? null : pluginErrorCopy(plugin);
   const isInvalidManifest = plugin.invalidManifest === true;
   // A JavaScript plugin waiting for the frontend switch is still switched on,
   // so it keeps its Disable button (#6922).
@@ -207,20 +218,27 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
         </div>
       </div>
 
-      {isError && errorMessage && (
+      {failure && (
         <Callout
           tone="danger"
           icon={stateMark?.glyph}
           iconTestId="plugin-detail-error-icon"
           className="plugin-detail__callout"
           data-testid="plugin-detail-error"
+          data-kind={failure.kind}
         >
-          <p>{errorMessage}</p>
-          {isInvalidManifest && (
-            <p data-testid="plugin-detail-invalid-hint">
-              This plugin's manifest is invalid, so it cannot be switched on. Uninstall it or
-              install a fixed version.
-            </p>
+          {/* Plain words first, the row's lead (#9976); the raw text is for plugin authors. */}
+          <p data-testid="plugin-detail-error-summary">
+            {failure.lead} {failure.nextStep}
+          </p>
+          {failure.details && (
+            <Disclosure
+              className="plugin-detail__error-details"
+              summary="Details"
+              data-testid="plugin-detail-error-details"
+            >
+              <code className="plugin-detail__error-raw">{failure.details}</code>
+            </Disclosure>
           )}
         </Callout>
       )}

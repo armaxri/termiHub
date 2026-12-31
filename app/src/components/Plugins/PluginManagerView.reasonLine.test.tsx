@@ -106,18 +106,35 @@ describe("plugin row reason line (#9055)", () => {
     });
   });
 
-  it("says why a plugin failed and offers Retry", async () => {
+  it("says why a plugin failed in plain words and offers Retry (#9976)", async () => {
     const enablePlugin = vi.fn().mockResolvedValue(undefined);
     useAppStore.setState({ enablePlugin });
     render([plugin("aws", "AWS CloudShell", "error", { errorMessage: "Entry point missing" })]);
 
     const line = byTestId("plugin-reason-aws")!;
     expect(line.getAttribute("data-state")).toBe("error");
-    expect(line.textContent).toContain("Entry point missing");
+    // The plugin page's lead; the raw text stays on the page, under Details.
+    expect(line.textContent).toContain("AWS CloudShell failed to start.");
+    expect(line.textContent).not.toContain("Entry point missing");
     const retry = byTestId("plugin-reason-step-retry-aws")!;
     expect(retry.textContent).toBe("Retry");
     await act(async () => retry.click());
     expect(enablePlugin).toHaveBeenCalledWith("aws");
+  });
+
+  it("leads an invalid manifest's line with plain words, not the manifest text (#9976)", () => {
+    render([
+      plugin("old", "Old Serial Tools", "error", {
+        errorMessage: 'manifest.json: unknown permission "serial-raw"',
+        invalidManifest: true,
+      }),
+    ]);
+    const line = byTestId("plugin-reason-old")!;
+    expect(line.textContent).toContain(
+      "Old Serial Tools can't be switched on because its package is invalid."
+    );
+    expect(line.textContent).not.toContain("manifest.json");
+    expect(byTestId("plugin-reason-step-details-old")).not.toBeNull();
   });
 
   it("says a crashed plugin was switched off after crashes and offers Switch on (#9850)", async () => {
