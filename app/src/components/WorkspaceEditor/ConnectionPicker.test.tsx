@@ -34,6 +34,11 @@ vi.mock("@/store/useProjectedAgents", () => ({
   }),
 }));
 
+const requestAgentRowAction = vi.fn();
+vi.mock("@/components/Sidebar/AgentNode/agentRowRequest", () => ({
+  requestAgentRowAction: (...args: unknown[]) => requestAgentRowAction(...args),
+}));
+
 import { ConnectionPicker } from "./ConnectionPicker";
 
 let container: HTMLDivElement;
@@ -67,8 +72,14 @@ function activeOption(): HTMLElement | null {
   return id ? document.getElementById(id) : null;
 }
 
-function conn(id: string, name: string, type = "ssh", folderId?: string): SavedConnection {
-  return { id, name, folderId, config: { type } } as unknown as SavedConnection;
+function conn(
+  id: string,
+  name: string,
+  type = "ssh",
+  folderId?: string,
+  config: Record<string, unknown> = {}
+): SavedConnection {
+  return { id, name, folderId, config: { type, config } } as unknown as SavedConnection;
 }
 
 function folder(id: string, name: string): ConnectionFolder {
@@ -109,6 +120,7 @@ describe("ConnectionPicker", () => {
     mockFolders = [];
     mockRemoteAgents = [];
     mockAgentDefinitions = {};
+    requestAgentRowAction.mockReset();
   });
 
   afterEach(() => {
@@ -116,11 +128,14 @@ describe("ConnectionPicker", () => {
     container.remove();
   });
 
-  it("always offers the inline Local Shell and selects it with an inline config", () => {
+  it("offers Local shell with its glyph and no raw type word, and picks an inline config", () => {
     const h = render();
     const inline = query("connection-picker-inline");
     expect(inline).not.toBeNull();
     expect(inline!.textContent).toContain("Local shell");
+    // #9946: never the storage words "inline" / "local".
+    expect(inline!.textContent).not.toMatch(/inline|local\b/);
+    expect(inline!.querySelector(".ui-pick-row__icon [data-icon]")).not.toBeNull();
     act(() => inline!.click());
     const tab = h.onSelect.mock.calls[0][0] as WorkspaceTabDef;
     expect(tab.title).toBe("Local shell");
@@ -128,20 +143,45 @@ describe("ConnectionPicker", () => {
   });
 
   it("renders ungrouped saved connections and selects one by reference", () => {
-    mockConnections = [conn("c1", "prod-box", "ssh"), conn("c2", "serial-1", "serial")];
+    mockConnections = [
+      conn("c1", "prod-box", "ssh", undefined, { host: "prod.example.com" }),
+      conn("c2", "serial-1", "serial"),
+    ];
     const h = render();
-    expect(query("connection-picker-item-c1")?.textContent).toContain("prod-box");
-    expect(query("connection-picker-item-c1")?.textContent).toContain("ssh");
+    const row = query("connection-picker-item-c1")!;
+    expect(row.querySelector(".ui-pick-row__name")?.textContent).toBe("prod-box");
+    // The kind's display name (#9945 helper), the host as details, the type's glyph.
+    expect(row.querySelector(".ui-pick-row__kind")?.textContent).toBe("SSH");
+    expect(row.querySelector(".ui-pick-row__details")?.textContent).toBe("prod.example.com");
+    expect(query("connection-picker-item-c1-glyph")?.getAttribute("data-icon")).toBeTruthy();
+    expect(
+      query("connection-picker-item-c2")!.querySelector(".ui-pick-row__kind")?.textContent
+    ).toBe("Serial port");
     act(() => query("connection-picker-item-c2")!.click());
     expect(h.onSelect).toHaveBeenCalledWith({ connectionRef: "c2", title: "serial-1" });
   });
 
-  it("groups connections under their folder name", () => {
+  it("groups connections under the shared folder row: folder icon, rows indented (#9946)", () => {
     mockFolders = [folder("f1", "Datacenter")];
     mockConnections = [conn("c1", "grouped-box", "ssh", "f1")];
     render();
-    expect(dialog().textContent).toContain("Datacenter");
-    expect(query("connection-picker-item-c1")).not.toBeNull();
+    const group = query("connection-picker-folder-f1")!;
+    expect(group.classList.contains("ui-pick-folder")).toBe(true);
+    expect(group.querySelector(".ui-pick-folder__head [data-testid='folder-icon']")).not.toBeNull();
+    expect(group.querySelector(".ui-pick-folder__label")?.textContent).toBe("Datacenter");
+    const children = group.querySelector(".ui-pick-folder__children")!;
+    expect(children.contains(query("connection-picker-item-c1"))).toBe(true);
+  });
+
+  it("filters Local shell with the search like any other row (#9946)", () => {
+    mockConnections = [conn("c1", "alpha", "ssh")];
+    render();
+    typeSearch("alph");
+    expect(query("connection-picker-inline")).toBeNull();
+    typeSearch("local");
+    expect(query("connection-picker-inline")).not.toBeNull();
+    typeSearch("shell");
+    expect(query("connection-picker-inline")).not.toBeNull();
   });
 
   it("filters connections by the search term", () => {
@@ -165,6 +205,7 @@ describe("ConnectionPicker", () => {
     render();
     typeSearch("zzz-no-match");
     expect(query("connection-picker-item-c1")).toBeNull();
+    expect(query("connection-picker-inline")).toBeNull();
     expect(dialog().textContent).toContain("No connections match “zzz-no-match”.");
   });
 
@@ -174,7 +215,9 @@ describe("ConnectionPicker", () => {
     const h = render();
     expect(dialog().textContent).toContain("Remote agents");
     const defBtn = query("connection-picker-agent-def-d1");
-    expect(defBtn?.textContent).toContain("web-ssh");
+    expect(defBtn?.querySelector(".ui-pick-row__name")?.textContent).toBe("web-ssh");
+    expect(defBtn?.querySelector(".ui-pick-row__kind")?.textContent).toBe("SSH");
+    expect(defBtn?.querySelector(".ui-pick-row__icon [data-icon]")).not.toBeNull();
     act(() => defBtn!.click());
     expect(h.onSelect).toHaveBeenCalledWith({
       agentRef: { agentId: "a1", definitionId: "d1" },
@@ -182,17 +225,72 @@ describe("ConnectionPicker", () => {
     });
   });
 
-  it("shows an offline notice for a disconnected agent and an empty notice for one with no defs", () => {
+  it("offers Connect on an offline agent and an empty notice for one with no defs", () => {
     mockRemoteAgents = [
       agent("a1", "down-agent", "disconnected"),
       agent("a2", "bare-agent", "connected"),
     ];
     mockAgentDefinitions = { a2: [] };
     render();
-    expect(query("connection-picker-agent-offline-a1")).not.toBeNull();
-    expect(dialog().textContent).toContain("Agent not connected");
+    const group = query("connection-picker-agent-a1")!;
+    expect(group.textContent).toContain("Not connected");
+    const connect = query("connection-picker-agent-connect-a1")!;
+    expect(group.contains(connect)).toBe(true);
+    expect(connect.textContent).toContain("Connect");
+    expect(connect.getAttribute("aria-disabled")).toBeNull();
     expect(query("connection-picker-agent-empty-a2")).not.toBeNull();
-    expect(dialog().textContent).toContain("No connection definitions configured");
+    expect(dialog().textContent).toContain("No connections saved on this agent");
+  });
+
+  it("connects an offline agent in place, the sidebar's way, without closing (#9946)", () => {
+    mockRemoteAgents = [agent("a1", "down-agent", "disconnected")];
+    const h = render();
+    act(() => query("connection-picker-agent-connect-a1")!.click());
+    expect(requestAgentRowAction).toHaveBeenCalledWith("a1", "connect");
+    expect(h.onSelect).not.toHaveBeenCalled();
+    expect(h.onCancel).not.toHaveBeenCalled();
+    expect(dialog()).not.toBeNull();
+  });
+
+  it("connects an offline agent with Enter", () => {
+    mockRemoteAgents = [agent("a1", "down-agent", "disconnected")];
+    const h = render();
+    press(searchBox(), "ArrowUp");
+    expect(activeOption()).toBe(query("connection-picker-agent-connect-a1"));
+    press(searchBox(), "Enter");
+    expect(requestAgentRowAction).toHaveBeenCalledWith("a1", "connect");
+    expect(h.onSelect).not.toHaveBeenCalled();
+  });
+
+  it("says Connecting while the agent comes up, then lists its definitions", () => {
+    mockRemoteAgents = [agent("a1", "edge", "connecting")];
+    const h = render();
+    const pending = query("connection-picker-agent-connecting-a1")!;
+    expect(pending.textContent).toContain("Connecting");
+    expect(pending.getAttribute("aria-disabled")).toBe("true");
+    expect(query("connection-picker-agent-connect-a1")).toBeNull();
+    mockRemoteAgents = [agent("a1", "edge", "connected")];
+    mockAgentDefinitions = { a1: [def("d1", "web-ssh")] };
+    render(h.onSelect, h.onCancel);
+    expect(query("connection-picker-agent-connecting-a1")).toBeNull();
+    act(() => query("connection-picker-agent-def-d1")!.click());
+    expect(h.onSelect).toHaveBeenCalledWith({
+      agentRef: { agentId: "a1", definitionId: "d1" },
+      title: "web-ssh",
+    });
+  });
+
+  it("finds an agent's definition by its own name", () => {
+    mockRemoteAgents = [agent("a1", "edge", "connected")];
+    mockAgentDefinitions = { a1: [def("d1", "web-ssh"), def("d2", "db-console")] };
+    render();
+    typeSearch("console");
+    expect(query("connection-picker-agent-def-d2")).not.toBeNull();
+    expect(query("connection-picker-agent-def-d1")).toBeNull();
+    // The agent's own name brings all of its definitions.
+    typeSearch("edge");
+    expect(query("connection-picker-agent-def-d1")).not.toBeNull();
+    expect(query("connection-picker-agent-def-d2")).not.toBeNull();
   });
 
   it("invokes onCancel from the named close button", () => {
@@ -274,14 +372,18 @@ describe("ConnectionPicker", () => {
       const folderLabel = document.getElementById(folderGroup.getAttribute("aria-labelledby")!);
       expect(folderLabel?.textContent).toBe("Datacenter");
       const agentGroup = query("connection-picker-agent-def-d1")!.closest('[role="group"]')!;
-      expect(agentGroup.getAttribute("aria-label")).toContain("edge-agent");
+      const agentLabel = document.getElementById(agentGroup.getAttribute("aria-labelledby")!);
+      expect(agentLabel?.textContent).toContain("edge-agent");
     });
 
-    it("marks the offline / empty agent notices as disabled options", () => {
-      mockRemoteAgents = [agent("a1", "down", "disconnected"), agent("a2", "bare", "connected")];
+    it("marks the connecting / empty agent notices as disabled options", () => {
+      mockRemoteAgents = [agent("a1", "down", "connecting"), agent("a2", "bare", "connected")];
       mockAgentDefinitions = { a2: [] };
       render();
-      for (const id of ["connection-picker-agent-offline-a1", "connection-picker-agent-empty-a2"]) {
+      for (const id of [
+        "connection-picker-agent-connecting-a1",
+        "connection-picker-agent-empty-a2",
+      ]) {
         expect(query(id)?.getAttribute("role")).toBe("option");
         expect(query(id)?.getAttribute("aria-disabled")).toBe("true");
       }
@@ -323,7 +425,7 @@ describe("ConnectionPicker", () => {
 
     it("skips the disabled agent notices during keyboard navigation", () => {
       mockConnections = [conn("c1", "alpha")];
-      mockRemoteAgents = [agent("a1", "down", "disconnected")];
+      mockRemoteAgents = [agent("a1", "down", "connecting")];
       render();
       press(searchBox(), "ArrowDown");
       press(searchBox(), "ArrowDown");
@@ -334,10 +436,10 @@ describe("ConnectionPicker", () => {
       mockConnections = [conn("c1", "alpha"), conn("c2", "beta"), conn("c3", "betamax")];
       const h = render();
       typeSearch("beta");
-      // The search narrows the list, and the top hit becomes active.
+      // The search narrows the list (Local shell too), and the top hit becomes active.
       expect(query("connection-picker-item-c1")).toBeNull();
-      expect(activeOption()).toBe(query("connection-picker-inline"));
-      press(searchBox(), "ArrowDown");
+      expect(query("connection-picker-inline")).toBeNull();
+      expect(activeOption()).toBe(query("connection-picker-item-c2"));
       press(searchBox(), "ArrowDown");
       expect(activeOption()).toBe(query("connection-picker-item-c3"));
       press(searchBox(), "Enter");
