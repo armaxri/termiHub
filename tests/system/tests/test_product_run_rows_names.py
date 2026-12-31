@@ -525,12 +525,13 @@ class TestProductRunRowsNames(
                 url, allow_private_network=True, name=name, description="Shop health"
             )
             self.wait(lambda: self.driver.exists("http-monitor-stop"), what="the monitor to start")
-            # Saved, the page ends as after an edit (#7955, #7999): the form folds
-            # behind New monitor, says what was saved and shows the new monitor.
+            # Saved, the page ends as after an edit (#7955, #7999): the form folds,
+            # says what was saved and shows the new monitor; New monitor is the
+            # sidebar's, not beside the open monitor (#9934).
             self.wait(
                 lambda: not self.driver.exists("http-monitor-editor"), what="the form to fold"
             )
-            assert self.driver.exists("http-monitor-new"), "New monitor is not behind its button"
+            assert not self.driver.exists("http-monitor-new"), "New monitor beside an open one"
             said = self.driver.get_text("http-monitor-saved") or ""
             assert f"Saved and started “{name}”" in said, f"the save line reads {said!r}"
             self.wait(
@@ -603,19 +604,19 @@ class TestProductRunRowsNames(
             assert tip.index(failure) < tip.index("Shop health"), (
                 f"the state is not first in the tooltip {tip!r}"
             )
-            # The page: sentence-case title, the open monitor by its name with its
-            # actions on its header, and no second list of monitors (#7955).
+            # The page: headed by the open monitor's name, as a service editor
+            # (#9934), its actions on its header, and no second list (#7955).
             self.open_http_monitor_entry(mid)
-            page = self.driver.get_text("http-monitor-title").strip()
+            page = self.driver.get_text("http-monitor-page-title").strip()
             shown = self.driver.get_text("http-monitor-displayed-title").strip()
             actions = self.driver.get_text("http-monitor-actions") or ""
             self.evidence(f"page {page!r}; open {shown!r}; actions {actions!r}")
-            assert page == "HTTP monitor", f"the page title reads {page!r}"
+            assert page == name, f"the page title reads {page!r}"
             assert name in shown, f"the page shows the monitor as {shown!r}"
             assert self.driver.get_text("http-monitor-resume").strip() == "Start"
             assert not self.driver.exists("http-monitor-stop"), "a stopped one offers Stop"
             assert self.driver.exists("http-monitor-edit") and self.driver.exists(
-                "http-monitor-delete"
+                "http-monitor-more"
             ), f"the header's actions read {actions!r}"
             assert not self.driver.exists("monitor-show-" + mid), "the page lists it again"
             # The summary says counts; the reason is the check row's (#6327, rows-4).
@@ -633,11 +634,9 @@ class TestProductRunRowsNames(
                 lambda: self.driver.exists(f"monitor-menu-edit-{mid}"), what="the row's menu"
             )
             self.driver.click(f"monitor-menu-edit-{mid}")
-            self.wait(
-                lambda: self.driver.exists("http-monitor-form-title"), what="the edit form"
-            )
-            heading = self.driver.get_text("http-monitor-form-title").strip()
-            assert heading == f"Edit {name}", f"the form is titled {heading!r}"
+            self.wait(lambda: self.driver.exists("http-monitor-editor"), what="the edit form")
+            heading = self.driver.get_text("http-monitor-page-title").strip()
+            assert heading == name, f"the form is titled {heading!r}"
             assert self.driver.get_value("http-monitor-name") == name
             renamed = f"{name} renamed"
             self.driver.type("http-monitor-name", renamed)
@@ -655,12 +654,12 @@ class TestProductRunRowsNames(
             )
             assert edited["config"]["id"] == mid, f"the edit made a new monitor: {edited}"
             assert not edited["running"], f"Save started it: {edited}"
-            # Saved, the form folds behind New monitor and the edited monitor
-            # stays in view, not a blank form whose Save and start adds one (#7955).
+            # Saved, the form folds and the edited monitor stays in view, not a
+            # blank form whose Save and start adds one (#7955).
             self.wait(
                 lambda: not self.driver.exists("http-monitor-editor"), what="the form to fold"
             )
-            assert self.driver.exists("http-monitor-new"), "New monitor is not behind its button"
+            assert not self.driver.exists("http-monitor-new"), "New monitor beside an open one"
             self.wait(
                 lambda: renamed in (self.driver.get_text("http-monitor-displayed-title") or ""),
                 what="the renamed monitor's checks in view",

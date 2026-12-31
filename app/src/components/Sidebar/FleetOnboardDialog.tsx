@@ -40,6 +40,11 @@ interface FleetOnboardDialogProps {
   sourcePath?: string;
 }
 
+/** A template option: its name, then its type's display name when it has one (#9945). */
+function templateLabel(name: string, typeName: string): string {
+  return typeName ? `${name} (${typeName})` : name;
+}
+
 /** One-line summary of a row's per-host overrides, or "" when it inherits all. */
 function overrideSummary(row: InventoryHost): string {
   const parts: string[] = [];
@@ -100,7 +105,7 @@ export function FleetOnboardDialog({
       templateCandidates
         .map((c) => ({
           value: c.id,
-          label: `${c.name} (${connectionTypeName(connectionTypes, c.config.type)})`,
+          label: templateLabel(c.name, connectionTypeName(connectionTypes, c.config?.type)),
         }))
         .sort((a, b) => compareNames(a.label, b.label)),
     [templateCandidates, connectionTypes]

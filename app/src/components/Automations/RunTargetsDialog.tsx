@@ -8,6 +8,8 @@ import {
   EmptyState,
   Field,
   Modal,
+  PickList,
+  PickRow,
   RadioGroup,
   Select,
   StatusDot,
@@ -360,30 +362,31 @@ export function RunTargetsDialog({
         </Field>
       )}
       {choice.kind === "pick" && (
-        <ul className="run-targets__terminals" data-testid="run-targets-terminal-list">
+        <PickList data-testid="run-targets-terminal-list">
           {options.terminals.map((t) => (
-            <li key={t.id} className="run-targets__terminal">
-              <Checkbox
-                id={`run-targets-terminal-${t.id}`}
-                checked={t.live && (choice.picked ?? []).includes(t.id)}
-                disabled={!t.live}
-                onCheckedChange={(checked) => togglePicked(t.id, checked)}
-                data-testid={`run-targets-terminal-${t.id}`}
-              />
-              <StatusDot
-                tone={t.live ? "connected" : "disconnected"}
-                size="sm"
-                label={t.live ? "Live" : connectionStateWord("notConnected")}
-              />
-              <label htmlFor={`run-targets-terminal-${t.id}`} data-disabled={!t.live || undefined}>
-                {t.title}{" "}
-                <span className="run-targets__confirm-where">
-                  {[t.where, t.group].filter(Boolean).join(" · ")}
-                </span>
-              </label>
-            </li>
+            // The shared pick row (#9950): a terminal that is not live is off
+            // and says why in words after its name; the dot stays beside it.
+            <PickRow
+              key={t.id}
+              id={`run-targets-terminal-${t.id}`}
+              checked={t.live && (choice.picked ?? []).includes(t.id)}
+              onCheckedChange={(checked) => togglePicked(t.id, checked)}
+              disabledReason={t.live ? undefined : connectionStateWord("notConnected")}
+              name={
+                <>
+                  <StatusDot
+                    tone={t.live ? "connected" : "disconnected"}
+                    size="sm"
+                    className="run-targets__dot"
+                  />
+                  {t.title}
+                </>
+              }
+              details={[t.where, t.group].filter(Boolean).join(" · ") || undefined}
+              checkboxTestId={`run-targets-terminal-${t.id}`}
+            />
           ))}
-        </ul>
+        </PickList>
       )}
       {/* A risk decision, so it is not hidden once it applies. */}
       {needsConfirm && (

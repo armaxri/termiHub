@@ -428,13 +428,16 @@ for (const viewport of WINDOWS) {
         await openMonitor(page, "lab");
         // No tab-level Run on, and no second list of monitors (#7955).
         await expect(page.locator(".network-panel__runbar")).toHaveCount(0);
-        await expect(page.locator(`.network-panel ${id("monitor-row-lab")}`)).toHaveCount(0);
-        await expect(page.locator(id("http-monitor-actions"))).toHaveText(
-          /^Edit\s*Pause\s*Stop\s*Delete$/
-        );
+        await expect(
+          page.locator(`${id("http-monitor-panel")} ${id("monitor-row-lab")}`)
+        ).toHaveCount(0);
+        await expect(page.locator(id("http-monitor-actions"))).toHaveText(/^Edit\s*Pause\s*Stop$/);
+        // Stop is plain like Pause (#9934); Delete… is the "…" menu's danger item.
+        await expect(page.locator(id("http-monitor-stop"))).not.toHaveClass(/danger/);
+        await expect(page.locator(id("http-monitor-more"))).toBeVisible();
         // A stop owed to its agent: nothing to run, only Edit and Delete.
         await openMonitor(page, "owed");
-        await expect(page.locator(id("http-monitor-actions"))).toHaveText(/^Edit\s*Delete$/);
+        await expect(page.locator(id("http-monitor-actions"))).toHaveText(/^Edit$/);
         // Its agent gone: why, with its next step, and Stop, never Start.
         await openMonitor(page, "edge");
         await expect(page.locator(id("http-monitor-resume"))).toHaveCount(0);
@@ -444,16 +447,18 @@ for (const viewport of WINDOWS) {
         const actions = (await page.locator(id("http-monitor-actions")).boundingBox())!;
         const button = (await page.locator(id("http-monitor-edit")).boundingBox())!;
         expect.soft(actions.height).toBeLessThan(button.height * 1.5);
-        await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
-        await shot(page, "panel", ".network-panel");
+        await page.locator(id("http-monitor-page-title")).scrollIntoViewIfNeeded();
+        await shot(page, "panel", id("http-monitor-panel"));
       });
 
       test("panel--new", async ({ page }) => {
         await boot(page, theme);
         await openPanel(page);
         // One meaning (#6341): the form is a new monitor, saved by its own button.
-        await expect(page.locator(id("http-monitor-form-title"))).toHaveText("New monitor");
+        await expect(page.locator(id("http-monitor-page-title"))).toHaveText("New monitor");
         await expect(page.locator(id("http-monitor-start"))).toHaveText("Save and start");
+        // #9934: Save and start is in the shell's pinned footer, on screen at 800x600.
+        await expect(page.locator(id("http-monitor-start"))).toBeInViewport();
         // The URL is the widest field, not cut short beside the compact ones.
         const url = (await page.locator(id("http-monitor-url")).boundingBox())!;
         const method = (await page.locator(id("http-monitor-method")).boundingBox())!;
@@ -470,8 +475,8 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("http-monitor-interval"))).toHaveValue("30000");
         await expect(form).toContainText("= 30 s");
         await expect(form).toContainText("Shown when you hover the monitor in the sidebar.");
-        await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
-        await shot(page, "panel--new", ".network-panel");
+        await page.locator(id("http-monitor-page-title")).scrollIntoViewIfNeeded();
+        await shot(page, "panel--new", id("http-monitor-panel"));
       });
 
       test("panel--edit", async ({ page }) => {
@@ -479,19 +484,21 @@ for (const viewport of WINDOWS) {
         await openMonitor(page, "here");
         // Edited in place (#6343) from the open monitor's header (#7955).
         await page.locator(id("http-monitor-edit")).click();
-        await expect(page.locator(id("http-monitor-form-title"))).toHaveText(
-          "Edit api.example.com/health"
+        // Headed by its name, as a saved service's editor (#9934).
+        await expect(page.locator(id("http-monitor-page-title"))).toHaveText(
+          "api.example.com/health"
         );
         await expect(page.locator(id("http-monitor-url"))).toHaveValue(
           "https://api.example.com/health"
         );
         await expect(page.locator(id("http-monitor-start"))).toHaveText("Save and restart");
+        await expect(page.locator(id("http-monitor-start"))).toBeInViewport();
         await expect(page.locator(id("http-monitor-save"))).toHaveCount(0);
         await expect(page.locator(id("http-monitor-edit-cancel"))).toBeVisible();
         // It is in the form: the header has no Edit that would reset it (#9093).
         await expect(page.locator(id("http-monitor-edit"))).toHaveCount(0);
-        await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
-        await shot(page, "panel--edit", ".network-panel");
+        await page.locator(id("http-monitor-page-title")).scrollIntoViewIfNeeded();
+        await shot(page, "panel--edit", id("http-monitor-panel"));
       });
 
       test("panel--edit-saved", async ({ page }) => {
@@ -502,24 +509,22 @@ for (const viewport of WINDOWS) {
         // Edit… in the failed row's menu opens its form (#7955).
         await openMore(page, "failed");
         await page.locator(id("monitor-menu-edit-failed")).click();
-        await expect(page.locator(id("http-monitor-form-title"))).toHaveText("Edit Shop health");
+        await expect(page.locator(id("http-monitor-page-title"))).toHaveText("Shop health");
         await page.locator(id("http-monitor-save")).click();
         // Saved: the form folds and the edited monitor stays in view.
         await expect(page.locator(id("http-monitor-editor"))).toHaveCount(0);
         await expect(page.locator(id("http-monitor-saved"))).toContainText("Saved “Shop health”.");
         await expect(page.locator(id("http-monitor-displayed-title"))).toContainText("Shop health");
         await expect(page.locator(id("http-monitor-reason"))).toContainText("Connection refused");
-        await expect(page.locator(id("http-monitor-actions"))).toHaveText(
-          /^Edit\s*Start\s*Delete$/
-        );
+        await expect(page.locator(id("http-monitor-actions"))).toHaveText(/^Edit\s*Start$/);
         // Its state in its row's word (#9093); Start named Start (WCAG 2.5.3).
         await expect(page.locator(id("http-monitor-state"))).toHaveText("Stopped");
         await expect(page.locator(id("http-monitor-resume"))).toHaveAttribute(
           "aria-label",
           "Start monitoring Shop health"
         );
-        await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
-        await shot(page, "panel--edit-saved", ".network-panel");
+        await page.locator(id("http-monitor-page-title")).scrollIntoViewIfNeeded();
+        await shot(page, "panel--edit-saved", id("http-monitor-panel"));
       });
 
       test("panel--new-saved", async ({ page }) => {
@@ -534,14 +539,16 @@ for (const viewport of WINDOWS) {
         // Saved: the same view as after an edit (#7955, #7999): the form folds
         // behind New monitor and the new monitor's checks are in view.
         await expect(page.locator(id("http-monitor-editor"))).toHaveCount(0);
-        await expect(page.locator(id("http-monitor-new"))).toBeVisible();
+        // No New monitor beside an open monitor: the sidebar has it (#9934).
+        await expect(page.locator(id("http-monitor-new"))).toHaveCount(0);
+        await expect(page.locator(id("http-monitor-page-title"))).toHaveText("Status page");
         await expect(page.locator(id("http-monitor-saved"))).toContainText(
           "Saved and started “Status page”."
         );
         await expect(page.locator(id("http-monitor-displayed-title"))).toContainText("Status page");
         await expect(page.locator(id("http-monitor-edit"))).toBeVisible();
-        await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
-        await shot(page, "panel--new-saved", ".network-panel");
+        await page.locator(id("http-monitor-page-title")).scrollIntoViewIfNeeded();
+        await shot(page, "panel--new-saved", id("http-monitor-panel"));
       });
 
       test("panel--set-up-again", async ({ page }) => {
@@ -552,18 +559,19 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("http-monitor-url"))).toHaveValue("https://status.cloud/");
         // A repair screen: what it repairs, where it runs still to choose (round 2).
         // The form says what it does; the page keeps its name (#9094).
-        await expect(page.locator(id("http-monitor-form-title"))).toHaveText(
+        await expect(page.locator(id("http-monitor-page-title"))).toHaveText(
           "Set up status.cloud again"
         );
-        await expect(page.locator(id("http-monitor-title"))).toHaveText("HTTP monitor");
+        await expect(page.locator(id("http-monitor-page-subtitle"))).toHaveText("HTTP monitor");
         await expect(page.locator(id("http-monitor-run-location"))).toHaveAttribute(
           "data-value",
           ""
         );
         await expect(page.locator(id("http-monitor-start"))).toContainText("Save and start");
+        await expect(page.locator(id("http-monitor-start"))).toBeInViewport();
         await expect(page.locator(id("http-monitor-repair-cancel"))).toBeVisible();
         await page.locator(id("http-monitor-run-location")).scrollIntoViewIfNeeded();
-        await shot(page, "panel--set-up-again", ".network-panel");
+        await shot(page, "panel--set-up-again", id("http-monitor-panel"));
       });
 
       test("panel--open-down", async ({ page }) => {
@@ -578,14 +586,17 @@ for (const viewport of WINDOWS) {
         await page.locator(id("http-monitor-displayed-title")).waitFor();
         await expect(page.locator(id("http-monitor-displayed-title"))).toContainText("Shop");
         await expect(page.locator(id("http-monitor-editor"))).toHaveCount(0);
-        await expect(page.locator(id("http-monitor-new"))).toBeVisible();
+        await expect(page.locator(id("http-monitor-new"))).toHaveCount(0);
         await row("here").click();
         await expect(page.locator(id("http-monitor-displayed-title"))).toContainText(
           "api.example.com"
         );
         await row("down").click();
         await expect(page.locator(id("http-monitor-displayed-title"))).toContainText("Shop");
-        await expect(page.locator(".tab", { hasText: "HTTP monitor" })).toHaveCount(1);
+        // One tab, named after the open monitor, as a service editor's (#9934).
+        await expect(page.locator(".tab", { hasText: "Shop" })).toHaveCount(1);
+        await expect(page.locator(id("http-monitor-page-title"))).toHaveText("Shop");
+        await expect(page.locator(id("http-monitor-page-subtitle"))).toContainText("Down");
         // The header says Down beside its row's failure mark (#9093).
         await expect(page.locator(id("http-monitor-state-word"))).toHaveText("Down");
         await expect(
@@ -611,8 +622,8 @@ for (const viewport of WINDOWS) {
         await expect(
           history.locator('.network-result-state[data-state="ok"] svg.lucide-circle-check')
         ).toHaveCount(3);
-        await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
-        await shot(page, "panel--open-down", ".network-panel");
+        await page.locator(id("http-monitor-page-title")).scrollIntoViewIfNeeded();
+        await shot(page, "panel--open-down", id("http-monitor-panel"));
       });
 
       test("alert--down", async ({ page }) => {

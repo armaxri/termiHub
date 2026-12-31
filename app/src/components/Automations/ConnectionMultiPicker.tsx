@@ -101,7 +101,7 @@ export function ConnectionMultiPicker({
       checked={selected.includes(conn.id)}
       onCheckedChange={(checked) => toggle([conn.id], checked)}
       name={conn.name}
-      kind={typeName(conn.config.type)}
+      kind={typeName(conn.config?.type) || undefined}
       details={connectionConfigHost(conn.config) || undefined}
       checkboxInvalid={invalid}
       checkboxTestId={`${testIdPrefix}-${conn.id}`}
