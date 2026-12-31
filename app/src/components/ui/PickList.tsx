@@ -289,6 +289,14 @@ export interface PickRowProps {
    * `group` takes no `aria-invalid`, so each box carries it.
    */
   checkboxInvalid?: boolean;
+  /**
+   * Why the row cannot be picked right now, in words ("Not connected"). Set,
+   * it disables the box, dims the name like every disabled choice's label and
+   * shows the reason as a muted word after the name, which is also the box's
+   * description (#9950): a greyed row always says why, never by colour alone.
+   * Its test hook is `<checkboxTestId>-reason`.
+   */
+  disabledReason?: string;
   /** Test hook on the `<li>`. */
   "data-testid"?: string;
 }
@@ -312,8 +320,11 @@ export function PickRow({
   checkboxLabel,
   checkboxTestId,
   checkboxInvalid,
+  disabledReason,
   ...rest
 }: PickRowProps) {
+  const reasonId = useId();
+  const off = !!disabledReason;
   return (
     <li className="ui-pick-row" {...rest}>
       <span className="ui-pick-row__check">
@@ -323,14 +334,25 @@ export function PickRow({
           onCheckedChange={onCheckedChange}
           aria-label={checkboxLabel}
           aria-invalid={checkboxInvalid || undefined}
+          disabled={off}
+          aria-describedby={off ? reasonId : undefined}
           data-testid={checkboxTestId}
         />
       </span>
       <div className="ui-pick-row__body">
         <div className="ui-pick-row__head">
-          <label htmlFor={id} className="ui-pick-row__name">
+          <label htmlFor={id} className="ui-pick-row__name" data-disabled={off || undefined}>
             {name}
           </label>
+          {off && (
+            <span
+              id={reasonId}
+              className="ui-pick-row__reason"
+              data-testid={checkboxTestId ? `${checkboxTestId}-reason` : undefined}
+            >
+              {disabledReason}
+            </span>
+          )}
           {badges}
           {kind != null && <span className="ui-pick-row__kind">{kind}</span>}
         </div>
