@@ -5,8 +5,11 @@ import { MetricSparkline } from "./MetricSparkline";
 import {
   blockSummary,
   formatAgo,
+  labelledGuides,
   sampleReadout,
   scaleLabel,
+  scaleMinLabel,
+  thresholdBands,
   thresholdGuides,
   type MetricBlock,
 } from "./monitoringHistoryModel";
@@ -42,17 +45,23 @@ function clamp(n: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, n));
 }
 
-/** Where a guide at `value` sits in the plot: the sparkline's y scale, inside its padding. */
-function guideTop(value: number, min: number, max: number): string {
-  const frac = max > min ? clamp((max - value) / (max - min), 0, 1) : 0;
+/** Where `value` sits on the sparkline's y scale, from the top (0) to the bottom (1). */
+function fromTop(value: number, min: number, max: number): number {
+  return max > min ? clamp((max - value) / (max - min), 0, 1) : 0;
+}
+
+/** The CSS offset of `frac` (from the top) inside the plot's padding. */
+function plotOffset(frac: number): string {
   return `calc(${PLOT_PADDING}px + (100% - ${2 * PLOT_PADDING}px) * ${frac})`;
 }
 
 /**
  * The View history chart for one metric (#9207): the shared
- * {@link MetricSparkline} with what makes it readable as history — the top of
- * its y scale (a label over a faint line at the top of the plot), faint warn
- * and critical guides at the user's thresholds on a percentage chart (#9341),
+ * {@link MetricSparkline} with what makes it readable as history — its y scale
+ * (100% and 0% beside a percentage plot, the max over a rate plot; #9937),
+ * faint amber and red zones from the user's thresholds up on a percentage chart
+ * (#9341), the line toned amber or red where it runs through them, and the
+ * threshold labels beside the plot, one where two would collide (#9937),
  * a time axis from the start of the window to "now" (or, frozen, to the last
  * reading's age), and a read-out of one point's value and age. Hover the chart, or focus it and use
  * the arrow keys (Home/End jump to the ends, Escape clears), to read a point.
@@ -75,6 +84,10 @@ export function MetricHistoryChart({
   const readout = shown == null ? null : sampleReadout(block, shown, intervalMs, sinceLastMs);
   const summary = blockSummary(block, intervalMs, sinceLastMs);
   const guides = thresholdGuides(block, thresholds);
+  const bands = thresholdBands(guides, block.max);
+  const labels = labelledGuides(guides, block.min, block.max, height - 2 * PLOT_PADDING);
+  const percent = block.unit === "percent";
+  const minLabel = scaleMinLabel(block);
   const testId = `monitoring-history-${block.key}`;
 
   const pickFromPointer = (event: PointerEvent<HTMLDivElement>) => {
@@ -120,52 +133,85 @@ export function MetricHistoryChart({
 
   return (
     <div className="metric-history">
-      <span className="metric-history__scale" aria-hidden="true" data-testid={`${testId}-scale`}>
-        {scaleLabel(block)}
-      </span>
-      <div
-        className="metric-history__plot"
-        tabIndex={0}
-        role="slider"
-        aria-label={`${block.label} history`}
-        aria-describedby={summaryId}
-        aria-valuemin={0}
-        aria-valuemax={Math.max(0, last)}
-        aria-valuenow={shown ?? Math.max(0, last)}
-        aria-valuetext={readout ?? summary}
-        onPointerMove={pickFromPointer}
-        onPointerLeave={() => setIndex(null)}
-        onBlur={() => setIndex(null)}
-        onKeyDown={onKeyDown}
-        data-testid={`${testId}-chart`}
-      >
-        <MetricSparkline
-          values={block.values}
-          min={block.min}
-          max={block.max}
-          height={height}
-          ariaLabel={summary}
-          frozen={frozen}
-        />
-        {guides.map((guide) => (
-          <span
-            key={guide.severity}
-            className={`metric-history__guide metric-history__guide--${guide.severity} ${progressToneClass(frozen ? "neutral" : guide.severity)}`}
-            style={{ top: guideTop(guide.value, block.min, block.max) }}
-            aria-hidden="true"
-            data-testid={`${testId}-guide-${guide.severity}`}
-            data-value={guide.value}
-          >
-            <span className="metric-history__guide-label">{guide.value}%</span>
-          </span>
-        ))}
-        {markerLeft && (
-          <span
-            className="metric-history__marker"
-            style={{ left: markerLeft }}
-            aria-hidden="true"
+      {!percent && (
+        <span className="metric-history__scale" aria-hidden="true" data-testid={`${testId}-scale`}>
+          {scaleLabel(block)}
+        </span>
+      )}
+      <div className="metric-history__frame">
+        {/* The y axis: a percent scale's 100% and 0%, beside the plot (#9937). */}
+        <div className="metric-history__y-axis" aria-hidden="true">
+          {percent && (
+            <span className="metric-history__y-max" data-testid={`${testId}-scale`}>
+              {scaleLabel(block)}
+            </span>
+          )}
+          {minLabel && (
+            <span className="metric-history__y-min" data-testid={`${testId}-scale-min`}>
+              {minLabel}
+            </span>
+          )}
+        </div>
+        <div
+          className="metric-history__plot"
+          tabIndex={0}
+          role="slider"
+          aria-label={`${block.label} history`}
+          aria-describedby={summaryId}
+          aria-valuemin={0}
+          aria-valuemax={Math.max(0, last)}
+          aria-valuenow={shown ?? Math.max(0, last)}
+          aria-valuetext={readout ?? summary}
+          onPointerMove={pickFromPointer}
+          onPointerLeave={() => setIndex(null)}
+          onBlur={() => setIndex(null)}
+          onKeyDown={onKeyDown}
+          data-testid={`${testId}-chart`}
+        >
+          {/* Faint zones under the line: amber from warn, red from critical (#9937). */}
+          {bands.map((band) => (
+            <span
+              key={band.severity}
+              className={`metric-history__guide metric-history__guide--${band.severity} ${progressToneClass(frozen ? "neutral" : band.severity)}`}
+              style={{
+                top: plotOffset(fromTop(band.to, block.min, block.max)),
+                bottom: plotOffset(1 - fromTop(band.from, block.min, block.max)),
+              }}
+              aria-hidden="true"
+              data-testid={`${testId}-guide-${band.severity}`}
+              data-value={band.from}
+            />
+          ))}
+          <MetricSparkline
+            values={block.values}
+            min={block.min}
+            max={block.max}
+            height={height}
+            ariaLabel={summary}
+            frozen={frozen}
+            thresholds={percent ? thresholds : undefined}
           />
-        )}
+          {markerLeft && (
+            <span
+              className="metric-history__marker"
+              style={{ left: markerLeft }}
+              aria-hidden="true"
+            />
+          )}
+        </div>
+        {/* The threshold labels, beside the plot so they never sit on the line. */}
+        <div className="metric-history__guide-labels" aria-hidden="true">
+          {labels.map((guide) => (
+            <span
+              key={guide.severity}
+              className={`metric-history__guide-label ${progressToneClass(frozen ? "neutral" : guide.severity)}`}
+              style={{ top: plotOffset(fromTop(guide.value, block.min, block.max)) }}
+              data-testid={`${testId}-guide-label-${guide.severity}`}
+            >
+              {guide.value}%
+            </span>
+          ))}
+        </div>
       </div>
       <div className="metric-history__axis" aria-hidden="true">
         <span data-testid={`${testId}-axis-start`}>

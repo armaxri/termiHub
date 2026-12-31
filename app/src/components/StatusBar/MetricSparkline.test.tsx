@@ -115,4 +115,58 @@ describe("MetricSparkline", () => {
     expect(chart.getAttribute("data-frozen")).toBe("true");
     styles.mockRestore();
   });
+
+  it("tones the part of the line over a threshold amber or red (#9937)", async () => {
+    const tokens: Record<string, string> = {
+      "--accent-color": "rgb(0, 0, 255)",
+      "--color-warning": "rgb(200, 150, 0)",
+      "--color-error": "rgb(220, 0, 0)",
+      "--text-secondary": "rgb(128, 128, 128)",
+    };
+    const styles = vi
+      .spyOn(window, "getComputedStyle")
+      .mockReturnValue({ getPropertyValue: (name: string) => tokens[name] ?? "" } as never);
+    await act(async () => {
+      root.render(
+        <MetricSparkline
+          values={[50, 97]}
+          ariaLabel="Disk history"
+          thresholds={{ warning: 90, critical: 95 }}
+        />
+      );
+    });
+    const stroke = ctorOpts[0].series[1].stroke;
+    expect(typeof stroke).toBe("function");
+    const stops: [number, string][] = [];
+    const gradient = { addColorStop: (o: number, c: string) => stops.push([o, c]) };
+    const createLinearGradient = vi.fn(() => gradient);
+    const self = {
+      ctx: { createLinearGradient },
+      // A 100 px tall plot from y=10: value v sits at 110 - v.
+      valToPos: (v: number) => 110 - v,
+    };
+    expect((stroke as (u: unknown, i: number) => unknown)(self, 1)).toBe(gradient);
+    expect(createLinearGradient).toHaveBeenCalledWith(0, 10, 0, 110);
+    expect(stops).toEqual([
+      [0, "rgb(220, 0, 0)"],
+      [0.05, "rgb(220, 0, 0)"],
+      [0.05, "rgb(200, 150, 0)"],
+      [0.1, "rgb(200, 150, 0)"],
+      [0.1, "rgb(0, 0, 255)"],
+      [1, "rgb(0, 0, 255)"],
+    ]);
+    // Frozen numbers keep the one neutral tone, thresholds or not (#8441).
+    await act(async () => {
+      root.render(
+        <MetricSparkline
+          values={[50, 97]}
+          ariaLabel="Disk history"
+          thresholds={{ warning: 90, critical: 95 }}
+          frozen
+        />
+      );
+    });
+    expect(ctorOpts[ctorOpts.length - 1].series[1].stroke).toBe("rgb(128, 128, 128)");
+    styles.mockRestore();
+  });
 });

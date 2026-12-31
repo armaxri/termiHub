@@ -6,6 +6,9 @@ import {
   buildMetricBlocks,
   formatDuration,
   thresholdGuides,
+  thresholdBands,
+  labelledGuides,
+  scaleMinLabel,
   formatAgo,
   formatBlockStats,
   formatHistorySpan,
@@ -273,6 +276,27 @@ describe("severity on the history charts (#9341)", () => {
     expect(thresholdGuides(block("percent", [1]), { warning: 80, critical: 80 })).toEqual([
       { severity: "critical", value: 80 },
     ]);
+  });
+
+  it("shades a band from each threshold up to the next, red to the top (#9937)", () => {
+    const guides = thresholdGuides(block("percent", [1]), { warning: 90, critical: 95 });
+    expect(thresholdBands(guides, 100)).toEqual([
+      { severity: "warning", from: 90, to: 95 },
+      { severity: "critical", from: 95, to: 100 },
+    ]);
+  });
+
+  it("labels both guides only when their labels fit apart (#9937)", () => {
+    const close = thresholdGuides(block("percent", [1]), { warning: 90, critical: 95 });
+    // 5% of a 64 px chart is about 3 px: one band label, the amber one.
+    expect(labelledGuides(close, 0, 100, 64)).toEqual([{ severity: "warning", value: 90 }]);
+    const apart = thresholdGuides(block("percent", [1]), { warning: 50, critical: 80 });
+    expect(labelledGuides(apart, 0, 100, 64)).toEqual(apart);
+  });
+
+  it("labels the bottom of a percent scale 0% and leaves rates unlabelled (#9937)", () => {
+    expect(scaleMinLabel(block("percent", [1]))).toBe("0%");
+    expect(scaleMinLabel(block("rate", [1]))).toBeNull();
   });
 
   it("draws no guides on a rate chart", () => {

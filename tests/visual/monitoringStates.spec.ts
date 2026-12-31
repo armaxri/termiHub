@@ -163,7 +163,8 @@ async function boot(
   page: Page,
   entry: Record<string, unknown>,
   others: Record<string, unknown>[] = [],
-  cpuSeries: number[] = []
+  cpuSeries: number[] = [],
+  theme?: "dark" | "light"
 ): Promise<void> {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => {
@@ -172,6 +173,7 @@ async function boot(
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator(id("sidebar")).waitFor();
+  if (theme) await page.evaluate((t) => window.__visual.applyTheme(t), theme);
   await page.evaluate(
     ({ host, key, stats, patch, extra, cpu }) => {
       const monitor = {
@@ -252,14 +254,21 @@ test.beforeAll(() => {
           situation:
             "View history with 45 readings at 2 s: the span, each scale, latest/peak/avg, " +
             "and the CPU read-out on a point (#9207). Disk 91% is amber in its header, " +
-            "under the 90% and 95% guides, with the legend under the span (#9341).",
+            "in the amber zone, with the legend under the span (#9341, #9937).",
           screenshots: WINDOWS.map((w) => `history--dialog--${w.width}x${w.height}.png`),
         },
         {
           name: "history--critical",
           situation:
-            "View history with Disk at 97%: the header is red, past the 95% guide (#9341).",
+            "View history with Disk at 97%: the header is red, past the 95% guide (#9341), " +
+            "and its line is red in the red zone; CPU climbs into the amber zone and its line " +
+            "turns amber there. One 90% label beside the plot, 100% and 0% on the axis (#9937).",
           screenshots: WINDOWS.map((w) => `history--critical--${w.width}x${w.height}.png`),
+        },
+        {
+          name: "history--critical--light",
+          situation: "The history--critical capture in the light theme (#9937).",
+          screenshots: WINDOWS.map((w) => `history--critical--light--${w.width}x${w.height}.png`),
         },
         {
           name: "history--paused",
@@ -412,8 +421,16 @@ for (const viewport of WINDOWS) {
       await expect(panel.locator(id("monitoring-history-disk-value"))).toHaveClass(
         /ui-progress--warning/
       );
-      await expect(panel.locator(id("monitoring-history-disk-guide-warning"))).toHaveText("90%");
-      await expect(panel.locator(id("monitoring-history-disk-guide-critical"))).toHaveText("95%");
+      // #9937: amber and red zones; the default 90% and 95% share one label beside the plot.
+      await expect(panel.locator(id("monitoring-history-disk-guide-warning"))).toHaveCount(1);
+      await expect(panel.locator(id("monitoring-history-disk-guide-critical"))).toHaveCount(1);
+      await expect(panel.locator(id("monitoring-history-disk-guide-label-warning"))).toHaveText(
+        "90%"
+      );
+      await expect(panel.locator(id("monitoring-history-disk-guide-label-critical"))).toHaveCount(
+        0
+      );
+      await expect(panel.locator(id("monitoring-history-disk-scale-min"))).toHaveText("0%");
       await expect(panel.locator(id("monitoring-history-netRx-guide-warning"))).toHaveCount(0);
       await expect(panel.locator(id("monitoring-thresholds"))).toHaveText(
         "Amber from 90%Red from 95%"
@@ -436,27 +453,36 @@ for (const viewport of WINDOWS) {
     });
 
     // #9341: a critical reading is red in the header, past the critical guide.
-    test("history dialog critical", async ({ page }) => {
-      const cpu = Array.from({ length: 45 }, (_, i) => 20 + ((i * 7) % 30));
-      await boot(
-        page,
-        { ...live, sampleCount: cpu.length, stats: { ...STATS, diskUsedPercent: 97 } },
-        [],
-        cpu
-      );
-      await page.locator(inBar("monitoring-host")).first().click();
-      await page.locator(id("monitoring-history-open")).click();
-      const panel = page.locator(id("monitoring-history-panel"));
-      await panel.waitFor();
-      await expect(panel.locator(id("monitoring-history-disk-value"))).toHaveClass(
-        /ui-progress--critical/
-      );
-      await expect(panel.locator(id("monitoring-history-memory-value"))).not.toHaveClass(
-        /ui-progress--/
-      );
-      await settle(page);
-      await page.screenshot({ path: join(DIR, `history--critical--${size}.png`) });
-    });
+    // #9937: the line is red in the red zone; CPU climbs through the amber one.
+    for (const theme of ["dark", "light"] as const) {
+      const suffix = theme === "dark" ? "" : "--light";
+      test(`history dialog critical ${theme}`, async ({ page }) => {
+        const cpu = Array.from({ length: 45 }, (_, i) =>
+          i < 37 ? 20 + ((i * 7) % 30) : 60 + (i - 37) * 5
+        );
+        await boot(
+          page,
+          { ...live, sampleCount: cpu.length, stats: { ...STATS, diskUsedPercent: 97 } },
+          [],
+          cpu,
+          theme
+        );
+        await page.locator(inBar("monitoring-host")).first().click();
+        await page.locator(id("monitoring-history-open")).click();
+        const panel = page.locator(id("monitoring-history-panel"));
+        await panel.waitFor();
+        await expect(panel.locator(id("monitoring-history-disk-value"))).toHaveClass(
+          /ui-progress--critical/
+        );
+        await expect(panel.locator(id("monitoring-history-memory-value"))).not.toHaveClass(
+          /ui-progress--/
+        );
+        await expect(panel.locator(id("monitoring-history-disk-scale"))).toHaveText("100%");
+        await expect(panel.locator(id("monitoring-history-disk-scale-min"))).toHaveText("0%");
+        await settle(page);
+        await page.screenshot({ path: join(DIR, `history--critical${suffix}--${size}.png`) });
+      });
+    }
 
     // #9341: a paused monitor's history says so, frozen, and never "now".
     test("history dialog paused", async ({ page }) => {
