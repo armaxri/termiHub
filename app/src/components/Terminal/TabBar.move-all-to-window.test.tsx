@@ -95,6 +95,7 @@ describe("TabBar — Move panel to window ▸ (#8685)", () => {
     const tabId = useAppStore.getState().addTab("only", "local");
     renderBar(layoutState().activePanelId!);
     await openMenu(tabId);
+    if (q("tab-context-move-to")) await openSubmenu("tab-context-move-to");
     expect(q("tab-context-move-all-window")).toBeNull();
   });
 
@@ -107,9 +108,10 @@ describe("TabBar — Move panel to window ▸ (#8685)", () => {
 
     renderBar(panelId);
     await openMenu(first);
-    // Named for the panel, apart from the whole-window "Move all tabs to window"
-    // (#9421, #9476).
-    expect(q("tab-context-move-all-window")?.textContent?.trim()).toBe("Move panel to window");
+    // A row of "Move to ▸" (#9916), named for the panel, apart from the
+    // whole-window "Move all tabs to window" (#9421, #9476).
+    await openSubmenu("tab-context-move-to");
+    expect(q("tab-context-move-all-window")?.textContent?.trim()).toBe("Whole panel to window");
     await openSubmenu("tab-context-move-all-window");
     expect(q("tab-context-move-all-window-new")?.textContent).toContain("New window");
     expect(q("tab-context-move-all-window-main")?.textContent).toContain("current");

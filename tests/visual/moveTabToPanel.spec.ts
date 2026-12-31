@@ -52,21 +52,21 @@ async function bootSplit(page: Page): Promise<string> {
   return leftTab;
 }
 
-test.describe("Move to panel ▸ (#6750)", () => {
+test.describe("Move to ▸ lists the panels (#6750, #9916)", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
   test("lists the other panel by place and active tab, inside the window", async ({ page }) => {
     const leftTab = await bootSplit(page);
     await page.locator(`[data-testid="tab-${leftTab}"]`).click({ button: "right" });
-    const trigger = page.locator("[data-testid=tab-context-move-panel]");
+    const trigger = page.locator("[data-testid=tab-context-move-to]");
     await trigger.hover();
-    const submenu = page.locator("[data-testid=tab-context-move-panel-submenu]");
+    const submenu = page.locator("[data-testid=tab-context-move-to-submenu]");
     await submenu.waitFor();
     await settle(page);
 
-    const items = submenu.locator('[role="menuitem"]');
+    const items = submenu.locator('[data-testid^="tab-context-move-panel-"]');
     await expect(items).toHaveCount(1);
-    await expect(items.first()).toContainText("Right");
+    await expect(items.first()).toContainText("Right panel");
     await expect(items.first()).toContainText("logs");
 
     const box = (await submenu.boundingBox())!;

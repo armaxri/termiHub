@@ -22,13 +22,13 @@ const ROW_TAGS = ["MenuItem", "MenuCheckboxItem", "MenuRadioItem", "ContextMenuI
 
 /**
  * Rows allowed to show a key under another name, as `file → actions`: submenu
- * target rows, whose parent item names the action ("Move to panel ▸ Left",
- * "Move to window ▸ New window"), and the gear menu's release notes row,
+ * target rows, whose parent item names the action ("Move to ▸ Right panel",
+ * #9916; "Move to window ▸ New window"), and the gear menu's release notes row,
  * which names the version it opens ("Release notes for v0.1.0", #9777).
  * Every other menu is named by its action (#8743).
  */
 const EXEMPT: Readonly<Record<string, readonly string[]>> = {
-  "Terminal/TabManagementMenu.tsx": ["`move-tab-to-panel-${target.direction}`"],
+  "Terminal/MoveToSubmenu.tsx": ["`move-tab-to-panel-${target.direction}`"],
   "ActivityBar/ActivityBar.tsx": ["release-notes"],
 };
 

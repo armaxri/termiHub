@@ -98,6 +98,17 @@ function menuItem(testId: string): HTMLElement | null {
   return document.querySelector(`[data-testid="${testId}"]`);
 }
 
+/** Open "Move to ▸" (#9916), where the destinations are. */
+async function openMoveTo() {
+  const trigger = menuItem("tab-context-move-to");
+  if (!trigger) return;
+  await act(async () => {
+    trigger.focus();
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  });
+  await flushAsync();
+}
+
 async function select(testId: string) {
   const item = menuItem(testId) as HTMLElement;
   await act(async () => {
@@ -205,6 +216,7 @@ describe("TabBar — move a tab with the keyboard (#4329)", () => {
   it("Move to new panel splits the tab out to the right", async () => {
     render(THREE());
     await openMenu("t3");
+    await openMoveTo();
     await select("tab-context-move-new-panel");
     expect(splitPanelWithTab).toHaveBeenCalledWith("t3", PANEL_ID, PANEL_ID, "right");
   });
@@ -212,6 +224,7 @@ describe("TabBar — move a tab with the keyboard (#4329)", () => {
   it("hides Move to new panel when the tab is alone in its panel", async () => {
     render([makeTab("t1", true)]);
     await openMenu("t1");
+    await openMoveTo();
     expect(menuItem("tab-context-move-new-panel")).toBeNull();
   });
 
