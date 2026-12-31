@@ -632,7 +632,7 @@ it. When a chip has focus:
 
 With two or more panels open, a tab moves into another panel without dragging:
 
-- The tab's context menu has **Move to panel ▸**, which lists the other panels
+- The tab's context menu has **Move to ▸**, which lists the other panels
   by where they sit ("Right", "Top left", or "Pane 3" when two share a place)
   and the tab each one shows.
 - **Move tab to panel left / right / above / below** move the active tab from

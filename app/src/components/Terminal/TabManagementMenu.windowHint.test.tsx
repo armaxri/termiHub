@@ -48,7 +48,8 @@ function openWindowSubmenu() {
       new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })
     );
   });
-  const trigger = q("tab-context-move-window")!;
+  // The destinations are in "Move to ▸" (#9916).
+  const trigger = q("tab-context-move-to")!;
   act(() => trigger.focus());
   act(() => {
     trigger.dispatchEvent(

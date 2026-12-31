@@ -65,7 +65,8 @@ function openMenu() {
 }
 
 function openPanelSubmenu() {
-  const trigger = q("tab-context-move-panel")!;
+  // The destinations are in "Move to ▸" (#9916).
+  const trigger = q("tab-context-move-to")!;
   act(() => trigger.focus());
   act(() => {
     trigger.dispatchEvent(
@@ -115,16 +116,18 @@ describe("tab menu shortcut hints (#7173)", () => {
 
   it("shows Move to new window's key only once it is bound", () => {
     openMenu();
+    openPanelSubmenu();
     expect(getActionAccelerator("move-tab-to-new-window")).toBeNull();
     expect(shortcut("tab-context-move-new-window")).toBeUndefined();
     act(() => root.unmount());
     root = createRoot(container);
     setOverride("move-tab-to-new-window", { key: "N", ctrl: true, alt: true });
     openMenu();
+    openPanelSubmenu();
     expect(shortcut("tab-context-move-new-window")).toBe("Ctrl+Alt+N");
   });
 
-  it("shows a panel's direction key in Move to panel, when it is bound", () => {
+  it("shows a panel's direction key in Move to, when it is bound", () => {
     setOverride("move-tab-to-panel-right", { key: "ArrowRight", ctrl: true, alt: true });
     openMenu();
     openPanelSubmenu();

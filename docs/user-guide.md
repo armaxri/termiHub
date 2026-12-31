@@ -431,8 +431,13 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   stops the flash and the window mark, and a tab that is not shown still gets its bell mark.
 - **Right-click** inside a terminal for Copy selection (off until you select text; on a link, path
   or marked command, whose own copy rows lead the menu, it shows only while text is selected),
-  Paste, Select all, Find in terminal, Split right and Split down, then the same items as the tab menu, in the same order and words. Only the Move
+  Paste, Select all, Find in terminal, Split right and Split down, then the same items as the tab
+  menu, in the same order and words. Only the move
   items and the bulk closes are left out.
+- The tab menu has **Move left** and **Move right**, with their keys, and one **Move to ▸** row.
+  **Move to ▸** lists every place the tab can go: **New panel** and the other panels, **New tab
+  group** and the other groups, **New window** and the other windows, and **Whole panel to window
+  ▸** for every tab of the panel. Each row shows its shortcut when it has one.
 - When a session has ended, dropped or failed, both menus offer **Reconnect** (or **Restart** for a
   local shell) at the top of the tab's items, the same action as the button in the terminal.
 - Each item shows its keyboard shortcut, including any you rebound.
@@ -547,7 +552,7 @@ command palette, and every shortcut is a default you can rebind under **Settings
 - **Drag a tab** to the edge of a panel to split there with that tab. While you drag, the
   highlighted area says what the drop does: **Split right**, **Split down** (and left/up), or
   **Move here**. A panel shows no edge for a split it has no room for.
-- Right-click a tab for **Move to new panel**, or a connection for **Connect in new panel**.
+- Right-click a tab for **Move to ▸ New panel**, or a connection for **Connect in new panel**.
 - Splits can be nested (horizontal within vertical and vice versa).
 
 ### Move between panels
@@ -561,7 +566,7 @@ has a frame around it and a tinted tab strip. Click a panel to make it active, o
 Moving a tab keeps its session running.
 
 - Drag a tab into another panel's tab strip, or onto the panel (**Move here**).
-- Right-click a tab and choose **Move to panel ▸**. It lists the other panels by where they sit
+- Right-click a tab and choose **Move to ▸**. It lists the other panels by where they sit
   and the tab each one shows.
 - **Move tab to panel left / right / above / below** move the active tab: `Option+Shift+Cmd+<Arrow>`
   on macOS, unbound on Windows/Linux.
@@ -654,9 +659,8 @@ sessions in a hidden group keep running, so switching groups never disconnects a
   fit move into an "N more" menu.
 - **Drag a tab onto a chip** to move it into that group. Hold it over the chip for half a second
   and termiHub switches to the group, so you can drop the tab on a panel edge there.
-- **Right-click a tab → Move to tab group** moves it without dragging: the submenu lists the other
-  groups, with their color dot, then **New tab group**. With one group the item reads **Move to
-  new tab group**. **Move tab to tab group…** in the command palette does the same for the
+- **Right-click a tab → Move to ▸** moves it without dragging: the submenu lists **New tab
+  group**, then the other groups with their color dot. **Move tab to tab group…** in the command palette does the same for the
   active tab; it has no key by default, and you can bind one under **Settings → Keyboard**. The
   group the tab moved to is shown with the tab active.
 - Closing a group (its ×, Delete on the focused chip, `Cmd+Shift+W` / `Ctrl+Shift+F4`) asks
@@ -681,8 +685,8 @@ running: nothing reconnects, and the scrollback comes along.
   title shows its name after the active tab ("build-server — Window 2 — termiHub"), so the macOS
   Window menu, Mission Control, Alt+Tab and the taskbar tell the windows apart. The status bar
   shows the name too.
-- **Right-click a tab → Move tab to new window** moves it into a new window. With more than one window
-  open, **Move tab to window** lists the other windows as destinations, each with its active tab and
+- **Right-click a tab → Move to ▸ New window** moves it into a new window. With more than one window
+  open, **Move to ▸** also lists the other windows as destinations, each with its active tab and
   tab count. From the keyboard, **Move tab to window…** in the command palette lists **New window**
   and the other windows the same way, and moves the current tab to the one you pick.
 - **Merge a window into another**: **Move all tabs to window** in the gear menu, or
@@ -691,7 +695,7 @@ running: nothing reconnects, and the scrollback comes along.
 - **Drag a tab out of the window**: released over another termiHub window, it moves into that
   window; released over the desktop, it opens in a new window at the pointer.
 - **Move several tabs at once**: right-click a tab group's chip and choose **Move group to
-  window**, or right-click a tab in a split and choose **Move panel to window** to move every tab
+  window**, or right-click a tab in a split and choose **Move to ▸ Whole panel to window** to move every tab
   of its panel. Both offer **New window** and the other open windows. A group that moves out
   closes in the window it left and opens in the other window as a group with the same name, color
   and split panels, even when that window already has a group with that name. If some tabs cannot

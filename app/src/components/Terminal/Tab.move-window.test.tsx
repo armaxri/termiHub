@@ -74,7 +74,20 @@ function openMenu() {
   act(() => {
     trigger!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
   });
+  // The window moves are in "Move to ▸" (#9916); open it when it is there.
+  const moveTo = document.querySelector<HTMLElement>('[data-testid="tab-context-move-to"]');
+  if (!moveTo) return;
+  act(() => moveTo.focus());
+  act(() => {
+    moveTo.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true })
+    );
+  });
 }
+
+/** The listed windows other than the current one (#9916: rows of "Move to ▸"). */
+const windowRow = (label: string) =>
+  document.querySelector(`[data-testid="tab-context-move-window-${label}"]`);
 
 describe("Tab — Move to window commands (#1901)", () => {
   let root: Root | null = null;
@@ -106,32 +119,22 @@ describe("Tab — Move to window commands (#1901)", () => {
     expect(onMoveToNewWindow).toHaveBeenCalledOnce();
   });
 
-  it("hides the 'Move to window ▸' submenu when only the current window exists", () => {
+  it("lists no windows when only the current window exists", () => {
     root = renderTab({ windows: [{ label: "main" }], currentWindowLabel: "main" });
     openMenu();
-    expect(document.querySelector('[data-testid="tab-context-move-window"]')).toBeNull();
+    expect(windowRow("main")).toBeNull();
     // The direct tear-out command is still present.
     expect(document.querySelector('[data-testid="tab-context-move-new-window"]')).not.toBeNull();
   });
 
-  it("shows the 'Move to window ▸' submenu trigger once another window exists", () => {
+  it("lists the windows once another window exists, the current one marked", () => {
     root = renderTab({
       windows: [{ label: "main" }, { label: "win-1" }],
       currentWindowLabel: "main",
     });
     openMenu();
-    expect(document.querySelector('[data-testid="tab-context-move-window"]')).not.toBeNull();
-  });
-
-  it("names the submenu as the palette's Move tab to window… does (#9476)", () => {
-    root = renderTab({
-      windows: [{ label: "main" }, { label: "win-1" }],
-      currentWindowLabel: "main",
-    });
-    openMenu();
-    expect(
-      document.querySelector('[data-testid="tab-context-move-window"]')?.textContent?.trim()
-    ).toBe("Move tab to window");
+    expect(windowRow("win-1")).not.toBeNull();
+    expect(windowRow("main")?.textContent).toContain("current");
   });
 
   it("offers Move commands on a settings tab too (#7061)", () => {
@@ -141,7 +144,7 @@ describe("Tab — Move to window commands (#1901)", () => {
     });
     openMenu();
     expect(document.querySelector('[data-testid="tab-context-move-new-window"]')).not.toBeNull();
-    expect(document.querySelector('[data-testid="tab-context-move-window"]')).not.toBeNull();
+    expect(windowRow("win-1")).not.toBeNull();
   });
 
   it("omits Move commands when the kind cannot be moved (#7061)", () => {
@@ -151,6 +154,6 @@ describe("Tab — Move to window commands (#1901)", () => {
     });
     openMenu();
     expect(document.querySelector('[data-testid="tab-context-move-new-window"]')).toBeNull();
-    expect(document.querySelector('[data-testid="tab-context-move-window"]')).toBeNull();
+    expect(windowRow("win-1")).toBeNull();
   });
 });

@@ -21,6 +21,7 @@ import {
   subscribeBroadcast,
 } from "./broadcastRegion";
 import type { ConnectionFolder } from "../../../app/src/types/connection";
+import type { WindowInfo } from "../../../app/src/types/window";
 import type { OsAuthInfo } from "../../../app/src/types/credential";
 import type { UnlockCredentialStoreError } from "../../../app/src/types/generated/UnlockCredentialStoreError";
 import { t } from "../../../app/src/i18n/catalog";
@@ -100,6 +101,8 @@ export interface VisualScenario {
   serverActivity?: unknown;
   /** Answer `get_service_events` with these, by service id (#6028, slice 9). */
   serviceEvents?: Record<string, unknown[]>;
+  /** The open windows `list_windows` reports (#9916); only "main" when omitted. */
+  windows?: WindowInfo[];
   /**
    * The lab agent is expanded with a small folder tree, for the shared filter
    * on agent folders and its highlight (#6848).
@@ -2024,7 +2027,7 @@ export function handleCommand(cmd: string, args: Args): unknown {
     case "get_embedded_server_activity":
       return activitySince(scenario.serverActivity, Number(args?.sinceSeq ?? 0));
     case "list_windows":
-      return [{ label: "main", tabCount: 0 }];
+      return scenario.windows ?? [{ label: "main", tabCount: 0 }];
     case "list_session_owners":
       return {};
     case "get_shell_integration_status":
