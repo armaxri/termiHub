@@ -443,7 +443,7 @@ describe("PluginCatalogSettings", () => {
     fetchIndexMock.mockResolvedValueOnce(result([]));
     render();
     await click("plugin-catalog-load");
-    expect(q("plugin-catalog-empty")!.textContent).toContain("lists no plugins yet");
+    expect(q("plugin-catalog-empty")!.textContent).toContain("No plugins in this index yet");
 
     fetchIndexMock.mockRejectedValueOnce("could not fetch the plugin index: HTTP 404");
     await click("plugin-catalog-load");

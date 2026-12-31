@@ -86,6 +86,7 @@ export function AgentExternalFilesSettings({ files, onChange }: AgentExternalFil
     <div className="settings-panel__category" data-testid="agent-external-files">
       <ExternalFileList
         files={files}
+        emptyHint="Use Add path to load connections from a JSON file on the remote host."
         heading="External connection files"
         intro="Load shared connection configs from files on the remote host (e.g. from a git repo). Paths are absolute paths on the remote machine. Changes take effect on next reconnect."
         addControl={addControl}

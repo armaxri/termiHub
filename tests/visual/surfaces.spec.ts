@@ -986,7 +986,7 @@ for (const win of WINDOWS) {
       await browse.waitFor();
       await expect(browse.getByRole("heading", { name: "Add a plugin" })).toBeInViewport();
       const settingsEmpty = page.locator("[data-testid=plugin-settings-empty]");
-      await expect(settingsEmpty).toContainText("No plugins installed yet.");
+      await expect(settingsEmpty).toContainText("No plugins yet");
       await expect(settingsEmpty).toContainText(
         "Add one with Browse, From file or From URL below."
       );

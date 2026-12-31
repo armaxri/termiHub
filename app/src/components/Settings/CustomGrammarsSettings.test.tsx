@@ -77,7 +77,7 @@ describe("CustomGrammarsSettings", () => {
 
   it("shows empty state when no grammars are imported", () => {
     render();
-    expect(container.textContent).toContain("No custom grammars imported.");
+    expect(container.textContent).toContain("No custom grammars yet");
   });
 
   it("shows import button", () => {
@@ -222,7 +222,7 @@ describe("CustomGrammarsSettings", () => {
 
     const settings = currentSettingsView();
     expect(settings.customLanguageGrammars ?? []).toHaveLength(0);
-    expect(container.textContent).toContain("No custom grammars imported.");
+    expect(container.textContent).toContain("No custom grammars yet");
   });
 
   it("hides content when customLanguageGrammars not in visibleFields", () => {

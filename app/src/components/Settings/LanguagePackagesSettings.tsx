@@ -7,7 +7,16 @@ import {
   type LanguagePackageInfo,
 } from "@/utils/monacoLanguagePackages";
 import { registerAdditionalLanguagePackages } from "@/utils/monacoCustomLanguages";
-import { Badge, Button, Chip, Tooltip, EmptyState, SearchInput, ListRow } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  Chip,
+  Tooltip,
+  EmptyState,
+  ListEmptyState,
+  SearchInput,
+  ListRow,
+} from "@/components/ui";
 import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
@@ -194,7 +203,11 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
               })}
 
               {installedPackages.length === 0 && (
-                <EmptyState variant="panel" title="No additional packages installed." />
+                <ListEmptyState
+                  title="No additional packages yet"
+                  hint="Install one from Available packages below to highlight more languages."
+                  data-testid="lang-pkg-installed-empty"
+                />
               )}
             </ul>
           </div>

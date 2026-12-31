@@ -123,7 +123,7 @@ describe("FileTypeSettings", () => {
 
   it("shows empty state when no custom mappings are configured", async () => {
     await render();
-    expect(container.textContent).toContain("No custom mappings configured.");
+    expect(container.textContent).toContain("No custom mappings yet");
   });
 
   it("shows add inputs and button", async () => {

@@ -11,7 +11,7 @@ import {
   setNativePluginsEnabled,
 } from "@/services/api";
 import type { InstalledPlugin, NativePluginTrust } from "@/types/plugin";
-import { ConfirmDialog, EmptyState, Toggle, toast } from "@/components/ui";
+import { ConfirmDialog, ListEmptyState, Toggle, toast } from "@/components/ui";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { SettingsField } from "./SettingsField";
@@ -281,9 +281,9 @@ export function NativePluginGateSettings() {
         </p>
 
         {nativePlugins.length === 0 ? (
-          <EmptyState
-            variant="panel"
-            title="No native plugins installed."
+          <ListEmptyState
+            title="No native plugins yet"
+            hint="A native plugin you install is listed here for you to trust."
             data-testid="native-plugins-empty"
           />
         ) : (

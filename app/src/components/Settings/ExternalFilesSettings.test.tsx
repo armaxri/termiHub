@@ -190,12 +190,12 @@ describe("ExternalFilesSettings", () => {
 
     expect(query("external-files-create-error")?.textContent).toContain("disk full");
     expect(container.querySelector(".settings-panel__create-prompt")).not.toBeNull();
-    expect(container.textContent).toContain("No external connection files configured.");
+    expect(container.textContent).toContain("No external connection files yet");
   });
 
   it("shows the empty state when no external files are configured", () => {
     render();
-    expect(container.textContent).toContain("No external connection files configured.");
+    expect(container.textContent).toContain("No external connection files yet");
   });
 
   // #9679: the list is the shared ExternalFileList the agent editor also draws.
@@ -248,7 +248,7 @@ describe("ExternalFilesSettings", () => {
         (query("external-file-remove") as HTMLButtonElement).click();
       });
       expect(query("external-file-row")).toBeNull();
-      expect(container.textContent).toContain("No external connection files configured.");
+      expect(container.textContent).toContain("No external connection files yet");
     });
   });
 

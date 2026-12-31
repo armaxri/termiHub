@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ChevronDown, ChevronUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { AppSettings } from "@/types/connection";
 import type { HighlightRule } from "@/types/syntaxHighlighting";
-import { Button, Checkbox, Toggle, EmptyState, ListRow } from "@/components/ui";
+import { Button, Checkbox, Toggle, ListEmptyState, ListRow } from "@/components/ui";
 import { BUILTIN_RULES, getThemedRuleColor } from "@/services/syntaxHighlightingRules";
 import {
   DEFAULT_HIGHLIGHTING_ENABLED,
@@ -171,8 +171,9 @@ export function SyntaxHighlightingSettings({
         </div>
 
         {customRules.length === 0 && editor?.mode !== "new" ? (
-          <EmptyState
-            title="No custom rules yet. Add one to highlight your own patterns."
+          <ListEmptyState
+            title="No custom rules yet"
+            hint="Use Add rule to highlight your own patterns in every terminal."
             data-testid="syntax-custom-rules-empty"
           />
         ) : null}
