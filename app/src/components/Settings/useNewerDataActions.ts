@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { useAppStore } from "@/store/appStore";
-import { openUpdatesPage } from "@/components/UpdateNotification/openUpdatesPage";
+import { checkForUpdatesAndOpen } from "@/components/UpdateNotification/openUpdatesPage";
 import { getConfigDir, localOpenFolder } from "@/services/api";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendWarn } from "@/utils/frontendLog";
@@ -26,16 +25,12 @@ export interface NewerDataActions {
  * (#9370), so every "Show in folder" there opens and fails the same way.
  */
 export function useNewerDataActions(): NewerDataActions {
-  const checkForUpdates = useAppStore((s) => s.checkForUpdates);
   const [folderError, setFolderError] = useState<string | null>(null);
 
   // The same manual check as About ▸ Check for updates; Settings ▸ Updates,
   // the one home of Updates, then shows its result with the download or
   // install action (#8409, #9373).
-  const getLatest = () => {
-    void checkForUpdates(true);
-    openUpdatesPage();
-  };
+  const getLatest = checkForUpdatesAndOpen;
 
   const showDataFolder = async (folder?: string) => {
     setFolderError(null);
