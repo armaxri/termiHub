@@ -26,6 +26,7 @@ import { flushPendingDeletes } from "@/utils/undoableDelete";
 import { useDeletedMonitors } from "./monitorDelete";
 import { withTooltip } from "@/test/tooltip";
 import { useMonitorShowRequest } from "./monitorShowRequest";
+import { chooseOpenMenuItem, openRowMenuByTestId } from "@/test/monitorRowMenu";
 
 vi.mock("@/services/networkApi", () => ({
   networkHttpMonitorStart: vi.fn(() => Promise.resolve("mon-1")),
@@ -105,8 +106,9 @@ describe("HttpMonitorPanel — pause/resume + stop vs remove (#1147 gaps #5, #6)
     expect(
       container.querySelector('[aria-label="Pause monitoring https://example.com"]')
     ).not.toBeNull();
+    // Delete… is the "…" menu's (#9934).
     expect(
-      container.querySelector('[aria-label="Delete monitor https://example.com"]')
+      container.querySelector('[aria-label="More actions for https://example.com"]')
     ).not.toBeNull();
   });
 
@@ -160,11 +162,9 @@ describe("HttpMonitorPanel — pause/resume + stop vs remove (#1147 gaps #5, #6)
     const resumeBtn = container.querySelector<HTMLButtonElement>(
       '[data-testid="http-monitor-resume"]'
     );
-    const removeBtn = container.querySelector<HTMLButtonElement>(
-      '[data-testid="http-monitor-delete"]'
-    );
+    const moreBtn = container.querySelector<HTMLButtonElement>('[data-testid="http-monitor-more"]');
     expect(resumeBtn?.getAttribute("aria-label")).toBe("Start monitoring https://example.com");
-    expect(removeBtn?.getAttribute("aria-label")).toBe("Delete monitor https://example.com");
+    expect(moreBtn?.getAttribute("aria-label")).toBe("More actions for https://example.com");
 
     await act(async () => {
       resumeBtn!.click();
@@ -172,9 +172,8 @@ describe("HttpMonitorPanel — pause/resume + stop vs remove (#1147 gaps #5, #6)
     await flush();
     expect(networkHttpMonitorResume).toHaveBeenCalledWith("mon-1");
 
-    await act(async () => {
-      removeBtn!.click();
-    });
+    await openRowMenuByTestId("http-monitor-more");
+    await chooseOpenMenuItem("http-monitor-delete");
     // The one delete flow asks first (#7909).
     await act(async () => {
       document.querySelector<HTMLButtonElement>('[data-testid="confirm-delete-confirm"]')!.click();
@@ -190,11 +189,8 @@ describe("HttpMonitorPanel — pause/resume + stop vs remove (#1147 gaps #5, #6)
     vi.mocked(networkHttpMonitorList).mockResolvedValue([makeMonitor("mon-1")]);
     await renderPanel();
 
-    await act(async () => {
-      container
-        .querySelector<HTMLButtonElement>('[aria-label="Delete monitor https://example.com"]')!
-        .click();
-    });
+    await openRowMenuByTestId("http-monitor-more");
+    await chooseOpenMenuItem("http-monitor-delete");
     expect(document.querySelector('[data-testid="confirm-delete-dialog"]')!.textContent).toContain(
       "Its recorded checks are deleted with it."
     );

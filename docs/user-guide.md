@@ -1129,9 +1129,11 @@ What each tool adds:
   which name it asked.
 - **HTTP monitor** keeps checking a URL in the background. A monitor that goes down shows a toast
   and a badge on the Network tools icon until it answers again or you open it. Monitors are listed
-  in the Network tools view; open one to see its checks, with **Edit**, **Pause**, **Start**,
-  **Stop** and **Delete** above them, its response-time chart (a dashed line marks a check that
-  got no response) and how many checks failed. A monitor whose last check failed says why on its
+  in the Network tools view; open one to see it: its page and tab carry its name and state, and
+  its checks have **Edit**, **Pause**, **Start** and **Stop** above them, with **Delete…** in the
+  **…** menu, its response-time chart (a dashed line marks a check that got no response) and how
+  many checks failed. The monitor form is laid out like a service editor: **Save and start** stays
+  at the bottom of the page, on screen in a small window too. A monitor whose last check failed says why on its
   row, with **Edit…** and **Start**.
 - **Wake-on-LAN** sends a magic packet and keeps a list of **Saved devices**. Wake-on-LAN gets
   no reply, so a send only says the packet was sent: the device may take a minute to start. A

@@ -385,6 +385,9 @@ class TestHistoryRestart(
         # Remove drops the monitor and its recorded checks. It asks through the
         # shared delete confirmation first (#7909); left open, its overlay
         # blocks the cleanup's clicks (#7970).
+        # Delete… is the open monitor's "…" menu's danger item (#9934).
+        self.driver.click("http-monitor-more")
+        self.wait(lambda: self.driver.exists("http-monitor-delete"), what="the monitor's menu")
         self.driver.click("http-monitor-delete")
         self.confirm_delete("the delete-monitor confirm dialog")
         self.wait(

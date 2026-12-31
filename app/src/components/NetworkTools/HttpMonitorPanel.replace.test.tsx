@@ -113,7 +113,8 @@ describe("save and start (round 2)", () => {
     // The same monitor: no new one, none deleted.
     expect(start).not.toHaveBeenCalled();
     expect(remove).not.toHaveBeenCalled();
-    expect(q("http-monitor-title")?.textContent).toBe("HTTP monitor");
+    // The page is headed by the open monitor now, with its state (#9934).
+    expect(q("http-monitor-page-subtitle")?.textContent).toMatch(/^HTTP monitor · /);
     expect(q("http-monitor-saved")?.textContent).toContain("Saved and started “Cloud status”.");
   });
 });
