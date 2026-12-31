@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ArrowRight, FileWarning, LoaderCircle, Power, Save, Trash2 } from "lucide-react";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
+import { useConnectionTypeName } from "@/utils/connectionTypeDisplayName";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Badge, Button, type BadgeTone } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -332,6 +333,8 @@ function SessionRow({
   // activity is not repeated beside the type (#6889).
   const closing = action === "close" && !session.starting;
   const activity = closing ? null : windowCloseActivityLabel(session);
+  // The kind as the palette names it, never the raw type id (#9945).
+  const typeName = useConnectionTypeName();
   return (
     <CloseLossRow
       data-testid="close-loss-session-row"
@@ -339,7 +342,7 @@ function SessionRow({
       name={<CutName text={session.title} tooltip />}
       type={
         <>
-          {session.connectionType}
+          {typeName(session.connectionType)}
           {activity && (
             <span
               className={`close-loss__row-activity close-loss__row-activity--${session.activity?.state}`}

@@ -233,6 +233,27 @@ describe("FleetOnboardDialog", () => {
     expect(labels.some((l) => l.includes("local-box"))).toBe(false);
   });
 
+  it("names each template's type as the palette does, never the raw id (#9945)", async () => {
+    useAppStore.setState({
+      connectionTypes: [
+        { ...typeInfo("ssh", ["host", "port", "username"]), displayName: "SSH" },
+        { ...typeInfo("acme:modbus", ["host", "port"]), displayName: "Modbus TCP" },
+      ],
+    });
+    await renderWith(
+      [
+        sshConnection("ssh-box"),
+        { id: "mb", name: "plc-box", folderId: null, config: { type: "acme:modbus", config: {} } },
+      ],
+      [{ host: "web1.internal", label: "Web 1" }]
+    );
+
+    openSelect("fleet-onboard-template");
+    const labels = optionLabels();
+    expect(labels).toContain("ssh-box (SSH)");
+    expect(labels).toContain("plc-box (Modbus TCP)");
+  });
+
   it("shows the empty state when no host-based template exists", async () => {
     useAppStore.setState({ connectionTypes: [typeInfo("local", ["shell"])] });
     await renderWith(

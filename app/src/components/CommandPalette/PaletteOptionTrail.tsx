@@ -4,7 +4,7 @@ import type { TerminalTab } from "@/types/terminal";
 import type { TabMark } from "@/utils/tabStatus";
 import type { TabActivity } from "@/components/Terminal/tabActivity";
 import { favoriteToggleLabel } from "@/utils/connectionFavorites";
-import { connectTypeLabel } from "@/utils/connectStages";
+import { connectionTypeName } from "@/utils/connectionTypeDisplayName";
 import { AGENT_ROW_ACTIONS } from "@/components/Sidebar/AgentNode/agentRowAction";
 import { automationHotkeyTexts } from "@/components/AutomationSidebar/automationRowInfo";
 import { t, tf } from "@/i18n/catalog";
@@ -35,14 +35,6 @@ interface PaletteOptionTrailProps {
   context: PaletteTrailContext;
   /** The id of the "Alt+Enter: new session" hint, when the row offers it (#7930). */
   anotherId: string | undefined;
-}
-
-/**
- * A connection type's own name ("SSH", "Local shell"), sentence case like the
- * rest (#6183): the registry's, else the shared label, never the raw id (#8737).
- */
-function typeName(types: readonly ConnectionTypeInfo[], typeId: string): string {
-  return types.find((ct) => ct.typeId === typeId)?.displayName ?? connectTypeLabel(typeId);
 }
 
 /**
@@ -199,7 +191,7 @@ export function PaletteOptionTrail({
       return (
         <ConnectionTrail
           entry={entry}
-          kind={typeName(context.connectionTypes, entry.details.sessionType)}
+          kind={connectionTypeName(context.connectionTypes, entry.details.sessionType)}
           on={tf("agent.palette.on", { agent: entry.agentName })}
           anotherId={anotherId}
         />
@@ -210,7 +202,7 @@ export function PaletteOptionTrail({
       ) : (
         <ConnectionTrail
           entry={entry}
-          kind={typeName(context.connectionTypes, entry.connection.config.type)}
+          kind={connectionTypeName(context.connectionTypes, entry.connection.config.type)}
           anotherId={anotherId}
         />
       );

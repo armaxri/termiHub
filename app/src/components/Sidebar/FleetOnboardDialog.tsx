@@ -22,6 +22,7 @@ import {
 } from "@/services/sshConfigImport";
 import { buildTemplatedConnections, isHostTemplate } from "@/services/fleetOnboard";
 import { compareNames } from "@/utils/locale";
+import { connectionTypeName } from "@/utils/connectionTypeDisplayName";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import { pathBaseName } from "@/services/importLocalPaths";
@@ -37,6 +38,11 @@ interface FleetOnboardDialogProps {
   sourceLabel: string;
   /** The file the rows were read from, named above the list (import-1, #7524). */
   sourcePath?: string;
+}
+
+/** A template option: its name, then its type's display name when it has one (#9945). */
+function templateLabel(name: string, typeName: string): string {
+  return typeName ? `${name} (${typeName})` : name;
 }
 
 /** One-line summary of a row's per-host overrides, or "" when it inherits all. */
@@ -97,9 +103,12 @@ export function FleetOnboardDialog({
   const templateOptions = useMemo(
     () =>
       templateCandidates
-        .map((c) => ({ value: c.id, label: `${c.name} (${c.config.type})` }))
+        .map((c) => ({
+          value: c.id,
+          label: templateLabel(c.name, connectionTypeName(connectionTypes, c.config?.type)),
+        }))
         .sort((a, b) => compareNames(a.label, b.label)),
-    [templateCandidates]
+    [templateCandidates, connectionTypes]
   );
   const folderOptions = useMemo(() => importFolderOptions(folders), [folders]);
 
