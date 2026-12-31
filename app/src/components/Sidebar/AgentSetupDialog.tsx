@@ -74,6 +74,7 @@ import {
 } from "./agentSetupProgress";
 
 import { previousAgentSetupChoices, rememberAgentSetupChoices } from "./agentSetupChoices";
+import { agentSystemLine, hostSystem } from "./agentSetupSystem";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t } from "@/i18n/catalog";
 
@@ -377,7 +378,7 @@ export function AgentSetupDialog({
       setAllowMismatch(false);
       if (archInfo.buildBranch) setBranchName(archInfo.buildBranch);
       if (!isKnownSuffix(archInfo.archSuffix)) {
-        // No agent is built for this processor: a local binary is the one
+        // No agent is built for this processor: a local file is the one
         // source that can work, so the dialog opens on it (#6793).
         setBinarySource("local");
         setFocusLocalPath(true);
@@ -767,9 +768,11 @@ export function AgentSetupDialog({
   const readyArch = phase.kind === "ready" ? phase : null;
   const systemLine = readyArch && (
     <p className="agent-setup-dialog__system" data-testid="agent-setup-system">
-      {selectedArch !== null
-        ? `For ${ARCH_OPTIONS.find((o) => o.suffix === selectedArch)!.system}`
-        : `Detected ${readyArch.archInfo.os} on ${readyArch.archInfo.arch}`}
+      {agentSystemLine(
+        selectedArch !== null
+          ? ARCH_OPTIONS.find((o) => o.suffix === selectedArch)!.system
+          : hostSystem(readyArch.archInfo.os, readyArch.archInfo.arch)
+      )}
     </p>
   );
   const sourceField = (
@@ -1038,7 +1041,7 @@ export function AgentSetupDialog({
                     data-testid="agent-setup-arch-select"
                   />
                   <span className="agent-setup-dialog__arch-hint">
-                    Detected: {phase.archInfo.os} / {phase.archInfo.arch}
+                    Detected: {hostSystem(phase.archInfo.os, phase.archInfo.arch)}
                   </span>
                 </div>
 
