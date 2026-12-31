@@ -28,6 +28,13 @@ describe("connectionTypeName", () => {
     expect(connectionTypeName([], "ssh")).toBe("SSH");
   });
 
+  it("names nothing when a connection has no type, rather than crashing", () => {
+    // Real data can lack a type: an old or hand-edited file, a half-loaded row.
+    expect(connectionTypeName(TYPES, undefined)).toBe("");
+    expect(connectionTypeName(TYPES, null)).toBe("");
+    expect(connectionTypeName([], "")).toBe("");
+  });
+
   it("never returns the raw lower-case id", () => {
     expect(connectionTypeName([], "telnet")).not.toBe("telnet");
   });
