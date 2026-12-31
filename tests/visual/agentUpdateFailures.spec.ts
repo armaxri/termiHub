@@ -100,6 +100,8 @@ const STATES: Record<string, string> = {
   "strip-diskFull": "The host's disk is full: does it say to free space, not to retry?",
   "strip-failed": "The update failed for another reason: is the reason readable, can I retry?",
   "strip-waiting": "The update waits for 3 sessions: is it still visible, can I cancel it?",
+  "dialog-confirm":
+    "Update a connected agent: does the dialog open with the same Installed and Available block as the update of an agent too old to connect?",
   "dialog-rolled-back":
     "The new version did not start and the old one runs again: is the next step (set the agent up again) one click away, with no Update that repeats it?",
   "dialog-not-starting":
@@ -401,7 +403,8 @@ test("strip: waiting", async ({ page }) => {
   await shot(page, "strip-waiting");
 });
 
-async function confirmDialogUpdate(page: Page, result: unknown): Promise<void> {
+/** Open the Update agent confirm on the outdated agent and sign in. */
+async function openConfirmDialog(page: Page, result: unknown): Promise<void> {
   await boot(page, {
     populated: true,
     outdatedAgent: true,
@@ -415,6 +418,11 @@ async function confirmDialogUpdate(page: Page, result: unknown): Promise<void> {
   // The mock agent signs in with a password that is not saved.
   await page.locator(id("password-prompt-input")).fill("secret");
   await page.locator(id("password-prompt-connect")).click();
+  await page.locator(id("update-agent-confirm")).waitFor();
+}
+
+async function confirmDialogUpdate(page: Page, result: unknown): Promise<void> {
+  await openConfirmDialog(page, result);
   const confirm = page.locator(id("update-agent-confirm"));
   // One update glyph (#8521): the dialog's Update draws the strip's circled arrow.
   await expect(confirm.locator("svg")).toHaveClass(/lucide-circle-arrow-up/);
@@ -432,6 +440,18 @@ async function expectSetupOffered(page: Page, toastTestId: string): Promise<void
   await expect(page.locator(id(`update-agent-error-${AGENT}-retry`))).toHaveCount(0);
   await expect(page.locator(id(`update-agent-error-${AGENT}-setup`))).toHaveText("Set up agent…");
 }
+
+test("dialog: confirm", async ({ page }) => {
+  await openConfirmDialog(page, { kind: "deployed", success: true, installedVersion: null });
+  // #9962: the shared Installed → Available block, as the setup dialog's
+  // update mode opens with.
+  const versions = page.locator(id("update-agent-versions"));
+  await expect(versions).toHaveClass(/agent-version-change/);
+  await expect(versions).toContainText("Installed");
+  await expect(versions).toContainText("Available");
+  await expect(page.locator(id("update-agent-confirm"))).toBeInViewport({ ratio: 1 });
+  await shot(page, "dialog-confirm");
+});
 
 test("dialog: rolled back", async ({ page }) => {
   await confirmDialogUpdate(page, {

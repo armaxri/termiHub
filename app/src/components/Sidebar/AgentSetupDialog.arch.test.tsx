@@ -281,7 +281,7 @@ describe("AgentSetupDialog on a host no agent is built for (#6659)", () => {
     // and the footer says so beside the disabled button (#8519).
     expect(submit().disabled).toBe(true);
     const reason = byTestId("agent-setup-submit-reason")!;
-    expect(reason.textContent).toBe("Confirm the unverified binary above.");
+    expect(reason.textContent).toBe("Confirm the unverified file above.");
     expect(submit().getAttribute("aria-describedby")).toBe(reason.id);
     await confirmUnverified();
     expect(submit().disabled).toBe(false);
@@ -293,7 +293,7 @@ describe("AgentSetupDialog on a host no agent is built for (#6659)", () => {
 
     expect(submit().disabled).toBe(true);
     expect(byTestId("agent-setup-submit-reason")!.textContent).toBe(
-      "Choose the agent binary to install."
+      "Choose the agent file to install."
     );
   });
 

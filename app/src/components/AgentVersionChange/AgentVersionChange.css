@@ -1,0 +1,24 @@
+.agent-version-change {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  margin: 0 0 var(--spacing-md);
+}
+
+.agent-version-change__line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  font-size: var(--font-size-sm);
+}
+
+.agent-version-change__label {
+  color: var(--text-secondary);
+}
+
+.agent-version-change__value {
+  margin: 0;
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+}

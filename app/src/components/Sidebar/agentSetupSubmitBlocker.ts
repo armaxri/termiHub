@@ -24,10 +24,10 @@ export interface AgentSetupSubmitState {
  */
 export function agentSetupSubmitBlocker(s: AgentSetupSubmitState): string | null {
   if (s.binarySource === "local") {
-    if (!s.localBinaryPath) return "Choose the agent binary to install.";
+    if (!s.localBinaryPath) return "Choose the agent file to install.";
     if (s.localCheck?.status === "rejected") return "termiHub will not install this file.";
     if (s.localCheck?.status !== "verified" && !s.allowUnverified) {
-      return "Confirm the unverified binary above.";
+      return "Confirm the unverified file above.";
     }
     return null;
   }

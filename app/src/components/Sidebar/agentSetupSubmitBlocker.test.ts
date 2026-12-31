@@ -14,6 +14,13 @@ const READY: AgentSetupSubmitState = {
 };
 
 describe("agentSetupSubmitBlocker (#8519)", () => {
+  it("says file, never binary (#9962)", () => {
+    const local = { ...READY, binarySource: "local" as const, archSelected: false };
+    for (const s of [local, { ...local, localBinaryPath: "/tmp/agent" }]) {
+      expect(agentSetupSubmitBlocker(s)).not.toMatch(/binary/i);
+    }
+  });
+
   it("has no blocker for a ready download", () => {
     expect(agentSetupSubmitBlocker(READY)).toBeNull();
   });
@@ -38,9 +45,9 @@ describe("agentSetupSubmitBlocker (#8519)", () => {
 
   it("walks a local file through path, verdict and confirmation", () => {
     const local = { ...READY, binarySource: "local" as const, archSelected: false };
-    expect(agentSetupSubmitBlocker(local)).toBe("Choose the agent binary to install.");
+    expect(agentSetupSubmitBlocker(local)).toBe("Choose the agent file to install.");
     const picked = { ...local, localBinaryPath: "/tmp/agent" };
-    expect(agentSetupSubmitBlocker(picked)).toBe("Confirm the unverified binary above.");
+    expect(agentSetupSubmitBlocker(picked)).toBe("Confirm the unverified file above.");
     expect(agentSetupSubmitBlocker({ ...picked, allowUnverified: true })).toBeNull();
     expect(agentSetupSubmitBlocker({ ...picked, localCheck: { status: "verified" } })).toBeNull();
     expect(
