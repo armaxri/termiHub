@@ -65,10 +65,66 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
-async function openEditor(page: Page): Promise<void> {
+/**
+ * Four panels side by side (#9972), with long tab titles beside their
+ * connection's name, and one empty panel.
+ */
+const FOUR_PANEL_WORKSPACE = {
+  id: "ws-1",
+  name: "Release night",
+  tabGroups: [
+    {
+      name: "Production",
+      layout: {
+        type: "split",
+        direction: "horizontal",
+        children: [
+          {
+            type: "split",
+            direction: "horizontal",
+            children: [
+              {
+                type: "leaf",
+                tabs: [
+                  { connectionRef: "Work/Build Box", title: "build-primary-frankfurt" },
+                  { connectionRef: "Work/Build Box", title: "build-secondary-us-east" },
+                ],
+              },
+              {
+                type: "leaf",
+                tabs: [
+                  { title: "deploy-production-cluster", pendingInitialCommand: "make deploy" },
+                ],
+              },
+            ],
+          },
+          {
+            type: "split",
+            direction: "horizontal",
+            children: [
+              {
+                type: "leaf",
+                tabs: [
+                  {
+                    kind: "editor",
+                    title: "release-notes-draft.md",
+                    editor: { filePath: "/tmp/release-notes-draft.md" },
+                  },
+                ],
+              },
+              { type: "leaf", tabs: [] },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+};
+
+async function openEditor(page: Page, workspace: object = RICH_WORKSPACE): Promise<void> {
   await page.addInitScript((workspace) => {
     window.__VISUAL_SCENARIO__ = { populated: true, answers: { load_workspace: workspace } };
-  }, RICH_WORKSPACE);
+  }, workspace);
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator("[data-testid=sidebar]").waitFor();
@@ -251,4 +307,94 @@ test("the layout designer repairs a deleted connection and fills an empty panel 
   // Pick another connection… opens the Add connection picker.
   await page.locator(id("layout-tab-3-0-pick")).click();
   await expect(page.locator(id("connection-picker"))).toBeVisible();
+});
+
+test("a four-panel layout keeps each tab title readable at 800x600 (#9972)", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 600 });
+  await openEditor(page, FOUR_PANEL_WORKSPACE);
+
+  const leaves = page.locator('[data-testid^="layout-leaf-"][role="group"]');
+  await expect(leaves).toHaveCount(4);
+
+  // Every panel keeps a readable width rather than being squeezed.
+  for (let i = 0; i < 4; i++) {
+    const box = (await page.locator(id(`layout-leaf-${i}`)).boundingBox())!;
+    expect(box.width, `panel ${i}`).toBeGreaterThanOrEqual(140);
+  }
+
+  // The layout area scrolls sideways instead; the editor page itself does not.
+  const canvas = page.locator(id("layout-canvas"));
+  const overflow = await canvas.evaluate((el) => ({
+    scroll: el.scrollWidth,
+    client: el.clientWidth,
+    style: getComputedStyle(el).overflowX,
+  }));
+  expect(overflow.style).toBe("auto");
+  const pageOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+  );
+  expect(pageOverflow).toBeLessThanOrEqual(0);
+
+  // Each title shows at least its first ten characters: the connection's
+  // name steps back first in a narrow panel, and a cut title keeps its start.
+  for (const tab of ["layout-tab-0-0", "layout-tab-0-1", "layout-tab-1-0", "layout-tab-2-0"]) {
+    const name = page.locator(`${id(tab)} .layout-tab__name`);
+    const shown = await name.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const head = el.querySelector(".ui-truncate__head") ?? el;
+      const headBox = head.getBoundingClientRect();
+      const right = Math.min(box.right, headBox.right);
+      const range = document.createRange();
+      const walker = document.createTreeWalker(head, NodeFilter.SHOW_TEXT);
+      let start = "";
+      let node: Node | null;
+      while ((node = walker.nextNode())) {
+        const text = node.textContent ?? "";
+        for (let i = 0; i < text.length; i++) {
+          range.setStart(node, i);
+          range.setEnd(node, i + 1);
+          if (range.getBoundingClientRect().right > right + 0.5) return start;
+          start += text[i];
+        }
+      }
+      return start;
+    });
+    expect(shown.length, `${tab} shows "${shown}"`).toBeGreaterThanOrEqual(10);
+  }
+  // The muted connection name has stepped back for the title.
+  await expect(page.locator(`${id("layout-tab-0-0")} .layout-tab__detail`)).toBeHidden();
+
+  // No header button and no Add connection wraps onto a second line.
+  const add = page.locator(id("layout-leaf-empty-add-3"));
+  await expect(add).toBeVisible();
+  const addBox = (await add.boundingBox())!;
+  const addLine = await add.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight) || 0);
+  expect(addBox.height).toBeLessThanOrEqual(Math.max(addLine * 1.5, 32));
+  const addPanel = (await page.locator(id("layout-leaf-3")).boundingBox())!;
+  expect(addBox.x + addBox.width).toBeLessThanOrEqual(addPanel.x + addPanel.width + 0.5);
+  for (let i = 0; i < 4; i++) {
+    // One row: every button's middle lies within the first one's height.
+    const boxes = await page
+      .locator(`${id(`layout-leaf-${i}`)} .layout-leaf__header button`)
+      .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect));
+    for (const box of boxes) {
+      const middle = box.top + box.height / 2;
+      expect(middle, `panel ${i} header`).toBeGreaterThan(boxes[0].top);
+      expect(middle, `panel ${i} header`).toBeLessThan(boxes[0].bottom);
+    }
+  }
+
+  const shoot = async (name: string) => {
+    for (const theme of ["dark", "light"] as const) {
+      await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+      await page.mouse.move(795, 595);
+      await settle(page);
+      await page.screenshot({
+        path: join(SCREENS, "workspace-editor", `four-panels-${name}-800x600-${theme}.png`),
+      });
+    }
+  };
+  await shoot("start");
+  await canvas.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
+  await shoot("scrolled");
 });
