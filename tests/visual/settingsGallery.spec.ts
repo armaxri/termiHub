@@ -913,7 +913,8 @@ for (const viewport of WINDOWS) {
                   toolchain: "mismatch",
                   installStatus: "notInstalled",
                   installable: false,
-                  blockedReason: "Needs plugin ABI 2.0; update termiHub first.",
+                  blockedReason:
+                    "Needs a newer termiHub (plugin interface 2.0; this termiHub has 1.1). Update termiHub to install it.",
                 },
               ],
             },
@@ -927,12 +928,15 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("plugin-catalog-abi-serial-tools"))).toHaveCount(0);
         await expect(page.locator(id("plugin-catalog-platform-serial-tools"))).toHaveCount(0);
         // The sidebar Blocked mark's amber "no" sign, not a failure's red.
-        for (const key of ["abi", "toolchain"]) {
-          const tone = await page.evaluate(meaningTone, {
-            selector: `${id(`plugin-catalog-${key}-kube-native`)} svg.lucide-ban`,
-          });
-          expect(tone.color).toBe(tone.warning);
-        }
+        const tone = await page.evaluate(meaningTone, {
+          selector: `${id("plugin-catalog-abi-kube-native")} svg.lucide-ban`,
+        });
+        expect(tone.color).toBe(tone.warning);
+        // One cause, one badge and one next step, no "ABI" jargon (#9949).
+        await expect(page.locator(id("plugin-catalog-toolchain-kube-native"))).toHaveCount(0);
+        await expect(page.locator(id("plugin-catalog-blocked-kube-native"))).toHaveText(
+          "Update termiHub to install it."
+        );
         await page.locator(id("plugin-catalog-entry-kube-native")).scrollIntoViewIfNeeded();
         await shot(page, "general--plugin-catalog-blocked");
         // The badge explains itself in the shared Tooltip on keyboard focus (#9849).
