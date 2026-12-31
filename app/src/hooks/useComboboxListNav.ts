@@ -114,6 +114,34 @@ export interface ComboboxListNav<T> {
   getOptionProps: (index: number) => ComboboxOptionProps;
 }
 
+/** Rows a Page Up / Page Down moves when the list has no layout to measure. */
+export const FALLBACK_PAGE_ROWS = 10;
+
+/**
+ * How many option rows fit in the list's visible height right now (#9918), at
+ * least 1. The viewport is the listbox, or the nearest ancestor that scrolls
+ * it (the workspace connection picker scrolls in its panel); a list that does
+ * not scroll at all is one page. Without a measurable row (no layout, as in
+ * jsdom) it is {@link FALLBACK_PAGE_ROWS}.
+ */
+function visiblePageRows(listId: string, rowId: string | undefined): number {
+  const list = document.getElementById(listId);
+  if (!list) return FALLBACK_PAGE_ROWS;
+  const row =
+    (rowId ? document.getElementById(rowId) : null) ??
+    list.querySelector<HTMLElement>('[role="option"]');
+  const rowHeight = row?.offsetHeight ?? 0;
+  if (rowHeight <= 0) return FALLBACK_PAGE_ROWS;
+  let viewport: HTMLElement = list;
+  for (let el: HTMLElement | null = list; el && el !== document.body; el = el.parentElement) {
+    if (el.scrollHeight > el.clientHeight) {
+      viewport = el;
+      break;
+    }
+  }
+  return Math.max(1, Math.floor(viewport.clientHeight / rowHeight));
+}
+
 /** Make a string safe to embed in a DOM id. */
 function idPart(value: string): string {
   return value.replace(/[^A-Za-z0-9_-]/g, "_");
@@ -125,7 +153,8 @@ function idPart(value: string): string {
  * `aria-activedescendant` points at the active option of a `role="listbox"`.
  *
  * Owns the active index (clamped when the list shrinks), ArrowUp/ArrowDown with
- * wrap-around, optional Home/End, Enter to pick, Alt+Enter for an optional
+ * wrap-around, Page Up / Page Down by one visible page without wrapping
+ * (#9918), optional Home/End, Enter to pick, Alt+Enter for an optional
  * second action (then never a plain pick, #9224), the IME-composition guard
  * (#3767), reset-to-top whenever `resetKey` changes, scrolling the active option
  * into view, and the listbox / option DOM ids. Hovering an option makes it
@@ -204,6 +233,17 @@ export function useComboboxListNav<T>({
         setActiveIndex((i) =>
           count === 0 ? restIndex : i < 0 ? count - 1 : (Math.min(i, count - 1) - 1 + count) % count
         );
+      } else if (event.key === "PageDown" || event.key === "PageUp") {
+        // One visible page, stopping at the ends like Home / End (#9918).
+        event.preventDefault();
+        if (count === 0) return;
+        const page = visiblePageRows(listId, activeId);
+        const down = event.key === "PageDown";
+        setActiveIndex((i) => {
+          const from = Math.min(i, count - 1);
+          if (from < 0) return down ? Math.min(page - 1, count - 1) : 0;
+          return Math.max(0, Math.min(count - 1, from + (down ? page : -page)));
+        });
       } else if (homeEnd && event.key === "Home") {
         event.preventDefault();
         setActiveIndex(0);
@@ -229,6 +269,8 @@ export function useComboboxListNav<T>({
       open,
       count,
       restIndex,
+      listId,
+      activeId,
       homeEnd,
       autocomplete,
       activeItem,

@@ -29,6 +29,7 @@ import {
   pluginRowMarker,
   pluginRunsJavaScript,
   pluginsIndicatorCopy,
+  pluginsShortCount,
   pluginTypeIcon,
   pluginTypeName,
   pluginStatusLabel,
@@ -462,5 +463,27 @@ describe("plugins waiting for a switch or trust (#6922)", () => {
     expect(pluginInstallGateNote(parser, false)).toContain("turn on frontend (JavaScript) plugins");
     expect(pluginInstallGateNote(parser, true)).toBeNull();
     expect(pluginInstallGateNote(theme, false)).toBeNull();
+  });
+});
+
+describe("pluginsShortCount (#9915)", () => {
+  it("keeps the leading number when nothing needs a look", () => {
+    expect(pluginsShortCount(0, {})).toBeUndefined();
+  });
+
+  it("shows the failed and crashed plugins beside the red mark", () => {
+    // "2 plugins · 1 crashed" shrinks to 1, never 2.
+    expect(pluginsIndicatorCopy(2, 2, 0, { crashed: 1 }).text).toBe("2 plugins · 1 crashed");
+    expect(pluginsShortCount(0, { crashed: 1 })).toBe(1);
+    expect(pluginsShortCount(1, { failed: 1, crashed: 1, blocked: 2 })).toBe(2);
+  });
+
+  it("shows the blocked plugins and updates beside the amber mark", () => {
+    expect(pluginsShortCount(1, {})).toBe(1);
+    expect(pluginsShortCount(1, { blocked: 2 })).toBe(3);
+  });
+
+  it("shows every plugin when all of them failed", () => {
+    expect(pluginsShortCount(0, { failed: 3 })).toBe(3);
   });
 });

@@ -4,14 +4,17 @@ import {
   agentsBadge,
   automationsBadge,
   agentsChipCopy,
+  agentsChipShortCount,
   appUpdateAttention,
   keychainAttention,
+  monitoringChipShortCount,
   passwordsAttention,
   schedulesBlockedCount,
   serviceLookLabels,
   settingsNavAttention,
   servicesAttentionTone,
   servicesBadge,
+  servicesChipShortCount,
   servicesChipText,
   updateCount,
   updatesAvailableLabel,
@@ -314,5 +317,80 @@ describe("the schedule chip's blocked count (#8539)", () => {
     expect(schedulesBlockedCount(2, 2, "blocked")).toBe("2 schedules blocked");
     expect(schedulesBlockedCount(1, 3, "blocked")).toBe("1 of 3 schedules blocked");
     expect(schedulesBlockedCount(2, 3, "blocked")).toBe("2 of 3 schedules blocked");
+  });
+});
+
+describe("a shrunk chip shows the count its mark is about (#9915)", () => {
+  const agents = (connected: number, reconnecting = 0, failed = 0, updates = 0, required = 0) => ({
+    connected,
+    reconnecting,
+    failed,
+    updates,
+    requiredUpdates: required,
+  });
+
+  it("keeps the leading number of a healthy agents chip", () => {
+    expect(agentsChipShortCount(agents(2))).toBeUndefined();
+  });
+
+  it("shows the failed agents, not the connected ones, beside the red mark", () => {
+    // "3 agents connected · 1 failed" shrinks to 1, never 3.
+    expect(agentsChipCopy(agents(3, 0, 1))?.text).toBe("3 agents connected · 1 failed");
+    expect(agentsChipShortCount(agents(3, 0, 1))).toBe(1);
+    expect(agentsChipShortCount(agents(1, 2, 2))).toBe(2);
+    // A required update is red too: it counts with the failed ones.
+    expect(agentsChipShortCount(agents(3, 0, 1, 0, 1))).toBe(2);
+    expect(agentsChipShortCount(agents(3, 0, 0, 0, 1))).toBe(1);
+  });
+
+  it("shows the agents in doubt beside the amber mark", () => {
+    expect(agentsChipShortCount(agents(3, 1))).toBe(1);
+    expect(agentsChipShortCount(agents(3, 0, 0, 2))).toBe(2);
+    expect(agentsChipShortCount(agents(2, 1, 0, 1))).toBe(2);
+  });
+
+  it("shows every agent when all of them failed", () => {
+    expect(agentsChipShortCount(agents(0, 0, 3))).toBe(3);
+  });
+
+  it("keeps the leading number of a healthy services chip", () => {
+    expect(servicesChipShortCount([])).toBeUndefined();
+  });
+
+  it("shows the services with an error beside the red mark", () => {
+    // "3 services running · 1 error" shrinks to 1.
+    expect(servicesChipShortCount(["error"])).toBe(1);
+    expect(servicesChipShortCount(["error", "notKnown", "error"])).toBe(2);
+    expect(servicesChipShortCount(["error", "error"])).toBe(2);
+  });
+
+  it("shows the services in doubt beside the amber mark", () => {
+    expect(servicesChipShortCount(["notKnown"])).toBe(1);
+    expect(servicesChipShortCount(["reconnecting", "failing", "waiting"])).toBe(3);
+  });
+
+  it("keeps the leading number when monitoring has nothing to say", () => {
+    expect(monitoringChipShortCount({ criticalHosts: 0, warningHosts: 0, downMonitors: 0 })).toBe(
+      undefined
+    );
+  });
+
+  it("shows what is red beside monitoring's red mark", () => {
+    // "2 hosts need a look · 1 monitor down", red for the monitor: 1.
+    expect(monitoringChipShortCount({ criticalHosts: 0, warningHosts: 2, downMonitors: 1 })).toBe(
+      1
+    );
+    expect(monitoringChipShortCount({ criticalHosts: 1, warningHosts: 1, downMonitors: 0 })).toBe(
+      1
+    );
+    expect(monitoringChipShortCount({ criticalHosts: 2, warningHosts: 0, downMonitors: 1 })).toBe(
+      3
+    );
+  });
+
+  it("shows the hosts in doubt beside monitoring's amber mark", () => {
+    expect(monitoringChipShortCount({ criticalHosts: 0, warningHosts: 2, downMonitors: 0 })).toBe(
+      2
+    );
   });
 });

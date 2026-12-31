@@ -35,13 +35,15 @@ import {
 import { connectionConfigFields, readConfigString } from "@/utils/connectionConfigFields";
 import { CredentialStoreIndicator } from "@/components/CredentialStoreIndicator";
 import { TransferQueueIndicator } from "@/components/TransferQueue";
-import { pluginsIndicatorCopy } from "@/components/Plugins/pluginPresentation";
+import { pluginsIndicatorCopy, pluginsShortCount } from "@/components/Plugins/pluginPresentation";
 import { usePluginAttention } from "@/components/Plugins/pluginAttention";
 import { showPlugin } from "@/components/Plugins/showPlugin";
 import {
   agentsChipCopy,
+  agentsChipShortCount,
   serviceLookLabels,
   servicesAttentionTone,
+  servicesChipShortCount,
   servicesChipText,
 } from "@/utils/attention";
 import { showRemoteAgent, useFailedAgents } from "@/components/Sidebar/agentAttention";
@@ -596,7 +598,8 @@ function ServicesIndicator() {
   const label = `${says.join(", ")} — click to open Services`;
   // The attention dot (#6901): red for an error, amber for what is in doubt,
   // waits or reconnects (#7091).
-  const tone = servicesAttentionTone([...attention, ...reconnecting].map((model) => model.health));
+  const marked = [...attention, ...reconnecting].map((model) => model.health);
+  const tone = servicesAttentionTone(marked);
 
   return (
     <StatusBarTip content={label}>
@@ -607,7 +610,11 @@ function ServicesIndicator() {
         data-status-warning={looks.length > 0 ? "true" : undefined}
         onClick={showServicesView}
       >
-        <StatusBarCount icon={<MEANING_ICONS.service size={ICON_SIZE.xs} />} text={text} />
+        <StatusBarCount
+          icon={<MEANING_ICONS.service size={ICON_SIZE.xs} />}
+          text={text}
+          shortCount={servicesChipShortCount(marked)}
+        />
         {tone && (
           <AttentionMark
             tone={tone}
@@ -650,7 +657,11 @@ function PluginsIndicator() {
         data-status-warning={tone === "error" ? "true" : undefined}
         onClick={() => (lookAt ? showPlugin(lookAt) : revealSidebarView("plugins"))}
       >
-        <StatusBarCount icon={<Puzzle size={ICON_SIZE.xs} aria-hidden="true" />} text={text} />
+        <StatusBarCount
+          icon={<Puzzle size={ICON_SIZE.xs} aria-hidden="true" />}
+          text={text}
+          shortCount={pluginsShortCount(attention.updates, attention)}
+        />
         {tone && (
           <AttentionMark
             tone={tone}
@@ -683,13 +694,14 @@ function AgentUpdatesIndicator() {
     desktopVersion
   );
   const reconnecting = remoteAgents.filter((a) => a.connectionState === "reconnecting");
-  const copy = agentsChipCopy({
+  const counts = {
     connected: connectedCount,
     reconnecting: reconnecting.length,
     failed: failed.length,
     updates: updatesAvailable,
     requiredUpdates: updatesRequired,
-  });
+  };
+  const copy = agentsChipCopy(counts);
   if (!copy) return null;
   // An agent that needs an update before it works is revealed too (#8268).
   const needsUpdate = remoteAgents.find(
@@ -713,6 +725,7 @@ function AgentUpdatesIndicator() {
         <StatusBarCount
           icon={<ConnectionTypeIcon type="remote" size={ICON_SIZE.xs} aria-hidden />}
           text={copy.text}
+          shortCount={agentsChipShortCount(counts)}
         />
         {copy.tone && (
           <AttentionMark

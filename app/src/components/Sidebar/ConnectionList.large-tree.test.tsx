@@ -153,6 +153,14 @@ describe("ConnectionList — large-tree tools (#6842)", () => {
     expect(setFoldersExpanded).toHaveBeenLastCalledWith(["Dev", "Dev/api", "Ops"], true);
   });
 
+  it("leaves Collapse all and Expand all out while there are no folders (#9894)", async () => {
+    await render([], [conn("a"), conn("b")]);
+    await openTreeMenu();
+    expect(q("connection-list-collapse-all")).toBeNull();
+    expect(q("connection-list-expand-all")).toBeNull();
+    expect(q("connection-list-sort-by-name")).not.toBeNull();
+  });
+
   it("the header menu sorts the top level", async () => {
     await render();
     await openTreeMenu();

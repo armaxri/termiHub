@@ -246,6 +246,53 @@ async function readButtons(page: Page): Promise<{ labels: string[]; overflow: st
   });
 }
 
+/** How the "Connect to <host>" button cuts its host (#9022, #9067, #9897). */
+async function readConnectCut(page: Page): Promise<{
+  middle: boolean;
+  tail: string;
+  headClipped: boolean;
+  headChars: number;
+  /** The button's label is drawn past the button's own box. */
+  labelClipped: boolean;
+}> {
+  return page.evaluate(() => {
+    const button = document.querySelector<HTMLElement>(
+      "[data-testid=connections-filter-empty-connect]"
+    )!;
+    const cut = button.querySelector<HTMLElement>(".ui-truncate--middle");
+    const head = cut?.querySelector<HTMLElement>(".ui-truncate__head");
+    const tail = cut?.querySelector<HTMLElement>(".ui-truncate__tail");
+    // How many of the head's characters are drawn before its "…" (#9067).
+    let headChars = 0;
+    const node = head?.firstChild;
+    if (head && node && node.nodeType === Node.TEXT_NODE) {
+      const ctx = document.createElement("canvas").getContext("2d")!;
+      ctx.font = getComputedStyle(head).font;
+      // The head draws its "…" at its right edge; what fits before it shows.
+      const right = head.getBoundingClientRect().right - ctx.measureText("…").width;
+      const range = document.createRange();
+      const text = node.textContent ?? "";
+      for (let i = 1; i <= text.length; i++) {
+        range.setStart(node, 0);
+        range.setEnd(node, i);
+        if (range.getBoundingClientRect().right > right + 0.5) break;
+        headChars = i;
+      }
+    }
+    // The tail (or the whole label) must end inside the button's padding box.
+    const box = button.getBoundingClientRect();
+    const label = button.querySelector<HTMLElement>(".host-query-actions__label");
+    const end = (tail ?? label)?.getBoundingClientRect().right ?? 0;
+    return {
+      middle: cut !== null && cut.hasAttribute("data-full-text-tooltip"),
+      tail: tail?.textContent ?? "",
+      headClipped: head ? head.scrollWidth > head.clientWidth : false,
+      headChars,
+      labelClipped: end > box.right - parseFloat(getComputedStyle(button).paddingRight) + 0.5,
+    };
+  });
+}
+
 for (const [width, height] of [
   [800, 600],
   [1280, 800],
@@ -276,6 +323,16 @@ for (const [width, height] of [
         "Clear search",
       ]);
       expect(r.overflow).toEqual([]);
+      // A host only a little too long for the button keeps its user and its
+      // end, and draws a "…" where it is cut (#9897: `Connect to newhost.exam`).
+      const shortCut = await readConnectCut(page);
+      expect(shortCut.labelClipped, "the label runs past the button").toBe(false);
+      // At the minimum width it is cut, with its full text in the tooltip.
+      if (width === 800) expect(shortCut.middle && shortCut.headClipped).toBe(true);
+      if (shortCut.middle && shortCut.headClipped) {
+        expect(shortCut.headChars).toBeGreaterThanOrEqual(4);
+        expect(HOST_QUERY.endsWith(shortCut.tail) && shortCut.tail !== "").toBe(true);
+      }
 
       await search(page, LONG_HOST);
       if (width === 800)
@@ -285,36 +342,8 @@ for (const [width, height] of [
       expect((await readButtons(page)).overflow).toEqual([]);
       // The button cuts the host in its middle, as the message above does, so
       // its domain stays in view (#9022), never at its end.
-      const connectCut = await page.evaluate(() => {
-        const button = document.querySelector<HTMLElement>(
-          "[data-testid=connections-filter-empty-connect]"
-        )!;
-        const cut = button.querySelector<HTMLElement>(".ui-truncate--middle");
-        const head = cut?.querySelector<HTMLElement>(".ui-truncate__head");
-        // How many of the head's characters are drawn before its "…" (#9067).
-        let headChars = 0;
-        const node = head?.firstChild;
-        if (head && node && node.nodeType === Node.TEXT_NODE) {
-          const ctx = document.createElement("canvas").getContext("2d")!;
-          ctx.font = getComputedStyle(head).font;
-          // The head draws its "…" at its right edge; what fits before it shows.
-          const right = head.getBoundingClientRect().right - ctx.measureText("…").width;
-          const range = document.createRange();
-          const text = node.textContent ?? "";
-          for (let i = 1; i <= text.length; i++) {
-            range.setStart(node, 0);
-            range.setEnd(node, i);
-            if (range.getBoundingClientRect().right > right + 0.5) break;
-            headChars = i;
-          }
-        }
-        return {
-          middle: cut !== null && cut.hasAttribute("data-full-text-tooltip"),
-          tail: cut?.querySelector(".ui-truncate__tail")?.textContent ?? "",
-          headClipped: head ? head.scrollWidth > head.clientWidth : false,
-          headChars,
-        };
-      });
+      const connectCut = await readConnectCut(page);
+      expect(connectCut.labelClipped, "the label runs past the button").toBe(false);
       expect(connectCut.middle).toBe(true);
       expect(connectCut.tail.length).toBeGreaterThan(0);
       expect(LONG_HOST.endsWith(connectCut.tail)).toBe(true);

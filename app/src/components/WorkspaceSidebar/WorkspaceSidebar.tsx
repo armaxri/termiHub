@@ -83,6 +83,13 @@ function workspaceMoreMenu({
   onSetAllExpanded: (expanded: boolean) => void;
   onSortByName: () => void;
 }): ToolbarMenuEntry[] {
+  const treeEntries = folderTreeMenuEntries({
+    testIdPrefix: "workspace-list",
+    hasFolders,
+    onCollapseAll: () => onSetAllExpanded(false),
+    onExpandAll: () => onSetAllExpanded(true),
+    onSortByName,
+  });
   return withImportExportEntry(
     [
       {
@@ -96,14 +103,9 @@ function workspaceMoreMenu({
         afterClose: true,
         testId: "workspace-new-folder",
       },
-      { type: "separator", id: "new-folder-sep" },
-      ...folderTreeMenuEntries({
-        testIdPrefix: "workspace-list",
-        hasFolders,
-        onCollapseAll: () => onSetAllExpanded(false),
-        onExpandAll: () => onSetAllExpanded(true),
-        onSortByName,
-      }),
+      ...(treeEntries.length > 0
+        ? [{ type: "separator", id: "new-folder-sep" } as const, ...treeEntries]
+        : []),
     ],
     // Import and export live on Settings ▸ Import & migration (#5195); the
     // "…" links there, the same as in Connections and Automations (#8178).

@@ -67,14 +67,14 @@ afterEach(() => {
 
 describe("useGeneratedKeyPassphrase (#7075)", () => {
   it("saves the passphrase as the connection's key passphrase with Save credentials on", async () => {
-    expect(await state.prepareSave(SAVE_ON)).toBe(true);
+    expect(await state.prepareSave(SAVE_ON, vi.fn())).toBe(true);
     await state.storeAfterSave(SAVE_ON, OWNER, "conn-1");
     expect(unlockMock).toHaveBeenCalledTimes(1);
     expect(storeCredentialMock).toHaveBeenCalledWith("conn-1", "key_passphrase", PASSPHRASE, null);
   });
 
   it("keeps it out of the store with Save credentials off, but still connects with it", async () => {
-    expect(await state.prepareSave(SAVE_OFF)).toBe(true);
+    expect(await state.prepareSave(SAVE_OFF, vi.fn())).toBe(true);
     await state.storeAfterSave(SAVE_OFF, OWNER, "conn-1");
     expect(unlockMock).not.toHaveBeenCalled();
     expect(storeCredentialMock).not.toHaveBeenCalled();
@@ -83,9 +83,13 @@ describe("useGeneratedKeyPassphrase (#7075)", () => {
 
   it("stops the save when the store stays locked", async () => {
     unlockMock.mockResolvedValue(false);
-    expect(await state.prepareSave(SAVE_ON)).toBe(false);
-    expect(toastInfo).toHaveBeenCalledTimes(1);
-    expect(String(toastInfo.mock.calls[0][0])).not.toContain(PASSPHRASE);
+    const refused = vi.fn();
+    expect(await state.prepareSave(SAVE_ON, refused)).toBe(false);
+    // The editor's footer says why, not a toast (#9891).
+    expect(toastInfo).not.toHaveBeenCalled();
+    expect(refused).toHaveBeenCalledTimes(1);
+    expect(String(refused.mock.calls[0][0])).toContain("unlock saved passwords");
+    expect(String(refused.mock.calls[0][0])).not.toContain(PASSPHRASE);
   });
 
   it("reports a refused write with a failure toast and keeps the save", async () => {

@@ -9,6 +9,7 @@ mod keychain_error;
 pub mod keychain_index;
 pub mod keychain_namespace;
 pub(crate) mod keychain_unread;
+mod keyring_backend;
 mod keyring_thread;
 pub mod manager;
 pub mod master_password;

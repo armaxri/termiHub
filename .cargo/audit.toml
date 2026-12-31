@@ -25,9 +25,9 @@ ignore = [
     # zvariant / zbus_names / zvariant_derive (RUSTSEC-2026-0370, -0371, -0372,
     # unmaintained; added 2026-11-09, #5098): the crates were folded into zbus
     # 6.0 as its `wire` module, so they get no further standalone releases. Both
-    # lines in the tree are pinned upstream: zbus 5 by tauri-plugin-opener and
-    # tauri-plugin-single-instance (plus our own Linux polkit/logind calls),
-    # zbus 4 by keyring 3 -> secret-service 4. No in-semver upgrade exits them;
+    # zbus 5 in the tree is pinned upstream: by tauri-plugin-opener,
+    # tauri-plugin-single-instance and the Secret Service keyring store (plus
+    # our own Linux polkit/logind calls). No in-semver upgrade exits them;
     # they leave when those crates (and our zbus dep) move to zbus 6. Not a
     # vulnerability: no unpatched flaw is reported, only end of maintenance.
     "RUSTSEC-2026-0370",

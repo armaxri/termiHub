@@ -166,7 +166,7 @@ case "$(uname -s)" in
     # $XDG_RUNTIME_DIR: both temporary, so a developer's real keyring is
     # never opened. `--unlock` reads a password on stdin and creates the
     # `login` keyring with it, which becomes the `default` collection the
-    # keyring crate writes to. The password must not be empty: with an empty
+    # Secret Service keyring store writes to. The password must not be empty: with an empty
     # one no login keyring is created, so there is no `default` collection
     # and every call fails with "result not returned from SS API".
     # The script re-runs itself inside the private session bus (see

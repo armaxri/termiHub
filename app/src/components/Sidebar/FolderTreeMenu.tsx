@@ -7,7 +7,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 export interface FolderTreeMenuItemsProps {
   /** Prefix of the test hooks: `connection-list`, `automation-list`, `agent-<id>`. */
   testIdPrefix: string;
-  /** Whether the tree has any folder; without one the folder items are disabled. */
+  /** Whether the tree has any folder; without one Collapse all and Expand all are left out. */
   hasFolders: boolean;
   /** Collapses every folder. */
   onCollapseAll: () => void;
@@ -35,35 +35,36 @@ export function folderTreeMenuEntries({
   onExpandAll,
   onSortByName,
 }: FolderTreeMenuItemsProps): ToolbarMenuEntry[] {
-  const entries: ToolbarMenuEntry[] = [
-    {
-      id: "collapse-all",
-      label: "Collapse all folders",
-      icon: <ChevronsDownUp size={ICON_SIZE.sm} />,
-      disabled: !hasFolders,
-      onSelect: onCollapseAll,
-      testId: `${testIdPrefix}-collapse-all`,
-    },
-    {
-      id: "expand-all",
-      label: "Expand all folders",
-      icon: <ChevronsUpDown size={ICON_SIZE.sm} />,
-      disabled: !hasFolders,
-      onSelect: onExpandAll,
-      testId: `${testIdPrefix}-expand-all`,
-    },
-  ];
+  // Without a folder the two rows have nothing to act on, so the menu leaves
+  // them out rather than showing them greyed with no reason (#9894).
+  const entries: ToolbarMenuEntry[] = hasFolders
+    ? [
+        {
+          id: "collapse-all",
+          label: "Collapse all folders",
+          icon: <ChevronsDownUp size={ICON_SIZE.sm} />,
+          onSelect: onCollapseAll,
+          testId: `${testIdPrefix}-collapse-all`,
+        },
+        {
+          id: "expand-all",
+          label: "Expand all folders",
+          icon: <ChevronsUpDown size={ICON_SIZE.sm} />,
+          onSelect: onExpandAll,
+          testId: `${testIdPrefix}-expand-all`,
+        },
+      ]
+    : [];
   if (onSortByName) {
-    entries.push(
-      { type: "separator", id: "sort-sep" },
-      {
-        id: "sort-by-name",
-        label: "Sort by name",
-        icon: <ArrowDownAZ size={ICON_SIZE.sm} />,
-        onSelect: onSortByName,
-        testId: `${testIdPrefix}-sort-by-name`,
-      }
-    );
+    // The separator only parts Sort from the folder rows; alone it would dangle.
+    if (entries.length > 0) entries.push({ type: "separator", id: "sort-sep" });
+    entries.push({
+      id: "sort-by-name",
+      label: "Sort by name",
+      icon: <ArrowDownAZ size={ICON_SIZE.sm} />,
+      onSelect: onSortByName,
+      testId: `${testIdPrefix}-sort-by-name`,
+    });
   }
   return entries;
 }

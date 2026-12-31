@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Modal, Button, Input } from "@/components/ui";
 import type { FileEntry } from "@/types/connection";
+import { FileDialogPath } from "./FileDialogPath";
 
 interface SymlinkDialogProps {
   /** The entry the new link will point at, or `null` when closed. */
@@ -70,9 +71,11 @@ export function SymlinkDialog({ entry, onApply, onClose }: SymlinkDialogProps) {
       }
     >
       <div className="symlink-dialog">
-        <p className="symlink-dialog__target" title={entry?.path}>
-          Target: {entry?.path}
-        </p>
+        <FileDialogPath
+          path={entry?.path ?? ""}
+          label="Target:"
+          className="symlink-dialog__target"
+        />
         <div className="symlink-dialog__field">
           <label htmlFor="symlink-name">Link name</label>
           <Input

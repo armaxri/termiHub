@@ -376,12 +376,14 @@ const DOMAIN_TAIL = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d{1,5})?$/iu;
  * a dot. Without them a host whose domain is its only tail leaves a tight
  * label's head a one-character stub (`o…example.com`); with them the head
  * keeps a readable start (`openwrt.lab…com`). Only a host the shared host cut
- * split at a dot qualifies (its head ends with the dot): a short host or an
- * IP address is never cut in its middle (#6388), and any other text keeps its
- * ladder as it was.
+ * split at a dot (its head ends with the dot), or a long host that is its
+ * domain after a user ({@link longHostAfterUser}), qualifies: a short host or
+ * an IP address is never cut in its middle (#6388), and any other text keeps
+ * its ladder as it was.
  */
 function shorterHostTails(text: string, last: MiddleTruncationParts): MiddleTruncationParts[] {
-  if (!last.head.endsWith(".") || !DOMAIN_TAIL.test(last.tail)) return [];
+  if (!DOMAIN_TAIL.test(last.tail)) return [];
+  if (!last.head.endsWith(".") && !longHostAfterUser(last)) return [];
   if (splitHostForTruncation(text) === null) return [];
   const rungs: MiddleTruncationParts[] = [];
   const offset = text.length - last.tail.length;
@@ -389,7 +391,44 @@ function shorterHostTails(text: string, last: MiddleTruncationParts): MiddleTrun
     const start = offset + dot + 1;
     rungs.push({ head: text.slice(0, start), tail: text.slice(start) });
   }
+  if (longHostAfterUser(last)) rungs.push(...hostEndTails(text, rungs[rungs.length - 1] ?? last));
   return rungs;
+}
+
+/** The fewest of a host's last characters a tail keeps ({@link hostEndTails}). */
+const HOST_END_MIN_CHARS = 3;
+
+/**
+ * The last rungs of a `user@host` button label (#9897): when even the host's
+ * last label leaves the head no room for the user and "…", the tail keeps
+ * fewer of the host's last characters, down to {@link HOST_END_MIN_CHARS},
+ * and its port stays whole (`ops@…xample`). The user is what the connect
+ * button signs in as, so it outranks a whole last label.
+ */
+function hostEndTails(text: string, last: MiddleTruncationParts): MiddleTruncationParts[] {
+  const port = /:\d{1,5}$/u.exec(last.tail)?.[0] ?? "";
+  const host = last.tail.slice(0, last.tail.length - port.length);
+  const rungs: MiddleTruncationParts[] = [];
+  for (let keep = host.length - 1; keep >= HOST_END_MIN_CHARS; keep--) {
+    const start = text.length - port.length - keep;
+    rungs.push({ head: text.slice(0, start), tail: text.slice(start) });
+  }
+  return rungs;
+}
+
+/** A dotted IPv4 address with an optional port. */
+const IPV4_TAIL = /^\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?$/u;
+
+/**
+ * Whether `parts` is a `user@` head before a whole long host (#9897):
+ * `ops@newhost.example`, whose host is its own registrable domain. Its only
+ * tail would leave a tight label's head no room, so the user went and the
+ * host's end was clipped (`newhost.exam`); the host may then give way at its
+ * dots like any long domain. A short host or an IP address never does.
+ */
+function longHostAfterUser(parts: MiddleTruncationParts): boolean {
+  if (!parts.head.endsWith("@") || IPV4_TAIL.test(parts.tail)) return false;
+  return parts.tail.replace(/:\d{1,5}$/u, "").length >= SHORT_HOST_CHARS;
 }
 
 /**

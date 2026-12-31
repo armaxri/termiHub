@@ -18,6 +18,7 @@ vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 import { TooltipProvider, toast } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { setupVirtualListSizing } from "@/test/virtualListSize";
+import { tooltipOf } from "@/test/tooltip";
 import { findFileBrowserAction } from "@/test/fileBrowserMenu";
 import { trashReceipt } from "@/test/fileBrowserBackend";
 import { TransferPane } from "./TransferPane";
@@ -278,7 +279,13 @@ describe("TransferPane list (#6643)", () => {
     await render(SMALL);
     const cell = q("transfer-pane-local-row-a.txt")!.querySelector(".file-browser__modified");
     expect(cell?.textContent).not.toBe("");
-    expect(cell?.getAttribute("title")).toBeTruthy();
+    // The shared tooltip names the full time, not a native title (#9919).
+    expect(cell?.hasAttribute("title")).toBe(false);
+    act(() => {
+      cell?.dispatchEvent(new MouseEvent("pointerover", { bubbles: true }));
+    });
+    const armed = q("transfer-pane-local-row-a.txt")!.querySelector(".file-browser__modified");
+    expect(tooltipOf(armed)).toBeTruthy();
     expect(q("transfer-pane-local-sort-modified")).not.toBeNull();
   });
 

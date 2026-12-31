@@ -5,9 +5,9 @@
 //! ad-hoc signed build — every dev build and every update of the unsigned
 //! v0.1.0 beta — gets a new signature each time, so it cannot read an item an
 //! earlier build wrote: the read fails with `errSecAuthFailed`, or shows an
-//! access prompt when prompts are allowed. `keyring` reads an item before it
-//! updates or deletes it, so such an item also blocks every write
-//! (`errSecDuplicateItem`) and delete of that account.
+//! access prompt when prompts are allowed. The keychain store looks an item
+//! up (reading it) before it updates it, so such an item also blocks every
+//! write of that account (`errSecDuplicateItem`).
 //!
 //! Measured on macOS 27 (see #5527): looking an item up by its attributes and
 //! deleting the reference never reads the value, never prompts and succeeds
@@ -20,14 +20,14 @@
 //! per-build access lists, so there [`PlatformUnreadItems`] applies to
 //! nothing.
 
-use keyring::Entry;
+use keyring_core::Entry;
 
-/// Keychain operations the `keyring` crate lacks, injected into the OS
-/// keychain store so its use of them is testable with the `keyring` mock.
+/// Keychain operations the keyring store lacks, injected into the OS
+/// keychain store so its use of them is testable with the `keyring-core` mock.
 pub(crate) trait UnreadItems: Send + Sync {
     /// Whether `entry` addresses an item in a keychain whose items trust only
     /// the build that wrote them (the macOS keychain). Never true for the
-    /// `keyring` mock or another platform.
+    /// `keyring-core` mock or another platform.
     fn applies_to(&self, entry: &Entry) -> bool;
 
     /// Delete the item `entry` addresses without reading its value:
@@ -43,15 +43,15 @@ pub(crate) struct PlatformUnreadItems;
 impl UnreadItems for PlatformUnreadItems {
     fn applies_to(&self, entry: &Entry) -> bool {
         entry
-            .get_credential()
-            .downcast_ref::<keyring::macos::MacCredential>()
+            .as_any()
+            .downcast_ref::<apple_native_keyring_store::keychain::Cred>()
             .is_some()
     }
 
     fn delete(&self, entry: &Entry) -> Result<bool, i32> {
         match entry
-            .get_credential()
-            .downcast_ref::<keyring::macos::MacCredential>()
+            .as_any()
+            .downcast_ref::<apple_native_keyring_store::keychain::Cred>()
         {
             Some(credential) => macos::delete_without_reading(credential),
             None => Ok(false),
@@ -74,16 +74,16 @@ impl UnreadItems for PlatformUnreadItems {
 mod macos {
     use std::ptr;
 
+    use apple_native_keyring_store::keychain::{Cred as MacCredential, MacKeychainDomain};
     use core_foundation::array::CFArray;
     use core_foundation::base::{CFRelease, TCFType};
-    use keyring::macos::{MacCredential, MacKeychainDomain};
     use security_framework::os::macos::keychain::{SecKeychain, SecPreferencesDomain};
     use security_framework_sys::base::{errSecItemNotFound, SecKeychainItemRef};
     use security_framework_sys::keychain::SecKeychainFindGenericPassword;
     use security_framework_sys::keychain_item::SecKeychainItemDelete;
 
-    /// Delete the generic-password item of `credential` (the keychain
-    /// `keyring` uses for it, its service and account) without reading its
+    /// Delete the generic-password item of `credential` (the keychain the
+    /// keyring store uses for it, its service and account) without reading its
     /// value. Deletes every match, though a keychain holds at most one.
     pub(super) fn delete_without_reading(credential: &MacCredential) -> Result<bool, i32> {
         let domain = match credential.domain {

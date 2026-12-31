@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Modal, Button, InlineStatus, Input } from "@/components/ui";
 import type { FileEntry } from "@/types/connection";
+import { FileDialogPath } from "./FileDialogPath";
 import {
   describeOwner,
   parseOwnerField,
@@ -86,9 +87,7 @@ export function OwnerDialog({ entry, acceptsNames, onApply, onClose }: OwnerDial
       }
     >
       <div className="owner-dialog">
-        <p className="owner-dialog__target" title={entry?.path}>
-          {entry?.name}
-        </p>
+        <FileDialogPath path={entry?.path ?? ""} className="owner-dialog__target" />
         <p className="owner-dialog__current" data-testid="owner-current">
           {describeOwner(entry?.owner)}
         </p>

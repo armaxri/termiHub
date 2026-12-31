@@ -1,4 +1,14 @@
-import { useState, useCallback, useEffect, useRef, useMemo, lazy, Suspense } from "react";
+import {
+  useState,
+  useCallback,
+  useEffect,
+  useRef,
+  useMemo,
+  lazy,
+  Suspense,
+  forwardRef,
+  type ComponentProps,
+} from "react";
 import { connectOverlayIdentity } from "@/utils/connectStages";
 import { getJumpHosts } from "@/utils/jumpHost";
 import { containerImageOf } from "@/utils/containerImage";
@@ -97,7 +107,7 @@ import { AgentForwardingStrip } from "@/components/Terminal/AgentForwardingStrip
 import { ImportedConnectionPrompt } from "@/components/Terminal/ImportedConnectionPrompt";
 import { ConnectOnShowGate } from "./ConnectOnShowGate";
 import { RemoteEditorGate } from "./RemoteEditorGate";
-import { Spinner } from "@/components/ui";
+import { Spinner, Tooltip } from "@/components/ui";
 import { PanelDropZone } from "./PanelDropZone";
 import { keepDragChipInWindow } from "./tabDragPreview";
 import { EmptyWindowState } from "./EmptyWindowState";
@@ -866,6 +876,25 @@ function PanelNodeRenderer({ node, setActivePanel, activeDragTab }: PanelNodeRen
   );
 }
 
+/** The resize handle's hint, shown in the shared Tooltip on hover and focus (#9917). */
+const RESIZE_HANDLE_HINT =
+  "Drag to resize, double-click to even out. When focused, the arrow keys resize it.";
+
+/**
+ * A `Separator` the shared `Tooltip` can wrap (#9917). The Tooltip's trigger
+ * hands its child a `ref` and `onFocus`/`onBlur`, but `Separator` takes its
+ * ref as `elementRef` and sets its own `onFocus`/`onBlur` over any passed in.
+ * So the ref goes to `elementRef`, and focus is caught in the capture phase,
+ * which the separator leaves alone: keyboard focus then shows the hint too.
+ */
+const TooltipSeparator = forwardRef<HTMLDivElement, ComponentProps<typeof Separator>>(
+  function TooltipSeparator({ onFocus, onBlur, ...props }, ref) {
+    return (
+      <Separator {...props} elementRef={ref} onFocusCapture={onFocus} onBlurCapture={onBlur} />
+    );
+  }
+);
+
 function SplitChild({
   id,
   index,
@@ -892,17 +921,21 @@ function SplitChild({
         // react-resizable-panels renders a Separator's `data-testid` from its `id`
         // (a generated one when unset), overriding a passed `data-testid` — so the
         // stable test id is set through `id`, keyed by the panel that follows it.
-        <Separator
-          id={`split-view-resize-handle-${id}`}
-          className="split-view__resize-handle"
-          data-testid={`split-view-resize-handle-${id}`}
-          aria-label={handleLabel}
-          title="Drag to resize, double-click to even out"
-          // The library's own double-click resets a panel to its mount size;
-          // here it evens out the two panels beside the handle instead (#7062).
-          disableDoubleClick
-          onDoubleClick={onEvenOut}
-        />
+        <Tooltip
+          content={RESIZE_HANDLE_HINT}
+          side={orientation === "horizontal" ? "right" : "bottom"}
+        >
+          <TooltipSeparator
+            id={`split-view-resize-handle-${id}`}
+            className="split-view__resize-handle"
+            data-testid={`split-view-resize-handle-${id}`}
+            aria-label={handleLabel}
+            // The library's own double-click resets a panel to its mount size;
+            // here it evens out the two panels beside the handle instead (#7062).
+            disableDoubleClick
+            onDoubleClick={onEvenOut}
+          />
+        </Tooltip>
       )}
       {/* A pixel floor (#7062): a percentage one shrinks with the window. */}
       <Panel id={id} minSize={PANEL_MIN_SIZE[orientation]} defaultSize={defaultSize}>

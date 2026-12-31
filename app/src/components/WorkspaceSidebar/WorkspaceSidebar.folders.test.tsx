@@ -280,6 +280,15 @@ describe("workspace folders (#9419)", () => {
     expect(saved.folders.every((f) => !f.isExpanded)).toBe(true);
   });
 
+  it("leaves Collapse / Expand all out of the '…' while there are no folders (#9894)", async () => {
+    await render(undefined, []);
+    openMenu("workspace-toolbar-overflow");
+    expect(q("workspace-list-collapse-all")).toBeNull();
+    expect(q("workspace-list-expand-all")).toBeNull();
+    expect(q("workspace-new-folder")).not.toBeNull();
+    expect(q("workspace-list-sort-by-name")).not.toBeNull();
+  });
+
   it("shows a match inside a closed folder while searching, the folder open", async () => {
     await render(undefined, [{ ...folder("acme", "Acme"), isExpanded: false }]);
     expect(rows()).toEqual(["folder:acme", "b", "c"]);

@@ -272,6 +272,14 @@ describe("automation folders (#7907)", () => {
     expect(saved.folders.every((f) => !f.isExpanded)).toBe(true);
   });
 
+  it("leaves Collapse / Expand all out of the '…' while there are no folders (#9894)", async () => {
+    await render(undefined, []);
+    openMenu("automation-toolbar-overflow");
+    expect(q("automation-list-collapse-all")).toBeNull();
+    expect(q("automation-list-expand-all")).toBeNull();
+    expect(q("automation-list-sort-by-name")).not.toBeNull();
+  });
+
   it("shows a match inside its folder while searching, the folder open", async () => {
     await render(undefined, [{ ...folder("deploy", "Deploy"), isExpanded: false }]);
     expect(rows()).toEqual(["folder:deploy", "b", "c"]);

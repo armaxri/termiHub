@@ -771,15 +771,20 @@ or out of one. After a delete, **Undo** brings the step back.
 The command palette (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>P</kbd>) keeps focus in its
 search field. While it is open:
 
-| Key                                                            | Action                                                                                        |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another result                                                                        |
-| <kbd>Enter</kbd>                                               | Run or open the highlighted result; with no match, connect to a typed host or search Settings |
-| <kbd>Alt</kbd>+<kbd>Enter</kbd>                                | On a connection that is already open, open another session (Enter goes to its tab)            |
-| <kbd>Backspace</kbd>                                           | With an empty search in a sub-list, go back to the main list                                  |
-| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                 | On a Recent result, open its menu (Remove from history, Clear history…)                       |
-| <kbd>Delete</kbd>                                              | With an empty search, remove the highlighted Recent result (Undo brings it back)              |
-| <kbd>Esc</kbd>                                                 | Close the palette                                                                             |
+| Key                                                                                                      | Action                                                                                        |
+| -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>PageUp</kbd> / <kbd>PageDown</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another result                                                                        |
+| <kbd>Enter</kbd>                                                                                         | Run or open the highlighted result; with no match, connect to a typed host or search Settings |
+| <kbd>Alt</kbd>+<kbd>Enter</kbd>                                                                          | On a connection that is already open, open another session (Enter goes to its tab)            |
+| <kbd>Backspace</kbd>                                                                                     | With an empty search in a sub-list, go back to the main list                                  |
+| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                                                           | On a Recent result, open its menu (Remove from history, Clear history…)                       |
+| <kbd>Delete</kbd>                                                                                        | With an empty search, remove the highlighted Recent result (Undo brings it back)              |
+| <kbd>Esc</kbd>                                                                                           | Close the palette                                                                             |
+
+<kbd>PageUp</kbd> / <kbd>PageDown</kbd> move the highlight by the rows that fit in
+the list as it is shown, and stop at the first and last result. Quick connect's
+suggestions, the workspace editor's connection picker and the key file field's
+list page the same way.
 
 When nothing matches, <kbd>Enter</kbd> searches Settings for what was typed. When the
 search reads as a host (`db01.example.com`, `10.0.0.5`, `admin@db01`, `db01:2222`),

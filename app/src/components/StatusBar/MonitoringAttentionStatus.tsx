@@ -5,6 +5,7 @@ import { useAppStore, getActiveTab } from "@/store/appStore";
 import { monitorKeyForTab } from "@/store/tabQueries";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
+import { monitoringChipShortCount } from "@/utils/attention";
 import {
   downMonitorCount,
   downMonitorLabel,
@@ -54,8 +55,15 @@ export function MonitoringAttentionStatus() {
     downCount > 0 && downMonitorLabel(downCount),
   ].filter((part): part is string => !!part);
   const text = parts.join(" · ");
-  const warningOnly =
-    downCount === 0 && background.every((h) => hostAttentionSeverity(h) === "warning");
+  const criticalHosts = background.filter((h) => hostAttentionSeverity(h) === "critical").length;
+  const warningOnly = downCount === 0 && criticalHosts === 0;
+  // Shrunk, the chip shows what its mark is about (#9915): the red things
+  // beside the red mark, never the host count beside a down monitor's mark.
+  const shortCount = monitoringChipShortCount({
+    criticalHosts,
+    warningHosts: background.length - criticalHosts,
+    downMonitors: downCount,
+  });
 
   return (
     <StatusBarMenu
@@ -66,7 +74,11 @@ export function MonitoringAttentionStatus() {
       triggerAttributes={{ "data-status-warning": "true" }}
       value={
         <>
-          <StatusBarCount icon={<MEANING_ICONS.hostStats size={ICON_SIZE.xs} />} text={text} />
+          <StatusBarCount
+            icon={<MEANING_ICONS.hostStats size={ICON_SIZE.xs} />}
+            text={text}
+            shortCount={shortCount}
+          />
           <AttentionMark
             tone={warningOnly ? "notice" : "error"}
             className="status-bar__attention-dot"

@@ -143,6 +143,52 @@ export function servicesChipText({
   ).join(" · ");
 }
 
+/**
+ * The number a shrunk status-bar chip keeps (#9915): the count its attention
+ * mark is about, red things beside the red mark and amber things beside the
+ * amber one. `undefined` when there is no mark: the chip keeps its leading
+ * number. A chip's first count is often the healthy one ("3 agents connected ·
+ * 1 failed"), and "3" beside a red mark reads as "3 failed".
+ */
+function markedCount(error: number, notice: number): number | undefined {
+  if (error > 0) return error;
+  return notice > 0 ? notice : undefined;
+}
+
+/**
+ * The Services chip's short-form number (#9915): the services with an error
+ * beside the red mark, else the ones that need a look or reconnect beside the
+ * amber one. `healths` are those of the services the mark is about, as
+ * {@link servicesAttentionTone} reads them.
+ */
+export function servicesChipShortCount(healths: readonly string[]): number | undefined {
+  const errors = healths.filter((health) => health === "error").length;
+  return markedCount(errors, healths.length);
+}
+
+/** What the monitoring attention chip counts (#9206, #9915). */
+export interface MonitoringChipCounts {
+  /** Background hosts that are critical (red). */
+  criticalHosts: number;
+  /** Background hosts whose monitor went offline (amber). */
+  warningHosts: number;
+  /** HTTP monitors that are down (red). */
+  downMonitors: number;
+}
+
+/**
+ * The monitoring attention chip's short-form number (#9915): the critical
+ * hosts and the down monitors beside the red mark, else the hosts in doubt
+ * beside the amber one. "2 hosts need a look · 1 monitor down" shrinks to 1.
+ */
+export function monitoringChipShortCount({
+  criticalHosts,
+  warningHosts,
+  downMonitors,
+}: MonitoringChipCounts): number | undefined {
+  return markedCount(criticalHosts + downMonitors, warningHosts);
+}
+
 /** "1 agent" / "3 agents". */
 function agentCount(count: number): string {
   return countOf(count, "agent");
@@ -255,6 +301,21 @@ export function agentsChipCopy({
     label: `${[...said, ...updatesSaid].join(", ")}${click}`,
     tone,
   };
+}
+
+/**
+ * The agents chip's short-form number (#9915): the failed agents and those
+ * that need an update before they work beside the red mark, else the ones that
+ * reconnect or have an update beside the amber one. "3 agents connected · 1
+ * failed" shrinks to 1; a chip without a mark keeps its leading number.
+ */
+export function agentsChipShortCount({
+  reconnecting,
+  failed,
+  updates,
+  requiredUpdates = 0,
+}: AgentChipCounts): number | undefined {
+  return markedCount(failed + requiredUpdates, reconnecting + updates);
 }
 
 /**

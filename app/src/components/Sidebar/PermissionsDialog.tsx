@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Modal, Button, Callout, Input, Checkbox } from "@/components/ui";
 import type { FileEntry } from "@/types/connection";
+import { FileDialogPath } from "./FileDialogPath";
 import {
   parsePermissionString,
   modeToOctalString,
@@ -150,9 +151,7 @@ export function PermissionsDialog({ entry, onApply, onClose }: PermissionsDialog
       }
     >
       <div className="permissions-dialog">
-        <p className="permissions-dialog__target" title={entry?.path}>
-          {entry?.name}
-        </p>
+        <FileDialogPath path={entry?.path ?? ""} className="permissions-dialog__target" />
 
         {unknownMode && (
           <Callout tone="warning" role="note" data-testid="permissions-unknown">
