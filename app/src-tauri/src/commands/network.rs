@@ -16,6 +16,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Emitter, State};
 
 use termihub_core::network::{port_scan, DnsRecordType, ParseDnsRecordTypeError, WolDevice};
+use termihub_core::util::list_folders::ListFolder;
 
 use crate::network::agent_stream::StreamTool;
 use crate::network::http_monitor::{HttpCheckResult, HttpMonitorConfig, HttpMonitorState};
@@ -574,6 +575,44 @@ pub fn network_http_monitor_reorder(
     manager: State<'_, Arc<NetworkManager>>,
 ) -> Result<(), TerminalError> {
     manager.reorder_http_monitors(&monitor_ids)
+}
+
+/// The Monitors folders, in sibling order (#9935).
+#[tauri::command]
+pub fn network_http_monitor_folders(
+    manager: State<'_, Arc<NetworkManager>>,
+) -> Result<Vec<ListFolder>, TerminalError> {
+    Ok(manager.http_monitor_folders())
+}
+
+/// Store the whole Monitors folder list: create, rename, move, sort,
+/// open and close (#9935).
+#[tauri::command]
+pub fn network_http_monitor_save_folders(
+    folders: Vec<ListFolder>,
+    manager: State<'_, Arc<NetworkManager>>,
+) -> Result<(), TerminalError> {
+    manager.save_http_monitor_folders(folders)
+}
+
+/// Delete a Monitors folder; its monitors and subfolders move to its
+/// parent (#9935).
+#[tauri::command]
+pub fn network_http_monitor_delete_folder(
+    folder_id: String,
+    manager: State<'_, Arc<NetworkManager>>,
+) -> Result<(), TerminalError> {
+    manager.delete_http_monitor_folder(&folder_id)
+}
+
+/// Put monitors into a folder; `None` is the top level (#9935).
+#[tauri::command]
+pub fn network_http_monitor_move_to_folder(
+    monitor_ids: Vec<String>,
+    folder_id: Option<String>,
+    manager: State<'_, Arc<NetworkManager>>,
+) -> Result<(), TerminalError> {
+    manager.move_http_monitors_to_folder(&monitor_ids, folder_id.as_deref())
 }
 
 /// List all HTTP monitors and their current state.

@@ -22,6 +22,33 @@ import { fileURLToPath } from "url";
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path: string) => readFileSync(join(SRC_DIR, path), "utf8");
 
+/**
+ * The list-agnostic folder halves Services and Monitors both build on (#9935):
+ * the rows, the folder hook and the folder row. A list that draws them joins
+ * {@link SHARED_LIST_USERS}.
+ */
+const SHARED_LIST_FILES = [
+  "utils/folderedListRows.ts",
+  "components/Sidebar/useListFolders.ts",
+  "components/Sidebar/ListFolderNode.tsx",
+];
+
+/** The lists built on {@link SHARED_LIST_FILES}, and where each wires them. */
+const SHARED_LIST_USERS: { name: string; rows: string; hook: string; node: string }[] = [
+  {
+    name: "Services",
+    rows: "utils/serviceRows.ts",
+    hook: "components/ServicesSidebar/useServiceFolders.ts",
+    node: "components/ServicesSidebar/ServiceFolderNode.tsx",
+  },
+  {
+    name: "Monitors",
+    rows: "components/NetworkTools/monitorFolders.ts",
+    hook: "components/NetworkTools/monitorFolders.ts",
+    node: "components/NetworkTools/MonitorFolderNode.tsx",
+  },
+];
+
 /** Each foldered list and the files that render it. */
 const FOLDERED_LISTS: { name: string; files: string[] }[] = [
   { name: "Connections", files: ["components/Sidebar/ConnectionList.tsx"] },
@@ -45,6 +72,19 @@ const FOLDERED_LISTS: { name: string; files: string[] }[] = [
       "components/ServicesSidebar/ServiceFolderNode.tsx",
       "components/ServicesSidebar/useServiceFolders.ts",
       "utils/serviceRows.ts",
+      // The list-agnostic halves Services shares with Monitors (#9935).
+      ...SHARED_LIST_FILES,
+    ],
+  },
+  {
+    name: "Monitors",
+    files: [
+      "components/NetworkTools/MonitorsSection.tsx",
+      "components/NetworkTools/NetworkToolsSidebar.tsx",
+      "components/NetworkTools/MonitorFolderNode.tsx",
+      "components/NetworkTools/useMonitorFolderUi.ts",
+      "components/NetworkTools/monitorFolders.ts",
+      ...SHARED_LIST_FILES,
     ],
   },
   {
@@ -96,6 +136,7 @@ const SIDEBAR_DIRS = [
   "components/AutomationSidebar",
   "components/ServicesSidebar",
   "components/WorkspaceSidebar",
+  "components/NetworkTools",
 ];
 
 function sourceFiles(dir: string): string[] {
@@ -124,12 +165,27 @@ describe("one folder tree (#7907)", () => {
     }
   });
 
-  it("Services builds its groups' trees with the shared tree helpers (#9278)", () => {
-    const source = read("utils/serviceRows.ts");
+  it("the shared list rows build their trees with the shared tree helpers (#9278, #9935)", () => {
+    const source = read("utils/folderedListRows.ts");
     for (const helper of ["flattenFolderTree", "filterFolderTree", "withoutHiddenFolders"]) {
       expect(source).toContain(helper);
     }
   });
+
+  for (const list of SHARED_LIST_USERS) {
+    it(`${list.name} builds its rows, folders and folder rows with the shared list halves (#9935)`, () => {
+      expect(read(list.rows)).toContain("folderedListRows(");
+      expect(read(list.hook)).toContain("useListFolders");
+      expect(read(list.node)).toContain("<ListFolderNode");
+      // No folder row, drag or tree walk of its own beside the shared ones.
+      for (const own of [list.rows, list.hook, list.node]) {
+        const text = read(own);
+        for (const piece of ["<TreeFolderRow", "useFolderRowDnd(", "flattenFolderTree("]) {
+          expect(text, `${own} uses ${piece}`).not.toContain(piece);
+        }
+      }
+    });
+  }
 
   it("Workspaces builds its tree with the shared tree helpers (#9419)", () => {
     const source = read("components/WorkspaceSidebar/useWorkspaceTree.ts");
@@ -142,6 +198,7 @@ describe("one folder tree (#7907)", () => {
     for (const row of [
       "components/AutomationSidebar/AutomationRowMenu.tsx",
       "components/WorkspaceSidebar/WorkspaceListItem.tsx",
+      "components/NetworkTools/MonitorListRow.tsx",
     ]) {
       expect(read(row)).toContain("<MoveToFolderSubmenu");
     }
@@ -162,6 +219,7 @@ describe("one folder tree (#7907)", () => {
       "tunnelSlice.ts",
       "embedded-serversSlice.ts",
       "workspacesSlice.ts",
+      "httpMonitorsSlice.ts",
     ]) {
       expect(read(`store/slices/${slice}`)).toMatch(/folderListActions</);
     }

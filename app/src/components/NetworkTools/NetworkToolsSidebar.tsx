@@ -1,10 +1,13 @@
 import { useCallback, useMemo, useRef } from "react";
 import "@/components/ServiceListItem/ServiceListItem.css";
 import "./NetworkTools.css";
-import { Plus } from "lucide-react";
+import { FolderPlus, Plus } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import type { HttpMonitorState } from "@/types/network";
-import { SidebarSearch } from "@/components/ui";
+import { SidebarSearch, type ToolbarMenuEntry } from "@/components/ui";
+import { folderTreeMenuEntries } from "@/components/Sidebar/FolderTreeMenu";
+import { t } from "@/i18n/catalog";
+import { useMonitorFolderRequest } from "./monitorFolders";
 import { itemMatchesQuery, useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
 import { searchCountLabel, searchHit } from "@/utils/searchHighlight";
 import { useMonitorDelete, useShownMonitors } from "./monitorDelete";
@@ -120,6 +123,43 @@ export function NetworkToolsSidebar() {
     openNetworkDiagnosticTab,
   ]);
 
+  // "New folder" shows its input at the top of Monitors, open and unfiltered.
+  const monitorFolders = useAppStore((s) => s.httpMonitorFolders);
+  const monitorFolderMenu = useMemo<ToolbarMenuEntry[]>(() => {
+    const { httpMonitorFolderActions: actions } = useAppStore.getState();
+    const setAll = (expanded: boolean) => {
+      setFilterQuery("");
+      actions.setExpanded(
+        useAppStore.getState().httpMonitorFolders.map((f) => f.id),
+        expanded
+      );
+    };
+    return [
+      {
+        id: "new-folder",
+        label: t("monitor.newFolder"),
+        icon: <FolderPlus size={ICON_SIZE.sm} />,
+        onSelect: () => {
+          setFilterQuery("");
+          openMonitors(true);
+          useMonitorFolderRequest.getState().request();
+        },
+        // The name field opens once the menu has closed, or its focus return
+        // would blur and so cancel it (#5323).
+        afterClose: true,
+        testId: "network-new-monitor-folder",
+      },
+      { type: "separator", id: "folder-tools-sep" },
+      ...folderTreeMenuEntries({
+        testIdPrefix: "network-monitors",
+        hasFolders: monitorFolders.length > 0,
+        onCollapseAll: () => setAll(false),
+        onExpandAll: () => setAll(true),
+        onSortByName: () => actions.sortByName(null),
+      }),
+    ];
+  }, [monitorFolders.length, setFilterQuery, openMonitors]);
+
   const monitorsRef = useRef<HTMLDivElement>(null);
   /**
    * The one delete flow (#7909): confirm, then Undo (#6831); its checks go
@@ -141,10 +181,15 @@ export function NetworkToolsSidebar() {
             label: "New monitor",
             icon: <Plus size={ICON_SIZE.sm} />,
             primary: true,
-            onClick: openNewMonitor,
+            onClick: () => openNewMonitor(),
             testId: "network-new-monitor",
           },
         ]}
+        // New folder and the folder tools of Monitors (#9935), in the
+        // toolbar's one "…", as every foldered list has them.
+        menuEntries={monitorFolderMenu}
+        overflowLabel={t("monitor.more")}
+        overflowTestId="network-tools-more"
         data-testid="network-tools-toolbar"
       />
       {/* The one search, under the toolbar and above the sections (#8161).

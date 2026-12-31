@@ -693,11 +693,18 @@ export interface Commands {
     };
     result: DnsResult;
   };
+  network_http_monitor_delete_folder: { args: { folderId: string }; result: unknown };
+  network_http_monitor_folders: { args: undefined; result: Array<ListFolder> };
   network_http_monitor_list: { args: undefined; result: Array<HttpMonitorState> };
+  network_http_monitor_move_to_folder: {
+    args: { monitorIds: Array<string>; folderId: null | string };
+    result: unknown;
+  };
   network_http_monitor_pause: { args: { monitorId: string }; result: unknown };
   network_http_monitor_remove: { args: { monitorId: string }; result: unknown };
   network_http_monitor_reorder: { args: { monitorIds: Array<string> }; result: unknown };
   network_http_monitor_resume: { args: { monitorId: string }; result: unknown };
+  network_http_monitor_save_folders: { args: { folders: Array<ListFolder> }; result: unknown };
   network_http_monitor_start: {
     args: {
       url: string;

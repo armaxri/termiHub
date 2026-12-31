@@ -26,6 +26,7 @@ import type {
   TracerouteHop,
 } from "@/types/network";
 import type { RunLocation } from "@/types/tunnel";
+import type { ListFolder } from "@/types/generated/ListFolder";
 
 // ── Run location (#2190/#2191) ───────────────────────────────────────────────
 
@@ -327,6 +328,29 @@ export async function networkHttpMonitorStopAll(): Promise<void> {
 /** Store the user's order of the HTTP monitors: their full id order (#7977). */
 export async function networkHttpMonitorReorder(monitorIds: string[]): Promise<void> {
   await invoke("network_http_monitor_reorder", { monitorIds });
+}
+
+/** The Monitors folders, in sibling order (#9935). */
+export async function networkHttpMonitorFolders(): Promise<ListFolder[]> {
+  return await invoke<ListFolder[]>("network_http_monitor_folders");
+}
+
+/** Store the whole Monitors folder list: create, rename, move, sort, open/close (#9935). */
+export async function networkHttpMonitorSaveFolders(folders: ListFolder[]): Promise<void> {
+  await invoke("network_http_monitor_save_folders", { folders });
+}
+
+/** Delete a Monitors folder; its monitors and subfolders move to its parent (#9935). */
+export async function networkHttpMonitorDeleteFolder(folderId: string): Promise<void> {
+  await invoke("network_http_monitor_delete_folder", { folderId });
+}
+
+/** Put monitors into a folder; `null` is the top level (#9935). */
+export async function networkHttpMonitorMoveToFolder(
+  monitorIds: string[],
+  folderId: string | null
+): Promise<void> {
+  await invoke("network_http_monitor_move_to_folder", { monitorIds, folderId });
 }
 
 /** List all HTTP monitors and their current state. */

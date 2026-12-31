@@ -2127,6 +2127,13 @@ export function handleCommand(cmd: string, args: Args): unknown {
       return { sessionId: "visual-agent-setup" };
     case "network_http_monitor_list":
       return populated ? HTTP_MONITORS : [];
+    // The Monitors folders (#9935): none unless a scenario answers them.
+    case "network_http_monitor_folders":
+      return [];
+    case "network_http_monitor_save_folders":
+    case "network_http_monitor_delete_folder":
+    case "network_http_monitor_move_to_folder":
+      return null;
     case "load_connections_and_folders":
       return populated ? wire : { connections: [], folders: [], agents: [], externalErrors: [] };
     case "get_connection_types":

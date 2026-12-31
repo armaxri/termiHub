@@ -28,6 +28,7 @@ impl NetworkManager {
         if let Ok(mut order) = self.monitor_order.lock() {
             *order = configs.iter().map(|c| c.id.clone()).collect();
         }
+        self.remember_monitor_folders(configs);
     }
 
     /// Sort `states` in the user's order. A monitor that is not persisted

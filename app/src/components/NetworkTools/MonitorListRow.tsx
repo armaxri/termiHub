@@ -16,6 +16,12 @@ import {
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { RowReasonLine } from "@/components/Sidebar/RowReasonLine";
 import {
+  BulkRowMenuItems,
+  type BulkRowMenuItemsProps,
+} from "@/components/Sidebar/BulkRowMenuItems";
+import { MoveToFolderSubmenu } from "@/components/Sidebar/MoveToFolderSubmenu";
+import type { FolderMoveTarget } from "@/utils/connectionKeyboardMove";
+import {
   ROW_ACTION_BUTTON_SIZE,
   ROW_ACTION_ICON_SIZE,
   rowActionsClassName,
@@ -45,6 +51,24 @@ import { monitorMark } from "./monitorMark";
 
 /** The drag type of a monitor row (#7977). */
 export const MONITOR_REORDER_TYPE = "http-monitor";
+
+/**
+ * Where a monitor row stands among its siblings (#9935): its folder. A row
+ * reorders only among the rows of its own folder, as a service does (#9278).
+ */
+export const monitorSlot = (folderId: string | null): string => `monitor|${folderId ?? ""}`;
+
+/** Where a monitor row stands in the Monitors folders (#9935). */
+export interface MonitorRowPlace {
+  /** The folder it shows in; `null` at the top. */
+  folderId: string | null;
+  /** How deep in the folders it stands, 0 at the top. */
+  depth: number;
+  /** Every folder by its path, for Move to folder ▸; left out while there is none. */
+  folderTargets?: readonly FolderMoveTarget[];
+  /** Move it into a folder (`null` = the top level). */
+  onMoveToFolder?: (folderId: string | null) => void;
+}
 
 /** Props of {@link MonitorRow}. */
 export interface MonitorRowProps {
@@ -82,6 +106,13 @@ export interface MonitorRowProps {
   justSaved?: boolean;
   /** Why the row matched the search (#8570); nothing while none runs. */
   searchHit?: SearchHit;
+  /** Its folder and depth, and Move to folder ▸ (#9935); the top level when absent. */
+  place?: MonitorRowPlace;
+  /**
+   * The row is part of a multi-selection (#9935): its menu is the shared bulk
+   * menu, acting on the whole selection, as a service row's (#9698).
+   */
+  bulk?: BulkRowMenuItemsProps;
 }
 
 /**
@@ -119,14 +150,22 @@ export function MonitorRow({
   canMove,
   justSaved = false,
   searchHit,
+  place,
+  bulk,
 }: MonitorRowProps) {
   const { config } = monitor;
   const id = config.id;
   // The shared reorder row (#7977): drag it onto another monitor to put it
   // there, as in Connections. Not while its name is being edited.
+  // In folders (#9935) it reorders among its own folder's rows; a drop on a
+  // row of another folder puts it in that folder.
+  const folderId = place?.folderId ?? null;
+  const slot = monitorSlot(folderId);
   const reorder = useReorderRow({
     id,
     type: MONITOR_REORDER_TYPE,
+    data: { slot, folderId, inAgent: null },
+    accepts: (dragged) => dragged.slot === slot,
     disabled: rename !== undefined,
   });
   // Only what can be done now, and what helps with why it does not check.
@@ -221,8 +260,11 @@ export function MonitorRow({
     else onNextStep(step, id);
   };
 
-  // One item list for the right-click menu, "…" and Shift+F10 (#7908).
-  const menu = (
+  // One item list for the right-click menu, "…" and Shift+F10 (#7908); in a
+  // multi-selection, the shared bulk menu (#9935).
+  const menu = bulk ? (
+    <BulkRowMenuItems {...bulk} />
+  ) : (
     <>
       <MenuItem
         icon={<HeartPulse size={ICON_SIZE.sm} />}
@@ -275,6 +317,14 @@ export function MonitorRow({
       <EditMenuItem onSelect={() => onEdit(id)} testId={`monitor-menu-edit-${id}`} />
       <RenameMenuItem onSelect={() => onRename(id)} testId={`monitor-menu-rename-${id}`} />
       <DuplicateMenuItem onSelect={() => onDuplicate(id)} testId={`monitor-menu-duplicate-${id}`} />
+      {place?.onMoveToFolder && place.folderTargets && (
+        <MoveToFolderSubmenu
+          currentFolderId={folderId}
+          targets={place.folderTargets}
+          onMove={place.onMoveToFolder}
+          testIdPrefix={`monitor-menu-folder-${id}`}
+        />
+      )}
       {onMove && (
         <MoveMenuItems
           onMove={onMove}
@@ -300,10 +350,13 @@ export function MonitorRow({
       ariaLabel={[label, marker.label].join(", ")}
       rowProps={rowProps}
       justSaved={justSaved}
-      indentPx={treeRowPaddingLeft(0)}
+      indentPx={treeRowPaddingLeft(place?.depth ?? 0)}
       reorder={reorder}
       rename={rename}
-      onClick={() => onOpen(id)}
+      // A Shift or Ctrl/Cmd+click only selects (#9935): it opens nothing.
+      onClick={(e) => {
+        if (!e.shiftKey && !e.ctrlKey && !e.metaKey) onOpen(id);
+      }}
       onDoubleClick={() => onOpen(id)}
       contextLabel={tf("monitor.menu", { name: label })}
       className="monitor-item"

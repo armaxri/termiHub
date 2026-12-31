@@ -7,8 +7,13 @@ interface MonitorShowRequest {
   showId: string | null;
   /** The page is asked to open its New monitor form, until it takes it. */
   newForm: boolean;
+  /**
+   * The Monitors folder a new monitor goes into (a folder's "New monitor",
+   * #9935), until the form's Save and start takes it; `null` for the top.
+   */
+  newFolderId: string | null;
   request: (id: string) => void;
-  requestNew: () => void;
+  requestNew: (folderId?: string | null) => void;
   clear: () => void;
 }
 
@@ -20,8 +25,9 @@ interface MonitorShowRequest {
 export const useMonitorShowRequest = create<MonitorShowRequest>((set) => ({
   showId: null,
   newForm: false,
-  request: (id) => set({ showId: id, newForm: false }),
-  requestNew: () => set({ showId: null, newForm: true }),
+  newFolderId: null,
+  request: (id) => set({ showId: id, newForm: false, newFolderId: null }),
+  requestNew: (folderId = null) => set({ showId: null, newForm: true, newFolderId: folderId }),
   clear: () => set({ showId: null, newForm: false }),
 }));
 
@@ -33,8 +39,18 @@ export function openMonitor(id: string): void {
   useAppStore.getState().openNetworkDiagnosticTab("http-monitor");
 }
 
-/** Open the HTTP monitor page (its one tab) on the New monitor form. */
-export function openNewMonitor(): void {
-  useMonitorShowRequest.getState().requestNew();
+/**
+ * Open the HTTP monitor page (its one tab) on the New monitor form; the new
+ * monitor goes into `folderId` when given (a folder's "New monitor", #9935).
+ */
+export function openNewMonitor(folderId: string | null = null): void {
+  useMonitorShowRequest.getState().requestNew(folderId);
   useAppStore.getState().openNetworkDiagnosticTab("http-monitor");
+}
+
+/** The folder the next new monitor goes into, taken once (#9935). */
+export function takeNewMonitorFolder(): string | null {
+  const { newFolderId } = useMonitorShowRequest.getState();
+  if (newFolderId !== null) useMonitorShowRequest.setState({ newFolderId: null });
+  return newFolderId;
 }

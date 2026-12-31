@@ -1135,6 +1135,10 @@ What each tool adds:
   many checks failed. The monitor form is laid out like a service editor: **Save and start** stays
   at the bottom of the page, on screen in a small window too. A monitor whose last check failed says why on its
   row, with **Edit…** and **Start**.
+  Monitors go in folders, as services do: the view's **…** ▸ **New folder** makes one, a folder's
+  row menu has **New monitor**, **New subfolder**, **Sort by name** and **Delete…**, and a
+  monitor's row menu has **Move to folder ▸**. Shift- or Ctrl/Cmd-click selects several monitors;
+  the selection's row menu starts, pauses, stops, moves or deletes them all at once.
 - **Wake-on-LAN** sends a magic packet and keeps a list of **Saved devices**. Wake-on-LAN gets
   no reply, so a send only says the packet was sent: the device may take a minute to start. A
   saved device can hold an optional **Host** (name or address). After a send to that device,

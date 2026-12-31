@@ -1,11 +1,12 @@
 import { createElement, useCallback } from "react";
 import { ActionIcon } from "@/components/ServiceListItem";
 import type { BulkRunItem } from "@/components/Sidebar/BulkRowMenuItems";
+import { bulkRunAction, bulkRunItem } from "@/components/Sidebar/bulkRunItems";
 import { toast } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { ServiceLifecycle, ServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
 import { startService } from "@/hooks/useServiceNextStep";
-import { t, tf, type MessageId } from "@/i18n/catalog";
+import { t } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import { serviceItemKey } from "@/store/savedRows";
@@ -18,36 +19,6 @@ const canStart = ({ actions }: ServiceModel) =>
   actions.some(({ id }) => id === "start" || id === "retry");
 /** Whether `model` can restart now: it runs. */
 const canRestart = ({ actions }: ServiceModel) => actions.some(({ id }) => id === "restart");
-
-/** The words for those of a selection an item leaves alone, `{ one, many }`. */
-const REST: Record<"start" | "stop" | "restart", readonly [MessageId, MessageId]> = {
-  start: ["service.bulk.alreadyRunning.one", "service.bulk.alreadyRunning"],
-  stop: ["service.bulk.alreadyStopped.one", "service.bulk.alreadyStopped"],
-  restart: ["service.bulk.notRunning.one", "service.bulk.notRunning"],
-};
-const ACTION: Record<"start" | "stop" | "restart", MessageId> = {
-  start: "service.bulk.start",
-  stop: "service.bulk.stop",
-  restart: "service.bulk.restart",
-};
-
-/**
- * A run item's words (#9818): the count it acts on, as "Connect N" names its
- * count, and how many of the selection it leaves alone, "Stop 2 (1 is already
- * stopped)".
- */
-export function bulkRunLabel(
-  id: "start" | "stop" | "restart",
-  acting: number,
-  selected: number
-): string {
-  const action = tf(ACTION[id], { count: acting });
-  const left = selected - acting;
-  if (left === 0 || acting === 0) return action;
-  const [one, many] = REST[id];
-  const rest = left === 1 ? t(one) : tf(many, { count: left });
-  return tf("service.bulk.withRest", { action, rest });
-}
 
 /** What {@link useServiceBulkRuns} needs. */
 export interface ServiceBulkRunSources {
@@ -118,7 +89,7 @@ export function useServiceBulkRuns({ entries, targetsFor, lifecycle }: ServiceBu
                 reason: err,
               })
           ),
-        { kind, confirmLabel: tf(ACTION[kind], { count: models.length }) }
+        { kind, confirmLabel: bulkRunAction(kind, models.length) }
       );
     },
     [
@@ -135,33 +106,34 @@ export function useServiceBulkRuns({ entries, targetsFor, lifecycle }: ServiceBu
   const runItemsOf = useCallback(
     (kind: ServiceKind, id: string): BulkRunItem[] => {
       const models = modelsOf(serviceItemKey(kind, id));
-      const startable = models.filter(canStart);
-      const stoppable = models.filter(canStop);
-      const restartable = models.filter(canRestart);
       const icon = (action: "start" | "stop" | "restart") =>
         createElement(ActionIcon, { id: action, size: ICON_SIZE.sm });
+      const selected = models.length;
       return [
-        {
+        bulkRunItem({
           id: "start",
-          label: bulkRunLabel("start", startable.length, models.length),
+          acting: models.filter(canStart),
+          selected,
           icon: icon("start"),
-          onSelect: () => start(startable),
-          disabledReason: startable.length === 0 ? t("service.bulk.noneStopped") : null,
-        },
-        {
+          run: start,
+          noneReason: t("service.bulk.noneStopped"),
+        }),
+        bulkRunItem({
           id: "stop",
-          label: bulkRunLabel("stop", stoppable.length, models.length),
+          acting: models.filter(canStop),
+          selected,
           icon: icon("stop"),
-          onSelect: () => void lifecycleMany("stop", stoppable),
-          disabledReason: stoppable.length === 0 ? t("service.bulk.noneRunning") : null,
-        },
-        {
+          run: (acting) => void lifecycleMany("stop", acting),
+          noneReason: t("service.bulk.noneRunning"),
+        }),
+        bulkRunItem({
           id: "restart",
-          label: bulkRunLabel("restart", restartable.length, models.length),
+          acting: models.filter(canRestart),
+          selected,
           icon: icon("restart"),
-          onSelect: () => void lifecycleMany("restart", restartable),
-          disabledReason: restartable.length === 0 ? t("service.bulk.noneRunning") : null,
-        },
+          run: (acting) => void lifecycleMany("restart", acting),
+          noneReason: t("service.bulk.noneRunning"),
+        }),
       ];
     },
     [modelsOf, start, lifecycleMany]

@@ -5,7 +5,14 @@ import { listHttpMonitorChecks } from "@/services/networkHistoryApi";
 import type { HttpMonitorState } from "@/types/network";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
-import { alreadyDeletedMessage, deleteFailedTitle } from "@/utils/deleteWording";
+import {
+  alreadyDeletedManyMessage,
+  alreadyDeletedMessage,
+  deleteFailedManyTitle,
+  deleteFailedTitle,
+  deleteTitleMany,
+} from "@/utils/deleteWording";
+import { bulkNamesList } from "@/components/Sidebar/connectionSelection";
 import { createHiddenSet, deleteWithUndo } from "@/utils/undoableDelete";
 import { useMonitorDownAlerts } from "./monitorDownAlerts";
 import { monitorRowName } from "./monitorRow";
@@ -78,5 +85,46 @@ export function useMonitorDelete(
     }),
     removal: { removeWithUndo: (monitor) => deleteMonitorWithUndo(monitor) },
     onDeleted,
+  });
+}
+
+/**
+ * Delete several monitors with one Undo (a multi-selection, #9935): one toast
+ * names how many; their checks go only once the Undo window ends.
+ */
+export function deleteMonitorsWithUndo(monitors: readonly HttpMonitorState[]): void {
+  const ids = monitors.map((m) => m.config.id);
+  for (const id of ids) useMonitorDownAlerts.getState().clear(id);
+  deleteWithUndo({
+    hidden: useDeletedMonitors,
+    id: ids,
+    commit: () => Promise.all(ids.map((id) => networkHttpMonitorRemove(id))).then(() => undefined),
+    message: tf("monitor.deleted.many", { count: ids.length }),
+    failureTitle: deleteFailedManyTitle("monitor", ids.length),
+    alreadyDeleted: alreadyDeletedManyMessage("monitor", ids.length),
+    testId: "monitor-delete-undo-toast",
+  });
+}
+
+/**
+ * The delete of a multi-selection of monitors (#9935), as Services deletes
+ * one (#9698): one confirm that names them, always asked, then one Undo.
+ */
+export function useMonitorDeleteMany(
+  onDeleted?: () => void
+): UndoableDelete<readonly HttpMonitorState[]> {
+  return useUndoableDelete<readonly HttpMonitorState[]>({
+    entity: "monitor",
+    describe: (monitors) => ({
+      name: "",
+      title: deleteTitleMany("monitor", monitors.length),
+      details: [
+        `${bulkNamesList(monitors.map(monitorRowName))}.`,
+        t("monitor.delete.details.many"),
+      ],
+      alwaysAsk: true,
+    }),
+    removal: { removeWithUndo: (monitors) => deleteMonitorsWithUndo(monitors) },
+    onDeleted: () => onDeleted?.(),
   });
 }

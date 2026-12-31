@@ -1,16 +1,11 @@
-import { useCallback, useMemo, useState, type Ref } from "react";
+import { useCallback, useMemo, useRef, useState, type Ref } from "react";
 import { HeartPulse, Plus } from "lucide-react";
 import { hostChoice } from "@/utils/hostChoice";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useAppStore } from "@/store/appStore";
-import {
-  networkHttpMonitorReorder,
-  networkHttpMonitorStart,
-  networkHttpMonitorUpdate,
-} from "@/services/networkApi";
-import { quoteName } from "@/utils/joinWords";
+import { networkHttpMonitorUpdate } from "@/services/networkApi";
 import type { HttpMonitorState } from "@/types/network";
 import type { SearchHit } from "@/utils/searchHighlight";
 import { ShowOnlyChips, ShowOnlyShown, SidebarEmptyState, toast } from "@/components/ui";
@@ -24,6 +19,26 @@ import { GROUP_LINE_CLASS, GroupCounts } from "@/components/Sidebar/GroupCounts"
 import type { SidebarSection } from "@/components/Sidebar/sidebarSections";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MONITOR_REORDER_TYPE, MonitorRow } from "./MonitorListRow";
+import { InlineFolderInput } from "@/components/Sidebar/InlineFolderInput";
+import { SelectionCountLine } from "@/components/Sidebar/SelectionCountLine";
+import { useListSelection } from "@/hooks/useListSelection";
+import { captureDeleteFocus } from "@/utils/deleteFocus";
+import { useMonitorDeleteMany } from "./monitorDelete";
+import {
+  MONITOR_FOLDER_DRAG_TYPE,
+  MONITOR_GROUP,
+  monitorFolderDndId,
+  monitorListRowName,
+  monitorRowId,
+  monitorRows,
+  useMonitorFolders,
+  useMonitorMoves,
+  type MonitorListRow,
+} from "./monitorFolders";
+import { useMonitorBulk } from "./useMonitorBulk";
+import { duplicateMonitor } from "./monitorDuplicate";
+import { MonitorFolderNode } from "./MonitorFolderNode";
+import { useMonitorFolderUi } from "./useMonitorFolderUi";
 import { useMonitorEditRequest } from "./monitorEditRequest";
 import { openMonitor, openNewMonitor } from "./monitorShowRequest";
 import {
@@ -48,6 +63,10 @@ interface MonitorItem {
 function monitorItems(monitors: readonly HttpMonitorState[]): MonitorItem[] {
   return monitors.map((monitor) => ({ id: monitor.config.id, monitor }));
 }
+
+/** The id a row joins the multi-selection by: a monitor's; a folder joins none. */
+const selectableId = (row: MonitorListRow): string | null =>
+  row.type === "item" ? monitorRowId(row) : null;
 
 /** A monitor item's name, for the drag preview and the announcement. */
 const monitorItemName = (item: MonitorItem) => monitorRowName(item.monitor);
@@ -114,12 +133,31 @@ export function MonitorsSection({
   // A count that is gone (its monitors recovered) shows all rows again.
   const filter = only !== null && problems.some((p) => p.id === only) ? only : null;
   const showCounts = !searching && problems.length > 0;
-  const shownMonitors = useMemo(
-    () => searchedMonitors.filter((m) => monitorShownBy(m, filter, now)),
-    [searchedMonitors, filter, now]
+  // The folders (#9935), the one folder tree's: what a search or chip asked
+  // for shows open, so it leaves nothing to open or close.
+  const asking = searching || filter !== null;
+  const folderTree = useMonitorFolders(asking);
+  const searchedIds = useMemo(
+    () => new Set(searchedMonitors.map((m) => m.config.id)),
+    [searchedMonitors]
   );
+  const rows = useMemo(() => {
+    const shown = (m: HttpMonitorState) =>
+      monitorShownBy(m, filter, now) && searchedIds.has(m.config.id);
+    return monitorRows({
+      monitors: httpMonitors,
+      folders: folderTree.folders[MONITOR_GROUP],
+      hidden: folderTree.hidden,
+      asked: asking ? { chip: shown, matches: shown } : null,
+    }).rows;
+  }, [httpMonitors, folderTree.folders, folderTree.hidden, asking, filter, now, searchedIds]);
+  const itemRows = useMemo(() => rows.flatMap((row) => (row.type === "item" ? [row] : [])), [rows]);
+  const shownMonitors = useMemo(() => itemRows.map((row) => row.value), [itemRows]);
   // The names the list shows side by side: each is cut against them (#6461).
-  const monitorNames = useSiblingNames(shownMonitors.map(monitorRowName));
+  const monitorNames = useSiblingNames(rows.map(monitorListRowName));
+  // The multi-selection (#9935), the one every foldered list has (#9685).
+  const listSelection = useListSelection(rows, selectableId);
+  const clearSelection = listSelection.selection.clearSelection;
 
   const handleRemoveMonitor = useCallback(
     (id: string) => {
@@ -128,6 +166,7 @@ export function MonitorsSection({
     },
     [httpMonitors, requestMonitorDelete]
   );
+  const deleteMany = useMonitorDeleteMany(clearSelection);
 
   /** Whether the agent `monitor` runs on is connected. */
   const agentConnected = (monitor: HttpMonitorState): boolean => {
@@ -165,40 +204,12 @@ export function MonitorsSection({
     [openNetworkDiagnosticTab]
   );
 
-  /**
-   * Duplicate (#9686): a new monitor with the same settings, named "Copy of
-   * …" as every list names a copy, right after its original. Like any new
-   * monitor it starts checking; its row is the confirmation (#5859).
-   */
+  // Duplicate (#9686): a copy right after its original, in its folder.
   const handleDuplicateMonitor = useCallback(
     async (id: string) => {
       const original = httpMonitors.find((m) => m.config.id === id);
       if (!original) return;
-      const c = original.config;
-      const label = monitorRowName(original);
-      const name = `Copy of ${label}`;
-      try {
-        const copyId = await networkHttpMonitorStart(
-          c.url,
-          c.intervalMs,
-          c.method,
-          c.expectedStatus,
-          c.timeoutMs,
-          c.host,
-          c.allowPrivateNetwork,
-          name,
-          c.description
-        );
-        const ids = useAppStore
-          .getState()
-          .httpMonitors.map((m) => m.config.id)
-          .filter((other) => other !== copyId);
-        const at = ids.indexOf(id);
-        ids.splice(at < 0 ? ids.length : at + 1, 0, copyId);
-        await networkHttpMonitorReorder(ids);
-      } catch (err) {
-        toast.failure({ title: `Couldn't duplicate ${quoteName(label)}`, reason: err });
-      }
+      await duplicateMonitor(original);
       await refreshMonitors();
     },
     [httpMonitors, refreshMonitors]
@@ -228,10 +239,11 @@ export function MonitorsSection({
         toast.failure({ title: "Couldn't rename monitor", reason: err });
       }
     },
-    focusRow: (id) => monitorNav.focusRow(shownMonitors.findIndex((m) => m.config.id === id)),
+    focusRow: (id) =>
+      monitorNav.focusRow(rows.findIndex((row) => row.type === "item" && monitorRowId(row) === id)),
   });
   // The user's order (#7977): drag, the move keys and the menu's Move up /
-  // down, the same as in Connections (#7906).
+  // down, the same as in Connections (#7906), within each folder (#9935).
   const allMonitors = useAppStore((s) => s.httpMonitors);
   const reorderHttpMonitors = useAppStore((s) => s.reorderHttpMonitors);
   const shownItems = useMemo(() => monitorItems(shownMonitors), [shownMonitors]);
@@ -242,32 +254,84 @@ export function MonitorsSection({
     reorder: reorderHttpMonitors,
     nameOf: monitorItemName,
   });
+  const tree = useMonitorMoves(rows);
   // The row's run control, its hover action: Space does it too (#9580).
   const runHandlers = {
     resume: handleResumeMonitor,
     pause: handlePauseMonitor,
     stop: handleStopMonitor,
   } as const;
-  // Roving keys over the monitors (#7908): Enter opens, F2 renames, Delete
-  // deletes, Space resumes, pauses or stops it, as its hover action (#9580).
-  const monitorNav = useFlatRovingNav<HttpMonitorState, HTMLElement>(
-    shownMonitors,
-    monitorRowName,
-    (m) => handleOpenMonitor(m.config.id),
+  const bulk = useMonitorBulk({
+    selection: listSelection,
+    monitors: shownMonitors,
+    runs: runHandlers,
+    folderTree,
+    removeMany: deleteMany.request,
+    removeOne: handleRemoveMonitor,
+  });
+  const listRef = useRef<HTMLDivElement>(null);
+  const listElement = useCallback(() => listRef.current, []);
+  const requestDeleteOfFolder = folderTree.requestDelete;
+  // Focus goes on to the next row, and back to the folder after Undo (#9734).
+  const requestFolderDelete = useCallback(
+    (id: string) =>
+      requestDeleteOfFolder(
+        MONITOR_GROUP,
+        id,
+        captureDeleteFocus(listElement, [`monitor-folder-toggle-${id}`])
+      ),
+    [requestDeleteOfFolder, listElement]
+  );
+  const activate = (row: MonitorListRow) =>
+    row.type === "folder"
+      ? folderTree.toggle(MONITOR_GROUP, row.folder.id)
+      : handleOpenMonitor(monitorRowId(row));
+  const runControlOf = (m: HttpMonitorState) => monitorRunControl(m, hostChoice(m.config.host));
+  // Roving keys over the rows (#7908): Enter opens a monitor or toggles a
+  // folder, F2 renames, Delete deletes (the selection on a selected row),
+  // Space resumes, pauses or stops a monitor, as its hover action (#9580), or
+  // runs the selection it is in (#9935).
+  const monitorNav = useFlatRovingNav<MonitorListRow, HTMLElement>(
+    rows,
+    monitorListRowName,
+    activate,
     {
-      onRename: (m) => monitorRename.start(m.config.id),
-      onDelete: (m) => handleRemoveMonitor(m.config.id),
-      onMove: (m, delta) => moves.moveBy(m.config.id, delta),
-      onRun: (m) => {
-        const control = monitorRunControl(m, hostChoice(m.config.host));
-        if (control) void runHandlers[control](m.config.id);
+      onRename: (row) =>
+        row.type === "folder"
+          ? folderRename.start(row.folder.id)
+          : monitorRename.start(monitorRowId(row)),
+      onDelete: (row) =>
+        row.type === "folder" ? requestFolderDelete(row.folder.id) : bulk.remove(monitorRowId(row)),
+      onMove: (row, delta) => {
+        if (row.type === "item") tree.move(row, delta);
       },
-      canRun: (m) => monitorRunControl(m, hostChoice(m.config.host)) !== null,
+      onRun: (row) => {
+        if (row.type !== "item" || bulk.runSelection(monitorRowId(row))) return;
+        const control = runControlOf(row.value);
+        if (control) void runHandlers[control](monitorRowId(row));
+      },
+      canRun: (row) =>
+        row.type === "item" &&
+        (listSelection.bulkCountOf(monitorRowId(row)) > 0 || runControlOf(row.value) !== null),
+      select: listSelection.select,
     }
   );
+  // The folder wiring (#9935): the new-folder input, inline names and keys.
+  const { creatingIn, setCreatingIn, folderRename, onListKeyDown } = useMonitorFolderUi({
+    rows,
+    folderTree,
+    clearFilter: useCallback(() => setOnly(null), []),
+    focusRow: (index) => monitorNav.focusRow(index),
+    onNavKeyDown: (e) => monitorNav.onKeyDown(e),
+  });
+  const folderActions = folderTree.actions[MONITOR_GROUP];
+  const folderTargets = folderTree.targets[MONITOR_GROUP];
+  const folderNames = folderTree.folders[MONITOR_GROUP];
 
   return (
     <>
+      {deleteMany.dialog}
+      {folderTree.deleteDialog}
       {/* HTTP Monitors. Hidden while the search hides every monitor: the
           search's no-results block says so, as in every view (#8175). */}
       <div
@@ -323,7 +387,7 @@ export function MonitorsSection({
                 primaryAction={{
                   label: "New monitor",
                   icon: <Plus size={ICON_SIZE.sm} />,
-                  onClick: openNewMonitor,
+                  onClick: () => openNewMonitor(),
                   testId: "network-monitors-empty-new",
                 }}
                 data-testid="network-monitors-empty"
@@ -346,36 +410,92 @@ export function MonitorsSection({
                 data-testid="network-monitors-shown"
               />
             )}
-            {shownMonitors.length > 0 && (
-              // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
+            {/* "3 selected · Clear" above the list, as Automations has it (#9935). */}
+            <SelectionCountLine
+              count={listSelection.count}
+              onClear={clearSelection}
+              noun="monitors"
+              testIdPrefix="monitor-selection"
+            />
+            {(rows.length > 0 || creatingIn === null) && (
+              // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys; a click on empty space clears the selection, as Escape on a row does (#9723)
               <div
+                ref={listRef}
                 role="tree"
                 aria-label="Monitors"
+                aria-multiselectable="true"
                 className="network-sidebar__monitors"
                 data-testid="network-monitors-list"
-                onKeyDown={monitorNav.onKeyDown}
+                onKeyDown={onListKeyDown}
+                onClick={listSelection.selection.handleAreaClick}
               >
+                {creatingIn === null && (
+                  <InlineFolderInput
+                    depth={0}
+                    validate={(name) => folderRename.validateNew(null, name)}
+                    onConfirm={(name) => {
+                      setCreatingIn(undefined);
+                      void folderActions.add(name, null);
+                    }}
+                    onCancel={() => setCreatingIn(undefined)}
+                  />
+                )}
                 <ReorderList
                   type={MONITOR_REORDER_TYPE}
                   items={allItems}
                   onReorder={moves.onReorder}
+                  onDrop={folderTree.onDrop}
+                  previewTypes={[MONITOR_FOLDER_DRAG_TYPE]}
                   nameOf={(id) => {
                     const item = allItems.find((i) => i.id === id);
-                    return item ? monitorItemName(item) : id;
+                    if (item) return monitorItemName(item);
+                    return folderNames.find((f) => id === monitorFolderDndId(f.id))?.name ?? id;
                   }}
                 >
-                  {shownMonitors.map((m, index) => {
+                  {rows.map((row, index) => {
+                    if (row.type === "folder") {
+                      return (
+                        <MonitorFolderNode
+                          key={`folder ${row.folder.id}`}
+                          row={row}
+                          siblingNames={monitorNames}
+                          rowProps={{
+                            ...monitorNav.getItemProps(index),
+                            "aria-level": row.depth + 1,
+                          }}
+                          rename={folderRename}
+                          folderTree={folderTree}
+                          creatingIn={creatingIn}
+                          setCreatingIn={setCreatingIn}
+                          onDelete={() => requestFolderDelete(row.folder.id)}
+                        />
+                      );
+                    }
+                    const m = row.value;
+                    const id = m.config.id;
                     return (
                       <MonitorRow
-                        onMove={(delta) => moves.moveBy(m.config.id, delta)}
-                        canMove={(delta) => moves.canMoveBy(m.config.id, delta)}
-                        key={m.config.id}
-                        rowProps={monitorNav.getRowProps(index)}
-                        rename={monitorRename.fieldFor(m.config.id, monitorRowName(m))}
+                        onMove={(delta) => tree.move(row, delta)}
+                        canMove={(delta) => tree.canMove(row, delta)}
+                        key={id}
+                        rowProps={{ ...monitorNav.getRowProps(index), "aria-level": row.depth + 1 }}
+                        place={{
+                          folderId: row.folderId,
+                          depth: row.depth,
+                          ...(folderTargets.length > 0
+                            ? {
+                                folderTargets,
+                                onMoveToFolder: (folderId: string | null) =>
+                                  folderActions.moveItemsToFolder([id], folderId),
+                              }
+                            : {}),
+                        }}
+                        bulk={bulk.bulkOf(id)}
+                        rename={monitorRename.fieldFor(id, monitorRowName(m))}
                         onRename={monitorRename.start}
-                        onDuplicate={(id) => void handleDuplicateMonitor(id)}
+                        onDuplicate={(monitorId) => void handleDuplicateMonitor(monitorId)}
                         monitor={m}
-                        justSaved={m.config.id === justSaved?.id}
+                        justSaved={id === justSaved?.id}
                         host={hostChoice(m.config.host)}
                         agentConnected={agentConnected(m)}
                         onNextStep={handleNextStep}
@@ -383,7 +503,7 @@ export function MonitorsSection({
                         onStop={handleStopMonitor}
                         onPause={handlePauseMonitor}
                         onResume={handleResumeMonitor}
-                        onRemove={handleRemoveMonitor}
+                        onRemove={bulk.remove}
                         onOpen={handleOpenMonitor}
                         onEdit={handleEditMonitor}
                         runsOn={runsOnOf(m)}

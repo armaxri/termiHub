@@ -40,6 +40,10 @@ const STATES = {
     "A monitor stopped after its check failed and one still down: each says why under its row, at rest, with Edit… (and Start once stopped); Stopped differs from Down. An overdue one says since when it has not checked, in the warning tone.",
   "sidebar--filtered":
     "Show only, as Services (#9344): the Down chip pressed, only the down monitor listed, and the line under the chips says what shows with Show all.",
+  "sidebar--folders":
+    "Monitors in folders, as Services groups its services (#9935): an open folder with its monitors indented under it, a closed one saying how many it holds, the rest at the top.",
+  "sidebar--selection":
+    "Two monitors of a folder selected with Shift+click (#9935): the shared “2 selected · Clear” line above the list and the bulk menu with Start, Pause, Stop, Move 2 to folder and Delete 2 monitors….",
   "sidebar--closed":
     "Monitors folded with problems (#9344): its header names the first two in the group-line style, a Services group's look, and the rest in its tooltip.",
   panel:
@@ -380,6 +384,57 @@ for (const viewport of WINDOWS) {
         await openMore(page, "failed");
         await expect(page.locator(id("monitor-menu-edit-failed"))).toBeVisible();
         await expect(page.locator(id("monitor-menu-start-failed"))).toBeVisible();
+      });
+
+      /** The monitors of the sidebar in folders (#9935). */
+      const FOLDERED = {
+        network_http_monitor_list: MONITORS.map((m) => ({
+          ...m,
+          config: {
+            ...m.config,
+            ...(m.config.id === "here" || m.config.id === "cloud" ? { folderId: "prod" } : {}),
+            ...(m.config.id === "lab" ? { folderId: "lab-folder" } : {}),
+          },
+        })),
+        network_http_monitor_folders: [
+          { id: "prod", name: "Production", parentId: null, isExpanded: true },
+          { id: "lab-folder", name: "Lab", parentId: null, isExpanded: false },
+        ],
+      };
+
+      test("sidebar--folders", async ({ page }) => {
+        await boot(page, theme, FOLDERED);
+        const rows = page.locator(`${id("network-monitors-list")} [role="treeitem"]`);
+        await expect(rows).toHaveCount(6);
+        await expect(page.locator(id("monitor-folder-toggle-prod"))).toHaveAttribute(
+          "aria-expanded",
+          "true"
+        );
+        // A closed folder says how many it holds, as a Services folder does.
+        await expect(page.locator(id("monitor-folder-toggle-lab-folder"))).toHaveAttribute(
+          "aria-label",
+          /Lab, 1 monitor/
+        );
+        await expect(page.locator(id("monitor-row-lab"))).toHaveCount(0);
+        // A monitor in a folder stands a level deeper.
+        await expect(page.locator(id("monitor-row-here"))).toHaveAttribute("aria-level", "2");
+        await expect(page.locator(id("monitor-row-edge"))).toHaveAttribute("aria-level", "1");
+        await shot(page, "sidebar--folders", id("sidebar"));
+      });
+
+      test("sidebar--selection", async ({ page }) => {
+        await boot(page, theme, FOLDERED);
+        await page.locator(id("monitor-row-here")).click();
+        await page.locator(id("monitor-row-cloud")).click({ modifiers: ["Shift"] });
+        await expect(page.locator(id("monitor-selection-count"))).toContainText("2 selected");
+        await openMore(page, "here");
+        await expect(page.locator(id("monitor-bulk-pause"))).toContainText("Pause 1");
+        await expect(page.locator(id("monitor-bulk-move-folder"))).toContainText(
+          "Move 2 to folder"
+        );
+        await expect(page.locator(id("monitor-bulk-delete"))).toContainText("Delete 2 monitors…");
+        await settle(page);
+        await page.screenshot({ path: join(DIR, `sidebar--selection--${size}--${theme}.png`) });
       });
 
       test("sidebar--filtered", async ({ page }) => {
