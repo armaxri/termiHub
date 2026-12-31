@@ -3,7 +3,10 @@ import { DeleteMenuItem, MenuItem, MenuSeparator } from "@/components/ui";
 import type { FolderMoveTarget } from "@/utils/connectionKeyboardMove";
 import { MoveToFolderSubmenu } from "./MoveToFolderSubmenu";
 
-/** One run item of a bulk menu (#9818): "Start 2", "Stop 1 (1 is already stopped)". */
+/**
+ * One run item of a bulk menu (#9818): "Start 2", "Stop 1 (1 is already
+ * stopped)", or a bare "Start" while it acts on none (#9969).
+ */
 export interface BulkRunItem {
   /** Its test id stem: `<prefix>-<id>`. */
   id: string;
@@ -11,7 +14,7 @@ export interface BulkRunItem {
   label: string;
   icon: ReactNode;
   onSelect: () => void;
-  /** Why it is off (#9023): none of the selection is in a state it acts on. */
+  /** Why it is off (#9023): none of the selection is in a state it acts on; shown under it. */
   disabledReason?: string | null;
 }
 
@@ -63,6 +66,10 @@ export function BulkRowMenuItems({
           icon={item.icon}
           onSelect={item.onSelect}
           disabledReason={item.disabledReason}
+          // The reason stands under the label while it is off, as the
+          // terminal menu's Copy and Paste say theirs, so a mouse user sees
+          // it too (#9969); it is read once, as the description.
+          description={item.disabledReason ?? undefined}
           data-testid={`${testIdPrefix}-${item.id}`}
         >
           {item.label}

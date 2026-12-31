@@ -96,6 +96,26 @@ describe("BulkRowMenuItems", () => {
     expect(start).toHaveBeenCalledTimes(1);
   });
 
+  it("shows an off item's reason under its label, for mouse users too (#9969)", () => {
+    open({
+      runItems: [
+        {
+          id: "start",
+          label: "Start",
+          icon: null,
+          onSelect: vi.fn(),
+          disabledReason: "All of them need setting up again",
+        },
+        { id: "stop", label: "Stop 2", icon: null, onSelect: vi.fn() },
+      ],
+    });
+    const off = q("bulk-start")!.querySelector(".ui-menu__description");
+    expect(off!.textContent).toBe("All of them need setting up again");
+    // Read once, as its description, not twice.
+    expect(q("bulk-start")!.textContent).toContain("Start");
+    expect(q("bulk-stop")!.querySelector(".ui-menu__description")).toBeNull();
+  });
+
   it("puts a line between its run items and Delete without folders", () => {
     const entries = open({
       runItems: [{ id: "start", label: "Start 2", icon: null, onSelect: vi.fn() }],
