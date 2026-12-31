@@ -14,13 +14,12 @@ import {
 import { t, tf } from "@/i18n/catalog";
 import { compareNames } from "@/utils/locale";
 import { itemMatchesQuery } from "@/hooks/useListFilter";
+import type { TreeFolder } from "@/utils/folderTree";
 import {
-  filterFolderTree,
-  flattenFolderTree,
-  itemCountsByFolder,
-  withoutHiddenFolders,
-  type TreeFolder,
-} from "@/utils/folderTree";
+  folderedListRows,
+  type FolderedListAsk,
+  type ListFolderRow,
+} from "@/utils/folderedListRows";
 
 /** A service of the list; a chained hop (#2597) goes with its parent. */
 export interface ServiceEntry {
@@ -92,20 +91,8 @@ export interface AgentRow extends Group {
  * A folder of a group (#9278): the one folder tree's folder, inside its kind's
  * group, before the group's top-level services.
  */
-export interface FolderRow {
-  type: "folder";
+export interface FolderRow extends ListFolderRow {
   kind: ServiceKind;
-  folder: TreeFolder;
-  /** 0 at the group's top. */
-  depth: number;
-  isExpanded: boolean;
-  hasChildren: boolean;
-  /** The folder above it; `null` at the group's top. */
-  parentId: string | null;
-  /** Its services, its subfolders' too: what it says while closed. */
-  count: number;
-  /** The search matched its name. */
-  matched: boolean;
 }
 
 export interface EntryRow {
@@ -221,73 +208,41 @@ interface FolderedInput {
   folders: readonly TreeFolder[];
   hidden: ReadonlySet<string>;
   /** What is asked for: the chip's units, and the chip's and the search's; none without. */
-  asked: { chip: (unit: Unit) => boolean; matches: (unit: Unit) => boolean } | null;
+  asked: FolderedListAsk<Unit> | null;
   query: string;
 }
 
 /**
- * The rows of a group's own services (#9278): the one folder tree's rows, its
- * folders first, then the services at the group's top, each in the user's
- * order. A search shows the folders above a match open, and a folder whose
- * name matches; a "Show only" chip shows the folders above what it leaves.
+ * The rows of a group's own services (#9278): the one folder tree's rows
+ * (`folderedListRows`), its folders first, then the services at the group's
+ * top, each in the user's order.
  */
 function folderedRows({ kind, units, folders, hidden, asked, query }: FolderedInput) {
-  const view = withoutHiddenFolders(
+  const { rows, folderCount } = folderedListRows({
+    items: units.map((unit) => ({
+      id: unit[0].model.id,
+      folderId: unit[0].folderId ?? null,
+      value: unit,
+    })),
     folders,
-    units.map((unit) => ({ id: unit[0].model.id, folderId: unit[0].folderId ?? null, unit })),
-    hidden
-  );
-  let shown: { matchingItemIds: Set<string>; visibleFolderIds: Set<string> } | null = null;
-  let matched: ReadonlySet<string> = new Set();
-  if (asked) {
-    // A search is the tree's own; a folder whose name matches shows what the
-    // chip leaves of it.
-    const tree = filterFolderTree(query, view.folders, view.items, (item) =>
-      asked.matches(item.unit)
-    );
-    matched = tree?.matchedFolderIds ?? matched;
-    const items = view.items.filter(
-      (item) => asked.chip(item.unit) && (tree ? tree.matchingItemIds.has(item.id) : true)
-    );
-    const parentOf = new Map(view.folders.map((f) => [f.id, f.parentId]));
-    const visibleFolderIds = new Set<string>();
-    const reveal = (id: string | null) => {
-      for (let at = id; at !== null && parentOf.has(at) && !visibleFolderIds.has(at); ) {
-        visibleFolderIds.add(at);
-        at = parentOf.get(at) ?? null;
-      }
-    };
-    items.forEach((item) => reveal(item.folderId));
-    matched.forEach(reveal);
-    shown = { matchingItemIds: new Set(items.map((item) => item.id)), visibleFolderIds };
-  }
-  const counts = itemCountsByFolder(view.folders, view.items);
-  const rows = flattenFolderTree(view.folders, view.items, shown).flatMap((node): ServiceRow[] => {
-    if (node.kind === "folder" && node.folder) {
-      const { folder, depth, isExpanded, hasChildren, parentId } = node;
-      return [
-        {
-          type: "folder",
-          kind,
-          folder,
-          depth,
-          isExpanded,
-          hasChildren,
-          parentId,
-          count: counts.get(folder.id) ?? 0,
-          matched: matched.has(folder.id),
-        },
-      ];
-    }
-    return (node.item?.unit ?? []).map((entry) => ({
-      type: "service" as const,
-      entry,
-      underAgent: false,
-      folderId: node.parentId,
-      ...(node.depth > 0 ? { depth: node.depth } : {}),
-    }));
+    hidden,
+    asked,
+    query,
   });
-  return { rows, folderCount: view.folders.length };
+  return {
+    rows: rows.flatMap((row): ServiceRow[] =>
+      row.type === "folder"
+        ? [{ ...row, kind }]
+        : row.value.map((entry) => ({
+            type: "service" as const,
+            entry,
+            underAgent: false,
+            folderId: row.folderId,
+            ...(row.depth > 0 ? { depth: row.depth } : {}),
+          }))
+    ),
+    folderCount,
+  };
 }
 
 /** The rows to show; none when nothing is left. */
