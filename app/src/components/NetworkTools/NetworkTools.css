@@ -469,6 +469,13 @@
   padding: var(--spacing-sm) var(--spacing-md);
 }
 
+/* A compact group empty starts at the one inset every sidebar group's does
+   (Remote agents, Schedules): the section's own side padding would put it
+   12px further in (#9989). */
+.network-sidebar__section .ui-empty--sidebar-compact {
+  margin-inline: calc(-1 * var(--spacing-md));
+}
+
 /* Each section opens with the one sidebar section header (#7904), drawn from
    the sidebar's edge like every other view's sections. */
 .network-sidebar__section > .sidebar-section-header {
