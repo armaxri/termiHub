@@ -66,7 +66,9 @@ describe("TrustedPublishersSettings (#2036)", () => {
     listMock.mockResolvedValue([]);
     render();
     await flush();
-    expect(document.querySelector('[data-testid="trusted-publishers-empty"]')).not.toBeNull();
+    const empty = document.querySelector('[data-testid="trusted-publishers-empty"]');
+    expect(empty).not.toBeNull();
+    expect(empty?.querySelector(".ui-empty__title")?.textContent).toBe("No trusted publishers yet");
   });
 
   it("lists bundled (no revoke) and user-pinned (with revoke) keys", async () => {

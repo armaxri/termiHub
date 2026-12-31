@@ -406,7 +406,12 @@ describe("ConnectionTerminalSettings — additional rules editor", () => {
   it("renders the additional-rules section with an add button and empty state", () => {
     renderWith(emptyOptions);
     expect(byTestId("connection-additional-rule-add")).not.toBeNull();
-    expect(byTestId("connection-additional-rules-empty")).not.toBeNull();
+    const empty = byTestId("connection-additional-rules-empty");
+    expect(empty).not.toBeNull();
+    expect(empty?.className).toContain("ui-empty--panel");
+    expect(empty?.querySelector(".ui-empty__title")?.textContent).toBe(
+      "No connection-specific rules yet"
+    );
   });
 
   it("lists an existing connection rule", () => {

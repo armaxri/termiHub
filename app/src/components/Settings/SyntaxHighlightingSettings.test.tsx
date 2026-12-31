@@ -218,7 +218,12 @@ describe("SyntaxHighlightingSettings custom rules", () => {
 
   it("shows the empty state when there are no custom rules", () => {
     renderWith(defaultSettings);
-    expect(byTestId("syntax-custom-rules-empty")).not.toBeNull();
+    const empty = byTestId("syntax-custom-rules-empty");
+    expect(empty).not.toBeNull();
+    // The panel look every Settings list uses, the title without its old instruction (#9990).
+    expect(empty?.className).toContain("ui-empty--panel");
+    expect(empty?.querySelector(".ui-empty__title")?.textContent).toBe("No custom rules yet");
+    expect(empty?.querySelector(".ui-empty__description")?.textContent).toContain("Add rule");
   });
 
   it("opens the inline editor when Add rule is clicked", () => {

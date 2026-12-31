@@ -102,7 +102,7 @@ describe("LanguagePackagesSettings", () => {
 
   it("shows empty state when no user packages are installed", () => {
     render();
-    expect(container.textContent).toContain("No additional packages installed.");
+    expect(container.textContent).toContain("No additional packages yet");
   });
 
   it("shows install button for available packages not yet installed", () => {
@@ -191,7 +191,7 @@ describe("LanguagePackagesSettings", () => {
     expect(restartBadgeIn(row)).toBe(true);
     // Already uninstalled: no second uninstall button, and no empty state.
     expect(query("lang-pkg-uninstall-astro")).toBeNull();
-    expect(container.textContent).not.toContain("No additional packages installed.");
+    expect(container.textContent).not.toContain("No additional packages yet");
   });
 
   it("keeps the restart required row after the panel is closed and reopened", async () => {
