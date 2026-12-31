@@ -85,14 +85,10 @@
   margin-top: var(--spacing-xxs);
 }
 
-.plugin-detail__meta code {
-  font-family: var(--font-mono);
-}
-
 .plugin-detail__desc {
   color: var(--text-primary);
   font-size: var(--font-size-md);
-  margin: var(--spacing-md) 0 var(--spacing-lg);
+  margin: 0 0 var(--spacing-lg);
   max-width: 560px;
 }
 
@@ -159,7 +155,7 @@
 .plugin-detail__actions {
   display: flex;
   gap: var(--spacing-sm);
-  margin-top: var(--spacing-xs-sm);
+  margin: var(--spacing-md) 0 var(--spacing-lg);
   flex-wrap: wrap;
 }
 
@@ -464,12 +460,6 @@
   font-weight: var(--font-weight-semibold);
 }
 
-.plugin-platforms__triple {
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-}
-
 .plugin-platforms__current {
   margin-left: auto;
   font-size: var(--font-size-xs);
@@ -484,7 +474,8 @@
 }
 
 /* The detail panel's callouts (#9675) keep the panel's readable width. */
+/* Right under the header (#9948): why the plugin is not running, then its actions. */
 .plugin-detail__callout {
-  margin: 0 0 var(--spacing-md);
+  margin: var(--spacing-md) 0 0;
   max-width: 560px;
 }

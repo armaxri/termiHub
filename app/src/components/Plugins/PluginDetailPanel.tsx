@@ -84,6 +84,12 @@ export interface PluginDetailPanelProps {
  * reason and Uninstall — no Retry, no empty meta fragments or Extension Points
  * (#4578).
  *
+ * Every state keeps one order (#9948): the header, then why the plugin is not
+ * running (an error, a crash or host switch-off, a switch it waits for), then
+ * the actions, then the description and the reference sections. So a crashed
+ * plugin's reason and its Switch on stay in view in a small window, however
+ * many platforms and permissions it lists.
+ *
  * The plugin is looked up live from the store by {@link PluginDetailMeta.pluginId},
  * so enabling/disabling/uninstalling it (here or elsewhere) reflects immediately.
  */
@@ -195,14 +201,11 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
             <InvalidManifestMeta version={manifest.version} author={manifest.author} />
           ) : (
             <div className="plugin-detail__meta">
-              v{manifest.version} · by {manifest.author} ·{" "}
-              <code>{pluginTypeLabel(manifest.extensions)}</code>
+              v{manifest.version} · by {manifest.author} · {pluginTypeLabel(manifest.extensions)}
             </div>
           )}
         </div>
       </div>
-
-      {manifest.description && <p className="plugin-detail__desc">{manifest.description}</p>}
 
       {isError && errorMessage && (
         <Callout
@@ -235,87 +238,6 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
           {gateCopy.reason}
         </Callout>
       )}
-
-      {!isInvalidManifest && (
-        <div className="plugin-detail__block" data-testid="plugin-detail-extension-points">
-          <div className="ui-section-label plugin-detail__section-title">Extension points</div>
-          <div className="plugin-detail__list">
-            {points.map((point) => {
-              const Icon = point.icon;
-              return (
-                <div className="plugin-detail__item" key={point.key}>
-                  <Icon className="plugin-detail__item-icon" aria-hidden="true" />
-                  <span>
-                    {point.label}
-                    {point.detail && (
-                      <>
-                        {" — "}
-                        <code>{point.detail}</code>
-                      </>
-                    )}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {platforms && (
-        <div className="plugin-detail__block">
-          <div className="ui-section-label plugin-detail__section-title">Supported platforms</div>
-          <PluginPlatformList entries={platforms} testIdBase="plugin-detail" />
-        </div>
-      )}
-
-      {manifest.permissions.length > 0 && (
-        <div className="plugin-detail__block">
-          <div className="ui-section-label plugin-detail__section-title">Permissions</div>
-          <div className="plugin-detail__list">
-            {manifest.permissions.map((perm) => (
-              <div
-                className={`plugin-detail__item${
-                  perm === "filesystem" && declaresFolders ? " plugin-detail__item--top" : ""
-                }`}
-                key={perm}
-              >
-                <Shield
-                  className="plugin-detail__item-icon plugin-detail__item-icon--perm"
-                  aria-hidden="true"
-                />
-                <div>
-                  <span className="plugin-detail__item-name">{PERMISSION_LABELS[perm]}</span>{" "}
-                  <span className="plugin-detail__item-desc">
-                    — {permissionDescription(perm, manifest)}
-                  </span>
-                  {perm === "filesystem" && declaresFolders && (
-                    <PluginFilesystemPaths
-                      paths={filesystemPaths}
-                      readOnlyPaths={filesystemReadPaths}
-                      resolved={plugin.resolvedFilesystemPaths}
-                      testId="plugin-detail-filesystem-paths"
-                    />
-                  )}
-                </div>
-              </div>
-            ))}
-            {showConnectionPolicy && (
-              <div className="plugin-detail__item" data-testid="plugin-detail-connection-policy">
-                <Shield
-                  className="plugin-detail__item-icon plugin-detail__item-icon--perm"
-                  aria-hidden="true"
-                />
-                <div>
-                  <span className="plugin-detail__item-name">Connections</span>{" "}
-                  <span className="plugin-detail__item-desc">— {connectionPolicy}</span>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {(manifest.updateUrl || hasIndexOffer) && <PluginUpdateSection plugin={plugin} />}
 
       {disabledReason && (
         <Callout
@@ -411,6 +333,89 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
           Uninstall
         </Button>
       </div>
+
+      {manifest.description && <p className="plugin-detail__desc">{manifest.description}</p>}
+
+      {!isInvalidManifest && (
+        <div className="plugin-detail__block" data-testid="plugin-detail-extension-points">
+          <div className="ui-section-label plugin-detail__section-title">Extension points</div>
+          <div className="plugin-detail__list">
+            {points.map((point) => {
+              const Icon = point.icon;
+              return (
+                <div className="plugin-detail__item" key={point.key}>
+                  <Icon className="plugin-detail__item-icon" aria-hidden="true" />
+                  <span>
+                    {point.label}
+                    {point.detail && (
+                      <>
+                        {" — "}
+                        <code>{point.detail}</code>
+                      </>
+                    )}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {platforms && (
+        <div className="plugin-detail__block">
+          <div className="ui-section-label plugin-detail__section-title">Supported platforms</div>
+          <PluginPlatformList entries={platforms} testIdBase="plugin-detail" />
+        </div>
+      )}
+
+      {manifest.permissions.length > 0 && (
+        <div className="plugin-detail__block" data-testid="plugin-detail-permissions">
+          <div className="ui-section-label plugin-detail__section-title">Permissions</div>
+          <div className="plugin-detail__list">
+            {manifest.permissions.map((perm) => (
+              <div
+                className={`plugin-detail__item${
+                  perm === "filesystem" && declaresFolders ? " plugin-detail__item--top" : ""
+                }`}
+                key={perm}
+              >
+                <Shield
+                  className="plugin-detail__item-icon plugin-detail__item-icon--perm"
+                  aria-hidden="true"
+                />
+                <div>
+                  <span className="plugin-detail__item-name">{PERMISSION_LABELS[perm]}</span>{" "}
+                  <span className="plugin-detail__item-desc">
+                    — {permissionDescription(perm, manifest)}
+                  </span>
+                  {perm === "filesystem" && declaresFolders && (
+                    <PluginFilesystemPaths
+                      paths={filesystemPaths}
+                      readOnlyPaths={filesystemReadPaths}
+                      resolved={plugin.resolvedFilesystemPaths}
+                      testId="plugin-detail-filesystem-paths"
+                    />
+                  )}
+                </div>
+              </div>
+            ))}
+            {showConnectionPolicy && (
+              <div className="plugin-detail__item" data-testid="plugin-detail-connection-policy">
+                <Shield
+                  className="plugin-detail__item-icon plugin-detail__item-icon--perm"
+                  aria-hidden="true"
+                />
+                <div>
+                  <span className="plugin-detail__item-name">Connections</span>{" "}
+                  <span className="plugin-detail__item-desc">— {connectionPolicy}</span>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {(manifest.updateUrl || hasIndexOffer) && <PluginUpdateSection plugin={plugin} />}
 
       {actions.dialogs}
     </div>
