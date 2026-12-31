@@ -1,6 +1,6 @@
 /**
  * A host no agent is built for gets no guessed build (#6659): nothing is
- * preselected, Start setup stays disabled until the user picks a local binary
+ * preselected, Start setup stays disabled until the user picks a local file
  * or confirms a build for another processor, and a visible warning names the
  * detected architecture. The setup tells the backend what was detected and
  * whether the user confirmed a mismatch.
@@ -209,8 +209,12 @@ describe("AgentSetupDialog on a host no agent is built for (#6659)", () => {
     const warning = byTestId("agent-setup-arch-warning")!;
     expect(warning).not.toBeNull();
     expect(warning.textContent).toContain("Unsupported processor");
-    expect(warning.textContent).toContain("Linux / riscv64");
-    expect(warning.textContent).toContain("local binary built for riscv64");
+    // The same system words as the line above it (#9973).
+    expect(warning.textContent).toContain("no agent is built for Linux on riscv64");
+    expect(warning.textContent).toContain("Use an agent file built for riscv64 (below)");
+    expect(warning.textContent).not.toContain("binary");
+    // Details names the detected system the same way.
+    expect(byTestId("agent-setup-details")!.textContent).toContain("Detected: Linux on riscv64");
     // Nothing to confirm until a build is picked.
     expect(byTestId("agent-setup-allow-mismatch")).toBeNull();
   });
@@ -331,7 +335,7 @@ describe("AgentSetupDialog on a host no agent is built for (#6659)", () => {
     expect(submit().disabled).toBe(true);
   });
 
-  it("starts with a local binary and sends the detected platform", async () => {
+  it("starts with a local file and sends the detected platform", async () => {
     await renderDialog(makeArchInfo(RISCV));
 
     await useLocalFile("/home/me/termihub-agent-riscv64");

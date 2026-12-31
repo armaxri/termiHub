@@ -1,4 +1,5 @@
 import { Callout, Checkbox } from "@/components/ui";
+import { hostSystem } from "./agentSetupSystem";
 
 /** Props for {@link AgentSetupArchNotice}. */
 export interface AgentSetupArchNoticeProps {
@@ -34,7 +35,7 @@ export function AgentSetupArchNotice({
   onAllowMismatchChange,
 }: AgentSetupArchNoticeProps) {
   if (!hostUnsupported && mismatchedBuild === null) return null;
-  const host = `${hostOs} / ${hostArch}`;
+  const host = hostSystem(hostOs, hostArch);
   return (
     <Callout
       tone="warning"
@@ -49,8 +50,8 @@ export function AgentSetupArchNotice({
         // The local file source is chosen and leads the list right under this
         // warning, with its own Browse: no second picker here (#8519).
         <p>
-          Use a local binary built for {hostArch} (below). A build for another processor will not
-          run on this host.
+          Use an agent file built for {hostArch} (below). A build for another processor will not
+          start on this host.
         </p>
       )}
       {mismatchedBuild !== null && (

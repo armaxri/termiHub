@@ -182,8 +182,18 @@ for (const win of CAPTURE_WINDOWS) {
                 "Unsupported processor"
               );
               await expect(page.locator(id("agent-setup-arch-warning"))).toContainText(
-                "Linux / riscv64"
+                "no agent is built for Linux on riscv64"
               );
+              // #9973: the system line reads the same as for a known build,
+              // and the way out is an agent file, not a "binary".
+              await expect(page.locator(id("agent-setup-system"))).toHaveText(
+                "For Linux on riscv64"
+              );
+              await expect(page.locator(id("agent-setup-arch-warning"))).toContainText(
+                "Use an agent file built for riscv64 (below)"
+              );
+              await expect(page.locator(DIALOG)).not.toContainText("binary");
+              await expect(page.locator(DIALOG)).not.toContainText("chosen above");
               await expect(page.locator(id("agent-setup-submit"))).toBeDisabled();
               // #8519: one file picker, the local source's Browse.
               await expect(
