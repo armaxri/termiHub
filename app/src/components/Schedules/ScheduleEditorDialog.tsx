@@ -40,6 +40,7 @@ import {
   TARGET_OPTIONS,
 } from "./scheduleEditorOptions";
 import { ScheduleConnectionPicker } from "./ScheduleConnectionPicker";
+import { MissingStep } from "@/components/Sidebar/MissingStep";
 import {
   needsNewConfirmation,
   scheduleStillNeeded,
@@ -93,6 +94,10 @@ export interface ScheduleEditorDialogProps {
   onSave: (input: ScheduleInput, then: { switchOn: boolean }) => void | Promise<void>;
   /** Open the automation that cannot run on a schedule. */
   onEditAutomation?: (automation: Automation) => void;
+  /** Make the first automation, while there is none to pick (#9987). */
+  onNewAutomation?: () => void;
+  /** Save the first connection, while there is none to run on (#9987). */
+  onNewConnection?: () => void;
   /** Start at the connections, to repair them. */
   startAtConnections?: boolean;
   /**
@@ -142,6 +147,8 @@ export function ScheduleEditorDialog({
   onOpenChange,
   onSave,
   onEditAutomation,
+  onNewAutomation,
+  onNewConnection,
   startAtConnections = false,
   backLabel,
 }: ScheduleEditorDialogProps) {
@@ -409,7 +416,17 @@ export function ScheduleEditorDialog({
                 required
                 error={pickRefused ? (blockedPick ?? undefined) : errorFor("automationId")}
                 hint={
-                  pickRefused || automationNote === null ? undefined : (
+                  automations.length === 0 && onNewAutomation ? (
+                    // Nothing to pick: the step that makes one (#9987).
+                    <span>
+                      <MissingStep
+                        needs={t("schedule.needs.automation")}
+                        step={t("schedule.newAutomation")}
+                        onStep={onNewAutomation}
+                        testId="schedule-editor-new-automation"
+                      />
+                    </span>
+                  ) : pickRefused || automationNote === null ? undefined : (
                     <span>
                       {automationNote}
                       {cannotRun !== null && picked && onEditAutomation ? (
@@ -428,7 +445,11 @@ export function ScheduleEditorDialog({
                     </span>
                   )
                 }
-                hintVariant={automationNote === defaultsNote ? "default" : "warning"}
+                hintVariant={
+                  automations.length === 0 || automationNote === defaultsNote
+                    ? "default"
+                    : "warning"
+                }
                 hintTestId="schedule-editor-automation-note"
               >
                 <Select
@@ -477,6 +498,7 @@ export function ScheduleEditorDialog({
                       connections={connections}
                       selected={field.value}
                       onChange={field.onChange}
+                      onNewConnection={onNewConnection}
                     />
                   </Field>
                 )}

@@ -647,6 +647,12 @@ Every sidebar area that has nothing yet shows the same empty state (#6579), thro
   connection", whose primary is **New connection**), the Connections card's button is secondary
   (#6578).
 
+An area whose first step needs something made elsewhere says so after its sentence and links that
+step, through `MissingStep` (`app/src/components/Sidebar/MissingStep.tsx`, #9987): Services
+("Connecting through SSH needs a saved SSH connection. New connection"), Schedules ("Make an
+automation first. New automation"). Its own first step stays on screen, off, with the same reason,
+so it never opens a form that cannot be saved.
+
 A group inside an area (Remote agents, Monitors, Schedules) uses the `compact` form: no icon, the
 same title, sentence and button. Search with no results is the one `SidebarNoResults`, which
 the search renders under its field ("No sessions match “x”." with a **Clear search** button). `app/src/components/ui/sidebarEmptyStateGuard.test.ts` checks every use for

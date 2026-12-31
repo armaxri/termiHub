@@ -15,6 +15,7 @@ import { flushPendingDeletes } from "@/utils/undoableDelete";
 import { seedConnectionsRegion, setupConnectionsRegion } from "@/test/connectionsHarness";
 import { withTooltip } from "@/test/tooltip";
 import type { ScheduleView } from "@/types/schedule";
+import { useAutomationEditor } from "@/components/AutomationEditor/automationEditorStore";
 import { SchedulesSection, type SchedulesSectionProps } from "./SchedulesSection";
 import { freezeDate } from "@/test/frozenDate";
 
@@ -131,6 +132,61 @@ describe("SchedulesSection", () => {
     await render([]);
     act(() => query("schedules-empty-new-btn")!.click());
     expect(openScheduleEditor).toHaveBeenCalledWith();
+  });
+
+  describe("the first step on a fresh profile (#9987)", () => {
+    afterEach(() => useAutomationEditor.getState().close());
+
+    const noAutomations = () => act(() => useAppStore.setState({ automations: [] }));
+
+    it("names the missing automation and offers it in one click", async () => {
+      await render([]);
+      noAutomations();
+      expect(query("schedules-empty")!.textContent).toContain("Make an automation first.");
+      const newSchedule = query("schedules-empty-new-btn")!;
+      expect(newSchedule.getAttribute("aria-disabled")).toBe("true");
+      act(() => newSchedule.click());
+      expect(openScheduleEditor).not.toHaveBeenCalled();
+      act(() => query("schedules-empty-new-automation")!.click());
+      expect(useAutomationEditor.getState().editing).toMatchObject({ isNew: true });
+    });
+
+    it("names the missing connection and offers it in one click", async () => {
+      const openConnectionEditorTab = vi.fn();
+      seedConnectionsRegion({ connections: [] });
+      await render([]);
+      act(() => useAppStore.setState({ openConnectionEditorTab } as never));
+      expect(query("schedules-empty")!.textContent).toContain(
+        "A schedule runs on saved connections."
+      );
+      expect(query("schedules-empty-new-btn")!.getAttribute("aria-disabled")).toBe("true");
+      act(() => query("schedules-empty-new-connection")!.click());
+      expect(openConnectionEditorTab).toHaveBeenCalledWith("new");
+    });
+
+    it("asks for the automation first while both are missing", async () => {
+      seedConnectionsRegion({ connections: [] });
+      await render([]);
+      noAutomations();
+      expect(query("schedules-empty-new-automation")).not.toBeNull();
+      expect(query("schedules-empty-new-connection")).toBeNull();
+    });
+
+    it("offers no step while both exist", async () => {
+      await render([]);
+      expect(query("schedules-empty-new-automation")).toBeNull();
+      expect(query("schedules-empty-new-connection")).toBeNull();
+      expect(query("schedules-empty-new-btn")!.getAttribute("aria-disabled")).toBeNull();
+    });
+
+    it("turns the header + off with the same reason", async () => {
+      await render([]);
+      noAutomations();
+      const plus = query("schedules-new-btn") as HTMLButtonElement;
+      expect(plus.disabled).toBe(true);
+      act(() => plus.click());
+      expect(openScheduleEditor).not.toHaveBeenCalled();
+    });
   });
 
   describe("collapsed in the Automations sidebar (#5818)", () => {
