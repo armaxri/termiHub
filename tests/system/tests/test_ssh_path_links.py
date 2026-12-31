@@ -49,7 +49,7 @@ from termihub_harness import (
 from termihub_harness.ui.terminal_links import (
     LINK_TITLE_EDITOR,
     LINK_TITLE_FILE_BROWSER,
-    MENU_COPY_PATH,
+    MENU_OPEN_FILE,
     MENU_REVEAL,
 )
 
@@ -184,8 +184,9 @@ class TestSshPathLinks(
             cells = self._print_paths()
             y, col, _ = cells["ABS"]
             self.hover_link(self.tab_id, y, col)
-            self.open_link_menu(self.tab_id, MENU_REVEAL)
-            assert self.driver.exists(MENU_COPY_PATH), "no Copy path row for a file path"
+            self.open_link_menu(self.tab_id, MENU_OPEN_FILE)
+            self.open_path_submenu()
+            assert self.driver.exists(MENU_REVEAL), "no Reveal row in Path ▸"
             self.driver.click(MENU_REVEAL)
             self.wait(
                 lambda: _norm(self.file_browser_path()).rstrip("/").endswith(self._remote("src")),

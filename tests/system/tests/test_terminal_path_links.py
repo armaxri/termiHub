@@ -163,8 +163,8 @@ class TestTerminalPathLinks(
         self._print(tab_id, f"see {REL_LINK}")
         y, col = self._cell(tab_id, "see ", REL_LINK)
         self.hover_link(tab_id, y, col)
-        self.open_link_menu(tab_id, MENU_COPY_PATH)
-        assert self.driver.exists(MENU_OPEN_FILE), "no Open file row for a file path"
+        self.open_link_menu(tab_id, MENU_OPEN_FILE)
+        self.open_path_submenu()
         assert self.driver.exists(MENU_REVEAL), "no Reveal in file browser row"
         assert "Copy path" in self.driver.get_text(MENU_COPY_PATH)
         assert "Open file" in self.driver.get_text(MENU_OPEN_FILE)

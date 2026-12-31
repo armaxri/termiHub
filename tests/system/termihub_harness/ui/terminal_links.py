@@ -31,6 +31,8 @@ NO_LINK_GRACE = 3.0
 MENU_OPEN_FILE = "terminal-context-open-file"
 MENU_REVEAL = "terminal-context-reveal-in-file-browser"
 MENU_COPY_PATH = "terminal-context-copy-path"
+#: A file path's "Path ▸" row: Reveal and Copy path sit in its submenu (#9938).
+MENU_PATH = "terminal-context-path"
 
 
 def slashes(path: str) -> str:
@@ -132,3 +134,8 @@ class TerminalLinksUi(HarnessMixin):
         """
         self.driver.context_menu(f"terminal-context-trigger-{tab_id}")
         self.wait(lambda: self.driver.exists(row_testid), what=f"{row_testid} in the terminal menu")
+
+    def open_path_submenu(self) -> None:
+        """Open the open terminal menu's "Path ▸" (#9938): Reveal and Copy path."""
+        self.driver.click(MENU_PATH)
+        self.wait(lambda: self.driver.exists(MENU_COPY_PATH), what="Copy path in Path ▸")
