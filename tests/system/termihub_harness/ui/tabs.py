@@ -120,9 +120,8 @@ class TabsUi(HarnessMixin):
     def close_tab(self, tab_id: str) -> None:
         """Close the tab with the given id, confirming any close dialog.
 
-        Up to four dialogs can intercept a close, and they can chain:
+        Up to three dialogs can intercept a close, and they can chain:
 
-        * the keyboard-shortcut confirm (``confirm-close-tab-confirm``);
         * the unsaved-changes dialog a dirty editor/connection/settings tab
           raises (``unsaved-changes-just-close``);
         * the live-session confirm a tab holding a live terminal session raises
@@ -162,8 +161,6 @@ class TabsUi(HarnessMixin):
                 time.sleep(0.1)
         self.driver.click(f"tab-close-{tab_id}")
         time.sleep(0.3)
-        if self.driver.exists("confirm-close-tab-confirm"):
-            self.driver.click("confirm-close-tab-confirm")
         if self.driver.exists("unsaved-changes-just-close"):
             self.driver.click("unsaved-changes-just-close")
             time.sleep(0.3)
