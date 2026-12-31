@@ -189,7 +189,7 @@ class TestProductRunAgentLifecycleStates(
             self.wait_connect_failure(self.name)
             self.click_failure_step(self.name, "setup")
             self.wait_setup_ready()
-            self.driver.type(self.SETUP_REMOTE_PATH, str(self._target()))
+            self.set_setup_install_path(str(self._target()))
             self.start_local_agent_setup(str(binary))
             row = read_lifecycle_row(self.driver, agent_id)
             running = self.driver.exists(self.SETUP_CANCEL_RUNNING)

@@ -2,12 +2,15 @@
  * Dialog for setting up a remote agent on a host.
  *
  * Opens in a "detecting" phase: immediately connects via SSH and detects the
- * remote architecture. Once detected, the form appears with the detected arch
- * pre-selected in a dropdown (overridable). GitHub download is the default
- * binary source; a local file picker is available as fallback.
+ * remote architecture. Once detected, the form leads in plain words, says the
+ * detected system as one fact line and offers where the agent comes from
+ * (GitHub download by default, a local file as fallback). The build and the
+ * install path sit behind a folded Details, which opens by itself when they
+ * matter (#9936).
  */
 
 import { useState, useCallback, useEffect, useId, useRef } from "react";
+import { flushSync } from "react-dom";
 import { Shield, ShieldAlert, ShieldCheck } from "lucide-react";
 import { open } from "@/services/nativeDialog";
 import { RemoteAgentDefinition } from "@/types/connection";
@@ -33,6 +36,7 @@ import {
   Select,
   type SelectOption,
   Progress,
+  Disclosure,
   toast,
 } from "@/components/ui";
 import {
@@ -116,15 +120,60 @@ type DialogPhase =
   | { kind: "ready"; archInfo: RemoteArchInfo }
   | { kind: "running"; view: SetupStepView; message: string };
 
-/** Supported target architectures for GitHub downloads. */
+/**
+ * Supported target architectures for GitHub downloads. `system` is the build
+ * said in plain words, for the dialog's fact line (#9936).
+ */
 const ARCH_OPTIONS = [
-  { suffix: "linux-x64", uname: "x86_64", os: "Linux", label: "linux-x64 (x86_64)" },
-  { suffix: "linux-arm64", uname: "aarch64", os: "Linux", label: "linux-arm64 (aarch64)" },
-  { suffix: "linux-armv7", uname: "armv7l", os: "Linux", label: "linux-armv7 (armv7l)" },
-  { suffix: "macos-x64", uname: "x86_64", os: "Darwin", label: "macos-x64 (x86_64)" },
-  { suffix: "macos-arm64", uname: "arm64", os: "Darwin", label: "macos-arm64 (arm64)" },
-  { suffix: "windows-x64", uname: "x86_64", os: "Windows_NT", label: "windows-x64 (x86_64)" },
-  { suffix: "windows-arm64", uname: "arm64", os: "Windows_NT", label: "windows-arm64 (aarch64)" },
+  {
+    suffix: "linux-x64",
+    uname: "x86_64",
+    os: "Linux",
+    label: "linux-x64 (x86_64)",
+    system: "Linux on Intel or AMD (x86_64)",
+  },
+  {
+    suffix: "linux-arm64",
+    uname: "aarch64",
+    os: "Linux",
+    label: "linux-arm64 (aarch64)",
+    system: "Linux on ARM (aarch64)",
+  },
+  {
+    suffix: "linux-armv7",
+    uname: "armv7l",
+    os: "Linux",
+    label: "linux-armv7 (armv7l)",
+    system: "Linux on 32-bit ARM (armv7l)",
+  },
+  {
+    suffix: "macos-x64",
+    uname: "x86_64",
+    os: "Darwin",
+    label: "macos-x64 (x86_64)",
+    system: "macOS on Intel (x86_64)",
+  },
+  {
+    suffix: "macos-arm64",
+    uname: "arm64",
+    os: "Darwin",
+    label: "macos-arm64 (arm64)",
+    system: "macOS on Apple silicon (arm64)",
+  },
+  {
+    suffix: "windows-x64",
+    uname: "x86_64",
+    os: "Windows_NT",
+    label: "windows-x64 (x86_64)",
+    system: "Windows on Intel or AMD (x86_64)",
+  },
+  {
+    suffix: "windows-arm64",
+    uname: "arm64",
+    os: "Windows_NT",
+    label: "windows-arm64 (aarch64)",
+    system: "Windows on ARM (aarch64)",
+  },
 ] as const;
 
 type ArchSuffix = (typeof ARCH_OPTIONS)[number]["suffix"];
@@ -209,6 +258,9 @@ export function AgentSetupDialog({
   // guessed preselection (#6659).
   const [selectedArch, setSelectedArch] = useState<ArchSuffix | null>(null);
   const [allowMismatch, setAllowMismatch] = useState(false);
+  // The folded Details with the build and the install path (#9936): closed on
+  // a detected, supported host, opened by itself when they matter.
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const posixInstallPath = initialPosixInstallPath(agent.config.agentPath);
   const [remotePath, setRemotePath] = useState(posixInstallPath);
   const [binarySource, setBinarySource] = useState<AgentSetupSource>("github");
@@ -290,6 +342,13 @@ export function AgentSetupDialog({
     selectedArch !== null
       ? isWindowsSuffix(selectedArch)
       : detectedInfo !== null && isWindowsOsName(detectedInfo.os);
+  // The build and the install path matter here: no agent is built for the
+  // host, a build for another processor is picked, or a local file is used
+  // (#9936). Details opens by itself then; the user can still fold it.
+  const detailsMatter = hostUnsupported || mismatchedBuild !== null || binarySource === "local";
+  useEffect(() => {
+    if (detailsMatter) setDetailsOpen(true);
+  }, [detailsMatter]);
   // The running setup's clock: elapsed time, and a stall note once it is quiet.
   const setupElapsed = useAgentSetupElapsed(agent.id);
 
@@ -404,6 +463,7 @@ export function AgentSetupDialog({
       return;
     }
     setRemotePath(posixInstallPath);
+    setDetailsOpen(false);
     setBinarySource("github");
     setBranchName("");
     setLocalBinaryPath("");
@@ -422,7 +482,7 @@ export function AgentSetupDialog({
   const handleBrowse = useCallback(async () => {
     const selected = await open({
       multiple: false,
-      title: "Select termihub-agent binary",
+      title: "Select the agent file",
     });
     if (selected) {
       setLocalBinaryPath(selected as string);
@@ -437,6 +497,8 @@ export function AgentSetupDialog({
 
   /** A host that refused the write (#8519): the cursor in the install path. */
   const handleChangeInstallPath = useCallback(() => {
+    // The path sits in Details: open it first, or the field cannot take focus.
+    flushSync(() => setDetailsOpen(true));
     document.getElementById(REMOTE_PATH_ID)?.focus();
   }, []);
 
@@ -689,7 +751,7 @@ export function AgentSetupDialog({
             ref={localPathRef}
             value={localBinaryPath}
             onChange={(e) => setLocalBinaryPath(e.target.value)}
-            placeholder="Path to termihub-agent binary"
+            placeholder="Path to the agent file"
             data-testid="agent-setup-binary-path"
           />
           <Button variant="secondary" onClick={handleBrowse} data-testid="agent-setup-browse">
@@ -783,22 +845,21 @@ export function AgentSetupDialog({
       <div className="agent-setup-dialog__body">
         {updating ? (
           <p className="agent-setup-dialog__description" data-testid="agent-setup-update-versions">
-            Update the agent on {agent.config.host}
-            {versions ? ` (${versions})` : ""} so it works with this termiHub. The update is visible
-            in an SSH terminal.
+            termiHub updates its agent on {agent.config.host}
+            {versions ? ` (${versions})` : ""} so it works with this termiHub. You can watch it in
+            an SSH terminal.
           </p>
         ) : replacing ? (
           <p
             className="agent-setup-dialog__description"
             data-testid="agent-setup-replace-description"
           >
-            Replace the unverified agent on {agent.config.host} with a verified one. The install is
-            visible in an SSH terminal.
+            termiHub replaces the unverified agent on {agent.config.host} with a verified one. You
+            can watch it in an SSH terminal.
           </p>
         ) : (
-          <p className="agent-setup-dialog__description">
-            Upload and install the termihub-agent binary on {agent.config.host}. The setup process
-            will be visible in an SSH terminal.
+          <p className="agent-setup-dialog__description" data-testid="agent-setup-description">
+            termiHub installs its agent on {agent.config.host}. You can watch it in an SSH terminal.
           </p>
         )}
 
@@ -806,7 +867,7 @@ export function AgentSetupDialog({
           <div className="agent-setup-dialog__detecting">
             <Spinner size={ICON_SIZE.xl} label={null} />
             <span className="agent-setup-dialog__detecting-label">
-              Connecting and detecting architecture…
+              Connecting and checking the host's system…
             </span>
           </div>
         )}
@@ -859,39 +920,22 @@ export function AgentSetupDialog({
 
         {phase.kind === "ready" && (
           <>
-            <div className="agent-setup-dialog__field">
-              <label className="agent-setup-dialog__label" htmlFor="arch-select">
-                Target architecture
-              </label>
-              <Select
-                id="arch-select"
-                value={selectedArch ?? ""}
-                onChange={(v) => {
-                  if (!isKnownSuffix(v)) return;
-                  setSelectedArch(v);
-                  // A new choice needs its own confirmation.
-                  setAllowMismatch(false);
-                }}
-                options={ARCH_SELECT_OPTIONS}
-                placeholder="Select a build"
-                data-testid="agent-setup-arch-select"
-              />
-              <span className="agent-setup-dialog__arch-hint">
-                Detected: {phase.archInfo.os} / {phase.archInfo.arch}
-              </span>
-              <AgentSetupArchNotice
-                hostOs={phase.archInfo.os}
-                hostArch={phase.archInfo.arch}
-                hostUnsupported={hostUnsupported}
-                mismatchedBuild={mismatchedBuild}
-                allowMismatch={allowMismatch}
-                onAllowMismatchChange={setAllowMismatch}
-              />
-            </div>
-
+            <p className="agent-setup-dialog__system" data-testid="agent-setup-system">
+              {selectedArch !== null
+                ? `For ${ARCH_OPTIONS.find((o) => o.suffix === selectedArch)!.system}`
+                : `Detected ${phase.archInfo.os} on ${phase.archInfo.arch}`}
+            </p>
+            <AgentSetupArchNotice
+              hostOs={phase.archInfo.os}
+              hostArch={phase.archInfo.arch}
+              hostUnsupported={hostUnsupported}
+              mismatchedBuild={mismatchedBuild}
+              allowMismatch={allowMismatch}
+              onAllowMismatchChange={setAllowMismatch}
+            />
             <div className="agent-setup-dialog__field">
               <span className="agent-setup-dialog__label" id="agent-setup-binary-source-label">
-                Binary source
+                Where the agent comes from
               </span>
               {lastDownloadFailed && (
                 <span
@@ -945,23 +989,56 @@ export function AgentSetupDialog({
               </RadioGroup>
             </div>
 
-            <div className="agent-setup-dialog__field">
-              <label className="agent-setup-dialog__label" htmlFor={REMOTE_PATH_ID}>
-                Remote install path
-              </label>
-              <AgentSetupPath
-                id={REMOTE_PATH_ID}
-                value={remotePath}
-                onChange={setRemotePath}
-                readOnly={isWindows}
-                data-testid="agent-setup-remote-path"
-              />
-              {isWindows && (
-                <span className="agent-setup-dialog__arch-hint">
-                  On Windows the agent is always installed under %LOCALAPPDATA%\termiHub\agent.
-                </span>
-              )}
-            </div>
+            <Disclosure
+              className="agent-setup-dialog__details"
+              summary="Details"
+              open={detailsOpen}
+              onToggle={(e) => setDetailsOpen(e.currentTarget.open)}
+              data-testid="agent-setup-details"
+              summaryProps={{ "data-testid": "agent-setup-details-summary" }}
+            >
+              <div className="agent-setup-dialog__details-body">
+                <div className="agent-setup-dialog__field">
+                  <label className="agent-setup-dialog__label" htmlFor="arch-select">
+                    Agent build
+                  </label>
+                  <Select
+                    id="arch-select"
+                    value={selectedArch ?? ""}
+                    onChange={(v) => {
+                      if (!isKnownSuffix(v)) return;
+                      setSelectedArch(v);
+                      // A new choice needs its own confirmation.
+                      setAllowMismatch(false);
+                    }}
+                    options={ARCH_SELECT_OPTIONS}
+                    placeholder="Select a build"
+                    data-testid="agent-setup-arch-select"
+                  />
+                  <span className="agent-setup-dialog__arch-hint">
+                    Detected: {phase.archInfo.os} / {phase.archInfo.arch}
+                  </span>
+                </div>
+
+                <div className="agent-setup-dialog__field">
+                  <label className="agent-setup-dialog__label" htmlFor={REMOTE_PATH_ID}>
+                    Install path on the host
+                  </label>
+                  <AgentSetupPath
+                    id={REMOTE_PATH_ID}
+                    value={remotePath}
+                    onChange={setRemotePath}
+                    readOnly={isWindows}
+                    data-testid="agent-setup-remote-path"
+                  />
+                  {isWindows && (
+                    <span className="agent-setup-dialog__arch-hint">
+                      On Windows the agent is always installed under %LOCALAPPDATA%\termiHub\agent.
+                    </span>
+                  )}
+                </div>
+              </div>
+            </Disclosure>
           </>
         )}
 

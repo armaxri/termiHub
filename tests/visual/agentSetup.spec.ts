@@ -4,7 +4,10 @@
  * and a detection that failed (with Retry). #7879: a dev build's source list
  * (the dev channel's download, the branch build and the local file, each saying
  * its trust before it is picked) and a chosen local file with no `.sig` next to
- * it. The detecting, uploading and
+ * it. #9936: the ready form leads in plain words with the detected system as a
+ * fact line and the build and install path folded behind Details, with no
+ * scrolling at the minimum window; the same form in update mode, for an agent
+ * too old to connect. The detecting, uploading and
  * failed-setup states are agentSetupProgress.spec.ts's (#6647). Each at the
  * default and the minimum window, in dark and light, audited for layout.
  *
@@ -29,6 +32,8 @@ const STATES = {
     "Set up an agent from a dev build: can the three sources be compared by trust before one is picked?",
   "local-unverified":
     "Set up an agent from a local file with no .sig file next to it: does the dialog say it is not verified?",
+  update:
+    "Update an agent too old to work with this termiHub: does the form say it updates, in plain words?",
 } as const;
 type State = keyof typeof STATES;
 
@@ -75,6 +80,14 @@ const SCENARIOS: Record<State, VisualScenario> = {
       check_local_agent_binary: { status: "unverified" },
     },
   },
+  update: {
+    choiceHelp: true,
+    answers: { detect_agent_arch: { ...ARM_HOST, branchBuildsAllowed: false, devChannel: null } },
+    // The edge agent's last connect found an agent too old to talk to (#7127).
+    agentErrors: {
+      "agent-edge": "[thub-code:agent_outdated] the agent's protocol is older than this termiHub",
+    },
+  },
   "detection-failed": {
     choiceHelp: true,
     rejects: {
@@ -89,8 +102,8 @@ const SCENARIOS: Record<State, VisualScenario> = {
 
 test.beforeAll(() => CAPTURES.writeIndex());
 
-/** Open the edge agent's setup dialog and sign in. */
-async function openSetup(page: Page): Promise<void> {
+/** Open the edge agent's setup dialog (its update, in update mode) and sign in. */
+async function openSetup(page: Page, update = false): Promise<void> {
   await page.evaluate(() => {
     const s = window.__visual.store.getState() as unknown as {
       sidebarView: string;
@@ -98,8 +111,12 @@ async function openSetup(page: Page): Promise<void> {
     };
     if (s.sidebarView !== "connections") s.setSidebarView("connections");
   });
-  await page.locator(id("agent-header-agent-edge")).click({ button: "right" });
-  await page.locator(id("context-agent-setup")).click();
+  if (update) {
+    await page.locator(id("agent-reason-step-update-agent-edge")).click();
+  } else {
+    await page.locator(id("agent-header-agent-edge")).click({ button: "right" });
+    await page.locator(id("context-agent-setup")).click();
+  }
   await page.locator(id("password-prompt-input")).fill("secret");
   await page.locator(id("password-prompt-connect")).click();
 }
@@ -112,16 +129,42 @@ for (const win of CAPTURE_WINDOWS) {
       for (const state of Object.keys(STATES) as State[]) {
         test(state, async ({ page }) => {
           await boot(page, SCENARIOS[state], theme);
-          await openSetup(page);
+          await openSetup(page, state === "update");
           const dialog = page.locator(DIALOG);
           switch (state) {
             case "ready":
-              await expect(dialog).toContainText("Detected: Linux / aarch64");
+              // #9936: a plain lead, the system as a fact, the build and the
+              // install path folded, and Start setup in view without scrolling.
+              await expect(page.locator(id("agent-setup-description"))).toHaveText(
+                "termiHub installs its agent on agent-edge.example.com. You can watch it in an SSH terminal."
+              );
+              await expect(page.locator(id("agent-setup-system"))).toHaveText(
+                "For Linux on ARM (aarch64)"
+              );
+              await expect(page.locator(id("agent-setup-details"))).not.toHaveAttribute("open");
+              await expect(page.locator(id("agent-setup-arch-select"))).toBeHidden();
+              await expect(page.locator(id("agent-setup-submit"))).toBeEnabled();
+              await expect(page.locator(id("agent-setup-details-summary"))).toBeInViewport({
+                ratio: 1,
+              });
+              await expect(page.locator(id("agent-setup-submit"))).toBeInViewport({ ratio: 1 });
+              break;
+            case "update":
+              await expect(page.locator(id("agent-setup-update-versions"))).toContainText(
+                "termiHub updates its agent on agent-edge.example.com"
+              );
+              await expect(page.locator(id("agent-setup-system"))).toHaveText(
+                "For Linux on ARM (aarch64)"
+              );
+              await expect(page.locator(id("agent-setup-details"))).not.toHaveAttribute("open");
+              await expect(page.locator(id("agent-setup-submit"))).toHaveText("Update");
               await expect(page.locator(id("agent-setup-submit"))).toBeEnabled();
               break;
             case "ready-unsupported":
               // #6664: the host is warned (named by its processor) and Start
-              // stays disabled until a usable source is chosen.
+              // stays disabled until a usable source is chosen. #9936: Details
+              // opened by itself.
+              await expect(page.locator(id("agent-setup-details"))).toHaveAttribute("open", "");
               await expect(page.locator(id("agent-setup-arch-warning"))).toContainText(
                 "Unsupported processor"
               );

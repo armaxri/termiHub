@@ -169,7 +169,7 @@ for (const viewport of WINDOWS) {
           switch (state) {
             case "detecting": {
               await expect(page.locator(DIALOG)).toContainText(
-                "Connecting and detecting architecture…"
+                "Connecting and checking the host's system…"
               );
               break;
             }

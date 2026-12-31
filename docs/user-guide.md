@@ -188,10 +188,12 @@ the agent runs as that user.
    click **Save and connect** (or **Save** to connect later).
 4. On a server without the agent yet, the new agent's row says the agent is not installed.
    Click **Set up agent** (also in the agent's … menu as **Set up agent…**).
-5. The setup dialog detects the server's platform. Check **Target architecture**, pick the
-   **Binary source** (**Download from GitHub** fetches the build that matches this termiHub;
-   **Use local file** sends a binary you already have) and the **Remote install path**, then
-   click **Start setup**. A local file with a `.sig` signature file next to it
+5. The setup dialog detects the server's system and says it in one line (for example "For
+   Linux on ARM (aarch64)"). Pick **Where the agent comes from** (**Download from GitHub**
+   fetches the build that matches this termiHub; **Use local file** sends an agent file you
+   already have), then click **Start setup**. The build and the install path sit under
+   **Details**, which opens by itself when no agent is built for the server's processor or
+   you pick a local file. A local file with a `.sig` signature file next to it
    (`termihub-agent.sig`) is checked: a valid termiHub signature shows it as verified, and a
    signature that does not verify stops the setup. Without a signature, termiHub cannot verify
    the file, so the dialog says so and asks you to confirm that you trust it before it installs

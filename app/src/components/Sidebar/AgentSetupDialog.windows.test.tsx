@@ -282,10 +282,14 @@ describe("AgentSetupDialog control names (#4351)", () => {
     vi.clearAllMocks();
   });
 
-  it("names the install path input by its 'Remote install path' label", async () => {
+  it("names the install path input by its 'Install path on the host' label", async () => {
     detectAgentArch.mockResolvedValue(makeArchInfo());
     await renderAndDetect(makeAgent());
-    expect(getByRole("textbox", "Remote install path")).toBe(
+    // It sits in the folded Details (#9936): unfold it, as the user would.
+    await act(async () =>
+      document.querySelector<HTMLElement>('[data-testid="agent-setup-details-summary"]')!.click()
+    );
+    expect(getByRole("textbox", "Install path on the host")).toBe(
       document.querySelector('[data-testid="agent-setup-remote-path"]')
     );
   });
@@ -293,7 +297,7 @@ describe("AgentSetupDialog control names (#4351)", () => {
   it("names the binary source radio group by its visible heading", async () => {
     detectAgentArch.mockResolvedValue(makeArchInfo());
     await renderAndDetect(makeAgent());
-    expect(getByRole("radiogroup", "Binary source")).not.toBeNull();
+    expect(getByRole("radiogroup", "Where the agent comes from")).not.toBeNull();
   });
 
   it("leaves no <label> in the dialog that labels nothing", async () => {

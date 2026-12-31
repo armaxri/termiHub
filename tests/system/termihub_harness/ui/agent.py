@@ -132,6 +132,9 @@ class AgentUi(HarnessMixin):
     SETUP_CANCEL = "agent-setup-cancel"
     SETUP_REMOTE_PATH = "agent-setup-remote-path"
     SETUP_ARCH = "agent-setup-arch-select"
+    #: The folded Details holding the build and the install path (#9936).
+    SETUP_DETAILS = "agent-setup-details"
+    SETUP_DETAILS_SUMMARY = "agent-setup-details-summary"
     SETUP_SUBMIT = "agent-setup-submit"
     SETUP_SOURCE_LOCAL = "agent-setup-source-local"
     #: The verified GitHub-release download source (a Radix radio: ``data-state``).
@@ -769,6 +772,25 @@ class AgentUi(HarnessMixin):
         succeeds.
         """
         return self.driver.exists(self.SETUP_ARCH)
+
+    def open_setup_details(self) -> None:
+        """Unfold the setup form's Details: the build and the install path (#9936).
+
+        On a detected, supported host they sit folded behind Details; a click on
+        its summary opens it. A no-op when it is already open (it opens by itself
+        for an unsupported processor or a local file).
+        """
+        if self.driver.get_attribute(self.SETUP_DETAILS, "open") is None:
+            self.driver.click(self.SETUP_DETAILS_SUMMARY)
+            self.wait(
+                lambda: self.driver.get_attribute(self.SETUP_DETAILS, "open") is not None,
+                what="the setup form's Details to open",
+            )
+
+    def set_setup_install_path(self, path: str) -> None:
+        """Type ``path`` into the setup form's install path, unfolding Details first."""
+        self.open_setup_details()
+        self.driver.type(self.SETUP_REMOTE_PATH, path)
 
     def wait_setup_ready(self, *, timeout: float = 40.0) -> None:
         """Wait until the setup wizard finished arch detection, accepting host keys.
