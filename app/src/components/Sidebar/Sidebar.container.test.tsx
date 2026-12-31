@@ -21,15 +21,22 @@ import { createRoot, Root } from "react-dom/client";
 import { useAppStore, type SidebarView } from "@/store/appStore";
 import { Sidebar } from "./Sidebar";
 import { getByRole } from "@/test/accessibleRoles";
+import { seedLayoutState } from "@/test/layoutState";
 
 // Stub every panel subcomponent with an inert marker so the container mounts
 // without dragging in each panel's own store dependencies. The specifier paths
 // must match Sidebar.tsx exactly (mix of relative + `@/` alias imports). The
 // marker element is inlined per factory because `vi.mock` is hoisted above any
 // top-level helper.
-vi.mock("./ConnectionList", () => ({
-  ConnectionList: () => <div data-testid="panel-connections" />,
-}));
+vi.mock("./ConnectionList", async () => {
+  // Says which variant a first-use empty's first step takes in here (#9989).
+  const { useSidebarFirstStepVariant } = await import("@/components/ui");
+  return {
+    ConnectionList: () => (
+      <div data-testid="panel-connections" data-first-step={useSidebarFirstStepVariant()} />
+    ),
+  };
+});
 vi.mock("./FileBrowser", () => ({ FileBrowser: () => <div data-testid="panel-files" /> }));
 vi.mock("@/components/WorkspaceSidebar", () => ({
   WorkspaceSidebar: () => <div data-testid="panel-workspaces" />,
@@ -196,5 +203,46 @@ describe("Sidebar landmark (#4351)", () => {
       useAppStore.setState({ sidebarView: "automations" });
     });
     expect(getByRole("complementary", "Automations", container)).toBe(aside);
+  });
+});
+
+describe("one primary on screen (#9989)", () => {
+  const firstStep = () =>
+    container.querySelector('[data-testid="panel-connections"]')?.getAttribute("data-first-step");
+
+  it("shows every view's first step as secondary while the window shows its empty state", () => {
+    seedLayoutState({
+      rootPanel: { type: "leaf", id: "leaf", tabs: [], activeTabId: null },
+      activePanelId: "leaf",
+    });
+    act(() => useAppStore.setState({ sidebarView: "connections", sidebarCollapsed: false }));
+    renderSidebar();
+    expect(firstStep()).toBe("secondary");
+  });
+
+  it("gives the primary back once the window holds a tab", () => {
+    seedLayoutState({
+      rootPanel: {
+        type: "leaf",
+        id: "leaf",
+        tabs: [
+          {
+            id: "t1",
+            sessionId: null,
+            title: "zsh",
+            connectionType: "local",
+            contentType: "terminal",
+            config: { type: "local", config: {} },
+            panelId: "leaf",
+            isActive: true,
+          },
+        ],
+        activeTabId: "t1",
+      },
+      activePanelId: "leaf",
+    } as Parameters<typeof seedLayoutState>[0]);
+    act(() => useAppStore.setState({ sidebarView: "connections", sidebarCollapsed: false }));
+    renderSidebar();
+    expect(firstStep()).toBe("primary");
   });
 });

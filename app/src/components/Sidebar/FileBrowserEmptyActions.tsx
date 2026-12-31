@@ -1,6 +1,6 @@
 import { useId, useMemo } from "react";
 import { FolderOpen, HardDrive, Settings } from "lucide-react";
-import { Button, TruncatedText } from "@/components/ui";
+import { Button, TruncatedText, useSidebarFirstStepVariant } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useGuardedConnect } from "@/hooks/useGuardedConnect";
 import { useAppStore } from "@/store/appStore";
@@ -30,8 +30,12 @@ import "./FileBrowserEmptyActions.css";
  * terminal, browsing this computer without a shell, and up to three saved
  * connections that browse files, most recently used first. A connection row
  * connects (asking first for plain FTP) and the browser follows its tab.
+ *
+ * New terminal is the first step: primary, or secondary while the window's
+ * empty state already shows the one primary on screen (#9989).
  */
 export function FileBrowserEmptyActions() {
+  const firstStep = useSidebarFirstStepVariant();
   const addLocalShellTab = useAppStore((s) => s.addLocalShellTab);
   const connectionTypes = useAppStore((s) => s.connectionTypes);
   const sessionHistory = useAppStore((s) => s.sessionHistory);
@@ -58,7 +62,7 @@ export function FileBrowserEmptyActions() {
     <div className="file-browser-empty-actions">
       <div className="file-browser-empty-actions__buttons">
         <Button
-          variant="primary"
+          variant={firstStep}
           size="sm"
           icon={<FIRST_STEP_ACTIONS.newTerminal.icon size={ICON_SIZE.sm} />}
           onClick={() => void addLocalShellTab()}

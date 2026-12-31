@@ -62,6 +62,16 @@ function usages(source: string): string[] {
   return found;
 }
 
+/** The source of one top-level `export function name(…) {…}`, up to the next one. */
+function functionSource(source: string, name: string): string {
+  const start = source.indexOf(`export function ${name}(`);
+  if (start < 0) throw new Error(`no function ${name}`);
+  const next = source.indexOf("\nexport function ", start + 1);
+  const nextLocal = source.indexOf("\nfunction ", start + 1);
+  const ends = [next, nextLocal].filter((i) => i >= 0);
+  return source.slice(start, ends.length ? Math.min(...ends) : undefined);
+}
+
 /** The literal title of one usage, resolving a `t("key")` title. */
 function titleOf(props: string): string | null {
   const literal = /\btitle="([^"]*)"/.exec(props);
@@ -92,6 +102,34 @@ describe("sidebar first-use empties share one pattern (#6579)", () => {
       }
     }
     expect(problems).toEqual([]);
+  });
+
+  it("no sidebar area hard-codes a primary button of its own (#9989)", () => {
+    // One primary on screen: a first step goes through SidebarEmptyState (or,
+    // for an area's own choice buttons, useSidebarFirstStepVariant), which
+    // shows it as secondary while the window's welcome holds the primary.
+    const PRIMARY = /variant=(?:"primary"|\{"primary"\})|variant:\s*"primary"/;
+    const sources: Array<[string, string]> = [
+      ...SIDEBAR_AREAS.map((file): [string, string] => [
+        file,
+        readFileSync(join(SRC_DIR, file), "utf8"),
+      ]),
+      [
+        "components/ui/SidebarEmptyState.tsx",
+        readFileSync(join(SRC_DIR, "components/ui/SidebarEmptyState.tsx"), "utf8"),
+      ],
+      // The File browser's first-use choices (the status placeholders below
+      // them show only while a tab is open, so the window holds no primary).
+      [
+        "components/Sidebar/FileBrowserEmptyActions.tsx#FileBrowserEmptyActions",
+        functionSource(
+          readFileSync(join(SRC_DIR, "components/Sidebar/FileBrowserEmptyActions.tsx"), "utf8"),
+          "FileBrowserEmptyActions"
+        ),
+      ],
+    ];
+    const offenders = sources.filter(([, source]) => PRIMARY.test(source)).map(([file]) => file);
+    expect(offenders).toEqual([]);
   });
 
   it("finds titles through the catalog", () => {

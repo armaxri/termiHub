@@ -5,7 +5,11 @@ import { Puzzle } from "lucide-react";
 import { tooltipOf, withTooltip } from "@/test/tooltip";
 import { clearOverrides, setOverride } from "@/services/keybindings";
 import { actionTitle } from "@/services/actionLabel";
-import { SidebarEmptyState } from "./SidebarEmptyState";
+import {
+  SidebarEmptyState,
+  SidebarPrimaryElsewhere,
+  useSidebarFirstStepVariant,
+} from "./SidebarEmptyState";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -151,6 +155,65 @@ describe("SidebarEmptyState (#6579)", () => {
   it("renders no action row without actions", () => {
     render(<SidebarEmptyState icon={Puzzle} title="No things yet" purpose="Things do stuff." />);
     expect(q(".ui-empty__actions")).toBeNull();
+  });
+
+  describe("one primary on screen (#9989)", () => {
+    const area = (
+      <SidebarEmptyState
+        icon={Puzzle}
+        title="No plugins yet"
+        purpose="Plugins add connection types and tools."
+        primaryAction={{ label: "Browse plugins", onClick: vi.fn(), testId: "p" }}
+        secondaryAction={{ label: "Install from file", onClick: vi.fn(), testId: "s" }}
+      />
+    );
+
+    it("shows the first step as secondary while the window shows its own primary", () => {
+      render(<SidebarPrimaryElsewhere when>{area}</SidebarPrimaryElsewhere>);
+      expect(q('[data-testid="p"]')!.classList.contains("ui-btn--secondary")).toBe(true);
+      expect(container.querySelectorAll(".ui-btn--primary")).toHaveLength(0);
+      // The other way to start stays secondary, after the first step.
+      expect(q('[data-testid="s"]')!.classList.contains("ui-btn--secondary")).toBe(true);
+    });
+
+    it("keeps the primary when nothing else on screen holds one", () => {
+      render(<SidebarPrimaryElsewhere when={false}>{area}</SidebarPrimaryElsewhere>);
+      expect(q('[data-testid="p"]')!.classList.contains("ui-btn--primary")).toBe(true);
+    });
+
+    it("an inner area with a first-use card demotes a group below it, never undoes an outer one", () => {
+      const group = (
+        <SidebarEmptyState
+          compact
+          icon={Puzzle}
+          title="No schedules yet"
+          purpose="A schedule runs an automation."
+          primaryAction={{ label: "New schedule", onClick: vi.fn(), testId: "g" }}
+        />
+      );
+      render(<SidebarPrimaryElsewhere when>{group}</SidebarPrimaryElsewhere>);
+      expect(q('[data-testid="g"]')!.classList.contains("ui-btn--secondary")).toBe(true);
+      render(
+        <SidebarPrimaryElsewhere when>
+          <SidebarPrimaryElsewhere when={false}>{group}</SidebarPrimaryElsewhere>
+        </SidebarPrimaryElsewhere>
+      );
+      expect(q('[data-testid="g"]')!.classList.contains("ui-btn--secondary")).toBe(true);
+    });
+
+    it("tells a pick-a-kind area's own buttons which variant its first step takes", () => {
+      function FirstStep() {
+        return <span data-testid="v">{useSidebarFirstStepVariant()}</span>;
+      }
+      render(<FirstStep />);
+      expect(q('[data-testid="v"]')!.textContent).toBe("primary");
+      render(
+        <SidebarPrimaryElsewhere when>
+          <FirstStep />
+        </SidebarPrimaryElsewhere>
+      );
+      expect(q('[data-testid="v"]')!.textContent).toBe("secondary");
+    });
   });
 
   describe("an action's bound key (#9792)", () => {

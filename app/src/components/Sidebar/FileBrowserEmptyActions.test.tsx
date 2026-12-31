@@ -9,7 +9,7 @@ import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
 import { useAppStore } from "@/store/appStore";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
-import { TooltipProvider } from "@/components/ui";
+import { SidebarPrimaryElsewhere, TooltipProvider } from "@/components/ui";
 import type { ConnectionTypeInfo } from "@/services/api";
 import type { SavedConnection } from "@/types/connection";
 import { FileBrowserEmptyActions } from "./FileBrowserEmptyActions";
@@ -72,13 +72,16 @@ describe("FileBrowserEmptyActions (#7099)", () => {
     container.remove();
   });
 
-  async function render(connections: SavedConnection[]) {
+  async function render(connections: SavedConnection[], primaryElsewhere = false) {
     seedConnectionsRegion({ connections });
     await act(async () =>
       root.render(
         React.createElement(TooltipProvider, {
           delayDuration: 0,
-          children: React.createElement(FileBrowserEmptyActions),
+          children: React.createElement(SidebarPrimaryElsewhere, {
+            when: primaryElsewhere,
+            children: React.createElement(FileBrowserEmptyActions),
+          }),
         })
       )
     );
@@ -92,6 +95,14 @@ describe("FileBrowserEmptyActions (#7099)", () => {
     act(() => q("file-browser-placeholder-browse-local")!.click());
     expect(setFileBrowserMode).toHaveBeenCalledWith("local");
     expect(q("file-browser-placeholder-connections")).toBeNull();
+  });
+
+  it("shows New terminal as secondary while the window holds the primary (#9989)", async () => {
+    await render([]);
+    expect(q("file-browser-placeholder-new-terminal")!.classList).toContain("ui-btn--primary");
+    await render([], true);
+    expect(q("file-browser-placeholder-new-terminal")!.classList).toContain("ui-btn--secondary");
+    expect(container.querySelectorAll(".ui-btn--primary")).toHaveLength(0);
   });
 
   it("lists up to three file-capable connections, most recently used first", async () => {

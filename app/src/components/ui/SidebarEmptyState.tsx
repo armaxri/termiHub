@@ -1,9 +1,54 @@
-import React from "react";
+import React, { createContext, useContext } from "react";
 import type { LucideIcon } from "lucide-react";
 import { ActionKeyTooltip } from "./ActionKeyTooltip";
 import { Button, type ButtonVariant } from "./Button";
 import { EmptyState } from "./EmptyState";
 import { ICON_SIZE } from "./iconSize";
+
+/**
+ * Whether something else on screen already holds the one primary button
+ * (#9989): the main window's welcome or empty-window state, or the area's own
+ * first-use card above a sub-section group.
+ */
+const PrimaryElsewhereContext = createContext(false);
+
+/** Props for {@link SidebarPrimaryElsewhere}. */
+export interface SidebarPrimaryElsewhereProps {
+  /** Another surface on screen shows a primary button right now. */
+  when: boolean;
+  children?: React.ReactNode;
+}
+
+/**
+ * Marks that the screen already shows its one primary button (#9989), so
+ * every {@link SidebarEmptyState} inside shows its first step as secondary.
+ * Nested uses add up: an inner `when={false}` never undoes an outer `when`.
+ *
+ * The sidebar wraps its views in one while the main window shows its empty
+ * state; an area wraps its sub-section groups in one while its own first-use
+ * card shows (Automations ▸ Schedules).
+ */
+export function SidebarPrimaryElsewhere({
+  when,
+  children,
+}: SidebarPrimaryElsewhereProps): React.ReactElement {
+  const outer = useContext(PrimaryElsewhereContext);
+  return (
+    <PrimaryElsewhereContext.Provider value={outer || when}>
+      {children}
+    </PrimaryElsewhereContext.Provider>
+  );
+}
+
+/**
+ * The variant of a sidebar empty's first step (#9989): `"primary"`, or
+ * `"secondary"` while another surface on screen holds the primary. For an
+ * area whose {@link SidebarEmptyStateProps.choices} render their own buttons
+ * (Files); {@link SidebarEmptyState} applies it to its buttons itself.
+ */
+export function useSidebarFirstStepVariant(): "primary" | "secondary" {
+  return useContext(PrimaryElsewhereContext) ? "secondary" : "primary";
+}
 
 /** One button of a {@link SidebarEmptyState}. */
 export interface SidebarEmptyAction {
@@ -42,7 +87,10 @@ export interface SidebarEmptyStateProps {
   title: string;
   /** One sentence on what the area is for. */
   purpose: React.ReactNode;
-  /** The first step, as the one primary button. */
+  /**
+   * The first step, as the one primary button; secondary while another
+   * surface on screen holds the primary ({@link SidebarPrimaryElsewhere}).
+   */
   primaryAction?: SidebarEmptyAction;
   /** At most one other way to start, as a secondary button. */
   secondaryAction?: SidebarEmptyAction;
@@ -76,7 +124,12 @@ export interface SidebarEmptyStateProps {
  *
  * Every sidebar area's "nothing here yet" goes through this component, so the
  * pattern cannot drift between call sites. Search-no-results and loading
- * placeholders stay plain {@link EmptyState}s. The rules are written up in
+ * placeholders stay plain {@link EmptyState}s.
+ *
+ * One primary on screen (#9989): inside a {@link SidebarPrimaryElsewhere} that
+ * says another surface holds it, the first step shows as secondary, so a
+ * sidebar never adds a second primary beside the window's welcome. The rules
+ * are written up in
  * `docs/copy-style.md` ("Empty sidebar areas").
  */
 export function SidebarEmptyState({
@@ -91,10 +144,11 @@ export function SidebarEmptyState({
   className,
   "data-testid": dataTestId,
 }: SidebarEmptyStateProps): React.ReactElement {
+  const firstStep = useSidebarFirstStepVariant();
   const buttons =
     primaryAction || secondaryAction || link ? (
       <>
-        {primaryAction && <EmptyActionButton entry={primaryAction} variant="primary" />}
+        {primaryAction && <EmptyActionButton entry={primaryAction} variant={firstStep} />}
         {secondaryAction && <EmptyActionButton entry={secondaryAction} variant="secondary" />}
         {link && <EmptyActionButton entry={link} variant="ghost" />}
       </>
