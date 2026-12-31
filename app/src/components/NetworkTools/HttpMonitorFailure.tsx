@@ -56,8 +56,9 @@ interface HttpMonitorFailureProps {
  * action, one plain sentence read with the tools' classifier, one next step
  * (Edit URL when the URL is the problem, else Retry the same action) and the
  * raw text behind "Details". An unrecognised failure shows its raw text in
- * place. The notice scrolls into view when it appears (with the form's actions
- * under it), so a failure below the fold of a small window is never missed.
+ * place. A form action's failure is the page footer's status row, beside the
+ * button to press again (#9934); one under the open monitor's header scrolls
+ * into view when it appears, so it is never missed below the fold.
  */
 export function HttpMonitorFailure({ failure }: HttpMonitorFailureProps) {
   const { action, message, code, retry } = failure;
@@ -69,10 +70,6 @@ export function HttpMonitorFailure({ failure }: HttpMonitorFailureProps) {
   useEffect(() => {
     const notice = anchor.current;
     notice?.scrollIntoView?.({ block: "nearest" });
-    // Above the form's actions, the button to press again follows into view.
-    const next = notice?.nextElementSibling;
-    if (next?.classList.contains("network-panel__editor-actions"))
-      next.scrollIntoView?.({ block: "nearest" });
   }, [failure]);
 
   const actions = urlStep ? (

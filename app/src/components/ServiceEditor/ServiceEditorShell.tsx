@@ -36,8 +36,12 @@ interface ServiceEditorShellProps {
    * A "Still needed" line comes as an info `InlineStatus`, as in every editor.
    */
   note?: ReactNode;
-  /** Cancel, Save and Save and start, in this order. */
-  actions: ReactNode;
+  /**
+   * Cancel, Save and Save and start, in this order. A page with nothing to
+   * save (the HTTP monitor page showing only a monitor's checks) leaves it
+   * and the note out, and draws no footer.
+   */
+  actions?: ReactNode;
   children: ReactNode;
   /** A saved one's Activity, the second sub-tab (#6028, slice 9). */
   activity?: ReactNode;
@@ -156,22 +160,24 @@ export function ServiceEditorShell({
       >
         <div className="service-editor__fields">{children}</div>
       </div>
-      <div className="service-editor__footer" hidden={showsActivity}>
-        <div
-          className="service-editor__actions"
-          data-testid={`${testId}-actions`}
-          {...TOAST_AVOID_PROPS}
-        >
-          {/* Its own full-width row above the actions, every editor's status row
+      {(actions !== undefined || hasNote(note)) && (
+        <div className="service-editor__footer" hidden={showsActivity}>
+          <div
+            className="service-editor__actions"
+            data-testid={`${testId}-actions`}
+            {...TOAST_AVOID_PROPS}
+          >
+            {/* Its own full-width row above the actions, every editor's status row
               (#9665, #9713): beside three buttons it wrapped to a narrow column. */}
-          {hasNote(note) && (
-            <ModalFootStatus className="service-editor__note" data-testid={`${testId}-note`}>
-              {note}
-            </ModalFootStatus>
-          )}
-          {actions}
+            {hasNote(note) && (
+              <ModalFootStatus className="service-editor__note" data-testid={`${testId}-note`}>
+                {note}
+              </ModalFootStatus>
+            )}
+            {actions}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

@@ -92,7 +92,7 @@ describe("HttpMonitorPanel — open a monitor (#6830)", () => {
     expect(q("http-monitor-displayed-title")?.textContent).toContain("Billing");
     expect(listHttpMonitorChecks).toHaveBeenCalledWith("mon-b", expect.any(Number));
     expect(q("http-monitor-editor")).toBeNull();
-    expect(q("http-monitor-new")?.textContent).toContain("New monitor");
+    expect(q("http-monitor-new")).toBeNull();
     expect(useMonitorShowRequest.getState().showId).toBeNull();
   });
 
@@ -108,9 +108,9 @@ describe("HttpMonitorPanel — open a monitor (#6830)", () => {
   it("New monitor unfolds the form, from the page or the sidebar", async () => {
     useMonitorShowRequest.getState().request("mon-a");
     await render();
-    await act(async () => q("http-monitor-new")!.click());
+    await act(async () => useMonitorShowRequest.getState().requestNew());
     await flush();
-    expect(q("http-monitor-form-title")?.textContent).toBe("New monitor");
+    expect(q("http-monitor-page-title")?.textContent).toBe("New monitor");
     // The shown monitor's checks stay below the form.
     expect(q("http-monitor-displayed-title")?.textContent).toContain("Shop");
 
@@ -119,7 +119,7 @@ describe("HttpMonitorPanel — open a monitor (#6830)", () => {
     expect(q("http-monitor-editor")).toBeNull();
     act(() => useMonitorShowRequest.getState().requestNew());
     await flush();
-    expect(q("http-monitor-form-title")?.textContent).toBe("New monitor");
+    expect(q("http-monitor-page-title")?.textContent).toBe("New monitor");
   });
 
   it("Edit unfolds the form with the monitor in it", async () => {
@@ -127,12 +127,12 @@ describe("HttpMonitorPanel — open a monitor (#6830)", () => {
     await render();
     await act(async () => useMonitorEditRequest.getState().request("mon-b"));
     await flush();
-    expect(q("http-monitor-form-title")?.textContent).toBe("Edit Billing");
+    expect(q("http-monitor-page-title")?.textContent).toBe("Billing");
   });
 
   it("keeps the form when nothing was asked for", async () => {
     await render();
-    expect(q("http-monitor-form-title")?.textContent).toBe("New monitor");
+    expect(q("http-monitor-page-title")?.textContent).toBe("New monitor");
     expect(q("http-monitor-new")).toBeNull();
   });
 });

@@ -96,9 +96,8 @@ describe("HttpMonitorPanel — structured IPC error (#4104)", () => {
     expect(error.querySelector(".network-error__heading")?.textContent).toBe(
       "The new monitor could not be saved"
     );
-    // The form's failure sits right above its actions, inside the editor.
-    expect(error.closest('[data-testid="http-monitor-editor"]')).not.toBeNull();
-    expect(error.nextElementSibling?.className).toBe("network-panel__editor-actions");
+    // The form's failure is the pinned footer's status row, beside its actions (#9934).
+    expect(error.closest('[data-testid="http-monitor-page-note"]')).not.toBeNull();
     expect(container.querySelector(".network-panel__error")).toBeNull();
   });
 });

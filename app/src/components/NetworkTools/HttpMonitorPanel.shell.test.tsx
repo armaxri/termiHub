@@ -17,6 +17,8 @@ import { HttpMonitorPanel } from "./HttpMonitorPanel";
 import { useDeletedMonitors } from "./monitorDelete";
 import { useMonitorShowRequest } from "./monitorShowRequest";
 import { useMonitorEditRequest } from "./monitorEditRequest";
+import { NetworkToolTabContext } from "./networkToolTab";
+import { useAppStore } from "@/store/appStore";
 
 vi.mock("@/services/networkApi", () => ({
   networkHttpMonitorStart: vi.fn(() => Promise.resolve("mon-new")),
@@ -172,5 +174,31 @@ describe("HttpMonitorPanel — on the service editors' shell (#9934)", () => {
     const item = openMenuItem("http-monitor-delete");
     expect(item?.textContent).toContain("Delete…");
     expect(item?.className).toContain("danger");
+  });
+
+  it("names its tab after the open monitor, as a service editor's tab", async () => {
+    const renameTab = vi.fn();
+    const before = useAppStore.getState();
+    useAppStore.setState({
+      tabContent: { "tab-m": { title: "HTTP monitor" } } as never,
+      renameTab,
+    });
+    try {
+      vi.mocked(networkHttpMonitorList).mockResolvedValue([monitor()]);
+      useMonitorShowRequest.getState().request("mon-1");
+      await act(async () => {
+        root.render(
+          withTooltip(
+            <NetworkToolTabContext.Provider value="tab-m">
+              <HttpMonitorPanel />
+            </NetworkToolTabContext.Provider>
+          )
+        );
+      });
+      await flush();
+      expect(renameTab).toHaveBeenCalledWith("tab-m", "Shop");
+    } finally {
+      useAppStore.setState({ tabContent: before.tabContent, renameTab: before.renameTab });
+    }
   });
 });
