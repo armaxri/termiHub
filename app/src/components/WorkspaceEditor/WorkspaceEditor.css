@@ -397,101 +397,24 @@
   background: var(--bg-secondary);
 }
 
+/* The rows are the shared single-select pick rows (#9946). */
 .connection-picker__list {
-  display: flex;
-  flex-direction: column;
+  gap: var(--spacing-xs);
 }
 
-.connection-picker__item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: var(--spacing-xs-sm) var(--spacing-sm);
-  border: none;
-  background: none;
-  color: var(--text-primary);
-  font-size: var(--font-size-md);
-  cursor: pointer;
-  border-radius: var(--radius-sm);
-  text-align: left;
-}
-
-.connection-picker__item--active {
-  background: var(--bg-active);
-}
-
-.connection-picker__item--inline {
-  border-bottom: 1px solid var(--border-primary);
-  margin-bottom: var(--spacing-xs);
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-}
-
-.connection-picker__item-name {
-  flex: 1;
-}
-
-.connection-picker__item-type {
-  font-size: var(--font-size-xs);
-  padding: var(--spacing-xxs) var(--spacing-xs);
-  border-radius: var(--radius-sm);
-  background: var(--bg-tertiary);
-  color: var(--text-secondary);
-  text-transform: uppercase;
-}
-
-.connection-picker__group {
-  margin-top: var(--spacing-xs);
-}
-
-.connection-picker__group-name {
+/* The heading over the remote agents, like the sidebar's section title. */
+.connection-picker__section {
+  padding: var(--spacing-sm) var(--spacing-sm) 0;
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
   color: var(--text-secondary);
-  padding: var(--spacing-xs) var(--spacing-sm) var(--spacing-xxs);
-  text-transform: uppercase;
 }
 
-.connection-picker__agent-group {
-  margin-top: var(--spacing-xxs);
-}
-
-.connection-picker__agent-name {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  color: var(--text-secondary);
-  padding: var(--spacing-xs) var(--spacing-sm) var(--spacing-xxs) var(--spacing-lg);
-  opacity: 0.8;
-}
-
-.connection-picker__item--agent {
-  padding-left: var(--spacing-xl);
-}
-
-.connection-picker__agent-offline {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xxs);
-  padding: var(--spacing-xs-sm) var(--spacing-sm);
-  opacity: 0.7;
-}
-
-.connection-picker__agent-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-xs-sm);
-}
-
-.connection-picker__agent-warning-icon {
-  color: var(--color-warning);
+/* An agent's state after its name: one muted word, as the sidebar's mark. */
+.connection-picker__agent-state {
   flex-shrink: 0;
-}
-
-.connection-picker__agent-warning {
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
-  font-style: italic;
 }
 
 /* Size Editing */

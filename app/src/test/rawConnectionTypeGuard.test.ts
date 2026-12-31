@@ -13,9 +13,6 @@ import { SRC, componentSources } from "./nativeTitles";
 /** A type id as JSX text, in a template string, or as a row's `kind`. */
 const RAW_TYPE = /(?:>\s*|\$|kind=)\{\s*[\w.?]*(?:connectionType|config\.type|sessionType)\s*\}/g;
 
-/** Not yet moved over: the workspace editor's own picker is reworked in #9946. */
-const PENDING = new Set(["components/WorkspaceEditor/ConnectionPicker.tsx"]);
-
 /** The raw type ids `file` shows, each as `file:line match`. */
 function offendersIn(file: string): string[] {
   const source = readFileSync(`${SRC}${file}`, "utf8");
@@ -32,6 +29,7 @@ describe("No raw connection type ids shown (#9945)", () => {
     expect(files).toContain("components/Automations/ConnectionMultiPicker.tsx");
     expect(files).toContain("components/Terminal/CloseLossList.tsx");
     expect(files).toContain("components/Sidebar/FleetOnboardDialog.tsx");
+    expect(files).toContain("components/WorkspaceEditor/ConnectionPicker.tsx");
   });
 
   it("catches a raw type id", () => {
@@ -44,6 +42,6 @@ describe("No raw connection type ids shown (#9945)", () => {
   });
 
   it("shows every connection type by its display name", () => {
-    expect(files.filter((f) => !PENDING.has(f)).flatMap(offendersIn)).toEqual([]);
+    expect(files.flatMap(offendersIn)).toEqual([]);
   });
 });

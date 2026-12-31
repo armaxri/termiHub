@@ -141,6 +141,7 @@ body::after {
    still wins (the !important ring above) and draws in the same colour. */
 @media (forced-colors: active) {
   .ui-row--selected,
+  .ui-pick-option[aria-selected="true"],
   .settings-nav__item--active,
   .settings-nav__more-item--active {
     outline: 2px solid Highlight;

@@ -5,6 +5,8 @@ import {
   PickAllHeader,
   PickFolder,
   PickList,
+  PickOption,
+  PickOptionFolder,
   PickRow,
   pickActionLabel,
   pickCountLabel,
@@ -295,5 +297,121 @@ describe("PickFolder (#9664)", () => {
     expect(q('[data-testid="f-check"]')!.getAttribute("aria-checked")).toBe("true");
     act(() => q('[data-testid="f-check"]')!.click());
     expect(onChange).toHaveBeenLastCalledWith(false);
+  });
+});
+
+describe("PickOption / PickOptionFolder (#9946)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  const optionProps = (selected: boolean, onClick = vi.fn()) => ({
+    id: "opt-1",
+    role: "option" as const,
+    "aria-selected": selected,
+    onMouseMove: vi.fn(),
+    onClick,
+  });
+
+  it("draws a single-select option in the pick row look: glyph, name, kind, details", () => {
+    const onClick = vi.fn();
+    render(
+      <PickList id="lb" role="listbox" aria-label="Things" data-testid="list">
+        <PickOption
+          option={optionProps(true, onClick)}
+          icon={<svg data-testid="glyph" />}
+          name="Build box"
+          kind="SSH"
+          details="build.example.com"
+          data-testid="row"
+        />
+      </PickList>
+    );
+    const list = q('[data-testid="list"]')!;
+    expect(list.getAttribute("role")).toBe("listbox");
+    expect(list.id).toBe("lb");
+    expect(list.getAttribute("aria-label")).toBe("Things");
+    const row = q('[data-testid="row"]')!;
+    expect(row.tagName).toBe("LI");
+    expect(row.getAttribute("role")).toBe("option");
+    expect(row.getAttribute("aria-selected")).toBe("true");
+    expect(row.classList.contains("ui-pick-row")).toBe(true);
+    expect(row.classList.contains("ui-pick-option")).toBe(true);
+    // No check box: one click picks it.
+    expect(row.querySelector('[role="checkbox"]')).toBeNull();
+    expect(row.querySelector(".ui-pick-row__icon [data-testid='glyph']")).not.toBeNull();
+    expect(row.querySelector(".ui-pick-row__name")!.textContent).toBe("Build box");
+    expect(row.querySelector(".ui-pick-row__kind")!.textContent).toBe("SSH");
+    expect(row.querySelector(".ui-pick-row__details")!.textContent).toBe("build.example.com");
+    act(() => row.click());
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("is a disabled option without combobox props, with its note under the name", () => {
+    render(
+      <PickList>
+        <PickOption
+          name="No connections"
+          status={{ kind: "info", message: "Nothing saved here" }}
+          data-testid="row"
+        />
+      </PickList>
+    );
+    const row = q('[data-testid="row"]')!;
+    expect(row.getAttribute("role")).toBe("option");
+    expect(row.getAttribute("aria-disabled")).toBe("true");
+    expect(row.getAttribute("aria-selected")).toBe("false");
+    const status = row.querySelector(".ui-pick-row__status")!;
+    expect(status.textContent).toContain("Nothing saved here");
+    expect(status.querySelector("svg")).not.toBeNull();
+    // A note on a row, not a live region inside an option.
+    expect(row.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it("draws a folder as a group: folder icon and name, its options indented", () => {
+    render(
+      <PickList role="listbox">
+        <PickOptionFolder name="Work / Dev" data-testid="f">
+          <PickOption option={optionProps(false)} name="a" data-testid="row" />
+        </PickOptionFolder>
+      </PickList>
+    );
+    const li = q('[data-testid="f"]')!;
+    expect(li.tagName).toBe("LI");
+    expect(li.getAttribute("role")).toBe("group");
+    expect(li.classList.contains("ui-pick-folder")).toBe(true);
+    const label = document.getElementById(li.getAttribute("aria-labelledby")!)!;
+    expect(label.textContent).toBe("Work / Dev");
+    expect(li.querySelector(".ui-pick-folder__head .ui-pick-folder__icon svg")).not.toBeNull();
+    // No box: a single-select folder only groups.
+    expect(li.querySelector('[role="checkbox"]')).toBeNull();
+    const children = li.querySelector(".ui-pick-folder__children")!;
+    expect(children.getAttribute("role")).toBe("none");
+    expect(children.contains(q('[data-testid="row"]'))).toBe(true);
+  });
+
+  it("takes its own head icon and a mark after the name", () => {
+    render(
+      <PickList role="listbox">
+        <PickOptionFolder
+          name="Edge"
+          icon={<svg data-testid="agent-glyph" />}
+          mark={<span data-testid="mark">Offline</span>}
+          data-testid="f"
+        >
+          <PickOption name="x" />
+        </PickOptionFolder>
+      </PickList>
+    );
+    const head = q('[data-testid="f"]')!.querySelector(".ui-pick-folder__head")!;
+    expect(head.querySelector("[data-testid='agent-glyph']")).not.toBeNull();
+    expect(head.querySelector("[data-testid='mark']")!.textContent).toBe("Offline");
   });
 });
