@@ -44,6 +44,7 @@ import { useAppStore } from "@/store/appStore";
 import { seedLayoutState } from "@/test/layoutState";
 import { seedSettings, setupSettingsRegion } from "@/test/settingsRegionTestHarness";
 import type { LeafPanel, TerminalTab } from "@/types/terminal";
+import { offReasonOf } from "@/test/offReason";
 
 setupSettingsRegion();
 
@@ -149,7 +150,7 @@ describe("RunTargetsDialog (#5818 slice 5)", () => {
     render();
     expect(document.body.textContent).toContain("This terminal (none active)");
     expect(document.body.textContent).toContain("No terminal is connected. Open one first.");
-    expect(runButton().disabled).toBe(true);
+    expect(offReasonOf(runButton())).toBe("No terminal is connected. Open one first.");
   });
 
   it("says this terminal's state in a refused run's words (#9029)", () => {
@@ -160,7 +161,9 @@ describe("RunTargetsDialog (#5818 slice 5)", () => {
     expect(document.body.textContent).toContain(
       "This terminal is not connected: Taken over by Window 2."
     );
-    expect(runButton().disabled).toBe(true);
+    expect(offReasonOf(runButton())).toBe(
+      "This terminal is not connected: Taken over by Window 2."
+    );
   });
 
   it("counts live terminals for this panel and all terminals", () => {
@@ -277,14 +280,46 @@ describe("RunTargetsDialog (#5818 slice 5)", () => {
     seedSettings({ broadcastGroups: [{ id: "g1", name: "db", connectionIds: ["c9"] }] });
     render();
     click("run-targets-target-group");
-    expect(runButton().disabled).toBe(true);
     expect(q("run-targets-hint").textContent).toBe("No live terminals in this choice.");
+    // Off with a reason (#9970): the greyed-out Run says why, in the same words.
+    expect(offReasonOf(runButton())).toBe("No live terminals in this choice.");
+    const onRun = render();
+    pressEnter("run-targets-run");
+    expect(onRun).not.toHaveBeenCalled();
+  });
+
+  it("asks to tick a terminal when live ones are listed but none is ticked (#9970)", () => {
+    // This terminal is not connected, so Pick terminals opens with nothing ticked.
+    seedTabs([term("a", null), term("b", "s-b")]);
+    render();
+    click("run-targets-target-pick");
+    expect(q("run-targets-hint").textContent).toBe("Tick the terminals to run it on.");
+    expect(offReasonOf(runButton())).toBe("Tick the terminals to run it on.");
+    expect(document.body.textContent).not.toContain("No live terminals");
+    // Ticking the live one turns Run on, and the line goes.
+    click("run-targets-terminal-b");
+    expect(q("run-targets-hint")).toBeNull();
+    expect(offReasonOf(runButton())).toBeNull();
+    expect(runButton().disabled).toBe(false);
+    // Unticking it asks again.
+    click("run-targets-terminal-b");
+    expect(offReasonOf(runButton())).toBe("Tick the terminals to run it on.");
+  });
+
+  it("says no listed terminal is connected when none is live (#9970)", () => {
+    seedTabs([term("a", null), term("b", null)]);
+    render();
+    click("run-targets-target-pick");
+    expect(q("run-targets-hint").textContent).toBe(
+      "No terminal here is connected. Connect one first."
+    );
+    expect(offReasonOf(runButton())).toBe("No terminal here is connected. Connect one first.");
   });
 
   it("disables Run for an automation without steps", () => {
     seedTabs([term("a", "s-a")]);
     render(vi.fn(), [{ id: "m0", name: "Empty", stepCount: 0 }]);
-    expect(runButton().disabled).toBe(true);
+    expect(offReasonOf(runButton())).toBe("This automation has no steps to run.");
     expect(q("run-targets-hint").textContent).toBe("This automation has no steps to run.");
   });
 
