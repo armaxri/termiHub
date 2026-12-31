@@ -9,7 +9,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "fs";
-import { join, dirname, relative } from "path";
+import { join, dirname, relative, sep } from "path";
 import { fileURLToPath } from "url";
 import { t, type MessageId } from "@/i18n/catalog";
 import { EXTERNAL_FILES_EMPTY_TEXT } from "@/components/Settings/ExternalFileList";
@@ -135,7 +135,7 @@ describe("empty lists in Settings and editors share one pattern (#9990)", () => 
   it("every ListEmptyState title reads 'No … yet' without a final period", () => {
     const problems: string[] = [];
     for (const file of scopedFiles()) {
-      const where = relative(SRC_DIR, file);
+      const where = relative(SRC_DIR, file).split(sep).join("/");
       for (const props of usages(readFileSync(file, "utf8"), "ListEmptyState")) {
         const forwarded = FORWARDED_TITLES[where];
         if (forwarded && props.includes(forwarded)) continue;
@@ -161,7 +161,7 @@ describe("empty lists in Settings and editors share one pattern (#9990)", () => 
   it("a plain EmptyState in scope is a loading or no-match state, or a listed non-list", () => {
     const problems: string[] = [];
     for (const file of scopedFiles()) {
-      const where = relative(SRC_DIR, file);
+      const where = relative(SRC_DIR, file).split(sep).join("/");
       for (const props of usages(readFileSync(file, "utf8"), "EmptyState")) {
         if (/\bloading\b/.test(props) || /\bannounce\b/.test(props)) continue;
         if (NOT_A_LIST.some((entry) => entry.file === where && props.includes(entry.marker))) {
