@@ -213,6 +213,37 @@ def windowed_growth(
     return start, end, end - start
 
 
+def graded_flood_growth(
+    *, warmup_start: int, warmup_end: int, graded_start: int, graded_end: int
+) -> tuple[int, int]:
+    """``(baseline, growth)`` in bytes for a warm-up + graded flood pair (#10028).
+
+    All four inputs are windowed medians from :func:`windowed_growth`. The
+    baseline is the highest level the app already held before the graded
+    flood: the warm-up's start, the warm-up's end or the graded flood's start.
+    Growth is the graded flood's end minus that baseline.
+
+    Why not ``graded_end - graded_start``: the warm-up is there to fill the
+    WebView's high-water mark, but RSS can *fall* during it (GC or compaction
+    released pages the app had held). The graded flood then starts low and
+    refills memory the app had already reached, which reads as growth. One
+    macOS nightly went 741 -> 563 MiB in the warm-up and 531 -> 1213 MiB in
+    the graded flood: 682 MiB "growth", but only 472 MiB above anything the
+    app had held before. Refilling a level that was already resident is not a
+    leak, so the baseline must not sink below it.
+
+    Why not the warm-up peak: it is a single sample, so one transient spike
+    would raise the baseline and hide real growth. The windowed medians are
+    robust against that.
+
+    The bound still catches a real leak: a leak grows on every flood, so the
+    warm-up does not shrink and its end is the baseline; the graded flood then
+    adds the full per-flood leak on top of it.
+    """
+    baseline = max(warmup_start, warmup_end, graded_start)
+    return baseline, graded_end - baseline
+
+
 def rss_by_name(sample: MemorySample) -> dict[str, float]:
     """MiB per process name in ``sample`` (same-named processes summed), largest
     first: which process holds the memory (the app, a WebContent, the GPU)."""

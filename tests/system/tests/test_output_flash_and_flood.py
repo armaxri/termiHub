@@ -64,6 +64,7 @@ from termihub_harness.output_stream import (
 from termihub_harness.process_sampler import (
     MemorySample,
     ProcessTreeSampler,
+    graded_flood_growth,
     mib,
     percentile,
     rss_by_name,
@@ -130,6 +131,15 @@ SETTLE_QUIET_MS = 1500.0
 # prompt, then grades the memory growth of a second flood. A real leak grows
 # on every flood and still fails the bound; a high-water mark is reached in the
 # warm-up. The warm-up's growth is recorded (``warmup_growth_mib``), not graded.
+#
+# The warm-up can also *shrink* RSS (GC or compaction): one macOS nightly fell
+# 741 -> 563 MiB in the warm-up, then the graded flood refilled 531 -> 1213 MiB,
+# i.e. 682 MiB "growth" but only 472 MiB above the level the app already held
+# (#10028). So the graded flood's end is measured against the highest windowed
+# median before it (warm-up start, warm-up end or graded start; see
+# ``graded_flood_growth``), not against the graded flood's own start. A leak
+# still fails: it grows on every flood, so the warm-up does not shrink and the
+# graded flood adds the full per-flood growth on top of the warm-up's end.
 # The bounds are unchanged: re-size them once the nightlies have recorded
 # enough rounds of the new measurement.
 FLOOD_SECONDS = 30.0
@@ -139,9 +149,10 @@ WARMUP_SECONDS = FLOOD_SECONDS
 SAMPLE_INTERVAL = 0.5
 #: Median-RSS window compared at the start and the end of the flood.
 GROWTH_WINDOW = 5.0
-#: Ceiling on RSS growth across the graded flood (end-window median −
-#: start-window median), MiB. Single-flood observed max: Linux 173.5, macOS
-#: 338.2, Windows 85.4 at sizing; 202.2 / 646.0 / 178.1 in the nightlies above.
+#: Ceiling on RSS growth across the graded flood (end-window median − the
+#: highest earlier window median, see ``graded_flood_growth``), MiB.
+#: Single-flood observed max: Linux 173.5, macOS 338.2, Windows 85.4 at sizing;
+#: 202.2 / 646.0 / 178.1 in the nightlies above.
 #: After a warm-up, macOS: 4.3 and 74.8 (the two reruns).
 MAX_FLOOD_GROWTH_MIB = {"linux": 350.0, "macos": 600.0, "windows": 200.0}
 #: Output the flood must have written (characters) before sampling starts.
@@ -434,7 +445,13 @@ class TestOutputFlood(_OutputTap, TerminalUi, TabsUi, ConnectionsUi, SidebarUi, 
         flood = self._flood(tab_id, sampler, FLOOD_SECONDS, "FLOOD-STOPPED")
 
         samples, latencies = flood["samples"], flood["latencies"]
-        start, end, growth = flood["start"], flood["end"], flood["growth"]
+        start, end = flood["start"], flood["end"]
+        baseline, growth = graded_flood_growth(
+            warmup_start=warmup["start"],
+            warmup_end=warmup["end"],
+            graded_start=start,
+            graded_end=end,
+        )
         stop_seconds, prompt_seconds = flood["stop_seconds"], flood["prompt_seconds"]
         host = timing.os_name()
         max_growth = MAX_FLOOD_GROWTH_MIB[host]
@@ -458,7 +475,9 @@ class TestOutputFlood(_OutputTap, TerminalUi, TabsUi, ConnectionsUi, SidebarUi, 
             warmup_prompt_s=round(warmup["prompt_seconds"], 2),
             start_mib=round(mib(start), 1),
             end_mib=round(mib(end), 1),
+            baseline_mib=round(mib(baseline), 1),
             growth_mib=round(mib(growth), 1),
+            flood_only_growth_mib=round(mib(flood["growth"]), 1),
             total_growth_mib=round(mib(end - warmup["start"]), 1),
             peak_mib=round(mib(max(s.rss for s in samples)), 1),
             p50_latency_s=round(percentile(latencies, 50), 3),
@@ -473,8 +492,9 @@ class TestOutputFlood(_OutputTap, TerminalUi, TabsUi, ConnectionsUi, SidebarUi, 
         assert self.app.is_running(), "the app died during the flood"
         assert "write data discarded" not in self.app.read_log()
         assert mib(growth) <= max_growth, (
-            f"RSS grew {mib(growth):.1f} MiB during the graded flood "
-            f"({mib(start):.0f} → {mib(end):.0f} MiB; the warm-up flood before it grew "
+            f"RSS grew {mib(growth):.1f} MiB above the {mib(baseline):.0f} MiB baseline "
+            f"during the graded flood ({mib(start):.0f} → {mib(end):.0f} MiB; the warm-up "
+            f"flood before it grew "
             f"{mib(warmup['growth']):.1f} MiB, {mib(warmup['start']):.0f} → "
             f"{mib(warmup['end']):.0f} MiB)"
         )
