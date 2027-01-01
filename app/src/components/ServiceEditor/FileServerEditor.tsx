@@ -16,6 +16,7 @@ import {
   UnsavedChangesDialog,
 } from "@/components/ui";
 import { useEditorKeyboard } from "@/hooks/useEditorKeyboard";
+import { saveShortcutTooltip } from "@/hooks/useSaveShortcut";
 import { told } from "@/hooks/useServiceNextStep";
 import { useServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
 import { useCarriedFormDraft, useFormDraftProvider } from "@/hooks/useFormDraftHandoff";
@@ -348,10 +349,13 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
     return { saved: true };
   });
 
-  const primaryRef = useRef<HTMLButtonElement>(null);
+  const primaryRef = useRef<HTMLButtonElement | null>(null);
+  // Save (not Save and start): Cmd/Ctrl+S clicks it (#10061).
+  const saveRef = useRef<HTMLButtonElement | null>(null);
   const onKeyDown = useEditorKeyboard({
     onSubmit: () => primaryRef.current?.click(),
     onCancel: tab.cancel,
+    onSave: () => saveRef.current?.click(),
   });
   // A new one is made to be used (#5810).
   const runFirst = !existing;
@@ -361,11 +365,15 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
     const primary = (then === "run") === runFirst;
     return (
       <Button
-        ref={primary ? primaryRef : undefined}
+        ref={(node: HTMLButtonElement | null) => {
+          if (primary) primaryRef.current = node;
+          if (then === "close") saveRef.current = node;
+        }}
         variant={primary ? "primary" : "secondary"}
         onClick={() => save(then)}
         aria-disabled={!canSave || !(then === "run" ? runs : saves)}
         data-invalid={!canSave || undefined}
+        tooltip={then === "close" ? saveShortcutTooltip(label) : undefined}
         data-testid={testId}
       >
         {label}

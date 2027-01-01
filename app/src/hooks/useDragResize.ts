@@ -1,10 +1,12 @@
 /**
  * The app's pixel resize handle, by pointer drag or keyboard (#4329, #10046).
  *
- * One implementation behind every docked panel edge: the sidebar's side edge
- * and the Transfers panel's top edge drag, step and clamp the same way. The
- * owner keeps the value (in layout px) and its bounds; the hook turns pointer
- * moves and key presses into a clamped next value.
+ * One implementation behind every docked panel edge (#10050): the sidebar's
+ * side edge, the sidebar sections' separator and the Transfers panel's top edge
+ * drag, step and clamp the same way. The owner keeps the value (in layout px,
+ * or in its own unit with `pxPerUnit`) and its bounds; the hook turns pointer
+ * moves and key presses into a clamped next value. The handle rule is in
+ * docs/design-system.md, "Resize handles".
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -23,8 +25,15 @@ export interface DragResizeOptions {
   value: number;
   min: number;
   max: number;
-  /** Layout px one arrow-key press moves the edge. */
+  /** How far one arrow-key press moves the edge, in the value's unit. */
   step: number;
+  /**
+   * Layout px one unit of the value spans, read when a drag starts; without
+   * it the value is in layout px. A share edge keeps a percent of its pair
+   * and passes the pair's length / 100, so the edge stays under the pointer.
+   * A drag does not start while it measures nothing (no layout yet).
+   */
+  pxPerUnit?: () => number;
   /** Called with the next size, already within `min`..`max`. */
   onResize: (next: number) => void;
   /** The handle's accessible name. */
@@ -60,7 +69,7 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 export function useDragResize(options: DragResizeOptions): DragResizeResult {
   const { axis, value, min, max, label, onDoubleClick } = options;
   const [isResizing, setIsResizing] = useState(false);
-  const dragRef = useRef<{ start: number; startValue: number } | null>(null);
+  const dragRef = useRef<{ start: number; startValue: number; pxPerUnit: number } | null>(null);
   // The latest options, so the document listeners a drag installed stay the
   // same functions while the owner re-renders with new bounds or callbacks.
   const optionsRef = useRef(options);
@@ -74,7 +83,8 @@ export function useDragResize(options: DragResizeOptions): DragResizeResult {
     const o = optionsRef.current;
     // Pointer px are viewport px; the size is layout px, which the
     // interface zoom scales (#8728): converted, the edge stays under the pointer.
-    const delta = toLayoutPx((o.axis === "x" ? e.clientX : e.clientY) - state.start);
+    const delta =
+      toLayoutPx((o.axis === "x" ? e.clientX : e.clientY) - state.start) / state.pxPerUnit;
     o.onResize(clamp(state.startValue + delta * o.direction, o.min, o.max));
   }, []);
 
@@ -91,7 +101,13 @@ export function useDragResize(options: DragResizeOptions): DragResizeResult {
     (e: React.MouseEvent) => {
       e.preventDefault();
       const o = optionsRef.current;
-      dragRef.current = { start: o.axis === "x" ? e.clientX : e.clientY, startValue: o.value };
+      const pxPerUnit = o.pxPerUnit ? o.pxPerUnit() : 1;
+      if (!(Number.isFinite(pxPerUnit) && pxPerUnit > 0)) return;
+      dragRef.current = {
+        start: o.axis === "x" ? e.clientX : e.clientY,
+        startValue: o.value,
+        pxPerUnit,
+      };
       setIsResizing(true);
       document.body.style.userSelect = "none";
       document.body.style.cursor = o.axis === "x" ? "col-resize" : "row-resize";
@@ -138,7 +154,7 @@ export function useDragResize(options: DragResizeOptions): DragResizeResult {
       tabIndex: 0,
       "aria-orientation": axis === "x" ? "vertical" : "horizontal",
       "aria-label": label,
-      "aria-valuenow": value,
+      "aria-valuenow": Math.round(value),
       "aria-valuemin": min,
       "aria-valuemax": max,
     },

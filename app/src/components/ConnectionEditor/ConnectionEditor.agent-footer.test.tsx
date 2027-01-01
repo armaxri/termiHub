@@ -21,6 +21,7 @@ import { TooltipProvider } from "@/components/ui";
 import type { ConnectionEditorMeta } from "@/types/terminal";
 import type { RemoteAgentDefinition } from "@/types/connection";
 import { DEFAULT_AGENT_SETTINGS } from "@/types/connection";
+import { builtinSshType } from "@/test/builtinSshType";
 
 const toastFailure = vi.fn();
 
@@ -156,7 +157,8 @@ describe("ConnectionEditor — the remote-agent editor's footer (#9358)", () => 
     });
     useAppStore.setState({
       ...useAppStore.getInitialState(),
-      connectionTypes: [],
+      // The agent signs in with the SSH type's fields (#10055).
+      connectionTypes: [builtinSshType()],
       credentialStoreStatus: { mode: "none", status: "unlocked" },
     });
     seedConnectionsRegion({ connections: [] });
@@ -239,7 +241,6 @@ describe("ConnectionEditor — the remote-agent editor's footer (#9358)", () => 
       setValue(q<HTMLInputElement>("connection-editor-name-input")!, "Build Agent");
       setValue(q<HTMLInputElement>("field-host")!, "build.example.com");
       setValue(q<HTMLInputElement>("field-username")!, "builder");
-      setValue(q<HTMLInputElement>("field-password")!, "hunter2");
       await flush();
 
       await click("connection-editor-save-connect");
@@ -250,7 +251,8 @@ describe("ConnectionEditor — the remote-agent editor's footer (#9358)", () => 
       expect(connects).toHaveLength(1);
       expect(connects[0][1]).toMatchObject({
         agentId: saved!.id,
-        config: { host: "build.example.com", username: "builder", password: "hunter2" },
+        // A new agent signs in with an SSH key, as a new SSH connection does (#10055).
+        config: { host: "build.example.com", username: "builder", authMethod: "key" },
       });
       expect(toastFailure).not.toHaveBeenCalled();
     });

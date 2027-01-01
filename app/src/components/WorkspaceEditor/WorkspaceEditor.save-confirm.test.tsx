@@ -101,4 +101,27 @@ describe("WorkspaceEditor — Save confirms (#8953)", () => {
     expect(useSavedRows.getState().saved.workspaces?.id).toBe("ws-1");
     expect(toastSuccess).not.toHaveBeenCalled();
   });
+
+  it("saves on Ctrl+S from the name field, as Save does (#10061)", async () => {
+    loaded.workspace = { id: "ws-1", name: "Ops", tabGroups: [{ name: "Main", layout: twoTabs }] };
+    act(() => {
+      root.render(
+        withTooltip(<WorkspaceEditor tabId={TAB_ID} meta={{ workspaceId: "ws-1" }} isVisible />)
+      );
+    });
+    await flushAsync();
+    const name = container.querySelector<HTMLInputElement>('[data-testid="workspace-name-input"]')!;
+    act(() => name.focus());
+    const ev = new KeyboardEvent("keydown", {
+      key: "s",
+      code: "KeyS",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => void name.dispatchEvent(ev));
+    await flushAsync();
+    expect(ev.defaultPrevented).toBe(true);
+    expect(useAppStore.getState().saveWorkspaceToBackend).toHaveBeenCalled();
+  });
 });

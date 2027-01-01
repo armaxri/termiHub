@@ -914,8 +914,6 @@ const en = {
     "Saved once the file is saved. You unlock saved passwords first.",
   "savedPasswords.saveAsConnection.label": "Save password",
   "savedPasswords.saveAsConnection.hint": "Saved with the connection.",
-  "savedPasswords.agent.saveHelp":
-    "When enabled, the password is saved and used to connect. Turning this off removes the saved password when you save.",
   "savedPasswords.editor.unlockToClearPassword":
     "Not saved — unlock saved passwords to remove the cleared password.",
   "savedPasswords.editor.unlockToRemovePassword":

@@ -2,7 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { ConnectionSettingsForm } from "./ConnectionSettingsForm";
-import { AGENT_SCHEMA } from "./agentSchema";
+import { builtinSshSchema } from "@/test/builtinSshType";
+import { agentSchemaFrom } from "./agentSchema";
+
+/** The agent editor's schema: the real SSH sign-in plus the agent's groups (#10055). */
+const AGENT_SCHEMA = agentSchemaFrom(builtinSshSchema());
 
 // Mock Tauri dialog + KeyPathInput so the schema renders in jsdom.
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn().mockResolvedValue(null) }));
@@ -51,8 +55,8 @@ describe("AGENT_SCHEMA auth method (#3377)", () => {
     container.remove();
   });
 
-  it("offers keyboard-interactive alongside password, key and agent", () => {
-    expect(authMethodOptions()).toEqual(["password", "key", "agent", "keyboard-interactive"]);
+  it("offers keyboard-interactive after key, password and agent, as SSH does", () => {
+    expect(authMethodOptions()).toEqual(["key", "password", "agent", "keyboard-interactive"]);
   });
 
   it("asks for no password, key path or saved secret with keyboard-interactive", () => {

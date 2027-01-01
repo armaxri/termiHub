@@ -7,6 +7,14 @@ export const TEST_HOSTS = {
   refused: "unreachable.example",
   /** The test hangs until it is cancelled. */
   held: "slow.example",
+  /** The server rejects the sign-in: a wrong password (#10057). */
+  authFailed: "wrong-password.example",
+  /** The unknown host key was rejected in the trust prompt (#10057). */
+  hostKeyRejected: "new-key.example",
+  /** The name does not resolve (#10057). */
+  notFound: "no-such-host.example",
+  /** A jump host with this address rejects the sign-in (#10057, #8889). */
+  hopRejects: "bastion-rejects.example",
 } as const;
 
 /**

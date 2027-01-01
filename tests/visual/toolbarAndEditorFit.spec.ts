@@ -151,6 +151,8 @@ test.describe("connection editor footer reason at 800x600 (#6702)", () => {
 
     // Once nothing is missing the row goes, and the footer is one line again.
     await editor.locator("[data-testid=field-host]").fill("build.example.com");
+    // The real SSH schema requires a username too (#10057).
+    await editor.locator("[data-testid=field-username]").fill("builder");
     await expect(reason).toBeEmpty();
     const save = (await editor.locator("[data-testid=connection-editor-save]").boundingBox())!;
     const cancel = (await editor.locator("[data-testid=connection-editor-cancel]").boundingBox())!;

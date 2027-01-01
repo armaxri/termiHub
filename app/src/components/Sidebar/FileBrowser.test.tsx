@@ -2090,6 +2090,18 @@ describe("FileBrowser – navigation UX (#1361)", () => {
     expect(indicator?.textContent).toContain(String(navEntries.length));
   });
 
+  it("shows the 'N selected' line above the rows, under the column header (#10047)", async () => {
+    await renderLocalAt("/home");
+    const list = container.querySelector('[data-testid="file-browser-list"]') as HTMLElement;
+    await act(async () => {
+      list.dispatchEvent(new KeyboardEvent("keydown", { key: "a", ctrlKey: true, bubbles: true }));
+    });
+    const line = container.querySelector('[data-testid="file-browser-selected-count"]')!;
+    const header = container.querySelector(".file-browser__columns")!;
+    expect(line.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(header.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("a keyboard Clear puts focus back on the list's cursor row (#10019)", async () => {
     await renderLocalAt("/home");
     const list = container.querySelector('[data-testid="file-browser-list"]') as HTMLElement;

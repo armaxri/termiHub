@@ -95,7 +95,7 @@ import {
 } from "@/components/ui";
 import { SettingsField } from "@/components/Settings/SettingsField";
 import { EditorFavoriteField, type EditorFavoriteTarget } from "./EditorFavoriteField";
-import { ConnectionSettingsForm, AGENT_SCHEMA } from "@/components/DynamicForm";
+import { ConnectionSettingsForm, agentSchemaFrom } from "@/components/DynamicForm";
 import type { FieldSlot, GroupSlot } from "@/components/DynamicForm";
 import {
   buildDefaults,
@@ -196,6 +196,7 @@ import { NamedCredentialPicker } from "./NamedCredentialPicker";
 import { CREDENTIAL_REF_FIELD } from "@/utils/sharedCredentialMissing";
 import { findLeafByTab } from "@/utils/panelTree";
 import { useEditorKeyboard } from "@/hooks/useEditorKeyboard";
+import { saveShortcutTooltip } from "@/hooks/useSaveShortcut";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import {
@@ -436,6 +437,13 @@ function markConnectionSaved(persistedId: string | null): void {
 export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorProps) {
   const { connections, folders } = useProjectedConnections();
   const connectionTypes = useAppStore((s) => s.connectionTypes);
+  // The jump-host section's inline hops use the SSH type's fields, whichever
+  // type is edited (#9101), and a remote agent signs in with them (#10055).
+  const sshTypeSchema = useMemo(
+    () => findSchema(connectionTypes, "ssh")?.schema,
+    [connectionTypes]
+  );
+  const agentSchema = agentSchemaFrom(sshTypeSchema);
   const rescanConnectionType = useAppStore((s) => s.rescanConnectionType);
   const addConnection = useAppStore((s) => s.addConnection);
   const updateConnection = useAppStore((s) => s.updateConnection);
@@ -554,13 +562,14 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     }
     // New remote agent opened via Remote Agents "+" button
     if (editingConnectionId === "new-remote-agent") {
-      return { typeId: "remote", settings: buildDefaults(AGENT_SCHEMA) };
+      return { typeId: "remote", settings: buildDefaults(agentSchema) };
     }
     // New local connection defaults to local shell
     const localType = findSchema(connectionTypes, "local");
     const defaults = localType ? buildTypeDefaults(localType, settings) : { shell: defaultShell };
     return { typeId: "local", settings: defaults };
   }, [
+    agentSchema,
     editingConnectionId,
     existingConnection,
     existingAgent,
@@ -673,7 +682,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     // A new remote agent copied from a saved SSH connection (#9470).
     if (editingConnectionId === "new-remote-agent") {
       if (prefill.type !== "remote") return null;
-      return { typeId: "remote", settings: { ...buildDefaults(AGENT_SCHEMA), ...prefill.config } };
+      return { typeId: "remote", settings: { ...buildDefaults(agentSchema), ...prefill.config } };
     }
     if (editingConnectionId !== "new" && !newAgentDefinition) return null;
     const typeId = newAgentDefinition
@@ -918,7 +927,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   const connSettingsSchemaDefaultsRef = useRef<Record<string, unknown> | null>(null);
   if (connSettingsSchemaDefaultsRef.current === null) {
     const schema = isAgentTransportMode
-      ? AGENT_SCHEMA
+      ? agentSchema
       : effectiveRegistry.find((ct) => ct.typeId === selectedType)?.schema;
     connSettingsSchemaDefaultsRef.current = schema ? buildDefaults(schema) : {};
   }
@@ -1075,12 +1084,6 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     storeStatus: credentialStoreStatus?.status,
   });
 
-  // The jump-host section's inline hops use the SSH type's fields, whichever
-  // type is edited (#9101).
-  const sshTypeSchema = useMemo(
-    () => findSchema(connectionTypes, "ssh")?.schema,
-    [connectionTypes]
-  );
   // A migrated old SSH tunnel's stored secrets show on its hop and Proxy rows.
   const legacyAliases = useMemo(
     () =>
@@ -1530,23 +1533,23 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   const typeSide = useCallback(
     (typeId: string): TypeSide => ({
       typeId,
-      schema: typeId === "remote" ? AGENT_SCHEMA : findSchema(effectiveRegistry, typeId)?.schema,
+      schema: typeId === "remote" ? agentSchema : findSchema(effectiveRegistry, typeId)?.schema,
     }),
-    [effectiveRegistry]
+    [effectiveRegistry, agentSchema]
   );
 
   const typeDefaults = useCallback(
     (typeId: string): Record<string, unknown> => {
-      // "remote" is not in the registry; seed defaults from AGENT_SCHEMA so
+      // "remote" is not in the registry; seed defaults from the agent schema so
       // required fields like authMethod are present from the start.
-      if (typeId === "remote") return buildDefaults(AGENT_SCHEMA);
+      if (typeId === "remote") return buildDefaults(agentSchema);
       // This host's default shell does not apply to an agent's shells.
       return buildTypeDefaults(
         findSchema(effectiveRegistry, typeId),
         isAgentDefinitionMode ? { ...settings, defaultShell: undefined } : settings
       );
     },
-    [effectiveRegistry, settings, isAgentDefinitionMode]
+    [effectiveRegistry, settings, isAgentDefinitionMode, agentSchema]
   );
 
   const handleTypeChange = useCallback(
@@ -2089,7 +2092,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     // Shared with Test via resolveConnectSecret (#3284).
     const secret = await resolveConnectSecret({
       schema: isAgentTransportMode
-        ? AGENT_SCHEMA
+        ? agentSchema
         : withoutFieldSecretFields(currentTypeInfo?.schema),
       settings: fieldSecrets.settings,
       connectionId: connectionId ?? saved.id,
@@ -2156,6 +2159,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     }
     closeThisTab();
   }, [
+    agentSchema,
     isAgentDefinitionMode,
     isAgentTransportMode,
     existingAgent,
@@ -2300,7 +2304,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       config = { ...config, config: fieldSecrets.settings };
       const secret = await resolveConnectSecret({
         schema: isAgentTransportMode
-          ? AGENT_SCHEMA
+          ? agentSchema
           : withoutFieldSecretFields(currentTypeInfo?.schema),
         settings: fieldSecrets.settings,
         connectionId: existingConnection?.id ?? existingAgent?.id ?? null,
@@ -2386,6 +2390,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       setTestConnectId(null);
     }
   }, [
+    agentSchema,
     canSave,
     focusFirstInvalidField,
     isAgentDefinitionMode,
@@ -2415,7 +2420,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     saveStoppedReason !== null;
   const failureFieldLabel = shownFailure
     ? testFailureFieldLabel(
-        isAgentTransportMode ? AGENT_SCHEMA : currentTypeInfo?.schema,
+        isAgentTransportMode ? agentSchema : currentTypeInfo?.schema,
         shownFailure
       )
     : null;
@@ -2472,13 +2477,16 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // the user sees highlighted.
   const primaryButtonRef = useRef<HTMLButtonElement>(null);
 
-  // Enter (from a single-line text field) runs the primary action; Escape
-  // cancels. Jump-host list inputs are exempt so Enter there doesn't save the
-  // whole connection.
+  // The footer's Save while Save and connect is primary; otherwise Save is the
+  // primary button. Cmd/Ctrl+S clicks Save either way (#10061).
+  const saveButtonRef = useRef<HTMLButtonElement>(null);
+
+  // Enter (from a single-line text field, jump-host hop fields too, #10056)
+  // runs the primary action; Escape cancels; Cmd/Ctrl+S runs Save.
   const handleKeyDown = useEditorKeyboard({
     onSubmit: () => primaryButtonRef.current?.click(),
     onCancel: handleCancel,
-    exemptSelector: '[data-testid="jump-host-section"]',
+    onSave: () => (saveAndConnectIsPrimary ? saveButtonRef : primaryButtonRef).current?.click(),
   });
 
   // Where the caret starts (#9359), decided once at mount:
@@ -2575,7 +2583,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // counts), inline jump-host passwords and any secret-named key. Within this
   // window (a split, move or maximize) the typed secrets are kept (#9250), and
   // the zoom overlay closing hands its draft back to this editor.
-  const draftSchema = isAgentTransportMode ? AGENT_SCHEMA : currentTypeInfo?.schema;
+  const draftSchema = isAgentTransportMode ? agentSchema : currentTypeInfo?.schema;
   // How many drafts the zoom overlay handed back on Restore (#9250).
   const [handBackCount, setHandBackCount] = useState(0);
   useFormDraftProvider<ConnectionEditorDraft>(
@@ -2621,7 +2629,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   );
 
   const currentSchema = useMemo(() => {
-    const base = isAgentTransportMode ? AGENT_SCHEMA : currentTypeInfo?.schema;
+    const base = isAgentTransportMode ? agentSchema : currentTypeInfo?.schema;
     if (!base) return base;
     let schema = base;
     if (selectedType === "docker" && !runtimesLoading) {
@@ -2639,6 +2647,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       isPortableMode
     );
   }, [
+    agentSchema,
     isAgentTransportMode,
     currentTypeInfo?.schema,
     selectedType,
@@ -3145,8 +3154,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           connectionFolders={folders}
           onGeneratedKeyPassphrase={isAnyAgentMode ? undefined : generatedKey.onGenerated}
           sshKeyInstall={
-            // "Install on server…" for a direct SSH connection (#7076).
-            !isAnyAgentMode && selectedType === "ssh" ? { connectionName: name } : undefined
+            // "Install on server…" for a direct SSH connection (#7076) and for
+            // a remote agent's host, which it signs in to over SSH (#10055).
+            isAgentTransportMode || (!isAnyAgentMode && selectedType === "ssh")
+              ? { connectionName: name }
+              : undefined
           }
         />
       )}
@@ -3341,11 +3353,12 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   );
   const saveButton = (
     <Button
-      ref={saveAndConnectIsPrimary ? undefined : primaryButtonRef}
+      ref={saveAndConnectIsPrimary ? saveButtonRef : primaryButtonRef}
       variant={saveAndConnectIsPrimary ? "secondary" : "primary"}
       onClick={() => saveUnlessRefused(canSave, focusFirstInvalidField, handleSave)}
       aria-disabled={!canSave}
       data-invalid={!canSave || undefined}
+      tooltip={saveShortcutTooltip("Save")}
       data-testid="connection-editor-save"
     >
       Save

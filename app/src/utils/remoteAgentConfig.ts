@@ -9,7 +9,7 @@ import { readConfigBoolean, readConfigNumber, readConfigString } from "./connect
  * the generated {@link RemoteAgentConfig} DTO (follow-up #3162).
  *
  * The remote-agent SSH transport is *not* a backend connection type — its form
- * is rendered from the static `AGENT_SCHEMA`, so the editor holds its state as
+ * is rendered from `agentSchemaFrom` (the SSH sign-in, #10055), so the editor holds its state as
  * an unstructured `Record<string, unknown>` like every other schema-driven
  * form. Moving between that bag and the `RemoteAgentConfig` DTO (a ts-rs type
  * with **no** index signature, mirroring `crates/core/src/config` / the Rust source of

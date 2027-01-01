@@ -1,201 +1,53 @@
 /**
  * Hook for resizable sidebar sections.
  *
- * Manages flex ratios between expandable sections and provides the
- * pointer-drag and keyboard handlers for the resize handles between them.
+ * Manages flex ratios between expandable sections. The separator between two
+ * of them is the app's shared resize handle ({@link useDragResize}, #10050):
+ * its value is the upper section's share of the pair, in percent, so it drags,
+ * steps, clamps and double-clicks like every other docked edge.
  */
 
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
-
-interface ResizeState {
-  /** Index of the handle being dragged (between section i and i+1). */
-  handleIndex: number;
-  /** Mouse Y at drag start. */
-  startY: number;
-  /** Pixel heights of the two adjacent sections at drag start. */
-  startHeightAbove: number;
-  startHeightBelow: number;
-  /** Flex values at drag start. */
-  startFlexAbove: number;
-  startFlexBelow: number;
-}
-
-/** Props for one section resize handle: pointer drag plus a keyboard separator (#4329). */
-export interface SectionHandleProps {
-  onMouseDown: React.MouseEventHandler;
-  onKeyDown: React.KeyboardEventHandler;
-  role: "separator";
-  tabIndex: 0;
-  "aria-orientation": "horizontal";
-  "aria-label": string;
-  /** The upper section's share of the pair, in percent. */
-  "aria-valuenow": number;
-  "aria-valuemin": number;
-  "aria-valuemax": number;
-}
+import { useDragResize, type DragResizeHandleProps } from "./useDragResize";
+import { layoutRectOf } from "@/utils/interfaceZoom";
 
 interface UseSectionResizeResult {
   /** Flex-grow value for each expanded section. */
   flexValues: number[];
-  /** Props to spread on the resize handle div at the given index. */
-  handleProps: (index: number) => SectionHandleProps;
+  /**
+   * Props to spread on the separator between section `handleIndex` and the
+   * next one, or `null` when there is no such pair.
+   */
+  handleProps: DragResizeHandleProps | null;
   /** Whether a resize drag is currently active. */
   isResizing: boolean;
   /** Refs to attach to each expanded section's DOM element. */
   sectionRefs: React.MutableRefObject<(HTMLDivElement | null)[]>;
 }
 
-const MIN_FLEX = 0.1;
-/** Percent of the pair's height one arrow-key press moves the separator (#4329). */
-export const SECTION_KEYBOARD_STEP_PERCENT = 5;
-
+/** The smallest share either section of a pair keeps, in percent. */
+export const SECTION_MIN_SHARE_PERCENT = 5;
 /**
- * Move `flexDelta` from the section below a handle to the one above it (a
- * negative delta moves it the other way), keeping both at least `MIN_FLEX`.
+ * Percent of the pair one arrow-key press moves the separator (#4329): the
+ * split view's dividers step by the same 5 %.
  */
-function shiftFlex(above: number, below: number, flexDelta: number): [number, number] {
-  const totalFlex = above + below;
-  const newFlexAbove = Math.max(MIN_FLEX, above + flexDelta);
-  const newFlexBelow = Math.max(MIN_FLEX, below - flexDelta);
-  // Re-clamp: if one hit the minimum, the other absorbs the remainder.
-  const clampedAbove = newFlexBelow <= MIN_FLEX ? totalFlex - MIN_FLEX : newFlexAbove;
-  const clampedBelow = newFlexAbove <= MIN_FLEX ? totalFlex - MIN_FLEX : newFlexBelow;
-  return [clampedAbove, clampedBelow];
-}
+export const SECTION_KEYBOARD_STEP_PERCENT = 5;
 
 /**
  * Manages drag-to-resize between sidebar sections.
  *
  * @param expandedCount Number of currently expanded sections.
+ * @param handleIndex The section above the separator (default the first);
+ *   a negative index, or one with no section below it, gives no handle.
  */
-export function useSectionResize(expandedCount: number): UseSectionResizeResult {
+export function useSectionResize(expandedCount: number, handleIndex = 0): UseSectionResizeResult {
   const [flexValues, setFlexValues] = useState<number[]>(() => Array(expandedCount).fill(1));
   const sectionRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const resizeRef = useRef<ResizeState | null>(null);
-  const [isResizing, setIsResizing] = useState(false);
 
   // Reset flex values when the number of expanded sections changes.
   useEffect(() => {
     setFlexValues(Array(expandedCount).fill(1));
   }, [expandedCount]);
-
-  const handleMouseMove = useCallback((e: MouseEvent) => {
-    const state = resizeRef.current;
-    if (!state) return;
-
-    const deltaY = e.clientY - state.startY;
-    const totalHeight = state.startHeightAbove + state.startHeightBelow;
-    if (totalHeight === 0) return;
-
-    const totalFlex = state.startFlexAbove + state.startFlexBelow;
-
-    // Convert pixel delta to flex delta.
-    const flexDelta = (deltaY / totalHeight) * totalFlex;
-
-    const [clampedAbove, clampedBelow] = shiftFlex(
-      state.startFlexAbove,
-      state.startFlexBelow,
-      flexDelta
-    );
-
-    setFlexValues((prev) => {
-      const next = [...prev];
-      next[state.handleIndex] = clampedAbove;
-      next[state.handleIndex + 1] = clampedBelow;
-      return next;
-    });
-  }, []);
-
-  const handleMouseUp = useCallback(() => {
-    resizeRef.current = null;
-    setIsResizing(false);
-    document.body.style.userSelect = "";
-    document.body.style.cursor = "";
-    document.removeEventListener("mousemove", handleMouseMove);
-    document.removeEventListener("mouseup", handleMouseUp);
-  }, [handleMouseMove]);
-
-  const startResize = useCallback(
-    (e: React.MouseEvent, handleIndex: number) => {
-      e.preventDefault();
-
-      const above = sectionRefs.current[handleIndex];
-      const below = sectionRefs.current[handleIndex + 1];
-      if (!above || !below) return;
-
-      resizeRef.current = {
-        handleIndex,
-        startY: e.clientY,
-        startHeightAbove: above.getBoundingClientRect().height,
-        startHeightBelow: below.getBoundingClientRect().height,
-        startFlexAbove: flexValues[handleIndex] ?? 1,
-        startFlexBelow: flexValues[handleIndex + 1] ?? 1,
-      };
-
-      setIsResizing(true);
-      document.body.style.userSelect = "none";
-      document.body.style.cursor = "ns-resize";
-      document.addEventListener("mousemove", handleMouseMove);
-      document.addEventListener("mouseup", handleMouseUp);
-    },
-    [flexValues, handleMouseMove, handleMouseUp]
-  );
-
-  // Keyboard resizing (#4329): ArrowDown grows the section above
-  // the handle, ArrowUp shrinks it, one step at a time.
-  const resizeByKey = useCallback((e: React.KeyboardEvent, handleIndex: number) => {
-    let sign: number;
-    if (e.key === "ArrowDown") sign = 1;
-    else if (e.key === "ArrowUp") sign = -1;
-    else return;
-    e.preventDefault();
-    setFlexValues((prev) => {
-      const above = prev[handleIndex] ?? 1;
-      const below = prev[handleIndex + 1] ?? 1;
-      const flexDelta = sign * (SECTION_KEYBOARD_STEP_PERCENT / 100) * (above + below);
-      const next = [...prev];
-      [next[handleIndex], next[handleIndex + 1]] = shiftFlex(above, below, flexDelta);
-      return next;
-    });
-  }, []);
-
-  const handleProps = useCallback(
-    (index: number): SectionHandleProps => {
-      const above = flexValues[index] ?? 1;
-      const below = flexValues[index + 1] ?? 1;
-      return {
-        onMouseDown: (e: React.MouseEvent) => startResize(e, index),
-        onKeyDown: (e: React.KeyboardEvent) => resizeByKey(e, index),
-        role: "separator",
-        tabIndex: 0,
-        "aria-orientation": "horizontal",
-        "aria-label": "Resize sidebar sections",
-        "aria-valuenow": Math.round((above / (above + below)) * 100),
-        "aria-valuemin": 0,
-        "aria-valuemax": 100,
-      };
-    },
-    [flexValues, startResize, resizeByKey]
-  );
-
-  // Cleanup on unmount: if the component unmounts mid-drag (before `mouseup`
-  // fires — e.g. the sidebar is hidden or its section list rebuilt via a
-  // keyboard shortcut), the document-level listeners would otherwise leak and
-  // keep calling `setFlexValues` on an unmounted hook, and `document.body`
-  // would stay stuck with `user-select: none` and a `ns-resize` cursor
-  // app-wide. Mirror `useSidebarResize`'s cleanup here, and additionally clear
-  // the stuck body styles when a drag was active.
-  useEffect(() => {
-    return () => {
-      document.removeEventListener("mousemove", handleMouseMove);
-      document.removeEventListener("mouseup", handleMouseUp);
-      if (resizeRef.current) {
-        resizeRef.current = null;
-        document.body.style.userSelect = "";
-        document.body.style.cursor = "";
-      }
-    };
-  }, [handleMouseMove, handleMouseUp]);
 
   // Normalise the returned array to always be exactly `expandedCount` long,
   // defaulting any missing slot to an even `1`. `flexValues` state lags
@@ -212,5 +64,56 @@ export function useSectionResize(expandedCount: number): UseSectionResizeResult 
     [flexValues, expandedCount]
   );
 
-  return { flexValues: normalizedFlexValues, handleProps, isResizing, sectionRefs };
+  const hasPair = handleIndex >= 0 && handleIndex + 1 < expandedCount;
+  const above = normalizedFlexValues[handleIndex] ?? 1;
+  const below = normalizedFlexValues[handleIndex + 1] ?? 1;
+  const share = (above / (above + below)) * 100;
+
+  // Give the upper section `nextShare` percent of the pair, keeping the pair's
+  // total flex, so the sections beside it keep their size.
+  const setShare = useCallback(
+    (nextShare: number) => {
+      setFlexValues((prev) => {
+        const next = Array.from({ length: expandedCount }, (_, i) => prev[i] ?? 1);
+        const total = next[handleIndex] + next[handleIndex + 1];
+        next[handleIndex] = (total * nextShare) / 100;
+        next[handleIndex + 1] = total - next[handleIndex];
+        return next;
+      });
+    },
+    [expandedCount, handleIndex]
+  );
+
+  // A percent of the pair spans its laid-out length / 100; layout px, as the
+  // shared hook converts the pointer through the interface zoom (#8728).
+  const pxPerUnit = useCallback(() => {
+    const a = sectionRefs.current[handleIndex];
+    const b = sectionRefs.current[handleIndex + 1];
+    if (!a || !b) return 0;
+    return (layoutRectOf(a).height + layoutRectOf(b).height) / 100;
+  }, [handleIndex]);
+
+  const evenOut = useCallback(() => setShare(50), [setShare]);
+
+  const { handleProps, isResizing } = useDragResize({
+    axis: "y",
+    // ArrowDown and a drag down grow the section above the separator.
+    direction: 1,
+    value: share,
+    min: SECTION_MIN_SHARE_PERCENT,
+    max: 100 - SECTION_MIN_SHARE_PERCENT,
+    step: SECTION_KEYBOARD_STEP_PERCENT,
+    pxPerUnit,
+    onResize: setShare,
+    label: "Resize sidebar sections",
+    // Like a split divider (#7062): a double-click evens out the two sections.
+    onDoubleClick: evenOut,
+  });
+
+  return {
+    flexValues: normalizedFlexValues,
+    handleProps: hasPair ? handleProps : null,
+    isResizing,
+    sectionRefs,
+  };
 }
