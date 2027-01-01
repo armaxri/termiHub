@@ -6,6 +6,10 @@
  * focus after the bulk delete and after its Undo, focus after a folder delete
  * and after its Undo (#9734), and a click on the list's empty space. Once
  * the selection is cleared no list draws a row selected (#10009).
+ *
+ * The arrow-key rule (#10021) holds for Monitors too: in all five lists the
+ * plain arrow keys only move focus; Shift+Arrow, Ctrl/Cmd+Space and a click
+ * select.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import React, { act } from "react";
@@ -24,6 +28,23 @@ vi.mock("@/services/embeddedServerApi", () => ({
   keepEmbeddedServerRunning: vi.fn(() => Promise.resolve()),
 }));
 vi.mock("./AgentNode", () => ({ AgentNode: () => null }));
+vi.mock("@/services/networkApi", () => ({
+  networkHttpMonitorList: vi.fn(() => Promise.resolve([])),
+  networkHttpMonitorFolders: vi.fn(() => Promise.resolve([])),
+  networkHttpMonitorSaveFolders: vi.fn(() => Promise.resolve()),
+  networkHttpMonitorDeleteFolder: vi.fn(() => Promise.resolve()),
+  networkHttpMonitorMoveToFolder: vi.fn(() => Promise.resolve()),
+  networkHttpMonitorReorder: vi.fn(() => Promise.resolve()),
+  networkHttpMonitorStop: vi.fn(() => Promise.resolve()),
+  networkHttpMonitorPause: vi.fn(() => Promise.resolve()),
+  networkHttpMonitorResume: vi.fn(() => Promise.resolve()),
+  networkHttpMonitorRemove: vi.fn(() => Promise.resolve()),
+  onHttpMonitorCheck: vi.fn(() => Promise.resolve(() => {})),
+  onHttpMonitorChanged: vi.fn(() => Promise.resolve(() => {})),
+}));
+vi.mock("@/services/networkHistoryApi", () => ({
+  listHttpMonitorChecks: vi.fn(() => Promise.resolve([])),
+}));
 const toastInfo = vi.fn();
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
@@ -54,6 +75,9 @@ import { WorkspaceSidebar } from "@/components/WorkspaceSidebar/WorkspaceSidebar
 import { ServicesSidebar } from "@/components/ServicesSidebar/ServicesSidebar";
 import { useServicesView } from "@/components/ServicesSidebar/servicesView";
 import { useSidebarSections } from "./sidebarSections";
+import { NetworkToolsSidebar } from "@/components/NetworkTools/NetworkToolsSidebar";
+import { networkHttpMonitorFolders, networkHttpMonitorList } from "@/services/networkApi";
+import type { HttpMonitorState } from "@/types/network";
 
 setupConnectionsRegion();
 setupSettingsRegion();
@@ -266,6 +290,36 @@ const ADAPTERS: ListAdapter[] = [
   },
 ];
 
+const httpMonitor = (id: string) =>
+  ({
+    config: { id, name: `Monitor ${id}`, url: `https://${id}.example/health`, intervalMs: 30_000 },
+    running: false,
+    paused: false,
+    lastResult: null,
+    status: "stopped",
+  }) as unknown as HttpMonitorState;
+
+/**
+ * Monitors (#9935), for the arrow-key rule (#10021). Its delete flows have
+ * their own tests (`NetworkToolsSidebar.folders.test.tsx`).
+ */
+const MONITORS: ListAdapter = {
+  name: "Monitors",
+  render: async (options) => {
+    vi.mocked(networkHttpMonitorList).mockResolvedValue(IDS.map(httpMonitor));
+    vi.mocked(networkHttpMonitorFolders).mockResolvedValue(foldersFor(options));
+    useAppStore.setState({ openNetworkDiagnosticTab: vi.fn() });
+    useSidebarSections.setState({ choices: {} });
+    await mount(<NetworkToolsSidebar />);
+  },
+  rowTestId: (id) => `monitor-row-${id}`,
+  folderTestId: (id) => `monitor-folder-toggle-${id}`,
+  countTestId: "monitor-selection-count",
+  noun: "monitors",
+  tree: () => byTestId("network-monitors-list")!,
+  undo: undoFromToast,
+};
+
 let container: HTMLDivElement;
 let ro: ResizeObserverMock;
 
@@ -437,3 +491,76 @@ describe.each(ADAPTERS)("$name: the multi-select keyboard contract (#9723)", (li
     await focusLandsOn(folder);
   });
 });
+
+describe.each([...ADAPTERS, MONITORS])(
+  "$name: the arrow keys move focus and never select (#10021)",
+  (list) => {
+    const row = (id: string) => byTestId(list.rowTestId(id))!;
+    const selected = () =>
+      IDS.filter((id) => byTestId(list.rowTestId(id))?.getAttribute("aria-selected") === "true");
+    function key(el: HTMLElement, init: KeyboardEventInit): void {
+      act(() => {
+        el.focus();
+        el.dispatchEvent(
+          new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init })
+        );
+      });
+    }
+    function click(el: HTMLElement): void {
+      act(() => {
+        el.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+        el.focus();
+        el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+    }
+
+    it("ArrowDown / ArrowUp move focus and keep a single selection as it is", async () => {
+      await list.render();
+      click(row("b"));
+      expect(selected()).toEqual(["b"]);
+      key(row("b"), { key: "ArrowDown" });
+      expect(document.activeElement).toBe(row("c"));
+      expect(selected()).toEqual(["b"]);
+      key(row("c"), { key: "ArrowDown" });
+      key(row("d"), { key: "ArrowUp" });
+      expect(document.activeElement).toBe(row("c"));
+      expect(selected()).toEqual(["b"]);
+    });
+
+    it("ArrowDown after Escape leaves the selection empty", async () => {
+      await list.render();
+      click(row("b"));
+      key(row("b"), { key: "Escape" });
+      key(row("b"), { key: "ArrowDown" });
+      expect(document.activeElement).toBe(row("c"));
+      expect(selected()).toEqual([]);
+      expect(byTestId(list.countTestId)).toBeNull();
+    });
+
+    it("an arrow onto a folder keeps the selection", async () => {
+      await list.render({ withFolder: true });
+      click(row("a"));
+      key(row("a"), { key: "ArrowUp" });
+      expect(document.activeElement).toBe(byTestId(list.folderTestId("f")));
+      expect(selected()).toEqual(["a"]);
+    });
+
+    it("Shift+ArrowDown after a plain arrow ranges from the selection's anchor", async () => {
+      await list.render();
+      click(row("a"));
+      key(row("a"), { key: "ArrowDown" });
+      key(row("b"), { key: "ArrowDown", shiftKey: true });
+      expect(document.activeElement).toBe(row("c"));
+      expect(selected()).toEqual(["a", "b", "c"]);
+    });
+
+    it("Ctrl+Space selects the row the arrows moved to, once nothing is selected", async () => {
+      await list.render();
+      click(row("a"));
+      key(row("a"), { key: "Escape" });
+      key(row("a"), { key: "ArrowDown" });
+      key(row("b"), { key: " ", ctrlKey: true });
+      expect(selected()).toEqual(["b"]);
+    });
+  }
+);

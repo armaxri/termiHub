@@ -2,7 +2,8 @@
  * An empty multi-selection draws no row selected (#10009), as in Connections:
  * a foldered list with a multi-selection (#9685) takes a row's selected state
  * from the selection alone. The roving row (the one focus was last on) is the
- * Tab stop and the range anchor, never a selection of its own.
+ * Tab stop and the range anchor, never a selection of its own, and the arrow
+ * keys only move focus (#10021).
  *
  * The rows are pressed the way the real UI presses them: pointerdown, focus,
  * then click. A bare `click` (jsdom's `fireEvent.click`) skips the pointerdown
@@ -149,11 +150,27 @@ describe("useFlatRovingNav — an empty selection draws no row selected (#10009)
     expect(row("alpha").tabIndex).toBe(0);
   });
 
-  it("still selects the row the arrow keys move to", () => {
+  it("moves focus with the arrow keys and leaves the selection alone (#10021)", () => {
     press(row("alpha"));
     key(row("alpha"), "ArrowDown");
     expect(document.activeElement).toBe(row("bravo"));
-    expect(selectedRows()).toEqual(["row-bravo"]);
+    expect(selectedRows()).toEqual(["row-alpha"]);
+    key(row("bravo"), "ArrowDown");
+    key(row("charlie"), "ArrowUp");
+    expect(document.activeElement).toBe(row("bravo"));
+    expect(selectedRows()).toEqual(["row-alpha"]);
+  });
+
+  it("selects nothing with the arrow keys after Escape, as in Connections (#10021)", () => {
+    press(row("alpha"));
+    key(row("alpha"), "Escape");
+    key(row("alpha"), "ArrowDown");
+    expect(document.activeElement).toBe(row("bravo"));
+    expect(selectionRef.selectedIds.size).toBe(0);
+    expect(selectedRows()).toEqual([]);
+    key(row("bravo"), "End");
+    key(row("charlie"), "Home");
+    expect(selectionRef.selectedIds.size).toBe(0);
   });
 
   it("does not range a Shift+click from the row pressed before the Clear", () => {
@@ -170,12 +187,13 @@ describe("useFlatRovingNav — an empty selection draws no row selected (#10009)
     expect(selectedRows()).toEqual(["row-alpha", "row-bravo", "row-charlie"]);
   });
 
-  it("a focused folder takes a single selection with it and draws none selected", () => {
+  it("keeps the selection when focus moves onto a folder, as in Connections (#10021)", () => {
     press(row("alpha"));
-    press(row("folder"));
-    expect(selectionRef.selectedIds.size).toBe(0);
-    expect(selectedRows()).toEqual([]);
+    key(row("alpha"), "ArrowUp");
     expect(document.activeElement).toBe(row("folder"));
+    expect(selectedRows()).toEqual(["row-alpha"]);
+    press(row("folder"));
+    expect(selectedRows()).toEqual(["row-alpha"]);
     expect(row("folder").tabIndex).toBe(0);
   });
 });

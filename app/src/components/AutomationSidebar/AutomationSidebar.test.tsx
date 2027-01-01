@@ -242,16 +242,24 @@ describe("one list", () => {
     }
   });
 
-  it("selects no row until the user picks one; the first row is the Tab stop (#8143, #10009)", async () => {
+  it("selects no row until the user picks one; the first row is the Tab stop (#8143, #10009, #10021)", async () => {
     await render();
     const first = query("automation-item-macro-1")!;
     expect(first.tabIndex).toBe(0);
     expect(document.querySelectorAll(".ui-row--selected, [aria-selected=true]")).toHaveLength(0);
-    // Focus alone selects nothing (#10009): the arrow keys and a press do.
+    // Focus alone selects nothing (#10009), and neither do the arrow keys,
+    // as in Connections (#10021): Ctrl/Cmd+Space, Shift+Arrow and a press do.
     act(() => first.focus());
     expect(first.getAttribute("aria-selected")).toBe("false");
     act(() => {
       first.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    });
+    expect(document.activeElement).not.toBe(first);
+    expect(document.activeElement!.getAttribute("aria-selected")).toBe("false");
+    act(() => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: " ", ctrlKey: true, bubbles: true, cancelable: true })
+      );
     });
     expect(document.activeElement!.getAttribute("aria-selected")).toBe("true");
   });
