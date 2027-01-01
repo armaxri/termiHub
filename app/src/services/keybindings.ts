@@ -1081,10 +1081,14 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   // keys itself before Monaco sees them, so they never reach a terminal: Ctrl+S
   // (XOFF), Ctrl+F, Ctrl+H and Ctrl+G stay with the shell there. The defaults
   // are the editor keys people know: Monaco's and VS Code's.
+  //
+  // `editor-save` saves the open editor, whichever it is: a file, or a
+  // connection, tunnel, file server or workspace editor tab (#10061), so it is
+  // called "Save" (#10066). The id stays, so existing rebinds keep working.
   {
     action: "editor-save",
-    label: "Save file",
-    formerLabels: ["Save"],
+    label: "Save",
+    formerLabels: ["Save file"],
     category: "editor",
     macDefault: { key: "s", meta: true },
     winLinuxDefault: { key: "s", ctrl: true },
