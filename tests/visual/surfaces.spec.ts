@@ -1338,11 +1338,6 @@ for (const win of EMPTY_STATE_WINDOWS) {
             empty: "imported-confirmations-empty",
           },
           {
-            category: "local-programs",
-            name: "allowed-programs",
-            empty: "workflow-allowlist-empty",
-          },
-          {
             category: "shell-integration",
             name: "quick-access-entries",
             empty: "shell-integration-entries-empty",
@@ -1366,14 +1361,21 @@ for (const win of EMPTY_STATE_WINDOWS) {
           await rest(page);
           await report.check(`settings/${name}-empty`, SETTINGS_PANEL);
         }
-        // Saved passwords and shared credentials list only while passwords
-        // are saved, so they show under a keychain with nothing in it yet.
+        // Three lists show only once their feature is in use: saved passwords
+        // and shared credentials while passwords are saved (a keychain with
+        // nothing in it yet), allowed programs while local programs are on.
         await bootEmpty(page, theme, {
           experimentalOff: true,
           credentialStore: { mode: "os_keychain", status: "unlocked" },
+          localProgramsOn: true,
         });
-        await openSettings(page, "security");
-        for (const empty of ["saved-connection-secrets-empty", "shared-credentials-empty"]) {
+        const inUse = [
+          { category: "security", empty: "saved-connection-secrets-empty" },
+          { category: "security", empty: "shared-credentials-empty" },
+          { category: "local-programs", empty: "workflow-allowlist-empty" },
+        ] as const;
+        for (const { category, empty } of inUse) {
+          await openSettings(page, category);
           const list = page.locator(`${SETTINGS_PANEL} [data-testid=${empty}]`);
           await list.scrollIntoViewIfNeeded();
           await expect(list).toBeVisible();
