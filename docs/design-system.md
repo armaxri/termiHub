@@ -1056,12 +1056,14 @@ confirmation of its own.
   state persists), nest and move by drag, collapse all, expand all, sort by name, the empty-folder
   hint and tree keyboard navigation. Search shows matches with their folder path.
 - **Multi-select is implemented once** (#6838, #9685, #9698). Connections, agent connections,
-  automations, workspaces and services multi-select, and so do the file lists. The keys and clicks
-  are the same everywhere:
+  automations, workspaces, services and monitors multi-select, and so do the file lists. The keys
+  and clicks are the same everywhere:
   - Ctrl/Cmd+click toggles a row, and Shift+click selects the range.
   - Shift+ArrowUp/Down extends the selection, and Ctrl/Cmd+Space toggles the focused row.
   - Ctrl/Cmd+A selects every visible row, and Escape clears the selection.
-  - Plain arrow keys move focus and leave a multi-selection alone.
+  - Plain arrow keys, Home, End and type-ahead only move focus and never select, whether no row,
+    one or many are selected (#10021). Focus on a folder keeps the selection. The focused row
+    shows its focus ring.
   - A click on the list's empty space (or a folder line) clears the selection.
   - After a delete, focus moves to the next row, else the previous one, else the list; after
     Undo it returns to the restored row.
@@ -1073,8 +1075,9 @@ confirmation of its own.
   `services/focusRecovery.ts`), so focus never falls to the activity bar. The one exception is a
   line drawn inside a `role="tree"` (Services and Remote agents, `inTree`): the tree owns only
   its tree items, so there Clear is pointer-only and Escape on a row clears the selection. The
-  row menu of a selected row acts on the whole selection: "Move N to folder" and
-  "Delete N …", which asks once, always, and offers one Undo for all of them. Move up and Move
+  row menu of a selected row acts on the whole selection: "Move N to folder", which clears the
+  selection once it has moved, and "Delete N …", which asks once, always, and offers one Undo
+  for all of them. Move up and Move
   down are left out, and so is anything else that acts on one item. `useTreeSelection` holds the
   selection, and its `handleAreaClick` is the `role="tree"` element's `onClick`. The selection
   keys come from one helper, `handleSelectionKey`, which `useFlatRovingNav` and the Connections
@@ -1082,7 +1085,8 @@ confirmation of its own.
   `useFlatRovingNav`'s `select`, and draws its bulk menu with `BulkRowMenuItems`. Every list
   hands `useUndoableDelete`'s `request` a `captureDeleteFocus` (`utils/deleteFocus.ts`), the one
   focus path after a delete and its Undo. `multiSelectContract.test.tsx` runs one suite over
-  Connections, Automations, Workspaces and Services (#9723).
+  Connections, Automations, Workspaces and Services (#9723), and its arrow-key rule over those
+  and Monitors too (#10021).
 
   Services selects within one group: a tunnel and a file server never share a selection, a row
   of the other group starts a new one, and Ctrl/Cmd+A selects the selection's group

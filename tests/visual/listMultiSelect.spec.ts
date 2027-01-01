@@ -188,3 +188,42 @@ test.describe("keyboard Clear at 800x600", () => {
     });
   }
 });
+
+// The arrow keys only move focus (#10021), as in Connections: after Escape the
+// next ArrowDown selects nothing, and the focused row shows its focus ring.
+// Ctrl+Space then selects it.
+test.describe("arrow keys move focus only at 800x600", () => {
+  test.use({ viewport: { width: 800, height: 600 } });
+  for (const theme of ["dark", "light"] as const) {
+    for (const list of LISTS) {
+      test(`${list.view} ArrowDown after Escape selects nothing (${theme})`, async ({
+        page,
+      }, testInfo) => {
+        const [first] = list.rows;
+        await boot(page, theme, list.view, first);
+        await page.locator(id(first)).click();
+        await expect(page.locator(id(first))).toHaveAttribute("aria-selected", "true");
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("ArrowDown");
+        await settle(page);
+        await expect(page.locator(id(first))).not.toBeFocused();
+        const focused = await page.evaluate(() => ({
+          role: document.activeElement?.getAttribute("role") ?? null,
+          selected: document.activeElement?.getAttribute("aria-selected") ?? null,
+        }));
+        expect(focused.role).toBe("treeitem");
+        expect(focused.selected).not.toBe("true");
+        await expect(page.locator('[aria-selected="true"]')).toHaveCount(0);
+        await expect(page.locator(".ui-row--selected")).toHaveCount(0);
+        await expect(page.locator(id(`${list.prefix}-selection-count`))).toHaveCount(0);
+        await page.mouse.move(790, 590);
+        await page.waitForTimeout(400);
+        await shoot(page, `${list.view}-arrow-focus-800x600`, theme, testInfo);
+
+        await page.keyboard.press("Control+Space");
+        await settle(page);
+        await expect(page.locator('[aria-selected="true"]')).toHaveCount(1);
+      });
+    }
+  }
+});
