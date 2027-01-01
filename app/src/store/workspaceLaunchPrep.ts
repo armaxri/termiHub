@@ -18,8 +18,9 @@ import { currentConnectionsView } from "./connectionsBridge";
 import type { SavedConnection } from "@/types/connection";
 import type { WorkspaceTabDef, WorkspaceTabGroupDef } from "@/types/workspace";
 import { getWorkspaceLeaves, type AgentContext } from "@/utils/workspaceLayout";
-import { readConfigBoolean, readConfigString } from "@/utils/connectionConfigFields";
+import { connectionConfigFields } from "@/utils/connectionConfigFields";
 import { resolveConnectionCredential } from "@/utils/resolveConnectionCredential";
+import { readStoredSecret, readsStoredSecret } from "@/utils/storedConnectSecret";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 
@@ -55,21 +56,12 @@ export function referencedConnectionIds(tabGroups: readonly WorkspaceTabGroupDef
   );
 }
 
-/** Whether a saved connection reads a stored secret: the Save box decides (#6963). */
-function readsStoredSecret(conn: SavedConnection): boolean {
-  const authMethod = readConfigString(conn.config, "authMethod");
-  const savePassword = readConfigBoolean(conn.config, "savePassword");
-  const credentialRef = readConfigString(conn.config, "credentialRef");
-  return (
-    (authMethod === "password" || authMethod === "key") &&
-    (savePassword === true || Boolean(credentialRef))
-  );
-}
-
 /**
  * Resolve the stored secrets of the referenced connections and inject them
  * into their configs, so a tab connects without the backend prompting. A
- * connection with no stored secret is returned unchanged.
+ * connection with no stored secret is returned unchanged. Which secret is read
+ * follows the shared rule (`storedConnectSecret`, #10060): FTP, RDP and VNC
+ * read their password like a sidebar connect does.
  */
 export async function resolveStoredCredentials(
   connections: readonly SavedConnection[],
@@ -78,22 +70,15 @@ export async function resolveStoredCredentials(
   return Promise.all(
     connections.map(async (conn) => {
       if (!referencedIds.has(conn.id)) return conn;
-      const authMethod = readConfigString(conn.config, "authMethod");
-      if (!authMethod) return conn;
-      const resolution = await resolveConnectionCredential(
+      const secret = await readStoredSecret(
         conn.id,
-        authMethod,
-        readConfigBoolean(conn.config, "savePassword"),
-        readConfigString(conn.config, "credentialRef"),
+        connectionConfigFields(conn.config),
         conn.sourceFile
       );
-      if (!resolution.usedStoredCredential || !resolution.password) return conn;
+      if (!secret) return conn;
       return {
         ...conn,
-        config: {
-          ...conn.config,
-          config: { ...conn.config.config, password: resolution.password },
-        },
+        config: { ...conn.config, config: { ...conn.config.config, password: secret } },
       };
     })
   );
@@ -148,7 +133,8 @@ export async function prepareWorkspaceLaunch(
     const needsStoredSecret =
       agentsNeedingCreds.length > 0 ||
       currentConnectionsView().connections.some(
-        (conn) => referencedIds.has(conn.id) && readsStoredSecret(conn)
+        (conn) =>
+          referencedIds.has(conn.id) && readsStoredSecret(connectionConfigFields(conn.config))
       );
     if (needsStoredSecret && !(await get().requestUnlock())) return null;
   }
