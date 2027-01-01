@@ -22,6 +22,11 @@ first ``--keep-failures`` failing repeats and deletes the rest, then rewrites
 background load (``--load``: ``none``, ``sftp-transfer``, ``cpu``; see
 ``termihub_harness.stress_load``) can run during all repeats.
 
+The repeats share the Docker fixtures: each session runs with
+``TERMIHUB_FIXTURES_NO_REAP=1`` (``termihub_harness.fixtures.NO_REAP_ENV``), so
+its first bring-up does not remove what the CI job or an earlier repeat brought
+up (#10031). Set it to ``0`` to keep the harness' pre-run reap.
+
 Usage (from ``tests/system``)::
 
     uv run --frozen python -m termihub_harness.stress_repeat run \\
@@ -73,6 +78,7 @@ from .stress_cargo import (
     parse_libtest_output,
     repeat_command,
 )
+from .fixtures import NO_REAP_ENV
 from .stress_load import LOAD_PROFILES, Load, make_load
 from .stress_plugin import REPORT_ENV
 
@@ -344,6 +350,9 @@ def _one_iteration(
         )
         report = _cargo_report(log, config.cargo, report_path)
     else:
+        # The repeats share the Docker fixtures (brought up once per shard by
+        # the workflow, or by the first repeat): no session reaps them (#10031).
+        env.setdefault(NO_REAP_ENV, "1")
         exit_code = runner(
             session_command(config.selection, config.workers),
             env,

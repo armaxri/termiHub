@@ -225,6 +225,25 @@ def test_reap_once_runs_a_single_time_per_run(monkeypatch):
     assert seen == ["termihub-test-6"]  # reaped exactly once
 
 
+@pytest.mark.parametrize("value", ["1", "true"])
+def test_reap_is_skipped_when_the_caller_owns_the_fixtures(monkeypatch, value):
+    """#10031: the stress driver's fresh sessions share fixtures its CI job
+    brought up once; a per-session reap removed them, and two xdist workers
+    reaping and recreating the same fixed-name containers raced on the names."""
+    monkeypatch.setattr(fx, "_reaped_projects", set())
+    monkeypatch.setenv(fx.NO_REAP_ENV, value)
+    seen: list[str] = []
+    monkeypatch.setattr(
+        fx,
+        "reap_stale_fixtures",
+        lambda project, runtime=None: seen.append(project) or [],
+    )
+
+    fx._reap_stale_fixtures_once("docker", "termihub-test-6")
+
+    assert seen == []
+
+
 # ── App-backend container reaper (#3049) ──────────────────────────────────────
 # The app's own ``termihub-<ts>-<pid>`` containers a crashed run leaks are reaped
 # by the ``com.termihub.checkout`` label the backend stamps with this checkout's
@@ -757,6 +776,25 @@ def test_ci_builds_once_per_run_and_may_install_cross(agent_tree, monkeypatch):
     fx.stage_remote_agent_binary()
     assert len(agent_tree.calls) == 1, "cargo decides freshness once; later calls reuse"
     assert "--install-cross" in agent_tree.calls[0]
+
+
+def test_an_identical_staged_binary_is_not_rewritten(agent_tree, monkeypatch):
+    """#10031: parallel sessions must not rewrite the staged binary under a
+    concurrent `compose build`; a changed build is still copied."""
+    monkeypatch.delenv("CI", raising=False)
+    agent_tree.built.write_bytes(b"\x7fELF earlier test build " + _test_key_body())
+    staged = fx.stage_remote_agent_binary()
+    copies: list[object] = []
+    real_copy = fx.shutil.copy2
+    monkeypatch.setattr(
+        fx.shutil, "copy2", lambda *a, **k: copies.append(a) or real_copy(*a, **k)
+    )
+    fx.stage_remote_agent_binary()
+    assert copies == []
+    agent_tree.built.write_bytes(b"\x7fELF newer test build " + _test_key_body())
+    fx.stage_remote_agent_binary()
+    assert len(copies) == 1
+    assert staged.read_bytes() == agent_tree.built.read_bytes()
 
 
 def test_build_failure_on_ci_errors_instead_of_skipping(agent_tree, monkeypatch):
