@@ -301,8 +301,9 @@ jobs:
         # SSH/telnet fixtures. Unlike the nightly it also starts the shared
         # agent containers: every repeat is a fresh session, and with two xdist
         # workers both would create the same fixed-name container at once.
-        # The repeats run with TERMIHUB_FIXTURES_NO_REAP=1 (set by the driver),
-        # so no session removes what this step started. Profile-gated services
+        # The repeats run with TERMIHUB_FIXTURES_NO_REAP=1 (set by the driver)
+        # and TERMIHUB_FIXTURES_PREBUILT=1 (the run step), so no session
+        # removes, rebuilds or recreates what this step started. Profile-gated services
         # not started here (vnc, rdp, ftp, traceroute, fault, stress) come up in
         # the first repeat that needs them.
         # COMPOSE_PROJECT_NAME: the project the harness uses on CI (#4017).
@@ -372,6 +373,12 @@ jobs:
           STRESS_PACKAGE: ${{ inputs.package }}
           STRESS_TEST_TARGET: ${{ inputs.test_target }}
           STRESS_FEATURES: ${{ inputs.features }}
+          # Linux: the fixture step above built the images, staged the agent
+          # and started the shared containers, so no session rebuilds an image
+          # or recreates a running container (#10031). A per-session rebuild
+          # gave remote-agent a new image id, and two workers recreating it at
+          # once failed on "container name ... is already in use".
+          TERMIHUB_FIXTURES_PREBUILT: ${{ runner.os == 'Linux' && inputs.kind != 'cargo' && '1' || '' }}
         run: |
           set -euo pipefail
           # Stop starting repeats 20 min before the job's 330 min limit.

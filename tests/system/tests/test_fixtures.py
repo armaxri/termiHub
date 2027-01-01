@@ -699,6 +699,44 @@ def test_ensure_runs_compose_under_the_adopted_project(monkeypatch):
     assert seen[0][-3:] == ["up", "-d", "ssh-password"]
 
 
+def _record_ensure(monkeypatch) -> list[list[str]]:
+    monkeypatch.setenv("CI", "true")
+    monkeypatch.setattr(fx, "container_runtime", lambda: "docker")
+    monkeypatch.setattr(fx, "_docker_os_type", lambda _runtime: "linux")
+    monkeypatch.setattr(fx, "_reap_stale_fixtures_once", lambda *_a: None)
+    monkeypatch.setattr(fx, "compose_run_project", lambda *_a: "termihub")
+    seen: list[list[str]] = []
+    monkeypatch.setattr(
+        fx.ComposeFixture, "_run_compose", staticmethod(lambda cmd, *_a, **_k: seen.append(cmd))
+    )
+    return seen
+
+
+def test_ensure_builds_then_starts_by_default(monkeypatch):
+    monkeypatch.delenv(fx.PREBUILT_ENV, raising=False)
+    seen = _record_ensure(monkeypatch)
+    fx.ComposeFixture().ensure("remote-agent", build=True)
+    assert [cmd[6:] for cmd in seen] == [["build", "remote-agent"], ["up", "-d", "remote-agent"]]
+
+
+def test_prebuilt_fixtures_are_neither_rebuilt_nor_recreated(monkeypatch):
+    """#10031: a per-session rebuild gave the image a new id, so `up` recreated
+    the shared container, and two workers recreating it at once conflicted."""
+    monkeypatch.setenv(fx.PREBUILT_ENV, "1")
+    seen = _record_ensure(monkeypatch)
+    fx.ComposeFixture().ensure("remote-agent", build=True)
+    assert [cmd[6:] for cmd in seen] == [["up", "-d", "--no-recreate", "remote-agent"]]
+
+
+def test_force_recreate_still_recreates_prebuilt_fixtures(monkeypatch):
+    monkeypatch.setenv(fx.PREBUILT_ENV, "1")
+    seen = _record_ensure(monkeypatch)
+    fx.ComposeFixture().ensure("remote-agent-update-swap", build=True, force_recreate=True)
+    assert [cmd[6:] for cmd in seen] == [
+        ["up", "-d", "--force-recreate", "remote-agent-update-swap"]
+    ]
+
+
 # ── Deployed-agent binary staging (#4092) ──────────────────────────────────────
 
 
@@ -795,6 +833,15 @@ def test_an_identical_staged_binary_is_not_rewritten(agent_tree, monkeypatch):
     fx.stage_remote_agent_binary()
     assert len(copies) == 1
     assert staged.read_bytes() == agent_tree.built.read_bytes()
+
+
+def test_ci_reuses_a_prebuilt_test_hooks_agent(agent_tree, monkeypatch):
+    """#10031: the job built the agent once; sessions do not run cross again."""
+    monkeypatch.setenv("CI", "true")
+    monkeypatch.setenv(fx.PREBUILT_ENV, "1")
+    agent_tree.built.write_bytes(b"\x7fELF job build " + _test_key_body())
+    fx.stage_remote_agent_binary()
+    assert agent_tree.calls == []
 
 
 def test_build_failure_on_ci_errors_instead_of_skipping(agent_tree, monkeypatch):
