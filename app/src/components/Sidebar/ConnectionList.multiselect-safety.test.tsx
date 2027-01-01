@@ -20,6 +20,7 @@ import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarn
 import { TooltipProvider } from "@/components/ui";
 import type { AppSettings, ConnectionFolder, SavedConnection } from "@/types/connection";
 import { flushAsync } from "@/test/flushAsync";
+import { pressEnterOn } from "@/test/keyboardActivate";
 
 vi.mock("@/services/api", () => ({
   listAvailableShells: vi.fn(() => Promise.resolve([])),
@@ -211,6 +212,22 @@ describe("ConnectionList — safe multi-select (#6838)", () => {
     act(() => q("connection-selection-clear").click());
     expect(q("connection-selection-count")).toBeNull();
     expect(selectedIds()).toEqual([]);
+  });
+
+  it("a keyboard Clear puts focus back on the tree's roving row (#10019)", async () => {
+    await render([conn("a"), conn("b"), conn("c")]);
+    act(() => row("a").focus());
+    click("a");
+    act(() => row("b").focus());
+    click("b", { shiftKey: true });
+    expect(selectedIds()).toEqual(["a", "b"]);
+    pressEnterOn(q("connection-selection-clear"));
+    expect(q("connection-selection-count")).toBeNull();
+    const active = document.activeElement as HTMLElement;
+    expect(active.getAttribute("role")).toBe("treeitem");
+    expect(active.closest('[role="tree"]')).not.toBeNull();
+    expect(active).toBe(row("b"));
+    expect(active.tabIndex).toBe(0);
   });
 
   it("the bulk confirm lists five names, then +N more", async () => {

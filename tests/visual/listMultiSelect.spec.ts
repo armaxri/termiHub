@@ -154,3 +154,37 @@ test.describe("cleared selection at 800x600", () => {
     }
   }
 });
+
+// A keyboard Clear puts focus back on the list's roving row, the row last on
+// (#10019), never the activity bar. Services' Clear sits inside its tree and is
+// pointer-only there (Escape on a row clears), so only the Tab-reachable lists.
+test.describe("keyboard Clear at 800x600", () => {
+  test.use({ viewport: { width: 800, height: 600 } });
+  const LIST_IDS: Record<string, string> = {
+    automations: "automation-list",
+    workspaces: "workspace-list",
+  };
+  for (const list of LISTS.filter((l) => l.view in LIST_IDS)) {
+    test(`${list.view} keyboard Clear focuses the last row`, async ({ page }) => {
+      const [first, second] = list.rows;
+      await boot(page, "dark", list.view, first);
+      await page.locator(id(first)).click();
+      await page.locator(id(second)).click({ modifiers: ["Shift"] });
+      const clear = page.locator(id(`${list.prefix}-selection-clear`));
+      await clear.focus();
+      await page.keyboard.press("Enter");
+      await settle(page);
+      await expect(page.locator(id(`${list.prefix}-selection-count`))).toHaveCount(0);
+      await expect(page.locator(id(second))).toBeFocused();
+      const focused = await page.evaluate((listId) => {
+        const el = document.activeElement;
+        return {
+          role: el?.getAttribute("role") ?? null,
+          inList: !!el && !!document.querySelector(`[data-testid="${listId}"]`)?.contains(el),
+          tabIndex: (el as HTMLElement | null)?.tabIndex ?? null,
+        };
+      }, LIST_IDS[list.view]);
+      expect(focused).toEqual({ role: "treeitem", inList: true, tabIndex: 0 });
+    });
+  }
+});

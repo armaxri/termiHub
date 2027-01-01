@@ -11,6 +11,7 @@ import { FILE_BROWSER_MOUNT } from "@/test/fileBrowserBackend";
 import { useAppStore } from "@/store/appStore";
 import { currentFileBrowsersView } from "@/store/fileBrowsersBridge";
 import { flushAsync } from "@/test/flushAsync";
+import { pressEnterOn } from "@/test/keyboardActivate";
 import { getHomeDir } from "@/services/api";
 import { FileBrowser, FileMenuItems, MultiSelectMenuItems } from "./FileBrowser";
 import { TooltipProvider } from "@/components/ui";
@@ -2087,6 +2088,30 @@ describe("FileBrowser – navigation UX (#1361)", () => {
     });
     const indicator = container.querySelector('[data-testid="file-browser-selected-count"]');
     expect(indicator?.textContent).toContain(String(navEntries.length));
+  });
+
+  it("a keyboard Clear puts focus back on the list's cursor row (#10019)", async () => {
+    await renderLocalAt("/home");
+    const list = container.querySelector('[data-testid="file-browser-list"]') as HTMLElement;
+    await act(async () => {
+      list.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    });
+    const cursor = list.querySelector<HTMLElement>('[role="option"][tabindex="0"]')!;
+    act(() => cursor.focus());
+    await act(async () => {
+      cursor.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "a", ctrlKey: true, bubbles: true })
+      );
+    });
+    const clear = container.querySelector<HTMLElement>(
+      '[data-testid="file-browser-selected-clear"]'
+    )!;
+    pressEnterOn(clear);
+    expect(container.querySelector('[data-testid="file-browser-selected-count"]')).toBeNull();
+    const active = document.activeElement as HTMLElement;
+    expect(list.contains(active)).toBe(true);
+    expect(active.getAttribute("role")).toBe("option");
+    expect(active).toBe(cursor);
   });
 
   it("clears the selection on Escape", async () => {
