@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { AGENT_SCHEMA } from "./agentSchema";
+import { builtinSshSchema } from "@/test/builtinSshType";
+import { agentSchemaFrom } from "./agentSchema";
+
+/** The agent editor's schema: the real SSH sign-in plus the agent's groups (#10055). */
+const AGENT_SCHEMA = agentSchemaFrom(builtinSshSchema());
 
 /**
  * The agent editor follows the same placeholder rule as every backend schema
@@ -18,6 +22,6 @@ describe("AGENT_SCHEMA placeholders", () => {
 
   it("never suggests a username that reads as filled in", () => {
     const username = fields.find((f) => f.key === "username");
-    expect(username?.placeholder).toBe("e.g. pi");
+    expect(username?.placeholder).toMatch(/^e\.g\. /);
   });
 });

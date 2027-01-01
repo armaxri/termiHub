@@ -19,12 +19,9 @@ import { resetRuntimeCache } from "@/hooks/useAvailableRuntimes";
 import { ConnectionEditor } from "./ConnectionEditor";
 import { TooltipProvider } from "@/components/ui";
 import type { ConnectionEditorMeta } from "@/types/terminal";
-import type {
-  ConnectionTypeInfo,
-  SavedConnection,
-  SshConfigImportConnection,
-} from "@/types/connection";
+import type { SavedConnection, SshConfigImportConnection } from "@/types/connection";
 import { remoteAgentPrefillFromSsh } from "@/utils/remoteAgentFromSsh";
+import { builtinSshType } from "@/test/builtinSshType";
 
 vi.mock("@/themes", () => ({
   applyTheme: vi.fn(),
@@ -67,26 +64,6 @@ const CONFIG_HOST: SshConfigImportConnection = {
   authMethod: "key",
   keyPath: "~/.ssh/id_lab",
   proxyJump: [{ host: "gw.example.com", port: 22, username: "pi", authMethod: "agent" }],
-};
-
-/** A minimal SSH type, for the SSH editor's own import. */
-const SSH_TYPE: ConnectionTypeInfo = {
-  typeId: "ssh",
-  displayName: "SSH",
-  icon: "ssh",
-  schema: {
-    groups: [
-      {
-        key: "connection",
-        label: "Connection",
-        fields: [
-          { key: "host", label: "Host", fieldType: { type: "text" }, required: true },
-          { key: "username", label: "Username", fieldType: { type: "text" }, required: false },
-        ],
-      },
-    ],
-  },
-  capabilities: { monitoring: false, fileBrowser: false, resize: true, persistent: false },
 };
 
 setupSettingsRegion();
@@ -152,7 +129,8 @@ beforeEach(() => {
   });
   useAppStore.setState({
     ...useAppStore.getInitialState(),
-    connectionTypes: [SSH_TYPE],
+    // The agent signs in with the SSH type's fields (#10055).
+    connectionTypes: [builtinSshType()],
     credentialStoreStatus: { mode: "none", status: "unlocked" },
   });
   seedConnectionsRegion({ connections: [BUILD_BOX] });

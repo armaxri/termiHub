@@ -2,7 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { ConnectionSettingsForm } from "./ConnectionSettingsForm";
-import { AGENT_SCHEMA } from "./agentSchema";
+import { builtinSshSchema } from "@/test/builtinSshType";
+import { agentSchemaFrom } from "./agentSchema";
+
+/** The agent editor's schema: the real SSH sign-in plus the agent's groups (#10055). */
+const AGENT_SCHEMA = agentSchemaFrom(builtinSshSchema());
 import type { RemoteAgentConfig } from "@/types/terminal";
 
 // Mock Tauri dialog + KeyPathInput so the schema renders in jsdom.

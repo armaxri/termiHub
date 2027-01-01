@@ -433,7 +433,7 @@ for (const win of CAPTURE_WINDOWS) {
         await editor.locator(id("connection-editor-name-input")).fill("Build agent");
         await editor.locator(id("field-host")).fill("build.example.com");
         await editor.locator(id("field-username")).fill("builder");
-        await editor.locator(id("field-password")).fill("secret");
+        // A new agent signs in with an SSH key, as a new SSH connection does (#10055).
         const testButton = editor.locator(id("connection-editor-test"));
         await testButton.click();
         await expect(testButton).toHaveAttribute("data-test-outcome", "success");

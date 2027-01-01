@@ -12,7 +12,7 @@ import { quoteName } from "@/utils/joinWords";
  * connection, a shared credential is copied by its reference only.
  */
 
-/** The `authMethod` values a remote agent's transport accepts (AGENT_SCHEMA). */
+/** The `authMethod` values a remote agent's transport accepts (the SSH methods). */
 const AGENT_AUTH_METHODS = new Set(["password", "key", "agent", "keyboard-interactive"]);
 
 /** Whether a saved connection can start a remote agent: an SSH connection. */
