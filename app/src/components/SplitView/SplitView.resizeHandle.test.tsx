@@ -154,6 +154,25 @@ describe("split resize handle (#3693)", () => {
     expect(handle.getAttribute("aria-describedby")).toBeTruthy();
   });
 
+  // Every docked edge shows its hint and does what it says on a double-click
+  // (#10068): the sidebar's edge goes back to its default width.
+  it("the sidebar edge hints at its reset and a double-click resets its width (#10068)", async () => {
+    seedSplit("horizontal");
+    await act(async () => {
+      root.render(<App />);
+    });
+    act(() => useAppStore.getState().setSidebarWidth(400));
+    const handle = container.querySelector<HTMLElement>('[data-testid="sidebar-resize-handle"]')!;
+    await act(async () => handle.focus());
+    const tip = document.querySelector('[role="tooltip"]');
+    expect(tip?.textContent).toContain("Drag to resize, double-click to reset");
+    act(() => {
+      handle.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    });
+    expect(useAppStore.getState().sidebarWidth).toBe(260);
+    expect(handle.getAttribute("aria-valuenow")).toBe("260");
+  });
+
   it("the app's sidebar handle is a keyboard separator too (#4329)", async () => {
     seedSplit("horizontal");
     await act(async () => {
