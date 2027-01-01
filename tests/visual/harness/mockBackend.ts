@@ -870,40 +870,21 @@ const IMPORT_CONFIRMED_SETTINGS = {
   ],
 };
 
-/** The password-bearing fields of the SSH schema the editor and hop editor render. */
-const SSH_FIELDS = [
-  { key: "host", label: "Host", fieldType: { type: "text" }, required: true },
-  { key: "port", label: "Port", fieldType: { type: "port" }, required: true, default: 22 },
-  { key: "username", label: "Username", fieldType: { type: "text" }, required: false },
-  {
-    key: "authMethod",
-    label: "Authentication",
-    fieldType: {
-      type: "select",
-      options: [
-        { value: "key", label: "SSH key" },
-        { value: "password", label: "Password" },
-        { value: "agent", label: "SSH agent" },
-      ],
-    },
-    required: true,
-    default: "key",
-  },
-  {
-    key: "password",
-    label: "Password",
-    fieldType: { type: "password" },
-    required: false,
-    visibleWhen: { field: "authMethod", equals: "password" },
-  },
-  {
-    key: "keyPath",
-    label: "Key path",
-    fieldType: { type: "filePath", kind: "file" },
-    required: false,
-    visibleWhen: { field: "authMethod", equals: "key" },
-  },
-];
+/**
+ * The SSH schema's Connection and Authentication groups (host, port, username,
+ * method, password, key path, save credentials), taken from the real backend
+ * schema in `builtinConnectionTypes.json` rather than typed by hand, so the
+ * editor and the jump-host cards render what the app renders and cannot drift
+ * from it (#10057). CI fails when that file is stale (#6663).
+ */
+const SSH_GROUPS = (() => {
+  const ssh = BUILTIN_CONNECTION_TYPES.find((t) => t.typeId === "ssh");
+  const groups = (ssh?.schema.groups ?? []).filter(
+    (g) => g.key === "connection" || g.key === "authentication"
+  );
+  if (groups.length !== 2) throw new Error("builtinConnectionTypes.json: no SSH address groups");
+  return groups;
+})();
 
 const CAPABILITIES = { monitoring: false, fileBrowser: false, resize: true, persistent: false };
 
@@ -924,7 +905,7 @@ const CHOICE_HELP_TYPES = [
     typeId: "ssh",
     displayName: "SSH",
     icon: "terminal",
-    schema: { groups: [{ key: "connection", label: "Connection", fields: SSH_FIELDS }] },
+    schema: { groups: SSH_GROUPS },
     capabilities: CAPABILITIES,
   },
   {
@@ -1083,7 +1064,7 @@ const STORED_SECRET_TYPES = [
     typeId: "ssh",
     displayName: "SSH",
     icon: "terminal",
-    schema: { groups: [{ key: "connection", label: "Connection", fields: SSH_FIELDS }] },
+    schema: { groups: SSH_GROUPS },
     capabilities: CAPABILITIES,
   },
   {
@@ -2346,6 +2327,42 @@ export function handleCommand(cmd: string, args: Args): unknown {
         return Promise.reject({
           code: "permission_denied",
           message: `Failed to open serial port “${serialPort}”: Permission denied`,
+        });
+      }
+      // A jump host that rejects the sign-in (#8889): the backend's
+      // `spawn_failed` with the hop named in the message and in
+      // `details.jumpHost`, never the target's `auth_failed` (#10057).
+      const hops = (args?.settings as { proxyJump?: unknown } | undefined)?.proxyJump;
+      const hopList = Array.isArray(hops) ? (hops as { host?: string; port?: unknown }[]) : [];
+      const rejecting = hopList.findIndex((h) => h?.host === TEST_HOSTS.hopRejects);
+      if (rejecting >= 0) {
+        const hopPort = Number(hopList[rejecting].port ?? 22) || 22;
+        return Promise.reject({
+          code: "spawn_failed",
+          message: `Jump host hop ${rejecting + 1} (${TEST_HOSTS.hopRejects}:${hopPort}): Authentication failed`,
+          details: {
+            jumpHost: {
+              hop: rejecting,
+              host: TEST_HOSTS.hopRejects,
+              port: hopPort,
+              authRejected: true,
+            },
+          },
+        });
+      }
+      if (host === TEST_HOSTS.authFailed) {
+        return Promise.reject({ code: "auth_failed", message: "Authentication failed" });
+      }
+      if (host === TEST_HOSTS.hostKeyRejected) {
+        return Promise.reject({
+          code: "host_key_untrusted",
+          message: `You rejected the host key of ${host}:22, so the connection was not made`,
+        });
+      }
+      if (host === TEST_HOSTS.notFound) {
+        return Promise.reject({
+          code: "dns",
+          message: `${host}:22: failed to lookup address information: nodename nor servname provided, or not known`,
         });
       }
       if (host === TEST_HOSTS.refused) {
