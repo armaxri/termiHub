@@ -399,7 +399,7 @@ class FilesUi(FileBrowserPathReads):
             # runs, e.g. behind transfers on the same SFTP session) brings the
             # new entries itself: skip this tick rather than wait for it.
             if refresh_every and now >= next_refresh and self._refresh_ready():
-                self.refresh_file_browser()
+                self.driver.click(self.REFRESH)
                 next_refresh = now + refresh_every
             # Re-applied every tick, not once up front: navigating (which some
             # callers do between ticks) clears the filter, and re-typing the same
