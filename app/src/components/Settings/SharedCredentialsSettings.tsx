@@ -7,6 +7,7 @@ import {
   ConfirmDeleteDialog,
   DeleteMenuItem,
   InlineRenameInput,
+  ListEmptyState,
   MenuItem,
   RenameMenuItem,
   toast,
@@ -71,7 +72,7 @@ interface InUseShown extends SharedCredentialInUse {
  */
 export function SharedCredentialsSettings() {
   const { storageOff, unavailable, ensureUnlocked } = useSharedCredentialStore();
-  const { entries } = useNamedCredentials();
+  const { entries, loaded } = useNamedCredentials();
   const [dialog, setDialog] = useState<SharedCredentialDialogMode | null>(null);
   const [pendingDelete, setPendingDelete] = useState<NamedCredential | null>(null);
   const [inUse, setInUse] = useState<InUseShown | null>(null);
@@ -202,6 +203,15 @@ export function SharedCredentialsSettings() {
         <p className="settings-panel__description" data-testid="shared-credentials-unavailable">
           {unavailable}
         </p>
+      )}
+      {/* With nothing stored, the unavailable line above already says why
+          nothing can be added, so the empty list only shows when it can be. */}
+      {!storageOff && unavailable === null && loaded && entries.length === 0 && (
+        <ListEmptyState
+          title="No shared credentials yet"
+          hint="Use New shared credential… to save one secret that several connections use."
+          data-testid="shared-credentials-empty"
+        />
       )}
       {entries.length > 0 && (
         <ul

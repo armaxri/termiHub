@@ -6,6 +6,13 @@
  * step. A plain `EmptyState` in these folders is only for a loading placeholder,
  * a search with no matches (`announce`), or one of the listed states that are
  * not an empty list.
+ *
+ * An empty list written as plain text slips past a check that only looks at
+ * `EmptyState`, so a second rule looks for the two shapes that give one away
+ * (#10022): an element other than these components carrying a `*-empty` test
+ * id, and the empty branch of a list render (`….length === 0 ? (` or `&& (`)
+ * that opens with a plain `<p>`. Both are narrow on purpose: a description or
+ * a count line is neither, so they do not fire on ordinary copy.
  */
 import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "fs";
@@ -33,7 +40,19 @@ const LIST_SITES = [
   "components/Settings/SyntaxHighlightingSettings.tsx",
   "components/ConnectionEditor/ConnectionTerminalSettings.tsx",
   "components/ConnectionEditor/ConnectionPortForwardingSection.tsx",
+  "components/Settings/AllowedPrograms.tsx",
+  "components/Settings/SavedConnectionSecretsSettings.tsx",
+  "components/Settings/ImportedWorkspaceConfirmations.tsx",
+  "components/Settings/SharedCredentialsSettings.tsx",
+  "components/Settings/ShellIntegrationSettings.tsx",
 ];
+
+/**
+ * Plain-text empty states in scope that are not an empty list, by file and a
+ * snippet of the element, with the reason. Empty today: every plain `*-empty`
+ * element in scope was an empty list.
+ */
+const PLAIN_NOT_A_LIST: { file: string; marker: string; why: string }[] = [];
 
 /**
  * Plain `EmptyState`s in scope that are not an empty list, by file and a
@@ -120,6 +139,28 @@ function titleOf(props: string): string | null {
   return null;
 }
 
+/**
+ * Empty lists written as plain text in a file: each offending element's
+ * opening tag. Two shapes count, both reliable signs of an empty list:
+ *
+ * - a plain element (`p`, `div`, `span`, `li`) whose test id ends in `-empty`;
+ * - the empty branch of a list render, `<x>.length === 0 ? (` or `&& (`
+ *   (also `total`, `count` or `size === 0`), whose first element is a `<p>`.
+ *
+ * `ListEmptyState` and `EmptyState` carry `-empty` test ids too; they are
+ * components, not plain elements, so they never match.
+ */
+function plainEmptyLists(source: string): string[] {
+  const found = new Set<string>();
+  const openTag = /<(p|div|span|li)\b[^>]*>/g;
+  for (const m of source.matchAll(openTag)) {
+    if (/\bdata-testid="[^"]*-empty"/.test(m[0])) found.add(m[0]);
+  }
+  const emptyBranch = /\b(?:length|total|count|size)\s*===\s*0\s*(?:\?|&&)\s*\(\s*(<p\b[^>]*>)/g;
+  for (const m of source.matchAll(emptyBranch)) found.add(m[1]);
+  return [...found];
+}
+
 function scopedFiles(): string[] {
   return SCOPES.flatMap((scope) => collectTsx(join(SRC_DIR, scope)));
 }
@@ -171,6 +212,37 @@ describe("empty lists in Settings and editors share one pattern (#9990)", () => 
       }
     }
     expect(problems).toEqual([]);
+  });
+
+  it("no empty list in scope is a plain paragraph (#10022)", () => {
+    const problems: string[] = [];
+    for (const file of scopedFiles()) {
+      const where = relative(SRC_DIR, file).split(sep).join("/");
+      for (const tag of plainEmptyLists(readFileSync(file, "utf8"))) {
+        if (PLAIN_NOT_A_LIST.some((entry) => entry.file === where && tag.includes(entry.marker))) {
+          continue;
+        }
+        problems.push(`${where}: ${tag}`);
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it("the plain-paragraph rule catches both shapes and spares the components", () => {
+    expect(
+      plainEmptyLists('<p className="x" data-testid="things-empty">No things.</p>')
+    ).toHaveLength(1);
+    expect(
+      plainEmptyLists('{things.length === 0 ? (\n  <p className="x">None.</p>\n) : null}')
+    ).toHaveLength(1);
+    expect(plainEmptyLists("{total === 0 && (\n  <p>None.</p>\n)}")).toHaveLength(1);
+    expect(
+      plainEmptyLists(
+        '{things.length === 0 ? (\n  <ListEmptyState title="No things yet" data-testid="things-empty" />\n) : null}'
+      )
+    ).toEqual([]);
+    expect(plainEmptyLists('<EmptyState loading data-testid="things-empty" />')).toEqual([]);
+    expect(plainEmptyLists('<p className="x" data-testid="things-count">3 things</p>')).toEqual([]);
   });
 
   it("finds a title through the catalog and catches a wrong one", () => {

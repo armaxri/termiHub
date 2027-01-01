@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { Button, ListRow } from "@/components/ui";
+import { Button, ListEmptyState, ListRow } from "@/components/ui";
 import { interpretersAmong } from "@/services/localProcessApi";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
@@ -37,10 +37,11 @@ export function AllowedPrograms({ programs, onRemove }: AllowedProgramsProps) {
     <div className="settings-panel__field">
       <span className="settings-panel__field-label">Allowed programs</span>
       {programs.length === 0 ? (
-        <p className="settings-panel__description" data-testid="workflow-allowlist-empty">
-          No programs are remembered yet. Choosing &ldquo;Always allow&rdquo; when an automation
-          runs one adds it here.
-        </p>
+        <ListEmptyState
+          title="No allowed programs yet"
+          hint="Choosing “Always allow” when an automation runs a program adds it here."
+          data-testid="workflow-allowlist-empty"
+        />
       ) : (
         <ul className="settings-panel__list" data-testid="workflow-allowlist">
           {programs.map((program) => (

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BreakableToken, Button, ConfirmDialog, ListRow } from "@/components/ui";
+import { BreakableToken, Button, ConfirmDialog, ListEmptyState, ListRow } from "@/components/ui";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { CLEAR_ACTION_LABELS } from "./clearActionLabels";
 import { ClearDataButton } from "./ClearDataButton";
@@ -211,11 +211,17 @@ export function ImportedWorkspaceConfirmations() {
         this machine. Revoking a confirmation takes effect the next time a workspace launches; the
         item then waits for confirmation again.
       </p>
-      <p className="settings-panel__description" data-testid="imported-confirmations-count">
-        {count === 0
-          ? "No imported commands or connections are confirmed on this machine."
-          : `${count} imported ${count === 1 ? "item is" : "items are"} confirmed on this machine.`}
-      </p>
+      {count === 0 ? (
+        <ListEmptyState
+          title="No confirmed imports yet"
+          hint="Commands and connections you confirm from an imported workspace are listed here."
+          data-testid="imported-confirmations-empty"
+        />
+      ) : (
+        <p className="settings-panel__description" data-testid="imported-confirmations-count">
+          {`${count} imported ${count === 1 ? "item is" : "items are"} confirmed on this machine.`}
+        </p>
+      )}
 
       {groups.map((group) => (
         <div

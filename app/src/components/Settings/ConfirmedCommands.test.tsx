@@ -152,4 +152,14 @@ describe("allowed programs (#6057)", () => {
     expect(interpretersAmong).not.toHaveBeenCalled();
     expect(query("workflow-allowlist-empty")).not.toBeNull();
   });
+
+  it("shows the shared empty list when no program is allowed (#10022)", async () => {
+    await act(async () => root.render(<AllowedPrograms programs={[]} onRemove={vi.fn()} />));
+    const empty = query("workflow-allowlist-empty")!;
+    expect(empty.classList.contains("ui-empty--panel")).toBe(true);
+    expect(empty.querySelector(".ui-empty__title")?.textContent).toBe("No allowed programs yet");
+    expect(empty.querySelector(".ui-empty__description")?.textContent).toBe(
+      "Choosing \u201cAlways allow\u201d when an automation runs a program adds it here."
+    );
+  });
 });
