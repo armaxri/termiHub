@@ -100,13 +100,14 @@ describe("one resize handle (#10050)", () => {
   });
 
   it("renders every docked edge with ResizeHandle, naming its double-click", () => {
-    for (const file of EDGES) {
-      const code = stripComments(read(file));
-      const uses = code.match(/<ResizeHandle\b[^>]*?(?:\/>|>)/gs) ?? [];
-      expect(uses.length, file).toBeGreaterThan(0);
-      for (const use of uses)
-        expect(use, file).toMatch(/\bdoubleClick="(even-out|toggle-size|reset)"/);
-    }
+    const offenders = EDGES.flatMap((file) => {
+      const uses = stripComments(read(file)).match(/<ResizeHandle\b[\s\S]*?\/>/g) ?? [];
+      if (uses.length === 0) return [`${file}: no ResizeHandle`];
+      return uses
+        .filter((use) => !/\bdoubleClick="(even-out|toggle-size|reset)"/.test(use))
+        .map(() => `${file}: a ResizeHandle without doubleClick`);
+    });
+    expect(offenders).toEqual([]);
   });
 
   it("catches a hand-wired handle", () => {

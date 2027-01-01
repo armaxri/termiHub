@@ -55,7 +55,7 @@ import { ConnectionIcon, FolderIcon } from "@/utils/connectionIcons";
 import { FolderAppearanceDialog } from "./FolderAppearanceDialog";
 import { BulkEditConnectionsDialog } from "./BulkEditConnectionsDialog";
 import { useBulkEditRequest } from "./bulkEditRequest";
-import { Button, Tooltip, SidebarEmptyState, SidebarSearch } from "@/components/ui";
+import { Button, ResizeHandle, Tooltip, SidebarEmptyState, SidebarSearch } from "@/components/ui";
 import { ConnectionsEmptyState } from "./ConnectionsEmptyState";
 import { useLockedStores } from "@/hooks/useLockedStores";
 import { lockedCreateReason } from "@/utils/lockedStores";
@@ -2272,15 +2272,14 @@ function ConnectionListView() {
             </div>
             {experimental && (
               <>
-                <div
-                  className={
-                    outerHandleProps
-                      ? `resize-handle connection-list__resize-handle${outerResizing ? " resize-handle--active" : ""}`
-                      : "connection-list__resize-handle"
-                  }
+                <ResizeHandle
+                  handleProps={outerHandleProps}
+                  isResizing={outerResizing}
+                  doubleClick="even-out"
+                  side="top"
+                  className="connection-list__resize-handle"
                   data-testid="sidebar-outer-separator"
                   style={savedHidden || agentsHidden ? { display: "none" } : undefined}
-                  {...outerHandleProps}
                 />
                 <div
                   ref={(el) => {

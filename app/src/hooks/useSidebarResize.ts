@@ -5,9 +5,10 @@
  * and whether a drag is in progress.
  */
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useDragResize, type DragResizeHandleProps } from "./useDragResize";
 import { getActiveTab, useAppStore } from "@/store/appStore";
+import { DEFAULT_SIDEBAR_WIDTH } from "@/store/slices/uiChromeSlice";
 import { layoutRectOf } from "@/utils/interfaceZoom";
 import {
   SIDEBAR_MIN_WIDTH,
@@ -121,6 +122,7 @@ export function useSidebarResize(sidebarPosition: "left" | "right"): UseSidebarR
   const setSidebarNarrow = useAppStore((s) => s.setSidebarNarrow);
   useEffect(() => setSidebarNarrow(narrow), [narrow, setSidebarNarrow]);
   const setSidebarWidth = useAppStore((s) => s.setSidebarWidth);
+  const resetWidth = useCallback(() => setSidebarWidth(DEFAULT_SIDEBAR_WIDTH), [setSidebarWidth]);
   // The shared resize handle (#10046). With the sidebar on the right, dragging
   // left widens it, and the arrows move the handle the way they point (#4329).
   // Dragged, the edge stops where the terminal keeps its minimum (#8762).
@@ -133,6 +135,8 @@ export function useSidebarResize(sidebarPosition: "left" | "right"): UseSidebarR
     step: SIDEBAR_KEYBOARD_STEP,
     onResize: setSidebarWidth,
     label: "Resize sidebar",
+    // A double-click puts the edge back at the default width (#10068).
+    onDoubleClick: resetWidth,
   });
 
   return {
