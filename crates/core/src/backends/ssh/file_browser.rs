@@ -214,10 +214,9 @@ impl SftpFileBrowser {
     /// possible. Pushed into core so the desktop `SftpSession` no longer forks it
     /// (#2104, issue-body item 1).
     pub async fn has_exec_capability(&self) -> Result<bool, FileError> {
-        self.ensure_connected().await?;
-        let guard = self.state.lock().await;
-        let state = guard.as_ref().ok_or_else(not_connected)?;
-        Ok(super::exec::probe_exec_capability(&state.session).await)
+        // Out of the browser lock: the probe starts a process on the server.
+        let session = self.session_handle().await?;
+        Ok(super::exec::probe_exec_capability(&session).await)
     }
 
     /// Open a **dedicated** SFTP channel on a fresh channel off the same
@@ -230,11 +229,14 @@ impl SftpFileBrowser {
     /// wrapper (rather than the raw russh session) keeps the russh-sftp types
     /// encapsulated in core, so the desktop transfer subsystem drives the core
     /// API rather than russh directly (#2104 item 1, #2236 item 2).
+    ///
+    /// The open runs **outside** the browser lock (#10039): starting an `sftp`
+    /// subsystem makes the server start a process (`sftp-server.exe` on a
+    /// Windows OpenSSH host), which can take seconds on a loaded host, and
+    /// every listing and `stat` of this session would wait behind it.
     pub async fn open_dedicated_channel(&self) -> Result<SftpTransferChannel, FileError> {
-        self.ensure_connected().await?;
-        let guard = self.state.lock().await;
-        let state = guard.as_ref().ok_or_else(not_connected)?;
-        let sftp = sftp::open_sftp_subsystem(&state.session)
+        let session = self.session_handle().await?;
+        let sftp = open_subsystem_timed(&session, "transfer")
             .await
             .map_err(|e| FileError::OperationFailed(e.to_string()))?;
         Ok(SftpTransferChannel { sftp })
@@ -244,17 +246,23 @@ impl SftpFileBrowser {
     /// may wait as long as a slow link needs while the browsing session keeps
     /// the short timeout listings rely on. A server that refuses another
     /// channel streams on the browsing session, as before.
+    ///
+    /// Like [`open_dedicated_channel`](Self::open_dedicated_channel), the open
+    /// runs outside the browser lock (#10039).
     async fn stream_channel(&self) -> Result<stream::StreamChannel, FileError> {
         self.ensure_connected().await?;
-        let guard = self.state.lock().await;
-        let state = guard.as_ref().ok_or_else(not_connected)?;
-        Ok(match sftp::open_sftp_subsystem(&state.session).await {
+        let (session, browsing) = {
+            let guard = self.state.lock().await;
+            let state = guard.as_ref().ok_or_else(not_connected)?;
+            (state.session.clone(), state.sftp.clone())
+        };
+        Ok(match open_subsystem_timed(&session, "stream").await {
             Ok(own) => stream::StreamChannel::own(own),
             Err(e) => {
                 tracing::warn!(
                     "SFTP stream channel unavailable, streaming on the browsing one: {e}"
                 );
-                stream::StreamChannel::shared(state.sftp.clone())
+                stream::StreamChannel::shared(browsing)
             }
         })
     }
@@ -377,6 +385,30 @@ impl SftpFileBrowser {
 
         Ok(())
     }
+}
+
+/// A subsystem start slower than this is logged (#10039).
+const SLOW_SUBSYSTEM_OPEN: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Start an `sftp` subsystem on its own channel of `session`, logging how
+/// long a slow start took (#10039): the server starts a process for each one,
+/// so a loaded host shows up here first. `purpose` names the caller.
+async fn open_subsystem_timed(
+    session: &SshSession,
+    purpose: &'static str,
+) -> Result<SftpSession, sftp::OpenSftpError> {
+    let started = std::time::Instant::now();
+    let opened = sftp::open_sftp_subsystem(session).await;
+    let elapsed = started.elapsed();
+    if elapsed >= SLOW_SUBSYSTEM_OPEN {
+        tracing::info!(
+            purpose,
+            elapsed_ms = u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX),
+            ok = opened.is_ok(),
+            "slow SFTP subsystem start"
+        );
+    }
+    opened
 }
 
 /// A dedicated SFTP channel for a single background file transfer (#1245, #2236).
@@ -1370,6 +1402,10 @@ mod raw_name_tests;
 #[cfg(test)]
 #[path = "sftp_slow_link_tests.rs"]
 mod slow_link_tests;
+
+#[cfg(test)]
+#[path = "file_browser_subsystem_open_tests.rs"]
+mod subsystem_open_tests;
 
 #[cfg(test)]
 mod tests {
