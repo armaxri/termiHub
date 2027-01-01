@@ -15,6 +15,11 @@ name: Stress Repeat
 # deletes the rest. The `summary` job merges the shards into one table in the
 # job summary and one machine-readable stress-results-merged.json.
 #
+# Fixtures (#10031): per shard the job prepares what the nightly's System-Test
+# Harness job prepares (release agent, deployed-agent test binary, and on
+# Linux the Docker fixtures with the agent images), so every repeat's fresh
+# session finds them ready and shares them instead of reaping them.
+#
 # Optional background load during all repeats (`load`):
 #   none           nothing
 #   sftp-transfer  uploads a large file over SFTP to the native sshd fixture
@@ -259,19 +264,64 @@ jobs:
         if: inputs.kind != 'cargo'
         run: pnpm install --frozen-lockfile
 
+      - name: Build the agent (release)
+        # As the nightly: the agent-lifecycle suites (AgentInstance) resolve
+        # target/release/termihub-agent.
+        if: inputs.kind != 'cargo'
+        run: cargo build --release -p termihub-agent
+
+      - name: Build the deployed-agent test binary (Linux, static musl)
+        # As the nightly (#10031): the remote-agent* containers bake in a
+        # static-musl `--features test-hooks` agent. Built ONCE here, so the
+        # repeats' own harness build is a cargo no-op. Left to the repeats, two
+        # xdist workers ran `cross` at once, and its `rustup target add` /
+        # `rustup component add rust-src` raced on ~/.rustup/downloads and
+        # failed the first repeats in setup.
+        if: runner.os == 'Linux' && inputs.kind != 'cargo'
+        run: scripts/internal/build-system-test-agent.sh --install-cross
+
+      - name: Build the deployed-agent test binary (macOS/Windows, host)
+        # As the nightly: the host-OS test-hooks agent the native sshd fixture
+        # serves; built once here instead of inside a repeat's fixture.
+        if: runner.os != 'Linux' && inputs.kind != 'cargo'
+        shell: bash
+        run: scripts/internal/build-system-test-agent.sh --host
+
       - name: Build the desktop app (debug)
         # The same recipe as the nightly (test bridge, mock remote desktop).
         if: inputs.kind != 'cargo'
         shell: bash
         run: scripts/internal/build-system-test-app.sh --debug
 
-      - name: Bring up the Docker SSH/telnet fixtures (Linux)
-        # The profile-less fixtures the Linux SSH suites log in to; the
-        # profile-gated ones come up on demand inside the tests.
+      - name: Bring up the Docker fixtures (Linux)
+        # The nightly's fixture step (#10031), once per shard: stage the musl
+        # agent into tests/docker/remote-agent with the harness' own function,
+        # pre-build the profile-gated images (a cold build inside a repeat races
+        # the harness' 300 s compose timeout), then start the profile-less
+        # SSH/telnet fixtures. Unlike the nightly it also starts the shared
+        # agent containers: every repeat is a fresh session, and with two xdist
+        # workers both would create the same fixed-name container at once.
+        # The repeats run with TERMIHUB_FIXTURES_NO_REAP=1 (set by the driver),
+        # so no session removes what this step started. Profile-gated services
+        # not started here (vnc, rdp, ftp, traceroute, fault, stress) come up in
+        # the first repeat that needs them.
+        # COMPOSE_PROJECT_NAME: the project the harness uses on CI (#4017).
         if: runner.os == 'Linux' && inputs.kind != 'cargo'
         env:
           COMPOSE_PROJECT_NAME: termihub
-        run: docker compose -f tests/docker/docker-compose.yml up -d --build
+        run: |
+          set -euo pipefail
+          (cd tests/system && uv run --frozen python -m termihub_harness.stage_agent)
+          compose=(docker compose -f tests/docker/docker-compose.yml)
+          for attempt in 1 2 3; do
+            "${compose[@]}" --profile agent --profile vnc --profile rdp --profile ftp \
+              --profile traceroute build && break
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            echo "::warning::fixture image build failed (attempt $attempt/3)"
+            sleep $((attempt * 15))
+          done
+          "${compose[@]}" up -d --build
+          "${compose[@]}" up -d remote-agent remote-agent-pending-update remote-agent-kbdint
 
       - name: Provision the native sshd fixture
         # macOS/Windows: exactly as the nightly, and the SSH suites log in to

@@ -456,6 +456,24 @@ gh workflow run stress-repeat.yml --ref develop \
 | `keep_failures` | failure bundles kept per shard (default 5)                                                                                                                                                        |
 | `ref`           | commit, branch or tag to test (empty = the dispatch ref)                                                                                                                                          |
 
+**Fixtures per OS.** Each shard prepares what the nightly's System-Test
+Harness job prepares, once, before the repeats: the release agent and the
+deployed-agent test binary (Linux: the static-musl build with cross-rs;
+macOS/Windows: the host build). On `ubuntu-latest` the Docker fixtures come up
+too: the profile-less SSH and telnet containers and the shared deployed-agent
+containers (`remote-agent`, `remote-agent-pending-update`,
+`remote-agent-kbdint`) are started, and the other profile images (VNC, RDP,
+FTP, traceroute) are built and start in the first repeat that needs them. The
+repeats share these fixtures: the driver runs every session with
+`TERMIHUB_FIXTURES_NO_REAP=1`, so no session removes containers the job or an
+earlier repeat started. On `macos-latest` and `windows-latest` there is no
+Linux container daemon; the SSH and deployed-agent suites use the native sshd
+fixture, the telnet suites an in-test server, and the suites that need a
+Docker container skip, as in the nightly. On Linux use `workers=1` for a
+selection that needs a fixture the job does not start (VNC, RDP, FTP,
+traceroute, network fault, SFTP stress): two sessions starting the same
+container at once fail the first repeat on a name conflict.
+
 **Cost.** The repository is public, so the hosted runners' minutes are free; the
 cost is runner time. A Windows build takes about 15–25 minutes, then each
 repeat costs one app launch plus the test (roughly 1–2 minutes for an app-UI
