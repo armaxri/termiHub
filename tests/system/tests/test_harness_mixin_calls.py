@@ -1,8 +1,11 @@
-"""Every product-run class inherits every helper it calls (#6690).
+"""Every system test class inherits every helper it calls (#6690, #10010).
 
-The product run is hand-triggered, so a step that calls a helper from a mixin
-its class does not inherit only fails (``AttributeError``) in a full run.
-This scan runs in the normal lane and needs no app.
+The product run is hand-triggered and most system tests run only in the
+nightly integration lane, so a test that calls a helper from a mixin its class
+does not inherit fails (``AttributeError``) only there: ``test_schedule_run_now``
+called ``wait_for_output`` without ``TerminalUi`` and was red for four
+nightlies. This scan covers every ``Test*`` class in every ``test_*.py``,
+runs in the normal lane and needs no app.
 """
 
 from __future__ import annotations
@@ -21,7 +24,7 @@ from termihub_harness.ui.tabs import TabsUi
 from termihub_harness.ui.terminal import TerminalUi
 
 TESTS_DIR = Path(__file__).resolve().parent
-PRODUCT_RUN_FILES = sorted(TESTS_DIR.glob("test_product_run*.py"))
+TEST_FILES = sorted(TESTS_DIR.glob("test_*.py"))
 
 
 def _module(path: Path):
@@ -36,18 +39,25 @@ def _module(path: Path):
     return module
 
 
-def _classes(path: Path) -> list[type]:
+def _test_classes(path: Path) -> list[type]:
+    """The classes pytest collects from ``path`` (``Test*``, defined there).
+
+    A mixin or base defined in the file is checked through the ``Test*`` class
+    that combines it, against that class's full MRO.
+    """
     module = _module(path)
     return [
         obj
         for obj in vars(module).values()
-        if inspect.isclass(obj) and obj.__module__ == module.__name__
+        if inspect.isclass(obj)
+        and obj.__module__ == module.__name__
+        and obj.__name__.startswith("Test")
     ]
 
 
-@pytest.mark.parametrize("path", PRODUCT_RUN_FILES, ids=lambda p: p.stem)
-def test_every_product_run_class_inherits_the_helpers_it_calls(path):
-    problems = [str(m) for cls in _classes(path) for m in missing_self_calls(cls)]
+@pytest.mark.parametrize("path", TEST_FILES, ids=lambda p: p.stem)
+def test_every_system_test_class_inherits_the_helpers_it_calls(path):
+    problems = [str(m) for cls in _test_classes(path) for m in missing_self_calls(cls)]
     assert not problems, "\n".join(problems)
 
 
@@ -85,6 +95,15 @@ class _NestedClassHasItsOwnSelf(HarnessMixin, SystemTest):
         return Handler
 
 
+class _StaticHelperHasNoSelf(HarnessMixin, SystemTest):
+    def test_step(self):
+        return self._marker_state("a\nb", "a")
+
+    @staticmethod
+    def _marker_state(text: str, marker: str) -> bool:
+        return text.count(marker) > 0 and bool(text.splitlines())
+
+
 class _HasIt(TerminalUi, _ReachesItThroughAMixin):
     pass
 
@@ -112,3 +131,13 @@ def test_a_hasattr_guarded_call_is_optional():
 
 def test_a_nested_class_self_is_not_the_suite():
     assert missing_self_calls(_NestedClassHasItsOwnSelf) == []
+
+
+def test_a_staticmethod_first_argument_is_not_the_suite():
+    assert missing_self_calls(_StaticHelperHasNoSelf) == []
+
+
+def test_the_scan_covers_every_system_test_file():
+    names = {p.stem for p in TEST_FILES}
+    assert {"test_schedule_run_now", "test_product_run_automations"} <= names
+    assert [c.__name__ for c in _test_classes(TESTS_DIR / "test_schedule_run_now.py")]
