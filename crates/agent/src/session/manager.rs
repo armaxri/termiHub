@@ -6538,6 +6538,9 @@ mod tests {
     /// A rejected auto-login of an in-process session reaches the desktop (#9622).
     mod auto_login_tests;
 
+    /// An in-process session's first output waits for the attach (#10027).
+    mod early_output_tests;
+
     /// One-time sweep of pre-existing orphan session files (#2807).
     #[cfg(unix)]
     mod orphan_sweep_tests;
