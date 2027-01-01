@@ -1633,6 +1633,53 @@ mod tests {
         assert!(mgr.load_persisted_monitor_configs().is_empty());
     }
 
+    /// A bulk delete (#9935) removes its monitors in parallel, one blocking
+    /// thread each. Every remove must leave the file, none may write an older
+    /// copy of it back over another's (#10038).
+    #[test]
+    fn parallel_removes_drop_every_monitor_from_disk() {
+        const COUNT: usize = 12;
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let mgr = Arc::new(manager_with_config_dir(dir.path()));
+        let ids: Vec<String> = (0..COUNT)
+            .map(|i| {
+                let cfg = HttpMonitorConfig::new(
+                    format!("https://{i}.example.com"),
+                    30_000,
+                    "GET".into(),
+                    200,
+                    5_000,
+                );
+                let id = insert_dummy_monitor_config(&mgr, cfg.clone());
+                mgr.persist_monitor_config(cfg).expect("persist");
+                id
+            })
+            .collect();
+
+        let start = Arc::new(std::sync::Barrier::new(COUNT));
+        let threads: Vec<_> = ids
+            .iter()
+            .cloned()
+            .map(|id| {
+                let (mgr, start) = (Arc::clone(&mgr), Arc::clone(&start));
+                std::thread::spawn(move || {
+                    start.wait();
+                    mgr.remove_http_monitor(&id).expect("remove");
+                })
+            })
+            .collect();
+        for thread in threads {
+            thread.join().expect("remove thread");
+        }
+
+        let left: Vec<String> = mgr
+            .load_persisted_monitor_configs()
+            .into_iter()
+            .map(|c| c.id)
+            .collect();
+        assert!(left.is_empty(), "removed monitors still stored: {left:?}");
+    }
+
     #[test]
     fn remove_unknown_monitor_errors() {
         let mgr = NetworkManager::new();
