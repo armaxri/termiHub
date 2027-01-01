@@ -220,7 +220,14 @@ describe("ShellIntegrationSettings", () => {
 
     it("hides the reorder hint while the list is empty", async () => {
       await render();
-      expect(byTestId("shell-integration-entries-empty")).not.toBeNull();
+      const empty = byTestId("shell-integration-entries-empty")!;
+      expect(empty.classList.contains("ui-empty--panel")).toBe(true);
+      expect(empty.querySelector(".ui-empty__title")?.textContent).toBe(
+        "No quick-access entries yet"
+      );
+      expect(empty.querySelector(".ui-empty__description")?.textContent).toMatch(
+        /^Use Add entry to show one in the right-click menu in /
+      );
       expect(byTestId("shell-integration-entries-hint")).toBeNull();
       expect(byTestId("settings-shell-integration")?.textContent).not.toContain("Drag the handle");
     });

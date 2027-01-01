@@ -1315,7 +1315,8 @@ for (const win of EMPTY_STATE_WINDOWS) {
 
       test("settings empty lists", async ({ page }, testInfo) => {
         // Every Settings list a new user can open is empty and says so, with
-        // its next step (#9986). The plugin index loads, empty, with no error.
+        // its next step (#9986), in the one shared look (#10022). The plugin
+        // index loads, empty, with no error.
         const report = new SurfaceReport(page, testInfo, where);
         await bootEmpty(page, theme, { experimentalOff: true });
         const cases = [
@@ -1329,6 +1330,18 @@ for (const win of EMPTY_STATE_WINDOWS) {
           },
           { category: "editor", name: "file-types", empty: "file-type-custom-empty" },
           { category: "terminal", name: "syntax-highlighting", empty: "syntax-custom-rules-empty" },
+          // The last plain-text empty lists, moved to the shared look (#10022).
+          // Imported confirmations sit right under the trusted hosts above.
+          {
+            category: "trusted-hosts",
+            name: "imported-confirmations",
+            empty: "imported-confirmations-empty",
+          },
+          {
+            category: "shell-integration",
+            name: "quick-access-entries",
+            empty: "shell-integration-entries-empty",
+          },
         ] as const;
         for (const { category, name, empty } of cases) {
           await openSettings(page, category);
@@ -1343,9 +1356,32 @@ for (const win of EMPTY_STATE_WINDOWS) {
           const list = page.locator(`${SETTINGS_PANEL} [data-testid=${empty}]`);
           await list.scrollIntoViewIfNeeded();
           await expect(list).toBeVisible();
+          await expect(list).toHaveClass(/ui-empty--panel/);
           await expect(page.locator("[data-testid=plugin-catalog-error]")).toHaveCount(0);
           await rest(page);
           await report.check(`settings/${name}-empty`, SETTINGS_PANEL);
+        }
+        // Three lists show only once their feature is in use: saved passwords
+        // and shared credentials while passwords are saved (a keychain with
+        // nothing in it yet), allowed programs while local programs are on.
+        await bootEmpty(page, theme, {
+          experimentalOff: true,
+          credentialStore: { mode: "os_keychain", status: "unlocked" },
+          localProgramsOn: true,
+        });
+        const inUse = [
+          { category: "security", empty: "saved-connection-secrets-empty" },
+          { category: "security", empty: "shared-credentials-empty" },
+          { category: "local-programs", empty: "workflow-allowlist-empty" },
+        ] as const;
+        for (const { category, empty } of inUse) {
+          await openSettings(page, category);
+          const list = page.locator(`${SETTINGS_PANEL} [data-testid=${empty}]`);
+          await list.scrollIntoViewIfNeeded();
+          await expect(list).toBeVisible();
+          await expect(list).toHaveClass(/ui-empty--panel/);
+          await rest(page);
+          await report.check(`settings/${empty}`, SETTINGS_PANEL);
         }
         await report.finish();
       });

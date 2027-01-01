@@ -109,9 +109,10 @@ describe("ImportedWorkspaceConfirmations (#4445)", () => {
 
   it("shows an empty state without a Revoke all action when nothing is confirmed", async () => {
     await render();
-    expect(byTestId("imported-confirmations-count")?.textContent).toContain(
-      "No imported commands or connections"
+    expect(byTestId("imported-confirmations-empty")?.textContent).toContain(
+      "No confirmed imports yet"
     );
+    expect(byTestId("imported-confirmations-count")).toBeNull();
     expect(byTestId("imported-confirmations-revoke-all")).toBeNull();
     expect(mockedLoad).not.toHaveBeenCalled();
   });
@@ -121,6 +122,7 @@ describe("ImportedWorkspaceConfirmations (#4445)", () => {
     await render();
 
     expect(byTestId("imported-confirmations-count")?.textContent).toContain("3 imported items");
+    expect(byTestId("imported-confirmations-empty")).toBeNull();
     await until(() => expect(byTestId("imported-confirmations-group-ws-Imported")).not.toBeNull());
 
     const group = byTestId("imported-confirmations-group-ws-Imported")!;
@@ -170,9 +172,10 @@ describe("ImportedWorkspaceConfirmations (#4445)", () => {
     await act(async () => dialogButton("confirm")!.click());
 
     await until(() => expect(currentSettingsView().workspaceImportAllowlist).toEqual([]));
-    expect(byTestId("imported-confirmations-count")?.textContent).toContain(
-      "No imported commands or connections"
+    expect(byTestId("imported-confirmations-empty")?.textContent).toContain(
+      "No confirmed imports yet"
     );
+    expect(byTestId("imported-confirmations-count")).toBeNull();
     expect(byTestId("imported-confirmations-revoke-all")).toBeNull();
   });
 

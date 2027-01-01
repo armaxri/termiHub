@@ -24,6 +24,7 @@ import {
   Badge,
   Button,
   DragHandle,
+  ListEmptyState,
   Select,
   StatusDot,
   Toggle,
@@ -301,9 +302,11 @@ export function ShellIntegrationSettings() {
       </div>
 
       {si.entries.length === 0 ? (
-        <p className="settings-panel__description" data-testid="shell-integration-entries-empty">
-          No quick-access entries yet. Add one to show it in the right-click menu in {place}.
-        </p>
+        <ListEmptyState
+          title="No quick-access entries yet"
+          hint={`Use Add entry to show one in the right-click menu in ${place}.`}
+          data-testid="shell-integration-entries-empty"
+        />
       ) : (
         <DndContext {...dnd} onDragEnd={handleDragEnd}>
           <SortableContext

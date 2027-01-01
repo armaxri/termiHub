@@ -195,6 +195,32 @@ describe("SharedCredentialsSettings (#3557)", () => {
     }
   );
 
+  it("shows the shared empty list with its next step when there are none (#10022)", async () => {
+    mockedList.mockResolvedValue([]);
+    await render("master_password");
+    await flushAsync();
+    const empty = query("shared-credentials-empty")!;
+    expect(empty.classList.contains("ui-empty--panel")).toBe(true);
+    expect(empty.querySelector(".ui-empty__title")?.textContent).toBe("No shared credentials yet");
+    expect(empty.querySelector(".ui-empty__description")?.textContent).toBe(
+      "Use New shared credential\u2026 to save one secret that several connections use."
+    );
+    expect(query("shared-credentials-list")).toBeNull();
+  });
+
+  it("shows no empty list while there are credentials or storage is off", async () => {
+    await render("master_password");
+    await flushAsync();
+    expect(query("shared-credentials-list")).not.toBeNull();
+    expect(query("shared-credentials-empty")).toBeNull();
+    mockedList.mockResolvedValue([]);
+    act(() => root.unmount());
+    root = createRoot(container);
+    await render("none");
+    await flushAsync();
+    expect(query("shared-credentials-empty")).toBeNull();
+  });
+
   it("keeps creating disabled, not hidden, before a master password is set", async () => {
     await render("master_password", "unavailable");
     expect(query("shared-credentials-unavailable")?.textContent).toBe(

@@ -695,7 +695,9 @@ counterpart of `SidebarEmptyState`:
 
 Loading placeholders and searches with no matches stay plain `EmptyState`s.
 `app/src/components/ui/listEmptyStateGuard.test.ts` checks every use for the title form and fails
-on a plain `EmptyState` in those folders that is neither.
+on a plain `EmptyState` in those folders that is neither. It also fails on an empty list written
+as plain text: an element with a `*-empty` test id, or a `length === 0` branch that opens with a
+`<p>` (#10022).
 
 ## Changing existing copy
 

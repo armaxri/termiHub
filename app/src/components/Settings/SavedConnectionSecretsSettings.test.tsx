@@ -302,7 +302,9 @@ describe("SavedConnectionSecretsSettings (#6965)", () => {
     owners = [];
     await render();
 
-    expect(query("saved-connection-secrets-empty")).toBeTruthy();
+    const empty = query("saved-connection-secrets-empty")!;
+    expect(empty.classList.contains("ui-empty--panel")).toBe(true);
+    expect(empty.querySelector(".ui-empty__title")?.textContent).toBe("No saved passwords yet");
   });
 
   it("shows nothing with credential storage off", async () => {

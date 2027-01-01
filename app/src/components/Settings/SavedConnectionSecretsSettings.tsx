@@ -1,7 +1,7 @@
 import { t, tf } from "@/i18n/catalog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppStore } from "@/store/appStore";
-import { Button, ConfirmDialog, toast } from "@/components/ui";
+import { Button, ConfirmDialog, ListEmptyState, toast } from "@/components/ui";
 import { DeleteMenuItem, EditMenuItem } from "@/components/ui/RowMenuItems";
 import type { AgentsView } from "@/store/agentsBridge";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
@@ -322,9 +322,11 @@ export function SavedConnectionSecretsSettings() {
         </div>
       )}
       {list.kind === "ready" && total === 0 && (
-        <p className="settings-panel__description" data-testid="saved-connection-secrets-empty">
-          No connection has a saved password or passphrase.
-        </p>
+        <ListEmptyState
+          title="No saved passwords yet"
+          hint="Connections whose password or passphrase you save when connecting are listed here."
+          data-testid="saved-connection-secrets-empty"
+        />
       )}
       {inUse.length > 0 && (
         <>
