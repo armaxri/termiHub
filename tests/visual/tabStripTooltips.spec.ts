@@ -3,13 +3,15 @@
  * title and state) opens in the shared tooltip from the tab body; the ×, the
  * ∞ and the "Spawned" badge open only their own. Nothing on the strip carries a
  * native `title`, which WebView2 and WebKitGTK drew as a second, differently
- * styled box over the shared one. Captures each hover.
+ * styled box over the shared one. Captures each hover, with no failure toast
+ * in the shot (#10048).
  */
 
 import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
+import { expectNoFailureToast } from "./captureKit";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
@@ -92,9 +94,11 @@ test("one themed tooltip per hover, no native title on the strip", async ({ page
   const body = await hoverTooltips(page, `[data-testid="tab-${ids.plain}"] .tab__title`);
   expect(body).toHaveLength(1);
   expect(body[0]).toContain("build-box");
+  await expectNoFailureToast(page);
   await page.screenshot({ path: join(SHOTS, "tab-body--1280x800.png") });
 
   expect(await hoverTooltips(page, `[data-testid="tab-close-${ids.plain}"]`)).toEqual(["Close"]);
+  await expectNoFailureToast(page);
   await page.screenshot({ path: join(SHOTS, "tab-close--1280x800.png") });
 
   const spawned = await hoverTooltips(page, `[data-testid="tab-spawned-badge-${ids.spawned}"]`);
@@ -102,10 +106,12 @@ test("one themed tooltip per hover, no native title on the strip", async ({ page
   await expect(page.locator(`[data-testid="tab-spawned-badge-${ids.spawned}"]`)).toHaveClass(
     /ui-badge/
   );
+  await expectNoFailureToast(page);
   await page.screenshot({ path: join(SHOTS, "tab-spawned--1280x800.png") });
 
   const bg = await hoverTooltips(page, `[data-testid="tab-persistent-badge-${ids.bg}"]`);
   expect(bg).toHaveLength(1);
   expect(bg[0]).toContain("Background session");
+  await expectNoFailureToast(page);
   await page.screenshot({ path: join(SHOTS, "tab-background--1280x800.png") });
 });

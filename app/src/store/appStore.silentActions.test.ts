@@ -345,6 +345,20 @@ describe("#1472 — agent mutating actions surface errors", () => {
     expect(toastError).toHaveBeenCalledWith(expect.stringContaining("no route"));
   });
 
+  // #10048: a reply missing its lists threw a TypeError whose raw text
+  // ("Cannot read properties of undefined") became the toast's reason.
+  it("refreshAgentSessions words a malformed reply plainly, not as the raw exception", async () => {
+    vi.mocked(listAgentConnections).mockResolvedValueOnce(
+      [] as unknown as Awaited<ReturnType<typeof listAgentConnections>>
+    );
+    await useAppStore.getState().refreshAgentSessions(AGENT_ID);
+    await flush();
+    expect(toastError).toHaveBeenCalledWith(
+      "Couldn't load agent sessions — The agent's reply couldn't be read."
+    );
+    expect(toastError).not.toHaveBeenCalledWith(expect.stringContaining("Cannot read"));
+  });
+
   it("saveAgentDef toasts on a rejected save", async () => {
     vi.mocked(saveAgentDefinition).mockRejectedValueOnce(new Error("denied"));
     await useAppStore.getState().saveAgentDef(AGENT_ID, {
