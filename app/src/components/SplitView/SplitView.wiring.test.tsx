@@ -306,6 +306,11 @@ function fireDragEnd(event: DragEndEvent): void {
 
 function contextMenuOn(el: Element): void {
   act(() => {
+    // A real right-click presses the secondary button first, which makes the
+    // pane the active one (#10044).
+    el.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 2, buttons: 2 })
+    );
     el.dispatchEvent(
       new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })
     );

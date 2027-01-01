@@ -369,16 +369,14 @@ describe("TerminalContextMenu", () => {
     expect(registry.selectAllInTerminal).toHaveBeenCalledWith("t1");
   });
 
-  it("Split right / Split down activate this panel before splitting it", () => {
+  it("Split right / Split down split the active panel, which the right-click made this one", () => {
+    // The pane activates itself on the press (#10044), so the menu does not.
     act(() => root.render(<Harness panelId="p1" />));
     rightClick(q("term")!);
     select("terminal-context-split-right");
 
-    expect(store.setActivePanel).toHaveBeenCalledWith("p1");
+    expect(store.setActivePanel).not.toHaveBeenCalled();
     expect(splitActivePanel).toHaveBeenCalledWith("horizontal");
-    expect(store.setActivePanel.mock.invocationCallOrder[0]).toBeLessThan(
-      splitActivePanel.mock.invocationCallOrder[0]
-    );
 
     rightClick(q("term")!);
     select("terminal-context-split-down");

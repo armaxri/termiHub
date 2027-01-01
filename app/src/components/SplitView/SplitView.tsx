@@ -8,6 +8,7 @@ import {
   Suspense,
   forwardRef,
   type ComponentProps,
+  type SyntheticEvent,
 } from "react";
 import { connectOverlayIdentity } from "@/utils/connectStages";
 import { getJumpHosts } from "@/utils/jumpHost";
@@ -1013,8 +1014,18 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
     .filter(Boolean)
     .join(" ");
 
+  // The active pane follows the user (#10044): any pointer press (right-click
+  // included) and any focus move into the pane make it the active one, so the
+  // frame, the toolbar and the tab shortcuts act where the user is working.
+  // Only the pane's own DOM counts: React bubbles events of a menu or dialog
+  // portalled out of the pane through here too, and those must not move it.
+  const activateFrom = (e: SyntheticEvent<HTMLDivElement>) => {
+    if (isActivePane) return;
+    if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
+    setActivePanel(panel.id);
+  };
+
   return (
-    // eslint-disable-next-line jsx-a11y/click-events-have-key-events -- a click anywhere in the pane only makes it the active one; keyboard users switch panes through its tabs or the pane shortcuts
     <div
       className={panelClass}
       // Overlay host (#4331): a tab's connection-state overlay may move focus to
@@ -1023,12 +1034,13 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
       data-overlay-host
       data-testid={`panel-content-${panel.id}`}
       ref={sizeRef}
-      // Not a control: a click anywhere in the panel makes it the active one.
-      // Keyboard users switch panels through its tabs or the panel shortcuts.
+      // Not a control: a press or focus anywhere in the panel makes it the
+      // active one (#10044), so Tab, F6 and the pane shortcuts activate it too.
       role={paneName ? "group" : "presentation"}
       aria-label={paneName ?? undefined}
       aria-current={paneName && isActivePane ? "true" : undefined}
-      onClick={() => setActivePanel(panel.id)}
+      onPointerDownCapture={activateFrom}
+      onFocusCapture={activateFrom}
     >
       <TabBar panelId={panel.id} tabs={panel.tabs} renaming={tabRenaming} />
       <div className="split-view__terminal-area" ref={terminalAreaRef}>
@@ -1224,6 +1236,7 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
                   key={`ts-${tab.id}-${zoomedTabId === tab.id ? "z" : "n"}`}
                   tabId={tab.id}
                   isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
+                  takeFocusOnShow={!paneName || isActivePane}
                 />
               </TerminalContextMenu>
             )}
@@ -1252,8 +1265,22 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
  * When a tab moves between panels, the old slot parks the element and the new slot adopts it —
  * preserving the xterm instance, PTY session, and all terminal content.
  */
-export function TerminalSlot({ tabId, isVisible }: { tabId: string; isVisible: boolean }) {
+interface TerminalSlotProps {
+  tabId: string;
+  isVisible: boolean;
+  /**
+   * Whether the terminal takes focus when it is shown (default true). A pane
+   * that is not the active one of its split leaves focus where it is: focus
+   * entering a pane makes it active (#10044), so a background pane's terminal
+   * shown on restore must not take over the active pane.
+   */
+  takeFocusOnShow?: boolean;
+}
+
+export function TerminalSlot({ tabId, isVisible, takeFocusOnShow = true }: TerminalSlotProps) {
   const slotRef = useRef<HTMLDivElement>(null);
+  const takeFocusOnShowRef = useRef(takeFocusOnShow);
+  takeFocusOnShowRef.current = takeFocusOnShow;
   const { getElement, onRegister, focusTerminal, fitTerminal, parkingRef, clearTerminal } =
     useTerminalRegistry();
   const tabColor = useAppStore((s) => s.tabColors[tabId]);
@@ -1372,7 +1399,7 @@ export function TerminalSlot({ tabId, isVisible }: { tabId: string; isVisible: b
   // primary action (#4331, #4514), and this parent effect would otherwise run
   // after it and pull focus back into the terminal.
   useEffect(() => {
-    if (!isVisible || overlayOwnsFocusRef.current) return;
+    if (!isVisible || overlayOwnsFocusRef.current || !takeFocusOnShowRef.current) return;
     // Mounted because a reconnect the user started from an overlay (Retry,
     // Reconnect, Start New Shell) succeeded (#4513): the overlay held focus, so
     // return it to the terminal — but never take it from a dialog or another

@@ -285,7 +285,6 @@ export function TerminalContextMenu({
     getTerminalHandles,
   } = useTerminalRegistry();
   const openTerminalSearch = useAppStore((s) => s.openTerminalSearch);
-  const setActivePanel = useAppStore((s) => s.setActivePanel);
   // An agent-hosted telnet tab has the telnet rows while its agent can send them (#9568).
   const breakAgents = useBreakAgents();
   // Find… opens the search bar, which focuses its own field; the menu must not
@@ -303,13 +302,13 @@ export function TerminalContextMenu({
   const handleSplit = useCallback(
     (direction: "horizontal" | "vertical") => {
       if (!panelId) return;
-      // The split acts on the active panel; the right-clicked one may not be it.
-      setActivePanel(panelId);
+      // The split acts on the active panel: the right-click that opened this
+      // menu made its pane the active one (#10044).
       // Focus moves into the new panel (#8592): the menu must not pull it back
       // to the terminal as it closes. A blocked split leaves the usual return.
       keepFocusOnCloseRef.current = splitActivePanel(direction);
     },
-    [panelId, setActivePanel]
+    [panelId]
   );
   const rightClickRouting = useTerminalRightClickRouting(isMouseReportingActive);
   // Inside the zoom overlay the menu must portal into the dialog, which disables
