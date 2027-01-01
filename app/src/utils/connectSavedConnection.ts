@@ -469,8 +469,12 @@ export async function connectSavedConnection(
   // A remote-desktop connection saved with "Save password" (#3818) takes its
   // password from the credential store — or asks once, with the prompt's
   // Save box keeping it once the connect succeeds. Without the option the connect is unchanged: a VNC
-  // server may need no password at all.
-  if (isGraphical && readConfigBoolean(connection.config, "savePassword") === true) {
+  // server may need no password at all. A terminal-less FTP browser signs in
+  // with a password only too, so "Save credentials" works the same for it
+  // (#10054) — except for an anonymous login, which needs no password.
+  const passwordOnlyTab =
+    isGraphical || (isTerminalLess && readConfigBoolean(connection.config, "anonymous") !== true);
+  if (passwordOnlyTab && readConfigBoolean(connection.config, "savePassword") === true) {
     const resolved = await resolveGraphicalSettings({
       credentialId: connection.id,
       sourceFile: connection.sourceFile ?? null,

@@ -239,6 +239,7 @@ describe("one storage-off state for every type and auth method (#8294)", () => {
     { name: "Telnet with a password", typeId: "telnet", settings: { authMethod: "password" } },
     { name: "VNC", typeId: "vnc", settings: {} },
     { name: "RDP", typeId: "rdp", settings: {} },
+    { name: "FTP", typeId: "ftp", settings: { anonymous: false } },
   ];
 
   for (const { name, typeId, settings } of CASES) {

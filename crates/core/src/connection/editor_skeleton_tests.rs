@@ -289,6 +289,7 @@ mod built_in_types {
                 "anonymous",
                 "username",
                 "password",
+                "savePassword",
                 "mode",
                 "transferType",
                 "initialDirectory",

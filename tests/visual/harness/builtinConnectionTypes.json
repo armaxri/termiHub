@@ -1597,7 +1597,6 @@
             },
             {
               "default": "none",
-              "description": "Plain FTP sends credentials in cleartext — prefer FTPS when available",
               "fieldType": {
                 "options": [
                   {
@@ -1677,6 +1676,23 @@
               "label": "Password",
               "required": false,
               "supportsEnvExpansion": true,
+              "supportsTildeExpansion": false,
+              "visibleWhen": {
+                "equals": false,
+                "field": "anonymous"
+              }
+            },
+            {
+              "default": false,
+              "description": "Store credentials for automatic login",
+              "fieldType": {
+                "type": "boolean"
+              },
+              "helpText": "When enabled, termiHub adds the password to saved passwords (Settings ▸ Passwords) so you are not asked on every connection. The password is never written to the connection file.",
+              "key": "savePassword",
+              "label": "Save credentials",
+              "required": false,
+              "supportsEnvExpansion": false,
               "supportsTildeExpansion": false,
               "visibleWhen": {
                 "equals": false,

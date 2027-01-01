@@ -24,6 +24,7 @@ import type { SavedConnection } from "@/types/connection";
 import type { ConnectionTypeInfo } from "@/types/generated/ConnectionTypeInfo";
 import { connectSavedConnection } from "./connectSavedConnection";
 import { __trustAllSavedConnectionsForTest } from "@/services/savedConnectionTrust";
+import { resolveCredential } from "@/services/api";
 
 // The connect flow under test, not the check of changed connections (#6065).
 __trustAllSavedConnectionsForTest(true);
@@ -110,5 +111,60 @@ describe("connectSavedConnection — terminal-less tab reveals the File browser 
     const result = await connectSavedConnection(SERIAL);
     expect(result.status).toBe("opened");
     expect(useAppStore.getState().sidebarView).toBe("connections");
+  });
+});
+
+describe("connectSavedConnection — FTP Save credentials (#10054)", () => {
+  const SAVED_FTP: SavedConnection = {
+    ...FTP,
+    config: {
+      type: "ftp",
+      config: { host: "ftp.example.com", username: "u", savePassword: true },
+    },
+  };
+
+  it("connects with the stored password, without asking", async () => {
+    setup({ sidebarView: "files", sidebarCollapsed: false });
+    vi.mocked(resolveCredential).mockResolvedValueOnce("stored-pw");
+    const requestPassword = vi.fn();
+    useAppStore.setState({
+      requestPassword: requestPassword as unknown as ReturnType<
+        typeof useAppStore.getState
+      >["requestPassword"],
+    });
+
+    const result = await connectSavedConnection(SAVED_FTP);
+
+    expect(result.status).toBe("opened");
+    expect(resolveCredential).toHaveBeenCalledWith("Files", "password", null);
+    expect(requestPassword).not.toHaveBeenCalled();
+    expect(addTabSpy.mock.calls[0][2]).toMatchObject({
+      type: "ftp",
+      config: { host: "ftp.example.com", password: "stored-pw" },
+    });
+  });
+
+  it("reads nothing for an anonymous login", async () => {
+    setup({ sidebarView: "files", sidebarCollapsed: false });
+    const anonymous: SavedConnection = {
+      ...SAVED_FTP,
+      config: {
+        type: "ftp",
+        config: { host: "ftp.example.com", anonymous: true, savePassword: true },
+      },
+    };
+
+    const result = await connectSavedConnection(anonymous);
+
+    expect(result.status).toBe("opened");
+    expect(resolveCredential).not.toHaveBeenCalled();
+  });
+
+  it("reads nothing while Save credentials is off", async () => {
+    setup({ sidebarView: "files", sidebarCollapsed: false });
+
+    await connectSavedConnection(FTP);
+
+    expect(resolveCredential).not.toHaveBeenCalled();
   });
 });

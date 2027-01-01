@@ -28,6 +28,10 @@ import { ABORTED_CONNECT_MESSAGE } from "@/store/reconnectHelpers";
 import { closeTabById, editConnectionForFailure } from "@/utils/connectFailureActions";
 import { openTransferViewOfTab, showFilesOfTab } from "@/utils/connectionFileActions";
 import { passwordReentryTarget, setTabPassword } from "@/utils/passwordReentry";
+import {
+  graphicalConnectFailed,
+  graphicalConnectSucceeded,
+} from "@/utils/graphicalSecretOnceConnected";
 import type { CredentialReentryInput, CredentialReentryTarget } from "@/utils/credentialReentry";
 import { formatElapsed } from "@/utils/formatters";
 import { getPlatform } from "@/utils/platform";
@@ -183,10 +187,14 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
         sessionIdRef.current = sessionId;
         setTabSessionId(tabId, sessionId);
         setPhase("connected");
+        // A password typed at connect with Save ticked is written only now (#10054).
+        graphicalConnectSucceeded(tabId);
         frontendLog("file_browser_tab", `session ${sessionId} opened for tab ${tabId}`);
       } catch (err) {
         if (attemptRef.current === attempt) attemptRef.current = null;
         if (canceled || attempt.abandoned) return;
+        // A typo never replaces the saved password (#10054).
+        graphicalConnectFailed(tabId);
         // The backend rejects with a structured `{ code, message }` envelope,
         // not an Error — String() rendered it as "[object Object]" (#4017).
         const parsed = parseBackendError(err);
