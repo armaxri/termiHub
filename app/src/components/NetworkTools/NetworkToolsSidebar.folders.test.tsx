@@ -21,6 +21,7 @@ import type { ListFolder } from "@/types/generated/ListFolder";
 import { useAppStore } from "@/store/appStore";
 import { withTooltip } from "@/test/tooltip";
 import { flushAsync } from "@/test/flushAsync";
+import { moveToFolderByKeys } from "@/test/menuMove";
 import { openRowMore } from "@/test/sharedRow";
 import { typeInto } from "@/test/dirtyDismiss";
 import { openMenu } from "@/test/automationRowMenu";
@@ -269,5 +270,26 @@ describe("Monitors multi-select and bulk actions (#9935)", () => {
     await flushAsync();
     expect(useDeletedMonitors.getState().ids).toEqual(["a", "b"]);
     expect(rowOrder()).toEqual(["monitor-row-c"]);
+  });
+});
+
+describe("Monitors folders — focus after a menu Move to folder (#10020)", () => {
+  it("focuses the closed folder a monitor was moved into", async () => {
+    await render([monitor("a"), monitor("b")], [folder("prod", "Prod", false)]);
+
+    await moveToFolderByKeys(q("monitor-row-a")!, "monitor-menu-folder-a", "prod");
+
+    expect(networkHttpMonitorMoveToFolder).toHaveBeenCalledWith(["a"], "prod");
+    expect(q("monitor-row-a")).toBeNull();
+    expect(document.activeElement).toBe(q("monitor-folder-toggle-prod"));
+  });
+
+  it("keeps focus on the moved monitor when the folder is open", async () => {
+    await render([monitor("a"), monitor("b")], [folder("prod", "Prod")]);
+
+    await moveToFolderByKeys(q("monitor-row-a")!, "monitor-menu-folder-a", "prod");
+
+    expect(q("monitor-row-a")!.getAttribute("aria-level")).toBe("2");
+    expect(document.activeElement).toBe(q("monitor-row-a"));
   });
 });

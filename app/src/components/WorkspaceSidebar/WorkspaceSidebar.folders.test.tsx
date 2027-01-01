@@ -10,6 +10,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
+import { moveToFolderByKeys } from "@/test/menuMove";
 import { withTooltip } from "@/test/tooltip";
 import { installResizeObserverMock, type ResizeObserverMock } from "@/test/resizeObserver";
 import { chooseMenuItem, expectOneRowMenu, openMoreMenu } from "@/test/rowMenuContract";
@@ -412,5 +413,25 @@ describe("workspace folders (#9419)", () => {
     press("ArrowDown");
     press("Enter");
     expect(requestLaunchWorkspace).toHaveBeenCalledWith("a");
+  });
+});
+
+describe("workspace folders — focus after a menu Move to folder (#10020)", () => {
+  it("focuses the closed folder a workspace was moved into", async () => {
+    await render(undefined, [{ ...folder("acme", "Acme"), isExpanded: false }]);
+
+    await moveToFolderByKeys(q("workspace-item-b")!, "workspace-menu-move-folder-b", "acme");
+
+    expect(q("workspace-item-b")).toBeNull();
+    expect(document.activeElement).toBe(q("workspace-folder-toggle-acme"));
+  });
+
+  it("keeps focus on the moved workspace when the folder is open", async () => {
+    await render();
+
+    await moveToFolderByKeys(q("workspace-item-b")!, "workspace-menu-move-folder-b", "acme");
+
+    expect(q("workspace-item-b")!.getAttribute("aria-level")).toBe("2");
+    expect(document.activeElement).toBe(q("workspace-item-b"));
   });
 });
