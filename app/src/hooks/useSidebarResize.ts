@@ -5,12 +5,12 @@
  * and whether a drag is in progress.
  */
 
-import { useCallback, useRef, useState, useEffect } from "react";
+import { useState, useEffect } from "react";
+import { useDragResize, type DragResizeHandleProps } from "./useDragResize";
 import { getActiveTab, useAppStore } from "@/store/appStore";
-import { layoutRectOf, toLayoutPx } from "@/utils/interfaceZoom";
+import { layoutRectOf } from "@/utils/interfaceZoom";
 import {
   SIDEBAR_MIN_WIDTH,
-  clampStoredSidebarWidth,
   contentMinWidthFor,
   displayedSidebarWidth,
   isNarrowWindow,
@@ -24,8 +24,6 @@ export const SIDEBAR_KEYBOARD_STEP = 16;
 /** Fallbacks of `--activity-bar-width` and `--resize-handle-width` (no layout). */
 const ACTIVITY_BAR_FALLBACK = 48;
 const RESIZE_HANDLE_FALLBACK = 4;
-
-const clampWidth = clampStoredSidebarWidth;
 
 /** A length CSS variable of `<html>` in px, or `fallback` when unset. */
 function cssLengthVar(name: string, fallback: number): number {
@@ -90,17 +88,7 @@ interface UseSidebarResizeResult {
    * Props to spread on the resize handle element: pointer drag plus a focusable
    * `role="separator"` that ArrowLeft/ArrowRight/Home/End resize (#4329).
    */
-  handleProps: {
-    onMouseDown: React.MouseEventHandler;
-    onKeyDown: React.KeyboardEventHandler;
-    role: "separator";
-    tabIndex: 0;
-    "aria-orientation": "vertical";
-    "aria-label": string;
-    "aria-valuenow": number;
-    "aria-valuemin": number;
-    "aria-valuemax": number;
-  };
+  handleProps: DragResizeHandleProps;
   /** Whether a resize drag is currently active. */
   isResizing: boolean;
   /**
@@ -133,92 +121,23 @@ export function useSidebarResize(sidebarPosition: "left" | "right"): UseSidebarR
   const setSidebarNarrow = useAppStore((s) => s.setSidebarNarrow);
   useEffect(() => setSidebarNarrow(narrow), [narrow, setSidebarNarrow]);
   const setSidebarWidth = useAppStore((s) => s.setSidebarWidth);
-  const [isResizing, setIsResizing] = useState(false);
-
-  const dragRef = useRef<{
-    startX: number;
-    startWidth: number;
-  } | null>(null);
-
-  const handleMouseMove = useCallback(
-    (e: MouseEvent) => {
-      const state = dragRef.current;
-      if (!state) return;
-
-      // Pointer px are viewport px; the width is layout px, which the
-      // interface zoom scales (#8728): converted, the edge stays under the pointer.
-      const deltaX = toLayoutPx(e.clientX - state.startX);
-      // When sidebar is on the right, dragging left (negative delta) should widen it.
-      const direction = sidebarPosition === "left" ? 1 : -1;
-      // Dragged, the edge stops where the terminal keeps its minimum (#8762).
-      setSidebarWidth(Math.min(maxWidth, clampWidth(state.startWidth + deltaX * direction)));
-    },
-    [sidebarPosition, setSidebarWidth, maxWidth]
-  );
-
-  const handleMouseUp = useCallback(() => {
-    dragRef.current = null;
-    setIsResizing(false);
-    document.body.style.userSelect = "";
-    document.body.style.cursor = "";
-    document.removeEventListener("mousemove", handleMouseMove);
-    document.removeEventListener("mouseup", handleMouseUp);
-  }, [handleMouseMove]);
-
-  const handleMouseDown = useCallback(
-    (e: React.MouseEvent) => {
-      e.preventDefault();
-      dragRef.current = {
-        startX: e.clientX,
-        startWidth: sidebarWidth,
-      };
-      setIsResizing(true);
-      document.body.style.userSelect = "none";
-      document.body.style.cursor = "col-resize";
-      document.addEventListener("mousemove", handleMouseMove);
-      document.addEventListener("mouseup", handleMouseUp);
-    },
-    [sidebarWidth, handleMouseMove, handleMouseUp]
-  );
-
-  // Keyboard resizing (#4329). Arrows move the handle the way they
-  // point, so with the sidebar on the right ArrowLeft widens it.
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      const direction = sidebarPosition === "left" ? 1 : -1;
-      let next: number;
-      if (e.key === "ArrowRight") next = sidebarWidth + SIDEBAR_KEYBOARD_STEP * direction;
-      else if (e.key === "ArrowLeft") next = sidebarWidth - SIDEBAR_KEYBOARD_STEP * direction;
-      else if (e.key === "Home") next = MIN_WIDTH;
-      else if (e.key === "End") next = maxWidth;
-      else return;
-      e.preventDefault();
-      setSidebarWidth(Math.min(maxWidth, clampWidth(next)));
-    },
-    [sidebarPosition, sidebarWidth, setSidebarWidth, maxWidth]
-  );
-
-  // Cleanup listeners on unmount.
-  useEffect(() => {
-    return () => {
-      document.removeEventListener("mousemove", handleMouseMove);
-      document.removeEventListener("mouseup", handleMouseUp);
-    };
-  }, [handleMouseMove, handleMouseUp]);
+  // The shared resize handle (#10046). With the sidebar on the right, dragging
+  // left widens it, and the arrows move the handle the way they point (#4329).
+  // Dragged, the edge stops where the terminal keeps its minimum (#8762).
+  const { handleProps, isResizing } = useDragResize({
+    axis: "x",
+    direction: sidebarPosition === "left" ? 1 : -1,
+    value: sidebarWidth,
+    min: MIN_WIDTH,
+    max: maxWidth,
+    step: SIDEBAR_KEYBOARD_STEP,
+    onResize: setSidebarWidth,
+    label: "Resize sidebar",
+  });
 
   return {
     sidebarWidth,
-    handleProps: {
-      onMouseDown: handleMouseDown,
-      onKeyDown: handleKeyDown,
-      role: "separator",
-      tabIndex: 0,
-      "aria-orientation": "vertical",
-      "aria-label": "Resize sidebar",
-      "aria-valuenow": sidebarWidth,
-      "aria-valuemin": MIN_WIDTH,
-      "aria-valuemax": maxWidth,
-    },
+    handleProps,
     isResizing,
     narrow,
   };
