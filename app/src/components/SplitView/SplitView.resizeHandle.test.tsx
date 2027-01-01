@@ -119,6 +119,24 @@ describe("split resize handle (#3693)", () => {
     expect(document.activeElement).toBe(handle);
   });
 
+  // One handle look (#10050): the split divider wears the sidebar edge's and the
+  // Transfers panel's `.resize-handle`, laid across its axis by aria-orientation.
+  it("wears the shared resize-handle look (#10050)", async () => {
+    seedSplit("horizontal");
+    await act(async () => {
+      root.render(<App />);
+    });
+    const handle = container.querySelector<HTMLElement>(".split-view__resize-handle")!;
+    expect(handle.classList.contains("resize-handle")).toBe(true);
+    const sidebarEdge = container.querySelector('[data-testid="sidebar-resize-handle"]');
+    expect(sidebarEdge?.classList.contains("resize-handle")).toBe(true);
+  });
+
+  // The split divider's keys (arrows by 5 %, Home, End) are react-resizable-panels'
+  // own; a key press in jsdom reaches its layout code with no measured layout and
+  // throws from the listener. tests/visual/resizeHandles.spec.ts drives the real
+  // keys and the double-click in the rendered app (#10050).
+
   // The hint goes through the shared Tooltip, so keyboard focus shows it too,
   // and the handle keeps its accessible name (#9917).
   it("shows its hint in the shared tooltip on keyboard focus, not a native title (#9917)", async () => {

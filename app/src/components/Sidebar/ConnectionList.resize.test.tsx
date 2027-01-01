@@ -108,7 +108,7 @@ describe("ConnectionList – outer resize handle (connections vs remote agents)"
     expect(container.querySelector('[data-testid="sidebar-outer-separator"]')).toBeTruthy();
   });
 
-  it("outer separator has --resizable class when connections is expanded", () => {
+  it("outer separator is the shared resize handle when connections is expanded (#10050)", () => {
     seedAgentsRegion({ remoteAgents: [makeAgent()] });
 
     act(() => {
@@ -121,7 +121,11 @@ describe("ConnectionList – outer resize handle (connections vs remote agents)"
     });
 
     const sep = container.querySelector('[data-testid="sidebar-outer-separator"]');
-    expect(sep?.classList.contains("connection-list__resize-handle--resizable")).toBe(true);
+    // One look for every docked edge: the sidebar edge's and Transfers' `.resize-handle`.
+    expect(sep?.classList.contains("resize-handle")).toBe(true);
+    expect(sep?.getAttribute("role")).toBe("separator");
+    expect(sep?.getAttribute("aria-orientation")).toBe("horizontal");
+    expect(sep?.getAttribute("tabindex")).toBe("0");
   });
 
   it("outer separator is resizable regardless of whether the agent is expanded", () => {
@@ -137,7 +141,7 @@ describe("ConnectionList – outer resize handle (connections vs remote agents)"
     });
 
     const sep = container.querySelector('[data-testid="sidebar-outer-separator"]');
-    expect(sep?.classList.contains("connection-list__resize-handle--resizable")).toBe(true);
+    expect(sep?.classList.contains("resize-handle")).toBe(true);
   });
 });
 

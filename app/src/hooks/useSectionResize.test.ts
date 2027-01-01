@@ -130,7 +130,7 @@ describe("useSectionResize", () => {
   });
 
   describe("handleProps", () => {
-    it("returns onMouseDown handler for a given index", () => {
+    it("returns the shared handle's onMouseDown for the pair it resizes", () => {
       let result: ReturnType<typeof useSectionResize> | undefined;
 
       act(() => {
@@ -139,7 +139,7 @@ describe("useSectionResize", () => {
         );
       });
 
-      const props = result!.handleProps(0);
+      const props = result!.handleProps!;
       expect(typeof props.onMouseDown).toBe("function");
     });
   });
@@ -166,7 +166,7 @@ describe("useSectionResize", () => {
       result!.sectionRefs.current[0] = above;
       result!.sectionRefs.current[1] = below;
 
-      const props = result!.handleProps(0);
+      const props = result!.handleProps!;
       act(() => {
         props.onMouseDown({ clientY: 100, preventDefault: vi.fn() } as unknown as React.MouseEvent);
       });
@@ -199,7 +199,7 @@ describe("useSectionResize", () => {
       result!.sectionRefs.current[0] = above;
       result!.sectionRefs.current[1] = below;
 
-      const props = result!.handleProps(0);
+      const props = result!.handleProps!;
       act(() => {
         props.onMouseDown({ clientY: 100, preventDefault: vi.fn() } as unknown as React.MouseEvent);
       });
@@ -217,6 +217,59 @@ describe("useSectionResize", () => {
       act(() => {
         document.dispatchEvent(new MouseEvent("mouseup"));
       });
+    });
+
+    it("keeps the edge under the pointer: 50px of a 200px pair is 25% (#10050)", () => {
+      let result: ReturnType<typeof useSectionResize> | undefined;
+
+      act(() => {
+        root.render(
+          createElement(ResizeHarness, { initialCount: 2, onResult: (r) => (result = r) })
+        );
+      });
+
+      const above = document.createElement("div");
+      const below = document.createElement("div");
+      Object.defineProperty(above, "getBoundingClientRect", { value: () => ({ height: 100 }) });
+      Object.defineProperty(below, "getBoundingClientRect", { value: () => ({ height: 100 }) });
+      result!.sectionRefs.current[0] = above;
+      result!.sectionRefs.current[1] = below;
+
+      act(() => {
+        result!.handleProps!.onMouseDown({
+          clientY: 100,
+          preventDefault: vi.fn(),
+        } as unknown as React.MouseEvent);
+      });
+      act(() => {
+        document.dispatchEvent(new MouseEvent("mousemove", { clientY: 150 }));
+      });
+
+      const [flexAbove, flexBelow] = result!.flexValues;
+      expect(flexAbove).toBeCloseTo(1.5, 5);
+      expect(flexBelow).toBeCloseTo(0.5, 5);
+
+      act(() => {
+        document.dispatchEvent(new MouseEvent("mouseup"));
+      });
+    });
+
+    it("does not start a drag before the sections are laid out", () => {
+      let result: ReturnType<typeof useSectionResize> | undefined;
+
+      act(() => {
+        root.render(
+          createElement(ResizeHarness, { initialCount: 2, onResult: (r) => (result = r) })
+        );
+      });
+
+      act(() => {
+        result!.handleProps!.onMouseDown({
+          clientY: 100,
+          preventDefault: vi.fn(),
+        } as unknown as React.MouseEvent);
+      });
+      expect(result!.isResizing).toBe(false);
     });
 
     it("enforces minimum flex value (MIN_FLEX = 0.1)", () => {
@@ -239,7 +292,7 @@ describe("useSectionResize", () => {
       result!.sectionRefs.current[0] = above;
       result!.sectionRefs.current[1] = below;
 
-      const props = result!.handleProps(0);
+      const props = result!.handleProps!;
       act(() => {
         props.onMouseDown({ clientY: 100, preventDefault: vi.fn() } as unknown as React.MouseEvent);
       });
@@ -275,12 +328,12 @@ describe("useSectionResize", () => {
 
       // Start a drag — this attaches document listeners and sets body styles.
       act(() => {
-        result!.handleProps(0).onMouseDown({
+        result!.handleProps!.onMouseDown({
           clientY: 100,
           preventDefault: vi.fn(),
         } as unknown as React.MouseEvent);
       });
-      expect(document.body.style.cursor).toBe("ns-resize");
+      expect(document.body.style.cursor).toBe("row-resize");
       expect(document.body.style.userSelect).toBe("none");
 
       const removeSpy = vi.spyOn(document, "removeEventListener");
@@ -325,7 +378,7 @@ describe("useSectionResize", () => {
       result!.sectionRefs.current[1] = below;
 
       act(() => {
-        result!.handleProps(0).onMouseDown({
+        result!.handleProps!.onMouseDown({
           clientY: 100,
           preventDefault: vi.fn(),
         } as unknown as React.MouseEvent);

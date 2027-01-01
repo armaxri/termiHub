@@ -25,12 +25,13 @@
   flex-direction: row;
 }
 
-/* --- Pixel resize handles ---
-   One look for every docked panel edge driven by `useDragResize` (#10046): the
-   sidebar's side edge and the Transfers panel's top edge (`.resize-handle`,
-   laid across the axis it resizes by its `aria-orientation`). */
-.resize-handle,
-.sidebar-resize-handle {
+/* --- Resize handles ---
+   One look for every docked edge (#10046, #10050; docs/design-system.md,
+   "Resize handles"): the sidebar's side edge, the sidebar sections' separator,
+   the Transfers panel's top edge (all `useDragResize`) and the split view's
+   dividers (react-resizable-panels' Separator). A handle is laid across the
+   axis it resizes by its `aria-orientation`. */
+.resize-handle {
   background: var(--resize-handle-color);
   position: relative;
   flex-shrink: 0;
@@ -38,7 +39,6 @@
   transition: background var(--transition-fast);
 }
 
-.sidebar-resize-handle,
 .resize-handle[aria-orientation="vertical"] {
   width: var(--resize-handle-width);
   cursor: col-resize;
@@ -51,22 +51,20 @@
 
 .resize-handle:hover,
 .resize-handle--active,
-.resize-handle:focus-visible,
-.sidebar-resize-handle:hover,
-.sidebar-resize-handle--active,
-.sidebar-resize-handle:focus-visible {
+.resize-handle[data-separator="active"],
+.resize-handle:focus-visible {
+  /* Lit on hover, while dragged (`--active`, or the split Separator's own
+     `data-separator="active"`) and on keyboard focus. */
   background: var(--resize-handle-hover-color);
 }
 
 /* The lit bar is the focused handle's indicator: the focus ring around it drew
    a second line beside it (update-1, #7524). Forced colors keep their ring. */
-.resize-handle:focus-visible,
-.sidebar-resize-handle:focus-visible {
+.resize-handle:focus-visible {
   outline: none;
 }
 
 /* Extended hitbox for easier grabbing */
-.sidebar-resize-handle::before,
 .resize-handle[aria-orientation="vertical"]::before {
   content: "";
   position: absolute;

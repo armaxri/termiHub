@@ -398,6 +398,35 @@ passes the summary and the content, never its own `<details>`, marker or chevron
 `components/ui/disclosure.guard.test.ts` fails on a bare `<details>`/`<summary>`, and the rendered
 layout audit (`tests/visual/layoutAudit.ts`) reports a summary that draws the native marker.
 
+## Resize handles
+
+Every docked edge that can be dragged has one handle: the sidebar's side edge, the separator
+between the sidebar's Saved and Remote agents sections, the Transfers panel's top edge and the split
+view's dividers. They look, move and answer to keys the same way.
+
+- **Look.** The handle wears `.resize-handle` (`App.css`): a `--resize-handle-width` strip,
+  `--resize-handle-color` (transparent) at rest, lit with `--resize-handle-hover-color` on hover,
+  while dragged (`.resize-handle--active`, or a split divider's `data-separator="active"`) and on
+  keyboard focus. The lit bar is the focus indicator, so no focus ring is drawn beside it. A 3px
+  hit area on each side makes it easy to grab. It is laid across the axis it resizes by its
+  `aria-orientation`, which also picks the `col-resize` or `row-resize` cursor. A line that
+  separates the two sides belongs to the side after the handle (its top or left border), not to
+  the handle.
+- **Semantics.** A focusable `role="separator"` with an accessible name, its value and its bounds
+  (`aria-valuenow`, `aria-valuemin`, `aria-valuemax`).
+- **Keys.** The arrows along its axis move the edge the way they point; Home and End send it to
+  its bounds. An edge sized in pixels steps by its own pixel step (the sidebar 16 px, the
+  Transfers panel 30 px). An edge that shares room between two neighbours steps by 5 % of the pair
+  and keeps each neighbour at least 5 % (the sections) or its minimum size (a split).
+- **Double-click** puts the edge back where it rests: a shared edge evens out its two neighbours
+  (the sections, a split divider), and the Transfers panel toggles between its default and
+  largest height.
+- **Code.** A handle in the app's own layout is `useDragResize` (`hooks/useDragResize.ts`), which
+  returns the props to spread on the element; a shared edge passes its value as a percent with
+  `pxPerUnit`, so the edge stays under the pointer (`useSectionResize`). A split divider is
+  react-resizable-panels' `Separator`, which has the same keys and gets the `.resize-handle`
+  class. `hooks/oneResizeHandle.guard.test.ts` fails when a resize cursor is set anywhere else.
+
 ## Motion
 
 Dialogs and toasts share one enter (fade and a small rise) and exit, timed with the
