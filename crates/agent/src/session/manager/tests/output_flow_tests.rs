@@ -103,6 +103,10 @@ async fn create_flood_session(
         .create("flood", "flood".into(), serde_json::json!({}), None)
         .await
         .expect("in-process session created");
+    // The desktop attaches once it registered the session (#10027).
+    SessionManagerApi::attach(mgr, &snapshot.id)
+        .await
+        .expect("attach");
     let tx = producer
         .lock()
         .unwrap()
