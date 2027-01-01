@@ -110,6 +110,8 @@ mod tests_safety_copy;
 #[cfg(test)]
 mod tests_safety_copy_kept;
 #[cfg(test)]
+mod tests_safety_copy_parallel;
+#[cfg(test)]
 mod tests_safety_copy_vault;
 #[cfg(test)]
 mod tests_save;

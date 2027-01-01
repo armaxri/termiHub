@@ -597,9 +597,10 @@ pub fn set_native_plugins_enabled(
     app: AppHandle,
     manager: State<'_, PluginManager>,
 ) -> Result<(), String> {
-    let mut store = NativeTrustStore::load(manager.root());
-    store
-        .set_native_enabled(enabled)
+    // Under the manager's lock (#10041); released before the load below,
+    // which takes it again.
+    manager
+        .update_native_trust(|store| store.set_native_enabled(enabled))
         .map_err(|e| e.to_string())?;
     // Re-evaluate every enabled plugin against the new global state. A native
     // plugin that is now disabled is unloaded; a newly-permitted one loads.
@@ -685,18 +686,20 @@ fn check_rendered_binding(
 /// Read plugin `id`'s binding from disk, check it against the `rendered`
 /// one, and record the acknowledgment for exactly that binding (#4419).
 fn record_acknowledgment(
-    plugins_root: &std::path::Path,
+    manager: &PluginManager,
     id: &str,
     rendered: Option<&NativeTrustSnapshot>,
     acceptances: AckAcceptances,
 ) -> Result<(), NativeTrustAckError> {
     // One manifest read and one library hash: the binding checked is the
     // binding recorded.
-    let (binding, on_disk) = native_trust_binding_with_snapshot(plugins_root, id)
+    let (binding, on_disk) = native_trust_binding_with_snapshot(manager.root(), id)
         .map_err(NativeTrustAckError::failed)?;
     check_rendered_binding(rendered, &on_disk)?;
-    NativeTrustStore::load(plugins_root)
-        .acknowledge_with(id, &binding, acceptances)
+    // Under the manager's lock, so a concurrent trust write is not lost
+    // (#10041).
+    manager
+        .update_native_trust(|store| store.acknowledge_with(id, &binding, acceptances))
         .map_err(NativeTrustAckError::failed)
 }
 
@@ -737,7 +740,7 @@ pub fn acknowledge_native_plugin(
     manager: State<'_, PluginManager>,
 ) -> Result<InstalledPlugin, NativeTrustAckError> {
     record_acknowledgment(
-        manager.root(),
+        &manager,
         &id,
         binding.as_ref(),
         AckAcceptances {
@@ -762,8 +765,10 @@ pub fn revoke_native_plugin_trust(
     manager: State<'_, PluginManager>,
     host: State<'_, Arc<PluginHost>>,
 ) -> Result<(), String> {
-    let mut store = NativeTrustStore::load(manager.root());
-    store.revoke(&id).map_err(|e| e.to_string())?;
+    // Under the manager's lock (#10041); the unload and event come after.
+    manager
+        .update_native_trust(|store| store.revoke(&id))
+        .map_err(|e| e.to_string())?;
     // Tear down any live instance so revoked trust stops the code immediately.
     host.unload(&id);
     emit_changed(&app);
@@ -891,7 +896,12 @@ mod tests {
         root: &std::path::Path,
         binding: Option<&NativeTrustSnapshot>,
     ) -> Result<(), NativeTrustAckError> {
-        record_acknowledgment(root, "p", binding, AckAcceptances::default())
+        record_acknowledgment(
+            &PluginManager::new(root),
+            "p",
+            binding,
+            AckAcceptances::default(),
+        )
     }
 
     fn recorded(root: &std::path::Path) -> bool {
