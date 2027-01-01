@@ -1372,6 +1372,10 @@ mod raw_name_tests;
 mod slow_link_tests;
 
 #[cfg(test)]
+#[path = "file_browser_subsystem_open_tests.rs"]
+mod subsystem_open_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
