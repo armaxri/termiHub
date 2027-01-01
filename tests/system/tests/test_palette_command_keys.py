@@ -38,8 +38,11 @@ KEYS = {
     NEW_CONNECTION: ("j", {"ctrl": True, "alt": True}),
     BROWSE_FILES_ON: ("k", {"ctrl": True, "alt": True}),
 }
+#: How the app names the Alt key: "Option" on macOS (#9144,
+#: ``altKeyDisplayName`` in ``keybindings.ts``), "Alt" elsewhere.
+ALT = "Option" if sys.platform == "darwin" else "Alt"
 #: What Settings ▸ Keyboard and the palette name the recorded keys.
-LABELS = {NEW_CONNECTION: "Ctrl+Alt+J", BROWSE_FILES_ON: "Ctrl+Alt+K"}
+LABELS = {NEW_CONNECTION: f"Ctrl+{ALT}+J", BROWSE_FILES_ON: f"Ctrl+{ALT}+K"}
 #: The search that finds each row in Settings ▸ Keyboard.
 SEARCHES = {NEW_CONNECTION: "New connection", BROWSE_FILES_ON: "Browse files on"}
 

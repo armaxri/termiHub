@@ -351,6 +351,9 @@ class _RowDriver:
             return test_id[len("file-row-") :] in self.names
         return test_id in ("file-browser-refresh", "file-browser-filter")
 
+    def get_attribute(self, test_id, attribute):
+        return None  # Refresh is never busy here
+
     def type(self, test_id, text):
         pass
 

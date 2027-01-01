@@ -38,6 +38,8 @@ class FakeVirtualizedBrowser:
         self.names = list(names)
         self.filter_query = ""
         self.refreshes = 0
+        #: Refresh is ``disabled`` while its async re-list runs (Button pending).
+        self.refresh_busy = False
 
     def _displayed(self):
         query = self.filter_query.strip().lower()
@@ -59,6 +61,11 @@ class FakeVirtualizedBrowser:
             return test_id[len("file-row-") :] in self._mounted()
         return False
 
+    def get_attribute(self, test_id, attribute):
+        if test_id == self.REFRESH and attribute == "disabled":
+            return "" if self.refresh_busy else None
+        return None
+
     def type(self, test_id, text):
         if test_id == self.FILTER:
             if not self.exists(self.FILTER):
@@ -67,6 +74,8 @@ class FakeVirtualizedBrowser:
 
     def click(self, test_id):
         if test_id == self.REFRESH:
+            if self.refresh_busy:
+                raise AssertionError(f'data-testid="{test_id}" cannot be clicked: disabled')
             self.refreshes += 1
 
 
@@ -164,3 +173,15 @@ def test_times_out_for_an_entry_that_never_exists():
 
     with pytest.raises(AssertionError, match="timed out waiting for file row 'ghost.txt'"):
         files.wait_for_file_row("ghost.txt", timeout=1)
+
+
+def test_skips_refresh_while_a_listing_is_in_flight():
+    """Refresh is off while its re-list runs (#10012): the poll never clicks it
+    then, and the listing in flight still brings the row."""
+    driver = FakeVirtualizedBrowser(["target.txt"])
+    driver.refresh_busy = True
+    files = _Files(driver)
+
+    files.wait_for_file_row("target.txt", timeout=5)
+
+    assert driver.refreshes == 0

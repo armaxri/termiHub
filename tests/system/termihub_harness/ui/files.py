@@ -395,8 +395,11 @@ class FilesUi(FileBrowserPathReads):
         next_refresh = 0.0  # refresh immediately on the first tick
         while time.monotonic() < deadline:
             now = time.monotonic()
-            if refresh_every and now >= next_refresh and self.driver.exists(self.REFRESH):
-                self.refresh_file_browser()
+            # A listing still in flight (Refresh is off while its async re-list
+            # runs, e.g. behind transfers on the same SFTP session) brings the
+            # new entries itself: skip this tick rather than wait for it.
+            if refresh_every and now >= next_refresh and self._refresh_ready():
+                self.driver.click(self.REFRESH)
                 next_refresh = now + refresh_every
             # Re-applied every tick, not once up front: navigating (which some
             # callers do between ticks) clears the filter, and re-typing the same
@@ -430,8 +433,23 @@ class FilesUi(FileBrowserPathReads):
             return
         self.filter_entries("")
 
-    def refresh_file_browser(self) -> None:
-        """Re-list the current directory via the toolbar refresh button."""
+    def _refresh_ready(self) -> bool:
+        """Whether Refresh is shown and takes a click: not mid-listing."""
+        return (
+            self.driver.exists(self.REFRESH)
+            and self.driver.get_attribute(self.REFRESH, "disabled") is None
+            and self.driver.get_attribute(self.REFRESH, "aria-disabled") != "true"
+        )
+
+    def refresh_file_browser(self, timeout: float = 30.0) -> None:
+        """Re-list the current directory via the toolbar refresh button.
+
+        Refresh is ``disabled`` while its previous re-list is still running (the
+        shared Button's async pending state): a slow listing, such as one queued
+        behind transfers on the same SFTP session, outlasts the bridge click's
+        2 s wait. Wait for it first, as a user waits for the spinner.
+        """
+        self.wait(self._refresh_ready, timeout=timeout, what="the file-browser Refresh")
         self.driver.click(self.REFRESH)
 
     # -- navigation --------------------------------------------------------------
