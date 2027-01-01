@@ -197,29 +197,41 @@ export function formatRelativeTime(dateString: string, options: RelativeTimeOpti
   return formatRelativeAgo(diffMs, options);
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Six months as `ls -l` counts them: half a mean Gregorian year. */
+const SIX_MONTHS_MS = (365.2425 / 2) * DAY_MS;
+
 /**
  * Format a date as a column-width age label for the file list (#5623): `"now"`,
- * `"5m"`, `"3h"`, `"2d"` within a week, then the localized month + day within
- * the current year, and only the year before that. Pair it with
- * {@link formatAbsoluteTime} as the tooltip. Returns an empty string for a
- * missing or unparseable input; a future time (clock skew) reads `"now"`.
+ * `"5m"`, `"3h"`, `"2d"` within a week, then the localized month + day for
+ * about the last six months (across a new year too), and month + year before
+ * that, so two old files stay apart. Like `ls -l`, it decides by age, not by
+ * calendar year (#10045). Pair it with {@link formatAbsoluteTime} as the
+ * tooltip. Returns an empty string for a missing or unparseable input; a time
+ * up to a day ahead (clock skew) reads `"now"`, one further ahead month + year.
  */
 export function formatCompactAge(dateString: string, now: number = clock.now()): string {
   if (!dateString) return "";
   const date = new Date(dateString);
   if (Number.isNaN(date.getTime())) return "";
-  const mins = Math.floor(Math.max(0, now - date.getTime()) / 60_000);
+  const ageMs = now - date.getTime();
+  const locale = resolveUiLocale();
+  // A date more than a day ahead is a wrong mtime, not clock skew: date it.
+  if (ageMs < -DAY_MS) {
+    return date.toLocaleDateString(locale, { month: "short", year: "numeric" });
+  }
+  const mins = Math.floor(Math.max(0, ageMs) / 60_000);
   if (mins < 1) return "now";
   if (mins < 60) return `${mins}m`;
   const hours = Math.floor(mins / 60);
   if (hours < 24) return `${hours}h`;
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days}d`;
-  const locale = resolveUiLocale();
-  if (date.getFullYear() === new Date(now).getFullYear()) {
+  if (ageMs <= SIX_MONTHS_MS) {
     return date.toLocaleDateString(locale, { month: "short", day: "numeric" });
   }
-  return String(date.getFullYear());
+  return date.toLocaleDateString(locale, { month: "short", year: "numeric" });
 }
 
 /**
