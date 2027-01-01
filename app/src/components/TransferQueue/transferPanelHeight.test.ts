@@ -68,7 +68,12 @@ describe("nextTransferListHeightOnDoubleClick (#10046)", () => {
     expect(nextTransferListHeightOnDoubleClick(null, 800)).toBe(maxTransferListHeight(800));
   });
 
-  it("puts a sized panel back to the default", () => {
-    expect(nextTransferListHeightOnDoubleClick(300, 800)).toBeNull();
+  it("opens a panel sized below its maximum to the maximum", () => {
+    expect(nextTransferListHeightOnDoubleClick(250, 800)).toBe(maxTransferListHeight(800));
+  });
+
+  it("puts a panel at its maximum back to the default", () => {
+    expect(nextTransferListHeightOnDoubleClick(maxTransferListHeight(800), 800)).toBeNull();
+    expect(nextTransferListHeightOnDoubleClick(5000, 800)).toBeNull();
   });
 });

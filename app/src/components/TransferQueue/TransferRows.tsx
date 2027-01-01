@@ -152,6 +152,8 @@ export interface TransferRowsProps {
   testId: string;
   /** Receives the list element (the panel counts the rows below its fold). */
   listRef?: (element: HTMLDivElement | null) => void;
+  /** The list's height cap in px (the panel's resized height, #10046); unset keeps the stylesheet's. */
+  maxHeight?: number;
 }
 
 /**
@@ -178,6 +180,7 @@ export function TransferRows({
   label = "Transfer list",
   testId,
   listRef,
+  maxHeight,
 }: TransferRowsProps) {
   const units = useMemo(() => rows.map((row) => row.entry), [rows]);
   const groups = useMemo(() => rows.flatMap((row) => (row.kind === "group" ? [row] : [])), [rows]);
@@ -244,6 +247,7 @@ export function TransferRows({
       <div
         ref={keyboard.listRef}
         className={className}
+        style={maxHeight === undefined ? undefined : { maxHeight }}
         role="tree"
         aria-label={label}
         onKeyDown={keyboard.onKeyDown}

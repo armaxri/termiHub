@@ -578,5 +578,72 @@ for (const viewport of [
       await page.screenshot({ path });
       await test.info().attach(`long queue (${size})`, { path, contentType: "image/png" });
     });
+
+    // #10046: the panel's top edge is the shared resize handle. End (or a drag)
+    // opens the list to about half the window, so more rows show, the footer's
+    // count follows, and the terminal keeps the other half.
+    test("the panel's top edge sizes the list up to about half the window", async ({ page }) => {
+      await page.addInitScript((transfers) => {
+        window.__VISUAL_SCENARIO__ = { transfers };
+      }, MANY_TRANSFERS);
+      await page.goto("/tests/visual/harness/index.html");
+      await page.waitForFunction(() => window.__visual !== undefined);
+      await page.locator("[data-testid=sidebar]").waitFor();
+      await page.evaluate((t) => window.__visual.applyTheme(t), "dark");
+      const panel = page.locator("[data-testid=transfer-queue]");
+      await expect(panel.locator("[data-testid=transfer-row]")).toHaveCount(14);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await settle(page);
+
+      const list = panel.getByTestId("transfer-queue-list");
+      const more = panel.getByTestId("transfer-queue-more");
+      const handle = panel.getByTestId("transfer-queue-resize-handle");
+      await expect(handle).toHaveAttribute("role", "separator");
+      await expect(handle).toHaveAttribute("aria-orientation", "horizontal");
+      const handleBox = (await handle.boundingBox())!;
+      const panelBox = (await panel.boundingBox())!;
+      expect(handleBox.y, "the handle is the panel's top edge").toBeCloseTo(panelBox.y, -1);
+      const before = (await list.boundingBox())!.height;
+      const moreBefore = Number((await more.textContent())?.match(/\d+/)?.[0] ?? 0);
+
+      await handle.focus();
+      await page.keyboard.press("End");
+      await settle(page);
+      const after = (await list.boundingBox())!.height;
+      expect(after, "End grows the list").toBeGreaterThan(before + 40);
+      const moreAfter = Number((await more.textContent())?.match(/\d+/)?.[0] ?? 0);
+      expect(moreAfter, "fewer rows are below the fold").toBeLessThan(moreBefore);
+      const grown = (await panel.boundingBox())!;
+      expect(grown.height, "the panel takes at most half the window").toBeLessThanOrEqual(
+        viewport.height / 2 + 2
+      );
+      // The lit bar shows the focused handle.
+      const lit = await handle.evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect(lit).not.toBe("rgba(0, 0, 0, 0)");
+
+      const issues = await page.evaluate(auditLayout, {
+        root: "[data-testid=transfer-queue]",
+        styledClasses: STYLED_CLASSES,
+      });
+      expect.soft(issues, "resized transfers panel layout").toEqual([]);
+      const path = join(SCREENS, "failed-transfers", `many-max--${size}.png`);
+      await page.screenshot({ path });
+      await test.info().attach(`long queue at its largest (${size})`, {
+        path,
+        contentType: "image/png",
+      });
+
+      // A drag down stops at the default height; a double-click opens it again.
+      const box = (await handle.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2, viewport.height - 5, { steps: 4 });
+      await page.mouse.up();
+      await settle(page);
+      expect((await list.boundingBox())!.height).toBeCloseTo(before, -1);
+      await handle.dblclick();
+      await settle(page);
+      expect((await list.boundingBox())!.height).toBeCloseTo(after, -1);
+    });
   });
 }

@@ -29,6 +29,13 @@ export interface UiChromeSlice {
   toggleSidebar: () => void;
   setSidebarWidth: (width: number) => void;
   /**
+   * The Transfers list's height the user dragged to (#10046), in layout px;
+   * `null` keeps the default. Runtime only, per window like `sidebarWidth`:
+   * it survives the panel being minimized and reopened.
+   */
+  transferPanelHeight: number | null;
+  setTransferPanelHeight: (height: number | null) => void;
+  /**
    * The window is too narrow for the sidebar beside the terminal (#8770),
    * derived from the window width by `useSidebarResize`. Runtime only: while it
    * holds, the sidebar is not drawn in the row, and `setSidebarView` /
@@ -124,6 +131,8 @@ export const createUiChromeSlice: StateCreator<AppState, [], [], UiChromeSlice> 
     updateLayoutConfig({ sidebarView, sidebarCollapsed });
   },
   setSidebarWidth: (width) => set({ sidebarWidth: width }),
+  transferPanelHeight: null,
+  setTransferPanelHeight: (height) => set({ transferPanelHeight: height }),
   sidebarNarrow: false,
   sidebarDrawerOpen: false,
   setSidebarNarrow: (narrow) => {
