@@ -132,25 +132,10 @@ describe("split resize handle (#3693)", () => {
     expect(sidebarEdge?.classList.contains("resize-handle")).toBe(true);
   });
 
-  // The shared key conventions (#10050): the arrows along the split's axis,
-  // Home and End are the separator's own, so the page never scrolls with them.
-  it.each([
-    ["horizontal", ["ArrowLeft", "ArrowRight", "Home", "End"]],
-    ["vertical", ["ArrowUp", "ArrowDown", "Home", "End"]],
-  ] as const)("a %s split's divider takes its resize keys", async (direction, keys) => {
-    seedSplit(direction);
-    await act(async () => {
-      root.render(<App />);
-    });
-    const handle = container.querySelector<HTMLElement>(".split-view__resize-handle")!;
-    for (const key of keys) {
-      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
-      act(() => {
-        handle.dispatchEvent(event);
-      });
-      expect(event.defaultPrevented, key).toBe(true);
-    }
-  });
+  // The split divider's keys (arrows by 5 %, Home, End) are react-resizable-panels'
+  // own; a key press in jsdom reaches its layout code with no measured layout and
+  // throws from the listener. tests/visual/resizeHandles.spec.ts drives the real
+  // keys and the double-click in the rendered app (#10050).
 
   // The hint goes through the shared Tooltip, so keyboard focus shows it too,
   // and the handle keeps its accessible name (#9917).
