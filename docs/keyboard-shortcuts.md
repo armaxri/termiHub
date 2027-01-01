@@ -945,6 +945,24 @@ Monaco's own command palette and right-click menu are off, so the app's palette
 and menu are the only ones; <kbd>F1</kbd> in the editor shows the keyboard
 shortcuts, as it does everywhere outside a terminal.
 
+## Editor tab keys
+
+The connection, tunnel, file server and workspace editors answer to the same
+keys from any of their fields, jump-host fields included:
+
+| Key                                         | Action                                                                   |
+| ------------------------------------------- | ------------------------------------------------------------------------ |
+| <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>S</kbd> | Save (never Save and connect or Save and start), from any field          |
+| <kbd>Enter</kbd>                            | In a single-line field: the highlighted footer button (not in workspace) |
+| <kbd>Esc</kbd>                              | Cancel, asking first when there are unsaved changes (not in workspace)   |
+
+<kbd>Cmd</kbd>+<kbd>S</kbd> on macOS and <kbd>Ctrl</kbd>+<kbd>S</kbd> on Windows and
+Linux is the file editor's **Save file** key: rebinding it in **Settings → Keyboard
+→ File editor** moves Save in every editor tab, and the Save button's tooltip shows
+the key. While Save cannot save yet, the key does what a click does: it saves
+nothing and the footer says what is still needed. A multi-line field or an open
+list keeps <kbd>Enter</kbd> for itself.
+
 ## Log Viewer search keys
 
 The Log Viewer's search answers to:
