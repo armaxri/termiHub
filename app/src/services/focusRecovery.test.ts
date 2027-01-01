@@ -24,7 +24,12 @@ vi.mock("@/store/layoutSelectors", () => ({
   getActivePanelId: () => store.activePanelId,
 }));
 
-import { installFocusRecovery, recoverLostFocus } from "./focusRecovery";
+import {
+  focusRovingRowIn,
+  installFocusRecovery,
+  recoverLostFocus,
+  rovingRowScopeOf,
+} from "./focusRecovery";
 import { FOCUS_TERMINAL_AREA_EVENT } from "./noticeFocus";
 
 interface ShellOptions {
@@ -213,5 +218,48 @@ describe("focus recovery after removal (#6593)", () => {
     byId("dialog-ok").focus();
     expect(recoverLostFocus({ region: "other", sidebarView: null })).toBe(false);
     expect(activeId()).toBe("dialog-ok");
+  });
+});
+
+describe("a list's roving row (#10019)", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  function renderLists() {
+    document.body.innerHTML = `
+      <aside class="sidebar" data-view="automations">
+        <div id="group">
+          <div id="line"><button id="clear">Clear</button></div>
+          <div role="tree">
+            <div id="row-a" role="treeitem" tabindex="-1">a</div>
+            <div id="row-b" role="treeitem" tabindex="0">b</div>
+          </div>
+        </div>
+        <section id="pane">
+          <div id="lonely"><button id="lonely-clear">Clear</button></div>
+        </section>
+      </aside>`;
+  }
+
+  it("finds the closest ancestor that holds a roving row and focuses that row", () => {
+    renderLists();
+    const scope = rovingRowScopeOf(byId("clear"));
+    expect(scope).toBe(byId("group"));
+    expect(focusRovingRowIn(scope)).toBe(true);
+    expect(activeId()).toBe("row-b");
+  });
+
+  it("never searches past a section, so a neighbouring list's row is not taken", () => {
+    renderLists();
+    expect(rovingRowScopeOf(byId("lonely-clear"))).toBeNull();
+    expect(focusRovingRowIn(null)).toBe(false);
+  });
+
+  it("does nothing for a scope that left the document", () => {
+    renderLists();
+    const scope = rovingRowScopeOf(byId("clear"))!;
+    scope.remove();
+    expect(focusRovingRowIn(scope)).toBe(false);
   });
 });

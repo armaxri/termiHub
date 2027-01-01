@@ -12,6 +12,7 @@ import { pressEscapeInDialog } from "@/test/escapeInDialog";
 import { withTooltip } from "@/test/tooltip";
 import { installResizeObserverMock, type ResizeObserverMock } from "@/test/resizeObserver";
 import { openAutomationRowMenu } from "@/test/automationRowMenu";
+import { pressEnterOn } from "@/test/keyboardActivate";
 import type { Automation } from "@/types/generated/Automation";
 import type { AutomationFolder } from "@/types/generated/AutomationFolder";
 
@@ -269,5 +270,20 @@ describe("automation multi-select (#9685)", () => {
     act(() => q("automation-selection-clear")!.click());
     expect(q("automation-selection-announcement")).toBe(region);
     expect(region!.textContent).toBe("Selection cleared");
+  });
+
+  it("a keyboard Clear puts focus back on the last focused row of the list (#10019)", async () => {
+    await render();
+    click("automation-item-b");
+    key(q("automation-item-b")!, { key: "ArrowDown", shiftKey: true });
+    expect(selected()).toEqual(["b", "c"]);
+    expect(document.activeElement).toBe(q("automation-item-c"));
+    pressEnterOn(q("automation-selection-clear")!);
+    expect(q("automation-selection-count")).toBeNull();
+    const active = document.activeElement as HTMLElement;
+    expect(q("automation-list")!.contains(active)).toBe(true);
+    expect(active.getAttribute("role")).toBe("treeitem");
+    expect(active).toBe(q("automation-item-c"));
+    expect(active.tabIndex).toBe(0);
   });
 });

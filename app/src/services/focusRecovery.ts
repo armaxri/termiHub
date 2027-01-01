@@ -86,6 +86,41 @@ export function recoverLostFocus(origin: FocusOrigin): boolean {
   return main ? focusLandmarkRegion("terminal", main) : false;
 }
 
+/**
+ * A list's roving row (#10019): the one row of a roving-tabindex tree or
+ * listbox that holds `tabIndex` 0, the row the list last had focus on.
+ */
+export const ROVING_ROW_SELECTOR = [
+  '[role="treeitem"][tabindex="0"]',
+  '[role="option"][tabindex="0"]',
+  '[role="row"][tabindex="0"]',
+].join(", ");
+
+/**
+ * The closest ancestor of `el` that holds a list's roving row, or `null`.
+ * Stops at the sidebar, a panel section or a dialog, so the search never
+ * wanders into a neighbouring list. Call it before `el` is removed: a control
+ * above its list (the "3 selected · Clear" line) finds its own list this way.
+ */
+export function rovingRowScopeOf(el: Element): Element | null {
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    if (node.querySelector(ROVING_ROW_SELECTOR)) return node;
+    if (node.matches('aside.sidebar, section, [role="dialog"], body')) return null;
+  }
+  return null;
+}
+
+/**
+ * Focus the roving row inside `scope` (#10019): where a keyboard user returns
+ * to once the control they used on the list is gone. Returns whether a row
+ * took focus; when none does, the removal falls through to
+ * {@link recoverLostFocus}.
+ */
+export function focusRovingRowIn(scope: Element | null): boolean {
+  if (!scope?.isConnected) return false;
+  return tryFocus(scope.querySelector<HTMLElement>(ROVING_ROW_SELECTOR));
+}
+
 /** Whether `el` no longer stands where the user can reach it. */
 function isGone(el: Element): boolean {
   return !el.isConnected || el.closest(`[${TERMINAL_PARKING_ATTR}]`) !== null;
