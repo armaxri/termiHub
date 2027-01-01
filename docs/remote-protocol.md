@@ -836,6 +836,12 @@ Attach to a session to receive its output stream. The agent begins sending `conn
 
 After a successful attach, the agent immediately begins streaming output via `connection.output` notifications.
 
+A new session's output waits for the first attach: nothing a backend prints between
+`connection.create` and `connection.attach` is sent earlier, so a desktop that registers the
+session when `connection.create` answers and then attaches gets all of it (a telnet server's
+greeting, for example). A daemon-backed session replays its buffer on attach; an in-process one
+holds its output until then.
+
 | Param        | Type       | Description                                                                           |
 | ------------ | ---------- | ------------------------------------------------------------------------------------- |
 | `session_id` | `string`   | Session UUID                                                                          |
