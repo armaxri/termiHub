@@ -193,8 +193,7 @@ class TestProductRunAutomationFiles(
 
     def reset_before_rerun(self) -> None:
         self.dismiss_modals(CHOICE_DIALOG, IMPORT_DIALOG)
-        if self.driver.exists(PALETTE_INPUT):
-            self.driver.press_key("Escape", PALETTE_INPUT)
+        self.close_command_palette()
 
     # ── actions and reads ────────────────────────────────────────────────────
     def _named(self, name: str) -> Optional[dict[str, Any]]:

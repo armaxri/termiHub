@@ -301,8 +301,7 @@ class TestShellPicker(SettingsUi, TerminalUi, TabsUi, SystemTest):
 
     def reset_before_rerun(self) -> None:
         self.dismiss_modals()
-        if self.driver.exists(PALETTE_INPUT):
-            self.driver.press_key("Escape", PALETTE_INPUT)
+        self.close_command_palette()
         self.driver.close_menus()
         self.close_all_tabs()
 

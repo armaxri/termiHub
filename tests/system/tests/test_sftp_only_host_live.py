@@ -224,9 +224,10 @@ class TestSftpOnlyHostLive(
 
         original = _container_read(_root_owned_path())
         self.dirty_editor()
-        # Even with a dirty buffer, Save stays disabled on the read-only file.
+        # Even with a dirty buffer, Save stays off on the read-only file. It is
+        # off with a reason (#9873): aria-disabled and focusable, not native disabled.
         assert self.driver.exists(self.SAVE)
-        assert self.driver.get_attribute(self.SAVE, "disabled") is not None
+        assert self.is_blocked(self.SAVE), "Save is enabled on the read-only file"
 
         copy_path = f"{_host().home()}/{unique_name('hostname-copy')}.txt"
         self.driver.click(self.SAVE_COPY)

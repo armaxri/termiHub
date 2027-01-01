@@ -143,8 +143,7 @@ class TestRemoteDesktopPaletteCommands(
     vnc: Optional[ScriptedVncServer] = None
 
     def reset_before_rerun(self) -> None:
-        if self.driver.exists(PALETTE_INPUT):
-            self.driver.press_key("Escape", PALETTE_INPUT)
+        self.close_command_palette()
         self.dismiss_modals()
 
     @pytest.fixture(autouse=True)
@@ -236,10 +235,7 @@ class TestRemoteDesktopPaletteCommands(
         )
 
     def close_palette(self) -> None:
-        self.driver.press_key("Escape", PALETTE_INPUT)
-        self.wait(
-            lambda: not self.driver.exists(PALETTE_INPUT), what="the palette to close"
-        )
+        self.close_command_palette()
 
     def run_palette_command(self, query: str, action: str) -> None:
         row = palette_row(action)

@@ -17,8 +17,9 @@ the SSH key **Browse** button (MT-CONN-17), and Save terminal to file
 Covered (#1004): Encrypted export+import round-trip (MT-CONN-12..16),
 Open-in-Editor → Save As + the unsaved-changes warning (MT-TAB-17/18/19),
 portable config export (MT-PORT-04), and adding an external connection file
-(MT-CONN-23). The import half of MT-PORT-04 (#3691) picks a source directory and
-asserts the imported connection after a restart.
+(MT-CONN-23). The import half of MT-PORT-04 (#3691) picks a source directory,
+confirms the import, follows the app's own restart (#9837) and asserts the
+imported connection.
 
 Covered (#4011): restoring a credential-vault export (#3432) and
 Export Diagnostics (#3571) with the zip's contents verified
@@ -79,6 +80,10 @@ _OLDER_EXPORT_FIXTURE = (
 )
 _OLDER_EXPORT_PASSPHRASE = "older export passphrase 5860"
 
+#: "Import and restart" on the portable import's confirmation (#9837,
+#: ``ConfirmDialog testIdBase="migration-import-confirm"``).
+PORTABLE_IMPORT_CONFIRM = "migration-import-confirm-confirm"
+
 
 class TestNativeDialogs(
     TerminalUi,
@@ -106,6 +111,9 @@ class TestNativeDialogs(
             "shared-credential-dialog-title",
             "open-saved-file-cancel",
             "diagnostics-export-dialog",
+            # The portable import's confirmation over its file picker (#9837).
+            "migration-import-confirm-cancel",
+            "migration-dialog",
         )
         self.reset_tabs()
 
@@ -555,15 +563,17 @@ class TestNativeDialogs(
 
     # ── Portable config import from a directory (MT-PORT-04, #3691) ───────────
     def test_portable_import_from_directory(self):
-        """Import config from a chosen directory and assert it survives a restart.
+        """Import config from a chosen directory and assert it loads after the restart.
 
         Write a portable-style source directory holding a ``connections.json``
         with one connection (#3691), open Settings → Portable Mode, click
-        **Import from Directory** with that directory stubbed as the pick, then
-        confirm the migration dialog (**Copy**) and assert the success message.
-        The file is copied into this app's config dir, and the app only reads it
-        at startup, so the harness restarts the app and asserts the imported
-        connection is listed.
+        **Import from directory…** with that directory stubbed as the pick,
+        then **Import…** in the file picker. Since #9837 the import asks first
+        ("Replace your data on this computer?"), stages the files and restarts
+        termiHub *itself* to load them, so the harness confirms **Import and
+        restart** and follows that relaunch with ``adopt_app_self_restart``
+        instead of restarting the app on its own. After the restart the file is
+        in this app's config dir and the imported connection is listed.
         """
         self.close_all_tabs()
         name = unique_name("portable-import")
@@ -581,26 +591,26 @@ class TestNativeDialogs(
         self.driver.click("import-config-btn")
         self.wait(
             lambda: self.driver.exists("migration-confirm"),
-            what="the migration (Copy) dialog",
+            what="the migration (Import…) dialog",
         )
         self.driver.click("migration-confirm")
-        result = self.wait(
-            lambda: self.driver.exists("migration-result")
-            and self.driver.get_text("migration-result"),
-            what="the migration result message",
+        self.wait(
+            lambda: self.driver.exists(PORTABLE_IMPORT_CONFIRM),
+            what="the import's Replace your data confirmation",
         )
-        assert "Copied" in result, f"unexpected migration result: {result!r}"
-        imported = self.config_dir / "connections.json"
-        assert name in imported.read_text(encoding="utf-8"), (
-            "connections.json was not copied into the app's config dir"
-        )
+        # "Import and restart": the app stages the files and relaunches itself.
+        self.driver.click(PORTABLE_IMPORT_CONFIRM)
+        self.adopt_app_self_restart()
 
-        # The store is read at startup: restart and assert the connection loads.
-        self.restart_app()
+        imported = self.config_dir / "connections.json"
+        self.wait(
+            lambda: imported.exists() and name in imported.read_text(encoding="utf-8"),
+            what="connections.json to be copied into the app's config dir",
+        )
         self.switch_to_connections_sidebar()
         self.wait(
             lambda: self.find_connection(name),
-            what=f"the imported connection {name!r} after restart",
+            what=f"the imported connection {name!r} after the restart",
         )
 
     # ── Add external connection file (MT-CONN-23) ─────────────────────────────

@@ -71,6 +71,9 @@ CONFIRM_DELETE_BUTTON = "confirm-delete-confirm"
 #: The unsaved-changes prompt's Discard ("Just close") button.
 UNSAVED_DISCARD = "unsaved-changes-just-close"
 
+#: The command palette's search field.
+COMMAND_PALETTE_INPUT = "command-palette-input"
+
 
 class HarnessMixin:
     """Borrowed ``SystemTest`` surface (``driver`` + ``wait``) for UI mixins."""
@@ -334,6 +337,44 @@ class HarnessMixin:
             # whole window and every later click hits <html> (#6246).
             self.dismiss_context_menu()
             raise
+
+    def close_command_palette(self) -> None:
+        """Close the command palette with Escape, whatever its field holds.
+
+        With text in the search field, Escape clears it and keeps the palette
+        open; only an Escape on the empty field closes it (#9684). In a
+        sub-picker opened from the root list, Escape on the empty field goes
+        back to the root first (#8733). So this presses Escape until the
+        palette is gone, waiting after each press for the field to empty or
+        the palette to close. A no-op while the palette is closed.
+        """
+
+        def gone() -> bool:
+            return not self.driver.exists(COMMAND_PALETTE_INPUT)
+
+        def query() -> str:
+            try:
+                return self.driver.get_value(COMMAND_PALETTE_INPUT) or ""
+            except BridgeError:
+                return ""
+
+        for _ in range(3):
+            if gone():
+                return
+            had_text = query() != ""
+            self.driver.press_key("Escape", COMMAND_PALETTE_INPUT)
+            if had_text:
+                self.wait(
+                    lambda: gone() or query() == "",
+                    what="Escape to clear the command palette's search field",
+                )
+                continue
+            try:
+                self.wait(gone, timeout=2.0, what="the palette to close")
+                return
+            except AssertionError:
+                continue  # it went back from a sub-picker to the root list
+        self.wait(gone, what="the palette to close")
 
     def dismiss_context_menu(self) -> None:
         """Press Escape on the focused element to close an open context menu.

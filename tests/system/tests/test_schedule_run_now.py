@@ -45,6 +45,7 @@ from termihub_harness import (
     SidebarUi,
     SystemTest,
     TabsUi,
+    TerminalUi,
     WorkflowUi,
     unique_name,
 )
@@ -67,7 +68,9 @@ RUN_BUDGET = 60.0
 LATER_ITEMS = ("toggle", "history", "edit", "rename", "duplicate", "delete")
 
 
-class TestScheduleRunNow(WorkflowUi, ConnectionsUi, TabsUi, SidebarUi, SettingsUi, SystemTest):
+class TestScheduleRunNow(
+    WorkflowUi, ConnectionsUi, TabsUi, TerminalUi, SidebarUi, SettingsUi, SystemTest
+):
     """Run now…, Stop, Duplicate and the reason line of a schedule row."""
 
     def reset_before_rerun(self) -> None:

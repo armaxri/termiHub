@@ -1,11 +1,16 @@
 /**
  * The `pointTerminal` bridge verb (#8871, #8940) against the real xterm: the
  * mouse events land on the cell's centre, carry the link-opening key only when
- * asked, and the result reports the terminal element's hover title.
+ * asked, and the result reports the terminal's shared hover tip (#9861).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { pointTerminal } from "./terminalPointer";
+import {
+  hideTerminalHoverTip,
+  showTerminalHoverTip,
+  useTerminalHoverTipStore,
+} from "@/services/terminalHoverTip";
 
 vi.mock("@/utils/platform", () => ({ isMac: () => mockMac }));
 
@@ -44,6 +49,7 @@ describe("pointTerminal (#8871)", () => {
   });
 
   afterEach(() => {
+    useTerminalHoverTipStore.setState({ tip: null });
     term.dispose();
     host.remove();
   });
@@ -66,7 +72,29 @@ describe("pointTerminal (#8871)", () => {
     expect(seen.every((e) => e.meta && !e.ctrl)).toBe(true);
   });
 
-  it("reports the terminal element's hover title", () => {
+  it("reports the text of the terminal's shared hover tip (#9861)", () => {
+    // A hovered link shows its target in the shared tip, never a native title.
+    const anchor = { left: 0, top: 0, width: 1, height: 1 };
+    showTerminalHoverTip(term, "/tmp/a.txt:3 · Ctrl+click to open in editor", anchor, "link");
+    expect(pointTerminal(term, { y: 0, col: 0, gesture: "hover" })).toEqual({
+      title: "/tmp/a.txt:3 · Ctrl+click to open in editor",
+    });
+    hideTerminalHoverTip(term, "link");
+    expect(pointTerminal(term, { y: 0, col: 0, gesture: "hover" })).toEqual({ title: null });
+  });
+
+  it("ignores another terminal's hover tip", () => {
+    const other = {};
+    showTerminalHoverTip(other, "/elsewhere · Ctrl+click to open", {
+      left: 0,
+      top: 0,
+      width: 1,
+      height: 1,
+    });
+    expect(pointTerminal(term, { y: 0, col: 0, gesture: "hover" })).toEqual({ title: null });
+  });
+
+  it("falls back to the terminal element's native title", () => {
     term.element!.title = "/tmp/a.txt · Ctrl+click to open";
     expect(pointTerminal(term, { y: 0, col: 0, gesture: "hover" })).toEqual({
       title: "/tmp/a.txt · Ctrl+click to open",

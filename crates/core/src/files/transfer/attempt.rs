@@ -1451,7 +1451,12 @@ async fn drive_stints<S, SFut, C, CFut>(
                     finish_cancelled(handle, registry, sink, backend, &cleanup).await;
                     return;
                 }
-                handle.transition(TransferEvent::Resume); // Paused → Queued
+                // Paused → Queued, and say so: with every slot taken the transfer
+                // waits in the queue, and without this event its row would keep
+                // showing "paused" until a slot frees up (a Resume all over a
+                // full session).
+                handle.transition(TransferEvent::Resume);
+                emit(handle, sink, TransferPhase::Transferring, None, None);
             }
             AttemptsResult::FailedPermanent => {
                 // Release the slot; keep the handle for a manual retry.
@@ -1461,7 +1466,10 @@ async fn drive_stints<S, SFut, C, CFut>(
                     return;
                 }
                 handle.set_attempt(0);
-                handle.transition(TransferEvent::ManualRetry); // Failed → Queued
+                // Failed → Queued; as after a resume, a retry that waits for a
+                // slot reads queued.
+                handle.transition(TransferEvent::ManualRetry);
+                emit(handle, sink, TransferPhase::Transferring, None, None);
             }
         }
     }
@@ -2563,6 +2571,60 @@ mod tests {
             (TransferPhase::Cancelled, TransferStateTag::Cancelled)
         );
         assert!(reg.get("t1").is_none());
+    }
+
+    /// Wait (yielding) until the last recorded emit is `want`.
+    async fn until_last(events: &Recorded, want: (TransferPhase, TransferStateTag)) {
+        for _ in 0..10_000 {
+            if events.lock().expect("lock").last() == Some(&want) {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+        panic!("the last emit never became {want:?}: {:?}", events.lock());
+    }
+
+    /// A paused transfer resumed while every slot of its session is taken waits
+    /// in the queue, and says so: its row reads `queued`, not `paused`, until a
+    /// slot frees up (a Resume all over a full session).
+    #[tokio::test]
+    async fn resume_with_every_slot_taken_emits_queued() {
+        let reg = TransferRegistry::with_max_concurrent(1);
+        let h = reg.enqueue("t1", "s1", TransferDirection::Upload, "f", "/f", 10);
+        let (sink, events) = recording_sink();
+        let control = async {
+            until_last(
+                &events,
+                (TransferPhase::Transferring, TransferStateTag::Paused),
+            )
+            .await;
+            // Another transfer takes the slot the pause released.
+            let busy = reg.enqueue("busy", "s1", TransferDirection::Upload, "g", "/g", 10);
+            assert_eq!(
+                reg.request_slot(&busy),
+                super::super::scheduler::Admission::Run
+            );
+            reg.resume("t1");
+            until_last(
+                &events,
+                (TransferPhase::Transferring, TransferStateTag::Queued),
+            )
+            .await;
+            reg.cancel("t1");
+        };
+        tokio::join!(
+            drive(
+                &h,
+                &reg,
+                &sink,
+                vec![(Some(TransferEvent::Pause), AttemptsResult::Paused)],
+            ),
+            control
+        );
+        assert_eq!(
+            last(&events),
+            (TransferPhase::Cancelled, TransferStateTag::Cancelled)
+        );
     }
 
     /// Exhausted retries leave the transfer `failed` (the attempt loop emits the
