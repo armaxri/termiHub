@@ -39,6 +39,7 @@
 //! notice is read, and so are their keys.
 
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use termihub_core::util::quote_name::quote_name;
 
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -226,6 +227,19 @@ fn read_record(path: &Path) -> Option<SafetyCopyRecord> {
     read_json::<SafetyCopyRecord>(path).filter(valid)
 }
 
+/// Held across every read-modify-write of [`INDEX_FILE`], so two at once (an
+/// undo and a delete, #10041) cannot save an older list over each other. The
+/// locked sections only touch the index file and never call each other.
+static INDEX_WRITES: Mutex<()> = Mutex::new(());
+/// The same for [`KEY_CLEANUP_FILE`], so a queued key id is never lost.
+static KEY_CLEANUP_WRITES: Mutex<()> = Mutex::new(());
+
+/// Take `lock`. It guards nothing but a file, so a poisoned lock is safe to
+/// reuse.
+fn hold(lock: &'static Mutex<()>) -> MutexGuard<'static, ()> {
+    lock.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 fn read_index(config_dir: &Path) -> Vec<SafetyCopyRecord> {
     read_json::<Vec<SafetyCopyRecord>>(&safety_dir(config_dir).join(INDEX_FILE))
         .unwrap_or_default()
@@ -256,11 +270,15 @@ fn write_notice(config_dir: &Path, kind: SafetyNoticeKind, record: &SafetyCopyRe
 
 fn queue_key_cleanup(config_dir: &Path, id: &str) {
     let path = safety_dir(config_dir).join(KEY_CLEANUP_FILE);
-    let mut ids: Vec<String> = read_json(&path).unwrap_or_default();
-    if !ids.iter().any(|known| known == id) {
-        ids.push(id.to_string());
-    }
-    if let Err(e) = write_json(&path, &ids) {
+    let written = {
+        let _writing = hold(&KEY_CLEANUP_WRITES);
+        let mut ids: Vec<String> = read_json(&path).unwrap_or_default();
+        if !ids.iter().any(|known| known == id) {
+            ids.push(id.to_string());
+        }
+        write_json(&path, &ids)
+    };
+    if let Err(e) = written {
         warn!(
             key_id = id,
             "Could not queue a safety-copy key for deletion: {e:#}"
@@ -281,11 +299,15 @@ fn retire(config_dir: &Path, record: &SafetyCopyRecord) {
 /// Delete a copy's file and record, leaving its key alone.
 fn drop_record(config_dir: &Path, record: &SafetyCopyRecord) {
     remove_file(&copy_path(config_dir, record));
-    let index: Vec<SafetyCopyRecord> = read_index(config_dir)
-        .into_iter()
-        .filter(|r| r.id != record.id)
-        .collect();
-    if let Err(e) = write_index(config_dir, &index) {
+    let written = {
+        let _writing = hold(&INDEX_WRITES);
+        let index: Vec<SafetyCopyRecord> = read_index(config_dir)
+            .into_iter()
+            .filter(|r| r.id != record.id)
+            .collect();
+        write_index(config_dir, &index)
+    };
+    if let Err(e) = written {
         warn!("Could not update the list of safety copies: {e:#}");
     }
     info!(file = %record.file_name, "Removed a restore safety copy");
@@ -294,6 +316,7 @@ fn drop_record(config_dir: &Path, record: &SafetyCopyRecord) {
 /// Delete every queued key the slots can reach; keep the rest queued.
 fn run_key_cleanup(config_dir: &Path, keys: &dyn SafetyKeys) {
     let path = safety_dir(config_dir).join(KEY_CLEANUP_FILE);
+    let _writing = hold(&KEY_CLEANUP_WRITES);
     let Some(ids) = read_json::<Vec<String>>(&path) else {
         return;
     };
@@ -484,9 +507,12 @@ pub(super) fn create(
         credentials: has_credentials,
     };
     // Listed first, so a crash below never leaves an untracked copy or key.
-    let mut index = read_index(config_dir);
-    index.push(record.clone());
-    write_index(config_dir, &index).map_err(|e| not_saved(format!("{e:#}")))?;
+    {
+        let _writing = hold(&INDEX_WRITES);
+        let mut index = read_index(config_dir);
+        index.push(record.clone());
+        write_index(config_dir, &index).map_err(|e| not_saved(format!("{e:#}")))?;
+    }
     let slot = keys.slot(&record.id);
     if let Err(e) = slot.write(&passphrase) {
         // No key was kept, so there is none to delete.
