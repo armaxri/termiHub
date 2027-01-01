@@ -6,7 +6,6 @@ use std::collections::HashSet;
 
 use super::safety_copy::{self, SafetyCopyRecord, SafetyKeys as _, INDEX_FILE, SAFETY_DIR};
 use super::tests_safety_copy::Keys;
-use crate::credential::biometric_slot::SecretSlot as _;
 
 const COPIES: usize = 24;
 const DROPPED: usize = 16;
