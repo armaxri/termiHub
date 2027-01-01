@@ -579,6 +579,22 @@ impl PluginManager {
         Ok(())
     }
 
+    /// Run `change` on the native-plugin trust store under the manager's lock
+    /// (#10041), so two writers of `native-plugin-trust.json` cannot load the
+    /// same copy and save over each other's change. The store is loaded after
+    /// the lock is taken.
+    ///
+    /// `change` must not call back into a locking method of this manager
+    /// (`enable`, `load_enabled_plugins`, …): the lock is not re-entrant.
+    pub fn update_native_trust<R>(
+        &self,
+        change: impl FnOnce(&mut super::native_trust::NativeTrustStore) -> R,
+    ) -> R {
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut store = super::native_trust::NativeTrustStore::load(&self.root);
+        change(&mut store)
+    }
+
     /// Install a plugin from a `.termihub-plugin` package.
     ///
     /// Validates the package (format + API compatibility), extracts it into
@@ -2904,6 +2920,45 @@ mod tests {
             "other plugins keep their trust"
         );
         assert!(trust.is_native_enabled(), "the global switch is untouched");
+    }
+
+    /// #10041: trust writes on several threads at once each keep their change;
+    /// none saves an older copy of `native-plugin-trust.json` over another.
+    #[test]
+    fn parallel_native_trust_writes_keep_every_change() {
+        let (mgr, tmp) = manager();
+        let pkg = make_package(tmp.path(), &manifest_json("p", "1.0"), &[]);
+        mgr.install(&pkg, true, false).unwrap();
+        let binding = crate::plugin::TrustBinding::new("hash", &mgr.get("p").unwrap().manifest);
+        mgr.update_native_trust(|s| s.acknowledge("doomed", &binding))
+            .unwrap();
+        const WRITERS: usize = 12;
+        let barrier = std::sync::Barrier::new(WRITERS + 2);
+        std::thread::scope(|scope| {
+            for i in 0..WRITERS {
+                let (mgr, binding, barrier) = (&mgr, &binding, &barrier);
+                scope.spawn(move || {
+                    barrier.wait();
+                    mgr.update_native_trust(|s| s.acknowledge(&format!("p{i}"), binding))
+                        .unwrap();
+                });
+            }
+            scope.spawn(|| {
+                barrier.wait();
+                mgr.update_native_trust(|s| s.set_native_enabled(true))
+                    .unwrap();
+            });
+            scope.spawn(|| {
+                barrier.wait();
+                mgr.update_native_trust(|s| s.revoke("doomed")).unwrap();
+            });
+        });
+        let trust = crate::plugin::NativeTrustStore::load(mgr.root());
+        for i in 0..WRITERS {
+            assert!(trust.ack(&format!("p{i}")).is_some(), "p{i} was lost");
+        }
+        assert!(trust.ack("doomed").is_none(), "the revoke was lost");
+        assert!(trust.is_native_enabled(), "the switch was lost");
     }
 
     /// #4419: a listed native plugin carries the trust binding the Settings
