@@ -27,6 +27,7 @@ import { TransferRows } from "./TransferRows";
 import { TransferBulkControls } from "./TransferBulkControls";
 import { useDiscardPartialConfirm } from "./useDiscardPartialConfirm";
 import { focusTransferIndicatorWhenShown } from "./TransferQueueIndicator";
+import { useTransferPanelResize } from "./useTransferPanelResize";
 
 // The row order is shared with every transfer list (#9287).
 export { retryableFailedRows, sortQueueRows, sortTransferRows } from "./transferRowOrder";
@@ -36,6 +37,10 @@ export { retryableFailedRows, sortQueueRows, sortTransferRows } from "./transfer
  * into the status-bar indicator (#5625).
  */
 export const TRANSFER_PANEL_AUTO_COLLAPSE_MS = 3000;
+
+/** What the panel's top edge does (#10046), worded like the split handle's hint. */
+const RESIZE_HANDLE_HINT =
+  "Drag to resize, double-click to switch between the default and the largest size. When focused, the arrow keys resize it.";
 
 /**
  * Collapse the panel once its work is done (#5625): a moment after every
@@ -137,6 +142,8 @@ export function TransferQueue() {
   const panel = useRef<HTMLElement | null>(null);
   // Whether focus is in the panel: the auto-collapse waits for it to leave.
   const [focusInside, setFocusInside] = useState(false);
+  // The panel's top edge sizes its list (#10046).
+  const resize = useTransferPanelResize();
 
   useAutoCollapse(entries, minimized, setMinimized, panel, focusInside);
 
@@ -191,6 +198,14 @@ export function TransferQueue() {
       }}
       {...TOAST_AVOID_PROPS}
     >
+      {/* The shared resize handle on the panel's top edge (#10046). */}
+      <Tooltip content={RESIZE_HANDLE_HINT} side="top">
+        <div
+          className={`resize-handle transfer-queue__resize-handle${resize.isResizing ? " resize-handle--active" : ""}`}
+          data-testid="transfer-queue-resize-handle"
+          {...resize.handleProps}
+        />
+      </Tooltip>
       <div className="transfer-queue__header">
         <ArrowDownUp size={ICON_SIZE.xs} />
         <span className="transfer-queue__title">Transfers</span>
@@ -234,6 +249,7 @@ export function TransferQueue() {
         className="transfer-queue__list"
         testId="transfer-queue-list"
         listRef={setList}
+        maxHeight={resize.listMaxHeight}
       />
 
       <div className="transfer-queue__footer">
