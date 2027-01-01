@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional
 
 import pytest
 
+from termihub_harness import fixtures as fx
 from termihub_harness import stress_cargo as sc
 from termihub_harness import stress_load as sl
 from termihub_harness import stress_repeat as sr
@@ -166,6 +167,25 @@ def test_a_kept_failure_gets_its_send_input_lines(tmp_path: Path) -> None:
     text = (out / "repeat-002" / "send-input.txt").read_text(encoding="utf-8")
     assert "bytes=echo X\\r" in text and "INFO other" not in text
     assert not (out / "repeat-001").exists()
+
+
+def test_every_session_shares_the_fixtures_without_reaping(tmp_path: Path) -> None:
+    """#10031: a fresh session's reap removed the shard's fixtures, and two
+    xdist workers reaping at once raced on the fixed container names."""
+    seen: List[Optional[str]] = []
+    inner = _fake_runner(["passed", "passed"])
+
+    def runner(
+        cmd: List[str], env: Dict[str, str], log: Path, timeout: float
+    ) -> Optional[int]:
+        seen.append(env.get(fx.NO_REAP_ENV))
+        return inner(cmd, env, log, timeout)
+
+    rc = sr.run(
+        sr.RunConfig(selection=["x"], repeat=2, out=tmp_path / "out"), runner=runner
+    )
+    assert rc == 0
+    assert seen == ["1", "1"]
 
 
 def test_a_hung_session_counts_as_a_failed_repeat(tmp_path: Path) -> None:

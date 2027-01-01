@@ -19,6 +19,7 @@ TCP port** — the same signal the Rust integration tests use.
 from __future__ import annotations
 
 import dataclasses
+import filecmp
 import hashlib
 import os
 import platform
@@ -521,6 +522,20 @@ _APP_CHECKOUT_LABEL = "com.termihub.checkout"
 #: containers *this* run just created — preserving warm within-run reuse.
 _reaped_projects: set[tuple[str, str]] = set()
 
+#: Set to ``1`` to skip the pre-run reap (#10031). For a caller that owns the
+#: fixtures across many pytest sessions: the stress driver
+#: (``termihub_harness.stress_repeat``) runs every repeat as a fresh session
+#: against fixtures its CI job brought up once. Each session's first bring-up
+#: would otherwise remove them, and with ``--workers 2`` the two worker
+#: processes reap and recreate the same fixed-name containers at the same time
+#: ("container name ... is already in use").
+NO_REAP_ENV = "TERMIHUB_FIXTURES_NO_REAP"
+
+
+def _reap_disabled() -> bool:
+    """Whether :data:`NO_REAP_ENV` turns the pre-run reap off."""
+    return os.environ.get(NO_REAP_ENV, "").strip().lower() in ("1", "true", "yes")
+
 
 def _containers_with_label(runtime: str, label_selector: str) -> list[str]:
     """Names of containers (any state) matching a single ``label=…`` selector.
@@ -632,7 +647,7 @@ def _reap_stale_fixtures_once(runtime: str, project: str) -> None:
     current run created in an earlier suite.
     """
     key = (runtime, project)
-    if key in _reaped_projects:
+    if key in _reaped_projects or _reap_disabled():
         return
     _reaped_projects.add(key)
     reap_stale_fixtures(project, runtime=runtime)
@@ -1467,7 +1482,11 @@ def stage_remote_agent_binary(*, build_timeout: float = 1500.0) -> Path:
             f"agent binary still missing after build: {built}"
         )
     staged = _REMOTE_AGENT_BUILD_CONTEXT / "termihub-agent"
-    shutil.copy2(built, staged)
+    # Copy only when the staged binary differs (#10031): parallel sessions (two
+    # xdist workers, or a session while a prebuilt image is in use) would
+    # otherwise rewrite the file under a concurrent ``compose build`` of it.
+    if not (staged.is_file() and filecmp.cmp(built, staged, shallow=False)):
+        shutil.copy2(built, staged)
     staged.chmod(0o755)
     return staged
 
