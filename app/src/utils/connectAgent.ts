@@ -22,6 +22,13 @@ export interface ConnectAgentDeps {
   connectRemoteAgent: (agentId: string, password?: string) => Promise<void>;
   /** The store is usable and the attempt begins. */
   onAttempt?: () => void;
+  /**
+   * A key passphrase the caller already knows: the one a key made with
+   * "Generate new key…" in the agent's editor was given (#10069, as #7075 for
+   * SSH). Used for key sign-in as is: no store lookup, no prompt, never saved
+   * from here.
+   */
+  knownKeyPassphrase?: string;
 }
 
 /**
@@ -45,9 +52,14 @@ async function keepPassword(agent: RemoteAgentDefinition, typed: string): Promis
  */
 export async function connectAgentWithCredentials(
   agent: RemoteAgentDefinition,
-  { requestPassword, connectRemoteAgent, onAttempt }: ConnectAgentDeps
+  { requestPassword, connectRemoteAgent, onAttempt, knownKeyPassphrase }: ConnectAgentDeps
 ): Promise<boolean> {
   const { config } = agent;
+  if (knownKeyPassphrase && config.authMethod === "key") {
+    onAttempt?.();
+    await connectRemoteAgent(agent.id, knownKeyPassphrase);
+    return true;
+  }
   // Unlock first: on success the stored credential resolves below.
   const proceed = await ensureCredentialStoreUnlocked({
     authMethod: config.authMethod,
