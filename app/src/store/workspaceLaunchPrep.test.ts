@@ -44,8 +44,8 @@ function agent(
   };
 }
 
-function ssh(id: string, config: Record<string, unknown>): SavedConnection {
-  return { id, name: id, config: { type: "ssh", config }, folderId: null } as SavedConnection;
+function ssh(id: string, config: Record<string, unknown>, type = "ssh"): SavedConnection {
+  return { id, name: id, config: { type, config }, folderId: null } as SavedConnection;
 }
 
 /** One group whose tabs reference the given agents and connections. */
@@ -202,6 +202,77 @@ describe("resolveStoredCredentials (#9800)", () => {
     });
     expect(out.slice(1)).toEqual([noSecret, noAuth, unreferenced]);
     expect(resolveCredential).toHaveBeenCalledTimes(2);
+  });
+});
+
+// FTP, RDP and VNC have no auth method: they sign in with their password, so
+// "Save credentials" reads it on a workspace launch like a sidebar connect (#10060).
+describe("passwords of types without an auth method (#10060)", () => {
+  const stored = (id: unknown) =>
+    Promise.resolve<CredentialResolution>({
+      password: `pw-${String(id)}`,
+      usedStoredCredential: true,
+      credentialType: "password",
+    });
+
+  it("injects the saved password of FTP, RDP and VNC connections", async () => {
+    resolveCredential.mockImplementation(stored);
+    const conns = ["ftp", "rdp", "vnc"].map((type) =>
+      ssh(type, { host: "h", savePassword: true }, type)
+    );
+
+    const out = await resolveStoredCredentials(conns, new Set(["ftp", "rdp", "vnc"]));
+
+    expect(out.map((c) => c.config.config.password)).toEqual(["pw-ftp", "pw-rdp", "pw-vnc"]);
+    for (const type of ["ftp", "rdp", "vnc"]) {
+      expect(resolveCredential).toHaveBeenCalledWith(type, "password", true, undefined, undefined);
+    }
+  });
+
+  it("reads nothing with Save credentials off or for an anonymous FTP login", async () => {
+    resolveCredential.mockImplementation(stored);
+    const conns = [
+      ssh("ftp", { host: "h" }, "ftp"),
+      ssh("rdp", { host: "h", savePassword: false }, "rdp"),
+      ssh("vnc", { host: "h" }, "vnc"),
+      ssh("anon", { host: "h", anonymous: true, savePassword: true }, "ftp"),
+    ];
+
+    const out = await resolveStoredCredentials(conns, new Set(["ftp", "rdp", "vnc", "anon"]));
+
+    expect(out).toEqual(conns);
+    expect(resolveCredential).not.toHaveBeenCalled();
+  });
+
+  it("unlocks a locked store once for a saved FTP/RDP/VNC password", async () => {
+    resolveCredential.mockImplementation(stored);
+    seedConnectionsRegion({
+      connections: [
+        ssh("ftp", { host: "h", savePassword: true }, "ftp"),
+        ssh("vnc", { host: "h", savePassword: true }, "vnc"),
+      ],
+    });
+    const s = store({ credentialStoreStatus: LOCKED });
+
+    const prepared = await prepareWorkspaceLaunch(groups([], ["ftp", "vnc"]), () => s);
+
+    expect(s.requestUnlock).toHaveBeenCalledTimes(1);
+    expect(prepared!.connections.map((c) => c.config.config.password)).toEqual([
+      "pw-ftp",
+      "pw-vnc",
+    ]);
+  });
+
+  it("does not ask to unlock for an anonymous FTP login", async () => {
+    seedConnectionsRegion({
+      connections: [ssh("anon", { host: "h", anonymous: true, savePassword: true }, "ftp")],
+    });
+    const s = store({ credentialStoreStatus: LOCKED });
+
+    await prepareWorkspaceLaunch(groups([], ["anon"]), () => s);
+
+    expect(s.requestUnlock).not.toHaveBeenCalled();
+    expect(resolveCredential).not.toHaveBeenCalled();
   });
 });
 
