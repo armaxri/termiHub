@@ -93,8 +93,10 @@ type can use one. The `${VAR}` hint sits once, at the first field that expands i
 - **Remote agent** — Attach to a `termihub-agent` for background sessions on a headless server. Experimental; enable **Settings → General → Allow experimental features** to use it. An agent is not a connection type: you add it in its own **Remote agents** section (see [Set up a remote agent](#set-up-a-remote-agent)), then create connections on it. The agent hosts a subset of the connection types; see [Connection Types on a Remote Agent](#connection-types-on-a-remote-agent).
 
 **FTP / FTPS details.** Choose the **TLS mode**: **None (plain FTP)**, **Explicit (STARTTLS)** or
-**Implicit** (the port switches to 990), right under the host and port. **Use anonymous login**
-hides the username and password. Under **FTP options**, pick passive or active mode, binary or
+**Implicit** (the port switches to 990), right under the host and port; a warning under it says
+that plain FTP is cleartext, and it goes away once you choose FTPS. **Use anonymous login**
+hides the username, password and **Save credentials**. With **Save credentials** on, the password
+is kept in your saved passwords and the next connect does not ask, as for SSH. Under **FTP options**, pick passive or active mode, binary or
 ASCII transfers and an initial folder; the collapsed **Advanced** group holds the connect timeout
 and a keep-alive interval (0 turns it off). An FTP connection opens straight into the file
 browser; it has no terminal. Before a plain-FTP connect, an **Insecure connection** dialog says

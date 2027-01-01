@@ -344,7 +344,9 @@ distinct from the SFTP browser and from the embedded FTP **server** (see [Servic
 - Anonymous login sends the user `anonymous` with the password `anonymous@termihub`; the editor
   then hides the username and password fields.
 - Passwords resolve through the credential store like SSH and never reach `connections.json` or
-  logs. A plain-FTP connection shows an insecure-connection warning first
+  logs. The schema has the shared `savePassword` row (hidden for anonymous login): on, a typed
+  password is kept in the store on Save and read back at connect; off, it is used for that
+  connect only. A plain-FTP connection shows an insecure-connection warning first
   (`app/src/utils/ftpSecurity.ts`), with FTPS offered.
 - Registered on the desktop and the agent, so an agent-hosted FTP connection uses the same
   backend.

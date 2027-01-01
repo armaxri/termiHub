@@ -162,7 +162,10 @@ export async function resolveConnectSecret({
   const credentialType: PasswordPromptKind = keyPrompt ? "key_passphrase" : "password";
   const host = (settings[promptInfo.hostKey] as string) ?? "";
   const username = (settings[promptInfo.usernameKey] as string) ?? "";
-  const authMethod = settings.authMethod as string | undefined;
+  // A type without an auth method (FTP, VNC, RDP) signs in with its password:
+  // its "Save credentials" reads the stored password like SSH's (#10054).
+  const authMethod =
+    (settings.authMethod as string | undefined) || (keyPrompt ? undefined : "password");
 
   const credentialRef =
     typeof settings.credentialRef === "string" && settings.credentialRef.trim()

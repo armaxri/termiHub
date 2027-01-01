@@ -16,6 +16,7 @@ import { CONNECTING_TIMEOUT_MS } from "@/utils/connectTimeout";
 import { getAllLeaves } from "@/utils/panelTree";
 import { layoutState } from "@/test/layoutState";
 import { checkA11y } from "@/test/axe";
+import { holdGraphicalSecretUntilConnected } from "@/utils/graphicalSecretOnceConnected";
 
 /** How often "Connection aborted" is on screen, and in the live announcement. */
 function timesShown(root: Element | null | undefined): number {
@@ -85,6 +86,41 @@ function addFileBrowserTab(connectionId?: string): string {
       { contentType: "file-browser", connectionId }
     );
 }
+
+describe("FileBrowserTab — a password typed at connect (#10054)", () => {
+  it("writes the held Save only once the session is up", async () => {
+    const tabId = addFileBrowserTab("Work/ftp");
+    const persist = vi.fn(() => Promise.resolve());
+    const outcome = holdGraphicalSecretUntilConnected(tabId, persist);
+
+    await act(async () => {
+      root.render(React.createElement(FileBrowserTab, { tabId, isVisible: true }));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await expect(outcome).resolves.toBe("persisted");
+    expect(persist).toHaveBeenCalledOnce();
+  });
+
+  it("drops the held Save when the connect fails", async () => {
+    mockedCreateTerminal.mockRejectedValueOnce({ code: "auth_failed", message: "530 Login" });
+    const tabId = addFileBrowserTab("Work/ftp");
+    const persist = vi.fn(() => Promise.resolve());
+    const outcome = holdGraphicalSecretUntilConnected(tabId, persist);
+
+    await act(async () => {
+      root.render(React.createElement(FileBrowserTab, { tabId, isVisible: true }));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await expect(outcome).resolves.toBe("discarded");
+    expect(persist).not.toHaveBeenCalled();
+  });
+});
 
 describe("FileBrowserTab", () => {
   it("names the saved connection the tab was opened from (#3876)", async () => {

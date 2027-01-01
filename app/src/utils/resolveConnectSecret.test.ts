@@ -92,6 +92,42 @@ describe("resolveConnectSecret", () => {
     expect(requestPassword).not.toHaveBeenCalled();
   });
 
+  it("uses the stored password of a type without an auth method, like FTP (#10054)", async () => {
+    const ftpSchema = {
+      groups: [
+        {
+          key: "auth",
+          label: "Authentication",
+          fields: [
+            { key: "host", label: "Host", fieldType: { type: "text" }, required: true },
+            { key: "username", label: "User", fieldType: { type: "text" }, required: false },
+            {
+              key: "password",
+              label: "Password",
+              fieldType: { type: "password" },
+              required: false,
+              visibleWhen: { field: "anonymous", equals: false },
+            },
+          ],
+        },
+      ],
+    } as unknown as SettingsSchema;
+    mockedResolve.mockResolvedValue({
+      password: "stored-pw",
+      usedStoredCredential: true,
+      credentialType: "password",
+    });
+    const r = await resolveConnectSecret({
+      schema: ftpSchema,
+      settings: { host: "ftp.example", username: "u", anonymous: false, savePassword: true },
+      connectionId: "c1",
+      requestPassword,
+    });
+    expect(mockedResolve).toHaveBeenCalledWith("c1", "password", true, undefined, undefined);
+    expect(r).toMatchObject({ status: "resolved", secret: "stored-pw", source: "stored" });
+    expect(requestPassword).not.toHaveBeenCalled();
+  });
+
   it("returns none for an unencrypted key", async () => {
     mockedKeyEncrypted.mockResolvedValue(false);
     const r = await resolveConnectSecret({
