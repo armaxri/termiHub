@@ -1567,6 +1567,16 @@ impl SessionManager {
         let output_rx = connection.subscribe_output();
         let alive = Arc::new(AtomicBool::new(true));
         let flow = OutputBudget::new();
+        // Hold the output until the desktop attaches (#10027). The desktop
+        // routes a session's `connection.output` only once `connection.create`
+        // answered and it registered the session, and drops output for a
+        // session it does not know. A telnet server's greeting arrives the
+        // moment the connect does, so forwarding it now raced that answer and
+        // the tab never showed the login prompt. Held here, it waits in the
+        // backend's bounded channel; the attach that follows the desktop's
+        // registration resumes the pump (see `reattach_held`), as a session
+        // daemon replays its buffer on attach.
+        flow.set_paused(true);
         let output_task = spawn_output_forwarder(
             output_rx,
             session_id.to_string(),
@@ -2314,7 +2324,8 @@ impl SessionManager {
                     connection, flow, ..
                 } => {
                     // In-process connections always forward output; a pause left
-                    // by the previous desktop does not carry over (#4416).
+                    // by the previous desktop does not carry over (#4416), and
+                    // the hold from `create` ends here (#10027).
                     flow.resume();
                     // An auto-login that already gave up is told to every desktop
                     // that attaches, as a session daemon does (#8761, #9622).
@@ -6028,6 +6039,8 @@ mod tests {
             )
             .await
             .expect("create the telnet session");
+        // The desktop attaches once it registered the session (#10027).
+        mgr.attach(&snapshot.id).await.expect("attach");
         close_tx.send(()).expect("signal the server to close");
         server.join().expect("server thread");
 
