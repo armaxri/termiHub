@@ -71,18 +71,8 @@
   border-color: var(--color-error);
 }
 
-.split-view__resize-handle {
-  background-color: var(--resize-handle-color);
-  transition: background-color var(--transition-normal);
-}
-
-.split-view__resize-handle[aria-orientation="vertical"] {
-  width: var(--resize-handle-width);
-}
-
-.split-view__resize-handle[aria-orientation="horizontal"] {
-  height: var(--resize-handle-width);
-}
+/* A divider's look, keys and double-click are the shared `.resize-handle`
+   (App.css; docs/design-system.md, "Resize handles", #10050). */
 
 /* Top/bottom split (#189, MT-UI-15): every panel below a horizontal separator gets
    the same 1px divider line its left edge carries, so stacked panels are visibly
@@ -91,12 +81,6 @@
   + [data-panel]
   .split-view__panel-content {
   border-top: 1px solid var(--panel-border);
-}
-
-.split-view__resize-handle:hover,
-.split-view__resize-handle:focus-visible,
-.split-view__resize-handle[data-separator="active"] {
-  background-color: var(--resize-handle-hover-color);
 }
 
 /* Panel zoom overlay: the head and body of a full-size Modal (#4329). */

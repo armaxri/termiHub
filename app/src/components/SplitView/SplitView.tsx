@@ -927,7 +927,9 @@ function SplitChild({
         >
           <TooltipSeparator
             id={`split-view-resize-handle-${id}`}
-            className="split-view__resize-handle"
+            // The app's one handle look (#10050): `.resize-handle`, as the
+            // sidebar's and the Transfers panel's edges wear it.
+            className="resize-handle split-view__resize-handle"
             data-testid={`split-view-resize-handle-${id}`}
             aria-label={handleLabel}
             // The library's own double-click resets a panel to its mount size;

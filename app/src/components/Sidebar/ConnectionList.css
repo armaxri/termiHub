@@ -50,32 +50,16 @@
   flex: 0 0 auto;
 }
 
-/* Resize handle between sidebar sections */
+/* The separator between the Saved and Remote agents sections: the app's shared
+   `.resize-handle` (App.css, #10050) while both are expanded. The line between
+   the sections is the lower section's own top border, as a split panel's is,
+   so it stays when the handle is not resizable. */
 .connection-list__resize-handle {
-  height: 1px;
-  background-color: var(--border-primary);
   flex-shrink: 0;
-  position: relative;
-  transition: background-color var(--transition-fast);
 }
 
-.connection-list__resize-handle--resizable {
-  cursor: ns-resize;
-}
-
-.connection-list__resize-handle::before {
-  content: "";
-  position: absolute;
-  top: -3px;
-  bottom: -3px;
-  left: 0;
-  right: 0;
-}
-
-.connection-list__resize-handle--resizable:hover,
-.connection-list__resize-handle--resizable:focus-visible,
-.connection-list__resize-handle--active {
-  background-color: var(--resize-handle-hover-color);
+.connection-list__remote-agents--divided {
+  border-top: 1px solid var(--border-primary);
 }
 
 .connection-list__tree {

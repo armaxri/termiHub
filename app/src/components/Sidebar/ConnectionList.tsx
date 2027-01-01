@@ -2018,18 +2018,19 @@ function ConnectionListView() {
     () => buildExpandedIndexMap(outerSectionsExpanded),
     [outerSectionsExpanded]
   );
+  const outerConnIdx = outerExpandedIndexMap[0];
+  const outerRemoteIdx = outerExpandedIndexMap[1];
+  // The separator is the shared resize handle (#10050), only while both
+  // sections are expanded and side by side.
   const {
     flexValues: outerFlexValues,
     handleProps: outerHandleProps,
+    isResizing: outerResizing,
     sectionRefs: outerSectionRefs,
-  } = useSectionResize(outerExpandedCount);
-  const outerConnIdx = outerExpandedIndexMap[0];
-  const outerRemoteIdx = outerExpandedIndexMap[1];
-  const outerResizeProps =
-    outerConnIdx >= 0 && outerRemoteIdx >= 0 && outerRemoteIdx === outerConnIdx + 1
-      ? outerHandleProps(outerConnIdx)
-      : {};
-  const isOuterResizable = "onMouseDown" in outerResizeProps;
+  } = useSectionResize(
+    outerExpandedCount,
+    outerRemoteIdx >= 0 && outerRemoteIdx === outerConnIdx + 1 ? outerConnIdx : -1
+  );
 
   // One filter for saved and agent connections. Remote Agents search
   // (#2485): the query narrows *which* agents render, not
@@ -2272,16 +2273,20 @@ function ConnectionListView() {
             {experimental && (
               <>
                 <div
-                  className={`connection-list__resize-handle${isOuterResizable ? " connection-list__resize-handle--resizable" : ""}`}
+                  className={
+                    outerHandleProps
+                      ? `resize-handle connection-list__resize-handle${outerResizing ? " resize-handle--active" : ""}`
+                      : "connection-list__resize-handle"
+                  }
                   data-testid="sidebar-outer-separator"
                   style={savedHidden || agentsHidden ? { display: "none" } : undefined}
-                  {...outerResizeProps}
+                  {...outerHandleProps}
                 />
                 <div
                   ref={(el) => {
                     if (outerRemoteIdx >= 0) outerSectionRefs.current[outerRemoteIdx] = el;
                   }}
-                  className="connection-list__remote-agents"
+                  className={`connection-list__remote-agents${savedHidden ? "" : " connection-list__remote-agents--divided"}`}
                   style={
                     agentsHidden
                       ? { display: "none" }

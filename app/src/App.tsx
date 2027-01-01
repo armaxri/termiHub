@@ -440,7 +440,7 @@ function App() {
                 <Sidebar width={sidebarWidth} />
                 {!sidebarCollapsed && (
                   <div
-                    className={`sidebar-resize-handle${isResizing ? " sidebar-resize-handle--active" : ""}`}
+                    className={`resize-handle${isResizing ? " resize-handle--active" : ""}`}
                     data-testid="sidebar-resize-handle"
                     {...handleProps}
                   />
@@ -455,7 +455,7 @@ function App() {
               <>
                 {!sidebarCollapsed && (
                   <div
-                    className={`sidebar-resize-handle${isResizing ? " sidebar-resize-handle--active" : ""}`}
+                    className={`resize-handle${isResizing ? " resize-handle--active" : ""}`}
                     data-testid="sidebar-resize-handle"
                     {...handleProps}
                   />
