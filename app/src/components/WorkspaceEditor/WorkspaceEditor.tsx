@@ -3,6 +3,7 @@ import { ITEM_DESCRIPTION_MAX_LENGTH, normalizeItemDescription } from "@/utils/i
 import { Pencil, Plus, X } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useEditorSave } from "@/hooks/useEditorSave";
+import { saveShortcutTooltip, useSaveShortcut } from "@/hooks/useSaveShortcut";
 import { EDITOR_SAVE_UNAVAILABLE, SAVE_NEEDS_FIELDS } from "@/utils/editorSave";
 import { useLayoutRenderTree } from "@/store/layoutSelectors";
 import { WorkspaceEditorMeta } from "@/types/terminal";
@@ -430,6 +431,10 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
     return handleSave();
   }, [canSave, refuseSave, unloadedExisting, handleSave]);
 
+  // Cmd/Ctrl+S clicks Save from any field, as in every tab editor (#10061).
+  const saveButtonRef = useRef<HTMLButtonElement>(null);
+  const handleKeyDown = useSaveShortcut(useCallback(() => saveButtonRef.current?.click(), []));
+
   /**
    * Why Save cannot save, in the connection editor's words (#8955): a missing
    * name is "Still needed: a name" with its link, a taken one is said in full.
@@ -630,6 +635,7 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
       <ServiceEditorShell
         testId="workspace-editor"
         isVisible
+        onKeyDown={handleKeyDown}
         title={meta.workspaceId ? "Edit workspace" : "New workspace"}
         // Why Save is refused once clicked; a missing name is said before (#8955).
         note={
@@ -648,11 +654,13 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
               Cancel
             </Button>
             <Button
+              ref={saveButtonRef}
               variant="primary"
               // A missing or taken name is shown on the field, not as an error toast.
               onClick={requestSave}
               aria-disabled={!canSave}
               data-invalid={!canSave || undefined}
+              tooltip={saveShortcutTooltip("Save")}
               data-testid="workspace-save-btn"
             >
               Save

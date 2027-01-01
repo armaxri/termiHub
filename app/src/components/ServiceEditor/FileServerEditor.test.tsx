@@ -229,6 +229,25 @@ describe("a new one", () => {
     expect(actions.closeTab).toHaveBeenCalled();
   });
 
+  it("is saved, not started, by Ctrl+S from any field (#10061)", async () => {
+    await render();
+    type("root", "/srv/fw");
+    const root = field("root") as HTMLInputElement;
+    act(() => root.focus());
+    const ev = new KeyboardEvent("keydown", {
+      key: "s",
+      code: "KeyS",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => void root.dispatchEvent(ev));
+    await flushAsync();
+    expect(ev.defaultPrevented).toBe(true);
+    expect(saved().rootDirectory).toBe("/srv/fw");
+    expect(actions.startEmbeddedServer).not.toHaveBeenCalled();
+  });
+
   it("says when it did not start, and when it was not saved", async () => {
     actions.startEmbeddedServer.mockRejectedValueOnce(new Error("no"));
     await render();

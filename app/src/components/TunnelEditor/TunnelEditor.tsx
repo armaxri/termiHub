@@ -32,6 +32,7 @@ import { StillNeededMessage } from "@/components/ui/StillNeededMessage";
 import { leaveUnsavedDialog, unsavedSaveBlocked } from "@/components/ui/unsavedSaveBlocked";
 import { saveUnlessRefused, useRefusedSave } from "@/components/ui/useRefusedSave";
 import { useEditorKeyboard } from "@/hooks/useEditorKeyboard";
+import { saveShortcutTooltip } from "@/hooks/useSaveShortcut";
 import { useServiceContext } from "@/hooks/useServiceContext";
 import { useServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
 import {
@@ -624,9 +625,12 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
   // Enter (from a single-line field) runs the primary action; Escape cancels.
   // While invalid, Enter goes through the same guard as the button and focuses
   // the first invalid field instead of saving.
+  // The footer's Save while Save and start is primary; Cmd/Ctrl+S clicks Save (#10061).
+  const saveButtonRef = useRef<HTMLButtonElement>(null);
   const handleKeyDown = useEditorKeyboard({
     onSubmit: () => primaryButtonRef.current?.click(),
     onCancel: tab.cancel,
+    onSave: () => (saveAndStartIsPrimary ? saveButtonRef : primaryButtonRef).current?.click(),
   });
 
   const saveAndStartButton = (
@@ -647,16 +651,18 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
       )}
     </Button>
   );
+  const saveLabel = t(active ? "service.editor.saveLater" : "service.editor.save");
   const saveButton = (
     <Button
-      ref={saveAndStartIsPrimary ? undefined : primaryButtonRef}
+      ref={saveAndStartIsPrimary ? saveButtonRef : primaryButtonRef}
       variant={saveAndStartIsPrimary ? "secondary" : "primary"}
       onClick={() => handleSave(false)}
       aria-disabled={!canSave || whileRunning?.canSave === false}
       data-invalid={!canSave || undefined}
+      tooltip={saveShortcutTooltip(saveLabel)}
       data-testid="tunnel-editor-save"
     >
-      {t(active ? "service.editor.saveLater" : "service.editor.save")}
+      {saveLabel}
     </Button>
   );
 
