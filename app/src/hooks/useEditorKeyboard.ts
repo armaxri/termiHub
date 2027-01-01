@@ -1,5 +1,6 @@
 import { useCallback, type KeyboardEvent } from "react";
 import { isImeComposing } from "../utils/imeComposition";
+import { commitFieldThen, handleSaveShortcut } from "./useSaveShortcut";
 
 /** Input `type`s that submit on Enter — single-line free-text entry only. */
 const TEXT_ENTRY_TYPES = new Set(["text", "number", "password", "email", "search", "tel", "url"]);
@@ -10,6 +11,13 @@ export interface EditorKeyboardOptions {
   onSubmit: () => void;
   /** Dismiss/cancel the form (Escape). */
   onCancel: () => void;
+  /**
+   * Run the editor's Save (not its primary action when that is "Save and
+   * connect"): the app's Save shortcut, Cmd+S / Ctrl+S, from any field
+   * (#10061). Should click the Save button, so a refused Save gives the same
+   * feedback as a click. Without it the shortcut is left alone.
+   */
+  onSave?: () => void;
   /**
    * When `false`, Enter is a no-op (mirrors a disabled primary button). Escape
    * still cancels. Defaults to `true`.
@@ -31,8 +39,10 @@ function isTextEntry(target: EventTarget | null): target is HTMLInputElement {
 
 /**
  * Standard keyboard behaviour for the tab-based editors (Connection, Tunnel):
- * **Enter** from a single-line text input runs the primary action and
- * **Escape** cancels. Multi-line (`<textarea>`), non-text inputs (checkbox,
+ * **Enter** from a single-line text input runs the primary action,
+ * **Escape** cancels, and the Save shortcut runs `onSave` from any field (see
+ * `handleSaveShortcut`). Before Enter or Save acts, the focused field is
+ * committed as leaving it would (its blur work, e.g. a Host split, runs first). Multi-line (`<textarea>`), non-text inputs (checkbox,
  * radio, …), and inputs inside an `exemptSelector` container never submit, so
  * list/repeatable fields keep their own Enter semantics. Neither key acts
  * while an IME is composing (see {@link isImeComposing}).
@@ -44,6 +54,7 @@ function isTextEntry(target: EventTarget | null): target is HTMLInputElement {
 export function useEditorKeyboard({
   onSubmit,
   onCancel,
+  onSave,
   canSubmit = true,
   exemptSelector,
 }: EditorKeyboardOptions): (e: KeyboardEvent) => void {
@@ -53,6 +64,7 @@ export function useEditorKeyboard({
       // An IME owns Enter (confirm candidate) and Escape (discard preedit)
       // while composing — including WebKit's post-compositionend keydown (#3767).
       if (isImeComposing(e)) return;
+      if (onSave && handleSaveShortcut(e, onSave)) return;
 
       if (e.key === "Escape") {
         e.preventDefault();
@@ -66,9 +78,9 @@ export function useEditorKeyboard({
         if (exemptSelector && target.closest(exemptSelector)) return;
         if (!canSubmit) return;
         e.preventDefault();
-        onSubmit();
+        commitFieldThen(target, onSubmit);
       }
     },
-    [onSubmit, onCancel, canSubmit, exemptSelector]
+    [onSubmit, onCancel, onSave, canSubmit, exemptSelector]
   );
 }

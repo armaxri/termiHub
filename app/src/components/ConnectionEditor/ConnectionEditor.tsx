@@ -196,6 +196,7 @@ import { NamedCredentialPicker } from "./NamedCredentialPicker";
 import { CREDENTIAL_REF_FIELD } from "@/utils/sharedCredentialMissing";
 import { findLeafByTab } from "@/utils/panelTree";
 import { useEditorKeyboard } from "@/hooks/useEditorKeyboard";
+import { saveShortcutTooltip } from "@/hooks/useSaveShortcut";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import {
@@ -2476,13 +2477,16 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // the user sees highlighted.
   const primaryButtonRef = useRef<HTMLButtonElement>(null);
 
-  // Enter (from a single-line text field) runs the primary action; Escape
-  // cancels. Jump-host list inputs are exempt so Enter there doesn't save the
-  // whole connection.
+  // The footer's Save while Save and connect is primary; otherwise Save is the
+  // primary button. Cmd/Ctrl+S clicks Save either way (#10061).
+  const saveButtonRef = useRef<HTMLButtonElement>(null);
+
+  // Enter (from a single-line text field, jump-host hop fields too, #10056)
+  // runs the primary action; Escape cancels; Cmd/Ctrl+S runs Save.
   const handleKeyDown = useEditorKeyboard({
     onSubmit: () => primaryButtonRef.current?.click(),
     onCancel: handleCancel,
-    exemptSelector: '[data-testid="jump-host-section"]',
+    onSave: () => (saveAndConnectIsPrimary ? saveButtonRef : primaryButtonRef).current?.click(),
   });
 
   // Where the caret starts (#9359), decided once at mount:
@@ -3349,11 +3353,12 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   );
   const saveButton = (
     <Button
-      ref={saveAndConnectIsPrimary ? undefined : primaryButtonRef}
+      ref={saveAndConnectIsPrimary ? saveButtonRef : primaryButtonRef}
       variant={saveAndConnectIsPrimary ? "secondary" : "primary"}
       onClick={() => saveUnlessRefused(canSave, focusFirstInvalidField, handleSave)}
       aria-disabled={!canSave}
       data-invalid={!canSave || undefined}
+      tooltip={saveShortcutTooltip("Save")}
       data-testid="connection-editor-save"
     >
       Save
