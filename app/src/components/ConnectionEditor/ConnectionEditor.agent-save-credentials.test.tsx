@@ -17,6 +17,7 @@ import { ConnectionEditor } from "./ConnectionEditor";
 import { TooltipProvider } from "@/components/ui";
 import type { RemoteAgentDefinition } from "@/types/connection";
 import { DEFAULT_AGENT_SETTINGS } from "@/types/connection";
+import { builtinSshType } from "@/test/builtinSshType";
 
 const toastInfo = vi.fn();
 
@@ -85,6 +86,8 @@ describe("ConnectionEditor — unticking an agent's Save credentials (#6977)", (
     root = createRoot(container);
     resetRuntimeCache();
     useAppStore.setState({
+      // The agent signs in with the SSH type's fields (#10055).
+      connectionTypes: [builtinSshType()],
       credentialStoreStatus: { mode: "master_password", status: "locked" },
     });
     mockedInvoke.mockImplementation((cmd) => {

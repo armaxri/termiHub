@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { AGENT_SCHEMA } from "./agentSchema";
+import { builtinSshSchema } from "@/test/builtinSshType";
+import { agentSchemaFrom } from "./agentSchema";
+
+/** The agent editor's schema: the real SSH sign-in plus the agent's groups (#10055). */
+const AGENT_SCHEMA = agentSchemaFrom(builtinSshSchema());
 import { buildDefaults } from "@/utils/schemaDefaults";
 import type { RemoteAgentConfig } from "@/types/terminal";
 

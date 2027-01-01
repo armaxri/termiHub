@@ -45,6 +45,7 @@ import type { ConnectionTypeInfo } from "@/types/connection";
 import type { SavedConnection, RemoteAgentDefinition } from "@/types/connection";
 import { DEFAULT_AGENT_SETTINGS } from "@/types/connection";
 import type { AgentDefinitionInfo } from "@/services/api";
+import { builtinSshType } from "@/test/builtinSshType";
 
 vi.mock("@/themes", () => ({
   applyTheme: vi.fn(),
@@ -1750,7 +1751,8 @@ describe("ConnectionEditor — Set up SSH agent button", () => {
   // same button under Method, by the same slot.
   it("shows the Set up SSH agent button in a remote agent's editor for SSH agent auth", async () => {
     const addTabSpy = vi.fn();
-    useAppStore.setState({ addTab: addTabSpy });
+    // The agent signs in with the SSH type's fields (#10055).
+    useAppStore.setState({ addTab: addTabSpy, connectionTypes: [builtinSshType()] });
     const agent = makeAgent({
       id: "agent-ssh-agent",
       config: { host: "build.example", port: 22, username: "ops", authMethod: "agent" },
