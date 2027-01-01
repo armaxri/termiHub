@@ -1,7 +1,8 @@
 /**
  * Keyboard-interaction tests for the TunnelEditor (#1341): Enter from a
  * single-line field runs the primary action (Save and start for a new tunnel,
- * #5810), Escape cancels.
+ * #5810), Escape cancels, and Cmd/Ctrl+S runs Save, never Save and start
+ * (#10061).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
@@ -11,6 +12,7 @@ import { seedLayoutState } from "@/test/layoutState";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
 import { TunnelEditor } from "./TunnelEditor";
 import { TooltipProvider } from "@/components/ui";
+import { tooltipOf } from "@/test/tooltip";
 import type { SavedConnection } from "@/types/connection";
 
 vi.mock("@/services/embeddedServerApi", () => ({
@@ -77,6 +79,26 @@ function setValue(el: HTMLInputElement, value: string) {
   });
 }
 
+/** Cmd/Ctrl+S as the platform has it; jsdom's user agent is not a Mac's: Ctrl. */
+function ctrlS(el: HTMLElement): KeyboardEvent {
+  act(() => el.focus());
+  const ev = new KeyboardEvent("keydown", {
+    key: "s",
+    code: "KeyS",
+    ctrlKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  act(() => {
+    el.dispatchEvent(ev);
+  });
+  return ev;
+}
+
+function q(testId: string): HTMLElement | null {
+  return container.querySelector(`[data-testid="${testId}"]`);
+}
+
 setupConnectionsRegion();
 
 describe("TunnelEditor — keyboard interaction (#1341)", () => {
@@ -128,5 +150,30 @@ describe("TunnelEditor — keyboard interaction (#1341)", () => {
     await flush();
     expect(useAppStore.getState().closeTab).toHaveBeenCalledWith(TAB_ID, PANEL_ID);
     expect(useAppStore.getState().saveTunnel).not.toHaveBeenCalled();
+  });
+
+  it("saves without starting on Ctrl+S, though Save and start is primary (#10061)", async () => {
+    render();
+    await flush();
+    setValue(nameInput(), "Dev DB");
+    expect(ctrlS(nameInput()).defaultPrevented).toBe(true);
+    await flush();
+    expect(useAppStore.getState().saveTunnel).toHaveBeenCalledTimes(1);
+    expect(useAppStore.getState().startTunnel).not.toHaveBeenCalled();
+  });
+
+  it("does not save on Ctrl+S while the name is blank, and says so as a click does", async () => {
+    render();
+    await flush();
+    ctrlS(nameInput());
+    await flush();
+    expect(useAppStore.getState().saveTunnel).not.toHaveBeenCalled();
+    expect(q("tunnel-editor-still-needed")?.textContent).toMatch(/^Not saved/);
+  });
+
+  it("shows the key on the Save button's tooltip (#10061)", async () => {
+    render();
+    await flush();
+    expect(tooltipOf(q("tunnel-editor-save"))).toBe("Save (Ctrl+S)");
   });
 });
