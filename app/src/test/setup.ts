@@ -3,6 +3,7 @@ import "./bufferPool";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import { cancelDebouncedWrites } from "@/utils/debouncedWrites";
 import { resetHiddenSets } from "@/utils/hiddenItems";
+import { dropPendingDeletes } from "@/utils/pendingDeleteDrops";
 import { clearEditorBuffers } from "@/utils/editorBufferRegistry";
 import { toHaveNoViolations } from "jest-axe";
 import { installConsoleGuard } from "./consoleGuard";
@@ -46,8 +47,12 @@ installLazyImportGuard();
 // Writes debounced by the store (the layout, the last session) belong to the test
 // that started them: one that fires after it, its mocks gone, fails another (#6094).
 afterEach(() => cancelDebouncedWrites());
-// A delete a test left inside its Undo window must not hide items in the next.
-afterEach(() => resetHiddenSets());
+// A delete a test left inside its Undo window must not hide items in the next,
+// nor commit into the next test's store when its real-time window ends there.
+afterEach(() => {
+  dropPendingDeletes();
+  resetHiddenSets();
+});
 // An editor whose tab is still in the store stashes its unsaved state when it
 // unmounts (#9227); tests reuse tab ids, so no stash may reach the next test.
 beforeEach(() => clearEditorBuffers());
