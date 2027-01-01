@@ -1,6 +1,8 @@
 import { Folder, FolderInput, type LucideIcon } from "lucide-react";
 import { MenuItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { useRowMenuOpener } from "@/components/ui/RowMenu";
+import { useMoveFocus } from "@/hooks/useDropFocus";
 import type { FolderMoveTarget } from "@/utils/connectionKeyboardMove";
 
 /** Props for {@link MoveToFolderSubmenu}. */
@@ -36,6 +38,11 @@ export interface MoveToFolderSubmenuProps {
  * list (#7907): Top level, then every folder by its path, the current one
  * marked and disabled. An automation step's "Move to ▸" (#9306) is the same
  * submenu over the automation's step lists.
+ *
+ * A move keeps focus in the list the way a drop does (#10020, #7991): on the
+ * moved row when it still shows, else on the folder it went into, else on
+ * the list's roving row. It is the keyboard alternative to the drag (WCAG
+ * 2.5.7), so both share one rule and one implementation (`useDropFocus`).
  */
 export function MoveToFolderSubmenu({
   label = "Move to folder",
@@ -49,6 +56,12 @@ export function MoveToFolderSubmenu({
   testIdPrefix,
 }: MoveToFolderSubmenuProps) {
   const atRoot = currentFolderId === null;
+  const opener = useRowMenuOpener();
+  const moveFocus = useMoveFocus();
+  const move = (folderId: string | null) => {
+    moveFocus?.onMenuMove(opener(), folderId);
+    onMove(folderId);
+  };
   return (
     <MenuSub>
       <MenuSubTrigger disabledReason={disabledReason} data-testid={testIdPrefix}>
@@ -57,7 +70,7 @@ export function MoveToFolderSubmenu({
       <MenuSubContent data-testid={`${testIdPrefix}-submenu`}>
         <MenuItem
           disabled={atRoot}
-          onSelect={() => onMove(null)}
+          onSelect={() => move(null)}
           data-testid={`${testIdPrefix}-root`}
         >
           <ItemIcon size={ICON_SIZE.sm} /> {rootLabel}
@@ -70,7 +83,7 @@ export function MoveToFolderSubmenu({
             <MenuItem
               key={target.id}
               disabled={isCurrent}
-              onSelect={() => onMove(target.id)}
+              onSelect={() => move(target.id)}
               data-testid={`${testIdPrefix}-${target.id}`}
             >
               <ItemIcon size={ICON_SIZE.sm} /> {target.label}

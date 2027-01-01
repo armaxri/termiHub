@@ -2,6 +2,11 @@ import { useCallback } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { pointerDragAttributes } from "@/components/ui/dragAttributes";
 
+/** The drag id of a folder row whose drop id is `dndId`. */
+export function folderDragId(dndId: string): string {
+  return `folder-drag:${dndId}`;
+}
+
 /** Options of {@link useFolderRowDnd}. */
 export interface FolderRowDndOptions {
   /** The folder's id: the drop target's id (unless `dndId` is given). */
@@ -48,7 +53,7 @@ export function useFolderRowDnd({
     listeners: dragListeners,
     setNodeRef: setDragRef,
     isDragging,
-  } = useDraggable({ id: `folder-drag:${dndId}`, data: { type: dragType, ...dragData } });
+  } = useDraggable({ id: folderDragId(dndId), data: { type: dragType, ...dragData } });
   const setRowNode = useCallback(
     (el: HTMLButtonElement | null) => {
       setNodeRef(el);

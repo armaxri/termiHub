@@ -110,8 +110,7 @@ export function ReorderList({
         setDraggingId(null);
       }}
     >
-      <DropFocusBridge dropFocus={dropFocus} />
-      {children}
+      <DropFocusBridge dropFocus={dropFocus}>{children}</DropFocusBridge>
       <DragOverlay className={DRAG_OVERLAY_CLASS}>
         {draggingId !== null ? (
           <div className="ui-drag-preview" data-testid={`${type}-drag-preview`}>

@@ -47,6 +47,20 @@ function useAfterClose(): AfterClose {
   );
 }
 
+/** The row a {@link RowMenu} belongs to: its right-click trigger. */
+const RowMenuOpenerContext = React.createContext<React.RefObject<HTMLElement | null> | null>(null);
+
+/**
+ * The row the menu showing this item belongs to (#10020): the element a
+ * {@link RowMenu} wraps (the row, or its wrapper around the row button), for
+ * an item that keeps focus on the row's list after it moves the row. `null`
+ * outside a row menu or once the row is gone.
+ */
+export function useRowMenuOpener(): () => HTMLElement | null {
+  const ref = React.useContext(RowMenuOpenerContext);
+  return React.useCallback(() => ref?.current ?? null, [ref]);
+}
+
 /**
  * Gives a menu that is not a {@link RowMenu} (a tab's, a tab group's, the
  * terminal's) the same deferred Rename (#7929): wrap the menu in
@@ -252,6 +266,7 @@ export function RowMenu({
   children,
 }: RowMenuProps) {
   const afterClose = useAfterClose();
+  const opener = React.useRef<HTMLElement | null>(null);
   const more = (
     <RowMenuButton
       items={items}
@@ -267,20 +282,22 @@ export function RowMenu({
   );
   return (
     <AfterCloseContext.Provider value={afterClose}>
-      <ContextMenuRoot>
-        <ContextMenuTrigger asChild disabled={disabled}>
-          {children(more)}
-        </ContextMenuTrigger>
-        <ContextMenuContent
-          container={container}
-          data-testid={contextTestId}
-          aria-label={contextLabel}
-          onCloseAutoFocus={composeCloseAutoFocus(onCloseAutoFocus, afterClose)}
-          onKeyDown={stopAtMenu}
-        >
-          {itemsFor(items, "context")}
-        </ContextMenuContent>
-      </ContextMenuRoot>
+      <RowMenuOpenerContext.Provider value={opener}>
+        <ContextMenuRoot>
+          <ContextMenuTrigger ref={opener} asChild disabled={disabled}>
+            {children(more)}
+          </ContextMenuTrigger>
+          <ContextMenuContent
+            container={container}
+            data-testid={contextTestId}
+            aria-label={contextLabel}
+            onCloseAutoFocus={composeCloseAutoFocus(onCloseAutoFocus, afterClose)}
+            onKeyDown={stopAtMenu}
+          >
+            {itemsFor(items, "context")}
+          </ContextMenuContent>
+        </ContextMenuRoot>
+      </RowMenuOpenerContext.Provider>
     </AfterCloseContext.Provider>
   );
 }
