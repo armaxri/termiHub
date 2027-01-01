@@ -16,6 +16,7 @@ vi.mock("@/services/embeddedServerApi", () => ({
 import { useAppStore } from "@/store/appStore";
 import { seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { flushAsync } from "@/test/flushAsync";
+import { moveToFolderByKeys } from "@/test/menuMove";
 import { withTooltip } from "@/test/tooltip";
 import type { EmbeddedServerConfig } from "@/types/embeddedServer";
 import type { TunnelConfig } from "@/types/tunnel";
@@ -328,5 +329,40 @@ describe("each group's folders (#9278)", () => {
     typeInto(search as HTMLInputElement, "shop");
     expect(shown()).toEqual(["service-group-tunnels", "service-folder-toggle-f", "tunnel-item-in"]);
     expect(tunnelFolderActions.toggle).not.toHaveBeenCalled();
+  });
+});
+
+describe("each group's folders — focus after a menu Move to folder (#10020)", () => {
+  /** The store's move, which the mocked folder actions leave out. */
+  function movesTunnels(): void {
+    tunnelFolderActions.moveItemsToFolder.mockImplementation((ids: string[], to: string | null) =>
+      useAppStore.setState((s) => ({
+        tunnels: s.tunnels.map((t) =>
+          ids.includes(t.id) ? { ...t, folderId: to ?? undefined } : t
+        ),
+      }))
+    );
+  }
+
+  it("focuses the closed folder a service was moved into", async () => {
+    seed([tunnel("a"), tunnel("b")], [], { tunnelFolders: [folder("f", null, false)] });
+    movesTunnels();
+    await render();
+
+    await moveToFolderByKeys(q("tunnel-item-a")!, "tunnel-ctx-move-folder-a", "f");
+
+    expect(tunnelFolderActions.moveItemsToFolder).toHaveBeenCalledWith(["a"], "f");
+    expect(q("tunnel-item-a")).toBeNull();
+    expect(document.activeElement).toBe(q("service-folder-toggle-f"));
+  });
+
+  it("keeps focus on the moved service when the folder is open", async () => {
+    seed([tunnel("a"), tunnel("b")], [], { tunnelFolders: [folder("f")] });
+    movesTunnels();
+    await render();
+
+    await moveToFolderByKeys(q("tunnel-item-a")!, "tunnel-ctx-move-folder-a", "f");
+
+    expect(document.activeElement).toBe(q("tunnel-item-a"));
   });
 });

@@ -2190,145 +2190,145 @@ function ConnectionListView() {
           setFolderDropReason(null);
         }}
       >
-        <DropFocusBridge dropFocus={dropFocus} />
-        <TreeDragSourceProvider>
-          <div
-            ref={(el) => {
-              if (outerConnIdx >= 0) outerSectionRefs.current[outerConnIdx] = el;
-            }}
-            className={`connection-list__group${!localCollapsed ? " connection-list__group--expanded" : ""}`}
-            style={
-              savedHidden
-                ? { display: "none" }
-                : outerConnIdx >= 0
-                  ? { flex: outerFlexValues[outerConnIdx] }
-                  : undefined
-            }
-            data-testid="connection-list-group-connections"
-          >
-            <SidebarSectionHeader
-              title="Saved"
-              collapse={{
-                expanded: !localCollapsed,
-                onToggle: savedSection.toggle,
-                controls: savedContentId,
-                testId: "connection-list-group-toggle",
+        <DropFocusBridge dropFocus={dropFocus}>
+          <TreeDragSourceProvider>
+            <div
+              ref={(el) => {
+                if (outerConnIdx >= 0) outerSectionRefs.current[outerConnIdx] = el;
               }}
-              data-testid="sidebar-group-header-connections"
-            />
-            {/* The section's content, named by its header's aria-controls; it
-                lays out as if the wrapper were not there. */}
-            <div id={savedContentId} className="connection-list__group-content">
-              {!localCollapsed && (
-                <SelectionCountLine
-                  count={selectedConnectionIds.size}
-                  onClear={clearConnectionSelection}
-                />
-              )}
-              {!localCollapsed && (
-                <RootDropZone
-                  isCreatingFolder={creatingFolder}
-                  onCreateFolder={(name) => {
-                    handleCreateFolder(null, name);
-                    setCreatingFolder(false);
-                  }}
-                  onCancelCreateFolder={() => setCreatingFolder(false)}
-                  onNewConnection={handleNewConnection}
-                  compactEmptyState={experimental && !remoteAgentsEmpty}
-                  onImport={handleOpenImportSettings}
-                  primaryInWindow={windowEmpty}
-                  onNewFolder={() => setCreatingFolder(true)}
-                  rootFolders={rootFolders}
-                  rootConnections={rootConnections}
-                  folders={folders}
-                  connections={connections}
-                  onToggle={stableToggleFolder}
-                  onConnect={stableConnect}
-                  onEdit={stableEdit}
-                  onDelete={stableDelete}
-                  onDuplicate={stableDuplicate}
-                  onNetworkTool={handleNetworkTool}
-                  onDeleteFolder={stableDeleteFolder}
-                  onCreateSubfolder={stableCreateFolder}
-                  onNewConnectionInFolder={stableNewConnectionInFolder}
-                  onFolderAppearance={setAppearanceFolderId}
-                  selectedConnectionIds={selectedConnectionIds}
-                  onConnectionClick={stableConnectionClick}
-                  onTreeAreaClick={handleTreeAreaClick}
-                  filter={filter}
-                  activeConnectionFolderIds={activeConnectionFolderIds}
-                  activeIndex={activeIndex}
-                  getNodeIndex={getNodeIndex}
-                  getRowRef={getRowRef}
-                  onTreeKeyDown={stableRowKeyDown}
-                  onRowFocus={handleRowFocus}
-                  folderRename={folderRename}
-                  connectionRename={connectionRename}
-                  moveActions={moveActions}
-                />
-              )}
-            </div>
-          </div>
-          {experimental && (
-            <>
-              <div
-                className={`connection-list__resize-handle${isOuterResizable ? " connection-list__resize-handle--resizable" : ""}`}
-                data-testid="sidebar-outer-separator"
-                style={savedHidden || agentsHidden ? { display: "none" } : undefined}
-                {...outerResizeProps}
-              />
-              <div
-                ref={(el) => {
-                  if (outerRemoteIdx >= 0) outerSectionRefs.current[outerRemoteIdx] = el;
+              className={`connection-list__group${!localCollapsed ? " connection-list__group--expanded" : ""}`}
+              style={
+                savedHidden
+                  ? { display: "none" }
+                  : outerConnIdx >= 0
+                    ? { flex: outerFlexValues[outerConnIdx] }
+                    : undefined
+              }
+              data-testid="connection-list-group-connections"
+            >
+              <SidebarSectionHeader
+                title="Saved"
+                collapse={{
+                  expanded: !localCollapsed,
+                  onToggle: savedSection.toggle,
+                  controls: savedContentId,
+                  testId: "connection-list-group-toggle",
                 }}
-                className="connection-list__remote-agents"
-                style={
-                  agentsHidden
-                    ? { display: "none" }
-                    : savedHidden
-                      ? { flex: "1 1 auto" }
-                      : outerRemoteIdx >= 0
-                        ? { flex: outerFlexValues[outerRemoteIdx] }
-                        : undefined
-                }
-              >
-                <SidebarSectionHeader
-                  title="Remote agents"
-                  hint={REMOTE_AGENTS_PURPOSE}
-                  collapse={{
-                    expanded: !remoteAgentsCollapsed,
-                    onToggle: remoteAgentsSection.toggle,
-                    controls: "connection-list-remote-agents-content",
-                    testId: "connection-list-remote-agents-toggle",
-                  }}
-                  actions={
-                    <Tooltip content="New remote agent" side="top">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        iconOnly
-                        icon={<Plus size={ICON_SIZE.sm} />}
-                        onClick={handleNewAgent}
-                        aria-label="New remote agent"
-                        data-testid="connection-list-new-agent"
-                      />
-                    </Tooltip>
-                  }
-                  data-testid="sidebar-group-header-remote-agents"
+                data-testid="sidebar-group-header-connections"
+              />
+              {/* The section's content, named by its header's aria-controls; it
+                lays out as if the wrapper were not there. */}
+              <div id={savedContentId} className="connection-list__group-content">
+                {!localCollapsed && (
+                  <SelectionCountLine
+                    count={selectedConnectionIds.size}
+                    onClear={clearConnectionSelection}
+                  />
+                )}
+                {!localCollapsed && (
+                  <RootDropZone
+                    isCreatingFolder={creatingFolder}
+                    onCreateFolder={(name) => {
+                      handleCreateFolder(null, name);
+                      setCreatingFolder(false);
+                    }}
+                    onCancelCreateFolder={() => setCreatingFolder(false)}
+                    onNewConnection={handleNewConnection}
+                    compactEmptyState={experimental && !remoteAgentsEmpty}
+                    onImport={handleOpenImportSettings}
+                    primaryInWindow={windowEmpty}
+                    onNewFolder={() => setCreatingFolder(true)}
+                    rootFolders={rootFolders}
+                    rootConnections={rootConnections}
+                    folders={folders}
+                    connections={connections}
+                    onToggle={stableToggleFolder}
+                    onConnect={stableConnect}
+                    onEdit={stableEdit}
+                    onDelete={stableDelete}
+                    onDuplicate={stableDuplicate}
+                    onNetworkTool={handleNetworkTool}
+                    onDeleteFolder={stableDeleteFolder}
+                    onCreateSubfolder={stableCreateFolder}
+                    onNewConnectionInFolder={stableNewConnectionInFolder}
+                    onFolderAppearance={setAppearanceFolderId}
+                    selectedConnectionIds={selectedConnectionIds}
+                    onConnectionClick={stableConnectionClick}
+                    onTreeAreaClick={handleTreeAreaClick}
+                    filter={filter}
+                    activeConnectionFolderIds={activeConnectionFolderIds}
+                    activeIndex={activeIndex}
+                    getNodeIndex={getNodeIndex}
+                    getRowRef={getRowRef}
+                    onTreeKeyDown={stableRowKeyDown}
+                    onRowFocus={handleRowFocus}
+                    folderRename={folderRename}
+                    connectionRename={connectionRename}
+                    moveActions={moveActions}
+                  />
+                )}
+              </div>
+            </div>
+            {experimental && (
+              <>
+                <div
+                  className={`connection-list__resize-handle${isOuterResizable ? " connection-list__resize-handle--resizable" : ""}`}
+                  data-testid="sidebar-outer-separator"
+                  style={savedHidden || agentsHidden ? { display: "none" } : undefined}
+                  {...outerResizeProps}
                 />
-                {!remoteAgentsCollapsed && (
-                  <>
-                    <div
-                      id="connection-list-remote-agents-content"
-                      className="connection-list__agents-scroll"
-                      data-testid="remote-agents-scroll"
-                      data-agent-list
-                      // One roving tree of the agents and their rows (#8593).
-                      role={visibleAgents.length > 0 ? "tree" : undefined}
-                      aria-label={visibleAgents.length > 0 ? "Remote agents" : undefined}
-                    >
-                      <AgentSectionRovingContext.Provider value={agentRoving}>
-                        {/*
+                <div
+                  ref={(el) => {
+                    if (outerRemoteIdx >= 0) outerSectionRefs.current[outerRemoteIdx] = el;
+                  }}
+                  className="connection-list__remote-agents"
+                  style={
+                    agentsHidden
+                      ? { display: "none" }
+                      : savedHidden
+                        ? { flex: "1 1 auto" }
+                        : outerRemoteIdx >= 0
+                          ? { flex: outerFlexValues[outerRemoteIdx] }
+                          : undefined
+                  }
+                >
+                  <SidebarSectionHeader
+                    title="Remote agents"
+                    hint={REMOTE_AGENTS_PURPOSE}
+                    collapse={{
+                      expanded: !remoteAgentsCollapsed,
+                      onToggle: remoteAgentsSection.toggle,
+                      controls: "connection-list-remote-agents-content",
+                      testId: "connection-list-remote-agents-toggle",
+                    }}
+                    actions={
+                      <Tooltip content="New remote agent" side="top">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          iconOnly
+                          icon={<Plus size={ICON_SIZE.sm} />}
+                          onClick={handleNewAgent}
+                          aria-label="New remote agent"
+                          data-testid="connection-list-new-agent"
+                        />
+                      </Tooltip>
+                    }
+                    data-testid="sidebar-group-header-remote-agents"
+                  />
+                  {!remoteAgentsCollapsed && (
+                    <>
+                      <div
+                        id="connection-list-remote-agents-content"
+                        className="connection-list__agents-scroll"
+                        data-testid="remote-agents-scroll"
+                        data-agent-list
+                        // One roving tree of the agents and their rows (#8593).
+                        role={visibleAgents.length > 0 ? "tree" : undefined}
+                        aria-label={visibleAgents.length > 0 ? "Remote agents" : undefined}
+                      >
+                        <AgentSectionRovingContext.Provider value={agentRoving}>
+                          {/*
                       Every agent renders at its natural content height so the
                       whole list overflows and scrolls in this container — an
                       expanded agent's tree is not squeezed into a flex slice
@@ -2336,104 +2336,105 @@ function ConnectionListView() {
                       scroll while clipping expanded content), it just makes the
                       list taller and reachable by scrolling (#2116).
                     */}
-                        {visibleAgents.map((agent) => (
-                          <AgentNode
-                            key={agent.id}
-                            agent={agent}
-                            // A name-matched agent shows its full tree (no content
-                            // filter); one surfaced only by a child match keeps the
-                            // query so just the matching connections show (#2485).
-                            filterQuery={agentNameMatches(agent) ? "" : filterQuery}
-                            // Every row the query matches shows the matched text,
-                            // a name-matched agent's too (#6848).
-                            highlightQuery={normalizedAgentQuery}
-                            canMoveBy={canMoveAgentBy}
-                            onMoveBy={moveAgentBy}
+                          {visibleAgents.map((agent) => (
+                            <AgentNode
+                              key={agent.id}
+                              agent={agent}
+                              // A name-matched agent shows its full tree (no content
+                              // filter); one surfaced only by a child match keeps the
+                              // query so just the matching connections show (#2485).
+                              filterQuery={agentNameMatches(agent) ? "" : filterQuery}
+                              // Every row the query matches shows the matched text,
+                              // a name-matched agent's too (#6848).
+                              highlightQuery={normalizedAgentQuery}
+                              canMoveBy={canMoveAgentBy}
+                              onMoveBy={moveAgentBy}
+                            />
+                          ))}
+                        </AgentSectionRovingContext.Provider>
+                        {!normalizedAgentQuery && remoteAgents.length === 0 && (
+                          // The empty section names its action (#5851).
+                          <SidebarEmptyState
+                            compact
+                            icon={Server}
+                            title="No remote agents yet"
+                            purpose={REMOTE_AGENTS_PURPOSE}
+                            primaryAction={{
+                              label: "New remote agent",
+                              icon: <Plus size={ICON_SIZE.sm} />,
+                              onClick: handleNewAgent,
+                              testId: "remote-agents-none-new-agent",
+                            }}
+                            data-testid="remote-agents-none"
                           />
-                        ))}
-                      </AgentSectionRovingContext.Provider>
-                      {!normalizedAgentQuery && remoteAgents.length === 0 && (
-                        // The empty section names its action (#5851).
-                        <SidebarEmptyState
-                          compact
-                          icon={Server}
-                          title="No remote agents yet"
-                          purpose={REMOTE_AGENTS_PURPOSE}
-                          primaryAction={{
-                            label: "New remote agent",
-                            icon: <Plus size={ICON_SIZE.sm} />,
-                            onClick: handleNewAgent,
-                            testId: "remote-agents-none-new-agent",
-                          }}
-                          data-testid="remote-agents-none"
-                        />
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-            </>
-          )}
-          <DragOverlay className={DRAG_OVERLAY_CLASS}>
-            {draggingFolder ? (
-              <div className="ui-drag-preview" data-testid="connection-tree-folder-drag-overlay">
-                <FolderIcon
-                  iconColor={draggingFolder.iconColor}
-                  iconEmoji={draggingFolder.iconEmoji}
-                />
-                <span>{draggingFolder.name}</span>
-                {folderDropReason && (
-                  <span
-                    className="connection-tree__drag-overlay-refusal"
-                    role="status"
-                    data-testid="connection-tree-folder-drag-refusal"
-                  >
-                    {folderDropReason}
-                  </span>
-                )}
-              </div>
-            ) : draggingAgentFolder ? (
-              <div className="ui-drag-preview" data-testid="agent-tree-folder-drag-overlay">
-                <FolderIcon />
-                <span>{draggingAgentFolder.name}</span>
-              </div>
-            ) : draggingSelectionCount > 1 ? (
-              <div className="ui-drag-preview">
-                <span>{draggingSelectionCount} connections</span>
-              </div>
-            ) : draggingConnection ? (
-              <div className="ui-drag-preview">
-                <ConnectionIcon
-                  config={draggingConnection.config}
-                  customIcon={draggingConnection.icon}
-                  iconColor={draggingConnection.iconColor}
-                  iconEmoji={draggingConnection.iconEmoji}
-                  size={ICON_SIZE.md}
-                />
-                <span>{draggingConnection.name}</span>
-              </div>
-            ) : draggingAgentDef ? (
-              <div className="ui-drag-preview">
-                <ConnectionIcon
-                  config={{
-                    type: "remote-session",
-                    config: { sessionType: draggingAgentDef.sessionType },
-                  }}
-                  customIcon={draggingAgentDef.icon}
-                  iconColor={draggingAgentDef.iconColor}
-                  iconEmoji={draggingAgentDef.iconEmoji}
-                  size={ICON_SIZE.md}
-                />
-                <span>{draggingAgentDef.name}</span>
-              </div>
-            ) : draggingAgentName ? (
-              <div className="ui-drag-preview">
-                <Server size={ICON_SIZE.sm} />
-                <span>{draggingAgentName}</span>
-              </div>
-            ) : null}
-          </DragOverlay>
-        </TreeDragSourceProvider>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+            <DragOverlay className={DRAG_OVERLAY_CLASS}>
+              {draggingFolder ? (
+                <div className="ui-drag-preview" data-testid="connection-tree-folder-drag-overlay">
+                  <FolderIcon
+                    iconColor={draggingFolder.iconColor}
+                    iconEmoji={draggingFolder.iconEmoji}
+                  />
+                  <span>{draggingFolder.name}</span>
+                  {folderDropReason && (
+                    <span
+                      className="connection-tree__drag-overlay-refusal"
+                      role="status"
+                      data-testid="connection-tree-folder-drag-refusal"
+                    >
+                      {folderDropReason}
+                    </span>
+                  )}
+                </div>
+              ) : draggingAgentFolder ? (
+                <div className="ui-drag-preview" data-testid="agent-tree-folder-drag-overlay">
+                  <FolderIcon />
+                  <span>{draggingAgentFolder.name}</span>
+                </div>
+              ) : draggingSelectionCount > 1 ? (
+                <div className="ui-drag-preview">
+                  <span>{draggingSelectionCount} connections</span>
+                </div>
+              ) : draggingConnection ? (
+                <div className="ui-drag-preview">
+                  <ConnectionIcon
+                    config={draggingConnection.config}
+                    customIcon={draggingConnection.icon}
+                    iconColor={draggingConnection.iconColor}
+                    iconEmoji={draggingConnection.iconEmoji}
+                    size={ICON_SIZE.md}
+                  />
+                  <span>{draggingConnection.name}</span>
+                </div>
+              ) : draggingAgentDef ? (
+                <div className="ui-drag-preview">
+                  <ConnectionIcon
+                    config={{
+                      type: "remote-session",
+                      config: { sessionType: draggingAgentDef.sessionType },
+                    }}
+                    customIcon={draggingAgentDef.icon}
+                    iconColor={draggingAgentDef.iconColor}
+                    iconEmoji={draggingAgentDef.iconEmoji}
+                    size={ICON_SIZE.md}
+                  />
+                  <span>{draggingAgentDef.name}</span>
+                </div>
+              ) : draggingAgentName ? (
+                <div className="ui-drag-preview">
+                  <Server size={ICON_SIZE.sm} />
+                  <span>{draggingAgentName}</span>
+                </div>
+              ) : null}
+            </DragOverlay>
+          </TreeDragSourceProvider>
+        </DropFocusBridge>
       </DndContext>
       {connectionDelete.dialog}
       {folderDelete.dialog}
