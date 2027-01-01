@@ -82,6 +82,17 @@ for (const theme of THEMES) {
     const third = page.locator('[data-testid="transfer-pane-local-row-capture-0002.pcap"]');
     await third.click({ modifiers: ["Shift"] });
     await expect(page.locator(".transfer-pane__row.ui-row--selected")).toHaveCount(3);
+    // #10047: "3 selected · Clear" sits above the rows, under the column
+    // header, as in every list.
+    const countLine = page.locator("[data-testid=transfer-pane-local-selected-count]");
+    await expect(countLine).toContainText("3 selected");
+    const lineBox = (await countLine.boundingBox())!;
+    expect(lineBox.y, "the count line is under the column header").toBeGreaterThanOrEqual(
+      (await top("[data-testid=transfer-pane-local-sort-name]")) + 1
+    );
+    expect(lineBox.y + lineBox.height, "the count line is above the rows").toBeLessThanOrEqual(
+      (await top("[data-testid=transfer-pane-local-list]")) + 1
+    );
 
     const target = page.locator("[data-testid=transfer-pane-remote-row-logs]");
     const from = (await third.boundingBox())!;

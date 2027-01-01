@@ -50,7 +50,8 @@ export interface SelectionCountLineProps {
  * The slim "3 selected · Clear" line shown while a list holds a
  * multi-selection (#6838): the Connections, Automations, Workspaces and
  * Services lists and the file lists (#7911), so the user can see what a bulk
- * action will act on.
+ * action will act on. Every list renders it above its rows (#10047), under the
+ * section, group or column header.
  *
  * Screen readers hear the count through a visually hidden live region
  * ({@link LiveRegion}) that is mounted at every count and only changes its

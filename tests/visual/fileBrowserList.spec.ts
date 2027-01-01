@@ -383,6 +383,12 @@ for (const win of CAPTURE_WINDOWS) {
         await page.locator(row(LISTING_NAMES.setuid)).click();
         await page.locator(row(LISTING_NAMES.report)).click({ modifiers: ["Shift"] });
         await expect(page.locator(id("file-browser-selected-count"))).toContainText("3 selected");
+        // #10047: the line sits above the rows, under the column header.
+        const lineBox = (await page.locator(id("file-browser-selected-count")).boundingBox())!;
+        const headerBox = (await page.locator(".file-browser__columns").boundingBox())!;
+        const listBox = (await page.locator(id("file-browser-list")).boundingBox())!;
+        expect(lineBox.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height - 1);
+        expect(lineBox.y + lineBox.height).toBeLessThanOrEqual(listBox.y + 1);
         await restPointer(page);
         await CAPTURES.shoot(page, "multi-select", win, theme, SIDEBAR, [LINK_TARGET_CUT]);
 

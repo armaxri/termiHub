@@ -604,6 +604,14 @@ export function TransferPane({
               />
             ) : (
               <>
+                {/* "3 selected · Clear" above the rows, under the column header, as
+                    in every list (#10047). */}
+                <SelectionCountLine
+                  count={selectedIds.size}
+                  onClear={clearSelection}
+                  noun="items"
+                  testIdPrefix={`transfer-pane-${side}-selected`}
+                />
                 <ContextMenuRoot>
                   <ContextMenuTrigger asChild>
                     {/* Not a control: the listbox inside is. This catches its rows'
@@ -676,12 +684,6 @@ export function TransferPane({
                     </MenuAfterCloseContext.Provider>
                   </ContextMenuContent>
                 </ContextMenuRoot>
-                <SelectionCountLine
-                  count={selectedIds.size}
-                  onClear={clearSelection}
-                  noun="items"
-                  testIdPrefix={`transfer-pane-${side}-selected`}
-                />
               </>
             )}
             {/* Mounted empty so a refused F5 is announced as it fills (#9291). */}

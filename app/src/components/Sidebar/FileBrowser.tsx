@@ -2301,6 +2301,14 @@ export function FileBrowser() {
                 />
               )}
 
+              {/* "3 selected · Clear" above the rows, under the column header, as
+                  in every list (#10047). */}
+              <SelectionCountLine
+                count={selectedPaths.size}
+                onClear={clearSelection}
+                noun="items"
+                testIdPrefix="file-browser-selected"
+              />
               <ContextMenuRoot>
                 <ContextMenuTrigger asChild>
                   {isLoading && fileEntries.length === 0 ? (
@@ -2474,12 +2482,6 @@ export function FileBrowser() {
           }}
         />
       )}
-      <SelectionCountLine
-        count={selectedPaths.size}
-        onClear={clearSelection}
-        noun="items"
-        testIdPrefix="file-browser-selected"
-      />
       {deleteDialog}
       {attributeDialogs.dialogs}
       <MoveToDialog

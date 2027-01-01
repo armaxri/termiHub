@@ -17,6 +17,7 @@ vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 import { TooltipProvider } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { setupVirtualListSizing } from "@/test/virtualListSize";
+import { pressEnterOn } from "@/test/keyboardActivate";
 import { TransferPane } from "./TransferPane";
 import type { PaneListing } from "./usePaneListing";
 
@@ -210,6 +211,32 @@ describe("TransferPane type-ahead (#7175)", () => {
     await press("b", { altKey: true });
     await press("b", { metaKey: true });
     expect(cursorName("local")).toBe("docs");
+  });
+});
+
+describe("TransferPane selection line (#10047)", () => {
+  it("shows 'N selected' above the rows, under the column header", async () => {
+    await render();
+    cursorRow("local")!.focus();
+    await press("a", { ctrlKey: true });
+    const line = q("transfer-pane-local-selected-count")!;
+    const list = q("transfer-pane-local-list")!;
+    const header = list.closest("section")!.querySelector(".file-browser__columns")!;
+    expect(line.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(header.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("a keyboard Clear puts focus back on the list's cursor row (#10019)", async () => {
+    await render();
+    const cursor = cursorRow("local")!;
+    cursor.focus();
+    await press("a", { ctrlKey: true });
+    expect(selectedNames("local").length).toBeGreaterThan(1);
+    pressEnterOn(q("transfer-pane-local-selected-clear")!);
+    await act(async () => {});
+    expect(q("transfer-pane-local-selected-count")).toBeNull();
+    expect(selectedNames("local")).toEqual([]);
+    expect(document.activeElement).toBe(cursorRow("local"));
   });
 });
 
