@@ -316,6 +316,39 @@ def test_create_folder_returns_the_settled_persisted_id():
     assert not str(folder["id"]).startswith("folder-")
 
 
+class FolderInputClosesOnceDriver(FolderCreateDriver):
+    """The first "New folder" click opens an input that closes again at once:
+    the app, just started, moves the focus and the empty input cancels on blur.
+    Only the second click leaves an input open."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, settle_after=0, **kwargs)
+        self._present = {ConnectionsUi.NEW_CONNECTION_FOLDER}
+        self.folder_clicks = 0
+
+    def click(self, test_id: str) -> None:
+        super().click(test_id)
+        if test_id == ConnectionsUi.NEW_CONNECTION_FOLDER:
+            self.folder_clicks += 1
+            if self.folder_clicks >= 2:
+                self._present.add(ConnectionsUi.FOLDER_NAME_INPUT)
+
+
+def test_create_folder_reopens_an_input_that_closed_before_it_was_typed_into():
+    driver = FolderInputClosesOnceDriver("moba-target", optimistic_id="f-1", settled_id="moba")
+    folder = FakeConnectionsHarness(driver).create_folder("moba-target")
+    assert driver.folder_clicks == 2
+    assert driver.typed == {ConnectionsUi.FOLDER_NAME_INPUT: "moba-target"}
+    assert driver.clicks[-1] == ConnectionsUi.FOLDER_CONFIRM
+    assert folder["id"] == "moba"
+
+
+def test_create_folder_opens_the_input_once_when_it_stays_open():
+    driver = FolderCreateDriver("kept", optimistic_id="folder-1", settled_id="kept")
+    FakeConnectionsHarness(driver).create_folder("kept")
+    assert driver.clicks.count(ConnectionsUi.NEW_CONNECTION_FOLDER) == 1
+
+
 class NewMenuDriver:
     """Driver stub for ``open_new_connection_editor``: the Saved header's "New ▾" menu.
 
