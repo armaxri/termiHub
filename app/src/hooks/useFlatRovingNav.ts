@@ -98,8 +98,10 @@ export interface FlatRowKeyActions<T> {
    */
   onMove?: (item: T, delta: -1 | 1) => void;
   /**
-   * The list's multi-selection (#9685). Omit in a single-select list. Plain
-   * arrow keys then move focus without touching it, as in Connections.
+   * The list's multi-selection (#9685). Omit in a single-select list. With it,
+   * the plain arrow keys (and Home/End, type-ahead) only move focus and never
+   * change the selection, as in Connections (#10021); Shift+Arrow,
+   * Ctrl/Cmd+Space and a click select.
    */
   select?: FlatListSelection<T>;
 }
@@ -112,6 +114,9 @@ export interface FlatRovingNav<E extends HTMLElement> {
    * The row the user picked (#8143): the active row once a row of the list has
    * had focus (a click, the arrow keys, Tab into the list), else `-1`. The
    * active row alone is only the list's Tab entry point and is not selected.
+   * A single-select list draws this row selected; a list with a
+   * multi-selection draws the selection instead, and uses this row only as the
+   * anchor of a click while nothing is selected.
    */
   selectedIndex: number;
   /**
@@ -139,7 +144,8 @@ export interface FlatRovingNav<E extends HTMLElement> {
  *
  * Wire it up by spreading {@link FlatRovingNav.getItemProps} onto each row and
  * attaching {@link FlatRovingNav.onKeyDown} to the row container. Arrow keys move
- * focus, Enter activates, and printable characters type-ahead by label. The row
+ * focus (and never change a multi-selection, as in Connections, #10021), Enter
+ * activates, and printable characters type-ahead by label. The row
  * keys every saved-item list shares (#7908) go through `handleTreeRowActionKey`,
  * as in the trees: Shift+F10 / the Menu key open the row's menu, F2 renames and
  * Delete / Backspace delete, as `actions` offers.
@@ -182,9 +188,11 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
 
   const selection = actions.select?.selection;
   const idOf = actions.select?.idOf;
-  // Plain navigation moves focus without touching the multi-selection (APG
-  // tree), so the range/single callbacks stay inert; Ctrl/Cmd+A and Escape
-  // reach the selection where the list has one (#9685).
+  // Plain navigation (arrows, Home/End, type-ahead) moves focus and never
+  // touches the multi-selection, as in the Connections tree (APG tree,
+  // #10021), so the range/single callbacks stay inert. Shift+Arrow,
+  // Ctrl/Cmd+Space and a click select; Ctrl/Cmd+A and Escape reach the
+  // selection where the list has one (#9685).
   const navKeyDown = useMemo(
     () =>
       makeKeyDownHandler({
@@ -195,15 +203,7 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
         onClearSelection: selection?.clearSelection ?? (() => {}),
         getAnchorIndex: () => -1,
         onSelectRange: () => {},
-        // A single selection follows the focus, so a Shift or Ctrl/Cmd range
-        // starts from the row the user sees picked; a multi-selection stays.
-        onSelectSingle: (item) => {
-          const select = actionsRef.current.select;
-          if (!select || select.selection.selectedIds.size > 1) return;
-          const id = select.idOf(item);
-          if (id === null) select.selection.clearSelection();
-          else select.selection.selectSingle(id);
-        },
+        onSelectSingle: () => {},
       }),
     [makeKeyDownHandler, onActivate, selection?.selectAll, selection?.clearSelection]
   );
@@ -279,16 +279,11 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
     (index: number): FlatRovingItemProps<E> => ({
       ref: getRowRef(index),
       tabIndex: index === activeIndex ? 0 : -1,
+      // Focus alone never changes a multi-selection, a folder's included, as
+      // in Connections (#10021).
       onFocus: () => {
         setActiveIndex(index);
         setPicked(true);
-        // A row that cannot be selected (a folder) takes a single selection
-        // with it, so only the picked row shows selected (#9685).
-        const select = actionsRef.current.select;
-        const item = items[index];
-        if (select && item !== undefined && select.idOf(item) === null) {
-          if (select.selection.selectedIds.size === 1) select.selection.clearSelection();
-        }
       },
       role: "treeitem",
       "aria-level": 1,
@@ -304,7 +299,7 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
         .join(" "),
       "data-roving-index": index,
     }),
-    [getRowRef, activeIndex, setActiveIndex, canRename, canDelete, canMove, hasRun, runsAt, items]
+    [getRowRef, activeIndex, setActiveIndex, canRename, canDelete, canMove, hasRun, runsAt]
   );
 
   // A selection emptied (Clear, Escape, a bulk move or delete) drops the pick
