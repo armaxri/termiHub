@@ -13,7 +13,7 @@
  * 1 px from where it sat over the full list.
  */
 
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./visualTest";
 
 import type { VisualHandle } from "./harness/visualHandle";
 

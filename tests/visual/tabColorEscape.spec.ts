@@ -9,7 +9,7 @@
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts tabColorEscape --workers=1`.
  */
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./visualTest";
 
 import type { VisualHandle } from "./harness/visualHandle";
 

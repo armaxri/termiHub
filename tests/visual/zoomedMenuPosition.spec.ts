@@ -23,7 +23,7 @@
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts zoomedMenuPosition --workers=1`.
  */
 
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./visualTest";
 
 import { boot, id, settle } from "./captureKit";
 import { MENU_COLLISION_PADDING } from "../../app/src/components/ui/menuPlacement";

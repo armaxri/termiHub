@@ -8,7 +8,7 @@
  * screens/agent-reconnecting-changes/.
  */
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 import { boot, CAPTURE_THEMES, CAPTURE_WINDOWS, CaptureSet, id, showSidebar } from "./captureKit";
 import type { VisualScenario } from "./harness/mockBackend";

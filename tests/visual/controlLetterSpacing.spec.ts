@@ -10,7 +10,7 @@
  * of a label) to match its parent span.
  */
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./visualTest";
 
 test("button, input, select and textarea inherit the UI letter-spacing", async ({ page }) => {
   await page.goto("/tests/visual/harness/connect-progress.html?theme=dark");

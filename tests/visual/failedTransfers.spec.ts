@@ -32,7 +32,7 @@
 
 import { join } from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 import { FAILED_TRANSFERS, LONG_REASON_ID, MANY_TRANSFERS } from "./harness/failedTransfers";
 import type { VisualHandle } from "./harness/visualHandle";

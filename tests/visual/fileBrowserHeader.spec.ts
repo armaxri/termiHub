@@ -20,7 +20,7 @@
 
 import { join } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./visualTest";
 
 import { middleEllipsisProblems } from "./middleEllipsisAudit";
 import { SCREENS } from "./surfaces";

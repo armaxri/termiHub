@@ -50,6 +50,13 @@ screenshots and `index.json` land in `tests/visual/test-results/screens/remote-d
   for example a locked credential store for the unlock dialog. Commands the mock
   does not know resolve to `null`, or to `[]` for list-shaped names. Each test
   lists them in an `info` annotation, so a new startup command is easy to add.
+- **Toast guard.** Every spec imports `test` from `tests/visual/visualTest.ts`, not from
+  `@playwright/test` (ESLint enforces it). Before each screenshot of the page or of a locator it
+  fails when a failure toast shows, which is almost always a gap in the harness mock, and when any
+  toast shows a raw program error such as "Cannot read properties of undefined" outside its
+  Details (`toastGuard.ts`). A spec whose shots show a failure toast on purpose opts out with
+  `test.use({ failureToastInShots: true })` and a comment saying why; the raw-error check still
+  applies to it.
 - **Server.** Playwright starts `vite` on this checkout's dev port + 5, so it
   never collides with `scripts/dev.sh` or with another parallel checkout. Set
   `TERMIHUB_VISUAL_PORT` to override the port. The dev server is used on

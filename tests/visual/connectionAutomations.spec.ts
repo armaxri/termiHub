@@ -10,7 +10,7 @@
  * `<state>--<window>--<theme>.png`, with `index.json` beside them.
  */
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./visualTest";
 
 import {
   boot,

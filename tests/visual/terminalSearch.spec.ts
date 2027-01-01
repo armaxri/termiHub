@@ -18,7 +18,7 @@
 
 import { join } from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 import { VISUAL_SESSION_ID } from "./harness/interactionIds";
 import type { VisualHandle } from "./harness/visualHandle";

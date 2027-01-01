@@ -18,7 +18,7 @@
 
 import { join } from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 import { LISTING_NAMES, listingIn } from "./harness/fileListing";
 import type { VisualScenario } from "./harness/mockBackend";

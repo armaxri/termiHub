@@ -14,7 +14,7 @@
  * The shots land in `test-results/screens/maximized-panel/`.
  */
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 import {
   boot,

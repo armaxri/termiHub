@@ -17,7 +17,7 @@
  * tests/system/tests/test_tui_width_grades.py.
  */
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 import type { VisualScenario } from "./harness/mockBackend";
 

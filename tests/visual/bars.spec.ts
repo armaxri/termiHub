@@ -12,7 +12,7 @@
 
 import { join } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./visualTest";
 
 import { SCREENS } from "./surfaces";
 

@@ -17,11 +17,14 @@
 
 import { join } from "node:path";
 
-import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Locator, type Page, type TestInfo } from "./visualTest";
 
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
+
+// This spec shows a failure toast on purpose: its shots show the failure toast of each app update failure (#10070).
+test.use({ failureToastInShots: true });
 
 declare global {
   interface Window {

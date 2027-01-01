@@ -14,7 +14,7 @@
  * off to prove the probe does see a running transition.
  */
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 /** Load a harness page that carries the app's global CSS (animations.css). */
 async function open(page: Page): Promise<void> {

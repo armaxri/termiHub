@@ -20,13 +20,16 @@
 
 import { join } from "node:path";
 
-import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Locator, type Page, type TestInfo } from "./visualTest";
 
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
 import { clickToolbarAction } from "./toolbarAction";
 import { boot as bootApp, id } from "./captureKit";
+
+// This spec shows a failure toast on purpose: one shot shows the failure toast of a failed plugin update check (#10070).
+test.use({ failureToastInShots: true });
 
 declare global {
   interface Window {

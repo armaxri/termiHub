@@ -18,11 +18,14 @@
 
 import { join } from "node:path";
 
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./visualTest";
 
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
+
+// This spec shows a failure toast on purpose: it focuses the Retry button of a failure toast (#10070).
+test.use({ failureToastInShots: true });
 
 declare global {
   interface Window {

@@ -12,7 +12,7 @@
 
 import { join } from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 import { CHOICE_HELP_CONNECTIONS } from "./harness/choiceHelpIds";
 import type { VisualHandle } from "./harness/visualHandle";

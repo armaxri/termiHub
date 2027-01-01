@@ -11,7 +11,7 @@
  * `fail.example`). Playwright's clock drives the 90 s client deadline.
  */
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";

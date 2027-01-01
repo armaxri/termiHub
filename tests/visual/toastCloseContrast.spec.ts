@@ -7,11 +7,14 @@
 
 import { join } from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 import { contrastRatio } from "../../app/src/themes/contrast";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
+
+// This spec shows a failure toast on purpose: it measures the close button of a failure toast (#10070).
+test.use({ failureToastInShots: true });
 
 declare global {
   interface Window {

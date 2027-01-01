@@ -19,7 +19,7 @@
  * the WebGL one.
  */
 
-import { test } from "@playwright/test";
+import { test } from "./visualTest";
 
 import { gradeSample } from "./glyphSample";
 
