@@ -466,7 +466,10 @@ containers (`remote-agent`, `remote-agent-pending-update`,
 FTP, traceroute) are built and start in the first repeat that needs them. The
 repeats share these fixtures: the driver runs every session with
 `TERMIHUB_FIXTURES_NO_REAP=1`, so no session removes containers the job or an
-earlier repeat started. On `macos-latest` and `windows-latest` there is no
+earlier repeat started, and on Linux the job adds
+`TERMIHUB_FIXTURES_PREBUILT=1`, so no session rebuilds an image, rebuilds the
+agent or recreates a running container (`compose up --no-recreate`; a test
+that asks for a fresh container, such as the real-swap one, still gets it). On `macos-latest` and `windows-latest` there is no
 Linux container daemon; the SSH and deployed-agent suites use the native sshd
 fixture, the telnet suites an in-test server, and the suites that need a
 Docker container skip, as in the nightly. On Linux use `workers=1` for a

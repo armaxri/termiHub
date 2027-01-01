@@ -532,9 +532,30 @@ _reaped_projects: set[tuple[str, str]] = set()
 NO_REAP_ENV = "TERMIHUB_FIXTURES_NO_REAP"
 
 
+#: Set to ``1`` when the caller has already built the fixture images, staged
+#: the deployed agent and started the shared containers (#10031): the Stress
+#: Repeat workflow's fixture step. A session then neither rebuilds an image nor
+#: recreates a running container (``up --no-recreate``), and reuses an existing
+#: test-hooks agent build. Without it every fresh session ran ``compose build``
+#: for the ``remote-agent`` image, the rebuilt image got a new id, ``compose up``
+#: recreated the container, and two xdist workers recreating it at once failed
+#: with "The container name \"/<id>_termihub-remote-agent\" is already in use".
+#: ``force_recreate`` still recreates (the real-swap container).
+PREBUILT_ENV = "TERMIHUB_FIXTURES_PREBUILT"
+
+
+def _env_flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes")
+
+
 def _reap_disabled() -> bool:
     """Whether :data:`NO_REAP_ENV` turns the pre-run reap off."""
-    return os.environ.get(NO_REAP_ENV, "").strip().lower() in ("1", "true", "yes")
+    return _env_flag(NO_REAP_ENV)
+
+
+def _fixtures_prebuilt() -> bool:
+    """Whether :data:`PREBUILT_ENV` says the caller prepared the fixtures."""
+    return _env_flag(PREBUILT_ENV)
 
 
 def _containers_with_label(runtime: str, label_selector: str) -> list[str]:
@@ -900,11 +921,18 @@ class ComposeFixture:
         base = [runtime, "compose", "-p", run_project, "-f", str(self._compose_file)]
         env = {**os.environ, **dev_local.compose_env()}
         services = list(services)
-        if build:
+        prebuilt = _fixtures_prebuilt()
+        if build and not prebuilt:
             self._run_compose(
                 [*base, "build", *services], services, env=env, timeout=up_timeout, action="build"
             )
-        up = [*base, "up", "-d", *(["--force-recreate"] if force_recreate else []), *services]
+        if force_recreate:
+            recreate = ["--force-recreate"]
+        elif prebuilt:
+            recreate = ["--no-recreate"]
+        else:
+            recreate = []
+        up = [*base, "up", "-d", *recreate, *services]
         self._run_compose(up, services, env=env, timeout=up_timeout, action="up")
         for host, port in ports:
             wait_for_port(host, port, timeout=ready_timeout)
@@ -1432,7 +1460,7 @@ def stage_remote_agent_binary(*, build_timeout: float = 1500.0) -> Path:
     target = _container_musl_target()
     built = system_test_agent_binary(target)
     strict = _strict_fixtures()
-    if strict:
+    if strict and not _fixtures_prebuilt():
         needs_build = target not in _agent_build_verified
     else:
         needs_build = not built.exists() or not embeds_test_signing_key(built)
