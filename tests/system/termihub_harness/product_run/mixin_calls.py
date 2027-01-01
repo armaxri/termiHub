@@ -1,4 +1,4 @@
-"""Static check: every ``self.<name>(...)`` a product-run class reaches resolves (#6690).
+"""Static check: every ``self.<name>(...)`` a system test class reaches resolves (#6690, #10010).
 
 A product-run suite is a class built from UI mixins (``TerminalUi``,
 ``TabsUi``, ...). When a step calls a helper from a mixin the class does not
@@ -14,7 +14,8 @@ followed in turn, so a mixin helper that calls a helper of another mixin
 checked against the concrete class too.
 
 A call guarded by ``hasattr(self, "<name>")`` or ``getattr(self, "<name>", ...)``
-in the same function is optional by design and not reported.
+in the same function is optional by design and not reported. A ``staticmethod``
+has no ``self`` and is not scanned.
 """
 
 from __future__ import annotations
@@ -46,7 +47,15 @@ class MissingCall:
 
 
 def _function_of(attr: Any) -> Optional[Callable[..., Any]]:
-    if isinstance(attr, (staticmethod, classmethod)):
+    """The function whose first parameter is the instance or class, if any.
+
+    A ``staticmethod`` has no ``self``: its first parameter is an ordinary
+    argument (``text``, ``driver``, ``agent``), so ``arg.count()`` in its body is
+    not a call on the suite and the body is not scanned.
+    """
+    if isinstance(attr, staticmethod):
+        return None
+    if isinstance(attr, classmethod):
         return attr.__func__
     if isinstance(attr, property):
         return attr.fget
