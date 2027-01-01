@@ -413,6 +413,18 @@ export function Modal({
             e.preventDefault();
             back.focus();
           }}
+          onFocus={(e) => {
+            // Focus arriving from outside the dialog was moved by code, never
+            // by the user: the open autofocus, the focus trap pulling it back
+            // when a closed menu returns focus to its trigger behind the
+            // dialog, a stacked dialog handing it back. A control's tooltip
+            // opened on that focus would be the top layer and take the first
+            // Escape meant for the dialog (#10011), so it is closed again. A
+            // Tab or a hover inside the dialog still shows it.
+            const from = e.relatedTarget;
+            if (from instanceof Node && e.currentTarget.contains(from)) return;
+            closeOpenTooltips();
+          }}
           onOpenAutoFocus={(e) => {
             // Never start on the X (#5550): Enter/Space there dismisses the
             // dialog instead of accepting it. Prefer the caller's target, then
