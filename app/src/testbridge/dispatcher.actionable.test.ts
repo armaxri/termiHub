@@ -221,6 +221,52 @@ describe("bridge click refuses what a user could not click (#6149)", () => {
     expect(handler).toHaveBeenCalledOnce();
   });
 
+  it("waits out a toast sliding over a control of the toast stack, never dismissing the stack (#10012)", async () => {
+    const { deps, container } = setup(
+      `<div data-testid="toast-region">` +
+        `<ol data-sonner-toaster><li data-sonner-toast><span class="msg">Downloading…</span></li></ol>` +
+        `<div data-testid="toast-more"><button data-testid="go">Dismiss all</button></div>` +
+        `</div>`
+    );
+    const btn = container.querySelector<HTMLButtonElement>('[data-testid="go"]')!;
+    const toast = container.querySelector("li")!;
+    const handler = vi.fn();
+    btn.addEventListener("click", handler);
+    const dismissToasts = vi.fn();
+    // The toast covers the row for its first few probes, then settles off it.
+    let probes = 0;
+    layout(btn, () => (++probes <= 3 ? toast.querySelector(".msg") : btn));
+    const res = await dispatchCommand(clickOf("go"), {
+      ...deps,
+      dismissToasts,
+      actionTimeoutMs: 1000,
+    });
+    expect(res).toEqual({ ok: true, action: "click" });
+    expect(dismissToasts).not.toHaveBeenCalled();
+    expect(toast.isConnected).toBe(true);
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
+  it("names the toast over a stack control that never settles instead of dismissing it (#10012)", async () => {
+    const { deps, container } = setup(
+      `<ol data-sonner-toaster>` +
+        `<li data-sonner-toast><button data-testid="go">Hide</button></li>` +
+        `<li data-sonner-toast class="front"><span class="msg">Saved</span>` +
+        `<button data-close-button>x</button></li></ol>`
+    );
+    const btn = container.querySelector<HTMLButtonElement>('[data-testid="go"]')!;
+    const front = container.querySelector(".front")!;
+    const close = vi.fn();
+    front.querySelector("[data-close-button]")!.addEventListener("click", close);
+    const dismissToasts = vi.fn();
+    layout(btn, () => front.querySelector(".msg"));
+    const res = await dispatchCommand(clickOf("go"), { ...deps, dismissToasts });
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain("covered");
+    expect(close).not.toHaveBeenCalled();
+    expect(dismissToasts).not.toHaveBeenCalled();
+  });
+
   it("closes a tooltip left open over the control, then clicks it (#6260)", async () => {
     const { deps, container } = setup(
       `<button data-testid="go">Go</button>` +

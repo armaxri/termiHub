@@ -443,6 +443,10 @@ function coveringElement(el: Element, selector: string): Element | null {
   return doc.elementFromPoint(x, y)?.closest(selector) ?? null;
 }
 
+/** The toast stack: sonner's toaster and toasts, and the hub's region around them. */
+const TOAST_STACK_SELECTOR =
+  '[data-testid="toast-region"], [data-sonner-toaster], [data-sonner-toast]';
+
 /**
  * Take a transient cover off `el` the way a user gets past it (#6256, #6260),
  * and say whether there was one. A toast is transient: a user waits for it or
@@ -456,6 +460,12 @@ function coveringElement(el: Element, selector: string): Element | null {
  */
 function dismissTransientCover(el: Element, deps: BridgeDeps): boolean {
   const toast = coveringElement(el, "[data-sonner-toast]");
+  // A control of the toast stack itself (a toast's own button, the "+N more"
+  // row's "Dismiss all") under a neighbouring toast is never got past by
+  // dismissing that toast: the stack is what it acts on, and the hub's dismiss
+  // would take the whole stack, the target with it (#10012). The cover is a
+  // toast sliding in; the click waits for it to settle instead.
+  if (toast && el.closest(TOAST_STACK_SELECTOR)) return false;
   if (toast) {
     const close = toast.querySelector<HTMLElement>("[data-close-button]");
     if (close) close.click();

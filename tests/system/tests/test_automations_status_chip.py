@@ -274,8 +274,13 @@ class TestAutomationsStatusChip(
         self.wait(
             lambda: self.driver.exists(WAITS), what="the run to wait for the user"
         )
-        if self.driver.exists(PROGRESS_HIDE):
-            self._hide_progress_toast()
+        # The wait bar says it: the run's progress toast goes on its own while the
+        # run waits (``waitForUser`` in ``workflowRunOnTarget.ts``), so there is
+        # nothing to hide. Clicking its Hide raced the toast's exit.
+        self.wait(
+            lambda: not self.driver.exists(PROGRESS_HIDE),
+            what="the progress toast to give way to the wait bar",
+        )
         self._expect_chip(
             "1 automation running · step 1 of 1 waits for you",
             "the chip in the waiting tone",
