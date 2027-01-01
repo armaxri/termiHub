@@ -16,6 +16,10 @@
  * #9446: a Type change keeps what was typed: host and user typed for SSH, then
  * Telnet picked; and a saved connection's new type names what it drops.
  *
+ * #10057: the SSH Test failures a first connection most often meets: a
+ * rejected password, a jump host that rejects the sign-in, a host key that was
+ * not accepted and a host name that does not resolve.
+ *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts connectionEditorTypes --workers=1`.
  * The shots land in `test-results/screens/editor-types/`, named
  * `<state>--<window>--<theme>.png`, with `index.json` beside them.
@@ -115,6 +119,35 @@ const ROWS = {
 /** The Test states' connection: no sign-in, so a test needs no password prompt. */
 const TEST_ROW = row("Lab console server", "telnet", { host: "console.lab.example", port: 23 });
 
+/** The SSH Test states' connection: SSH agent, so a test needs no password prompt (#10057). */
+const SSH_TEST_ROW = row("Build server", "ssh", {
+  host: "build.lab.example",
+  port: 22,
+  username: "ops",
+  authMethod: "agent",
+});
+
+/** An SSH connection that signs in with a password typed into the form (#10057). */
+const SSH_PASSWORD_TEST_ROW = row("Staging web", "ssh", {
+  host: TEST_HOSTS.authFailed,
+  port: 22,
+  username: "deploy",
+  authMethod: "password",
+  savePassword: false,
+});
+
+/** An SSH connection behind two jump hosts, the first of which rejects the sign-in (#10057). */
+const SSH_HOPS_TEST_ROW = row("Database via bastions", "ssh", {
+  host: "db.internal",
+  port: 22,
+  username: "ops",
+  authMethod: "agent",
+  proxyJump: [
+    { host: TEST_HOSTS.hopRejects, port: 22, username: "jump", authMethod: "agent" },
+    { host: "inner.example.com", port: 2222, username: "jump", authMethod: "agent" },
+  ],
+});
+
 type TypeState = keyof typeof ROWS;
 
 /**
@@ -144,7 +177,14 @@ const FIRST_FIELD: Partial<Record<TypeState, string>> = {
   "docker-existing": "runtime",
   "docker-compose": "runtime",
 };
-type TestState = "test-reached" | "test-refused" | "test-canceled";
+type TestState =
+  | "test-reached"
+  | "test-refused"
+  | "test-canceled"
+  | "test-auth-failed"
+  | "test-hop-auth-failed"
+  | "test-host-key-rejected"
+  | "test-host-not-found";
 type WslState = "wsl-no-distributions" | "wsl-distribution-missing";
 type SshState = "ssh-new" | "ssh-auth-open" | "ssh-agent-method";
 type DockerState = "docker-stopped-picked" | "docker-container-list";
@@ -176,6 +216,14 @@ const STATES: Record<
   "test-reached": "Test a Telnet connection that answers: did it work, and was anything saved?",
   "test-refused": "Test a Telnet connection whose port is closed: what went wrong?",
   "test-canceled": "Cancel a Telnet test that hangs: is it clear the test stopped?",
+  "test-auth-failed":
+    "Test an SSH connection whose password the server rejects: what do I fix, and where?",
+  "test-hop-auth-failed":
+    "Test an SSH connection whose first jump host rejects the sign-in: which hop, which field?",
+  "test-host-key-rejected":
+    "Test an SSH connection after I rejected its unknown host key: what happened, what now?",
+  "test-host-not-found":
+    "Test an SSH connection whose host name does not resolve: what went wrong?",
   "wsl-no-distributions":
     "Create a WSL connection on a computer with no distribution installed: what to do?",
   "wsl-distribution-missing":
@@ -192,7 +240,13 @@ const CAPTURES = new CaptureSet("editor-types", STATES);
 
 const SCENARIO: VisualScenario = {
   builtinTypes: true,
-  extraConnections: [...Object.values(ROWS), TEST_ROW],
+  extraConnections: [
+    ...Object.values(ROWS),
+    TEST_ROW,
+    SSH_TEST_ROW,
+    SSH_PASSWORD_TEST_ROW,
+    SSH_HOPS_TEST_ROW,
+  ],
   answers: {
     list_serial_ports: ["/dev/ttyUSB0", "/dev/ttyACM0", "/dev/tty.usbserial-A50285BI"],
     // The Port field lists devices (#6932).
@@ -428,6 +482,28 @@ async function runTest(page: Page, host: string): Promise<void> {
   await openEditor(page, TEST_ROW.id);
   await page.locator(`${EDITOR} ${id("field-host")}`).fill(host);
   await page.locator(`${EDITOR} ${id("connection-editor-test")}`).click();
+}
+
+/** Open a seeded SSH connection's editor, optionally pointed at `host`, and run its Test. */
+async function runSshTest(page: Page, connectionId: string, host?: string): Promise<void> {
+  await openEditor(page, connectionId);
+  if (host !== undefined) await page.locator(`${EDITOR} ${id("field-host")}`).fill(host);
+  await page.locator(`${EDITOR} ${id("connection-editor-test")}`).click();
+  await expect(page.locator(`${EDITOR} ${id("connection-editor-test")}`)).toHaveAttribute(
+    "data-test-outcome",
+    "failed"
+  );
+}
+
+/** The failed Test's line: inside the editor, read in full, and no toast (#6645, #8296). */
+async function expectTestFailure(page: Page, heading: string, goTo: string): Promise<void> {
+  const result = page.locator(`${EDITOR} ${id("connection-editor-test-result")}`);
+  await expect(result).toBeVisible();
+  await expect(result).toHaveAttribute("data-kind", "error");
+  await expect(result).toContainText(heading);
+  await expectReadsInFull(page, "connection-editor-test-result");
+  await expect(page.locator(`${EDITOR} ${id("connection-editor-test-fix")}`)).toHaveText(goTo);
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
 }
 
 for (const win of CAPTURE_WINDOWS) {
@@ -807,6 +883,59 @@ for (const win of CAPTURE_WINDOWS) {
         );
         await restPointer(page);
         await CAPTURES.shoot(page, "test-canceled", win, theme, EDITOR);
+      });
+
+      // #10057: a wrong password. The sign-in is rejected at the target.
+      test("Test: SSH authentication failed", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await openEditor(page, SSH_PASSWORD_TEST_ROW.id);
+        await page.locator(`${EDITOR} ${id("field-password")}`).fill("not-the-password");
+        await page.locator(`${EDITOR} ${id("connection-editor-test")}`).click();
+        await expect(page.locator(`${EDITOR} ${id("connection-editor-test")}`)).toHaveAttribute(
+          "data-test-outcome",
+          "failed"
+        );
+        await expectTestFailure(page, "Authentication failed", "Go to Username");
+        await restPointer(page);
+        await CAPTURES.shoot(page, "test-auth-failed", win, theme, EDITOR);
+      });
+
+      // #10057, #8889: the first of two jump hosts rejects the sign-in; the line
+      // names that hop and "Go to" focuses the hop's own field.
+      test("Test: SSH sign-in rejected at a jump host", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await runSshTest(page, SSH_HOPS_TEST_ROW.id);
+        await expectTestFailure(
+          page,
+          `Hop 1 ${TEST_HOSTS.hopRejects}:22 rejected the sign-in`,
+          "Go to Hop 1 username"
+        );
+        // The rejecting hop's card in view with the line that names it.
+        await page
+          .locator(`${EDITOR} ${id("jump-host-card-0")}`)
+          .evaluate((el) => el.scrollIntoView({ block: "start" }));
+        await restPointer(page);
+        await CAPTURES.shoot(page, "test-hop-auth-failed", win, theme, EDITOR);
+        await page.locator(`${EDITOR} ${id("connection-editor-test-fix")}`).click();
+        await expect(page.locator(`${EDITOR} ${id("jump-host-username-0")}`)).toBeFocused();
+      });
+
+      // #10057: the unknown host key was rejected (or left unanswered) in the prompt.
+      test("Test: SSH host key not accepted", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await runSshTest(page, SSH_TEST_ROW.id, TEST_HOSTS.hostKeyRejected);
+        await expectTestFailure(page, "Host key not accepted", "Go to Host");
+        await restPointer(page);
+        await CAPTURES.shoot(page, "test-host-key-rejected", win, theme, EDITOR);
+      });
+
+      // #10057: a host name that does not resolve.
+      test("Test: SSH host not found", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await runSshTest(page, SSH_TEST_ROW.id, TEST_HOSTS.notFound);
+        await expectTestFailure(page, "Host not found", "Go to Host");
+        await restPointer(page);
+        await CAPTURES.shoot(page, "test-host-not-found", win, theme, EDITOR);
       });
     });
   }

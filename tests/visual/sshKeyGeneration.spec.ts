@@ -113,11 +113,12 @@ for (const win of CAPTURE_WINDOWS) {
         await page.locator(id("generate-ssh-key-submit")).click();
         await expect(page.locator(id("generate-ssh-key-public"))).toHaveValue(PUBLIC_KEY);
         await restPointer(page);
-        // The passphrase goes to the connection; this schema has no Save
-        // credentials box, so it is not saved and no opt-in shows (#7075).
+        // The passphrase goes to the connection and is not saved unless asked:
+        // the real SSH schema has a Save credentials box, so the opt-in shows
+        // (#7075, #10057).
         const note = page.locator(id("generate-ssh-key-passphrase-note"));
         await expect(note).toContainText("not saved");
-        await expect(page.locator(id("generate-ssh-key-save-passphrase"))).toHaveCount(0);
+        await expect(page.locator(id("generate-ssh-key-save-passphrase"))).toBeVisible();
         await CAPTURES.shoot(page, "generate-done", win, theme, DIALOG);
 
         await page.locator(id("generate-ssh-key-done")).click();
