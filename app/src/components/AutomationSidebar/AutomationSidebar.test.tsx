@@ -242,13 +242,18 @@ describe("one list", () => {
     }
   });
 
-  it("selects no row until the user picks one; the first row is the Tab stop (#8143)", async () => {
+  it("selects no row until the user picks one; the first row is the Tab stop (#8143, #10009)", async () => {
     await render();
     const first = query("automation-item-macro-1")!;
     expect(first.tabIndex).toBe(0);
     expect(document.querySelectorAll(".ui-row--selected, [aria-selected=true]")).toHaveLength(0);
+    // Focus alone selects nothing (#10009): the arrow keys and a press do.
     act(() => first.focus());
-    expect(first.getAttribute("aria-selected")).toBe("true");
+    expect(first.getAttribute("aria-selected")).toBe("false");
+    act(() => {
+      first.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    });
+    expect(document.activeElement!.getAttribute("aria-selected")).toBe("true");
   });
 
   it("shows the name on a row; the description and settings are its tooltip (#8097)", async () => {

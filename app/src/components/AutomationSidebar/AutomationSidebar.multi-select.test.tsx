@@ -251,8 +251,8 @@ describe("automation multi-select (#9685)", () => {
     });
     expect(selected()).toEqual(["a", "b", "c"]);
     key(q("automation-item-c")!, { key: "Escape" });
-    // The bulk is gone; only the focused row stays drawn picked (#8143).
-    expect(selected()).toEqual(["c"]);
+    // The bulk is gone and no row stays drawn selected, as in Connections (#10009).
+    expect(selected()).toEqual([]);
     expect(q("automation-selection-count")).toBeNull();
   });
 

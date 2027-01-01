@@ -124,3 +124,33 @@ for (const theme of ["dark", "light"] as const) {
     });
   }
 }
+
+// After Clear no row is drawn selected (#10009), also the row last clicked and
+// the one whose menu just closed (focus returns to it), as in Connections.
+test.describe("cleared selection at 800x600", () => {
+  test.use({ viewport: { width: 800, height: 600 } });
+  for (const theme of ["dark", "light"] as const) {
+    for (const list of LISTS) {
+      test(`${list.view} draws no row selected after Clear (${theme})`, async ({
+        page,
+      }, testInfo) => {
+        const [first, second] = list.rows;
+        await boot(page, theme, list.view, first);
+        await page.locator(id(first)).click();
+        await page.locator(id(second)).click({ modifiers: ["Shift"] });
+        await page.locator(id(second)).click({ button: "right" });
+        await expect(page.getByRole("menu")).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("menu")).toHaveCount(0);
+        await page.locator(id(`${list.prefix}-selection-clear`)).click();
+        await settle(page);
+        await expect(page.locator(id(`${list.prefix}-selection-count`))).toHaveCount(0);
+        await expect(page.locator('[aria-selected="true"]')).toHaveCount(0);
+        await expect(page.locator(".ui-row--selected")).toHaveCount(0);
+        await page.mouse.move(790, 590);
+        await page.waitForTimeout(400);
+        await shoot(page, `${list.view}-cleared-800x600`, theme, testInfo);
+      });
+    }
+  }
+});

@@ -4,12 +4,8 @@
  * parametrised suite proves it for all four. Shift+Arrow, Ctrl/Cmd+Space,
  * Ctrl/Cmd+A, Escape, Shift+F10 → the bulk menu, Delete on a selected row,
  * focus after the bulk delete and after its Undo, focus after a folder delete
- * and after its Undo (#9734), and a click on the list's empty space.
- *
- * One known difference stays on purpose, and is pinned here: once the
- * selection is cleared (Escape, an empty-space click) the three flat lists
- * draw the focused row as picked, Connections draws none. It waits on a
- * maintainer answer (#9723).
+ * and after its Undo (#9734), and a click on the list's empty space. Once
+ * the selection is cleared no list draws a row selected (#10009).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import React, { act } from "react";
@@ -86,12 +82,6 @@ interface ListAdapter {
   undo: () => void;
   /** Press the Undo of the last folder delete, when it differs from {@link undo}. */
   undoFolder?: () => void;
-  /**
-   * Once the selection is cleared (Escape, an empty-space click): the focused
-   * row is drawn picked (flat lists) or none is (Connections). Waits on a
-   * maintainer answer (#9723).
-   */
-  clearedDrawsFocusedRow: boolean;
 }
 
 let undoLast: (() => void) | null = null;
@@ -199,7 +189,6 @@ const ADAPTERS: ListAdapter[] = [
     noun: "connections",
     tree: () => document.querySelector<HTMLElement>('[data-connection-tree="saved"]')!,
     undo: () => undoLast?.(),
-    clearedDrawsFocusedRow: false,
   },
   {
     name: "Automations",
@@ -219,7 +208,6 @@ const ADAPTERS: ListAdapter[] = [
     noun: "automations",
     tree: () => byTestId("automation-list")!,
     undo: undoFromToast,
-    clearedDrawsFocusedRow: true,
   },
   {
     name: "Workspaces",
@@ -236,7 +224,6 @@ const ADAPTERS: ListAdapter[] = [
     noun: "workspaces",
     tree: () => byTestId("workspace-list")!,
     undo: undoFromToast,
-    clearedDrawsFocusedRow: true,
   },
   {
     name: "Services",
@@ -276,7 +263,6 @@ const ADAPTERS: ListAdapter[] = [
     undo: () => undoLast?.(),
     // A folder delete offers its Undo from the shared hook's toast.
     undoFolder: undoFromToast,
-    clearedDrawsFocusedRow: true,
   },
 ];
 
@@ -391,9 +377,8 @@ describe.each(ADAPTERS)("$name: the multi-select keyboard contract (#9723)", (li
     selectBC();
     key(row("c"), { key: "Escape" });
     expect(byTestId(list.countTestId)).toBeNull();
-    // The one known difference (#9723): flat lists draw the focused row as
-    // picked after Escape, Connections draws none. Kept until it is decided.
-    expect(selected()).toEqual(list.clearedDrawsFocusedRow ? ["c"] : []);
+    // No row stays drawn selected, the focused one included (#10009).
+    expect(selected()).toEqual([]);
   });
 
   it("a click on the list's empty space clears the selection", async () => {
@@ -402,8 +387,7 @@ describe.each(ADAPTERS)("$name: the multi-select keyboard contract (#9723)", (li
     act(() => {
       list.tree().dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    // The same known difference as after Escape (#9723).
-    expect(selected()).toEqual(list.clearedDrawsFocusedRow ? ["c"] : []);
+    expect(selected()).toEqual([]);
     expect(byTestId(list.countTestId)).toBeNull();
   });
 

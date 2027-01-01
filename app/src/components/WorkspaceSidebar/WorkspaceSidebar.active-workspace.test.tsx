@@ -228,9 +228,9 @@ describe("WorkspaceSidebar — active workspace marker (#6523)", () => {
     expect(first.tabIndex).toBe(0);
     expect(document.querySelectorAll(".ui-row--selected, [aria-selected=true]")).toHaveLength(0);
     expect(q("workspace-item-ws-2")!.getAttribute("aria-current")).toBe("true");
-    // Keyboard focus picks it.
+    // Keyboard focus alone selects nothing, as in Connections (#10009).
     act(() => first.focus());
-    expect(first.getAttribute("aria-selected")).toBe("true");
+    expect(first.getAttribute("aria-selected")).toBe("false");
   });
 
   it("follows the backend's active workspace id", () => {
