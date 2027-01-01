@@ -56,11 +56,14 @@ impl NetworkManager {
     /// sidebar (#7977), and persist it. Unknown ids are skipped; a monitor the
     /// order does not name keeps its place after the named ones.
     pub fn reorder_http_monitors(&self, ids: &[String]) -> Result<(), TerminalError> {
-        let mut configs = self.load_persisted_monitor_configs();
-        if !reorder_by_ids(&mut configs, ids, |c| c.id.as_str()) {
-            return Ok(());
+        {
+            let _writing = self.lock_monitor_store();
+            let mut configs = self.load_persisted_monitor_configs();
+            if !reorder_by_ids(&mut configs, ids, |c| c.id.as_str()) {
+                return Ok(());
+            }
+            self.save_monitor_configs(&configs)?;
         }
-        self.save_monitor_configs(&configs)?;
         self.announce_monitors();
         Ok(())
     }

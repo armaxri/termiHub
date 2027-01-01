@@ -122,6 +122,10 @@ pub struct NetworkManager {
     /// The Monitors folder of each persisted monitor that is in one (#9935),
     /// by monitor id; see `monitor_folders`.
     monitor_folders: Mutex<HashMap<String, String>>,
+    /// Held across every read-modify-write of `http-monitors.json`, so two at
+    /// once (the removes of a bulk delete, #10038) cannot write back an older
+    /// copy over each other.
+    monitor_store_writes: Mutex<()>,
     /// Saved Wake-on-LAN devices (persisted to disk).
     wol_devices: Mutex<Vec<WolDevice>>,
     /// App config directory for persistence.
@@ -150,6 +154,7 @@ impl NetworkManager {
             tool_registry: Arc::new(ToolRegistry::with_builtin_network_tools()),
             monitor_order: Mutex::new(Vec::new()),
             monitor_folders: Mutex::new(HashMap::new()),
+            monitor_store_writes: Mutex::new(()),
             wol_devices: Mutex::new(Vec::new()),
             config_dir: PathBuf::new(),
             app_handle: Arc::new(Mutex::new(None)),
@@ -847,6 +852,15 @@ impl NetworkManager {
 
     // ── HTTP Monitor persistence ────────────────────────────────────────────
 
+    /// Take the lock every read-modify-write of `http-monitors.json` holds
+    /// (#10038). It guards nothing but the file, so a poisoned lock is safe
+    /// to reuse.
+    pub(super) fn lock_monitor_store(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.monitor_store_writes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     /// Load the persisted HTTP monitor configs from disk (empty on any error).
     fn load_persisted_monitor_configs(&self) -> Vec<HttpMonitorConfig> {
         self.load_monitor_store().monitors
@@ -855,6 +869,7 @@ impl NetworkManager {
     /// Persist a single monitor config, replacing any existing entry with the
     /// same ID.
     fn persist_monitor_config(&self, config: HttpMonitorConfig) -> Result<(), TerminalError> {
+        let _writing = self.lock_monitor_store();
         let mut configs = self.load_persisted_monitor_configs();
         // Only the folder actions move it (#9935): a save keeps its folder.
         let mut config = config;
@@ -870,6 +885,7 @@ impl NetworkManager {
     /// Remove the persisted config for a monitor. No-op if the file has no such
     /// entry (the map removal already happened).
     fn remove_persisted_monitor_config(&self, monitor_id: &str) -> Result<(), TerminalError> {
+        let _writing = self.lock_monitor_store();
         let mut configs = self.load_persisted_monitor_configs();
         let before = configs.len();
         configs.retain(|c| c.id != monitor_id);
