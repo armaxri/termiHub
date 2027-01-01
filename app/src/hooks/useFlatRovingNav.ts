@@ -33,7 +33,11 @@ export interface FlatRovingItemProps<E extends HTMLElement> {
  * draw the selection from it and keep it off the DOM.
  */
 export interface FlatRovingRowProps<E extends HTMLElement> extends FlatRovingItemProps<E> {
-  /** The user picked this row: it is the list's selection (`selectedIndex`). */
+  /**
+   * Whether the row is drawn selected. In a list with a multi-selection it is
+   * in the selection (an empty one draws none, as in Connections, #10009);
+   * in a single-select list it is the row the user picked (`selectedIndex`).
+   */
   selected: boolean;
   /**
    * A press picks the row even where a click does not focus a button (WebKit),
@@ -303,20 +307,32 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
     [getRowRef, activeIndex, setActiveIndex, canRename, canDelete, canMove, hasRun, runsAt, items]
   );
 
+  // A selection emptied (Clear, Escape, a bulk move or delete) drops the pick
+  // too (#10009): the row pressed before it is no range anchor any more. The
+  // row keeps focus and stays the Tab stop; focusing a row picks it again.
+  const selectionSize = selection?.selectedIds.size ?? 0;
+  const prevSelectionSizeRef = useRef(selectionSize);
+  useEffect(() => {
+    if (prevSelectionSizeRef.current > 0 && selectionSize === 0) setPicked(false);
+    prevSelectionSizeRef.current = selectionSize;
+  }, [selectionSize]);
+
   const selectedIndex = picked ? activeIndex : -1;
   // The row that was picked before a press, for a click that extends from it.
   const pickedBeforePressRef = useRef<T | undefined>(undefined);
-  // A list with a selection draws its selected rows; with none (focus came by
-  // Tab, or a single-select list) the picked row is drawn selected.
-  const hasSelection = selection !== undefined && selection.selectedIds.size > 0;
   const getRowProps = useCallback(
     (index: number): FlatRovingRowProps<E> => {
       const item = items[index];
       const id = item !== undefined && idOf ? idOf(item) : null;
       const props: FlatRovingRowProps<E> = {
         ...getItemProps(index),
-        selected:
-          hasSelection && id !== null ? selection.selectedIds.has(id) : index === selectedIndex,
+        // A list with a multi-selection draws its rows from the selection
+        // alone, as Connections does: an empty one draws none (#10009). The
+        // focused row shows by its focus ring. A single-select list draws the
+        // picked row (#8143).
+        selected: selection
+          ? id !== null && selection.selectedIds.has(id)
+          : index === selectedIndex,
         onPointerDown: () => {
           pickedBeforePressRef.current = selectedIndex >= 0 ? items[selectedIndex] : undefined;
           setActiveIndex(index);
@@ -339,7 +355,7 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
       }
       return props;
     },
-    [getItemProps, selectedIndex, setActiveIndex, items, idOf, hasSelection, selection]
+    [getItemProps, selectedIndex, setActiveIndex, items, idOf, selection]
   );
   return { activeIndex, selectedIndex, onKeyDown, getItemProps, getRowProps, focusRow };
 }

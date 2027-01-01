@@ -278,8 +278,8 @@ describe("service multi-select (#9698)", () => {
     });
     expect(selected()).toEqual(["tunnel-item-a", "tunnel-item-b", "tunnel-item-c"]);
     key(q("tunnel-item-c")!, { key: "Escape" });
-    // The bulk is gone; only the focused row stays drawn picked (#8143).
-    expect(selected()).toEqual(["tunnel-item-c"]);
+    // The bulk is gone and no row stays drawn selected, as in Connections (#10009).
+    expect(selected()).toEqual([]);
     expect(q("service-selection-count")).toBeNull();
   });
 
