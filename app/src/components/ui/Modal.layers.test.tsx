@@ -175,4 +175,86 @@ describe("Modal among other Radix layers", () => {
     act(() => root.render(ui(true, false)));
     expect(document.querySelector(".ui-tooltip__content")).not.toBeNull();
   });
+
+  // #10011: the dialog focuses its first control when it opens. A control with
+  // a tooltip opened it on that focus, after the open-time close above had run,
+  // so the tooltip was the top layer and took the first Escape (the tab colour
+  // dialog's swatches, #9871).
+  it("closes on one Escape when its first control carries a tooltip", () => {
+    const onOpenChange = vi.fn();
+    const ui = (open: boolean) => (
+      <TooltipProvider delayDuration={0}>
+        <Modal open={open} onOpenChange={onOpenChange} title="Tab color">
+          <Tooltip content="#ef4444" side="top">
+            <button type="button" aria-label="#ef4444" data-testid="swatch" />
+          </Tooltip>
+        </Modal>
+      </TooltipProvider>
+    );
+    act(() => root.render(ui(false)));
+    act(() => root.render(ui(true)));
+    const swatch = document.querySelector('[data-testid="swatch"]')!;
+    expect(document.activeElement).toBe(swatch);
+    // The opening focus shows no tooltip.
+    expect(document.querySelector("[role=tooltip]")).toBeNull();
+    act(() => {
+      swatch.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+      );
+    });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("still shows a tooltip when the user tabs back to that control", () => {
+    const ui = (
+      <TooltipProvider delayDuration={0}>
+        <Modal open onOpenChange={() => {}} title="Tab color">
+          <Tooltip content="#ef4444" side="top">
+            <button type="button" aria-label="#ef4444" data-testid="swatch" />
+          </Tooltip>
+          <input data-testid="hex" />
+        </Modal>
+      </TooltipProvider>
+    );
+    act(() => root.render(ui));
+    const swatch = document.querySelector<HTMLElement>('[data-testid="swatch"]')!;
+    act(() => document.querySelector<HTMLElement>('[data-testid="hex"]')!.focus());
+    act(() => swatch.focus());
+    expect(document.querySelector("[role=tooltip]")).not.toBeNull();
+  });
+
+  // #10011, as it ran in the app: the closed tab menu hands focus back to the
+  // tab behind the dialog, and the dialog's focus trap pulls it back onto the
+  // first control. That focus, arriving from outside the dialog, opened the
+  // tooltip again. (jsdom does not replay the browser's refocus, so the focus
+  // the trap causes is dispatched here as the swatch receives it.)
+  it("shows no tooltip for focus arriving from outside the dialog", () => {
+    const onOpenChange = vi.fn();
+    act(() =>
+      root.render(
+        <TooltipProvider delayDuration={0}>
+          <button type="button" data-testid="tab">
+            tab
+          </button>
+          <Modal open onOpenChange={onOpenChange} title="Tab color">
+            <Tooltip content="#ef4444" side="top">
+              <button type="button" aria-label="#ef4444" data-testid="swatch" />
+            </Tooltip>
+          </Modal>
+        </TooltipProvider>
+      )
+    );
+    const swatch = document.querySelector<HTMLElement>('[data-testid="swatch"]')!;
+    const tab = document.querySelector<HTMLElement>('[data-testid="tab"]')!;
+    act(() => {
+      swatch.dispatchEvent(new FocusEvent("focusin", { bubbles: true, relatedTarget: tab }));
+    });
+    expect(document.querySelector("[role=tooltip]")).toBeNull();
+    act(() => {
+      swatch.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+      );
+    });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
 });

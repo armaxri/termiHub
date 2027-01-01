@@ -57,6 +57,23 @@ describe("ColorPickerDialog", () => {
     expect(tooltipOf(swatch)).toBe("#3b82f6");
   });
 
+  // #10011: the dialog focuses the first swatch as it opens. Its tooltip must
+  // not open on that focus, or it takes the first Escape and the dialog stays.
+  it("closes on the first Escape after opening", () => {
+    const onOpenChange = vi.fn();
+    render(<ColorPickerDialog {...baseProps} open={false} onOpenChange={onOpenChange} />);
+    render(<ColorPickerDialog {...baseProps} onOpenChange={onOpenChange} />);
+    const first = document.querySelector('[data-testid="color-picker-swatch-ef4444"]');
+    expect(document.activeElement).toBe(first);
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    act(() => {
+      first!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+      );
+    });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
   it("Apply fires onColorChange with the selected swatch and closes", () => {
     const onColorChange = vi.fn();
     const onOpenChange = vi.fn();

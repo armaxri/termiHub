@@ -17,18 +17,22 @@ export function withTooltip(ui: React.ReactElement): React.ReactElement {
 
 /**
  * The text of the shared Tooltip on `trigger`, or `null` when it has none.
- * Focuses the trigger the way Radix listens for it, reads the `role="tooltip"`
- * node it renders for screen readers (lines of a multi-line tooltip joined by
- * "\n"), then blurs it again so the next read starts closed. Needs the
- * {@link withTooltip} provider.
+ * Focuses the trigger the way Radix listens for it (from inside its dialog, if
+ * any), reads the `role="tooltip"` node it renders for screen readers (lines of
+ * a multi-line tooltip joined by "\n"), then blurs it again so the next read
+ * starts closed. Needs the {@link withTooltip} provider.
  *
  * @param trigger - The element the tooltip describes.
  * @returns The tooltip's text, or `null`.
  */
 export function tooltipOf(trigger: Element | null): string | null {
   if (!trigger) return null;
+  // Focus comes from inside the trigger's dialog, as a Tab there does: a
+  // dialog closes a tooltip that opens on focus arriving from outside it
+  // (#10011).
+  const from = trigger.closest('[role="dialog"],[role="alertdialog"]');
   act(() => {
-    trigger.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    trigger.dispatchEvent(new FocusEvent("focusin", { bubbles: true, relatedTarget: from }));
   });
   const node = document.querySelector('[role="tooltip"]');
   const lines = node ? [...node.querySelectorAll(".ui-tooltip__line")] : [];
