@@ -10,7 +10,7 @@ import {
   setScheduleEnabled as apiSetScheduleEnabled,
   setSchedulesPaused as apiSetSchedulesPaused,
 } from "@/services/scheduleApi";
-import type { ScheduleAction, ScheduleInput, ScheduleView } from "@/types/schedule";
+import type { ScheduleAction, ScheduleInput, ScheduleView, SchedulerState } from "@/types/schedule";
 import { newId } from "@/services/transport/ids";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
@@ -93,9 +93,26 @@ export interface ScheduleEditorState {
   fromAutomationEditor?: { openerTestId: string };
 }
 
+/** How often a load re-reads a list a local write changed while it was in flight. */
+const MAX_STALE_LOAD_RETRIES = 3;
+
 export const createSchedulesSlice: StateCreator<AppState, [], [], SchedulesSlice> = (set, get) => {
+  /**
+   * Counts local writes to the list and their backend round trips. A load
+   * whose reply was read before such a write landed would put the old list
+   * back: a copy the Duplicate just moved next to its original jumped back to
+   * the end when a `schedules-changed` reload crossed its reorder.
+   */
+  let writes = 0;
+  const wrote = () => {
+    writes += 1;
+  };
+  /** Order writes the backend has not stored yet (the list shows them already). */
+  const storing = new Set<Promise<void>>();
+
   /** Replace one schedule in the list with a fresh view from the backend. */
-  const adopt = (view: ScheduleView) =>
+  const adopt = (view: ScheduleView) => {
+    wrote();
     set((state) => {
       const exists = state.schedules.some((s) => s.id === view.id);
       return {
@@ -104,6 +121,7 @@ export const createSchedulesSlice: StateCreator<AppState, [], [], SchedulesSlice
           : [...state.schedules, view],
       };
     });
+  };
 
   return {
     schedules: [],
@@ -112,7 +130,18 @@ export const createSchedulesSlice: StateCreator<AppState, [], [], SchedulesSlice
 
     loadSchedules: async () => {
       try {
-        const state = await apiListSchedules();
+        let state: SchedulerState;
+        for (let attempt = 0; ; attempt++) {
+          const seen = writes;
+          state = await apiListSchedules();
+          const unstored = [...storing];
+          // A write crossed the read, or one is still being stored: the reply
+          // may predate it, so read again once it has landed.
+          if ((seen === writes && unstored.length === 0) || attempt >= MAX_STALE_LOAD_RETRIES) {
+            break;
+          }
+          await Promise.allSettled(unstored);
+        }
         set({ schedules: state.schedules, schedulesPaused: state.paused });
       } catch (err) {
         frontendLog("schedules", `Failed to load schedules: ${errorMessage(err)}`);
@@ -129,6 +158,7 @@ export const createSchedulesSlice: StateCreator<AppState, [], [], SchedulesSlice
 
     deleteSchedule: async (scheduleId) => {
       await apiDeleteSchedule(scheduleId);
+      wrote();
       set((state) => ({ schedules: state.schedules.filter((s) => s.id !== scheduleId) }));
     },
 
@@ -136,8 +166,21 @@ export const createSchedulesSlice: StateCreator<AppState, [], [], SchedulesSlice
       reorderAndPersist(
         {
           current: () => get().schedules,
-          apply: (schedules) => set({ schedules }),
-          persist: apiReorderSchedules,
+          apply: (schedules) => {
+            wrote();
+            set({ schedules });
+          },
+          persist: async (ids) => {
+            const stored = apiReorderSchedules(ids);
+            storing.add(stored);
+            try {
+              await stored;
+            } finally {
+              storing.delete(stored);
+              // A load read before the backend stored the order still has the old one.
+              wrote();
+            }
+          },
           thing: "schedule",
         },
         { oldIndex, newIndex }
@@ -151,6 +194,7 @@ export const createSchedulesSlice: StateCreator<AppState, [], [], SchedulesSlice
 
     clearScheduleHistory: async (scheduleIds) => {
       await apiClearScheduleHistory(scheduleIds);
+      wrote();
       set((state) => ({
         schedules: state.schedules.map((s) =>
           scheduleIds.includes(s.id) ? { ...s, history: [] } : s

@@ -155,7 +155,25 @@ class TestTerminalTextSize(SettingsUi, TerminalUi, TabsUi, SystemTest):
         )
         if self.wrapper is not None:
             self.wait_for_output(WRAPPER_MARKER, tab_id=tab_id)
+        self._wait_terminal_font_loaded(tab_id)
         return tab_id
+
+    def _wait_terminal_font_loaded(self, tab_id: str) -> None:
+        """Wait until the tab's terminal is mounted and no web font is loading.
+
+        The bundled terminal face loads on the first terminal's mount
+        (``Terminal.tsx`` asks ``document.fonts`` for it as it registers the
+        terminal, so a measurable terminal has asked), and until it is in,
+        a character measures in a fallback face. A base width read then is a
+        fallback's, so a reset that lands back on the real face never matches
+        it (the first test of a fresh app on Windows, where the face took
+        longer to load than the shell to start).
+        """
+        self.wait(lambda: self.driver.measure_terminal(tab_id), what="the terminal to mount")
+        self.wait(
+            lambda: self.driver.render_settled().get("fonts") in ("loaded", "unavailable"),
+            what="the terminal's web font to load",
+        )
 
     def _cell_width(self, tab_id: str) -> float:
         """The width of one character at xterm's current font size, in CSS px."""

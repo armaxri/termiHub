@@ -171,4 +171,32 @@ describe("schedulesSlice", () => {
     expect(useAppStore.getState().schedules.map((s) => s.id)).toEqual(["a", input.id, "b"]);
     expect(api.reorderSchedules).toHaveBeenCalledWith(["a", input.id, "b"]);
   });
+  it("a reload that crosses the Duplicate's reorder keeps the copy next to its original", async () => {
+    useAppStore.setState({ schedules: [view("a"), view("b")] });
+    const copy = view("copy", { name: "Copy of a" });
+    api.saveSchedule.mockResolvedValue(copy);
+    // The backend has stored the copy (at the end) but not yet the new order.
+    let storeOrder!: () => void;
+    api.reorderSchedules.mockReturnValue(new Promise<void>((r) => (storeOrder = r)));
+    api.listSchedules
+      .mockResolvedValueOnce({ paused: false, schedules: [view("a"), view("b"), copy] })
+      .mockResolvedValue({ paused: false, schedules: [view("a"), copy, view("b")] });
+
+    const duplicated = useAppStore.getState().duplicateSchedule("a");
+    await vi.waitFor(() => expect(api.reorderSchedules).toHaveBeenCalled());
+    // A schedules-changed reload reads the list while the order is being stored.
+    const reload = useAppStore.getState().loadSchedules();
+    await vi.waitFor(() => expect(api.listSchedules).toHaveBeenCalledTimes(1));
+    storeOrder();
+    await Promise.all([duplicated, reload]);
+
+    expect(api.listSchedules).toHaveBeenCalledTimes(2);
+    expect(useAppStore.getState().schedules.map((s) => s.id)).toEqual(["a", "copy", "b"]);
+  });
+
+  it("a reload with no write crossing it reads the list once", async () => {
+    api.listSchedules.mockResolvedValue({ paused: false, schedules: [view("a")] });
+    await useAppStore.getState().loadSchedules();
+    expect(api.listSchedules).toHaveBeenCalledTimes(1);
+  });
 });

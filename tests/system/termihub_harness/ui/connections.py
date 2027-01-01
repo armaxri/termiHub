@@ -47,6 +47,10 @@ class ConnectionsUi(HarnessMixin):
     #: How long a plain Save may take to close the saved editor (it awaits the
     #: persisted connection first) before the next step goes on regardless.
     EDITOR_CLOSE_AFTER_SAVE_TIMEOUT = 10.0
+    #: How long the menu's "New folder" entry may take to show the inline input
+    #: before :meth:`create_folder` opens it again, and how often it tries.
+    FOLDER_INPUT_FROM_MENU_TIMEOUT = 5.0
+    FOLDER_INPUT_ATTEMPTS = 4
     TOOLBAR_OVERFLOW = NEW_CONNECTION_MENU
     FOLDER_NAME_INPUT = "inline-folder-name-input"
     FOLDER_CONFIRM = "inline-folder-confirm"
@@ -157,12 +161,7 @@ class ConnectionsUi(HarnessMixin):
         (Harness folder names never begin ``folder-``, so the prefix check cannot
         mistake a persisted id for the optimistic one.)
         """
-        self.invoke_toolbar_action(self.NEW_CONNECTION_FOLDER, overflow=self.TOOLBAR_OVERFLOW)
-        self.wait(
-            lambda: self.driver.exists(self.FOLDER_NAME_INPUT),
-            what="the folder name input",
-        )
-        self.driver.type(self.FOLDER_NAME_INPUT, name)
+        self._open_inline_folder_input(name)
         self.driver.click(self.FOLDER_CONFIRM)
 
         def settled() -> Optional[dict[str, Any]]:
@@ -172,6 +171,40 @@ class ConnectionsUi(HarnessMixin):
             return folder
 
         return self.wait(settled, what=f"folder {name!r} id to settle")
+
+    def _open_inline_folder_input(self, name: str) -> None:
+        """Open the Saved section's inline folder input and type ``name`` into it.
+
+        The input cancels itself when it loses the focus while still empty
+        (``InlineFolderInput``'s blur, #6843). Right after the app starts, the
+        window is still settling its focus, so an input opened in that moment
+        can close again before the first poll sees it, and the wait times out on
+        an input nobody will reopen (the Windows MobaXterm import, the suite's
+        first step in a fresh app). So open it again when it is gone, the way
+        :meth:`open_new_connection_editor` clicks through again. Idempotent: it
+        only reopens while no input is open, and a typed name commits on blur.
+        """
+        for attempt in range(self.FOLDER_INPUT_ATTEMPTS):
+            last = attempt == self.FOLDER_INPUT_ATTEMPTS - 1
+            if attempt == 0 or not self.driver.exists(self.FOLDER_NAME_INPUT):
+                self.invoke_toolbar_action(
+                    self.NEW_CONNECTION_FOLDER, overflow=self.TOOLBAR_OVERFLOW
+                )
+            try:
+                self.wait(
+                    lambda: self.driver.exists(self.FOLDER_NAME_INPUT),
+                    timeout=self.FOLDER_INPUT_FROM_MENU_TIMEOUT,
+                    what="the folder name input",
+                )
+                self.driver.type(self.FOLDER_NAME_INPUT, name)
+                return
+            except AssertionError:
+                if last:
+                    raise
+            except BridgeError as exc:
+                # The input closed between the poll and the typing.
+                if "no element" not in str(exc) or last:
+                    raise
 
     def open_new_connection_editor(self) -> None:
         """Open a fresh connection editor and wait for its name field.
