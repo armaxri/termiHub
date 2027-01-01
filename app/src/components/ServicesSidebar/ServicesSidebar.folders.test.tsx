@@ -337,7 +337,9 @@ describe("each group's folders — focus after a menu Move to folder (#10020)", 
   function movesTunnels(): void {
     tunnelFolderActions.moveItemsToFolder.mockImplementation((ids: string[], to: string | null) =>
       useAppStore.setState((s) => ({
-        tunnels: s.tunnels.map((t) => (ids.includes(t.id) ? { ...t, folderId: to } : t)),
+        tunnels: s.tunnels.map((t) =>
+          ids.includes(t.id) ? { ...t, folderId: to ?? undefined } : t
+        ),
       }))
     );
   }

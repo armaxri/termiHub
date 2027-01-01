@@ -1044,6 +1044,12 @@ confirmation of its own.
   schedules, network monitors, saved Wake-on-LAN devices (#9686), favorites and services use
   them; a guard test fails when a list reorders
   another way.
+- **A move into a folder keeps focus in the list**, by drag or by the row menu's Move to folder
+  (#7991, #10020): on the moved row when it still shows, else on the folder it went into, else
+  on the list's roving row, never on the activity bar. One implementation serves both:
+  `useDropFocus` (`app/src/hooks/`) watches the move, the drag context's `DropFocusBridge`
+  wraps the rows, and `MoveToFolderSubmenu` calls its `onMenuMove` with the row the menu
+  belongs to (`useRowMenuOpener`). A move never opens the target folder.
 - **Folders exist where the collection grows**: connections, agent connections, automations
   (#7907), each Services group, SSH tunnels and file servers (#9278), and workspaces (#9419).
   They share one folder tree and behave identically: create, inline rename, collapse (the
