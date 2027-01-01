@@ -62,7 +62,10 @@ fn parallel_drops_keep_every_index_change() {
     let kept: HashSet<String> = records[DROPPED..].iter().map(|r| r.id.clone()).collect();
     assert_eq!(index_ids(dir.path()), kept, "an index change was lost");
     for r in &records[DROPPED..] {
-        assert!(keys.slot(&r.id).read().unwrap().is_some(), "a kept key went");
+        assert!(
+            keys.slot(&r.id).read().unwrap().is_some(),
+            "a kept key went"
+        );
     }
     assert_eq!(keys.count(), kept.len(), "a dropped copy's key was left");
 }
