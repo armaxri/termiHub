@@ -15,6 +15,7 @@ from termihub_harness.process_sampler import (
     ProcessTreeSampler,
     attribute_webkit_services,
     describe_process_tree,
+    graded_flood_growth,
     mib,
     percentile,
     responsible_pid,
@@ -54,6 +55,50 @@ def test_windowed_growth_needs_enough_span():
         windowed_growth(_series([1, 2, 3]), window=2.0)
     with pytest.raises(ValueError):
         windowed_growth([], window=1.0)
+
+
+MIB = 1024 * 1024
+
+
+def _grade(warmup_start, warmup_end, graded_start, graded_end):
+    baseline, growth = graded_flood_growth(
+        warmup_start=warmup_start * MIB,
+        warmup_end=warmup_end * MIB,
+        graded_start=graded_start * MIB,
+        graded_end=graded_end * MIB,
+    )
+    return mib(baseline), mib(growth)
+
+
+#: The macOS bound the flood test grades against (MAX_FLOOD_GROWTH_MIB).
+MACOS_BOUND_MIB = 600.0
+
+
+def test_graded_flood_growth_tolerates_a_shrinking_warmup():
+    # Nightly 52968742709 (#10028): the warm-up fell 741 -> 563 MiB, the graded
+    # flood refilled 531 -> 1213 MiB. Only 472 MiB is above the warm-up start.
+    baseline, growth = _grade(741, 563, 531, 1213)
+    assert (baseline, growth) == (741.0, 472.0)
+    assert growth <= MACOS_BOUND_MIB
+
+
+def test_graded_flood_growth_is_plain_growth_after_a_normal_warmup():
+    # The warm-up fills the high-water mark; the graded flood adds little.
+    assert _grade(500, 1100, 1090, 1170) == (1100.0, 70.0)
+
+
+def test_graded_flood_growth_still_fails_a_per_flood_leak():
+    # A leak adds ~650 MiB on every flood: the warm-up grows, so its end is the
+    # baseline, and the graded flood adds the full leak on top.
+    baseline, growth = _grade(500, 1150, 1150, 1800)
+    assert (baseline, growth) == (1150.0, 650.0)
+    assert growth > MACOS_BOUND_MIB
+
+
+def test_graded_flood_growth_fails_a_leak_after_a_shrinking_warmup():
+    # Even after a warm-up that shrank, growth far past the warm-up start fails.
+    _, growth = _grade(741, 563, 531, 1400)
+    assert growth > MACOS_BOUND_MIB
 
 
 def test_mib():
