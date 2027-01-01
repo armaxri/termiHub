@@ -345,8 +345,8 @@ describe("#1472 — agent mutating actions surface errors", () => {
     expect(toastError).toHaveBeenCalledWith(expect.stringContaining("no route"));
   });
 
-  // #10048: a reply missing its lists threw a TypeError whose raw text
-  // ("Cannot read properties of undefined") became the toast's reason.
+  // #10048, #10070: a reply missing its lists threw a TypeError whose raw
+  // text ("Cannot read properties of undefined") became the toast's reason.
   it("refreshAgentSessions words a malformed reply plainly, not as the raw exception", async () => {
     vi.mocked(listAgentConnections).mockResolvedValueOnce(
       [] as unknown as Awaited<ReturnType<typeof listAgentConnections>>
@@ -354,7 +354,7 @@ describe("#1472 — agent mutating actions surface errors", () => {
     await useAppStore.getState().refreshAgentSessions(AGENT_ID);
     await flush();
     expect(toastError).toHaveBeenCalledWith(
-      "Couldn't load agent sessions — The agent's reply couldn't be read."
+      "Couldn't load agent sessions — termiHub ran into an unexpected problem."
     );
     expect(toastError).not.toHaveBeenCalledWith(expect.stringContaining("Cannot read"));
   });

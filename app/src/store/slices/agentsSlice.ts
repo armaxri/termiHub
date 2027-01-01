@@ -225,9 +225,6 @@ export interface AgentsSlice {
   setAgentFoldersExpanded: (agentId: string, folderIds: string[], expanded: boolean) => void;
 }
 
-/** The plain reason for an agent reply the app could not read (#10048). */
-const UNREADABLE_AGENT_REPLY = "The agent's reply couldn't be read.";
-
 /** The toast id for an agent's coordinated-update notice. */
 function agentUpdateToastId(agentId: string): string {
   return `agent-update-pending-${agentId}`;
@@ -739,14 +736,11 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
         "app_store",
         `Failed to refresh agent sessions for ${agentId}: ${errorMessage(err)}`
       );
-      // A reply the app could not read throws a TypeError ("Cannot read
-      // properties of undefined"): say so plainly and keep the exception text
-      // behind Details (#10048). A backend error keeps its own reason.
-      const unreadable = err instanceof TypeError;
+      // A reply the app could not read throws a TypeError; toast.failure
+      // words it plainly and keeps the exception text behind Details (#10070).
       toast.failure({
         title: `Couldn't load agent sessions`,
-        reason: unreadable ? UNREADABLE_AGENT_REPLY : err,
-        details: unreadable ? [errorMessage(err)] : undefined,
+        reason: err,
         retry: () => void get().refreshAgentSessions(agentId),
       });
     }

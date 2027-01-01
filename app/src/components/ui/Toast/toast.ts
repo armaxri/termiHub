@@ -1188,8 +1188,12 @@ export const toast: ToastApi = {
     testId,
     quiet,
   }) {
-    const { description, full } = failureReason(reason);
+    const { description, full, details: raw } = failureReason(reason);
     if (full !== undefined) frontendError("toast", `${title}: ${full}`);
+    // A JavaScript runtime error reads as a plain sentence; its raw text goes
+    // behind Details and to the log (#10070).
+    if (raw !== undefined) frontendError("toast", `${title}: ${raw}`);
+    const shownDetails = raw === undefined ? details : [...(details ?? []), raw];
     const recovery: ToastAction | undefined = retry
       ? { label: "Retry", onClick: retry, testId: retryTestId }
       : action;
@@ -1198,7 +1202,7 @@ export const toast: ToastApi = {
         [description && next ? endSentence(description) : description, next]
           .filter(Boolean)
           .join(" ") || undefined,
-      details,
+      details: shownDetails,
       action: recovery,
       cancel,
       link,
