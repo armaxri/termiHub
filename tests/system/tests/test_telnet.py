@@ -309,6 +309,7 @@ class TestTelnetAutoLoginRejected(
 TELNET_CONTAINER_PORT = 23
 #: The Docker telnet container's account (``tests/docker/telnet-server``).
 TELNET_CONTAINER_USER = "testuser"
+TELNET_CONTAINER_PASSWORD = "testpass"
 #: Why the agent-hosted case skips on Windows: its agent host is this computer,
 #: and the host-side telnet server needs a POSIX pseudo-terminal.
 AGENT_TELNET_WINDOWS_REASON = (
@@ -573,6 +574,14 @@ class TestAgentTelnetSendBreak(LayoutUi, AgentTelnetCase, SystemTest):
     target is the Docker ``telnet-server``, whose received bytes the test
     cannot read, so there the marker is the proof the agent sent it.
 
+    On the Docker target the test logs in before Send break (#10032). Its
+    inetutils ``telnetd`` turns ``IAC BRK`` into the pty's QUIT character, so a
+    ``/bin/login`` still at the username prompt gets SIGQUIT, exits, and the
+    server closes the connection: the final "connected" check would race that
+    close. An interactive bash ignores SIGQUIT, so after the login the session
+    must stay open, and a command echoed after the break proves it did. The
+    in-test server keeps its session after ``BRK``, so it breaks at ``login:``.
+
     An older agent without the ``telnetCommands`` capability shows no row; that
     needs an agent build without the capability, which the harness does not
     deploy, so the frontend gating tests cover it (``sendBreak.test.ts``,
@@ -586,6 +595,22 @@ class TestAgentTelnetSendBreak(LayoutUi, AgentTelnetCase, SystemTest):
 
     def _markers(self, tab_id: str) -> int:
         return self.driver.read_terminal(tab_id, join_full_width_rows=True).count(BREAK_MARKER)
+
+    def _wait_tail(self, tab_id: str, suffix: str, what: str) -> None:
+        """Wait until the terminal's last non-blank text ends with ``suffix``."""
+        self.wait(
+            lambda: self.driver.read_terminal(tab_id).rstrip().endswith(suffix),
+            timeout=45.0,
+            what=what,
+        )
+
+    def _log_in_to_container(self, tab_id: str) -> None:
+        """Log in on the Docker target and wait for bash's prompt (#10032)."""
+        self.driver.terminal_input(f"{TELNET_CONTAINER_USER}\r", tab_id=tab_id)
+        self._wait_tail(tab_id, "Password:", "the telnet password prompt on the agent-hosted tab")
+        self.driver.terminal_input(f"{TELNET_CONTAINER_PASSWORD}\r", tab_id=tab_id)
+        # bash's prompt ends in "~$ " (``testuser@<container>:~$``).
+        self._wait_tail(tab_id, "$", "the container's shell prompt on the agent-hosted tab")
 
     def test_agent_hosted_send_break_from_menu_sends_iac_brk(self):
         target = self.target
@@ -616,17 +641,16 @@ class TestAgentTelnetSendBreak(LayoutUi, AgentTelnetCase, SystemTest):
             what="the agent telnet tab to report connected",
         )
         # The login prompt: the server has negotiated and reads the client.
-        self.wait(
-            lambda: self.driver.read_terminal(tab_id).rstrip().endswith("login:"),
-            timeout=45.0,
-            what="the telnet login prompt on the agent-hosted tab",
-        )
+        self._wait_tail(tab_id, "login:", "the telnet login prompt on the agent-hosted tab")
         session: Optional[TelnetSession] = None
         if target.server is not None:
             srv = target.server
             self.wait(lambda: len(srv.sessions) > before_sessions, what="the server-side session")
             session = srv.sessions[before_sessions]
             assert session.breaks == 0, f"a break before Send break: {session.simple_commands}"
+        else:
+            # The container's login exits on the BRK's SIGQUIT; bash does not.
+            self._log_in_to_container(tab_id)
 
         markers = self._markers(tab_id)
         self.invoke_terminal_toolbar_action(TELNET_BREAK_ROW)
@@ -650,6 +674,17 @@ class TestAgentTelnetSendBreak(LayoutUi, AgentTelnetCase, SystemTest):
         assert self.terminal_session_status(tab_id) == "connected", (
             "the agent-hosted telnet session ended after Send break"
         )
+        if session is None:
+            # The container's server bytes are unreadable: a command echoed after
+            # the break proves the shell and the connection outlived it. Split
+            # the marker so only the echoed output can satisfy the wait.
+            marker = "TH_TELNET_AFTER_BREAK_10032"
+            head, tail = marker[: len(marker) // 2], marker[len(marker) // 2 :]
+            self.driver.terminal_input(f"echo {head}''{tail}\r", tab_id=tab_id)
+            self.wait_for_output(marker, tab_id=tab_id, timeout=45.0)
+            assert self.terminal_session_status(tab_id) == "connected", (
+                "the agent-hosted telnet session ended after Send break"
+            )
 
 
 #: The terminal toolbar's "…" menu row for a telnet tab's Are you there (#9570,
