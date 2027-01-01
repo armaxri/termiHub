@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ToastOptions } from "@/components/ui";
+import { dropPendingDeletes } from "@/utils/pendingDeleteDrops";
 
 const toastInfo = vi.fn((_message: string, _opts?: ToastOptions) => "t");
 vi.mock("@/components/ui", () => ({
@@ -90,6 +91,20 @@ describe("undoableDelete (#5158)", () => {
     vi.advanceTimersByTime(UNDO_WINDOW_MS);
     expect(first).toHaveBeenCalledTimes(1);
   });
+  it("drops pending deletes without running or rejecting them (test teardown)", async () => {
+    const commit = vi.fn(() => Promise.resolve());
+    const deferred = deferDelete(commit);
+    const settled = vi.fn();
+    deferred.promise.then(settled, settled);
+    dropPendingDeletes();
+    vi.advanceTimersByTime(UNDO_WINDOW_MS);
+    await flushPendingDeletes();
+    await Promise.resolve();
+    expect(commit).not.toHaveBeenCalled();
+    expect(settled).not.toHaveBeenCalled();
+    expect(deferred.cancel()).toBe(false);
+  });
+
   it("waits for the flushed commits before resolving (#6837)", async () => {
     let finish!: () => void;
     const commit = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));

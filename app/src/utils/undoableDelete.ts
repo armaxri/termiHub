@@ -2,6 +2,7 @@ import { toast } from "@/components/ui";
 import type { ToastAction } from "@/components/ui/Toast/toast";
 import { clock, type TimerHandle } from "@/utils/clock";
 import type { HiddenSet } from "@/utils/hiddenItems";
+import { pendingDrops } from "@/utils/pendingDeleteDrops";
 
 export { createHiddenSet, itemId, useWithoutHidden, withoutHidden } from "@/utils/hiddenItems";
 export type { HiddenSet } from "@/utils/hiddenItems";
@@ -120,6 +121,7 @@ export function deferDelete(commit: () => Promise<void>): DeferredDelete {
     settled = true;
     clock.clearTimeout(timer);
     pending.delete(run);
+    pendingDrops.delete(run);
     let committed: Promise<void>;
     try {
       committed = commit();
@@ -131,12 +133,19 @@ export function deferDelete(commit: () => Promise<void>): DeferredDelete {
   };
   const timer = clock.setTimeout(() => void run(), UNDO_WINDOW_MS);
   pending.add(run);
+  pendingDrops.set(run, () => {
+    settled = true;
+    clock.clearTimeout(timer);
+    pending.delete(run);
+    pendingDrops.delete(run);
+  });
 
   const cancel = () => {
     if (settled) return false;
     settled = true;
     clock.clearTimeout(timer);
     pending.delete(run);
+    pendingDrops.delete(run);
     rejectFn(new DeleteUndoneError());
     return true;
   };
