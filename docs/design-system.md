@@ -1098,7 +1098,9 @@ confirmation of its own.
     Undo it returns to the restored row.
 
   A folder never joins a selection. While one is held, `SelectionCountLine` shows "N selected ·
-  Clear". Clear is a Tab stop, and pressing it puts focus back on the list's roving row, the row
+  Clear". The line sits above the rows in every list (#10047): under the section or group header
+  in the sidebars, and under the column header (Name / Modified / Size) in the File browser and
+  both Transfer panes. Clear is a Tab stop, and pressing it puts focus back on the list's roving row, the row
   the user was last on (#10019): `SelectionCountLine` finds the list before the line goes
   (`rovingRowScopeOf`) and focuses its row (`focusRovingRowIn`, both in
   `services/focusRecovery.ts`), so focus never falls to the activity bar. The one exception is a

@@ -2027,6 +2027,19 @@ export function handleCommand(cmd: string, args: Args): unknown {
           { name: "en0", addr: "192.168.1.20" },
         ]
       );
+    // Object-shaped `list_*` replies, answered empty: the default `[]` left
+    // their fields undefined, and the agent-sessions refresh raised a failure
+    // toast over the screenshot (#10048).
+    case "list_agent_connections":
+      return { connections: [], folders: [] };
+    case "list_agent_host_sessions":
+      return { supported: true, sessions: [] };
+    case "list_agent_serial_ports":
+      return { supported: true, ports: [] };
+    case "list_agent_docker_containers":
+      return { supported: true, containers: [] };
+    case "list_processes":
+      return { processes: [], rankedBy: "cpu", limit: 50, queryApplied: true, cpuIsAverage: false };
     case "list_agent_addresses":
       return {
         supported: true,

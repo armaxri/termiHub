@@ -387,6 +387,21 @@ describe("AgentNode — agent folders on the one folder tree (#7986)", () => {
       expect(q(`agent-selection-${AGENT_ID}-count`)).toBeNull();
     });
 
+    it("shows the selection line above the saved connections, as every list does (#10047)", async () => {
+      await render();
+      const row = defRow("d1");
+      act(() => row.focus());
+      press(row, "a", { ctrlKey: true });
+      await flushAsync();
+      const line = q(`agent-selection-${AGENT_ID}-count`)!;
+      expect(
+        line.compareDocumentPosition(folderRow("prod")) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+      expect(
+        line.compareDocumentPosition(defRow("d1")) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+    });
+
     it("Ctrl+Space toggles the focused saved connection into the selection", async () => {
       await render();
       act(() => defRow("d1").click());

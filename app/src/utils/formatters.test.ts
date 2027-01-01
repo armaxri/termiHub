@@ -188,16 +188,104 @@ describe("formatCompactAge (#5623)", () => {
     expect(formatCompactAge("2026-06-15T12:30:00Z", NOW)).toBe("now");
   });
 
-  it("shows month and day for an older date in the same year, the year before that", () => {
+  it("shows month and day for an older date in the same year, month and year before that", () => {
     const sameYear = formatCompactAge("2026-02-03T12:00:00Z", NOW);
     expect(sameYear).not.toContain("2026");
     expect(sameYear).toMatch(/3/);
-    expect(formatCompactAge("2024-02-03T12:00:00Z", NOW)).toBe("2024");
+    const older = formatCompactAge("2024-02-03T12:00:00Z", NOW);
+    expect(older).toContain("2024");
+    expect(older).not.toBe("2024");
   });
 
   it("returns an empty string for a missing or unparseable date", () => {
     expect(formatCompactAge("", NOW)).toBe("");
     expect(formatCompactAge("not a date", NOW)).toBe("");
+  });
+});
+
+// Decide by age, not by calendar year, like `ls -l` (#10045).
+function monthDay(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+function monthYear(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", { month: "short", year: "numeric" });
+}
+
+describe("formatCompactAge across the year boundary (#10045)", () => {
+  const JAN_2 = new Date("2027-01-02T12:00:00Z").getTime();
+  const originalLanguage = Object.getOwnPropertyDescriptor(navigator, "language");
+  const originalLanguages = Object.getOwnPropertyDescriptor(navigator, "languages");
+
+  afterEach(() => {
+    if (originalLanguage) Object.defineProperty(navigator, "language", originalLanguage);
+    if (originalLanguages) Object.defineProperty(navigator, "languages", originalLanguages);
+  });
+
+  function setLanguage(tag: string) {
+    Object.defineProperty(navigator, "language", { configurable: true, get: () => tag });
+    Object.defineProperty(navigator, "languages", { configurable: true, get: () => [tag] });
+  }
+
+  it("keeps month and day for a December file viewed in January", () => {
+    setLanguage("en-US");
+    expect(formatCompactAge("2026-12-20T12:00:00Z", JAN_2)).toBe("Dec 20");
+    expect(formatCompactAge("2026-12-20T12:00:00Z", JAN_2)).not.toContain("2026");
+  });
+
+  it("still reads a same-day and a few-days-old file as a relative age", () => {
+    setLanguage("en-US");
+    expect(formatCompactAge("2027-01-02T08:00:00Z", JAN_2)).toBe("4h");
+    expect(formatCompactAge("2026-12-30T12:00:00Z", JAN_2)).toBe("3d");
+  });
+
+  it("shows month and year for the same day of last year", () => {
+    setLanguage("en-US");
+    expect(formatCompactAge("2026-01-03T12:00:00Z", JAN_2)).toBe("Jan 2026");
+    expect(formatCompactAge("2026-01-02T12:00:00Z", JAN_2)).toBe("Jan 2026");
+  });
+
+  it("switches to month and year past six months, like ls", () => {
+    setLanguage("en-US");
+    // Just inside six months: month and day.
+    expect(formatCompactAge("2026-07-06T12:00:00Z", JAN_2)).toBe("Jul 6");
+    // Exactly six months (half a mean Gregorian year) still counts as recent.
+    const sixMonths = JAN_2 - (365.2425 / 2) * 24 * 60 * 60 * 1000;
+    const exact = new Date(sixMonths).toISOString();
+    expect(formatCompactAge(exact, JAN_2)).toBe(monthDay(exact));
+    // A minute older, and seven months back: month and year.
+    const older = new Date(sixMonths - 60_000).toISOString();
+    expect(formatCompactAge(older, JAN_2)).toBe(monthYear(older));
+    expect(formatCompactAge("2026-06-02T12:00:00Z", JAN_2)).toBe("Jun 2026");
+  });
+
+  it("keeps two old files of different months apart", () => {
+    setLanguage("en-US");
+    expect(formatCompactAge("2024-03-10T12:00:00Z", JAN_2)).toBe("Mar 2024");
+    expect(formatCompactAge("2024-09-10T12:00:00Z", JAN_2)).toBe("Sep 2024");
+  });
+
+  it("reads a small clock skew as 'now' and a far-future date as month and year", () => {
+    setLanguage("en-US");
+    expect(formatCompactAge("2027-01-02T12:30:00Z", JAN_2)).toBe("now");
+    expect(formatCompactAge("2030-05-01T12:00:00Z", JAN_2)).toBe("May 2030");
+  });
+
+  it("renders month names in the UI locale", () => {
+    setLanguage("de-DE");
+    const recent = formatCompactAge("2026-12-20T12:00:00Z", JAN_2);
+    expect(recent).toBe(
+      new Date("2026-12-20T12:00:00Z").toLocaleDateString("de-DE", {
+        month: "short",
+        day: "numeric",
+      })
+    );
+    const old = formatCompactAge("2024-03-10T12:00:00Z", JAN_2);
+    expect(old).toBe(
+      new Date("2024-03-10T12:00:00Z").toLocaleDateString("de-DE", {
+        month: "short",
+        year: "numeric",
+      })
+    );
   });
 });
 

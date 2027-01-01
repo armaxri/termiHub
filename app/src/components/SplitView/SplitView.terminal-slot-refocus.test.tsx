@@ -233,3 +233,19 @@ describe("TerminalSlot focus while a menu is open (#9627)", () => {
     expect(focusTerminal).toHaveBeenCalledWith(TAB);
   });
 });
+
+describe("TerminalSlot focus on show in a split (#10044)", () => {
+  it("takes focus when shown in the active pane", () => {
+    render();
+    expect(focusTerminal).toHaveBeenCalledWith(TAB);
+  });
+
+  it("leaves focus alone when shown in a pane that is not the active one", () => {
+    // Focus entering a pane activates it, so a background pane's terminal shown
+    // on restore must not take focus from the active pane.
+    act(() => {
+      root.render(withTooltip(<TerminalSlot tabId={TAB} isVisible takeFocusOnShow={false} />));
+    });
+    expect(focusTerminal).not.toHaveBeenCalled();
+  });
+});
