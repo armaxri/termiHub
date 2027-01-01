@@ -3,7 +3,9 @@
  * edge, the sidebar sections' separator and a split divider look the same at
  * rest, lit and in thickness, and the sections' separator and the split
  * divider answer to the same keys (arrows, Home, End) and evens out on a
- * double-click.
+ * double-click. Every handle, the Transfers panel's top edge too, shows the one
+ * hint on keyboard focus, naming its double-click, and a double-click on the
+ * sidebar's edge puts it back at its default width (#10068).
  *
  * Screenshots land in screens/resize-handles/ for human review.
  */
@@ -13,19 +15,33 @@ import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { settle } from "./captureKit";
+import { MANY_TRANSFERS } from "./harness/failedTransfers";
+import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
 
 declare global {
   interface Window {
     __visual: VisualHandle;
+    __VISUAL_SCENARIO__?: VisualScenario;
   }
 }
 
+/** The shared Tooltip's content. */
+const TOOLTIP = ".ui-tooltip__content";
+
 test.use({ viewport: { width: 800, height: 600 } });
 
-/** Boot a two-panel side-by-side split in the dark theme. */
-async function bootSplit(page: Page): Promise<void> {
+/**
+ * Boot a two-panel side-by-side split in the dark theme; with `transfers`, the
+ * Transfers panel is docked under it with a long queue.
+ */
+async function bootSplit(page: Page, transfers = false): Promise<void> {
+  if (transfers) {
+    await page.addInitScript((seeded) => {
+      window.__VISUAL_SCENARIO__ = { transfers: seeded };
+    }, MANY_TRANSFERS);
+  }
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator("[data-testid=sidebar]").waitFor();
@@ -160,4 +176,53 @@ test("the sections' separator follows a drag and stops at the bounds", async ({ 
   await settle(page);
   expect(await value(sections)).toBe(95);
   await expect(sections).not.toHaveClass(/resize-handle--active/);
+});
+
+test("every handle shows the one hint, naming its double-click (#10068)", async ({ page }) => {
+  await bootSplit(page, true);
+  const handles = {
+    sidebar: [page.getByTestId("sidebar-resize-handle"), "double-click to reset."],
+    sections: [page.getByTestId("sidebar-outer-separator"), "double-click to even out."],
+    split: [page.locator(".split-view__resize-handle"), "double-click to even out."],
+    transfers: [
+      page.getByTestId("transfer-queue-resize-handle"),
+      "double-click to switch between the default and the largest size.",
+    ],
+  } as const;
+  for (const [name, [handle, doubleClick]] of Object.entries(handles)) {
+    await keyboardFocus(page, handle);
+    const tooltip = page.locator(TOOLTIP);
+    await expect(tooltip).toBeVisible();
+    // Radix repeats the content in a hidden `role="tooltip"` copy for screen readers.
+    await expect(page.getByRole("tooltip")).toHaveText(
+      `Drag to resize, ${doubleClick} When focused, the arrow keys resize it.`
+    );
+    await expect(handle).not.toHaveAttribute("title");
+    await settle(page);
+    const path = join(SCREENS, "resize-handles", `${name}-hint--dark--800x600.png`);
+    await page.screenshot({ path });
+    await test.info().attach(`${name} hint`, { path, contentType: "image/png" });
+    // Close the hint before the next handle takes focus.
+    await page.keyboard.press("Escape");
+    await expect(tooltip).toHaveCount(0);
+  }
+});
+
+test("a double-click puts the sidebar's edge back at its default width (#10068)", async ({
+  page,
+}) => {
+  await bootSplit(page);
+  const sidebar = page.getByTestId("sidebar-resize-handle");
+  await keyboardFocus(page, sidebar);
+  const start = await value(sidebar);
+  expect(start).toBe(260);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => value(sidebar)).toBe(start + 32);
+  await sidebar.dblclick();
+  await expect.poll(() => value(sidebar)).toBe(260);
+  const width = await page
+    .getByTestId("sidebar")
+    .evaluate((el) => Math.round(el.getBoundingClientRect().width));
+  expect(width).toBe(260);
 });
