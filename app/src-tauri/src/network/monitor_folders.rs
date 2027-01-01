@@ -53,13 +53,16 @@ impl NetworkManager {
         &self,
         change: impl FnOnce(&mut HttpMonitorStore) -> Result<bool, String>,
     ) -> Result<(), TerminalError> {
-        let mut store = self.load_monitor_store();
-        if !change(&mut store).map_err(TerminalError::InternalError)? {
-            return Ok(());
+        {
+            let _writing = self.lock_monitor_store();
+            let mut store = self.load_monitor_store();
+            if !change(&mut store).map_err(TerminalError::InternalError)? {
+                return Ok(());
+            }
+            http_monitor_storage::save_http_monitor_store(&self.config_dir, &store)
+                .map_err(|e| TerminalError::InternalError(e.to_string()))?;
+            self.remember_monitor_order(&store.monitors);
         }
-        http_monitor_storage::save_http_monitor_store(&self.config_dir, &store)
-            .map_err(|e| TerminalError::InternalError(e.to_string()))?;
-        self.remember_monitor_order(&store.monitors);
         self.announce_monitors();
         Ok(())
     }
