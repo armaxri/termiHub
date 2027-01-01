@@ -36,20 +36,18 @@ describe("agent update strip actions (update-1, #7524)", () => {
   });
 });
 
-describe("sidebar resize handle focus (update-1, #7524)", () => {
+describe("the shared resize handle focus (update-1, #7524; #10050)", () => {
   it("draws no ring beside its lit bar", () => {
-    const rules = [...appCss.matchAll(/\n\.sidebar-resize-handle:focus-visible\s*\{([^}]*)\}/g)];
+    const rules = [...appCss.matchAll(/\n\.resize-handle:focus-visible\s*\{([^}]*)\}/g)];
     expect(rules.some((m) => /outline:\s*none/.test(m[1]))).toBe(true);
   });
 });
 
-describe("sidebar resize handle at rest (update-divider-1, #7548)", () => {
+describe("the shared resize handle at rest (update-divider-1, #7548; #10050)", () => {
   const variables = readFileSync("app/src/styles/variables.css", "utf8");
 
   it("shows no bar at rest", () => {
-    expect(rule(appCss, ".sidebar-resize-handle")).toMatch(
-      /background:\s*var\(--resize-handle-color\)/
-    );
+    expect(rule(appCss, ".resize-handle")).toMatch(/background:\s*var\(--resize-handle-color\)/);
     expect(variables).toMatch(/--resize-handle-color:\s*transparent;/);
   });
 
@@ -57,12 +55,14 @@ describe("sidebar resize handle at rest (update-divider-1, #7548)", () => {
     const lit = [...appCss.matchAll(/([^{}]+)\{[^}]*var\(--resize-handle-hover-color\)[^}]*\}/g)]
       .flatMap((m) => m[1].split(","))
       .map((s) => s.trim())
-      .filter((s) => s.startsWith(".sidebar-resize-handle"));
+      .filter((s) => s.startsWith(".resize-handle"));
+    // The shared handle (#10050); `data-separator="active"` is a split divider's drag.
     expect(lit.sort()).toEqual(
       [
-        ".sidebar-resize-handle--active",
-        ".sidebar-resize-handle:focus-visible",
-        ".sidebar-resize-handle:hover",
+        ".resize-handle--active",
+        '.resize-handle[data-separator="active"]',
+        ".resize-handle:focus-visible",
+        ".resize-handle:hover",
       ].sort()
     );
   });

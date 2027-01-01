@@ -119,6 +119,39 @@ describe("split resize handle (#3693)", () => {
     expect(document.activeElement).toBe(handle);
   });
 
+  // One handle look (#10050): the split divider wears the sidebar edge's and the
+  // Transfers panel's `.resize-handle`, laid across its axis by aria-orientation.
+  it("wears the shared resize-handle look (#10050)", async () => {
+    seedSplit("horizontal");
+    await act(async () => {
+      root.render(<App />);
+    });
+    const handle = container.querySelector<HTMLElement>(".split-view__resize-handle")!;
+    expect(handle.classList.contains("resize-handle")).toBe(true);
+    const sidebarEdge = container.querySelector('[data-testid="sidebar-resize-handle"]');
+    expect(sidebarEdge?.classList.contains("resize-handle")).toBe(true);
+  });
+
+  // The shared key conventions (#10050): the arrows along the split's axis,
+  // Home and End are the separator's own, so the page never scrolls with them.
+  it.each([
+    ["horizontal", ["ArrowLeft", "ArrowRight", "Home", "End"]],
+    ["vertical", ["ArrowUp", "ArrowDown", "Home", "End"]],
+  ] as const)("a %s split's divider takes its resize keys", async (direction, keys) => {
+    seedSplit(direction);
+    await act(async () => {
+      root.render(<App />);
+    });
+    const handle = container.querySelector<HTMLElement>(".split-view__resize-handle")!;
+    for (const key of keys) {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      act(() => {
+        handle.dispatchEvent(event);
+      });
+      expect(event.defaultPrevented, key).toBe(true);
+    }
+  });
+
   // The hint goes through the shared Tooltip, so keyboard focus shows it too,
   // and the handle keeps its accessible name (#9917).
   it("shows its hint in the shared tooltip on keyboard focus, not a native title (#9917)", async () => {

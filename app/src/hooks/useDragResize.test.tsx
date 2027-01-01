@@ -143,6 +143,38 @@ describe("useDragResize (#10046)", () => {
     expect(reset).toBe(1);
   });
 
+  // #10050: a share edge (sidebar sections) keeps a percent while its edge
+  // follows the pointer: `pxPerUnit` is read when the drag starts.
+  it("converts a drag through pxPerUnit when the value is not in px", () => {
+    const handle = render({
+      axis: "y",
+      direction: 1,
+      initial: 50,
+      min: 5,
+      max: 95,
+      step: 5,
+      label: "Resize sections",
+      pxPerUnit: () => 4,
+    });
+    mouse(handle, "mousedown", 0, 100);
+    mouse(document, "mousemove", 0, 140);
+    expect(last).toBe(60);
+    mouse(document, "mouseup", 0, 140);
+  });
+
+  it("does not start a drag while pxPerUnit has no length to measure", () => {
+    const handle = render({ ...vertical, pxPerUnit: () => 0 });
+    mouse(handle, "mousedown", 0, 500);
+    expect(handle.dataset.resizing).toBe("no");
+    mouse(document, "mousemove", 0, 400);
+    expect(last).toBe(0);
+  });
+
+  it("reports a whole aria-valuenow", () => {
+    const handle = render({ ...vertical, initial: 200.6 });
+    expect(handle.getAttribute("aria-valuenow")).toBe("201");
+  });
+
   it("releases the page when it unmounts mid-drag", () => {
     const handle = render(vertical);
     mouse(handle, "mousedown", 0, 500);
