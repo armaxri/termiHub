@@ -85,4 +85,13 @@ describe("a changed shortcut's row fits a narrow window (#10220)", () => {
     expect(shared).toContain("flex-wrap: wrap");
     expect(shared).toContain("justify-content: flex-end");
   });
+
+  it("keeps the actions on one line only where the table has room", () => {
+    expect(rule(keyboardCss, ".keyboard-settings__groups")).toContain(
+      "container: keyboard-groups / inline-size"
+    );
+    expect(keyboardCss).toMatch(
+      /@container keyboard-groups \(min-width: \d+px\) \{ \.keyboard-settings__row-actions > \.settings-form__field-actions \{ flex-wrap: nowrap; \}/
+    );
+  });
 });

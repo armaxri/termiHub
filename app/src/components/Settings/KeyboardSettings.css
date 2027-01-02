@@ -145,18 +145,24 @@
   cursor: default;
 }
 
+/* The row's buttons sit in the shared row actions group (#8056), which wraps:
+   at 800x600 a changed row's Reset to default goes under Clear instead of
+   widening the table past the page (#10220). */
 .keyboard-settings__row-actions {
   width: 24%;
-  text-align: right;
-  white-space: nowrap;
 }
 
-.keyboard-settings__row-actions > * {
-  vertical-align: middle;
+/* The groups measure their own width, so a table with room (the 1280x800
+   window) keeps Clear and Reset to default on one line (#10220). Below it,
+   the shared group wraps. The table needs ~540px for a one-line row. */
+.keyboard-settings__groups {
+  container: keyboard-groups / inline-size;
 }
 
-.keyboard-settings__row-actions > * + * {
-  margin-left: var(--spacing-xs);
+@container keyboard-groups (min-width: 560px) {
+  .keyboard-settings__row-actions > .settings-form__field-actions {
+    flex-wrap: nowrap;
+  }
 }
 
 /* The page-wide actions, under the table search and above the groups (#8913). */

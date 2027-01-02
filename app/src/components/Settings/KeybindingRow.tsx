@@ -423,48 +423,53 @@ export function KeybindingRow({
           </Button>
         </td>
         <td className="keyboard-settings__row-actions">
-          {isRecording ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={handleCancel}
-              aria-label={`Cancel recording for ${binding.label}`}
-              data-testid={`keybinding-cancel-${binding.action}`}
-            >
-              Cancel
-            </Button>
-          ) : (
-            <>
-              {!isUnbound && !modifierOnly && (
-                <Tooltip content="Remove this shortcut (you can undo it)">
-                  {/* Labelled, not a bare "x" (#6698): it removes the shortcut,
+          {/* The shared row actions group (#8056): on a narrow window Reset
+              to default wraps under Clear, so the table never widens past
+              the page (#10220). */}
+          <div className="settings-form__field-actions" role="group" aria-label={binding.label}>
+            {isRecording ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleCancel}
+                aria-label={`Cancel recording for ${binding.label}`}
+                data-testid={`keybinding-cancel-${binding.action}`}
+              >
+                Cancel
+              </Button>
+            ) : (
+              <>
+                {!isUnbound && !modifierOnly && (
+                  <Tooltip content="Remove this shortcut (you can undo it)">
+                    {/* Labelled, not a bare "x" (#6698): it removes the shortcut,
                       while "Reset to default" restores the built-in one. */}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon={<X size={ICON_SIZE.xs} aria-hidden="true" />}
-                    onClick={handleUnbind}
-                    aria-label={`Clear shortcut for ${binding.label}`}
-                    data-testid={`keybinding-unbind-${binding.action}`}
-                  >
-                    Clear
-                  </Button>
-                </Tooltip>
-              )}
-              {/* An unchanged row shows nothing here: a "Default" on every row
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon={<X size={ICON_SIZE.xs} aria-hidden="true" />}
+                      onClick={handleUnbind}
+                      aria-label={`Clear shortcut for ${binding.label}`}
+                      data-testid={`keybinding-unbind-${binding.action}`}
+                    >
+                      Clear
+                    </Button>
+                  </Tooltip>
+                )}
+                {/* An unchanged row shows nothing here: a "Default" on every row
                   adds no information (#6561). Only a customised row offers
                   "Reset to default". */}
-              {isCustomized && (
-                <SettingDefaultMarker
-                  isDefault={false}
-                  onReset={handleReset}
-                  name={binding.label}
-                  defaultText={defaultText}
-                  resetTestId={`keybinding-reset-${binding.action}`}
-                />
-              )}
-            </>
-          )}
+                {isCustomized && (
+                  <SettingDefaultMarker
+                    isDefault={false}
+                    onReset={handleReset}
+                    name={binding.label}
+                    defaultText={defaultText}
+                    resetTestId={`keybinding-reset-${binding.action}`}
+                  />
+                )}
+              </>
+            )}
+          </div>
         </td>
       </tr>
       {recording && (
