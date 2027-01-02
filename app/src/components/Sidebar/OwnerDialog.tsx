@@ -86,7 +86,7 @@ export function OwnerDialog({ entry, acceptsNames, onApply, onClose }: OwnerDial
         </>
       }
     >
-      <div className="owner-dialog">
+      <div className="owner-dialog ui-dialog-sections">
         <FileDialogPath path={entry?.path ?? ""} className="owner-dialog__target" />
         <p className="owner-dialog__current" data-testid="owner-current">
           {describeOwner(entry?.owner)}

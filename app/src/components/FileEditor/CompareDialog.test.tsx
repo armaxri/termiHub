@@ -36,6 +36,13 @@ vi.mock("@monaco-editor/react", () => ({
   },
 }));
 
+/** The width the dialog measures for the diff; null = no layout (jsdom). */
+const measured: { width: number | null } = { width: null };
+
+vi.mock("@/hooks/useElementWidth", () => ({
+  useElementWidth: () => [() => undefined, measured.width],
+}));
+
 let container: HTMLDivElement;
 let root: Root;
 
@@ -103,5 +110,59 @@ describe("CompareDialog releases the diff models safely (#8782)", () => {
 
   it("does nothing before the diff editor mounted", () => {
     expect(() => releaseDiffModels(null)).not.toThrow();
+  });
+});
+
+describe("CompareDialog's labels follow the diff layout (#10120)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    seen.calls = [];
+    delete seen.props;
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    measured.width = null;
+  });
+
+  const dialog = () => document.querySelector('[data-testid="file-editor-compare-dialog"]')!;
+  const labels = () =>
+    Array.from(dialog().querySelectorAll(".file-editor__compare-labels > span")).map(
+      (el) => el.textContent
+    );
+  const options = () => seen.props?.options as Record<string, unknown>;
+
+  it("shows two columns, theirs on the left, when the window is wide", () => {
+    measured.width = 1200;
+    renderDialog(true);
+    expect(options()).toMatchObject({ renderSideBySide: true });
+    expect(labels()).toEqual(["Version on disk", "Your text"]);
+    expect(dialog().textContent).toContain("on the left");
+  });
+
+  it("keeps the two columns before any layout is measured", () => {
+    renderDialog(true);
+    expect(options()).toMatchObject({ renderSideBySide: true });
+    expect(labels()).toHaveLength(2);
+  });
+
+  it("switches to one column with inline wording at the minimum window", () => {
+    measured.width = 760;
+    renderDialog(true);
+    expect(options()).toMatchObject({ renderSideBySide: false });
+    expect(labels()).toHaveLength(1);
+    const text = dialog().textContent ?? "";
+    expect(text).not.toMatch(/left|right/i);
+    expect(text).toContain("Removed lines are the version on disk");
+    expect(text).toContain("added lines are your text");
+  });
+
+  it("decides the layout itself, so Monaco never goes inline on its own", () => {
+    measured.width = 1200;
+    renderDialog(true);
+    expect(options()).toMatchObject({ useInlineViewWhenSpaceIsLimited: false });
   });
 });

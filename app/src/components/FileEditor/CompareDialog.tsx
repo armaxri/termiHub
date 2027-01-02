@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef } from "react";
 
 import { Button, Modal } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { useElementWidth } from "@/hooks/useElementWidth";
 
 import { useEditorFontOptions } from "./editorFont";
 import type { FileLocation } from "./externalChange";
@@ -33,6 +34,13 @@ export interface CompareDialogProps {
   /** Close the dialog without deciding. */
   onClose: () => void;
 }
+
+/**
+ * The widest diff, in CSS pixels, that shows one inline column instead of two
+ * side by side (#10120). Monaco's own default breakpoint; the dialog applies it
+ * itself, so its headers and description always match the layout drawn.
+ */
+export const COMPARE_INLINE_BREAKPOINT = 900;
 
 /** The diff editor and the two text models it shows, captured on mount. */
 interface MountedDiff {
@@ -68,10 +76,12 @@ interface CompareDiffProps {
   yours: string;
   language?: string;
   theme: string;
+  /** One inline column instead of two side by side. */
+  inline: boolean;
 }
 
 /** Monaco's diff editor, unmounted without disposing a model it still shows. */
-function CompareDiff({ theirs, yours, language, theme }: CompareDiffProps) {
+function CompareDiff({ theirs, yours, language, theme, inline }: CompareDiffProps) {
   // The same font as the editor beside it (#8719).
   const editorFont = useEditorFontOptions();
   const mountedRef = useRef<MountedDiff | null>(null);
@@ -97,7 +107,9 @@ function CompareDiff({ theirs, yours, language, theme }: CompareDiffProps) {
       options={{
         readOnly: true,
         originalEditable: false,
-        renderSideBySide: true,
+        // The dialog picks the layout, never Monaco on its own (#10120).
+        renderSideBySide: !inline,
+        useInlineViewWhenSpaceIsLimited: false,
         automaticLayout: true,
         minimap: { enabled: false },
         scrollBeyondLastLine: false,
@@ -110,7 +122,9 @@ function CompareDiff({ theirs, yours, language, theme }: CompareDiffProps) {
 /**
  * Your text against the version that changed outside the editor (#8663), in
  * Monaco's diff editor: theirs on the left, yours on the right, both read-only.
- * The footer resolves the conflict the same two ways the banner does.
+ * Narrower than {@link COMPARE_INLINE_BREAKPOINT} it shows one inline column,
+ * with one header and wording to match (#10120). The footer resolves the
+ * conflict the same two ways the banner does.
  */
 export function CompareDialog({
   open,
@@ -124,12 +138,18 @@ export function CompareDialog({
   onKeep,
   onClose,
 }: CompareDialogProps) {
+  // No width yet (no layout) keeps the two columns, Monaco's widest view.
+  const [measureRef, width] = useElementWidth<HTMLDivElement>();
+  const inline = width !== null && width <= COMPARE_INLINE_BREAKPOINT;
+  const description = inline
+    ? `Removed lines are the version ${location.on}, added lines are your text.`
+    : `The version ${location.on} on the left, your text on the right.`;
   return (
     <Modal
       open={open}
       onOpenChange={(isOpen) => !isOpen && onClose()}
       title={`Compare ${fileName}`}
-      description={`The version ${location.on} on the left, your text on the right.`}
+      description={description}
       size="full"
       data-testid="file-editor-compare-dialog"
       footer={
@@ -158,13 +178,30 @@ export function CompareDialog({
         </>
       }
     >
-      <div className="file-editor__compare">
-        <div className="file-editor__compare-labels" aria-hidden="true">
-          <span>{`Version ${location.on}`}</span>
-          <span>Your text</span>
+      <div className="file-editor__compare" ref={measureRef}>
+        <div
+          className={`file-editor__compare-labels${inline ? " file-editor__compare-labels--inline" : ""}`}
+          aria-hidden="true"
+        >
+          {inline ? (
+            <span>{description}</span>
+          ) : (
+            <>
+              <span>{`Version ${location.on}`}</span>
+              <span>Your text</span>
+            </>
+          )}
         </div>
         <div className="file-editor__compare-diff">
-          {open && <CompareDiff theirs={theirs} yours={yours} language={language} theme={theme} />}
+          {open && (
+            <CompareDiff
+              theirs={theirs}
+              yours={yours}
+              language={language}
+              theme={theme}
+              inline={inline}
+            />
+          )}
         </div>
       </div>
     </Modal>

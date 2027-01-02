@@ -128,7 +128,7 @@ export function MoveToDialog({
         </>
       }
     >
-      <div className="move-to-dialog">
+      <div className="move-to-dialog ui-dialog-sections">
         <p className="move-to-dialog__target">
           {request ? `${verb} ${describeEntries(request.entries)}` : ""}
         </p>
