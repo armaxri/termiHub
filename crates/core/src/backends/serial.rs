@@ -580,10 +580,9 @@ impl ConnectionType for Serial {
                 SettingsField {
                     key: "port".to_string(),
                     label: "Port".to_string(),
-                    description: Some(
-                        "Select a detected serial port, or type a device path directly."
-                            .to_string(),
-                    ),
+                    // True with or without detected ports: the picker's
+                    // status line says what was found (#10285).
+                    description: Some("Device path of the serial port to open.".to_string()),
                     help_text: None,
                     field_type: FieldType::SerialPort,
                     required: true,
@@ -1015,6 +1014,21 @@ mod tests {
                 ("stopBits", serde_json::json!("1")),
                 ("flowControl", serde_json::json!("none")),
             ]
+        );
+    }
+
+    #[test]
+    fn schema_port_description_does_not_promise_detected_ports() {
+        // The picker's status line says whether any port was detected; the
+        // description stays true when none is (#10285).
+        let schema = Serial::new().settings_schema();
+        let description = schema_field(&schema, "port")
+            .description
+            .as_deref()
+            .unwrap_or_default();
+        assert!(
+            !description.to_lowercase().contains("detected"),
+            "port description promises detected ports: {description}"
         );
     }
 

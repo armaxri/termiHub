@@ -148,7 +148,7 @@
         {
           "fields": [
             {
-              "description": "Select a detected serial port, or type a device path directly.",
+              "description": "Device path of the serial port to open.",
               "fieldType": {
                 "type": "serialPort"
               },
@@ -1217,7 +1217,7 @@
               "supportsTildeExpansion": false
             },
             {
-              "description": "Name or ID of the container to open a shell in — pick one of the listed containers or type it",
+              "description": "Name or ID of the container to open a shell in",
               "fieldType": {
                 "type": "dockerContainer"
               },

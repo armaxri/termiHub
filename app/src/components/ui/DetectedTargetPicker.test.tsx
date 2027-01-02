@@ -66,6 +66,17 @@ describe("DetectedTargetPicker (#9505)", () => {
     expect(q("dt-status-details")?.closest("details")).not.toBeNull();
   });
 
+  it("sets the engine's words behind Details apart from the hints (#10285)", () => {
+    render({ status: { state: "unavailable", text: "Docker is not running", details: "sock" } });
+    const details = q("dt-status-details");
+    // The shared Details block for backend output: a code block inside the
+    // disclosure, not one more hint line that runs into the description.
+    expect(details?.tagName).toBe("CODE");
+    expect(details?.className).toBe("ui-disclosure__code");
+    expect(details?.parentElement?.tagName).toBe("DETAILS");
+    expect(details?.textContent).toBe("sock");
+  });
+
   it("marks the default option with the default chip", () => {
     render({ defaultValue: "Ubuntu" });
     act(() => q("dt-toggle")?.click());

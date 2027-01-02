@@ -414,6 +414,9 @@ sidebar section uses, turned down when open; the browser's own triangle never sh
 passes the summary and the content, never its own `<details>`, marker or chevron.
 `components/ui/disclosure.guard.test.ts` fails on a bare `<details>`/`<summary>`, and the rendered
 layout audit (`tests/visual/layoutAudit.ts`) reports a summary that draws the native marker.
+A backend's or engine's own words behind Details go in a `<code className="ui-disclosure__code">`
+block, so they read as the disclosure's content and never run into a hint or description that
+follows.
 
 ## Resize handles
 

@@ -733,6 +733,10 @@ for (const win of CAPTURE_WINDOWS) {
         await CAPTURES.shoot(page, "wsl-distribution-missing", win, theme, EDITOR);
       });
 
+      // #10285: the container field's description holds whether or not
+      // anything is listed; the status line says what is.
+      const NO_LIST_DESCRIPTION = "Name or ID of the container to open a shell in";
+
       // #10271: an unreachable runtime (Auto: Docker or Podman) says so, the
       // engine's words behind Details (open here); the name can still be typed.
       test("Docker: the runtime unreachable", async ({ page }) => {
@@ -761,6 +765,13 @@ for (const win of CAPTURE_WINDOWS) {
           DOCKER_DOWN.message
         );
         await expect(field.locator(id("field-existingContainer-status-details"))).toBeVisible();
+        // #10285: the engine's words are Details' code block, not one more
+        // hint line, and the description promises no list.
+        await expect(field.locator(id("field-existingContainer-status-details"))).toHaveClass(
+          "ui-disclosure__code"
+        );
+        await expect(field).toContainText(NO_LIST_DESCRIPTION);
+        await expect(field).not.toContainText("listed containers");
         await expect(field.locator(id("field-existingContainer-refresh"))).toBeVisible();
         await field.evaluate((el) => {
           (document.activeElement as HTMLElement | null)?.blur();
@@ -783,6 +794,8 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(status).toHaveAttribute("data-state", "empty");
         await expect(field.locator(id("field-existingContainer"))).toHaveValue("shop-web-1");
         await expect(field.locator(id("field-existingContainer-error"))).toHaveCount(0);
+        await expect(field).toContainText(NO_LIST_DESCRIPTION);
+        await expect(field).not.toContainText("listed containers");
         await field.evaluate((el) => el.scrollIntoView({ block: "start" }));
         await restPointer(page);
         await CAPTURES.shoot(page, "docker-no-containers", win, theme, EDITOR);
@@ -832,6 +845,8 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(status).toHaveAttribute("data-state", "unavailable");
         await expect(field.locator(id("field-existingContainer-refresh"))).toHaveCount(0);
         await expect(field.locator(id("field-existingContainer"))).toHaveValue("web");
+        await expect(field).toContainText(NO_LIST_DESCRIPTION);
+        await expect(field).not.toContainText("listed containers");
         await field.evaluate((el) => {
           (document.activeElement as HTMLElement | null)?.blur();
           el.scrollIntoView({ block: "start" });

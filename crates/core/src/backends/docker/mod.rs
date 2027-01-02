@@ -888,11 +888,9 @@ impl ConnectionType for Docker {
                 SettingsField {
                     key: "existingContainer".to_string(),
                     label: "Existing container".to_string(),
-                    description: Some(
-                        "Name or ID of the container to open a shell in — pick one \
-                                 of the listed containers or type it"
-                            .to_string(),
-                    ),
+                    // True with or without a list: the picker's status line
+                    // says what is listed (#10285).
+                    description: Some("Name or ID of the container to open a shell in".to_string()),
                     help_text: None,
                     // Picker populated from the runtime's container list;
                     // the value stays a plain name/ID string.
@@ -1998,6 +1996,27 @@ mod tests {
             .expect("existingContainer is conditionally visible");
         assert_eq!(cond.field, "containerMode");
         assert_eq!(cond.equals, serde_json::json!("existing"));
+    }
+
+    #[test]
+    fn schema_picker_descriptions_do_not_promise_a_list() {
+        // The picker's status line says whether anything is listed; the
+        // description stays true when the runtime is unreachable, lists no
+        // containers or the agent is too old (#10285).
+        let schema = Docker::new().settings_schema();
+        for key in ["existingContainer", "composeService"] {
+            let field = schema
+                .groups
+                .iter()
+                .flat_map(|g| g.fields.iter())
+                .find(|f| f.key == key)
+                .expect("picker field present");
+            let description = field.description.as_deref().unwrap_or_default();
+            assert!(
+                !description.to_lowercase().contains("list"),
+                "{key} description promises a list: {description}"
+            );
+        }
     }
 
     #[test]
