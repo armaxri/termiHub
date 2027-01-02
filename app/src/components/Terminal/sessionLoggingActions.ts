@@ -4,7 +4,6 @@
  * that reports a failing transcript as it happens.
  */
 import { toast } from "@/components/ui";
-import type { ToastAction } from "@/components/ui/Toast/toast";
 import { sessionLoggingStart, sessionLoggingStatus, sessionLoggingStop } from "@/services/api";
 import { useAppStore } from "@/store/appStore";
 import {
@@ -16,9 +15,7 @@ import type { SessionLogStatus } from "@/types/generated/SessionLogStatus";
 import { clock } from "@/utils/clock";
 import { formatTimeOfDay } from "@/utils/formatters";
 import { quoteName } from "@/utils/joinWords";
-import { fileManagerActionLabel } from "@/utils/platform";
-import { showFileInFolder } from "@/utils/showFileInFolder";
-import { openEditorFile } from "@/utils/showTabInWindow";
+import { revealFileLink, toastSavedFile } from "@/utils/savedFileToast";
 
 /**
  * The one toast id of `sessionId`'s log (#10113): its start, start failure,
@@ -29,65 +26,8 @@ export function sessionLogToastId(sessionId: string): string {
   return `session-log-${sessionId}`;
 }
 
-/**
- * "Reveal in Finder" / "Show in File Explorer" for the file at `path`, as a
- * toast's link (#9110, #10113): the one place and look the file-manager action
- * has on every toast about a saved file.
- */
-export function revealFileLink(path: string, testId: string): ToastAction {
-  return {
-    label: fileManagerActionLabel(),
-    onClick: () => void showFileInFolder(path, transcriptName(path)),
-    testId,
-  };
-}
-
-/** What {@link toastSavedFile} says about a file just written. */
-export interface SavedFileToast {
-  /** The title, naming the file ("Saved the session log “x.log”"). */
-  title: string;
-  /** The absolute path of the saved file, shown as the description. */
-  path: string;
-  /**
-   * `"warning"` when something is missing from the file (#10113): the toast
-   * stays up and draws the warning glyph. A plain save is a success.
-   */
-  tone?: "success" | "warning";
-  /** Toast id, to replace an earlier toast about the same work. */
-  id?: string;
-  /** Test id of the toast; its Open is `<testId>-open`, its link `<testId>-show`. */
-  testId: string;
-}
-
-/**
- * The one toast for a file termiHub just saved (#8816, #10113), shared by a
- * session log's stop and any other "saved to a file" outcome: the file's name
- * and path, **Open** (in termiHub's editor) as the action, and the
- * file-manager action as the link, never the decline slot (#9110).
- */
-export function toastSavedFile({
-  title,
-  path,
-  tone = "success",
-  id,
-  testId,
-}: SavedFileToast): void {
-  const opts = {
-    description: path,
-    action: {
-      label: "Open",
-      // Goes to the file's open editor, in any tab group or window (#9257).
-      onClick: () => void openEditorFile(path, false),
-      testId: `${testId}-open`,
-    },
-    link: revealFileLink(path, `${testId}-show`),
-    id,
-    testId,
-  };
-  if (tone === "warning") toast.warning(title, opts);
-  // toast-policy: no-in-place-surface — names the saved file on disk, with the way to it
-  else toast.success(title, opts);
-}
+// The shared saved-file toast moved to utils (#10200); kept here for callers.
+export { revealFileLink, toastSavedFile, type SavedFileToast } from "@/utils/savedFileToast";
 
 /** How {@link startSessionLogging} starts a log. */
 export interface StartSessionLoggingOptions {
