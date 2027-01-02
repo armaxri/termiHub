@@ -90,6 +90,19 @@
   font-weight: var(--font-weight-semibold);
 }
 
+/* "What happened" with its Copy at the end, as the request log's toolbar (#10151). */
+.service-activity__heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  margin-top: var(--spacing-sm);
+}
+
+.service-activity__heading-row .service-activity__heading {
+  margin: 0;
+}
+
 .service-activity__events {
   display: flex;
   flex-direction: column;

@@ -137,3 +137,43 @@ export function eventsNote(model: Pick<ServiceModel, "where">): string {
   const note = t("service.activity.events.note");
   return model.where.agentId === undefined ? note : `${note} ${t("service.activity.events.agent")}`;
 }
+
+/** What a tunnel's copied log says it carries (#10151): "127.0.0.1:15432 → Build Box → db:5432". */
+export function tunnelRouteText(
+  type: "local" | "remote" | "dynamic",
+  mapping: string,
+  serverName: string | undefined
+): string {
+  if (!serverName) return mapping;
+  if (type === "remote") return `${mapping} (on ${serverName})`;
+  const [from, ...to] = mapping.split(" → ");
+  return [from, serverName, ...to].join(" → ");
+}
+
+/**
+ * The first line of a copied "What happened" (#10151): the service's name,
+ * kind and path, "Shop database: SSH tunnel, local: 127.0.0.1:15432 → Build
+ * Box → db:5432", or a file server's address.
+ */
+export function activityCopyHeader(
+  model: Pick<ServiceModel, "name" | "kind" | "technical">,
+  route: string | undefined
+): string {
+  const kind =
+    model.kind === "tunnel"
+      ? `${t("service.activity.copy.tunnel")}, ${model.technical.toLowerCase()}`
+      : t("service.activity.copy.fileServer");
+  if (!route) return `${model.name}: ${kind}`;
+  return model.kind === "tunnel"
+    ? `${model.name}: ${kind}: ${route}`
+    : `${model.name}: ${kind}, ${route}`;
+}
+
+/**
+ * A copied "What happened" (#10151): the header, then each event as shown,
+ * its time, state and reason tab-separated, as the request log copies.
+ */
+export function eventsCopyText(header: string, lines: readonly EventLine[]): string {
+  const rows = lines.map((line) => [line.time, line.label, line.reason].filter(Boolean).join("\t"));
+  return [header, ...rows].join("\n");
+}

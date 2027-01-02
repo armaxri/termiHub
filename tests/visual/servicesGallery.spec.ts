@@ -1608,6 +1608,20 @@ for (const viewport of WINDOWS) {
               ).toBeVisible();
             }
           }
+          if (state === "activity--tunnel-error") {
+            // #10151: "What happened" has the request log's Copy, in its heading's row.
+            const copy = page.locator(id("service-activity-events-copy"));
+            await expect(copy).toHaveText("Copy");
+            await expect(copy).toHaveClass(/ui-btn--ghost/);
+            const row = page.locator(".service-activity__heading-row");
+            await expect(row.locator(id("service-activity-events-copy"))).toBeVisible();
+          }
+          if (state === "activity--server") {
+            // #10151: both logs' Copy is the one button.
+            const events = page.locator(id("service-activity-events-copy"));
+            const requests = page.locator(id(`server-activity-copy-${first.id}`));
+            await expect(events).toHaveClass((await requests.getAttribute("class")) ?? "");
+          }
           if (state === "activity--path") {
             // #8788: the reason on its own line, the step below it as a button with its icon.
             await expect(page.locator(id("service-activity-reason")).locator("button")).toHaveCount(
