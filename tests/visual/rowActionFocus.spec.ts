@@ -39,6 +39,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "./visualTest";
 
+import { parkPointer } from "./parkPointer";
 import type { VisualScenario } from "./harness/mockBackend";
 import { RECENT_SESSIONS } from "./harness/recentSessions";
 import type { VisualHandle } from "./harness/visualHandle";
@@ -353,7 +354,7 @@ for (const entry of SIDEBARS) {
         await settle(page);
         const hovered: ShownRowAction[] = await page.evaluate(shownRowActions, i);
         // Focused from the keyboard, the pointer away.
-        await page.mouse.move(0, 0);
+        await parkPointer(page);
         await rowButton.evaluate((el) => (el as HTMLElement).focus());
         await page.keyboard.press("Shift");
         await settle(page);

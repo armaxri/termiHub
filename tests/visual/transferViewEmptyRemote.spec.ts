@@ -12,6 +12,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page, type TestInfo } from "./visualTest";
 
+import { parkPointer } from "./parkPointer";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
@@ -172,7 +173,7 @@ test("with nothing to browse the pane offers a new connection (#7547)", async ({
   await shot(page, testInfo, "no-connections", "the remote pane with nothing to browse");
 
   // F5 with nowhere to copy to says why in the pane, in the arrow's words (#9291).
-  await page.mouse.move(0, 0);
+  await parkPointer(page);
   await tid(page, "transfer-pane-local-list").locator('[role="option"]').first().focus();
   await page.keyboard.press("F5");
   const refusal = tid(page, "transfer-pane-local-copy-refusal");

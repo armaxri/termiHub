@@ -12,6 +12,7 @@ import { join } from "node:path";
 
 import { expect, test, type Locator, type Page } from "./visualTest";
 
+import { parkPointer } from "./parkPointer";
 import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
 import { SCREENS } from "./surfaces";
@@ -166,12 +167,12 @@ for (const viewport of [
         const selected = await border(page.locator(id("tunnel-type-local")));
         // In a narrow editor the cards stack (#8764) and the remote card's help
         // opens over the local card above it: close it before hovering there.
-        await page.mouse.move(0, 0, { steps: 10 });
+        await parkPointer(page);
         await expect(page.locator(id("tunnel-type-remote-help"))).toHaveCount(0);
         await hover(page, page.locator(id("tunnel-type-local")));
         await page.locator(id("tunnel-type-local-help")).waitFor();
         expect(await border(page.locator(id("tunnel-type-local")))).toBe(selected);
-        await page.mouse.move(0, 0);
+        await parkPointer(page);
 
         // Keyboard: back from the first field, then the arrow keys.
         await page.locator(id("tunnel-editor-remote-host")).focus();

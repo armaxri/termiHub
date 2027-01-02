@@ -13,6 +13,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page, type TestInfo } from "./visualTest";
 
+import { parkPointer } from "./parkPointer";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
@@ -143,7 +144,7 @@ for (const viewport of [
 
       await tid(page, "transfer-batch-stop").click();
       // Off the copy buttons, so their tooltip stays out of the shot.
-      await page.mouse.move(0, 0);
+      await parkPointer(page);
       await expect(page.getByText("Copied 0 of 3 items to /home/visual/logs")).toBeVisible();
       await expect(
         page.getByText("1 failed: “access.log”. 2 not tried: “error.log” and “metrics.csv”.")

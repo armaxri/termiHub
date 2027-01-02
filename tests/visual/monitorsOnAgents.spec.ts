@@ -11,6 +11,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "./visualTest";
 
+import { parkPointer } from "./parkPointer";
 import type { VisualHandle } from "./harness/visualHandle";
 import type { VisualScenario } from "./harness/mockBackend";
 import { auditLayout } from "./layoutAudit";
@@ -350,7 +351,7 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("monitor-start-failed"))).toHaveCount(1);
         // #8333: the reason and its fix are on the row at rest, no hover, on
         // the failed-row line a failed agent's row draws.
-        await page.mouse.move(0, 0);
+        await parkPointer(page);
         const reason = page.locator(id("monitor-reason-failed"));
         await expect(reason).toBeVisible();
         await expect(reason).toContainText("Connection refused: nothing is listening");
@@ -476,7 +477,7 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("network-monitors-shown"))).toContainText(
           "Only monitors that are down."
         );
-        await page.mouse.move(0, 0);
+        await parkPointer(page);
         await shot(page, "sidebar--filtered", id("sidebar"));
         // Pressed again, every monitor shows again.
         await page.locator(id("monitor-count-down")).click();
@@ -497,7 +498,7 @@ for (const viewport of WINDOWS) {
           problems.locator(".sidebar-group-count__problem--error svg[data-icon=failure]").first()
         ).toBeVisible();
         await expect(page.locator(id("network-monitors-counts"))).toHaveCount(0);
-        await page.mouse.move(0, 0);
+        await parkPointer(page);
         await shot(page, "sidebar--closed", id("sidebar"));
       });
 

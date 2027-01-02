@@ -17,6 +17,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "./visualTest";
 
+import { parkPointer } from "./parkPointer";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
 import { solarizedLightTheme } from "../../app/src/themes/solarized-light";
@@ -175,7 +176,7 @@ for (const expected of SELECTED_ROWS) {
     await row.click();
     await expect(row).toHaveClass(/connection-tree__item--selected/);
     // Move the pointer away so the row shows its resting selected state.
-    await page.mouse.move(0, 0);
+    await parkPointer(page);
     await settle(page);
     await page.waitForTimeout(200);
     // The row's wrapper draws its selected ground, so the row button and its

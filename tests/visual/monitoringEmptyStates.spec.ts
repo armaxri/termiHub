@@ -11,6 +11,7 @@ import { join } from "node:path";
 
 import { expect, test } from "./visualTest";
 
+import { parkPointer } from "./parkPointer";
 import { SCREENS } from "./surfaces";
 
 const DIR = join(SCREENS, "monitoring-empty-states");
@@ -51,7 +52,7 @@ for (const theme of THEMES) {
       "data-testid",
       "process-row-4242"
     );
-    await page.mouse.move(0, 0);
+    await parkPointer(page);
     await page.screenshot({ path: join(DIR, `process-list-memory--${theme}.png`) });
 
     await page.locator(id("process-filter")).fill("node");
