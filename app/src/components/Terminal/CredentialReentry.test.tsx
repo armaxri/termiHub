@@ -575,7 +575,7 @@ describe("rejected sign-in — re-entry is the primary action (#6485)", () => {
     // The reason once, as the connect screen says it (#8496): no error box.
     expect(document.querySelector(".terminal-disconnect-overlay__error-box")).toBeNull();
     expect(document.body.textContent).toContain(
-      "The server rejected the sign-in. Check the user name, password or key."
+      "The server rejected the sign-in. Check the user name and password."
     );
     const details = q("terminal-connection-error-details") as HTMLDetailsElement;
     expect(details.open).toBe(false);

@@ -1533,7 +1533,7 @@ describe("ConnectionEditor — SSH Jump Host section", () => {
       leaveField(input("jump-host-host-0"));
       await flush();
 
-      expect(query("jump-host-host-0-error")?.textContent).toContain("Host is required");
+      expect(query("jump-host-host-0-error")?.textContent).toContain("Address is required");
       // Only the field that was left is marked.
       expect(query("jump-host-username-0-error")).toBeNull();
     });
@@ -1563,7 +1563,7 @@ describe("ConnectionEditor — SSH Jump Host section", () => {
       const host = input("jump-host-host-0");
       expect(host.getAttribute("aria-invalid")).toBe("true");
       const error = query("jump-host-host-0-error");
-      expect(error?.textContent).toContain("Host is required");
+      expect(error?.textContent).toContain("Address is required");
       expect(host.getAttribute("aria-describedby")).toContain(error?.id);
       expect(input("jump-host-username-0").getAttribute("aria-invalid")).toBe("true");
       expect(document.activeElement).toBe(host);

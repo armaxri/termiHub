@@ -270,7 +270,7 @@ describe("ConnectionEditor — Test connection certificate review (#4510)", () =
     await flush();
     // The failure shows beside Test, not in a toast (#6645).
     expect(toastError).not.toHaveBeenCalled();
-    expect(resultText()).toContain("Authentication failed");
+    expect(resultText()).toContain("Sign-in rejected");
   });
 
   it("remember: answers accept with remember and succeeds", async () => {
