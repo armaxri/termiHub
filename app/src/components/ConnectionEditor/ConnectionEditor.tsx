@@ -162,6 +162,7 @@ import {
 import { AgentSettingsForm } from "./AgentSettingsForm";
 import { AgentDockerOffNote } from "./AgentDockerOffNote";
 import { AgentTypeLockedNote } from "./AgentTypeLockedNote";
+import { AgentRunOnField } from "./AgentRunOnField";
 import {
   AGENT_DOCKER_TYPE_ID,
   agentFeatureEnabled,
@@ -3043,6 +3044,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
               )}
             </Select>
           </Field>
+        )}
+        {/* Where it runs, as the Services editors show it (#10234). */}
+        {isAgentDefinitionMode && existingAgent && (
+          <AgentRunOnField agent={existingAgent} agents={remoteAgents} />
         )}
         <Controller
           name="name"

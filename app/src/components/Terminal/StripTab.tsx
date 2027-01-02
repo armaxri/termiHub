@@ -92,6 +92,8 @@ interface StripTabProps {
   otherTitles: string;
   /** The host of an editor tab's remote file, for its tooltip (#9234). */
   fileHost?: string;
+  /** The agent an agent connection editor tab is on, for its tooltip (#10234). */
+  editorAgentName?: string;
   /** The tab's broadcast role cue (#9114); omitted when it has none. */
   broadcast?: BroadcastCue;
   isRecording: boolean;

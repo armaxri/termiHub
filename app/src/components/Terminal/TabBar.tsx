@@ -354,6 +354,16 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
       ),
     [tabs, allTabs]
   );
+  // The agent each agent connection editor tab is on, for its tooltip (#10234).
+  const editorAgentNames = useMemo(
+    () =>
+      tabs.map((tab) => {
+        const meta = tab.contentType === "connection-editor" ? tab.connectionEditorMeta : null;
+        if (!meta?.agentDefinitionId) return undefined;
+        return remoteAgents.find((a) => a.id === meta.connectionId)?.name;
+      }),
+    [tabs, remoteAgents]
+  );
   // Each tab's view of the others' titles, worked out once per tab change
   // rather than on every render of the strip (#6586).
   const otherTitles = useMemo(
@@ -552,6 +562,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
         displayTitle={displayTitles[index]}
         otherTitles={otherTitles[index]}
         fileHost={fileHosts[index]}
+        editorAgentName={editorAgentNames[index]}
         broadcast={broadcastCues.get(tab.id)}
         isRecording={recordedTabId === tab.id}
         logging={loggingOf(tab)}

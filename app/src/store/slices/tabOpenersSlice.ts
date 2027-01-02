@@ -959,8 +959,10 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         const targetPanelId = state.activePanelId ?? allLeaves[0]?.id;
         if (!targetPanelId) return state;
 
-        // Determine title
-        let title = "New agent connection";
+        // Determine title. A new one names its agent, so two agents' new
+        // connection tabs tell apart (#10234).
+        const agentName = currentAgentsView().remoteAgents.find((a) => a.id === agentId)?.name;
+        let title = agentName ? `New connection on ${agentName}` : "New agent connection";
         if (definitionId !== "new") {
           const defs = currentAgentsView().agentDefinitions[agentId] ?? [];
           const def = defs.find((d) => d.id === definitionId);

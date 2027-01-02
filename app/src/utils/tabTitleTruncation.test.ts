@@ -150,6 +150,15 @@ describe("tabSerialPort / tabTooltipTitle (#5827)", () => {
     expect(tabTooltipTitle("ttyS1 at /dev/ttyS1", serial)).toBe("ttyS1 at /dev/ttyS1");
     expect(tabTooltipTitle("web", null)).toBe("web");
   });
+
+  it("names the agent of an agent connection editor unless the title does (#10234)", () => {
+    expect(tabTooltipTitle("Edit: Bench", null, "Raspberry Pi")).toBe(
+      "Edit: Bench on Raspberry Pi"
+    );
+    expect(tabTooltipTitle("New connection on Raspberry Pi", null, "Raspberry Pi")).toBe(
+      "New connection on Raspberry Pi"
+    );
+  });
 });
 
 describe("agent setup tabs (#5980)", () => {
