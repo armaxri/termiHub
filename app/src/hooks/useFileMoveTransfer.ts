@@ -81,9 +81,10 @@ export interface FileConflictDetails {
  * The single-entry writes guarded by {@link FileMoveTransfer.requestWrite} (#5157);
  * "Copy" is the transfer view's copy between its panes (#8039); "Download" is
  * the file browser's download of one or more entries into a picked folder
- * (#8801).
+ * (#8801); "Save a copy" is the editor's copy of its buffer onto the remote
+ * host (#10303).
  */
-export type FileWriteVerb = "Rename" | "Upload" | "Create" | "Copy" | "Download";
+export type FileWriteVerb = "Rename" | "Upload" | "Create" | "Copy" | "Download" | "Save a copy";
 
 /**
  * A rename, upload or New File that would land `name` in `destDir`, routed

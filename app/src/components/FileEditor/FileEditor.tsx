@@ -4,7 +4,7 @@ import Editor, { loader } from "@monaco-editor/react";
 // Before any editor exists: route Monaco workers to bundled files, not data: URLs (#3632).
 import "@/utils/monacoEnvironment";
 import * as monaco from "monaco-editor";
-import { ConfirmDialog, UnsavedChangesDialog, toast } from "@/components/ui";
+import { UnsavedChangesDialog, toast } from "@/components/ui";
 import { useEditorSave } from "@/hooks/useEditorSave";
 import {
   EDITOR_SAVE_UNAVAILABLE,
@@ -34,6 +34,7 @@ import {
   localWriteFile,
   watchLocalFile,
   unwatchLocalFile,
+  sessionListFiles,
   sessionReadFile,
   sessionStat,
   sessionWriteFile,
@@ -45,10 +46,12 @@ import {
   resolveCredential,
   type ElevatedWriteResult,
 } from "@/services/api";
-import type { Writability } from "@/types/connection";
+import type { FileEntry, Writability } from "@/types/connection";
+import type { PendingFileWriteConflict } from "@/hooks/useFileMoveTransfer";
 import { onLocalFileChanged } from "@/services/events";
 import { SudoPromptDialog, type SudoAuthorizeOptions } from "./SudoPromptDialog";
 import { SaveCopyDialog, type SaveCopyTarget } from "./SaveCopyDialog";
+import { saveCopyConflict } from "./saveCopyConflict";
 import { isAlreadyExistsError } from "@/utils/fileDragMove";
 import { SaveErrorBanner } from "./SaveErrorBanner";
 import { FileConflictBanner } from "./FileConflictBanner";
@@ -110,7 +113,7 @@ import {
 } from "@/utils/editorBufferRegistry";
 import "./FileEditor.css";
 import { errorMessage } from "@/utils/errorMessage";
-import { getBasename } from "@/utils/paths";
+import { getBasename, joinRemotePath, parentDir } from "@/utils/paths";
 import { registerEditorCommandTarget, type EditorCommandTarget } from "@/services/editorCommands";
 import { createEditorCommandTarget, releaseMonacoKeys } from "./editorCommandTarget";
 import { EditorContextMenu } from "./EditorContextMenu";
@@ -550,7 +553,12 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
   const [saveCopyDialogOpen, setSaveCopyDialogOpen] = useState(false);
   const [saveCopyBusy, setSaveCopyBusy] = useState(false);
   // The remote copy path that already exists and awaits Replace / Cancel (#8662).
-  const [saveCopyReplacePath, setSaveCopyReplacePath] = useState<string | null>(null);
+  // The shared conflict question (#10303) a remote copy onto an existing file
+  // asks, and the path it would replace.
+  const [saveCopyQuestion, setSaveCopyQuestion] = useState<{
+    pending: PendingFileWriteConflict;
+    destPath: string;
+  } | null>(null);
   // One copy write at a time, whatever starts it (#8651).
   const saveCopyInFlightRef = useRef(false);
   // Connecting user's resolved remote home directory, used to pre-fill the
@@ -1886,9 +1894,35 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
     }
   }, [content, fileName, effectivePath]);
 
+  // The shared conflict question for a remote copy onto an existing file
+  // (#10303): the destination folder's listing gives the existing entry's
+  // size and date and the names Keep both must avoid.
+  const saveCopyConflictFor = useCallback(
+    async (destPath: string, buffer: string): Promise<PendingFileWriteConflict> => {
+      const destDir = parentDir(destPath);
+      const sessionId = meta.sessionBrowser?.sessionId;
+      let listing: FileEntry[] | null = null;
+      if (sessionId) {
+        try {
+          listing = await sessionListFiles(sessionId, destDir);
+        } catch (err) {
+          frontendLog("file_editor", `listing ${destDir} for a copy failed: ${errorMessage(err)}`);
+        }
+      }
+      return saveCopyConflict({
+        destPath,
+        listing,
+        size: new TextEncoder().encode(textForDisk(buffer, bomRef.current)).length,
+        modified: new Date().toISOString(),
+      });
+    },
+    [meta.sessionBrowser]
+  );
+
   // On the remote host: never over an existing file unasked. The first write
-  // is exclusive; a refusal because the path exists opens the Replace prompt,
-  // and only its Replace writes again with `overwrite` (#8662).
+  // is exclusive; a refusal because the path exists asks the shared conflict
+  // question (#8662, #10303): Replace writes again with `overwrite`, Keep both
+  // writes exclusively under the file browser's free name.
   const writeRemoteCopy = useCallback(
     async (destPath: string, overwrite: boolean): Promise<void> => {
       if (content === null || !advancedOps) return;
@@ -1908,7 +1942,10 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
         } catch (err) {
           if (!overwrite && isAlreadyExistsError(err)) {
             toast.dismiss(toastId);
-            setSaveCopyReplacePath(destPath);
+            setSaveCopyQuestion({
+              pending: await saveCopyConflictFor(destPath, buffer),
+              destPath,
+            });
             return;
           }
           toast.failure({
@@ -1928,7 +1965,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
       };
       await writeCopy();
     },
-    [content, advancedOps, meta.filePath, fileName]
+    [content, advancedOps, meta.filePath, fileName, saveCopyConflictFor]
   );
 
   // The dialog's submit. The one in-flight ref drops a second start (a repeated
@@ -1953,11 +1990,20 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
   );
 
   const handleSaveCopyReplace = useCallback(async (): Promise<void> => {
-    const destPath = saveCopyReplacePath;
-    setSaveCopyReplacePath(null);
-    if (!destPath) return;
-    await writeRemoteCopy(destPath, true);
-  }, [saveCopyReplacePath, writeRemoteCopy]);
+    const conflict = saveCopyQuestion;
+    setSaveCopyQuestion(null);
+    if (!conflict) return;
+    await writeRemoteCopy(conflict.destPath, true);
+  }, [saveCopyQuestion, writeRemoteCopy]);
+
+  // Keep both: the copy under the free name, still written exclusively, so a
+  // file that took that name meanwhile asks again instead of being replaced.
+  const handleSaveCopyKeepBoth = useCallback(async (): Promise<void> => {
+    const pending = saveCopyQuestion?.pending;
+    setSaveCopyQuestion(null);
+    if (!pending?.keepBothName) return;
+    await writeRemoteCopy(joinRemotePath(pending.destDir, pending.keepBothName), false);
+  }, [saveCopyQuestion, writeRemoteCopy]);
 
   // Where a copy can go: the remote host only while an SFTP session is up;
   // otherwise this computer, straight to the native Save dialog.
@@ -2770,22 +2816,11 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
         onSubmit={(target) => void handleSaveCopySubmit(target)}
         onCancel={() => setSaveCopyDialogOpen(false)}
       />
-      <ConfirmDialog
-        open={saveCopyReplacePath !== null}
-        variant="warn"
-        title="Replace the existing file?"
-        message={
-          <p>
-            <code>{saveCopyReplacePath}</code> already exists. Replace it with your copy, or go back
-            and choose another path.
-          </p>
-        }
-        confirmLabel="Replace"
-        confirmVariant="danger"
+      <FileMoveConflictDialog
+        pending={saveCopyQuestion?.pending ?? null}
         onConfirm={handleSaveCopyReplace}
-        onCancel={() => setSaveCopyReplacePath(null)}
-        testIdBase="save-copy-replace"
-        data-testid="save-copy-replace-dialog"
+        onKeepBoth={handleSaveCopyKeepBoth}
+        onCancel={() => setSaveCopyQuestion(null)}
       />
       <EditorContextMenu
         className="file-editor__editor-container"
