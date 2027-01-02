@@ -349,6 +349,7 @@ export function RemoteDesktopOverlay({
               cause={lastAttempt}
               lead={LAST_ATTEMPT_PREFIX}
               testId="remote-desktop-reconnect-last-attempt-reason"
+              align="center"
             />
           )}
         </ConnectProgress>
@@ -560,7 +561,11 @@ export function RemoteDesktopOverlay({
           testIdPrefix="remote-desktop"
         />
         {lastFailure && (
-          <ConnectFailureCause cause={lastFailure} testId="remote-desktop-ended-last-error" />
+          <ConnectFailureCause
+            cause={lastFailure}
+            testId="remote-desktop-ended-last-error"
+            align="center"
+          />
         )}
       </ConnectProgress>
     </div>
