@@ -80,7 +80,9 @@ export const solarizedLightTheme: ThemeDefinition = {
     // lightness and chroma, #56a345), then takes the same minimal nudge.
     colorSuccess: "#3e7532", // green
     colorWarning: "#846400", // yellow
-    colorError: "#c42d2a", // red
+    // #10290: red also counts bgTertiary/bgHover (the outlined danger button's
+    // fill), where #c42d2a measured 4.08:1.
+    colorError: "#b72a27", // red
     colorInfo: "#1e6ca4", // blue
 
     // State dots — connected is colorSuccess (#8165).
