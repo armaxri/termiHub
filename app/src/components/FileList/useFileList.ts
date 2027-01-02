@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
 import { useInlineRename, type InlineRename } from "@/hooks/useInlineRename";
 import { useRovingListNav } from "@/hooks/useRovingListNav";
@@ -83,8 +83,17 @@ export interface FileList {
    */
   reveal: (name: string) => void;
   rename: InlineRename;
-  /** Where the rename field goes: over the renamed row's slot while it is in the window. */
-  renamingSlot: { entry: FileEntry; top: number } | null;
+  /**
+   * Where the rename field goes: over the renamed row's slot while it is in the
+   * window. Put `slotRef` on the field's element: the slot grows to the field's
+   * height (its error or hint line included) and the rows below move down
+   * (#10208), as the New folder row pushes them.
+   */
+  renamingSlot: {
+    entry: FileEntry;
+    top: number;
+    slotRef: (el: HTMLElement | null) => void;
+  } | null;
 }
 
 const byPath = (entry: FileEntry) => entry.path;
@@ -125,11 +134,18 @@ export function useFileList({
   const listRef = useRef<HTMLDivElement>(null);
   const ids = useMemo(() => entries.map(keyOf), [entries, keyOf]);
   const selection = useTreeSelection(ids);
+  // The rename field's height (#10208) and the row it sits in: that row's
+  // slot takes the field's height, so its error line never covers the next row.
+  const [renameHeight, setRenameHeight] = useState(0);
+  const renameSlot = useRef<{ id: string | null; height: number }>({ id: null, height: 0 });
   const { selectedIds, selectSingle, extendTo, toggleItem, clearSelection, selectAll } = selection;
   const virtualizer = useVirtualizer({
     count: entries.length,
     getScrollElement: () => listRef.current,
-    estimateSize: () => FILE_ROW_HEIGHT,
+    estimateSize: (index) =>
+      renameSlot.current.id !== null && ids[index] === renameSlot.current.id
+        ? Math.max(FILE_ROW_HEIGHT, renameSlot.current.height)
+        : FILE_ROW_HEIGHT,
     overscan: ROW_OVERSCAN,
     // Keyed by the address, so selection and focus survive scroll remounts.
     getItemKey: (index) => ids[index] ?? index,
@@ -191,6 +207,29 @@ export function useFileList({
       if (index >= 0) focusRow(index);
     },
   });
+
+  // Size the renamed row's slot to its field, and back to a row when it closes.
+  const renameObserver = useRef<ResizeObserver | null>(null);
+  const renameSlotRef = useCallback((el: HTMLElement | null) => {
+    renameObserver.current?.disconnect();
+    renameObserver.current = null;
+    if (!el) return;
+    const read = () => setRenameHeight(Math.ceil(el.getBoundingClientRect().height));
+    read();
+    if (typeof ResizeObserver !== "undefined") {
+      renameObserver.current = new ResizeObserver(read);
+      renameObserver.current.observe(el);
+    }
+  }, []);
+  useEffect(() => () => renameObserver.current?.disconnect(), []);
+  const renamingId = rename.renamingId;
+  const slotHeight = renamingId === null ? 0 : renameHeight;
+  useLayoutEffect(() => {
+    const prev = renameSlot.current;
+    if (prev.id === renamingId && prev.height === slotHeight) return;
+    renameSlot.current = { id: renamingId, height: slotHeight };
+    virtualizer.measure();
+  }, [renamingId, slotHeight, virtualizer]);
 
   const reset = useCallback(() => {
     requestReveal(null);
@@ -303,7 +342,7 @@ export function useFileList({
   if (rename.renamingId !== null) {
     for (const row of virtualizer.getVirtualItems()) {
       if (ids[row.index] === rename.renamingId) {
-        renamingSlot = { entry: entries[row.index], top: row.start };
+        renamingSlot = { entry: entries[row.index], top: row.start, slotRef: renameSlotRef };
         break;
       }
     }
