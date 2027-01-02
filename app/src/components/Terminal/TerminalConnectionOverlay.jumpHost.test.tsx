@@ -138,7 +138,7 @@ describe("TerminalConnectionOverlay — jump-host failures (#8925)", () => {
       { hop: 1, host: "inner", port: 22, authRejected: true },
       { connectionId: "conn-1" }
     );
-    expect(heading()).toBe("Hop 2 inner:22 rejected the sign-in");
+    expect(heading()).toBe("Sign-in rejected at hop 2 inner:22");
     expect(clickEdit()).toEqual(expect.objectContaining({ field: "jump-host-username-1" }));
   });
 

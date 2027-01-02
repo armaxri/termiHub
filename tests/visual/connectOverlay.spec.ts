@@ -929,7 +929,7 @@ test("a rejected sign-in leads to new credentials on SSH and FTP", async ({ page
     "Sign-in rejected"
   );
   await expect(page.locator(OVERLAY)).toContainText(
-    "The server rejected the sign-in. Check the user name, password or key."
+    "The server rejected the sign-in. Check the user name and password."
   );
   // One action row, led by the fix (#8465).
   await expect(

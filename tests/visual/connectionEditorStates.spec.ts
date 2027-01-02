@@ -439,7 +439,7 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(testButton).toHaveAttribute("data-test-outcome", "success");
         const result = editor.locator(id("connection-editor-test-result"));
         await expect(result).toContainText(
-          "Signed in as builder on build.example.com:22 · agent not checked"
+          "Signed in as builder on build.example.com:22. The agent is checked when you connect."
         );
         // The shared footer: Save and connect is the one primary, on the right.
         const actions = editor.locator(id("connection-editor-actions"));
