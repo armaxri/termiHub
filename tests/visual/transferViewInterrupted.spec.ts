@@ -17,6 +17,9 @@ import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
 
+// Every shot shows the failure toast of an interrupted copy on purpose (#10070).
+test.use({ failureToastInShots: true });
+
 declare global {
   interface Window {
     __visual: VisualHandle;
