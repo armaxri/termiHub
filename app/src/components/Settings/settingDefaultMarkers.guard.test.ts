@@ -32,6 +32,13 @@ function pageSources(): [string, string][] {
     .map((name) => [name, readFileSync(join(SETTINGS_DIR, name), "utf8")]);
 }
 
+/** The Settings hooks (`use*.ts`): they write settings for the pages (#10217). */
+function hookSources(): [string, string][] {
+  return readdirSync(SETTINGS_DIR)
+    .filter((name) => /^use[A-Z]\w*\.ts$/.test(name))
+    .map((name) => [name, readFileSync(join(SETTINGS_DIR, name), "utf8")]);
+}
+
 /** The expression after each `<prop>={`, up to its closing brace at depth 0. */
 function propExpressions(source: string, prop: string): string[] {
   const expressions: string[] = [];
@@ -122,7 +129,7 @@ describe("settings default markers read settingDefaultRules (#7925)", () => {
     for (const [file, src] of pages) {
       for (const { tag, child } of settingsFields(src)) {
         if (child !== "Toggle" && child !== "Select") continue;
-        const marked = tag.includes("defaultState=") || tag.includes("<SettingDefaultMarker");
+        const marked = tag.includes("defaultState=");
         const key = `${file}: ${fieldLabel(tag)}`;
         if (!marked && !exempt.has(key)) unmarked.push(key);
         exempt.delete(key);
@@ -131,6 +138,30 @@ describe("settings default markers read settingDefaultRules (#7925)", () => {
     expect(unmarked).toEqual([]);
     // An exemption whose row is gone or now marked is stale.
     expect([...exempt]).toEqual([]);
+  });
+
+  // A hand-wired marker skips useSettingReset: no Undo, focus falls to the
+  // page and nothing is announced (#10211). KeybindingRow has its own Undo.
+  it("renders no SettingDefaultMarker directly; rows pass defaultState (#10211)", () => {
+    const direct = pages
+      .filter(([, src]) => src.includes("<SettingDefaultMarker"))
+      .map(([file]) => file);
+    expect(direct).toEqual([]);
+  });
+
+  // `onChange({ ...settings, x })` rebuilds from the render's snapshot, so two
+  // edits before a re-render drop the first (#2680, #10211). Use the updater
+  // form, `onChange((prev) => ({ ...prev, x }))`. The Settings hooks count
+  // too: a hook that writes after an await drops what changed meanwhile (#10217).
+  it("writes settings with the updater form, never a snapshot (#10211, #10217)", () => {
+    const hooks = hookSources();
+    expect(hooks.map(([file]) => file)).toContain("useThemeFileTransfer.ts");
+    const snapshots: string[] = [];
+    for (const [file, src] of [...pages, ...hooks]) {
+      const count = src.match(/onChange\(\{\s*\.\.\.settings\b/g)?.length ?? 0;
+      if (count > 0) snapshots.push(`${file}: ${count}`);
+    }
+    expect(snapshots).toEqual([]);
   });
 
   it("keeps no helper that computes a default outside the rules", () => {

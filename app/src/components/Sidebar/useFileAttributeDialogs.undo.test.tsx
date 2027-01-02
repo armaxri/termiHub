@@ -10,6 +10,7 @@ import { createRoot, Root } from "react-dom/client";
 import type { ToastAction } from "@/components/ui/Toast/toast";
 import type { FileEntry } from "@/types/connection";
 import { flushAsync } from "@/test/flushAsync";
+import { inlineStatusLive } from "@/test/inlineStatusProbe";
 
 const info = vi.fn();
 const success = vi.fn();
@@ -24,6 +25,9 @@ vi.mock("@/components/ui", async (importOriginal) => {
     },
   };
 });
+vi.mock("@/components/ui/Toast/toast", async (importOriginal) =>
+  (await import("@/test/inlineStatusProbe")).probeInlineStatus(importOriginal)
+);
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 
 /** What the folder lists now; updated by the set calls below. */
@@ -172,5 +176,89 @@ describe("Change permissions / Change owner Undo toast (#10181)", () => {
     await click("owner-apply");
     expect(info).not.toHaveBeenCalled();
     expect(success).toHaveBeenCalledWith("Owner updated for “deploy.sh”");
+  });
+});
+
+/**
+ * #10209: a dialog's status line takes a success toast raised while it is
+ * open (#5830) and goes with the dialog. The outcome of an Apply is raised
+ * once the dialog has closed, so it reaches the toast stack: exactly one
+ * toast, Undo or plain.
+ */
+describe("Change permissions / Change owner outcome after the dialog closes (#10209)", () => {
+  /** Each toast raised, with whether a dialog status line was live then. */
+  let raised: { kind: string; message: string; inline: boolean }[];
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    current = script;
+    raised = [];
+    const record = (kind: string) => (message: unknown) => {
+      raised.push({
+        kind,
+        message: String(message),
+        inline: inlineStatusLive(),
+      });
+      return "toast-id";
+    };
+    info.mockReset().mockImplementation(record("info"));
+    success.mockReset().mockImplementation(record("success"));
+    resetFileUndo();
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    info.mockReset();
+    success.mockReset();
+  });
+
+  it("says a mode set on a file with an ACL once the dialog has closed", async () => {
+    const { dialogs } = await mount({ kind: "local" });
+    const acl = { ...script, permissions: "rw-r-----+" };
+    await act(async () => dialogs.open("permissions", acl));
+    await type("permissions-octal", "644");
+    await click("permissions-apply");
+    expect(raised).toEqual([
+      {
+        kind: "success",
+        message: "Permissions updated for “deploy.sh”",
+        inline: false,
+      },
+    ]);
+  });
+
+  it("says an owner change whose old owner is unknown once the dialog has closed", async () => {
+    const { dialogs } = await mount({ kind: "local" });
+    await act(async () => dialogs.open("owner", { ...script, owner: undefined }));
+    await type("owner-uid", "0");
+    await click("owner-apply");
+    expect(raised).toEqual([
+      { kind: "success", message: "Owner updated for “deploy.sh”", inline: false },
+    ]);
+  });
+
+  it("says a change with no place to undo on once the dialog has closed", async () => {
+    const { dialogs } = await mount(null);
+    await act(async () => dialogs.open("permissions", script));
+    await type("permissions-octal", "644");
+    await click("permissions-apply");
+    expect(raised.map((r) => [r.kind, r.inline])).toEqual([["success", false]]);
+  });
+
+  it("raises only the Undo toast when Undo is offered, once the dialog has closed", async () => {
+    const { dialogs } = await mount({ kind: "local" });
+    await act(async () => dialogs.open("permissions", script));
+    await type("permissions-octal", "644");
+    await click("permissions-apply");
+    expect(raised).toEqual([
+      {
+        kind: "info",
+        message: "Permissions of “deploy.sh” changed to rw-r--r--",
+        inline: false,
+      },
+    ]);
   });
 });

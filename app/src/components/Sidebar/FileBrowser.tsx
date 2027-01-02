@@ -2449,6 +2449,7 @@ export function FileBrowser() {
                         <FileRenameSlot
                           entry={list.renamingSlot.entry}
                           top={list.renamingSlot.top}
+                          slotRef={list.renamingSlot.slotRef}
                           field={
                             list.rename.fieldFor(
                               entryAddress(list.renamingSlot.entry),

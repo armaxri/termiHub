@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
+import { resolveAgainst } from "@/test/settingsUpdate";
 import { createRoot, Root } from "react-dom/client";
 import { AppSettings } from "@/types/connection";
 import { TerminalSettings } from "./TerminalSettings";
@@ -31,7 +32,9 @@ const defaultSettings: AppSettings = {
 
 function renderWith(settings: AppSettings, onChange = vi.fn()) {
   act(() => {
-    root.render(<TerminalSettings settings={settings} onChange={onChange} />);
+    root.render(
+      <TerminalSettings settings={settings} onChange={resolveAgainst(settings, onChange)} />
+    );
   });
   return onChange;
 }

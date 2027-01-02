@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
+import { resolveAgainst } from "@/test/settingsUpdate";
 import { createRoot, Root } from "react-dom/client";
 import { AppSettings } from "@/types/connection";
 import type { ThemeDefinition } from "@/themes/types";
@@ -60,7 +61,11 @@ let container: HTMLDivElement;
 let root: Root;
 
 function render(onChange = vi.fn()) {
-  act(() => root.render(<AppearanceSettings settings={settings} onChange={onChange} />));
+  act(() =>
+    root.render(
+      <AppearanceSettings settings={settings} onChange={resolveAgainst(settings, onChange)} />
+    )
+  );
   return onChange;
 }
 

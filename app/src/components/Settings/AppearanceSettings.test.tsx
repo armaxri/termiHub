@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ToastFailure } from "@/components/ui/Toast/toast";
 import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
+import { resolveAgainst } from "@/test/settingsUpdate";
 import { createRoot, Root } from "react-dom/client";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
@@ -13,6 +14,7 @@ import type { ToastOptions } from "@/components/ui";
 import { UNDO_WINDOW_MS } from "@/utils/undoableDelete";
 import { THEME_EXPORT_EMPTY_HINT } from "./ThemeFileTransferField";
 import { AppearanceSettings } from "./AppearanceSettings";
+import type { SettingsUpdate } from "./GeneralSettings";
 import { INTERFACE_ZOOM_ANCHOR } from "./settingsAnchors";
 
 const toastSuccess = vi.fn();
@@ -84,7 +86,11 @@ const defaultSettings: AppSettings = {
 function renderWith(settings: AppSettings, visibleFields?: Set<string>, onChange = vi.fn()) {
   act(() => {
     root.render(
-      <AppearanceSettings settings={settings} onChange={onChange} visibleFields={visibleFields} />
+      <AppearanceSettings
+        settings={settings}
+        onChange={resolveAgainst(settings, onChange)}
+        visibleFields={visibleFields}
+      />
     );
   });
   return onChange;
@@ -577,6 +583,40 @@ describe("AppearanceSettings — theme import/export (#1880)", () => {
     expect(next.theme).toBe(`custom:${imported.id}`);
     expect(toastSuccess).not.toHaveBeenCalled();
     expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("merges an import into the settings as they stand after the file read (#10217)", async () => {
+    mockedOpen.mockResolvedValue("/tmp/import.json");
+    mockedReadTextFile.mockResolvedValue(JSON.stringify({ name: "Sand", baseTheme: "light" }));
+    const updates: SettingsUpdate[] = [];
+    act(() => {
+      root.render(
+        <AppearanceSettings settings={withOcean} onChange={(u) => void updates.push(u)} />
+      );
+    });
+
+    act(() => (byId("appearance-theme-import") as HTMLButtonElement).click());
+    await flush();
+
+    // An edit made while the file dialog was open: a newer theme and a font size.
+    const latest: AppSettings = {
+      ...withOcean,
+      fontSize: 17,
+      customThemes: [customTheme("t1", "Ocean"), customTheme("t9", "Sand")],
+    };
+    expect(updates).toHaveLength(1);
+    const update = updates[0];
+    expect(typeof update).toBe("function");
+    const next = (update as (prev: AppSettings) => AppSettings)(latest);
+    expect(next.fontSize).toBe(17);
+    expect(next.customThemes!.map((t) => t.name)).toEqual(["Ocean", "Sand", "Sand (2)"]);
+    expect(next.theme).toBe(`custom:${next.customThemes![2].id}`);
+
+    // Undo re-selects the theme that was in use when the import was applied.
+    const saved = undoAgainst(next);
+    expect(saved.customThemes!.map((t) => t.id)).toEqual(["t1", "t9"]);
+    expect(saved.theme).toBe("custom:t1");
+    expect(saved.fontSize).toBe(17);
   });
 
   it("offers the standard Undo after an import (#8989)", async () => {

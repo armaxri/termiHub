@@ -24,8 +24,10 @@ export interface UndoableDeleteOptOut {
 
 /**
  * The "don't ask again" opt-out shared by the deletes that offer an Undo toast
- * (connection folder, custom theme, idle tunnel — #5158). Backed by the
- * `confirmUndoableDelete` setting; `undefined` means confirm.
+ * (#5158): connections and folders, remote agents, automations, workspaces,
+ * schedules, monitors, Wake-on-LAN devices, tunnels, file servers and custom
+ * themes. Backed by the `confirmUndoableDelete` setting ("Ask before deletes
+ * that can be undone", #10212); `undefined` means confirm.
  */
 export function useUndoableDeleteOptOut(): UndoableDeleteOptOut {
   const settings = useProjectedSettings();

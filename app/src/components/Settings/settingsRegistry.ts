@@ -1127,17 +1127,30 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   },
   {
     id: "confirmUndoableDelete",
-    label: "Confirm before deletes that can be undone",
+    label: "Ask before deletes that can be undone",
     description:
-      "Ask for confirmation before deleting a connection, a connection folder, a custom theme, an idle tunnel, or an idle file server. Deleting several connections, or one that others use, always asks. The Undo toast appears either way",
+      "Ask before deleting a connection or folder, a remote agent, an automation, a workspace, a schedule, a monitor, a Wake-on-LAN device, a tunnel or file server, or a custom theme. Each of those confirms offers Don't ask again, which turns this off. Deleting several items, or one that others use or that is connected or running, always asks. The Undo toast appears either way",
     category: "safety-prompts",
     keywords: [
+      // The label before #10212.
+      "confirm before deletes that can be undone",
       "confirm",
       "delete",
       "remove",
       "undo",
+      "don't ask again",
       "connection",
       "folder",
+      "agent",
+      "remote agent",
+      "automation",
+      "workspace",
+      "schedule",
+      "monitor",
+      "wake-on-lan",
+      "wol",
+      "service",
+      "file server",
       "theme",
       "tunnel",
       // The glossary's old name for a tunnel (#6159).

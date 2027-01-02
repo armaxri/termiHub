@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   filterSettings,
+  searchSettings,
   getMatchingCategories,
   SETTINGS_REGISTRY,
   CATEGORIES,
@@ -454,6 +455,57 @@ describe("settingsRegistry", () => {
         "explorer",
       ]) {
         expect(getMatchingCategories(query).has("shell-integration")).toBe(true);
+      }
+    });
+  });
+
+  describe("Ask before deletes that can be undone (#10212)", () => {
+    const ids = (query: string) => searchSettings(query).map((s) => s.id);
+
+    it("is found from every delete whose confirm offers Don't ask again", () => {
+      for (const query of [
+        "delete workspace",
+        "delete agent",
+        "agent delete",
+        "delete remote agent",
+        "delete monitor",
+        "delete automation",
+        "delete schedule",
+        "delete wake-on-lan",
+        "delete service",
+        "delete file server",
+        "delete tunnel",
+        "delete theme",
+        "delete connection",
+        "delete folder",
+        "don't ask again",
+      ]) {
+        expect(ids(query), query).toContain("confirmUndoableDelete");
+      }
+    });
+
+    it("is labelled Ask before, and its old label still finds it", () => {
+      const entry = SETTINGS_REGISTRY.find((s) => s.id === "confirmUndoableDelete")!;
+      expect(entry.label).toBe("Ask before deletes that can be undone");
+      expect(ids("confirm before deletes that can be undone")).toContain("confirmUndoableDelete");
+      expect(ids("ask before deletes")).toContain("confirmUndoableDelete");
+    });
+
+    it("names every kind it governs in its description", () => {
+      const entry = SETTINGS_REGISTRY.find((s) => s.id === "confirmUndoableDelete")!;
+      for (const noun of [
+        "connection",
+        "agent",
+        "automation",
+        "workspace",
+        "schedule",
+        "monitor",
+        "Wake-on-LAN",
+        "theme",
+        "tunnel",
+        "file server",
+      ]) {
+        expect(entry.description, noun).toContain(noun);
       }
     });
   });

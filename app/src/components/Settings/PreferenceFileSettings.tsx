@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
-import type { AppSettings } from "@/types/connection";
+import type { SettingsUpdate } from "./GeneralSettings";
 import { BackupExportDialog, SETTINGS_ONLY_SECTIONS } from "./BackupExportDialog";
 import { BackupRestoreDialog } from "./BackupRestoreDialog";
 import { FileTransferActions } from "./FileTransferActions";
@@ -28,12 +28,11 @@ export function PreferenceFileSettings() {
   const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
   // The theme import touches only the themes: apply them to the freshest settings.
   const changeThemes = useCallback(
-    (next: AppSettings) =>
-      void updateSettingsWith((s) => ({
-        ...s,
-        customThemes: next.customThemes,
-        theme: next.theme,
-      })),
+    (update: SettingsUpdate) =>
+      void updateSettingsWith((s) => {
+        const next = typeof update === "function" ? update(s) : update;
+        return { ...s, customThemes: next.customThemes, theme: next.theme };
+      }),
     [updateSettingsWith]
   );
   const shortcuts = useKeybindingFileTransfer();
