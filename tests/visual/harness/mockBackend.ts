@@ -2031,6 +2031,8 @@ export function handleCommand(cmd: string, args: Args): unknown {
       return { supported: true, sessions: [] };
     case "list_agent_serial_ports":
       return { supported: true, ports: [] };
+    // A spec answers `{ supported: false, containers: [] }` for an agent too
+    // old to list containers (#10271).
     case "list_agent_docker_containers":
       return { supported: true, containers: [] };
     case "list_processes":
