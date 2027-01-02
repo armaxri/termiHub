@@ -15,6 +15,7 @@ import type { FileEntry } from "@/types/generated/FileEntry";
 import { fakeBackend, type CommandHandlers } from "@/test/fakeBackend";
 import { getLayoutTabGroups } from "@/store/layoutSelectors";
 import { withTooltip } from "@/test/tooltip";
+import { save } from "@tauri-apps/plugin-dialog";
 
 vi.mock("@/store/layoutSelectors", async () => {
   const actual =
@@ -250,6 +251,80 @@ describe("FileEditor — a round trip never corrupts a file (#8661)", () => {
       // The mock editor never mounts, so the status is not pushed; the banner
       // names the encoding instead.
       expect(query("file-editor-encoding-banner")!.textContent).toContain("Windows-1252");
+    });
+  });
+
+  describe("keeping edits to a non-UTF-8 file: a UTF-8 copy (#10305)", () => {
+    function docQuery(testId: string): HTMLElement | null {
+      return document.querySelector(`[data-testid="${testId}"]`);
+    }
+
+    it("the banner names the UTF-8 copy and opens Save a copy, which says it converts", async () => {
+      fakeBackend({
+        ...MOUNT,
+        session_read_file: () => b64(LATIN1),
+        session_write_file: () => undefined,
+      });
+      render(remoteMeta("/etc/legacy.conf"));
+      await flush();
+
+      const banner = query("file-editor-encoding-banner")!;
+      expect(banner.textContent).toContain("Windows-1252");
+      expect(banner.textContent).not.toContain("saving can't change its bytes");
+      const action = query("file-editor-encoding-save-copy") as HTMLButtonElement;
+      expect(action.textContent).toContain("Save a UTF-8 copy…");
+      // The toolbar's copy says the same thing: it converts.
+      expect(query("file-editor-save-copy")!.textContent).toContain("Save a UTF-8 copy…");
+
+      await act(async () => {
+        action.click();
+      });
+      await flush();
+      expect(docQuery("save-copy-dialog")).not.toBeNull();
+      expect(docQuery("save-copy-encoding")!.textContent).toBe(
+        "The copy is written as UTF-8; the original stays in Windows-1252."
+      );
+    });
+
+    it("names UTF-8 in the native Save dialog for a local copy", async () => {
+      const backend = fakeBackend({
+        ...MOUNT,
+        local_read_file_bytes: () => b64(LATIN1),
+        local_write_file: () => undefined,
+      });
+      vi.mocked(save).mockResolvedValueOnce("/tmp/legacy-utf8.conf");
+      render(localMeta("/tmp/legacy.conf"));
+      await flush();
+
+      await act(async () => {
+        (query("file-editor-encoding-save-copy") as HTMLButtonElement).click();
+      });
+      await flush();
+      expect(vi.mocked(save)).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Save a UTF-8 copy on this computer" })
+      );
+      const writes = backend.callsTo("local_write_file");
+      expect(writes).toHaveLength(1);
+      expect(writes[0]).toMatchObject({ path: "/tmp/legacy-utf8.conf", content: "café = ü\n" });
+    });
+
+    it("a UTF-8 file's Save a copy says nothing about converting", async () => {
+      fakeBackend({
+        ...MOUNT,
+        session_read_file: () => b64(utf8("a=1\n")),
+        session_write_file: () => undefined,
+      });
+      render(remoteMeta("/srv/plain.ini"));
+      await flush();
+
+      const button = query("file-editor-save-copy") as HTMLButtonElement;
+      expect(button.textContent).toBe("Save a copy…");
+      await act(async () => {
+        button.click();
+      });
+      await flush();
+      expect(docQuery("save-copy-dialog")).not.toBeNull();
+      expect(docQuery("save-copy-encoding")).toBeNull();
     });
   });
 

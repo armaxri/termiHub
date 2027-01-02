@@ -175,6 +175,15 @@ export function probeFileBytes(bytes: Uint8Array): ProbedFile {
 }
 
 /**
+ * What a UTF-8 copy of a file in another encoding does (#10305): the one
+ * sentence the encoding menu and the Save a copy dialog share. A read-only
+ * non-UTF-8 file's one way to keep edits is that copy.
+ */
+export function utf8CopyNote(encoding: string): string {
+  return `The copy is written as UTF-8; the original stays in ${encoding}.`;
+}
+
+/**
  * The text to write back for an editable file: its byte order mark, if it had
  * one, then the buffer. Both the local and the session write encode a string
  * as UTF-8, so U+FEFF lands on disk as the original `EF BB BF`.

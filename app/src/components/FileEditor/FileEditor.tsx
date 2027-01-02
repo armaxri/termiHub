@@ -1871,7 +1871,11 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
   const saveLocalCopy = useCallback(async (): Promise<boolean> => {
     if (content === null) return false;
     const buffer = content;
-    const target = await save({ title: "Save a copy on this computer", defaultPath: fileName });
+    // A non-UTF-8 file's copy is written as UTF-8 (#10305): the dialog says so.
+    const title = encodingReadonly
+      ? "Save a UTF-8 copy on this computer"
+      : "Save a copy on this computer";
+    const target = await save({ title, defaultPath: fileName });
     if (!target) return false;
     try {
       await localWriteFile(target, textForDisk(buffer, bomRef.current));
@@ -1884,7 +1888,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
       toast.failure({ title: `Couldn't save a copy of ${quoteName(fileName)}`, reason: err });
       return false;
     }
-  }, [content, fileName, effectivePath]);
+  }, [content, fileName, effectivePath, encodingReadonly]);
 
   // On the remote host: never over an existing file unasked. The first write
   // is exclusive; a refusal because the path exists opens the Replace prompt,
@@ -1966,6 +1970,9 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
     if (canCopyRemote) setSaveCopyDialogOpen(true);
     else void saveLocalCopy();
   }, [canCopyRemote, saveLocalCopy]);
+  // The status bar's encoding menu opens the same Save a copy (#10305).
+  const openSaveCopyRef = useRef(openSaveCopy);
+  openSaveCopyRef.current = openSaveCopy;
   // Before a remote write (#7097): stat the file and compare it with the
   // baseline from the load or the last save. The 4-second poll only runs while
   // the tab is visible and the window focused, so a change can land unseen; a
@@ -2403,6 +2410,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
         // on every webview. onDidChangeCursorPosition (above) then updates the
         // status bar exactly as a real arrow key would (#2694).
         moveCursor: (direction, times) => moveEditorCursor(editor, direction, times),
+        saveCopy: () => openSaveCopyRef.current(),
       });
     },
     [tabId, setEditorStatus, setEditorActions, meta.scratch, revealKey]
@@ -2468,6 +2476,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
         moveCursor: (direction, times) => {
           if (editorRef.current) moveEditorCursor(editorRef.current, direction, times);
         },
+        saveCopy: () => openSaveCopyRef.current(),
       });
     } else if (!isVisible) {
       setEditorStatus(null);
@@ -2726,7 +2735,11 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
         />
       )}
       {advisory && (
-        <EditorAdvisoryNotice advisory={advisory} onDismiss={dismissAdvisory[advisory.kind]} />
+        <EditorAdvisoryNotice
+          advisory={advisory}
+          onDismiss={dismissAdvisory[advisory.kind]}
+          onSaveCopy={openSaveCopy}
+        />
       )}
       <SaveGuardDialog
         kind={saveGuard}
@@ -2766,6 +2779,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
         open={saveCopyDialogOpen}
         defaultPath={suggestedSaveCopyPath(effectivePath, remoteHome)}
         hostName={linkHost}
+        sourceEncoding={encodingReadonly ? textFile?.encoding : null}
         busy={saveCopyBusy}
         onSubmit={(target) => void handleSaveCopySubmit(target)}
         onCancel={() => setSaveCopyDialogOpen(false)}

@@ -860,6 +860,12 @@ export interface EditorActions {
    * {@link import("@/components/FileEditor/editorInput").moveEditorCursor}.
    */
   moveCursor: (direction: EditorCursorDirection, times?: number) => void;
+  /**
+   * Open Save a copy (#10305), the same as the toolbar's "Save a copy…"; the
+   * encoding menu offers it to a non-UTF-8 file. Absent while no editor can
+   * take it.
+   */
+  saveCopy?: () => void;
 }
 
 /** A captured backend log entry (generated from the Rust `LogEntry` via ts-rs, #3088). */

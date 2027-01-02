@@ -1088,8 +1088,9 @@ Double-click a file in the file browser (or right-click > Edit) to open it in a 
   current value ticked:
   - **Indentation** offers **Spaces: 1/2/4/8** and **Tab size: 1/2/4/8**, in the words the bar
     shows.
-  - **Encoding** shows how the file was read. The encoding comes from the file's bytes, so the
-    menu offers no reopening in another one; a file that is not UTF-8 stays read-only.
+  - **Encoding** shows how the file was read; the encoding comes from the file's bytes. A file
+    that is not UTF-8 stays read-only, and the menu offers **Save a UTF-8 copy…**. An unsaved
+    scratch buffer shows UTF-8, which is what saving it writes.
   - **Line endings** offers **LF (Unix/macOS)** and **CRLF (Windows)** and says which one a save
     writes. A file that mixes both shows **Mixed** and offers to convert every line to one of them.
     Choosing changes the file, so the tab shows unsaved changes.
@@ -1137,7 +1138,9 @@ The editor never changes bytes you did not edit:
   (`.png`, `.zip`, `.tar.gz`, `.exe`, `.pdf` and similar) in the file browser does the same
   instead of opening the editor.
 - A text file that is **not UTF-8** (Latin-1 / Windows-1252, or UTF-16) opens read-only with a
-  notice, and Save stays off, so its bytes stay intact.
+  notice, and Save stays off, so its bytes stay intact. To keep your edits, use **Save a UTF-8
+  copy…** (in the notice, the toolbar or the encoding menu): the copy is written as UTF-8 and the
+  original keeps its encoding.
 - A UTF-8 file with a **byte order mark** keeps it when you save; the status bar shows
   `UTF-8 with BOM`.
 - A file with **mixed line endings** (LF and CRLF) loads unchanged, and a notice says which line

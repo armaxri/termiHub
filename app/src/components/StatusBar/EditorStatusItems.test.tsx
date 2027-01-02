@@ -73,6 +73,7 @@ describe("EditorStatusItems menus (#8667)", () => {
       setEol: vi.fn(),
       setLanguage: vi.fn(),
       moveCursor: vi.fn(),
+      saveCopy: vi.fn(),
     };
     updateSettingsWith = vi.fn();
     useAppStore.setState(useAppStore.getInitialState());
@@ -177,21 +178,45 @@ describe("EditorStatusItems menus (#8667)", () => {
       expect(current.getAttribute("aria-checked")).toBe("true");
       expect(current.textContent).toContain("UTF-8 with BOM");
       expect(current.textContent).toContain("Saving writes this encoding back.");
-      // Re-encoding can't apply: shown disabled, with the reason.
-      const reopen = q("encoding-reopen")!;
-      expect(reopen.getAttribute("aria-disabled")).toBe("true");
-      expect(reopen.textContent).toContain("can't reinterpret them");
+      expect(document.body.textContent).toContain("Encoding, read from the file");
+      // No entry that can never be enabled (#10305).
+      expect(q("encoding-reopen")).toBeNull();
+      expect(document.body.textContent).not.toContain("Reopen with another encoding");
       expect(q("encoding-save-utf8")).toBeNull();
     });
 
-    it("explains why a non-UTF-8 file can't be saved as UTF-8", async () => {
+    it("offers a non-UTF-8 file an enabled Save a UTF-8 copy (#10305)", async () => {
       await render(status({ encoding: "Windows-1252", encodingEditable: false }));
       await open("status-bar-encoding");
 
       expect(q("encoding-current")!.textContent).toContain("Read-only: saving is off.");
-      const convert = q("encoding-save-utf8")!;
-      expect(convert.getAttribute("aria-disabled")).toBe("true");
-      expect(convert.textContent).toContain("rewrite every non-ASCII byte");
+      const copy = q("encoding-save-utf8")!;
+      expect(copy.getAttribute("aria-disabled")).toBeNull();
+      expect(copy.textContent).toContain("Save a UTF-8 copy…");
+      expect(copy.textContent).toContain(
+        "The copy is written as UTF-8; the original stays in Windows-1252."
+      );
+      expect(document.body.textContent).not.toContain("Save as UTF-8");
+      click(copy);
+      expect(actions.saveCopy).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves Save a UTF-8 copy out while no editor can write one", async () => {
+      useAppStore.setState({
+        editorActions: { ...actions, saveCopy: undefined } as unknown as EditorActions,
+      });
+      await render(status({ encoding: "UTF-16 LE", encodingEditable: false }));
+      await open("status-bar-encoding");
+      expect(q("encoding-save-utf8")).toBeNull();
+    });
+
+    it("tells a scratch buffer that saving writes UTF-8, not 'read from the file'", async () => {
+      await render(status({ fileName: undefined }));
+      await open("status-bar-encoding");
+
+      expect(document.body.textContent).not.toContain("read from the file");
+      expect(q("encoding-current")!.textContent).toContain("Saving writes UTF-8.");
+      expect(document.body.textContent).not.toContain("Saving writes this encoding back.");
     });
   });
 

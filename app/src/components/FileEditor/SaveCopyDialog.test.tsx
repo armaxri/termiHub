@@ -69,6 +69,18 @@ describe("SaveCopyDialog", () => {
     });
   });
 
+  it("says the copy is UTF-8 when the file is in another encoding (#10305)", () => {
+    render({ sourceEncoding: "UTF-16 LE" });
+    expect(queryDoc("save-copy-encoding")!.textContent).toBe(
+      "The copy is written as UTF-8; the original stays in UTF-16 LE."
+    );
+  });
+
+  it("says nothing about the encoding for a UTF-8 file", () => {
+    render();
+    expect(queryDoc("save-copy-encoding")).toBeNull();
+  });
+
   it("renders nothing while closed", () => {
     render({ open: false });
     expect(queryDoc("save-copy-dialog")).toBeNull();

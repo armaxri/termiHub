@@ -168,7 +168,10 @@ const STATES = [
   {
     state: "encoding",
     shows: id("file-editor-encoding-banner"),
-    text: ["This file isn't UTF-8 (it reads as ISO-8859-1).", "saving can't change its bytes"],
+    text: [
+      "This file isn't UTF-8 (it reads as Windows-1252).",
+      "To keep your edits, save a UTF-8 copy.",
+    ],
   },
   {
     state: "ftp",
@@ -364,5 +367,58 @@ for (const viewport of WINDOWS) {
         });
       });
     }
+  }
+}
+
+/**
+ * #10305: a non-UTF-8 file names the one way to keep edits, a UTF-8 copy, and
+ * nothing converts without saying so: the banner's action, the toolbar's
+ * button and the Save a copy dialog all say UTF-8.
+ */
+for (const viewport of WINDOWS) {
+  for (const theme of THEMES) {
+    test(`encoding names the UTF-8 copy at ${viewport.width}x${viewport.height} in ${theme}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(
+        `/tests/visual/harness/remote-editor-safety.html?theme=${theme}&state=encoding`
+      );
+      const banner = page.locator(id("file-editor-encoding-banner"));
+      await expect(banner).toBeVisible();
+      await expect(banner).not.toContainText("ISO-8859-1");
+      await expect(banner).not.toContainText("saving can't change its bytes");
+      const action = page.locator(id("file-editor-encoding-save-copy"));
+      await expect(action).toHaveText("Save a UTF-8 copy…");
+      await expect(action).toHaveClass(/primary/);
+      await expect(page.locator(id("file-editor-save-copy"))).toHaveText("Save a UTF-8 copy…");
+    });
+
+    test(`encoding-save-copy at ${viewport.width}x${viewport.height} in ${theme}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(
+        `/tests/visual/harness/remote-editor-safety.html?theme=${theme}&state=encoding-save-copy`
+      );
+      const dialog = page.locator(id("save-copy-dialog"));
+      await expect(dialog).toBeVisible();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await expect(page.locator(id("save-copy-encoding"))).toHaveText(
+        "The copy is written as UTF-8; the original stays in Windows-1252."
+      );
+      const issues = await page.evaluate(auditLayout, {
+        root: id("save-copy-dialog"),
+        styledClasses: STYLED_CLASSES,
+      });
+      expect(issues, JSON.stringify(issues, null, 2)).toEqual([]);
+      const box = (await dialog.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+      await parkPointer(page);
+      await page.screenshot({
+        path: join(DIR, `encoding-save-copy--${viewport.width}x${viewport.height}--${theme}.png`),
+      });
+    });
   }
 }

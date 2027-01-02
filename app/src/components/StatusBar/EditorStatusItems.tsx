@@ -17,6 +17,7 @@ import { withActionAccelerator } from "@/services/keybindings";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { EditorStatus } from "@/types/terminal";
+import { utf8CopyNote } from "@/utils/fileTextProbe";
 import { fileExtension } from "@/utils/languageMapping";
 import { StatusBarSlot } from "./StatusBarLayout";
 import { StatusBarMenu } from "./StatusBarMenu";
@@ -81,7 +82,13 @@ export function EditorStatusItems({ editorStatus }: EditorStatusItemsProps) {
         />
       </StatusBarSlot>
       <StatusBarSlot id="editor-encoding" priority={30} side="right" label="Encoding">
-        <EncodingMenu encoding={editorStatus.encoding} editable={editable} />
+        <EncodingMenu
+          encoding={editorStatus.encoding}
+          editable={editable}
+          // Only a scratch buffer reports no file name (#8667).
+          scratch={editorStatus.fileName === undefined}
+          onSaveCopy={editorActions?.saveCopy}
+        />
       </StatusBarSlot>
       <StatusBarSlot id="editor-eol" priority={40} side="right" label="Line endings">
         <LineEndingMenu
@@ -206,60 +213,66 @@ export interface EncodingMenuProps {
   encoding: string;
   /** Whether a save keeps it byte for byte (false: the file is read-only). */
   editable: boolean;
+  /** An unsaved scratch buffer: no file to read an encoding from; saving writes UTF-8. */
+  scratch?: boolean;
+  /** Open Save a copy (#10305); absent while no editor can write one. */
+  onSaveCopy?: () => void;
 }
 
 /**
  * The encoding item (#8667): the detected encoding, ticked, and what a save
- * does with it. Re-encoding is not offered: the probe reads the encoding from
- * the file's bytes, and text that is not UTF-8 stays read-only (#8661), so the
- * other choices show disabled with the reason.
+ * does with it. The probe reads the encoding from the file's bytes, and text
+ * that is not UTF-8 opens read-only (#8661), so the one way to keep edits to it
+ * is a UTF-8 copy: the menu offers "Save a UTF-8 copy…", the same Save a copy
+ * the toolbar and the banner open (#10305). A scratch buffer has no file to
+ * read from, so it just says a save writes UTF-8.
  */
-/** Why Reopen with another encoding is off (#8667). */
-const REOPEN_ENCODING_REASON =
-  "termiHub reads the encoding from the file's bytes and can't reinterpret them.";
-/** Why Save as UTF-8 is off for a read-only file (#8667). */
-const SAVE_UTF8_REASON =
-  "Converting would rewrite every non-ASCII byte, so this file stays read-only.";
-
-export function EncodingMenu({ encoding, editable }: EncodingMenuProps) {
+export function EncodingMenu({
+  encoding,
+  editable,
+  scratch = false,
+  onSaveCopy,
+}: EncodingMenuProps) {
+  const description = scratch
+    ? "Saving writes UTF-8."
+    : editable
+      ? "Saving writes this encoding back."
+      : "Read-only: saving is off.";
   return (
     <StatusBarMenu
       value={encoding}
       label="Show encoding"
       tooltip={
-        editable
-          ? `Encoding: ${encoding}. Saving keeps it.`
-          : `Encoding: ${encoding}. The file is read-only, so saving can't change its bytes.`
+        scratch
+          ? `Encoding: ${encoding}. Saving writes UTF-8.`
+          : editable
+            ? `Encoding: ${encoding}. Saving keeps it.`
+            : `Encoding: ${encoding}. The file is read-only, so saving can't change its bytes.`
       }
       testId="status-bar-encoding"
     >
-      <MenuLabel>Encoding, read from the file</MenuLabel>
+      <MenuLabel>{scratch ? "Encoding" : "Encoding, read from the file"}</MenuLabel>
       <MenuRadioGroup value={encoding}>
         <MenuRadioItem
           value={encoding}
           icon={<MenuTick />}
-          description={editable ? "Saving writes this encoding back." : "Read-only: saving is off."}
+          description={description}
           data-testid="encoding-current"
         >
           {encoding}
         </MenuRadioItem>
       </MenuRadioGroup>
-      <MenuSeparator />
-      <MenuItem
-        disabledReason={REOPEN_ENCODING_REASON}
-        description={REOPEN_ENCODING_REASON}
-        data-testid="encoding-reopen"
-      >
-        Reopen with another encoding
-      </MenuItem>
-      {!editable && (
-        <MenuItem
-          disabledReason={SAVE_UTF8_REASON}
-          description={SAVE_UTF8_REASON}
-          data-testid="encoding-save-utf8"
-        >
-          Save as UTF-8
-        </MenuItem>
+      {!editable && onSaveCopy && (
+        <>
+          <MenuSeparator />
+          <MenuItem
+            description={utf8CopyNote(encoding)}
+            onSelect={onSaveCopy}
+            data-testid="encoding-save-utf8"
+          >
+            Save a UTF-8 copy…
+          </MenuItem>
+        </>
       )}
     </StatusBarMenu>
   );
