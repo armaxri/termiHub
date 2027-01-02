@@ -73,7 +73,7 @@ describe("TerminalSettings", () => {
     container.remove();
   });
 
-  it("no longer holds Open saved file in tab; it moved to Editor (#6548)", () => {
+  it("holds no Open saved file in tab; the setting is retired (#10114)", () => {
     renderWith(defaultSettings);
     expect(
       container.querySelector("[data-testid='settings-ask-open-saved-file-in-tab']")
