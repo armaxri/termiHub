@@ -22,7 +22,9 @@ import type { PanelNode, TabGroup, TerminalTab } from "@/types/terminal";
 import { useAppStore } from "./appStore";
 import { seedLayoutState } from "@/test/layoutState";
 import {
+  authFailed,
   connected,
+  connecting,
   disconnected,
   failed,
   reconnecting,
@@ -163,6 +165,42 @@ describe("background tab announcements (#6595)", () => {
     ]);
   });
 
+  it("announces a background tab whose first connect fails (#10319)", () => {
+    transition(["prod-db"], connecting(), failed("connection refused"));
+    expect(spoken).toEqual([
+      { message: "prod-db could not connect (tab in pane 1).", politeness: "assertive" },
+    ]);
+  });
+
+  it("announces a background tab refused sign-in on its first connect (#10319)", () => {
+    transition(["ops-shell"], connecting(), authFailed());
+    expect(spoken).toEqual([
+      { message: "ops-shell was refused sign-in (tab in group Ops).", politeness: "assertive" },
+    ]);
+  });
+
+  it("does not announce a visible tab's first-connect failure: its overlay speaks (#10319)", () => {
+    transition(["web"], connecting(), failed("connection refused"));
+    transition(["api"], connecting(), authFailed());
+    expect(spoken).toEqual([]);
+  });
+
+  it("folds several background first-connect failures into one sentence (#10319)", () => {
+    transition(["prod-db", "logs", "ops-shell", "web"], connecting(), failed("boom"));
+    expect(spoken).toEqual([
+      {
+        message: "3 background tabs could not connect: prod-db, logs and ops-shell.",
+        politeness: "assertive",
+      },
+    ]);
+  });
+
+  it("stays silent for a background connect that succeeds or is cancelled (#10319)", () => {
+    transition(["prod-db"], connecting(), connected());
+    transition(["logs"], connecting(), disconnected("user"));
+    expect(spoken).toEqual([]);
+  });
+
   it("stays silent for a user end and for tabs of another window", () => {
     transition(["prod-db"], connected(), disconnected("user"));
     transition(["someone-elses-tab"], connected(), disconnected("unexpected"));
@@ -178,12 +216,22 @@ describe("sessionEndOutcome (#6595)", () => {
     });
   });
 
-  it("ignores sessions that were never up and unchanged statuses", () => {
+  it("ignores unknown sessions, unchanged statuses and first-connect successes", () => {
     expect(sessionEndOutcome(undefined, disconnected("unexpected"))).toBeNull();
-    expect(
-      sessionEndOutcome({ status: "connecting", reconnect: connected().reconnect }, failed("x"))
-    ).toBeNull();
+    expect(sessionEndOutcome(connecting(), connected())).toBeNull();
+    expect(sessionEndOutcome(connecting(), disconnected("user"))).toBeNull();
     expect(sessionEndOutcome(connected(), connected())).toBeNull();
+  });
+
+  it("speaks a first-connect failure and a refused sign-in assertively (#10319)", () => {
+    expect(sessionEndOutcome(connecting(), failed("x"))).toEqual({
+      verb: "could not connect",
+      politeness: "assertive",
+    });
+    expect(sessionEndOutcome(connecting(), authFailed())).toEqual({
+      verb: "was refused sign-in",
+      politeness: "assertive",
+    });
   });
 });
 

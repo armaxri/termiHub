@@ -6,9 +6,10 @@
  * - **Background tabs** — the `session-lifecycle` region. When a tab that is
  *   not on screen (another tab of its pane, another pane's hidden tab, another
  *   tab group) ends — disconnected, failed, exited, session lost, taken over —
- *   it is announced. The visible tab is never announced: its connection
- *   overlay already speaks through its own `LiveRegion` (#4331, #4514), and
- *   announcing it here would say it twice.
+ *   it is announced. So is a first connect that fails or is refused sign-in
+ *   (#10319); a background connect that succeeds stays silent. The visible
+ *   tab is never announced: its connection overlay already speaks through its
+ *   own `LiveRegion` (#4331, #4514), and announcing it here would say it twice.
  * - **Agents** — the backend `agent-state-change` event
  *   (`handleAgentStateChange`). Connected after a connect, lost and reconnecting,
  *   reconnected and disconnected without the user asking. A failed connect
@@ -71,12 +72,25 @@ export function placeTabs(state: LayoutState): Map<string, TabPlacement> {
   return placements;
 }
 
-/** What happened to a session that was live, or `null` when nothing to say. */
+/**
+ * What happened to a session that was live or still connecting, or `null`
+ * when nothing to say.
+ */
 export function sessionEndOutcome(
   before: ProjectedSessionLifecycle | undefined,
   after: ProjectedSessionLifecycle
 ): { verb: string; politeness: AnnouncementItem["politeness"] } | null {
   if (!before || before.status === after.status) return null;
+  // A first connect that fails or is refused sign-in (#10319). Only failures
+  // are spoken, assertively like every other failure: a success or a user
+  // cancel says nothing.
+  if (before.status === "connecting") {
+    if (after.status === "failed") return { verb: "could not connect", politeness: "assertive" };
+    if (after.status === "authFailed") {
+      return { verb: "was refused sign-in", politeness: "assertive" };
+    }
+    return null;
+  }
   // Only a session that was up (or trying to come back) can be lost.
   if (before.status !== "connected" && before.status !== "reconnecting") return null;
   switch (after.status) {
