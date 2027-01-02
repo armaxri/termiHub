@@ -156,17 +156,18 @@ screenshots and `index.json` land in `tests/visual/test-results/screens/remote-d
 
 - **Assertions** (`layoutAudit.ts`, run inside the page):
 
-  | Kind              | Fails when                                                                                                                        |
-  | ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-  | `overflow`        | an element sticks out of the surface horizontally (horizontal scrollers excepted)                                                 |
-  | `clipped-control` | a button/input/switch/tab is cut off by an `overflow: hidden` ancestor or the window edge, or is squeezed to nothing              |
-  | `truncated-text`  | ellipsis truncation leaves less than about 4 characters visible                                                                   |
-  | `text-overlap`    | a visible text line overlaps a control's box (including its focus ring) or another element's text                                 |
-  | `unstyled-class`  | a class a `app/src/components/ui/` primitive emits is styled somewhere in `app/src/**/*.css`, but no loaded stylesheet defines it |
-  | `console-error`   | the app logs a console error (React warnings included) while the surface renders                                                  |
-  | `expectation`     | a surface-specific check fails, for example the shortcuts overlay showing more than one shortcut column                           |
-  | `expectation`     | an `expectations.ts` layout rule fails: dialog blocks keep a gap, Settings rows keep their layout                                 |
-  | `expectation`     | a sidebar row check fails: a cut name without its full text, or a row action hidden or clipped on hover or focus                  |
+  | Kind              | Fails when                                                                                                                                                                   |
+  | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `overflow`        | an element sticks out of the surface horizontally (horizontal scrollers excepted)                                                                                            |
+  | `clipped-control` | a button/input/switch/tab is cut off by an `overflow: hidden` ancestor or the window edge, or is squeezed to nothing                                                         |
+  | `truncated-text`  | ellipsis truncation leaves less than about 4 characters visible                                                                                                              |
+  | `text-overlap`    | a visible text line overlaps a control's box (including its focus ring) or another element's text                                                                            |
+  | `unstyled-class`  | a class a `app/src/components/ui/` primitive emits is styled somewhere in `app/src/**/*.css`, but no loaded stylesheet defines it                                            |
+  | `sideways-scroll` | a scroller at least 120px tall (a page, not a one-row strip) has content wider than itself, so the page scrolls sideways; a shot opts a scroller out with `sidewaysScrollOk` |
+  | `console-error`   | the app logs a console error (React warnings included) while the surface renders                                                                                             |
+  | `expectation`     | a surface-specific check fails, for example the shortcuts overlay showing more than one shortcut column                                                                      |
+  | `expectation`     | an `expectations.ts` layout rule fails: dialog blocks keep a gap, Settings rows keep their layout                                                                            |
+  | `expectation`     | a sidebar row check fails: a cut name without its full text, or a row action hidden or clipped on hover or focus                                                             |
 
   Every surface is a separate soft assertion, so a failure names the surface
   and the window size, and one broken surface never hides the others.
