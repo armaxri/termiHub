@@ -90,6 +90,8 @@ const STATES = {
     'The listening TCP and UDP ports with their processes, each row\'s "…" menu, and Export, Copy and Refresh.',
   "open-ports--exported":
     "Open ports just exported (#10200): the shared saved-file toast names the file, shows its path, and offers Open and the file-manager link.",
+  "open-ports--export-failed":
+    "Open ports whose export could not be saved (#10196): the shared failure toast “Couldn't export results” with the reason, the results still in view.",
   "open-ports--empty": "Open ports when nothing is listening.",
   "open-ports--partial":
     "Open ports listed without the rights to see every owner: the amber notice says some processes are hidden and why, the blank cells explain themselves, and the footer counts the hidden ones (#9211).",
@@ -819,6 +821,30 @@ for (const viewport of WINDOWS) {
         await expect(saved.locator(id("network-export-saved-show"))).toBeVisible();
         await parkPointer(page);
         await shot(page, "open-ports--exported");
+      });
+
+      test.describe("export failed", () => {
+        // The failed export's toast is what this shot shows (#10196).
+        test.use({ failureToastInShots: true });
+
+        test("open ports export failed", async ({ page }) => {
+          await boot(page, theme, "open-ports", {
+            answers: {
+              network_open_ports: OPEN_PORTS,
+              "plugin:dialog|save": "/Volumes/Backup/open-ports.csv",
+            },
+            rejects: {
+              save_export_file: "Permission denied: /Volumes/Backup is read-only",
+            },
+          });
+          await page.locator(id("open-ports-export")).click();
+          const failed = page.locator('[data-sonner-toast][data-type="error"]');
+          await expect(failed).toContainText("Couldn't export results");
+          await expect(page.locator(id("network-export-saved"))).toHaveCount(0);
+          await expect(page.locator(".network-panel")).toContainText("mDNSResponder");
+          await parkPointer(page);
+          await shot(page, "open-ports--export-failed");
+        });
       });
 
       test("open ports empty", async ({ page }) => {

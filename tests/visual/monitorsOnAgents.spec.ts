@@ -67,6 +67,8 @@ const STATES = {
     "An edit saved: the form folded behind New monitor, the edited monitor's checks in view, its header saying it is Stopped.",
   "panel--new-saved":
     "A new monitor saved and started: the form folded behind New monitor, its checks in view.",
+  "panel--new-not-started":
+    "A new monitor set to run on an agent that is not connected, after Save and start (#10199, #10196): the saved monitor open with “Saved …, but not started.” in the warning tone and the agent's reason, with Start, no Retry.",
 } as const;
 type State = keyof typeof STATES;
 
@@ -194,6 +196,16 @@ const STARTED = {
   paused: false,
   lastResult: ok("started"),
   status: "running",
+};
+
+/** A new monitor on the offline edge agent, saved but refused there (#10199). */
+const NOT_STARTED_REASON = "Not started: its agent is not connected.";
+const NOT_STARTED = {
+  config: { ...config("refused", "https://gateway.edge/health", EDGE), name: "Gateway health" },
+  running: false,
+  paused: false,
+  status: "error",
+  reason: NOT_STARTED_REASON,
 };
 
 async function settle(page: Page): Promise<void> {
@@ -668,6 +680,38 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("http-monitor-edit"))).toBeVisible();
         await page.locator(id("http-monitor-page-title")).scrollIntoViewIfNeeded();
         await shot(page, "panel--new-saved", id("http-monitor-panel"));
+      });
+
+      test("panel--new-not-started", async ({ page }) => {
+        await boot(page, theme, {
+          network_http_monitor_list: [NOT_STARTED, ...MONITORS],
+          network_http_monitor_start: {
+            monitorId: "refused",
+            started: false,
+            reason: NOT_STARTED_REASON,
+          },
+        });
+        await openPanel(page);
+        // Run on: the edge agent, which is not connected.
+        await page.locator(id("http-monitor-run-location")).click();
+        await page.getByRole("option", { name: /Edge gateway/ }).click();
+        await page.locator(id("http-monitor-url")).fill("https://gateway.edge/health");
+        await page.locator(id("http-monitor-name")).fill("Gateway health");
+        await page.locator(id("http-monitor-start")).click();
+        // Saved, but not started (#10199): the saved monitor opens with the
+        // refusal on it, in the warning tone, and no Retry that would copy it.
+        await expect(page.locator(id("http-monitor-editor"))).toHaveCount(0);
+        const saved = page.locator(id("http-monitor-saved"));
+        await expect(saved).toContainText("Saved “Gateway health”, but not started.");
+        await expect(saved).toHaveAttribute("data-kind", "warning");
+        await expect(page.locator(id("http-monitor-page-title"))).toHaveText("Gateway health");
+        await expect(page.locator(id("http-monitor-reason"))).toContainText(NOT_STARTED_REASON);
+        await expect(page.locator(id("http-monitor-error-retry"))).toHaveCount(0);
+        // Known gap (#10222): the page does not name the agent and offers Start,
+        // not Connect agent; this shot shows today's state until that lands.
+        await parkPointer(page);
+        await page.locator(id("http-monitor-page-title")).scrollIntoViewIfNeeded();
+        await shot(page, "panel--new-not-started", id("http-monitor-panel"));
       });
 
       test("panel--set-up-again", async ({ page }) => {

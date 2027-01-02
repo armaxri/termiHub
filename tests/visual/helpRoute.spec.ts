@@ -77,6 +77,15 @@ const REPORT_HUB_ANSWERS = {
   export_diagnostics_bundle: { path: SAVED_ZIP, fileCount: 4 },
 };
 
+/** A development build with a real commit time and a long branch name (#10196). */
+const ABOUT_BUILD_INFO = {
+  version: "0.1.0",
+  gitHash: "3f9c2a1b7e",
+  isDev: true,
+  buildBranch: "dev4/feature/10144-agent-crash-report-viewer-names-agent",
+  buildCommitTime: "2026-12-30T17:42:09Z",
+};
+
 /**
  * What the agents scenario answers (#9170): the connected lab agent has two
  * crash reports, and listing the agents' log files fails.
@@ -194,6 +203,22 @@ for (const viewport of [
         await settle(page);
         await audit(page, id("overlay-view"), "about");
         await page.locator(id("overlay-view")).screenshot({ path: shot("about") });
+      });
+
+      // #10196: a real build date, and a long feature branch, so the block's
+      // widest real row renders; the OS row is only ever the platform's name.
+      test("About with a real build date", async ({ page }) => {
+        await boot(page, theme, { get_app_info: ABOUT_BUILD_INFO });
+        await openGearMenu(page);
+        await page.locator(id("settings-menu-about")).click();
+        await page.locator(id("about-settings")).waitFor();
+        const block = page.locator(id("about-build-info"));
+        await expect(block).not.toContainText("unknown");
+        await expect(block).toContainText("2026");
+        await expect(block).toContainText(ABOUT_BUILD_INFO.buildBranch);
+        await settle(page);
+        await audit(page, id("overlay-view"), "about-build-date");
+        await page.locator(id("overlay-view")).screenshot({ path: shot("about-build-date") });
       });
 
       test("Report a problem shows what it would prefill", async ({ page }) => {
