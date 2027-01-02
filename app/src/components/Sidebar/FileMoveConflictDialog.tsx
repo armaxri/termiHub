@@ -11,8 +11,10 @@ import {
   type PendingFileWriteConflict,
 } from "@/hooks/useFileMoveTransfer";
 import { FileConflictDetails } from "./FileConflictDetails";
+import { FileDialogPath } from "./FileDialogPath";
 import "./FileMoveConflictDialog.css";
 import { quoteName } from "@/utils/joinWords";
+import { getBasename } from "@/utils/paths";
 
 interface FileMoveConflictDialogProps {
   /** The move/copy or rename/upload/New File awaiting confirmation, or `null` when closed. */
@@ -40,6 +42,32 @@ function conflictSummary(names: string[]): string {
     .slice(0, 3)
     .map((n) => quoteName(n))
     .join(", ")} and ${names.length - 3} more`;
+}
+
+/**
+ * The destination folder as the question's sentence names it: its name only,
+ * quoted ("“transfer”"), so a deep path never buries the file name and the
+ * choice (#10185). The full path sits on its own line under the sentence
+ * ({@link ConflictPath}).
+ */
+function folderOf(destDir: string): string {
+  return quoteName(getBasename(destDir));
+}
+
+/**
+ * The destination folder's full path, once, on its own line under the
+ * question (#10185): the Owner, Permissions and Symlink dialogs' shared path
+ * line, cut in its middle and named in full in the tooltip.
+ */
+function ConflictPath({ destDir }: { destDir: string | undefined }) {
+  if (!destDir) return null;
+  return (
+    <FileDialogPath
+      path={destDir}
+      className="file-move-conflict__path"
+      data-testid="file-move-conflict-path"
+    />
+  );
 }
 
 /** The dialog's verb ("Move", "Paste", "Rename", "Upload", "Download", "Create"). */
@@ -97,18 +125,18 @@ function writeConfirmLabel(pending: PendingFileWriteConflict): string {
 /** The body of a rename / upload / New File prompt (#5157). */
 function writeMessage(pending: PendingFileWriteConflict): string {
   if (pending.conflicts === null) {
-    return `Could not check ${pending.destDir} for existing items. ${pending.verb} ${quoteName(pending.name)} anyway? An item with the same name will be replaced.`;
+    return `Could not check ${folderOf(pending.destDir)} for existing items. ${pending.verb} ${quoteName(pending.name)} anyway? An item with the same name will be replaced.`;
   }
   if (isBlockedRename(pending)) {
-    return `${quoteName(pending.name)} already exists in ${pending.destDir} as a folder. A rename can\u2019t replace or merge into a folder, so nothing would change. Choose another name.`;
+    return `${quoteName(pending.name)} already exists in ${folderOf(pending.destDir)} as a folder. A rename can\u2019t replace or merge into a folder, so nothing would change. Choose another name.`;
   }
   const keepBoth = pending.keepBothName
     ? ` or keep both as ${quoteName(pending.keepBothName)}`
     : "";
   if (isMerge(pending)) {
-    return `${quoteName(pending.name)} already exists in ${pending.destDir}. Merge into it${keepBoth}? ${mergeNote(1, pending.replacedInside)}`;
+    return `${quoteName(pending.name)} already exists in ${folderOf(pending.destDir)}. Merge into it${keepBoth}? ${mergeNote(1, pending.replacedInside)}`;
   }
-  return `${quoteName(pending.name)} already exists in ${pending.destDir}. Replace it${keepBoth}?`;
+  return `${quoteName(pending.name)} already exists in ${folderOf(pending.destDir)}. Replace it${keepBoth}?`;
 }
 
 /**
@@ -181,7 +209,7 @@ function blockedMoveWording(blocked: string[], destDir: string, verb: string): W
     title: one
       ? `Can\u2019t move onto the folder ${quoteName(blocked[0])}`
       : "Can\u2019t move onto existing folders",
-    message: `${conflictSummary(blocked)} already ${one ? "exists" : "exist"} in ${destDir} as ${
+    message: `${conflictSummary(blocked)} already ${one ? "exists" : "exist"} in ${folderOf(destDir)} as ${
       one ? "a folder" : "folders"
     }. A move can\u2019t replace or merge into a folder of the same name, so nothing would move. Rename ${
       one ? "it" : "them"
@@ -206,12 +234,12 @@ function transferWording(pending: PendingFileMoveConflict, verb: string): Wordin
   if (conflicts === null) {
     return {
       ...replace,
-      message: `Could not check ${destDir} for existing items. ${verb} anyway? Items with the same name will be replaced.`,
+      message: `Could not check ${folderOf(destDir)} for existing items. ${verb} anyway? Items with the same name will be replaced.`,
     };
   }
   const exist = `${conflictSummary(conflicts)} already ${
     conflicts.length === 1 ? "exists" : "exist"
-  } in ${destDir}.`;
+  } in ${folderOf(destDir)}.`;
   if (pending.blocked?.length) return blockedMoveWording(pending.blocked, destDir, verb);
   const folders = pending.folders ?? [];
   const replaced = pending.replacedInside;
@@ -319,7 +347,7 @@ function BatchConflictDialog({
         title={`${verb} and replace?`}
         variant="warn"
         message={wrapped(
-          `Could not check ${pending.destDir} for existing items. ${verb} all ${pending.total} items anyway? Items with the same name will be replaced.`
+          `Could not check ${folderOf(pending.destDir)} for existing items. ${verb} all ${pending.total} items anyway? Items with the same name will be replaced.`
         )}
         confirmLabel={`${verb} and replace`}
         confirmVariant="danger"
@@ -328,7 +356,9 @@ function BatchConflictDialog({
         data-testid="file-move-conflict-dialog"
         onConfirm={() => onAnswer({ choice: "replace" })}
         onCancel={cancel}
-      />
+      >
+        <ConflictPath destDir={pending.destDir} />
+      </ConfirmDialog>
     );
   }
   const conflicts = pending?.conflicts ?? [];
@@ -372,7 +402,7 @@ function BatchConflictDialog({
       variant="warn"
       message={wrapped(
         pending
-          ? `${conflicts.length} of ${pending.total} items already exist in ${pending.destDir}: ${conflictSummary(conflicts)}.${mergeSentence}`
+          ? `${conflicts.length} of ${pending.total} items already exist in ${folderOf(pending.destDir)}: ${conflictSummary(conflicts)}.${mergeSentence}`
           : ""
       )}
       confirmLabel={batchConfirmLabel(choice, verb, allConflict, merge)}
@@ -383,6 +413,7 @@ function BatchConflictDialog({
       onConfirm={() => onAnswer({ choice })}
       onCancel={cancel}
     >
+      <ConflictPath destDir={pending?.destDir} />
       <InPlaceWarning warning={batchInPlaceWarning(pending)} />
       <RadioGroup
         className="file-move-conflict__choices"
@@ -451,6 +482,7 @@ function BatchItemConflictDialog({
       onConfirm={() => answer("replace")}
       onCancel={() => onAnswer({ choice: "cancel" })}
     >
+      <ConflictPath destDir={pending.destDir} />
       <InPlaceWarning warning={inPlaceWarning(pending)} />
       <FileConflictDetails existing={pending.existing} incoming={pending.incoming} />
     </ConfirmDialog>
@@ -527,6 +559,7 @@ export function FileMoveConflictDialog({
       onConfirm={onConfirm}
       onCancel={onCancel}
     >
+      <ConflictPath destDir={pending?.destDir} />
       <InPlaceWarning warning={inPlaceWarning(write)} />
       {write && <FileConflictDetails existing={write.existing} incoming={write.incoming} />}
     </ConfirmDialog>

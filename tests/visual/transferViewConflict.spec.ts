@@ -5,7 +5,7 @@
  * off its edge under a sideways scrollbar.
  *
  * A file is copied from the remote pane onto a local folder deep enough that
- * its path cannot fit on one line, at 1280x768 and 800x600, dark and light.
+ * its path cannot fit on one line, at 1280x800 and 800x600, dark and light.
  * A folder copied onto a folder of the same name asks to merge into it, not
  * to replace it (#9132): every folder copy merges. It says how many files
  * inside have the same name, with the danger button only when some do
@@ -13,12 +13,18 @@
  * says so before the user confirms (#9214), in the shared warning Callout, and
  * so does the multi-file question (#9741).
  *
+ * The question names only the destination folder, with its full path once on
+ * its own line under it, so at 800x600 the sentence stays short (#10185). A
+ * copy onto an identical file (same size and date) says so, and a folder
+ * merge shows no "Unknown" row for the incoming folder.
+ *
  * Screenshots land in screens/transfer-view-conflict/ for human review.
  */
 
 import { join } from "node:path";
 
 import { expect, test, type Page, type TestInfo } from "./visualTest";
+import { parkPointer } from "./parkPointer";
 
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
@@ -106,6 +112,7 @@ async function settle(page: Page): Promise<void> {
 }
 
 async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+  await parkPointer(page);
   await settle(page);
   const file = join(SCREENS, "transfer-view-conflict", `${name}.png`);
   await page.screenshot({ path: file, animations: "disabled" });
@@ -160,7 +167,7 @@ async function openPaired(
 }
 
 for (const viewport of [
-  { width: 1280, height: 768 },
+  { width: 1280, height: 800 },
   { width: 800, height: 600 },
 ]) {
   const size = `${viewport.width}x${viewport.height}`;
@@ -175,17 +182,31 @@ for (const viewport of [
 
       const dialog = tid(page, "file-move-conflict-dialog");
       await expect(dialog).toContainText("Copy and replace?");
-      await expect(dialog).toContainText(`“${FILE}” already exists in ${DEEP}`);
+      await expect(dialog).toContainText(`“${FILE}” already exists in “transfer”`);
       await expect(tid(page, "file-move-conflict-cancel")).toHaveText("Skip");
       await expect(tid(page, "file-move-conflict-alternate")).toHaveText("Keep both");
       await expect(tid(page, "file-move-conflict-confirm")).toHaveText("Copy and replace");
+      // The full path once, on its own line, cut in its middle (#10185).
+      await expect(tid(page, "file-move-conflict-path")).toHaveText(DEEP);
+      // Both copies have the same size and date: they are marked identical.
+      await expect(tid(page, "file-conflict-identical")).toHaveText("Same size and date");
+      // The sentence fits on two lines even for a deep path (#10185).
+      const lines = await dialog.evaluate((root) => {
+        // An inline span has one client rect per line it spans.
+        const token = root.querySelector(".ui-wrap-token")!;
+        return new Set(Array.from(token.getClientRects(), (r) => Math.round(r.top))).size;
+      });
+      expect(lines).toBeLessThanOrEqual(2);
 
       // Nothing in the dialog scrolls sideways, and the path wraps inside it.
       const overflow = await dialog.evaluate((root) => {
         const box = root.getBoundingClientRect();
         const sideways = [root, ...Array.from(root.querySelectorAll<HTMLElement>("*"))].filter(
           (el) =>
-            el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== "visible"
+            el.scrollWidth > el.clientWidth + 1 &&
+            getComputedStyle(el).overflowX !== "visible" &&
+            // The path line is cut in its middle on purpose (#10185), with an ellipsis.
+            !el.closest('[data-testid="file-move-conflict-path"]')
         );
         const wrap = root.querySelector(".ui-wrap-token")!.getBoundingClientRect();
         return {
@@ -212,6 +233,10 @@ for (const viewport of [
         "1 file with the same name will be replaced; other files there stay."
       );
       await expect(dialog).not.toContainText("Replace it");
+      // The incoming folder has no size or date: no "New: Unknown" row (#10185).
+      await expect(dialog).not.toContainText("Unknown");
+      await expect(tid(page, "file-conflict-existing")).toBeVisible();
+      await expect(tid(page, "file-conflict-incoming")).toHaveCount(0);
       await expect(tid(page, "file-move-conflict-cancel")).toHaveText("Skip");
       await expect(tid(page, "file-move-conflict-alternate")).toHaveText("Keep both");
       await expect(tid(page, "file-move-conflict-confirm")).toHaveText("Merge");
