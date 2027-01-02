@@ -1,7 +1,8 @@
 /**
  * The Transfers panel's top edge (#10046): the shared resize handle
  * ({@link useDragResize}) sizing the panel's list between the old cap and
- * about half the window. The height is kept in the store, per window.
+ * about half the window. The height is kept in the store and saved in the
+ * layout (#10157), so it comes back after a restart.
  */
 
 import { useCallback, useEffect, useState } from "react";
