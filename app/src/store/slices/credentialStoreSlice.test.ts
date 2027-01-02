@@ -233,4 +233,13 @@ describe("credentialStoreSlice — waiting connects (#5684)", () => {
     await pending;
     expect(store.getState().unlockWaiters).toEqual([]);
   });
+
+  it("records why the store locked (#10128): none at start, then idle or manual", () => {
+    const store = makeStore();
+    expect(store.getState().credentialLockReason).toBeNull();
+    store.getState().setCredentialLockReason("idle");
+    expect(store.getState().credentialLockReason).toBe("idle");
+    store.getState().setCredentialLockReason(null);
+    expect(store.getState().credentialLockReason).toBeNull();
+  });
 });
