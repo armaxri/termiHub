@@ -883,3 +883,56 @@ describe("FileEditor — permission load error (#8313)", () => {
     expect(query("file-editor-error-retry")?.className).not.toMatch(/primary/);
   });
 });
+
+describe("FileEditor — Save with sudo… while the link is down (#10119)", () => {
+  function installSudoRoute(): void {
+    backend.handle({
+      session_check_writable: () => "readOnly",
+      session_has_exec_capability: () => true,
+    });
+  }
+
+  const sudoPrompt = () => document.querySelector('[data-testid="sudo-prompt-dialog"]');
+
+  it.each([
+    ["reconnecting", "Save waits until the connection is back"],
+    ["sessionLost", "Save is unavailable: the connection was lost"],
+  ] as const)("greys Save with sudo… and opens no sudo prompt while %s", async (status, reason) => {
+    installSudoRoute();
+    render();
+    await flush();
+    editContent("key = 1\nwork\n");
+    await flush();
+    expect(query("file-editor-save-with-sudo")?.getAttribute("aria-disabled")).not.toBe("true");
+
+    lifecycle(status);
+    await flush();
+
+    const sudo = query("file-editor-save-with-sudo") as HTMLButtonElement;
+    expect(sudo.getAttribute("aria-disabled")).toBe("true");
+    expect(offReasonOf(sudo)).toBe(reason);
+    expect(tooltipOf(sudo)).toBe(reason);
+    await click("file-editor-save-with-sudo");
+
+    expect(sudoPrompt()).toBeNull();
+    expect(writes()).toEqual([]);
+    expect(currentModelValue).toBe("key = 1\nwork\n");
+  });
+
+  it("offers no Retry with sudo on a save error once the link drops", async () => {
+    backend.handle({ session_has_exec_capability: () => true });
+    writeError = new Error("Permission denied");
+    render();
+    await flush();
+    editContent("key = 1\nwork\n");
+    await flush();
+    await click("file-editor-save");
+    expect(query("file-editor-save-error-retry-sudo")).not.toBeNull();
+
+    lifecycle("sessionLost");
+    await flush();
+
+    expect(query("file-editor-save-error-retry-sudo")).toBeNull();
+    expect(sudoPrompt()).toBeNull();
+  });
+});

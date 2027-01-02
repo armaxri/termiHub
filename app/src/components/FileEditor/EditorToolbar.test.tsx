@@ -1,6 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { withTooltip } from "@/test/tooltip";
+import { offReasonOf } from "@/test/offReason";
 import { EditorToolbar, saveDisabledReason, type EditorToolbarProps } from "./EditorToolbar";
 
 let container: HTMLDivElement;
@@ -58,6 +59,26 @@ describe("EditorToolbar (#10115)", () => {
     expect(byId("file-editor-save-with-sudo")?.textContent).toContain("Save with sudo…");
     expect(byId("file-editor-save-copy")).not.toBeNull();
     expect(byId("file-editor-readonly-badge")).not.toBeNull();
+  });
+
+  it.each([
+    ["reconnecting", "Save waits until the connection is back"],
+    ["ended", "Save is unavailable: the connection was lost"],
+  ] as const)(
+    "greys Save with sudo… with Save's reason while the link is %s (#10119)",
+    (link, reason) => {
+      render({ readOnlyFile: true, readOnly: "sudo", link });
+      const sudo = byId("file-editor-save-with-sudo");
+      expect(sudo?.getAttribute("aria-disabled")).toBe("true");
+      expect(offReasonOf(sudo as HTMLElement)).toBe(reason);
+    }
+  );
+
+  it("keeps Save with sudo… plainly off, with no reason, for an unchanged buffer", () => {
+    render({ readOnlyFile: true, readOnly: "sudo", dirty: false });
+    const sudo = byId("file-editor-save-with-sudo") as HTMLButtonElement;
+    expect(sudo.disabled).toBe(true);
+    expect(offReasonOf(sudo)).toBeNull();
   });
 
   it("greys Save with the reason on the copy route", () => {

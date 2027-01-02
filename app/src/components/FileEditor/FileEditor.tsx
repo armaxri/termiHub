@@ -1712,6 +1712,9 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
   // password opens the interactive prompt.
   const saveElevated = useCallback(async (): Promise<SaveOutcome> => {
     if (content === null || saving) return "failed";
+    // No sudo attempt while the link is down (#10119): the write could only
+    // fail, and the link banner already says why.
+    if (remoteLinkDown) return "failed";
     const bufferContent = content;
     setSaving(true);
     setSaveError(null);
@@ -1754,6 +1757,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
   }, [
     content,
     saving,
+    remoteLinkDown,
     credentialStoreUnlocked,
     hostLabel,
     attemptElevatedWrite,
@@ -2706,7 +2710,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
             saveError.verb === "save" && reconnectLink ? handleReconnectAndSave : undefined
           }
           onRetryWithSudo={
-            canRetryWithSudo && !saveError.connectionLost
+            canRetryWithSudo && !saveError.connectionLost && !remoteLinkDown
               ? () => {
                   setSaveError(null);
                   void saveElevated();
