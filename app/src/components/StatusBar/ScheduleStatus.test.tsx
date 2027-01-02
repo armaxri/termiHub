@@ -9,6 +9,7 @@ import {
 } from "@/components/AutomationSidebar/automationSections";
 import { setupSettingsRegion } from "@/test/settingsRegionTestHarness";
 import type { ScheduleRunResult, ScheduleView } from "@/types/schedule";
+import { openMenu } from "@/test/automationRowMenu";
 import { ScheduleStatus } from "./ScheduleStatus";
 
 setupSettingsRegion();
@@ -84,7 +85,9 @@ describe("ScheduleStatus", () => {
   ] as const)("opens the Schedules section of Automations from %s (#5818)", (_name, before) => {
     useAppStore.setState({ schedules: [view("a", true)], ...before });
     render();
-    act(() => pill()!.click());
+    // A click opens the chip's menu (#10266); Show all schedules opens the section.
+    openMenu("schedule-status");
+    act(() => document.querySelector<HTMLElement>('[data-testid="schedule-status-open"]')!.click());
     // Never closes the sidebar it leads to.
     const { sidebarView, sidebarCollapsed } = useAppStore.getState();
     expect({ sidebarView, sidebarCollapsed }).toEqual({

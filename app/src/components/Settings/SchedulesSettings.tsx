@@ -30,7 +30,7 @@ const NAMED_BLOCKED = 3;
  * shows (#8406): `"Nightly" is blocked: its connections were deleted`, or
  * `2 blocked: "A" (its automation was deleted), "B" (…)`.
  */
-export function blockedSchedulesText(blocked: readonly BlockedSchedule[]): string {
+export function blockedSchedulesText(blocked: readonly Omit<BlockedSchedule, "id">[]): string {
   const word = t(BLOCKED_WORD).toLowerCase();
   if (blocked.length === 0) return "";
   if (blocked.length === 1) return `${quoteName(blocked[0].name)} is ${word}: ${blocked[0].reason}`;
@@ -43,7 +43,10 @@ export function blockedSchedulesText(blocked: readonly BlockedSchedule[]): strin
  * What needs fixing, as the status bar counts it, with the reason:
  * `"Nightly" is blocked: its connections were deleted · 1 failed`, or "".
  */
-export function schedulesTroubleText(blocked: readonly BlockedSchedule[], concern: string): string {
+export function schedulesTroubleText(
+  blocked: readonly Omit<BlockedSchedule, "id">[],
+  concern: string
+): string {
   return [blockedSchedulesText(blocked), concern].filter(Boolean).join(" · ");
 }
 
