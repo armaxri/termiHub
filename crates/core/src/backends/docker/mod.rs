@@ -2001,6 +2001,27 @@ mod tests {
     }
 
     #[test]
+    fn schema_picker_descriptions_do_not_promise_a_list() {
+        // The picker's status line says whether anything is listed; the
+        // description stays true when the runtime is unreachable, lists no
+        // containers or the agent is too old (#10285).
+        let schema = Docker::new().settings_schema();
+        for key in ["existingContainer", "composeService"] {
+            let field = schema
+                .groups
+                .iter()
+                .flat_map(|g| g.fields.iter())
+                .find(|f| f.key == key)
+                .expect("picker field present");
+            let description = field.description.as_deref().unwrap_or_default();
+            assert!(
+                !description.to_lowercase().contains("list"),
+                "{key} description promises a list: {description}"
+            );
+        }
+    }
+
+    #[test]
     fn schema_compose_service_field_only_visible_for_compose_mode() {
         let docker = Docker::new();
         let schema = docker.settings_schema();

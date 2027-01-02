@@ -1019,6 +1019,21 @@ mod tests {
     }
 
     #[test]
+    fn schema_port_description_does_not_promise_detected_ports() {
+        // The picker's status line says whether any port was detected; the
+        // description stays true when none is (#10285).
+        let schema = Serial::new().settings_schema();
+        let description = schema_field(&schema, "port")
+            .description
+            .as_deref()
+            .unwrap_or_default();
+        assert!(
+            !description.to_lowercase().contains("detected"),
+            "port description promises detected ports: {description}"
+        );
+    }
+
+    #[test]
     fn schema_local_echo_is_off_by_default() {
         // #7110: a device that echoes must not show every character twice, so
         // local echo is opt-in, and its help says when to leave it off.
