@@ -167,7 +167,12 @@ type WriteArgs = Commands["session_write_file"]["args"];
  * host: a write without the replace flag is refused there, as the backend's
  * no-clobber check does (#7734).
  */
-function mockRemote(opts: { writable: Writability; existing?: string[] }): {
+function mockRemote(opts: {
+  writable: Writability;
+  existing?: string[];
+  /** The destination folder's listing; `null` = the listing fails. */
+  listing?: FileEntry[] | null;
+}): {
   writeCalls: WriteArgs[];
   localWrites: Array<Commands["local_write_file"]["args"]>;
   downloadCalls: unknown[];
@@ -186,6 +191,10 @@ function mockRemote(opts: { writable: Writability; existing?: string[] }): {
       if (!args.overwrite && existing.has(args.path)) {
         throw new Error(`${args.path}: already exists; it was not replaced`);
       }
+    },
+    session_list_files: () => {
+      if (opts.listing === null) throw new Error("permission denied");
+      return opts.listing ?? [...existing].map(smallFile);
     },
     local_write_file: (args) => {
       localWrites.push(args);
@@ -236,25 +245,54 @@ describe("FileEditor — Save a copy never replaces silently (#8662)", () => {
     expect(docQuery("save-copy-dialog")).toBeNull();
   });
 
-  it("asks before replacing an existing remote file, and Cancel leaves it alone", async () => {
+  it("asks the shared conflict question before replacing, and Cancel leaves it alone", async () => {
     const { writeCalls } = mockRemote({ writable: "readOnly", existing: ["/home/user/.bashrc"] });
     render(REMOTE_RO_META);
     await flush();
 
     await saveRemoteCopy("/home/user/.bashrc");
 
-    // Refused, not replaced: one exclusive attempt, then the shared confirm.
+    // Refused, not replaced: one exclusive attempt, then the shared question
+    // every other "already exists" asks (#10303), not a hand-built one.
     expect(writeCalls).toHaveLength(1);
     expect(writeCalls[0].overwrite).toBe(false);
-    const confirm = docQuery("save-copy-replace-dialog");
-    expect(confirm).not.toBeNull();
-    expect(confirm?.textContent).toContain("/home/user/.bashrc");
-
-    await click(docQuery("save-copy-replace-cancel"));
-    expect(writeCalls).toHaveLength(1);
     expect(docQuery("save-copy-replace-dialog")).toBeNull();
+    const question = docQuery("file-move-conflict-dialog");
+    expect(question).not.toBeNull();
+    // The name in the sentence, the folder on its own line (#10185).
+    expect(question?.textContent).toContain(
+      "\u201c.bashrc\u201d already exists in \u201cuser\u201d"
+    );
+    expect(docQuery("file-move-conflict-path")?.textContent).toContain("/home/user");
+    expect(docQuery("file-move-conflict-confirm")?.textContent).toBe("Save a copy and replace");
+
+    await click(docQuery("file-move-conflict-cancel"));
+    expect(writeCalls).toHaveLength(1);
+    expect(docQuery("file-move-conflict-dialog")).toBeNull();
     // Back in the Save a copy dialog, to pick another path.
     expect(docQuery("save-copy-dialog")).not.toBeNull();
+  });
+
+  it("shows the existing and the new copy's size and date", async () => {
+    mockRemote({
+      writable: "readOnly",
+      existing: ["/home/user/.bashrc"],
+      listing: [
+        { ...smallFile("/home/user/.bashrc"), size: 2048, modified: "2026-11-15T09:30:00Z" },
+      ],
+    });
+    render(REMOTE_RO_META);
+    await flush();
+    editContent(EDITED);
+    await flush();
+
+    await saveRemoteCopy("/home/user/.bashrc");
+
+    expect(docQuery("file-conflict-existing")?.textContent).toContain("2.0 KB");
+    // The new copy is the buffer, as written (its byte length).
+    expect(docQuery("file-conflict-incoming")?.textContent).toContain(
+      `${new TextEncoder().encode(EDITED).length} B`
+    );
   });
 
   it("replaces an existing remote file only after the user confirms", async () => {
@@ -265,11 +303,58 @@ describe("FileEditor — Save a copy never replaces silently (#8662)", () => {
     await flush();
 
     await saveRemoteCopy("/home/user/.bashrc");
-    await click(docQuery("save-copy-replace-confirm"));
+    await click(docQuery("file-move-conflict-confirm"));
 
     expect(writeCalls.map((c) => c.overwrite)).toEqual([false, true]);
+    expect(writeCalls[1].path).toBe("/home/user/.bashrc");
     expect(fromB64(writeCalls[1].data)).toBe(EDITED);
+    expect(docQuery("file-move-conflict-dialog")).toBeNull();
     expect(docQuery("save-copy-dialog")).toBeNull();
+  });
+
+  it("Keep both writes the copy under the file browser's free name", async () => {
+    const { writeCalls } = mockRemote({
+      writable: "readOnly",
+      existing: ["/home/user/notes.txt", "/home/user/notes (1).txt"],
+      listing: [smallFile("/home/user/notes.txt"), smallFile("/home/user/notes (1).txt")],
+    });
+    render(REMOTE_RO_META);
+    await flush();
+    editContent(EDITED);
+    await flush();
+
+    await saveRemoteCopy("/home/user/notes.txt");
+    expect(docQuery("file-move-conflict-dialog")?.textContent).toContain(
+      "keep both as \u201cnotes (2).txt\u201d"
+    );
+    await click(docQuery("file-move-conflict-alternate"));
+
+    // Never replaces: the free name, written exclusively.
+    expect(writeCalls.map((c) => [c.path, c.overwrite])).toEqual([
+      ["/home/user/notes.txt", false],
+      ["/home/user/notes (2).txt", false],
+    ]);
+    expect(fromB64(writeCalls[1].data)).toBe(EDITED);
+    expect(docQuery("file-move-conflict-dialog")).toBeNull();
+    expect(docQuery("save-copy-dialog")).toBeNull();
+  });
+
+  it("still offers Keep both when the folder cannot be listed", async () => {
+    const { writeCalls } = mockRemote({
+      writable: "readOnly",
+      existing: ["/home/user/notes.txt"],
+      listing: null,
+    });
+    render(REMOTE_RO_META);
+    await flush();
+
+    await saveRemoteCopy("/home/user/notes.txt");
+    await click(docQuery("file-move-conflict-alternate"));
+
+    expect(writeCalls.map((c) => [c.path, c.overwrite])).toEqual([
+      ["/home/user/notes.txt", false],
+      ["/home/user/notes (1).txt", false],
+    ]);
   });
 
   it("defaults to a copy name in home, never the user's own file of that name", async () => {

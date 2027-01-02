@@ -2,7 +2,8 @@
  * #10115: the file editor's dialogs, rendered from the real components
  * (harness/editor-dialogs.html) at the minimum window and the usual one, in
  * dark and light: the save guards (changed on the server, deleted or moved),
- * Compare, Save a copy (on the server or this computer), Save with sudo (first
+ * Compare, Save a copy (on the server or this computer) and its question when
+ * the copy's name is taken (#10303), Save with sudo (first
  * try and a rejected password) and the file's Unsaved changes (and the same
  * while Save is off). The layout is audited and a screenshot of each lands in
  * `test-results/screens/editor-dialogs/`.
@@ -51,6 +52,17 @@ const STATES = [
     state: "save-copy",
     dialog: id("save-copy-dialog"),
     text: ["Save a copy"],
+  },
+  {
+    state: "save-copy-conflict",
+    dialog: id("file-move-conflict-dialog"),
+    text: [
+      "Save a copy and replace?",
+      "\u201cbuild.example.com.conf\u201d already exists in \u201csites-available\u201d",
+      "keep both as \u201cbuild.example.com (1).conf\u201d",
+      "Keep both",
+      "Save a copy and replace",
+    ],
   },
   {
     state: "sudo-prompt",
@@ -106,6 +118,12 @@ for (const viewport of WINDOWS) {
           // A remote file's copy can go to the server or to this computer.
           await expect(page.locator(id("save-copy-dest-remote"))).toBeVisible();
           await expect(page.locator(id("save-copy-dest-local"))).toBeVisible();
+        }
+        if (state === "save-copy-conflict") {
+          // The shared question's folder line and both copies' details.
+          await expect(page.locator(id("file-move-conflict-path"))).toBeVisible();
+          await expect(page.locator(id("file-conflict-existing"))).toBeVisible();
+          await expect(page.locator(id("file-conflict-incoming"))).toBeVisible();
         }
         if (state === "unsaved-blocked") {
           await expect(page.locator(id("unsaved-changes-save-and-close"))).toHaveAttribute(
