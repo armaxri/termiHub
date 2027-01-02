@@ -89,26 +89,26 @@ describe("RdpTrustSettings", () => {
 
   it("lists remembered hosts and their fingerprints", async () => {
     setup([
-      { host: "server.example:3389", fingerprints: ["sha256:AA:BB", "sha256:CC:DD"] },
-      { host: "other:3389", fingerprints: ["sha256:11:22"] },
+      { host: "server.example", fingerprints: ["sha256:AA:BB", "sha256:CC:DD"] },
+      { host: "other:3390", fingerprints: ["sha256:11:22"] },
     ]);
     await render();
     const hosts = container.querySelectorAll('[data-testid="rdp-trust-host"]');
     expect(hosts).toHaveLength(2);
-    expect(container.textContent).toContain("server.example:3389");
+    expect(container.textContent).toContain("server.example");
     expect(container.textContent).toContain("sha256:AA:BB");
     expect(container.textContent).toContain("sha256:CC:DD");
-    expect(container.textContent).toContain("other:3389");
+    expect(container.textContent).toContain("other:3390");
   });
 
   it("forgets a single fingerprint and removes it from the list", async () => {
-    setup([{ host: "server.example:3389", fingerprints: ["sha256:AA:BB", "sha256:CC:DD"] }]);
+    setup([{ host: "server.example", fingerprints: ["sha256:AA:BB", "sha256:CC:DD"] }]);
     await render();
 
-    await click(buttonByLabel("Forget certificate sha256:AA:BB for server.example:3389"));
+    await click(buttonByLabel("Forget certificate sha256:AA:BB for server.example"));
 
     expect(mockedInvoke).toHaveBeenCalledWith("rdp_trust_forget", {
-      host: "server.example:3389",
+      host: "server.example",
       fingerprint: "sha256:AA:BB",
     });
     expect(container.textContent).not.toContain("sha256:AA:BB");
@@ -116,23 +116,23 @@ describe("RdpTrustSettings", () => {
   });
 
   it("dropping a host's last fingerprint removes the host", async () => {
-    setup([{ host: "server.example:3389", fingerprints: ["sha256:AA:BB"] }]);
+    setup([{ host: "server.example", fingerprints: ["sha256:AA:BB"] }]);
     await render();
 
-    await click(buttonByLabel("Forget certificate sha256:AA:BB for server.example:3389"));
+    await click(buttonByLabel("Forget certificate sha256:AA:BB for server.example"));
 
     expect(container.querySelectorAll('[data-testid="rdp-trust-host"]')).toHaveLength(0);
     expect(query("rdp-trust-empty")).not.toBeNull();
   });
 
   it("forgets a whole host without a fingerprint argument", async () => {
-    setup([{ host: "server.example:3389", fingerprints: ["sha256:AA:BB", "sha256:CC:DD"] }]);
+    setup([{ host: "server.example", fingerprints: ["sha256:AA:BB", "sha256:CC:DD"] }]);
     await render();
 
-    await click(buttonByLabel("Forget all remembered certificates for server.example:3389"));
+    await click(buttonByLabel("Forget all remembered certificates for server.example"));
 
     expect(mockedInvoke).toHaveBeenCalledWith("rdp_trust_forget", {
-      host: "server.example:3389",
+      host: "server.example",
       fingerprint: null,
     });
     expect(container.querySelectorAll('[data-testid="rdp-trust-host"]')).toHaveLength(0);
@@ -141,7 +141,7 @@ describe("RdpTrustSettings", () => {
     const addedAt = "2026-12-08T10:00:00Z";
     setup([
       {
-        host: "server.example:3389",
+        host: "server.example",
         fingerprints: ["sha256:AA:BB"],
         keys: [{ fingerprint: "sha256:AA:BB", subject: null, added_at: addedAt }],
       },
@@ -155,7 +155,7 @@ describe("RdpTrustSettings", () => {
   it("shows no detail line for a certificate trusted before details were recorded", async () => {
     setup([
       {
-        host: "server.example:3389",
+        host: "server.example",
         fingerprints: ["sha256:AA:BB", "sha256:CC:DD"],
         keys: [
           { fingerprint: "sha256:AA:BB", subject: null, added_at: null },
@@ -173,7 +173,7 @@ describe("RdpTrustSettings", () => {
     const addedAt = "2026-11-02T16:40:00Z";
     setup([
       {
-        host: "server.example:3389",
+        host: "server.example",
         fingerprints: ["sha256:AA:BB", "sha256:CC:DD"],
         keys: [
           { fingerprint: "sha256:AA:BB", subject: "CN=server.example", added_at: addedAt },
@@ -190,7 +190,7 @@ describe("RdpTrustSettings", () => {
   });
 
   it("renders a list from a backend without certificate details", async () => {
-    setup([{ host: "server.example:3389", fingerprints: ["sha256:AA:BB"] }]);
+    setup([{ host: "server.example", fingerprints: ["sha256:AA:BB"] }]);
     await render();
     expect(container.textContent).toContain("sha256:AA:BB");
     expect(query("rdp-trust-key-detail")).toBeNull();

@@ -191,6 +191,18 @@ describe("RemoteDesktopCertPrompt", () => {
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
+  it("shows the host:port trust key of a non-default port, as Settings lists it (#10137)", () => {
+    render(
+      <RemoteDesktopCertPrompt
+        prompt={{ ...untrusted, host: "desktop.example:3390" }}
+        onDecision={vi.fn()}
+      />
+    );
+    expect(document.querySelector('[data-testid="cert-host"]')?.textContent).toBe(
+      "desktop.example:3390"
+    );
+  });
+
   it("shows no connection line without a name", () => {
     render(<RemoteDesktopCertPrompt prompt={changed} connectionName=" " onDecision={vi.fn()} />);
     expect(document.querySelector('[data-testid="cert-connection"]')).toBeNull();
