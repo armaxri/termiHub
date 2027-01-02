@@ -706,6 +706,21 @@ describe("editFieldsForFailure (#6589)", () => {
   it("asks for the user name on a rejected sign-in, for every type", () => {
     for (const family of ["ssh", "telnet", "rdp", "vnc", "ftp"] as const) {
       expect(editFieldsForFailure("auth", family)[0]).toBe("username");
+      expect(editFieldsForFailure("auth", family, { username: "alice" })[0]).toBe("username");
+    }
+  });
+
+  // #10256: a VNC server usually signs in with a password only, so a rejected
+  // sign-in on a connection with no user name points at Password.
+  it("points a rejected sign-in at Password when no user name is set", () => {
+    for (const family of ["ssh", "telnet", "rdp", "vnc", "ftp"] as const) {
+      for (const username of [undefined, null, "", "  "]) {
+        expect(editFieldsForFailure("auth", family, { host: "h", username })).toEqual([
+          "password",
+          "username",
+          "sshUsername",
+        ]);
+      }
     }
   });
 });

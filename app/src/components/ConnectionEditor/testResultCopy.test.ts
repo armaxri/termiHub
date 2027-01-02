@@ -151,9 +151,20 @@ describe("classifyTestFailure (#6645)", () => {
   });
 
   it("points a rejected sign-in at the user name", () => {
-    const failure = classifyTestFailure({ code: "auth_failed", message: "denied" }, "ssh");
+    const failure = classifyTestFailure({ code: "auth_failed", message: "denied" }, "ssh", {
+      username: "ops",
+    });
     expect(failure.heading).toBe("Sign-in rejected");
     expect(failure.fields[0]).toBe("username");
+  });
+
+  // #10256: most VNC servers sign in with a password only.
+  it("points a rejected sign-in with no user name at the password", () => {
+    const rejected = { code: "auth_failed", message: "denied" };
+    expect(classifyTestFailure(rejected, "vnc", { host: "screen" }).fields[0]).toBe("password");
+    expect(
+      classifyTestFailure(rejected, "vnc", { host: "screen", username: "ada" }).fields[0]
+    ).toBe("username");
   });
 
   it("names the key path in an unusable-key fix command", () => {
