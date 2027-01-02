@@ -143,7 +143,10 @@ tab** while it runs. Its "…" and right-click menu offer:
 - **Attach new tab** — open a tab on the running session; several tabs can attach to it.
 - **Stop session** — end it, after a confirmation. Attached tabs stay open, disconnected.
 
-Closing an attached tab leaves the session running. A background session on this computer ends
+Closing an attached tab leaves the session running. The tab closes at once, and a notice says
+where the session keeps running, with **Reattach** (a tab on the same session again) and **Show in
+sidebar**. To be asked first, turn on **Settings → Safety prompts → Ask before closing a background
+session tab**. A background session on this computer ends
 when termiHub quits. On a remote agent, turn on **Background session** in the connection's
 editor: the session then lives on the agent, keeps running when termiHub closes or this computer
 restarts, and shows ∞ after its name: full colour while it runs, dimmed while it is stopped. The status bar counts the running background sessions; click it
