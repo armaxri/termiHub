@@ -1363,7 +1363,8 @@ describe("ConnectionEditor — SSH Jump Host section", () => {
   it("renders the Jump Host section for an SSH connection", async () => {
     await renderFor(SSH_CONN_PASSWORD.id);
     expect(query("jump-host-section")).toBeTruthy();
-    // Migrated to the shared Checkbox primitive (Radix): aria-checked, not .checked.
+    // The shared Toggle switch (#10249): aria-checked, not .checked.
+    expect(query("jump-host-enabled")?.getAttribute("role")).toBe("switch");
     expect(query("jump-host-enabled")?.getAttribute("aria-checked")).toBe("false");
   });
 
