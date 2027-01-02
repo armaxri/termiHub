@@ -1,4 +1,5 @@
 import type { BulkRowMenuItemsProps } from "@/components/Sidebar/BulkRowMenuItems";
+import type { EditorField } from "@/components/ServiceEditor/editorView";
 import {
   ServiceListItem,
   type ServiceRowAction,
@@ -21,7 +22,7 @@ interface Props {
   onStart: (id: string) => void | Promise<void>;
   onStop: (id: string) => void | Promise<void>;
   onRestart: (id: string) => void | Promise<void>;
-  onEdit: (id: string) => void;
+  onEdit: (id: string, field?: EditorField) => void;
   /** Open its editor on Activity (#6028, slice 9). */
   onActivity?: (id: string) => void;
   onDuplicate: (id: string) => void;

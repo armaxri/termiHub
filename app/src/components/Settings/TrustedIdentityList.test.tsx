@@ -59,7 +59,8 @@ const KINDS = [
   {
     kind: "rdp",
     Component: RdpTrustSettings,
-    port: 3389,
+    // A non-default port keys by host:port, as SSH does (#10137).
+    port: 3390,
     fp: (i: number) => `sha256:3F:A9:11:0C:5B:E2:7D:48:90:AA:16:CF:02:6E:B3:58:D1:44:7A:${i}0`,
     noun: "certificate",
     pair: [
@@ -376,7 +377,7 @@ describe("TrustedIdentityList, for both trust lists (#8648)", () => {
   });
 
   it("shows no detail line where the store recorded none (rdp)", async () => {
-    setup("rdp", [{ host: "server.example:3389", fingerprints: ["sha256:AA:BB"] }]);
+    setup("rdp", [{ host: "server.example", fingerprints: ["sha256:AA:BB"] }]);
     await render(RdpTrustSettings);
     expect(all("rdp-trust-fingerprint")).toHaveLength(1);
     expect(all("rdp-trust-key-detail")).toHaveLength(0);

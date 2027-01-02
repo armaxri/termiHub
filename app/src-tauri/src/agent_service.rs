@@ -36,7 +36,10 @@ use std::time::Duration;
 
 use chrono::{DateTime, Local};
 use tauri::{AppHandle, Manager, Runtime};
-use termihub_core::util::service_cause::{says_folder_missing, says_port_in_use, ServiceCause};
+use termihub_core::util::service_cause::{
+    bind_failure_cause, bind_failure_offers_port, bind_failure_reason, says_folder_missing,
+    says_port_in_use, ServiceCause,
+};
 
 use self::hosted::{Away, WaitFor};
 
@@ -64,8 +67,9 @@ pub fn agent_rpc_client<R: Runtime>(app: &AppHandle<R>) -> Option<Arc<dyn AgentR
 pub struct Reason {
     pub text: String,
     pub cause: Option<ServiceCause>,
-    /// For a port taken on an agent's machine: a port free there, which the
-    /// agent found, for the row's Use-port remedy (#9051).
+    /// For a taken port: a port free on the same machine, which the agent
+    /// (#9051) or this computer (#10147) found by probing, for the row's
+    /// Use-port remedy.
     pub free_port: Option<u16>,
 }
 
@@ -174,6 +178,9 @@ pub fn agent_start_error(error: &TerminalError, agent: Option<&str>) -> Reason {
     let on = agent.unwrap_or("its agent");
     let classified = match cause {
         Some(ServiceCause::PortInUse) => sentence_before(&said, "Port ", " is already in use"),
+        Some(ServiceCause::PortPrivileged) => {
+            sentence_before(&said, "Port ", " needs administrator rights")
+        }
         Some(ServiceCause::FolderMissing) => {
             sentence_before(&said, "The folder ", " does not exist")
         }
@@ -181,22 +188,41 @@ pub fn agent_start_error(error: &TerminalError, agent: Option<&str>) -> Reason {
     };
     let text = match classified {
         Some(sentence) => format!("{sentence} on {on}."),
-        None => match agent {
-            Some(name) => format!("{name} could not start it: {said}"),
-            None => format!("Its agent could not start it: {said}"),
+        None => match (cause, gone_address(&said)) {
+            // The machine is the one without the address (#10161).
+            (Some(ServiceCause::AddressGone), Some(host)) => {
+                format!(
+                    "{} no longer has the address {host}.",
+                    agent.unwrap_or("Its agent")
+                )
+            }
+            _ => match agent {
+                Some(name) => format!("{name} could not start it: {said}"),
+                None => format!("Its agent could not start it: {said}"),
+            },
         },
     };
     Reason {
-        free_port: match error {
-            TerminalError::AgentPortInUse { free_port, .. }
-                if cause == Some(ServiceCause::PortInUse) =>
-            {
-                Some(*free_port)
-            }
+        free_port: match (error, cause) {
+            (
+                TerminalError::AgentBindFailed {
+                    free_port: Some(port),
+                    ..
+                },
+                Some(cause),
+            ) if bind_failure_offers_port(cause) => Some(*port),
             _ => None,
         },
         ..Reason::new(text, cause)
     }
+}
+
+/// The address of `text`, as an agent says it no longer has one ("This
+/// computer no longer has the address 10.0.0.7.", #10161).
+fn gone_address(text: &str) -> Option<&str> {
+    const SAYS: &str = " no longer has the address ";
+    let after = &text[text.find(SAYS)? + SAYS.len()..];
+    Some(after.strip_suffix('.').unwrap_or(after)).filter(|host| !host.is_empty())
 }
 
 /// What the agent said, without the words that only say it came from an agent.
@@ -222,6 +248,10 @@ fn sentence_before(text: &str, start: &str, end: &str) -> Option<String> {
 /// family's own sentences, which an agent sends as text.
 fn agent_start_cause(error: &TerminalError) -> Option<ServiceCause> {
     use crate::utils::errors::IpcErrorCode as C;
+    // The cause an agent (0.69.0+) names beside its words (#10161).
+    if let TerminalError::AgentBindFailed { cause, .. } = error {
+        return Some(*cause);
+    }
     let text = error.display_message();
     if says_folder_missing(&text) {
         return Some(ServiceCause::FolderMissing);
@@ -244,6 +274,29 @@ fn agent_start_cause(error: &TerminalError) -> Option<ServiceCause> {
 /// What the row of a service on this computer says whose port is taken.
 pub fn port_in_use_here(port: u16) -> String {
     format!("Port {port} is already in use on this computer.")
+}
+
+/// Why a service could not listen on `host`:`port` on this computer, when its
+/// bind `error` has a remedy (#6063, #10149): the port is taken, needs
+/// administrator rights, or the address is gone. Tunnels and file servers read
+/// it alike. `free_port` finds the port to offer for a taken or privileged one.
+pub fn bind_reason_here(
+    host: &str,
+    port: u16,
+    error: &std::io::Error,
+    free_port: impl FnOnce(ServiceCause) -> Option<u16>,
+) -> Option<Reason> {
+    let cause = bind_failure_cause(error, port)?;
+    let text = match cause {
+        ServiceCause::PortInUse => port_in_use_here(port),
+        _ => bind_failure_reason(cause, host, port)?,
+    };
+    Some(Reason {
+        free_port: bind_failure_offers_port(cause)
+            .then(|| free_port(cause))
+            .flatten(),
+        ..Reason::new(text, Some(cause))
+    })
 }
 
 /// What a waiting service's row says: until when, and what comes after.
@@ -928,9 +981,10 @@ mod tests {
         assert_eq!(port.free_port, None, "an older agent names no free port");
         // A newer agent names a port free there; the row offers it (#9051).
         let with_free = agent_start_error(
-            &TerminalError::AgentPortInUse {
+            &TerminalError::AgentBindFailed {
                 message: termihub_core::util::service_cause::port_in_use_reason(2121),
-                free_port: 2122,
+                cause: ServiceCause::PortInUse,
+                free_port: Some(2122),
             },
             edge,
         );
@@ -945,6 +999,94 @@ mod tests {
             );
             assert!(!reason.text.contains("Not started:"), "{}", reason.text);
         }
+    }
+
+    /// A listener that could not open on an agent for a privileged port or a
+    /// gone address reads as it does on this computer, for the agent, with the
+    /// port the agent probed free there (#10161).
+    #[test]
+    fn an_agent_bind_failure_reads_in_this_computers_words() {
+        use termihub_core::util::service_cause::{address_gone_reason, port_privileged_reason};
+        let failed = |message: String, cause, free_port| TerminalError::AgentBindFailed {
+            message,
+            cause,
+            free_port,
+        };
+        let edge = Some("Edge gateway");
+        let privileged = failed(
+            port_privileged_reason(80),
+            ServiceCause::PortPrivileged,
+            Some(8080),
+        );
+        assert_eq!(
+            agent_start_error(&privileged, edge),
+            Reason {
+                free_port: Some(8080),
+                ..Reason::new(
+                    "Port 80 needs administrator rights on Edge gateway.",
+                    Some(ServiceCause::PortPrivileged)
+                )
+            }
+        );
+        // The same sentence as on this computer, but for the machine.
+        assert_eq!(
+            agent_start_error(&privileged, edge)
+                .text
+                .replace("Edge gateway", "this computer"),
+            port_privileged_reason(80)
+        );
+        assert_eq!(
+            agent_start_error(&privileged, None).text,
+            "Port 80 needs administrator rights on its agent."
+        );
+        let gone = failed(
+            address_gone_reason("10.0.0.7"),
+            ServiceCause::AddressGone,
+            None,
+        );
+        assert_eq!(
+            agent_start_error(&gone, edge),
+            Reason::new(
+                "Edge gateway no longer has the address 10.0.0.7.",
+                Some(ServiceCause::AddressGone)
+            )
+        );
+        assert_eq!(
+            agent_start_error(&gone, None).text,
+            "Its agent no longer has the address 10.0.0.7."
+        );
+        let v6 = failed(
+            address_gone_reason("fe80::1"),
+            ServiceCause::AddressGone,
+            None,
+        );
+        assert_eq!(
+            agent_start_error(&v6, edge).text,
+            "Edge gateway no longer has the address fe80::1."
+        );
+        // A gone address offers no port, even if one came along.
+        let stray = failed(
+            address_gone_reason("10.0.0.7"),
+            ServiceCause::AddressGone,
+            Some(8080),
+        );
+        assert_eq!(agent_start_error(&stray, edge).free_port, None);
+        // Words the desktop does not know keep the agent's, with the cause.
+        let reworded = failed(
+            "Permission denied (os error 13)".into(),
+            ServiceCause::PortPrivileged,
+            Some(8080),
+        );
+        assert_eq!(
+            agent_start_error(&reworded, edge),
+            Reason {
+                free_port: Some(8080),
+                ..Reason::new(
+                    "Edge gateway could not start it: Permission denied (os error 13)",
+                    Some(ServiceCause::PortPrivileged)
+                )
+            }
+        );
     }
 
     /// A wait that is over says why, not what to do next: its step connects

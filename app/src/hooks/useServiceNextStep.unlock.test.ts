@@ -112,3 +112,35 @@ describe("the Unlock next step (#9318)", () => {
     expect(startEmbeddedServer).not.toHaveBeenCalled();
   });
 });
+
+describe("the editing steps (#10161)", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => root.render(createElement(Runner)));
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it("opens the settings at who can open it for Choose who can open it", () => {
+    for (const kind of ["tunnel", "fileServer"] as const) {
+      targets.edit.mockClear();
+      run?.({ id: "s1", kind, name: "x", where: {} }, { id: "chooseWho", label: "" }, targets);
+      expect(targets.edit).toHaveBeenCalledWith("s1", "who");
+    }
+    // The other editing steps open it where it always opens.
+    for (const id of ["edit", "chooseFolder", "chooseMachine"] as const) {
+      targets.edit.mockClear();
+      run?.({ id: "s1", kind: "tunnel", name: "x", where: {} }, { id, label: "" }, targets);
+      expect(targets.edit).toHaveBeenCalledWith("s1");
+    }
+  });
+});

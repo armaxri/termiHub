@@ -16,6 +16,7 @@ import { flushAsync } from "@/test/flushAsync";
 import { seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import type { EmbeddedServerConfig } from "@/types/embeddedServer";
 import type { TunnelConfig } from "@/types/tunnel";
+import { subscribeServiceReveal } from "@/components/ServicesSidebar/showService";
 import { StatusBar } from "./StatusBar";
 
 setupSettingsRegion();
@@ -57,6 +58,8 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
     setSidebarView = vi.fn<(view: string) => void>();
+    // A reveal an earlier click left waiting goes (#10148).
+    subscribeServiceReveal(() => {})();
     useAppStore.setState({
       embeddedServers: [server("s1")],
       embeddedServerStates: { s1: { status: "running", stats: STATS } as never },
@@ -116,7 +119,9 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     await flushAsync();
     const item = indicator();
     expect(item?.textContent).toBe("1 service reconnecting");
-    expect(item?.getAttribute("aria-label")).toMatch(/^Shop database.* — click to open Services$/);
+    expect(item?.getAttribute("aria-label")).toMatch(
+      /^Shop database.* — click to show “Shop database”$/
+    );
     // Down for now: the amber dot, as its row carries (#7091).
     const dot = container.querySelector('[data-testid="services-indicator-dot"]');
     expect(dot?.classList.contains("attention-mark--notice")).toBe(true);
@@ -143,7 +148,7 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
       short: "1",
     });
     expect(indicator()!.getAttribute("aria-label")).toBe(
-      "2 tunnels and 1 file server running, 1 offline — click to open Services"
+      "2 tunnels and 1 file server running, 1 offline — click to show “c”"
     );
 
     act(() => useAppStore.setState({ embeddedServerStates: {} }));
@@ -166,16 +171,14 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
       short: "2",
     });
     expect(indicator()!.getAttribute("aria-label")).toBe(
-      "1 tunnel and 1 file server running, 2 errors — click to open Services"
+      "1 tunnel and 1 file server running, 2 errors — click to show “b”"
     );
     act(() =>
       useAppStore.setState({ embeddedServerStates: {}, tunnelStates: { b: at("error") } as never })
     );
     // Every count names what it counts (#8756).
     expect(statusBarCountForms(indicator()!)).toEqual({ full: "1 service error", short: "1" });
-    expect(indicator()!.getAttribute("aria-label")).toBe(
-      "1 service error — click to open Services"
-    );
+    expect(indicator()!.getAttribute("aria-label")).toBe("1 service error — click to show “b”");
   });
 
   it("counts one that runs but fails as failing, not as running (#8499)", async () => {
@@ -190,7 +193,7 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     await flushAsync();
     expect(indicator()!.textContent).toBe("1 service error · 1 failing");
     expect(indicator()!.getAttribute("aria-label")).toBe(
-      "1 service error, 1 failing — click to open Services"
+      "1 service error, 1 failing — click to show “b”"
     );
   });
 
@@ -237,7 +240,7 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     );
     expect(dot()!.classList.contains("attention-mark--error")).toBe(true);
     expect(indicator()!.getAttribute("aria-label")).toBe(
-      "1 service error, 1 offline — click to open Services"
+      "1 service error, 1 offline — click to show “a”"
     );
   });
 
@@ -249,5 +252,49 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     await flushAsync();
     // Not counted as running; it may run there.
     expect(indicator()?.textContent).toBe("1 service offline");
+  });
+  describe("a click shows the first service that needs a look (#10148)", () => {
+    const at = (status: string) => ({ status, stats: STATS });
+    /** The service a reveal asked for, taking up the request left waiting. */
+    const revealed = () => {
+      const asked: string[] = [];
+      subscribeServiceReveal((id) => asked.push(id))();
+      return asked;
+    };
+
+    it("shows the first service in error, in the order the list's counts use", async () => {
+      useAppStore.setState({
+        tunnels: ["a", "b", "c"].map(tunnel),
+        // Offline comes after an error in the counts, whatever the list order.
+        tunnelStates: { a: at("notReachable"), b: at("connected"), c: at("error") } as never,
+        embeddedServerStates: {},
+      });
+      act(() => renderStatusBar(root));
+      await flushAsync();
+      expect(indicator()!.getAttribute("aria-label")).toMatch(/ — click to show “c”$/);
+      act(() => indicator()!.click());
+      expect(setSidebarView).toHaveBeenCalledWith("services");
+      expect(revealed()).toEqual(["c"]);
+    });
+
+    it("shows a reconnecting tunnel when nothing else needs a look", async () => {
+      useAppStore.setState({
+        tunnels: [{ ...tunnel("t"), reconnectOnDisconnect: true }],
+        tunnelStates: { t: at("reconnecting") } as never,
+        embeddedServerStates: {},
+      });
+      act(() => renderStatusBar(root));
+      await flushAsync();
+      act(() => indicator()!.click());
+      expect(revealed()).toEqual(["t"]);
+    });
+
+    it("only opens Services when nothing needs a look", async () => {
+      act(() => renderStatusBar(root));
+      await flushAsync();
+      act(() => indicator()!.click());
+      expect(setSidebarView).toHaveBeenCalledWith("services");
+      expect(revealed()).toEqual([]);
+    });
   });
 });

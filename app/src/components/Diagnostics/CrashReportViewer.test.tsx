@@ -133,6 +133,35 @@ describe("CrashReportViewer", () => {
     expect(byTestId("crash-report-viewer-text")?.textContent).toContain("message: oops");
   });
 
+  it("names the agent in the title of an agent's report, opened from its notice (#10171)", async () => {
+    await act(async () => {
+      root.render(<CrashReportViewer />);
+    });
+    await act(async () => {
+      useDiagnosticsDialogStore
+        .getState()
+        .setViewedAgentReport({ agentId: "agent-a", name: "crash-20261224T180211Z-1.txt" });
+    });
+    const title = document.querySelector(".ui-modal__title")?.textContent ?? "";
+    const when = crashReportLabel(
+      "crash-20261224T180211Z-1.txt",
+      crashReportMeta("crash-20261224T180211Z-1.txt", null)
+    );
+    expect(title).toBe(`Crash report — Build box — ${when}`);
+  });
+
+  it("leaves a local report's title without an agent (#10171)", async () => {
+    await act(async () => {
+      root.render(<CrashReportViewer />);
+    });
+    await act(async () => {
+      useDiagnosticsDialogStore.getState().setViewedReport("crash-20261224T180211Z-1.txt");
+    });
+    const title = document.querySelector(".ui-modal__title")?.textContent ?? "";
+    expect(title).not.toContain("Build box");
+    expect(title).toMatch(/^Crash report — .*2026/);
+  });
+
   it("shows why an agent report could not be read", async () => {
     mockedApi.readAgentCrashReport.mockRejectedValue("agent is not connected");
     await act(async () => {
@@ -197,6 +226,9 @@ describe("CrashReportViewer", () => {
       });
       expect(mockedApi.readAgentCrashReport).toHaveBeenCalledWith("agent-a", R2);
       expect(byTestId("crash-report-viewer-text")?.textContent).toContain("message: oops");
+      expect(document.querySelector(".ui-modal__title")?.textContent).toContain(
+        "Crash report — Build box — "
+      );
       await act(async () => {
         byTestId("crash-report-viewer-close")?.click();
       });

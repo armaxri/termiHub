@@ -76,6 +76,7 @@ fn parse_host_sessions_reply_maps_method_not_found_to_unsupported() {
         connect_failure: None,
         file_failure: None,
         free_port: None,
+        bind_cause: None,
         transport_closed: false,
     };
     let old = parse_host_sessions_reply(Err(old_agent.into_terminal_error()))
@@ -90,6 +91,7 @@ fn parse_host_sessions_reply_maps_method_not_found_to_unsupported() {
         connect_failure: None,
         file_failure: None,
         free_port: None,
+        bind_cause: None,
         transport_closed: false,
     };
     let parsed =
@@ -103,6 +105,7 @@ fn parse_host_sessions_reply_maps_method_not_found_to_unsupported() {
         connect_failure: None,
         file_failure: None,
         free_port: None,
+        bind_cause: None,
         transport_closed: false,
     };
     assert!(parse_host_sessions_reply(Err(same_text.into_terminal_error())).is_err());
@@ -131,6 +134,7 @@ fn agent_rpc_failure_maps_unsupported_codes_to_a_typed_error() {
             connect_failure: None,
             file_failure: None,
             free_port: None,
+            bind_cause: None,
             transport_closed: false,
         }
         .into_terminal_error();
@@ -148,6 +152,7 @@ fn agent_rpc_failure_maps_unsupported_codes_to_a_typed_error() {
         connect_failure: None,
         file_failure: None,
         free_port: None,
+        bind_cause: None,
         transport_closed: false,
     };
     assert!(matches!(
@@ -167,6 +172,7 @@ fn agent_rpc_failure_maps_the_held_code_to_a_typed_error() {
         connect_failure: None,
         file_failure: None,
         free_port: None,
+        bind_cause: None,
         transport_closed: false,
     };
     assert!(matches!(
@@ -181,6 +187,7 @@ fn agent_rpc_failure_maps_the_held_code_to_a_typed_error() {
         connect_failure: None,
         file_failure: None,
         free_port: None,
+        bind_cause: None,
         transport_closed: false,
     };
     assert!(matches!(
@@ -2286,6 +2293,7 @@ fn a_cancelled_request_maps_to_cancelled() {
         connect_failure: None,
         file_failure: None,
         free_port: None,
+        bind_cause: None,
         transport_closed: false,
     };
     assert!(matches!(
@@ -2303,6 +2311,7 @@ fn relayed_prompt_outcomes_map_to_typed_errors() {
         connect_failure: None,
         file_failure: None,
         free_port: None,
+        bind_cause: None,
         transport_closed: false,
     };
     assert!(matches!(
@@ -2315,6 +2324,7 @@ fn relayed_prompt_outcomes_map_to_typed_errors() {
         connect_failure: None,
         file_failure: None,
         free_port: None,
+        bind_cause: None,
         transport_closed: false,
     };
     assert!(matches!(
@@ -3536,6 +3546,7 @@ fn close_reply_treats_only_session_not_found_as_closed() {
             connect_failure: None,
             file_failure: None,
             free_port: None,
+            bind_cause: None,
             transport_closed: false,
         }))
     };
@@ -3672,7 +3683,11 @@ fn a_taken_port_keeps_the_free_port_the_agent_found() {
         assert!(
             matches!(
                 &error,
-                TerminalError::AgentPortInUse { message: said, free_port: 2122 } if said == message
+                TerminalError::AgentBindFailed {
+                    message: said,
+                    cause: termihub_core::util::service_cause::ServiceCause::PortInUse,
+                    free_port: Some(2122),
+                } if said == message
             ),
             "{error:?}"
         );
@@ -3693,6 +3708,60 @@ fn a_taken_port_keeps_the_free_port_the_agent_found() {
         failure(
             errors::FILE_OPERATION_FAILED,
             Some(PortInUseErrorData::for_free_port(2122))
+        ),
+        TerminalError::RemoteError(_)
+    ));
+}
+
+/// A newer agent (0.69.0+) says why a listener could not open there: a
+/// privileged port with an unprivileged one free, or an address gone, with
+/// no port (#10161). A cause that is not about a listener is ignored.
+#[test]
+fn a_start_carries_why_its_listener_could_not_open_on_the_agent() {
+    use termihub_core::protocol::errors::{self, PortInUseErrorData};
+    use termihub_core::util::service_cause::ServiceCause;
+    let failure = |message: &str, data: serde_json::Value| {
+        AgentRpcFailure::from_error_response(
+            Some(errors::TUNNEL_START_FAILED),
+            message.to_string(),
+            Some(&data),
+        )
+        .into_terminal_error()
+    };
+    let privileged = failure(
+        "Port 80 needs administrator rights on this computer.",
+        PortInUseErrorData::for_cause(ServiceCause::PortPrivileged, Some(8080)),
+    );
+    assert!(
+        matches!(
+            privileged,
+            TerminalError::AgentBindFailed {
+                cause: ServiceCause::PortPrivileged,
+                free_port: Some(8080),
+                ..
+            }
+        ),
+        "{privileged:?}"
+    );
+    let gone = failure(
+        "This computer no longer has the address 10.0.0.7.",
+        PortInUseErrorData::for_cause(ServiceCause::AddressGone, None),
+    );
+    assert!(
+        matches!(
+            gone,
+            TerminalError::AgentBindFailed {
+                cause: ServiceCause::AddressGone,
+                free_port: None,
+                ..
+            }
+        ),
+        "{gone:?}"
+    );
+    assert!(matches!(
+        failure(
+            "disk full",
+            PortInUseErrorData::for_cause(ServiceCause::FolderMissing, None)
         ),
         TerminalError::RemoteError(_)
     ));

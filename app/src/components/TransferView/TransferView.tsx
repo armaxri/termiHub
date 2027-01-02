@@ -260,7 +260,9 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
    * there are asked about in the file browser's shared conflict dialog
    * (#8039): replace, keep both or skip, for all of them or per item.
    * The entries copy as one batch (#9134): a failure stops it, and its
-   * Continue copies the rest through here again, in the same `batch`.
+   * Continue copies the rest through here again, in the same `batch`. The
+   * summary's Try again (#10182) copies the failed and untried entries
+   * through here again too, in a new batch, with the conflict questions.
    */
   const requestCopy = useCallback(
     async (from: PaneSide, entries: FileEntry[], destDir?: string, continued?: TransferBatch) => {
@@ -273,7 +275,12 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
       // An upload keeps a name that is not valid UTF-8 onto a session that
       // holds names as bytes (an agent host, #7853).
       const rawNames = from === "local" && (await probeKeepsRawNames(sessionId));
-      const batch = continued ?? new TransferBatch(copyBatchWords(displayAddress(target)));
+      const batch =
+        continued ??
+        new TransferBatch(copyBatchWords(displayAddress(target)), (names) => {
+          const again = entries.filter((e) => names.includes(e.name));
+          void requestCopyRef.current(from, again, target);
+        });
       const base: PaneCopyRequest = {
         from,
         entries,

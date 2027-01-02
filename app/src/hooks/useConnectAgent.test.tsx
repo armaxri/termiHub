@@ -19,7 +19,11 @@ vi.mock("@/components/ui", () => ({ toast: toastMock }));
 const connectMock = vi.hoisted(() => vi.fn());
 vi.mock("@/utils/connectAgent", () => ({ connectAgentWithCredentials: connectMock }));
 
-const AGENT = { id: "agent-1", name: "Edge gateway", config: { host: "edge.example" } };
+const AGENT = {
+  id: "agent-1",
+  name: "Edge gateway",
+  config: { host: "edge.example", authMethod: "password" },
+};
 vi.mock("@/store/useProjectedAgents", () => ({
   useProjectedAgents: () => ({ remoteAgents: [AGENT] }),
 }));
@@ -97,6 +101,25 @@ describe("useConnectAgent (#6591)", () => {
     await expect(connect("unknown-agent")).resolves.toBe(false);
   });
 
+  // #10133: a rejected password is typed again, as the row's first step says.
+  it("a rejected password offers Sign in again…, which asks for it again", async () => {
+    connectMock.mockRejectedValueOnce("[thub-code:auth_failed] permission denied");
+    await act(async () => connect("agent-1"));
+    const options = toastMock.failure.mock.calls[0][0];
+    expect(options.retry).toBeUndefined();
+    expect(options.action).toMatchObject({
+      label: "Sign in again…",
+      testId: "agent-connect-sign-in-again-agent-1",
+    });
+    expect(options.link).toMatchObject({ label: "Show agent" });
+    connectMock.mockResolvedValueOnce(true);
+    await act(async () => options.action.onClick());
+    expect(connectMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: "agent-1" }),
+      expect.objectContaining({ reenter: true })
+    );
+  });
+
   it("keeps an unknown code's own message (an older agent)", async () => {
     connectMock.mockRejectedValueOnce("[thub-code:future_kind] odd failure");
     await act(async () => connect("agent-1"));
@@ -128,6 +151,19 @@ describe("revealAgentRow (#6591)", () => {
     expect(setSidebarView).toHaveBeenCalledWith("connections");
     expect(header.scrollIntoView).toHaveBeenCalled();
     expect(document.activeElement).toBe(header);
+  });
+
+  // #10133: Show agent from a toast raised while the sidebar was hidden.
+  it("shows a hidden sidebar again", () => {
+    const layoutConfig = useAppStore.getState().layoutConfig;
+    useAppStore.setState({
+      layoutConfig: { ...layoutConfig, sidebarVisible: false },
+      sidebarView: "connections",
+      sidebarCollapsed: false,
+    });
+    revealAgentRow("agent-1");
+    expect(useAppStore.getState().layoutConfig.sidebarVisible).toBe(true);
+    useAppStore.setState({ layoutConfig });
   });
 
   it("leaves an open Connections sidebar open", () => {

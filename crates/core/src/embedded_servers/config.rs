@@ -324,9 +324,9 @@ pub struct ServerState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(type = "number", optional))]
     pub waits_until_ms: Option<i64>,
-    /// When its port is taken on the agent it runs on: a port free there,
-    /// which that agent found, for the row's Use-port remedy (#9051). Desktop
-    /// only; older agents find none.
+    /// When its port is taken where it runs: a port free there, which that
+    /// agent (#9051) or this computer (#10147) found by probing, for the row's
+    /// Use-port remedy. Desktop only; older agents find none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub free_port: Option<u16>,

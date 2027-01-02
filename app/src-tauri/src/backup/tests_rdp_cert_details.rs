@@ -12,7 +12,7 @@ use crate::session::rdp_trust_store::{RdpTrustStore, TrustedCert};
 
 const RDP_FILE: &str = "rdp_known_hosts.json";
 const META_FILE: &str = "rdp_known_hosts.meta.json";
-const HOST: &str = "a.example:3389";
+const HOST: &str = "a.example";
 
 fn write(dir: &Path, file: &str, doc: &Value) {
     std::fs::write(dir.join(file), serde_json::to_string_pretty(doc).unwrap()).unwrap();

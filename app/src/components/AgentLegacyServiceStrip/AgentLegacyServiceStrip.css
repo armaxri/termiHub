@@ -47,9 +47,23 @@
   min-width: 0;
 }
 
+/* Opened, the strip stays compact so Copy command stays in a short pane
+   (10172): the explanation collapses to one line (the agent row's description
+   still says all of it) and the command scrolls in a two-line block. */
+.agent-legacy-service:has(.agent-legacy-service__command[open]) .agent-legacy-service__note {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  overflow: hidden;
+}
+
 .agent-legacy-service__command > code {
+  --agent-legacy-service-code-lines: 2;
   display: block;
   margin-top: var(--spacing-xs);
+  max-height: calc(var(--agent-legacy-service-code-lines) * 1lh);
+  overflow-y: auto;
   font-family: var(--font-mono);
   overflow-wrap: anywhere;
   user-select: text;
@@ -63,7 +77,9 @@
   gap: var(--spacing-sm);
 }
 
-@container agent-legacy-service (max-width: 279px) {
+/* The two buttons share one row while they fit (10172: stacked, they made the
+   strip too tall for a short pane); only a narrower strip stacks them. */
+@container agent-legacy-service (max-width: 219px) {
   .agent-legacy-service__actions {
     flex-direction: column-reverse;
     align-items: stretch;

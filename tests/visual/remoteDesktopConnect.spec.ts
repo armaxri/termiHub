@@ -11,6 +11,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "./visualTest";
 
+import { CHOICE_HELP_CONNECTIONS } from "./harness/choiceHelpIds";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
@@ -22,6 +23,12 @@ declare global {
 }
 
 const SESSION = "rd-visual";
+
+/**
+ * The tab opens from a saved connection, as one from the sidebar does, so the
+ * failure screens show Edit connection where the app offers it (#10129).
+ */
+const SAVED = { rdp: CHOICE_HELP_CONNECTIONS.rdp, vnc: CHOICE_HELP_CONNECTIONS.vnc } as const;
 const THEMES = ["dark", "light"] as const;
 
 test.use({ viewport: { width: 1100, height: 720 } });
@@ -41,6 +48,8 @@ async function openRdpTab(
   type: "rdp" | "vnc" = "rdp"
 ): Promise<void> {
   const scenario: VisualScenario = {
+    // Seeds the saved RDP and VNC connections the tab opens from.
+    choiceHelp: true,
     answers: {
       remote_desktop_connect: SESSION,
       // RDP offers no file side channel (#4348).
@@ -54,16 +63,16 @@ async function openRdpTab(
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator("[data-testid=sidebar]").waitFor();
   await page.evaluate(
-    ([more, t]) => {
+    ([more, t, id]) => {
       const config = {
         type: t,
         config: { host: "desk.example", port: t === "rdp" ? 3389 : 5900, username: "ana", ...more },
       };
       window.__visual.store
         .getState()
-        .addTab("desk.example", t, config, { contentType: "remote-desktop" });
+        .addTab("desk.example", t, config, { contentType: "remote-desktop", connectionId: id });
     },
-    [extra, type] as const
+    [extra, type, SAVED[type]] as const
   );
   await page.waitForFunction(() =>
     (window.__VISUAL_INVOKED__ ?? []).includes("remote_desktop_connect")
@@ -251,6 +260,8 @@ test("a rejected certificate says so once and offers to review it", async ({ pag
   await expect(error).not.toContainText("sha256:AbCd");
   await expect(page.locator("[data-testid=remote-desktop-retry]")).toHaveCount(0);
   await expect(page.locator("[data-testid=remote-desktop-review-certificate]")).toBeFocused();
+  // The hint's "or edit the connection" has its button (#10129).
+  await expect(error.getByRole("button", { name: "Edit connection" })).toBeVisible();
   await shoot(page, "certificate-rejected", "remote-desktop-overlay-error");
 });
 

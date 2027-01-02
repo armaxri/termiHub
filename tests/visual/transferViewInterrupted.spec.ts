@@ -4,8 +4,11 @@
  * was not tried yet, and offers Continue and Stop. Stop ends it with a summary
  * that counts what was copied, what failed and what was not tried.
  *
+ * #10182: the destination folder is read-only, so the rest will fail too:
+ * Stop leads and the toast says so. The summary after Stop offers Try again.
+ *
  * Three remote files are copied onto this computer over a byte-based session
- * whose download refuses, at 1280x768 and 800x600, dark and light.
+ * whose download refuses, at 1280x800 and 800x600, dark and light.
  * Screenshots land in screens/transfer-view-interrupted/ for human review.
  */
 
@@ -115,7 +118,7 @@ async function openPaired(page: Page, theme: string): Promise<void> {
 }
 
 for (const viewport of [
-  { width: 1280, height: 768 },
+  { width: 1280, height: 800 },
   { width: 800, height: 600 },
 ]) {
   const size = `${viewport.width}x${viewport.height}`;
@@ -141,6 +144,11 @@ for (const viewport of [
       const interrupted = tid(page, "transfer-batch-interrupted");
       await expect(interrupted).toContainText("Couldn't copy “access.log”");
       await expect(interrupted).toContainText("Not tried yet: “error.log” and “metrics.csv”.");
+      await expect(interrupted).toContainText("The rest will likely fail for the same reason.");
+      // Stop leads: the primary button, right of Continue (#10182).
+      const stopBox = await tid(page, "transfer-batch-stop").boundingBox();
+      const continueBox = await tid(page, "transfer-batch-continue").boundingBox();
+      expect(stopBox!.x).toBeGreaterThan(continueBox!.x);
       await expect(tid(page, "transfer-batch-continue")).toHaveText("Continue");
       await expect(tid(page, "transfer-batch-stop")).toHaveText("Stop");
       await shot(page, testInfo, `interrupted-${size}-${theme}`);
@@ -152,6 +160,7 @@ for (const viewport of [
       await expect(
         page.getByText("1 failed: “access.log”. 2 not tried: “error.log” and “metrics.csv”.")
       ).toBeVisible();
+      await expect(tid(page, "transfer-batch-try-again")).toHaveText("Try again");
       await shot(page, testInfo, `stopped-${size}-${theme}`);
     });
   }

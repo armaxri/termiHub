@@ -10,6 +10,13 @@
  * - Settings ▸ General lists the crash reports by date and version, with
  *   "View report".
  *
+ * And for a remote agent (#10134), at 800x600 and 1280x800 in dark and light:
+ *
+ * - the notice that an agent crashed since it was last connected;
+ * - the viewer listing the agent's crash reports (its row's "Crash reports…"),
+ *   and one of them opened from that list, its title naming the agent
+ *   (#10171), as it does opened from the notice.
+ *
  * Screenshots land in `test-results/screens/crash-recovery/`.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts tests/visual/crashRecovery.spec.ts --workers=1`.
@@ -20,6 +27,7 @@ import { join } from "node:path";
 import { expect, test, type Page } from "./visualTest";
 
 import type { VisualHandle } from "./harness/visualHandle";
+import { parkPointer } from "./parkPointer";
 import { auditLayout } from "./layoutAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
@@ -151,4 +159,111 @@ for (const theme of THEMES) {
       await list.screenshot({ path: join(DIR, `general-list--${theme}.png`) });
     });
   });
+}
+
+const AGENT = "agent-lab";
+const AGENT_NAME = "Raspberry Pi in the lab behind the office firewall";
+/** The agent's report: the same shape, written by the agent on its host. */
+const AGENT_REPORT = REPORT.replace("app:       termihub", "app:       termihub-agent").replace(
+  "src/terminal/manager.rs:212:9",
+  "src/session/manager.rs:88:14"
+);
+const AGENT_REPORTS = [
+  { name: NAME, size: 3_412 },
+  { name: "crash-20261219T071503Z-977.txt", size: 2_980 },
+];
+
+/** Boot with the lab agent's crash reports and, with `notice`, its new-crash notice. */
+async function bootAgent(page: Page, theme: string, notice: boolean): Promise<void> {
+  await page.addInitScript(
+    (s) => {
+      window.__VISUAL_SCENARIO__ = s;
+    },
+    {
+      populated: true,
+      answers: {
+        get_agent_crash_notices: notice ? [{ agentId: AGENT, name: NAME, newCount: 2 }] : [],
+        list_agent_crash_reports: [{ agentId: AGENT, supported: true, reports: AGENT_REPORTS }],
+        read_agent_crash_report: AGENT_REPORT,
+      },
+    }
+  );
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator(id("sidebar")).waitFor();
+  await page.evaluate((t) => {
+    const store = window.__visual.store.getState() as unknown as {
+      sidebarView: string;
+      setSidebarView(view: string): void;
+    };
+    if (store.sidebarView !== "connections") store.setSidebarView("connections");
+    window.__visual.applyTheme(t);
+  }, theme);
+}
+
+for (const viewport of [
+  { width: 800, height: 600 },
+  { width: 1280, height: 800 },
+]) {
+  const size = `${viewport.width}x${viewport.height}`;
+  for (const theme of ["dark", "light"]) {
+    test.describe(`agent crash reports ${size} ${theme} (#10134)`, () => {
+      test.use({ viewport });
+
+      test("the agent crash notice names the agent and the new reports", async ({ page }) => {
+        await bootAgent(page, theme, true);
+        const notice = page.locator(id(`agent-crash-notice-${AGENT}`));
+        await expect(notice).toBeVisible();
+        await expect(notice).toContainText(
+          `Agent “${AGENT_NAME}” crashed since it was last connected.`
+        );
+        await expect(notice).toContainText("2 new crash reports were saved on that host.");
+        await expect(page.locator(id(`agent-crash-notice-view-${AGENT}`))).toHaveText(
+          "View report"
+        );
+        await parkPointer(page);
+        await settle(page);
+        await audit(page, id(`agent-crash-notice-${AGENT}`));
+        await page.screenshot({ path: join(DIR, `agent-notice--${size}--${theme}.png`) });
+
+        // #10171: opened from the notice, the report names its agent in the title.
+        await page.locator(id(`agent-crash-notice-view-${AGENT}`)).click();
+        await expect(page.locator(".ui-modal__title")).toHaveText(
+          `Crash report — ${AGENT_NAME} — Dec 24, 2026, 6:02 PM`
+        );
+      });
+
+      test("the viewer lists the agent's reports by date", async ({ page }) => {
+        await bootAgent(page, theme, false);
+        await page.locator(id(`agent-more-${AGENT}`)).focus();
+        await page.keyboard.press("Enter");
+        await page.locator(id(`agent-crash-reports-${AGENT}`)).click();
+        const viewer = page.locator(id("crash-report-viewer"));
+        await expect(viewer).toContainText(`Crash reports — ${AGENT_NAME}`);
+        await expect(page.locator(id("agent-crash-reports-summary"))).toHaveText(
+          `2 crash reports on ${AGENT_NAME}'s host. Nothing was sent anywhere.`
+        );
+        await expect(page.locator(id(`agent-crash-report-time-${NAME}`))).toContainText(
+          "Dec 24, 2026, 6:02 PM"
+        );
+        await parkPointer(page);
+        await settle(page);
+        await audit(page, id("crash-report-viewer"));
+        await page.screenshot({ path: join(DIR, `agent-list--${size}--${theme}.png`) });
+
+        // A report opened from the list: the same viewer, read over the connection.
+        await page.locator(id(`agent-crash-report-view-${NAME}`)).click();
+        // #10171: the title names the agent the report is from.
+        await expect(page.locator(".ui-modal__title")).toHaveText(
+          `Crash report — ${AGENT_NAME} — Dec 24, 2026, 6:02 PM`
+        );
+        await expect(viewer).toContainText("A crash report from a connected agent");
+        await expect(page.locator(id("crash-report-viewer-build"))).toBeVisible();
+        await parkPointer(page);
+        await settle(page);
+        await audit(page, id("crash-report-viewer"));
+        await page.screenshot({ path: join(DIR, `agent-report--${size}--${theme}.png`) });
+      });
+    });
+  }
 }

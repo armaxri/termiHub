@@ -6,6 +6,11 @@ import { createRoot, Root } from "react-dom/client";
 import { expectInfoIcon, expectNoIcon, expectOwnStatusRow } from "@/test/editorFootStatus";
 
 const { openFolder } = vi.hoisted(() => ({ openFolder: vi.fn() }));
+const platform = vi.hoisted(() => ({ current: "linux" as "linux" | "macos" | "windows" }));
+vi.mock("@/utils/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/utils/platform")>()),
+  getPlatform: () => platform.current,
+}));
 vi.mock("@/services/nativeDialog", () => ({ open: openFolder }));
 vi.mock("@/services/embeddedServerApi", () => ({
   listNetworkInterfaces: vi.fn(() =>
@@ -60,7 +65,6 @@ import {
   seedSingleTab,
 } from "@/test/formDraftMove";
 import { seedLayoutState } from "@/test/layoutState";
-import { leaveField } from "@/test/leaveField";
 import { withTooltip } from "@/test/tooltip";
 import type { EmbeddedServerConfig, ServerStatus } from "@/types/embeddedServer";
 import type { ServerEditorMeta, TerminalTab } from "@/types/terminal";
@@ -283,16 +287,21 @@ describe("a new one", () => {
     expect((field("port") as HTMLInputElement).value).toBe("");
   });
 
-  it("takes the chosen folder, and its name when there is none yet", async () => {
+  it("takes the chosen folder, and is named after it until a name is typed (#10150)", async () => {
     await render();
     openFolder.mockResolvedValueOnce("C:\\share\\Firmware files\\");
     await press("root-choose");
     expect(openFolder).toHaveBeenCalledWith({ directory: true, multiple: false });
     expect((field("root") as HTMLInputElement).value).toBe("C:\\share\\Firmware files\\");
-    expect((field("name") as HTMLInputElement).value).toBe("Firmware files");
+    const name = () => field("name") as HTMLInputElement;
+    expect(name().value).toBe("");
+    expect(name().placeholder).toBe("Firmware files");
+    expect(byTestId("server-editor")?.textContent).toContain(
+      "Named after the folder until you type a name."
+    );
     openFolder.mockResolvedValueOnce("/srv/other");
     await press("root-choose");
-    expect((field("name") as HTMLInputElement).value).toBe("Firmware files");
+    expect(name().placeholder).toBe("other");
     openFolder.mockResolvedValueOnce(null);
     await press("root-choose");
     expect((field("root") as HTMLInputElement).value).toBe("/srv/other");
@@ -300,12 +309,57 @@ describe("a new one", () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 
-  it("is called like a typed folder when the user leaves the field", async () => {
+  it("follows a typed folder while no name is typed, and saves it (#10150)", async () => {
     await render();
     type("root", "/srv/fw");
-    expect((field("name") as HTMLInputElement).value).toBe("");
-    leaveField(field("root")!);
-    expect((field("name") as HTMLInputElement).value).toBe("fw");
+    const name = () => field("name") as HTMLInputElement;
+    expect(name().value).toBe("");
+    expect(name().placeholder).toBe("fw");
+    type("root", "/srv/images");
+    expect(name().placeholder).toBe("images");
+    await press("save");
+    expect(saved().name).toBe("images");
+  });
+
+  it("keeps a typed name, and brings the folder's back when it is cleared (#10150)", async () => {
+    await render();
+    type("root", "/srv/fw");
+    type("name", "Firmware");
+    type("root", "/srv/images");
+    expect((field("name") as HTMLInputElement).value).toBe("Firmware");
+    expect(byTestId("server-editor")?.textContent).not.toContain("Named after the folder");
+    type("name", "");
+    expect((field("name") as HTMLInputElement).placeholder).toBe("images");
+  });
+
+  it("is named uniquely among the other services (#10150)", async () => {
+    seed([DOCS, { ...DOCS, id: "srv-2", name: "fw" }]);
+    act(() =>
+      useAppStore.setState({
+        tunnels: [
+          {
+            id: "t-1",
+            name: "FW 2",
+            sshConnectionId: "ssh-1",
+            tunnelType: { type: "dynamic", config: { localHost: "127.0.0.1", localPort: 1080 } },
+            autoStart: false,
+            reconnectOnDisconnect: false,
+          },
+        ],
+      })
+    );
+    await render();
+    type("root", "/srv/fw");
+    expect((field("name") as HTMLInputElement).placeholder).toBe("fw 3");
+    await press("save");
+    expect(saved().name).toBe("fw 3");
+  });
+
+  it("of a saved one is not counted against itself (#10150)", async () => {
+    seed([{ ...DOCS, name: "docs" }]);
+    await render({ serverId: DOCS.id });
+    type("name", "");
+    expect((field("name") as HTMLInputElement).placeholder).toBe("docs");
   });
 
   it("can be changed to another kind, which keeps what was chosen", async () => {
@@ -527,7 +581,8 @@ describe("a folder shared from the file browser (slice 12)", () => {
   it("asks who and what, for this session only", async () => {
     await render({ serverType: "ftp", folder: "/home/ann/Builds" });
     expect((field("root") as HTMLInputElement).value).toBe("/home/ann/Builds");
-    expect((field("name") as HTMLInputElement).value).toBe("Builds");
+    expect((field("name") as HTMLInputElement).value).toBe("");
+    expect((field("name") as HTMLInputElement).placeholder).toBe("Builds");
     // Who can open it is asked, never preset: a share is for someone else (#6117).
     expect(checked("bind-here")).toBe("false");
     expect(checked("bind-network")).toBe("false");
@@ -644,6 +699,48 @@ describe("its port", () => {
     );
     await render({ serverType: "http" }, "tab-2");
     expect(byTestId("server-dialog-tftp-port")).toBeNull();
+  });
+});
+
+describe("a port below 1024 (#10149)", () => {
+  afterEach(() => {
+    platform.current = "linux";
+  });
+  const privileged = () => byTestId("server-dialog-port-privileged");
+
+  it("is a warning on Linux, and Save still saves it", async () => {
+    await render({ serverType: "http" });
+    expect(privileged()).toBeNull();
+    type("port", "80");
+    expect(privileged()?.getAttribute("data-tone")).toBe("warning");
+    expect(privileged()?.textContent).toBe(
+      "On Linux, only an administrator may open a port below 1024: start termiHub so, or allow it (CAP_NET_BIND_SERVICE)."
+    );
+    type("root", "/srv/docs");
+    await press("save");
+    expect(saved()).toMatchObject({ port: 80 });
+  });
+
+  it("warns a TFTP server on 69 too, once, beside what devices ask", async () => {
+    await render({ serverType: "tftp" });
+    type("port", "69");
+    expect(privileged()).not.toBeNull();
+    expect(byTestId("server-dialog-tftp-port")?.textContent).toBe(
+      "Devices ask on this port by default."
+    );
+  });
+
+  it("is not warned of on an agent, nor on macOS or Windows", async () => {
+    await render({ serverType: "http" });
+    type("port", "80");
+    await act(async () => byTestId("pick-agent")!.click());
+    expect(privileged()).toBeNull();
+    for (const other of ["macos", "windows"] as const) {
+      platform.current = other;
+      await render({ serverType: "http" }, `tab-${other}`);
+      type("port", "80");
+      expect(privileged(), other).toBeNull();
+    }
   });
 });
 
@@ -1282,5 +1379,39 @@ describe("the unsaved-changes prompt when it cannot save", () => {
     await press("cancel");
     expect(byTestId("unsaved-changes-save-blocked")).toBeNull();
     expect(byTestId("unsaved-changes-save-and-close")!.hasAttribute("aria-disabled")).toBe(false);
+  });
+});
+
+describe("opened at who can open it (#10161)", () => {
+  const scrolled = vi.fn();
+  const inGroup = () => field("bind-host")!.contains(document.activeElement);
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = scrolled;
+    useEditorViews.setState({ views: {}, focus: {} });
+  });
+  afterEach(() => useEditorViews.setState({ views: {}, focus: {} }));
+
+  it("lands on the chosen option of the group, not on the folder", async () => {
+    seed([DOCS]);
+    act(() => useEditorViews.getState().show("srv-1", "settings", "who"));
+    await render({ serverId: "srv-1" });
+    expect(inGroup()).toBe(true);
+    expect(document.activeElement).toBe(field("bind-here"));
+    expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
+    expect(scrolled).toHaveBeenCalledWith({ block: "center" });
+    expect(useEditorViews.getState().focus).toEqual({});
+  });
+
+  it("goes there from its Activity; opened plainly it starts at the folder", async () => {
+    seed([DOCS]);
+    act(() => useEditorViews.getState().show("srv-1", "activity"));
+    await render({ serverId: "srv-1" });
+    act(() => useEditorViews.getState().show("srv-1", "settings", "who"));
+    await flushAsync();
+    expect(inGroup()).toBe(true);
+    act(() => root.unmount());
+    root = createRoot(container);
+    await render({ serverId: "srv-1" });
+    expect(document.activeElement).toBe(field("root"));
   });
 });

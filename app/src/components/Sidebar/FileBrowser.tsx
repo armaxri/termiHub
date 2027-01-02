@@ -1339,6 +1339,13 @@ export function FileBrowser() {
   // The empty space's menu opens that field once it has closed: opened at
   // once, the menu's focus return would end it.
   const emptyMenu = useMenuAfterClose();
+  const sessionFileBrowserId = useAppStore((s) => s.sessionFileBrowserId);
+  // Where a move, rename, permissions or owner change here runs, for its
+  // Undo (#9600, #10181).
+  const undoPlace = useMemo(
+    () => fileUndoPlace(mode, sessionFileBrowserId),
+    [mode, sessionFileBrowserId]
+  );
   // Change permissions, Change owner and Create symlink, as the transfer
   // panes run them (#9610). Only this computer looks up names (#8318).
   const attributeDialogs = useFileAttributeDialogs({
@@ -1347,6 +1354,8 @@ export function FileBrowser() {
     createSymlink,
     acceptsNames: mode === "local",
     onFailure: showFileOpFailure,
+    undoPlace,
+    onUndone: refresh,
   });
   const openAttributeDialog = attributeDialogs.open;
   const [moveToRequest, setMoveToRequest] = useState<MoveToRequest | null>(null);
@@ -1469,13 +1478,6 @@ export function FileBrowser() {
       else goForward();
     },
     [goBack, goForward, resetNavState]
-  );
-
-  const sessionFileBrowserId = useAppStore((s) => s.sessionFileBrowserId);
-  // Where a move or rename here runs, for its Undo (#9600).
-  const undoPlace = useMemo(
-    () => fileUndoPlace(mode, sessionFileBrowserId),
-    [mode, sessionFileBrowserId]
   );
 
   const handleBrowserKeyDown = useCallback(

@@ -33,9 +33,26 @@ function isPermanentKind(kind: FileOpFailureKind): kind is keyof typeof KIND_HIN
  */
 export function permanentFailureHint(
   error: string,
-  { permission = false, kind }: { permission?: boolean; kind?: FileOpFailureKind } = {}
+  options: { permission?: boolean; kind?: FileOpFailureKind } = {}
 ): string | null {
-  if (kind && kind !== "other") return isPermanentKind(kind) ? KIND_HINTS[kind] : null;
+  const cause = permanentFailureCause(error, options);
+  return cause === null ? null : KIND_HINTS[cause];
+}
+
+/** A cause that will not go away by itself, as {@link permanentFailureCause} names it. */
+export type PermanentFailureCause = keyof typeof KIND_HINTS;
+
+/**
+ * Which cause that will not go away by itself `error` names (no permission,
+ * no free space, a missing path), or `null` for one Retry may fix. The one
+ * reading behind {@link permanentFailureHint}, for a surface that acts on the
+ * cause itself (a batch whose destination is full fails every item, #10182).
+ */
+export function permanentFailureCause(
+  error: string,
+  { permission = false, kind }: { permission?: boolean; kind?: FileOpFailureKind } = {}
+): PermanentFailureCause | null {
+  if (kind && kind !== "other") return isPermanentKind(kind) ? kind : null;
   const text = error.toLowerCase();
   if (
     permission ||
@@ -43,13 +60,11 @@ export function permanentFailureHint(
       text
     )
   ) {
-    return KIND_HINTS.permission_denied;
+    return "permission_denied";
   }
-  if (/no space|disk full|quota exceeded|enospc|edquot/.test(text)) {
-    return KIND_HINTS.disk_full;
-  }
+  if (/no space|disk full|quota exceeded|enospc|edquot/.test(text)) return "disk_full";
   if (/no such file|not found|does not exist|no longer exists|enoent/.test(text)) {
-    return KIND_HINTS.not_found;
+    return "not_found";
   }
   return null;
 }

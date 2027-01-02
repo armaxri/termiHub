@@ -3,8 +3,9 @@ import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { AppWindow, Highlighter, LineChart, ListTree, Pause, Puzzle, X } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntries";
-import { needsLook } from "@/utils/serviceRows";
+import { needsLook, standaloneServiceNames } from "@/utils/serviceRows";
 import { showServicesView } from "@/components/ServicesSidebar/servicesView";
+import { serviceToShow, showService } from "@/components/ServicesSidebar/showService";
 import { useAppStore, getActiveTab, monitorKeyForTab } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { agentIdOfConfig } from "@/utils/agentFeatures";
@@ -555,7 +556,9 @@ function HighlightingIndicator() {
 }
 
 /**
- * How many services run, tunnels and file servers alike (#6063). Opens the
+ * How many services run, tunnels and file servers alike (#6063). A click shows
+ * the first service that needs a look or reconnects ({@link showService},
+ * #10148), as the Agents and Plugins chips show theirs; with none it opens the
  * Services view, and leaves it open.
  */
 function ServicesIndicator() {
@@ -595,7 +598,11 @@ function ServicesIndicator() {
     kinds.length > 0 || reconnecting.length === 1
       ? [kinds.length > 0 && `${kinds.join(" and ")} running`, lost, ...looks].filter(Boolean)
       : text.split(" · ");
-  const label = `${says.join(", ")} — click to open Services`;
+  const lookAt = serviceToShow(models);
+  // A hop by its parent's name, as it stands alone (#8789).
+  const lookName = lookAt && (standaloneServiceNames(entries).get(lookAt.id) ?? lookAt.name);
+  const click = lookAt ? `click to show “${lookName}”` : "click to open Services";
+  const label = `${says.join(", ")} — ${click}`;
   // The attention dot (#6901): red for an error, amber for what is in doubt,
   // waits or reconnects (#7091).
   const marked = [...attention, ...reconnecting].map((model) => model.health);
@@ -608,7 +615,7 @@ function ServicesIndicator() {
         aria-label={label}
         data-testid="services-indicator"
         data-status-warning={looks.length > 0 ? "true" : undefined}
-        onClick={showServicesView}
+        onClick={() => (lookAt ? showService(lookAt.id) : showServicesView())}
       >
         <StatusBarCount
           icon={<MEANING_ICONS.service size={ICON_SIZE.xs} />}

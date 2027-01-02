@@ -25,7 +25,7 @@ export function usePaletteServiceStep(): PaletteServiceStep {
         ? useAppStore.getState().tunnels.find((item) => item.id === model.id)?.sshConnectionId
         : undefined;
       return run(model, step, {
-        edit: (id) => openServiceEditor(kind, id, "settings"),
+        edit: (id, field) => openServiceEditor(kind, id, "settings", field),
         listenOn: tunnel ? tunnelUsePort : serverUsePort,
         sshConnectionId,
         // Applies the saved changes (#6774), as its row's Restart does.
