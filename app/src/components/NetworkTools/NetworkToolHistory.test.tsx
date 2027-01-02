@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { save } from "@tauri-apps/plugin-dialog";
-import { writeTextFile } from "@tauri-apps/plugin-fs";
+import { saveExportFile } from "@/services/api";
 import type { NetworkToolRun } from "@/types/network";
 import { flushPendingDeletes } from "@/utils/undoableDelete";
 import { tooltipOf, withTooltip } from "@/test/tooltip";
@@ -27,7 +27,10 @@ vi.mock("@/store/useProjectedAgents", () => ({
 }));
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ save: vi.fn() }));
-vi.mock("@tauri-apps/plugin-fs", () => ({ writeTextFile: vi.fn() }));
+vi.mock("@/services/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/api")>()),
+  saveExportFile: vi.fn(),
+}));
 
 import { useNetworkToolHistoryStore } from "@/store/networkToolHistoryStore";
 import { NetworkToolHistory } from "./NetworkToolHistory";
@@ -164,13 +167,13 @@ describe("NetworkToolHistory", () => {
 
     await act(async () => q("network-history-export")!.click());
     await flush();
-    const json = vi.mocked(writeTextFile).mock.calls[0][1] as string;
+    const json = vi.mocked(saveExportFile).mock.calls[0][1] as string;
     expect(JSON.parse(json)).toEqual([pingRun]);
 
     await act(async () => q("network-history-row")!.click());
     await act(async () => q("network-run-detail-export-csv")!.click());
     await flush();
-    expect(vi.mocked(writeTextFile).mock.calls[1][1]).toBe("seq,latency_ms\n1,11\n2,13\n");
+    expect(vi.mocked(saveExportFile).mock.calls[1][1]).toBe("seq,latency_ms\n1,11\n2,13\n");
   });
 
   it("draws each status as the automation history's outcome mark and word (#9716)", async () => {

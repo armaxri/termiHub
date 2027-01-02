@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { save } from "@tauri-apps/plugin-dialog";
-import { writeTextFile } from "@tauri-apps/plugin-fs";
+import { saveExportFile } from "@/services/api";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { toast } from "@/components/ui";
 import { onPingComplete, onPingResult } from "@/services/networkApi";
@@ -40,7 +40,10 @@ vi.mock("./LatencyChart", () => ({
   },
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ save: vi.fn() }));
-vi.mock("@tauri-apps/plugin-fs", () => ({ writeTextFile: vi.fn() }));
+vi.mock("@/services/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/api")>()),
+  saveExportFile: vi.fn(),
+}));
 // A small memory cap so the cap path can be reached in a unit test.
 vi.mock("./pingReplies", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./pingReplies")>()),
@@ -106,7 +109,7 @@ async function exportCsv(): Promise<string> {
     q("ping-export")!.click();
   });
   await flush();
-  return vi.mocked(writeTextFile).mock.calls[0][1] as string;
+  return vi.mocked(saveExportFile).mock.calls[0][1] as string;
 }
 
 async function copyText(): Promise<string> {

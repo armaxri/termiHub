@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { save } from "@tauri-apps/plugin-dialog";
-import { writeTextFile } from "@tauri-apps/plugin-fs";
+import { saveExportFile } from "@/services/api";
 import { onSweepResult } from "@/services/networkApi";
 import { PingSweepPanel } from "./PingSweepPanel";
 
@@ -23,10 +23,13 @@ vi.mock("@/services/networkApi", () => ({
 }));
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ save: vi.fn() }));
-vi.mock("@tauri-apps/plugin-fs", () => ({ writeTextFile: vi.fn() }));
+vi.mock("@/services/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/api")>()),
+  saveExportFile: vi.fn(),
+}));
 
 const mockedSave = vi.mocked(save);
-const mockedWriteTextFile = vi.mocked(writeTextFile);
+const mockedSaveExportFile = vi.mocked(saveExportFile);
 
 let container: HTMLDivElement;
 let root: Root;
@@ -85,9 +88,10 @@ describe("PingSweepPanel — export and status", () => {
     expect(mockedSave).toHaveBeenCalledWith(
       expect.objectContaining({ defaultPath: "ping-sweep-10.0.0.0_30.csv" })
     );
-    expect(mockedWriteTextFile).toHaveBeenCalledWith(
+    expect(mockedSaveExportFile).toHaveBeenCalledWith(
       "/tmp/ping-sweep.csv",
-      "host,hostname,latency_ms\n10.0.0.1,,3\n10.0.0.2,nas.local,7\n"
+      "host,hostname,latency_ms\n10.0.0.1,,3\n10.0.0.2,nas.local,7\n",
+      { private: false, plainText: true }
     );
   });
 

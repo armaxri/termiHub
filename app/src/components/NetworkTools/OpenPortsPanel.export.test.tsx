@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { save } from "@tauri-apps/plugin-dialog";
-import { writeTextFile } from "@tauri-apps/plugin-fs";
+import { saveExportFile } from "@/services/api";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 
 import { toast } from "@/components/ui";
@@ -22,7 +22,10 @@ vi.mock("@/services/networkApi", () => ({
 }));
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ save: vi.fn() }));
-vi.mock("@tauri-apps/plugin-fs", () => ({ writeTextFile: vi.fn() }));
+vi.mock("@/services/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/api")>()),
+  saveExportFile: vi.fn(),
+}));
 
 const PORTS = [
   { protocol: "TCP" as const, localAddr: "0.0.0.0:22", pid: 412, process: "sshd" },
@@ -126,9 +129,10 @@ describe("OpenPortsPanel — export, copy and row menu (#9808)", () => {
     await click("open-ports-export");
 
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: "open-ports.csv" }));
-    expect(writeTextFile).toHaveBeenCalledWith(
+    expect(saveExportFile).toHaveBeenCalledWith(
       "/tmp/open-ports.csv",
-      "protocol,local_addr,pid,process\nTCP,127.0.0.1:5432,1881,postgres\n"
+      "protocol,local_addr,pid,process\nTCP,127.0.0.1:5432,1881,postgres\n",
+      { private: false, plainText: true }
     );
   });
 
