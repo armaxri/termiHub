@@ -1297,9 +1297,6 @@ for (const viewport of WINDOWS) {
         );
         await expect(page.locator(id("keybinding-collision-toggle-sidebar"))).toBeVisible();
         await note.scrollIntoViewIfNeeded();
-        // Back to the left edge, where the page opens: the row is wider than
-        // the 800px window once it has Reset to default (#10220).
-        await page.locator(".settings-panel__content").evaluate((el) => (el.scrollLeft = 0));
         await shot(page, "keyboard--collision");
       });
 
