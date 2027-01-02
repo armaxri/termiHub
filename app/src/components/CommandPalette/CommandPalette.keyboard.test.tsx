@@ -123,6 +123,38 @@ describe("CommandPalette", () => {
     expect(useAppStore.getState().commandPaletteOpen).toBe(true);
   });
 
+  it("runs a blocked command's way on on Enter and closes (#10258)", () => {
+    const openSettingsTab = vi.fn();
+    setStore({ openSettingsTab });
+    typeInto("go to previous command");
+    keydown("Home");
+    expect(activeLabel()).toBe("Go to previous command");
+    // A screen reader hears why it is off, and what Enter does instead.
+    expect(
+      document.querySelector('[data-testid="command-palette-unavailable"]')?.textContent
+    ).toMatch(
+      /^Go to previous command: This shell sends no command marks\..*Enter: open settings$/
+    );
+    keydown("Enter");
+    expect(openSettingsTab).toHaveBeenCalledWith(expect.objectContaining({ category: "terminal" }));
+    expect(useAppStore.getState().commandPaletteOpen).toBe(false);
+  });
+
+  it("runs a blocked command's way on on click (#10258)", () => {
+    const openSettingsTab = vi.fn();
+    setStore({ openSettingsTab });
+    typeInto("go to previous command");
+    act(() => {
+      document
+        .querySelector<HTMLElement>(
+          '[data-testid="command-palette-item-command:jump-prev-prompt"]'
+        )!
+        .click();
+    });
+    expect(openSettingsTab).toHaveBeenCalledTimes(1);
+    expect(useAppStore.getState().commandPaletteOpen).toBe(false);
+  });
+
   it("runs an available context command on Enter and closes", () => {
     // Give the active panel a focused terminal so Find in terminal has a target.
     act(() => {
