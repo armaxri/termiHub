@@ -59,7 +59,7 @@ export function HostQueryActionButtons({
         onClick={onSaveAsNew}
         data-testid={`${testIdPrefix}-save`}
       >
-        {t("sidebar.noResults.saveAsNew")}
+        {t("connection.action.saveAsNew")}
       </Button>
     </>
   );

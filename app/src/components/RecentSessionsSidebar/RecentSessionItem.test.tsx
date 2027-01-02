@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { RecentSessionItem } from "./RecentSessionItem";
+import { t } from "@/i18n/catalog";
 import { withTooltip } from "@/test/tooltip";
 import type { SessionHistoryEntry } from "@/types/sessionHistory";
 import {
@@ -154,10 +155,17 @@ describe("RecentSessionItem", () => {
       "Connect in new panel",
       "---",
       "Pin to top",
-      "Save as connection…",
+      "Save as new connection…",
       "Copy connection string",
       "---",
       "Remove from history",
     ]);
+  });
+
+  it("labels Save as new connection… as the palette and searches do (#10297)", () => {
+    render(entry());
+    const row = query(`recent-session-${KEY}`)!;
+    expect(entriesByRightClick(row)).toContain(t("connection.action.saveAsNew"));
+    expect(t("connection.action.saveAsNew")).toBe("Save as new connection…");
   });
 });

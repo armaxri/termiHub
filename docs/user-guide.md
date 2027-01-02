@@ -939,9 +939,9 @@ Open the **Recent sessions** view in the Activity Bar.
   **Settings → Keyboard**; it opens this view with the field focused.
 - **Double-click** an entry (or press Enter, or click its Connect button) to reconnect; a single
   click only selects it. **Right-click** for Connect, Connect in new panel, Pin to top / Unpin,
-  **Save as connection…**, Copy connection string and Remove from history. Use the search field
+  **Save as new connection…**, Copy connection string and Remove from history. Use the search field
   to filter the list.
-- **Save as connection…** opens the connection editor, filled in from the entry (type, host,
+- **Save as new connection…** opens the connection editor, filled in from the entry (type, host,
   port, user, sign-in method and key path). Saving it creates the connection; the history entry
   stays, and its tooltip says **Saved as a connection**.
 - With no history yet, the view offers **Quick connect…** and **New connection** while you have
