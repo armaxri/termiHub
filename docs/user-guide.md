@@ -787,20 +787,25 @@ that a command printed, so treat it like the session itself.
   right-click menu, which logs that terminal (or bind a shortcut to **Log session output**). A notice names the transcript and offers
   **Show in folder** (worded **Reveal in Finder** or **Show in File Explorer** on those systems).
   While it runs, the toolbar shows a **Stop logging** chip, whose tooltip names the file; click it
-  to stop. The toolbar-started log prefixes each line with a timestamp.
+  to stop. Each line gets a timestamp when the connection's **Timestamp each line** is on. If
+  logging cannot start, a notice says why and offers **Retry**.
 - **See which terminals log** — every logging terminal carries a scroll mark on its tab, also
   while another tab is shown. Click the mark and choose **Stop logging output** in its menu, or
   clear **Log session output** under **Session ▸** in the tab's menu, to stop.
 - **Stop and find the file** — when logging stops, a notice names the saved transcript with
-  **Open** (in termiHub's editor) and **Show in folder**. **Open transcripts folder** under
-  **Settings → Terminal → Session transcripts** opens the `sessions` folder at any time.
+  **Open** (in termiHub's editor) and **Show in folder**. If writing failed during the session,
+  the notice is a warning that names the time from which output is missing. Each notice replaces
+  the last one about the same log. **Settings → Terminal → Session transcripts** shows the
+  `sessions` folder's path, and **Open transcripts folder** opens it at any time.
 - **When writing fails** — if the transcript can no longer be written (the disk is full, the file
   was deleted), termiHub says so within a couple of seconds, on whichever tab you are. The chip
   reads **Stop logging (writes failing)** and the tab's mark turns red until writes succeed again;
-  output printed meanwhile is missing from the file.
+  output printed meanwhile is missing from the file. The notice offers **Stop logging** and
+  **Show in folder**.
 - **Log a connection every time** — turn on **Log session output** in the connection's terminal
-  settings. Each connect then starts a new transcript, and the tab is marked as for a manual log;
-  **Timestamp each line** adds the time to each line.
+  settings. Each connect then starts a new transcript, and the tab is marked as for a manual log.
+  If the automatic start fails, a notice says why and offers **Retry**. **Timestamp each line**
+  adds the time to each line, in manual and automatic logs alike.
 - **Where it goes** — new transcripts are named `<connection>-<YYYYMMDD-HHMMSS>.log` and saved in
   the `sessions` folder of the log folder (see
   [Logs and troubleshooting](logs-and-troubleshooting.md#the-persistent-log-file)). A transcript
