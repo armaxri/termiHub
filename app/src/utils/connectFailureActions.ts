@@ -35,13 +35,15 @@ export function closeTabById(tabId: string): void {
 /**
  * The editor focus request for a failure of `kind` on a `family` connection:
  * the field that most likely needs fixing (#5183, #6589), with the keys to try
- * when the form does not show it.
+ * when the form does not show it. `settings`, the connection's settings when
+ * known, point a rejected sign-in with no user name at Password (#10256).
  */
 export function focusRequestForFailure(
   kind: ConnectionErrorKind,
-  family: BackendFamily
+  family: BackendFamily,
+  settings?: Readonly<Record<string, unknown>>
 ): ConnectionEditorFocusRequest {
-  const [field, ...alternates] = editFieldsForFailure(kind, family);
+  const [field, ...alternates] = editFieldsForFailure(kind, family, settings);
   return {
     field: field ?? "host",
     ...(alternates.length > 0 ? { alternates } : {}),
@@ -89,9 +91,15 @@ export function editConnectionForFailure(
   kind: ConnectionErrorKind,
   family: BackendFamily = "unknown"
 ): void {
+  // Read against the saved connection, the one the editor opens (#10256).
+  const saved = currentConnectionsView().connections.find((c) => c.id === connectionId);
   useAppStore
     .getState()
-    .openConnectionEditorTab(connectionId, undefined, focusRequestForFailure(kind, family));
+    .openConnectionEditorTab(
+      connectionId,
+      undefined,
+      focusRequestForFailure(kind, family, saved?.config.config)
+    );
 }
 
 /**
@@ -111,7 +119,8 @@ export function editSessionAsConnection(
     .openConnectionEditorTab(
       "new",
       null,
-      focus ?? focusRequestForFailure(kind, backendFamilyFromSessionType(config.type)),
+      focus ??
+        focusRequestForFailure(kind, backendFamilyFromSessionType(config.type), config.config),
       editorPrefillFromSession(config)
     );
 }

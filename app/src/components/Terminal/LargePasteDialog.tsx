@@ -1,13 +1,22 @@
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { ConfirmDialog, ConfirmName } from "@/components/ui";
 import { resolveUiLocale } from "@/utils/locale";
 import {
   canPasteAsOneLine,
+  controlCharLines,
   controlCharSegments,
   countPasteLines,
   hasControlChars,
   hasLineBreak,
   LARGE_PASTE_THRESHOLD,
+  lineNumbersLabel,
   ONE_LINE_PASTE_MAX,
   pastePreview,
   pastePreviewRawLines,
@@ -62,9 +71,13 @@ function dialogText(
   target: ReactNode,
   broadcastTargetCount: number | undefined,
   locale: string,
-  multiLine: boolean
+  multiLine: boolean,
+  controlLines: number[]
 ): { title: ReactNode; message: string; confirmLabel: string } {
   if (kind === "control-chars") {
+    // A multi-line paste names the lines that hold them (#10230).
+    const where =
+      multiLine && controlLines.length > 0 ? ` on ${lineNumbersLabel(controlLines, locale)}` : "";
     const many = broadcastTargetCount !== undefined && broadcastTargetCount > 1;
     return {
       title: many ? (
@@ -72,8 +85,7 @@ function dialogText(
       ) : (
         <>Paste control characters into {target}?</>
       ),
-      message:
-        "This paste holds control characters, shown below as ␛, ^C and so on. The program may act on them instead of treating them as text: an ESC sequence can end a bracketed paste early and run the rest as commands.",
+      message: `This paste holds control characters${where}, shown below as ␛, ^C and so on. The program may act on them instead of treating them as text: an ESC sequence can end a bracketed paste early and run the rest as commands.`,
       confirmLabel: many ? `Paste to ${broadcastTargetCount} terminals` : "Paste",
     };
   }
@@ -126,8 +138,9 @@ function dialogText(
  * terminal with bracketed paste off (each line runs as it arrives, #6748), text
  * larger than the threshold, or a multi-line paste that broadcast input would
  * fan out to several terminals (#3443), or a paste holding control characters
- * (#7758). It names the line count and the receiving terminal, previews the
- * first lines with control characters shown visibly, and offers "Paste as one
+ * (#7758). It names the line count and the receiving terminal, previews every
+ * line up to a cap in a numbered, scrolling box with control characters shown
+ * visibly and their lines named (#10230), and offers "Paste as one
  * line" and "Paste without control characters".
  * Composes the shared {@link ConfirmDialog} primitive so it inherits the
  * safe-default focus/Enter wiring (Cancel focused on open) and standard footer.
@@ -152,6 +165,7 @@ export function LargePasteDialog({
   const chars = charCount.toLocaleString(locale);
   const lineCount = details ? countPasteLines(details.text) : undefined;
   const lines = lineCount !== undefined ? linesLabel(lineCount, locale) : undefined;
+  const controlLines = details ? controlCharLines(details.text) : [];
   const target = details?.targetName ? <ConfirmName text={details.targetName} /> : "this terminal";
   const kind = details?.kind;
   const isBroadcast =
@@ -163,7 +177,8 @@ export function LargePasteDialog({
     target,
     broadcastTargetCount,
     locale,
-    details ? hasLineBreak(details.text) : false
+    details ? hasLineBreak(details.text) : false,
+    controlLines
   );
   const preview =
     details && lineCount !== undefined && (lineCount > 1 || kind === "control-chars")
@@ -174,6 +189,22 @@ export function LargePasteDialog({
   const previewSegments = preview
     ? pastePreviewRawLines(details!.text).map(controlCharSegments)
     : null;
+  const gutterDigits = previewSegments ? String(previewSegments.length).length : 1;
+  const firstControlLine = preview ? controlLines[0] : undefined;
+
+  // Open the preview on the first line with a control character, so the one
+  // that raised the warning is in view (#10230). Only the box scrolls: focus
+  // stays on Cancel.
+  // The dialog mounts its body after opening, so a callback ref (not an
+  // effect) catches the box once its lines are in place.
+  const previewRef = useCallback(
+    (pre: HTMLPreElement | null) => {
+      if (!pre || firstControlLine === undefined) return;
+      const row = pre.querySelector<HTMLElement>(`[data-line="${firstControlLine}"]`);
+      if (row) pre.scrollTop = Math.max(0, row.offsetTop - pre.clientHeight / 3);
+    },
+    [firstControlLine]
+  );
   const offerOptOut = kind === "multi-line" && onDisableMultiLineWarning !== undefined;
   const optOutIfTicked = () => {
     if (offerOptOut && dontAskAgain) onDisableMultiLineWarning?.();
@@ -239,31 +270,43 @@ export function LargePasteDialog({
       {preview && (
         <>
           <pre
+            ref={previewRef}
             className="large-paste__preview"
             aria-label="Paste preview"
             data-testid="large-paste-preview"
+            style={{ "--large-paste-gutter": `${gutterDigits}ch` } as CSSProperties}
           >
-            {/* One block per line: a long line wraps, and its continuation
-                rows hang indented under it, so a wrapped line never reads as
-                two (#8498). The line break stays in the text for copying. */}
-            {previewSegments!.map((segments, i) => (
-              <span key={i} className="large-paste__line" data-testid="large-paste-preview-line">
-                {segments.map((seg, j) =>
-                  seg.control ? (
-                    <span key={j} className="large-paste__control">
-                      {seg.text}
-                    </span>
-                  ) : (
-                    <Fragment key={j}>{seg.text}</Fragment>
-                  )
-                )}
-                {i < previewSegments!.length - 1 && "\n"}
-              </span>
-            ))}
+            {/* One block per line, numbered in a gutter (#10230): a long line
+                wraps, and its continuation rows hang indented under it, so a
+                wrapped line never reads as two (#8498). The number is drawn by
+                CSS from data-line, so copying the preview copies only the
+                paste; the line break stays in the text. */}
+            {previewSegments!.map((segments, i) => {
+              const control = segments.some((seg) => seg.control);
+              return (
+                <span
+                  key={i}
+                  className={`large-paste__line${control ? " large-paste__line--control" : ""}`}
+                  data-line={i + 1}
+                  data-testid="large-paste-preview-line"
+                >
+                  {segments.map((seg, j) =>
+                    seg.control ? (
+                      <span key={j} className="large-paste__control">
+                        {seg.text}
+                      </span>
+                    ) : (
+                      <Fragment key={j}>{seg.text}</Fragment>
+                    )
+                  )}
+                  {i < previewSegments!.length - 1 && "\n"}
+                </span>
+              );
+            })}
           </pre>
           {preview.more > 0 && (
             <p className="large-paste__more" data-testid="large-paste-more">
-              …and {linesLabel(preview.more, locale)} more
+              {`…and ${preview.more.toLocaleString(locale)} more ${preview.more === 1 ? "line" : "lines"} not shown`}
             </p>
           )}
         </>

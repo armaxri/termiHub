@@ -297,6 +297,12 @@ export interface ResponsiveToolbarProps {
   leading?: React.ReactNode;
   /** Width (px) reserved for `leading` before the actions start collapsing. */
   leadingMinWidth?: number;
+  /**
+   * Optional content on its own full-width row under the strip's controls,
+   * inside the strip (#10255): e.g. the error line of a `leading` field, so
+   * the field and the "…" keep their row whether or not it shows.
+   */
+  below?: React.ReactNode;
   /** Accessible name / tooltip of the overflow trigger. Defaults to "More actions". */
   overflowLabel?: string;
   /** `data-testid` of the overflow trigger. */
@@ -331,6 +337,7 @@ export function ResponsiveToolbar({
   "aria-label": ariaLabel,
   leading,
   leadingMinWidth = 0,
+  below,
   overflowLabel = "More actions",
   overflowTestId,
   overflowMenuTestId,
@@ -419,7 +426,9 @@ export function ResponsiveToolbar({
     layout.mode === "full" ? actions : actions.filter((_, i) => i === layout.inlineIndex);
   const overflow = layout.mode === "full" ? [] : actions.filter((_, i) => i !== layout.inlineIndex);
 
-  const classes = ["ui-toolbar", className ?? ""].filter(Boolean).join(" ");
+  const classes = ["ui-toolbar", below != null ? "ui-toolbar--has-below" : "", className ?? ""]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <div
@@ -497,6 +506,7 @@ export function ResponsiveToolbar({
           </DropdownMenuContent>
         </DropdownMenuRoot>
       )}
+      {below != null && <div className="ui-toolbar__below">{below}</div>}
       {/* Invisible measuring copy of every labelled form, plus one icon-only
           button (last child). Disabled + aria-hidden so it is never focusable
           or announced; it only lends its natural widths to the layout. */}

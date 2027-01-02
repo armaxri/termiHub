@@ -332,7 +332,7 @@ export function classifyTestFailure(
     // A test's key or certificate review also ends this way when nobody
     // answered it, so the backend's words, which say which, stay available.
     raw: message,
-    fields: kind === "other" ? [] : editFieldsForFailure(kind, family),
+    fields: kind === "other" ? [] : editFieldsForFailure(kind, family, settings),
   };
 }
 

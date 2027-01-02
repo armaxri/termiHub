@@ -4,7 +4,14 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(vi.fn()) }));
 
 import { useAppStore } from "@/store/appStore";
-import { editSessionAsConnection, terminalFailureSteps } from "./connectFailureActions";
+import { setConnectionsViewForTest } from "@/store/connectionsBridge";
+import type { SavedConnection } from "@/types/connection";
+import {
+  editConnectionForFailure,
+  editSessionAsConnection,
+  focusRequestForFailure,
+  terminalFailureSteps,
+} from "./connectFailureActions";
 
 // #10235: a failed unsaved session (Quick connect, a Recent entry) offers
 // "Edit as connection…" where a saved one offers Edit connection.
@@ -64,5 +71,49 @@ describe("editSessionAsConnection (#10235)", () => {
     expect(folderId).toBeNull();
     expect(focus.field).toBe("keyPath");
     expect(prefill).toEqual(SSH);
+  });
+});
+
+// #10256: a rejected sign-in points at Password when the connection has no
+// user name (a VNC server usually signs in with a password only).
+describe("rejected sign-in focus (#10256)", () => {
+  const openConnectionEditorTab = vi.fn();
+  const VNC = { type: "vnc", config: { host: "lab-screen", port: 5900 } };
+  beforeEach(() => {
+    openConnectionEditorTab.mockReset();
+    useAppStore.setState({ openConnectionEditorTab });
+  });
+
+  it("focuses Password without a user name, Username with one", () => {
+    expect(focusRequestForFailure("auth", "vnc", VNC.config).field).toBe("password");
+    expect(focusRequestForFailure("auth", "vnc", { ...VNC.config, username: "ada" }).field).toBe(
+      "username"
+    );
+    // Nothing known about the connection: the user name, as before.
+    expect(focusRequestForFailure("auth", "vnc").field).toBe("username");
+  });
+
+  it("reads an unsaved session's user name", () => {
+    editSessionAsConnection(VNC, "auth");
+    expect(openConnectionEditorTab.mock.calls[0][2].field).toBe("password");
+  });
+
+  it("reads the saved connection's user name", () => {
+    setConnectionsViewForTest({
+      folders: [],
+      connections: [
+        { id: "vnc-1", name: "Lab", config: VNC, folderId: null },
+        {
+          id: "rdp-1",
+          name: "Build",
+          config: { type: "rdp", config: { host: "b", username: "builder" } },
+          folderId: null,
+        },
+      ] as SavedConnection[],
+    });
+    editConnectionForFailure("vnc-1", "auth", "vnc");
+    editConnectionForFailure("rdp-1", "auth", "rdp");
+    expect(openConnectionEditorTab.mock.calls[0][2].field).toBe("password");
+    expect(openConnectionEditorTab.mock.calls[1][2].field).toBe("username");
   });
 });

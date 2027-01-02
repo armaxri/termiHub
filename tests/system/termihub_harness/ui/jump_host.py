@@ -27,7 +27,7 @@ def jump_host_field_testid(field: str, index: int = 0) -> str:
 class JumpHostUi(HarnessMixin):
     """Create SSH connections that reach their target through a bastion hop."""
 
-    #: The "Connect through a jump host" checkbox of the Jump Host section.
+    #: The "Connect through a jump host" switch of the Jump Host section.
     JUMP_HOST_ENABLED = "jump-host-enabled"
 
     if TYPE_CHECKING:  # borrowed from the mixins suites combine this with

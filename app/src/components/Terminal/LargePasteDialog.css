@@ -2,10 +2,14 @@
   margin: 0;
 }
 
-/* Read-only preview of the first pasted lines (#6748). Long lines wrap
-   (#8498), as the app's other monospace blocks do, so the end of every line
-   stays in view. */
+/* Read-only preview of the pasted lines (#6748), every line up to a cap in a
+   box that scrolls (#10230). Long lines wrap (#8498), as the app's other
+   monospace blocks do, so the end of every line stays in view. Positioned, so
+   a line's offsetTop measures from the box when it opens on a control line. */
 .large-paste__preview {
+  /* Line-number gutter width; LargePasteDialog.tsx sets it to the widest number. */
+  --large-paste-gutter: 1ch;
+  position: relative;
   margin: var(--spacing-md) 0 0;
   padding: var(--spacing-sm) var(--spacing-md);
   max-height: 10em;
@@ -21,13 +25,33 @@
   overflow-wrap: anywhere;
 }
 
-/* One pasted line. The rows a long line wraps onto hang indented under its
-   first row, so a wrapped line visibly continues instead of reading as a new
-   line (#8498). */
+/* One pasted line, its number in a narrow gutter on the left (#10230). The
+   rows a long line wraps onto hang indented under its first row, so a wrapped
+   line visibly continues instead of reading as a new line (#8498). */
 .large-paste__line {
+  position: relative;
   display: block;
-  padding-left: var(--spacing-lg);
+  padding-left: calc(var(--large-paste-gutter) + var(--spacing-sm) + var(--spacing-lg));
   text-indent: calc(-1 * var(--spacing-lg));
+}
+
+/* The line number, drawn from data-line so it is never copied with the paste. */
+.large-paste__line::before {
+  content: attr(data-line);
+  position: absolute;
+  left: 0;
+  width: var(--large-paste-gutter);
+  text-indent: 0;
+  text-align: right;
+  color: var(--text-secondary);
+  user-select: none;
+}
+
+/* A line holding a control character: its number reads in the warning colour,
+   so the lines the message names are easy to find (#10230). */
+.large-paste__line--control::before {
+  color: var(--color-warning);
+  font-weight: var(--font-weight-semibold);
 }
 
 .large-paste__more {

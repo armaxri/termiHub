@@ -11,6 +11,7 @@ import {
   exportDiagnosticsBundle,
   listAgentCrashReports,
   listAgentLogs,
+  localOpenFolder,
   previewDiagnosticsBundle,
   previewDiagnosticsEntry,
 } from "@/services/api";
@@ -186,10 +187,42 @@ describe("RootCrashScreen", () => {
     await act(async () => byId("diagnostics-export-save")!.click());
     expect(mockedExport).toHaveBeenCalledWith("/tmp/termihub-diagnostics.zip");
     expect(byId("diagnostics-export-dialog")).toBeNull();
-    expect(byId("root-crash-export-status")!.textContent).toBe(
-      "Diagnostics saved (4 files): /tmp/termihub-diagnostics.zip"
-    );
+    // Worded and laid out as in Report a problem (#10270): the file name, not the path.
+    const saved = byId("root-crash-saved-export")!;
+    expect(saved.textContent).toContain("Saved termihub-diagnostics.zip (4 files)");
+    expect(saved.textContent).not.toContain("/tmp/");
+    expect(byId("root-crash-export-status")!.textContent).toBe("");
     expect(useDiagnosticsDialogStore.getState().exportOpen).toBe(false);
+  });
+
+  it("shows the exported zip in the file manager in one click (#10270)", async () => {
+    mockedSave.mockResolvedValue("/tmp/diag/termihub-diagnostics.zip");
+    mockedExport.mockResolvedValue({ path: "/tmp/diag/termihub-diagnostics.zip", fileCount: 4 });
+    vi.mocked(localOpenFolder).mockReset();
+    vi.mocked(localOpenFolder).mockResolvedValue(undefined);
+    renderCrashed();
+    await act(async () => byId("root-crash-export")!.click());
+    await act(async () => byId("diagnostics-export-save")!.click());
+
+    await act(async () => byId("root-crash-reveal-export")!.click());
+    expect(localOpenFolder).toHaveBeenCalledWith("/tmp/diag");
+    expect(byId("root-crash-export-status")!.textContent).toBe("");
+  });
+
+  it("keeps the saved zip and says why when the folder can't be opened (#10270)", async () => {
+    mockedSave.mockResolvedValue("/tmp/diag/termihub-diagnostics.zip");
+    mockedExport.mockResolvedValue({ path: "/tmp/diag/termihub-diagnostics.zip", fileCount: 4 });
+    vi.mocked(localOpenFolder).mockReset();
+    vi.mocked(localOpenFolder).mockRejectedValue(new Error("folder is gone"));
+    renderCrashed();
+    await act(async () => byId("root-crash-export")!.click());
+    await act(async () => byId("diagnostics-export-save")!.click());
+
+    await act(async () => byId("root-crash-reveal-export")!.click());
+    expect(byId("root-crash-saved-export")).not.toBeNull();
+    expect(byId("root-crash-export-status")!.textContent).toBe(
+      "Couldn't open the folder: folder is gone"
+    );
   });
 
   it("writes nothing when the save dialog is cancelled, and shows a failed export", async () => {

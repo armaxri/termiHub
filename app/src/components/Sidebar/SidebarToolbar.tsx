@@ -30,7 +30,8 @@ import "./SidebarToolbar.css";
  *
  * `leading` puts a control in front of the actions, taking the strip's free
  * width: Recent's open quick-connect field takes the place of its "Quick
- * connect…" action there, beside the one "…" (#8179).
+ * connect…" action there, beside the one "…" (#8179). `below` puts a full-width
+ * row under the controls, such as that field's error line (#10255).
  */
 export interface SidebarToolbarProps {
   /** Free-form content laid out in the strip (prefer `actions`). */
@@ -53,6 +54,11 @@ export interface SidebarToolbarProps {
   /** Content before the actions that takes the free width (with `actions`). */
   leading?: React.ReactNode;
   /**
+   * A full-width row under the strip's controls (with `actions`; #10255), such
+   * as `leading`'s error line, so the field and the "…" keep their row.
+   */
+  below?: React.ReactNode;
+  /**
    * `align-items` override. Default is the flex initial (`stretch`); pass
    * `"center"` to vertically centre controls of differing heights.
    */
@@ -73,6 +79,7 @@ export function SidebarToolbar({
   overflowMenuTestId,
   menuEntries,
   leading,
+  below,
   align,
   className,
   "data-testid": testId,
@@ -90,6 +97,7 @@ export function SidebarToolbar({
         overflowMenuTestId={overflowMenuTestId}
         menuEntries={menuEntries}
         leading={leading}
+        below={below}
         className={classes.join(" ")}
         data-testid={testId}
       />

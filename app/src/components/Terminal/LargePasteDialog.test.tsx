@@ -178,12 +178,25 @@ describe("LargePasteDialog", () => {
       expect(dialog.textContent).toContain("each line runs as a command as it arrives");
     });
 
-    it("previews the first five lines and counts the rest", () => {
+    it("previews every line, numbered, so all the lines asked about can be read (#10230)", () => {
       render(<LargePasteDialog {...props} />);
       expect(byId("large-paste-preview").textContent).toBe(
-        "line 1\nline 2\nline 3\nline 4\nline 5"
+        Array.from({ length: 12 }, (_, i) => `line ${i + 1}`).join("\n")
       );
-      expect(byId("large-paste-more").textContent).toBe("…and 7 lines more");
+      const numbers = [
+        ...document.querySelectorAll<HTMLElement>('[data-testid="large-paste-preview-line"]'),
+      ].map((el) => el.dataset.line);
+      expect(numbers).toEqual(Array.from({ length: 12 }, (_, i) => String(i + 1)));
+      expect(byId("large-paste-more")).toBeNull();
+    });
+
+    it("caps a huge paste's preview and says how many lines are not shown (#10230)", () => {
+      const huge = Array.from({ length: 620 }, (_, i) => `line ${i + 1}`).join("\n");
+      render(<LargePasteDialog {...props} details={{ ...props.details, text: huge }} />);
+      expect(document.querySelectorAll('[data-testid="large-paste-preview-line"]')).toHaveLength(
+        500
+      );
+      expect(byId("large-paste-more").textContent).toBe("…and 120 more lines not shown");
     });
 
     it("wraps each preview line as its own block so a long line visibly continues (#8498)", () => {
@@ -320,6 +333,39 @@ describe("LargePasteDialog", () => {
         <LargePasteDialog {...props} details={{ kind: "control-chars", text: "uptime\x03" }} />
       );
       expect(byId("large-paste-preview").textContent).toBe("uptime^C");
+    });
+
+    it("names the lines with control characters below line 5 and marks them (#10230)", () => {
+      const lines = Array.from({ length: 11 }, (_, i) =>
+        i === 8 ? "printf ok\x1b[201~reload" : i === 10 ? "y\x03" : `line ${i + 1}`
+      );
+      const text = lines.join("\n");
+      render(
+        <LargePasteDialog {...props} charCount={text.length} details={{ ...props.details, text }} />
+      );
+      expect(byId("large-paste-dialog").textContent).toContain(
+        "This paste holds control characters on lines 9 and 11"
+      );
+      const rows = [
+        ...document.querySelectorAll<HTMLElement>('[data-testid="large-paste-preview-line"]'),
+      ];
+      expect(rows).toHaveLength(11);
+      const marked = rows.filter((r) => r.classList.contains("large-paste__line--control"));
+      expect(marked.map((r) => r.dataset.line)).toEqual(["9", "11"]);
+      expect(rows[8].textContent).toBe("printf ok\u241b[201~reload\n");
+      expect(rows[8].querySelector(".large-paste__control")?.textContent).toBe("\u241b");
+    });
+
+    it("leaves the line numbers out of a single-line paste's message", () => {
+      render(
+        <LargePasteDialog
+          {...props}
+          details={{ kind: "control-chars", text: "uptime\x03", targetName: "router-1" }}
+        />
+      );
+      expect(byId("large-paste-dialog").textContent).toContain(
+        "This paste holds control characters, shown below"
+      );
     });
 
     it("offers paste without control characters", () => {

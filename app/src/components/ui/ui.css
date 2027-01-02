@@ -3296,6 +3296,23 @@ label[data-disabled] {
   align-items: center;
 }
 
+/* A full-width row under the controls (#10255), e.g. a leading field's error
+   line: the strip wraps onto it, so the field and the "…" keep their row. */
+.ui-toolbar--has-below {
+  flex-wrap: wrap;
+}
+
+/* Lines break on the flex basis: a zero basis keeps a wide leading field from
+   pushing the actions onto the row meant for `below`. */
+.ui-toolbar--has-below > .ui-toolbar__leading {
+  flex-basis: 0;
+}
+
+.ui-toolbar__below {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+
 /* Invisible measuring copy of every labelled action: out of flow, zero
    height, never painted or hit — it only lends its natural widths. */
 .ui-toolbar__measure {

@@ -15,6 +15,7 @@ import {
 } from "@/components/AutomationSidebar/automationSections";
 import { DEFAULT_LAYOUT, LAYOUT_PRESETS } from "@/types/connection";
 import type { ScheduleView } from "@/types/schedule";
+import { openMenu } from "@/test/automationRowMenu";
 import { HiddenStatusBarPill } from "./HiddenStatusBarPill";
 
 setupSettingsRegion();
@@ -78,7 +79,9 @@ describe("HiddenStatusBarPill (#9500)", () => {
     render();
     act(() => find("notification-bell")!.click());
     expect(getToastHistory().open).toBe(true);
-    act(() => find("schedule-status")!.click());
+    // The Schedules chip's menu, the bar's own (#10266): Show all schedules.
+    openMenu("schedule-status");
+    act(() => document.querySelector<HTMLElement>('[data-testid="schedule-status-open"]')!.click());
     expect(useAppStore.getState().sidebarView).toBe("automations");
     expect(automationSectionOpen("schedules")).toBe(true);
   });

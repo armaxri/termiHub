@@ -1001,11 +1001,13 @@ function rdpSecurityUnsupportedHint(securityMode: string | undefined): MessageId
  * family's form. The editor focuses the first one it shows; later entries
  * cover the same setting under another key (an RDP / VNC SSH tunnel's
  * `sshKeyPath`, a Docker connection that names a Compose service or an image
- * instead of an existing container).
+ * instead of an existing container). `settings`, the connection's settings
+ * when known, pick the field a rejected sign-in points at (#10256).
  */
 export function editFieldsForFailure(
   kind: ConnectionErrorKind,
-  family: BackendFamily
+  family: BackendFamily,
+  settings?: Readonly<Record<string, unknown>>
 ): readonly string[] {
   switch (kind) {
     case "refused":
@@ -1018,7 +1020,7 @@ export function editFieldsForFailure(
     case "proxy-failed":
       return ["proxyHost", "sshProxyHost"];
     case "auth":
-      return ["username", "sshUsername"];
+      return authEditFields(settings);
     // The sign-in method the server does not accept (#8842).
     case "auth-method":
       return ["authMethod", "sshAuthMethod"];
@@ -1046,6 +1048,20 @@ export function editFieldsForFailure(
     default:
       return defaultEditFields(family);
   }
+}
+
+/**
+ * The fields a rejected sign-in points at: the user name, unless the
+ * connection is known to have none (#10256). Then the password is what the
+ * server turned down, as on a VNC server that signs in with a password only;
+ * the user name stays next, for a form that shows no Password field.
+ */
+function authEditFields(settings: Readonly<Record<string, unknown>> | undefined): string[] {
+  const username = settings?.username;
+  const hasUser = typeof username === "string" && username.trim() !== "";
+  return !settings || hasUser
+    ? ["username", "sshUsername"]
+    : ["password", "username", "sshUsername"];
 }
 
 /**

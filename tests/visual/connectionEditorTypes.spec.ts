@@ -189,6 +189,7 @@ type WslState = "wsl-no-distributions" | "wsl-distribution-missing";
 type SshState = "ssh-new" | "ssh-auth-open" | "ssh-agent-method";
 type DockerState = "docker-stopped-picked" | "docker-container-list";
 type TypeChangeState = "ssh-to-telnet" | "type-drop-note";
+type JumpSwitchState = "ssh-jump-host-switch" | "rdp-jump-host-switch" | "vnc-jump-host-switch";
 
 /** A Docker connection to the listed container that is stopped (#8757). */
 const STOPPED_DOCKER_ROW = row("Old database", "docker", {
@@ -197,7 +198,7 @@ const STOPPED_DOCKER_ROW = row("Old database", "docker", {
 });
 
 const STATES: Record<
-  TypeState | TestState | WslState | SshState | DockerState | TypeChangeState,
+  TypeState | TestState | WslState | SshState | DockerState | TypeChangeState | JumpSwitchState,
   string
 > = {
   serial: "Edit a serial connection: port, speed and framing.",
@@ -234,6 +235,9 @@ const STATES: Record<
     "I picked SSH agent: what do I set up, and where do the jump host and tunnels go?",
   "ssh-to-telnet": "I typed host and user for SSH, then picked Telnet: do I have to retype them?",
   "type-drop-note": "I changed a saved Telnet connection to VNC: what will it lose?",
+  "ssh-jump-host-switch": "Route an SSH connection through a jump host: how do I turn it on?",
+  "rdp-jump-host-switch": "Route an RDP connection through a jump host: how do I turn it on?",
+  "vnc-jump-host-switch": "Route a VNC connection through a jump host: how do I turn it on?",
 };
 
 const CAPTURES = new CaptureSet("editor-types", STATES);
@@ -819,6 +823,31 @@ for (const win of CAPTURE_WINDOWS) {
         await expectChoiceHelpClosed(page);
         await restPointer(page);
         await CAPTURES.shoot(page, "ssh-agent-method", win, theme, EDITOR);
+      });
+
+      // #10249: "Connect through a jump host" is an on/off field, so it is the
+      // shared switch like every other one in the form, in each editor with it.
+      test("Jump host: the on/off switch in SSH, RDP and VNC", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        const editors: [JumpSwitchState, () => Promise<void>][] = [
+          ["ssh-jump-host-switch", () => openNewSshEditor(page)],
+          ["rdp-jump-host-switch", () => openEditor(page, ROWS.rdp.id)],
+          ["vnc-jump-host-switch", () => openEditor(page, ROWS.vnc.id)],
+        ];
+        for (const [state, open] of editors) {
+          await open();
+          const section = page.locator(`${EDITOR} ${id("jump-host-section")}`);
+          const toggle = section.getByRole("switch", { name: "Connect through a jump host" });
+          await expect(toggle).toHaveAttribute("data-testid", "jump-host-enabled");
+          await expect(toggle).toHaveAttribute("aria-checked", "false");
+          await expect(section.getByRole("checkbox")).toHaveCount(0);
+          await section.evaluate((el) => {
+            (document.activeElement as HTMLElement | null)?.blur();
+            el.scrollIntoView({ block: "center" });
+          });
+          await restPointer(page);
+          await CAPTURES.shoot(page, state, win, theme, EDITOR);
+        }
       });
 
       // #8293: "More about <choice>" opens its lines and closes them again.

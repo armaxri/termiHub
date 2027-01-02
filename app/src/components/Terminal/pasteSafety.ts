@@ -17,11 +17,18 @@ export const LARGE_PASTE_THRESHOLD = 5000;
  */
 export const ONE_LINE_PASTE_MAX = LARGE_PASTE_THRESHOLD;
 
-/** How many lines the confirmation previews before "…and N more". */
-export const PASTE_PREVIEW_LINES = 5;
+/**
+ * How many lines the confirmation's scrolling preview holds before "…and N
+ * more lines not shown" (#10230): generous, so the user can read every line the
+ * dialog asks about in all but huge pastes.
+ */
+export const PASTE_PREVIEW_LINES = 500;
 
-/** Longest preview line shown; longer lines are cut with an ellipsis. */
-export const PASTE_PREVIEW_LINE_MAX = 120;
+/**
+ * Longest preview line shown; longer lines are cut with an ellipsis, followed
+ * by any control characters the cut part holds, so none is ever hidden (#10230).
+ */
+export const PASTE_PREVIEW_LINE_MAX = 1000;
 
 /**
  * Why a paste asks first:
@@ -169,24 +176,56 @@ export function countPasteLines(text: string): number {
   return splitPasteLines(text).length;
 }
 
+/** One preview line cut to {@link PASTE_PREVIEW_LINE_MAX}, keeping its control characters. */
+function cutPreviewLine(line: string): string {
+  if (line.length <= PASTE_PREVIEW_LINE_MAX) return line;
+  const hiddenControls = line.slice(PASTE_PREVIEW_LINE_MAX).match(CONTROL_CHAR_RE_G) ?? [];
+  return `${line.slice(0, PASTE_PREVIEW_LINE_MAX)}…${hiddenControls.join("")}`;
+}
+
 /**
  * The first `maxLines` lines of `text` as typed, each cut to
- * {@link PASTE_PREVIEW_LINE_MAX} characters with an ellipsis.
+ * {@link PASTE_PREVIEW_LINE_MAX} characters with an ellipsis. A cut line keeps
+ * the control characters of its cut part after the ellipsis.
  */
 export function pastePreviewRawLines(
   text: string,
   maxLines: number = PASTE_PREVIEW_LINES
 ): string[] {
-  return splitPasteLines(text)
-    .slice(0, maxLines)
-    .map((line) =>
-      line.length > PASTE_PREVIEW_LINE_MAX ? `${line.slice(0, PASTE_PREVIEW_LINE_MAX)}…` : line
-    );
+  return splitPasteLines(text).slice(0, maxLines).map(cutPreviewLine);
 }
 
 /**
- * A short read-only preview of `text`: its first lines plus how many are left.
- * Control characters show visibly (`␛`, `^C`, #7758).
+ * The 1-based numbers of the lines of `text` that hold control characters
+ * (#10230), so the confirmation can name them and open on the first one.
+ */
+export function controlCharLines(text: string): number[] {
+  const numbers: number[] = [];
+  splitPasteLines(text).forEach((line, i) => {
+    if (CONTROL_CHAR_RE.test(line)) numbers.push(i + 1);
+  });
+  return numbers;
+}
+
+/** How many line numbers {@link lineNumbersLabel} names before "and N more". */
+export const LINE_NUMBERS_NAMED = 5;
+
+/**
+ * Line numbers as a phrase: "line 9", "lines 9 and 11", "lines 2, 5 and 9";
+ * past {@link LINE_NUMBERS_NAMED} numbers, "lines 1, 2, 3, 4, 5 and 3 more".
+ */
+export function lineNumbersLabel(numbers: number[], locale?: string): string {
+  const fmt = (n: number) => n.toLocaleString(locale);
+  if (numbers.length === 1) return `line ${fmt(numbers[0])}`;
+  const named = numbers.slice(0, LINE_NUMBERS_NAMED).map(fmt);
+  const rest = numbers.length - named.length;
+  const last = rest > 0 ? `${rest.toLocaleString(locale)} more` : named.pop()!;
+  return `lines ${named.join(", ")} and ${last}`;
+}
+
+/**
+ * A read-only preview of `text`: its lines up to `maxLines`, plus how many are
+ * left. Control characters show visibly (`␛`, `^C`, #7758).
  */
 export function pastePreview(
   text: string,

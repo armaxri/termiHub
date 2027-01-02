@@ -321,7 +321,8 @@ const STATES = {
   "security--change-master-password-strength":
     "Change the master password: tell a weak new password from a strong one before pressing Change (#9317).",
   "safety--defaults": "See that every confirmation and warning is still at its default (#7897).",
-  "safety--changed": "Turn one switched-off warning back on without hunting for it (#7897).",
+  "safety--changed":
+    "Turn one switched-off warning back on without hunting for it, and see the opt-in background-tab prompt on (#7897, #10214).",
   "x-server--changed":
     "See that the X server is no longer provided as shipped, and undo it (#7897).",
   "updates--changed": "Turn automatic update checks back on after switching them off (#7897).",
@@ -1003,6 +1004,7 @@ for (const viewport of WINDOWS) {
       test("reset on the remaining pages (#7897)", async ({ page }) => {
         await boot(page, theme, "safety-prompts", {
           settingsOverrides: {
+            confirmCloseBackgroundTab: true,
             warnMultiLinePaste: false,
             confirmUndoableDelete: false,
             provideXServerAutomatically: true,
@@ -1010,10 +1012,19 @@ for (const viewport of WINDOWS) {
             updates: { autoCheck: false },
           },
         });
-        for (const field of ["warn-multi-line-paste", "confirm-undoable-delete"]) {
+        for (const field of [
+          "confirm-close-background-tab",
+          "warn-multi-line-paste",
+          "confirm-undoable-delete",
+        ]) {
           await expect(page.locator(id(`settings-${field}-reset`))).toHaveText("Reset to default");
         }
+        // The opt-in background-tab prompt shows switched on, beside the other
+        // close prompts (#10214).
+        const backgroundTab = page.locator(id("settings-confirm-close-background-tab"));
+        await expect(backgroundTab).toHaveAttribute("aria-checked", "true");
         await page.locator(id("settings-warn-multi-line-paste")).scrollIntoViewIfNeeded();
+        await expect(backgroundTab).toBeInViewport();
         await shot(page, "safety--changed");
         const toggle = page.locator(id("settings-navgroup-advanced-toggle"));
         if (await toggle.isVisible()) await toggle.click();

@@ -836,6 +836,13 @@ const en = {
   "statusBar.local.tooltip": "Local shell: {shell}",
   "statusBar.local.startDir": "Starts in {dir}",
   "statusBar.local.unknownShell": "Local shell",
+  // The Docker/Podman chip's tooltip (#10267): the target as the connect card names it.
+  "statusBar.docker.container": "{runtime} container: {target}",
+  "statusBar.docker.compose": "{runtime} Compose service: {target}",
+  "statusBar.docker.image": "{runtime} image: {target} (new container)",
+  "statusBar.docker.shell": "Shell: {shell}",
+  "statusBar.docker.user": "User: {user}",
+  "statusBar.docker.agent": "On agent: {agent}",
   // OS keychain indicator (#7074): working, and unreachable (needs attention, #6901).
   // {name} is the store's short name ("Keychain", "Credential Manager",
   // "Keyring") and {store} its name in a sentence (#7183).
@@ -2211,6 +2218,8 @@ const en = {
   "service.palette.does.edit": "Edit",
   // Alt+Enter on a service's row lists its other actions (#10108).
   "service.palette.moreActions": "{key}: more actions",
+  // Enter on a blocked command's row runs its known fix (#10258).
+  "palette.wayOn": "{key}: {action}",
   // ── The one sidebar search and no-results state (#7904) ──────────────
   "sidebar.search.placeholder": "Search {things}",
   "sidebar.search.clear": "Clear search",

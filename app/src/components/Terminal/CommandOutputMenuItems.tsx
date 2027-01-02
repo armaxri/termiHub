@@ -1,15 +1,8 @@
 import { MenuSeparator } from "@/components/ui";
 import { actionMenuEntry } from "@/services/actionLabel";
 import { commandIcon } from "@/services/commandIcons";
-import { getCommandMarkTracker } from "@/services/commandMarks";
+import { getCommandMarkTracker, NO_COMMAND_MARKS_REASON } from "@/services/commandMarks";
 import { TabMenuItemRow } from "./TabMenuItemRow";
-
-/**
- * Why the last command's rows are off: the shell sends no command marks, which
- * the shell hook adds (Settings ▸ Terminal ▸ Command marks).
- */
-export const NO_COMMAND_MARKS_REASON =
-  "This shell sends no command marks. Turn on the shell hook in Settings ▸ Terminal.";
 
 /** The last command's rows: test id, palette action and the event that runs it. */
 const ROWS = [

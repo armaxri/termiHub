@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { CornerDownLeft } from "lucide-react";
-import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, Input, Tooltip } from "@/components/ui";
 import type { ConnectionConfig } from "@/types/terminal";
 import type { SessionHistoryEntry } from "@/types/sessionHistory";
@@ -43,6 +43,16 @@ interface QuickConnectBarProps {
    * focus while empty. The toolbar then shows its "Quick connect…" action again.
    */
   onClose?: (reason: QuickConnectCloseReason) => void;
+  /**
+   * Why the typed text cannot be connected to (#9356), or `null`. The owner
+   * renders it as a {@link QuickConnectError} on the toolbar strip's own row
+   * under the field (#10255), so the field and the "…" keep their row.
+   */
+  error: string | null;
+  /** The field sets or clears its error (on Enter, on typing, on Escape). */
+  onErrorChange: (error: string | null) => void;
+  /** The id of the rendered error line, named by the input's `aria-describedby`. */
+  errorId: string;
 }
 
 /** Why the quick-connect field closed: see {@link QuickConnectBarProps.onClose}. */
@@ -63,14 +73,14 @@ export function QuickConnectBar({
   onConnect,
   autoFocus,
   onClose,
+  error,
+  onErrorChange: setError,
+  errorId,
 }: QuickConnectBarProps) {
   const [value, setValue] = useState("");
   const [focused, setFocused] = useState(false);
-  // Why the typed text cannot be connected to, shown under the field (#9356).
-  const [error, setError] = useState<string | null>(null);
   const baseId = useId();
   const listId = `${baseId}-suggestions`;
-  const errorId = `${baseId}-error`;
   const inputRef = useRef<HTMLInputElement>(null);
   // Tracks the pending blur timer so it can be cancelled on re-blur or unmount.
   const blurTimerRef = useRef<TimerHandle | null>(null);
@@ -207,20 +217,6 @@ export function QuickConnectBar({
           </Tooltip>
         )}
       </div>
-      {error !== null && (
-        <span
-          className="ui-field__msg recent-sessions__quick-connect-error"
-          id={errorId}
-          role="alert"
-          data-testid="quick-connect-error"
-        >
-          <MEANING_ICONS.failure
-            className={`ui-field__msg-icon ${MEANING_TONE_CLASS.failure}`}
-            aria-hidden="true"
-          />
-          {error}
-        </span>
-      )}
       {showDropdown && (
         <ul
           {...nav.listboxProps}
