@@ -6,7 +6,10 @@
  * every terminal it reaches and turns the confirm button danger. Renders the real
  * dialog (harness/large-paste.html) at 800x600 in dark and light, audits its
  * layout, checks that a long preview line wraps with its end in view (#8498) and
- * saves a screenshot of each to `test-results/screens/large-paste/`.
+ * saves a screenshot of each to `test-results/screens/large-paste/`. #10230:
+ * the preview holds every line, numbered and scrollable, and a control character
+ * below line 5 is named in the message and in view when the dialog opens, at
+ * 800x600 and 1280x800.
  */
 
 import { join } from "node:path";
@@ -14,6 +17,7 @@ import { join } from "node:path";
 import { expect, test, type Page } from "./visualTest";
 
 import { auditLayout } from "./layoutAudit";
+import { parkPointer } from "./parkPointer";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
 
@@ -34,10 +38,15 @@ for (const theme of THEMES) {
       const dialog = page.locator(id("large-paste-dialog"));
       await expect(dialog).toBeVisible();
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await parkPointer(page);
 
       if (kind === "multi-line") {
         await expect(dialog).toContainText("Paste 11 lines into router-1?");
-        await expect(page.locator(id("large-paste-more"))).toHaveText("…and 6 lines more");
+        // #10230: all 11 lines are in the preview, the last one reachable by
+        // scrolling, with no "more" note.
+        await expect(page.locator(id("large-paste-preview-line"))).toHaveCount(11);
+        await expect(page.locator(id("large-paste-more"))).toHaveCount(0);
+        await expectLineReachable(page, 11);
         await expect(page.locator(id("large-paste-dont-ask-again"))).toBeVisible();
       }
       // Cancel is the safe default.
@@ -67,6 +76,11 @@ for (const theme of THEMES) {
         // #8365: one question pattern for every kind, the name kept whole, and
         // the disabled choice says why.
         await expect(dialog).toContainText("Paste 1,320 lines into router-1?");
+        // #10230: the preview stops at its cap and says how many lines it leaves out.
+        await expect(page.locator(id("large-paste-preview-line"))).toHaveCount(500);
+        await expect(page.locator(id("large-paste-more"))).toHaveText(
+          "…and 820 more lines not shown"
+        );
         await expect(dialog).not.toContainText("Are you sure");
         await expect(page.locator(id("large-paste-title-icon"))).toBeVisible();
         await expect(page.locator(id("large-paste-one-line"))).toBeDisabled();
@@ -101,6 +115,76 @@ for (const theme of THEMES) {
       await page.screenshot({ path: join(DIR, `${kind}-${theme}.png`) });
     });
   }
+}
+
+/**
+ * #10230: a control character below line 5 (ESC on line 9, ^C on line 11) is
+ * named in the message, its lines are marked in the gutter, and the preview
+ * opens on line 9 while Cancel keeps the focus. Fits at 800x600 and 1280x800.
+ */
+for (const viewport of [
+  { width: 800, height: 600 },
+  { width: 1280, height: 800 },
+]) {
+  const size = `${viewport.width}x${viewport.height}`;
+  for (const theme of THEMES) {
+    test(`a control character below line 5 is named and in view (${size}, ${theme})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`/tests/visual/harness/large-paste.html?theme=${theme}&kind=control-low`);
+      const dialog = page.locator(id("large-paste-dialog"));
+      await expect(dialog).toBeVisible();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await parkPointer(page);
+
+      await expect(dialog).toContainText("Paste control characters into router-1?");
+      await expect(dialog).toContainText("This paste holds control characters on lines 9 and 11");
+      await expect(page.locator(id("large-paste-cancel"))).toBeFocused();
+      await expect(page.locator(id("large-paste-preview-line"))).toHaveCount(11);
+      const marked = page.locator(".large-paste__line--control");
+      await expect(marked).toHaveCount(2);
+      await expect(marked.nth(0)).toHaveAttribute("data-line", "9");
+      await expect(marked.nth(1)).toHaveAttribute("data-line", "11");
+      await expect(marked.nth(0).locator(".large-paste__control")).toHaveText("\u241b");
+
+      // The preview opened scrolled, with line 9 and its marked ESC inside the box.
+      const view = await page.locator(id("large-paste-preview")).evaluate((pre) => {
+        const box = pre.getBoundingClientRect();
+        const esc = pre
+          .querySelector<HTMLElement>('[data-line="9"] .large-paste__control')!
+          .getBoundingClientRect();
+        return {
+          scrolled: pre.scrollTop > 0,
+          inside: esc.top >= box.top && esc.bottom <= box.bottom,
+        };
+      });
+      expect(view.scrolled, "the preview opens scrolled down to line 9").toBe(true);
+      expect(view.inside, "line 9's control character is in view").toBe(true);
+
+      await expectFooterTidy(page);
+      const issues = await page.evaluate(auditLayout, {
+        root: id("large-paste-dialog"),
+        styledClasses: STYLED_CLASSES,
+      });
+      expect(issues, JSON.stringify(issues, null, 2)).toEqual([]);
+
+      await page.screenshot({ path: join(DIR, `control-low-${size}-${theme}.png`) });
+    });
+  }
+}
+
+/** Line `n` of the preview can be scrolled into the box. */
+async function expectLineReachable(page: Page, n: number): Promise<void> {
+  const inside = await page.locator(id("large-paste-preview")).evaluate((pre, line) => {
+    pre.scrollTop = pre.scrollHeight;
+    const box = pre.getBoundingClientRect();
+    const row = pre.querySelector<HTMLElement>(`[data-line="${line}"]`)!.getBoundingClientRect();
+    const ok = row.top >= box.top - 0.5 && row.bottom <= box.bottom + 0.5;
+    pre.scrollTop = 0;
+    return ok;
+  }, n);
+  expect(inside, `line ${n} can be scrolled into the preview`).toBe(true);
 }
 
 /**
