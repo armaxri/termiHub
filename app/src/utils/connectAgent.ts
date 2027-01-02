@@ -16,7 +16,8 @@ import { useAppStore } from "@/store/appStore";
 import type { PasswordPromptKind, RequestPassword } from "@/store/slices/passwordPromptSlice";
 import type { RemoteAgentDefinition } from "@/types/connection";
 import type { SettingsSchema } from "@/types/schema";
-import { authFailureSecretCanHelp } from "@/utils/backendErrorCode";
+import { savedSecretRejectedNotice, sharedSecretRejectedNotice } from "@/utils/authRejectionNotice";
+import { authFailureSecretCanHelp, parseBackendError } from "@/utils/backendErrorCode";
 import { saveAfterStorageChoice } from "@/utils/credentialStorageChoice";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
@@ -94,13 +95,6 @@ async function keepSecret(
   );
 }
 
-/** Why the prompt asks again after a saved secret of `kind` was rejected. */
-function savedRejectedNotice(kind: PasswordPromptKind): string {
-  return kind === "key_passphrase"
-    ? "The saved passphrase doesn't unlock the key. It is kept — enter the passphrase to connect."
-    : "The saved password was rejected. It is kept — enter the password to connect.";
-}
-
 /**
  * Connect `agent`. Resolves `true` when it connected and `false` when the user
  * declined to unlock or to give a password; rejects when connecting failed.
@@ -151,17 +145,17 @@ export async function connectAgentWithCredentials(
     // The saved secret is KEPT (#5156): a rejection can be transient, so only
     // the user replaces it, and only after the retry connects.
     const retry = sharedCredential
-      ? await requestPassword(
+      ? await requestPassword(config.host, config.username, sharedSecretRejectedNotice(), kind, {
+          allowSave: false,
+          ...promptLabel,
+        })
+      : await requestPassword(
           config.host,
           config.username,
-          "The shared credential was rejected — enter it for this connect, or rotate it in Settings ▸ Passwords.",
+          savedSecretRejectedNotice(kind, parseBackendError(err).authFailure?.reason),
           kind,
-          { allowSave: false, ...promptLabel }
-        )
-      : await requestPassword(config.host, config.username, savedRejectedNotice(kind), kind, {
-          savedRejected: true,
-          ...promptLabel,
-        });
+          { savedRejected: true, ...promptLabel }
+        );
     if (!retry) return false;
     await connectRemoteAgent(agent.id, retry.password);
     if (!sharedCredential && retry.shouldSave) await keepSecret(agent, kind, retry.password);

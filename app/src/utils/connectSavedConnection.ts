@@ -67,7 +67,7 @@ import { useAppStore, type AddTabOptions } from "@/store/appStore";
 import { revealSidebarViewBesideTab } from "@/services/sidebarFocus";
 import type { SavedConnection } from "@/types/connection";
 import type { ConnectionConfig } from "@/types/terminal";
-import { savedSecretRejectedNotice } from "@/utils/authRejectionNotice";
+import { savedSecretRejectedNotice, sharedSecretRejectedNotice } from "@/utils/authRejectionNotice";
 import {
   authFailureSecretCanHelp,
   backendErrorMessage,
@@ -725,8 +725,7 @@ export async function connectSavedConnection(
         if (isAuthFailure(err) && sharedCredential) {
           // The shared credential was rejected: keep it, and ask for this
           // connect's secret without offering to save it here.
-          rejectedCredentialNotice =
-            "The shared credential was rejected — enter it for this connect, or rotate it in Settings ▸ Passwords.";
+          rejectedCredentialNotice = sharedSecretRejectedNotice();
         } else if (isAuthFailure(err)) {
           // Genuine auth rejection (typed, locale-independent signal).
           // The saved secret is KEPT (#5156): a rejection can be

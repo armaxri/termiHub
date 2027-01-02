@@ -203,11 +203,21 @@ export function PasswordPrompt() {
     ? t("passwordPrompt.input.keyPassphrase")
     : secretLabel || tf("passwordPrompt.input.password", { transport: transportName });
   const secretNoun = isPassphrase ? "passphrase" : "password";
-  const emptyReason = `Enter the ${secretNoun} to connect.`;
-  const saveLabel = savedRejected ? `Replace saved ${secretNoun}` : `Save ${secretNoun}`;
+  // Each line says one thing (#10237): the label says a saved secret exists,
+  // the hint only when it is replaced.
+  const emptyReason = isPassphrase
+    ? t("passwordPrompt.emptyReason.passphrase")
+    : t("passwordPrompt.emptyReason.password");
+  const saveLabel = savedRejected
+    ? t(isPassphrase ? "passwordPrompt.replace.passphrase" : "passwordPrompt.replace.password")
+    : t(isPassphrase ? "passwordPrompt.save.passphrase" : "passwordPrompt.save.password");
   const saveHint = savedRejected
-    ? `The saved ${secretNoun} is kept. Ticked, it is replaced once this one connects.`
-    : `Saved once the connection succeeds.`;
+    ? t(
+        isPassphrase
+          ? "passwordPrompt.replace.passphraseHint"
+          : "passwordPrompt.replace.passwordHint"
+      )
+    : t("passwordPrompt.save.hint");
 
   const [password, setPassword] = useState("");
   // The box starts as the connection's own Save choice (#6963).
@@ -215,6 +225,9 @@ export function PasswordPrompt() {
   const [savePassword, setSavePassword] = useState(initialSave);
   const [shownRequestId, setShownRequestId] = useState<number | null>(null);
   const [shownShowSave, setShownShowSave] = useState(showSave);
+  // An empty Connect or Enter was tried: only then does the footer say why
+  // Connect is off (#10237). At rest the description already asks for it.
+  const [triedEmpty, setTriedEmpty] = useState(false);
 
   // Reset the fields whenever a new request is shown (the dialog opening, or
   // the queue advancing to the next request, #4312), and default "save" to
@@ -229,6 +242,7 @@ export function PasswordPrompt() {
     if (requestId !== null) {
       setPassword("");
       setSavePassword(initialSave);
+      setTriedEmpty(false);
     }
   } else if (showSave !== shownShowSave) {
     setShownShowSave(showSave);
@@ -238,11 +252,16 @@ export function PasswordPrompt() {
   // An empty field never submits (#9018), the same as Unlock and sudo: a
   // terminal would spend a server auth attempt on it, an agent would read it
   // as a cancel. Connect is off and Enter does nothing until it is typed; the
-  // footer says why (#9319), a line rather than a hover-only tooltip.
+  // footer says why (#9319), a line rather than a hover-only tooltip, once an
+  // empty submit was tried (#10237). Before that the line stays hidden but is
+  // still Connect's description for assistive tech.
   const empty = password === "";
   const connectReasonId = useId();
   const handleSubmit = useCallback(() => {
-    if (password === "") return;
+    if (password === "") {
+      setTriedEmpty(true);
+      return;
+    }
     submitPassword(password, saveable && savePassword);
   }, [password, saveable, savePassword, submitPassword]);
 
@@ -265,13 +284,19 @@ export function PasswordPrompt() {
         <>
           <OffReasonNote
             reasons={[
-              empty && {
-                id: connectReasonId,
-                text: emptyReason,
-                testId: "password-prompt-connect-reason",
-              },
+              empty &&
+                triedEmpty && {
+                  id: connectReasonId,
+                  text: emptyReason,
+                  testId: "password-prompt-connect-reason",
+                },
             ]}
           />
+          {empty && !triedEmpty && (
+            <span id={connectReasonId} hidden>
+              {emptyReason}
+            </span>
+          )}
           <Button
             variant="secondary"
             onClick={dismissPasswordPrompt}
@@ -282,6 +307,8 @@ export function PasswordPrompt() {
           <Button
             variant="primary"
             onClick={handleSubmit}
+            // An off button runs no onClick: note the empty try here.
+            onClickCapture={empty ? () => setTriedEmpty(true) : undefined}
             disabledReasonId={empty ? connectReasonId : undefined}
             data-testid="password-prompt-connect"
           >

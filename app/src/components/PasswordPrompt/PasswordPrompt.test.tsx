@@ -520,7 +520,10 @@ describe("PasswordPrompt", () => {
       });
       render();
 
-      const body = document.querySelector('[role="dialog"]')?.textContent ?? "";
+      // What is on screen: hidden nodes (Connect's at-rest reason) do not count.
+      const shown = document.querySelector('[role="dialog"]')!.cloneNode(true) as HTMLElement;
+      shown.querySelectorAll("[hidden]").forEach((el) => el.remove());
+      const body = shown.textContent ?? "";
       expect(body).not.toMatch(/kept/i);
       expect(body).not.toMatch(/enter the password/i);
       // Why, for whom, and what the box does: each once.

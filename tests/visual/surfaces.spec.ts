@@ -1122,6 +1122,13 @@ for (const win of WINDOWS) {
             "Replace saved password"
           );
           await expect(page.locator("[data-testid=password-prompt-storage-off]")).toHaveCount(0);
+          // Said once (#10237): no "kept", and the footer's "Enter the
+          // password" waits for an empty submit.
+          await expect(page.getByRole("dialog").first()).not.toContainText("kept");
+          await expect(page.locator("[data-testid=password-prompt-save-hint]")).toHaveText(
+            "Replaced once this password connects."
+          );
+          await expect(page.locator("[data-testid=password-prompt-connect-reason]")).toHaveCount(0);
         }
         // A deleted shared credential names the cause and offers the fix (#9754).
         if (name === "password-prompt-shared-credential-missing") {
@@ -1135,7 +1142,9 @@ for (const win of WINDOWS) {
         // platform's store; the OS reason waits behind "Details" (#7183).
         if (name === "password-prompt-keychain-denied") {
           const notice = page.locator("[data-testid=password-prompt-notice]");
-          await expect(notice).toContainText("from Windows Credential Manager: access was denied.");
+          await expect(notice).toHaveText(
+            "termiHub couldn't read the saved password from Windows Credential Manager (access denied)."
+          );
           await expect(notice).not.toContainText("os error");
           const details = page.locator("[data-testid=password-prompt-notice-details]");
           await expect(details).toContainText("Details");

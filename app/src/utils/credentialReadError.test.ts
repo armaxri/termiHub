@@ -89,6 +89,6 @@ describe("the system store named per platform (#7183)", () => {
     ["Mozilla/5.0 (X11; Linux x86_64)", "the Secret Service keyring"],
   ])("with %s it names %s", (ua, store) => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue(ua);
-    expect(credentialReadNotice(denied)).toContain(`from ${store}: access was denied.`);
+    expect(credentialReadNotice(denied)).toContain(`from ${store} (access denied).`);
   });
 });
