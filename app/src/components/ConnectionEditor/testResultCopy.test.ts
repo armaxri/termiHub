@@ -152,7 +152,7 @@ describe("classifyTestFailure (#6645)", () => {
 
   it("points a rejected sign-in at the user name", () => {
     const failure = classifyTestFailure({ code: "auth_failed", message: "denied" }, "ssh");
-    expect(failure.heading).toBe("Authentication failed");
+    expect(failure.heading).toBe("Sign-in rejected");
     expect(failure.fields[0]).toBe("username");
   });
 
@@ -275,7 +275,7 @@ describe("a Test failure is headed like the connect overlay (#9118)", () => {
       "Connection refused"
     );
     expect(classifyTestFailure({ code: "auth_failed", message: "d" }, "ssh").heading).toBe(
-      "Authentication failed"
+      "Sign-in rejected"
     );
   });
 });
@@ -349,9 +349,48 @@ describe("classifyTestFailure — sign-in method not offered (#8842)", () => {
 });
 
 describe("agentTestReachedText (#9358)", () => {
-  it("names the SSH sign-in and says the agent was not checked", () => {
+  it("names the SSH sign-in and says the agent is checked on connect (#10095)", () => {
     expect(agentTestReachedText({ host: "lab", port: 22, username: "ops" }, "Lab Agent")).toBe(
-      "Signed in as ops on lab:22 · agent not checked"
+      "Signed in as ops on lab:22. The agent is checked when you connect."
     );
+  });
+});
+
+describe("rejected sign-in wording by method (#10095, #10096)", () => {
+  const rejected = { code: "auth_failed", message: "denied" };
+
+  it.each([
+    ["password", "The server rejected the sign-in. Check the user name and password."],
+    [
+      "agent",
+      "The server accepted none of the keys in your ssh-agent. Check the user name, and that the key is loaded (ssh-add -l) and listed in the server's ~/.ssh/authorized_keys.",
+    ],
+    [
+      "keyboard-interactive",
+      "The server rejected the sign-in. Check the user name and the answers you gave.",
+    ],
+    [
+      "key",
+      "The server did not accept the key. Check that its public key is in the server's ~/.ssh/authorized_keys for this user.",
+    ],
+  ])("names only what %s signs in with", (authMethod, hint) => {
+    const failure = classifyTestFailure(rejected, "ssh", { authMethod });
+    expect(failure.hint).toBe(hint);
+  });
+
+  it("heads a rejected password sign-in like the connect overlay", () => {
+    const failure = classifyTestFailure(rejected, "ssh", { authMethod: "password" });
+    expect(failure.heading).toBe("Sign-in rejected");
+  });
+
+  it("tells the editor to press Test to review a host key, not to edit the connection", () => {
+    const failure = classifyTestFailure(
+      { code: "host_key_untrusted", message: "not accepted" },
+      "ssh"
+    );
+    expect(failure.heading).toBe("Host key not accepted");
+    expect(failure.hint).toContain("“Test”");
+    expect(failure.hint).toContain("fix it here");
+    expect(failure.hint).not.toMatch(/edit the connection/i);
   });
 });

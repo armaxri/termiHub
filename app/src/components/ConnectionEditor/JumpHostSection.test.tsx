@@ -502,13 +502,13 @@ describe("JumpHostSection", () => {
   });
 
   it("holds a hop field's error back until the user tries to save (#8885)", () => {
-    const fieldErrors = { "0.host": "Host is required" };
+    const fieldErrors = { "0.host": "Address is required" };
     render([{ ...HOP, host: "" }], vi.fn(), { fieldErrors });
     expect(query("jump-host-host-0-error")).toBeNull();
     expect(query("jump-host-host-0")?.getAttribute("aria-invalid")).not.toBe("true");
 
     render([{ ...HOP, host: "" }], vi.fn(), { fieldErrors, showAllErrors: true });
-    expect(query("jump-host-host-0-error")?.textContent).toContain("Host is required");
+    expect(query("jump-host-host-0-error")?.textContent).toContain("Address is required");
     expect(query("jump-host-host-0")?.getAttribute("aria-invalid")).toBe("true");
     // A field's problem is said under the field, not in the section's list.
     expect(query("jump-host-errors")).toBeNull();

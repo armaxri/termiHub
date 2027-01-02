@@ -149,9 +149,7 @@ describe("rejected key sign-in (#7075)", () => {
 
   it("keeps the password hint and offers no key action for password auth", async () => {
     await renderRejected(sshTab(PASSWORD));
-    expect(hintText()).toBe(
-      "The server rejected the sign-in. Check the user name, password or key."
-    );
+    expect(hintText()).toBe("The server rejected the sign-in. Check the user name and password.");
     expect(q("terminal-connection-copy-public-key")).toBeNull();
     await click("terminal-credential-reentry-open-btn");
     expect(q("terminal-credential-reentry-copy-public-key")).toBeNull();

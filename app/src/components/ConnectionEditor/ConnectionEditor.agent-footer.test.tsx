@@ -196,7 +196,7 @@ describe("ConnectionEditor — the remote-agent editor's footer (#9358)", () => 
   });
 
   describe("Test", () => {
-    it("tests the agent's SSH transport and says the agent was not checked", async () => {
+    it("tests the agent's SSH transport and says the agent is checked on connect", async () => {
       await render({ connectionId: AGENT.id, folderId: null });
       await click("connection-editor-test");
 
@@ -211,7 +211,7 @@ describe("ConnectionEditor — the remote-agent editor's footer (#9358)", () => 
       const result = q<HTMLElement>("connection-editor-test-result")!;
       expect(result.getAttribute("data-kind")).toBe("success");
       expect(result.textContent).toContain(
-        "Signed in as ops on lab.example.com:22 · agent not checked"
+        "Signed in as ops on lab.example.com:22. The agent is checked when you connect."
       );
       expect(result.textContent).toContain("Nothing was saved.");
       expect(invokeCalls("save_remote_agent")).toHaveLength(0);
