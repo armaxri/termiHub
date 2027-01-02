@@ -88,12 +88,12 @@ describe("the safer defaults", () => {
 });
 
 describe("a folder shared from the file browser (slice 12)", () => {
-  it("has the safer defaults, for this session only, and the folder's name", () => {
+  it("has the safer defaults, for this session only, and no typed name (#10150)", () => {
     expect(shareForm("ftp", "/home/ann/Builds/", (port) => port + 1)).toEqual({
       ...newForm("ftp"),
       port: 2122,
       rootDirectory: "/home/ann/Builds/",
-      name: "Builds",
+      // Called like the folder while Name stays blank (#10150).
       // Who is asked, never preset (#6117).
       bindHost: "",
       temporary: true,
