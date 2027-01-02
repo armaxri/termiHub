@@ -7,4 +7,4 @@
   system file manager for a finished download, Copy error for a failure, and Copy source path
   and Copy destination path (#10183).
 
-<!-- system-test-gap: #10191 a real-app test of the menu needs the SFTP fixture; covered by vitest and the rendered capture -->
+<!-- system-test: tests/system/tests/test_transfer_queue.py -->
