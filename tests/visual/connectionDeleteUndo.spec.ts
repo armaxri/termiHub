@@ -4,6 +4,10 @@
  * at once and an Undo toast reads "Deleted 2 connections". Nothing reaches the
  * backend inside the undo window; Undo brings both rows back. The toast is
  * screenshotted in every built-in theme for human review.
+ *
+ * A connection an SSH tunnel routes through (#10236) always asks, names the
+ * tunnel and says a running one will stop; that confirm is screenshotted at a
+ * small and a common window size.
  */
 
 import { join } from "node:path";
@@ -94,4 +98,77 @@ test("a bulk connection delete offers Undo and Undo restores the rows", async ({
   await expect(page.locator(row(IDS[1]))).toBeVisible();
   const after = await page.evaluate(() => window.__VISUAL_INVOKED__ ?? []);
   expect(after).not.toContain("delete_connection");
+});
+
+const TUNNEL_SCENARIO: VisualScenario = {
+  ...SCENARIO,
+  serviceData: {
+    tunnels: {
+      tunnels: [
+        {
+          id: "tun-db-forward",
+          name: "db-forward",
+          sshConnectionId: "undo-db01",
+          tunnelType: {
+            type: "local",
+            config: {
+              localHost: "127.0.0.1",
+              localPort: 15432,
+              remoteHost: "db",
+              remotePort: 5432,
+            },
+          },
+          autoStart: false,
+          reconnectOnDisconnect: false,
+        },
+      ],
+      states: {
+        "tun-db-forward": {
+          tunnelId: "tun-db-forward",
+          status: "connected",
+          stats: { bytesSent: 0, bytesReceived: 0, activeConnections: 0, totalConnections: 0 },
+        },
+      },
+    },
+    services: {},
+  },
+};
+
+test("deleting a connection a tunnel uses names the tunnel and always asks", async ({
+  page,
+}, testInfo) => {
+  await page.addInitScript((s) => {
+    window.__VISUAL_SCENARIO__ = s;
+  }, TUNNEL_SCENARIO);
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator(row(IDS[1])).waitFor();
+  await settle(page);
+
+  await page.locator(row(IDS[1])).click({ button: "right" });
+  await page.locator("[data-testid=context-connection-delete]").click();
+
+  const dialog = page.locator("[data-testid=confirm-delete-dialog]");
+  await expect(dialog).toContainText(
+    "This connection is used by the SSH tunnel “db-forward”, which is running and will stop."
+  );
+  await expect(page.locator("[data-testid=confirm-delete-dont-ask-again]")).toHaveCount(0);
+
+  for (const size of [
+    { width: 800, height: 600 },
+    { width: 1280, height: 800 },
+  ]) {
+    await page.setViewportSize(size);
+    await settle(page);
+    const file = join(
+      SCREENS,
+      "connection-delete-undo",
+      `tunnel-confirm-${size.width}x${size.height}.png`
+    );
+    await page.screenshot({ path: file, animations: "disabled" });
+    await testInfo.attach(`tunnel-referenced delete confirm (${size.width}x${size.height})`, {
+      path: file,
+      contentType: "image/png",
+    });
+  }
 });
