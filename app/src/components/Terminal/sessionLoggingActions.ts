@@ -6,6 +6,8 @@
 import { toast } from "@/components/ui";
 import { sessionLoggingStart, sessionLoggingStatus, sessionLoggingStop } from "@/services/api";
 import { useAppStore } from "@/store/appStore";
+import { currentConnectionsView } from "@/store/connectionsBridge";
+import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
 import {
   transcriptName,
   useSessionLoggingStore,
@@ -33,7 +35,10 @@ export { revealFileLink, toastSavedFile, type SavedFileToast } from "@/utils/sav
 export interface StartSessionLoggingOptions {
   /** The session's tab: its *Timestamp each line* option applies (#10113). */
   tabId?: string;
-  /** The terminal's name, for the failure title ("Couldn't start logging “web”"). */
+  /**
+   * The terminal's name, the tab's title: it names the transcript (#10232)
+   * and the failure title ("Couldn't start logging “web”").
+   */
   name?: string;
   /**
    * Announce the start with a toast (default). An automatic start on connect
@@ -43,10 +48,25 @@ export interface StartSessionLoggingOptions {
 }
 
 /**
- * Start logging `sessionId` to a timestamped file in the default folder, with
- * each line timestamped when the tab's option says so, the same for a manual
- * and an automatic start (#10113). A failure names the terminal and the reason
- * and offers Try again.
+ * What the transcript is called after (#10232): the tab's title, else the
+ * name of the saved connection the tab was opened from. `undefined` leaves it
+ * to the backend, which uses the session's built title.
+ */
+export function transcriptBaseName(name: string | undefined, tabId?: string): string | undefined {
+  const title = name?.trim();
+  if (title) return title;
+  if (!tabId) return undefined;
+  const connectionId = getAllTabsAcrossGroupTrees().find((t) => t.id === tabId)?.connectionId;
+  if (!connectionId) return undefined;
+  const saved = currentConnectionsView().connections.find((c) => c.id === connectionId);
+  return saved?.name.trim() || undefined;
+}
+
+/**
+ * Start logging `sessionId` to a new timestamped file in the default folder,
+ * named after the tab (#10232), with each line timestamped when the tab's
+ * option says so, the same for a manual and an automatic start (#10113). A
+ * failure names the terminal and the reason and offers Try again.
  */
 export async function startSessionLogging(
   sessionId: string,
@@ -57,7 +77,12 @@ export async function startSessionLogging(
     (tabId && useAppStore.getState().tabTerminalOptions[tabId]?.logTimestamps) ?? false;
   const id = sessionLogToastId(sessionId);
   try {
-    const path = await sessionLoggingStart(sessionId, undefined, timestamps === true);
+    const path = await sessionLoggingStart(
+      sessionId,
+      undefined,
+      timestamps === true,
+      transcriptBaseName(name, tabId)
+    );
     useSessionLoggingStore.getState().setStatus(sessionId, { path });
     if (!announce) return;
     // toast-policy: no-in-place-surface — names the log file on disk, with the way to it

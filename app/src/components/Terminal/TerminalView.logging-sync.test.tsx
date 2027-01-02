@@ -328,7 +328,7 @@ describe("TerminalView — stopping logging across tabs (#5172)", () => {
     await clickToggle();
 
     // A manual log follows the tab's Timestamp each line, off by default (#10113).
-    expect(sessionLoggingStart).toHaveBeenCalledWith("sess-t1", undefined, false);
+    expect(sessionLoggingStart).toHaveBeenCalledWith("sess-t1", undefined, false, "Tab t1");
     expect(toast.success).toHaveBeenCalledWith(
       "Logging this session to “session.log”",
       expect.objectContaining({ description: "/tmp/session.log" })
@@ -344,7 +344,7 @@ describe("TerminalView — stopping logging across tabs (#5172)", () => {
 
     await clickToggle();
 
-    expect(sessionLoggingStart).toHaveBeenCalledWith("sess-t1", undefined, true);
+    expect(sessionLoggingStart).toHaveBeenCalledWith("sess-t1", undefined, true, "Tab t1");
   });
 
   it("surfaces a failed start and leaves the toggle released", async () => {

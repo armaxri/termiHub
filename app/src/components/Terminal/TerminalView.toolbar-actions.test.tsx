@@ -296,7 +296,7 @@ describe("TerminalView — logging and play shortcuts (#5779)", () => {
       window.dispatchEvent(new CustomEvent(TOGGLE_SESSION_LOGGING_EVENT));
       await Promise.resolve();
     });
-    expect(sessionLoggingStart).toHaveBeenCalledWith("sess-t1", undefined, false);
+    expect(sessionLoggingStart).toHaveBeenCalledWith("sess-t1", undefined, false, "Tab t1");
   });
 
   it("opens the macro picker on the play shortcut event", async () => {

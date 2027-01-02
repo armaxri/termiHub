@@ -10,8 +10,9 @@ import { startSessionLogging } from "./sessionLoggingActions";
  * Auto-start per-session output logging when the connection opts in (#1960).
  *
  * Reads the per-connection `logToFile` terminal option and, when enabled,
- * starts logging to the default `<connection>-<timestamp>.log` location with
- * the tab's *Timestamp each line*, and marks the tab as logging (#8817). It
+ * starts logging to a new `<tab title>-<timestamp>.log` in the default folder
+ * (#10232), with the tab's *Timestamp each line*, and marks the tab as logging
+ * (#8817). It
  * never blocks establishment, but a failure is never silent either (#10113):
  * the same failure toast as a manual start, with the reason and Try again.
  */

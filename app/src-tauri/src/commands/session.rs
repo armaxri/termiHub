@@ -2188,16 +2188,20 @@ pub async fn session_monitoring_cancel(
 
 /// Start writing a session's output to a file.
 ///
-/// `path` is the destination; when omitted a default
-/// `<connection>-<timestamp>.log` under the platform log directory's `sessions`
-/// subfolder is used, after that folder is swept with the retention limits
-/// from the settings (#7761). `timestamps` prefixes each line with a
-/// wall-clock stamp. Returns the resolved transcript path.
+/// `path` is the destination; when omitted a new `<name>-<timestamp>.log`
+/// under the platform log directory's `sessions` subfolder is used, after that
+/// folder is swept with the retention limits from the settings (#7761).
+/// `name` is the tab's title (or the saved connection's name), so the file is
+/// called what the user calls the terminal; without it the session's built
+/// title is used. A default transcript never shares a file with another
+/// session (#10232). `timestamps` prefixes each line with a wall-clock stamp.
+/// Returns the resolved transcript path.
 #[tauri::command]
 pub async fn session_logging_start(
     session_id: String,
     path: Option<String>,
     timestamps: Option<bool>,
+    name: Option<String>,
     manager: State<'_, SessionManager>,
     conn_manager: State<'_, ConnectionManager>,
 ) -> Result<String, TerminalError> {
@@ -2207,6 +2211,7 @@ pub async fn session_logging_start(
         .start_session_logging(
             &session_id,
             path.map(std::path::PathBuf::from),
+            name.as_deref(),
             timestamps.unwrap_or(false),
             &retention,
         )

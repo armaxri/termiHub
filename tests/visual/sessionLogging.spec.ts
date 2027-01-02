@@ -101,7 +101,7 @@ for (const viewport of [
         await boot(page);
         await startLogging(page);
         const started = page.locator(id("session-log-started"));
-        await expect(started).toContainText("Local Shell-20261225-120000.log");
+        await expect(started).toContainText("Bash-20261225-120000.log");
         // Show in folder is the link on every session-log toast (#10113).
         await expect(page.locator(id("session-log-started-show"))).toHaveClass(/th-toast__link/);
         await check(page, "started", id("session-log-started"));

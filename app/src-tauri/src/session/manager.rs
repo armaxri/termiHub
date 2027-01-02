@@ -44,7 +44,10 @@ use super::output_sink::TerminalOutputSink;
 use super::persistent_controller::PersistentController;
 use super::remote_proxy::{ReattachOutcome, RemoteProxy, CORRELATION_ID_KEY};
 use super::retained_request::{RetainedConnectionRequest, RetainedRequestStore};
-use super::session_log::{default_session_log_path, desktop_clock, prune_session_log_dir};
+use super::session_log::{
+    default_session_log_dir, default_session_log_path_in, desktop_clock, prune_session_log_dir,
+    transcript_title,
+};
 use super::ssh_keyboard_interactive::with_prompt_owner;
 use crate::session_projection::store::PluginSessionExit;
 use termihub_core::output::session_log_retention::RetentionPolicy;
@@ -898,10 +901,13 @@ impl SessionManager {
 
     /// Start writing the session's output to a file.
     ///
-    /// `path` chooses the destination; when `None`, a default
-    /// `<connection>-<timestamp>.log` under the platform log directory's
-    /// `sessions` subfolder is used. `timestamps` prefixes each line with a
-    /// wall-clock stamp. Returns the resolved transcript path.
+    /// `path` chooses the destination; a path the caller chose is appended to.
+    /// When `None`, a new `<name>-<timestamp>.log` under the platform log
+    /// directory's `sessions` subfolder is used. `name` is what the user calls
+    /// the terminal, the tab's title; without one the session's built title is
+    /// used (#10232). A default transcript is always a file of its own: when
+    /// the name is taken, `-2`, `-3`, … is added. `timestamps` prefixes each
+    /// line with a wall-clock stamp. Returns the resolved transcript path.
     ///
     /// Before a transcript is opened in the default folder, that folder is
     /// swept with `retention` (#7761); transcripts other sessions are still
@@ -913,8 +919,31 @@ impl SessionManager {
         &self,
         session_id: &str,
         path: Option<PathBuf>,
+        name: Option<&str>,
         timestamps: bool,
         retention: &RetentionPolicy,
+    ) -> Result<PathBuf, TerminalError> {
+        self.start_session_logging_in(
+            session_id,
+            path,
+            name,
+            timestamps,
+            retention,
+            default_session_log_dir(),
+        )
+        .await
+    }
+
+    /// [`start_session_logging`](Self::start_session_logging) with the default
+    /// transcript folder given, so tests can point it at a temp dir.
+    pub(crate) async fn start_session_logging_in(
+        &self,
+        session_id: &str,
+        path: Option<PathBuf>,
+        name: Option<&str>,
+        timestamps: bool,
+        retention: &RetentionPolicy,
+        default_dir: Option<PathBuf>,
     ) -> Result<PathBuf, TerminalError> {
         // Validate the session exists and grab its title for default naming.
         let title = {
@@ -941,22 +970,21 @@ impl SessionManager {
             }
         }
 
-        let path = match path {
-            Some(p) => p,
+        let config = match path {
+            Some(p) => SessionLogConfig::new(p, timestamps),
             None => {
-                let path = default_session_log_path(&title).ok_or_else(|| {
+                let dir = default_dir.ok_or_else(|| {
                     TerminalError::SpawnFailed(
                         "could not resolve the default session-log directory".to_string(),
                     )
                 })?;
-                if let Some(dir) = path.parent() {
-                    prune_session_log_dir(dir, retention, &self.active_session_log_paths());
-                }
-                path
+                let path = default_session_log_path_in(&dir, transcript_title(name, &title));
+                prune_session_log_dir(&dir, retention, &self.active_session_log_paths());
+                SessionLogConfig::new_file(path, timestamps)
             }
         };
 
-        let logger = SessionLogger::open(SessionLogConfig::new(&path, timestamps), desktop_clock())
+        let logger = SessionLogger::open(config, desktop_clock())
             .map_err(|e| TerminalError::WriteFailed(format!("open session log: {e}")))?;
         let resolved = logger.path().to_path_buf();
         self.session_loggers

@@ -117,7 +117,7 @@ describe("session logging auto-start (#1960, #7132)", () => {
       terminalOptions: { logToFile: true, logTimestamps: true },
     });
     await pushSessionLogging(id, "sess-new");
-    expect(sessionLoggingStart).toHaveBeenCalledWith("sess-new", undefined, true);
+    expect(sessionLoggingStart).toHaveBeenCalledWith("sess-new", undefined, true, "server");
   });
 
   it("does not start logging for a connection with Log to file off", async () => {
