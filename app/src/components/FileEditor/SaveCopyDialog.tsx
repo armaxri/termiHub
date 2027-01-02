@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useId } from "react";
 import { Copy } from "lucide-react";
 import { Modal, Button, Field, Input, RadioGroup } from "@/components/ui";
 import { isImeComposing } from "@/utils/imeComposition";
+import { utf8CopyNote } from "@/utils/fileTextProbe";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 
@@ -23,6 +24,11 @@ export interface SaveCopyDialogProps {
   defaultPath: string;
   /** The remote host's name for the "On <host>" choice; a generic label when unknown. */
   hostName?: string | null;
+  /**
+   * The file's own encoding when it is not UTF-8 (#10305): the copy is written
+   * as UTF-8, so the dialog says so. Absent for a UTF-8 file.
+   */
+  sourceEncoding?: string | null;
   /** True while the parent writes the copy (drives the pending state). */
   busy?: boolean;
   /** Confirm with the chosen destination (a remote path is trimmed and non-empty). */
@@ -50,6 +56,7 @@ export function SaveCopyDialog({
   open,
   defaultPath,
   hostName,
+  sourceEncoding,
   busy = false,
   onSubmit,
   onCancel,
@@ -118,6 +125,7 @@ export function SaveCopyDialog({
         <p id={explanationId} data-testid="save-copy-explanation">
           {SAVE_COPY_EXPLANATION}
         </p>
+        {sourceEncoding && <p data-testid="save-copy-encoding">{utf8CopyNote(sourceEncoding)}</p>}
         <Field label="Save to">
           <RadioGroup
             value={where}

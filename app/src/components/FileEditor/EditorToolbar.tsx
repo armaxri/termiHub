@@ -99,6 +99,7 @@ export function EditorToolbar(props: EditorToolbarProps) {
     execCapable,
     dirty,
     readOnly,
+    encodingReadOnly,
     fileGone,
     changedOn,
     canSaveCopy,
@@ -178,10 +179,15 @@ export function EditorToolbar(props: EditorToolbarProps) {
           size="sm"
           icon={<Copy size={ICON_SIZE.sm} />}
           onClick={onSaveCopy}
-          tooltip="Write your current text, unsaved changes included, to another file"
+          // A non-UTF-8 file's copy is converted (#10305): the label says so.
+          tooltip={
+            encodingReadOnly
+              ? "Write your current text, unsaved changes included, to another file as UTF-8"
+              : "Write your current text, unsaved changes included, to another file"
+          }
           data-testid="file-editor-save-copy"
         >
-          Save a copy…
+          {encodingReadOnly ? "Save a UTF-8 copy…" : "Save a copy…"}
         </Button>
       )}
       {readOnly === "sudo" ? (

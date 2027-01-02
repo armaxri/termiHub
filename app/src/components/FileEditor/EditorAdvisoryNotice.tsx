@@ -1,6 +1,7 @@
-import { Info, Lock } from "lucide-react";
+import { Copy, Info, Lock } from "lucide-react";
 
-import { PANE_NOTICE_ICON_SIZE } from "@/components/ui";
+import { Button, PANE_NOTICE_ICON_SIZE } from "@/components/ui";
+import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 
 import { EditorNotice } from "./EditorNotice";
@@ -30,6 +31,11 @@ export interface EditorAdvisoryNoticeProps {
   advisory: EditorAdvisory;
   /** Hide the notice; the encoding notice cannot be dismissed. */
   onDismiss: () => void;
+  /**
+   * Open Save a copy (#10305): the encoding notice's one action, the way to
+   * keep edits to a non-UTF-8 file. Absent while no copy can be written.
+   */
+  onSaveCopy?: () => void;
 }
 
 /**
@@ -38,7 +44,11 @@ export interface EditorAdvisoryNoticeProps {
  * notes. The editor shows the most important one; the next shows once it is
  * dismissed, so advisories never stack into a wall.
  */
-export function EditorAdvisoryNotice({ advisory, onDismiss }: EditorAdvisoryNoticeProps) {
+export function EditorAdvisoryNotice({
+  advisory,
+  onDismiss,
+  onSaveCopy,
+}: EditorAdvisoryNoticeProps) {
   switch (advisory.kind) {
     case "encoding":
       return (
@@ -48,8 +58,26 @@ export function EditorAdvisoryNotice({ advisory, onDismiss }: EditorAdvisoryNoti
           variant="encoding"
           icon={<Lock size={PANE_NOTICE_ICON_SIZE} />}
           heading={`This file isn't UTF-8 (it reads as ${advisory.encoding}).`}
-          subheading="It's open read-only, so saving can't change its bytes."
+          subheading={
+            onSaveCopy
+              ? "It's open read-only so its bytes stay intact. To keep your edits, save a UTF-8 copy."
+              : "It's open read-only so its bytes stay intact."
+          }
           announce="polite"
+          actions={
+            onSaveCopy && (
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<Copy size={ICON_SIZE.sm} />}
+                onClick={onSaveCopy}
+                tooltip={`Write your text to a new file as UTF-8; the original stays in ${advisory.encoding}`}
+                data-testid="file-editor-encoding-save-copy"
+              >
+                Save a UTF-8 copy…
+              </Button>
+            )
+          }
         />
       );
     case "read-only": {

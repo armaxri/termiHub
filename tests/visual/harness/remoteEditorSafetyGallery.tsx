@@ -12,7 +12,8 @@
  * `loading`, `large-file`, `large-reload`, `large-reload-dirty` (a file that
  * grew too large while the buffer has unsaved edits: the shared conflict with
  * the size caveat, #10111), `read-only` (the sudo route),
- * `read-only-copy`, `encoding`, `ftp`, `line-endings`, `save-pending` (a save
+ * `read-only-copy`, `encoding`, `encoding-save-copy` (its Save a UTF-8 copy
+ * dialog, #10305), `ftp`, `line-endings`, `save-pending` (a save
  * tried with the session ended: the one link banner with Reconnect and save,
  * #10112) and `stacked` (a lost link with a pending save, a deleted file and
  * an advisory at once, in their order).
@@ -38,6 +39,7 @@ import { SaveErrorBanner } from "../../../app/src/components/FileEditor/SaveErro
 import { FileConflictBanner } from "../../../app/src/components/FileEditor/FileConflictBanner";
 import { FileGoneBanner } from "../../../app/src/components/FileEditor/FileGoneBanner";
 import { EditorAdvisoryNotice } from "../../../app/src/components/FileEditor/EditorAdvisoryNotice";
+import { SaveCopyDialog } from "../../../app/src/components/FileEditor/SaveCopyDialog";
 import { EditorLargeFileGuard } from "../../../app/src/components/FileEditor/EditorLargeFileGuard";
 import { EditorLoadingPane } from "../../../app/src/components/FileEditor/EditorLoadingPane";
 import { LargeReloadNotice } from "../../../app/src/components/FileEditor/LargeReloadNotice";
@@ -152,7 +154,8 @@ const ADVISORY_TOOLBARS: Record<string, ToolbarFacts> = {
 const ADVISORIES = {
   "read-only": { kind: "read-only", route: "sudo", remote: true, host: HOST },
   "read-only-copy": { kind: "read-only", route: "copy", remote: true, host: HOST },
-  encoding: { kind: "encoding", encoding: "ISO-8859-1" },
+  // A name the probe reports (#10305): Windows-1252, UTF-16 LE or UTF-16 BE.
+  encoding: { kind: "encoding", encoding: "Windows-1252" },
   ftp: { kind: "ftp" },
   "line-endings": { kind: "line-endings", writesAs: "CRLF" },
 } as const;
@@ -212,6 +215,23 @@ function SharedState(): React.ReactElement | null {
         <EditorAdvisoryNotice
           advisory={ADVISORIES[state as keyof typeof ADVISORIES]}
           onDismiss={noop}
+          onSaveCopy={noop}
+        />
+      </Frame>
+    );
+  }
+  if (state === "encoding-save-copy") {
+    // The banner's "Save a UTF-8 copy…" opens Save a copy, which says it converts (#10305).
+    return (
+      <Frame link="up" toolbar={ADVISORY_TOOLBARS.encoding}>
+        <EditorAdvisoryNotice advisory={ADVISORIES.encoding} onDismiss={noop} onSaveCopy={noop} />
+        <SaveCopyDialog
+          open
+          defaultPath="/home/deploy/build.example.com (copy).conf"
+          hostName={HOST}
+          sourceEncoding="Windows-1252"
+          onSubmit={noop}
+          onCancel={noop}
         />
       </Frame>
     );

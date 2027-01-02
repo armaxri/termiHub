@@ -4,7 +4,8 @@
  * (indentation too since #8718, in the bar's own words).
  * The shots show an open editor tab (#10115) with its status in the bar, each menu open, a mixed
  * file's "Mixed" line endings with the offer to convert, and a read-only
- * (non-UTF-8) file whose choices are disabled with the reason. Each at the
+ * (non-UTF-8) file: its encoding menu offers a UTF-8 copy (#10305), its
+ * line-ending choices are disabled with the reason. Each at the
  * default and the minimum window, in dark and light, audited for layout.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts editorStatusMenus --workers=1`.
@@ -26,7 +27,9 @@ import {
 const STATES = {
   bar: "An editor tab is open: can I read its position, indentation, encoding, line endings and language?",
   "indent-menu": "How is this file indented, and how do I switch to tabs or another size?",
-  "encoding-menu": "Which encoding was the file read as, and why can't I pick another one here?",
+  "encoding-menu": "Which encoding was the file read as, and what does a save write?",
+  "encoding-readonly":
+    "A file that isn't UTF-8 is read-only: does the menu name the way to keep my edits, a UTF-8 copy?",
   "eol-menu": "Which line endings does a save write, and how do I switch them?",
   "eol-mixed": "The file mixes LF and CRLF: does the bar say so, and can I convert it?",
   "eol-readonly":
@@ -155,6 +158,17 @@ for (const win of CAPTURE_WINDOWS) {
         await openMenu(page, "status-bar-eol", "eol-lf");
         await expect(page.locator(id("eol-lf"))).toHaveAttribute("aria-disabled", "true");
         await CAPTURES.shoot(page, "eol-readonly", win, theme, "body");
+        await page.keyboard.press("Escape");
+
+        // No entry that can never be enabled; the one way to keep edits is named (#10305).
+        await openMenu(page, "status-bar-encoding", "encoding-save-utf8");
+        await expect(page.locator(id("encoding-save-utf8"))).not.toHaveAttribute(
+          "aria-disabled",
+          "true"
+        );
+        await expect(page.locator(id("encoding-save-utf8"))).toContainText("Save a UTF-8 copy…");
+        await expect(page.getByText("Reopen with another encoding")).toHaveCount(0);
+        await CAPTURES.shoot(page, "encoding-readonly", win, theme, "body");
       });
     });
   }
