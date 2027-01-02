@@ -15,7 +15,13 @@ import type { SavedConnection } from "@/types/connection";
 import { rememberPaletteEntry } from "./paletteRecents";
 import { runAgentRowEntry } from "./paletteAgentEntries";
 import { isGoneTarget } from "./paletteRanking";
-import { isDisabled, opensMoreActions, type PaletteEntry, type PaletteMode } from "./paletteEntry";
+import {
+  isDisabled,
+  opensMoreActions,
+  wayOnOf,
+  type PaletteEntry,
+  type PaletteMode,
+} from "./paletteEntry";
 import type { ServiceActionsOf } from "./paletteServiceEntries";
 import type { PaletteActivate } from "./PaletteOption";
 
@@ -139,8 +145,15 @@ export function usePaletteActivate({
       if (!entry) return;
       // A context-bound command with no applicable target is inert: leave the
       // palette open so the user sees it did nothing (and why, via the disabled
-      // affordance) rather than silently dismissing.
-      if (isDisabled(entry)) return;
+      // affordance) rather than silently dismissing. One with a known fix
+      // goes there instead (#10258).
+      if (isDisabled(entry)) {
+        const wayOn = wayOnOf(entry);
+        if (!wayOn) return;
+        setOpen(false);
+        wayOn.run();
+        return;
+      }
       // Alt+Enter on a service's row lists its other actions (#10108), as on
       // a connection's it opens another session: the palette stays open.
       if (newSession && mode === "root" && opensMoreActions(entry) && openServiceActions) {

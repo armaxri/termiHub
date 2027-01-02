@@ -990,6 +990,13 @@ describe("command-mark commands (OSC 133, #3415)", () => {
     }
   });
 
+  it("offer a way on while blocked: the shell-hook setting (#10258)", () => {
+    addActiveTab("terminal");
+    for (const [action] of CASES) {
+      expect(CONTEXT_COMMANDS[action].wayOn?.label).toBe("Open settings");
+    }
+  });
+
   it("are available once the focused terminal has command marks", () => {
     const tabId = addActiveTab("terminal");
     withTracker(tabId, true);

@@ -43,6 +43,7 @@ import { settingsAskBeforeClose } from "@/utils/closeConfirm";
 import type { LeafPanel, TerminalTab } from "@/types/terminal";
 import type { MoveWindowTarget } from "@/types/window";
 import { getCommandMarkTracker, NO_COMMAND_MARKS_REASON } from "@/services/commandMarks";
+import { commandMarksWayOn } from "@/services/commandMarksWayOn";
 import {
   DTR_PULSE_MS,
   isSerialTerminalTab,
@@ -96,6 +97,17 @@ import { canLockPasswords, isMasterPasswordStore, lockPasswordsNow } from "@/uti
  * the command palette ({@link buildCommands}) run them from here, so a shortcut
  * and its palette entry can never drift apart.
  */
+/**
+ * How to get past a blocked command (#10258): what it does, "Open settings",
+ * and the action. The palette runs it on Enter or a click on the blocked row.
+ */
+export interface CommandWayOn {
+  /** What it does, short, in sentence case: "Open settings". */
+  label: string;
+  /** Go there. */
+  run: () => void;
+}
+
 export interface ContextCommand {
   /**
    * Whether the command has an applicable target in the current context (e.g.
@@ -110,6 +122,11 @@ export interface ContextCommand {
    * is unavailable (#6478): "No tab open". A generic reason is used without it.
    */
   unavailableReason?: string;
+  /**
+   * A known fix while it is unavailable (#10258): Enter on its blocked palette
+   * row runs it, and the row says so. Read only while unavailable.
+   */
+  wayOn?: CommandWayOn;
   /**
    * Whether the palette lists the command at all (#7141); it is left out
    * while this returns `false`. Listed always without it.
@@ -845,26 +862,39 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
   },
   // OSC 133 command marks (#3415): available only once the focused terminal's
   // shell has emitted command marks, so the palette greys them out otherwise,
-  // with the terminal menu's reason (#10102).
+  // with the terminal menu's reason (#10102) and the shell hook as the way on
+  // (#10258).
   "jump-prev-prompt": {
     isAvailable: activeTerminalHasCommandMarks,
     run: () => dispatchToActiveTerminal("termihub:jump-prev-prompt"),
     unavailableReason: NO_COMMAND_MARKS_REASON,
+    get wayOn() {
+      return commandMarksWayOn(activeTerminalTab());
+    },
   },
   "jump-next-prompt": {
     isAvailable: activeTerminalHasCommandMarks,
     run: () => dispatchToActiveTerminal("termihub:jump-next-prompt"),
     unavailableReason: NO_COMMAND_MARKS_REASON,
+    get wayOn() {
+      return commandMarksWayOn(activeTerminalTab());
+    },
   },
   "select-last-command-output": {
     isAvailable: activeTerminalHasCommandMarks,
     run: () => dispatchToActiveTerminal("termihub:select-last-command-output"),
     unavailableReason: NO_COMMAND_MARKS_REASON,
+    get wayOn() {
+      return commandMarksWayOn(activeTerminalTab());
+    },
   },
   "copy-last-command-output": {
     isAvailable: activeTerminalHasCommandMarks,
     run: () => dispatchToActiveTerminal("termihub:copy-last-command-output"),
     unavailableReason: NO_COMMAND_MARKS_REASON,
+    get wayOn() {
+      return commandMarksWayOn(activeTerminalTab());
+    },
   },
   // The "Latest output" pill's action (#6752), handled by the tab's pill.
   "scroll-to-latest-output": {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { OpenTabPlace } from "@/store/openTabPlaces";
-import { startIndexOf, type PaletteEntry } from "./paletteEntry";
+import { startIndexOf, wayOnOf, type PaletteEntry } from "./paletteEntry";
 
 function command(key: string, available = true): PaletteEntry {
   return {
@@ -35,5 +35,29 @@ describe("startIndexOf (#8733)", () => {
   it("stays on the top hit when nothing listed does anything", () => {
     expect(startIndexOf([command("a", false), tab("here", true)])).toBe(0);
     expect(startIndexOf([])).toBe(0);
+  });
+});
+
+describe("wayOnOf (#10258)", () => {
+  const way = { label: "Open settings", run: () => {} };
+  const command = (available: boolean): PaletteEntry => ({
+    kind: "command",
+    key: "command:x",
+    label: "X",
+    accelerator: null,
+    available,
+    wayOn: way,
+    aliases: [],
+    run: () => {},
+  });
+
+  it("is a blocked command's way on", () => {
+    expect(wayOnOf(command(false))).toBe(way);
+  });
+
+  it("is nothing on a row that can run, or has none", () => {
+    expect(wayOnOf(command(true))).toBeUndefined();
+    expect(wayOnOf(undefined)).toBeUndefined();
+    expect(wayOnOf({ ...command(false), wayOn: undefined } as PaletteEntry)).toBeUndefined();
   });
 });

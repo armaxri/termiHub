@@ -291,7 +291,10 @@ other shell integrations (starship, VS Code's scripts, …) emit them natively.
   **Settings → Keyboard**. While the shell sends no marks, the menu rows and the
   palette entries of all four actions are off and say, in the same words, how to
   turn the shell hook on: for the connection, or for new sessions in
-  **Settings → Terminal**. Copy says what it did: "Copied 3
+  **Settings → Terminal**. The palette rows also say **Enter: edit connection**
+  or **Enter: open settings**: Enter or a click opens the connection's shell
+  hook switch, or **Settings → Terminal** when the tab has no saved
+  connection. Copy says what it did: "Copied 3
   lines", that the last command printed nothing, or why the copy failed.
 - **Click a mark** (or focus it and press Enter) for that command's menu:
   **Copy output**, **Select output**, **Copy command**, **Go to previous
