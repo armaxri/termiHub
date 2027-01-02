@@ -279,6 +279,7 @@ export function MonitorsSection({
   const bulk = useMonitorBulk({
     selection: listSelection,
     monitors: shownMonitors,
+    agents: remoteAgents,
     runs: runHandlers,
     folderTree,
     removeMany: deleteMany.request,
