@@ -29,23 +29,6 @@
   margin: 0;
 }
 
-.report-problem__saved {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spacing-xs) var(--spacing-sm);
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
-}
-
-.report-problem__saved-text {
-  overflow-wrap: anywhere;
-}
-
-.report-problem__file {
-  font-family: var(--font-mono);
-}
-
 .report-problem__crash {
   align-self: stretch;
 }
