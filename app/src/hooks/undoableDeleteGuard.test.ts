@@ -30,8 +30,8 @@ const LIST_DIRS = [
 
 /**
  * Files in those folders that may render a delete confirmation of their own:
- * the confirm-only remote file delete, and the agent's own delete dialog,
- * which the agent setup work folds in later (#7909).
+ * the confirm-only remote file delete, and the agent's Stop and delete confirm
+ * (#7124), whose Delete then goes through the hook with Undo (#10132).
  */
 const EXEMPT = new Set([
   "components/Sidebar/FileBrowser.tsx",
@@ -42,6 +42,7 @@ const EXEMPT = new Set([
 const LISTS: Record<string, string> = {
   connections: "components/Sidebar/ConnectionList.tsx",
   "agent connections": "components/Sidebar/AgentNode/useAgentItemDelete.ts",
+  "remote agents": "components/Sidebar/AgentNode/useAgentDelete.tsx",
   automations: "components/AutomationSidebar/AutomationSidebar.tsx",
   schedules: "components/Schedules/SchedulesSection.tsx",
   workspaces: "components/WorkspaceSidebar/WorkspaceSidebar.tsx",
