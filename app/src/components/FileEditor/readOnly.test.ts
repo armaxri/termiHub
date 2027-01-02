@@ -42,6 +42,16 @@ describe("readOnlyBannerText (#8664)", () => {
     );
   });
 
+  it("names only the local copy while the link is down (#10302)", () => {
+    const text =
+      "This file is read-only for your login on web1. Save a copy on this computer to keep your changes.";
+    expect(readOnlyBannerText("sudo", { remote: true, host: "web1", linkDown: true })).toBe(text);
+    expect(readOnlyBannerText("elevated", { remote: true, host: "web1", linkDown: true })).toBe(
+      text
+    );
+    expect(readOnlyBannerText("copy", { remote: true, host: "web1", linkDown: true })).toBe(text);
+  });
+
   it("falls back to the server when the host is unknown", () => {
     expect(readOnlyBannerText("elevated", { remote: true, host: null })).toBe(
       "This file is read-only for your login on the server. Save writes it with sudo, as root."
