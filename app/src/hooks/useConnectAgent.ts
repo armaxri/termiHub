@@ -61,21 +61,31 @@ export function useConnectAgent(): (agentId: string) => Promise<boolean> {
   );
 }
 
+/** What the editor's Save and connect knows beyond the saved agent. */
+export interface ConnectAgentDefinitionOptions {
+  /** The passphrase of a key generated in the editor (#10069). */
+  knownKeyPassphrase?: string;
+}
+
 /**
  * {@link useConnectAgent} for an agent the caller holds: the connection editor's
  * Save and connect (#9358) connects the agent it just saved, before the sidebar
  * has rendered it.
  */
-export function useConnectAgentDefinition(): (agent: RemoteAgentDefinition) => Promise<boolean> {
+export function useConnectAgentDefinition(): (
+  agent: RemoteAgentDefinition,
+  options?: ConnectAgentDefinitionOptions
+) => Promise<boolean> {
   const requestPassword = useAppStore((s) => s.requestPassword);
   const connectRemoteAgent = useAppStore((s) => s.connectRemoteAgent);
   return useCallback(
-    async (agent) => {
+    async (agent, options) => {
       const attempt = async (): Promise<boolean> => {
         try {
           const connected = await connectAgentWithCredentials(agent, {
             requestPassword,
             connectRemoteAgent,
+            knownKeyPassphrase: options?.knownKeyPassphrase,
           });
           if (connected) toast.dismiss(connectFailureToastId(agent.id));
           return connected;

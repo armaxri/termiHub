@@ -1692,6 +1692,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     setSaveStoppedReason(null);
     if (!(await applyOwnSecretClears())) return null;
 
+    // A generated key's passphrase is saved with "Save credentials" on (#7075),
+    // for a remote agent too (#10069).
+    if (!(await generatedKey.prepareSave(connSettings, setSaveStoppedReason))) return null;
+
     if (isAgentTransportMode) {
       const agentConfig = toRemoteAgentConfig(connSettings);
       // Unticking "Save credentials" removes the agent's saved secret on save
@@ -1717,6 +1721,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         };
         updateRemoteAgent(updated);
         requestRemoteAgentReveal(updated.id);
+        await generatedKey.storeAfterSave(connSettings, updated, updated.id);
         return { entry: updated, persistedId: Promise.resolve(updated.id) };
       } else {
         const newAgent: RemoteAgentDefinition = {
@@ -1730,12 +1735,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         };
         addRemoteAgent(newAgent);
         requestRemoteAgentReveal(newAgent.id);
+        await generatedKey.storeAfterSave(connSettings, newAgent, newAgent.id);
         return { entry: newAgent, persistedId: Promise.resolve(newAgent.id) };
       }
     }
-
-    // A generated key's passphrase is saved with "Save credentials" on (#7075).
-    if (!(await generatedKey.prepareSave(connSettings, setSaveStoppedReason))) return null;
 
     // A typed schema secret other than `password` is written to the credential
     // store on save (#4289), so a locked store is unlocked first (#4429).
@@ -2057,7 +2060,12 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         toast.info(`${saved.name} was saved. Connect it from its row in the sidebar.`);
         return;
       }
-      if (agent.connectionState === "disconnected") await connectAgentDefinition(agent);
+      // A key generated here connects with its passphrase, unasked (#10069).
+      if (agent.connectionState === "disconnected") {
+        await connectAgentDefinition(agent, {
+          knownKeyPassphrase: generatedKey.knownPassphrase(connSettings),
+        });
+      }
       return;
     }
     const saved = result.entry;
@@ -3152,7 +3160,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           containerListingAgentId={isAgentDefinitionMode ? existingAgent?.id : undefined}
           savedConnections={connections}
           connectionFolders={folders}
-          onGeneratedKeyPassphrase={isAnyAgentMode ? undefined : generatedKey.onGenerated}
+          onGeneratedKeyPassphrase={
+            // A generated key's passphrase is kept for a direct connection
+            // (#7075) and for a remote agent's SSH sign-in (#10069).
+            isAgentDefinitionMode ? undefined : generatedKey.onGenerated
+          }
           sshKeyInstall={
             // "Install on server…" for a direct SSH connection (#7076) and for
             // a remote agent's host, which it signs in to over SSH (#10055).
