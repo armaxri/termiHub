@@ -1147,6 +1147,15 @@ export function getCommandMarkTracker(tabId: string): CommandMarkTracker | undef
   return trackers.get(tabId);
 }
 
+/**
+ * Why a command-mark command or menu row is off (#10102): the shell sends no
+ * command marks. The one wording for this state, in the palette, the terminal
+ * menu and a bound key's notice; it names the fix. The Settings ▸ Terminal
+ * switch only reaches new sessions, so it names the connection's own hook too.
+ */
+export const NO_COMMAND_MARKS_REASON =
+  "This shell sends no command marks. Turn on the shell hook for this connection, or for new sessions in Settings ▸ Terminal.";
+
 /** Keybinding actions driven by command marks. */
 export const COMMAND_MARK_ACTIONS: ReadonlySet<string> = new Set([
   "jump-prev-prompt",
