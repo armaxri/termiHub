@@ -414,15 +414,8 @@ const en = {
   "credentialReentry.passphrase.hint": "Leave empty if the key has no passphrase.",
   "credentialReentry.keyPath.label": "Private key file",
   "credentialReentry.keyPath.agentHint": "A path on the agent host.",
-  "credentialReentry.save.password": "Save password",
-  "credentialReentry.save.passphrase": "Save passphrase",
-  "credentialReentry.save.hint": "Saved once the connection succeeds.",
-  "credentialReentry.replace.password": "Replace saved password",
-  "credentialReentry.replace.passphrase": "Replace saved passphrase",
-  "credentialReentry.replace.passwordHint":
-    "The saved password is kept. Ticked, it is replaced once this one connects.",
-  "credentialReentry.replace.passphraseHint":
-    "The saved passphrase is kept. Ticked, it is replaced once this one connects.",
+  // The Save box's label and hint are the connect prompt's
+  // (passwordPrompt.save.* / replace.*, via saveSecretCopy, #10245).
   "credentialReentry.submit": "Reconnect",
   "credentialReentry.cancel": "Cancel",
   "credentialReentry.saveFailed":
