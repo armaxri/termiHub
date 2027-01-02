@@ -1,13 +1,22 @@
 import { toast } from "@/components/ui";
-import type { ConnectionConfig, ReopenTabOrigin, ReopenTabPayload } from "@/types/terminal";
+import type {
+  BackgroundSessionRef,
+  ConnectionConfig,
+  ReopenTabOrigin,
+  ReopenTabPayload,
+} from "@/types/terminal";
 import {
-  cannotReopenMessage,
+  backgroundSessionEndedMessage,
   isUnreopenable,
+  reopenUnavailableReason,
+  setBackgroundSessionCheck,
   setReopenClosedTabHandler,
   takeClosedTabs,
   takeLastClosedTab,
 } from "@/utils/closedTabStack";
 import { findLeaf, findLeafByTab, getAllLeaves } from "@/utils/panelTree";
+import { currentAgentsView } from "@/store/agentsBridge";
+import { showBackgroundSession } from "@/components/Sidebar/showBackgroundSession";
 
 export { cannotReopenMessage, reopenPayloadForTab } from "@/utils/closedTabStack";
 import { getComposedLayout, useAppStore } from "@/store/appStore";
@@ -32,12 +41,50 @@ export function reopenConfig(config: ConnectionConfig): ConnectionConfig {
 export function reopenLastClosedTab(): boolean {
   const entry = takeLastClosedTab();
   if (!entry) return false;
-  if (isUnreopenable(entry)) {
-    // toast-policy: explains-outcome — the key reopened nothing, and says why
-    toast.info(cannotReopenMessage(entry.title), { testId: "reopen-tab-unavailable" });
+  const reason = reopenUnavailableReason(entry);
+  if (reason !== null || isUnreopenable(entry)) {
+    if (reason !== null) sayUnavailable(reason);
     return false;
   }
   reopenAll([entry]);
+  return true;
+}
+
+/** Say why a reopen brought nothing back (#9149, #10158). */
+function sayUnavailable(reason: string): void {
+  // toast-policy: explains-outcome — the reopen brought nothing back, and says why
+  toast.info(reason, { testId: "reopen-tab-unavailable" });
+}
+
+/** Whether `session` still runs, so a tab can attach to it again (#10158). */
+function backgroundSessionRuns(session: BackgroundSessionRef): boolean {
+  const entry = useAppStore.getState().persistentSessions[session.connectionId];
+  return !!entry?.sessionId && (entry.state === "running" || entry.state === "attached");
+}
+
+setBackgroundSessionCheck(backgroundSessionRuns);
+
+/** The remote agent a background session runs on, by name; `undefined` on this computer. */
+export function backgroundSessionHost(session: BackgroundSessionRef): string | undefined {
+  if (!session.agentId) return undefined;
+  return currentAgentsView().remoteAgents.find((a) => a.id === session.agentId)?.name;
+}
+
+/**
+ * Attach a tab to the background session a closed tab was attached to
+ * (#10158), in `panelId` when given. `false` when its definition is gone.
+ */
+function reattachBackgroundSession(session: BackgroundSessionRef, panelId?: string): boolean {
+  const state = useAppStore.getState();
+  if (!session.agentId) {
+    void state.attachPersistentSession(session.connectionId, panelId);
+    return true;
+  }
+  const def = currentAgentsView().agentDefinitions[session.agentId]?.find(
+    (d) => d.id === session.definitionId
+  );
+  if (!def) return false;
+  void state.attachAgentPersistentSession(session.agentId, def, panelId);
   return true;
 }
 
@@ -70,10 +117,24 @@ export function resetReopenToastBatch(): void {
   closedBatch = [];
 }
 
-/** The toast title for `closed`: the tab's name for one, a count for several. */
+/**
+ * The toast title for `closed`: the tab's name for one, a count for several.
+ * A background session's tab says where the session keeps running (#10158):
+ * "“Nightly build” keeps running on Raspberry Pi".
+ */
 export function reopenToastMessage(closed: readonly ReopenTabPayload[]): string {
-  if (closed.length === 1) return `Closed “${closed[0].title}”`;
+  if (closed.length === 1) {
+    const [only] = closed;
+    if (only.background) return backgroundCloseMessage(only.title, only.background);
+    return `Closed “${only.title}”`;
+  }
   return `Closed ${closed.length} tabs`;
+}
+
+/** "“x” keeps running on <agent>", or "… in the background" on this computer (#10158). */
+function backgroundCloseMessage(title: string, session: BackgroundSessionRef): string {
+  const host = backgroundSessionHost(session);
+  return `“${title}” keeps running ${host ? `on ${host}` : "in the background"}`;
 }
 
 /**
@@ -137,6 +198,15 @@ function openSettingsTabId(): string | undefined {
 
 /** Open `payload`'s tab again, in its own panel when that still exists. */
 function reopenOne(payload: ReopenTabPayload): Reopened | null {
+  if (payload.background) {
+    const reason = reopenUnavailableReason(payload);
+    if (reason !== null) sayUnavailable(reason);
+    else if (!reattachBackgroundSession(payload.background, originPanel(payload.origin))) {
+      sayUnavailable(backgroundSessionEndedMessage(payload.title));
+    }
+    // The tab opens once the session attaches; its place is the panel's end.
+    return null;
+  }
   const panelId = originPanel(payload.origin);
   const state = useAppStore.getState();
   if (payload.tab?.contentType === "settings" && openSettingsTabId()) {
@@ -219,6 +289,11 @@ export function withdrawReopenOffer(title: string): void {
  * restores every one of them, in the order they were closed. A
  * dialog opening hides the toast and it comes back when the dialog closes
  * (#5914), so the undo is never lost to an unrelated dialog.
+ *
+ * A background session's tab alone (#10158) names where the session keeps
+ * running, offers Reattach, which attaches a tab to that same session, and
+ * links "Show in sidebar" to its row. Joined by other closes, it is one of
+ * the tabs "Reopen all" brings back.
  */
 export function showReopenToast(payload: ReopenTabPayload | null): void {
   if (!payload) return;
@@ -231,14 +306,24 @@ export function showReopenToast(payload: ReopenTabPayload | null): void {
   const closed = [...closedBatch, payload];
   closedBatch = closed;
   // toast-policy: undo — offers Reopen for the tabs just closed
+  const background = closed.length === 1 ? closed[0].background : undefined;
   toast.info(reopenToastMessage(closed), {
     id: REOPEN_TOAST_ID,
     description: reopenToastDescription(closed),
     duration: REOPEN_COALESCE_MS,
-    testId: "reopen-tab-toast",
+    testId: background ? "background-tab-closed-toast" : "reopen-tab-toast",
+    ...(background
+      ? {
+          link: {
+            label: "Show in sidebar",
+            testId: "background-tab-closed-show",
+            onClick: () => showBackgroundSession(background),
+          },
+        }
+      : {}),
     action: {
-      label: closed.length === 1 ? "Reopen" : "Reopen all",
-      testId: "reopen-tab-toast-action",
+      label: background ? "Reattach" : closed.length === 1 ? "Reopen" : "Reopen all",
+      testId: background ? "background-tab-closed-reattach" : "reopen-tab-toast-action",
       // Bound to its window: Recent notifications says when it has passed (#9109).
       expires: true,
       onClick: () => {

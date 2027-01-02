@@ -36,6 +36,11 @@ import { SavesIncompleteError, saveAllLabel } from "./closeLossSaveAll";
  * and leaves the setting untouched.
  * This honours the checkbox contract from {@link ConfirmDialog} (a checkbox
  * applies on confirm, not the moment it is ticked).
+ *
+ * The opt-in confirm before closing a background session's tab (#10158) is a
+ * `tab` request with `keeps: "background"`: it says the tab only closes and
+ * where the session keeps running, its Close tab is not the destructive red,
+ * and its "Don't ask again" turns `confirmCloseBackgroundTab` back off.
  */
 export function ConfirmSessionCloseDialog() {
   const request = useAppStore((s) => s.pendingSessionCloseConfirm);
@@ -69,6 +74,11 @@ function SessionCloseConfirm({ request }: SessionCloseConfirmProps) {
     setRequest(null);
   };
 
+  // A background session's tab whose close stops nothing only detaches it
+  // (#10158): nothing is lost, and its opt-out is its own setting.
+  const onlyDetaches =
+    request.kind === "tab" && request.keeps === "background" && !request.automation;
+
   // A panel with a neighbour leads with "Merge into …" (#6750), and a group
   // close with "Move tabs to …" (#8363): either keeps every session, so the
   // destructive close becomes the secondary choice.
@@ -88,7 +98,9 @@ function SessionCloseConfirm({ request }: SessionCloseConfirmProps) {
   };
 
   const handleConfirm = () => {
-    if (dontAsk) {
+    if (dontAsk && onlyDetaches) {
+      void updateSettingsWith((s) => ({ ...s, confirmCloseBackgroundTab: false }));
+    } else if (dontAsk) {
       // Stop asking for the trigger that raised this prompt only (#5189,
       // #5844): Cmd/Ctrl+W keeps the pointer confirm and vice versa.
       const trigger =
@@ -151,7 +163,7 @@ function SessionCloseConfirm({ request }: SessionCloseConfirmProps) {
       title={title}
       message={message}
       confirmLabel={mergeLabelText ?? (offerSaveAll ? saveAllLabel("close") : confirmLabel)}
-      confirmVariant={mergeLabelText || offerSaveAll ? "primary" : "danger"}
+      confirmVariant={mergeLabelText || offerSaveAll || onlyDetaches ? "primary" : "danger"}
       // Merge or Save all, the red close and Cancel do not fit one row of the
       // default width; the wide dialog keeps them on one line (#6750).
       size={mergeLabelText || offerSaveAll ? "lg" : undefined}
@@ -269,7 +281,11 @@ function tabMessage(request: Extract<SessionCloseConfirmRequest, { kind: "tab" }
   if (paneSession && !keeps) return paneSessionCloseMessage(paneSession, label, paneTransfer);
   const andStops = automation ? ` and stops ${automation}` : "";
   if (keeps && automation) {
-    return `Closing ${name} stops ${automation}.${keepsNote(keeps)}`;
+    return `Closing ${name} stops ${automation}.${keepsNote(keeps, request.host)}`;
+  }
+  // An opted-in confirm before detaching a background session (#10158).
+  if (keeps === "background") {
+    return `Closing ${name} only closes the tab.${keepsNote(keeps, request.host)}`;
   }
   if (agentReconnecting) {
     return `The session in ${name} may still run on the agent. Closing the tab ends it there${andStops}.`;
@@ -283,13 +299,19 @@ function tabMessage(request: Extract<SessionCloseConfirmRequest, { kind: "tab" }
   return `${what} is still running in ${name}. Closing the tab ends it${andStops}.`;
 }
 
-/** What happens to the session of a tab whose close ends none (#9027). */
+/**
+ * What happens to the session of a tab whose close ends none (#9027). A
+ * background session on an agent names the agent, `host` (#10158).
+ */
 function keepsNote(
-  keeps: NonNullable<Extract<SessionCloseConfirmRequest, { kind: "tab" }>["keeps"]>
+  keeps: NonNullable<Extract<SessionCloseConfirmRequest, { kind: "tab" }>["keeps"]>,
+  host?: string
 ): string {
   switch (keeps) {
     case "background":
-      return " The session keeps running in the background.";
+      return host
+        ? ` The session keeps running on ${host}.`
+        : " The session keeps running in the background.";
     case "window":
       return " The session keeps running in the window that took it over; this tab only closes here.";
     case "desktop":

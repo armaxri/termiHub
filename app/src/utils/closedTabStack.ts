@@ -13,6 +13,7 @@
  */
 import { useSyncExternalStore } from "react";
 import type {
+  BackgroundSessionRef,
   EditorTabMeta,
   PanelNode,
   ReopenTabOrigin,
@@ -53,13 +54,36 @@ export function cannotReopenMessage(title: string): string {
   return `“${title}” can't be reopened`;
 }
 
+/** Why a closed background session's tab did not come back (#10158): the session stopped. */
+export function backgroundSessionEndedMessage(title: string): string {
+  return `“${title}” is no longer running`;
+}
+
+/** Whether a background session still runs; set by `reopenTab`, which reads the store. */
+let backgroundSessionRuns: (session: BackgroundSessionRef) => boolean = () => true;
+
+/**
+ * Set how {@link reopenUnavailableReason} tells whether a background session
+ * still runs (#10158), so this module reads no store.
+ */
+export function setBackgroundSessionCheck(check: (session: BackgroundSessionRef) => boolean): void {
+  backgroundSessionRuns = check;
+}
+
 /**
  * Why Reopen cannot bring `entry` back (#10159): "“x” can't be reopened" for a
- * marker, `null` for a tab that comes back or for no close at all. Every entry
- * point greys itself with it instead of offering a click that only says so.
+ * marker, "“x” is no longer running" for a background session's tab whose
+ * session stopped (#10158), `null` for a tab that comes back or for no close
+ * at all. Every entry point greys itself with it instead of offering a click
+ * that only says so.
  */
 export function reopenUnavailableReason(entry: ClosedTabEntry | null): string | null {
-  return entry && isUnreopenable(entry) ? cannotReopenMessage(entry.title) : null;
+  if (!entry) return null;
+  if (isUnreopenable(entry)) return cannotReopenMessage(entry.title);
+  if (entry.background && !backgroundSessionRuns(entry.background)) {
+    return backgroundSessionEndedMessage(entry.title);
+  }
+  return null;
 }
 
 let stack: readonly ClosedTabEntry[] = [];
@@ -87,8 +111,9 @@ export function recordClosedTab(payload: ReopenTabPayload | null): void {
 
 /**
  * Remember the close of `tab` (#9149): what reopens it, or a marker when its
- * kind cannot come back. A tab whose close undoes nothing (a persistent
- * session's, one still waiting for its confirmation) leaves nothing.
+ * kind cannot come back. A background session's tab reattaches (#10158). A
+ * tab whose close undoes nothing (one still waiting for its confirmation)
+ * leaves nothing.
  */
 export function recordTabClose(
   tab: ClosedTabSource,
@@ -292,17 +317,34 @@ function reopenableTab(tab: ClosedTabSource): ReopenableTab | null {
 }
 
 /**
+ * The background session `tab` is attached to (#10158), or `undefined`. An
+ * agent's session is keyed `<agentId>:<definitionId>`; the tab's config names
+ * the agent.
+ */
+function backgroundSessionOf(tab: ClosedTabSource): BackgroundSessionRef | undefined {
+  const connectionId = tab.persistentConnectionId;
+  if (!connectionId) return undefined;
+  const inner = tab.config?.config as Record<string, unknown> | undefined;
+  const agentId = tab.config?.type === "remote-session" ? inner?.agentId : undefined;
+  if (typeof agentId === "string" && connectionId.startsWith(`${agentId}:`)) {
+    return { connectionId, agentId, definitionId: connectionId.slice(agentId.length + 1) };
+  }
+  return { connectionId };
+}
+
+/**
  * Build the {@link ReopenTabPayload} for a tab, or `null` when the tab cannot be
  * meaningfully reopened: a kind that cannot be opened again from its
- * definition (#9149), or a tab attached to a persistent session — closing
- * those only detaches, so there is nothing to undo. `place` is where it was
- * and its colour, restored on reopen.
+ * definition (#9149). A tab attached to a background session carries that
+ * session (#10158): closing it only detached, so reopening attaches a tab to
+ * the same session again. `place` is where it was and its colour, restored
+ * on reopen.
  */
 export function reopenPayloadForTab(
   tab: ClosedTabSource,
   place: { origin?: ReopenTabOrigin; color?: string } = {}
 ): ReopenTabPayload | null {
-  if (tab.persistentConnectionId) return null;
+  const background = backgroundSessionOf(tab);
   // A tab that waited for its connection to be confirmed never ran it here:
   // reopening must not connect it unasked (#6065).
   if (tab.pendingImportedConnection) return null;
@@ -321,5 +363,6 @@ export function reopenPayloadForTab(
     ...(place.origin ? { origin: place.origin } : {}),
     ...(place.color ? { color: place.color } : {}),
     ...(tab.pinned ? { pinned: true } : {}),
+    ...(background ? { background } : {}),
   };
 }

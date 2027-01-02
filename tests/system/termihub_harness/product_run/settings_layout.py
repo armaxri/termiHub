@@ -73,7 +73,7 @@ HINTS: dict[str, tuple[str, ...]] = {
     "accessibility": ("settings-screen-reader-mode-hint",),
     "safety-prompts": (
         "settings-close-live-session-confirm-hint",
-        "settings-confirm-close-attached-tab-hint",
+        "settings-confirm-close-background-tab-hint",
         "settings-confirm-undoable-delete-hint",
         "settings-warn-large-port-scan-hint",
         "settings-warn-large-ping-sweep-hint",

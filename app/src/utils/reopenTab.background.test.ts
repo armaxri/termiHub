@@ -43,6 +43,8 @@ vi.mock("@/store/appStore", () => ({
       attachPersistentSession,
       attachAgentPersistentSession,
       persistentSessions,
+      layoutConfig: { sidebarVisible: true },
+      updateLayoutConfig: vi.fn(),
     }),
   },
   getComposedLayout: () => ({ rootPanel: { type: "leaf", id: "p", tabs: [] }, tabGroups: [] }),

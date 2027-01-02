@@ -582,14 +582,30 @@ pub struct AppSettings {
     #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(as = "Option<ShellExitTabAction>", optional))]
     pub shell_exit_tab_action: Option<ShellExitTabAction>,
-    /// Show a one-time notice when closing a tab attached to a persistent
-    /// background session, reassuring the user that the session keeps running.
-    /// The notice's "Don't show again" opt-out flips this to `false`. Defaults to
-    /// `true`. Owned by the frontend `AppSettings.confirmCloseAttachedTab`; the
-    /// backend only persists it so the opt-out survives a restart (#2261).
-    #[serde(default = "default_true")]
-    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
-    pub confirm_close_attached_tab: bool,
+    /// Ask before closing a tab attached to a background session (#10158).
+    /// Closing only detaches the tab, so by default it closes at once with a
+    /// toast that offers Reattach; `true` asks first in the shared close
+    /// dialog, whose "Don't ask again" flips it back to `false`. `None` → the
+    /// frontend default (treated as `false`). Owned by the frontend
+    /// `AppSettings.confirmCloseBackgroundTab`; the backend only persists it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub confirm_close_background_tab: Option<bool>,
+    /// The retired one-time notice switch for a background session's tab
+    /// (#10158), on by default: every saved file holds it, so its value says
+    /// nothing about a choice. The opt-in confirm above replaces it, off for
+    /// everyone. A stored `confirmCloseAttachedTab` of any shape is read and
+    /// dropped here, so it neither fails the load nor lingers in
+    /// [`Self::extra`]; it is never written again.
+    #[serde(
+        rename = "confirmCloseAttachedTab",
+        default,
+        skip_serializing,
+        deserialize_with = "drop_retired_value"
+    )]
+    #[cfg_attr(test, ts(skip))]
+    #[expect(dead_code, reason = "only read off disk and dropped (#10158)")]
+    pub retired_confirm_close_attached_tab: (),
     /// Show a confirmation dialog before a delete that offers an Undo toast
     /// (a connection folder, a custom theme, an idle tunnel). The dialog's
     /// "Don't ask again" opt-out flips this to `false`; the Undo toast still
@@ -1042,7 +1058,7 @@ pub struct AppSettings {
     /// (`app/src/types/connection.ts`) carries that this struct does not model
     /// explicitly. Without it, an unmodelled key is silently dropped when
     /// settings are saved and the user loses that setting on the next restart —
-    /// the exact defect class behind #2261 (`confirmCloseAttachedTab` etc.) and
+    /// the exact defect class behind #2261 (`warnLargePortScan` etc.) and
     /// #2309. Unknown keys round-trip verbatim instead. Empty by default, so a
     /// flattened empty map contributes nothing to the serialized output.
     #[serde(flatten)]
@@ -1106,7 +1122,8 @@ impl Default for AppSettings {
             file_browser_enabled: true,
             close_live_session_confirm: None,
             shell_exit_tab_action: None,
-            confirm_close_attached_tab: true,
+            confirm_close_background_tab: None,
+            retired_confirm_close_attached_tab: (),
             confirm_undoable_delete: None,
             warn_multi_line_paste: None,
             retired_ask_open_saved_file_in_tab: (),
@@ -1841,6 +1858,27 @@ mod tests {
             let saved = serde_json::to_string(&settings).unwrap();
             assert!(
                 !saved.contains("askOpenSavedFileInTab"),
+                "{stored}: {saved}"
+            );
+        }
+    }
+
+    /// #10158: the retired `confirmCloseAttachedTab` notice switch, in any
+    /// shape a stored file holds, loads cleanly, is not kept in `extra`, is
+    /// gone from the file once it is saved again, and leaves the opt-in
+    /// background-tab confirm unset (off), whatever it held.
+    #[test]
+    fn retired_confirm_close_attached_tab_is_dropped() {
+        for stored in ["true", "false", "\"yes\"", "null", "{\"a\":1}"] {
+            let json = format!(
+                r#"{{"version":"5","externalConnectionFiles":[],"confirmCloseAttachedTab":{stored}}}"#
+            );
+            let settings: AppSettings = serde_json::from_str(&json).unwrap();
+            assert!(settings.extra.is_empty(), "{stored}: {:?}", settings.extra);
+            assert!(settings.confirm_close_background_tab.is_none(), "{stored}");
+            let saved = serde_json::to_string(&settings).unwrap();
+            assert!(
+                !saved.contains("confirmCloseAttachedTab"),
                 "{stored}: {saved}"
             );
         }
@@ -3202,11 +3240,14 @@ mod tests {
     /// close-confirm flags folded into `closeLiveSessionConfirm` (#5844), and the
     /// hidden `workflows` view, hidden on its own, gone (#5818) — the only
     /// on-disk changes the v1 → v4 steps make. Both flags on is the default, so
-    /// that fold just drops the line. The retired `askOpenSavedFileInTab` is
-    /// dropped on load and never written again (#10114).
+    /// that fold just drops the line. The retired `askOpenSavedFileInTab`
+    /// (#10114) and `confirmCloseAttachedTab` (#10158) are dropped on load and
+    /// never written again.
     fn as_current(legacy: &str) -> String {
         legacy
             .trim_end()
+            .replacen("  \"confirmCloseAttachedTab\": true,\n", "", 1)
+            .replacen("  \"confirmCloseAttachedTab\": false,\n", "", 1)
             .replacen("  \"askOpenSavedFileInTab\": true,\n", "", 1)
             .replacen("  \"askOpenSavedFileInTab\": false,\n", "", 1)
             .replacen(r#""version": "1""#, r#""version": "5""#, 1)
@@ -3469,7 +3510,7 @@ mod tests {
 
     #[test]
     fn dropped_frontend_keys_survive_save_load() {
-        // Regression for #2261: confirmCloseAttachedTab, warnLargePortScan,
+        // Regression for #2261: confirmCloseBackgroundTab, warnLargePortScan,
         // warnLargePingSweep and screenReaderMode existed only in the frontend
         // AppSettings, so save_settings silently dropped them when deserializing
         // into the backend struct — flipping an opt-out off did not survive a
@@ -3482,7 +3523,7 @@ mod tests {
         let incoming = r#"{
             "version": "1",
             "externalConnectionFiles": [],
-            "confirmCloseAttachedTab": false,
+            "confirmCloseBackgroundTab": true,
             "warnLargePortScan": false,
             "warnLargePingSweep": false,
             "screenReaderMode": true
@@ -3494,14 +3535,14 @@ mod tests {
         // the deserialize→serialize round-trip that save_settings performs.
         let persisted = std::fs::read_to_string(&storage.file_path).unwrap();
         let value: serde_json::Value = serde_json::from_str(&persisted).unwrap();
-        assert_eq!(value["confirmCloseAttachedTab"], serde_json::json!(false));
+        assert_eq!(value["confirmCloseBackgroundTab"], serde_json::json!(true));
         assert_eq!(value["warnLargePortScan"], serde_json::json!(false));
         assert_eq!(value["warnLargePingSweep"], serde_json::json!(false));
         assert_eq!(value["screenReaderMode"], serde_json::json!(true));
 
         // And they must reload into the typed struct with the flipped values.
         let reloaded = storage.load_with_recovery().unwrap().data;
-        assert!(!reloaded.confirm_close_attached_tab);
+        assert_eq!(reloaded.confirm_close_background_tab, Some(true));
         assert!(!reloaded.warn_large_port_scan);
         assert!(!reloaded.warn_large_ping_sweep);
         assert_eq!(reloaded.screen_reader_mode, Some(true));
@@ -3883,10 +3924,11 @@ mod tests {
 
     #[test]
     fn dropped_frontend_keys_defaults() {
-        // The three confirm/warn opt-outs default on (true); the screen-reader
-        // toggle is an absent-means-off Option (frontend default false).
+        // The two warn opt-outs default on (true); the background-tab confirm
+        // and the screen-reader toggle are absent-means-off Options (frontend
+        // default false, #10158).
         let settings = AppSettings::default();
-        assert!(settings.confirm_close_attached_tab);
+        assert!(settings.confirm_close_background_tab.is_none());
         assert!(settings.warn_large_port_scan);
         assert!(settings.warn_large_ping_sweep);
         assert!(settings.screen_reader_mode.is_none());
@@ -3894,7 +3936,7 @@ mod tests {
         // A legacy file without any of the keys loads with those same defaults.
         let json = r#"{"version":"1","externalConnectionFiles":[]}"#;
         let legacy: AppSettings = serde_json::from_str(json).unwrap();
-        assert!(legacy.confirm_close_attached_tab);
+        assert!(legacy.confirm_close_background_tab.is_none());
         assert!(legacy.warn_large_port_scan);
         assert!(legacy.warn_large_ping_sweep);
         assert!(legacy.screen_reader_mode.is_none());

@@ -1082,10 +1082,10 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     ],
   },
   {
-    id: "confirmCloseAttachedTab",
-    label: "Show a one-time notice when closing a background session tab",
+    id: "confirmCloseBackgroundTab",
+    label: "Ask before closing a background session tab",
     description:
-      "Show a one-time notice that a background session keeps running when its tab is closed",
+      "Ask before closing a tab whose background session keeps running. Either way the tab closes with a notice that offers Reattach",
     category: "safety-prompts",
     keywords: [
       "confirm",

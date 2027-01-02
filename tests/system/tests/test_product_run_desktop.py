@@ -1258,7 +1258,7 @@ class TestProductRunSettingsThemes(
                       what="the serial prefix section")
             measured["serial"] = measure_serial(self.driver, platform)
             self.open_settings_category("safety-prompts")
-            self.wait(lambda: self.driver.exists("settings-confirm-close-attached-tab"),
+            self.wait(lambda: self.driver.exists("settings-confirm-close-background-tab"),
                       what="the safety prompt settings")
             self.shot(label="safety-close-choice", expect="settings-panel-content")
             measured["safety"] = measure_safety_prompts(self.driver)

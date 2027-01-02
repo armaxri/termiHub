@@ -112,7 +112,7 @@ describe("the background-session close confirm (#10158)", () => {
     const updateSettings = vi.fn(() => Promise.resolve());
     useAppStore.setState({ updateSettings });
     askForBackgroundTab("Raspberry Pi");
-    expect(q("confirm-dialog-dont-ask-again").textContent).toContain("Don't ask again");
+    expect(q("confirm-session-close-dialog").textContent).toContain("Don't ask again");
     act(() => q("confirm-dialog-dont-ask-again").click());
     act(() => q("confirm-dialog-confirm").click());
     expect(updateSettings).toHaveBeenCalledWith(

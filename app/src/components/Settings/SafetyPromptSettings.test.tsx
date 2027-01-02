@@ -214,17 +214,17 @@ describe("SafetyPromptSettings — default markers (#7897)", () => {
   });
 
   it.each([
-    ["settings-confirm-close-background-tab", "confirmCloseBackgroundTab"],
-    ["settings-warn-multi-line-paste", "warnMultiLinePaste"],
-    ["settings-confirm-undoable-delete", "confirmUndoableDelete"],
-    ["settings-warn-large-port-scan", "warnLargePortScan"],
-    ["settings-warn-large-ping-sweep", "warnLargePingSweep"],
-  ] as const)("%s shows Default, then Reset that unsets it", (id, key) => {
+    ["settings-confirm-close-background-tab", "confirmCloseBackgroundTab", true],
+    ["settings-warn-multi-line-paste", "warnMultiLinePaste", false],
+    ["settings-confirm-undoable-delete", "confirmUndoableDelete", false],
+    ["settings-warn-large-port-scan", "warnLargePortScan", false],
+    ["settings-warn-large-ping-sweep", "warnLargePingSweep", false],
+  ] as const)("%s shows Default, then Reset that unsets it", (id, key, changed) => {
     renderWith(defaultSettings);
     expect(query(`${id}-default`)?.textContent).toBe("Default");
     expect(query(`${id}-reset`)).toBeNull();
 
-    const prev = { ...defaultSettings, [key]: false };
+    const prev = { ...defaultSettings, [key]: changed };
     const onChange = renderWith(prev);
     expect(query(`${id}-default`)).toBeNull();
     act(() => query(`${id}-reset`)!.click());
