@@ -5,6 +5,7 @@ import { flushAsync } from "@/test/flushAsync";
 import { openMenu } from "@/test/automationRowMenu";
 import { createRoot, Root } from "react-dom/client";
 import { RecentSessionsSidebar } from "./RecentSessionsSidebar";
+import { useQuickConnectRequest } from "./quickConnectRequest";
 import { tooltipOf, withTooltip } from "@/test/tooltip";
 import { clearOverrides, getActionAccelerator, setOverride } from "@/services/keybindings";
 import { actionTitle } from "@/services/actionLabel";
@@ -171,6 +172,21 @@ describe("RecentSessionsSidebar", () => {
       expect(field).not.toBeNull();
       expect(field.closest(".sidebar-toolbar")).not.toBeNull();
       expect(document.activeElement).toBe(field);
+    });
+
+    it("opens the quick-connect field, focused, when the command asks (#10100)", async () => {
+      await render();
+      expect(query("quick-connect-input")).toBeNull();
+      act(() => useQuickConnectRequest.getState().request());
+      await flushAsync();
+      const field = query("quick-connect-input") as HTMLInputElement;
+      expect(field).not.toBeNull();
+      await act(async () => {
+        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+      });
+      expect(document.activeElement).toBe(field);
+      // The request is taken once.
+      expect(useQuickConnectRequest.getState().requested).toBe(false);
     });
 
     it("opens the new-connection editor from its secondary button", async () => {
