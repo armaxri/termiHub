@@ -133,6 +133,8 @@ export function middleEllipsisProblems(): string[] {
     ["ui-truncate__head", "ui-truncate__tail"],
     ["tab__title-head", "tab__title-tail"],
     ["file-browser__crumb-head", "file-browser__crumb-tail"],
+    // A transfer row's folder (#5625, #10306).
+    ["transfer-row__path-head", "transfer-row__path-tail"],
   ];
   const problems: string[] = [];
   for (const [headClass, tailClass] of pairs) {
@@ -147,7 +149,9 @@ export function middleEllipsisProblems(): string[] {
       // An agent tab's ` · <shell>` suffix is a separator, not a gap (#5956).
       if (/^\s/u.test(tailText) && !tailText.startsWith(" · "))
         problems.push(`"${label}": the tail after "…" starts with a space`);
-      const prose = /\s/u.test(`${headText}${tailText}`.trim());
+      // A folder's tail starts at its separator (`…/Q4`): a path is no prose.
+      const prose =
+        headClass !== "transfer-row__path-head" && /\s/u.test(`${headText}${tailText}`.trim());
       // A hyphenated word may give way at its hyphen (`eu-|central 4`, #6403),
       // a host name at a label's dot (`SSH: build.|example.com:22`, #6415).
       if (prose && /[^\s.-]$/u.test(headText) && /^\S/u.test(tailText))
@@ -160,13 +164,14 @@ export function middleEllipsisProblems(): string[] {
         problems.push(
           `"${label}": the tail starts ${(start - end).toFixed(1)}px from the "…" (#6405)`
         );
-      // #6413: a name (every middle cut but a tab title, a path segment and a
-      // status bar label, which fit themselves) is cut at a word's end on both sides of the "…", never
+      // #6413: a name (every middle cut but a tab title, a path segment, a
+      // transfer row's folder and a status bar label, which fit themselves) is cut at a word's end on both sides of the "…", never
       // after a space, never shorter than its first word, and its full text
       // is its accessible text and its tooltip.
       const name =
         headClass !== "tab__title-head" &&
         headClass !== "file-browser__crumb-head" &&
+        headClass !== "transfer-row__path-head" &&
         !head.parentElement?.classList.contains("middle-ellipsis--whole-head") &&
         // The status bar fits its own labels into its items (#6390).
         !head.parentElement?.classList.contains("status-bar__label");

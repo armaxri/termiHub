@@ -829,6 +829,14 @@ describe("TransferEntryRow", () => {
       expect(h.onRemove).toHaveBeenCalledWith("t1");
     });
 
+    it("names both ends of a download in the arrow's tooltip and keeps its layout (#10306)", () => {
+      renderCompact(entry({ path: "/srv/report.pdf", localPath: "/Users/me/report.pdf" }));
+      expect(query("transfer-row-path")).toBeNull();
+      expect(tooltipOf(container.querySelector(".transfer-row__dir"))).toBe(
+        "From /srv/report.pdf → To /Users/me/report.pdf"
+      );
+    });
+
     it("shows Pause + Cancel for an active transfer", () => {
       renderCompact(entry({ state: "active" }));
       expect(query("transfer-pause")).not.toBeNull();
@@ -850,6 +858,104 @@ describe("TransferEntryRow", () => {
       expect(path?.querySelector(".transfer-row__path-tail")?.textContent).toBe("/paste-here");
       // The file name is its own column; the path cell does not repeat it.
       expect(path?.textContent).not.toContain("copy-me.txt");
+    });
+
+    it("shows a download's folder on this computer, not the server folder it comes from (#10306)", () => {
+      act(() => {
+        root.render(
+          <TooltipProvider>
+            <TransferEntryRow
+              entry={entry({
+                path: "/var/www/reports/report.pdf",
+                localPath: "/Users/me/Downloads/report.pdf",
+              })}
+              host="deploy@build (SFTP)"
+              {...handlers()}
+            />
+          </TooltipProvider>
+        );
+      });
+      const path = query("transfer-row-path");
+      expect(path?.textContent).toBe("/Users/me/Downloads");
+      // This computer's glyph, as the file browser names this computer; no host.
+      expect(path?.querySelector("[data-testid=transfer-row-local]")).not.toBeNull();
+      expect(query("transfer-row-host")).toBeNull();
+      // The tooltip names both ends.
+      expect(tooltipOf(path)).toBe(
+        "From deploy@build (SFTP) · /var/www/reports/report.pdf → To /Users/me/Downloads/report.pdf"
+      );
+    });
+
+    it("keeps the local folder of a download saved under another name (#10306)", () => {
+      render(
+        entry({
+          path: "/var/www/reports/report.pdf",
+          localPath: "/Users/me/Downloads/report (1).pdf",
+        })
+      );
+      expect(query("transfer-row-path")?.textContent).toBe("/Users/me/Downloads");
+    });
+
+    it("names the server in a download's tooltip even when the panel header names it (#10306)", () => {
+      act(() => {
+        root.render(
+          <TooltipProvider>
+            <TransferEntryRow
+              entry={entry({ path: "/srv/report.pdf", localPath: "/Users/me/report.pdf" })}
+              host="Build Box"
+              hideHost
+              {...handlers()}
+            />
+          </TooltipProvider>
+        );
+      });
+      expect(tooltipOf(query("transfer-row-path"))).toBe(
+        "From Build Box · /srv/report.pdf → To /Users/me/report.pdf"
+      );
+    });
+
+    it("shows a folder download's local destination folder (#10306)", () => {
+      act(() => {
+        root.render(
+          <TooltipProvider>
+            <TransferEntryRow
+              entry={entry({ name: "photos", path: "/Users/me/Downloads/photos" })}
+              host="Build Box"
+              folder={{
+                status: "3 of 9 files",
+                reason: null,
+                leftover: null,
+                expanded: false,
+                onToggle: vi.fn(),
+                filesId: "files-1",
+              }}
+              {...handlers()}
+            />
+          </TooltipProvider>
+        );
+      });
+      const path = query("transfer-row-path");
+      expect(path?.textContent).toBe("/Users/me/Downloads");
+      expect(path?.querySelector("[data-testid=transfer-row-local]")).not.toBeNull();
+      expect(query("transfer-row-host")).toBeNull();
+      expect(tooltipOf(path)).toBe("From Build Box → To /Users/me/Downloads/photos");
+    });
+
+    it("keeps an upload's host and remote folder (#10306)", () => {
+      act(() => {
+        root.render(
+          <TooltipProvider>
+            <TransferEntryRow
+              entry={entry({ direction: "upload", path: "/srv/data/report.pdf" })}
+              host="Build Box"
+              {...handlers()}
+            />
+          </TooltipProvider>
+        );
+      });
+      const path = query("transfer-row-path");
+      expect(path?.textContent).toBe("Build Box · /srv/data");
+      expect(path?.querySelector("[data-testid=transfer-row-local]")).toBeNull();
     });
 
     it("splits Windows and root-level paths", () => {

@@ -37,9 +37,15 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "./visualTest";
 
-import { FAILED_TRANSFERS, LONG_REASON_ID, MANY_TRANSFERS } from "./harness/failedTransfers";
+import {
+  FAILED_TRANSFERS,
+  LONG_REASON_ID,
+  LONG_REASON_LOCAL_PATH,
+  MANY_TRANSFERS,
+} from "./harness/failedTransfers";
 import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
+import { middleEllipsisProblems } from "./middleEllipsisAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
 import { parkPointer } from "./parkPointer";
@@ -448,6 +454,29 @@ for (const viewport of [
         expect(view.hint, "the long failed row's hint lies inside the list's box").toBe(true);
 
         const longRow = panel.locator("[data-testid=transfer-row]").filter({ hasText: LONG_NAME });
+        // #10306: the failed download's folder column shows the folder on this
+        // computer it could not save into, with this computer's glyph, not the
+        // server folder it came from; its head and tail read as one path.
+        const localFolder = LONG_REASON_LOCAL_PATH.slice(
+          0,
+          LONG_REASON_LOCAL_PATH.lastIndexOf("/")
+        );
+        const longPath = longRow.locator("[data-testid=transfer-row-path]");
+        await expect(longPath.locator("[data-testid=transfer-row-local]")).toHaveCount(1);
+        await expect(longPath.locator("[data-testid=transfer-row-host]")).toHaveCount(0);
+        await expect(longPath).toHaveText(localFolder);
+        const headCut = await longPath
+          .locator(".transfer-row__path-head")
+          .evaluate((head) => head.scrollWidth > head.clientWidth);
+        expect(headCut, "the long local folder is cut in its middle").toBe(true);
+        // The tail starts at the drawn "…" (#6405), no blank space before it.
+        expect
+          .soft(await page.evaluate(middleEllipsisProblems), "cut labels read as one")
+          .toEqual([]);
+        await longPath.hover();
+        await expect(page.locator(TOOLTIP)).toContainText(`To ${LONG_REASON_LOCAL_PATH}`);
+        await parkPointer(page);
+        await expect(page.locator(TOOLTIP)).toHaveCount(0);
         const long = longRow.locator(REASON);
         await expect(long).not.toContainText("Retry won't help");
         // The hint stays on screen whether or not the reason is cut.

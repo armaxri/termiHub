@@ -9,7 +9,15 @@ import {
   useState,
   type ReactElement,
 } from "react";
-import { ArrowUp, ArrowDown, ChevronDown, ChevronRight, Clock, Folder } from "lucide-react";
+import {
+  ArrowUp,
+  ArrowDown,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  Folder,
+  Monitor,
+} from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import {
   Button,
@@ -34,6 +42,8 @@ import { hasSeparateDetail, type FileOpFailure } from "@/utils/fileOpError";
 import { describeTransferFailure, transferRetryAdvice } from "@/utils/transferFailure";
 import { transferDirectionLabel } from "@/utils/transferHost";
 import { failureLeftoverText } from "./transferLeftover";
+import { transferRowPaths } from "./transferRowPaths";
+import { useCloseEllipsisGap } from "@/hooks/useCloseEllipsisGap";
 import type { TransferRowMenuRenderer } from "./transferRowMenu";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -417,6 +427,62 @@ export function splitTransferLocation(path: string, name: string): { head: strin
   return { head: folder.slice(0, cut), tail: folder.slice(cut) };
 }
 
+/** What a row's folder column shows (#10306): which machine, the folder, the tooltip. */
+export interface TransferRowLocation {
+  /** `local`: the folder is on this computer (a download's destination). */
+  side: "local" | "remote";
+  /** The folder, split for the column; `null` when the row has no path. */
+  location: { head: string; tail: string } | null;
+  /** The row's path as its tooltip names it, without the host. */
+  path: string | null;
+  /**
+   * Both ends of a download, "From host · /srv/a.pdf → To /Users/me/a.pdf",
+   * or `null` when the row's folder tooltip is its host and path alone.
+   */
+  ends: string | null;
+}
+
+/** The last segment of a `/` or `\` path. */
+function lastSegment(path: string): string {
+  return path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
+}
+
+/**
+ * The folder a row's column shows (#5625, #10306): its destination, in both
+ * directions. An upload's destination is its remote `path`, named with its
+ * host. A download's is on this computer ({@link transferRowPaths}): the
+ * folder it is saved into, in its native form, so a failure to save there can
+ * be located without the row menu; its tooltip names both ends. A download
+ * whose local destination is not known keeps the server folder it comes from.
+ */
+export function transferRowLocation(
+  entry: TransferEntry,
+  folder: boolean,
+  host: string | null
+): TransferRowLocation {
+  const paths = transferRowPaths(entry, folder);
+  if (entry.direction === "download" && paths.destination) {
+    const to = paths.destination;
+    // A file is saved under its own name, which may differ from the remote one.
+    const location = splitTransferLocation(to, folder ? entry.name : lastSegment(to));
+    const from = [host, paths.source].filter(Boolean).join(" · ");
+    return {
+      side: "local",
+      location,
+      path: to,
+      ends: from ? `From ${from} → To ${to}` : `To ${to}`,
+    };
+  }
+  // A path that is not valid UTF-8 shows as its lossy text (#7842).
+  const path = entry.path ? displayAddress(entry.path) : null;
+  return {
+    side: "remote",
+    location: path ? splitTransferLocation(path, entry.name) : null,
+    path,
+    ends: null,
+  };
+}
+
 /**
  * The bar tone of each transfer state (#8079): done green, failed red. A
  * cancelled bar is neutral (#8316): the user stopped it, nothing failed. A
@@ -600,9 +666,19 @@ export const TransferEntryRow = memo(function TransferEntryRow({
   );
   const indeterminate = entry.percent == null && entry.state === "active";
   const state: TransferQueueState = entry.state;
-  // A path that is not valid UTF-8 shows as its lossy text (#7842).
-  const shownPath = entry.path ? displayAddress(entry.path) : entry.path;
-  const location = shownPath ? splitTransferLocation(shownPath, entry.name) : null;
+  const isFolder = folder !== undefined;
+  const {
+    side,
+    location,
+    path: shownPath,
+    ends,
+  } = useMemo(() => transferRowLocation(entry, isFolder, host), [entry, isFolder, host]);
+  // A download's folder is on this computer: no host before it (#10306).
+  const rowHost = side === "local" ? null : shownHost;
+  const pathTip =
+    ends ?? (rowHost && shownPath ? `${rowHost} · ${shownPath}` : (rowHost ?? shownPath));
+  // The folder's own name starts right at its parent's drawn "…" (#6405, #10306).
+  const closeGap = useCloseEllipsisGap(location ? `${location.head}|${location.tail}` : "");
   const revealPath = revealableDownloadPath(entry);
   const reasonId = useId();
   const hintId = useId();
@@ -703,7 +779,8 @@ export const TransferEntryRow = memo(function TransferEntryRow({
         aria-describedby={describedBy}
       >
         <div className="transfer-row__compact-head">
-          <RowTip content={dirLabel}>
+          {/* The compact row has no folder column: its arrow names both ends (#10306). */}
+          <RowTip content={ends ?? dirLabel}>
             <span className="transfer-row__dir" aria-label={dirLabel}>
               {isUpload ? <ArrowUp size={ICON_SIZE.xs} /> : <ArrowDown size={ICON_SIZE.xs} />}
             </span>
@@ -765,21 +842,29 @@ export const TransferEntryRow = memo(function TransferEntryRow({
         <CutName text={entry.name} siblings={siblingNames} tooltip />
       </span>
 
-      {(location || shownHost) && (
-        <RowTip
-          content={
-            shownHost && shownPath ? `${shownHost} · ${shownPath}` : (shownHost ?? shownPath)
-          }
-        >
+      {(location || rowHost) && (
+        <RowTip content={pathTip}>
           <span className="transfer-row__path" data-testid="transfer-row-path">
-            {shownHost && (
+            {side === "local" && (
+              <Monitor
+                size={ICON_SIZE.xs}
+                className="transfer-row__local"
+                aria-hidden="true"
+                data-testid="transfer-row-local"
+              />
+            )}
+            {rowHost && (
               <span className="transfer-row__host" data-testid="transfer-row-host">
-                {shownHost}
+                {rowHost}
               </span>
             )}
-            {shownHost && location && <span className="transfer-row__host-sep"> · </span>}
+            {rowHost && location && <span className="transfer-row__host-sep"> · </span>}
             {location?.head && <span className="transfer-row__path-head">{location.head}</span>}
-            {location && <span className="transfer-row__path-tail">{location.tail}</span>}
+            {location && (
+              <span className="transfer-row__path-tail" ref={location.head ? closeGap : undefined}>
+                {location.tail}
+              </span>
+            )}
           </span>
         </RowTip>
       )}

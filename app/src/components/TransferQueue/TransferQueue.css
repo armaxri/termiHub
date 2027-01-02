@@ -187,7 +187,8 @@
 
 /* Destination folder, truncated in the middle (#5625): the parent path
    (head) shrinks behind an ellipsis while the folder's own name (tail) stays
-   whole. The full path is on the cell's tooltip. */
+   whole, moved back to the drawn "…" (#10306). The full path is on the
+   cell's tooltip. */
 .transfer-row__path {
   grid-column: path;
   display: inline-flex;
@@ -204,6 +205,14 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* A download's folder is on this computer (#10306): the file browser's glyph
+   for this computer stands where an upload names its host. */
+.transfer-row__local {
+  flex: none;
+  align-self: center;
+  margin-right: var(--spacing-xs);
 }
 
 .transfer-row__host-sep {
