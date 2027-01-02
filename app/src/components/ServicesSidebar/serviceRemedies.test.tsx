@@ -8,14 +8,14 @@ import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 
-const { connectAgent, toastError, checkEmbeddedServers, keepEmbeddedServerRunning } = vi.hoisted(
-  () => ({
+const { connectAgent, toastError, toastInfo, checkEmbeddedServers, keepEmbeddedServerRunning } =
+  vi.hoisted(() => ({
     keepEmbeddedServerRunning: vi.fn(() => Promise.resolve()),
     checkEmbeddedServers: vi.fn(() => Promise.resolve()),
     connectAgent: vi.fn(),
     toastError: vi.fn(),
-  })
-);
+    toastInfo: vi.fn((_message: string, _opts?: unknown) => "toast"),
+  }));
 vi.mock("@/utils/connectAgent", () => ({ connectAgentWithCredentials: connectAgent }));
 vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
@@ -26,6 +26,7 @@ vi.mock("@/components/ui", async () => {
       error: toastError,
       failure: (f: ToastFailure) => failureTo(toastError, f),
       success: vi.fn(),
+      info: toastInfo,
     },
   };
 });
@@ -75,6 +76,7 @@ let container: HTMLDivElement;
 let root: Root;
 const actions = {
   startTunnel: vi.fn(async (_id: string) => {}),
+  stopTunnel: vi.fn(async (_id: string) => {}),
   saveTunnel: vi.fn(async (_tunnel: TunnelConfig) => {}),
   reconnectTunnel: vi.fn(async (_id: string) => {}),
   retryTunnelNow: vi.fn(async (_id: string) => {}),
@@ -89,6 +91,8 @@ const actions = {
   setUnlockDialogOpen: vi.fn(),
 };
 
+/** The last of `items`. */
+const last = <T,>(items: readonly T[]): T | undefined => items[items.length - 1];
 const q = (testId: string) => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
 /** Press a step: since #8114 the steps on are entries of the row's "…" menu. */
 async function press(testId: string) {
@@ -103,20 +107,25 @@ async function press(testId: string) {
 }
 
 async function tunnel(over: Partial<TunnelConfig>, state: Partial<TunnelState>) {
-  useAppStore.setState({
-    tunnels: [{ ...TUNNEL, ...over }],
-    tunnelStates: { t: { tunnelId: "t", status: "error", error: "why", stats: STATS, ...state } },
-  });
+  // Inside act: a row already on screen re-renders from it.
+  act(() =>
+    useAppStore.setState({
+      tunnels: [{ ...TUNNEL, ...over }],
+      tunnelStates: { t: { tunnelId: "t", status: "error", error: "why", stats: STATS, ...state } },
+    })
+  );
   await act(async () => root.render(withTooltip(<ServicesSidebar />)));
 }
 
 async function server(over: Partial<EmbeddedServerConfig>, state: Partial<ServerState>) {
-  useAppStore.setState({
-    embeddedServers: [{ ...SERVER, ...over }],
-    embeddedServerStates: {
-      s: { serverId: "s", status: "error", error: "why", stats: STATS, ...state },
-    },
-  });
+  act(() =>
+    useAppStore.setState({
+      embeddedServers: [{ ...SERVER, ...over }],
+      embeddedServerStates: {
+        s: { serverId: "s", status: "error", error: "why", stats: STATS, ...state },
+      },
+    })
+  );
   await act(async () => root.render(withTooltip(<ServicesSidebar />)));
 }
 
@@ -179,7 +188,81 @@ describe("Use another port", () => {
     await server({}, { cause: "portInUse" });
     await press("server-use-port-s");
     expect(actions.startEmbeddedServer).not.toHaveBeenCalled();
-    expect(toastError).toHaveBeenCalledWith(`Couldn't start “Docs” — disk full`);
+    // The one wording for both kinds (#10147).
+    expect(toastError).toHaveBeenCalledWith(`Couldn't change the port of “Docs” — disk full`);
+    expect(toastInfo).not.toHaveBeenCalled();
+  });
+
+  it("uses the port this computer found free by probing (#10147)", async () => {
+    await tunnel({}, { cause: "portInUse", freePort: 5440 });
+    await press("tunnel-use-port-t");
+    expect(actions.saveTunnel.mock.calls[0][0].tunnelType).toEqual({
+      type: "local",
+      config: { ...TUNNEL.tunnelType.config, localPort: 5440 },
+    });
+    await server({}, { cause: "portInUse", freePort: 8090 });
+    await press("server-use-port-s");
+    expect(actions.saveEmbeddedServer.mock.calls[0][0]).toMatchObject({ port: 8090 });
+  });
+
+  /** The Undo of the last changed-port toast. */
+  function undoOfLastToast(): () => void {
+    const opts = last(toastInfo.mock.calls)?.[1] as
+      | { action?: { label: string; onClick: () => void } }
+      | undefined;
+    expect(opts?.action?.label).toBe("Undo");
+    return opts!.action!.onClick;
+  }
+
+  it("tells a tunnel's changed port, and Undo stops it and puts the old one back", async () => {
+    await tunnel({}, { cause: "portInUse", freePort: 5440 });
+    await press("tunnel-use-port-t");
+    expect(toastInfo).toHaveBeenCalledWith(
+      "“Shop database” now opens on port 5440 (was 5432)",
+      expect.anything()
+    );
+    const undo = undoOfLastToast();
+    // It runs on the new port now.
+    act(() =>
+      useAppStore.setState({
+        tunnels: [actions.saveTunnel.mock.calls[0][0]],
+        tunnelStates: { t: { tunnelId: "t", status: "connected", stats: STATS } },
+      })
+    );
+    await act(async () => undo());
+    expect(actions.stopTunnel).toHaveBeenCalledWith("t");
+    expect(last(actions.saveTunnel.mock.calls)?.[0]).toEqual(TUNNEL);
+  });
+
+  it("tells a server's changed port, and Undo puts the old one back", async () => {
+    await server({}, { cause: "portInUse", freePort: 8090 });
+    await press("server-use-port-s");
+    expect(toastInfo).toHaveBeenCalledWith(
+      "“Docs” now opens on port 8090 (was 8080)",
+      expect.anything()
+    );
+    const undo = undoOfLastToast();
+    act(() =>
+      useAppStore.setState({
+        embeddedServers: [{ ...SERVER, port: 8090 }],
+        embeddedServerStates: { s: { serverId: "s", status: "running", stats: STATS } },
+      })
+    );
+    await act(async () => undo());
+    expect(actions.stopEmbeddedServer).toHaveBeenCalledWith("s");
+    expect(last(actions.saveEmbeddedServer.mock.calls)?.[0]).toEqual({
+      ...SERVER,
+      host: undefined,
+    });
+  });
+
+  it("an Undo after a start that did not take stops nothing", async () => {
+    await server({}, { cause: "portInUse", freePort: 8090 });
+    await press("server-use-port-s");
+    const undo = undoOfLastToast();
+    await act(async () => undo());
+    expect(actions.stopEmbeddedServer).not.toHaveBeenCalled();
+    expect(last(actions.saveEmbeddedServer.mock.calls)?.[0]).toMatchObject({ port: 8080 });
   });
 
   it("uses the port an agent found free there, keeping it on that agent (#9051)", async () => {
