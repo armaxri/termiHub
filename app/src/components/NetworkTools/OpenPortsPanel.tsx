@@ -8,6 +8,7 @@ import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { NetworkToolError, useRunPlace } from "./NetworkToolError";
 import { HIDDEN_OWNER_TOOLTIP, openPortsFooter, openPortsPartialCopy } from "./openPortsPartial";
 import { DiagnosticResultsTable, type ResultColumn } from "./DiagnosticResultsTable";
+import { BreakableHost } from "./BreakableHost";
 import { exportNetworkResults, openPortsTable, openPortsToCsv } from "./exportResults";
 import { CopyResultsButton } from "./CopyResultsButton";
 import { resultsToText, rowCopies } from "./copyResults";
@@ -182,7 +183,7 @@ export function OpenPortsPanel() {
   const ownersHidden = partial?.reason === "otherUsersProcessesHidden";
   const formattedRows = filtered.map((p) => ({
     protocol: p.protocol,
-    localAddr: p.localAddr,
+    localAddr: <BreakableHost text={p.localAddr} />,
     pid: p.pid ?? (ownersHidden ? <HiddenOwner /> : "—"),
     process: p.process ?? (ownersHidden ? <HiddenOwner /> : "—"),
   }));

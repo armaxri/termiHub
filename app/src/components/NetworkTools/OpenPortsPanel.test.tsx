@@ -70,6 +70,24 @@ describe("OpenPortsPanel — Button migration", () => {
     expect(container.textContent).toContain("sshd");
   });
 
+  it("breaks a local address only at dots and colons (#10078)", async () => {
+    vi.mocked(networkOpenPorts).mockResolvedValue({
+      ports: [{ protocol: "TCP", localAddr: "192.168.178.20:5432", pid: 1, process: "postgres" }],
+      partial: null,
+    });
+    await act(async () => {
+      root.render(<OpenPortsPanel />);
+    });
+    await flush();
+
+    const addr = container.querySelectorAll<HTMLTableCellElement>(
+      '[data-testid="open-ports-result-0"] td'
+    )[1];
+    expect(addr.querySelector(".network-panel__host")).not.toBeNull();
+    expect(addr.querySelectorAll("wbr")).toHaveLength(4);
+    expect(addr.textContent).toBe("192.168.178.20:5432");
+  });
+
   it("shows the error inline when listing fails", async () => {
     vi.mocked(networkOpenPorts).mockRejectedValue(new Error("permission denied"));
     await act(async () => {

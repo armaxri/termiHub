@@ -12,18 +12,23 @@ export interface PaletteFallbacks {
    * Settings would only say "No settings or shortcuts match" again.
    */
   offerSettingsSearch: boolean;
-  /** The search reads as a host: offer a new connection to it (#6685). */
-  offerNewConnection: boolean;
+  /**
+   * The search reads as a host: offer Connect to it, then Save as new
+   * connection, as the Connections search does (#6685, #10100).
+   */
+  offerHostQuery: boolean;
   /** A root search that is not a host: offer a blank new connection (#9223). */
   offerBlankConnection: boolean;
   /** Close the palette and search Settings for what was typed. */
   searchSettings: () => void;
+  /** Close the palette and connect to the host once, unsaved (#10100). */
+  connectToHost: () => void;
   /** Close the palette and open the editor filled in with the host. */
-  newConnection: () => void;
+  saveHostAsNew: () => void;
   /** Close the palette and open a blank connection editor. */
   blankConnection: () => void;
   /**
-   * The first way on, the one Enter takes (#9223): a new connection to a host,
+   * The first way on, the one Enter takes (#9223): Connect to a host (#10100),
    * else the Settings search, else a blank new connection; `null` when there
    * is none (a sub-picker), so Enter never leads to a page that finds nothing.
    */
@@ -45,26 +50,31 @@ export function usePaletteFallbacks(mode: PaletteMode, query: string): PaletteFa
     openSettingsTab({ search: query.trim() });
   }, [openSettingsTab, query, setOpen]);
 
-  // Nothing matches and the search reads as a host: offer a new connection to
-  // it, with the editor filled in (#6685).
-  // The same host reading as the Connections search's (#8467).
-  const { hostQuery, saveAsNew } = useHostQueryActions(rootSearch ? query : "");
-  const newConnection = useCallback(() => {
+  // Nothing matches and the search reads as a host: Connect to it, or save it
+  // with the editor filled in (#6685, #10100). The same host reading and the
+  // same actions as the Connections search's (#8467).
+  const { hostQuery, connect, saveAsNew } = useHostQueryActions(rootSearch ? query : "");
+  const connectToHost = useCallback(() => {
+    if (!hostQuery) return;
+    setOpen(false);
+    connect();
+  }, [connect, hostQuery, setOpen]);
+  const saveHostAsNew = useCallback(() => {
     if (!hostQuery) return;
     setOpen(false);
     saveAsNew();
   }, [hostQuery, saveAsNew, setOpen]);
-  const offerNewConnection = hostQuery !== null;
+  const offerHostQuery = hostQuery !== null;
 
   // Any other root search: a blank new connection, a real way on (#9223).
   const blankConnection = useCallback(() => {
     setOpen(false);
     openConnectionEditorTab("new");
   }, [openConnectionEditorTab, setOpen]);
-  const offerBlankConnection = rootSearch && !offerNewConnection;
+  const offerBlankConnection = rootSearch && !offerHostQuery;
 
-  const firstOffer = offerNewConnection
-    ? newConnection
+  const firstOffer = offerHostQuery
+    ? connectToHost
     : offerSettingsSearch
       ? searchSettingsFor
       : offerBlankConnection
@@ -73,10 +83,11 @@ export function usePaletteFallbacks(mode: PaletteMode, query: string): PaletteFa
 
   return {
     offerSettingsSearch,
-    offerNewConnection,
+    offerHostQuery,
     offerBlankConnection,
     searchSettings: searchSettingsFor,
-    newConnection,
+    connectToHost,
+    saveHostAsNew,
     blankConnection,
     firstOffer,
   };

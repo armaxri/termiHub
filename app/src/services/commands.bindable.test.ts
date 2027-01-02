@@ -28,6 +28,7 @@ import { PICKER_COMMANDS, PICKERS } from "@/components/CommandPalette/paletteEnt
 import { remoteAgentEntries } from "@/components/CommandPalette/paletteAgentEntries";
 import { shortcutNameMatchesQuery } from "@/components/KeyboardShortcuts/shortcutSearch";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
+import { useQuickConnectRequest } from "@/components/RecentSessionsSidebar/quickConnectRequest";
 import type { InstalledPlugin, PluginIndexEntryView } from "@/types/plugin";
 import type { KeyCombo } from "@/types/keybindings";
 import { seedSettings, setupSettingsRegion } from "@/test/settingsRegionTestHarness";
@@ -260,9 +261,29 @@ describe("New remote agent… is bindable like New connection… (#9777)", () =>
   });
 });
 
+describe("Quick connect… is a command (#10100)", () => {
+  it("is offered in the palette, bindable with no key, in New connection's group", () => {
+    const command = buildAppCommands().find((c) => c.id === "quick-connect");
+    expect(command?.label).toBe("Quick connect…");
+    expect(binding("quick-connect")?.label).toBe("Quick connect…");
+    expect(binding("quick-connect")?.category).toBe(binding("new-connection")?.category);
+    expect(binding("quick-connect")?.macDefault).toBeNull();
+    expect(binding("quick-connect")?.winLinuxDefault).toBeNull();
+  });
+
+  it("is not offered while Recent sessions is turned off, and says why", () => {
+    seedSettings({ showRecentSessions: false });
+    expect(buildAppCommands().some((c) => c.id === "quick-connect")).toBe(false);
+    expect(PALETTE_COMMAND_RUNNERS["quick-connect"].unavailableReason).toBe(
+      "This view is turned off in Settings"
+    );
+  });
+});
+
 describe("Settings ▸ Keyboard finds them by their palette words (#9478)", () => {
   it.each([
     ["new-connection", "ssh"],
+    ["quick-connect", "user@host"],
     ["documentation", "docs"],
     ["network-tool-dns-lookup", "nslookup"],
     ["leave-workspace", "exit workspace"],
@@ -324,6 +345,16 @@ describe("a bound key runs the command outside the palette (#9478)", () => {
 
     expect(press(COMBO)).toBe(true);
     expect(openConnectionEditorTab).toHaveBeenCalledWith("new-remote-agent");
+  });
+
+  it("opens Recent sessions' quick-connect field on Quick connect… (#10100)", () => {
+    useAppStore.setState({ sidebarView: "connections", sidebarCollapsed: false });
+    setOverride("quick-connect", COMBO);
+
+    expect(press(COMBO)).toBe(true);
+    expect(useAppStore.getState().sidebarView).toBe("recent-sessions");
+    expect(useQuickConnectRequest.getState().requested).toBe(true);
+    useQuickConnectRequest.getState().take();
   });
 
   it("opens the palette on a picker, as Go to tab… does", () => {

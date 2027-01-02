@@ -56,6 +56,14 @@ function useCloseAtOnce(open: boolean | undefined): [boolean, (open: boolean) =>
   return [atOnce, onOpenChange, closeNow];
 }
 
+/**
+ * Whether `trigger` is off: natively disabled, or "off with a reason"
+ * (`aria-disabled`, #9023), as a {@link Button} with a `disabledReason` is.
+ */
+function triggerOff(trigger: Element): boolean {
+  return trigger.matches(':disabled, [aria-disabled="true"]');
+}
+
 /** Whether `trigger` has its own menu open, as a Radix menu trigger marks it. */
 function ownMenuOpen(trigger: HTMLElement | null): boolean {
   return trigger?.getAttribute("aria-expanded") === "true";
@@ -256,6 +264,18 @@ export function Tooltip({
   const closeOnPointerLeave = React.useCallback(() => {
     if (askedOpen.current) handleOpenChange(false);
   }, [handleOpenChange]);
+  // An off trigger's tooltip, its reason, closes on the leave too (#10090).
+  // Radix keeps a tooltip open past the leave while the pointer may cross to
+  // it, and closes it only on a later move outside that path: a pointer that
+  // stops, or jumps away in one move, sends none, so the reason stayed on
+  // screen. Nothing on the way is worth reaching for: the content never takes
+  // the pointer (#6711).
+  const handlePointerLeave = React.useCallback(
+    (event: React.PointerEvent<HTMLElement>) => {
+      if (closeOnLeave || triggerOff(event.currentTarget)) closeOnPointerLeave();
+    },
+    [closeOnLeave, closeOnPointerLeave]
+  );
 
   if (disabled) {
     return children;
@@ -267,11 +287,7 @@ export function Tooltip({
       onOpenChange={handleOpenChange}
       disableHoverableContent={closeOnLeave || undefined}
     >
-      <RadixTooltip.Trigger
-        asChild
-        ref={triggerRef}
-        onPointerLeave={closeOnLeave ? closeOnPointerLeave : undefined}
-      >
+      <RadixTooltip.Trigger asChild ref={triggerRef} onPointerLeave={handlePointerLeave}>
         {children}
       </RadixTooltip.Trigger>
       {/* Told to close at once: drop the content outright, whatever phase it is

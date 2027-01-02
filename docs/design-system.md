@@ -80,7 +80,9 @@ stepped dialog) takes `ui-modal__foot-lead`; every action stays a direct child o
 first and primary last. When the actions do not fit the default width on one row, the dialog takes
 `size="lg"` rather than wrapping one of them onto a row of its own. A `ConfirmDialog` keeps its
 buttons in one group (`ui-confirm__actions`): one row while they fit, one right-aligned column when
-they do not, so no button is ever left alone on a second row.
+they do not, so no button is ever left alone on a second row. Any other group of buttons that may
+not fit one line (the start screen's found import sources) takes the same `useOneRowOrStack` hook
+from `app/src/components/ui/`: one row, or one column of the whole group, never a partial wrap.
 
 The high-contrast themes set `data-contrast="high"` on the root, and `app/src/styles/high-contrast.css`
 adds shape cues (thicker focus ring, outlined rows, borders on every button) so no state is told by

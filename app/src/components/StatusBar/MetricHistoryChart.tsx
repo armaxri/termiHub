@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
+import "@/components/charts/charts.css";
 import { progressToneClass } from "@/components/ui/Progress";
 import { MetricSparkline } from "./MetricSparkline";
 import {
@@ -217,7 +218,7 @@ export function MetricHistoryChart({
         <span data-testid={`${testId}-axis-start`}>
           {formatAgo(block.values.length, intervalMs, sinceLastMs)}
         </span>
-        <span className="metric-history__readout" data-testid={`${testId}-readout`}>
+        <span className="metric-history__readout chart-readout" data-testid={`${testId}-readout`}>
           {readout}
         </span>
         <span data-testid={`${testId}-axis-end`}>{formatAgo(0, intervalMs, sinceLastMs)}</span>

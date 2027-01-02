@@ -7,7 +7,7 @@ import { NetworkToolError } from "./NetworkToolError";
 import { exportNetworkResults, pingResultsTable, pingResultsToCsv } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
 import { CopyResultsButton } from "./CopyResultsButton";
-import { pingStatsLines, resultsToText } from "./copyResults";
+import { pingStatsLines, pingStatsWords, resultsToText } from "./copyResults";
 import { useReportNetworkRunState } from "./networkToolRunState";
 import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
 import { paramNumber, paramString, useRecordRunOnFinish, useRerunAfterUpdate } from "./runHistory";
@@ -290,7 +290,9 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
   // completion the backend's authoritative closing stats take over.
   const liveStats = status === "running" ? deriveLivePingStats(results) : null;
   const displayStats = stats ?? liveStats;
+  // Copy keeps the key=value lines; the panel says them in words (#10074).
   const statsLines = displayStats ? pingStatsLines(displayStats) : null;
+  const statsWords = displayStats ? pingStatsWords(displayStats) : null;
   const copyText = () =>
     resultsToText(
       [`Ping ${host}`, ...(statsLines ?? []), truncationNote],
@@ -417,20 +419,20 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
 
       {results.length > 0 && (
         <div className="network-panel__chart-section" data-testid="ping-chart">
-          <span className="network-panel__chart-title">
-            {chartWindowed ? `Latency graph · last ${PING_CHART_WINDOW} replies` : "Latency graph"}
-          </span>
           <LatencyChart
+            title={
+              chartWindowed ? `Latency graph · last ${PING_CHART_WINDOW} replies` : "Latency graph"
+            }
             points={latencyPoints}
             intervalMs={intervalMs === "" ? undefined : intervalMs}
           />
         </div>
       )}
 
-      {statsLines && (
+      {statsWords && (
         <div className="network-panel__stats" data-testid="ping-stats">
-          <span>{statsLines[0]}</span>
-          <span>{statsLines[1]}</span>
+          <span>{statsWords[0]}</span>
+          <span>{statsWords[1]}</span>
         </div>
       )}
       {truncationNote && (

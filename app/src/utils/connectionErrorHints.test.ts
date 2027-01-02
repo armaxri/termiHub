@@ -130,8 +130,30 @@ describe("connectionErrorHint — auth (#6481)", () => {
     );
   });
 
-  it("keeps the general SSH line for password auth", () => {
+  // #10095: a rejected SSH sign-in names only what its method signs in with.
+  it("asks SSH password auth for the user name and password only", () => {
     expect(connectionErrorHint("ssh", "auth", "linux", { authMethod: "password" })?.text).toBe(
+      "The server rejected the sign-in. Check the user name and password."
+    );
+  });
+
+  it("tells SSH agent auth the agent's keys were not accepted", () => {
+    expect(connectionErrorHint("ssh", "auth", "linux", { authMethod: "agent" })?.text).toBe(
+      "The server accepted none of the keys in your ssh-agent. Check the user name, and that the key is loaded (ssh-add -l) and listed in the server's ~/.ssh/authorized_keys."
+    );
+  });
+
+  it("asks SSH keyboard-interactive auth for the user name and answers", () => {
+    expect(
+      connectionErrorHint("ssh", "auth", "linux", { authMethod: "keyboard-interactive" })?.text
+    ).toBe("The server rejected the sign-in. Check the user name and the answers you gave.");
+  });
+
+  it("keeps the general SSH line when the method is unknown", () => {
+    expect(connectionErrorHint("ssh", "auth", "linux", {})?.text).toBe(
+      "The server rejected the sign-in. Check the user name, password or key."
+    );
+    expect(connectionErrorHint("ssh", "auth", "linux", { authMethod: "gssapi" })?.text).toBe(
       "The server rejected the sign-in. Check the user name, password or key."
     );
   });
@@ -374,6 +396,31 @@ describe("network failure kinds (#5183)", () => {
   });
 });
 
+describe("host-key and certificate rejection in the editor (#10096)", () => {
+  const editor = { retryLabel: "Test" };
+
+  it("tells the editor to test again and fix the host or port there", () => {
+    expect(connectionErrorHint("ssh", "host-key-rejected", "linux", editor)?.text).toBe(
+      "Confirm the key's fingerprint with the server's administrator, then select “Test” to review it again. If the host or port is wrong, fix it here."
+    );
+  });
+
+  it("words an RDP certificate the same way in the editor", () => {
+    expect(connectionErrorHint("rdp", "host-key-rejected", "linux", editor)?.text).toBe(
+      "Confirm the certificate's fingerprint with the server's administrator, then select “Test” to review it again. If the host or port is wrong, fix it here."
+    );
+  });
+
+  it("keeps the connect overlay's wording without a retry label", () => {
+    expect(connectionErrorHint("ssh", "host-key-rejected")?.text).toBe(
+      "Review the key again once its fingerprint is confirmed with the server's administrator, or edit the connection if the host or port is wrong."
+    );
+    expect(connectionErrorHint("rdp", "host-key-rejected")?.text).toBe(
+      "Review the certificate again once its fingerprint is confirmed with the server's administrator, or edit the connection if the host or port is wrong."
+    );
+  });
+});
+
 describe("revoked host key (#7818)", () => {
   it("maps host_key_revoked to its own kind, heading and hint", () => {
     expect(connectionErrorKindFromCode("host_key_revoked")).toBe("host-key-revoked");
@@ -406,6 +453,7 @@ describe("rejected host key (#5185)", () => {
     expect(connectionErrorKindFromCode("host_key_untrusted")).toBe("host-key-rejected");
     expect(connectionErrorHeading("host-key-rejected")).toBe("You rejected the host key");
     expect(connectionErrorHint("ssh", "host-key-rejected")?.text).toMatch(/review the key again/i);
+    expect(connectionErrorHint("ssh", "host-key-rejected")?.text).toMatch(/edit the connection/i);
     expect(isNetworkErrorKind("host-key-rejected")).toBe(false);
   });
 

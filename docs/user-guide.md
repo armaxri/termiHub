@@ -30,7 +30,8 @@ termiHub uses a VS Code-inspired three-column layout:
 
 **Right-click** a connection for: Connect, **Connect in new panel** (splits the active panel and opens the session there, as in Recent), **Browse files** and **Open transfer view** (for a type that has a file system; see [Files](#files)), **Network tools** (Ping, Traceroute, DNS lookup, Port check on the connection's host; for a connection with a host), **New tunnel…** (SSH; opens the tunnel editor with this connection chosen), Edit, Duplicate, Copy, Move, Delete. **Double-click** to connect immediately. With several connections selected, the menu names the count: **Connect 3** opens each of them in its own tab, **Connect 3 in new panel** opens all of them in one new panel, and **Enter** on a selected row does the same as Connect 3.
 
-**Search for a host you have not saved** — Type a host such as `ops@newhost.example` or `db01:2222` into the Connections search. When nothing matches, the message offers **Connect to …** (an SSH quick connect, as in Recent) and **Save as new connection…** (opens the editor with the host, user and port filled in).
+**Search for a host you have not saved** — Type a host such as `ops@newhost.example` or `db01:2222` into the Connections search. When nothing matches, the message offers **Connect to …** (an SSH quick connect, as in Recent) and **Save as new connection…** (opens the editor with the host, user and port filled in). The command palette offers the
+same two buttons for a host it finds nothing for, and <kbd>Enter</kbd> there connects.
 
 **Folders** — Create folders via the toolbar icon. Drag and drop connections between folders. Deleting a folder moves children to the parent.
 
@@ -908,6 +909,8 @@ Open the **Recent sessions** view in the Activity Bar.
   toolbar that takes `user@host`, `user@host:port` or `host` and opens an SSH session on Enter,
   suggesting matches from your history as you type. Escape on the empty field closes it. The
   search field under the toolbar only filters the list; Enter there never connects.
+  **Quick connect…** is also a command palette command, which you can give a key under
+  **Settings → Keyboard**; it opens this view with the field focused.
 - **Double-click** an entry (or press Enter, or click its Connect button) to reconnect; a single
   click only selects it. **Right-click** for Connect, Connect in new panel, Pin to top / Unpin,
   **Save as connection…**, Copy connection string and Remove from history. Use the search field
@@ -1257,7 +1260,7 @@ are and opens that list, also when the Automations view is hidden from the activ
 everything you can open or run. With nothing typed, it lists what you picked lately (**Recent**),
 then **Open tabs**, **Connections**, **Workspaces**, **Automations**, **Commands** and
 **Services**. While no connection is saved, **Get started** comes first: **New connection…**,
-**New terminal**, **New service…**, **Import from another tool…**, **Restore from backup…** and,
+**Quick connect…**, **New terminal**, **New service…**, **Import from another tool…**, **Restore from backup…** and,
 with experimental features on, **New remote agent…**. The list without a search shows only what can
 run here; a search also finds the rest and says why it cannot run.
 
@@ -1383,7 +1386,7 @@ The most-used default shortcuts:
 | Open settings                  | `Cmd+,`                                           | `Ctrl+,`                                                      |
 | Show all keyboard shortcuts    | `Cmd+K` `Cmd+S`                                   | `Ctrl+F1`                                                     |
 | … outside a terminal           | `F1`                                              | `F1`                                                          |
-| Save file (in editor)          | `Cmd+S`                                           | `Ctrl+S`                                                      |
+| Save (in an editor)            | `Cmd+S`                                           | `Ctrl+S`                                                      |
 
 Windows/Linux defaults use `Ctrl+Shift` or `Alt+Shift` so that common shell keys such as `Ctrl+W` and `Ctrl+B` still reach the terminal. Bare function keys such as `F1` and `F6` go to the program running in a focused terminal (htop, mc, nano, …); their `Ctrl` / `Cmd` variants work there too. Every shortcut can be rebound under **Settings → Keyboard**. See [Keyboard Shortcuts & Conflict Avoidance](keyboard-shortcuts.md) for the reasoning and the prompt-navigation and focus keys.
 

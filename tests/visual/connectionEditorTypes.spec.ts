@@ -895,7 +895,7 @@ for (const win of CAPTURE_WINDOWS) {
           "data-test-outcome",
           "failed"
         );
-        await expectTestFailure(page, "Authentication failed", "Go to Username");
+        await expectTestFailure(page, "Sign-in rejected", "Go to Username");
         await restPointer(page);
         await CAPTURES.shoot(page, "test-auth-failed", win, theme, EDITOR);
       });
@@ -907,7 +907,7 @@ for (const win of CAPTURE_WINDOWS) {
         await runSshTest(page, SSH_HOPS_TEST_ROW.id);
         await expectTestFailure(
           page,
-          `Hop 1 ${TEST_HOSTS.hopRejects}:22 rejected the sign-in`,
+          `Sign-in rejected at hop 1 ${TEST_HOSTS.hopRejects}:22`,
           "Go to Hop 1 username"
         );
         // The rejecting hop's card in view with the line that names it.

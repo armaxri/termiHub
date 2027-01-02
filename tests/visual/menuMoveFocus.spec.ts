@@ -56,14 +56,33 @@ async function boot(page: Page): Promise<void> {
   await settle(page);
 }
 
-/** Press ArrowDown until the element with `testId` has focus. */
+/** The test id of the focused element, or `null`. */
+async function focusedTestId(page: Page): Promise<string | null> {
+  return page.evaluate(() => document.activeElement?.getAttribute("data-testid") ?? null);
+}
+
+/**
+ * Press ArrowDown until the element with `testId` has focus. A menu moves
+ * focus a task after the key (Radix's roving focus defers it with a
+ * timeout), and a queued key is handled before that task runs, so each press
+ * waits for focus to leave the item it started on. Without the wait, presses
+ * pile up on one item and the menu can skip past the target, or an early
+ * press lands on the parent menu and closes the submenu.
+ */
 async function arrowTo(page: Page, testId: string): Promise<void> {
   for (let i = 0; i < 30; i++) {
-    const at = await page.evaluate(() => document.activeElement?.getAttribute("data-testid"));
+    const at = await focusedTestId(page);
     if (at === testId) return;
     await page.keyboard.press("ArrowDown");
+    await page
+      .waitForFunction(
+        (from) => (document.activeElement?.getAttribute("data-testid") ?? null) !== from,
+        at,
+        { timeout: 2_000 }
+      )
+      .catch(() => undefined);
   }
-  throw new Error(`ArrowDown never reached ${testId}`);
+  throw new Error(`ArrowDown never reached ${testId}; focus is on ${await focusedTestId(page)}`);
 }
 
 /** Move `row` into `folderId` with the keys: Shift+F10, Move to folder ▸, the folder, Enter. */
@@ -76,6 +95,12 @@ async function moveByKeys(page: Page, rowTestId: string, folderId: string): Prom
   await arrowTo(page, submenu);
   await page.keyboard.press("ArrowRight");
   await page.locator(id(`${submenu}-submenu`)).waitFor();
+  // ArrowRight moves focus into the submenu; an ArrowDown before it gets
+  // there would go to the parent menu.
+  await page.waitForFunction(
+    (sub) => !!document.activeElement?.closest(`[data-testid="${sub}"]`),
+    `${submenu}-submenu`
+  );
   await arrowTo(page, `${submenu}-${folderId}`);
   await page.keyboard.press("Enter");
   await expect(page.locator('[role="menu"]')).toHaveCount(0);

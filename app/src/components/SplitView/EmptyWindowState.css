@@ -55,7 +55,18 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  /* The full card width, so the found group measures what it may fill. */
+  align-self: stretch;
   gap: var(--spacing-sm);
+}
+
+/* #10104: the found sources are one group, like a ConfirmDialog's buttons
+   (#9863). They sit in one row while they fit; otherwise the whole group is
+   one centred column of equal-width buttons, never a 2 + 1 wrap. */
+.empty-window__found[data-stacked] {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
 }
 
 .empty-window__recent {

@@ -153,7 +153,7 @@ async function clickCopy() {
 }
 
 describe("RemoteDesktopTab — remote clipboard files (#1804/#1814/#1815)", () => {
-  it("lists the remote-copied files under 'Files', marking folders", async () => {
+  it("lists the remote-copied files under 'Files', folders with the folder glyph", async () => {
     await openPanel([file(0, "report.pdf"), file(1, "photos", true), file(2, "naïve 日本.txt")]);
     expect(hoisted.session.remoteClipboardFiles).toHaveBeenCalledTimes(1);
 
@@ -163,7 +163,9 @@ describe("RemoteDesktopTab — remote clipboard files (#1804/#1814/#1815)", () =
     const names = Array.from(section?.querySelectorAll(".rd-clipboard__file") ?? []).map(
       (el) => el.textContent
     );
-    expect(names).toEqual(["report.pdf", "photos/", "naïve 日本.txt"]);
+    expect(names).toEqual(["report.pdf", "photos", "naïve 日本.txt"]);
+    const folderRow = section?.querySelectorAll(".rd-clipboard__file")[1];
+    expect(folderRow?.querySelector(".file-browser__icon--folder")).not.toBeNull();
     expect(byTestId("remote-desktop-clipboard-copy-files")?.textContent).toContain(
       "Copy files to this computer"
     );

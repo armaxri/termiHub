@@ -52,6 +52,14 @@ const en = {
   // not in the server's authorized_keys yet.
   "connection.hint.auth.sshKey":
     "The server did not accept the key. Check that its public key is in the server's ~/.ssh/authorized_keys for this user.",
+  // A rejected SSH sign-in names only what its method signs in with (#10095);
+  // "connection.hint.auth.remote" stays for an unknown method.
+  "connection.hint.auth.sshPassword":
+    "The server rejected the sign-in. Check the user name and password.",
+  "connection.hint.auth.sshAgent":
+    "The server accepted none of the keys in your ssh-agent. Check the user name, and that the key is loaded (ssh-add -l) and listed in the server's ~/.ssh/authorized_keys.",
+  "connection.hint.auth.sshKeyboard":
+    "The server rejected the sign-in. Check the user name and the answers you gave.",
   // A passphrase that does not unlock the key is told apart from a key the
   // server refused (#8841): only this one is fixed by entering it again.
   "connection.heading.auth.passphrase": "Wrong passphrase",
@@ -171,6 +179,10 @@ const en = {
   "connection.heading.hostKeyRejected": "You rejected the host key",
   "connection.hint.hostKeyRejected":
     "Review the key again once its fingerprint is confirmed with the server's administrator, or edit the connection if the host or port is wrong.",
+  // The editor has no Review key button: its Test shows the key again, and
+  // the host and port are fixed right there (#10096).
+  "connection.hint.hostKeyRejected.test":
+    "Confirm the key's fingerprint with the server's administrator, then select “{action}” to review it again. If the host or port is wrong, fix it here.",
   "connection.action.reviewKey": "Review key",
   // A host key marked revoked in known_hosts, refused without a prompt
   // (#7818): nothing to review, nothing a retry changes.
@@ -184,6 +196,8 @@ const en = {
   "connection.heading.certificateRejected": "You rejected the certificate",
   "connection.hint.certificateRejected":
     "Review the certificate again once its fingerprint is confirmed with the server's administrator, or edit the connection if the host or port is wrong.",
+  "connection.hint.certificateRejected.test":
+    "Confirm the certificate's fingerprint with the server's administrator, then select “{action}” to review it again. If the host or port is wrong, fix it here.",
   "connection.action.reviewCertificate": "Review certificate",
   // A failed TLS handshake, a missing or damaged RDP helper and a server
   // offering no usable security type (#6590).
@@ -2146,6 +2160,8 @@ const en = {
   // The hint under a search that found nothing (#9223): the same words in
   // Settings and the command palette.
   "search.noResults.hint": "Try fewer or other words.",
+  // The hint under a search that names a host it has not saved (#10100).
+  "search.noResults.hostHint": "Not saved yet. Connect once, or save it.",
   // The one search count (#6840, #8578): beside a list's search, and in a
   // find bar's count slot at zero. A find bar that steps through its matches
   // says where it is the way the editor's find does: "2 of 7".

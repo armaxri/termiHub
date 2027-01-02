@@ -17,6 +17,7 @@ import type {
   NetworkToolRun,
 } from "@/types/network";
 import { DiagnosticResultsTable, type ResultColumn } from "./DiagnosticResultsTable";
+import { BreakableHost } from "./BreakableHost";
 import { useReportNetworkRunState } from "./networkToolRunState";
 import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
 import { useRunLocationReady } from "./useRunLocationReady";
@@ -288,8 +289,8 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
 
   const formattedRows = records.map((r) => ({
     recordType: r.recordType,
-    name: r.name,
-    value: r.value,
+    name: <BreakableHost text={r.name} />,
+    value: <BreakableHost text={r.value} />,
     ttl: `${r.ttl}s`,
   }));
 

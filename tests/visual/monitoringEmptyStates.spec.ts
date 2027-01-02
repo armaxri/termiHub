@@ -61,6 +61,32 @@ for (const theme of THEMES) {
     await page.screenshot({ path: join(DIR, `process-list-filtered--${theme}.png`) });
   });
 
+  test(`a process's signal is sent from its row menu, not a red button, in ${theme}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 800, height: 600 });
+    await page.goto(
+      `/tests/visual/harness/monitoring-empty-states.html?theme=${theme}&surface=process-list`
+    );
+    await expect(page.locator(id("process-table-caption"))).toBeVisible();
+    // No Kill button on any row (#10077); the "…" is hidden at rest.
+    await expect(page.locator('[data-testid^="process-kill-"]')).toHaveCount(0);
+    const firstRow = page.locator('[data-testid^="process-row-"]').first();
+    const more = firstRow.locator("[data-row-menu-button]");
+    await expect(more).toHaveCSS("opacity", "0");
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await parkPointer(page);
+    await page.screenshot({ path: join(DIR, `process-list-rest--${theme}.png`) });
+
+    // Hover reveals the "…"; its menu offers Send signal….
+    await firstRow.hover();
+    await expect(more).toHaveCSS("opacity", "1");
+    await more.click();
+    const menu = page.locator('[role="menu"]');
+    await expect(menu.getByRole("menuitem", { name: "Send signal…" })).toBeVisible();
+    await page.screenshot({ path: join(DIR, `process-row-menu--${theme}.png`) });
+  });
+
   test(`one reading per metric is shown, not a blank chart, in ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 720 });
     await page.goto(

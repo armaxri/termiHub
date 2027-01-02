@@ -150,6 +150,11 @@ for (const viewport of [
           "command-palette-item-command:new-connection"
         );
         await expect(first).toBeInViewport();
+        // Quick connect… right after New connection… (#10100).
+        await expect(page.locator('[role="option"]').nth(1)).toHaveAttribute(
+          "data-testid",
+          "command-palette-item-command:quick-connect"
+        );
         await expect(
           page.locator(id("command-palette-item-command:import-from-tool"))
         ).toBeVisible();
@@ -256,7 +261,7 @@ for (const viewport of [
         // No Settings search that would find nothing too (#9223): a real way on.
         await expect(empty).toContainText("Try fewer or other words.");
         await expect(page.locator(id("command-palette-search-settings"))).toHaveCount(0);
-        await expect(page.locator(id("command-palette-new-connection"))).toHaveCount(0);
+        await expect(page.locator(id("command-palette-host-connect"))).toHaveCount(0);
         await expect(page.locator(id("command-palette-blank-connection"))).toHaveText(
           "New connection…"
         );
@@ -366,12 +371,23 @@ for (const viewport of [
         ).toContainText("New remote agent…");
       });
 
-      test("a miss that reads as a host offers a new connection to it", async ({ page }) => {
+      test("a miss that reads as a host offers Connect, then Save", async ({ page }) => {
         await boot(page, theme);
         await openWith(page, "setCommandPaletteOpen");
         await page.locator(id("command-palette-input")).fill("db01.example.com");
-        const offer = page.locator(id("command-palette-new-connection"));
-        await expect(offer).toHaveText("New connection to db01.example.com…");
+        const empty = page.locator(id("command-palette-empty"));
+        // The Connections search's two buttons, Connect first (#10100).
+        await expect(empty.locator("button").first()).toHaveAttribute(
+          "data-testid",
+          "command-palette-host-connect"
+        );
+        await expect(page.locator(id("command-palette-host-connect"))).toHaveText(
+          "Connect to db01.example.com"
+        );
+        await expect(empty).toContainText("Not saved yet. Connect once, or save it.");
+        await expect(empty).not.toContainText("Try fewer or other words.");
+        const offer = page.locator(id("command-palette-host-save"));
+        await expect(offer).toHaveText("Save as new connection…");
         // Settings would find nothing for a host either (#9223).
         await expect(page.locator(id("command-palette-search-settings"))).toHaveCount(0);
         await audit(page, PALETTE, "no-match-host");

@@ -126,6 +126,22 @@
   overflow-wrap: break-word;
 }
 
+/* In a centred overlay the cause follows the overlay's column (#10075): the
+   connect screen's hint width, its line centred, and Details centred under it
+   as on the Timed out screen. Strips keep the left-aligned default above. */
+.terminal-failure-cause--centered {
+  align-items: center;
+  width: 100%;
+  max-width: 520px;
+  text-align: center;
+}
+
+/* The backend's words behind Details are a code block: they stay
+   left-aligned inside it so a multi-line error keeps reading. */
+.terminal-failure-cause--centered .terminal-connection-overlay__hint-code {
+  text-align: left;
+}
+
 /* In a session-end or reconnect strip the cause reads in the strip's own
    text colour, which keeps AA on the strip's tint (#5740). */
 .ui-pane-notice .terminal-failure-cause .terminal-connection-overlay__hint-text,

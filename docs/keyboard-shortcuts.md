@@ -794,8 +794,10 @@ list page the same way.
 
 When nothing matches, <kbd>Enter</kbd> searches Settings for what was typed. When the
 search reads as a host (`db01.example.com`, `10.0.0.5`, `admin@db01`, `db01:2222`),
-the palette first offers "New connection to …", and <kbd>Enter</kbd> takes that: it
-opens a new SSH connection with the host, and the user and port when typed, filled in.
+the palette offers the Connections search's two buttons: "Connect to …" first, and
+<kbd>Enter</kbd> takes that (an SSH quick connect, as in Recent sessions), then "Save as
+new connection…", which opens a new SSH connection with the host, and the user and port
+when typed, filled in.
 
 The palette also lists every **open tab** of the window, in any panel or tab group,
 with where it is and its status. <kbd>Enter</kbd> on one brings its group, panel and
@@ -822,7 +824,7 @@ start screen's buttons. A picker's key opens the palette on that picker, as
 | Group                 | Commands                                                                                                                                                            |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | General               | Review plugin updates, Leave workspace, Customize layout…, Open connections, Recent notifications                                                                   |
-| Connections           | New connection…, New remote agent…, Import from another tool…, Restore from backup…                                                                                 |
+| Connections           | New connection…, Quick connect…, New remote agent…, Import from another tool…, Restore from backup…                                                                 |
 | Connections (pickers) | Browse files on…, Toggle favorite…, New service…, Use SSH connection as remote agent…                                                                               |
 | Navigation / split    | Show connections, Show file browser, Show recent sessions, Show workspaces, Show automations, Show network tools, Show plugins, Open transfer view…, Show transfers |
 | Terminal (pickers)    | Move tab to window…, Move all tabs to window…                                                                                                                       |
@@ -924,7 +926,9 @@ these ship without a key: bind one in **Settings → Keyboard**.
 ## File editor keys
 
 While a file editor has focus, these keys save the file and open Monaco's
-find, replace and go-to-line boxes. They are app shortcuts: the command palette
+find, replace and go-to-line boxes. **Save** saves whichever editor is open,
+so the same key also saves a connection, tunnel, file server or workspace
+editor tab. They are app shortcuts: the command palette
 lists them while a file editor tab is active, the editor's right-click menu
 shows them, and **Settings → Keyboard → File editor** rebinds them. They work
 only inside a file editor, so a focused terminal keeps
@@ -935,7 +939,7 @@ accident; bind one in Settings if you want it.
 
 | Action          | macOS                                         | Windows / Linux              |
 | --------------- | --------------------------------------------- | ---------------------------- |
-| Save file       | <kbd>Cmd</kbd>+<kbd>S</kbd>                   | <kbd>Ctrl</kbd>+<kbd>S</kbd> |
+| Save            | <kbd>Cmd</kbd>+<kbd>S</kbd>                   | <kbd>Ctrl</kbd>+<kbd>S</kbd> |
 | Find in file    | <kbd>Cmd</kbd>+<kbd>F</kbd>                   | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
 | Replace in file | <kbd>Option</kbd>+<kbd>Cmd</kbd>+<kbd>F</kbd> | <kbd>Ctrl</kbd>+<kbd>H</kbd> |
 | Go to line…     | <kbd>Ctrl</kbd>+<kbd>G</kbd>                  | <kbd>Ctrl</kbd>+<kbd>G</kbd> |

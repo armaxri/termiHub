@@ -1,0 +1,25 @@
+/* The line over a metric chart (#10074): label left, latest · peak · avg
+   right, in the UI font. View history and the network charts share it. */
+.chart-header {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  font-size: var(--font-size-sm);
+}
+
+.chart-header__label {
+  min-width: 0;
+  color: var(--text-secondary);
+}
+
+.chart-header__stats {
+  flex-shrink: 0;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A point's value, shown only while it is pointed at (#9207, #10074). */
+.chart-readout {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}

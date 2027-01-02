@@ -5,7 +5,8 @@
  *  - a "stopped" footer appears after Stop (previously the table just froze),
  *  - the footer says whether the target was reached and gives the target's
  *    round trip, not a route-wide average (#6835), and
- *  - the Router cell shows "name (ip)" and an explained "No reply" (#6835).
+ *  - the Router cell shows the name over its ip and an explained "No reply" (#6835,
+ *    #10078).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -176,8 +177,32 @@ describe("TraceroutePanel — footer", () => {
     expect(headers).not.toContain("Host");
     const cell = (row: number) =>
       container.querySelector(`[data-testid="traceroute-hop-${row}-ip"]`)?.textContent;
-    expect(cell(0)).toBe("fritz.box (192.168.1.1)");
+    // The name, then the address on its own line, no brackets (#10078).
+    expect(cell(0)).toBe("fritz.box192.168.1.1");
     expect(cell(1)).toBe("10.20.0.1");
+  });
+
+  it("puts the router's address under its name and breaks the name only at dots (#10078)", async () => {
+    await act(async () => {
+      root.render(withTooltip(<TraceroutePanel prefillHost="example.com" />));
+    });
+    await start();
+    await emitHop({
+      hop: 1,
+      ip: "72.14.215.85",
+      host: "ae-12.core1.fra.isp.example.net",
+      rttMs: [1, 1, 1],
+    });
+
+    const cell = container.querySelector('[data-testid="traceroute-hop-0-ip"]')!;
+    const name = cell.querySelector(".network-panel__router-name")!;
+    const ip = cell.querySelector(".network-panel__router-ip")!;
+    expect(name.textContent).toBe("ae-12.core1.fra.isp.example.net");
+    expect(ip.textContent).toBe("72.14.215.85");
+    expect(cell.textContent).not.toContain("(");
+    // Break opportunities only after the dots: one <wbr> per dot in the name.
+    expect(name.querySelectorAll("wbr")).toHaveLength(5);
+    expect(name.querySelector(".network-panel__host")).not.toBeNull();
   });
 
   it("shows a silent hop as an explained No reply, not * * *", async () => {

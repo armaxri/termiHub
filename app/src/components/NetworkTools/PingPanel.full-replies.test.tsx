@@ -33,9 +33,10 @@ vi.mock("@/services/networkHistoryApi", () => ({
 }));
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 vi.mock("./LatencyChart", () => ({
-  LatencyChart: ({ points }: { points: (number | null)[] }) => {
+  // The caption is the chart's header title since #10074.
+  LatencyChart: ({ points, title }: { points: (number | null)[]; title?: string }) => {
     chartPoints.last = points;
-    return null;
+    return <span>{title}</span>;
   },
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ save: vi.fn() }));

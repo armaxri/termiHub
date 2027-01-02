@@ -1648,82 +1648,87 @@ for (const viewport of WINDOWS) {
         await shot(page, "run--wait-ended", SIDEBAR);
       });
 
-      test("running a program", async ({ page }) => {
-        await bootWithTerminals(page, theme, 1, {
-          automationData: running,
-          localProcessAsk: true,
-        });
-        await rowAction(page, "automation-start-program", "program");
-        await page.locator("[role=dialog]").waitFor();
-        await shot(page, "run--program", "[role=dialog]");
-        await page.locator(id("local-process-auth-cancel")).click();
-        const region = page.locator(id("toast-region"));
-        await expect(region).toContainText("failed at step 1 (Run local process: notify-send)");
-        // The arguments are behind Details, not in the title (#8082).
-        await expect(region.locator(".th-toast__details")).toContainText("termihub-app-config");
-        await shot(page, "run--program-refused", SIDEBAR);
-      });
+      test.describe("a failed program", () => {
+        // These shots show the failure toast of a refused or failed program (#10070).
+        test.use({ failureToastInShots: true });
 
-      test("a program's output (#8584)", async ({ page }) => {
-        await bootWithTerminals(page, theme, 1, {
-          automationData: building,
-          localProgramsOn: true,
-          answers: { check_local_process: { status: "allowed", path: "/usr/bin/make" } },
+        test("running a program", async ({ page }) => {
+          await bootWithTerminals(page, theme, 1, {
+            automationData: running,
+            localProcessAsk: true,
+          });
+          await rowAction(page, "automation-start-program", "program");
+          await page.locator("[role=dialog]").waitFor();
+          await shot(page, "run--program", "[role=dialog]");
+          await page.locator(id("local-process-auth-cancel")).click();
+          const region = page.locator(id("toast-region"));
+          await expect(region).toContainText("failed at step 1 (Run local process: notify-send)");
+          // The arguments are behind Details, not in the title (#8082).
+          await expect(region.locator(".th-toast__details")).toContainText("termihub-app-config");
+          await shot(page, "run--program-refused", SIDEBAR);
         });
-        await holdProgram(page);
-        await rowAction(page, "automation-start-prog", "prog");
-        const panel = page.locator(id("workflow-run-output"));
-        const status = page.locator(id("workflow-run-output-status"));
-        const region = page.locator(id("toast-region"));
-        await printFromProgram(page, buildLog(30));
-        await expect(status).toHaveAttribute("data-status", "running");
-        // Whose output it is: the automation and its step.
-        await expect(page.locator(id("workflow-run-output-title"))).toHaveText(
-          "Build the release · step 1"
-        );
-        // The running toast offers the output.
-        await expect(region.locator(id("automation-show-output"))).toBeVisible();
-        // The list keeps about eight rows beside the panel at the minimum window.
-        const listRows = await page.evaluate(() => {
-          const list = document.querySelector<HTMLElement>("[data-testid='automation-list']");
-          const row = document.querySelector<HTMLElement>("[data-testid^='automation-item-']");
-          return list && row ? list.clientHeight / row.getBoundingClientRect().height : 0;
+
+        test("a program's output (#8584)", async ({ page }) => {
+          await bootWithTerminals(page, theme, 1, {
+            automationData: building,
+            localProgramsOn: true,
+            answers: { check_local_process: { status: "allowed", path: "/usr/bin/make" } },
+          });
+          await holdProgram(page);
+          await rowAction(page, "automation-start-prog", "prog");
+          const panel = page.locator(id("workflow-run-output"));
+          const status = page.locator(id("workflow-run-output-status"));
+          const region = page.locator(id("toast-region"));
+          await printFromProgram(page, buildLog(30));
+          await expect(status).toHaveAttribute("data-status", "running");
+          // Whose output it is: the automation and its step.
+          await expect(page.locator(id("workflow-run-output-title"))).toHaveText(
+            "Build the release · step 1"
+          );
+          // The running toast offers the output.
+          await expect(region.locator(id("automation-show-output"))).toBeVisible();
+          // The list keeps about eight rows beside the panel at the minimum window.
+          const listRows = await page.evaluate(() => {
+            const list = document.querySelector<HTMLElement>("[data-testid='automation-list']");
+            const row = document.querySelector<HTMLElement>("[data-testid^='automation-item-']");
+            return list && row ? list.clientHeight / row.getBoundingClientRect().height : 0;
+          });
+          expect.soft(listRows, "rows the list keeps").toBeGreaterThanOrEqual(7.5);
+          await shot(page, "run--program-output", SIDEBAR);
+          await endProgram(page, 2);
+          await expect(region).toContainText("failed at step 1");
+          // The panel ends with the run: Failed and its exit code, no spinner or Stop.
+          await expect(status).toHaveAttribute("data-status", "failed");
+          await expect(status).toContainText("Failed");
+          await expect(panel.locator(id("workflow-run-output-outcome"))).toHaveText("Exit code 2");
+          await expect(panel.locator(".motion-essential-spinner")).toHaveCount(0);
+          await expect(page.locator(id("workflow-run-output-stop"))).toHaveCount(0);
+          await shot(page, "run--program-output-failed", SIDEBAR);
+          // From another view, the failure toast's "Show output" brings it back.
+          await page.evaluate(() =>
+            (window.__visual.store.getState() as unknown as GalleryState).setSidebarView(
+              "connections"
+            )
+          );
+          await expect(panel).toHaveCount(0);
+          await region.locator(id("automation-show-output")).click();
+          await expect(panel).toBeFocused();
+          // The History keeps the last lines after the run, and offers the panel.
+          await page.locator(id("automation-history-toggle")).click();
+          await page.locator("[data-testid^='automation-run-toggle-']").first().click();
+          const output = page.locator("[data-testid^='automation-run-output-']").first();
+          await expect(output).toContainText("Compiling crate-30 v0.30.0");
+          await expect(output).not.toContainText("crate-10 ");
+          await expect(page.locator("[data-testid^='automation-run-show-output-']")).toBeVisible();
+          // Dismissed, the panel takes its output and the entry its "Show output"; the
+          // last lines stay in the History.
+          await page.locator(id("workflow-run-output-dismiss")).click();
+          await expect(page.locator("[data-testid^='automation-run-show-output-']")).toHaveCount(0);
+          await page.locator(".th-toast [data-close-button]").first().click();
+          await output.scrollIntoViewIfNeeded();
+          await expect(output).toBeInViewport();
+          await shot(page, "run--program-output-history", SIDEBAR);
         });
-        expect.soft(listRows, "rows the list keeps").toBeGreaterThanOrEqual(7.5);
-        await shot(page, "run--program-output", SIDEBAR);
-        await endProgram(page, 2);
-        await expect(region).toContainText("failed at step 1");
-        // The panel ends with the run: Failed and its exit code, no spinner or Stop.
-        await expect(status).toHaveAttribute("data-status", "failed");
-        await expect(status).toContainText("Failed");
-        await expect(panel.locator(id("workflow-run-output-outcome"))).toHaveText("Exit code 2");
-        await expect(panel.locator(".motion-essential-spinner")).toHaveCount(0);
-        await expect(page.locator(id("workflow-run-output-stop"))).toHaveCount(0);
-        await shot(page, "run--program-output-failed", SIDEBAR);
-        // From another view, the failure toast's "Show output" brings it back.
-        await page.evaluate(() =>
-          (window.__visual.store.getState() as unknown as GalleryState).setSidebarView(
-            "connections"
-          )
-        );
-        await expect(panel).toHaveCount(0);
-        await region.locator(id("automation-show-output")).click();
-        await expect(panel).toBeFocused();
-        // The History keeps the last lines after the run, and offers the panel.
-        await page.locator(id("automation-history-toggle")).click();
-        await page.locator("[data-testid^='automation-run-toggle-']").first().click();
-        const output = page.locator("[data-testid^='automation-run-output-']").first();
-        await expect(output).toContainText("Compiling crate-30 v0.30.0");
-        await expect(output).not.toContainText("crate-10 ");
-        await expect(page.locator("[data-testid^='automation-run-show-output-']")).toBeVisible();
-        // Dismissed, the panel takes its output and the entry its "Show output"; the
-        // last lines stay in the History.
-        await page.locator(id("workflow-run-output-dismiss")).click();
-        await expect(page.locator("[data-testid^='automation-run-show-output-']")).toHaveCount(0);
-        await page.locator(".th-toast [data-close-button]").first().click();
-        await output.scrollIntoViewIfNeeded();
-        await expect(output).toBeInViewport();
-        await shot(page, "run--program-output-history", SIDEBAR);
       });
 
       test("editor", async ({ page }) => {
@@ -2027,51 +2032,56 @@ for (const viewport of WINDOWS) {
         await shot(page, "run--values", "[role=dialog]");
       });
 
-      test("run, failed", async ({ page }) => {
-        await bootWithTerminals(page, theme, 1, { automationData: running });
-        await rowAction(page, "automation-start-verify", "verify");
-        const region = page.locator(id("toast-region"));
-        await expect(region).toContainText("failed at step 2");
-        // Product words in the editor's units, and the next step (#7158).
-        await expect(region).toContainText("Waited 0.3 s for “deployed”, but it never appeared.");
-        await expect(region).not.toContainText("wait-for-output");
-        await expect(region).toContainText("If it was only slow, run it again");
-        // Nothing in the automation needs changing: Run again…, not Edit.
-        await expect(page.locator(id("automation-failed-again"))).toBeVisible();
-        await expect(page.locator(id("automation-failed-edit"))).toHaveCount(0);
-        // A slow wait can also be fixed in its step: Edit step 2 is the link under
-        // the message, not a decline beside Run again… (#9123).
-        await expect(
-          page.locator(`.th-toast__link${id("automation-failed-edit-step")}`)
-        ).toHaveText("Edit step 2");
-        await shot(page, "run--failed", SIDEBAR);
-      });
+      test.describe("a failed run", () => {
+        // These shots show the failure toast of a failed run (#10070).
+        test.use({ failureToastInShots: true });
 
-      test("run on several, failed (#7164)", async ({ page }) => {
-        await bootWithTerminals(page, theme, 2, { automationData: running });
-        await runOn(page, "verify");
-        await page.locator(id("run-targets-target-all")).click();
-        await page.locator(id("run-targets-run")).click();
-        await page.locator(id("run-targets-confirm-step")).waitFor();
-        await page.locator(id("run-targets-run")).click();
-        const region = page.locator(id("toast-region"));
-        // The step every terminal failed at, as a single run's failure names it (#8583).
-        await expect(region).toContainText("“Deploy and verify” failed at step 2");
-        // The same words and way on as a single run's failure (#7158).
-        await expect(region).toContainText("Waited 0.3 s for “deployed”, but it never appeared.");
-        await expect(region).toContainText("If it was only slow, run it again");
-        await expect(page.locator(id("automation-failed-again"))).toBeVisible();
-        // Edit step 2 is the link under the message, not a decline (#9123).
-        await expect(
-          page.locator(`.th-toast__link${id("automation-failed-edit-step")}`)
-        ).toHaveText("Edit step 2");
-        await shot(page, "run--fanout-failed", SIDEBAR);
-        // Run again… picks the terminals that failed, not the last choice (#8583).
-        await page.locator(id("automation-failed-again")).click();
-        await expect(page.locator(id("run-targets-target-pick"))).toHaveAttribute(
-          "aria-checked",
-          "true"
-        );
+        test("run, failed", async ({ page }) => {
+          await bootWithTerminals(page, theme, 1, { automationData: running });
+          await rowAction(page, "automation-start-verify", "verify");
+          const region = page.locator(id("toast-region"));
+          await expect(region).toContainText("failed at step 2");
+          // Product words in the editor's units, and the next step (#7158).
+          await expect(region).toContainText("Waited 0.3 s for “deployed”, but it never appeared.");
+          await expect(region).not.toContainText("wait-for-output");
+          await expect(region).toContainText("If it was only slow, run it again");
+          // Nothing in the automation needs changing: Run again…, not Edit.
+          await expect(page.locator(id("automation-failed-again"))).toBeVisible();
+          await expect(page.locator(id("automation-failed-edit"))).toHaveCount(0);
+          // A slow wait can also be fixed in its step: Edit step 2 is the link under
+          // the message, not a decline beside Run again… (#9123).
+          await expect(
+            page.locator(`.th-toast__link${id("automation-failed-edit-step")}`)
+          ).toHaveText("Edit step 2");
+          await shot(page, "run--failed", SIDEBAR);
+        });
+
+        test("run on several, failed (#7164)", async ({ page }) => {
+          await bootWithTerminals(page, theme, 2, { automationData: running });
+          await runOn(page, "verify");
+          await page.locator(id("run-targets-target-all")).click();
+          await page.locator(id("run-targets-run")).click();
+          await page.locator(id("run-targets-confirm-step")).waitFor();
+          await page.locator(id("run-targets-run")).click();
+          const region = page.locator(id("toast-region"));
+          // The step every terminal failed at, as a single run's failure names it (#8583).
+          await expect(region).toContainText("“Deploy and verify” failed at step 2");
+          // The same words and way on as a single run's failure (#7158).
+          await expect(region).toContainText("Waited 0.3 s for “deployed”, but it never appeared.");
+          await expect(region).toContainText("If it was only slow, run it again");
+          await expect(page.locator(id("automation-failed-again"))).toBeVisible();
+          // Edit step 2 is the link under the message, not a decline (#9123).
+          await expect(
+            page.locator(`.th-toast__link${id("automation-failed-edit-step")}`)
+          ).toHaveText("Edit step 2");
+          await shot(page, "run--fanout-failed", SIDEBAR);
+          // Run again… picks the terminals that failed, not the last choice (#8583).
+          await page.locator(id("automation-failed-again")).click();
+          await expect(page.locator(id("run-targets-target-pick"))).toHaveAttribute(
+            "aria-checked",
+            "true"
+          );
+        });
       });
 
       test("run, a deleted automation (#6925)", async ({ page }) => {

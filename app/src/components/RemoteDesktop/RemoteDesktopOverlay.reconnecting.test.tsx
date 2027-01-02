@@ -141,6 +141,12 @@ describe("RemoteDesktopOverlay reconnecting (#9388)", () => {
     expect(onEditConnection).toHaveBeenCalledOnce();
   });
 
+  it("centres the last attempt's cause in the overlay's column (#10075)", () => {
+    render();
+    const reason = query("remote-desktop-reconnect-last-attempt-reason");
+    expect(reason?.classList.contains("terminal-failure-cause--centered")).toBe(true);
+  });
+
   it("before any attempt failed: no reason and no Edit connection", () => {
     render({ message: null });
     expect(query("remote-desktop-reconnect-last-attempt-reason")).toBeNull();

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { FileDown, FileInput } from "lucide-react";
 import { ActionKeyTooltip, Button } from "@/components/ui";
+import { useOneRowOrStack } from "@/components/ui/useOneRowOrStack";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
@@ -44,6 +45,9 @@ export interface FirstRunImportActionsProps {
  *   it, the same ghost button, since few first-run users have a backup. The
  *   found sources take one row and the two quiet links the next, so the links
  *   never wrap apart.
+ * - The found sources are one group (#10104), as a ConfirmDialog's buttons
+ *   (#9863): one row while they fit, else one column of equal-width buttons,
+ *   never a wrap that leaves one button alone on a second line.
  *
  * Every action is a secondary or ghost button: the start screen's one primary
  * is "New connection".
@@ -61,11 +65,20 @@ export function FirstRunImportActions({ onRestore }: FirstRunImportActionsProps 
   const sshHosts = sshHostCount ?? 0;
   const puttySessions = puttySessionCount ?? 0;
   const anyFound = puttySessions > 0 || mobaxtermFound || sshHosts > 0;
+  // Measured again when a found source (and so a button label) changes.
+  const [setFoundEl, foundStacked] = useOneRowOrStack(
+    [puttySessions, mobaxtermFound, sshHosts].join("\u0000")
+  );
 
   return (
     <div className="empty-window__import" data-testid="empty-window-import">
       {anyFound && (
-        <div className="empty-window__row">
+        <div
+          ref={setFoundEl}
+          className="empty-window__row empty-window__found"
+          data-stacked={foundStacked ? "" : undefined}
+          data-testid="empty-window-import-found"
+        >
           {puttySessions > 0 && (
             <Button
               variant="secondary"

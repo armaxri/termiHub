@@ -123,20 +123,20 @@ class TestNetworkToolsLive(NetworkToolsUi, SidebarUi, SettingsUi, TabsUi, System
         # always streams in (#2684, closing #2671's real-hardware carve-out).
         self.start_ping("127.0.0.1")
 
-        # While running, replies stream in (the panel shows "Received: N") and the
+        # While running, replies stream in (the panel shows "N received", #10074) and the
         # latency chart renders once results begin.
         self.wait(
-            lambda: re.search(r"Received:\s*[1-9]", self.driver.get_text("ping-stats") or ""),
+            lambda: re.search(r"\b[1-9]\d*\s+received", self.driver.get_text("ping-stats") or ""),
             what="ping replies to stream in",
         )
         self.wait(lambda: self.driver.exists("ping-chart"), what="the ping latency chart")
 
-        # Stopping finalizes the summary stats (Sent / Received / loss). stop_ping
+        # Stopping finalizes the summary stats (sent / received / lost). stop_ping
         # waits for the run to end, so this reads the backend's closing stats, not
         # the live ones, and the teardown's stop_ping finds nothing left (#6362).
         self.stop_ping()
         self.wait(
-            lambda: re.search(r"Sent:\s*[1-9]", self.driver.get_text("ping-stats") or ""),
+            lambda: re.search(r"\b[1-9]\d*\s+sent", self.driver.get_text("ping-stats") or ""),
             what="the final ping stats summary",
         )
 

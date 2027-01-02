@@ -38,6 +38,13 @@ describe("results tables fit the pane (#9811)", () => {
     );
   });
 
+  it("a host label stays whole and a router's address gets its own line (#10078)", () => {
+    expect(rule(".network-panel__host-label")).toMatch(/white-space:\s*nowrap/);
+    expect(
+      rule(".network-panel__router-name,\n.network-panel__router .network-panel__router-ip")
+    ).toMatch(/display:\s*block/);
+  });
+
   it("a short cell and the row actions stay on one line", () => {
     expect(rule(".network-panel__table .network-panel__cell--nowrap")).toMatch(
       /white-space:\s*nowrap/
