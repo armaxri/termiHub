@@ -252,7 +252,7 @@ export function SettingsNav<T extends string = string>({
                 <button
                   type="button"
                   id={headingId}
-                  className="settings-nav__group-label settings-nav__group-toggle"
+                  className="settings-nav__group-label settings-nav__group-toggle ui-hit-target ui-hit-target--box"
                   aria-expanded={open}
                   aria-disabled={forced || undefined}
                   onClick={() => !forced && toggleGroup(group.id)}

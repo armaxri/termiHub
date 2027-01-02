@@ -15,7 +15,7 @@
  * validation error, and its unsaved-changes dialog; the delete confirmation of
  * a connection. Each in dark and light, at 1280x800. The tab and chip close
  * glyphs are pointer-only and hidden from assistive tech, so axe does not
- * measure them (#10289 tracks their size).
+ * measure them; targetSize.spec.ts does (#10289).
  *
  * Known failures are listed in a11yScanBaseline.json, one entry per rule and
  * element, each with the issue that tracks it. A violation that is not listed

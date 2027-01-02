@@ -197,3 +197,43 @@ textarea:focus {
   white-space: nowrap;
   border: 0;
 }
+
+/* A click target smaller than 24x24 (WCAG 2.2 AA 2.5.8, #10289): an invisible
+   box centred on the control, at least --target-size-min on each side, that
+   the pointer hits as the control itself. The glyph, its size and the
+   control's box stay as they are. The one way to grow a small target: add the
+   class, never padding or a bigger icon per component. */
+.ui-hit-target {
+  position: relative;
+}
+
+.ui-hit-target::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, var(--target-size-min));
+  height: max(100%, var(--target-size-min));
+  transform: translate(-50%, -50%);
+}
+
+/* A control that audits measure by its box (axe's target-size reads the box,
+   never the ::after above) and that draws nothing around its content at rest,
+   such as the Settings nav's Advanced toggle: its box itself grows by
+   --target-grow-block on top and bottom, in transparent borders that add to
+   the control's own padding. The top is handed back with a negative margin,
+   into the gap before it, so its content stays where it is; the bottom is not,
+   since a negative margin there would let it cover the control after it (axe
+   reports that one as obscured), which moves down by --target-grow-block. */
+.ui-hit-target.ui-hit-target--box {
+  --target-grow-block: var(--spacing-xxs);
+  border-block: var(--target-grow-block) solid transparent;
+  margin-block-start: calc(-1 * var(--target-grow-block));
+}
+
+/* Forced colors would draw those borders in a system colour. */
+@media (forced-colors: active) {
+  .ui-hit-target.ui-hit-target--box {
+    border-block-color: Canvas;
+  }
+}

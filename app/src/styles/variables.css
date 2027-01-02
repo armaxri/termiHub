@@ -341,6 +341,9 @@
   --control-height-sm: 24px;
   --control-height-md: 28px;
   --control-height-lg: 32px;
+  /* The smallest click target (WCAG 2.2 AA 2.5.8, #10289): `.ui-hit-target`
+     grows a smaller control's hit area to this, around its unchanged look. */
+  --target-size-min: var(--control-height-sm);
 
   /* Row density (#7916): the one height and vertical padding per kind of row,
      applied by components/ui/row.css through rowClassName({ density }). No
