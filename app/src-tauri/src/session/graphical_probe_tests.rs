@@ -243,7 +243,7 @@ async fn verdict(
     trust: Option<&RdpTrustStore>,
     timeout: Duration,
 ) -> Result<(), SessionError> {
-    await_verdict(fake, "rdp.example", trust, None, timeout, None).await
+    await_verdict(fake, "rdp.example", 3389, trust, None, timeout, None).await
 }
 
 #[tokio::test]
@@ -348,6 +348,7 @@ async fn the_probe_is_cancellable() {
     let result = await_verdict(
         &fake,
         "rdp.example",
+        3389,
         None,
         None,
         Duration::from_secs(600),
@@ -405,6 +406,7 @@ async fn reviewed_verdict(
     await_verdict(
         fake,
         "rdp.example",
+        3389,
         Some(trust),
         Some(reviewer),
         Duration::from_secs(5),
@@ -451,6 +453,38 @@ async fn accepting_once_continues_to_the_credential_verdict_without_remembering(
             redirected_from: None,
             redirect_hop: None,
         }]
+    );
+}
+
+/// A Test connection keys trust per host and port (#10137), as a real
+/// connect does: the bare host's trust covers only the default port, and
+/// another port asks again under `host:port` and remembers that key.
+#[tokio::test]
+async fn test_connection_keys_trust_per_host_and_port() {
+    let trust = RdpTrustStore::in_memory();
+    trust.remember("rdp.example", "CC:DD");
+    let fake = ProbeFake::connected(Outcome::CertPrompt("CC:DD".to_string()));
+    let reviewer = ScriptedReviewer::answering(true, true);
+
+    let result = await_verdict(
+        &fake,
+        "rdp.example",
+        3390,
+        Some(&trust),
+        Some(&reviewer),
+        Duration::from_secs(5),
+        None,
+    )
+    .await;
+
+    assert!(result.is_ok(), "{result:?}");
+    let asked = reviewer.asked.lock().unwrap();
+    assert_eq!(asked.len(), 1, "another port is a first contact");
+    assert_eq!(asked[0].host, "rdp.example:3390");
+    assert!(!asked[0].changed);
+    assert_eq!(
+        trust.lookup("rdp.example:3390", "CC:DD"),
+        TrustLookup::Trusted
     );
 }
 
@@ -578,6 +612,7 @@ async fn cancelling_during_review_declines_and_reports_cancelled() {
     let result = await_verdict(
         &fake,
         "rdp.example",
+        3389,
         Some(&trust),
         Some(&reviewer),
         Duration::from_secs(5),

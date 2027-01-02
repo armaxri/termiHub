@@ -53,7 +53,9 @@ use crate::session::graphical_held_input::{deliver_releases, lock_held, SharedHe
 use crate::session::graphical_supervisor::{
     Generation, LastSize, PumpEnd, RequestedSize, Supervisor, RECONNECT_DIAL_TIMEOUT,
 };
-use crate::session::rdp_trust_store::{RdpTrustStore, TrustLookup};
+#[cfg(test)]
+use crate::session::rdp_trust_store::DEFAULT_RDP_PORT;
+use crate::session::rdp_trust_store::{trust_key, RdpTrustStore, TrustLookup};
 use crate::session::remote_desktop_frames::{encode_cursor, RemoteDesktopFrameChannels};
 use crate::terminal::agent_manager::AgentRpcClient;
 use crate::utils::errors::{IpcErrorCode, TerminalError};
@@ -437,6 +439,8 @@ struct Routed {
     /// The real target host, keying the RDP certificate trust store (the
     /// backend itself dials `127.0.0.1`).
     trust_host: String,
+    /// The real target port, keying the trust store with the host (#10137).
+    trust_port: u16,
     /// The agent route, for the file-transfer side channel (#4191).
     file_route: AgentFileRoute,
 }
@@ -695,6 +699,7 @@ impl GraphicalSessionManager {
             forward,
             file_route: route.file_route(),
             trust_host: route.target_host,
+            trust_port: route.target_port,
         };
         self.connect_inner(type_id, dial, Some(routed), connect_id, sink)
             .await
@@ -745,6 +750,11 @@ impl GraphicalSessionManager {
                 .filter(|s| !s.is_empty())
                 .unwrap_or(type_id)
                 .to_string(),
+        };
+        // With the host, the port keys the trust store (#10137).
+        let trust_port = match &routed {
+            Some(r) => r.trust_port,
+            None => crate::session::rdp_trust_store::settings_port(&settings),
         };
         let forward_error = routed.as_ref().map(|r| r.forward.error_slot());
         // Only a type whose schema has the `fileTransfer` opt-in (VNC) offers
@@ -879,6 +889,7 @@ impl GraphicalSessionManager {
             session_id: session_id.clone(),
             type_id: type_id.to_string(),
             host,
+            port: trust_port,
             redial_settings,
             registry: self.registry.clone(),
             connection: connection.clone(),
@@ -1885,10 +1896,14 @@ fn push_remote_clipboard<S: GraphicalEventSink>(
 /// For the prompted cases the verdict arrives asynchronously via
 /// [`cert_decision`](GraphicalSessionManager::cert_decision); `pending` records
 /// the host + fingerprint so that path can persist an "accept for host".
+///
+/// `host` and `port` are the server the connection dials; trust is keyed on
+/// [`trust_key`] of them (#10137).
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn cert_pump<S: GraphicalEventSink>(
     session_id: String,
     host: String,
+    port: u16,
     mut prompts: CertPromptReceiver,
     sink: S,
     connection: Arc<Mutex<Box<dyn ConnectionType>>>,
@@ -1908,8 +1923,10 @@ pub(crate) async fn cert_pump<S: GraphicalEventSink>(
         let (redirected_from, redirect_hop) =
             redirect_context(redirected_to.as_deref(), redirected_from, redirect_hop);
         // A followed RDP server redirection (#5137) presents the new server's
-        // certificate under that server's own name, never the broker's.
-        let host = redirected_to.unwrap_or_else(|| host.clone());
+        // certificate under that server's own name, never the broker's; the
+        // sidecar dials it on the connection's port. Trust is keyed per host
+        // and port (#10137), and the prompt shows that key.
+        let host = trust_key(redirected_to.as_deref().unwrap_or(&host), port);
 
         match trust_store.lookup(&host, &fingerprint) {
             TrustLookup::Trusted => {
@@ -2718,6 +2735,24 @@ mod tests {
         fingerprint: &str,
         redirected_to: Option<&str>,
     ) -> (RecordingSink, PendingCert) {
+        run_cert_pump_on_port(
+            trust_store,
+            host,
+            DEFAULT_RDP_PORT,
+            fingerprint,
+            redirected_to,
+        )
+        .await
+    }
+
+    /// [`run_cert_pump_with_pending`] for a connection on `port` (#10137).
+    async fn run_cert_pump_on_port(
+        trust_store: Arc<RdpTrustStore>,
+        host: &str,
+        port: u16,
+        fingerprint: &str,
+        redirected_to: Option<&str>,
+    ) -> (RecordingSink, PendingCert) {
         use termihub_core::connection::ConnectionType;
         let sink = RecordingSink::default();
         let (tx, rx) = tokio::sync::mpsc::channel(4);
@@ -2731,6 +2766,7 @@ mod tests {
         let handle = tokio::spawn(cert_pump(
             "sid".to_string(),
             host.to_string(),
+            port,
             rx,
             sink.clone(),
             connection,
@@ -2758,11 +2794,11 @@ mod tests {
         // The prompt event can fire before the tab listens (#4004): the same
         // prompt stays fetchable until the user decides.
         let store = Arc::new(RdpTrustStore::in_memory());
-        let (sink, pending) = run_cert_pump_with_pending(store, "h:3389", "sha256:AA", None).await;
+        let (sink, pending) = run_cert_pump_with_pending(store, "h", "sha256:AA", None).await;
         let emitted = sink.cert_prompts.lock().unwrap()[0].clone();
         let kept = pending.lock().await.clone().expect("the prompt is kept");
         assert_eq!(kept.session_id, emitted.session_id);
-        assert_eq!(kept.host, "h:3389");
+        assert_eq!(kept.host, "h");
         assert_eq!(kept.fingerprint, "sha256:AA");
         assert!(!kept.changed);
     }
@@ -2770,8 +2806,8 @@ mod tests {
     #[tokio::test]
     async fn cert_pump_keeps_nothing_for_a_remembered_fingerprint() {
         let store = Arc::new(RdpTrustStore::in_memory());
-        store.remember("h:3389", "sha256:AA");
-        let (_, pending) = run_cert_pump_with_pending(store, "h:3389", "sha256:AA", None).await;
+        store.remember("h", "sha256:AA");
+        let (_, pending) = run_cert_pump_with_pending(store, "h", "sha256:AA", None).await;
         assert!(
             pending.lock().await.is_none(),
             "auto-accepted: nothing to ask"
@@ -2781,8 +2817,8 @@ mod tests {
     #[tokio::test]
     async fn cert_pump_auto_accepts_remembered_fingerprint() {
         let store = Arc::new(RdpTrustStore::in_memory());
-        store.remember("h:3389", "sha256:AA");
-        let sink = run_cert_pump(store, "h:3389", "sha256:AA").await;
+        store.remember("h", "sha256:AA");
+        let sink = run_cert_pump(store, "h", "sha256:AA").await;
         // Remembered → no user dialog.
         assert!(sink.cert_prompts.lock().unwrap().is_empty());
     }
@@ -2790,7 +2826,7 @@ mod tests {
     #[tokio::test]
     async fn cert_pump_prompts_unknown_host() {
         let store = Arc::new(RdpTrustStore::in_memory());
-        let sink = run_cert_pump(store, "h:3389", "sha256:AA").await;
+        let sink = run_cert_pump(store, "h", "sha256:AA").await;
         let prompts = sink.cert_prompts.lock().unwrap();
         assert_eq!(prompts.len(), 1);
         assert!(!prompts[0].changed, "first contact is not a MITM warning");
@@ -2851,12 +2887,44 @@ mod tests {
         assert!(sink.cert_prompts.lock().unwrap().is_empty());
     }
 
+    /// Trust is keyed per host and port (#10137): the default port keys by the
+    /// bare host, any other port by `host:port`, and the prompt names that key
+    /// exactly as Settings ▸ Trusted hosts lists it.
+    #[tokio::test]
+    async fn cert_pump_keys_trust_per_host_and_port() {
+        let store = Arc::new(RdpTrustStore::in_memory());
+        store.remember("desk", "sha256:AA");
+        // The default port: the remembered bare-host entry applies.
+        let (sink, _) = run_cert_pump_on_port(store.clone(), "desk", 3389, "sha256:AA", None).await;
+        assert!(sink.cert_prompts.lock().unwrap().is_empty());
+
+        // Another port on the same host is another server: asked again.
+        let (sink, pending) =
+            run_cert_pump_on_port(store.clone(), "desk", 3390, "sha256:AA", None).await;
+        {
+            let prompts = sink.cert_prompts.lock().unwrap();
+            assert_eq!(prompts.len(), 1);
+            assert_eq!(prompts[0].host, "desk:3390");
+            assert!(!prompts[0].changed, "first contact, not a changed key");
+        }
+        assert_eq!(
+            pending.lock().await.as_ref().map(|p| p.host.clone()),
+            Some("desk:3390".to_string()),
+            "Accept for host remembers the host:port key"
+        );
+
+        // A redirect target is dialled on the connection's port.
+        let (sink, _) =
+            run_cert_pump_on_port(store, "broker", 3390, "sha256:BB", Some("rdsh2")).await;
+        assert_eq!(sink.cert_prompts.lock().unwrap()[0].host, "rdsh2:3390");
+    }
+
     #[tokio::test]
     async fn cert_pump_flags_changed_fingerprint_as_mitm() {
         let store = Arc::new(RdpTrustStore::in_memory());
-        store.remember("h:3389", "sha256:AA");
+        store.remember("h", "sha256:AA");
         // A different key for a remembered host.
-        let sink = run_cert_pump(store, "h:3389", "sha256:BB").await;
+        let sink = run_cert_pump(store, "h", "sha256:BB").await;
         let prompts = sink.cert_prompts.lock().unwrap();
         assert_eq!(prompts.len(), 1);
         assert!(prompts[0].changed, "changed fingerprint must warn (MITM)");

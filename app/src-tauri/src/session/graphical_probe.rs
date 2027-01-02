@@ -34,7 +34,7 @@ use termihub_core::connection::{CertPrompt, GraphicalBackend, NegotiatedSecurity
 use termihub_core::errors::{ConnectFailureKind, SessionError};
 
 use crate::session::graphical_manager::redirect_context;
-use crate::session::rdp_trust_store::{RdpTrustStore, TrustLookup};
+use crate::session::rdp_trust_store::{trust_key, RdpTrustStore, TrustLookup};
 
 /// What a successful Test connection learned beyond "established" (#9119):
 /// the `test_connection` command's result.
@@ -185,7 +185,8 @@ impl Drop for PendingReview<'_> {
 ///   (unreachable), `AuthFailed`, or a classified timeout.
 /// - [`ConnectFailureKind::Timeout`] when `timeout` elapses first.
 /// - [`ConnectFailureKind::HostKeyUntrusted`] when the server presents a
-///   certificate the trust store does not already trust for `host` and either
+///   certificate the trust store does not already trust for `host` on `port`
+///   (#10137) and either
 ///   there is no `reviewer` or the user did not accept it (#4510).
 /// - The usual "Connection cancelled" when `cancel` fires.
 ///
@@ -195,6 +196,7 @@ impl Drop for PendingReview<'_> {
 pub(crate) async fn await_verdict(
     backend: &dyn GraphicalBackend,
     host: &str,
+    port: u16,
     trust_store: Option<&RdpTrustStore>,
     reviewer: Option<&dyn CertReviewer>,
     timeout: Duration,
@@ -216,7 +218,7 @@ pub(crate) async fn await_verdict(
             }
             verdict = &mut established => return verdict,
             Some(prompt) = next_prompt(&mut prompts) => {
-                let ctx = PromptContext { backend, host, trust_store, reviewer, cancel };
+                let ctx = PromptContext { backend, host, port, trust_store, reviewer, cancel };
                 if answer_cert_prompt(&ctx, prompt).await? == Answer::Reviewed {
                     deadline
                         .as_mut()
@@ -245,6 +247,8 @@ async fn next_prompt(
 struct PromptContext<'a> {
     backend: &'a dyn GraphicalBackend,
     host: &'a str,
+    /// The port the connection dials; keys trust with the host (#10137).
+    port: u16,
     trust_store: Option<&'a RdpTrustStore>,
     reviewer: Option<&'a dyn CertReviewer>,
     cancel: &'a CancellationToken,
@@ -280,13 +284,16 @@ async fn answer_cert_prompt(
     let PromptContext {
         backend,
         host,
+        port,
         trust_store,
         reviewer,
         cancel,
     } = *ctx;
     // A followed RDP server redirection (#5137) names the server the
-    // certificate belongs to; trust is keyed on it, never on the broker.
-    let host = prompt.host.as_deref().unwrap_or(host);
+    // certificate belongs to; trust is keyed on it, never on the broker, and
+    // per host and port (#10137), as a real connect keys it.
+    let key = trust_key(prompt.host.as_deref().unwrap_or(host), port);
+    let host = key.as_str();
     let lookup = trust_store.map_or(TrustLookup::Unknown, |store| {
         store.lookup(host, &prompt.fingerprint)
     });
