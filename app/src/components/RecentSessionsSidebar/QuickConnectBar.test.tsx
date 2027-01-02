@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act } from "react";
+import { act, useState, type ComponentProps } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { QuickConnectBar } from "./QuickConnectBar";
+import { QuickConnectError } from "./QuickConnectError";
 import { withTooltip } from "@/test/tooltip";
 import type { SessionHistoryEntry } from "@/types/sessionHistory";
 import type { ConnectionConfig } from "@/types/terminal";
@@ -20,6 +21,19 @@ function sshEntry(overrides: Partial<SessionHistoryEntry> = {}): SessionHistoryE
     promoted: false,
     ...overrides,
   };
+}
+
+type BarProps = Omit<ComponentProps<typeof QuickConnectBar>, "error" | "onErrorChange" | "errorId">;
+
+/** The bar with its error line beside it, as Recent's toolbar strip owns them (#10255). */
+function Bar(props: BarProps) {
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <QuickConnectBar {...props} error={error} onErrorChange={setError} errorId="qc-error" />
+      {error !== null && <QuickConnectError id="qc-error" message={error} />}
+    </>
+  );
 }
 
 let container: HTMLDivElement;
@@ -54,9 +68,7 @@ function render(
   defaults?: QuickConnectDefaults
 ) {
   act(() => {
-    root.render(
-      withTooltip(<QuickConnectBar history={history} onConnect={onConnect} defaults={defaults} />)
-    );
+    root.render(withTooltip(<Bar history={history} onConnect={onConnect} defaults={defaults} />));
   });
   return onConnect;
 }
@@ -242,9 +254,7 @@ describe("QuickConnectBar", () => {
   describe("closing (#8179)", () => {
     function renderClosable(onClose = vi.fn()) {
       act(() => {
-        root.render(
-          withTooltip(<QuickConnectBar history={[]} onConnect={vi.fn()} onClose={onClose} />)
-        );
+        root.render(withTooltip(<Bar history={[]} onConnect={vi.fn()} onClose={onClose} />));
       });
       return onClose;
     }

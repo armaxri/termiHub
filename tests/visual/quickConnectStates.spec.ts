@@ -162,6 +162,28 @@ for (const win of CAPTURE_WINDOWS) {
             inside: true,
             cut: false,
           });
+          // The strip keeps its field row (#10255): the "…" stays beside the
+          // field, and the reason takes its own full-width row beneath both.
+          const rows = await page.evaluate(
+            ([input, more, err]) => {
+              const box = (sel: string) => document.querySelector(sel)!.getBoundingClientRect();
+              const field = box(input);
+              const dots = box(more);
+              const line = box(err);
+              return {
+                dotsInFieldRow:
+                  Math.abs(dots.top + dots.height / 2 - (field.top + field.height / 2)) <= 1,
+                errorBelowRow: line.top >= Math.max(field.bottom, dots.bottom) - 1,
+                errorUnderDots: line.right >= dots.right - 1,
+              };
+            },
+            [INPUT, id("recent-sessions-toolbar-overflow"), ERROR] as const
+          );
+          expect(rows, `${state}: the "…" stays in the field row`).toEqual({
+            dotsInFieldRow: true,
+            errorBelowRow: true,
+            errorUnderDots: true,
+          });
           await restPointer(page);
           await CAPTURES.shoot(page, state, win, theme, SIDEBAR);
         });
