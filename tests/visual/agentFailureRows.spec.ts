@@ -12,8 +12,10 @@
  * a terminal's words and leads with Sign in again…, in the row and in Show
  * error (#10131). A connect that fails from the row is said once, on the row;
  * only when the row went out of sight does a toast say it, with Retry and
- * Show agent, as the palette's connect does (#10133). 800x600 and 1280x800,
- * dark and light.
+ * Show agent, as the palette's connect does (#10133). An agent whose host still
+ * runs the root service of an earlier setup shows the strip under its row,
+ * with Copy command and Set up agent…, and the root command behind "Or remove
+ * it as root" (#7858, #10134). 800x600 and 1280x800, dark and light.
  * Screenshots and `index.json` land in screens/agent-failures/ for review.
  */
 
@@ -61,6 +63,10 @@ const STATES = {
     "Reconnect from the row timed out: is it said once, on the row, with no toast repeating it?",
   "connect-failed-hidden":
     "The sidebar was hidden while the connect ran: does the toast name the agent, with Retry and Show agent?",
+  "legacy-service":
+    "The host still runs a root service from an earlier setup: does the strip under the row say so, with Set up agent… leading?",
+  "legacy-service-command":
+    "The strip's root command opened: can it be read whole, and copied with Copy command?",
   "editor-offline":
     "An offline agent's editor, Agent page: is it named after the agent, and does Default shell say it is offline with Connect agent?",
 } as const;
@@ -83,6 +89,10 @@ const SIGN_IN_REJECTED_ERRORS = {
   ...ERRORS,
   "agent-edge": "[thub-code:auth_failed] Authentication failed",
 };
+
+/** #7858: the root command an earlier setup's service is removed with. */
+const LEGACY_COMMAND =
+  "systemctl disable --now termihub-agent; rm /etc/systemd/system/termihub-agent.service";
 
 /** #10133: every agent connect fails, as a timeout. */
 const CONNECT_TIMEOUT = "[thub-code:timeout] Connection timed out after 10s";
@@ -176,19 +186,22 @@ async function boot(
   theme: string,
   errors: Record<string, string> = ERRORS,
   expanded: string[] = [],
-  rejects?: Record<string, string>
+  rejects?: Record<string, string>,
+  labAgent?: Record<string, unknown>
 ): Promise<void> {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(
-    ({ agentErrors, agentErrorsExpanded, rejects }) => {
+    ({ agentErrors, agentErrorsExpanded, rejects, labAgent }) => {
       window.__VISUAL_SCENARIO__ = {
         populated: true,
         agentErrors,
         agentErrorsExpanded,
         ...(rejects ? { rejects } : {}),
+        // The lab agent's own fields win over the agent errors (#10134).
+        ...(labAgent ? { labAgent } : {}),
       };
     },
-    { agentErrors: errors, agentErrorsExpanded: expanded, rejects }
+    { agentErrors: errors, agentErrorsExpanded: expanded, rejects, labAgent }
   );
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
@@ -426,6 +439,26 @@ for (const viewport of WINDOWS) {
           await page.locator(id("agent-connect-show-agent-edge")).click();
           await expect(page.locator(id("agent-reason-agent-edge"))).toBeVisible();
         });
+      });
+
+      // #10134: the strip a root service of an earlier setup leaves under its row.
+      test("legacy-service", async ({ page }) => {
+        await boot(page, theme, ERRORS, [], undefined, { legacyServiceCommand: LEGACY_COMMAND });
+        const strip = page.locator(id("agent-legacy-service-agent-lab"));
+        await expect(strip).toContainText("A root service from an earlier setup is still running");
+        await expect(page.locator(id("agent-legacy-service-copy-agent-lab"))).toHaveText(
+          "Copy command"
+        );
+        await expect(page.locator(id("agent-legacy-service-setup-agent-lab"))).toHaveText(
+          "Set up agent…"
+        );
+        await parkPointer(page);
+        await shot(page, "legacy-service", id("sidebar"));
+        await strip.locator("summary").click();
+        await expect(strip.locator("code")).toHaveText(LEGACY_COMMAND);
+        await strip.scrollIntoViewIfNeeded();
+        await parkPointer(page);
+        await shot(page, "legacy-service-command", id("sidebar"));
       });
 
       test("not-installed", async ({ page }) => {
