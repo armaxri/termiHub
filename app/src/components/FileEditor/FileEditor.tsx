@@ -440,9 +440,11 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
     retryLoadOnLinkUpRef.current = true;
     reconnectLink();
   }, [reconnectLink]);
-  // "Reconnect and retry" on a save error for a lost link (#8391): the same
-  // reconnect, then the buffer is saved again once the link is back up. The
-  // buffer is never touched; a reconnect that gives up leaves the banner up.
+  // "Reconnect and save" on the link banner while a save is pending (#8391,
+  // #10112), or "Reconnect and retry" on a save error whose link is back up:
+  // the same reconnect, then the buffer is saved again once the link is back
+  // up. The buffer is never touched; a reconnect that gives up leaves the
+  // banner up. A save tried while the link reconnects queues here too.
   const retrySaveOnLinkUpRef = useRef(false);
   const handleReconnectAndSave = useCallback(() => {
     if (!reconnectLink) return;
@@ -455,6 +457,9 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
       retryLoadOnLinkUpRef.current = false;
       setLoadNonce((n) => n + 1);
     }
+    // A save that failed on the lost link is stale once it is back (#10112):
+    // it either runs again below or waits for the user's next Save.
+    setSaveError((prev) => (prev?.verb === "save" && prev.connectionLost ? null : prev));
     if (retrySaveOnLinkUpRef.current) {
       retrySaveOnLinkUpRef.current = false;
       // saveRef holds this render's handleSave, which sees the link as up.
@@ -2025,9 +2030,12 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
       const confirmed = opts?.confirmed === true;
 
       // The session is reconnecting or gone: a write now could only fail, so
-      // say so in place (#7097, #8663); the banner offers Reconnect and retry.
+      // say so in place (#7097, #8663). The link banner shows it and offers
+      // Reconnect and save (#10112); while a reconnect already runs the save
+      // waits for it and runs once the link is back.
       if (remoteBaselineKey && remoteLinkDown) {
         setSaveError(failureFor("save", new Error("not connected")));
+        if (link === "reconnecting") retrySaveOnLinkUpRef.current = true;
         return "failed";
       }
       if (!confirmed && (diskChangedWhileDirty || fileGone)) {
@@ -2121,6 +2129,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
       saveElevated,
       remoteBaselineKey,
       remoteLinkDown,
+      link,
       diskChangedWhileDirty,
       fileGone,
       remoteChangedBeforeSave,
@@ -2131,6 +2140,12 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
 
   // Keep saveRef up to date for Monaco keybinding
   saveRef.current = () => void handleSave();
+
+  // A save that did not happen because the link is down (#10112): the link
+  // banner says so and offers Reconnect and save, in place of a second banner
+  // repeating the lost connection with a second primary.
+  const linkSavePending =
+    remoteLinkDown && saveError !== null && saveError.verb === "save" && saveError.connectionLost;
 
   // Revert to saved (#9233): the banner's undoable reload, offered while the
   // buffer is dirty and the file can be read; otherwise the reason why not.
@@ -2759,6 +2774,8 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
           dirty={isDirty}
           onReconnect={reconnectLink}
           onStartNewShell={startNewShell}
+          savePendingFile={linkSavePending ? fileName : null}
+          onReconnectAndSave={handleReconnectAndSave}
           onSaveLocalCopy={async () => {
             await saveLocalCopy();
           }}
@@ -2790,7 +2807,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
           onDismiss={() => setLargeReloadSize(null)}
         />
       )}
-      {saveError && (
+      {saveError && !linkSavePending && (
         <SaveErrorBanner
           failure={saveError}
           onRetry={

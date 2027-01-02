@@ -86,6 +86,12 @@ export interface SessionReconnectButtonProps {
   onClick: () => void;
   /** What works again once the session is back, ending the tooltip: "browse and make changes". */
   purpose: string;
+  /**
+   * What runs once the session is back, joined to the verb (#10112): "save"
+   * reads "Reconnect and save" and says so in the tooltip. Omitted, the
+   * button is the bare verb.
+   */
+  then?: string;
   testId: string;
 }
 
@@ -98,6 +104,7 @@ export function SessionReconnectButton({
   link,
   onClick,
   purpose,
+  then,
   testId,
 }: SessionReconnectButtonProps) {
   return (
@@ -106,10 +113,14 @@ export function SessionReconnectButton({
       size="sm"
       icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
       onClick={onClick}
-      tooltip={`${sessionLinkAction(link)} so you can ${purpose}`}
+      tooltip={
+        then
+          ? `${sessionLinkAction(link)}, then ${purpose}`
+          : `${sessionLinkAction(link)} so you can ${purpose}`
+      }
       data-testid={testId}
     >
-      {sessionLinkVerb(link)}
+      {then ? `${sessionLinkVerb(link)} and ${then}` : sessionLinkVerb(link)}
     </Button>
   );
 }

@@ -39,7 +39,9 @@ export interface SaveErrorBannerProps {
  * "Reconnect and retry" in place of Retry, as a failed open does (#8391); a
  * failure Retry cannot fix carries the shared "Retry won't help…" hint and
  * offers no Retry (#8664), by the same rule a failed open uses. It is the
- * shared pane notice in the error tone (#8665).
+ * shared pane notice in the error tone (#8665). While the link is down a lost
+ * connection is the link banner's alone (#10112): the editor shows the save
+ * there, with Reconnect and save, and not in this banner.
  */
 export function SaveErrorBanner({
   failure,
