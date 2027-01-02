@@ -335,6 +335,8 @@ const STATES = {
     "Change the cursor or line ending, and see that some connections keep their own (#7894).",
   "accessibility--page":
     "Stop the cursor blinking, or find where the text size and theme are set (#6559).",
+  "accessibility--size":
+    "Make the whole interface bigger: a one-line hint, the keys behind the ? help, Text size still in view (#10213).",
   "editor--page": "Change how the built-in editor shows and saves files.",
   "keyboard--page": "Find or change a keyboard shortcut.",
   "keyboard--search-pinned":
@@ -1110,6 +1112,17 @@ for (const viewport of WINDOWS) {
         }
         expect(xServer).toContain("underline");
         expect(new Set(looks).size, looks.join("\n")).toBe(1);
+      });
+
+      test("Interface size keeps a one-line hint (#10213)", async ({ page }) => {
+        await boot(page, theme, "accessibility");
+        const hint = page.locator(id("settings-interface-zoom-hint"));
+        await hint.scrollIntoViewIfNeeded();
+        await expect(hint).toHaveText("Zoom for the whole window, from 50 to 300 %.");
+        const lineHeight = await hint.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+        expect((await hint.boundingBox())!.height).toBeLessThan(lineHeight * 1.5);
+        await expect(page.locator(id("settings-a11y-text-size-link"))).toBeInViewport();
+        await shot(page, "accessibility--size");
       });
 
       test("accessibility, editor and keyboard", async ({ page }) => {

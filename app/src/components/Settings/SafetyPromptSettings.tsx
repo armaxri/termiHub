@@ -1,4 +1,4 @@
-import { isSettingAtDefault, registeredDefaultState } from "./settingDefaultRules";
+import { registeredDefaultState } from "./settingDefaultRules";
 import { AppSettings } from "@/types/connection";
 import { Select, Toggle } from "@/components/ui";
 import {
@@ -14,7 +14,6 @@ import {
   type ShellExitTabAction,
 } from "@/utils/closeTabOnExit";
 import { getActionAccelerator } from "@/services/keybindings";
-import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import { SettingsField } from "./SettingsField";
 import type { SettingsUpdate } from "./GeneralSettings";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
@@ -48,7 +47,8 @@ export function closeLiveSessionConfirmHelp(): string {
     "it needs shell integration to tell, so a shell without it still asks. " +
     `Keyboard shortcuts are the close-tab and close-group shortcuts${example}. ` +
     "Mouse closes are the tab X, middle-click, the Close menu item and the panel close " +
-    "button. Tabs with nothing running close at once, with Reopen. Unsaved editors always ask."
+    "button. Tabs with nothing running close at once, with Reopen. Unsaved editors always ask. " +
+    "Tabs with a background session follow “Ask before closing a background session tab” below."
   );
 }
 
@@ -84,21 +84,16 @@ export function SafetyPromptSettings({
             <SettingsField
               anchor={settingAnchor("closeLiveSessionConfirm")}
               label="Ask before closing a live session"
-              hint="When closing a tab, panel or group that holds a running session asks first."
+              hint="Whether closing a tab, panel or group with a running session asks first."
               hintTestId="settings-close-live-session-confirm-hint"
               help={closeLiveSessionConfirmHelp()}
               helpTestId="settings-close-live-session-confirm-help"
-              labelAccessory={
-                <SettingDefaultMarker
-                  isDefault={isSettingAtDefault("closeLiveSessionConfirm", settings)}
-                  onReset={() =>
-                    onChange((prev) => ({ ...prev, closeLiveSessionConfirm: undefined }))
-                  }
-                  name="Ask before closing a live session"
-                  defaultText={CLOSE_CONFIRM_LABELS[DEFAULT_CLOSE_LIVE_SESSION_CONFIRM]}
-                  data-testid="settings-close-live-session-confirm"
-                />
-              }
+              defaultState={registeredDefaultState(
+                "closeLiveSessionConfirm",
+                settings,
+                () => onChange((prev) => ({ ...prev, closeLiveSessionConfirm: undefined })),
+                { defaultText: CLOSE_CONFIRM_LABELS[DEFAULT_CLOSE_LIVE_SESSION_CONFIRM] }
+              )}
             >
               <Select
                 value={resolveCloseConfirm(settings)}
@@ -125,15 +120,12 @@ export function SafetyPromptSettings({
               hintTestId="settings-shell-exit-tab-action-hint"
               help="Closing offers Reopen. A shell that exits with an error, a dropped connection and an SSH logout always keep the tab, so you can see what happened."
               helpTestId="settings-shell-exit-tab-action-help"
-              labelAccessory={
-                <SettingDefaultMarker
-                  isDefault={isSettingAtDefault("shellExitTabAction", settings)}
-                  onReset={() => onChange((prev) => ({ ...prev, shellExitTabAction: undefined }))}
-                  name="When a shell exits normally"
-                  defaultText={SHELL_EXIT_TAB_ACTION_LABELS[DEFAULT_SHELL_EXIT_TAB_ACTION]}
-                  data-testid="settings-shell-exit-tab-action"
-                />
-              }
+              defaultState={registeredDefaultState(
+                "shellExitTabAction",
+                settings,
+                () => onChange((prev) => ({ ...prev, shellExitTabAction: undefined })),
+                { defaultText: SHELL_EXIT_TAB_ACTION_LABELS[DEFAULT_SHELL_EXIT_TAB_ACTION] }
+              )}
             >
               <Select
                 value={resolveShellExitTabAction(settings)}
@@ -206,9 +198,9 @@ export function SafetyPromptSettings({
           <SettingsSectionHeading>Delete confirmations</SettingsSectionHeading>
           <SettingsField
             anchor={settingAnchor("confirmUndoableDelete")}
-            label="Confirm before deletes that can be undone"
-            hint="Ask before deleting a connection or folder, a custom theme, an idle tunnel or file server."
-            help="The Undo toast appears either way, so the delete can still be undone. Deleting several connections, or one that others use, always asks."
+            label="Ask before deletes that can be undone"
+            hint="Ask before deleting a connection, agent, automation, workspace, service, monitor or theme."
+            help="Also folders, schedules and Wake-on-LAN devices. The Undo toast appears either way. Deleting several items, or one that others use or that is connected or running, always asks."
             hintTestId="settings-confirm-undoable-delete-hint"
             helpTestId="settings-confirm-undoable-delete-help"
             defaultState={registeredDefaultState("confirmUndoableDelete", settings, () =>

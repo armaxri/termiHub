@@ -2,7 +2,7 @@ import { registeredDefaultState } from "./settingDefaultRules";
 import { useState } from "react";
 import { ChevronDown, ChevronUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { AppSettings } from "@/types/connection";
-import type { HighlightRule } from "@/types/syntaxHighlighting";
+import type { HighlightRule, SyntaxHighlightingConfig } from "@/types/syntaxHighlighting";
 import { Button, Checkbox, Toggle, ListEmptyState, ListRow } from "@/components/ui";
 import { BUILTIN_RULES, getThemedRuleColor } from "@/services/syntaxHighlightingRules";
 import {
@@ -18,6 +18,7 @@ import {
 } from "@/services/customHighlightRules";
 import { CustomRuleEditor } from "./CustomRuleEditor";
 import { SettingsField } from "./SettingsField";
+import type { SettingsUpdate } from "./GeneralSettings";
 import "./SyntaxHighlightingSettings.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
@@ -49,7 +50,7 @@ type EditorState = { mode: "new" } | { mode: "edit"; id: string } | null;
 
 interface SyntaxHighlightingSettingsProps {
   settings: AppSettings;
-  onChange: (settings: AppSettings) => void;
+  onChange: (update: SettingsUpdate) => void;
   visibleFields?: Set<string>;
 }
 
@@ -82,24 +83,27 @@ export function SyntaxHighlightingSettings({
   const { enabled } = config;
   const customRules = config.customRules;
 
-  const setMaster = (checked: boolean) =>
-    onChange({ ...settings, syntaxHighlighting: { ...config, enabled: checked } });
+  /** Change the highlighting config, built from the freshest settings (#10211). */
+  const updateConfig = (change: (current: SyntaxHighlightingConfig) => SyntaxHighlightingConfig) =>
+    onChange((prev) => ({
+      ...prev,
+      syntaxHighlighting: change(prev.syntaxHighlighting ?? defaultHighlightingConfig()),
+    }));
+
+  const setMaster = (checked: boolean) => updateConfig((c) => ({ ...c, enabled: checked }));
 
   const setRule = (ruleId: string, checked: boolean) =>
-    onChange({
-      ...settings,
-      syntaxHighlighting: {
-        ...config,
-        builtinRules: { ...config.builtinRules, [ruleId]: checked },
-      },
-    });
+    updateConfig((c) => ({ ...c, builtinRules: { ...c.builtinRules, [ruleId]: checked } }));
 
-  const setCustomRules = (rules: HighlightRule[]) =>
-    onChange({ ...settings, syntaxHighlighting: { ...config, customRules: rules } });
+  const changeCustomRules = (change: (rules: HighlightRule[]) => HighlightRule[]) =>
+    updateConfig((c) => ({ ...c, customRules: change(c.customRules) }));
 
   const handleSave = (rule: HighlightRule) => {
-    const exists = customRules.some((r) => r.id === rule.id);
-    setCustomRules(exists ? updateCustomRule(customRules, rule) : addCustomRule(customRules, rule));
+    changeCustomRules((rules) =>
+      rules.some((r) => r.id === rule.id)
+        ? updateCustomRule(rules, rule)
+        : addCustomRule(rules, rule)
+    );
     setEditor(null);
   };
 
@@ -187,7 +191,9 @@ export function SyntaxHighlightingSettings({
               <Checkbox
                 checked={rule.enabled}
                 onCheckedChange={(checked) =>
-                  setCustomRules(updateCustomRule(customRules, { ...rule, enabled: checked }))
+                  changeCustomRules((rules) =>
+                    updateCustomRule(rules, { ...rule, enabled: checked })
+                  )
                 }
                 disabled={editor !== null}
                 aria-label={`Enable ${rule.name}`}
@@ -208,7 +214,9 @@ export function SyntaxHighlightingSettings({
                   icon={<ChevronUp size={ICON_SIZE.sm} />}
                   aria-label={`Move ${rule.name} up`}
                   disabled={editor !== null || index === 0}
-                  onClick={() => setCustomRules(moveCustomRule(customRules, index, index - 1))}
+                  onClick={() =>
+                    changeCustomRules((rules) => moveCustomRule(rules, index, index - 1))
+                  }
                   data-testid={`syntax-custom-rule-up-${rule.id}`}
                 />
                 <Button
@@ -218,7 +226,9 @@ export function SyntaxHighlightingSettings({
                   icon={<ChevronDown size={ICON_SIZE.sm} />}
                   aria-label={`Move ${rule.name} down`}
                   disabled={editor !== null || index === customRules.length - 1}
-                  onClick={() => setCustomRules(moveCustomRule(customRules, index, index + 1))}
+                  onClick={() =>
+                    changeCustomRules((rules) => moveCustomRule(rules, index, index + 1))
+                  }
                   data-testid={`syntax-custom-rule-down-${rule.id}`}
                 />
                 <Button
@@ -238,7 +248,7 @@ export function SyntaxHighlightingSettings({
                   icon={<Trash2 size={ICON_SIZE.sm} />}
                   aria-label={`Delete ${rule.name}`}
                   disabled={editor !== null}
-                  onClick={() => setCustomRules(removeCustomRule(customRules, rule.id))}
+                  onClick={() => changeCustomRules((rules) => removeCustomRule(rules, rule.id))}
                   data-testid={`syntax-custom-rule-delete-${rule.id}`}
                 />
               </div>

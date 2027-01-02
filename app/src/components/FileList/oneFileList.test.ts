@@ -31,6 +31,11 @@ describe("one file list (#7911)", () => {
     expect(tag).toMatch(/\bactions=\{/);
   });
 
+  it.each(SURFACES)("%s lets the rename row grow and push the rows below (#10208)", (file) => {
+    const tag = /<FileRenameSlot\b[\s\S]*?\/>/.exec(read(file))?.[0] ?? "";
+    expect(tag).toMatch(/\bslotRef=\{[^}]*\.slotRef\}/);
+  });
+
   it.each(SURFACES)("%s keeps no list mechanics of its own", (file) => {
     const src = read(file);
     expect(src).not.toMatch(/\buseRovingListNav\b/);

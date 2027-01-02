@@ -674,6 +674,7 @@ export function TransferPane({
                         <FileRenameSlot
                           entry={slot.entry}
                           top={slot.top}
+                          slotRef={slot.slotRef}
                           field={list.rename.fieldFor(slot.entry.path, slot.entry.name)!}
                           icon={<FileEntryIcon entry={slot.entry} />}
                           testId={`transfer-pane-${side}-rename-input`}

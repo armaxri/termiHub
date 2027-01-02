@@ -10,6 +10,7 @@ import { DndContext } from "@dnd-kit/core";
 import type { FileEntry } from "@/types/connection";
 import { TooltipProvider } from "@/components/ui";
 import { setupVirtualListSizing } from "@/test/virtualListSize";
+import { installResizeObserverMock } from "@/test/resizeObserver";
 import { FileDragSourceProvider } from "./fileListDnd";
 import { FileListRow } from "./FileListRow";
 import { FileRenameSlot } from "./FileRenameSlot";
@@ -78,6 +79,7 @@ function List() {
           entry={slot.entry}
           top={slot.top}
           field={list.rename.fieldFor(list.keyOf(slot.entry), slot.entry.name)!}
+          slotRef={slot.slotRef}
           icon={null}
           testId="rename-input"
           hintTestId="rename-hint"
@@ -295,5 +297,36 @@ describe("the one file list: F2 rename (#7911)", () => {
     expect(options.onRename).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(q("row-a.txt"));
     expect(selected()).toEqual(["a.txt"]);
+  });
+
+  // #10208: the field and its error line are taller than a row; the rows below
+  // move down to make room instead of lying under them.
+  it("grows the renamed row's slot to the field's height and pushes the rows below", async () => {
+    const ro = installResizeObserverMock();
+    try {
+      await render();
+      const topOf = (id: string) =>
+        q(id)!.closest<HTMLElement>(".file-list__slot")!.style.transform;
+      expect(topOf("row-b.txt")).toBe("translateY(56px)");
+      await click("row-a.txt");
+      await press("F2");
+      const slot = q("rename-input")!.closest<HTMLElement>(".file-list__rename")!;
+      // The field with an error line under it.
+      slot.getBoundingClientRect = () => ({ height: 50 }) as DOMRect;
+      ro.resize(300);
+      expect(topOf("row-b.txt")).toBe("translateY(78px)");
+      expect(topOf("row-c.md")).toBe("translateY(134px)");
+      // Rows above the renamed one stay where they were.
+      expect(topOf("row-docs")).toBe("translateY(0px)");
+      // Leaving the field gives the row its own height back.
+      await act(async () => {
+        q("rename-input")!.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+        );
+      });
+      expect(topOf("row-b.txt")).toBe("translateY(56px)");
+    } finally {
+      ro.restore();
+    }
   });
 });

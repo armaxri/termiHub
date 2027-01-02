@@ -10,6 +10,7 @@
  * inline rename refused in the sidebar and in a transfer pane, the Undo toasts
  * of a rename, a dragged move and a move to the Trash (and its Show in Trash
  * fallback), a search that matches nothing, and Move to… on this computer.
+ * #10209: the plain "Permissions updated" notification once the dialog closed.
  * Each at the default and the minimum window, in dark and light, audited for layout.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts fileBrowserList --workers=1`.
@@ -53,6 +54,8 @@ const STATES = {
   owner: "Change a file's owner.",
   "permissions-undo":
     "Apply a new mode: does the notification say what changed and offer Undo, as a rename does?",
+  "permissions-updated":
+    "Apply a mode to a file with an ACL: once the dialog closes, does a notification say it worked?",
   symlink: "Create a symlink to a file.",
   "transfer-view": "Copy between this computer and a server: both sides listed side by side.",
   "delete-folder":
@@ -121,24 +124,42 @@ const DRAG_PREVIEW_OVER_TARGET: ByDesign = {
   why: "the drag preview under the pointer covers the folder row it would land in",
 };
 
-/**
- * The inline rename field and its error line cover the row below the renamed
- * one (#10208): a known finding until that is fixed, not a by-design look.
- */
-const RENAME_COVERS_NEXT_ROW: ByDesign[] = [
-  {
-    kind: "text-overlap",
-    match: /overlaps \[data-testid=(?:file-row|transfer-pane-remote)-rename-input\]/,
-    why: "known: the rename field's focus ring reaches into the next row (#10208)",
-  },
-  {
-    kind: "text-overlap",
-    match: /inline-rename-error/,
-    why: "known: the rename error line covers the next row (#10208)",
-  },
-];
-
 const row = (name: string) => id(`file-row-${name}`);
+
+/** The plain "Permissions updated" notification (#10209). */
+const PERMISSIONS_UPDATED = '[data-sonner-toast][data-type="success"]';
+
+/**
+ * #10208: the rename row holds its field and the line under it, and the row
+ * below starts under that row instead of lying beneath the error line.
+ */
+async function expectRenameRowClear(page: Page, fieldTestId: string): Promise<void> {
+  const m = await page.locator(id(fieldTestId)).evaluate((field) => {
+    const slot = field.closest<HTMLElement>(".file-list__rename")!;
+    const slotBox = slot.getBoundingClientRect();
+    const inSlot = [...slot.querySelectorAll<HTMLElement>("*")].map(
+      (el) => el.getBoundingClientRect().bottom
+    );
+    // The first row drawn below the rename row's top, in the same list.
+    const list = slot.parentElement!;
+    const below = [...list.querySelectorAll<HTMLElement>(".file-list__slot")]
+      .map((el) => el.getBoundingClientRect())
+      .filter((b) => b.height > 0 && b.top > slotBox.top)
+      .sort((a, b) => a.top - b.top)[0];
+    return {
+      slotBottom: slotBox.bottom,
+      contentBottom: Math.max(...inSlot),
+      nextTop: below?.top ?? null,
+    };
+  });
+  expect(m.contentBottom, "the field and its line fit in the rename row").toBeLessThanOrEqual(
+    m.slotBottom + 0.5
+  );
+  expect(m.nextTop, "a row follows the renamed one").not.toBeNull();
+  expect(m.nextTop!, "the next row starts below the rename row").toBeGreaterThanOrEqual(
+    m.slotBottom - 0.5
+  );
+}
 
 /** A folder of only dotfiles (#8805): `~/.ssh`-like, empty while hidden files are off. */
 const HIDDEN_ONLY = (dir: string) => listingIn(dir).filter((e) => e.name.startsWith("."));
@@ -541,6 +562,23 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(id("file-move-undo-undo"))).toBeVisible();
         await restPointer(page);
         await CAPTURES.shoot(page, "permissions-undo", win, theme, id("file-move-undo"));
+
+        // The old mode of a file with an ACL is unknown, so there is no Undo:
+        // the plain notification is raised once the dialog has closed (#10209).
+        // A fresh start, so the Undo toast above does not stack over it.
+        await openFiles(page, theme);
+        await pickRowAction(page, LISTING_NAMES.acl, "permissions");
+        await page.locator(id("permissions-octal")).fill("640");
+        await page.locator(id("permissions-apply")).click();
+        await expect(page.locator(DIALOG)).toHaveCount(0);
+        const updated = page.locator(PERMISSIONS_UPDATED);
+        await expect(updated).toContainText(`Permissions updated for “${LISTING_NAMES.acl}”`);
+        // One notification: the plain one, not beside an Undo toast.
+        await expect(
+          page.locator("[data-sonner-toast]", { hasText: LISTING_NAMES.acl })
+        ).toHaveCount(1);
+        await restPointer(page);
+        await CAPTURES.shoot(page, "permissions-updated", win, theme, PERMISSIONS_UPDATED);
       });
 
       test("delete confirms say what goes, that it is permanent, and where", async ({ page }) => {
@@ -777,10 +815,9 @@ for (const win of CAPTURE_WINDOWS) {
         );
         await expect(field).toHaveValue(LISTING_NAMES.report);
         await restPointer(page);
-        await CAPTURES.shoot(page, "rename-clash", win, theme, SIDEBAR, [
-          LINK_TARGET_CUT,
-          ...RENAME_COVERS_NEXT_ROW,
-        ]);
+        // The row grows to hold the field and its error; the next row moves down (#10208).
+        await expectRenameRowClear(page, "file-row-rename-input");
+        await CAPTURES.shoot(page, "rename-clash", win, theme, SIDEBAR, [LINK_TARGET_CUT]);
 
         await field.fill("meeting-notes.md");
         await field.press("Enter");
@@ -869,14 +906,8 @@ for (const win of CAPTURE_WINDOWS) {
           "A name cannot contain / or \\."
         );
         await restPointer(page);
-        await CAPTURES.shoot(
-          page,
-          "transfer-rename-invalid",
-          win,
-          theme,
-          TRANSFER_VIEW,
-          RENAME_COVERS_NEXT_ROW
-        );
+        await expectRenameRowClear(page, "transfer-pane-remote-rename-input");
+        await CAPTURES.shoot(page, "transfer-rename-invalid", win, theme, TRANSFER_VIEW);
       });
 
       test("transfer view with both panes listed", async ({ page }) => {

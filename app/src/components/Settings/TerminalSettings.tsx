@@ -1,4 +1,4 @@
-import { registeredDefaultState, isSettingAtDefault } from "./settingDefaultRules";
+import { registeredDefaultState } from "./settingDefaultRules";
 import { AppSettings } from "@/types/connection";
 import { LineEnding } from "@/types/terminal";
 import { DEFAULT_LINE_ENDING, LINE_ENDING_OPTIONS } from "@/utils/lineEndings";
@@ -16,9 +16,9 @@ import {
   MIN_SESSION_LOG_RETENTION_DAYS,
 } from "@/components/Terminal/terminalDefaults";
 import { DefaultNumberInput, formatSettingNumber } from "./DefaultNumberInput";
-import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import type { SelectOption } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
+import type { SettingsUpdate } from "./GeneralSettings";
 import { TranscriptsFolderButton } from "./TranscriptsFolderButton";
 import { SettingsPageLink } from "./SettingsPageLink";
 import { ConnectionOverrideNotice } from "./ConnectionOverrideNotice";
@@ -62,7 +62,7 @@ const RIGHT_CLICK_OPTIONS: SelectOption[] = [
 
 interface TerminalSettingsProps {
   settings: AppSettings;
-  onChange: (settings: AppSettings) => void;
+  onChange: (update: SettingsUpdate) => void;
   visibleFields?: Set<string>;
 }
 
@@ -71,7 +71,8 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
   const platform = getPlatform();
   const [scrollbackError, setScrollbackError] = useState<string | undefined>();
   /** Reset a setting to "unset", so a later change of its default still applies. */
-  const unset = (key: keyof AppSettings) => () => onChange({ ...settings, [key]: undefined });
+  const unset = (key: keyof AppSettings) => () =>
+    onChange((prev) => ({ ...prev, [key]: undefined }));
 
   return (
     <>
@@ -109,7 +110,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
                 checked={settings.defaultHorizontalScrolling ?? false}
                 data-testid="settings-default-horizontal-scrolling"
                 onCheckedChange={(checked) =>
-                  onChange({ ...settings, defaultHorizontalScrolling: checked })
+                  onChange((prev) => ({ ...prev, defaultHorizontalScrolling: checked }))
                 }
               />
             </SettingsField>
@@ -126,15 +127,12 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
               help="Larger values use more memory: roughly 1–2 MB per 10000 lines of typical output."
               helpTestId="settings-scrollback-buffer-help"
               hintTestId="settings-scrollback-buffer-hint"
-              labelAccessory={
-                <SettingDefaultMarker
-                  isDefault={isSettingAtDefault("scrollbackBuffer", settings)}
-                  onReset={() => onChange({ ...settings, scrollbackBuffer: undefined })}
-                  name="Scrollback buffer"
-                  defaultText={formatSettingNumber(DEFAULT_SCROLLBACK)}
-                  data-testid="settings-scrollback-buffer"
-                />
-              }
+              defaultState={registeredDefaultState(
+                "scrollbackBuffer",
+                settings,
+                () => onChange((prev) => ({ ...prev, scrollbackBuffer: undefined })),
+                { defaultText: formatSettingNumber(DEFAULT_SCROLLBACK) }
+              )}
             >
               <DefaultNumberInput
                 min={MIN_SCROLLBACK}
@@ -142,7 +140,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
                 unit="lines"
                 value={settings.scrollbackBuffer}
                 defaultValue={DEFAULT_SCROLLBACK}
-                onChange={(v) => onChange({ ...settings, scrollbackBuffer: v })}
+                onChange={(v) => onChange((prev) => ({ ...prev, scrollbackBuffer: v }))}
                 onErrorChange={setScrollbackError}
                 data-testid="settings-scrollback-buffer"
               />
@@ -164,10 +162,10 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
                 data-testid="settings-cursor-style"
                 value={settings.cursorStyle ?? "block"}
                 onChange={(value) =>
-                  onChange({
-                    ...settings,
+                  onChange((prev) => ({
+                    ...prev,
                     cursorStyle: value as "block" | "underline" | "bar",
-                  })
+                  }))
                 }
                 options={CURSOR_STYLE_OPTIONS}
               />
@@ -185,7 +183,9 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             >
               <Toggle
                 checked={settings.cursorBlink ?? true}
-                onCheckedChange={(checked) => onChange({ ...settings, cursorBlink: checked })}
+                onCheckedChange={(checked) =>
+                  onChange((prev) => ({ ...prev, cursorBlink: checked }))
+                }
                 data-testid="settings-cursor-blink"
               />
             </SettingsField>
@@ -214,10 +214,10 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
                 data-testid="settings-line-ending"
                 value={settings.defaultLineEnding ?? DEFAULT_LINE_ENDING}
                 onChange={(value) =>
-                  onChange({
-                    ...settings,
+                  onChange((prev) => ({
+                    ...prev,
                     defaultLineEnding: value as LineEnding,
-                  })
+                  }))
                 }
                 options={LINE_ENDING_SELECT_OPTIONS}
               />
@@ -243,13 +243,13 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
               data-testid="settings-right-click-behavior"
               value={settings.rightClickBehavior ?? RIGHT_CLICK_PLATFORM_DEFAULT}
               onChange={(value) =>
-                onChange({
-                  ...settings,
+                onChange((prev) => ({
+                  ...prev,
                   rightClickBehavior:
                     value === RIGHT_CLICK_PLATFORM_DEFAULT
                       ? undefined
                       : (value as "contextMenu" | "quickAction"),
-                })
+                }))
               }
               options={RIGHT_CLICK_OPTIONS}
             />
@@ -268,7 +268,9 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             <Toggle
               data-testid="settings-copy-on-select"
               checked={copyOnSelectEnabled(settings, platform)}
-              onCheckedChange={(checked) => onChange({ ...settings, copyOnSelect: checked })}
+              onCheckedChange={(checked) =>
+                onChange((prev) => ({ ...prev, copyOnSelect: checked }))
+              }
             />
           </SettingsField>
         )}
@@ -289,7 +291,9 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             <Toggle
               data-testid="settings-middle-click-paste"
               checked={middleClickPasteEnabled(settings, platform)}
-              onCheckedChange={(checked) => onChange({ ...settings, middleClickPaste: checked })}
+              onCheckedChange={(checked) =>
+                onChange((prev) => ({ ...prev, middleClickPaste: checked }))
+              }
             />
           </SettingsField>
         )}
@@ -311,7 +315,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
               data-testid="settings-terminal-inline-images"
               checked={settings.terminalInlineImages ?? true}
               onCheckedChange={(checked) =>
-                onChange({ ...settings, terminalInlineImages: checked })
+                onChange((prev) => ({ ...prev, terminalInlineImages: checked }))
               }
             />
           </SettingsField>
@@ -329,7 +333,9 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             <Toggle
               data-testid="settings-terminal-combine-emoji"
               checked={settings.combineEmoji ?? false}
-              onCheckedChange={(checked) => onChange({ ...settings, combineEmoji: checked })}
+              onCheckedChange={(checked) =>
+                onChange((prev) => ({ ...prev, combineEmoji: checked }))
+              }
             />
           </SettingsField>
         )}
@@ -351,7 +357,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
               data-testid="settings-terminal-background-output-mark"
               checked={settings.backgroundTabOutputMark ?? true}
               onCheckedChange={(checked) =>
-                onChange({ ...settings, backgroundTabOutputMark: checked })
+                onChange((prev) => ({ ...prev, backgroundTabOutputMark: checked }))
               }
             />
           </SettingsField>
@@ -372,7 +378,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
               data-testid="settings-terminal-bell"
               value={resolveTerminalBell(settings)}
               onChange={(value) =>
-                onChange({ ...settings, terminalBell: value as TerminalBellMode })
+                onChange((prev) => ({ ...prev, terminalBell: value as TerminalBellMode }))
               }
               options={TERMINAL_BELL_OPTIONS}
             />
@@ -412,7 +418,7 @@ const SHELL_HOOK_NEEDED_HINT = "Command marks need this hook. Turn it on here or
 
 interface CommandMarksSettingsProps {
   settings: AppSettings;
-  onChange: (settings: AppSettings) => void;
+  onChange: (update: SettingsUpdate) => void;
   show: (field: string) => boolean;
 }
 
@@ -438,14 +444,14 @@ function CommandMarksSettings({ settings, onChange, show }: CommandMarksSettings
           hintTestId="settings-terminal-command-decorations-hint"
           helpTestId="settings-terminal-command-decorations-help"
           defaultState={registeredDefaultState("terminalCommandDecorations", settings, () =>
-            onChange({ ...settings, terminalCommandDecorations: undefined })
+            onChange((prev) => ({ ...prev, terminalCommandDecorations: undefined }))
           )}
         >
           <Toggle
             data-testid="settings-terminal-command-decorations"
             checked={marksOn}
             onCheckedChange={(checked) =>
-              onChange({ ...settings, terminalCommandDecorations: checked })
+              onChange((prev) => ({ ...prev, terminalCommandDecorations: checked }))
             }
           />
         </SettingsField>
@@ -461,14 +467,14 @@ function CommandMarksSettings({ settings, onChange, show }: CommandMarksSettings
             hintTestId="settings-default-shell-integration-hint"
             helpTestId="settings-default-shell-integration-help"
             defaultState={registeredDefaultState("defaultShellIntegration", settings, () =>
-              onChange({ ...settings, defaultShellIntegration: undefined })
+              onChange((prev) => ({ ...prev, defaultShellIntegration: undefined }))
             )}
           >
             <Toggle
               data-testid="settings-default-shell-integration"
               checked={hookOn}
               onCheckedChange={(checked) =>
-                onChange({ ...settings, defaultShellIntegration: checked })
+                onChange((prev) => ({ ...prev, defaultShellIntegration: checked }))
               }
             />
           </SettingsField>
@@ -480,7 +486,7 @@ function CommandMarksSettings({ settings, onChange, show }: CommandMarksSettings
 
 interface SessionTranscriptSettingsProps {
   settings: AppSettings;
-  onChange: (settings: AppSettings) => void;
+  onChange: (update: SettingsUpdate) => void;
   show: (field: string) => boolean;
 }
 
@@ -505,15 +511,12 @@ function SessionTranscriptSettings({ settings, onChange, show }: SessionTranscri
           label="Delete transcripts after"
           hint={`Days a transcript is kept (${formatSettingNumber(MIN_SESSION_LOG_RETENTION_DAYS)}–${formatSettingNumber(MAX_SESSION_LOG_RETENTION_DAYS)}).`}
           error={daysError}
-          labelAccessory={
-            <SettingDefaultMarker
-              isDefault={isSettingAtDefault("sessionLogRetentionDays", settings)}
-              onReset={() => onChange({ ...settings, sessionLogRetentionDays: undefined })}
-              name="Delete transcripts after"
-              defaultText={formatSettingNumber(DEFAULT_SESSION_LOG_RETENTION_DAYS)}
-              data-testid="settings-session-log-retention-days"
-            />
-          }
+          defaultState={registeredDefaultState(
+            "sessionLogRetentionDays",
+            settings,
+            () => onChange((prev) => ({ ...prev, sessionLogRetentionDays: undefined })),
+            { defaultText: formatSettingNumber(DEFAULT_SESSION_LOG_RETENTION_DAYS) }
+          )}
         >
           <DefaultNumberInput
             min={MIN_SESSION_LOG_RETENTION_DAYS}
@@ -521,7 +524,7 @@ function SessionTranscriptSettings({ settings, onChange, show }: SessionTranscri
             unit="days"
             value={settings.sessionLogRetentionDays}
             defaultValue={DEFAULT_SESSION_LOG_RETENTION_DAYS}
-            onChange={(v) => onChange({ ...settings, sessionLogRetentionDays: v })}
+            onChange={(v) => onChange((prev) => ({ ...prev, sessionLogRetentionDays: v }))}
             onErrorChange={setDaysError}
             data-testid="settings-session-log-retention-days"
           />
@@ -534,15 +537,12 @@ function SessionTranscriptSettings({ settings, onChange, show }: SessionTranscri
           hint="Above this size the oldest transcripts are deleted. 1024 MB is 1 GB."
           error={sizeError}
           help="Transcripts that are still being written are never deleted, but they count toward the limit."
-          labelAccessory={
-            <SettingDefaultMarker
-              isDefault={isSettingAtDefault("sessionLogMaxSizeMb", settings)}
-              onReset={() => onChange({ ...settings, sessionLogMaxSizeMb: undefined })}
-              name="Folder size limit"
-              defaultText={formatSettingNumber(DEFAULT_SESSION_LOG_MAX_SIZE_MB)}
-              data-testid="settings-session-log-max-size-mb"
-            />
-          }
+          defaultState={registeredDefaultState(
+            "sessionLogMaxSizeMb",
+            settings,
+            () => onChange((prev) => ({ ...prev, sessionLogMaxSizeMb: undefined })),
+            { defaultText: formatSettingNumber(DEFAULT_SESSION_LOG_MAX_SIZE_MB) }
+          )}
         >
           <DefaultNumberInput
             min={MIN_SESSION_LOG_MAX_SIZE_MB}
@@ -550,7 +550,7 @@ function SessionTranscriptSettings({ settings, onChange, show }: SessionTranscri
             unit="MB"
             value={settings.sessionLogMaxSizeMb}
             defaultValue={DEFAULT_SESSION_LOG_MAX_SIZE_MB}
-            onChange={(v) => onChange({ ...settings, sessionLogMaxSizeMb: v })}
+            onChange={(v) => onChange((prev) => ({ ...prev, sessionLogMaxSizeMb: v }))}
             onErrorChange={setSizeError}
             data-testid="settings-session-log-max-size-mb"
           />

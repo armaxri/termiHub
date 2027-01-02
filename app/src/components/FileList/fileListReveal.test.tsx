@@ -123,6 +123,7 @@ function List({ initial }: { initial: FileEntry[] }) {
           <FileRenameSlot
             entry={slot.entry}
             top={slot.top}
+            slotRef={slot.slotRef}
             field={list.rename.fieldFor(list.keyOf(slot.entry), slot.entry.name)!}
             icon={null}
             testId="rename-input"

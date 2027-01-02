@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
+import { resolveAgainst } from "@/test/settingsUpdate";
 import { createRoot, Root } from "react-dom/client";
 import { AppSettings } from "@/types/connection";
 import { useState } from "react";
@@ -28,7 +29,9 @@ const defaultSettings: AppSettings = {
 
 function renderWith(settings: AppSettings, onChange = vi.fn()) {
   act(() => {
-    root.render(<AccessibilitySettings settings={settings} onChange={onChange} />);
+    root.render(
+      <AccessibilitySettings settings={settings} onChange={resolveAgainst(settings, onChange)} />
+    );
   });
   return onChange;
 }
@@ -131,19 +134,33 @@ describe("AccessibilitySettings", () => {
       expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ reduceMotion: undefined }));
     });
 
-    it("tells the interface size keys from the terminal text size keys (#6754)", () => {
+    /** Open the Interface size "?" tip and return its text. */
+    function zoomHelp(): string {
+      act(() => query("settings-interface-zoom-help")!.click());
+      return document.querySelector('[data-testid="settings-interface-zoom-help-content"]')!
+        .textContent!;
+    }
+
+    it("keeps the Interface size hint to one line with the range (#10213)", () => {
       renderWith(defaultSettings);
       const hint = query("settings-interface-zoom-hint")!.textContent;
-      expect(hint).toMatch(/Shortcuts: \S+\+Shift\+= \/ \S+\+Shift\+- \/ \S+\+Shift\+0\./);
-      expect(hint).toContain("change only the focused terminal's text size");
+      expect(hint).toBe("Zoom for the whole window, from 50 to 300 %.");
     });
 
-    it("says which layouts have no natural interface size key (#6782, #6783)", () => {
+    it("tells the interface size keys from the terminal text size keys (#6754)", () => {
       renderWith(defaultSettings);
-      const hint = query("settings-interface-zoom-hint")!.textContent;
-      expect(hint).toContain("Swiss German");
-      expect(hint).toContain("French AZERTY");
-      expect(hint).toContain("numpad");
+      const help = zoomHelp();
+      expect(help).toMatch(/Shortcuts: \S+\+Shift\+= \/ \S+\+Shift\+- \/ \S+\+Shift\+0\./);
+      expect(help).toContain("change only the focused terminal's text size");
+    });
+
+    it("says in the help which layouts have no natural interface size key (#6782, #10213)", () => {
+      renderWith(defaultSettings);
+      expect(query("settings-interface-zoom-hint")!.textContent).not.toContain("Swiss German");
+      const help = zoomHelp();
+      expect(help).toContain("Swiss German");
+      expect(help).toContain("French AZERTY");
+      expect(help).toContain("numpad");
     });
 
     it("shows the interface zoom as a percentage, 100 % when unset", () => {

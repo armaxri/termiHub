@@ -10,7 +10,7 @@ import type { Mock } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { AppSettings } from "@/types/connection";
-import { SafetyPromptSettings } from "./SafetyPromptSettings";
+import { SafetyPromptSettings, closeLiveSessionConfirmHelp } from "./SafetyPromptSettings";
 import type { SettingsUpdate } from "./GeneralSettings";
 
 let container: HTMLDivElement;
@@ -160,6 +160,45 @@ describe("SafetyPromptSettings", () => {
       expect(exitTrigger().textContent).toContain("Keep the tab open");
       act(() => query("settings-shell-exit-tab-action-reset")!.click());
       expect(applied(onChange, start).shellExitTabAction).toBeUndefined();
+    });
+  });
+
+  describe("copy (#10212)", () => {
+    /** The text of the nearest label row of `testId`'s field. */
+    const fieldText = (testId: string) =>
+      query(testId)!.closest(".settings-form__field")!.textContent ?? "";
+
+    it("words every confirm as Ask before, warnings only for network scans", () => {
+      renderWith(defaultSettings);
+      expect(fieldText("settings-confirm-undoable-delete")).toContain(
+        "Ask before deletes that can be undone"
+      );
+      expect(container.textContent).not.toContain("Confirm before");
+    });
+
+    it("says in the delete help what else it covers and what always asks", () => {
+      renderWith(defaultSettings);
+      act(() => query("settings-confirm-undoable-delete-help")!.click());
+      const help =
+        document.querySelector('[data-testid="settings-confirm-undoable-delete-help-content"]')
+          ?.textContent ?? "";
+      expect(help).toContain("schedules");
+      expect(help).toContain("Wake-on-LAN devices");
+      expect(help).toContain("The Undo toast appears either way.");
+      expect(help).toContain("connected or running, always asks");
+    });
+
+    it("writes the live-session hint as a sentence", () => {
+      renderWith(defaultSettings);
+      expect(query("settings-close-live-session-confirm-hint")!.textContent).toBe(
+        "Whether closing a tab, panel or group with a running session asks first."
+      );
+    });
+
+    it("says background-session tabs follow their own switch", () => {
+      expect(closeLiveSessionConfirmHelp()).toContain(
+        "Tabs with a background session follow “Ask before closing a background session tab” below."
+      );
     });
   });
 

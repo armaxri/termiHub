@@ -110,7 +110,7 @@ describe("Safety prompts (#5900)", () => {
   it("keeps what is deleted and what keeps running in the visible hint", async () => {
     await render(<SafetyPromptSettings settings={SETTINGS} onChange={vi.fn()} />);
     expect(text("settings-confirm-undoable-delete-hint")).toBe(
-      "Ask before deleting a connection or folder, a custom theme, an idle tunnel or file server."
+      "Ask before deleting a connection, agent, automation, workspace, service, monitor or theme."
     );
     expect(text("settings-confirm-close-background-tab-hint")).toContain("keeps running");
   });

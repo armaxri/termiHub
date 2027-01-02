@@ -10,6 +10,11 @@ export interface FileRenameSlotProps {
   entry: FileEntry;
   /** Offset of the row's virtual slot within the scrolling list, in px. */
   top: number;
+  /**
+   * The list's `renamingSlot.slotRef`: the row's slot grows to this field's
+   * height, so the rows below move down rather than lie under it (#10208).
+   */
+  slotRef: (el: HTMLElement | null) => void;
   /** The field's props from `useInlineRename().fieldFor`. */
   field: InlineRenameInputProps;
   /** The row's icon, so the field reads as the row it replaces. */
@@ -34,6 +39,7 @@ export interface FileRenameSlotProps {
 export function FileRenameSlot({
   entry,
   top,
+  slotRef,
   field,
   icon,
   testId,
@@ -41,7 +47,7 @@ export function FileRenameSlot({
 }: FileRenameSlotProps) {
   const suggestion = isUndecodableEntry(entry) ? suggestValidName(entry.name) : null;
   return (
-    <div className="file-list__rename" style={{ transform: `translateY(${top}px)` }}>
+    <div ref={slotRef} className="file-list__rename" style={{ transform: `translateY(${top}px)` }}>
       {icon}
       <InlineRenameInput
         {...field}

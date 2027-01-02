@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
+import { resolveAgainst } from "@/test/settingsUpdate";
 import { createRoot, Root } from "react-dom/client";
 import { AppSettings } from "@/types/connection";
 import { BUILTIN_RULES } from "@/services/syntaxHighlightingRules";
@@ -19,7 +20,12 @@ const defaultSettings: AppSettings = {
 
 function renderWith(settings: AppSettings, onChange = vi.fn()) {
   act(() => {
-    root.render(<SyntaxHighlightingSettings settings={settings} onChange={onChange} />);
+    root.render(
+      <SyntaxHighlightingSettings
+        settings={settings}
+        onChange={resolveAgainst(settings, onChange)}
+      />
+    );
   });
   return onChange;
 }
@@ -211,7 +217,12 @@ describe("SyntaxHighlightingSettings custom rules", () => {
 
   function renderWith(settings: AppSettings, onChange = vi.fn()) {
     act(() => {
-      root.render(<SyntaxHighlightingSettings settings={settings} onChange={onChange} />);
+      root.render(
+        <SyntaxHighlightingSettings
+          settings={settings}
+          onChange={resolveAgainst(settings, onChange)}
+        />
+      );
     });
     return onChange;
   }
