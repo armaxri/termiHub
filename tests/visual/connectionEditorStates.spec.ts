@@ -82,6 +82,8 @@ const ROWS = {
     shell: "custom",
     customShellPath: "/opt/homebrew/bin/xonsh",
   }),
+  /** Saved on a shell this computer no longer has (#10268). */
+  localMissing: row("Fish shell", "local", { shell: "fish" }),
   telnet: row("Core switch", "telnet", {
     host: "switch-core.lab.example",
     port: 23,
@@ -130,6 +132,7 @@ type State =
   | "local-shell-list"
   | "local-custom-shell"
   | "local-default-shell"
+  | "local-shell-missing"
   | "unsaved-saveable"
   | "unsaved-blocked"
   | "serial-no-ports"
@@ -147,6 +150,8 @@ const STATES: Record<State, string> = {
     "Edit a local connection that runs a shell the list lacks: the program's path, typed into the same field.",
   "local-default-shell":
     "Leave a local connection's Shell empty: which shell will it open, and can I still save?",
+  "local-shell-missing":
+    "Edit a local connection whose shell was uninstalled: which field is wrong, and why?",
   "unsaved-saveable":
     "Close a connection editor with a changed host: can I save, discard or keep editing?",
   "unsaved-blocked":
@@ -284,6 +289,28 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(id("field-shell-chip-zsh"))).toHaveText("default");
         await expect(list).not.toContainText("Custom");
         await CAPTURES.shoot(page, "local-shell-list", win, theme, EDITOR);
+      });
+
+      // #10268: a shell kind that is not installed blocks Save, and the
+      // field says so in the shared invalid state.
+      test("local shell: a shell that is not installed", async ({ page }) => {
+        await boot(
+          page,
+          { ...SCENARIO, answers: { ...SCENARIO.answers, check_custom_shell_path: "notFound" } },
+          theme
+        );
+        await openEditor(page, ROWS.localMissing.id);
+        const editor = page.locator(EDITOR);
+        const input = editor.locator(id("field-shell"));
+        await expect(input).toHaveValue("Fish");
+        await expect(input).toHaveAttribute("aria-invalid", "true");
+        await expect(editor.locator(id("field-shell-error"))).toHaveText(
+          "Fish is not installed on this computer."
+        );
+        await expect(editor.locator(id("field-shell-unlisted"))).toHaveCount(0);
+        await scrollToField(page, "dynamic-field-shell");
+        await restPointer(page);
+        await CAPTURES.shoot(page, "local-shell-missing", win, theme, EDITOR);
       });
 
       test("local shell: a custom shell's path", async ({ page }) => {
