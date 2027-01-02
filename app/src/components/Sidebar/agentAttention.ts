@@ -108,6 +108,38 @@ export function connectionsViewShowing(): boolean {
   );
 }
 
+/** The nearest ancestor of `el` that scrolls its content vertically, if any. */
+function scrollParent(el: HTMLElement): HTMLElement | null {
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    const overflow = getComputedStyle(node).overflowY;
+    if (overflow === "auto" || overflow === "scroll") return node;
+  }
+  return null;
+}
+
+/**
+ * Whether an agent's row is on screen (#10133): the Connections view shows
+ * ({@link connectionsViewShowing}), the row is rendered (Remote agents and its
+ * folder are expanded, no filter hides it), and its list has not scrolled it
+ * out of sight. While it is, the row's reason line says how its connect went
+ * and a toast would say it twice, the rule of #9169.
+ */
+export function agentRowShowing(agentId: string): boolean {
+  if (!connectionsViewShowing()) return false;
+  if (typeof document === "undefined") return true;
+  const header = Array.from(document.querySelectorAll<HTMLElement>("[data-testid]")).find(
+    (el) => el.getAttribute("data-testid") === `agent-header-${agentId}`
+  );
+  if (!header) return false;
+  const list = scrollParent(header);
+  if (!list) return true;
+  const view = list.getBoundingClientRect();
+  // A list not laid out (no height) cannot tell: the row counts as shown.
+  if (view.height === 0) return true;
+  const row = header.getBoundingClientRect();
+  return row.bottom > view.top && row.top < view.bottom;
+}
+
 const same = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((key, i) => key === b[i]);
 

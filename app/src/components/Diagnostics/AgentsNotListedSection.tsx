@@ -72,7 +72,7 @@ export function AgentsNotListedSection({
                   data-testid={`diagnostics-agent-not-listed-${agent.id}`}
                 >
                   <span className="diagnostics__agent-state">
-                    <BreakableToken className="diagnostics__name" text={agent.name} />
+                    <BreakableToken className="diagnostics__agent-name" text={agent.name} />
                     <span className="diagnostics__meta">
                       {pending
                         ? "Connecting — its crash reports and logs are listed once it is connected"

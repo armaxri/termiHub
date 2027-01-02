@@ -1,8 +1,9 @@
-import { toast } from "@/components/ui";
+import { toast, type ToastOptions } from "@/components/ui";
 import { frontendLog } from "@/utils/frontendLog";
 import { countOf, joinWordsCapped, LISTED_WORDS, quoteName } from "@/utils/joinWords";
 import {
   failedAction,
+  restWillFailToo,
   runMaybeTrackedTransfer,
   settleMaybeTracked,
   transferErrorMessage,
@@ -20,9 +21,16 @@ import {
  * - **Continue** skips the failed item and runs the rest in the same batch;
  * - **Stop** leaves the rest untouched and says so in the summary.
  *
+ * Continue leads, unless the cause will fail the rest too (#10182): a cause
+ * Retry won't fix that concerns the destination (a read-only folder, a full
+ * disk, a missing folder; {@link restWillFailToo}). Stop leads then, and the
+ * toast says the rest will likely fail for the same reason.
+ *
  * A batch that did not copy every item ends with one summary counting what
- * was copied, what failed and what was not tried. A batch of one item fails
- * as `runMaybeTrackedTransfer` does.
+ * was copied, what failed and what was not tried. With a way to run them
+ * again (the constructor's `onTryAgain`), it offers **Try again**, which
+ * copies exactly the failed and untried items in a new batch. A batch of one
+ * item fails as `runMaybeTrackedTransfer` does.
  *
  * A user's Cancel is no failure (#9402): the batch ends there quietly, with
  * no interruption toast and no Continue; the items after it are not tried.
@@ -32,6 +40,9 @@ import {
  * #8039) can still hand each item to it, then finish it once that engine is
  * done.
  */
+
+/** A toast button. */
+type ToastAction = NonNullable<ToastOptions["action"]>;
 
 /** The words a {@link TransferBatch} speaks in. */
 export interface TransferBatchWords {
@@ -101,7 +112,14 @@ export class TransferBatch {
   /** The user cancelled an item (#9402): the batch ends without trying the rest. */
   private cancelled = false;
 
-  constructor(private readonly words: TransferBatchWords) {}
+  /**
+   * `onTryAgain` runs the named items again, in a new batch, for the
+   * summary's Try again (#10182); without it the summary offers none.
+   */
+  constructor(
+    private readonly words: TransferBatchWords,
+    private readonly onTryAgain?: (names: string[]) => void
+  ) {}
 
   /**
    * Run one item, unless the batch has stopped at a failure: the item is
@@ -167,8 +185,8 @@ export class TransferBatch {
     toast.failure({
       title: `Couldn't ${failedAction(this.label(stop.name))}`,
       reason: stop.error,
-      // The last item: its failure carries the summary.
-      ...(total > 1 && { next: this.summaryLine() }),
+      // The last item: its failure carries the summary, and its Try again.
+      ...(total > 1 && { next: this.summaryLine(), action: this.tryAgainAction() }),
       id: stop.toastId,
     });
   }
@@ -185,35 +203,67 @@ export class TransferBatch {
 
   private warnSummary(): void {
     const summary = transferBatchSummary(this.tally, this.words);
-    toast.warning(summary.title, { description: summary.description });
+    toast.warning(summary.title, {
+      description: summary.description,
+      action: this.tryAgainAction(),
+    });
+  }
+
+  /**
+   * Try again (#10182): the failed and untried items, as the summary counts
+   * them now, in a new batch; `undefined` without an `onTryAgain`.
+   */
+  private tryAgainAction(): ToastAction | undefined {
+    const onTryAgain = this.onTryAgain;
+    if (!onTryAgain) return undefined;
+    const names = [...this.tally.failed, ...this.tally.notTried];
+    if (names.length === 0) return undefined;
+    return {
+      label: "Try again",
+      testId: "transfer-batch-try-again",
+      onClick: () => onTryAgain(names),
+    };
   }
 
   /** The interruption: `stop` failed and `rest` was not tried. */
   private interrupt(stop: StopPoint, rest: string[], onContinue: (rest: string[]) => void): void {
     const verb = this.words.verb.toLowerCase();
+    // A cause that fails the destination fails the rest too: Stop leads (#10182).
+    const stopLeads = restWillFailToo(stop.error, this.words.destination);
+    const continueButton: ToastAction = {
+      label: "Continue",
+      testId: "transfer-batch-continue",
+      onClick: () => onContinue(rest),
+    };
+    const stopButton: ToastAction = {
+      label: "Stop",
+      testId: "transfer-batch-stop",
+      onClick: () => {
+        this.tally.notTried.push(...rest);
+        this.warnSummary();
+      },
+    };
     toast.failure({
       title: `Couldn't ${failedAction(this.label(stop.name))}`,
       reason: stop.error,
       next:
         `Not tried yet: ${joinWordsCapped(rest.map(quoteName))}. ` +
+        (stopLeads ? "The rest will likely fail for the same reason. " : "") +
         `Continue skips ${quoteName(stop.name)} and tries to ${verb} the rest.`,
       details: rest.length > LISTED_WORDS ? rest : undefined,
       id: stop.toastId,
       testId: "transfer-batch-interrupted",
-      action: {
-        label: "Continue",
-        testId: "transfer-batch-continue",
-        onClick: () => onContinue(rest),
-      },
-      // toast-decline: stop — ends the batch here; what was not tried stays untried
-      cancel: {
-        label: "Stop",
-        testId: "transfer-batch-stop",
-        onClick: () => {
-          this.tally.notTried.push(...rest);
-          this.warnSummary();
-        },
-      },
+      ...(stopLeads
+        ? {
+            action: stopButton,
+            // toast-decline: continue — goes on against the advice to stop
+            cancel: continueButton,
+          }
+        : {
+            action: continueButton,
+            // toast-decline: stop — ends the batch here; what was not tried stays untried
+            cancel: stopButton,
+          }),
     });
   }
 }
@@ -243,7 +293,12 @@ export async function runTransferBatch(
       success: `${words.done} ${item.name}`,
     });
   }
-  const batch = new TransferBatch(words);
+  const batch = new TransferBatch(words, (names) => {
+    void runTransferBatch(
+      items.filter((item) => names.includes(item.name)),
+      words
+    );
+  });
   const runAll = async (list: readonly TransferBatchItem[]): Promise<boolean> => {
     let all = true;
     for (const item of list) all = (await batch.run(item.name, item.run)) === "done" && all;

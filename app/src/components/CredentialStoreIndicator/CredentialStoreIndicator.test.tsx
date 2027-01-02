@@ -134,7 +134,7 @@ describe("CredentialStoreIndicator", () => {
   });
 
   describe("master-password chip (#10128)", () => {
-    function renderMaster(status: "locked" | "unlocked", autoLockMinutes?: number) {
+    function renderMaster(status: "locked" | "unlocked" | "unavailable", autoLockMinutes?: number) {
       if (autoLockMinutes !== undefined) {
         act(() =>
           __emitSettingsViewForTest(
@@ -169,6 +169,51 @@ describe("CredentialStoreIndicator", () => {
       expect(locked.querySelector('[data-icon="key-round"]')).not.toBeNull();
       expect(locked.getAttribute("data-state")).toBe("locked");
       expect(locked.className).toContain("credential-indicator--locked");
+    });
+
+    it("after a reset left no master password, says it is not set up (#10167)", () => {
+      const chip = renderMaster("unavailable");
+      expect(chip.tagName).toBe("BUTTON");
+      expect(chip.textContent).toBe("Passwords not set up");
+      expect(chip.textContent).not.toContain("unlocked");
+      expect(chip.querySelector('[data-icon="key-round"]')).not.toBeNull();
+      expect(chip.getAttribute("data-state")).toBe("not-set-up");
+      expect(chip.className).toContain("credential-indicator--button");
+      expect(chip.className).not.toContain("credential-indicator--unlocked");
+      expect(chip.getAttribute("aria-label")).toBe(
+        "Passwords not set up. Show saved password options"
+      );
+      // The attention mark the unavailable keychain chip carries.
+      const dot = query("credential-store-indicator-dot")!;
+      expect(dot.getAttribute("class")).toContain("attention-mark--notice");
+    });
+
+    it("a not-set-up store's menu offers setup, never Lock now or Unlock… (#10167)", () => {
+      const openSettingsTab = vi.fn();
+      const original = useAppStore.getState().openSettingsTab;
+      useAppStore.setState({ openSettingsTab });
+      try {
+        renderMaster("unavailable");
+        openMenu("credential-store-indicator");
+        expect(query("credential-store-menu-lock")).toBeNull();
+        expect(query("credential-store-menu-unlock")).toBeNull();
+        expect(query("credential-store-menu-auto-lock")).toBeNull();
+        const setUp = query("credential-store-menu-set-up")!;
+        expect(setUp.textContent).toBe("Set up master password…");
+        act(() => setUp.click());
+        expect(openSettingsTab).toHaveBeenCalledWith({ category: "security" });
+        expect(useAppStore.getState().unlockDialogOpen).toBe(false);
+        expect(mockedLock).not.toHaveBeenCalled();
+      } finally {
+        useAppStore.setState({ openSettingsTab: original });
+      }
+    });
+
+    it("locked and unlocked chips carry no attention mark", () => {
+      renderMaster("unlocked");
+      expect(query("credential-store-indicator-dot")).toBeNull();
+      renderMaster("locked");
+      expect(query("credential-store-indicator-dot")).toBeNull();
     });
 
     it("is an outlined menu button whose name contains its text", () => {

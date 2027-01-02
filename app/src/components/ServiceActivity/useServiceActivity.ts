@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import type { EditorField } from "@/components/ServiceEditor/editorView";
 import { useServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
 import { told, useServiceNextStep } from "@/hooks/useServiceNextStep";
 import { t } from "@/i18n/catalog";
@@ -42,7 +43,11 @@ const NOBODY: Pick<ServiceModel, "id" | "kind" | "name" | "where"> = {
  * The model, events and actions of one service for its Activity (#6028,
  * slice 9): what its row does, so both show the same.
  */
-export function useServiceActivity(kind: ServiceKind, id: string, onEdit: () => void) {
+export function useServiceActivity(
+  kind: ServiceKind,
+  id: string,
+  onEdit: (field?: EditorField) => void
+) {
   const { entries } = useServiceEntries(true);
   const model = entries.find((entry) => entry.model.kind === kind && entry.model.id === id)?.model;
   const events = useServiceEvents(id, model ? `${model.state}|${model.reason ?? ""}` : "");
@@ -76,7 +81,7 @@ export function useServiceActivity(kind: ServiceKind, id: string, onEdit: () => 
     }
   };
   const onNextStep = useServiceNextStep(model ?? NOBODY, {
-    edit: onEdit,
+    edit: (_id, field) => onEdit(field),
     listenOn: kind === "tunnel" ? tunnelActions.usePort : serverActions.usePort,
     sshConnectionId,
     restart: () => onAction("restart"),

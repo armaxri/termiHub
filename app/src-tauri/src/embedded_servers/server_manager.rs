@@ -58,7 +58,7 @@ use crate::agent_service::hosted::{
 };
 use crate::agent_service::{
     agent_for_start, agent_is_ready, agent_is_removed, agent_name, agent_rpc_client,
-    agent_start_error, not_reachable_reason, poll_now, port_in_use_here, stopping_reason,
+    agent_start_error, bind_reason_here, not_reachable_reason, poll_now, stopping_reason,
     unanswered_start_failed, waited_too_long, waiting_reason, AgentStatusPollDelegate,
     AgentStatusPoller, Reason, HOST_UNREADABLE,
 };
@@ -687,7 +687,12 @@ impl<R: Runtime> EmbeddedServerManager<R> {
             .secrets
             .resolve(&mut config)
             .and_then(|()| self.listen_here(&server_id, config));
-        let taken = started.is_err() && EmbeddedServerService::port_is_taken(&asked);
+        // Why the port cannot open now: taken, privileged or an address gone
+        // (#10149). Looked at before the row changes, as before.
+        let bind_error = started
+            .as_ref()
+            .err()
+            .and_then(|_| EmbeddedServerService::bind_error(&asked));
         if !self.finish(ticket, Outcome::Failed, &server_id) {
             if let Some(service) = self.lock_services()?.get_mut(&server_id) {
                 service.shutdown();
@@ -703,8 +708,11 @@ impl<R: Runtime> EmbeddedServerManager<R> {
             }
             // Durable: the row keeps saying why, not only the toast.
             Err(e) => {
-                let reason = if taken {
-                    Reason::new(port_in_use_here(asked.port), Some(ServiceCause::PortInUse))
+                let reason = if let Some(reason) = bind_error
+                    .as_ref()
+                    .and_then(|bind| server_bind_reason(&asked, bind))
+                {
+                    reason
                 } else if !std::path::Path::new(&asked.root_directory).is_dir() {
                     // "Choose folder" beside it (#6028, slice 10).
                     Reason::new(plain_reason(&e), Some(ServiceCause::FolderMissing))
@@ -1322,6 +1330,16 @@ struct Deleted {
     at: Instant,
 }
 
+/// Why the server of `config` could not listen, when its bind `error` has a
+/// remedy (#10149). The port to offer instead is probed here, as an agent does
+/// on its machine (#10147).
+fn server_bind_reason(config: &EmbeddedServerConfig, error: &std::io::Error) -> Option<Reason> {
+    bind_reason_here(&config.bind_host, config.port, error, |cause| match cause {
+        ServiceCause::PortPrivileged => EmbeddedServerService::unprivileged_port_instead(config),
+        _ => EmbeddedServerService::free_port_instead(config),
+    })
+}
+
 /// What `error` says, without the prefix that says it is about a file server.
 fn plain_reason(error: &TerminalError) -> String {
     match error {
@@ -1622,6 +1640,44 @@ mod tests {
             host: Default::default(),
             extra: Default::default(),
         }
+    }
+
+    /// A file server that cannot listen says why in words, as a tunnel does
+    /// (#10149): a privileged port offers an unprivileged one, a gone address
+    /// names it. The OS errors are made: no test needs root.
+    #[test]
+    fn a_privileged_port_or_a_gone_address_reads_as_its_cause() {
+        use std::io::{Error, ErrorKind};
+        let mut config = sample_config();
+        config.port = 80;
+        let reason = server_bind_reason(&config, &Error::from(ErrorKind::PermissionDenied))
+            .expect("a cause");
+        assert_eq!(reason.cause, Some(ServiceCause::PortPrivileged));
+        assert_eq!(
+            reason.text,
+            "Port 80 needs administrator rights on this computer."
+        );
+        assert!(reason.free_port.expect("a port offered") >= 8080);
+
+        config.server_type = ServerType::Tftp;
+        config.port = 69;
+        let reason = server_bind_reason(&config, &Error::from_raw_os_error(13));
+        #[cfg(unix)]
+        assert!(reason.expect("a cause").free_port.expect("a port") >= 8069);
+
+        config.bind_host = "192.168.1.20".into();
+        config.port = 8080;
+        assert_eq!(
+            server_bind_reason(&config, &Error::from(ErrorKind::AddrNotAvailable)),
+            Some(Reason::new(
+                "This computer no longer has the address 192.168.1.20.",
+                Some(ServiceCause::AddressGone)
+            ))
+        );
+        assert_eq!(
+            server_bind_reason(&config, &Error::from(ErrorKind::Other)),
+            None
+        );
     }
 
     /// The `service.start` params carry the instance id (the config id), the

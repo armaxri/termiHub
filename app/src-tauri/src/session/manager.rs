@@ -1216,6 +1216,8 @@ impl SessionManager {
             .and_then(serde_json::Value::as_str)
             .unwrap_or_default()
             .to_string();
+        // With the host, the port keys the RDP trust store (#10137).
+        let probe_port = crate::session::rdp_trust_store::settings_port(&settings);
         let probe_timeout = crate::session::graphical_manager::graphical_connect_timeout(&settings);
 
         // Register a cancellation token so a hung test connect is abortable via
@@ -1278,6 +1280,7 @@ impl SessionManager {
             Some(backend) => crate::session::graphical_probe::await_verdict(
                 backend,
                 &probe_host,
+                probe_port,
                 rdp_trust,
                 cert_reviewer,
                 probe_timeout,

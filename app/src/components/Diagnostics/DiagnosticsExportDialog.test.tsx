@@ -370,6 +370,31 @@ describe("DiagnosticsExportDialog", () => {
     });
   });
 
+  describe("agent names (#10170)", () => {
+    it("draws every agent name in the UI font, and file names in monospace", async () => {
+      mockAgents = [BUILD_BOX, { id: "agent-lab", name: "Lab", connectionState: "disconnected" }];
+      mockedApi.listAgentCrashReports.mockResolvedValue([
+        { agentId: "agent-old", supported: false, reports: [] },
+      ]);
+      mockedApi.listAgentLogs.mockResolvedValue([
+        { agentId: "agent-a", supported: true, logs: [{ name: "a.log", size: 10 }] },
+        { agentId: "agent-down", supported: true, logs: [], error: "timed out" },
+      ]);
+      await renderOpen();
+      const names = Array.from(document.querySelectorAll(".diagnostics__agent-name")).map(
+        (el) => el.textContent
+      );
+      expect(names).toEqual(
+        expect.arrayContaining(["agent-old", "Build box: agent log files", "agent-down", "Lab"])
+      );
+      // The monospace class is for the bundle's file names only.
+      const mono = Array.from(document.querySelectorAll(".diagnostics__name"));
+      expect(mono.map((el) => el.closest("[data-testid]")?.getAttribute("data-testid"))).toEqual(
+        ENTRIES.map((e) => `diagnostics-export-entry-${e.name}`)
+      );
+    });
+  });
+
   it("suggests a dated zip file name", () => {
     expect(defaultDiagnosticsFileName(new Date("2026-09-26T12:00:00Z"))).toBe(
       "termihub-diagnostics-2026-09-26.zip"

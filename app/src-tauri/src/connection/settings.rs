@@ -126,6 +126,22 @@ pub struct LayoutConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub show_hidden_files: Option<bool>,
+    /// The sidebar's width the user dragged to, in layout px (#10157). Absent
+    /// keeps the default width. The frontend still caps it at display time, so
+    /// a width saved on a large monitor leaves the terminal room on a small one.
+    #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(as = "Option<f64>", optional))]
+    pub sidebar_width: Option<f64>,
+    /// The Connections section's share of the Connections / Remote agents
+    /// pair, in percent (#10157). Absent splits the pair evenly.
+    #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(as = "Option<f64>", optional))]
+    pub sidebar_section_share: Option<f64>,
+    /// The Transfers list's height the user dragged to, in layout px (#10157).
+    /// Absent keeps the default height.
+    #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(as = "Option<f64>", optional))]
+    pub transfer_panel_height: Option<f64>,
 }
 
 /// When this machine last saved a backup, and to which file (#8577).
@@ -2303,6 +2319,86 @@ mod tests {
         settings.layout.as_mut().unwrap().show_hidden_files = None;
         let value = serde_json::to_value(&settings).unwrap();
         assert!(value["layout"].get("showHiddenFiles").is_none());
+    }
+
+    #[test]
+    fn layout_config_round_trips_panel_sizes() {
+        let json = r#"{
+            "version": "1",
+            "externalConnectionFiles": [],
+            "layout": {
+                "activityBarPosition": "left",
+                "sidebarPosition": "left",
+                "sidebarVisible": true,
+                "statusBarVisible": true,
+                "sidebarWidth": 380,
+                "sidebarSectionShare": 62.5,
+                "transferPanelHeight": 240
+            }
+        }"#;
+        let settings: AppSettings = serde_json::from_str(json).unwrap();
+        let layout = settings.layout.as_ref().unwrap();
+        assert_eq!(layout.sidebar_width, Some(380.0));
+        assert_eq!(layout.sidebar_section_share, Some(62.5));
+        assert_eq!(layout.transfer_panel_height, Some(240.0));
+        let value = serde_json::to_value(&settings).unwrap();
+        assert_eq!(value["layout"]["sidebarWidth"], serde_json::json!(380.0));
+        assert_eq!(
+            value["layout"]["sidebarSectionShare"],
+            serde_json::json!(62.5)
+        );
+        assert_eq!(
+            value["layout"]["transferPanelHeight"],
+            serde_json::json!(240.0)
+        );
+    }
+
+    #[test]
+    fn layout_config_without_panel_sizes_loads_and_serializes_unchanged() {
+        // A settings file from before #10157 has none of the size fields.
+        let json = r#"{
+            "version": "1",
+            "externalConnectionFiles": [],
+            "layout": {
+                "activityBarPosition": "left",
+                "sidebarPosition": "right",
+                "sidebarVisible": true,
+                "statusBarVisible": true
+            }
+        }"#;
+        let settings: AppSettings = serde_json::from_str(json).unwrap();
+        let layout = settings.layout.as_ref().unwrap();
+        assert_eq!(layout.sidebar_width, None);
+        assert_eq!(layout.sidebar_section_share, None);
+        assert_eq!(layout.transfer_panel_height, None);
+        let value = serde_json::to_value(&settings).unwrap();
+        for key in ["sidebarWidth", "sidebarSectionShare", "transferPanelHeight"] {
+            assert!(
+                value["layout"].get(key).is_none(),
+                "{key} should stay absent"
+            );
+        }
+    }
+
+    #[test]
+    fn layout_config_drops_a_malformed_panel_size_instead_of_failing() {
+        let json = r#"{
+            "version": "1",
+            "externalConnectionFiles": [],
+            "layout": {
+                "activityBarPosition": "left",
+                "sidebarPosition": "left",
+                "sidebarVisible": false,
+                "statusBarVisible": true,
+                "sidebarWidth": "wide",
+                "transferPanelHeight": 200
+            }
+        }"#;
+        let settings: AppSettings = serde_json::from_str(json).unwrap();
+        let layout = settings.layout.unwrap();
+        assert_eq!(layout.sidebar_width, None);
+        assert_eq!(layout.transfer_panel_height, Some(200.0));
+        assert!(!layout.sidebar_visible);
     }
 
     #[test]

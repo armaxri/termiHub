@@ -4,6 +4,7 @@ import { useEditorView, useEditorViews } from "@/components/ServiceEditor/editor
 import { ITEM_DESCRIPTION_MAX_LENGTH, normalizeItemDescription } from "@/utils/itemDescription";
 import { z } from "zod";
 import { useZodEditorForm } from "@/hooks/useZodEditorForm";
+import { DERIVED_NAME_HINT, takenNameSet, useDerivedName } from "@/hooks/useDerivedName";
 import { useRevealOnSave } from "@/hooks/useRevealedErrors";
 import { useCarriedFormDraft, useFormDraftProvider } from "@/hooks/useFormDraftHandoff";
 import { prepareDraftSecrets } from "@/utils/formDraftSecrets";
@@ -39,6 +40,7 @@ import {
   editorSubtitle,
   footerNote,
   goToServiceField,
+  useServiceFieldFocus,
   runningFooter,
   ServiceEditorShell,
   ServiceEditorWarning,
@@ -53,6 +55,7 @@ import {
   portTaken,
   PortTakenNote,
   portTakenShort,
+  PrivilegedPortNote,
 } from "@/components/ServiceEditor/PortNote";
 import { isWideBind } from "@/utils/serviceAddress";
 import { tunnelModel } from "@/utils/serviceModel";
@@ -123,6 +126,9 @@ const FIELD_SELECTORS: Readonly<Record<string, string>> = {
   name: '[data-testid="tunnel-editor-name"]',
 };
 
+/** The parts a step opens the editor at (#10161). */
+const PART_SELECTORS = { who: '[data-testid="tunnel-editor-bind-host"]' } as const;
+
 /** The traffic of a tunnel that a preview is about. */
 const NO_TRAFFIC = { bytesSent: 0, bytesReceived: 0, activeConnections: 0, totalConnections: 0 };
 
@@ -144,8 +150,10 @@ interface TunnelFormState {
  * Client-side validation schema (UX gate only; the same checks the editor
  * previously ran by hand, translated 1:1 into zod):
  *
- * - `name` must be non-empty once trimmed. Save is disabled outright
- *   here, so the message renders inline as the reason.
+ * - `name` may be blank when the fields suggest one ({@link targetName}, the
+ *   derived name of #10150); else it is required, and Save is disabled with
+ *   the message inline as the reason. `serverName` resolves an SSH
+ *   connection id to its name, which the suggestion may use.
  * - `sshConnectionId` must resolve to a saved SSH connection; its message shows
  *   on the SSH Connection field when no more specific error applies.
  * - the forwarding host/port fields are validated by the shared
@@ -158,35 +166,37 @@ interface TunnelFormState {
  * `tunnelType` and `host` are tagged unions carried opaquely; their real
  * validation lives in the `superRefine` above.
  */
-const tunnelFormSchema = z
-  .object({
-    name: z.string(),
-    description: z.string(),
-    sshConnectionId: z.string(),
-    tunnelType: z.custom<TunnelType>(),
-    host: z.custom<HostChoice>(),
-    autoStart: z.boolean(),
-    startWithConnection: z.boolean(),
-    reconnectOnDisconnect: z.boolean(),
-  })
-  .superRefine((form, ctx) => {
-    if (form.name.trim() === "") {
-      ctx.addIssue({ code: "custom", path: ["name"], message: "Name is required." });
-    }
-    if (!form.sshConnectionId) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["sshConnectionId"],
-        message: "An SSH connection is required.",
-      });
-    }
-    const { errors } = validateTunnelType(form.tunnelType);
-    for (const [field, message] of Object.entries(errors)) {
-      if (message) {
-        ctx.addIssue({ code: "custom", path: ["tunnelType", "config", field], message });
+const tunnelFormSchema = (serverName: (id: string) => string | undefined) =>
+  z
+    .object({
+      name: z.string(),
+      description: z.string(),
+      sshConnectionId: z.string(),
+      tunnelType: z.custom<TunnelType>(),
+      host: z.custom<HostChoice>(),
+      autoStart: z.boolean(),
+      startWithConnection: z.boolean(),
+      reconnectOnDisconnect: z.boolean(),
+    })
+    .superRefine((form, ctx) => {
+      const suggestion = targetName(form.tunnelType, { server: serverName(form.sshConnectionId) });
+      if (form.name.trim() === "" && !suggestion) {
+        ctx.addIssue({ code: "custom", path: ["name"], message: "Name is required." });
       }
-    }
-  });
+      if (!form.sshConnectionId) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["sshConnectionId"],
+          message: "An SSH connection is required.",
+        });
+      }
+      const { errors } = validateTunnelType(form.tunnelType);
+      for (const [field, message] of Object.entries(errors)) {
+        if (message) {
+          ctx.addIssue({ code: "custom", path: ["tunnelType", "config", field], message });
+        }
+      }
+    });
 
 /**
  * The three tunnel kinds, offered as one shared radio-card selector.
@@ -252,6 +262,11 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
     (c, i) => c.config.type === "ssh" && connections.findIndex((o) => o.id === c.id) === i
   );
   const pickableSshConnections = sshConnections.filter((c) => !ambiguousIds.has(c.id));
+  // The name check knows what a blank name would be called (#10150).
+  const schema = useMemo(
+    () => tunnelFormSchema((id) => connections.find((c) => c.id === id)?.name),
+    [connections]
+  );
 
   // The shared RHF + zod scaffold: `form` is a complete, stable
   // snapshot of the values (it reflects `setValue` at once), and `formErrors` /
@@ -266,7 +281,7 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
     errors: allFormErrors,
     canSave,
   } = useZodEditorForm<TunnelFormState>({
-    schema: tunnelFormSchema,
+    schema,
     defaultValues: {
       name: existingTunnel?.name ?? "",
       description: existingTunnel?.description ?? "",
@@ -340,6 +355,24 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
   // does not persist into nested callbacks; a `const` local's does).
   const { tunnelType, host } = form;
 
+  const sshLabel = sshConnections.find((c) => c.id === form.sshConnectionId)?.name;
+  // The names of the other services, which a suggested name must not repeat.
+  const servers = useAppStore((s) => s.embeddedServers);
+  const takenNames = useMemo(
+    () =>
+      takenNameSet([
+        ...tunnels.filter((other) => other.id !== existingTunnelId).map((other) => other.name),
+        ...servers.map((server) => server.name),
+      ]),
+    [tunnels, servers, existingTunnelId]
+  );
+  // Named after what it reaches while Name is blank, as a connection is (#6646, #10150).
+  const { suggestedName, nameIsDerived, name } = useDerivedName(
+    form.name,
+    targetName(tunnelType, { server: sshLabel }),
+    takenNames
+  );
+
   // Report unsaved edits like ConnectionEditor does, so the tab-bar close guard
   // and every bulk close (panel, group, window) see this tab as dirty.
   const isDirty = draftKey(form) !== baselineKey;
@@ -406,9 +439,9 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
   // built tunnel links to the same row Save creates.
   const buildConfig = (values: TunnelFormState): TunnelConfig => ({
     id: existingTunnel?.id ?? newId("tun"),
-    // Save refuses to save while the name is blank (#5284), so this
-    // fallback only ever guards the non-Save caller (chaining a hop).
-    name: values.name.trim() || "Untitled Tunnel",
+    // Blank, it is the suggestion (#10150). Save refuses to save while there is
+    // neither (#5284), so the last fallback only guards chaining a hop.
+    name: values.name.trim() || suggestedName || "Untitled Tunnel",
     description: normalizeItemDescription(values.description),
     sshConnectionId: values.sshConnectionId,
     tunnelType: values.tunnelType,
@@ -514,7 +547,6 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
   const hostAgentName = isAgentHost(host)
     ? (remoteAgents.find((a) => a.id === host.agentId)?.name ?? host.agentId)
     : undefined;
-  const sshLabel = sshConnections.find((c) => c.id === form.sshConnectionId)?.name;
   const endpointLines = tunnelEndpointLines(tunnelType, host, {
     agentName: hostAgentName,
     sshLabel,
@@ -613,6 +645,8 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
     first?.focus();
     if (selects.current) first?.select();
   }, [fieldsRef]);
+  // A step that opened it at one part goes there instead (#10161).
+  useServiceFieldFocus(existingTunnel?.id, fieldsRef, PART_SELECTORS);
 
   // Which footer action is primary (#5810): a new tunnel is saved to be used,
   // so "Save and start" is primary; editing an existing one keeps "Save".
@@ -707,11 +741,6 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
   const [choosing, setChoosing] = useState(!existingTunnel && !meta.tunnelType);
   const [showsPath, setShowsPath] = useState(false);
 
-  /** A tunnel without a name is called like what it reaches, once that is known. */
-  const nameAfterTarget = () => {
-    const name = targetName(getValues("tunnelType"), { server: sshLabel });
-    if (name && getValues("name").trim() === "") setValue("name", name);
-  };
   const portInput = (
     field: "localPort" | "remotePort",
     label: string,
@@ -728,7 +757,6 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
         id={`tunnel-${field}-${tabId}`}
         value={value}
         onValueChange={(v) => updateConfig(field, v)}
-        onBlur={nameAfterTarget}
         placeholder={
           field === "remotePort" ? t("tunnel.editor.target.port.placeholder") : undefined
         }
@@ -744,7 +772,6 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
         type="text"
         value={value}
         onChange={(e) => updateConfig(field, e.target.value)}
-        onBlur={nameAfterTarget}
         error={!!errors[field]}
         {...FIELD_TEST_IDS[field]}
       />
@@ -816,7 +843,7 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
           <ServiceActivityView
             kind="tunnel"
             id={existingTunnel.id}
-            onEdit={() => showIn(existingTunnel.id, "settings")}
+            onEdit={(field) => showIn(existingTunnel.id, "settings", field)}
           />
         ) : undefined
       }
@@ -962,6 +989,13 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
           onUse={(port) => updateConfig("localPort", port)}
         />
       )}
+      {tunnelType.type !== "remote" && (
+        <PrivilegedPortNote
+          testId="tunnel-editor"
+          port={tunnelType.config.localPort}
+          onThisComputer={here}
+        />
+      )}
 
       <WhoCanOpen
         testId="tunnel-editor"
@@ -1041,6 +1075,7 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
         label={t("server.editor.name")}
         htmlFor={`tunnel-name-${tabId}`}
         error={formErrors.name}
+        hint={nameIsDerived && suggestedName && !formErrors.name ? DERIVED_NAME_HINT : undefined}
       >
         <Input
           id={`tunnel-name-${tabId}`}
@@ -1048,7 +1083,7 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
           value={form.name}
           error={!!formErrors.name}
           onChange={(e) => setValue("name", e.target.value)}
-          placeholder={t(NAME_PLACEHOLDER[tunnelType.type])}
+          placeholder={suggestedName || t(NAME_PLACEHOLDER[tunnelType.type])}
           data-testid="tunnel-editor-name"
         />
       </Field>
@@ -1162,7 +1197,7 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
       <UnsavedChangesDialog
         open={tab.asking}
         subject="tunnel"
-        name={form.name.trim() || undefined}
+        name={name.trim() || undefined}
         note={active ? t("service.editor.unsavedRunning") : undefined}
         onCancel={tab.stopAsking}
         onJustClose={() => {

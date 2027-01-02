@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
-import { useEditorViews } from "@/components/ServiceEditor/editorView";
+import { useEditorViews, type EditorField } from "@/components/ServiceEditor/editorView";
 import { Button, TruncatedText } from "@/components/ui";
 import { told, useServiceNextStep } from "@/hooks/useServiceNextStep";
 import { t, tf } from "@/i18n/catalog";
@@ -43,14 +43,14 @@ export function ServiceRemedies({
   const reconnectTunnel = useAppStore((s) => s.reconnectTunnel);
   const restartEmbeddedServer = useAppStore((s) => s.restartEmbeddedServer);
 
-  const open = (view: "settings" | "activity") => {
+  const open = (view: "settings" | "activity", field?: EditorField) => {
     onLeave?.();
-    showIn(model.id, view);
+    showIn(model.id, view, field);
     if (model.kind === "tunnel") openTunnelEditorTab(model.id);
     else openServerEditorTab(model.id);
   };
   const take = useServiceNextStep(model, {
-    edit: () => open("settings"),
+    edit: (_id, field) => open("settings", field),
     // Another port is a change to look at: in its editor.
     listenOn: () => open("settings"),
     sshConnectionId,

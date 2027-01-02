@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { EditorField } from "@/components/ServiceEditor/editorView";
 import { MiddleEllipsis } from "@/components/ServiceListItem/MiddleEllipsis";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { openExternalUrl } from "@/services/openExternalUrl";
@@ -13,6 +14,8 @@ import { hostChoice } from "@/utils/hostChoice";
 import { isAgentHost } from "@/utils/runLocation";
 import { TunnelDiagram } from "@/components/TunnelEditor/TunnelDiagram";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
+import { tunnelPortMapping } from "@/utils/tunnelSummary";
+import { serverUrl } from "@/components/ServicesSidebar/serverRowTooltip";
 import { failingGlyph, failureGlyph } from "@/components/Sidebar/wordMark";
 import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import {
@@ -27,12 +30,16 @@ import {
 import { ServerAccessLog, hostAgentFor } from "./ServerAccessLog";
 import {
   ACTIVITY_ACTIONS,
+  activityCopyHeader,
   counters,
   eventLines,
+  eventsCopyText,
   eventsNote,
   howToUse,
   sinceOf,
+  tunnelRouteText,
 } from "./activityText";
+import { CopyLogButton } from "./CopyLogButton";
 import { useServiceActivity } from "./useServiceActivity";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./ServiceActivity.css";
@@ -44,6 +51,8 @@ interface ServiceActivityProps {
   onNextStep: (step: ServiceNextStep) => void | Promise<void>;
   /** A tunnel's path with the part that fails (#6028, slice 10). */
   path?: ReactNode;
+  /** The path or address the copied "What happened" names (#10151). */
+  route?: string;
   /** The access log of a file server. */
   children?: ReactNode;
 }
@@ -59,6 +68,7 @@ function ServiceActivity({
   onAction,
   onNextStep,
   path,
+  route,
   children,
 }: ServiceActivityProps) {
   const { address } = model;
@@ -193,7 +203,19 @@ function ServiceActivity({
           </div>
         ))}
       </dl>
-      <h3 className="service-activity__heading">{t("service.activity.events")}</h3>
+      {/* Copy in the heading's row, the request log's own (#10151). */}
+      <div className="service-activity__heading-row">
+        <h3 className="service-activity__heading">{t("service.activity.events")}</h3>
+        {lines.length > 0 && (
+          <CopyLogButton
+            text={() => eventsCopyText(activityCopyHeader(model, route), lines)}
+            ariaLabel={t("service.activity.events.copy.label")}
+            copied={t("service.activity.events.copied")}
+            log="events"
+            testId="service-activity-events-copy"
+          />
+        )}
+      </div>
       <p className="service-activity__muted">{eventsNote(model)}</p>
       {lines.length === 0 ? (
         <p className="service-activity__muted" data-testid="service-activity-no-events">
@@ -243,7 +265,7 @@ export function ServiceActivityView({
 }: {
   kind: ServiceKind;
   id: string;
-  onEdit: () => void;
+  onEdit: (field?: EditorField) => void;
 }) {
   const { model, events, onAction, onNextStep, confirmProps } = useServiceActivity(
     kind,
@@ -274,6 +296,11 @@ export function ServiceActivityView({
         events={events}
         onAction={onAction}
         onNextStep={onNextStep}
+        route={
+          tunnel
+            ? tunnelRouteText(tunnel.tunnelType.type, tunnelPortMapping(tunnel), serverName)
+            : server && serverUrl(server)
+        }
         path={
           tunnel && (
             <TunnelDiagram

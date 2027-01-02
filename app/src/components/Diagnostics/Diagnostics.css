@@ -22,8 +22,17 @@
   font-size: var(--font-size-sm);
 }
 
+/* A file name in the bundle, e.g. logs/termihub.log: monospace. */
 .diagnostics__name {
   font-family: var(--font-mono);
+  color: var(--text-primary);
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+/* An agent's name (#10170): the UI font, as in the crash-report rows and
+   everywhere else an agent is named, so one name never reads in two fonts. */
+.diagnostics__agent-name {
   color: var(--text-primary);
   overflow-wrap: break-word;
   min-width: 0;

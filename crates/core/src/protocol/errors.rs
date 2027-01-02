@@ -1,5 +1,7 @@
 //! Standard and application JSON-RPC 2.0 error codes.
 
+use crate::util::service_cause::ServiceCause;
+
 /// Invalid JSON was received by the server.
 pub const PARSE_ERROR: i64 = -32700;
 
@@ -254,19 +256,42 @@ impl ToolErrorData {
 }
 
 /// Optional structured `data` of a [`SERVICE_START_FAILED`] or
-/// [`TUNNEL_START_FAILED`] error whose listen port is taken on the agent host
-/// (protocol 0.65.0, #9051): a port that is free there now, under `free_port`,
-/// for the row to offer instead (its Use-port remedy).
+/// [`TUNNEL_START_FAILED`] error whose listener could not open on the agent
+/// host.
+///
+/// - A port that is free there now, under `free_port`, for the row to offer
+///   instead (its Use-port remedy; protocol 0.65.0, #9051).
+/// - Why it could not open, under `cause` (protocol 0.69.0, #10161): the wire
+///   name of a [`ServiceCause`], `portInUse`, `portPrivileged` or
+///   `addressGone`.
 ///
 /// Purely additive: the code and message are unchanged, so an older desktop
-/// sees what it did before; an older agent sends no `data`, and the desktop
-/// offers only to change the port.
+/// sees what it did before; an older agent sends no `cause`, and a `free_port`
+/// alone means the port is taken.
 pub struct PortInUseErrorData;
 
 impl PortInUseErrorData {
     /// The `data` member for a taken port with `free_port` free instead.
     pub fn for_free_port(free_port: u16) -> serde_json::Value {
         serde_json::json!({ "free_port": free_port })
+    }
+
+    /// The `data` member for a listener that could not open for `cause`, with
+    /// `free_port` free instead when there is one (#10161).
+    pub fn for_cause(cause: ServiceCause, free_port: Option<u16>) -> serde_json::Value {
+        let mut data = serde_json::json!({ "cause": cause });
+        if let Some(port) = free_port {
+            data["free_port"] = port.into();
+        }
+        data
+    }
+
+    /// Read the cause from a JSON-RPC error `data` value. Absent data, a
+    /// different shape or a cause of a newer build yield `None`.
+    pub fn cause_from(data: Option<&serde_json::Value>) -> Option<ServiceCause> {
+        serde_json::from_value(data?.get("cause")?.clone())
+            .ok()
+            .filter(|cause| *cause != ServiceCause::Other)
     }
 
     /// Read the free port from a JSON-RPC error `data` value. Absent data, a
@@ -602,5 +627,40 @@ mod tests {
                 "{other}"
             );
         }
+    }
+
+    /// Why a listener could not open rides the data beside the port to offer
+    /// (#10161); a cause of a newer build or none reads as none.
+    #[test]
+    fn a_bind_cause_rides_the_error_data() {
+        let data = PortInUseErrorData::for_cause(ServiceCause::PortPrivileged, Some(8080));
+        assert_eq!(
+            data,
+            serde_json::json!({ "cause": "portPrivileged", "free_port": 8080 })
+        );
+        assert_eq!(
+            PortInUseErrorData::cause_from(Some(&data)),
+            Some(ServiceCause::PortPrivileged)
+        );
+        assert_eq!(PortInUseErrorData::free_port_from(Some(&data)), Some(8080));
+        let gone = PortInUseErrorData::for_cause(ServiceCause::AddressGone, None);
+        assert_eq!(gone, serde_json::json!({ "cause": "addressGone" }));
+        assert_eq!(
+            PortInUseErrorData::cause_from(Some(&gone)),
+            Some(ServiceCause::AddressGone)
+        );
+        assert_eq!(PortInUseErrorData::free_port_from(Some(&gone)), None);
+        for other in [
+            serde_json::json!({ "free_port": 2122 }),
+            serde_json::json!({ "cause": "diskFull" }),
+            serde_json::json!({ "cause": 7 }),
+        ] {
+            assert_eq!(
+                PortInUseErrorData::cause_from(Some(&other)),
+                None,
+                "{other}"
+            );
+        }
+        assert_eq!(PortInUseErrorData::cause_from(None), None);
     }
 }

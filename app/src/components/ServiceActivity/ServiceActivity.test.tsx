@@ -381,3 +381,45 @@ describe("a file server", () => {
     expect(q("service-activity")).toBeNull();
   });
 });
+
+describe("What happened can be copied (#10151)", () => {
+  const copied = () => (writeText.mock.calls[0] as unknown as [string])[0].split("\n");
+
+  it("copies a header naming the tunnel and its path, then each event as shown", async () => {
+    getServiceEvents.mockResolvedValue([
+      { atMs: 1000, status: "connecting" },
+      { atMs: 2000, status: "error", reason: "Build Box refused the connection." },
+    ]);
+    tunnelIn("error", "Build Box refused the connection.");
+    await render("tunnel", "db");
+    const copy = q("service-activity-events-copy")!;
+    // The request log's Copy: the same button, word and look.
+    expect(copy.textContent).toBe("Copy");
+    expect(copy.getAttribute("aria-label")).toBe("Copy what happened");
+    await click("service-activity-events-copy");
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(copied()).toEqual([
+      "Shop database: SSH tunnel, local: 127.0.0.1:15432 → Build Box → db:5432",
+      `${formatServiceClock(2000)}\tError\tBuild Box refused the connection.`,
+      `${formatServiceClock(1000)}\tStarting`,
+    ]);
+  });
+
+  it("names a file server by its address", async () => {
+    getServiceEvents.mockResolvedValue([{ atMs: 1000, status: "running" }]);
+    serverIn("running");
+    await render("fileServer", "docs");
+    await click("service-activity-events-copy");
+    expect(copied()).toEqual([
+      "Docs: File server, http://127.0.0.1:8080",
+      `${formatServiceClock(1000)}\tRunning`,
+    ]);
+  });
+
+  it("offers no Copy while nothing happened", async () => {
+    tunnelIn("disconnected");
+    await render("tunnel", "db");
+    expect(q("service-activity-no-events")).not.toBeNull();
+    expect(q("service-activity-events-copy")).toBeNull();
+  });
+});

@@ -1,5 +1,6 @@
 import {
   Fragment,
+  useEffect,
   type KeyboardEventHandler,
   type ReactNode,
   type RefObject,
@@ -14,7 +15,7 @@ import {
 } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 import { focusRovingTab, rovingTabIndexFromKey } from "@/utils/rovingTablist";
-import type { EditorView } from "./editorView";
+import { useEditorFocus, useEditorViews, type EditorField, type EditorView } from "./editorView";
 import { Callout } from "@/components/ui/Callout";
 import { STILL_NEEDED_PART_SEPARATOR } from "@/components/ui/stillNeeded";
 import "./ServiceEditor.css";
@@ -306,4 +307,27 @@ export function goToServiceField(
       found);
   field.scrollIntoView?.({ block: "center" });
   field.focus();
+}
+
+/**
+ * Go to the part of the editor of service `id` that a step opened it at
+ * (#10161), as a "Still needed" link goes to its field, but without showing
+ * errors: Choose who can open it lands on the chosen option of that group.
+ * `selectors` find each part in `root`. Once there, the request is done, so
+ * the editor opened again later starts where it always does. Call it after
+ * the editor's own first focus, which it then overrides.
+ */
+export function useServiceFieldFocus(
+  id: string | undefined,
+  root: RefObject<HTMLElement | null>,
+  selectors: Readonly<Record<EditorField, string>>
+): void {
+  const request = useEditorFocus(id);
+  const field = request?.field;
+  const nonce = request?.nonce;
+  useEffect(() => {
+    if (!id || !field || nonce === undefined) return;
+    goToServiceField(root.current, selectors[field], () => {});
+    useEditorViews.getState().focused(id);
+  }, [id, field, nonce, root, selectors]);
 }

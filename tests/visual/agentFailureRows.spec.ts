@@ -10,7 +10,13 @@
  * Edit… no key (#8468). A row's tooltip never shows over the row's menu,
  * opened by a right-click or Shift+F10 (#8523). A rejected password says so in
  * a terminal's words and leads with Sign in again…, in the row and in Show
- * error (#10131). 800x600 and 1280x800, dark and light.
+ * error (#10131). A connect that fails from the row is said once, on the row;
+ * only when the row went out of sight does a toast say it, with Retry and
+ * Show agent, as the palette's connect does (#10133). An agent whose host still
+ * runs the root service of an earlier setup shows the strip under its row,
+ * with Copy command and Set up agent…, and the root command behind "Or remove
+ * it as root" (#7858, #10134); opened, Copy command stays in the pane
+ * (#10172). 800x600 and 1280x800, dark and light.
  * Screenshots and `index.json` land in screens/agent-failures/ for review.
  */
 
@@ -54,6 +60,14 @@ const STATES = {
     "The server rejected the password: does the row say so, and lead with Sign in again… before Edit remote agent?",
   "sign-in-rejected-error":
     "The rejected sign-in's full error: Sign in again… as the primary step, Edit remote agent beside it.",
+  "connect-failed-row":
+    "Reconnect from the row timed out: is it said once, on the row, with no toast repeating it?",
+  "connect-failed-hidden":
+    "The sidebar was hidden while the connect ran: does the toast name the agent, with Retry and Show agent?",
+  "legacy-service":
+    "The host still runs a root service from an earlier setup: does the strip under the row say so, with Set up agent… leading?",
+  "legacy-service-command":
+    "The strip's root command opened: can it be read whole, and copied with Copy command?",
   "editor-offline":
     "An offline agent's editor, Agent page: is it named after the agent, and does Default shell say it is offline with Connect agent?",
 } as const;
@@ -76,6 +90,35 @@ const SIGN_IN_REJECTED_ERRORS = {
   ...ERRORS,
   "agent-edge": "[thub-code:auth_failed] Authentication failed",
 };
+
+/** #7858: the root command an earlier setup's service is removed with. */
+const LEGACY_COMMAND =
+  "systemctl disable --now termihub-agent; rm /etc/systemd/system/termihub-agent.service";
+
+/** #10133: every agent connect fails, as a timeout. */
+const CONNECT_TIMEOUT = "[thub-code:timeout] Connection timed out after 10s";
+
+/**
+ * Reconnect the edge agent from its row, typing the password it asks for, and
+ * with `hideSidebar` hide the sidebar while the connect runs (#10133).
+ */
+async function connectEdge(page: Page, opts: { hideSidebar?: boolean } = {}): Promise<void> {
+  const header = page.locator(id("agent-header-agent-edge"));
+  await header.hover();
+  await page.locator(id("agent-reconnect-agent-edge")).click();
+  const prompt = page.locator(id("password-prompt-input"));
+  await prompt.waitFor({ timeout: 5_000 });
+  await prompt.fill("secret");
+  if (opts.hideSidebar) {
+    await page.evaluate(() => {
+      const state = window.__visual.store.getState() as unknown as {
+        updateLayoutConfig(patch: { sidebarVisible: boolean }): void;
+      };
+      state.updateLayoutConfig({ sidebarVisible: false });
+    });
+  }
+  await page.keyboard.press("Enter");
+}
 
 /** One reason line's steps as the eye reads them (#9167). */
 interface StepLayout {
@@ -143,14 +186,23 @@ async function boot(
   page: Page,
   theme: string,
   errors: Record<string, string> = ERRORS,
-  expanded: string[] = []
+  expanded: string[] = [],
+  rejects?: Record<string, string>,
+  labAgent?: Record<string, unknown>
 ): Promise<void> {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(
-    ({ agentErrors, agentErrorsExpanded }) => {
-      window.__VISUAL_SCENARIO__ = { populated: true, agentErrors, agentErrorsExpanded };
+    ({ agentErrors, agentErrorsExpanded, rejects, labAgent }) => {
+      window.__VISUAL_SCENARIO__ = {
+        populated: true,
+        agentErrors,
+        agentErrorsExpanded,
+        ...(rejects ? { rejects } : {}),
+        // The lab agent's own fields win over the agent errors (#10134).
+        ...(labAgent ? { labAgent } : {}),
+      };
     },
-    { agentErrors: errors, agentErrorsExpanded: expanded }
+    { agentErrors: errors, agentErrorsExpanded: expanded, rejects, labAgent }
   );
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
@@ -354,6 +406,64 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("connection-error-edit"))).toBeVisible();
         await parkPointer(page);
         await shot(page, "sign-in-rejected-error", '[role="dialog"]');
+      });
+
+      // #10133: the user started it from the row, so the row says it, once.
+      // The shot's own guard fails on any failure toast.
+      test("connect-failed-row", async ({ page }) => {
+        await boot(page, theme, ERRORS, [], { connect_agent: CONNECT_TIMEOUT });
+        await connectEdge(page);
+        await expect(page.locator(id("agent-reason-agent-edge"))).toContainText(
+          "Timed out connecting to agent-edge.example.com."
+        );
+        await page.waitForTimeout(300);
+        await expect(page.locator('[data-sonner-toast][data-type="error"]')).toHaveCount(0);
+        await parkPointer(page);
+        await shot(page, "connect-failed-row", id("sidebar"));
+      });
+
+      test.describe("the row out of sight", () => {
+        test.use({ failureToastInShots: true });
+
+        test("connect-failed-hidden", async ({ page }) => {
+          await boot(page, theme, ERRORS, [], { connect_agent: CONNECT_TIMEOUT });
+          await connectEdge(page, { hideSidebar: true });
+          const toast = page.locator('[data-sonner-toast][data-type="error"]');
+          await expect(toast).toHaveCount(1);
+          await expect(toast).toContainText("Edge gateway in the Frankfurt datacenter rack");
+          await expect(toast).toContainText("Timed out connecting to agent-edge.example.com.");
+          await expect(page.locator(id("agent-connect-retry-agent-edge"))).toHaveText("Retry");
+          await expect(page.locator(id("agent-connect-show-agent-edge"))).toHaveText("Show agent");
+          await parkPointer(page);
+          await shot(page, "connect-failed-hidden", "[data-sonner-toaster]");
+          // Show agent brings the row back, where its reason line and steps are.
+          await page.locator(id("agent-connect-show-agent-edge")).click();
+          await expect(page.locator(id("agent-reason-agent-edge"))).toBeVisible();
+        });
+      });
+
+      // #10134: the strip a root service of an earlier setup leaves under its row.
+      test("legacy-service", async ({ page }) => {
+        await boot(page, theme, ERRORS, [], undefined, { legacyServiceCommand: LEGACY_COMMAND });
+        const strip = page.locator(id("agent-legacy-service-agent-lab"));
+        await expect(strip).toContainText("A root service from an earlier setup is still running");
+        await expect(page.locator(id("agent-legacy-service-copy-agent-lab"))).toHaveText(
+          "Copy command"
+        );
+        await expect(page.locator(id("agent-legacy-service-setup-agent-lab"))).toHaveText(
+          "Set up agent…"
+        );
+        await parkPointer(page);
+        await shot(page, "legacy-service", id("sidebar"));
+        await strip.locator("summary").click();
+        await expect(strip.locator("code")).toHaveText(LEGACY_COMMAND);
+        // #10172: opened, the strip stays compact: Copy command is whole in the
+        // pane at 800x600 without scrolling it.
+        await expect(page.locator(id("agent-legacy-service-copy-agent-lab"))).toBeInViewport({
+          ratio: 1,
+        });
+        await parkPointer(page);
+        await shot(page, "legacy-service-command", id("sidebar"));
       });
 
       test("not-installed", async ({ page }) => {

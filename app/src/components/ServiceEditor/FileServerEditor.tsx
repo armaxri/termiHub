@@ -23,6 +23,7 @@ import { useCarriedFormDraft, useFormDraftProvider } from "@/hooks/useFormDraftH
 import { useRevealOnSave } from "@/hooks/useRevealedErrors";
 import { useServiceContext } from "@/hooks/useServiceContext";
 import { useZodEditorForm } from "@/hooks/useZodEditorForm";
+import { DERIVED_NAME_FOLDER_HINT, takenNameSet, useDerivedName } from "@/hooks/useDerivedName";
 import { StillNeededMessage } from "@/components/ui/StillNeededMessage";
 import { leaveUnsavedDialog, unsavedSaveBlocked } from "@/components/ui/unsavedSaveBlocked";
 import { saveUnlessRefused, useRefusedSave } from "@/components/ui/useRefusedSave";
@@ -65,12 +66,20 @@ import {
   editorSubtitle,
   footerNote,
   goToServiceField,
+  useServiceFieldFocus,
   runningFooter,
   ServiceEditorShell,
   ServiceEditorWarning,
   startModeNote,
 } from "./ServiceEditorShell";
-import { freePort, portTaken, PortTakenNote, portTakenShort, tftpPortNote } from "./PortNote";
+import {
+  freePort,
+  portTaken,
+  PortTakenNote,
+  portTakenShort,
+  PrivilegedPortNote,
+  tftpPortNote,
+} from "./PortNote";
 import { StartCheck, StartGroup } from "./StartOptions";
 import { WhoCanOpen } from "./WhoCanOpen";
 import { useAgentAddresses } from "./useAgentAddresses";
@@ -94,6 +103,9 @@ const FIELD_SELECTORS: Readonly<Record<string, string>> = {
   name: '[data-testid="server-dialog-name"]',
 };
 
+/** The parts a step opens the editor at (#10161). */
+const PART_SELECTORS = { who: '[data-testid="server-dialog-bind-host"]' } as const;
+
 /** The server of which a preview tells the address. */
 const PREVIEW = {
   serverId: "",
@@ -108,6 +120,7 @@ const PREVIEW = {
  */
 export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorProps) {
   const servers = useAppStore((s) => s.embeddedServers);
+  const tunnels = useAppStore((s) => s.tunnels);
   const states = useAppStore((s) => s.embeddedServerStates);
   const saveEmbeddedServer = useAppStore((s) => s.saveEmbeddedServer);
   const startEmbeddedServer = useAppStore((s) => s.startEmbeddedServer);
@@ -161,6 +174,23 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
     setBaseline(draftKey(loaded));
   }, [existing, carried, reset]);
 
+  // Named after its folder while Name is blank, unique among the other services,
+  // as a connection is named after its target (#6646, #10150).
+  const existingId = existing?.id;
+  const takenNames = useMemo(
+    () =>
+      takenNameSet([
+        ...servers.filter((other) => other.id !== existingId).map((other) => other.name),
+        ...tunnels.map((tunnel) => tunnel.name),
+      ]),
+    [servers, tunnels, existingId]
+  );
+  const { suggestedName, nameIsDerived, name } = useDerivedName(
+    form.name,
+    folderName(form.rootDirectory),
+    takenNames
+  );
+
   const isDirty = draftKey(form) !== baseline;
   const tab = useEditorTab(tabId, isDirty);
   // A typed password is kept only within this window (#9250). The zoom overlay
@@ -205,18 +235,15 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
   };
 
   // ── The folder ─────────────────────────────────────────────────────────────
-  const nameAfterFolder = (folder: string) => {
-    const last = folderName(folder);
-    if (last && getValues("name").trim() === "") setValue("name", last);
-  };
   const chooseFolder = async () => {
     const picked = await openFolderDialog({ directory: true, multiple: false });
     if (typeof picked !== "string") return;
     setValue("rootDirectory", picked);
-    nameAfterFolder(picked);
   };
   const folderRef = useRef<HTMLInputElement>(null);
   useEffect(() => folderRef.current?.focus(), []);
+  // A step that opened it at one part goes there instead (#10161).
+  useServiceFieldFocus(existing?.id, rootProps.ref, PART_SELECTORS);
 
   // ── Who can open it ────────────────────────────────────────────────────────
   const whoLabels = onAgent
@@ -319,6 +346,8 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
       !existing || moves
     );
     config.description = normalizeItemDescription(values.description);
+    // Blank, it is the folder's name, made unique (#10150).
+    if (values.name.trim() === "" && suggestedName) config.name = suggestedName;
     // A new one goes into the folder whose menu made it (#9823).
     if (!existing && meta.folderId) config.folderId = meta.folderId;
     try {
@@ -431,7 +460,7 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
           <ServiceActivityView
             kind="fileServer"
             id={existing.id}
-            onEdit={() => showIn(existing.id, "settings")}
+            onEdit={(field) => showIn(existing.id, "settings", field)}
           />
         ) : undefined
       }
@@ -534,7 +563,6 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
               id={`server-folder-${tabId}`}
               value={form.rootDirectory}
               onChange={(e) => setValue("rootDirectory", e.target.value)}
-              onBlur={() => nameAfterFolder(getValues("rootDirectory"))}
               error={Boolean(errors.rootDirectory)}
               aria-invalid={Boolean(errors.rootDirectory)}
               aria-describedby={errors.rootDirectory ? `server-folder-${tabId}-error` : undefined}
@@ -592,6 +620,7 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
           onUse={(port) => setValue("port", port)}
         />
       )}
+      <PrivilegedPortNote testId="server-dialog" port={form.port} onThisComputer={!onAgent} />
       {form.serverType === "tftp" && (
         <p className="service-editor__hint" data-testid="server-dialog-tftp-port">
           {tftpPortNote(form.port, onAgent)}
@@ -702,7 +731,8 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
       </div>
 
       {text("name", t("server.editor.name"), {
-        placeholder: t("server.editor.name.placeholder"),
+        placeholder: suggestedName || t("server.editor.name.placeholder"),
+        hint: nameIsDerived && suggestedName && !errors.name ? DERIVED_NAME_FOLDER_HINT : undefined,
       })}
       {text("description", t("server.editor.description"), {
         placeholder: t("server.editor.description.placeholder"),
@@ -739,7 +769,7 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
       <UnsavedChangesDialog
         open={tab.asking}
         subject="file server"
-        name={form.name.trim() || undefined}
+        name={name.trim() || undefined}
         note={active ? t("service.editor.unsavedRunning") : undefined}
         onCancel={tab.stopAsking}
         onJustClose={() => {

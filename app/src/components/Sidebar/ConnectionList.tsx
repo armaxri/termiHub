@@ -2026,7 +2026,14 @@ function ConnectionListView() {
   const outerConnIdx = outerExpandedIndexMap[0];
   const outerRemoteIdx = outerExpandedIndexMap[1];
   // The separator is the shared resize handle (#10050), only while both
-  // sections are expanded and side by side.
+  // sections are expanded and side by side. Its share is kept in the layout
+  // (#10157), so it survives a restart and a section collapsing.
+  const sectionShare = useAppStore((s) => s.sidebarSectionShare);
+  const setSectionShare = useAppStore((s) => s.setSidebarSectionShare);
+  const sectionShareStore = useMemo(
+    () => ({ share: sectionShare, onShareChange: setSectionShare }),
+    [sectionShare, setSectionShare]
+  );
   const {
     flexValues: outerFlexValues,
     handleProps: outerHandleProps,
@@ -2034,7 +2041,8 @@ function ConnectionListView() {
     sectionRefs: outerSectionRefs,
   } = useSectionResize(
     outerExpandedCount,
-    outerRemoteIdx >= 0 && outerRemoteIdx === outerConnIdx + 1 ? outerConnIdx : -1
+    outerRemoteIdx >= 0 && outerRemoteIdx === outerConnIdx + 1 ? outerConnIdx : -1,
+    sectionShareStore
   );
 
   // One filter for saved and agent connections. Remote Agents search

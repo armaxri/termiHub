@@ -1,9 +1,11 @@
 import { useCallback, useState } from "react";
 import { toast } from "@/components/ui";
 import type { FileEntry } from "@/types/connection";
+import { offerAttributeUndo, type FileUndoPlace } from "@/utils/fileMoveUndo";
 import type { OwnerValue } from "@/utils/fileOwner";
 import { describeFileOpFailure, hasSeparateDetail } from "@/utils/fileOpError";
 import { frontendLog } from "@/utils/frontendLog";
+import { parsePermissionString } from "@/utils/filePermissions";
 import { quoteName } from "@/utils/joinWords";
 import { OwnerDialog } from "./OwnerDialog";
 import { PermissionsDialog } from "./PermissionsDialog";
@@ -47,6 +49,10 @@ export interface FileAttributeOpsRunner {
   acceptsNames: boolean;
   /** Says a failure (see {@link showFileOpFailure}). */
   onFailure: (action: string, name: string, err: unknown) => void;
+  /** Where the changes run, for their Undo (#10181); `null` offers none. */
+  undoPlace?: FileUndoPlace | null;
+  /** Re-lists the folder once an Undo has put the old value back. */
+  onUndone?: () => void;
 }
 
 /** The dialogs and their opener, from {@link useFileAttributeDialogs}. */
@@ -62,40 +68,67 @@ export interface FileAttributeDialogs {
  * rows' dialogs and what they apply, shared by the sidebar File browser and
  * the transfer view's panes, so both look and act the same. A failed change
  * keeps its dialog open (the apply re-throws) and is said by `onFailure`.
+ * A permissions or owner change offers Undo (#10181), the same toast and
+ * Cmd/Ctrl+Z as a move or rename, when the old value is known.
  */
 export function useFileAttributeDialogs(ops: FileAttributeOpsRunner): FileAttributeDialogs {
   const [permissionsTarget, setPermissionsTarget] = useState<FileEntry | null>(null);
   const [ownerTarget, setOwnerTarget] = useState<FileEntry | null>(null);
   const [symlinkTarget, setSymlinkTarget] = useState<FileEntry | null>(null);
-  const { setPermissions, setOwner, createSymlink, onFailure } = ops;
+  const { setPermissions, setOwner, createSymlink, onFailure, undoPlace, onUndone } = ops;
 
   const applyPermissions = useCallback(
     async (entry: FileEntry, newMode: number) => {
       try {
         await setPermissions(entry.path, newMode);
+        const before = entry.permissions ? parsePermissionString(entry.permissions) : null;
+        const offered =
+          !!undoPlace &&
+          before !== null &&
+          offerAttributeUndo(
+            {
+              place: undoPlace,
+              path: entry.path,
+              change: { kind: "permissions", before, after: newMode },
+              onUndone,
+            },
+            entry.name
+          );
         // toast-policy: no-in-place-surface — the file list shows no permissions
-        toast.success(`Permissions updated for ${quoteName(entry.name)}`);
+        if (!offered) toast.success(`Permissions updated for ${quoteName(entry.name)}`);
       } catch (err) {
         onFailure("change permissions for", entry.name, err);
         // Re-throw so the dialog stays open and its Apply button resets.
         throw err;
       }
     },
-    [setPermissions, onFailure]
+    [setPermissions, onFailure, undoPlace, onUndone]
   );
 
   const applyOwner = useCallback(
     async (entry: FileEntry, user: OwnerValue, group: OwnerValue) => {
       try {
         await setOwner(entry.path, user, group);
+        const offered =
+          !!undoPlace &&
+          !!entry.owner &&
+          offerAttributeUndo(
+            {
+              place: undoPlace,
+              path: entry.path,
+              change: { kind: "owner", before: entry.owner, user, group },
+              onUndone,
+            },
+            entry.name
+          );
         // toast-policy: no-in-place-surface — the file list shows no owner
-        toast.success(`Owner updated for ${quoteName(entry.name)}`);
+        if (!offered) toast.success(`Owner updated for ${quoteName(entry.name)}`);
       } catch (err) {
         onFailure("change the owner of", entry.name, err);
         throw err;
       }
     },
-    [setOwner, onFailure]
+    [setOwner, onFailure, undoPlace, onUndone]
   );
 
   const applySymlink = useCallback(

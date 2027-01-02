@@ -21,6 +21,12 @@ import { showBackgroundSession } from "@/components/Sidebar/showBackgroundSessio
 export { cannotReopenMessage, reopenPayloadForTab } from "@/utils/closedTabStack";
 import { getComposedLayout, useAppStore } from "@/store/appStore";
 
+/** The reopen toast's ids: one toast, named for what the close left behind. */
+const REOPEN_TOAST_TEST_ID = "reopen-tab-toast";
+const REOPEN_ACTION_TEST_ID = "reopen-tab-toast-action";
+const BACKGROUND_TOAST_TEST_ID = "background-tab-closed-toast";
+const BACKGROUND_REATTACH_TEST_ID = "background-tab-closed-reattach";
+
 /**
  * The config a reopened tab starts with (#6161): the closed tab's, without the
  * command it ran at its start. Reopening a tab is not opening the connection
@@ -311,7 +317,7 @@ export function showReopenToast(payload: ReopenTabPayload | null): void {
     id: REOPEN_TOAST_ID,
     description: reopenToastDescription(closed),
     duration: REOPEN_COALESCE_MS,
-    testId: background ? "background-tab-closed-toast" : "reopen-tab-toast",
+    testId: background ? BACKGROUND_TOAST_TEST_ID : REOPEN_TOAST_TEST_ID,
     ...(background
       ? {
           link: {
@@ -323,7 +329,7 @@ export function showReopenToast(payload: ReopenTabPayload | null): void {
       : {}),
     action: {
       label: background ? "Reattach" : closed.length === 1 ? "Reopen" : "Reopen all",
-      testId: background ? "background-tab-closed-reattach" : "reopen-tab-toast-action",
+      testId: background ? BACKGROUND_REATTACH_TEST_ID : REOPEN_ACTION_TEST_ID,
       // Bound to its window: Recent notifications says when it has passed (#9109).
       expires: true,
       onClick: () => {

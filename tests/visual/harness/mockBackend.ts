@@ -280,8 +280,10 @@ export interface VisualScenario {
    * and
    * the SSH hosts `badkey.example` (`key_missing`, #7900), `nokey.example`
    * (`key_missing` for a blank key path), `oldkey.example` (`key_unusable`)
-   * and `oldswitch.example`
-   * (`no_common_algorithm`, #6589).
+   * `oldswitch.example`
+   * (`no_common_algorithm`, #6589), `untrusted.example` (`host_key_untrusted`,
+   * a rejected trust prompt) and `revoked.example` (`host_key_revoked` with
+   * the refused key, #7859).
    */
   connectOverlay?: boolean;
   /** Seed one live SSH host monitor ({@link MONITOR_KEY}) for Open Connections (#4949). */
@@ -1203,6 +1205,9 @@ const STORED_SECRET_ROWS = [
         username: "deploy",
         authMethod: "key",
         keyPath: "~/.ssh/id_ed25519",
+        // Saving a passphrase turns this on, and key auth reads a stored
+        // passphrase only when it is on (#10129).
+        savePassword: true,
       },
     },
   },
@@ -2446,6 +2451,27 @@ export function handleCommand(cmd: string, args: Args): unknown {
             code: "key_unusable",
             message:
               "Failed to load key ~/.ssh/id_old: the key is encrypted with DES-EDE3-CBC, which is not supported.",
+          });
+        }
+        if (host === "untrusted.example") {
+          // The user rejected the host key in the trust prompt (#5185).
+          return Promise.reject({
+            code: "host_key_untrusted",
+            message: `You rejected the host key of ${host}:22, so the connection was not made`,
+          });
+        }
+        if (host === "revoked.example") {
+          // known_hosts marks the key `@revoked` (#7818), with the refused
+          // key in `details` (#7859).
+          return Promise.reject({
+            code: "host_key_revoked",
+            message: `The host key of ${host}:22 is marked as revoked in known_hosts`,
+            details: {
+              refusedHostKey: {
+                keyType: "ssh-ed25519",
+                fingerprint: "SHA256:q3Vb0rWn2l9cE5d0mKz8yX1hJt4uPs7aGf6NiLo2Rk0",
+              },
+            },
           });
         }
         if (host === "oldswitch.example") {

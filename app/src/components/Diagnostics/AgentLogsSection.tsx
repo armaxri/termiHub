@@ -68,7 +68,7 @@ function AgentLogRow({ agent, name, included, onToggle }: AgentLogRowProps) {
   if (status !== null) {
     return (
       <li className="diagnostics__row" data-testid={`diagnostics-agent-logs-${agent.agentId}`}>
-        <BreakableToken className="diagnostics__name" text={name} />
+        <BreakableToken className="diagnostics__agent-name" text={name} />
         <span className="diagnostics__meta">{status}</span>
       </li>
     );
@@ -86,7 +86,7 @@ function AgentLogRow({ agent, name, included, onToggle }: AgentLogRowProps) {
           onCheckedChange={(include) => onToggle(agent.agentId, include)}
           data-testid={id}
         />
-        <label htmlFor={id} className="diagnostics__name">
+        <label htmlFor={id} className="diagnostics__agent-name">
           <BreakableToken text={`${name}: agent log files`} />
         </label>
       </span>

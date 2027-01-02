@@ -1,4 +1,5 @@
 import { openServiceEditor } from "@/components/ServiceEditor/openServiceEditor";
+import type { EditorField } from "@/components/ServiceEditor/editorView";
 import { useCallback } from "react";
 import { toast } from "@/components/ui";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
@@ -14,6 +15,8 @@ import { serviceDeleteEffect } from "@/utils/serviceDelete";
 import type { ServiceModel } from "@/utils/serviceModel";
 import { isServiceActive, serverServiceState } from "@/utils/serviceState";
 import { quoteName } from "@/utils/joinWords";
+import { told } from "@/hooks/useServiceNextStep";
+import { moveServicePort } from "./servicePortMove";
 
 /** Whether `config` signs clients in with a password (kept in the credential store). */
 function hasPassword(config: EmbeddedServerConfig): boolean {
@@ -22,22 +25,36 @@ function hasPassword(config: EmbeddedServerConfig): boolean {
 
 /**
  * "Use 8081" beside "Port 8080 is already in use" (#6063): listen on `port`
- * and start. Its row, its Activity and the palette (#8500) all take it.
+ * and start, with the changed port told and undoable (#10147). Its row, its
+ * Activity and the palette (#8500) all take it. Rejects when the start failed,
+ * for the caller to tell.
  */
 export function useFileServerUsePort(): (id: string, port: number) => Promise<void> {
   const servers = useAppStore((s) => s.embeddedServers);
   const saveEmbeddedServer = useAppStore((s) => s.saveEmbeddedServer);
   const start = useAppStore((s) => s.startEmbeddedServer);
+  const stop = useAppStore((s) => s.stopEmbeddedServer);
   return useCallback(
     async (id: string, port: number) => {
       const server = servers.find((item) => item.id === id);
       if (!server) return;
       // Without the host: the backend keeps the stored one.
       const { host: _stored, ...rest } = server;
-      await saveEmbeddedServer({ ...rest, port });
-      await start(id);
+      const service = { kind: "fileServer", id } as const;
+      await moveServicePort({
+        name: server.name,
+        from: server.port,
+        to: port,
+        save: (next) => saveEmbeddedServer({ ...rest, port: next }),
+        start: () => start(id),
+        active: () =>
+          isServiceActive(
+            serverServiceState(useAppStore.getState().embeddedServerStates[id]?.status)
+          ),
+        stop: () => told("stop", server.name, stop(id), service),
+      });
     },
-    [servers, saveEmbeddedServer, start]
+    [servers, saveEmbeddedServer, start, stop]
   );
 }
 
@@ -60,7 +77,10 @@ export function useFileServerActions(
   const restartEmbeddedServer = useAppStore((s) => s.restartEmbeddedServer);
   const openServerEditorTab = useAppStore((s) => s.openServerEditorTab);
   // Its editor, on Settings or on Activity (#6028, slice 9), as the palette opens it.
-  const edit = useCallback((id: string) => openServiceEditor("fileServer", id, "settings"), []);
+  const edit = useCallback(
+    (id: string, field?: EditorField) => openServiceEditor("fileServer", id, "settings", field),
+    []
+  );
   const activity = useCallback((id: string) => openServiceEditor("fileServer", id, "activity"), []);
 
   const duplicate = useCallback(

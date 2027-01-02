@@ -144,9 +144,6 @@ export const CHECKED_TITLES: Record<string, Record<string, string>> = {
   "components/ConnectionEditor/ConnectionEditor.tsx": {
     "connectFailureTitle(name)": "failureTitles.test.ts checks connectFailureTitle",
   },
-  "components/Sidebar/AgentNode/useAgentConnection.ts": {
-    "connectFailureTitle(agent.name)": "failureTitles.test.ts checks connectFailureTitle",
-  },
   "hooks/useConnectAgent.ts": {
     "connectFailureTitle(agent.name)": "failureTitles.test.ts checks connectFailureTitle",
   },

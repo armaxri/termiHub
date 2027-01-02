@@ -14,6 +14,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page, type TestInfo } from "./visualTest";
 
+import { t } from "../../app/src/i18n/catalog";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
@@ -594,6 +595,45 @@ test("ssh key and algorithm failures name themselves", async ({ page }, testInfo
   await expect(details).toContainText("diffie-hellman-group1-sha1");
   await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
   await shoot(page, "ssh-no-common-algorithm", testInfo);
+});
+
+// #5185, #7818, #7859: a host key the user rejected offers Review key, never
+// Retry; a key known_hosts marks revoked shows the refused key with a copy
+// button and offers neither.
+test("a rejected and a revoked host key say what happened", async ({ page }, testInfo) => {
+  await boot(page);
+  await page.evaluate(() => {
+    window.__VISUAL_HOLD_CONNECT__ = false;
+  });
+  const heading = page.locator(`${OVERLAY} .ui-content-overlay__heading`);
+  const retry = page.locator(`${OVERLAY} [data-testid=terminal-connection-retry-btn]`);
+  const review = page.locator(`${OVERLAY} [data-testid=terminal-connection-review-key-btn]`);
+
+  await openTab(
+    page,
+    "untrusted.example",
+    { type: "ssh", config: { host: "untrusted.example", port: 22, username: "admin" } },
+    "saved-untrusted"
+  );
+  await expect(heading).toHaveText(t("connection.heading.hostKeyRejected"));
+  await expect(review).toHaveClass(/ui-btn--primary/);
+  await expect(retry).toHaveCount(0);
+  await shoot(page, "ssh-host-key-rejected", testInfo);
+
+  await openTab(
+    page,
+    "revoked.example",
+    { type: "ssh", config: { host: "revoked.example", port: 22, username: "admin" } },
+    "saved-revoked"
+  );
+  await expect(heading).toHaveText(t("connection.heading.hostKeyRevoked"));
+  await expect(
+    page.locator(`${OVERLAY} [data-testid=terminal-connection-refused-key-type]`)
+  ).toHaveText("ssh-ed25519");
+  await expect(review).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  await expect(page.locator(`${OVERLAY} [data-testid=terminal-connection-edit-btn]`)).toBeVisible();
+  await shoot(page, "ssh-host-key-revoked", testInfo);
 });
 
 // #6749: a local shell whose program is missing says it could not start the

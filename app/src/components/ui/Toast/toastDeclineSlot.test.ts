@@ -34,6 +34,8 @@ export const DECLINES = {
   undo: "takes back what the toast reports was done, beside a leading Retry",
   /** It ends a run that stopped part-way ("Stop" beside "Continue", #9134). */
   stop: "ends a run part-way; what was not tried stays untried",
+  /** It goes on with a run the toast advises stopping ("Continue" beside "Stop", #10182). */
+  continue: "goes on against the toast's advice, beside the Stop that leads",
 } as const;
 
 /** How many lines above a `cancel:` its tag may sit. */

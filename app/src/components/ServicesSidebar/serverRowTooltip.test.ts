@@ -37,14 +37,15 @@ describe("serverRowTooltip (#5770, #8199)", () => {
     ],
     [69, false, "macos", "Devices ask on this port by default."],
     [69, false, "windows", "Devices ask on this port by default."],
-    [69, false, "linux", "On Linux, only an administrator may open it"],
+    // That only an administrator may open it, the shared warning says (#10149).
+    [69, false, "linux", "Devices ask on this port by default."],
     [69, true, "macos", "On Linux, the agent may open it only as an administrator"],
   ] as const)(
     "says what a TFTP port means to a device: %i, on an agent %s, %s",
-    (port, onAgent, platform, text) => {
-      const note = tftpPortNote(port, onAgent, platform);
+    (port, onAgent, _platform, text) => {
+      const note = tftpPortNote(port, onAgent);
       expect(note).toContain(text);
-      if (platform !== "linux" && !onAgent) expect(note).toBe(text);
+      if (!onAgent) expect(note).toBe(text);
     }
   );
 
