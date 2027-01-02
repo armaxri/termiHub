@@ -54,7 +54,7 @@ export interface PaneEntryActions {
  * which alone can open it (#2421).
  */
 export function usePaneEntryActions(side: PaneSide, listing: PaneListing): PaneEntryActions {
-  const { ops, path, refresh } = listing;
+  const { ops, path, refresh, undoPlace } = listing;
   const local = side === "local";
   const sessionId = local ? null : (listing.sessionId ?? null);
   const sessionOps = useSessionAttributeOps(sessionId);
@@ -89,6 +89,9 @@ export function usePaneEntryActions(side: PaneSide, listing: PaneListing): PaneE
     // Only this computer looks up user and group names (#8318).
     acceptsNames: local,
     onFailure,
+    // A permissions or owner change offers Undo, as in the sidebar (#10181).
+    undoPlace: undoPlace ?? null,
+    onUndone: () => void refresh(),
   });
 
   // A remote file edited in VS Code is uploaded again when it is saved.
