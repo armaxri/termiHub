@@ -4,27 +4,35 @@
 
 Pick the **Method** in the connection editor's Authentication group:
 
-- **SSH key** (default) — A private key file on this computer; the usual choice. Leave **Key path** blank to sign in the way `ssh` does without `-i`: termiHub tries `~/.ssh/id_rsa`, `~/.ssh/id_ecdsa` and `~/.ssh/id_ed25519` in that order (OpenSSH's order), skips the ones that do not exist, and offers each to the server until one is accepted. A default key protected by a passphrase is skipped rather than prompted for, unless a passphrase is configured; choose it in **Key path** to be asked for its passphrase. Security-key (`_sk`) identities are not tried, because they sign on the hardware token. A blank Key path on a jump host hop works the same way. The editor checks the file as you pick it and says which kind of private key it is (a public key or an unknown format is flagged). When the key is encrypted, termiHub asks for its passphrase when you connect. Tick the prompt's save box to save the passphrase, so reconnects and later connects do not ask again; the passphrase is never written to the configuration file. If a saved passphrase stops working, the prompt appears again and the save box replaces the old one once the new passphrase connects.
-- **Password** — The account password; the server must allow password login. termiHub asks for the password when you connect. With **Save credentials** on, the password is saved (in the OS Keychain or encrypted with your master password) and used for later connects. Passwords are never stored in the configuration file.
-- **SSH agent** — Keys already loaded in your running ssh-agent (`ssh-add`). termiHub uses the keys loaded in your local SSH agent (`ssh-agent` via `SSH_AUTH_SOCK`, or the OpenSSH Authentication Agent on Windows).
+- **SSH key** (default) — A private key file on this computer; the usual choice. Leave **Key path** blank to sign in the way `ssh` does without `-i`: termiHub tries `~/.ssh/id_rsa`, `~/.ssh/id_ecdsa` and `~/.ssh/id_ed25519` in that order (OpenSSH's order), skips the ones that do not exist, and offers each to the server until one is accepted. A default key protected by a passphrase is skipped rather than prompted for, unless a passphrase is configured; choose it in **Key path** to be asked for its passphrase. Security-key (`_sk`) identities are not tried, because they sign on the hardware token. A blank Key path on a jump host hop works the same way. The editor checks the file as you pick it and says which kind of private key it is (a public key or an unknown format is flagged). When the key is encrypted, termiHub asks for its passphrase when you connect. Tick **Save passphrase** ("Saved once the connection succeeds.") so reconnects and later connects do not ask again; the passphrase is never written to the configuration file. If a saved passphrase stops working, the prompt appears again with **Replace saved passphrase** ("Replaced once this passphrase connects.").
+- **Password** — The account password; the server must allow password login. termiHub asks for the password when you connect. With **Save credentials** on, or **Save password** ticked in the prompt, the password is saved (in the OS Keychain or encrypted with your master password) and used for later connects. After a saved password is rejected, the prompt offers **Replace saved password** instead. The terminal's **Update credentials** form uses the same boxes. Passwords are never stored in the configuration file.
+- **SSH agent** — Keys already loaded in your running ssh-agent (`ssh-add`). termiHub uses the keys loaded in your local SSH agent (`ssh-agent` via `SSH_AUTH_SOCK`, or the OpenSSH Authentication Agent on Windows). While this method is picked, **Set up SSH agent** under **Method** opens a terminal that starts your SSH agent and adds your keys (`ssh-add`).
 - **Keyboard-interactive (OTP / 2FA)** — The server asks questions, such as a one-time code. Answer the server's prompts (one-time codes, 2FA, PAM) in a dialog. The dialog names the connection and how many more prompts are waiting, and quotes the server's own text under **The server says:**, so it never reads as termiHub asking. When the server asks the same question again, the dialog says the last answer was not accepted; when it asks a new one, it shows the step. Enter moves to the next empty field and submits once the remaining fields are filled. termiHub also shows these prompts when a server asks for a second factor after key, agent or password authentication, or offers keyboard-interactive after refusing a password.
 
 **SSH Agent Forwarding** — Turn on **Forward SSH agent** to make your local agent's keys available on the target (and through the jump-host chain), so onward SSH from that host works without copying private keys. It is off by default.
 
 ## Jump Hosts
 
-Reach a server behind one or more bastion hosts (like OpenSSH's `ProxyJump`). In the SSH connection editor, turn on **Connect through a jump host**. Each hop takes its settings from one of two sources:
+Reach a server behind one or more bastion hosts (like OpenSSH's `ProxyJump`). In the SSH connection editor, turn on **Connect through a jump host**. **Fill chain from ~/.ssh/config…** then replaces the chain with the `ProxyJump` hops of one host from your OpenSSH config. Each hop takes its settings from one of two sources:
 
 - **Saved connection** — pick another saved SSH connection (listed by folder path). Its host, user, authentication and saved credentials are used for that hop.
 - **Inline configuration** — enter host, port, username and authentication for a one-off gateway that is not worth saving on its own.
 
 Each hop also has an optional connect timeout; empty uses the default SSH connect timeout. **Add another hop** builds a chain: hops run from the outermost (connected first) to the innermost (closest to the target), and the **Connection path** line shows the whole route, for example `You → edge-gateway → internal-bastion → target`. The arrow buttons in a hop's card (or Ctrl+Shift+↑/↓, ⌘⇧↑/↓ on macOS, while a button in the card has focus) move it up or down the route. **Remove** takes a hop out at once and offers **Undo**, which puts it back with every field. A missing or deleted saved connection, a circular reference, or an inline hop without host or username blocks **Save** with a message naming the hop. More than five hops shows a latency warning.
 
-In the Connections sidebar, a connection that uses jump hosts carries a hop icon; hover it to see the route. Its right-click menu adds **Open jump host terminal** (a shell on the gateway, useful to debug the route) and **Show connection path**. The status bar shows the jump host of the active session. Deleting a connection that other connections use as a jump host warns first. SSH tunnels, the file browser and agent forwarding all work through the chain.
+In the Connections sidebar, a connection that uses jump hosts carries a hop icon; hover it to see the route. Its right-click menu adds **Open jump host terminal** (a shell on the gateway, useful to debug the route) and **Show connection path**. The status bar shows the jump host of the active session. Deleting a connection that other connections use as a jump host, or that SSH tunnels go through, always asks first: the question names those connections and tunnels, and says when a running tunnel will stop. SSH tunnels, the file browser and agent forwarding all work through the chain.
 
 ## Setting Up SSH Keys
 
-Generate a key pair if you don't have one:
+The SSH connection editor does both steps for you. Under **Key path**:
+
+- **Generate new key…** writes a new Ed25519 key pair (OpenSSH format, with an optional passphrase), fills in **Key path** and shows the public key with **Copy public key**. It never overwrites an existing file.
+- **Install on server…** asks for the server password once, signs in and adds the public key to `~/.ssh/authorized_keys` there, like `ssh-copy-id`. The password is used only for this install and never saved. If the connection still signs in with a password, it offers to switch it to the key.
+- **Copy public key** copies the public key line, for GitHub or a cloud console.
+
+When a server refuses the key, the terminal's **Key not accepted** screen offers **Copy public key** and **Install on server…** too.
+
+To do the same by hand, generate a key pair:
 
 ```bash
 ssh-keygen -t ed25519 -C "your_email@example.com"
@@ -38,7 +46,7 @@ Install the public key on the server:
 ssh-copy-id -i ~/.ssh/id_ed25519.pub user@hostname
 ```
 
-In termiHub, set **Method** to **SSH key**. Leave **Key path** blank to use `~/.ssh/id_ed25519`, or set it to the key you want.
+In termiHub, set **Method** to **SSH key** and set **Key path** to the key you want. Left blank, it tries the default keys as described under [Authentication Methods](#authentication-methods).
 
 ## Platform-Specific Key Setup
 
