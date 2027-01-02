@@ -65,8 +65,9 @@ import {
   sortNeedsMenu,
   fileListEditKey,
   resolveShowHiddenFiles,
+  resolveFileSort,
+  type FileListSort,
   type FileSortKey,
-  type SortDirection,
 } from "@/utils/fileBrowserNav";
 import { resolveFeatureEnabled } from "@/utils/featureFlags";
 import { fileManagerActionLabel, getPlatform, isMac } from "@/utils/platform";
@@ -1365,10 +1366,6 @@ export function FileBrowser() {
   });
   const openAttributeDialog = attributeDialogs.open;
   const [moveToRequest, setMoveToRequest] = useState<MoveToRequest | null>(null);
-  const [sort, setSort] = useState<{ key: FileSortKey; dir: SortDirection }>({
-    key: "name",
-    dir: "asc",
-  });
   const [filterQuery, setFilterQuery] = useState("");
 
   // Persisted show/hide toggle for hidden (dot-prefixed) entries.
@@ -1378,6 +1375,14 @@ export function FileBrowser() {
     resolveShowHiddenFiles(s.layoutConfig.showHiddenFiles)
   );
   const updateLayoutConfig = useAppStore((s) => s.updateLayoutConfig);
+  // The sort lives next to it (#10180), so it survives leaving the Files view
+  // (which unmounts the browser) and a restart; absent sorts by name.
+  const savedSort = useAppStore((s) => s.layoutConfig.fileBrowserSort);
+  const sort = useMemo(() => resolveFileSort(savedSort), [savedSort]);
+  const setSort = useCallback(
+    (next: FileListSort) => updateLayoutConfig({ fileBrowserSort: next }),
+    [updateLayoutConfig]
+  );
 
   // Hidden filter first, then sort, then the text filter — shared with the
   // transfer view's panes (#6643); the single source of order for both the
@@ -1521,9 +1526,12 @@ export function FileBrowser() {
     navigateToCwd();
   }, [rememberCurrentFolder, navigateToCwd, cwdTarget, currentPath]);
 
-  const toggleSort = useCallback((key: FileSortKey) => {
-    setSort((prev) => nextFileSort(prev, key));
-  }, []);
+  const toggleSort = useCallback(
+    (key: FileSortKey) => {
+      setSort(nextFileSort(sort, key));
+    },
+    [sort, setSort]
+  );
 
   const bookmarkScope = useFileBookmarkScope(mode, sessionFileBrowserId);
   // Move to… lists other folders on the browsed side for its picker (#10184).
