@@ -124,6 +124,29 @@ const SESSION = "rd-session";
 const HOST = "desk.example";
 const TAB = id("remote-desktop-tab");
 const DESKTOP: MockDesktop = { width: 1280, height: 720 };
+
+/**
+ * #10075: a last-attempt cause in a centred overlay sits in the overlay's
+ * column — centred under the headline, no wider than the connect screen's
+ * hint (520 px) — with its Details centred under it.
+ */
+async function expectCauseCentred(page: Page, causeTestId: string): Promise<void> {
+  const cause = page.locator(id(causeTestId));
+  const heading = cause
+    .locator("xpath=ancestor::*[contains(@class, 'ui-content-overlay')][1]")
+    .locator(".ui-content-overlay__heading");
+  const summary = cause.locator(".ui-disclosure__summary");
+  const [c, h, s] = await Promise.all([
+    cause.boundingBox(),
+    heading.boundingBox(),
+    summary.boundingBox(),
+  ]);
+  if (!c || !h || !s) throw new Error(`${causeTestId}: cause, heading or Details not laid out`);
+  const mid = (b: { x: number; width: number }) => b.x + b.width / 2;
+  expect(c.width).toBeLessThanOrEqual(520);
+  expect(Math.abs(mid(c) - mid(h))).toBeLessThanOrEqual(2);
+  expect(Math.abs(mid(s) - mid(h))).toBeLessThanOrEqual(2);
+}
 const TWO_MONITORS: MockDesktop = { width: 2560, height: 720, monitors: 2 };
 
 /** A file route over SSH to the desktop's own host. */
@@ -816,6 +839,7 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(
           page.locator(id("remote-desktop-reconnect-last-attempt-reason"))
         ).toContainText("Last attempt:");
+        await expectCauseCentred(page, "remote-desktop-reconnect-last-attempt-reason");
         await expect(page.locator(id("remote-desktop-retry-now"))).toBeVisible();
         await expect(page.locator(id("remote-desktop-stop-reconnecting"))).toBeVisible();
         await shoot(page, "reconnecting");
@@ -925,6 +949,7 @@ for (const win of CAPTURE_WINDOWS) {
         const lastError = page.locator(id("remote-desktop-ended-last-error"));
         await expect(lastError).toContainText("nothing is accepting connections on this port");
         await expect(lastError.locator(id("terminal-connection-error-details"))).toBeVisible();
+        await expectCauseCentred(page, "remote-desktop-ended-last-error");
         await expect(page.locator(id("remote-desktop-ended-edit"))).toBeVisible();
         await expect(page.locator(id("remote-desktop-reconnect"))).toBeFocused();
         await shoot(page, "session-ended-gave-up");

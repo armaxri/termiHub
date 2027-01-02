@@ -7,6 +7,7 @@ import { buildCommands } from "./commands";
 import { parseKeybindingEnvelope } from "./keybindingIo";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  DEFAULT_BINDINGS,
   clearOverrides,
   formatBindingForDisplay,
   formatComboForDisplay,
@@ -186,5 +187,20 @@ describe("display formatting (#4598)", () => {
     expect(getActionAccelerator("toggle-sidebar")).toBe("Shift+Cmd+B");
     expect(getOverrides()).toEqual(stored);
     expect(JSON.stringify(getOverrides())).toBe(JSON.stringify(stored));
+  });
+});
+
+describe("the editor-save binding (#10066)", () => {
+  it('is called "Save", since it saves every editor tab, not only files', () => {
+    const binding = DEFAULT_BINDINGS.find((b) => b.action === "editor-save");
+    expect(binding?.label).toBe("Save");
+    // The old name still finds it in the palette and the Keyboard search.
+    expect(binding?.formerLabels).toContain("Save file");
+  });
+
+  it("keeps its id, so a stored rebind still applies", () => {
+    setOverrides([{ action: "editor-save", key: "Ctrl+Alt+K" }]);
+    expect(getOverrides().map((o) => o.action)).toEqual(["editor-save"]);
+    expect(getActionAccelerator("editor-save")).toMatch(/K$/);
   });
 });

@@ -355,7 +355,7 @@ class TestThemeGrades(
 
 
 def _received(stats: str | None) -> int:
-    m = re.search(r"Received:\s*(\d+)", stats or "")
+    m = re.search(r"(\d+)\s+received", stats or "")
     return int(m.group(1)) if m else 0
 
 

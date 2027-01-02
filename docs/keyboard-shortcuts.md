@@ -924,7 +924,9 @@ these ship without a key: bind one in **Settings → Keyboard**.
 ## File editor keys
 
 While a file editor has focus, these keys save the file and open Monaco's
-find, replace and go-to-line boxes. They are app shortcuts: the command palette
+find, replace and go-to-line boxes. **Save** saves whichever editor is open,
+so the same key also saves a connection, tunnel, file server or workspace
+editor tab. They are app shortcuts: the command palette
 lists them while a file editor tab is active, the editor's right-click menu
 shows them, and **Settings → Keyboard → File editor** rebinds them. They work
 only inside a file editor, so a focused terminal keeps
@@ -935,7 +937,7 @@ accident; bind one in Settings if you want it.
 
 | Action          | macOS                                         | Windows / Linux              |
 | --------------- | --------------------------------------------- | ---------------------------- |
-| Save file       | <kbd>Cmd</kbd>+<kbd>S</kbd>                   | <kbd>Ctrl</kbd>+<kbd>S</kbd> |
+| Save            | <kbd>Cmd</kbd>+<kbd>S</kbd>                   | <kbd>Ctrl</kbd>+<kbd>S</kbd> |
 | Find in file    | <kbd>Cmd</kbd>+<kbd>F</kbd>                   | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
 | Replace in file | <kbd>Option</kbd>+<kbd>Cmd</kbd>+<kbd>F</kbd> | <kbd>Ctrl</kbd>+<kbd>H</kbd> |
 | Go to line…     | <kbd>Ctrl</kbd>+<kbd>G</kbd>                  | <kbd>Ctrl</kbd>+<kbd>G</kbd> |

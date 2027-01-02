@@ -234,7 +234,7 @@ describe("ProcessTablePanel — host query, filter, cap, held order (#9208)", ()
     listProcesses.mockResolvedValue(listing(small));
     await render();
     await act(async () => {
-      (byTestId("process-kill-2") as HTMLButtonElement).focus();
+      (byTestId("process-row-2") as HTMLElement).focus();
     });
     listProcesses.mockResolvedValue(listing([proc(2, "b", 90, 1), proc(1, "a", 5, 1)]));
     await act(async () => {
