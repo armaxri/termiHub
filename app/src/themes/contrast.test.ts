@@ -466,6 +466,9 @@ describe("solarized link and status colours (WCAG 2.2 AA, #5399)", () => {
   const TEXT_SURFACES = ["bgPrimary", "bgSecondary", "sidebarBg", "bgDropdown"] as const;
   const DOT_SURFACES = ["bgPrimary", "bgSecondary", "sidebarBg"] as const;
   const FOCUS_SURFACES = ["bgPrimary", "bgTertiary"] as const;
+  // #10290: the red is also the outlined danger button's label on bgTertiary
+  // (bgHover when hovered), so its nudge counts those surfaces too.
+  const ERROR_SURFACES = [...TEXT_SURFACES, "bgTertiary", "bgHover"] as const;
   type Key = keyof typeof solarizedDarkTheme.colors;
   // [token, canonical hue, minimum ratio, surfaces]
   const ROLES: [Key, string, number, readonly Key[]][] = [
@@ -473,7 +476,7 @@ describe("solarized link and status colours (WCAG 2.2 AA, #5399)", () => {
     ["textLink", SOLARIZED_PALETTE.blue, LINK_MIN, TEXT_SURFACES],
     ["textAccent", SOLARIZED_PALETTE.blue, AA_NORMAL_TEXT, TEXT_SURFACES],
     ["colorInfo", SOLARIZED_PALETTE.blue, AA_NORMAL_TEXT, TEXT_SURFACES],
-    ["colorError", SOLARIZED_PALETTE.red, AA_NORMAL_TEXT, TEXT_SURFACES],
+    ["colorError", SOLARIZED_PALETTE.red, AA_NORMAL_TEXT, ERROR_SURFACES],
     ["colorWarning", SOLARIZED_PALETTE.yellow, AA_NORMAL_TEXT, TEXT_SURFACES],
     // #5639: success starts from green rotated clear of the warning yellow.
     ["colorSuccess", SOLARIZED_SUCCESS_GREEN, AA_NORMAL_TEXT, TEXT_SURFACES],
@@ -1266,6 +1269,22 @@ describe("text on the filled danger button (WCAG 2.2 AA, #6247)", () => {
     const { bgPrimary, colorError } = theme.colors;
     it(`${theme.id} bgPrimary (${bgPrimary}) meets AA on colorError (${colorError})`, () => {
       expect(contrastRatio(bgPrimary, colorError)).toBeGreaterThanOrEqual(AA_NORMAL_TEXT);
+    });
+  }
+});
+
+/**
+ * The outlined danger button (#10290): its label is `--color-error` on
+ * `--bg-tertiary` (the dialog footer's button fill), `--bg-hover` on hover,
+ * 13px normal, so SC 1.4.3's 4.5:1 applies on every built-in theme. The light
+ * red used to measure 4.46:1 on #e8e8e8.
+ */
+describe("text on the outlined danger button (WCAG 2.2 AA, #10290)", () => {
+  for (const theme of BUILT_IN_THEMES) {
+    const { bgTertiary, bgHover, colorError } = theme.colors;
+    it(`${theme.id} colorError (${colorError}) meets AA on bgTertiary and bgHover`, () => {
+      expect(contrastRatio(colorError, bgTertiary)).toBeGreaterThanOrEqual(AA_NORMAL_TEXT);
+      expect(contrastRatio(colorError, bgHover)).toBeGreaterThanOrEqual(AA_NORMAL_TEXT);
     });
   }
 });
