@@ -1284,15 +1284,16 @@ its window to the front; it is found by its title or its connection's name. A sa
 is already open, in this window or another, here or on a remote agent, is listed once, as its
 connection's row: Enter goes to its tab instead of opening a second session, the row says where,
 and `Alt+Enter` (or `Alt`+click) opens another session. **Open tabs** then lists only the tabs
-that have no saved connection. A workspace's `Alt+Enter` opens it in a new window; on any other row
-`Alt+Enter` does nothing. **Go to tab…** opens the palette on every open tab; it is
+that have no saved connection. A workspace's `Alt+Enter` opens it in a new window, and a service's
+lists its other actions; on any other row `Alt+Enter` does nothing. **Go to tab…** opens the palette on every open tab; it is
 unbound by default, so bind it under **Settings → Keyboard** if you use it often.
 
 **Services** finds each SSH tunnel and file server by its name, with its kind's icon: start, retry
 or stop it, copy its address while it runs, show its Activity or edit it. Each row leads with the
-service's name and ends with what it does ("Shop · Start · Service"). Without a search, a service
-shows one row, its start, stop or retry; typing its name lists its other actions, and typing the verb
-("stop shop") finds the action. **Remote agents** work the same way: one row per agent, whose
+service's name and ends with what it does ("Shop · Start · Service"). A service has one row, with
+or without a search, like a connection: Enter runs its lead step (start, stop, retry or the step
+that fixes it), and `Alt+Enter` (or `Alt`+click) lists its other actions, such as **Show activity**
+and **Edit**. Typing the verb ("edit shop") makes that action the row. **Remote agents** work the same way: one row per agent, whose
 Enter does what its row in the sidebar offers, and a search for its name lists **New shell
 session**, **Disconnect** and **Edit**. The ways to make a new service follow **New service…**,
 then **Stop all services**.

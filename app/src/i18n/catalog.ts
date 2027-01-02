@@ -2150,6 +2150,8 @@ const en = {
   "service.palette.does.copyAddress": "Copy address",
   "service.palette.does.activity": "Show activity",
   "service.palette.does.edit": "Edit",
+  // Alt+Enter on a service's row lists its other actions (#10108).
+  "service.palette.moreActions": "{key}: more actions",
   // ── The one sidebar search and no-results state (#7904) ──────────────
   "sidebar.search.placeholder": "Search {things}",
   "sidebar.search.clear": "Clear search",

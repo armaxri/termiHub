@@ -47,15 +47,27 @@ function subjectKind(entry: Extract<PaletteEntry, { kind: "command" }>): string 
   return entry.agent ? t("agent.palette.kind") : undefined;
 }
 
-/** The "Alt+Enter: new session" hint of a row with an open tab (#7930). */
-function NewSessionHint({ id, entryKey }: { id: string; entryKey: string }) {
+/**
+ * The Alt+Enter hint of a row with a second action: "Alt+Enter: new session"
+ * on a connection with an open tab (#7930), "Alt+Enter: more actions" on a
+ * service (#10108).
+ */
+function NewSessionHint({
+  id,
+  entryKey,
+  text = `${NEW_SESSION_KEY}: new session`,
+}: {
+  id: string;
+  entryKey: string;
+  text?: string;
+}) {
   return (
     <span
       id={id}
       className="command-palette__accelerator command-palette__another"
       data-testid={`command-palette-another-${entryKey}`}
     >
-      {`${NEW_SESSION_KEY}: new session`}
+      {text}
     </span>
   );
 }
@@ -108,7 +120,14 @@ export function PaletteOptionTrail({
           target={entry.does}
           kind={subjectKind(entry)}
           accelerator={
-            entry.accelerator ? (
+            anotherId && entry.moreActions ? (
+              // A service's other actions, as a connection's other session (#10108).
+              <NewSessionHint
+                id={anotherId}
+                entryKey={entry.key}
+                text={tf("service.palette.moreActions", { key: NEW_SESSION_KEY })}
+              />
+            ) : entry.accelerator ? (
               <span className="command-palette__accelerator">{entry.accelerator}</span>
             ) : null
           }

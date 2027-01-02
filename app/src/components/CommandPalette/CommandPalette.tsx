@@ -46,13 +46,15 @@ export function CommandPalette(): React.ReactElement {
   const setOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const paletteQuery = usePaletteQuery(open);
   const { query, setQuery, mode, setMode, escapeGoesBack, goBack } = paletteQuery;
-  const { entries, runTarget } = usePaletteEntries(mode, open);
+  const { serviceActionsOf, openServiceActions } = paletteQuery;
+  const { entries, runTarget } = usePaletteEntries(mode, open, serviceActionsOf);
   const { activate, insecureFtpDialog } = usePaletteActivate({
     mode,
     entries,
     runTarget,
     setMode,
     setQuery,
+    openServiceActions,
   });
   const { sections, results } = usePaletteSections(entries, paletteQuery);
   const fallbacks = usePaletteFallbacks(mode, query);
