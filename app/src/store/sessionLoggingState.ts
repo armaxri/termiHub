@@ -15,6 +15,12 @@ export interface SessionLogInfo {
    * `undefined` while writes succeed. Output after a failure is missing.
    */
   writeError?: string;
+  /**
+   * When writes to the transcript first failed (epoch ms), kept after writes
+   * recover (#10113): output printed meanwhile is missing from the file, so
+   * the stop toast says the saved log has a gap.
+   */
+  missingSince?: number;
 }
 
 interface SessionLoggingStore {
@@ -75,11 +81,16 @@ export const useSessionLoggingStore = create<SessionLoggingStore>((set) => ({
       const same =
         s.sessions.has(sessionId) &&
         known?.path === status.path &&
-        known?.writeError === status.writeError;
+        known?.writeError === status.writeError &&
+        known?.missingSince === status.missingSince;
       if (same) return s;
       const sessions = s.sessions.has(sessionId) ? s.sessions : new Set(s.sessions).add(sessionId);
       const info = new Map(s.info);
-      info.set(sessionId, { path: status.path, writeError: status.writeError });
+      info.set(sessionId, {
+        path: status.path,
+        writeError: status.writeError,
+        missingSince: status.missingSince,
+      });
       return { sessions, info };
     }),
 }));

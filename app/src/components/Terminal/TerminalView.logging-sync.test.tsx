@@ -309,7 +309,7 @@ describe("TerminalView — stopping logging across tabs (#5172)", () => {
     expect(toast.success).toHaveBeenCalledTimes(2);
     expect(vi.mocked(toast.success).mock.calls[0][0]).toBe("Saved the session log “session.log”");
     expect(toast.error).toHaveBeenCalledTimes(1);
-    expect(toast.error).toHaveBeenCalledWith("Couldn't stop logging — disk full");
+    expect(vi.mocked(toast.error).mock.calls[0][0]).toBe("Couldn't stop logging — disk full");
 
     // t3 (still focused) stopped; the indicator now follows each tab's real state.
     expect(pressed()).toBe("false");
@@ -356,7 +356,9 @@ describe("TerminalView — stopping logging across tabs (#5172)", () => {
     await clickToggle();
 
     // Named after the terminal, as an automatic start's failure is (#10113).
-    expect(toast.error).toHaveBeenCalledWith("Couldn't start logging “Tab t1” — no permission");
+    expect(vi.mocked(toast.error).mock.calls[0][0]).toBe(
+      "Couldn't start logging “Tab t1” — no permission"
+    );
     expect(pressed()).toBe("false");
   });
 });

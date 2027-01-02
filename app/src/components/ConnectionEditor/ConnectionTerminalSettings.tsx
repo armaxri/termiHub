@@ -340,30 +340,24 @@ export function ConnectionTerminalSettings({ options, onChange }: ConnectionTerm
       >
         <Toggle
           checked={options.logToFile ?? false}
-          onCheckedChange={(v) =>
-            onChange({
-              ...options,
-              logToFile: v || undefined,
-              // Drop the timestamp sub-option when logging is turned off so the
-              // connection does not persist a dangling override.
-              logTimestamps: v ? options.logTimestamps : undefined,
-            })
-          }
+          // Timestamp each line stays: it applies to manual logs too (#10113).
+          onCheckedChange={(v) => onChange({ ...options, logToFile: v || undefined })}
           aria-label="Log session output"
           data-testid="connection-log-to-file"
         />
       </SettingsField>
 
-      {options.logToFile ? (
-        <SettingsField label="Timestamp each line" hint="Prefix each logged line with a timestamp.">
-          <Toggle
-            checked={options.logTimestamps ?? false}
-            onCheckedChange={(v) => onChange({ ...options, logTimestamps: v || undefined })}
-            aria-label="Timestamp each line"
-            data-testid="connection-log-timestamps"
-          />
-        </SettingsField>
-      ) : null}
+      <SettingsField
+        label="Timestamp each line"
+        hint="Prefix each logged line with a timestamp, in manual and automatic logs alike."
+      >
+        <Toggle
+          checked={options.logTimestamps ?? false}
+          onCheckedChange={(v) => onChange({ ...options, logTimestamps: v || undefined })}
+          aria-label="Timestamp each line"
+          data-testid="connection-log-timestamps"
+        />
+      </SettingsField>
 
       <SettingsField
         label="Cursor blink"

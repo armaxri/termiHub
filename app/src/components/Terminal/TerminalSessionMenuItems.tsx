@@ -85,7 +85,9 @@ export function TerminalSessionMenuItems({ tab, live }: TerminalSessionMenuItems
     {
       onToggleLogging: () => {
         if (sessionId === null) return;
-        void (logging ? stopSessionLogging(sessionId) : startSessionLogging(sessionId));
+        void (logging
+          ? stopSessionLogging(sessionId)
+          : startSessionLogging(sessionId, { tabId: tab.id, name: tab.title }));
       },
       onToggleRecording: () => {
         const store = useAppStore.getState();
