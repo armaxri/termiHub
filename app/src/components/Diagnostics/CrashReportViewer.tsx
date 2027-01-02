@@ -25,7 +25,8 @@ import "./Diagnostics.css";
  *
  * The title names when the crash happened and a line above the text names the
  * build that crashed (#8573), both read from the report's header through
- * {@link crashReportMeta}, the same reading the Settings list uses.
+ * {@link crashReportMeta}, the same reading the Settings list uses. An agent's
+ * report also names its agent in the title (#10171).
  *
  * Opened on an agent's list (#9170, the agent menu's and the palette's "Crash
  * reports…"), it lists that agent's reports; a report viewed from there
@@ -93,6 +94,11 @@ export function CrashReportViewer() {
   const meta = reportName ? crashReportMeta(reportName, text) : null;
   const when = reportName && meta?.time ? crashReportLabel(reportName, meta) : null;
   const build = meta ? crashReportBuild(meta) : null;
+  // An agent's report names its agent in the title (#10171), whether it was
+  // opened from the agent's list or from its crash notice.
+  const reportAgentName = agentId
+    ? (remoteAgents.find((a) => a.id === agentId)?.name ?? agentId)
+    : null;
 
   const handleReport = () => {
     closeAll();
@@ -141,7 +147,7 @@ export function CrashReportViewer() {
       open={name !== null || agentReport !== null}
       onOpenChange={(open) => !open && close()}
       size="lg"
-      title={when ? `Crash report — ${when}` : "Crash report"}
+      title={["Crash report", reportAgentName, when].filter(Boolean).join(" — ")}
       description={
         agentReport
           ? "A crash report from a connected agent, redacted again on this computer"

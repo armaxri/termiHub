@@ -86,7 +86,7 @@ function AgentRows({ agent, name, excluded, onToggle, onView }: AgentRowsProps) 
   if (status !== null) {
     return (
       <li className="diagnostics__row" data-testid={`diagnostics-agent-${agent.agentId}`}>
-        <BreakableToken className="diagnostics__name" text={name} />
+        <BreakableToken className="diagnostics__agent-name" text={name} />
         <span className="diagnostics__meta">{status}</span>
       </li>
     );
