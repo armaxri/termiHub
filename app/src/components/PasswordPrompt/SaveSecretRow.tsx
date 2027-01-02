@@ -8,6 +8,7 @@ import {
   storageOffPromptText,
 } from "@/utils/credentialStorageCopy";
 import { credentialStorageNeedsChoice } from "@/utils/credentialStorageChoice";
+import { t } from "@/i18n/catalog";
 
 /** Which of the three save-row states a secret prompt shows (#8651). */
 export interface SaveSecretRowState {
@@ -33,6 +34,34 @@ export function useSaveSecretRowState(allowSave = true): SaveSecretRowState {
   const showChoose = credentialStorageNeedsChoice(status) && allowSave;
   const showStorageOff = status?.mode === "none" && allowSave && !showChoose;
   return { showSave, showChoose, showStorageOff, saveable: showSave || showChoose };
+}
+
+/**
+ * The Save box's label and hint for a connect secret (#10245; same look = same
+ * implementation): the connect prompt and the terminal re-entry overlay both
+ * read them here. `replacing` means a saved secret exists and the box replaces
+ * it; the label says that, so the hint says only when (#10237).
+ */
+export function saveSecretCopy(
+  secretNoun: "password" | "passphrase",
+  replacing: boolean
+): { label: string; hint: string } {
+  const passphrase = secretNoun === "passphrase";
+  if (replacing) {
+    return passphrase
+      ? {
+          label: t("passwordPrompt.replace.passphrase"),
+          hint: t("passwordPrompt.replace.passphraseHint"),
+        }
+      : {
+          label: t("passwordPrompt.replace.password"),
+          hint: t("passwordPrompt.replace.passwordHint"),
+        };
+  }
+  return {
+    label: passphrase ? t("passwordPrompt.save.passphrase") : t("passwordPrompt.save.password"),
+    hint: t("passwordPrompt.save.hint"),
+  };
 }
 
 export interface SaveSecretRowProps {

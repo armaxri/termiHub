@@ -15,7 +15,7 @@ import "./PasswordPrompt.css";
 import { isImeComposing } from "@/utils/imeComposition";
 import { t, tf } from "@/i18n/catalog";
 import { openCredentialStorageSetup } from "@/components/CredentialStorage/openCredentialStorageSetup";
-import { SaveSecretRow, useSaveSecretRowState } from "./SaveSecretRow";
+import { SaveSecretRow, saveSecretCopy, useSaveSecretRowState } from "./SaveSecretRow";
 import { PromptConnectionLine, PromptNotice, PromptQueueLine } from "./PromptContext";
 import { isUnencryptedTransport } from "@/utils/unencryptedSession";
 import { countOf } from "@/utils/joinWords";
@@ -208,16 +208,7 @@ export function PasswordPrompt() {
   const emptyReason = isPassphrase
     ? t("passwordPrompt.emptyReason.passphrase")
     : t("passwordPrompt.emptyReason.password");
-  const saveLabel = savedRejected
-    ? t(isPassphrase ? "passwordPrompt.replace.passphrase" : "passwordPrompt.replace.password")
-    : t(isPassphrase ? "passwordPrompt.save.passphrase" : "passwordPrompt.save.password");
-  const saveHint = savedRejected
-    ? t(
-        isPassphrase
-          ? "passwordPrompt.replace.passphraseHint"
-          : "passwordPrompt.replace.passwordHint"
-      )
-    : t("passwordPrompt.save.hint");
+  const { label: saveLabel, hint: saveHint } = saveSecretCopy(secretNoun, !!savedRejected);
 
   const [password, setPassword] = useState("");
   // The box starts as the connection's own Save choice (#6963).

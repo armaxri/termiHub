@@ -388,9 +388,23 @@ describe("authFailed overlay — credential re-entry", () => {
     await renderAuthFailedOverlay(tabId);
     click("terminal-credential-reentry-open-btn");
     expect(q("terminal-credential-reentry-save-label")?.textContent).toBe("Replace saved password");
+    // The connect prompt's words, from the same source (#10245).
     expect(q("terminal-credential-reentry-save-hint")?.textContent).toBe(
-      "The saved password is kept. Ticked, it is replaced once this one connects."
+      "Replaced once this password connects."
     );
+  });
+
+  it("a saved key passphrase's box reads as the connect prompt's (#10245)", async () => {
+    const tabId = sshTab({ ...KEY, savePassword: true }, { connectionId: "conn-1" });
+    await renderAuthFailedOverlay(tabId);
+    click("terminal-credential-reentry-open-btn");
+    expect(q("terminal-credential-reentry-save-label")?.textContent).toBe(
+      "Replace saved passphrase"
+    );
+    expect(q("terminal-credential-reentry-save-hint")?.textContent).toBe(
+      "Replaced once this passphrase connects."
+    );
+    expect(q("terminal-credential-reentry-form")?.textContent).not.toMatch(/kept/i);
   });
 
   it("does not offer re-entry for a plain (non-auth) failure", async () => {

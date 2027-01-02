@@ -1056,6 +1056,43 @@ test("the re-entry form says passwords aren't saved when storage is off", async 
   await shoot(page, "ssh-password-reentry-storage-off", testInfo);
 });
 
+// #10245: a saved password's re-entry box reads as the connect prompt's
+// "Replace saved password", with its hint, from the same source.
+test("the re-entry form of a saved password says when it is replaced", async ({
+  page,
+}, testInfo) => {
+  await boot(page, undefined, {
+    credentialStore: { mode: "os_keychain", status: "unlocked", storageChosen: true },
+  });
+  await page.evaluate(() => {
+    window.__VISUAL_HOLD_CONNECT__ = false;
+  });
+  await openTab(
+    page,
+    "rejected.example",
+    {
+      type: "ssh",
+      config: {
+        host: "rejected.example",
+        port: 22,
+        username: "admin",
+        authMethod: "password",
+        savePassword: true,
+      },
+    },
+    "conn-rejected"
+  );
+  await page.locator(`${OVERLAY} [data-testid=terminal-credential-reentry-open-btn]`).click();
+  await expect(
+    page.locator(`${OVERLAY} [data-testid=terminal-credential-reentry-save-label]`)
+  ).toHaveText("Replace saved password");
+  await expect(
+    page.locator(`${OVERLAY} [data-testid=terminal-credential-reentry-save-hint]`)
+  ).toHaveText("Replaced once this password connects.");
+  await expect(page.locator(OVERLAY)).not.toContainText("kept");
+  await shoot(page, "ssh-password-reentry-replace", testInfo);
+});
+
 // #7075: a rejected key names its likely cause (the public key is not in the
 // server's authorized_keys) and offers Copy public key, on the overlay and in
 // the re-entry form, and Install on server… beside it (#10127).

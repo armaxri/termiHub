@@ -10,7 +10,11 @@ import {
   type CredentialReentryInput,
   type CredentialReentryTarget,
 } from "@/utils/credentialReentry";
-import { SaveSecretRow, useSaveSecretRowState } from "@/components/PasswordPrompt/SaveSecretRow";
+import {
+  SaveSecretRow,
+  saveSecretCopy,
+  useSaveSecretRowState,
+} from "@/components/PasswordPrompt/SaveSecretRow";
 import { openCredentialStorageSetup } from "@/components/CredentialStorage/openCredentialStorageSetup";
 import { CopyPublicKeyAction } from "./CopyPublicKeyAction";
 import "./CredentialReentry.css";
@@ -129,18 +133,8 @@ function CredentialReentryForm({
   // A connection that saves its secret had the rejected one saved: the box
   // replaces it, as the connect prompt's "Replace saved password" does.
   const replacing = showSave && target.saveDefault;
-  const saveLabel = replacing
-    ? isKey
-      ? t("credentialReentry.replace.passphrase")
-      : t("credentialReentry.replace.password")
-    : isKey
-      ? t("credentialReentry.save.passphrase")
-      : t("credentialReentry.save.password");
-  const saveHint = replacing
-    ? isKey
-      ? t("credentialReentry.replace.passphraseHint")
-      : t("credentialReentry.replace.passwordHint")
-    : t("credentialReentry.save.hint");
+  // The connect prompt's words, from the same source (#10245).
+  const { label: saveLabel, hint: saveHint } = saveSecretCopy(secretNoun, replacing);
 
   return (
     <form className="credential-reentry" data-testid="terminal-credential-reentry-form">
