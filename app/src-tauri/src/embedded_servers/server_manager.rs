@@ -1661,9 +1661,12 @@ mod tests {
 
         config.server_type = ServerType::Tftp;
         config.port = 69;
-        let reason = server_bind_reason(&config, &Error::from_raw_os_error(13));
+        // EACCES is raw error 13 only on unix; Windows maps 13 to something else.
         #[cfg(unix)]
-        assert!(reason.expect("a cause").free_port.expect("a port") >= 8069);
+        {
+            let reason = server_bind_reason(&config, &Error::from_raw_os_error(13));
+            assert!(reason.expect("a cause").free_port.expect("a port") >= 8069);
+        }
 
         config.bind_host = "192.168.1.20".into();
         config.port = 8080;
