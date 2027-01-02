@@ -627,3 +627,100 @@ describe("FileMoveConflictDialog in-place replace warning (#9214, #9741)", () =>
     });
   });
 });
+
+describe("FileMoveConflictDialog names the folder, not its path (#10185)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  const DEEP = "/Users/visual/work/product-run/20261217T111746Z/shots/transfer";
+  /** How many times `text` appears in the dialog: the full path only once, on its own line. */
+  const count = (text: string) => dialog().textContent!.split(text).length - 1;
+  const pathLine = () =>
+    dialog().querySelector('[data-testid="file-move-conflict-path"]') as HTMLElement | null;
+
+  it("names only the destination folder in an upload's sentence and shows the path once below", () => {
+    render(
+      <FileMoveConflictDialog
+        pending={{
+          kind: "write",
+          verb: "Copy",
+          destDir: DEEP,
+          name: "report.txt",
+          conflicts: ["report.txt"],
+          keepBothName: "report (1).txt",
+        }}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    expect(dialog().textContent).toContain(
+      "“report.txt” already exists in “transfer”. Replace it or keep both as “report (1).txt”?"
+    );
+    expect(count(DEEP)).toBe(1);
+    expect(pathLine()?.textContent).toBe(DEEP);
+    expect(pathLine()?.classList.contains("file-dialog-path")).toBe(true);
+  });
+
+  it("names only the folder in a move's sentence", () => {
+    const pending: PendingFileMoveConflict = {
+      entries: [],
+      operation: "copy",
+      destDir: DEEP,
+      conflicts: ["a.txt"],
+    };
+    render(<FileMoveConflictDialog pending={pending} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    expect(dialog().textContent).toContain("“a.txt” already exists in “transfer”. Replace it?");
+    expect(pathLine()?.textContent).toBe(DEEP);
+  });
+
+  it("names only the folder in the multi-item question", () => {
+    render(
+      <FileMoveConflictDialog
+        pending={{ ...batch, destDir: "/srv/app" }}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+        onBatchAnswer={vi.fn()}
+      />
+    );
+    expect(dialog().textContent).toContain(
+      "2 of 3 items already exist in “app”: “a.txt”, “b.txt”."
+    );
+    expect(pathLine()?.textContent).toBe("/srv/app");
+  });
+
+  it("names only the folder when the folder could not be checked", () => {
+    render(
+      <FileMoveConflictDialog
+        pending={{ ...perItem, batch: undefined, destDir: DEEP, conflicts: null }}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    expect(dialog().textContent).toContain("Could not check “transfer” for existing items.");
+    expect(pathLine()?.textContent).toBe(DEEP);
+  });
+
+  it("names only the folder in a per-item prompt of a batch", () => {
+    render(
+      <FileMoveConflictDialog
+        pending={{ ...perItem, destDir: DEEP }}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+        onBatchAnswer={vi.fn()}
+      />
+    );
+    expect(dialog().textContent).toContain(
+      "Conflict 1 of 2. “notes.txt” already exists in “transfer”."
+    );
+    expect(pathLine()?.textContent).toBe(DEEP);
+  });
+});
