@@ -6,7 +6,8 @@
  * external-change banners (#8663): changed on the server, deleted or moved, and
  * a reload that failed, and the binary-file pane (#8661), and the editor's
  * other states on the shared EmptyState card and PaneNotice (#8665): loading,
- * the large-file guard, grew too large, read-only (sudo and copy routes),
+ * the large-file guard, grew too large (clean, and with unsaved edits as the
+ * shared conflict, #10111), read-only (sudo and copy routes),
  * encoding, FTP, line endings and several notices stacked in order. The
  * layout is audited and a screenshot of each lands in
  * `test-results/screens/remote-editor-safety/`.
@@ -19,6 +20,7 @@ import { join } from "node:path";
 import { expect, test } from "./visualTest";
 
 import { auditLayout } from "./layoutAudit";
+import { parkPointer } from "./parkPointer";
 import { meaningTone } from "./meaningTone";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
@@ -129,12 +131,24 @@ const STATES = [
   {
     state: "large-file",
     shows: id("file-editor-large-file-guard"),
-    text: ["This file is large", "access.log is", "Open anyway", "Download", "Close tab"],
+    text: ["This file is large", "access.log is", "Download", "Open anyway", "Close tab"],
   },
   {
     state: "large-reload",
     shows: id("file-editor-large-reload-banner"),
     text: ["This file grew to", "on build.example.com", "Reload anyway"],
+  },
+  {
+    state: "large-reload-dirty",
+    shows: id("file-editor-disk-changed-banner"),
+    // The shared conflict, with the size in its subheading (#10111).
+    text: [
+      "This file changed on build.example.com",
+      "It is now 50.0 MB; reloading may freeze the editor.",
+      "Compare",
+      "Reload from build.example.com",
+      "Keep my changes",
+    ],
   },
   {
     state: "read-only",
@@ -202,6 +216,21 @@ for (const viewport of WINDOWS) {
           await expect(page.locator(id("file-editor-binary-close"))).not.toHaveClass(/primary/);
           await expect(page.locator(id("file-editor-error-retry"))).toHaveCount(0);
         }
+        if (state === "large-file") {
+          // The safe route is the primary, Open anyway secondary (#10111).
+          await expect(page.locator(id("file-editor-large-file-download"))).toHaveClass(/primary/);
+          await expect(page.locator(id("file-editor-large-file-open"))).not.toHaveClass(/primary/);
+        }
+        if (state === "large-reload") {
+          // Reload anyway may freeze the editor, so it is never the primary (#10111).
+          await expect(page.locator(id("file-editor-large-reload-anyway"))).not.toHaveClass(
+            /primary/
+          );
+        }
+        if (state === "large-reload-dirty") {
+          // Never a Reload anyway over unsaved edits (#10111).
+          await expect(page.locator(id("file-editor-large-reload-anyway"))).toHaveCount(0);
+        }
         if (state === "save-error") {
           // Reconnect and retry replaces a Retry over the dead link (#8391).
           await expect(page.locator(id("file-editor-save-error-reconnect"))).toHaveClass(/primary/);
@@ -261,6 +290,7 @@ for (const viewport of WINDOWS) {
         expect(issues, JSON.stringify(issues, null, 2)).toEqual([]);
         const box = (await page.locator(shows).boundingBox())!;
         expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+        await parkPointer(page);
         await page.screenshot({
           path: join(DIR, `${state}--${viewport.width}x${viewport.height}--${theme}.png`),
         });

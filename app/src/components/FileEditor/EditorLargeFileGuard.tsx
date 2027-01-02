@@ -24,9 +24,10 @@ export interface EditorLargeFileGuardProps {
 
 /**
  * The view in place of the editor for a file over the large-file threshold,
- * whose contents were not read: Open anyway, the way to the system (Download a
- * remote file, Show a local one in its folder) and Close tab, on the shared
- * empty-state card in the warning tone (#8665).
+ * whose contents were not read: the way to the system (Download a remote file,
+ * Show a local one in its folder) as the primary, then Open anyway and Close
+ * tab, on the shared empty-state card in the warning tone (#8665). The safe
+ * route leads, as on the binary pane (#10111).
  */
 export function EditorLargeFileGuard({
   fileName,
@@ -36,6 +37,24 @@ export function EditorLargeFileGuard({
   onShowInFolder,
   onClose,
 }: EditorLargeFileGuardProps) {
+  // One way to the system, the primary: the safe route leads (#10111).
+  const systemAction = onDownload
+    ? {
+        label: "Download",
+        icon: <Download size={ICON_SIZE.sm} />,
+        onClick: onDownload,
+        tooltip: "Download it to open it with an app on this computer",
+        testId: "file-editor-large-file-download",
+      }
+    : onShowInFolder
+      ? {
+          label: "Show in folder",
+          icon: <FolderOpen size={ICON_SIZE.sm} />,
+          onClick: onShowInFolder,
+          tooltip: "Show it in its folder to open it with another app",
+          testId: "file-editor-large-file-show-folder",
+        }
+      : null;
   return (
     <EditorStatePane
       data-testid="file-editor-large-file-guard"
@@ -45,8 +64,20 @@ export function EditorLargeFileGuard({
       description={`${fileName} is ${formatBytes(size)}. Opening it in the editor loads the whole file into memory and may freeze or crash the app.`}
       action={
         <>
+          {systemAction && (
+            <Button
+              variant="primary"
+              size="sm"
+              icon={systemAction.icon}
+              onClick={systemAction.onClick}
+              tooltip={systemAction.tooltip}
+              data-testid={systemAction.testId}
+            >
+              {systemAction.label}
+            </Button>
+          )}
           <Button
-            variant="primary"
+            variant="secondary"
             size="sm"
             icon={<FileEdit size={ICON_SIZE.sm} />}
             onClick={onOpen}
@@ -54,30 +85,6 @@ export function EditorLargeFileGuard({
           >
             Open anyway
           </Button>
-          {onDownload && (
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<Download size={ICON_SIZE.sm} />}
-              onClick={onDownload}
-              tooltip="Download it to open it with an app on this computer"
-              data-testid="file-editor-large-file-download"
-            >
-              Download
-            </Button>
-          )}
-          {onShowInFolder && (
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<FolderOpen size={ICON_SIZE.sm} />}
-              onClick={onShowInFolder}
-              tooltip="Show it in its folder to open it with another app"
-              data-testid="file-editor-large-file-show-folder"
-            >
-              Show in folder
-            </Button>
-          )}
           <Button
             variant="secondary"
             size="sm"

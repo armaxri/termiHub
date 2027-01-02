@@ -24,6 +24,9 @@ export interface LargeReloadNoticeProps {
  * The notice for a file that grew past the large-file threshold outside the
  * editor, so it was not reloaded automatically: Reload anyway, or dismiss and
  * keep the current text. The shared pane notice in the warning tone (#8665).
+ * It shows only while the buffer is clean: with unsaved edits a grown file is
+ * the shared conflict instead (#10111). Reload anyway is secondary, since it
+ * may freeze the editor.
  */
 export function LargeReloadNotice({ size, location, onReload, onDismiss }: LargeReloadNoticeProps) {
   return (
@@ -44,7 +47,7 @@ export function LargeReloadNotice({ size, location, onReload, onDismiss }: Large
       announce="polite"
       actions={
         <Button
-          variant="primary"
+          variant="secondary"
           size="sm"
           icon={<RotateCcw size={ICON_SIZE.sm} />}
           onClick={onReload}

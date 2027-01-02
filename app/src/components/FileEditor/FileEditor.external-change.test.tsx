@@ -4,7 +4,7 @@ import React from "react";
 import { createRoot, Root } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { useAppStore } from "@/store/appStore";
-import { FileEditor } from "./FileEditor";
+import { FileEditor, LARGE_FILE_THRESHOLD_BYTES } from "./FileEditor";
 import type { EditorTabMeta } from "@/types/terminal";
 import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { utf8Base64 } from "@/test/fileBytes";
@@ -391,5 +391,176 @@ describe("FileEditor — external on-disk change reload (#1620)", () => {
     expect(query("file-editor-disk-changed-banner")).not.toBeNull();
     // Edits still preserved.
     expect(currentModelValue).toBe("line one\nmy local edit\n");
+  });
+});
+
+// A file that grows past the large-file threshold outside the editor (#10111)
+// goes through the same protections as any other external change: with
+// unsaved edits it raises the conflict, and nothing replaces or overwrites
+// them without a question.
+describe("FileEditor — external growth past the large-file threshold (#10111)", () => {
+  const GROWN = LARGE_FILE_THRESHOLD_BYTES + 40 * 1024 * 1024;
+  const GROWN_TEXT = "line one\nappended by a logger\n";
+
+  /** Fire a change for a file that is now `GROWN` bytes on disk. */
+  async function fireGrowth(): Promise<void> {
+    mockedInvoke.mockImplementation((cmd) => {
+      if (cmd === "local_stat")
+        return Promise.resolve({
+          name: "notes.txt",
+          path: LOCAL_META.filePath,
+          isDirectory: false,
+          size: GROWN,
+          modified: "",
+          permissions: null,
+          writable: null,
+        });
+      if (cmd === "local_read_file_bytes") return Promise.resolve(utf8Base64(GROWN_TEXT));
+      return Promise.resolve(undefined);
+    });
+    await act(async () => {
+      fileChangeCb?.(registeredWatchId(), LOCAL_META.filePath);
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+    });
+    await flush();
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    useAppStore.setState({ ...useAppStore.getInitialState() });
+    fileChangeCb = null;
+    currentModelValue = "";
+    mockedInvoke.mockImplementation((cmd) => {
+      if (cmd === "local_read_file_bytes") return Promise.resolve(utf8Base64(INITIAL));
+      return Promise.resolve(undefined);
+    });
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+    vi.useRealTimers();
+  });
+
+  it("with unsaved edits, raises the shared conflict with the size caveat, not a Reload anyway", async () => {
+    render();
+    await flush();
+    editContent("line one\nmy local edit\n");
+    await flush();
+
+    const readsBefore = mockedInvoke.mock.calls.filter((c) => c[0] === "local_read_file_bytes");
+    await fireGrowth();
+
+    const banner = query("file-editor-disk-changed-banner");
+    expect(banner, "the shared conflict banner").not.toBeNull();
+    expect(banner!.textContent).toContain("50.0 MB");
+    expect(banner!.textContent).toContain("reloading may freeze the editor");
+    expect(query("file-editor-large-reload-banner")).toBeNull();
+    expect(query("file-editor-large-reload-anyway")).toBeNull();
+    // The edits are kept and the grown file was not read into the buffer.
+    expect(currentModelValue).toBe("line one\nmy local edit\n");
+    const readsAfter = mockedInvoke.mock.calls.filter((c) => c[0] === "local_read_file_bytes");
+    expect(readsAfter.length).toBe(readsBefore.length);
+  });
+
+  it("with unsaved edits, Save asks first through the shared conflict question", async () => {
+    render();
+    await flush();
+    editContent("line one\nmy local edit\n");
+    await flush();
+    await fireGrowth();
+
+    mockedInvoke.mockClear();
+    clickButton("file-editor-save");
+    await flush();
+
+    expect(
+      document.querySelector('[data-testid="file-editor-conflict-save-dialog"]')
+    ).not.toBeNull();
+    expect(mockedInvoke.mock.calls.some((c) => c[0] === "local_write_file")).toBe(false);
+  });
+
+  it("a dismissed grow notice, then edits and Save, asks before overwriting the grown file", async () => {
+    render();
+    await flush();
+    await fireGrowth();
+
+    // Clean buffer: the notice offers Reload anyway as a secondary action.
+    expect(query("file-editor-large-reload-banner")).not.toBeNull();
+    const reloadAnyway = query("file-editor-large-reload-anyway") as HTMLButtonElement;
+    expect(reloadAnyway.className).not.toContain("primary");
+    clickButton("file-editor-large-reload-dismiss");
+    await flush();
+    expect(query("file-editor-large-reload-banner")).toBeNull();
+
+    // The buffer is now behind the file: editing it is a conflict.
+    editContent("line one\nmy local edit\n");
+    await flush();
+    expect(query("file-editor-disk-changed-banner")).not.toBeNull();
+
+    mockedInvoke.mockClear();
+    clickButton("file-editor-save");
+    await flush();
+    expect(
+      document.querySelector('[data-testid="file-editor-conflict-save-dialog"]')
+    ).not.toBeNull();
+    expect(mockedInvoke.mock.calls.some((c) => c[0] === "local_write_file")).toBe(false);
+  });
+
+  it("Reload anyway never replaces edits made while the notice was up", async () => {
+    render();
+    await flush();
+    await fireGrowth();
+    expect(query("file-editor-large-reload-banner")).not.toBeNull();
+
+    editContent("line one\nmy local edit\n");
+    await flush();
+    const anyway = query("file-editor-large-reload-anyway");
+    if (anyway) {
+      clickButton("file-editor-large-reload-anyway");
+      await flush();
+    }
+
+    expect(currentModelValue).toBe("line one\nmy local edit\n");
+    expect(query("file-editor-disk-changed-banner")).not.toBeNull();
+  });
+
+  it("Reload from disk on the grown conflict loads the file, with Undo as the way back", async () => {
+    render();
+    await flush();
+    editContent("line one\nmy local edit\n");
+    await flush();
+    await fireGrowth();
+
+    clickButton("file-editor-disk-changed-reload");
+    await flush();
+
+    expect(currentModelValue).toBe(GROWN_TEXT);
+    expect(query("file-editor-disk-changed-banner")).toBeNull();
+    expect((query("file-editor-save") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("Keep my changes on the grown conflict lets the next Save write, as for any change", async () => {
+    render();
+    await flush();
+    editContent("line one\nmy local edit\n");
+    await flush();
+    await fireGrowth();
+
+    clickButton("file-editor-disk-changed-keep");
+    await flush();
+    expect(query("file-editor-disk-changed-banner")).toBeNull();
+
+    mockedInvoke.mockClear();
+    clickButton("file-editor-save");
+    await flush();
+    const writeCall = mockedInvoke.mock.calls.find((c) => c[0] === "local_write_file");
+    expect(writeCall, "save should write after Keep my changes").toBeDefined();
   });
 });

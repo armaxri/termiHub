@@ -9,7 +9,9 @@
  * deleted or moved) and `reload-error` (a reload that could not read it), and
  * `binary-remote` / `binary-local` (the pane in place of a binary file, #8661),
  * and the rest of the editor's states on the shared components (#8665):
- * `loading`, `large-file`, `large-reload`, `read-only` (the sudo route),
+ * `loading`, `large-file`, `large-reload`, `large-reload-dirty` (a file that
+ * grew too large while the buffer has unsaved edits: the shared conflict with
+ * the size caveat, #10111), `read-only` (the sudo route),
  * `read-only-copy`, `encoding`, `ftp`, `line-endings` and `stacked` (a lost
  * link, a deleted file, a failed save and an advisory at once, in their order).
  * `?theme=` is `dark`
@@ -155,6 +157,21 @@ function SharedState(): React.ReactElement | null {
           location={fileLocation(true, HOST)}
           onReload={noop}
           onDismiss={noop}
+        />
+      </Frame>
+    );
+  }
+  if (state === "large-reload-dirty") {
+    // With unsaved edits a grown file is the shared conflict, never a silent
+    // Reload anyway (#10111).
+    return (
+      <Frame link="up">
+        <FileConflictBanner
+          location={fileLocation(true, HOST)}
+          onReload={noop}
+          onKeep={noop}
+          onCompare={noop}
+          grownSize={52_428_800}
         />
       </Frame>
     );

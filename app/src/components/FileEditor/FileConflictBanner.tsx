@@ -2,6 +2,7 @@ import { FileEdit, GitCompareArrows, RotateCcw } from "lucide-react";
 
 import { Button, PANE_NOTICE_ICON_SIZE } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { formatBytes } from "@/utils/formatters";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 
 import { EditorNotice } from "./EditorNotice";
@@ -17,19 +18,28 @@ export interface FileConflictBannerProps {
   onKeep: () => void;
   /** Show your text against the other version. */
   onCompare: () => void;
+  /**
+   * The file's new size, in bytes, when the change grew it past the large-file
+   * threshold (#10111). The subheading then warns that reloading may freeze
+   * the editor; the choices stay the same.
+   */
+  grownSize?: number | null;
 }
 
 /**
  * The banner for a file that changed outside the editor while the buffer has
  * unsaved edits (#1620, #8663). It names where the change happened, keeps the
  * edits, and offers Compare, Reload and Keep my changes; Keep my changes is its
- * only dismiss. It is the shared pane notice in the warning tone (#8665).
+ * only dismiss. It is the shared pane notice in the warning tone (#8665). A
+ * file that grew past the large-file threshold raises this same banner, with
+ * the size in the subheading (#10111).
  */
 export function FileConflictBanner({
   location,
   onReload,
   onKeep,
   onCompare,
+  grownSize = null,
 }: FileConflictBannerProps) {
   return (
     <EditorNotice
@@ -45,7 +55,11 @@ export function FileConflictBanner({
         />
       }
       heading={`This file changed ${location.on} while you have unsaved changes.`}
-      subheading="Your edits are kept and nothing was overwritten."
+      subheading={
+        grownSize === null
+          ? "Your edits are kept and nothing was overwritten."
+          : `Your edits are kept and nothing was overwritten. It is now ${formatBytes(grownSize)}; reloading may freeze the editor.`
+      }
       announce="polite"
       actions={
         <>
