@@ -47,9 +47,15 @@ graph LR
   redirection; VNC uses the connection's side channel (see
   [VNC file transfer](#vnc-file-transfer)).
 - **RDP certificate trust** (`app/src-tauri/src/session/rdp_trust_store.rs`) is the RDP counterpart of
-  `known_hosts`: a JSON map of `host:port` to the accepted SHA-256 fingerprints. A remembered
-  fingerprint connects without a prompt, a new host asks, and a changed fingerprint for a trusted
-  host is flagged as a possible man-in-the-middle. A host may hold several fingerprints, so a key
+  `known_hosts`: a JSON map of the server to the accepted SHA-256 fingerprints. Trust is keyed per
+  host and port like the SSH store: the bare host on the default port 3389, `host:port` on any
+  other port, so a certificate trusted on one port never covers another port of the same host. A
+  redirect target is keyed on its own name with the connection's port. The certificate prompt's
+  **Host** and **Settings → Trusted hosts** show this key. Stores written before per-port keys
+  load with each per-host entry trusted for port 3389 only (a `host:3389` entry merges into
+  `host`); the file keeps its shape, so no format bump is needed. A remembered fingerprint
+  connects without a prompt, a new server asks, and a changed fingerprint for a trusted server is
+  flagged as a possible man-in-the-middle. A host may hold several fingerprints, so a key
   rotation is remembered by appending. The store lives in the desktop, which knows the config
   directory; the sidecar only relays the fingerprint.
 
