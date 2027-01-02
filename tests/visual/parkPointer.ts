@@ -30,8 +30,12 @@ export async function parkPointer(page: Page): Promise<void> {
   // A disabled trigger gets no pointerleave, so its tooltip stays after the
   // pointer left (#10079). Close it the way another tooltip opening would: the
   // old move to (0, 0) did that by opening the Connections tooltip instead.
-  await page.evaluate(() => document.dispatchEvent(new CustomEvent("tooltip.open")));
-  await expect(page.locator(".ui-tooltip__content")).toHaveCount(0);
+  // A tooltip whose open delay was already running when the pointer left can
+  // still open after the first close, so close again until none shows.
+  await expect(async () => {
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent("tooltip.open")));
+    await expect(page.locator(".ui-tooltip__content")).toHaveCount(0, { timeout: 500 });
+  }).toPass({ timeout: 5000 });
 }
 
 /** Runs in the page: the first candidate spot where nothing reacts to the pointer. */
