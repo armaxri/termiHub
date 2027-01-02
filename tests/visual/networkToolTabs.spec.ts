@@ -173,12 +173,14 @@ for (const viewport of WINDOWS) {
           seq
         );
       }
-      await expect(page.locator(shown("ping-stats"))).toContainText("Received: 3");
-      // The chart's legend names its series in words (#6895), never a bare `t:`.
-      const legend = page.locator(`${shown("ping-chart")} .u-legend`);
-      await expect(legend).toContainText(/Elapsed|Sample/u);
-      await expect(legend).toContainText("Latency");
-      await expect(legend).not.toContainText(/(^|\s)t\s*:?\s*\d/u);
+      await expect(page.locator(shown("ping-stats"))).toContainText("3 received");
+      // The chart reads like View history (#10074): latest · peak · avg on its
+      // header, no cursor legend, and no point read out at rest.
+      await expect(page.locator(`${shown("ping-chart")} .u-legend`)).toHaveCount(0);
+      await expect(page.locator(shown("latency-chart-stats"))).toHaveText(
+        "14ms · peak 14ms · avg 13ms"
+      );
+      await expect(page.locator(shown("latency-chart-readout"))).toHaveText("");
 
       // Another tool's tab takes the panel; the ping tab is hidden, not unmounted.
       await page.locator(id("network-quick-action-dns-lookup")).click();
@@ -194,7 +196,7 @@ for (const viewport of WINDOWS) {
       await page.locator(TABS).filter({ hasText: "db1" }).click();
       await expect(page.locator(shown("ping-host"))).toHaveValue("db1.example.com");
       await expect(page.locator(shown("ping-chart"))).toBeVisible();
-      await expect(page.locator(shown("ping-stats"))).toContainText("Received: 4");
+      await expect(page.locator(shown("ping-stats"))).toContainText("4 received");
       await expect(page.locator(shown("ping-stop"))).toBeVisible();
 
       await settle(page);
@@ -228,7 +230,7 @@ for (const viewport of WINDOWS) {
       await page.locator(shown("ping-start")).click();
       await page.locator(shown("ping-stop")).waitFor();
       for (const seq of [1, 2, 3]) await reply(seq);
-      await expect(page.locator(shown("ping-stats"))).toContainText("Received: 3");
+      await expect(page.locator(shown("ping-stats"))).toContainText("3 received");
 
       const tabId = await page.evaluate(() => {
         const state = window.__visual.store.getState() as unknown as {
@@ -246,7 +248,7 @@ for (const viewport of WINDOWS) {
       await expect(overlay.locator(id("ping-chart"))).toBeVisible();
       await expect(overlay.locator(id("ping-stop"))).toBeVisible();
       await reply(4);
-      await expect(overlay.locator(id("ping-stats"))).toContainText("Received: 4");
+      await expect(overlay.locator(id("ping-stats"))).toContainText("4 received");
       // One instance of the tool, not a second copy behind the overlay.
       await expect(page.locator(id("ping-host"))).toHaveCount(1);
       await settle(page);
@@ -256,7 +258,7 @@ for (const viewport of WINDOWS) {
       await zoomTo(null);
       await expect(overlay).toHaveCount(0);
       await expect(page.locator(shown("ping-host"))).toHaveValue("db1.example.com");
-      await expect(page.locator(shown("ping-stats"))).toContainText("Received: 4");
+      await expect(page.locator(shown("ping-stats"))).toContainText("4 received");
       await expect(page.locator(shown("ping-stop"))).toBeVisible();
     });
   }

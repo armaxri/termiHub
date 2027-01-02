@@ -1,4 +1,10 @@
 import { formatLatencyMs } from "@/utils/formatters";
+import {
+  formatDuration,
+  formatHistorySpan,
+  formatPointReadout,
+  formatSeriesStats,
+} from "@/components/charts/chartReadout";
 
 /**
  * Smallest y-axis span (ms). Small enough that a sub-millisecond LAN series
@@ -171,26 +177,54 @@ export function buildLatencyChartData(
   return { data: [xs, ys], yMin: 0, yMax, peak, drops, failures };
 }
 
-/** The labels and read-outs of a latency chart's legend (#6895). */
-export interface LatencyLegend {
-  /** The x series: `Elapsed` (in seconds) on a time axis, else `Sample`. */
-  x: { label: string; value: (v: number | null) => string };
-  /** The latency series, named by what it measures (`Latency`, `Response time`). */
-  y: { label: string };
+/** Which point a latency read-out describes, and in whose words (#10074). */
+export interface LatencyReadoutOptions {
+  /** Sampling interval (ms); when set, a point is placed in elapsed seconds. */
+  intervalMs?: number;
+  /** What the line measures (`Latency`, `Response time`). */
+  valueLabel: string;
+  /** Per-sample failure flags, aligned with the points. */
+  failed?: readonly boolean[];
+  /** What a failed point with a value is called (`Failed check`). */
+  failedLabel?: string;
 }
 
 /**
- * The legend of a latency chart (#6895). It read `t: 150` and `latency: 12ms`:
- * a bare letter and a bare number. Each series is named in words, and the x
- * read-out carries its unit: `Elapsed: 150 s` · `Response time: 12ms`.
- *
- * @param timeAxis Whether x is elapsed seconds (a sampling interval is known).
- * @param valueLabel What the y series measures.
+ * A latency chart's header numbers, like View history's (#10074):
+ * "12.2ms · peak 14.6ms · avg 12.9ms", or just the latest with one reply.
  */
-export function latencyLegend(timeAxis: boolean, valueLabel = "Latency"): LatencyLegend {
-  const value = (v: number | null) => {
-    if (v == null || !Number.isFinite(v)) return "—";
-    return timeAxis ? `${Number(v.toFixed(3))} s` : `${v + 1}`;
-  };
-  return { x: { label: timeAxis ? "Elapsed" : "Sample", value }, y: { label: valueLabel } };
+export function latencyStats(points: (number | null)[]): string {
+  return formatSeriesStats(points, formatLatencyMs);
+}
+
+/**
+ * The read-out of the point under the pointer (#10074), in View history's
+ * shape: "Latency 12.2ms · 4 s" (where the point sits on the elapsed-time
+ * axis), "Latency no reading · 4 s" for a lost reply, and the failure named
+ * for a check that answered but failed. `null` while nothing is pointed at,
+ * so the chart shows no cursor read-out at rest.
+ */
+export function latencyPointReadout(
+  points: (number | null)[],
+  index: number | null,
+  { intervalMs, valueLabel, failed, failedLabel = "Failed" }: LatencyReadoutOptions
+): string | null {
+  if (index == null || index < 0 || index >= points.length) return null;
+  const value = points[index];
+  const when =
+    intervalMs != null ? formatDuration((index * intervalMs) / 1000) : `sample ${index + 1}`;
+  const readout = formatPointReadout(
+    valueLabel,
+    value == null ? null : formatLatencyMs(value),
+    when
+  );
+  return value != null && failed?.[index] ? `${readout} · ${failedLabel}` : readout;
+}
+
+/**
+ * What the x axis covers (#10074), in View history's words: "Last 8 s ·
+ * every 1 s", or "Last 8 samples" without a sampling interval.
+ */
+export function latencySpan(samples: number, intervalMs?: number): string {
+  return intervalMs != null ? formatHistorySpan(samples, intervalMs) : `Last ${samples} samples`;
 }

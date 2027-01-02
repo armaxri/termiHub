@@ -9,6 +9,27 @@ import type { MonitorHistories, MonitorMetricKey } from "@/store/useMonitorHisto
 import { formatRate } from "@/utils/formatters";
 import { diskLabel } from "./diskMount";
 import { severity, type Severity, type SeverityThresholds } from "./monitoringSeverity";
+import {
+  formatAgo,
+  formatDuration,
+  formatPointReadout,
+  formatSeriesStats,
+  latestValue,
+  seriesStats,
+} from "@/components/charts/chartReadout";
+
+// The series stats and time wording are shared with the network charts (#10074).
+export {
+  formatAgo,
+  formatDuration,
+  formatHistorySpan,
+  hasTrend,
+  latestValue,
+  MIN_TREND_SAMPLES,
+  sampleCount,
+  seriesStats,
+  type SeriesStats,
+} from "@/components/charts/chartReadout";
 
 /** How a metric's value should be formatted / y-scaled. */
 export type MetricUnit = "percent" | "rate";
@@ -31,34 +52,9 @@ export interface MetricBlock {
   hasData: boolean;
 }
 
-/** The latest non-null value in a series, or `null` when there is none. */
-export function latestValue(values: (number | null)[]): number | null {
-  for (let i = values.length - 1; i >= 0; i -= 1) {
-    const v = values[i];
-    if (v != null) return v;
-  }
-  return null;
-}
-
 /** Whether a series carries any real (non-null) sample. */
 export function hasSamples(values: (number | null)[]): boolean {
   return values.some((v) => v != null);
-}
-
-/** Fewest real samples a line can be drawn through (#8343). */
-export const MIN_TREND_SAMPLES = 2;
-
-/** How many real (non-null) samples a series carries. */
-export function sampleCount(values: (number | null)[]): number {
-  return values.reduce<number>((n, v) => (v != null ? n + 1 : n), 0);
-}
-
-/**
- * Whether a series has enough samples to draw a line (#8343). With a single
- * reading there is no line yet: the panel says so instead of a blank chart.
- */
-export function hasTrend(values: (number | null)[]): boolean {
-  return sampleCount(values) >= MIN_TREND_SAMPLES;
 }
 
 /** Smallest network y-axis span (1 KiB/s) so a quiet link stays readable. */
@@ -152,90 +148,9 @@ export function formatMetricValue(unit: MetricUnit, value: number | null): strin
   return formatRate(value) || "0 B/s";
 }
 
-/** Peak and average of a series' real samples (#9207). */
-export interface SeriesStats {
-  /** The highest real sample, or `null` when the series has none. */
-  peak: number | null;
-  /** The mean of the real samples (gaps are skipped), or `null` when none. */
-  average: number | null;
-}
-
-/** The peak and average over a series' real samples; gaps do not count (#9207). */
-export function seriesStats(values: (number | null)[]): SeriesStats {
-  let peak: number | null = null;
-  let sum = 0;
-  let n = 0;
-  for (const v of values) {
-    if (v == null) continue;
-    if (peak == null || v > peak) peak = v;
-    sum += v;
-    n += 1;
-  }
-  return { peak, average: n > 0 ? sum / n : null };
-}
-
-/**
- * The one way the history panel says a stretch of time (#9341): `45 s`,
- * `1 min 30 s`, `3 min`, `1 h 5 min`. The span line, the axis, the read-out
- * and the screen-reader summary all use it, so one window is never spelled
- * two ways ("Last 1.5 min" over an axis that says "1 min 30 s ago").
- */
-export function formatDuration(seconds: number): string {
-  const total = Math.max(0, Math.round(seconds));
-  if (total < 60) return `${total} s`;
-  if (total < 3600) {
-    const min = Math.floor(total / 60);
-    const rest = total % 60;
-    return rest === 0 ? `${min} min` : `${min} min ${rest} s`;
-  }
-  const hours = Math.floor(total / 3600);
-  const min = Math.floor((total % 3600) / 60);
-  return min === 0 ? `${hours} h` : `${hours} h ${min} min`;
-}
-
 /** How many samples the window holds: the longest series (#9207). */
 export function windowLength(blocks: MetricBlock[]): number {
   return blocks.reduce((n, b) => Math.max(n, b.values.length), 0);
-}
-
-/**
- * The time a window of `samples` readings covers at the refresh `intervalMs`,
- * said as "Last 3 min · every 2 s" (#9207). The ring holds a fixed number of
- * samples, so the span follows the refresh rate: 90 samples are 3 minutes at
- * 2 s and 15 minutes at 10 s.
- *
- * A frozen monitor (paused, stale, reconnecting, offline; #9341) passes
- * `sinceLastMs`, the time since its last reading: the window then ended that
- * long ago and is said so, "3 min ending 2 min ago · every 2 s", never "Last".
- */
-export function formatHistorySpan(
-  samples: number,
-  intervalMs: number,
-  sinceLastMs?: number | null
-): string {
-  const length = formatDuration((samples * intervalMs) / 1000);
-  const every = `every ${formatDuration(intervalMs / 1000)}`;
-  if (sinceLastMs == null) return `Last ${length} · ${every}`;
-  return `${length} ending ${formatAgo(0, intervalMs, sinceLastMs)} · ${every}`;
-}
-
-/**
- * How long ago a reading `stepsBack` samples before the newest was taken, at
- * the refresh `intervalMs`: `now`, `40 s ago`, `2 min ago`, `1 min 20 s ago`.
- *
- * A frozen monitor passes `sinceLastMs`, the time since its newest reading
- * (#9341): every age grows by it, and the newest is never "now" (at least
- * `1 s ago`), because nothing new is arriving.
- */
-export function formatAgo(
-  stepsBack: number,
-  intervalMs: number,
-  sinceLastMs?: number | null
-): string {
-  const frozen = sinceLastMs != null;
-  const seconds = Math.round((stepsBack * intervalMs + (frozen ? sinceLastMs : 0)) / 1000);
-  if (!frozen && seconds <= 0) return "now";
-  return `${formatDuration(Math.max(1, seconds))} ago`;
 }
 
 /**
@@ -251,8 +166,8 @@ export function sampleReadout(
 ): string {
   const value = block.values[index];
   const ago = formatAgo(block.values.length - 1 - index, intervalMs, sinceLastMs);
-  const shown = value == null ? "no reading" : formatMetricValue(block.unit, value);
-  return `${block.label} ${shown} · ${ago}`;
+  const shown = value == null ? null : formatMetricValue(block.unit, value);
+  return formatPointReadout(block.label, shown, ago);
 }
 
 /**
@@ -269,11 +184,7 @@ export function scaleLabel(block: MetricBlock): string {
  * "37% · peak 92% · avg 41%" (#9207).
  */
 export function formatBlockStats(block: MetricBlock): string {
-  const latest = formatMetricValue(block.unit, latestValue(block.values));
-  const { peak, average } = seriesStats(block.values);
-  if (peak == null || average == null || !hasTrend(block.values)) return latest;
-  const peakText = formatMetricValue(block.unit, peak);
-  return `${latest} · peak ${peakText} · avg ${formatMetricValue(block.unit, average)}`;
+  return formatSeriesStats(block.values, (v) => formatMetricValue(block.unit, v));
 }
 
 /**

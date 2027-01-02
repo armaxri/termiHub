@@ -353,6 +353,23 @@
   color: var(--text-secondary);
 }
 
+/* A latency chart reads like View history (#10074): the shared ChartHeader
+   over the box, the span and the pointed-at value under it, all in the UI font. */
+.latency-chart-frame {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xxs);
+}
+
+.latency-chart__footer {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
 .latency-chart {
   display: block;
   width: 100%;
@@ -363,19 +380,6 @@
   /* No padding here: uPlot sizes its canvas to clientWidth and owns all inner
      spacing via its `padding` option + axis gutters. CSS padding would make the
      canvas overflow and clip the edge axis labels. */
-}
-
-/* uPlot theming: keep the hover read-out legend compact and on-theme. */
-.latency-chart .u-legend {
-  font-size: var(--font-size-sm);
-  font-family: var(--font-mono);
-  color: var(--text-secondary);
-  margin-top: var(--spacing-xxs);
-}
-
-.latency-chart .u-legend .u-marker {
-  width: 8px;
-  height: 8px;
 }
 
 /* The legend entries under the plot: the failure octagon (#8437) and the
@@ -394,7 +398,6 @@
   align-items: center;
   gap: var(--spacing-xs);
   font-size: var(--font-size-sm);
-  font-family: var(--font-mono);
   color: var(--text-secondary);
 }
 
@@ -417,7 +420,8 @@
   flex-direction: column;
   gap: var(--spacing-xxs);
   font-size: var(--font-size-sm);
-  font-family: var(--font-mono);
+  /* The UI font, counts said in words (#10074). */
+  font-variant-numeric: tabular-nums;
   color: var(--text-primary);
   padding: var(--spacing-xs) var(--spacing-sm);
   background-color: var(--bg-tertiary);
