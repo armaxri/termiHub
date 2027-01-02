@@ -418,14 +418,24 @@ view's dividers. They look, move and answer to keys the same way.
   its bounds. An edge sized in pixels steps by its own pixel step (the sidebar 16 px, the
   Transfers panel 30 px). An edge that shares room between two neighbours steps by 5 % of the pair
   and keeps each neighbour at least 5 % (the sections) or its minimum size (a split).
-- **Double-click** puts the edge back where it rests: a shared edge evens out its two neighbours
-  (the sections, a split divider), and the Transfers panel toggles between its default and
-  largest height.
-- **Code.** A handle in the app's own layout is `useDragResize` (`hooks/useDragResize.ts`), which
-  returns the props to spread on the element; a shared edge passes its value as a percent with
-  `pxPerUnit`, so the edge stays under the pointer (`useSectionResize`). A split divider is
-  react-resizable-panels' `Separator`, which has the same keys and gets the `.resize-handle`
-  class. `hooks/oneResizeHandle.guard.test.ts` fails when a resize cursor is set anywhere else.
+- **Hint.** Hover or keyboard focus shows one sentence in the shared `Tooltip`: "Drag to resize,
+  _the double-click_. When focused, the arrow keys resize it." It is built from what the
+  double-click does, never written at the call site, and no native `title` is set.
+- **Double-click** puts the edge back where it rests, and the hint names it: the sidebar's edge
+  resets to its default width of 260 px ("double-click to reset"), a shared edge evens out its two
+  neighbours (the sections and a split divider, "double-click to even out"), and the Transfers
+  panel switches between its default and largest height.
+- **Code.** Every edge renders `ResizeHandle` (`components/ui/ResizeHandle.tsx`), which applies
+  `.resize-handle` and `.resize-handle--active`, shows the hint and takes a `doubleClick` kind
+  (`"even-out"`, `"toggle-size"` or `"reset"`). An edge in the app's own layout passes the props
+  `useDragResize` (`hooks/useDragResize.ts`) returns, which drive the drag, the keys, the aria and
+  the double-click. A shared edge passes its value as a percent with `pxPerUnit`, so the edge
+  stays under the pointer (`useSectionResize`). A split divider passes its `separator` props, and
+  `ResizeHandle` renders react-resizable-panels' `Separator`, which has the same keys, with the
+  library's own double-click turned off. `hooks/oneResizeHandle.guard.test.ts` fails when a file
+  other than `ResizeHandle` uses the class, spreads the hook's props, imports the `Separator` or
+  words the hint, when a docked edge skips `ResizeHandle` or its `doubleClick`, and when a resize
+  cursor is set anywhere else.
 
 ## Motion
 

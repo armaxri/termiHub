@@ -97,11 +97,14 @@ export function sidebarShown(
   return s.sidebarNarrow ? s.sidebarDrawerOpen : !s.sidebarCollapsed;
 }
 
+/** The sidebar's width before the user sizes it, in layout px (#10068). */
+export const DEFAULT_SIDEBAR_WIDTH = 260;
+
 export const createUiChromeSlice: StateCreator<AppState, [], [], UiChromeSlice> = (set, get) => ({
   // Sidebar
   sidebarView: "connections",
   sidebarCollapsed: false,
-  sidebarWidth: 260,
+  sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
   setSidebarView: (view) => {
     const before = get();
     if (before.sidebarNarrow) {

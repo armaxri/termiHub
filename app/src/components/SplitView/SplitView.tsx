@@ -6,14 +6,12 @@ import {
   useMemo,
   lazy,
   Suspense,
-  forwardRef,
-  type ComponentProps,
   type SyntheticEvent,
 } from "react";
 import { connectOverlayIdentity } from "@/utils/connectStages";
 import { getJumpHosts } from "@/utils/jumpHost";
 import { containerImageOf } from "@/utils/containerImage";
-import { Group, Panel, Separator, useGroupRef } from "react-resizable-panels";
+import { Group, Panel, useGroupRef } from "react-resizable-panels";
 import {
   EVEN_OUT_PANELS_EVENT,
   PANEL_MIN_SIZE,
@@ -108,7 +106,7 @@ import { AgentForwardingStrip } from "@/components/Terminal/AgentForwardingStrip
 import { ImportedConnectionPrompt } from "@/components/Terminal/ImportedConnectionPrompt";
 import { ConnectOnShowGate } from "./ConnectOnShowGate";
 import { RemoteEditorGate } from "./RemoteEditorGate";
-import { Spinner, Tooltip } from "@/components/ui";
+import { ResizeHandle, Spinner } from "@/components/ui";
 import { PanelDropZone } from "./PanelDropZone";
 import { keepDragChipInWindow } from "./tabDragPreview";
 import { EmptyWindowState } from "./EmptyWindowState";
@@ -877,25 +875,6 @@ function PanelNodeRenderer({ node, setActivePanel, activeDragTab }: PanelNodeRen
   );
 }
 
-/** The resize handle's hint, shown in the shared Tooltip on hover and focus (#9917). */
-const RESIZE_HANDLE_HINT =
-  "Drag to resize, double-click to even out. When focused, the arrow keys resize it.";
-
-/**
- * A `Separator` the shared `Tooltip` can wrap (#9917). The Tooltip's trigger
- * hands its child a `ref` and `onFocus`/`onBlur`, but `Separator` takes its
- * ref as `elementRef` and sets its own `onFocus`/`onBlur` over any passed in.
- * So the ref goes to `elementRef`, and focus is caught in the capture phase,
- * which the separator leaves alone: keyboard focus then shows the hint too.
- */
-const TooltipSeparator = forwardRef<HTMLDivElement, ComponentProps<typeof Separator>>(
-  function TooltipSeparator({ onFocus, onBlur, ...props }, ref) {
-    return (
-      <Separator {...props} elementRef={ref} onFocusCapture={onFocus} onBlurCapture={onBlur} />
-    );
-  }
-);
-
 function SplitChild({
   id,
   index,
@@ -918,27 +897,22 @@ function SplitChild({
 }) {
   return (
     <>
-      {index > 0 && (
-        // react-resizable-panels renders a Separator's `data-testid` from its `id`
-        // (a generated one when unset), overriding a passed `data-testid` — so the
-        // stable test id is set through `id`, keyed by the panel that follows it.
-        <Tooltip
-          content={RESIZE_HANDLE_HINT}
+      {index > 0 && onEvenOut && (
+        // The app's one handle (#10050, #10068). react-resizable-panels renders
+        // a Separator's `data-testid` from its `id`, so the stable test id is
+        // the id, keyed by the panel that follows it. The library's own
+        // double-click resets a panel to its mount size; here it evens out the
+        // two panels beside the handle instead (#7062).
+        <ResizeHandle
+          doubleClick="even-out"
           side={orientation === "horizontal" ? "right" : "bottom"}
-        >
-          <TooltipSeparator
-            id={`split-view-resize-handle-${id}`}
-            // The app's one handle look (#10050): `.resize-handle`, as the
-            // sidebar's and the Transfers panel's edges wear it.
-            className="resize-handle split-view__resize-handle"
-            data-testid={`split-view-resize-handle-${id}`}
-            aria-label={handleLabel}
-            // The library's own double-click resets a panel to its mount size;
-            // here it evens out the two panels beside the handle instead (#7062).
-            disableDoubleClick
-            onDoubleClick={onEvenOut}
-          />
-        </Tooltip>
+          className="split-view__resize-handle"
+          separator={{
+            id: `split-view-resize-handle-${id}`,
+            "aria-label": handleLabel,
+            onDoubleClick: onEvenOut,
+          }}
+        />
       )}
       {/* A pixel floor (#7062): a percentage one shrinks with the window. */}
       <Panel id={id} minSize={PANEL_MIN_SIZE[orientation]} defaultSize={defaultSize}>
