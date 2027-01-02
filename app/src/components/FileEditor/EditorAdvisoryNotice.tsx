@@ -19,7 +19,14 @@ export type EditorAdvisory =
   /** The text is not UTF-8 (#8661): open read-only so its bytes stay intact. */
   | { kind: "encoding"; encoding: string }
   /** The file is read-only for the user (#8664); `route` says how to keep the changes. */
-  | { kind: "read-only"; route: ReadOnlyRoute; remote: boolean; host: string | null }
+  | {
+      kind: "read-only";
+      route: ReadOnlyRoute;
+      remote: boolean;
+      host: string | null;
+      /** The remote session is down: the text names only the local copy (#10302). */
+      linkDown?: boolean;
+    }
   /** The FTP server did not report whether the file is writable. */
   | { kind: "ftp" }
   /** The file mixes LF and CRLF; a save writes every ending as `writesAs`. */

@@ -24,6 +24,12 @@ export interface FileConflictBannerProps {
    * the editor; the choices stay the same.
    */
   grownSize?: number | null;
+  /**
+   * Why the server can't be reached, or `null` while it can
+   * (`linkDownReason` in remoteEditorSafety, #10302). Compare and Reload read the server, so
+   * they are then off with this reason; Keep my changes stays on.
+   */
+  linkDownReason?: string | null;
 }
 
 /**
@@ -40,6 +46,7 @@ export function FileConflictBanner({
   onKeep,
   onCompare,
   grownSize = null,
+  linkDownReason = null,
 }: FileConflictBannerProps) {
   return (
     <EditorNotice
@@ -68,6 +75,7 @@ export function FileConflictBanner({
             size="sm"
             icon={<GitCompareArrows size={ICON_SIZE.sm} />}
             onClick={onCompare}
+            disabledReason={linkDownReason}
             tooltip={`Show your text next to the version ${location.on}`}
             data-testid="file-editor-disk-changed-compare"
           >
@@ -78,6 +86,7 @@ export function FileConflictBanner({
             size="sm"
             icon={<RotateCcw size={ICON_SIZE.sm} />}
             onClick={onReload}
+            disabledReason={linkDownReason}
             tooltip={`Load the version ${location.on}. Undo brings your edits back.`}
             data-testid="file-editor-disk-changed-reload"
           >

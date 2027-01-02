@@ -39,6 +39,11 @@ export interface ReadOnlyPlace {
   remote: boolean;
   /** The host to name; "the server" when unknown. */
   host: string | null;
+  /**
+   * The remote session is down (#10302): Save and "Save with sudo…" are off,
+   * so the text names only the copy that works now.
+   */
+  linkDown?: boolean;
 }
 
 /**
@@ -48,6 +53,8 @@ export interface ReadOnlyPlace {
 export function readOnlyBannerText(route: ReadOnlyRoute, place: ReadOnlyPlace): string {
   const who = place.remote ? `your login on ${place.host ?? "the server"}` : "you";
   const base = `This file is read-only for ${who}.`;
+  if (place.remote && place.linkDown)
+    return `${base} Save a copy on this computer to keep your changes.`;
   switch (route) {
     case "sudo":
       return `${base} Use Save with sudo… or Save a copy… to keep your changes.`;

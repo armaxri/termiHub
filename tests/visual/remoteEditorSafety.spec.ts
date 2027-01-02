@@ -9,7 +9,9 @@
  * the large-file guard, grew too large (clean, and with unsaved edits as the
  * shared conflict, #10111), read-only (sudo and copy routes),
  * encoding, FTP, line endings, a save tried while the session ended (one
- * banner, one Reconnect and save, #10112) and several notices stacked in order,
+ * banner, one Reconnect and save, #10112), several notices stacked in order,
+ * and the gone and changed-on-server banners while the link is down (their
+ * server actions off with the toolbar Save's reason, one primary, #10302),
  * each under the editor's real toolbar (#10115). The
  * layout is audited and a screenshot of each lands in
  * `test-results/screens/remote-editor-safety/`.
@@ -90,6 +92,16 @@ const STATES = [
       "Save a copy…",
       "Close tab",
     ],
+  },
+  {
+    state: "gone-reconnecting",
+    shows: id("file-editor-gone-banner"),
+    text: ["was deleted or moved on build.example.com", "Save to recreate it", "Reconnecting…"],
+  },
+  {
+    state: "conflict-ended",
+    shows: id("file-editor-disk-changed-banner"),
+    text: ["This file changed on build.example.com", "Compare", "Session ended"],
   },
   {
     state: "reload-error",
@@ -200,6 +212,8 @@ const STATES = [
       "Couldn't save build.example.com.conf: the connection was lost.",
       "was deleted or moved",
       "This file is read-only",
+      // The read-only notice names only what works now (#10302).
+      "Save a copy on this computer to keep your changes.",
     ],
   },
 ] as const;
@@ -301,6 +315,43 @@ for (const viewport of WINDOWS) {
           await expect(frame).not.toContainText("Reconnect and retry");
         }
         if (state === "stacked") {
+          // One primary across every stacked notice: Reconnect and save (#10302).
+          await expect(page.locator(".ui-pane-notice .ui-btn--primary")).toHaveCount(1);
+          await expect(frame).not.toContainText("Use Save with sudo…");
+        }
+        if (state === "stacked" || state === "gone-reconnecting") {
+          // Save to recreate it writes to the server: off with the toolbar Save's
+          // reason, and never a second primary (#10302).
+          const recreate = page.locator(id("file-editor-gone-recreate"));
+          await expect(recreate).toHaveAttribute("aria-disabled", "true");
+          await expect(recreate).not.toHaveClass(/primary/);
+          await expect(page.locator(id("file-editor-gone-save-copy"))).not.toHaveAttribute(
+            "aria-disabled",
+            "true"
+          );
+          const reason =
+            state === "stacked"
+              ? "Save is unavailable: the connection was lost"
+              : "Save waits until the connection is back";
+          await expect(page.locator(id("file-editor-gone-recreate-reason"))).toHaveText(reason);
+        }
+        if (state === "conflict-ended") {
+          // Compare and Reload read the server: off with Save's reason (#10302).
+          await expect(page.locator(id("file-editor-disk-changed-keep"))).not.toHaveAttribute(
+            "aria-disabled",
+            "true"
+          );
+          for (const action of ["compare", "reload"]) {
+            await expect(page.locator(id(`file-editor-disk-changed-${action}`))).toHaveAttribute(
+              "aria-disabled",
+              "true"
+            );
+            await expect(page.locator(id(`file-editor-disk-changed-${action}-reason`))).toHaveText(
+              "Save is unavailable: the connection was lost"
+            );
+          }
+        }
+        if (state === "stacked") {
           // The notices stack in the editor's column, in their order, none overlapping.
           const order = [
             "file-editor-link-banner",
@@ -337,7 +388,12 @@ for (const viewport of WINDOWS) {
             "true"
           );
         }
-        if (state === "reconnecting" || state === "ended") {
+        if (
+          state === "reconnecting" ||
+          state === "ended" ||
+          state === "gone-reconnecting" ||
+          state === "conflict-ended"
+        ) {
           await expect(page.locator(id("file-editor-save"))).toHaveAttribute(
             "aria-disabled",
             "true"

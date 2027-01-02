@@ -147,6 +147,7 @@ let diskContent = INITIAL;
 let statValue = { modified: "t0", size: INITIAL.length };
 let writeError: Error | null = null;
 let readError: Error | null = null;
+let remoteGone = false;
 let backend: FakeBackend;
 let viewVersion = 1_000_000;
 
@@ -180,7 +181,10 @@ function installInvoke() {
       diskContent = fromB64(data as unknown as string);
       statValue = { modified: `w${Date.now()}`, size: diskContent.length };
     },
-    session_stat: () => statEntry(),
+    session_stat: () => {
+      if (remoteGone) throw { code: "not_found", message: "File not found: /etc/app.conf" };
+      return statEntry();
+    },
     session_check_writable: () => "unknown",
     session_has_exec_capability: () => false,
     session_realpath: () => "/home/user",
@@ -260,6 +264,7 @@ beforeEach(() => {
   statValue = { modified: "t0", size: INITIAL.length };
   writeError = null;
   readError = null;
+  remoteGone = false;
   // The window is NOT focused, so the 4-second poll never runs: only the
   // pre-save check can see a remote change (#7097).
   vi.spyOn(document, "hasFocus").mockReturnValue(false);
@@ -934,5 +939,137 @@ describe("FileEditor — Save with sudo… while the link is down (#10119)", () 
 
     expect(query("file-editor-save-error-retry-sudo")).toBeNull();
     expect(sudoPrompt()).toBeNull();
+  });
+});
+
+describe("FileEditor — file banners while the link is down (#10302)", () => {
+  /** Every primary button in the notices above the buffer. */
+  function noticePrimaries(): HTMLElement[] {
+    return [...container.querySelectorAll<HTMLElement>(".ui-pane-notice .ui-btn--primary")];
+  }
+
+  async function raiseGone(): Promise<void> {
+    render();
+    await flush();
+    editContent("key = 1\nmine\n");
+    await flush();
+    remoteGone = true;
+    await click("file-editor-save");
+    expect(query("file-editor-gone-banner")).not.toBeNull();
+  }
+
+  async function raiseConflict(): Promise<void> {
+    render();
+    await flush();
+    editContent("key = 1\nmine\n");
+    await flush();
+    diskContent = "key = 1\ntheirs\n";
+    statValue = { modified: "t1", size: diskContent.length };
+    await click("file-editor-save");
+    expect(query("file-editor-disk-changed-banner")).not.toBeNull();
+  }
+
+  it.each([
+    ["reconnecting", "Save waits until the connection is back"],
+    ["sessionLost", "Save is unavailable: the connection was lost"],
+  ] as const)(
+    "turns Save to recreate it off with the toolbar's reason and drops it to secondary while %s",
+    async (status, reason) => {
+      await raiseGone();
+      const recreate = query("file-editor-gone-recreate") as HTMLButtonElement;
+      expect(recreate.className).toMatch(/primary/);
+      expect(recreate.getAttribute("aria-disabled")).not.toBe("true");
+
+      lifecycle(status);
+      await flush();
+
+      const off = query("file-editor-gone-recreate") as HTMLButtonElement;
+      expect(off.getAttribute("aria-disabled")).toBe("true");
+      expect(offReasonOf(off)).toBe(reason);
+      expect(offReasonOf(off)).toBe(offReasonOf(query("file-editor-save")));
+      expect(off.className).not.toMatch(/primary/);
+      // The link banner keeps the only primary action.
+      expect(noticePrimaries().length).toBeLessThanOrEqual(1);
+      for (const p of noticePrimaries()) {
+        expect(p.closest("[data-testid='file-editor-link-banner']")).not.toBeNull();
+      }
+      // Save a copy… and Close tab need no server and stay on.
+      expect(query("file-editor-gone-save-copy")?.getAttribute("aria-disabled")).not.toBe("true");
+      expect(query("file-editor-gone-close")?.getAttribute("aria-disabled")).not.toBe("true");
+
+      const before = writes().length;
+      await click("file-editor-gone-recreate");
+      expect(writes().length).toBe(before);
+    }
+  );
+
+  it("shows one primary, Reconnect and save, when a save is pending on a gone file", async () => {
+    useAppStore.setState({ reconnectTerminal: vi.fn() } as never);
+    await raiseGone();
+    lifecycle("disconnected");
+    await flush();
+    await click("file-editor-save");
+
+    const primaries = noticePrimaries();
+    expect(primaries).toHaveLength(1);
+    expect(primaries[0].textContent).toMatch(/Reconnect/);
+  });
+
+  it.each([
+    ["reconnecting", "Save waits until the connection is back"],
+    ["sessionLost", "Save is unavailable: the connection was lost"],
+  ] as const)(
+    "turns Compare and Reload off with the toolbar's reason while %s",
+    async (status, reason) => {
+      await raiseConflict();
+      const reads = backend.callsTo("session_read_file").length;
+
+      lifecycle(status);
+      await flush();
+
+      for (const testId of [
+        "file-editor-disk-changed-compare",
+        "file-editor-disk-changed-reload",
+      ]) {
+        const button = query(testId) as HTMLButtonElement;
+        expect(button.getAttribute("aria-disabled")).toBe("true");
+        expect(offReasonOf(button)).toBe(reason);
+        await click(testId);
+      }
+      expect(backend.callsTo("session_read_file").length).toBe(reads);
+      expect(currentModelValue).toBe("key = 1\nmine\n");
+      // Keep my changes touches nothing on the server and stays on.
+      expect(query("file-editor-disk-changed-keep")?.getAttribute("aria-disabled")).not.toBe(
+        "true"
+      );
+    }
+  );
+
+  it("turns the banner actions back on once the link is up", async () => {
+    await raiseConflict();
+    lifecycle("reconnecting");
+    await flush();
+    lifecycle("connected");
+    await flush();
+    expect(query("file-editor-disk-changed-reload")?.getAttribute("aria-disabled")).not.toBe(
+      "true"
+    );
+  });
+
+  it("points the read-only notice at the local copy while the link is down", async () => {
+    backend.handle({
+      session_check_writable: () => "readOnly",
+      session_has_exec_capability: () => true,
+    });
+    render();
+    await flush();
+    const notice = () => query("file-editor-readonly-banner")?.textContent ?? "";
+    expect(notice()).toContain("Save with sudo…");
+
+    lifecycle("sessionLost");
+    await flush();
+
+    expect(notice()).not.toContain("Save with sudo");
+    expect(notice()).toContain("Save a copy on this computer to keep your changes.");
   });
 });
