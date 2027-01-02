@@ -11,6 +11,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { ProcessTablePanel } from "./ProcessTablePanel";
 import { TooltipProvider } from "@/components/ui/Tooltip";
+import { chooseMenuItem, openMoreMenu } from "@/test/rowMenuContract";
 import type { KillSignal, ProcessInfo, ProcessListing } from "@/types/monitoring";
 
 const listProcesses = vi.fn();
@@ -100,10 +101,14 @@ describe("ProcessTablePanel", () => {
     await flush();
   }
 
+  /** Choose "Send signal…" in the process row's "…" menu (#10077). */
+  function chooseSendSignal(pid: number) {
+    openMoreMenu(byTestId(`process-row-${pid}`) as HTMLElement);
+    chooseMenuItem(`process-menu-signal-${pid}`);
+  }
+
   async function openKillConfirm(pid = 4321) {
-    await act(async () => {
-      byTestId(`process-kill-${pid}`)?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
+    chooseSendSignal(pid);
     await flush();
   }
 
@@ -164,10 +169,8 @@ describe("ProcessTablePanel", () => {
   it("does not kill until the confirmation is confirmed, and names the exact target", async () => {
     await render();
 
-    // Clicking Kill opens the confirm dialog — but must NOT call killProcess yet.
-    await act(async () => {
-      byTestId("process-kill-4321")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
+    // Send signal… opens the confirm dialog — but must NOT call killProcess yet.
+    chooseSendSignal(4321);
     await flush();
 
     expect(killProcess).not.toHaveBeenCalled();
@@ -190,9 +193,7 @@ describe("ProcessTablePanel", () => {
 
   it("cancelling the confirmation never kills", async () => {
     await render();
-    await act(async () => {
-      byTestId("process-kill-1")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
+    chooseSendSignal(1);
     await flush();
 
     const cancelBtn = byTestId("confirm-kill-process-cancel");

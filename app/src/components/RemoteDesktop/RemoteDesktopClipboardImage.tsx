@@ -9,9 +9,9 @@ import {
 import type { ClipboardImageInfo, ClipboardImageStatus } from "@/types/remoteDesktop";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
+import { RemoteDesktopClipboardActions } from "./RemoteDesktopClipboardActions";
 import {
   RemoteDesktopPopoverAction,
-  RemoteDesktopPopoverActions,
   RemoteDesktopPopoverStatus,
   usePopoverStatus,
 } from "./RemoteDesktopPopoverAction";
@@ -32,9 +32,9 @@ function formatDimensions(info: ClipboardImageInfo): string {
  * Image section of the remote-desktop clipboard panel.
  *
  * Shows whether the remote copied an image (with its dimensions) and offers
- * "Copy image to this computer" (remote → local OS clipboard) and "Send image
- * to remote" (local OS clipboard → remote), the same verbs the Text and Files
- * sections use (#8476). The pixels never enter the webview — the backend moves
+ * "Send image to remote" (local OS clipboard → remote) and "Copy image to this
+ * computer" (remote → local OS clipboard), the same verbs and the same order
+ * the Text and Files sections use (#8476, #10076). The pixels never enter the webview — the backend moves
  * them and enforces the size caps. Hidden entirely when the session has no
  * image clipboard (a VNC server without Extended Clipboard `dib`).
  * Outcomes show in the section's status line, as in Text and Files (#9887);
@@ -102,26 +102,30 @@ export function RemoteDesktopClipboardImage({
           ? `Remote image · ${formatDimensions(status.image)}`
           : "The remote has not copied an image"}
       </span>
-      <RemoteDesktopPopoverActions>
-        {status.image && (
-          <RemoteDesktopPopoverAction
-            icon={ImageDown}
-            label="Copy image to this computer"
-            onClick={handleCopy}
-            pendingLabel="Copying…"
-            data-testid="remote-desktop-clipboard-copy-image"
-          />
-        )}
-        {!viewOnly && (
-          <RemoteDesktopPopoverAction
-            icon={ImageUp}
-            label="Send image to remote"
-            onClick={handleSend}
-            pendingLabel="Sending…"
-            data-testid="remote-desktop-clipboard-send-image"
-          />
-        )}
-      </RemoteDesktopPopoverActions>
+      <RemoteDesktopClipboardActions
+        send={
+          !viewOnly && (
+            <RemoteDesktopPopoverAction
+              icon={ImageUp}
+              label="Send image to remote"
+              onClick={handleSend}
+              pendingLabel="Sending…"
+              data-testid="remote-desktop-clipboard-send-image"
+            />
+          )
+        }
+        copy={
+          status.image && (
+            <RemoteDesktopPopoverAction
+              icon={ImageDown}
+              label="Copy image to this computer"
+              onClick={handleCopy}
+              pendingLabel="Copying…"
+              data-testid="remote-desktop-clipboard-copy-image"
+            />
+          )
+        }
+      />
       <RemoteDesktopPopoverStatus status={outcome} testId="remote-desktop-clipboard-image-status" />
     </section>
   );

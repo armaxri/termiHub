@@ -76,6 +76,21 @@ export function pingStatsLines(stats: PingStats): [string, string] {
 }
 
 /**
+ * A ping's stats as the panel says them, in words rather than key=value
+ * (#10074): "8 sent · 7 received · 12.5% lost" and "min 11.8ms · avg 12.9ms ·
+ * max 14.6ms · jitter 0.8ms". Copy keeps {@link pingStatsLines}.
+ */
+export function pingStatsWords(stats: PingStats): [string, string] {
+  const loss = Number(stats.lossPercent.toFixed(1));
+  return [
+    `${stats.sent} sent · ${stats.received} received · ${loss}% lost`,
+    `min ${formatLatencyMs(stats.minMs)} · avg ${formatLatencyMs(stats.avgMs)} · max ${formatLatencyMs(
+      stats.maxMs
+    )} · jitter ${formatLatencyMs(stats.jitterMs)}`,
+  ];
+}
+
+/**
  * The copy entries of one result row: its address (or, for DNS, its value)
  * when it has one, and the whole row tab-separated.
  */

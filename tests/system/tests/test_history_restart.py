@@ -171,7 +171,7 @@ class TestHistoryRestart(
     def _ping_until_reply_then_stop(self) -> None:
         """Ping loopback until a reply streams in, then stop (a ``canceled`` run)."""
         self.wait(
-            lambda: re.search(r"Received:\s*[1-9]", self.driver.get_text("ping-stats") or ""),
+            lambda: re.search(r"\b[1-9]\d*\s+received", self.driver.get_text("ping-stats") or ""),
             what="ping replies to stream in",
         )
         self.stop_ping()

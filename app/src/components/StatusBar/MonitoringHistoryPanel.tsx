@@ -6,6 +6,7 @@ import type { MonitorHistories } from "@/store/useMonitorHistory";
 import { DEFAULT_MONITORING_INTERVAL_MS, type MonitorStatusReason } from "@/types/monitoring";
 import { progressToneClass } from "@/components/ui/Progress";
 import { clock } from "@/utils/clock";
+import { ChartHeader } from "@/components/charts/ChartHeader";
 import { MetricHistoryChart } from "./MetricHistoryChart";
 import {
   isFrozenMenuState,
@@ -200,15 +201,12 @@ export function MonitoringHistoryPanel({
               className="monitoring-history__block"
               data-testid={`monitoring-history-${block.key}`}
             >
-              <div className="monitoring-history__header">
-                <span className="monitoring-history__label">{block.label}</span>
-                <span
-                  className={valueClass(block, frozen, thresholds)}
-                  data-testid={`monitoring-history-${block.key}-value`}
-                >
-                  {formatBlockStats(block)}
-                </span>
-              </div>
+              <ChartHeader
+                label={block.label}
+                stats={formatBlockStats(block)}
+                statsClassName={valueClass(block, frozen, thresholds)}
+                statsTestId={`monitoring-history-${block.key}-value`}
+              />
               {isSingleReading(block) ? (
                 // The note above says what the dot means; the row keeps the dot.
                 <div

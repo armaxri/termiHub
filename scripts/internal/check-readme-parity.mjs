@@ -53,7 +53,7 @@ export const SHORTCUT_ROWS = {
   "Open settings": ["open-settings"],
   "Show all keyboard shortcuts": ["show-shortcuts"],
   "… outside a terminal": ["show-shortcuts-outside-terminal"],
-  "Save file (in editor)": null,
+  "Save (in an editor)": null,
 };
 
 // --- Markdown helpers -------------------------------------------------------

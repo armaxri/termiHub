@@ -138,6 +138,47 @@ describe("RemoteDesktopClipboard", () => {
     );
   });
 
+  it("lists Send before Copy in every section, in one shared action layout (#10076)", async () => {
+    await render({ draft: "hello", files: FILES });
+    // Wait for the image section's status to load.
+    await act(async () => {});
+    const order = (section: string) =>
+      Array.from(
+        byTestId(section)?.querySelectorAll<HTMLElement>(
+          ".rd-clipboard__actions .rd-popover-action"
+        ) ?? []
+      ).map((b) => b.dataset.testid);
+    const textSection = container.querySelector<HTMLElement>('section[aria-label="Text"]');
+    expect(
+      Array.from(
+        textSection?.querySelectorAll<HTMLElement>(".rd-clipboard__actions .rd-popover-action") ??
+          []
+      ).map((b) => b.dataset.testid)
+    ).toEqual(["remote-desktop-clipboard-send", "remote-desktop-clipboard-copy-text"]);
+    expect(order("remote-desktop-clipboard-image")).toEqual([
+      "remote-desktop-clipboard-send-image",
+      "remote-desktop-clipboard-copy-image",
+    ]);
+    expect(order("remote-desktop-clipboard-files")).toEqual([
+      "remote-desktop-clipboard-copy-files",
+    ]);
+  });
+
+  it("draws each remote file with the file browser's file / folder glyph (#10076)", async () => {
+    await render({
+      files: [...FILES, { index: 1, name: "photos", relativePath: null, size: 0, isDir: true }],
+    });
+    const rows = Array.from(container.querySelectorAll<HTMLElement>(".rd-clipboard__file"));
+    expect(rows.map((r) => r.textContent)).toEqual(["report.pdf", "photos"]);
+    const [file, folder] = rows;
+    expect(file.querySelector("svg.file-browser__icon")).not.toBeNull();
+    expect(file.querySelector(".file-browser__icon--folder")).toBeNull();
+    expect(folder.querySelector("svg.file-browser__icon--folder")).not.toBeNull();
+    // The glyph is decoration; the row still names the kind for screen readers.
+    expect(file.getAttribute("aria-label")).toBe("report.pdf, file");
+    expect(folder.getAttribute("aria-label")).toBe("photos, folder");
+  });
+
   it("draws every action with the Files popover's shared action (#9769)", async () => {
     await render({ draft: "hello", files: FILES });
     for (const id of [

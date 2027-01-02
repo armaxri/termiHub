@@ -17,6 +17,7 @@ import {
 } from "@/services/networkApi";
 import type { NetworkToolRun, TracerouteHop } from "@/types/network";
 import { DiagnosticResultsTable, type ResultColumn } from "./DiagnosticResultsTable";
+import { BreakableHost } from "./BreakableHost";
 import { hopRowActions } from "@/utils/networkToolActions";
 import { useReportNetworkRunState } from "./networkToolRunState";
 import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
@@ -282,8 +283,9 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
 }
 
 /**
- * The Router cell (#6835): "name (ip)", the bare address when the router has no
- * name, or "No reply" with a note that a silent router is normal.
+ * The Router cell (#6835): the name with its address on a second line (#10078),
+ * the bare address when the router has no name, or "No reply" with a note that
+ * a silent router is normal. Names and addresses break only at dots.
  */
 function routerCell(hop: TracerouteHop) {
   const label = hopRouterLabel(hop);
@@ -298,10 +300,15 @@ function routerCell(hop: TracerouteHop) {
     );
   }
   const name = hopRouterName(hop);
-  if (!name) return label;
+  if (!name) return <BreakableHost text={label} />;
   return (
     <span className="network-panel__router">
-      {name} <span className="network-panel__router-ip">({hop.ip})</span>
+      <span className="network-panel__router-name">
+        <BreakableHost text={name} />
+      </span>
+      <span className="network-panel__router-ip">
+        <BreakableHost text={hop.ip ?? ""} />
+      </span>
     </span>
   );
 }

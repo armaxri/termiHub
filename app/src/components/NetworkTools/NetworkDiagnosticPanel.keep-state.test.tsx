@@ -122,7 +122,7 @@ describe("a hidden network tool tab keeps its state (#6871)", () => {
     expect(container.querySelector('[data-testid="ping-chart"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="ping-stop"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="ping-stats"]')?.textContent).toContain(
-      "Received: 3"
+      "3 received"
     );
   });
 });

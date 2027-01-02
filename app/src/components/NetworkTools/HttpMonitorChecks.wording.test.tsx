@@ -51,14 +51,14 @@ describe("HttpMonitorChecks wording", () => {
   it("counts failed checks with their share, not a loss", async () => {
     await render([0, 1, 2, 3, 4, 5].map((i) => check(i, i < 3)));
     const stats = container.querySelector('[data-testid="http-monitor-stats"]')!.textContent;
-    expect(stats).toContain("Checks: 6 · Success: 3 · Failed: 3 (50%)");
+    expect(stats).toBe("6 checks · 3 succeeded · 3 failed (50%)");
     expect(stats).not.toContain("Loss");
   });
 
   it("keeps one decimal for a share that is not whole", async () => {
     await render([0, 1, 2].map((i) => check(i, i > 0)));
     const stats = container.querySelector('[data-testid="http-monitor-stats"]')!.textContent;
-    expect(stats).toContain("Failed: 1 (33.3%)");
+    expect(stats).toContain("1 failed (33.3%)");
   });
 
   it("draws each check's Result with the shared state cell (#8437)", async () => {

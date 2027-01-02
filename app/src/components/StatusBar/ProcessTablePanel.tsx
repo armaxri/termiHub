@@ -34,7 +34,8 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./StatusBar.css";
 import "./ProcessTablePanel.css";
 import { clock } from "@/utils/clock";
-import { StatusBarTip } from "./StatusBarTip";
+import { ProcessTableRow } from "./ProcessTableRow";
+import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import {
   CPU_SCALE_TIP,
   cpuColumnNote,
@@ -89,8 +90,8 @@ const AGENT_OUTDATED_CODE = "process_agent_outdated";
  * **only while open** — the interval is torn down when the panel closes, so it
  * never competes with the always-on 2s stats sampling. A signal is never sent by
  * a refresh: it requires an explicit {@link ConfirmDialog} confirmation that
- * shows the exact pid + process name and the chosen signal. The row's kill
- * button preselects SIGTERM; the dialog's signal menu offers the full common
+ * shows the exact pid + process name and the chosen signal. The row menu's
+ * "Send signal…" (and Delete on a focused row, #10077) preselects SIGTERM; the dialog's signal menu offers the full common
  * set (#3209), with an explicit warning for the destructive SIGKILL / SIGSTOP
  * and only terminate/kill for a local session on Windows.
  *
@@ -238,6 +239,22 @@ export function ProcessTablePanel({
     setFilter(value);
   };
 
+  // Open the signal confirm for `p`, SIGTERM preselected each time.
+  const openSignalConfirm = (p: ProcessInfo) => {
+    if (killBlocked) return;
+    setKillSignal(DEFAULT_KILL_SIGNAL);
+    setKillTarget(p);
+  };
+
+  // The rows' keys, as in every list (#10077): arrows move, Shift+F10 / the
+  // Menu key open the row menu, Delete opens the signal confirm.
+  const nav = useFlatRovingNav<ProcessInfo, HTMLDivElement>(
+    rows,
+    (p) => p.name,
+    () => {},
+    { onDelete: (p) => openSignalConfirm(p) }
+  );
+
   const sortIndicator = (key: SortKey) => (sortKey === key ? (sortDesc ? " ↓" : " ↑") : "");
 
   const confirmKill = async () => {
@@ -263,7 +280,7 @@ export function ProcessTablePanel({
         open={open}
         onOpenChange={onOpenChange}
         title={host ? `Processes — ${host}` : "Processes"}
-        description="Processes on the active host, ranked by the sorted column. Select Kill to send a signal to a process."
+        description="Processes on the active host, ranked by the sorted column. Open a process’s … menu to send it a signal."
         size="lg"
         data-testid="monitoring-processes-panel"
       >
@@ -388,10 +405,13 @@ export function ProcessTablePanel({
                   <span className="sr-only">Actions</span>
                 </span>
               </div>
+              {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the rows' group (#10077): focus lives on its roving rows, and this catches their keys (arrows, Shift+F10, Delete), as the other lists do */}
               <div
                 className="process-table__body"
+                role="rowgroup"
                 data-testid="process-table-body"
                 data-order-held={holdOrder || undefined}
+                onKeyDown={nav.onKeyDown}
                 onPointerEnter={() => setHovered(true)}
                 onPointerLeave={() => setHovered(false)}
                 onFocus={() => setFocusWithin(true)}
@@ -406,52 +426,14 @@ export function ProcessTablePanel({
                     {noResultsLabel("processes", trimmedFilter)}
                   </p>
                 )}
-                {rows.map((p) => (
-                  <div
+                {rows.map((p, index) => (
+                  <ProcessTableRow
                     key={p.pid}
-                    className="process-table__row"
-                    role="row"
-                    data-testid={`process-row-${p.pid}`}
-                  >
-                    <span className="process-table__col process-table__col--pid" role="cell">
-                      {p.pid}
-                    </span>
-                    <StatusBarTip content={p.name}>
-                      <span className="process-table__col process-table__col--name" role="cell">
-                        {p.name}
-                      </span>
-                    </StatusBarTip>
-                    <span className="process-table__col process-table__col--user" role="cell">
-                      {p.user || "—"}
-                    </span>
-                    <span className="process-table__col process-table__col--num" role="cell">
-                      {p.cpuPercent.toFixed(1)}
-                    </span>
-                    <span className="process-table__col process-table__col--num" role="cell">
-                      {p.memoryPercent.toFixed(1)}
-                    </span>
-                    <span className="process-table__col process-table__col--action" role="cell">
-                      <Tooltip
-                        content={agentChangesUnavailableReason()}
-                        side="left"
-                        disabled={!killBlocked}
-                      >
-                        <Button
-                          variant="danger"
-                          size="xs"
-                          iconOnly
-                          aria-label={`Kill ${p.name} (pid ${p.pid})`}
-                          icon={<Skull size={ICON_SIZE.sm} />}
-                          disabled={killBlocked}
-                          onClick={() => {
-                            setKillSignal(DEFAULT_KILL_SIGNAL);
-                            setKillTarget(p);
-                          }}
-                          data-testid={`process-kill-${p.pid}`}
-                        />
-                      </Tooltip>
-                    </span>
-                  </div>
+                    process={p}
+                    rowProps={nav.getItemProps(index)}
+                    signalBlocked={killBlocked}
+                    onSendSignal={() => openSignalConfirm(p)}
+                  />
                 ))}
               </div>
             </div>

@@ -100,6 +100,37 @@ describe("DnsLookupPanel — Button migration", () => {
     expect(fit.slice(0, 4)).toEqual(["nowrap", "wrap", "wrap", "nowrap"]);
   });
 
+  it("breaks a long name and value only at dots (#10078)", async () => {
+    vi.mocked(networkDnsLookup).mockResolvedValueOnce({
+      records: [
+        {
+          recordType: "CNAME",
+          name: "www.example.com",
+          value: "ae-12.edge.cdn.example.net",
+          ttl: 300,
+        },
+      ],
+      queryMs: 12,
+    });
+    await act(async () => {
+      root.render(<DnsLookupPanel prefillHost="www.example.com" />);
+    });
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="dns-run"]')!.click();
+    });
+    await flush();
+
+    const cells = Array.from(
+      container.querySelectorAll<HTMLTableCellElement>('[data-testid="dns-result-0"] td')
+    );
+    const [name, value] = [cells[1], cells[2]];
+    expect(name.querySelector(".network-panel__host")).not.toBeNull();
+    expect(value.querySelector(".network-panel__host")).not.toBeNull();
+    expect(value.querySelectorAll("wbr")).toHaveLength(4);
+    // The cell still reads, and copies, as the plain value.
+    expect(value.textContent).toBe("ae-12.edge.cdn.example.net");
+  });
+
   it("swaps Start for Stop while in flight, like every other tool (#9810)", async () => {
     // #1344 moved pending off the gray "Querying…" footer; #9810 swaps Start
     // for Stop while the lookup runs, as the streaming tools do.

@@ -725,7 +725,7 @@ for (const viewport of WINDOWS) {
         await expect(down).toHaveClass(/tree-row-mark--error/);
         await expect(down.locator("svg[data-icon=failure]")).toHaveCount(1);
         // #8340: HTTP checks fail; they are not "lost" like ping replies.
-        await expect(page.locator(id("http-monitor-stats"))).toContainText("Failed: 3 (50%)");
+        await expect(page.locator(id("http-monitor-stats"))).toContainText("3 failed (50%)");
         await expect(page.locator(id("http-monitor-stats"))).not.toContainText("Loss");
         // #8437: the 503 checks are marked failed on the chart, named in its
         // legend, and Recent checks draws the shared state cell's octagon.

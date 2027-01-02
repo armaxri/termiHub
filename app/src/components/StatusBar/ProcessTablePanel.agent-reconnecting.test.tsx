@@ -1,7 +1,7 @@
 /**
  * The process list of a session whose agent is reconnecting (#7346): the
- * agent refuses a kill while its link is down (#7318), so Kill is disabled and
- * the panel says why, in the same words as the agent's other surfaces.
+ * agent refuses a kill while its link is down (#7318), so the row menu's Send
+ * signal… is off with the reason, and the panel says why, in the same words as the agent's other surfaces.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -9,6 +9,7 @@ import { createRoot, Root } from "react-dom/client";
 import { ProcessTablePanel } from "./ProcessTablePanel";
 import { TooltipProvider } from "@/components/ui/Tooltip";
 import type { ProcessInfo } from "@/types/monitoring";
+import { chooseMenuItem, closeMenus, openMoreMenu } from "@/test/rowMenuContract";
 
 const killProcess = vi.fn();
 vi.mock("@/services/api", () => ({
@@ -62,6 +63,12 @@ async function flush() {
 
 const byTestId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
+/** Open the process row's "…" menu and return its Send signal… item. */
+function sendSignalItem(): HTMLElement {
+  openMoreMenu(byTestId("process-row-4321") as HTMLElement);
+  return byTestId("process-menu-signal-4321") as HTMLElement;
+}
+
 async function render() {
   await act(async () => {
     root.render(
@@ -93,24 +100,32 @@ describe("ProcessTablePanel — the session's agent is reconnecting (#7346)", ()
     container.remove();
   });
 
-  it("disables Kill and says why", async () => {
+  it("turns Send signal… off, says why, and opens no confirm", async () => {
     agent.reconnecting = true;
     await render();
 
-    expect((byTestId("process-kill-4321") as HTMLButtonElement).disabled).toBe(true);
+    const item = sendSignalItem();
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+    expect(item.textContent).toContain(REASON);
+    chooseMenuItem("process-menu-signal-4321");
+    await flush();
+    closeMenus();
+    expect(byTestId("confirm-kill-process-confirm")).toBeNull();
     expect(byTestId("process-table-agent-reconnecting")?.textContent).toBe(REASON);
   });
 
-  it("offers Kill, with no notice, while the agent is connected", async () => {
+  it("offers Send signal…, with no notice, while the agent is connected", async () => {
     await render();
 
-    expect((byTestId("process-kill-4321") as HTMLButtonElement).disabled).toBe(false);
+    expect(sendSignalItem().getAttribute("aria-disabled")).toBeNull();
+    closeMenus();
     expect(byTestId("process-table-agent-reconnecting")).toBeNull();
   });
 
   it("does not send a kill confirmed after the agent's link dropped", async () => {
     await render();
-    await act(async () => byTestId("process-kill-4321")?.click());
+    sendSignalItem();
+    chooseMenuItem("process-menu-signal-4321");
     await flush();
     expect(byTestId("confirm-kill-process-confirm")).not.toBeNull();
 
