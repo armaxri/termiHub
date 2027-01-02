@@ -41,11 +41,10 @@ describe("shell-detection", () => {
       expect(result).toHaveLength(5);
     });
 
-    it("falls back to bash and zsh when backend fails", async () => {
+    it("fails when the backend fails, so a picker can say so (#10269)", async () => {
       mockedListAvailableShells.mockRejectedValue(new Error("Backend unavailable"));
 
-      const result = await detectAvailableShells();
-      expect(result).toEqual(["bash", "zsh"]);
+      await expect(detectAvailableShells()).rejects.toThrow("Backend unavailable");
     });
   });
 

@@ -69,7 +69,7 @@ describe("NewTerminalSplitButton (#8845)", () => {
     document.body.appendChild(container);
     root = createRoot(container);
     useAppStore.setState({ ...useAppStore.getInitialState(), defaultShell: "zsh" });
-    useLocalShellSources.setState({ shells: null, wsl: null, failed: false });
+    useLocalShellSources.setState({ shells: null, wsl: null, failed: false, error: null });
     vi.mocked(detectAvailableShells).mockResolvedValue(["zsh", "fish"]);
     vi.mocked(listWslDistributions).mockResolvedValue({
       state: "listed",
@@ -198,7 +198,7 @@ describe("NewTerminalSplitButton (#8845)", () => {
       expect(menuRows()[0].getAttribute("aria-disabled")).toBe("true");
     });
 
-    it("says no shells were found when detection failed, not that it is still looking", async () => {
+    it("says the look failed, not that none were found or that it is still looking (#10269)", async () => {
       vi.mocked(detectAvailableShells).mockRejectedValue(new Error("backend gone"));
       await render();
       // The refresh on open fails again; let it settle.
@@ -208,17 +208,25 @@ describe("NewTerminalSplitButton (#8845)", () => {
         await nextFrame();
       });
       expect(useLocalShellSources.getState().failed).toBe(true);
-      expect(rows()).toEqual([
-        ["terminal-view-shell-empty", "No other shells found"],
-        ["terminal-view-shell-choose-default", "Choose default shell…"],
+      expect(useLocalShellSources.getState().error).toBe("backend gone");
+      expect(rows().map(([testId]) => testId)).toEqual([
+        "terminal-view-shell-failed",
+        "terminal-view-shell-choose-default",
       ]);
+      const failed = menuRows()[0];
+      expect(failed.getAttribute("aria-disabled")).toBe("true");
+      // The label, then the reason line the row is described by.
+      expect(failed.textContent).toBe(
+        "Couldn't look for shellsbackend gone. Open the menu again to retry."
+      );
     });
 
     it("a new read after a failure looks again", async () => {
-      useLocalShellSources.setState({ failed: true });
+      useLocalShellSources.setState({ failed: true, error: "backend gone" });
       const land = heldDetection();
       refreshLocalShellSources();
       expect(useLocalShellSources.getState().failed).toBe(false);
+      expect(useLocalShellSources.getState().error).toBeNull();
       await land();
     });
   });

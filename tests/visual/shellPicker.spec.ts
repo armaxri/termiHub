@@ -6,7 +6,9 @@
  * With no shells found, both menus open to the same disabled row (#8979), and
  * the "▾" keeps the 24px target floor apart from "+". Both menus end with
  * "Choose default shell…", which opens Settings ▸ Default shell (#9035), and
- * the empty window's New terminal offers the same rows (#9035).
+ * the empty window's New terminal offers the same rows (#9035). A failed
+ * detection and an unreadable WSL list each show a disabled row that says
+ * what went wrong and how to retry (#10269).
  *
  * Screenshots land in the usual screens/ folder for human review.
  */
@@ -58,6 +60,14 @@ const NO_SHELLS = {
 /** The one disabled row an empty shell list shows (#8979). */
 const NO_SHELLS_ROW = ["No other shells found", CHOOSE_DEFAULT_ROW];
 
+/** The backend rejections of a machine where the shells cannot be looked for (#10269). */
+const DETECTION_FAILS = { list_available_shells: "The shell detection timed out." };
+
+/** The backend answers of a machine whose WSL list cannot be read (#10269). */
+const WSL_UNREADABLE = {
+  list_wsl_distributions: { state: "unreadable", reason: "WSL isn't enabled." },
+};
+
 /**
  * Open the app with one terminal (or, with `terminal: false`, an empty window)
  * and the backend answering `answers`.
@@ -65,17 +75,19 @@ const NO_SHELLS_ROW = ["No other shells found", CHOOSE_DEFAULT_ROW];
 async function boot(
   page: Page,
   answers: Record<string, unknown> = TWO_DISTROS,
-  terminal = true
+  terminal = true,
+  rejects: Record<string, unknown> = {}
 ): Promise<void> {
   await page.addInitScript(
-    ({ scenarioAnswers, withTerminal }) => {
+    ({ scenarioAnswers, withTerminal, scenarioRejects }) => {
       window.__VISUAL_SCENARIO__ = {
         populated: true,
         terminal: withTerminal,
         answers: scenarioAnswers,
+        rejects: scenarioRejects,
       };
     },
-    { scenarioAnswers: answers, withTerminal: terminal }
+    { scenarioAnswers: answers, withTerminal: terminal, scenarioRejects: rejects }
   );
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
@@ -182,6 +194,41 @@ for (const viewport of [
         "true"
       );
       await check(page, "sidebar-new-menu-empty", menu);
+    });
+
+    test("a failed detection says so with its reason, not 'none found' (#10269)", async ({
+      page,
+    }) => {
+      await boot(page, {}, true, DETECTION_FAILS);
+      await page.locator(id("terminal-view-new-terminal-menu")).click();
+      const menu = id("terminal-view-new-terminal-menu-content");
+      await expect(page.locator(menu)).toBeVisible();
+      const failed = page.locator(id("terminal-view-shell-failed"));
+      await expect(failed).toHaveAttribute("aria-disabled", "true");
+      await expect(page.locator(id("terminal-view-shell-empty"))).toHaveCount(0);
+      // The reason shows on keyboard focus, as on every greyed menu row.
+      await page.keyboard.press("ArrowDown");
+      await expect(failed).toBeFocused();
+      await expect(failed).toContainText("Couldn't look for shells");
+      await expect(failed).toContainText(
+        "The shell detection timed out. Open the menu again to retry."
+      );
+      await check(page, "tab-bar-menu-failed", menu);
+    });
+
+    test("an unreadable WSL list says why in its row (#10269)", async ({ page }) => {
+      await boot(page, WSL_UNREADABLE);
+      await page.locator(id("terminal-view-new-terminal-menu")).click();
+      const menu = id("terminal-view-new-terminal-menu-content");
+      await expect(page.locator(menu)).toBeVisible();
+      const row = page.locator(id("terminal-view-shell-wsl-unreadable"));
+      await expect(row).toHaveAttribute("aria-disabled", "true");
+      await row.focus();
+      await expect(row).toContainText(
+        "termiHub couldn't list your WSL distributions: WSL isn't enabled. " +
+          "Check that WSL works (run wsl --status), then open the menu again."
+      );
+      await check(page, "tab-bar-menu-wsl-unreadable", menu);
     });
 
     test("Choose default shell… opens Settings ▸ Default shell, focused (#9035)", async ({

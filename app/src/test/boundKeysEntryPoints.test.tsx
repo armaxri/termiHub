@@ -55,7 +55,7 @@ describe("Connections New ▾ ▸ New connection (#9777)", () => {
       onNewConnection: vi.fn(),
       onNewFolder: vi.fn(),
       onNewTerminal: vi.fn(),
-      shellChoices: { choices: [], detection: "done", wslUnreadable: null },
+      shellChoices: { choices: [], detection: "done", detectionError: null, wslUnreadable: null },
     });
     act(() =>
       root.render(
