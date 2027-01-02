@@ -10,8 +10,8 @@ import { automationHotkeyTexts } from "@/components/AutomationSidebar/automation
 import { t, tf } from "@/i18n/catalog";
 import { OpenTabTrail } from "./OpenTabTrail";
 import { PALETTE_TRAIL_SEPARATOR, PaletteTrail } from "./PaletteTrail";
-import type { PaletteEntry, PaletteMode } from "./paletteEntry";
-import { automationTargetText, openTabHint, tabPlaceText } from "./paletteRowText";
+import { wayOnOf, type PaletteEntry, type PaletteMode } from "./paletteEntry";
+import { automationTargetText, openTabHint, tabPlaceText, wayOnHint } from "./paletteRowText";
 
 /** The key that opens another session of a connection with an open tab (#7930). */
 const NEW_SESSION_KEY = formatComboForDisplay({ key: "Enter", alt: true });
@@ -35,6 +35,25 @@ interface PaletteOptionTrailProps {
   context: PaletteTrailContext;
   /** The id of the "Alt+Enter: new session" hint, when the row offers it (#7930). */
   anotherId: string | undefined;
+  /** The id of a blocked row's "Enter: open settings" hint (#10258). */
+  wayOnId?: string;
+}
+
+/**
+ * What Enter does on a blocked command with a known fix (#10258), where its
+ * key would be: the key does nothing there either. Always shown, so the fix
+ * is seen without hovering.
+ */
+function WayOnHint({ id, entryKey, text }: { id: string; entryKey: string; text: string }) {
+  return (
+    <span
+      id={id}
+      className="command-palette__accelerator command-palette__way-on"
+      data-testid={`command-palette-way-on-${entryKey}`}
+    >
+      {text}
+    </span>
+  );
 }
 
 /**
@@ -112,15 +131,19 @@ export function PaletteOptionTrail({
   entry,
   context,
   anotherId,
+  wayOnId,
 }: PaletteOptionTrailProps): React.ReactElement {
   switch (entry.kind) {
-    case "command":
+    case "command": {
+      const wayOn = wayOnOf(entry);
       return (
         <PaletteTrail
           target={entry.does}
           kind={subjectKind(entry)}
           accelerator={
-            anotherId && entry.moreActions ? (
+            wayOn && wayOnId ? (
+              <WayOnHint id={wayOnId} entryKey={entry.key} text={wayOnHint(wayOn)} />
+            ) : anotherId && entry.moreActions ? (
               // A service's other actions, as a connection's other session (#10108).
               <NewSessionHint
                 id={anotherId}
@@ -133,6 +156,7 @@ export function PaletteOptionTrail({
           }
         />
       );
+    }
     case "automation": {
       // Its hotkey where a command shows its key, in the same words (#9776).
       const [hotkey] = automationHotkeyTexts(entry.automation);

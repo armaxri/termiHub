@@ -2198,6 +2198,8 @@ const en = {
   "service.palette.does.edit": "Edit",
   // Alt+Enter on a service's row lists its other actions (#10108).
   "service.palette.moreActions": "{key}: more actions",
+  // Enter on a blocked command's row runs its known fix (#10258).
+  "palette.wayOn": "{key}: {action}",
   // ── The one sidebar search and no-results state (#7904) ──────────────
   "sidebar.search.placeholder": "Search {things}",
   "sidebar.search.clear": "Clear search",
