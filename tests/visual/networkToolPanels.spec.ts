@@ -741,7 +741,10 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("traceroute-footer"))).toHaveText(
           "Reached example.com in 5 hops · 21 ms round trip"
         );
-        await expect(page.locator(id("traceroute-hop-0-ip"))).toHaveText("fritz.box (192.168.1.1)");
+        // The name, then its address on its own line (#10078).
+        const router = page.locator(id("traceroute-hop-0-ip"));
+        await expect(router.locator(".network-panel__router-name")).toHaveText("fritz.box");
+        await expect(router.locator(".network-panel__router-ip")).toHaveText("192.168.1.1");
         await expect(page.locator(id("traceroute-hop-2-ip"))).toHaveText("No reply");
         await shot(page, "traceroute--results");
         await page.locator(`${id("traceroute-hop-2-ip")} .network-panel__no-reply`).focus();
