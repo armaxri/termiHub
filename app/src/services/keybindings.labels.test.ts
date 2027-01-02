@@ -204,3 +204,22 @@ describe("the editor-save binding (#10066)", () => {
     expect(getActionAccelerator("editor-save")).toMatch(/K$/);
   });
 });
+
+describe("the command-mark navigation bindings (#10231)", () => {
+  it('say "command", as every other command-mark action does', () => {
+    const prev = DEFAULT_BINDINGS.find((b) => b.action === "jump-prev-prompt");
+    const next = DEFAULT_BINDINGS.find((b) => b.action === "jump-next-prompt");
+    expect(prev?.label).toBe("Go to previous command");
+    expect(next?.label).toBe("Go to next command");
+    // The old names still find them in the palette and the Keyboard search.
+    expect(prev?.formerLabels).toContain("Jump to previous prompt");
+    expect(next?.formerLabels).toContain("Jump to next prompt");
+  });
+
+  it("keep their ids, so a stored rebind still applies", () => {
+    setOverrides([{ action: "jump-prev-prompt", key: "Ctrl+Alt+K" }]);
+    expect(getOverrides().map((o) => o.action)).toEqual(["jump-prev-prompt"]);
+    expect(getActionAccelerator("jump-prev-prompt")).toMatch(/K$/);
+    setOverrides([]);
+  });
+});

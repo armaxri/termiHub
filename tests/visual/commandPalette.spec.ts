@@ -184,8 +184,8 @@ for (const viewport of [
         await input.waitFor();
         await settle(page);
         const emptyY = (await input.boundingBox())!.y;
-        // The prompt jump needs a shell that sends command marks; the seeded app has none.
-        await input.fill("jump to previous prompt");
+        // Going to a command needs a shell that sends command marks; the seeded app has none.
+        await input.fill("go to previous command");
         const row = page.locator(id("command-palette-item-command:jump-prev-prompt"));
         await expect(row).toHaveAttribute("aria-disabled", "true");
         // The search field stays where it was before typing (#8733).
@@ -211,7 +211,7 @@ for (const viewport of [
         await expect(reason).toContainText("in Settings ▸ Terminal.");
         // Said to a screen reader as well.
         await expect(page.locator(id("command-palette-unavailable"))).toContainText(
-          "Jump to previous prompt:"
+          "Go to previous command:"
         );
         // Not italic, and the reason sits inside the row and the dialog.
         expect(await row.evaluate((el) => getComputedStyle(el).fontStyle)).toBe("normal");

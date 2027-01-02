@@ -4,7 +4,8 @@ import { CommandMarkMenuItems } from "./CommandMarkMenuItems";
 
 /**
  * The menu of a command mark (#9862): Copy output, Select output and Copy
- * command for the command the mark stands for, then "Exit code 2 · 1.2s".
+ * command for the command the mark stands for, Go to previous / next command
+ * (#10231), then "Exit code 2 · 1.2s".
  *
  * Mounted once in the app; a click or Enter on a mark asks for it through
  * `services/commandMarkMenu`. It is the shared dropdown menu, hung off an

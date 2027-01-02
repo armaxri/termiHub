@@ -481,6 +481,29 @@ export class CommandMarkTracker implements IDisposable {
     return true;
   }
 
+  /** Whether a command ran before `command` (#10231): a mark menu's Previous. */
+  hasCommandBefore(command: MarkedCommand): boolean {
+    return this.commandNextTo(command, "previous") !== null;
+  }
+
+  /** Whether a command ran after `command` (#10231): a mark menu's Next. */
+  hasCommandAfter(command: MarkedCommand): boolean {
+    return this.commandNextTo(command, "next") !== null;
+  }
+
+  /**
+   * Scroll to the command before or after `command` and briefly highlight its
+   * prompt, as the keys do (#10231); the keys then walk on from there. Only
+   * prompts that ran a command count: not an empty Enter, not the idle prompt.
+   * Returns `false` when there is none, or `command` went stale.
+   */
+  jumpFromCommand(command: MarkedCommand, direction: "previous" | "next"): boolean {
+    const target = this.commandNextTo(command, direction);
+    if (!target) return false;
+    this.scrollToPrompt(target.prompt);
+    return true;
+  }
+
   /**
    * Buffer range of the most recent finished command's output, or `null` when
    * no command with output has finished (or its output scrolled out).
@@ -977,6 +1000,21 @@ export class CommandMarkTracker implements IDisposable {
     const marker = this.term.registerMarker(row - cursorLine);
     if (!marker) return undefined;
     return { marker, col: Math.min(col, cols) };
+  }
+
+  /** The command that ran just before or after `command`, or `null`. */
+  private commandNextTo(
+    command: MarkedCommand,
+    direction: "previous" | "next"
+  ): CommandRecord | null {
+    const record = this.live(command);
+    if (!record) return null;
+    const ran = this.records.filter(
+      (r) => (r.state === "running" || r.state === "finished") && !r.prompt.isDisposed
+    );
+    const index = ran.indexOf(record);
+    if (index < 0) return null;
+    return ran[direction === "previous" ? index - 1 : index + 1] ?? null;
   }
 
   private promptMarkers(): IMarker[] {
