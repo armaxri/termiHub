@@ -8,10 +8,10 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
-import { ArrowDown, ArrowLeftRight, ArrowUp, Plus, Trash2, FileDown } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Trash2, FileDown } from "lucide-react";
 import type { JumpHostConfig } from "@/types/connection";
 import type { SettingsSchema } from "@/types/schema";
-import { Button, Callout, Checkbox, Field, HelpTip, Tooltip, toast } from "@/components/ui";
+import { Button, Callout, Field, HelpTip, Toggle, Tooltip, toast } from "@/components/ui";
 import { jumpHostInlineFields, type SavedConnectionOption } from "@/utils/jumpHost";
 import type { StoredSecretsControl } from "@/components/DynamicForm/storedSecrets";
 import { JumpHostEntry } from "./JumpHostEntry";
@@ -284,14 +284,10 @@ export function JumpHostSection({
     <div className="settings-panel__category" data-testid="jump-host-section" {...revealProps}>
       <h3 className="settings-panel__category-title">Jump host</h3>
 
-      <Field
-        variant="settings"
-        layout="checkbox"
-        label="Connect through a jump host"
-        labelIcon={<ArrowLeftRight size={ICON_SIZE.xs} aria-hidden />}
-        labelClassName="jump-host__toggle-label"
-      >
-        <Checkbox
+      {/* An on/off field, so the same switch row as every other one in the
+          form: label left, shared Toggle right (#10249, #5641). */}
+      <Field variant="settings" layout="inline" label="Connect through a jump host">
+        <Toggle
           checked={enabled}
           onCheckedChange={toggleEnabled}
           aria-label="Connect through a jump host"

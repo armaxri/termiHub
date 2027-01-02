@@ -269,21 +269,6 @@
 }
 
 /* === Jump Host (SSH ProxyJump) section === */
-.jump-host__toggle-label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-xs-sm);
-  text-transform: none;
-  letter-spacing: normal;
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
-}
-
-.jump-host__toggle-label svg {
-  color: var(--text-secondary);
-  flex-shrink: 0;
-}
-
 .jump-host__path {
   display: flex;
   flex-direction: column;
