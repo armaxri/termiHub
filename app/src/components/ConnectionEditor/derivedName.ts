@@ -82,15 +82,5 @@ export function deriveConnectionName(
   return typeLabel.trim() || typeId;
 }
 
-/**
- * `base`, or `base 2`, `base 3`, … — the first that no name in `taken`
- * (lower-cased, trimmed) already uses, so a derived name never trips the
- * duplicate-name check.
- */
-export function uniqueName(base: string, taken: ReadonlySet<string>): string {
-  if (!taken.has(base.trim().toLowerCase())) return base;
-  for (let n = 2; ; n++) {
-    const candidate = `${base} ${n}`;
-    if (!taken.has(candidate.toLowerCase())) return candidate;
-  }
-}
+/** Kept here for callers of the connection editor's helpers; shared since #10150. */
+export { uniqueName } from "@/hooks/useDerivedName";

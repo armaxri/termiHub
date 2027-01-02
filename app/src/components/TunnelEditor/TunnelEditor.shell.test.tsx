@@ -15,7 +15,6 @@ import { seedConnectionsRegion, setupConnectionsRegion } from "@/test/connection
 import { byTestId, typeInto } from "@/test/dirtyDismiss";
 import { flushAsync } from "@/test/flushAsync";
 import { seedLayoutState } from "@/test/layoutState";
-import { leaveField } from "@/test/leaveField";
 import { withTooltip } from "@/test/tooltip";
 import type { TunnelEditorMeta } from "@/types/terminal";
 import type { TunnelConfig, TunnelStatus } from "@/types/tunnel";
@@ -148,16 +147,14 @@ describe("what one came for", () => {
     expect(field("remote-host").selectionEnd! - field("remote-host").selectionStart!).toBe(0);
   });
 
-  it("names a tunnel without a name, once it is known", async () => {
+  it("names a tunnel without a name after its target, while none is typed (#10150)", async () => {
     await render({ tunnelType: "local" });
-    leaveField(field("remote-host"));
     expect(field("name").value).toBe("");
     type("remote-host", "db.internal");
-    leaveField(field("remote-host"));
-    expect(field("name").value).toBe("db.internal");
+    expect(field("name").value).toBe("");
+    expect(field("name").placeholder).toBe("db.internal");
     type("remote-host", "other");
-    leaveField(field("remote-host"));
-    expect(field("name").value).toBe("db.internal");
+    expect(field("name").placeholder).toBe("other");
     expect(text("note")).toBe("Starts only when you start it.");
   });
 
@@ -321,9 +318,8 @@ describe("its port", () => {
 
   it("names a remote and a dynamic tunnel by what they are for", async () => {
     await render({ tunnelType: "dynamic" });
-    leaveField(field("local-port"));
-    expect(field("name").value).toBe("Browse through Build Box");
-    expect(field("name").placeholder).toBe("e.g. Office network");
+    expect(field("name").value).toBe("");
+    expect(field("name").placeholder).toBe("Browse through Build Box");
   });
 });
 
