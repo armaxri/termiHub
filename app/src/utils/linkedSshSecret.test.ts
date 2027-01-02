@@ -141,7 +141,7 @@ describe("askLinkedSshSecret", () => {
     expect(requestPassword).toHaveBeenCalledWith(
       "tiger-box",
       "arne",
-      "Password was rejected — please re-enter.",
+      "The password was rejected.",
       "password"
     );
   });
@@ -157,7 +157,7 @@ describe("askLinkedSshSecret", () => {
     expect(requestPassword).toHaveBeenCalledWith(
       "tiger-box",
       "arne",
-      "The passphrase doesn't unlock the key — please re-enter.",
+      "The passphrase doesn't unlock the key.",
       "key_passphrase"
     );
   });

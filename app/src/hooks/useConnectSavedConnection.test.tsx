@@ -175,7 +175,7 @@ describe("useConnectSavedConnection", () => {
     const state = useAppStore.getState();
     expect(state.passwordPromptOpen).toBe(true);
     expect(state.passwordPromptNotice).toBe(
-      "termiHub couldn't read the saved password from the Secret Service keyring: access was denied. Allow access when the system asks, or enter the password to connect — ticking Save replaces the saved item."
+      "termiHub couldn't read the saved password from the Secret Service keyring (access denied)."
     );
     // The raw reason sits behind the prompt's Details, not in the sentence (#7183).
     expect(state.passwordPromptNoticeDetails).toBe(
@@ -726,9 +726,7 @@ describe("useConnectSavedConnection", () => {
       await Promise.resolve();
     });
     expect(useAppStore.getState().passwordPromptOpen).toBe(true);
-    expect(useAppStore.getState().passwordPromptNotice).toBe(
-      "The saved password was rejected. It is kept — enter the password to connect."
-    );
+    expect(useAppStore.getState().passwordPromptNotice).toBe("The saved password was rejected.");
     // No separate mid-connect error toast — the reason rides inside the prompt.
     expect(infoToastSpy).not.toHaveBeenCalled();
   });
@@ -753,9 +751,7 @@ describe("useConnectSavedConnection", () => {
     expect(state.passwordPromptOpen).toBe(true);
     expect(state.passwordPromptKind).toBe("key_passphrase");
     expect(state.passwordPromptSavedRejected).toBe(true);
-    expect(state.passwordPromptNotice).toBe(
-      "The saved passphrase was rejected. It is kept — enter the passphrase to connect."
-    );
+    expect(state.passwordPromptNotice).toBe("The saved passphrase was rejected.");
     expect(mockedStoreCredential).not.toHaveBeenCalled();
 
     await act(async () => {
@@ -802,9 +798,7 @@ describe("useConnectSavedConnection", () => {
     expect(state.passwordPromptOpen).toBe(true);
     expect(state.passwordPromptKind).toBe("key_passphrase");
     expect(state.passwordPromptSavedRejected).toBe(true);
-    expect(state.passwordPromptNotice).toBe(
-      "The saved passphrase doesn't unlock the key. It is kept — enter the passphrase to connect."
-    );
+    expect(state.passwordPromptNotice).toBe("The saved passphrase doesn't unlock the key.");
     expect(addTabSpy).not.toHaveBeenCalled();
   });
 

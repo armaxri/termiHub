@@ -34,9 +34,9 @@ describe("credential read errors (#6964)", () => {
     });
   });
 
-  it("names the store and the next step for a denied keychain, without the raw reason (#7183)", () => {
+  it("names the store for a denied keychain, without the raw reason (#7183)", () => {
     expect(credentialReadNotice(denied)).toBe(
-      "termiHub couldn't read the saved password from the Secret Service keyring: access was denied. Allow access when the system asks, or enter the password to connect — ticking Save replaces the saved item."
+      "termiHub couldn't read the saved password from the Secret Service keyring (access denied)."
     );
     expect(credentialReadNotice(denied)).not.toContain("OSStatus");
   });
@@ -51,16 +51,26 @@ describe("credential read errors (#6964)", () => {
   it("words each kind for its store and secret", () => {
     const unavailable = { ...denied, kind: "unavailable" as const, reason: "NoStorageAccess" };
     expect(credentialReadNotice(unavailable, "key_passphrase")).toBe(
-      "termiHub couldn't reach the Secret Service keyring, so the saved passphrase couldn't be read. Enter the passphrase to connect, or choose Master password in Settings ▸ Passwords."
+      "termiHub couldn't reach the Secret Service keyring, so the saved passphrase couldn't be read. Master password in Settings ▸ Passwords works without it."
     );
     const locked = { ...denied, kind: "locked" as const, store: "master_password" as const };
     expect(credentialReadNotice(locked)).toBe(
-      "The saved password couldn't be read: saved passwords are locked. Enter the password to connect, or unlock them and connect again."
+      "The saved password couldn't be read: saved passwords are locked."
     );
     const failed = { ...denied, kind: "failed" as const, reason: "" };
     expect(credentialReadNotice(failed)).toBe(
-      "termiHub couldn't read the saved password from the Secret Service keyring. Enter the password to connect — ticking Save replaces the saved item."
+      "termiHub couldn't read the saved password from the Secret Service keyring."
     );
+  });
+
+  it("says only why the prompt asks, never the Save box's or the footer's job (#10237)", () => {
+    for (const kind of ["accessDenied", "unavailable", "locked", "failed"] as const) {
+      for (const secret of ["password", "key_passphrase"] as const) {
+        const notice = credentialReadNotice({ ...denied, kind }, secret);
+        expect(notice).not.toMatch(/enter the/i);
+        expect(notice).not.toMatch(/ticking|save replaces/i);
+      }
+    }
   });
 
   it("gives an unattended run the reason it was skipped", () => {
