@@ -6,9 +6,12 @@ import { useAppStore } from "@/store/appStore";
 import { FIRST_STEP_ACTIONS } from "@/utils/firstStepActions";
 import {
   NO_SHELLS_LABEL,
+  SHELLS_FAILED_LABEL,
   SHELLS_PENDING_LABEL,
   shellChoiceLabel,
+  shellsFailedReason,
   WSL_UNREADABLE_LABEL,
+  wslUnreadableMenuReason,
   type LocalShellChoice,
   type LocalShellChoices,
 } from "@/utils/localShellChoices";
@@ -27,18 +30,23 @@ export function openDefaultShellSetting(): void {
 /**
  * The menu rows of the local shell choices (#8845): one row per shell,
  * labelled by {@link shellChoiceLabel}, and a disabled row in place of the
- * WSL distributions when their list could not be read. The tab bar's "+ ▾"
- * and the Connections sidebar's New ▾ ▸ New terminal both render these rows,
- * so the shells look and order the same in both. An empty list shows one
- * disabled row that says why (#8979): "Looking for shells…" while the first
- * detection is in flight, else "No other shells found" — never an empty menu.
+ * WSL distributions when their list could not be read, off with the known
+ * reason (#10269). The tab bar's "+ ▾" and the Connections sidebar's
+ * New ▾ ▸ New terminal both render these rows, so the shells look and order
+ * the same in both. An empty list shows one disabled row that says why
+ * (#8979): "Looking for shells…" while the first detection is in flight,
+ * "Couldn't look for shells" (off with the error and how to retry, #10269)
+ * when it failed, else "No other shells found" — never an empty menu.
  * After a separator, the last row, "Choose default shell…", opens the Default
  * shell setting that decides which shell "+" opens (#9035). It runs once the
  * menu has closed, so the closing menu does not pull the focus back from the
- * setting's control.
+ * setting's control. The disabled rows carry the shell rows' icon, so their
+ * labels and reasons line up with the shells' labels.
  *
  * `testIdPrefix` names each row `<prefix>-<key>` (`terminal-view-shell-zsh`,
- * `terminal-view-shell-wsl:Ubuntu`, `terminal-view-shell-choose-default`).
+ * `terminal-view-shell-wsl:Ubuntu`, `terminal-view-shell-choose-default`);
+ * the disabled rows are `<prefix>-empty`, `<prefix>-failed` and
+ * `<prefix>-wsl-unreadable`.
  */
 export function shellChoiceMenuEntries(
   list: LocalShellChoices,
@@ -53,10 +61,21 @@ export function shellChoiceMenuEntries(
     onSelect: () => onPick(choice),
     testId: `${testIdPrefix}-${choice.key}`,
   }));
-  if (entries.length === 0) {
+  if (entries.length === 0 && list.detection === "failed") {
+    entries.push({
+      id: "shells-failed",
+      label: SHELLS_FAILED_LABEL,
+      icon: <Icon size={ICON_SIZE.sm} />,
+      onSelect: () => {},
+      disabled: true,
+      disabledReason: shellsFailedReason(list.detectionError),
+      testId: `${testIdPrefix}-failed`,
+    });
+  } else if (entries.length === 0) {
     entries.push({
       id: "no-shells",
       label: list.detection === "pending" ? SHELLS_PENDING_LABEL : NO_SHELLS_LABEL,
+      icon: <Icon size={ICON_SIZE.sm} />,
       onSelect: () => {},
       disabled: true,
       testId: `${testIdPrefix}-empty`,
@@ -66,8 +85,10 @@ export function shellChoiceMenuEntries(
     entries.push({
       id: "wsl-unreadable",
       label: WSL_UNREADABLE_LABEL,
+      icon: <Icon size={ICON_SIZE.sm} />,
       onSelect: () => {},
       disabled: true,
+      disabledReason: wslUnreadableMenuReason(list.wslUnreadable),
       testId: `${testIdPrefix}-wsl-unreadable`,
     });
   }

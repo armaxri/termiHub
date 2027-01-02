@@ -39,6 +39,7 @@ const SHELLS: LocalShellChoices = {
     },
   ],
   detection: "done",
+  detectionError: null,
   wslUnreadable: null,
 };
 
@@ -147,23 +148,28 @@ describe("ConnectionsNewMenu (#5848)", () => {
     });
     await openTerminalSubmenu();
     const row = document.querySelector('[data-testid="connection-list-new-shell-wsl-unreadable"]');
-    expect(row?.textContent).toBe("WSL distributions could not be read");
+    // The label, then the known reason the row is described by (#10269).
+    expect(row?.textContent).toBe(
+      "WSL distributions could not be read" +
+        "termiHub couldn't list your WSL distributions: wsl.exe did not answer. " +
+        "Check that WSL works (run wsl --status), then open the menu again."
+    );
     expect(row?.getAttribute("aria-disabled")).toBe("true");
   });
 
   it.each([
-    ["pending", "Looking for shells…"],
-    ["done", "No other shells found"],
-    ["failed", "No other shells found"],
+    ["pending", "empty", "Looking for shells…"],
+    ["done", "empty", "No other shells found"],
+    ["failed", "failed", "Couldn't look for shellsbackend gone. Open the menu again to retry."],
   ] as const)(
-    "an empty list (%s) opens to one disabled row that says why (#8979)",
-    async (detection, label) => {
-      render({ choices: [], detection, wslUnreadable: null });
+    "an empty list (%s) opens to one disabled row that says why (#8979, #10269)",
+    async (detection, row, text) => {
+      render({ choices: [], detection, detectionError: "backend gone", wslUnreadable: null });
       await openTerminalSubmenu();
       const sub = document.querySelector('[data-testid="connection-list-new-terminal-menu"]');
       const rows = Array.from(sub?.querySelectorAll('[role="menuitem"]') ?? []);
       expect(rows.map((el) => [el.getAttribute("data-testid"), el.textContent])).toEqual([
-        ["connection-list-new-shell-empty", label],
+        [`connection-list-new-shell-${row}`, text],
         ["connection-list-new-shell-choose-default", "Choose default shell…"],
       ]);
       expect(rows[0].getAttribute("aria-disabled")).toBe("true");

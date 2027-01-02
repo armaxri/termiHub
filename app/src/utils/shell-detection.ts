@@ -5,13 +5,10 @@ import { listAvailableShells } from "@/services/api";
  * Detect available shells on the current platform via Tauri backend.
  */
 export async function detectAvailableShells(): Promise<ShellType[]> {
-  try {
-    const shells = await listAvailableShells();
-    return shells as ShellType[];
-  } catch {
-    // Fallback if backend is unavailable
-    return ["bash", "zsh"];
-  }
+  // A failed read rejects, so a shell menu says the look failed (#10269)
+  // instead of offering made-up shells that may not exist here.
+  const shells = await listAvailableShells();
+  return shells as ShellType[];
 }
 
 /** Extract the distro name from a WSL shell type, or null if not a WSL shell. */

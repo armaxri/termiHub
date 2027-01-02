@@ -9,6 +9,8 @@ import {
   localShellValues,
   newTerminalChoiceLabel,
   shellChoiceLabel,
+  shellsFailedReason,
+  wslUnreadableMenuReason,
 } from "./localShellChoices";
 
 const UBUNTU: WslDistributionListing = { state: "listed", distros: ["Ubuntu", "Debian"] };
@@ -85,6 +87,41 @@ describe("buildLocalShellChoices", () => {
       platformDefault: "cmd",
     });
     expect(wslUnreadable).toBe("wsl.exe did not answer within 5 seconds");
+  });
+
+  it("passes on why the shell detection failed (#10269)", () => {
+    const base = { shells: [], wsl: null, settings: {}, platformDefault: "zsh" };
+    expect(
+      buildLocalShellChoices({ ...base, detection: "failed", detectionError: "backend gone" })
+        .detectionError
+    ).toBe("backend gone");
+    expect(buildLocalShellChoices(base).detectionError).toBeNull();
+  });
+});
+
+describe("shellsFailedReason (#10269)", () => {
+  it("says what went wrong and how to retry", () => {
+    expect(shellsFailedReason("backend gone")).toBe("backend gone. Open the menu again to retry.");
+  });
+
+  it("does not double the full stop of an error that ends in one", () => {
+    expect(shellsFailedReason("The backend is gone.  ")).toBe(
+      "The backend is gone. Open the menu again to retry."
+    );
+  });
+
+  it("still says how to retry when the error is unknown", () => {
+    expect(shellsFailedReason(null)).toBe("Open the menu again to retry.");
+    expect(shellsFailedReason("  ")).toBe("Open the menu again to retry.");
+  });
+});
+
+describe("wslUnreadableMenuReason (#10269)", () => {
+  it("words the reason as the connection editor does, with the retry for a menu", () => {
+    expect(wslUnreadableMenuReason("WSL isn't enabled.")).toBe(
+      "termiHub couldn't list your WSL distributions: WSL isn't enabled. " +
+        "Check that WSL works (run wsl --status), then open the menu again."
+    );
   });
 });
 

@@ -2094,9 +2094,11 @@ export function handleCommand(cmd: string, args: Args): unknown {
       return scenario.editorPickers ? NAMED_CREDENTIALS : [];
     case "validate_ssh_key":
       return scenario.editorPickers ? SSH_KEY_VALID : null;
+    // A spec sets `rejects.list_available_shells` for a failed detection (#10269).
     case "list_available_shells":
       return ["bash", "zsh"];
-    // No WSL in the browser; a spec sets `answers.list_wsl_distributions` (#8845).
+    // No WSL in the browser; a spec sets `answers.list_wsl_distributions` to a
+    // listed or an `unreadable` listing (#8845, #10269).
     case "list_wsl_distributions":
       return { state: "noneInstalled" };
     case "vscode_available":
