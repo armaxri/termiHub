@@ -38,6 +38,7 @@ vi.mock("@dnd-kit/utilities", () => ({
 }));
 
 vi.mock("@/services/api", () => ({
+  isSshKeyEncrypted: vi.fn(() => Promise.resolve(true)),
   storeCredential: vi.fn(() => Promise.resolve()),
   cancelConnectAgent: vi.fn(() => Promise.resolve()),
   listAgentConnections: vi.fn(() => Promise.resolve({ connections: [], folders: [] })),
@@ -57,6 +58,8 @@ vi.mock("@/utils/resolveConnectionCredential", () => ({
 }));
 vi.mock("@/utils/ensureCredentialStoreUnlocked", () => ({
   ensureCredentialStoreUnlocked: vi.fn(() => Promise.resolve(true)),
+  // Connect resolves its secret as agent Test does (#10130).
+  ensureCredentialStoreUnlockedForConnect: vi.fn(() => Promise.resolve("unlocked")),
 }));
 vi.mock("./AgentSetupDialog", () => ({ AgentSetupDialog: () => null }));
 vi.mock("./ConnectionErrorDialog", () => ({ ConnectionErrorDialog: () => null }));
@@ -171,7 +174,7 @@ describe("AgentNode — rejected saved password (#5156)", () => {
       "ops",
       expect.stringContaining("It is kept"),
       "password",
-      { savedRejected: true, label: "Bastion Agent" }
+      { savedRejected: true, label: "Bastion Agent", transport: "SSH" }
     );
     expect(storeCredential).not.toHaveBeenCalled();
   });

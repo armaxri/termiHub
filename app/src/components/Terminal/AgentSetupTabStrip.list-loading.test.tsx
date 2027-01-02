@@ -30,6 +30,8 @@ vi.mock("@/services/api", () => ({
   listAgentSessions: api.listAgentSessions,
   listAgentConnections: api.listAgentConnections,
   storeCredential: vi.fn(() => Promise.resolve()),
+  // An unencrypted key: the agent connects without a prompt (#10130).
+  isSshKeyEncrypted: vi.fn(() => Promise.resolve(false)),
 }));
 vi.mock("@/utils/ensureCredentialStoreUnlocked", () => ({
   ensureCredentialStoreUnlocked: vi.fn(() => Promise.resolve(true)),

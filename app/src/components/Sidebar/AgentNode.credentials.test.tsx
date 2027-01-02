@@ -50,6 +50,7 @@ vi.mock("@dnd-kit/core", () => ({
 vi.mock("@dnd-kit/utilities", () => ({ CSS: { Transform: { toString: () => "" } } }));
 
 vi.mock("@/services/api", () => ({
+  isSshKeyEncrypted: vi.fn(() => Promise.resolve(true)),
   storeCredential: vi.fn(() => Promise.resolve()),
   cancelConnectAgent: vi.fn(() => Promise.resolve()),
   listAgentConnections: vi.fn(() => Promise.resolve({ connections: [], folders: [] })),
@@ -61,6 +62,8 @@ vi.mock("@/utils/resolveConnectionCredential", () => ({
 }));
 vi.mock("@/utils/ensureCredentialStoreUnlocked", () => ({
   ensureCredentialStoreUnlocked: vi.fn(() => Promise.resolve(true)),
+  // Connect resolves its secret as agent Test does (#10130).
+  ensureCredentialStoreUnlockedForConnect: vi.fn(() => Promise.resolve("unlocked")),
 }));
 vi.mock("./AgentSetupDialog", () => ({ AgentSetupDialog: () => null }));
 vi.mock("./ConnectionErrorDialog", () => ({ ConnectionErrorDialog: () => null }));
@@ -219,7 +222,8 @@ describe("AgentNode — connect credential paths (#5322)", () => {
         AGENT_ID,
         "password",
         true,
-        "cred-team"
+        "cred-team",
+        undefined
       );
       expect(mockConnect).toHaveBeenCalledWith(AGENT_ID, "typed-pw");
       expect(storeCredential).not.toHaveBeenCalled();
@@ -244,7 +248,7 @@ describe("AgentNode — connect credential paths (#5322)", () => {
         "ops",
         expect.stringContaining("shared credential was rejected"),
         "password",
-        { allowSave: false, label: "Jump Agent" }
+        { allowSave: false, label: "Jump Agent", transport: "SSH" }
       );
       expect(mockConnect).toHaveBeenLastCalledWith(AGENT_ID, "retry-pw");
       expect(storeCredential).not.toHaveBeenCalled();
