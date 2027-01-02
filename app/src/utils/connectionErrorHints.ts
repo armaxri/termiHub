@@ -682,6 +682,18 @@ export interface ConnectionErrorHintContext {
   retryLabel?: string;
 }
 
+/**
+ * The hint of a rejected SSH sign-in by the connection's method (#7075,
+ * #10095): each names only what that method signs in with. An unknown method
+ * keeps the general "password or key" line.
+ */
+const SSH_AUTH_HINTS: Partial<Record<string, MessageId>> = {
+  key: "connection.hint.auth.sshKey",
+  password: "connection.hint.auth.sshPassword",
+  agent: "connection.hint.auth.sshAgent",
+  "keyboard-interactive": "connection.hint.auth.sshKeyboard",
+};
+
 /** The surface's retry button a hint names: Retry unless `label` says otherwise (#9890). */
 function retryAction(label: string | undefined): { action: string } {
   return { action: label ?? t("connection.verb.retry") };
@@ -784,8 +796,9 @@ export function connectionErrorHint(
       if (family === "telnet") return { text: t("connection.hint.auth.telnet") };
       if (family === "ftp") return { text: t("connection.hint.auth.ftp") };
       // A rejected key is most often one the server does not list yet (#7075).
-      if (family === "ssh" && context.authMethod === "key") {
-        return { text: t("connection.hint.auth.sshKey") };
+      if (family === "ssh") {
+        const methodHint = SSH_AUTH_HINTS[context.authMethod ?? ""];
+        if (methodHint) return { text: t(methodHint) };
       }
       // Credentials only exist on the remote-login backends; SSH may use a key.
       return family === "ssh" || family === "unknown"
@@ -861,12 +874,23 @@ export function connectionErrorHint(
       return { text: t("connection.hint.unreachable") };
     case "dns":
       return { text: t("connection.hint.dns") };
-    case "host-key-rejected":
-      // SSH has a host key to reject, RDP a server certificate (#6590).
-      if (rejectsCertificate(family)) return { text: t("connection.hint.certificateRejected") };
-      return family === "ssh" || family === "unknown"
-        ? { text: t("connection.hint.hostKeyRejected") }
-        : null;
+    case "host-key-rejected": {
+      // SSH has a host key to reject, RDP a server certificate (#6590). The
+      // editor (a `retryLabel` is set) has no Review button and is where the
+      // host and port are fixed, so it gets its own wording (#10096).
+      const editor = context.retryLabel !== undefined;
+      if (rejectsCertificate(family)) {
+        return editor
+          ? {
+              text: tf("connection.hint.certificateRejected.test", retryAction(context.retryLabel)),
+            }
+          : { text: t("connection.hint.certificateRejected") };
+      }
+      if (family !== "ssh" && family !== "unknown") return null;
+      return editor
+        ? { text: tf("connection.hint.hostKeyRejected.test", retryAction(context.retryLabel)) }
+        : { text: t("connection.hint.hostKeyRejected") };
+    }
     case "host-key-revoked":
       // Only an SSH host key is checked against known_hosts (#7818).
       return family === "ssh" || family === "unknown"

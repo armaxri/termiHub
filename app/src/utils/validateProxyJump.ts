@@ -108,7 +108,8 @@ export function validateProxyJump(
           message: `${label}: ${fieldError.charAt(0).toLowerCase()}${fieldError.slice(1)}.`,
           fieldError,
         });
-      if (!hop.host?.trim()) field("host", "Host is required");
+      // Worded like the hop's "address" label, not the target's Host (#10097).
+      if (!hop.host?.trim()) field("host", "Address is required");
       if (!hop.username?.trim()) field("username", "Username is required");
       const portErr = validatePort(hop.port, { label: "Port" });
       if (portErr) field("port", portErr);
