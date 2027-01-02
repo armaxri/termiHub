@@ -9,6 +9,8 @@ import {
   isHiddenEntry,
   resolveShowHiddenFiles,
   DEFAULT_SHOW_HIDDEN_FILES,
+  resolveFileSort,
+  DEFAULT_FILE_SORT,
   findTypeAheadIndex,
   typeAheadActive,
   typeAheadAppend,
@@ -176,6 +178,28 @@ describe("resolveShowHiddenFiles (#7145)", () => {
   it("respects an explicitly saved choice", () => {
     expect(resolveShowHiddenFiles(false)).toBe(false);
     expect(resolveShowHiddenFiles(true)).toBe(true);
+  });
+});
+
+describe("resolveFileSort (#10180)", () => {
+  it("sorts by name, ascending, when no sort was saved", () => {
+    expect(DEFAULT_FILE_SORT).toEqual({ key: "name", dir: "asc" });
+    expect(resolveFileSort(undefined)).toEqual({ key: "name", dir: "asc" });
+    expect(resolveFileSort(null)).toEqual({ key: "name", dir: "asc" });
+  });
+
+  it("uses a saved sort", () => {
+    expect(resolveFileSort({ key: "modified", dir: "desc" })).toEqual({
+      key: "modified",
+      dir: "desc",
+    });
+  });
+
+  it("falls back to name, ascending, for a value it cannot read", () => {
+    const unknownKey = { key: "owner", dir: "desc" } as unknown as Parameters<
+      typeof resolveFileSort
+    >[0];
+    expect(resolveFileSort(unknownKey)).toEqual({ key: "name", dir: "asc" });
   });
 });
 
