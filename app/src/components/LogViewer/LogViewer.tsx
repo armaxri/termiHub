@@ -10,7 +10,6 @@ import {
   FolderOpen,
 } from "lucide-react";
 import { save } from "@/services/nativeDialog";
-import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { LogEntry } from "@/types/terminal";
@@ -30,7 +29,8 @@ import {
   SidebarNoResults,
 } from "@/components/ui";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { getLogs, clearLogs, getLogFilePath } from "@/services/api";
+import { getLogs, clearLogs, getLogFilePath, saveExportFile } from "@/services/api";
+import { savedFileName, toastSavedFile } from "@/utils/savedFileToast";
 import { onLogEntry } from "@/services/events";
 import {
   clearFrontendLogHistory,
@@ -242,10 +242,14 @@ export function LogViewer({ isVisible }: LogViewerProps) {
         filters: [{ name: "Text", extensions: ["txt", "log"] }],
       });
       if (!filePath) return;
-      await writeTextFile(filePath, content);
-      // toast-policy: no-in-place-surface — the logs are a file on disk
-      toast.success(scope.filtered ? "Shown log entries saved" : "Logs saved", {
-        description: `${filePath}. ${scopeDescription(scope)} ${MASKED_IDENTIFIERS_NOTE}`,
+      // Atomic and verified (#10200): a failed save keeps the file that was there.
+      await saveExportFile(filePath, content, { private: false, plainText: true });
+      const what = scope.filtered ? "the shown log entries" : "the logs";
+      toastSavedFile({
+        title: `Saved ${what} ${savedFileName(filePath)}`,
+        path: filePath,
+        note: `${scopeDescription(scope)} ${MASKED_IDENTIFIERS_NOTE}`,
+        testId: "log-viewer-saved",
       });
     } catch (err) {
       // A cancelled dialog resolves to null above; reaching here is a real failure.
