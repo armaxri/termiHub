@@ -55,6 +55,10 @@ fn opt(value: &str, label: &str) -> SelectOption {
     }
 }
 
+/// The Scale mode select's one-line description (#9448). What each mode does
+/// is the frontend's per-option choice help, like the other bare-word choices.
+pub const SCALE_MODE_DESCRIPTION: &str = "How the remote desktop fits this tab";
+
 /// Default connect timeout, in seconds, for a graphical (VNC/RDP) connect when
 /// the settings carry no usable `connectTimeoutSecs` (#4298). The desktop's
 /// VNC connect and the RDP sidecar both fall back to this value.
@@ -157,15 +161,15 @@ pub fn shared_field_base(default_port: u16) -> EditorSkeleton {
                 label: "Display".to_string(),
                 fields: vec![SettingsField {
                     default: Some(serde_json::json!("fit")),
-                    description: Some("How the remote framebuffer fills the tab".to_string()),
+                    description: Some(SCALE_MODE_DESCRIPTION.to_string()),
                     ..field(
                         "scaleMode",
                         "Scale mode",
                         FieldType::Select {
                             options: vec![
                                 opt("fit", "Fit to tab"),
-                                opt("pixel", "1:1 Pixel"),
-                                opt("match", "Match window"),
+                                opt("pixel", "1:1 pixel"),
+                                opt("match", "Resize remote to tab"),
                             ],
                         },
                     )
@@ -1470,6 +1474,38 @@ mod tests {
         // One save option, the key every other type uses (#3818): the legacy
         // `saveToStore` row was never read, so it must not come back.
         assert!(!all_field_keys.contains(&"saveToStore"));
+    }
+
+    #[test]
+    fn scale_mode_speaks_of_the_tab_in_one_line() {
+        // #9448: one word ("tab") for what the remote desktop fills, no
+        // "framebuffer", and a one-line description; the per-option help lives
+        // in the frontend's choice help.
+        let groups = shared_field_base(5900).into_groups();
+        let field = groups
+            .iter()
+            .flat_map(|g| g.fields.iter())
+            .find(|f| f.key == "scaleMode")
+            .expect("scaleMode row");
+        assert_eq!(
+            field.description.as_deref(),
+            Some("How the remote desktop fits this tab")
+        );
+        let FieldType::Select { options } = &field.field_type else {
+            panic!("scaleMode must be a select");
+        };
+        let labels: Vec<(&str, &str)> = options
+            .iter()
+            .map(|o| (o.value.as_str(), o.label.as_str()))
+            .collect();
+        assert_eq!(
+            labels,
+            vec![
+                ("fit", "Fit to tab"),
+                ("pixel", "1:1 pixel"),
+                ("match", "Resize remote to tab")
+            ]
+        );
     }
 
     #[test]

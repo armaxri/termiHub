@@ -2,7 +2,7 @@
 //!
 //! A graphical connection either follows the window (**dynamic**, the default
 //! and the pre-PROD-026 behavior: the remote starts at the backend's default
-//! size and, in "Match window" scale mode, is asked to resize as the tab
+//! size and, in the "Resize remote to tab" scale mode, is asked to resize as the tab
 //! resizes) or is pinned to a **fixed** `width × height` chosen in the editor.
 //! A fixed session never requests a desktop-size change — the frontend scales
 //! the canvas locally instead, the desktop's session manager refuses resize
@@ -36,6 +36,10 @@ pub const MIN_FIXED_DIMENSION: u16 = 200;
 /// graphical frame is checked against ([`MAX_FRAMEBUFFER_DIMENSION`]).
 // The shared bound is 8192, which always fits a u16.
 pub const MAX_FIXED_DIMENSION: u16 = MAX_FRAMEBUFFER_DIMENSION as u16;
+
+/// The Resolution select's one-line description (#9448). What each mode does
+/// is the frontend's per-option choice help, like the other bare-word choices.
+pub const RESOLUTION_DESCRIPTION: &str = "Size of the remote desktop";
 
 /// Default fixed width pre-filled in the editor when the user picks "Fixed".
 pub const DEFAULT_FIXED_WIDTH: u16 = 1920;
@@ -129,12 +133,11 @@ fn mode_field(options: Vec<SelectOption>, default: &str, description: &str) -> S
 pub fn fixed_resolution_fields() -> Vec<SettingsField> {
     let mut fields = vec![mode_field(
         vec![
-            option(RESOLUTION_MODE_DYNAMIC, "Dynamic (follow window)"),
+            option(RESOLUTION_MODE_DYNAMIC, "Dynamic (follow tab)"),
             option(RESOLUTION_MODE_FIXED, "Fixed size"),
         ],
         RESOLUTION_MODE_DYNAMIC,
-        "Dynamic follows the tab (the remote resizes in Match window scaling). Fixed \
-         pins the remote desktop to the size below and scales it locally.",
+        RESOLUTION_DESCRIPTION,
     )];
     fields.extend(fixed_size_fields());
     fields
@@ -148,14 +151,11 @@ pub fn server_resolution_fields() -> Vec<SettingsField> {
     let mut fields = vec![mode_field(
         vec![
             option(RESOLUTION_MODE_SERVER, "Server default"),
-            option(RESOLUTION_MODE_DYNAMIC, "Dynamic (follow window)"),
+            option(RESOLUTION_MODE_DYNAMIC, "Dynamic (follow tab)"),
             option(RESOLUTION_MODE_FIXED, "Fixed size"),
         ],
         RESOLUTION_MODE_SERVER,
-        "Server default keeps the size the server chose. Dynamic follows the tab (the \
-         remote resizes in Match window scaling). Fixed pins the remote desktop to the \
-         size below. Dynamic and Fixed need a server that allows clients to resize the \
-         desktop; otherwise the server's size is kept and scaled locally.",
+        RESOLUTION_DESCRIPTION,
     )];
     fields.extend(fixed_size_fields());
     fields
@@ -203,6 +203,28 @@ mod tests {
         assert!(!fixed_resolution_requested(
             &serde_json::json!({ "resolutionMode": "server" })
         ));
+    }
+
+    #[test]
+    fn mode_rows_say_tab_in_one_short_line() {
+        // #9448: a one-line description (each mode is explained by the
+        // frontend's choice help) and "tab", never "window", in the labels.
+        for fields in [fixed_resolution_fields(), server_resolution_fields()] {
+            let mode = &fields[0];
+            assert_eq!(
+                mode.description.as_deref(),
+                Some("Size of the remote desktop")
+            );
+            let FieldType::Select { options } = &mode.field_type else {
+                panic!("resolutionMode must be a select");
+            };
+            let dynamic = options
+                .iter()
+                .find(|o| o.value == RESOLUTION_MODE_DYNAMIC)
+                .expect("dynamic option");
+            assert_eq!(dynamic.label, "Dynamic (follow tab)");
+            assert!(options.iter().all(|o| !o.label.contains("window")));
+        }
     }
 
     #[test]

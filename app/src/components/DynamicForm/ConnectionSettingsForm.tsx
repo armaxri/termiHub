@@ -8,6 +8,8 @@ import type { ConnectionFolder, SavedConnection } from "@/types/connection";
 import { interpolateSettings, isFieldVisible, withSchemaDefaults } from "@/utils/schemaDefaults";
 import { splitHostField } from "@/utils/quickConnect";
 import { HostSplitNote } from "./HostSplitNote";
+import { ResolutionScaleNote } from "./ResolutionScaleNote";
+import { dynamicResolutionStaysPut } from "@/types/remoteDesktop";
 import { ftpPortForTlsMode } from "@/utils/ftpSecurity";
 import { vncPortForDisplay } from "@/utils/vncDisplayPort";
 import { settingsSchemaToZod } from "./settingsSchemaToZod";
@@ -484,6 +486,17 @@ export function ConnectionSettingsForm({
     }),
     [schema, watchedValues, savedConnections, derivedValues]
   );
+  // Dynamic resolution resizes only in the "Resize remote to tab" scale mode
+  // (#9448): say so under Resolution, with a one-click switch.
+  const hasScaleMode = useMemo(
+    () => schema.groups.some((g) => g.fields.some((f) => f.key === "scaleMode")),
+    [schema]
+  );
+  const resolutionStaysPut = hasScaleMode && dynamicResolutionStaysPut(visibilityValues);
+  const switchToResizeScale = useCallback(
+    () => setValue("scaleMode", "match", { shouldDirty: true, shouldValidate: true }),
+    [setValue]
+  );
   const isShown = useCallback(
     (field: SettingsGroup["fields"][number]) =>
       isFieldVisible(field, visibilityValues) && !hiddenFieldKeys?.includes(field.key),
@@ -694,6 +707,8 @@ export function ConnectionSettingsForm({
                                       keptUser={keptUser}
                                       testIdBase="field-username"
                                     />
+                                  ) : field.key === "resolutionMode" && resolutionStaysPut ? (
+                                    <ResolutionScaleNote onSwitch={switchToResizeScale} />
                                   ) : undefined
                                 )}
                                 error={

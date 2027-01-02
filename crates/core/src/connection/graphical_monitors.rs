@@ -448,6 +448,10 @@ impl MultiMonitorCapability {
     }
 }
 
+/// The Monitors select's one-line description (#9448). What each mode does is
+/// the frontend's per-option choice help, like the other bare-word choices.
+pub const MONITORS_DESCRIPTION: &str = "How many monitors the remote desktop gets";
+
 /// The **Monitors** rows a multi-monitor-capable backend appends to its
 /// **Display** group: the mode select plus the custom count (shown only for
 /// the custom mode).
@@ -461,14 +465,7 @@ pub fn monitor_fields() -> Vec<SettingsField> {
         SettingsField {
             key: MONITORS_KEY.to_string(),
             label: "Monitors".to_string(),
-            description: Some(
-                "Single uses one monitor. All local displays gives the remote one monitor per \
-                 display of this computer; Custom sets how many side-by-side monitors to use. \
-                 A multi-monitor session keeps its layout size (it does not follow the tab); \
-                 the toolbar switches between all monitors and one monitor. Servers without \
-                 multi-monitor support show one monitor spanning the layout."
-                    .to_string(),
-            ),
+            description: Some(MONITORS_DESCRIPTION.to_string()),
             help_text: None,
             field_type: FieldType::Select {
                 options: vec![

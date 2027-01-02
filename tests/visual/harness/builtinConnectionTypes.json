@@ -1880,7 +1880,7 @@
           "fields": [
             {
               "default": "fit",
-              "description": "How the remote framebuffer fills the tab",
+              "description": "How the remote desktop fits this tab",
               "fieldType": {
                 "options": [
                   {
@@ -1888,11 +1888,11 @@
                     "value": "fit"
                   },
                   {
-                    "label": "1:1 Pixel",
+                    "label": "1:1 pixel",
                     "value": "pixel"
                   },
                   {
-                    "label": "Match window",
+                    "label": "Resize remote to tab",
                     "value": "match"
                   }
                 ],
@@ -1928,7 +1928,7 @@
             },
             {
               "default": "server",
-              "description": "Server default keeps the size the server chose. Dynamic follows the tab (the remote resizes in Match window scaling). Fixed pins the remote desktop to the size below. Dynamic and Fixed need a server that allows clients to resize the desktop; otherwise the server's size is kept and scaled locally.",
+              "description": "Size of the remote desktop",
               "fieldType": {
                 "options": [
                   {
@@ -1936,7 +1936,7 @@
                     "value": "server"
                   },
                   {
-                    "label": "Dynamic (follow window)",
+                    "label": "Dynamic (follow tab)",
                     "value": "dynamic"
                   },
                   {
@@ -1992,7 +1992,7 @@
             },
             {
               "default": "single",
-              "description": "Single uses one monitor. All local displays gives the remote one monitor per display of this computer; Custom sets how many side-by-side monitors to use. A multi-monitor session keeps its layout size (it does not follow the tab); the toolbar switches between all monitors and one monitor. Servers without multi-monitor support show one monitor spanning the layout.",
+              "description": "How many monitors the remote desktop gets",
               "fieldType": {
                 "options": [
                   {
@@ -2597,7 +2597,7 @@
           "fields": [
             {
               "default": "fit",
-              "description": "How the remote framebuffer fills the tab",
+              "description": "How the remote desktop fits this tab",
               "fieldType": {
                 "options": [
                   {
@@ -2605,11 +2605,11 @@
                     "value": "fit"
                   },
                   {
-                    "label": "1:1 Pixel",
+                    "label": "1:1 pixel",
                     "value": "pixel"
                   },
                   {
-                    "label": "Match window",
+                    "label": "Resize remote to tab",
                     "value": "match"
                   }
                 ],
@@ -2623,11 +2623,11 @@
             },
             {
               "default": "dynamic",
-              "description": "Dynamic follows the tab (the remote resizes in Match window scaling). Fixed pins the remote desktop to the size below and scales it locally.",
+              "description": "Size of the remote desktop",
               "fieldType": {
                 "options": [
                   {
-                    "label": "Dynamic (follow window)",
+                    "label": "Dynamic (follow tab)",
                     "value": "dynamic"
                   },
                   {
@@ -2709,7 +2709,7 @@
             },
             {
               "default": "single",
-              "description": "Single uses one monitor. All local displays gives the remote one monitor per display of this computer; Custom sets how many side-by-side monitors to use. A multi-monitor session keeps its layout size (it does not follow the tab); the toolbar switches between all monitors and one monitor. Servers without multi-monitor support show one monitor spanning the layout.",
+              "description": "How many monitors the remote desktop gets",
               "fieldType": {
                 "options": [
                   {

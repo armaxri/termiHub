@@ -4,8 +4,9 @@
  * same shape. Each choice has a short summary for the line under it or its
  * card, and three lines for its help: what it is, how it works, when to pick it.
  *
- * Serial parity and flow control, the VNC encoding, the RDP security and the
- * SSH sign-in method come from the backends' settings schemas, so they are
+ * Serial parity and flow control, the VNC encoding, the RDP security, the
+ * remote desktop's scale mode, resolution and monitors (#9448) and the SSH
+ * sign-in method come from the backends' settings schemas, so they are
  * looked up by the field key ({@link schemaChoiceTopic}); the jump host and
  * agent binary sources are asked by their own editors.
  */
@@ -17,6 +18,9 @@ export const CHOICE_VALUES = {
   flowControl: ["none", "hardware", "software"],
   preferredEncoding: ["zrle", "raw"],
   securityMode: ["auto", "nla", "tls"],
+  scaleMode: ["fit", "pixel", "match"],
+  resolutionMode: ["server", "dynamic", "fixed"],
+  monitors: ["single", "all", "custom"],
   sshAuthMethod: ["key", "password", "agent", "keyboard-interactive"],
   jumpHostSource: ["saved", "inline"],
   agentBinarySource: ["github", "branch", "local"],
@@ -46,6 +50,9 @@ const SCHEMA_TOPICS: ReadonlySet<string> = new Set<ChoiceTopic>([
   "flowControl",
   "preferredEncoding",
   "securityMode",
+  "scaleMode",
+  "resolutionMode",
+  "monitors",
 ]);
 
 /**

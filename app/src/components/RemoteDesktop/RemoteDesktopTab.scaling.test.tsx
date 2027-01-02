@@ -139,14 +139,18 @@ describe("RemoteDesktopTab — scaling menu (#8477)", () => {
     expect(openScaleMenu().map((r) => r.textContent)).toEqual([
       "Fit to tab",
       "1:1 pixel",
-      "Match window",
+      "Resize remote to tab",
     ]);
     act(() => {
       document.activeElement?.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
       );
     });
-    expect(pick(["1:1 pixel", "Match window", "Fit to tab"])).toEqual(["pixel", "match", "fit"]);
+    expect(pick(["1:1 pixel", "Resize remote to tab", "Fit to tab"])).toEqual([
+      "pixel",
+      "match",
+      "fit",
+    ]);
   });
 
   it("offers only Fit and 1:1 for a fixed-resolution session", () => {

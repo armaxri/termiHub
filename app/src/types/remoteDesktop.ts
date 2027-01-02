@@ -29,7 +29,7 @@ export const MAX_FRAMEBUFFER_DIMENSION = 8192;
  */
 export const MAX_CURSOR_DIMENSION = 256;
 
-/** How the remote framebuffer fills the tab. */
+/** How the remote desktop fits its tab. */
 export type ScaleMode = "fit" | "pixel" | "match";
 
 /** Every scale mode, in toolbar cycle order. */
@@ -65,6 +65,20 @@ export function scaleModesFor(fixedResolution: boolean): readonly ScaleMode[] {
  */
 export function effectiveScaleMode(mode: ScaleMode, fixedResolution: boolean): ScaleMode {
   return scaleModesFor(fixedResolution).includes(mode) ? mode : "fit";
+}
+
+/**
+ * Whether a graphical connection's settings ask for a Dynamic resolution that
+ * will never resize (#9448): the remote follows the tab only in the "Resize
+ * remote to tab" scale mode (`match`), and a multi-monitor session keeps its
+ * layout size anyway. `settings` must carry the schema defaults (an absent
+ * scale mode is Fit, an absent monitor mode Single).
+ */
+export function dynamicResolutionStaysPut(settings: Record<string, unknown>): boolean {
+  if (settings.resolutionMode !== "dynamic") return false;
+  const monitors = settings.monitors;
+  if (monitors !== undefined && monitors !== "single") return false;
+  return settings.scaleMode !== "match";
 }
 
 // The core graphical DTOs are generated from their Rust source of truth
@@ -165,5 +179,5 @@ export type { RemoteDesktopCertPromptEvent as RemoteDesktopCertPromptPayload } f
 export const SCALE_MODE_LABELS: Record<ScaleMode, string> = {
   fit: "Fit to tab",
   pixel: "1:1 pixel",
-  match: "Match window",
+  match: "Resize remote to tab",
 };

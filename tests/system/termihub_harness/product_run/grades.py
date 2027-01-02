@@ -438,7 +438,11 @@ REMOTE_DESKTOP_TOOLBAR_ACTIONS = (
     "remote-desktop-disconnect",
 )
 #: The scale modes' visible names (``SCALE_MODE_LABELS`` in ``remoteDesktop.ts``).
-REMOTE_DESKTOP_SCALE_LABELS = {"fit": "Fit to tab", "pixel": "1:1 pixel", "match": "Match window"}
+REMOTE_DESKTOP_SCALE_LABELS = {
+    "fit": "Fit to tab",
+    "pixel": "1:1 pixel",
+    "match": "Resize remote to tab",
+}
 
 
 def remote_desktop_waiting_problems(text: str, button_ids: "list[str]") -> list[str]:

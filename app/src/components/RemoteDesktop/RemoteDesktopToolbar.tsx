@@ -55,7 +55,7 @@ interface RemoteDesktopToolbarProps {
   scaleMode: ScaleMode;
   /**
    * The scale modes the session offers, in menu order (a fixed-resolution
-   * session has no "Match window"). Defaults to every mode.
+   * session has no "Resize remote to tab"). Defaults to every mode.
    */
   scaleModes?: readonly ScaleMode[];
   /**

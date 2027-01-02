@@ -288,3 +288,14 @@ fn monitor_count_parsing_is_lenient() {
     assert_eq!(parse(serde_json::json!(null)), None);
     assert_eq!(parse(serde_json::json!("many")), None);
 }
+
+#[test]
+fn monitors_row_has_a_one_line_description() {
+    // #9448: what each mode does is the frontend's choice help.
+    let fields = monitor_fields();
+    assert_eq!(fields[0].key, MONITORS_KEY);
+    assert_eq!(
+        fields[0].description.as_deref(),
+        Some("How many monitors the remote desktop gets")
+    );
+}

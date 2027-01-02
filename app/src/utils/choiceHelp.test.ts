@@ -34,11 +34,15 @@ describe("choiceHelp", () => {
     expect(choiceHelp("parity", "mark")).toBeUndefined();
   });
 
-  it("explains a schema field by its key, and only the four it knows", () => {
+  it("explains a schema field by its key, and only the ones it knows", () => {
     expect(schemaChoiceTopic("parity")).toBe("parity");
     expect(schemaChoiceTopic("flowControl")).toBe("flowControl");
     expect(schemaChoiceTopic("preferredEncoding")).toBe("preferredEncoding");
     expect(schemaChoiceTopic("securityMode")).toBe("securityMode");
+    // The remote desktop's Display choices (#9448).
+    expect(schemaChoiceTopic("scaleMode")).toBe("scaleMode");
+    expect(schemaChoiceTopic("resolutionMode")).toBe("resolutionMode");
+    expect(schemaChoiceTopic("monitors")).toBe("monitors");
     expect(schemaChoiceTopic("jumpHostSource")).toBeUndefined();
     expect(schemaChoiceTopic("authMethod")).toBeUndefined();
   });
