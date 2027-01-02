@@ -269,4 +269,77 @@ describe("RemoteDesktopCertPrompt", () => {
       expect(document.querySelector('[data-testid="cert-redirected-from"]')).toBeNull();
     });
   });
+  describe("the same safety aids as the SSH host-key prompt (#10125)", () => {
+    const changedWithPrior: RemoteDesktopCertPromptPayload = {
+      ...changed,
+      previous_fingerprints: ["sha256:11:22:33"],
+    };
+    const q = (id: string) => document.querySelector(`[data-testid="${id}"]`);
+
+    it("offers to replace the trusted certificate on a change", () => {
+      render(<RemoteDesktopCertPrompt prompt={changedWithPrior} onDecision={vi.fn()} />);
+      expect(q("cert-accept-remember")?.textContent).toBe("Replace trusted certificate");
+      expect(document.querySelector(".ui-trust-prompt__hint")?.textContent).toBe(
+        "Verify the new fingerprint matches the one your server administrator reports. " +
+          "\u201cReplace trusted certificate\u201d replaces the old certificate for " +
+          "desktop.example, so you are not asked again."
+      );
+      expect(q("remote-desktop-cert-prompt")?.textContent).not.toContain(
+        "remembers it so you are not asked again"
+      );
+    });
+
+    it("keeps Accept for host and the remember hint on first contact", () => {
+      render(<RemoteDesktopCertPrompt prompt={untrusted} onDecision={vi.fn()} />);
+      expect(q("cert-accept-remember")?.textContent).toBe("Accept for host");
+      expect(document.querySelector(".ui-trust-prompt__hint")?.textContent).toContain(
+        "remembers it so you are not asked again"
+      );
+      expect(q("cert-changes")).toBeNull();
+    });
+
+    it("lists what changed under the fingerprints", () => {
+      render(<RemoteDesktopCertPrompt prompt={changedWithPrior} onDecision={vi.fn()} />);
+      expect(q("cert-changes")?.textContent).toBe(
+        "The fingerprint is different from the certificate trusted before."
+      );
+    });
+
+    it("names the host exactly as the trust store and Settings \u25b8 Trusted hosts key it", () => {
+      render(<RemoteDesktopCertPrompt prompt={changedWithPrior} onDecision={vi.fn()} />);
+      expect(q("cert-host")?.textContent).toBe("desktop.example");
+    });
+
+    it.each([
+      ["first contact", untrusted],
+      ["a changed certificate", changedWithPrior],
+    ])("says how to check the certificate on %s, with a PowerShell command", (_, prompt) => {
+      render(<RemoteDesktopCertPrompt prompt={prompt} onDecision={vi.fn()} />);
+      const help = q("cert-check");
+      expect(help).not.toBeNull();
+      expect(q("cert-check-summary")?.textContent).toBe("How do I check?");
+      expect(help?.textContent).toContain(
+        "On the RDP server, in PowerShell as administrator, run:"
+      );
+      const command = q("cert-check-command")?.textContent ?? "";
+      expect(command).toContain("Win32_TSGeneralSetting");
+      expect(command).toContain("SSLCertificateSHA1Hash");
+      // The public key is hashed, as the prompt's fingerprint is, and printed
+      // as sha256: + colon-separated upper-case hex.
+      expect(command).toContain("GetPublicKey()");
+      expect(command).toContain("SHA256");
+      expect(command).toContain("ToString('X2')");
+      expect(command).toContain("-join ':'");
+      expect(command).toContain("'sha256:'");
+      expect(command).not.toContain("GetCertHash");
+      expect(help?.textContent).not.toContain("ssh-keygen");
+    });
+
+    it("copies the check command", async () => {
+      render(<RemoteDesktopCertPrompt prompt={untrusted} onDecision={vi.fn()} />);
+      click("cert-check-command-copy");
+      await act(async () => {});
+      expect(writeClipboard).toHaveBeenCalledWith(q("cert-check-command")?.textContent);
+    });
+  });
 });

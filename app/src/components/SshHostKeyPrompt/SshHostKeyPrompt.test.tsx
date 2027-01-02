@@ -256,6 +256,16 @@ describe("SshHostKeyPrompt", () => {
     expect(body).not.toContain("remembers it so you are not asked again");
   });
 
+  it("keeps the exact changed-key hint after sharing the replace defaults (#10125)", async () => {
+    render(<SshHostKeyPrompt />);
+    await fire(changedWithPriorPrompt);
+    expect(document.querySelector(".ui-trust-prompt__hint")?.textContent).toBe(
+      "Verify the new fingerprint matches the one your server administrator reports. " +
+        "\u201cReplace trusted key\u201d replaces the old key for server.example:2222, " +
+        "so you are not asked again."
+    );
+  });
+
   it("danger-styles both accepts and defaults to Reject on a changed key (#5751)", async () => {
     render(<SshHostKeyPrompt />);
     await fire(changedWithPriorPrompt);
