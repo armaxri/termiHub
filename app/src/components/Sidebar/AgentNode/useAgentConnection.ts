@@ -94,52 +94,61 @@ export function useAgentConnection(agent: RemoteAgentDefinition) {
     setupPhase
   );
 
-  const handleConnect = useCallback(async () => {
-    // Nor while a setup installs it (a double-click): the row says "Installing…" (#5518).
-    if (connecting || setupPhase === "installing") return;
-    connectCanceledRef.current = false;
+  // `reenter`: Sign in again… asks for the password or passphrase even when
+  // one is saved (#10131).
+  const connect = useCallback(
+    async (reenter: boolean) => {
+      // Nor while a setup installs it (a double-click): the row says "Installing…" (#5518).
+      if (connecting || setupPhase === "installing") return;
+      connectCanceledRef.current = false;
 
-    try {
-      await connectAgentWithCredentials(agent, {
-        requestPassword,
-        connectRemoteAgent,
-        onAttempt: () => {
-          // A new attempt decides the row's state from here on, not the setup
-          // that preceded it (#5906).
-          useAgentSetupStatus.getState().clear(agent.id);
-          setConnecting(true);
-        },
-      });
-    } catch (err) {
-      const classified = classifyAgentError(err);
-      setConnectionError(classified);
-      // A failed attempt (not one the user canceled) turns the row red (#5621);
-      // a host without the agent yet is a next step, not a failure (#5851).
-      if (!connectCanceledRef.current) {
-        const notInstalled = classified.category === "agent-missing";
-        setRowFailure((s) => ({ ...s, failed: !notInstalled, notInstalled }));
-        // No dialog opens by itself (#6184): the row says why with the next
-        // step, and a failure also toasts, naming the agent, with Show error
-        // for the full error (#6526). A host without the agent is no failure:
-        // its row offers Set up agent.
-        if (!notInstalled) {
-          toast.failure({
-            title: connectFailureTitle(agent.name),
-            reason: agentFailureReason(classified, agent.config.host).text,
-            link: {
-              label: "Show error",
-              onClick: () => {
-                setConnectionError(classified);
-                setErrorDialogOpen(true);
+      try {
+        await connectAgentWithCredentials(agent, {
+          requestPassword,
+          connectRemoteAgent,
+          ...(reenter ? { reenter } : {}),
+          onAttempt: () => {
+            // A new attempt decides the row's state from here on, not the setup
+            // that preceded it (#5906).
+            useAgentSetupStatus.getState().clear(agent.id);
+            setConnecting(true);
+          },
+        });
+      } catch (err) {
+        // Worded by how the agent signs in (#10131).
+        const classified = classifyAgentError(err, agent.config);
+        setConnectionError(classified);
+        // A failed attempt (not one the user canceled) turns the row red (#5621);
+        // a host without the agent yet is a next step, not a failure (#5851).
+        if (!connectCanceledRef.current) {
+          const notInstalled = classified.category === "agent-missing";
+          setRowFailure((s) => ({ ...s, failed: !notInstalled, notInstalled }));
+          // No dialog opens by itself (#6184): the row says why with the next
+          // step, and a failure also toasts, naming the agent, with Show error
+          // for the full error (#6526). A host without the agent is no failure:
+          // its row offers Set up agent.
+          if (!notInstalled) {
+            toast.failure({
+              title: connectFailureTitle(agent.name),
+              reason: agentFailureReason(classified, agent.config.host).text,
+              link: {
+                label: "Show error",
+                onClick: () => {
+                  setConnectionError(classified);
+                  setErrorDialogOpen(true);
+                },
               },
-            },
-          });
+            });
+          }
         }
+      } finally {
+        setConnecting(false);
       }
-    } finally {
-      setConnecting(false);
-    }
-  }, [agent, connectRemoteAgent, requestPassword, connecting, setupPhase]);
+    },
+    [agent, connectRemoteAgent, requestPassword, connecting, setupPhase]
+  );
+  const handleConnect = useCallback(() => connect(false), [connect]);
+  const handleSignInAgain = useCallback(() => connect(true), [connect]);
 
   const handleSetupFromError = useCallback(() => {
     setErrorDialogOpen(false);
@@ -237,6 +246,7 @@ export function useAgentConnection(agent: RemoteAgentDefinition) {
     markUserEnded,
     clearUserEnded,
     handleConnect,
+    handleSignInAgain,
     handleSetupFromError,
     handleForceReconnect,
     handleDisconnectFromMenu,

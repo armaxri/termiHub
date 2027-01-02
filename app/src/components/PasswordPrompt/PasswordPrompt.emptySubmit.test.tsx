@@ -18,6 +18,7 @@ import { PasswordPrompt } from "./PasswordPrompt";
 
 vi.mock("@/utils/ensureCredentialStoreUnlocked", () => ({
   ensureCredentialStoreUnlocked: () => Promise.resolve(true),
+  ensureCredentialStoreUnlockedForConnect: () => Promise.resolve("unlocked"),
 }));
 vi.mock("@/utils/resolveConnectionCredential", () => ({
   resolveConnectionCredential: () => Promise.resolve({ usedStoredCredential: false }),

@@ -19,6 +19,7 @@ import {
 /** A next step the reason row offers. */
 export type AgentFailureStepId =
   | "reconnect"
+  | "sign-in-again"
   | "edit"
   | "review-key"
   | "ssh-agent-setup"
@@ -63,6 +64,9 @@ const NEUTRAL_CATEGORIES: ReadonlySet<AgentErrorCategory> = new Set(["agent-miss
 const STEP_LABELS: Record<AgentFailureStepId, string> = {
   // The header's own Reconnect, by the shared verb (#9167).
   reconnect: connectionVerb("reconnect"),
+  // Asks for the password or passphrase again and connects (#10131): a secret
+  // typed into the prompt is in no setting Edit remote agent could fix.
+  "sign-in-again": "Sign in again…",
   // The agent's own settings, named as its editor names them (#8517).
   edit: t("agent.action.edit"),
   // Reconnecting asks about the host key again, as on a terminal tab (#6591).
@@ -118,8 +122,16 @@ const BY_CATEGORY: Record<
   // A name that does not resolve is fixed in the settings; trying again does not help.
   dns: { text: (host) => `Host not found: ${host}.`, steps: ["edit", "dns-lookup"], fixes: true },
   timeout: { text: (host) => `Timed out connecting to ${host}.`, steps: ["edit", "ping"] },
+  // Worded by cause and method from the shared catalog, as a terminal on the
+  // host words it (#10131): a rejected password or key, a passphrase that does
+  // not unlock the key (the server never saw it, so no host), or a method the
+  // server does not accept. Sign in again… leads when a new secret can help
+  // ({@link signInAgainHelps}).
   "auth-failure": {
-    text: (host) => `${host} rejected the sign-in.`,
+    text: (host, error) =>
+      error.kind === "auth-passphrase"
+        ? `${error.title}. ${error.message}`
+        : `${error.title}: ${host}. ${error.message}`,
     steps: ["edit"],
     fixes: true,
   },
@@ -182,10 +194,29 @@ const EDITABLE_KINDS: ReadonlySet<string> = new Set([
   "proxy-failed",
 ]);
 
+/**
+ * Whether typing the secret again can fix a rejected sign-in (#10131): a
+ * password the server rejected, or a passphrase that does not unlock the key.
+ * Not a key the server refuses nor a method it does not accept: those are
+ * fixed in the agent's settings or on the server.
+ */
+function signInAgainHelps(error: ClassifiedAgentError): boolean {
+  if (error.kind === "auth-passphrase") return true;
+  return error.kind === "auth" && error.authMethod === "password";
+}
+
 /** The steps for `error` before Reconnect, each marked whether it fixes the failure. */
 function fixableSteps(error: ClassifiedAgentError): { id: AgentFailureStepId; fix: boolean }[] {
   const known = BY_CATEGORY[error.category];
   if (!known) return [];
+  // Sign in again… leads, Edit remote agent follows for the user name or key
+  // path (#10131).
+  if (error.category === "auth-failure" && signInAgainHelps(error)) {
+    return [
+      { id: "sign-in-again", fix: true },
+      { id: "edit", fix: false },
+    ];
+  }
   // An unusable or missing key or a refusing proxy is fixed in the settings.
   if (error.category === "connect-failure") {
     return EDITABLE_KINDS.has(error.kind) ? [{ id: "edit", fix: true }] : [];

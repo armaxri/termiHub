@@ -39,6 +39,7 @@ vi.mock("@dnd-kit/utilities", () => ({
 }));
 
 vi.mock("@/services/api", () => ({
+  isSshKeyEncrypted: vi.fn(() => Promise.resolve(true)),
   removeCredential: vi.fn(() => Promise.resolve()),
   storeCredential: vi.fn(() => Promise.resolve()),
   cancelConnectAgent: vi.fn(() => Promise.resolve()),
@@ -59,6 +60,8 @@ vi.mock("@/utils/resolveConnectionCredential", () => ({
 }));
 vi.mock("@/utils/ensureCredentialStoreUnlocked", () => ({
   ensureCredentialStoreUnlocked: vi.fn(() => Promise.resolve(true)),
+  // Connect resolves its secret as agent Test does (#10130).
+  ensureCredentialStoreUnlockedForConnect: vi.fn(() => Promise.resolve("unlocked")),
 }));
 vi.mock("./AgentSetupDialog", () => ({ AgentSetupDialog: () => null }));
 vi.mock("./ConnectionErrorDialog", () => ({ ConnectionErrorDialog: () => null }));
@@ -173,6 +176,7 @@ describe("AgentNode — keyboard-interactive agent host (#3377)", () => {
     // The agent's name titles the prompt (#4475).
     expect(mockRequestPassword).toHaveBeenCalledWith("bastion.example.com", "ops", "", "password", {
       label: "Bastion Agent",
+      transport: "SSH",
       // "Save credentials" is off, so the prompt's save box starts unticked (#6977).
       saveDefault: false,
     });

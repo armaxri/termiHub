@@ -34,6 +34,10 @@ import { credentialReadDetails, credentialReadNotice } from "@/utils/credentialR
 import { findKeyPassphrasePromptInfo, findPasswordPromptInfo } from "@/utils/schemaDefaults";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import { storedSecretAuthMethod } from "@/utils/storedConnectSecret";
+import {
+  sharedCredentialMissingNotice,
+  type SharedCredentialOwner,
+} from "@/utils/sharedCredentialMissing";
 
 /** Outcome of {@link resolveConnectSecret}. */
 export type ConnectSecretResult =
@@ -110,6 +114,18 @@ export interface ResolveConnectSecretOptions {
    * as is: no store lookup, no prompt, never saved from here.
    */
   knownKeyPassphrase?: string;
+  /**
+   * Ask for the secret again after a rejected sign-in (#10131): the stored one
+   * is not read (so no unlock is asked for), and the prompt still offers Save,
+   * so a corrected secret can replace the saved one.
+   */
+  reenter?: boolean;
+  /**
+   * What references a shared credential that gave no secret (#9754): the
+   * prompt then says why and offers the fix (its editor, or Settings ▸
+   * Passwords). Omitted keeps the plain prompt.
+   */
+  sharedCredentialOwner?: SharedCredentialOwner;
 }
 
 /**
@@ -127,6 +143,8 @@ export async function resolveConnectSecret({
   transport,
   skipStoredCredential = false,
   knownKeyPassphrase,
+  reenter = false,
+  sharedCredentialOwner,
 }: ResolveConnectSecretOptions): Promise<ConnectSecretResult> {
   if (!schema) return { status: "none" };
 
@@ -180,7 +198,9 @@ export async function resolveConnectSecret({
   let notice = "";
   // The store's technical reason, behind the prompt's "Details" (#7183).
   let noticeDetails = "";
-  if (authMethod && (connectionId || credentialRef) && !skipStoredCredential) {
+  // The fix a shared credential with no secret offers beside the notice (#9754).
+  let noticeAction: PasswordPromptOptions["noticeAction"];
+  if (authMethod && (connectionId || credentialRef) && !skipStoredCredential && !reenter) {
     // The Save box decides whether a stored secret is read (#6963).
     const savePassword = settings.savePassword === true;
     // Unlock gate (#1144): a locked master-password store must be unlocked
@@ -206,6 +226,14 @@ export async function resolveConnectSecret({
     if (resolution?.readError) {
       notice = credentialReadNotice(resolution.readError, credentialType);
       noticeDetails = credentialReadDetails(resolution.readError);
+    } else if (resolution?.sharedCredentialMissing && sharedCredentialOwner) {
+      const missing = sharedCredentialMissingNotice(
+        resolution.sharedCredentialMissing,
+        credentialType,
+        sharedCredentialOwner
+      );
+      notice = missing.notice;
+      noticeAction = missing.action;
     }
     if (resolution?.usedStoredCredential && resolution.password) {
       return {
@@ -232,6 +260,7 @@ export async function resolveConnectSecret({
       ? { keyPath: settings.keyPath }
       : {}),
     ...(noticeDetails ? { noticeDetails } : {}),
+    ...(noticeAction ? { noticeAction } : {}),
   };
   const answer =
     Object.keys(options).length === 0

@@ -493,4 +493,44 @@ describe("ConnectionErrorDialog", () => {
       expect(q("connection-error-edit")?.className).not.toContain("ui-btn--primary");
     });
   });
+
+  // #10131: a secret typed wrong is typed again first, as on the row.
+  describe("a rejected sign-in", () => {
+    const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+    it("leads with Sign in again… for a rejected password, Edit second", () => {
+      const onSignInAgain = vi.fn();
+      const onOpenChange = vi.fn();
+      render(
+        <ConnectionErrorDialog
+          open={true}
+          onOpenChange={onOpenChange}
+          error={makeError("auth-failure", { kind: "auth", authMethod: "password" })}
+          onEditConnection={vi.fn()}
+          onSignInAgain={onSignInAgain}
+        />
+      );
+      const signIn = q("connection-error-sign-in-again");
+      expect(signIn?.textContent).toBe("Sign in again…");
+      expect(signIn?.className).toContain("primary");
+      expect(q("connection-error-edit")?.className).not.toContain("primary");
+      act(() => signIn?.click());
+      expect(onSignInAgain).toHaveBeenCalledTimes(1);
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+
+    it("offers no Sign in again… for a method the server refuses", () => {
+      render(
+        <ConnectionErrorDialog
+          open={true}
+          onOpenChange={vi.fn()}
+          error={makeError("auth-failure", { kind: "auth-method", authMethod: "password" })}
+          onEditConnection={vi.fn()}
+          onSignInAgain={vi.fn()}
+        />
+      );
+      expect(q("connection-error-sign-in-again")).toBeNull();
+      expect(q("connection-error-edit")?.className).toContain("primary");
+    });
+  });
 });

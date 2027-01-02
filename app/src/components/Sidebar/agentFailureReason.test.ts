@@ -20,7 +20,9 @@ describe("agentFailureReason (#6160)", () => {
     );
     expect(steps("[thub-code:unreachable] x")).toEqual(["reconnect", "edit", "ping", "details"]);
 
-    expect(reason("[thub-code:auth_failed] denied").text).toBe("box.example rejected the sign-in.");
+    expect(reason("[thub-code:auth_failed] denied").text).toBe(
+      "Sign-in rejected: box.example. The server rejected the sign-in. Check the user name, password or key."
+    );
     expect(steps("[thub-code:auth_failed] denied")).toEqual(["edit", "details"]);
 
     expect(reason("[thub-code:agent_missing] not found").text).toBe(
@@ -255,5 +257,61 @@ describe("agentSetupFailedReason (#9168)", () => {
     expect(error.title).toBe("No agent build is published for this version");
     expect(error.message).toMatch(/^Use a local file/);
     expect(error.rawError).toBe("HTTP 404");
+  });
+});
+
+// #10131: a rejected sign-in says which credential failed, in a terminal's
+// words, and a secret typed wrong is typed again from the row.
+describe("agentFailureReason — a rejected sign-in by cause (#10131)", () => {
+  const rejected = (authFailure?: unknown) => ({
+    code: "auth_failed",
+    message: "Authentication failed",
+    ...(authFailure ? { details: { authFailure } } : {}),
+  });
+  const signIn = (authMethod: string) => ({ authMethod, keyPath: "~/.ssh/id_ed25519" });
+  const of = (error: unknown, authMethod: string) =>
+    agentFailureReason(classifyAgentError(error, signIn(authMethod)), "box.example");
+
+  it("a wrong password: Sign-in rejected, and Sign in again… leads", () => {
+    const r = of(rejected(), "password");
+    expect(r.text).toBe(
+      "Sign-in rejected: box.example. The server rejected the sign-in. Check the user name and password."
+    );
+    expect(r.steps.map((s) => s.id)).toEqual(["sign-in-again", "edit", "details"]);
+    expect(r.steps[0]?.label).toBe("Sign in again…");
+  });
+
+  it("a wrong passphrase: names the key, and Sign in again… leads", () => {
+    const r = of(rejected({ reason: "passphraseWrong", acceptedMethods: [] }), "key");
+    expect(r.text).toBe(
+      "Wrong passphrase. The passphrase doesn't unlock the key id_ed25519. Enter the key's passphrase again."
+    );
+    expect(r.steps.map((s) => s.id)).toEqual(["sign-in-again", "edit", "details"]);
+  });
+
+  it("a method the server refuses: says what it accepts, and Edit leads", () => {
+    const r = of(
+      rejected({ reason: "methodNotOffered", acceptedMethods: ["publickey"] }),
+      "password"
+    );
+    expect(r.text).toBe(
+      "This server doesn't accept password sign-in: box.example. It accepts: public key. Change how the connection signs in."
+    );
+    expect(r.steps.map((s) => s.id)).toEqual(["edit", "details"]);
+  });
+
+  it("a key the server refuses: Key not accepted, and Edit leads", () => {
+    const r = of(rejected({ reason: "keyRefused", acceptedMethods: ["publickey"] }), "key");
+    expect(r.text).toBe(
+      "Key not accepted: box.example. The server did not accept the key. Check that its public key is in the server's ~/.ssh/authorized_keys for this user."
+    );
+    expect(r.steps.map((s) => s.id)).toEqual(["edit", "details"]);
+  });
+
+  it("the error dialog offers the same steps", () => {
+    expect(agentFailureSteps(classifyAgentError(rejected(), signIn("password")))).toEqual([
+      "sign-in-again",
+      "edit",
+    ]);
   });
 });

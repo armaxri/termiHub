@@ -8,7 +8,9 @@
  * its menu item are one action: "Reconnect" with the refresh glyph in both
  * (#8257). F2 renames the agent in place and its menu's Rename carries F2,
  * Edit… no key (#8468). A row's tooltip never shows over the row's menu,
- * opened by a right-click or Shift+F10 (#8523). 800x600 and 1280x800, dark and light.
+ * opened by a right-click or Shift+F10 (#8523). A rejected password says so in
+ * a terminal's words and leads with Sign in again…, in the row and in Show
+ * error (#10131). 800x600 and 1280x800, dark and light.
  * Screenshots and `index.json` land in screens/agent-failures/ for review.
  */
 
@@ -20,6 +22,7 @@ import { expect, test, type Page } from "./visualTest";
 import type { VisualHandle } from "./harness/visualHandle";
 import type { VisualScenario } from "./harness/mockBackend";
 import { auditLayout } from "./layoutAudit";
+import { parkPointer } from "./parkPointer";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
 
@@ -47,6 +50,10 @@ const STATES = {
     "An expanded agent whose host has no agent yet: is it said once, with one Set up agent?",
   "failed-menu":
     "A failed agent's menu: does it name and draw its first item as the row's Reconnect?",
+  "sign-in-rejected":
+    "The server rejected the password: does the row say so, and lead with Sign in again… before Edit remote agent?",
+  "sign-in-rejected-error":
+    "The rejected sign-in's full error: Sign in again… as the primary step, Edit remote agent beside it.",
   "editor-offline":
     "An offline agent's editor, Agent page: is it named after the agent, and does Default shell say it is offline with Connect agent?",
 } as const;
@@ -62,6 +69,12 @@ const ERRORS = {
 const NOT_INSTALLED_ERRORS = {
   ...ERRORS,
   "agent-edge": "[thub-code:agent_missing] termihub-agent: not found",
+};
+
+/** #10131: the edge agent's password was rejected. */
+const SIGN_IN_REJECTED_ERRORS = {
+  ...ERRORS,
+  "agent-edge": "[thub-code:auth_failed] Authentication failed",
 };
 
 /** One reason line's steps as the eye reads them (#9167). */
@@ -314,6 +327,33 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("connection-error-copy-command"))).toBeVisible();
         await expect(page.locator(id("connection-error-edit"))).toBeVisible();
         await shot(page, "agent-not-ready", '[role="dialog"]');
+      });
+
+      test("sign-in-rejected", async ({ page }) => {
+        await boot(page, theme, SIGN_IN_REJECTED_ERRORS);
+        await parkPointer(page);
+        await expect(page.locator(id("agent-reason-agent-edge"))).toContainText(
+          "Sign-in rejected: agent-edge.example.com. The server rejected the sign-in. Check the user name and password."
+        );
+        // A password typed wrong is typed again first (#10131): no Reconnect.
+        const edge = await stepLayout(page, "agent-reason-steps-agent-edge");
+        expect(edge.lines.flat()).toEqual(["Sign in again…", "Edit remote agent", "Show error"]);
+        expect(
+          edge.leadingSepShows.every((shows) => !shows),
+          JSON.stringify(edge)
+        ).toBe(true);
+        expect(edge.innerSepsShow, JSON.stringify(edge)).toBe(true);
+        for (const from of edge.textFromIndent) expect(Math.abs(from)).toBeLessThanOrEqual(1);
+        await shot(page, "sign-in-rejected", id("sidebar"));
+        await page.locator(id("agent-reason-step-details-agent-edge")).click();
+        await expect(page.locator(id("connection-error-title"))).toHaveText("Sign-in rejected");
+        await expect(page.locator(id("connection-error-sign-in-again"))).toHaveText(
+          "Sign in again…"
+        );
+        await expect(page.locator(id("connection-error-sign-in-again"))).toBeFocused();
+        await expect(page.locator(id("connection-error-edit"))).toBeVisible();
+        await parkPointer(page);
+        await shot(page, "sign-in-rejected-error", '[role="dialog"]');
       });
 
       test("not-installed", async ({ page }) => {

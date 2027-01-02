@@ -38,6 +38,8 @@ vi.mock("@dnd-kit/utilities", () => ({
 }));
 
 vi.mock("@/services/api", () => ({
+  // An unencrypted key: a key agent connects without a prompt (#10130).
+  isSshKeyEncrypted: vi.fn(() => Promise.resolve(false)),
   removeCredential: vi.fn(() => Promise.resolve()),
   storeCredential: vi.fn(() => Promise.resolve()),
   cancelConnectAgent: vi.fn(() => Promise.resolve()),
@@ -65,6 +67,8 @@ vi.mock("@/utils/resolveConnectionCredential", () => ({
 }));
 vi.mock("@/utils/ensureCredentialStoreUnlocked", () => ({
   ensureCredentialStoreUnlocked: vi.fn(() => Promise.resolve(true)),
+  // Connect resolves its secret as agent Test does (#10130).
+  ensureCredentialStoreUnlockedForConnect: vi.fn(() => Promise.resolve("unlocked")),
 }));
 vi.mock("./AgentSetupDialog", () => ({ AgentSetupDialog: () => null }));
 vi.mock("./ConnectionErrorDialog", () => ({
