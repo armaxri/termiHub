@@ -312,7 +312,10 @@ describe("the toolbar's … menu and the tab menu name the session actions alike
     useAppStore.setState({ startRecording });
     openTabMenu();
     act(() => q("tab-context-logging")!.click());
-    expect(logging.startSessionLogging).toHaveBeenCalledWith("sess-1");
+    expect(logging.startSessionLogging).toHaveBeenCalledWith("sess-1", {
+      tabId: TAB.id,
+      name: TAB.title,
+    });
     openTabMenu();
     act(() => q("tab-context-record")!.click());
     expect(startRecording).toHaveBeenCalledWith({ tabId: TAB.id });
