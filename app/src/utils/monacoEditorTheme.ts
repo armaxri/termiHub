@@ -12,7 +12,8 @@
  *   hue. Text keeps 7:1 under a high contrast theme, 4.5:1 otherwise.
  * - The find widget: the same surface and border as the terminal find bar
  *   (`--bg-secondary`, `--border-primary`), and under high contrast the
- *   theme's border and focus tokens for Monaco's contrast borders.
+ *   theme's border and focus tokens for Monaco's contrast borders. Its option
+ *   toggles take the terminal find bar's toggle colours (#10308).
  *
  * Monaco only parses hex colours, so a token that is not one is left out and
  * Monaco's default for the base stays in place.
@@ -77,6 +78,14 @@ export function monacoThemeColors(theme: ThemeDefinition): Record<string, string
     "editorWidget.foreground": c.textPrimary,
     "editorWidget.border": c.borderPrimary,
     "widget.border": c.borderPrimary,
+    // Its option toggles (match case, whole word, regex, preserve case): the
+    // terminal find bar's pressed toggle, a `secondary` Button (ui.css), and
+    // the hover surface under the pointer (#10308). The off and hover icon
+    // colours have no Monaco key; FileEditor.css sets them.
+    "inputOption.activeBackground": c.bgTertiary,
+    "inputOption.activeForeground": c.textPrimary,
+    "inputOption.activeBorder": theme.controls?.secondaryButtonBorder ?? c.borderPrimary,
+    "inputOption.hoverBackground": c.bgHover,
   };
   if (theme.highContrast) {
     // Monaco's high contrast borders (find widget outline, focused inputs).
