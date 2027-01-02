@@ -2390,9 +2390,11 @@ export function handleCommand(cmd: string, args: Args): unknown {
         });
       }
       if (host === TEST_HOSTS.refused) {
+        // The tested connection's own port (Telnet 23, VNC 5900, RDP 3389).
+        const port = Number((args?.settings as { port?: unknown } | undefined)?.port ?? 23) || 23;
         return Promise.reject({
           code: "refused",
-          message: `${TEST_HOSTS.refused}:23: Connection refused (os error 61)`,
+          message: `${TEST_HOSTS.refused}:${port}: Connection refused (os error 61)`,
         });
       }
       if (host === TEST_HOSTS.held) {
