@@ -1,4 +1,4 @@
-import { registeredDefaultState, isSettingAtDefault } from "./settingDefaultRules";
+import { registeredDefaultState } from "./settingDefaultRules";
 import { useState } from "react";
 import { AppSettings } from "@/types/connection";
 import { Select, Toggle } from "@/components/ui";
@@ -22,8 +22,8 @@ import {
 } from "@/utils/reduceMotion";
 import { AccessibilityLinkRow } from "./AccessibilityLinkRow";
 import { DefaultNumberInput } from "./DefaultNumberInput";
-import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import { SettingsField } from "./SettingsField";
+import type { SettingsUpdate } from "./GeneralSettings";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { INTERFACE_ZOOM_ANCHOR, settingAnchor } from "./settingsAnchors";
 
@@ -47,7 +47,7 @@ const DEFAULT_ZOOM_PERCENT = zoomToPercent(DEFAULT_INTERFACE_ZOOM);
 
 interface AccessibilitySettingsProps {
   settings: AppSettings;
-  onChange: (settings: AppSettings) => void;
+  onChange: (update: SettingsUpdate) => void;
   visibleFields?: Set<string>;
 }
 
@@ -129,12 +129,14 @@ export function AccessibilitySettings({
             hintTestId="settings-screen-reader-mode-hint"
             helpTestId="settings-screen-reader-mode-help"
             defaultState={registeredDefaultState("screenReaderMode", settings, () =>
-              onChange({ ...settings, screenReaderMode: undefined })
+              onChange((prev) => ({ ...prev, screenReaderMode: undefined }))
             )}
           >
             <Toggle
               checked={settings.screenReaderMode ?? false}
-              onCheckedChange={(checked) => onChange({ ...settings, screenReaderMode: checked })}
+              onCheckedChange={(checked) =>
+                onChange((prev) => ({ ...prev, screenReaderMode: checked }))
+              }
               data-testid="settings-screen-reader-mode"
             />
           </SettingsField>
@@ -152,20 +154,17 @@ export function AccessibilitySettings({
               hintTestId="settings-reduce-motion-hint"
               help="Reduced motion stops animations and transitions. Follow system uses your operating system's setting; On and Off override it."
               helpTestId="settings-reduce-motion-help"
-              labelAccessory={
-                <SettingDefaultMarker
-                  isDefault={isSettingAtDefault("reduceMotion", settings)}
-                  onReset={() => onChange({ ...settings, reduceMotion: undefined })}
-                  name="Reduce motion"
-                  defaultText={REDUCE_MOTION_LABELS[DEFAULT_REDUCE_MOTION]}
-                  data-testid="settings-reduce-motion"
-                />
-              }
+              defaultState={registeredDefaultState(
+                "reduceMotion",
+                settings,
+                () => onChange((prev) => ({ ...prev, reduceMotion: undefined })),
+                { defaultText: REDUCE_MOTION_LABELS[DEFAULT_REDUCE_MOTION] }
+              )}
             >
               <Select
                 value={resolveReduceMotion(settings)}
                 onChange={(value) =>
-                  onChange({ ...settings, reduceMotion: value as ReduceMotionChoice })
+                  onChange((prev) => ({ ...prev, reduceMotion: value as ReduceMotionChoice }))
                 }
                 options={REDUCE_MOTION_CHOICES.map((value) => ({
                   value,
@@ -182,12 +181,14 @@ export function AccessibilitySettings({
               hint="A blinking cursor can distract. The same setting as under Terminal."
               hintTestId="settings-a11y-cursor-blink-hint"
               defaultState={registeredDefaultState("a11yCursorBlink", settings, () =>
-                onChange({ ...settings, cursorBlink: undefined })
+                onChange((prev) => ({ ...prev, cursorBlink: undefined }))
               )}
             >
               <Toggle
                 checked={settings.cursorBlink ?? true}
-                onCheckedChange={(checked) => onChange({ ...settings, cursorBlink: checked })}
+                onCheckedChange={(checked) =>
+                  onChange((prev) => ({ ...prev, cursorBlink: checked }))
+                }
                 data-testid="settings-a11y-cursor-blink"
               />
             </SettingsField>
@@ -215,15 +216,12 @@ export function AccessibilitySettings({
               hint={`Zoom for the whole window. ${zoomShortcutText()}`}
               hintTestId="settings-interface-zoom-hint"
               error={zoomError}
-              labelAccessory={
-                <SettingDefaultMarker
-                  isDefault={isSettingAtDefault("interfaceZoom", settings)}
-                  onReset={() => onChange({ ...settings, interfaceZoom: undefined })}
-                  name="Interface size"
-                  defaultText={`${DEFAULT_ZOOM_PERCENT} %`}
-                  data-testid="settings-interface-zoom"
-                />
-              }
+              defaultState={registeredDefaultState(
+                "interfaceZoom",
+                settings,
+                () => onChange((prev) => ({ ...prev, interfaceZoom: undefined })),
+                { defaultText: `${DEFAULT_ZOOM_PERCENT} %` }
+              )}
             >
               <DefaultNumberInput
                 min={MIN_ZOOM_PERCENT}
@@ -241,11 +239,11 @@ export function AccessibilitySettings({
                 // Only in-range whole percentages arrive here (#7136); a partial
                 // "1" on the way to "150" shows an error instead of zooming.
                 onChange={(percent) =>
-                  onChange({
-                    ...settings,
+                  onChange((prev) => ({
+                    ...prev,
                     interfaceZoom:
                       percent === undefined ? undefined : zoomToSetting(percentToZoom(percent)),
-                  })
+                  }))
                 }
                 onErrorChange={setZoomError}
                 data-testid="settings-interface-zoom"
@@ -283,14 +281,14 @@ export function AccessibilitySettings({
               help="Only text that falls below the ratio is adjusted; theme colors that already pass stay as they are."
               helpTestId="settings-stronger-terminal-contrast-help"
               defaultState={registeredDefaultState("strongerTerminalContrast", settings, () =>
-                onChange({ ...settings, strongerTerminalContrast: undefined })
+                onChange((prev) => ({ ...prev, strongerTerminalContrast: undefined }))
               )}
             >
               <Toggle
                 checked={highContrastTheme || (settings.strongerTerminalContrast ?? false)}
                 disabled={highContrastTheme}
                 onCheckedChange={(checked) =>
-                  onChange({ ...settings, strongerTerminalContrast: checked })
+                  onChange((prev) => ({ ...prev, strongerTerminalContrast: checked }))
                 }
                 data-testid="settings-stronger-terminal-contrast"
               />

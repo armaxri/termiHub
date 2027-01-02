@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ToastFailure } from "@/components/ui/Toast/toast";
 import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
+import { resolveAgainst } from "@/test/settingsUpdate";
 import { createRoot, Root } from "react-dom/client";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
@@ -84,7 +85,11 @@ const defaultSettings: AppSettings = {
 function renderWith(settings: AppSettings, visibleFields?: Set<string>, onChange = vi.fn()) {
   act(() => {
     root.render(
-      <AppearanceSettings settings={settings} onChange={onChange} visibleFields={visibleFields} />
+      <AppearanceSettings
+        settings={settings}
+        onChange={resolveAgainst(settings, onChange)}
+        visibleFields={visibleFields}
+      />
     );
   });
   return onChange;

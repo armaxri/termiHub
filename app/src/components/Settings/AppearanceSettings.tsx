@@ -1,4 +1,4 @@
-import { registeredDefaultState, isSettingAtDefault } from "./settingDefaultRules";
+import { registeredDefaultState } from "./settingDefaultRules";
 import { useState } from "react";
 import { AppSettings } from "@/types/connection";
 import { useAppStore } from "@/store/appStore";
@@ -13,7 +13,6 @@ import {
   MIN_LINE_HEIGHT,
 } from "@/components/Terminal/terminalDefaults";
 import { DefaultNumberInput, formatSettingNumber } from "./DefaultNumberInput";
-import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import {
   createCustomTheme,
   customThemeSetting,
@@ -32,6 +31,7 @@ import { useFontResolution } from "./useFontResolution";
 import { useInstalledMonospaceFonts } from "./useInstalledMonospaceFonts";
 import { FontFamilyInput } from "./FontFamilyInput";
 import { SettingsField } from "./SettingsField";
+import type { SettingsUpdate } from "./GeneralSettings";
 import { BUILTIN_THEME_OPTIONS } from "./themeOptions";
 import { WorkspaceOverrideNotice } from "./WorkspaceOverrideNotice";
 import { ConnectionOverrideNotice } from "./ConnectionOverrideNotice";
@@ -62,7 +62,7 @@ const DEFAULT_FONT_CHAIN_TEXT = DEFAULT_FONT_FAMILY.replace(/'/g, "");
 
 interface AppearanceSettingsProps {
   settings: AppSettings;
-  onChange: (settings: AppSettings) => void;
+  onChange: (update: SettingsUpdate) => void;
   visibleFields?: Set<string>;
 }
 
@@ -116,13 +116,17 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
   };
 
   const handleSaveTheme = (theme: ThemeDefinition) => {
-    const others = customThemes.filter((t) => t.id !== theme.id);
-    const saved: ThemeDefinition = { ...theme, name: dedupeThemeName(theme.name, others) };
-    const exists = customThemes.some((t) => t.id === theme.id);
-    const nextThemes = exists
-      ? customThemes.map((t) => (t.id === theme.id ? saved : t))
-      : [...customThemes, saved];
-    onChange({ ...settings, customThemes: nextThemes, theme: customThemeSetting(saved.id) });
+    // Built from the freshest themes, so an edit landing first is kept (#10211).
+    onChange((prev) => {
+      const themes = prev.customThemes ?? [];
+      const others = themes.filter((t) => t.id !== theme.id);
+      const saved: ThemeDefinition = { ...theme, name: dedupeThemeName(theme.name, others) };
+      const exists = themes.some((t) => t.id === theme.id);
+      const nextThemes = exists
+        ? themes.map((t) => (t.id === theme.id ? saved : t))
+        : [...themes, saved];
+      return { ...prev, customThemes: nextThemes, theme: customThemeSetting(saved.id) };
+    });
     setEditing(null);
   };
 
@@ -133,16 +137,15 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
    */
   const removeTheme = (deleted: ThemeDefinition, optedOut: boolean) => {
     const index = customThemes.findIndex((t) => t.id === deleted.id);
-    const nextThemes = customThemes.filter((t) => t.id !== deleted.id);
     // Switch away from the deleted theme: fall back to Dark when it is active.
     const previousTheme = settings.theme;
     const nextTheme = isCustomThemeSetting(previousTheme) ? "dark" : previousTheme;
-    onChange({
-      ...settings,
-      customThemes: nextThemes,
+    onChange((prev) => ({
+      ...prev,
+      customThemes: (prev.customThemes ?? []).filter((t) => t.id !== deleted.id),
       theme: nextTheme,
       ...(optedOut ? { confirmUndoableDelete: false } : {}),
-    });
+    }));
     return () => restoreTheme(deleted, index, previousTheme, nextTheme);
   };
 
@@ -169,7 +172,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
             defaultState={registeredDefaultState(
               "theme",
               settings,
-              () => onChange({ ...settings, theme: undefined }),
+              () => onChange((prev) => ({ ...prev, theme: undefined })),
               // The Select sits inside a TooltipProvider, so name the marker here.
               { options: BUILTIN_THEME_OPTIONS, testId: "appearance-theme-select" }
             )}
@@ -181,7 +184,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
                 data-testid="appearance-theme-select"
                 value={settings.theme ?? "dark"}
                 onChange={(value) =>
-                  onChange({ ...settings, theme: value as AppSettings["theme"] })
+                  onChange((prev) => ({ ...prev, theme: value as AppSettings["theme"] }))
                 }
               >
                 <ThemeOptionItems
@@ -295,19 +298,14 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
           }
           helpTestId="settings-font-family-help"
           hintTestId="settings-font-family-hint"
-          labelAccessory={
-            <SettingDefaultMarker
-              isDefault={isSettingAtDefault("fontFamily", settings)}
-              onReset={() => onChange({ ...settings, fontFamily: undefined })}
-              name="Font family"
-              data-testid="settings-font-family"
-            />
-          }
+          defaultState={registeredDefaultState("fontFamily", settings, () =>
+            onChange((prev) => ({ ...prev, fontFamily: undefined }))
+          )}
         >
           <FontFamilyInput
             value={settings.fontFamily}
             fonts={installedFonts}
-            onChange={(v) => onChange({ ...settings, fontFamily: v })}
+            onChange={(v) => onChange((prev) => ({ ...prev, fontFamily: v }))}
             data-testid="settings-font-family"
           />
         </SettingsField>
@@ -321,15 +319,12 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
           hint={`Terminal and editor font size (${formatSettingNumber(MIN_FONT_SIZE)}–${formatSettingNumber(MAX_FONT_SIZE)}).`}
           hintTestId="settings-font-size-hint"
           error={fontSizeError}
-          labelAccessory={
-            <SettingDefaultMarker
-              isDefault={isSettingAtDefault("fontSize", settings)}
-              onReset={() => onChange({ ...settings, fontSize: undefined })}
-              name="Font size"
-              defaultText={formatSettingNumber(DEFAULT_FONT_SIZE)}
-              data-testid="settings-font-size"
-            />
-          }
+          defaultState={registeredDefaultState(
+            "fontSize",
+            settings,
+            () => onChange((prev) => ({ ...prev, fontSize: undefined })),
+            { defaultText: formatSettingNumber(DEFAULT_FONT_SIZE) }
+          )}
         >
           <DefaultNumberInput
             min={MIN_FONT_SIZE}
@@ -337,7 +332,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
             unit="px"
             value={settings.fontSize}
             defaultValue={DEFAULT_FONT_SIZE}
-            onChange={(v) => onChange({ ...settings, fontSize: v })}
+            onChange={(v) => onChange((prev) => ({ ...prev, fontSize: v }))}
             onErrorChange={setFontSizeError}
             data-testid="settings-font-size"
           />
@@ -353,15 +348,12 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
           help={`Use ${formatSettingNumber(1, 0.1)} for seamless box-drawing characters.`}
           helpTestId="settings-line-height-help"
           hintTestId="settings-line-height-hint"
-          labelAccessory={
-            <SettingDefaultMarker
-              isDefault={isSettingAtDefault("lineHeight", settings)}
-              onReset={() => onChange({ ...settings, lineHeight: undefined })}
-              name="Line height"
-              defaultText={formatSettingNumber(DEFAULT_LINE_HEIGHT, 0.1)}
-              data-testid="settings-line-height"
-            />
-          }
+          defaultState={registeredDefaultState(
+            "lineHeight",
+            settings,
+            () => onChange((prev) => ({ ...prev, lineHeight: undefined })),
+            { defaultText: formatSettingNumber(DEFAULT_LINE_HEIGHT, 0.1) }
+          )}
         >
           <DefaultNumberInput
             min={MIN_LINE_HEIGHT}
@@ -369,7 +361,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
             step={0.1}
             value={settings.lineHeight}
             defaultValue={DEFAULT_LINE_HEIGHT}
-            onChange={(v) => onChange({ ...settings, lineHeight: v })}
+            onChange={(v) => onChange((prev) => ({ ...prev, lineHeight: v }))}
             onErrorChange={setLineHeightError}
             data-testid="settings-line-height"
           />
