@@ -208,7 +208,7 @@ describe("TransferView name clashes (#8039)", () => {
     await click("transfer-view-copy-to-remote");
     expect(engine.copyBetweenPanes).not.toHaveBeenCalled();
     expect(dialog()?.textContent).toContain("Copy and replace?");
-    expect(dialog()?.textContent).toContain("“a.txt” already exists in /srv/app");
+    expect(dialog()?.textContent).toContain("“a.txt” already exists in “app”");
     expect(q("file-move-conflict-confirm")?.textContent).toBe("Copy and replace");
     expect(q("file-move-conflict-alternate")?.textContent).toBe("Keep both");
     expect(q("file-move-conflict-cancel")?.textContent).toBe("Skip");
@@ -253,7 +253,7 @@ describe("TransferView name clashes (#8039)", () => {
     const local = LOCAL["/home/me"];
     await drop("local", local, "/srv/app");
     expect(dialog()?.textContent).toContain("Some items already exist");
-    expect(dialog()?.textContent).toContain("2 of 3 items already exist in /srv/app");
+    expect(dialog()?.textContent).toContain("2 of 3 items already exist in “app”");
     await click("file-batch-conflict-replace");
     await click("file-move-conflict-confirm");
     expect(copies()).toEqual([
@@ -273,7 +273,7 @@ describe("TransferView name clashes (#8039)", () => {
     await click("file-batch-conflict-per-item");
     await click("file-move-conflict-confirm");
     expect(dialog()?.textContent).toContain("Conflict 1 of 2");
-    expect(dialog()?.textContent).toContain("“a.txt” already exists in /srv/app");
+    expect(dialog()?.textContent).toContain("“a.txt” already exists in “app”");
     await click("file-move-conflict-apply-to-rest");
     await click("file-move-conflict-skip");
     // Only the name that was free is copied; both clashes are skipped.
@@ -289,7 +289,7 @@ describe("TransferView name clashes (#8039)", () => {
       await render({ remoteTabId: "tab-ssh" });
       await drop("remote", [entry("/srv/app/Readme.md")], "/home/me");
       expect(engine.copyBetweenPanes).not.toHaveBeenCalled();
-      expect(dialog()?.textContent).toContain("“README.md” already exists in /home/me");
+      expect(dialog()?.textContent).toContain("“README.md” already exists in “me”");
       await click("file-move-conflict-confirm");
       // The confirmed download lands on the file that is there, by its name.
       expect(engine.copyBetweenPanes).toHaveBeenCalledWith(
@@ -308,10 +308,10 @@ describe("TransferView name clashes (#8039)", () => {
     await render({ remoteTabId: "tab-ssh" });
     await drop("remote", [entry("/srv/app/inner.md")], "/home/me/docs");
     expect(engine.copyBetweenPanes).not.toHaveBeenCalled();
-    expect(dialog()?.textContent).toContain("“inner.md” already exists in /home/me/docs");
+    expect(dialog()?.textContent).toContain("“inner.md” already exists in “docs”");
   });
 
-  it("breaks a long destination path at its joints instead of scrolling sideways", async () => {
+  it("names only the folder of a long destination path, the path on its own line (#10185)", async () => {
     const deep = "/home/me/projects/termihub/tests/system/artifacts/product-run/20261217T111746Z";
     api.localListDir.mockImplementation(async (p: string) =>
       p === deep ? [entry(`${deep}/report.txt`)] : (LOCAL[p] ?? [])
@@ -319,7 +319,9 @@ describe("TransferView name clashes (#8039)", () => {
     await render({ remoteTabId: "tab-ssh" });
     await drop("remote", [entry("/srv/app/report.txt")], deep);
     const wrap = dialog()?.querySelector(".ui-wrap-token");
-    expect(wrap?.textContent).toContain(`already exists in ${deep}`);
-    expect(wrap?.querySelectorAll("wbr").length).toBeGreaterThan(5);
+    expect(wrap?.textContent).toContain("already exists in “20261217T111746Z”");
+    expect(wrap?.textContent).not.toContain(deep);
+    const path = dialog()?.querySelector('[data-testid="file-move-conflict-path"]');
+    expect(path?.textContent).toBe(deep);
   });
 });

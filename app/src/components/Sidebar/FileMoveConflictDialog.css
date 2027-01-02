@@ -37,3 +37,13 @@
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
+
+/* The destination folder's full path (#10185), once, on its own line under
+   the question that names only the folder: the attribute dialogs' shared
+   path line (FileDialogPath), cut in its middle. */
+.file-move-conflict__path {
+  margin: var(--spacing-sm) 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}

@@ -198,7 +198,7 @@ describe("FileBrowser — confirm before replacing an existing entry (#5157)", (
       await renameReportTo("late.txt");
       expect(callsTo("local_rename")).toHaveLength(0);
       expect(dialog().textContent).toContain("Rename and replace?");
-      expect(dialog().textContent).toContain("“late.txt” already exists in /home");
+      expect(dialog().textContent).toContain("“late.txt” already exists in “home”");
       // Rename offers no Keep both.
       expect(byTestId("file-move-conflict-alternate")).toBeNull();
       await click(byTestId("file-move-conflict-confirm"));
@@ -342,7 +342,7 @@ describe("FileBrowser — confirm before replacing an existing entry (#5157)", (
       expect(copiedTo()).toEqual([]);
       expect(dialog().textContent).toContain("Some items already exist");
       expect(dialog().textContent).toContain(
-        "2 of 3 items already exist in /home: “report.pdf”, “notes.txt”."
+        "2 of 3 items already exist in “home”: “report.pdf”, “notes.txt”."
       );
       expect(byTestId("file-move-conflict-cancel").textContent).toBe("Cancel upload");
       // The listing is read once for the whole batch.
@@ -460,7 +460,7 @@ describe("FileBrowser — confirm before replacing an existing entry (#5157)", (
         return Promise.resolve(null);
       });
       await osDrop(threeFiles);
-      expect(dialog().textContent).toContain("Could not check /home for existing items");
+      expect(dialog().textContent).toContain("Could not check “home” for existing items");
       expect(dialog().textContent).toContain("Upload all 3 items anyway?");
       await click(byTestId("file-move-conflict-confirm"));
       await flushAsync();
