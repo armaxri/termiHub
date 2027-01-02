@@ -177,6 +177,53 @@ describe("ConnectionSettingsForm — WSL (#6991, #9505)", () => {
     expect(errors.distribution).toContain("“Ubuntu-22.04” is not available");
   });
 
+  it("draws a missing saved distribution invalid at once, saying why (#10268)", () => {
+    render(wslSchema(["Ubuntu-24.04"]), { distribution: "Ubuntu-22.04" });
+    const input = query("field-distribution") as HTMLInputElement;
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    const error = query("field-distribution-error");
+    expect(error?.textContent).toBe(
+      "“Ubuntu-22.04” is not available on this computer any more. Choose another."
+    );
+    expect(input.getAttribute("aria-describedby")).toContain(error!.id);
+    expect(query("field-distribution-unlisted")).toBeNull();
+    expect(status()?.textContent).toBe("1 distribution found");
+  });
+
+  it("keeps one error line once every error is shown (#10268)", () => {
+    act(() => {
+      root.render(
+        <ConnectionSettingsForm
+          schema={wslSchema(["Ubuntu-24.04"])}
+          settings={{ distribution: "Ubuntu-22.04" }}
+          onChange={() => {}}
+          showAllErrors
+          detectedTarget={wslDetectedTarget(vi.fn().mockResolvedValue(undefined))}
+        />
+      );
+    });
+    const rows = document.querySelectorAll(
+      '[data-testid="dynamic-field-distribution"] .ui-field__msg'
+    );
+    expect(rows).toHaveLength(1);
+  });
+
+  it("names a missing saved distribution when none is installed (#10268)", () => {
+    const validity = vi.fn();
+    render(wslSchema([]), { distribution: "Ubuntu-24.04" }, validity);
+    const input = query("field-distribution") as HTMLInputElement;
+    expect(input.value).toBe("Ubuntu-24.04");
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(query("field-distribution-error")?.textContent).toBe(
+      "“Ubuntu-24.04” is not available on this computer any more. " +
+        "No WSL distributions are installed. Install one with wsl --install, then refresh."
+    );
+    // The what-to-do is in the error line, not repeated as the status line.
+    expect(status()).toBeNull();
+    const [valid] = validity.mock.calls[validity.mock.calls.length - 1] as [boolean];
+    expect(valid).toBe(false);
+  });
+
   it("says why the list is unreadable on the status line, not as a separate notice (#8848)", () => {
     render(unreadableWslSchema(), {});
     expect(status()?.getAttribute("data-state")).toBe("unavailable");

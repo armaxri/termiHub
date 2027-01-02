@@ -371,6 +371,14 @@ describe("ConnectionEditor — local Shell picker (#9582)", () => {
     ]);
     expect(q("field-shell-error")?.textContent).toBe("Fish is not installed on this computer.");
     expect(saveBlocked()).toBe(true);
+    // The shared invalid state, one error line, no neutral hint beside it (#10268).
+    expect(shellInput().getAttribute("aria-invalid")).toBe("true");
+    expect(shellInput().getAttribute("aria-describedby")).toContain(q("field-shell-error")!.id);
+    expect(q("field-shell-error")?.classList.contains("ui-field__msg")).toBe(true);
+    expect(q("field-shell-unlisted")).toBeNull();
+    expect(
+      document.querySelectorAll('[data-testid="dynamic-field-shell"] .ui-field__msg')
+    ).toHaveLength(1);
   });
 });
 
