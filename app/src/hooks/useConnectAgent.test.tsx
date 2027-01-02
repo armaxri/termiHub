@@ -153,6 +153,19 @@ describe("revealAgentRow (#6591)", () => {
     expect(document.activeElement).toBe(header);
   });
 
+  // #10133: Show agent from a toast raised while the sidebar was hidden.
+  it("shows a hidden sidebar again", () => {
+    const layoutConfig = useAppStore.getState().layoutConfig;
+    useAppStore.setState({
+      layoutConfig: { ...layoutConfig, sidebarVisible: false },
+      sidebarView: "connections",
+      sidebarCollapsed: false,
+    });
+    revealAgentRow("agent-1");
+    expect(useAppStore.getState().layoutConfig.sidebarVisible).toBe(true);
+    useAppStore.setState({ layoutConfig });
+  });
+
   it("leaves an open Connections sidebar open", () => {
     const setSidebarView = vi.fn();
     useAppStore.setState({ sidebarView: "connections", sidebarCollapsed: false, setSidebarView });

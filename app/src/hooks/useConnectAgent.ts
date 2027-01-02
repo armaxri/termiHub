@@ -11,7 +11,7 @@ import type { RemoteAgentDefinition } from "@/types/connection";
 import { classifyAgentError, type ClassifiedAgentError } from "@/utils/classifyAgentError";
 import { connectAgentWithCredentials } from "@/utils/connectAgent";
 import { connectFailureTitle } from "@/utils/failureTitles";
-import { revealSidebarView } from "@/services/sidebarFocus";
+import { showRemoteAgent } from "@/components/Sidebar/showRemoteAgent";
 
 /** Find a rendered element by its exact `data-testid`, without CSS escaping. */
 function findByTestId(testId: string): HTMLElement | undefined {
@@ -21,14 +21,15 @@ function findByTestId(testId: string): HTMLElement | undefined {
 }
 
 /**
- * Show the agent's row (#6591): open the Connections sidebar if another view
- * (or none) shows, then scroll the agent's header into view and focus it, so
+ * Show the agent's row (#6591): open the Connections sidebar if it is hidden or
+ * another view shows, then scroll the agent's header into view and focus it, so
  * its reason and next steps are right there. Deferred two frames so the
  * sidebar has rendered the row.
  */
 export function revealAgentRow(agentId: string): void {
-  // In a narrow window this opens the drawer (#8770).
-  revealSidebarView("connections");
+  // A hidden sidebar shows again, Remote agents expands to the row (#10133),
+  // and in a narrow window the drawer opens (#8770).
+  showRemoteAgent(agentId);
   const run = () => {
     const header = findByTestId(`agent-header-${agentId}`);
     header?.scrollIntoView?.({ block: "nearest" });
