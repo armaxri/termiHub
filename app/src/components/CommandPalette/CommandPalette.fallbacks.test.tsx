@@ -20,8 +20,11 @@ import {
   typeInto,
 } from "@/test/commandPaletteHarness";
 
+const { connectSaved } = vi.hoisted(() => ({
+  connectSaved: vi.fn((..._args: unknown[]) => Promise.resolve()),
+}));
 vi.mock("@/hooks/useConnectSavedConnection", () => ({
-  useConnectSavedConnection: () => ({ connect: vi.fn(() => Promise.resolve()) }),
+  useConnectSavedConnection: () => ({ connect: connectSaved }),
 }));
 
 setupCommandPalette();
@@ -203,58 +206,74 @@ describe("no results is said once (#9230)", () => {
   });
 });
 
-describe("a new connection to a host that found nothing (#6685)", () => {
-  const newConnection = () =>
-    document.querySelector<HTMLButtonElement>('[data-testid="command-palette-new-connection"]');
+describe("a host that found nothing: Connect, then Save (#6685, #10100)", () => {
+  const connectButton = () =>
+    document.querySelector<HTMLButtonElement>('[data-testid="command-palette-host-connect"]');
+  const saveButton = () =>
+    document.querySelector<HTMLButtonElement>('[data-testid="command-palette-host-save"]');
+  const empty = () => document.querySelector('[data-testid="command-palette-empty"]');
   const editorTabs = () =>
     getAllLeaves(layoutState().rootPanel)
       .flatMap((leaf) => leaf.tabs)
       .filter((tab) => tab.contentType === "connection-editor");
 
-  it("offers a new connection to a host name, and no Settings search that finds nothing", () => {
+  it("offers Connect first and Save as new second, as the Connections search does", () => {
     typeInto("db01.example.com");
-    expect(newConnection()?.textContent).toBe("New connection to db01.example.com…");
+    expect(connectButton()?.textContent).toBe("Connect to db01.example.com");
+    expect(saveButton()?.textContent).toBe("Save as new connection…");
     const buttons = Array.from(
       document.querySelectorAll('[data-testid="command-palette-empty"] button'),
       (b) => b.getAttribute("data-testid")
     );
-    expect(buttons).toEqual(["command-palette-new-connection", "command-palette-clear-search"]);
+    expect(buttons).toEqual([
+      "command-palette-host-connect",
+      "command-palette-host-save",
+      "command-palette-clear-search",
+    ]);
   });
 
-  it("opens the connection editor with the host filled in and closes", () => {
+  it("says what Connect does instead of 'Try fewer or other words'", () => {
     typeInto("db01.example.com");
-    act(() => {
-      newConnection()!.click();
-    });
-    expect(useAppStore.getState().commandPaletteOpen).toBe(false);
-    const [tab] = editorTabs();
-    expect(tab?.connectionEditorMeta).toMatchObject({
-      connectionId: "new",
-      prefill: { type: "ssh", config: { host: "db01.example.com" } },
-    });
+    expect(empty()?.textContent).not.toContain("Try fewer or other words.");
+    expect(empty()?.textContent).toContain("Not saved yet. Connect once, or save it.");
   });
 
-  it("fills in the user and port when they were typed, on Enter", () => {
+  it("connects to the host on Enter and closes", () => {
     typeInto("admin@10.0.0.5:2222");
     keydown("Enter");
     expect(useAppStore.getState().commandPaletteOpen).toBe(false);
-    expect(useAppStore.getState().pendingSettingsSearch ?? null).toBeNull();
-    expect(editorTabs()[0]?.connectionEditorMeta?.prefill).toEqual({
-      type: "ssh",
-      config: { host: "10.0.0.5", port: 2222, username: "admin" },
+    expect(connectSaved).toHaveBeenCalledTimes(1);
+    expect(connectSaved.mock.calls[0][0]).toMatchObject({
+      id: "",
+      config: { type: "ssh", config: { host: "10.0.0.5", port: 2222, username: "admin" } },
+    });
+    expect(editorTabs()).toHaveLength(0);
+  });
+
+  it("opens the connection editor with the host filled in from Save as new", () => {
+    typeInto("admin@10.0.0.5:2222");
+    act(() => {
+      saveButton()!.click();
+    });
+    expect(useAppStore.getState().commandPaletteOpen).toBe(false);
+    expect(editorTabs()[0]?.connectionEditorMeta).toMatchObject({
+      connectionId: "new",
+      prefill: { type: "ssh", config: { host: "10.0.0.5", port: 2222, username: "admin" } },
     });
   });
 
   it("does not offer a connection to a plain word as a host", () => {
     typeInto("zzzz-nothing");
-    expect(newConnection()).toBeNull();
+    expect(connectButton()).toBeNull();
+    expect(saveButton()).toBeNull();
     keydown("Enter");
+    expect(connectSaved).not.toHaveBeenCalled();
     expect(editorTabs()[0]?.connectionEditorMeta?.prefill).toBeUndefined();
   });
 
   it("does not offer a connection while something matches", () => {
     typeInto("prod.example.com");
-    expect(document.querySelector('[data-testid="command-palette-empty"]')).toBeNull();
-    expect(newConnection()).toBeNull();
+    expect(empty()).toBeNull();
+    expect(connectButton()).toBeNull();
   });
 });

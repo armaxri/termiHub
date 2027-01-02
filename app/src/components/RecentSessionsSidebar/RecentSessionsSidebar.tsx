@@ -18,6 +18,7 @@ import { useWithoutHidden } from "@/utils/undoableDelete";
 import type { SavedConnection } from "@/types/connection";
 import type { SessionHistoryEntry } from "@/types/sessionHistory";
 import { QuickConnectBar, type QuickConnectCloseReason } from "./QuickConnectBar";
+import { QUICK_CONNECT_LABEL, useQuickConnectRequest } from "./quickConnectRequest";
 import { RecentSessionItem } from "./RecentSessionItem";
 import { ClearSessionHistoryDialog } from "./ClearSessionHistoryDialog";
 import { SaveAsConnectionDialog } from "./SaveAsConnectionDialog";
@@ -27,6 +28,7 @@ import "./RecentSessionsSidebar.css";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { revealSidebarView } from "@/services/sidebarFocus";
+import { modalIsOpen, onEachFrame } from "@/services/frameFocus";
 import { actionLabel } from "@/services/actionLabel";
 /**
  * Searchable text of a recent session: its title, dedup key, and connection
@@ -46,9 +48,6 @@ function entryFields(entry: SessionHistoryEntry): string[] {
  * Recording, deduplication, and eviction live in the store + backend; this
  * panel is the browse-and-reconnect surface.
  */
-/** The header's Quick connect action, which the empty state offers too (#9988). */
-const QUICK_CONNECT_LABEL = "Quick connect…";
-
 /** A history entry's id: its dedup key. */
 function historyKey(entry: SessionHistoryEntry): string {
   return entry.dedupKey;
@@ -93,6 +92,32 @@ export function RecentSessionsSidebar() {
       ?.querySelector<HTMLElement>('[data-testid="recent-sessions-quick-connect"]')
       ?.focus();
   }, [quickConnectOpen]);
+
+  // "Quick connect…" from the palette or a bound key (#10100): open the field
+  // and focus it once a closing palette has let go of the focus. The field
+  // does not focus itself then, or the palette's focus trap would blur it
+  // empty, which closes it.
+  const quickConnectRequested = useQuickConnectRequest((s) => s.requested);
+  const [openedByRequest, setOpenedByRequest] = useState(false);
+  useEffect(() => {
+    if (!quickConnectRequested) return;
+    useQuickConnectRequest.getState().take();
+    setOpenedByRequest(true);
+    setQuickConnectOpen(true);
+    onEachFrame(() => {
+      if (modalIsOpen()) return false;
+      const field = rootRef.current?.querySelector<HTMLElement>(
+        '[data-testid="quick-connect-input"]'
+      );
+      if (!field) return false;
+      field.focus();
+      return true;
+    });
+  }, [quickConnectRequested]);
+  const openQuickConnectField = useCallback(() => {
+    setOpenedByRequest(false);
+    setQuickConnectOpen(true);
+  }, []);
 
   const { query, setQuery, filtered, countLabel, hitOf } = useListFilter(history, entryFields);
 
@@ -189,7 +214,7 @@ export function RecentSessionsSidebar() {
   const quickConnectAction: SidebarEmptyAction = {
     label: QUICK_CONNECT_LABEL,
     icon: <MEANING_ICONS.connect size={ICON_SIZE.sm} />,
-    onClick: () => setQuickConnectOpen(true),
+    onClick: openQuickConnectField,
     testId: "recent-sessions-empty-quick-connect",
   };
   const { newConnection } = FIRST_STEP_ACTIONS;
@@ -217,7 +242,7 @@ export function RecentSessionsSidebar() {
               history={history}
               defaults={quickConnectDefaults}
               onConnect={openConnection}
-              autoFocus
+              autoFocus={!openedByRequest}
               onClose={closeQuickConnect}
             />
           ) : undefined
@@ -231,7 +256,7 @@ export function RecentSessionsSidebar() {
                   label: QUICK_CONNECT_LABEL,
                   icon: <MEANING_ICONS.connect size={ICON_SIZE.sm} />,
                   primary: true,
-                  onClick: () => setQuickConnectOpen(true),
+                  onClick: openQuickConnectField,
                   testId: "recent-sessions-quick-connect",
                 },
               ]

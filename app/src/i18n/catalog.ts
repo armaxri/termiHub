@@ -2160,6 +2160,8 @@ const en = {
   // The hint under a search that found nothing (#9223): the same words in
   // Settings and the command palette.
   "search.noResults.hint": "Try fewer or other words.",
+  // The hint under a search that names a host it has not saved (#10100).
+  "search.noResults.hostHint": "Not saved yet. Connect once, or save it.",
   // The one search count (#6840, #8578): beside a list's search, and in a
   // find bar's count slot at zero. A find bar that steps through its matches
   // says where it is the way the editor's find does: "2 of 7".

@@ -1,10 +1,11 @@
 import { Plus, Search } from "lucide-react";
+import { HostQueryActionButtons } from "@/components/Sidebar/HostQueryNoResultsActions";
 import { Button, EmptyState } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { FIRST_STEP_ACTIONS } from "@/utils/firstStepActions";
 import { paletteNoMatchLabel, type PaletteMode } from "./paletteEntry";
 import type { PaletteFallbacks } from "./usePaletteFallbacks";
-import { noResultsHint } from "@/utils/searchHighlight";
+import { hostQueryNoResultsHint, noResultsHint } from "@/utils/searchHighlight";
 
 /** Props of {@link PaletteNoMatch}. */
 interface PaletteNoMatchProps {
@@ -16,8 +17,9 @@ interface PaletteNoMatchProps {
 }
 
 /**
- * What the palette shows when nothing matches: a root search offers a new
- * connection to a host (#6685), else a blank new connection (#9223), and the
+ * What the palette shows when nothing matches: a root search that names a host
+ * offers Connect, then Save as new connection, the Connections search's own
+ * buttons (#6685, #10100), else a blank new connection (#9223), and the
  * Settings search when it would find something (#6675, #9223); a sub-picker
  * says it has nothing. A search, root or picker, ends with a quiet "Clear
  * search", as the shortcuts overlay's (#9474). Silent for a screen reader: the count region says the
@@ -31,35 +33,36 @@ export function PaletteNoMatch({
 }: PaletteNoMatchProps): React.ReactElement {
   const {
     offerSettingsSearch,
-    offerNewConnection,
+    offerHostQuery,
     offerBlankConnection,
-    newConnection,
+    connectToHost,
+    saveHostAsNew,
     blankConnection,
     searchSettings,
   } = fallbacks;
   const searched = query !== "";
-  const anyOffer = offerNewConnection || offerSettingsSearch || offerBlankConnection || searched;
+  const rootSearch = mode === "root" && query.trim() !== "";
+  // A host is not a word to search with fewer of: say what its buttons do.
+  const hint = offerHostQuery ? hostQueryNoResultsHint() : noResultsHint();
+  const anyOffer = offerHostQuery || offerSettingsSearch || offerBlankConnection || searched;
   return (
     <EmptyState
       title={paletteNoMatchLabel(mode, query)}
-      description={mode === "root" && query.trim() !== "" ? noResultsHint() : undefined}
+      description={rootSearch ? hint : undefined}
       action={
         anyOffer ? (
           <>
-            {offerNewConnection && (
-              <Button
-                variant="primary"
-                size="sm"
-                icon={<Plus size={ICON_SIZE.sm} aria-hidden="true" />}
-                onClick={newConnection}
-                data-testid="command-palette-new-connection"
-              >
-                {`New connection to ${query.trim()}…`}
-              </Button>
+            {offerHostQuery && (
+              <HostQueryActionButtons
+                query={query}
+                onConnect={connectToHost}
+                onSaveAsNew={saveHostAsNew}
+                testIdPrefix="command-palette-host"
+              />
             )}
             {offerSettingsSearch && (
               <Button
-                variant={offerNewConnection ? "secondary" : "primary"}
+                variant={offerHostQuery ? "secondary" : "primary"}
                 size="sm"
                 icon={<Search size={ICON_SIZE.sm} aria-hidden="true" />}
                 onClick={searchSettings}

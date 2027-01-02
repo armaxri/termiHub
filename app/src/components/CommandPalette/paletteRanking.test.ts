@@ -124,6 +124,7 @@ describe("emptyQuerySections (#6478, #6676)", () => {
       command("command:restore-backup", "Restore from backup…"),
       command("command:import-from-tool", "Import from another tool…"),
       command("command:new-terminal", "New terminal"),
+      command("command:quick-connect", "Quick connect…"),
       command("command:new-connection", "New connection…"),
     ];
 
@@ -135,6 +136,8 @@ describe("emptyQuerySections (#6478, #6676)", () => {
       ]);
       expect(keysOf(sections[0].entries)).toEqual([
         "command:new-connection",
+        // Right after New connection… (#10100).
+        "command:quick-connect",
         "command:new-terminal",
         "command:import-from-tool",
         "command:restore-backup",

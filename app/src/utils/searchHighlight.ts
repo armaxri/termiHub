@@ -76,6 +76,14 @@ export function noResultsHint(): string {
   return t("search.noResults.hint");
 }
 
+/**
+ * The hint under a search that names a host it has not saved (#10100): not
+ * "try fewer words", but what its Connect and Save buttons do.
+ */
+export function hostQueryNoResultsHint(): string {
+  return t("search.noResults.hostHint");
+}
+
 /** `"1 match"`, `"3 matches"`, `"No matches"`: every search's count (#6840). */
 export function matchCountLabel(count: number): string {
   if (count === 0) return t("search.count.none");
