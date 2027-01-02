@@ -1,7 +1,9 @@
 /**
- * A failed agent connect says why in its row and in a background toast, and
- * opens no dialog by itself (#6184). The full error stays one click away:
- * the row's and the toast's Show error.
+ * A failed agent connect says why in its row and opens no dialog by itself
+ * (#6184). The row is the announcement: a toast speaks only when the row is
+ * not on screen (#10133, the rule of #9169), with the palette connect's
+ * Retry or Sign in again… and the link Show agent. The full error stays one
+ * click away: the row's Show error.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
@@ -11,6 +13,7 @@ import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/conn
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { connectAgentWithCredentials } from "@/utils/connectAgent";
+import { useAppStore } from "@/store/appStore";
 
 // --- mocks required by AgentNode --------------------------------------------
 
@@ -135,8 +138,21 @@ async function failConnect(error: string) {
 
 setupAgentsRegion();
 
-describe("AgentNode — a failed connect shows the row and a toast, no dialog (#6184)", () => {
+const initialLayout = useAppStore.getState().layoutConfig;
+
+/** Hide the sidebar, as while the connect runs the user hid it (#10133). */
+function hideSidebar() {
+  useAppStore.setState({ layoutConfig: { ...initialLayout, sidebarVisible: false } });
+}
+
+describe("AgentNode — a failed connect shows the row, no dialog (#6184)", () => {
   beforeEach(() => {
+    useAppStore.setState({
+      layoutConfig: { ...initialLayout, sidebarVisible: true },
+      sidebarView: "connections",
+      sidebarCollapsed: false,
+      sidebarNarrow: false,
+    });
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -156,23 +172,70 @@ describe("AgentNode — a failed connect shows the row and a toast, no dialog (#
     expect(q(`agent-reason-${AGENT_ID}`)?.textContent).toContain("Host unreachable: edge.example.");
   });
 
-  it("raises an error toast that names the agent and the reason, with Show error", async () => {
+  // #10133: the user started it from the row, so the row says it, once.
+  it("raises no toast while the row shows: its reason line says it", async () => {
     renderAgent(makeAgent());
-    await failConnect("[thub-code:auth_failed] permission denied");
+    await failConnect("[thub-code:timeout] timed out");
+    expect(await toastError()).not.toHaveBeenCalled();
+    expect(q(`agent-reason-${AGENT_ID}`)?.textContent).toContain("Timed out connecting to");
+  });
+
+  it("toasts as the palette connect does when the sidebar is hidden: Retry and Show agent", async () => {
+    renderAgent(makeAgent());
+    hideSidebar();
+    await failConnect("[thub-code:timeout] timed out");
     const error = await toastError();
     expect(error).toHaveBeenCalledOnce();
     const [options] = error.mock.calls[0];
-    expect(options.title).toBe("Couldn't connect to “Edge gateway”");
+    expect(options).toEqual({
+      id: `agent-connect-failure-${AGENT_ID}`,
+      title: "Couldn't connect to “Edge gateway”",
+      reason: "Timed out connecting to edge.example.",
+      retry: expect.any(Function),
+      retryTestId: `agent-connect-retry-${AGENT_ID}`,
+      link: {
+        label: "Show agent",
+        onClick: expect.any(Function),
+        testId: `agent-connect-show-${AGENT_ID}`,
+      },
+    });
+    // Retry connects again.
+    vi.mocked(connectAgentWithCredentials).mockResolvedValueOnce(true);
+    await act(async () => options.retry!());
+    expect(vi.mocked(connectAgentWithCredentials)).toHaveBeenCalledTimes(2);
+  });
+
+  it("toasts a rejected password with Sign in again…, which asks again", async () => {
+    renderAgent(makeAgent());
+    hideSidebar();
+    await failConnect("[thub-code:auth_failed] permission denied");
+    const [options] = (await toastError()).mock.calls[0];
     // The row's words, by how the agent signs in (#10131).
     expect(options.reason).toBe(
       "Sign-in rejected: edge.example. The server rejected the sign-in. Check the user name and password."
     );
-    expect(options?.link?.label).toBe("Show error");
-    // The toast's Show error opens the full error.
-    await act(async () => {
-      (options?.link as { onClick: () => void }).onClick();
-    });
-    expect(dialog()).not.toBeNull();
+    expect(options.retry).toBeUndefined();
+    expect(options.action?.label).toBe("Sign in again…");
+    expect(options.link?.label).toBe("Show agent");
+    vi.mocked(connectAgentWithCredentials).mockResolvedValueOnce(true);
+    await act(async () => options.action!.onClick());
+    expect(vi.mocked(connectAgentWithCredentials)).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: AGENT_ID }),
+      expect.objectContaining({ reenter: true })
+    );
+  });
+
+  it("toasts when the row is scrolled out of the list", async () => {
+    const list = document.createElement("div");
+    list.style.overflowY = "auto";
+    document.body.appendChild(list);
+    list.appendChild(container);
+    list.getBoundingClientRect = () => new DOMRect(0, 0, 200, 300);
+    renderAgent(makeAgent());
+    q(`agent-header-${AGENT_ID}`)!.getBoundingClientRect = () => new DOMRect(0, 400, 200, 24);
+    await failConnect("[thub-code:timeout] timed out");
+    expect(await toastError()).toHaveBeenCalledOnce();
+    list.remove();
   });
 
   it("raises no toast for a host without the agent: the row offers Set up agent", async () => {
