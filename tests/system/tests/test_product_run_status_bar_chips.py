@@ -7,8 +7,9 @@ lock indicator, host-key trust and the auth method reachable
 only by hovering the SSH chip, no positive "encrypted" cue,
 and an empty status bar on a local shell.
 
-Now the lock is an outlined button named with its state and action
-("Unlocked, lock saved passwords now"); the SSH chip is a button with a
+Now the lock is an outlined chip with the key glyph that says what is locked
+("Passwords unlocked") and opens a menu (#10128) with Lock now (or Unlock…),
+the auto-lock timeout and Password settings…; the SSH chip is a button with a
 trust shield whose name says "encrypted" and the host key's trust, opening a
 popover with the host, encryption, sign-in method, host key and a link to
 manage trusted keys; and a local shell shows a chip with the shell's name.
@@ -67,15 +68,18 @@ def _label_in_name(text: str, name: str) -> bool:
 
 
 def lock_button_problems(lock: Reading) -> list[str]:
-    """Problems with the status-bar lock button reading (#5839).
+    """Problems with the status-bar lock chip reading (#5839, #10128).
 
-    ``lock`` holds ``type``, ``text``, ``aria_label``, ``state`` and ``class``.
+    ``lock`` holds ``type``, ``text``, ``aria_label``, ``haspopup``, ``state``
+    and ``class``.
     """
     problems = []
     if lock.get("type") != "button":
         problems.append(f"the lock is not a button (type {lock.get('type')!r})")
+    if lock.get("haspopup") != "menu":
+        problems.append("the lock does not open a menu")
     state = lock.get("state")
-    want = {"locked": "Locked", "unlocked": "Unlocked"}.get(state or "")
+    want = {"locked": "Passwords locked", "unlocked": "Passwords unlocked"}.get(state or "")
     if want is None:
         problems.append(f"the lock has no locked/unlocked state ({state!r})")
     elif lock.get("text", "").strip() != want:
@@ -83,9 +87,8 @@ def lock_button_problems(lock: Reading) -> list[str]:
     name = lock.get("aria_label") or ""
     if not _label_in_name(lock.get("text", ""), name):
         problems.append(f"the lock's name {name!r} does not contain its text")
-    action = "unlock" if state == "locked" else "lock"
-    if f"{action} saved passwords" not in name.lower():
-        problems.append(f"the lock's name {name!r} does not say a click will {action} it")
+    if "saved password options" not in name.lower():
+        problems.append(f"the lock's name {name!r} does not say a click shows its options")
     if "credential-indicator--button" not in (lock.get("class") or ""):
         problems.append("the lock is not the outlined normal-contrast button")
     return problems
@@ -182,8 +185,9 @@ def local_chip_problems(chip: Reading) -> list[str]:
 # ── app-free grade tests ──────────────────────────────────────────────────
 GOOD_LOCK = {
     "type": "button",
-    "text": "Unlocked",
-    "aria_label": "Unlocked, lock saved passwords now",
+    "text": "Passwords unlocked",
+    "aria_label": "Passwords unlocked. Show saved password options",
+    "haspopup": "menu",
     "state": "unlocked",
     "class": "status-bar__item credential-indicator credential-indicator--button",
 }
@@ -206,8 +210,8 @@ GOOD_ROWS = {
 
 def test_grade_lock_button_passes():
     assert lock_button_problems(GOOD_LOCK) == []
-    locked = {**GOOD_LOCK, "text": "Locked", "state": "locked",
-              "aria_label": "Locked, unlock saved passwords"}
+    locked = {**GOOD_LOCK, "text": "Passwords locked", "state": "locked",
+              "aria_label": "Passwords locked. Show saved password options"}
     assert lock_button_problems(locked) == []
 
 
@@ -220,11 +224,20 @@ def test_grade_old_muted_lock_text_fails():
     assert any("does not contain its text" in p for p in problems)
 
 
-def test_grade_lock_name_must_say_the_action():
-    wrong = {**GOOD_LOCK, "aria_label": "Unlocked"}
+def test_grade_lock_name_must_say_the_menu():
+    wrong = {**GOOD_LOCK, "aria_label": "Passwords unlocked"}
     assert lock_button_problems(wrong) == [
-        "the lock's name 'Unlocked' does not say a click will lock it"
+        "the lock's name 'Passwords unlocked' does not say a click shows its options"
     ]
+
+
+def test_grade_bare_unlocked_lock_fails():
+    # #10128: a bare "Unlocked" that locks on a click, with no menu.
+    old = {**GOOD_LOCK, "text": "Unlocked", "haspopup": None,
+           "aria_label": "Unlocked, lock saved passwords now"}
+    problems = lock_button_problems(old)
+    assert "the lock does not open a menu" in problems
+    assert any("reads 'Unlocked'" in p for p in problems)
 
 
 def test_grade_ssh_chip_passes():
@@ -323,6 +336,7 @@ class TestProductRunStatusBarChips(
             "type": self._attr(LOCK, "type"),
             "text": self._text(LOCK),
             "aria_label": self._attr(LOCK, "aria-label"),
+            "haspopup": self._attr(LOCK, "aria-haspopup"),
             "state": self._attr(LOCK, "data-state"),
             "class": self._attr(LOCK, "class"),
         }
@@ -330,11 +344,11 @@ class TestProductRunStatusBarChips(
     def test_10_lock_button(self):
         with self.step(
             "status-bar.lock.button",
-            "The credential lock is an outlined button that says its state and locks the "
-            "store now (#5839)",
-            expect="#5839 complaint: at the right end of the status bar, an outlined "
-            "'Unlocked' button with an open lock at normal contrast; after a click it "
-            "reads 'Locked' with a closed lock and an accent outline",
+            "The credential lock is an outlined chip that says what is locked and opens a "
+            "menu with Lock now (#5839, #10128)",
+            expect="#5839/#10128 complaint: at the right end of the status bar, an outlined "
+            "'Passwords unlocked' chip with a key at normal contrast; after Lock now in its "
+            "menu it reads 'Passwords locked' with an accent outline",
         ):
             self.setup_master_password_store(MASTER_PASSWORD)
             self.switch_to_connections_sidebar()

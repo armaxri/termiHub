@@ -48,16 +48,19 @@ export function useCredentialStoreEvents(): void {
   const setUnlockDialogOpen = useAppStore((s) => s.setUnlockDialogOpen);
   const requestUnlock = useAppStore((s) => s.requestUnlock);
   const resolveUnlock = useAppStore((s) => s.resolveUnlock);
+  const setCredentialLockReason = useAppStore((s) => s.setCredentialLockReason);
 
   // When the store locks, refresh status. Do NOT open the unlock dialog
   // proactively — only do so when credentials are actually needed (see the
   // unlock-needed handler below). On an inactivity auto-lock (auto=true),
   // show a low-key toast so the user knows why the next connect re-prompts
   // (#1144). A manual lock (auto=false) is already confirmed by the
-  // indicator, so it stays silent to avoid a double-toast.
+  // indicator, so it stays silent to avoid a double-toast. The reason is kept
+  // so the unlock dialog and the status-bar chip can name an idle lock (#10128).
   useTauriSubscription(
     onCredentialStoreLocked,
     (auto) => {
+      setCredentialLockReason(auto ? "idle" : "manual");
       loadCredentialStoreStatus();
       if (auto) {
         // toast-policy: background — the store locked itself while the user was away
@@ -73,6 +76,7 @@ export function useCredentialStoreEvents(): void {
       // Resolve any pending requestUnlock() promise first, so callers that are
       // awaiting it can continue before the dialog closes.
       resolveUnlock(true);
+      setCredentialLockReason(null);
       loadCredentialStoreStatus();
       setUnlockDialogOpen(false);
       showNewRecoveryWarnings();

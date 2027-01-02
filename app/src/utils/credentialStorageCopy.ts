@@ -7,7 +7,8 @@
  * password unless the mode actually is Master Password.
  */
 
-import { t } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
+import { DEFAULT_CREDENTIAL_AUTO_LOCK_MINUTES } from "@/components/Settings/settingDefaultRules";
 import type { CredentialStorageMode } from "@/types/generated/CredentialStorageMode";
 import type { SettingsField } from "@/types/schema";
 import { credentialStoreName, type Platform } from "@/utils/platform";
@@ -100,7 +101,35 @@ export const SAVE_OFF_REMOVES_TEXT =
   "Turning this off removes the saved password or passphrase when you save.";
 
 /** The save toggle's paragraph per mode; the system store named for `platform` (#7183). */
-function modeParagraph(mode: CredentialStorageMode, platform?: Platform): string {
+/**
+ * The auto-lock timeout in words (#10128): "15 minutes", "1 hour", "2 hours".
+ * Used by the copy that says when the master password is asked again.
+ */
+export function autoLockDurationText(minutes: number): string {
+  if (minutes >= 60 && minutes % 60 === 0) {
+    const hours = minutes / 60;
+    return `${hours} ${hours === 1 ? "hour" : "hours"}`;
+  }
+  return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+}
+
+/**
+ * When termiHub asks for the master password (#10128): at start and again
+ * after the auto-lock timeout, naming the setting; only at start when
+ * auto-lock is off (`0`). Replaces the old "once per session" promise, which
+ * the default 15-minute auto-lock broke.
+ */
+export function masterPasswordAskText(autoLockMinutes: number): string {
+  return autoLockMinutes > 0
+    ? tf("savedPasswords.autoLock.askAfter", { duration: autoLockDurationText(autoLockMinutes) })
+    : t("savedPasswords.autoLock.askAtStart");
+}
+
+function modeParagraph(
+  mode: CredentialStorageMode,
+  platform?: Platform,
+  autoLockMinutes: number = DEFAULT_CREDENTIAL_AUTO_LOCK_MINUTES
+): string {
   switch (mode) {
     case "none":
       return STORAGE_OFF_TEXT;
@@ -110,7 +139,7 @@ function modeParagraph(mode: CredentialStorageMode, platform?: Platform): string
         "The operating system manages access to them."
       );
     case "master_password":
-      return t("savedPasswords.masterPassword.status");
+      return `${t("savedPasswords.masterPassword.status")} ${masterPasswordAskText(autoLockMinutes)}`;
   }
 }
 
@@ -123,10 +152,11 @@ function modeParagraph(mode: CredentialStorageMode, platform?: Platform): string
 export function credentialStorageParagraph(
   mode: CredentialStorageMode | undefined,
   needsChoice = false,
-  portable = false
+  portable = false,
+  autoLockMinutes: number = DEFAULT_CREDENTIAL_AUTO_LOCK_MINUTES
 ): string | null {
   if (needsChoice) return credentialStorageChooseText(undefined, portable);
-  return mode ? modeParagraph(mode) : null;
+  return mode ? modeParagraph(mode, undefined, autoLockMinutes) : null;
 }
 
 /**
@@ -139,10 +169,11 @@ export function modeAwareSaveHelpText(
   helpText: string | null | undefined,
   mode: CredentialStorageMode | undefined,
   needsChoice = false,
-  portable = false
+  portable = false,
+  autoLockMinutes: number = DEFAULT_CREDENTIAL_AUTO_LOCK_MINUTES
 ): string | undefined {
   const base = helpText ?? undefined;
-  const paragraph = credentialStorageParagraph(mode, needsChoice, portable);
+  const paragraph = credentialStorageParagraph(mode, needsChoice, portable, autoLockMinutes);
   if (!paragraph) return base;
   if (!base) return paragraph;
   if (mode === "none") return `${paragraph}\n\n${base}`;
@@ -156,10 +187,17 @@ export function withModeAwareSaveHelp(
   field: SettingsField,
   mode: CredentialStorageMode | undefined,
   needsChoice = false,
-  portable = false
+  portable = false,
+  autoLockMinutes: number = DEFAULT_CREDENTIAL_AUTO_LOCK_MINUTES
 ): SettingsField {
   if (field.key !== SAVE_PASSWORD_KEY) return field;
-  const helpText = modeAwareSaveHelpText(field.helpText, mode, needsChoice, portable);
+  const helpText = modeAwareSaveHelpText(
+    field.helpText,
+    mode,
+    needsChoice,
+    portable,
+    autoLockMinutes
+  );
   return helpText === (field.helpText ?? undefined) ? field : { ...field, helpText };
 }
 

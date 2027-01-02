@@ -1458,7 +1458,12 @@ passphrases. The first time you tick a save box, termiHub asks.
   you saved again since the reset is kept unless you choose **Use the versions in the file**, and
   the old file stays where it is. One message, **Incorrect master password.**, means the master
   password was wrong wherever you type it. If the file cannot be read (another program holds it open, or permissions are
-  wrong), the dialog says so and offers **Try again**; nothing is reset. The status bar shows **Locked** / **Unlocked**; click it to unlock or to lock now.
+  wrong), the dialog says so and offers **Try again**; nothing is reset. termiHub asks for the
+  master password when you start it and again after the **Auto-lock timeout** without use. The
+  status bar shows a key with **Passwords locked** / **Passwords unlocked**; click it for a menu
+  with **Lock now** (or **Unlock…**), the auto-lock timeout and **Password settings…**. After an
+  auto-lock the menu and the **Unlock saved passwords** dialog say so, for example "Saved
+  passwords locked after 15 minutes without use."
   The **Unlock saved passwords** dialog says what asked for it: a connect ("Unlock to connect to
   prod-db (SSH) with its saved password."), a file server or SSH tunnel that could not start
   ("Unlock to start the file server “share” with its saved password."), or an agent reading a

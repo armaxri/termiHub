@@ -256,7 +256,8 @@ function findFieldKey(schema: SettingsSchema, key: string): string | null {
  * mentions a master password unless the mode is Master Password. Before any
  * storage choice exists (`needsChoice`, #5187) the toggle is live and its help
  * says that turning it on asks where to keep passwords, recommending Master
- * password on a `portable` copy (#7200).
+ * password on a `portable` copy (#7200). `autoLockMinutes` words when the
+ * master password is asked again (#10128); omitted, the default timeout.
  *
  * Returns a shallow-cloned schema; the original schema is never mutated. An
  * unknown mode (`undefined`) returns the schema unchanged.
@@ -265,14 +266,15 @@ export function filterCredentialFields(
   schema: SettingsSchema,
   credentialMode: CredentialStorageMode | undefined,
   needsChoice = false,
-  portable = false
+  portable = false,
+  autoLockMinutes?: number
 ): SettingsSchema {
   if (!credentialMode) return schema;
   return {
     groups: schema.groups.map((group) => ({
       ...group,
       fields: group.fields.map((f) =>
-        withModeAwareSaveHelp(f, credentialMode, needsChoice, portable)
+        withModeAwareSaveHelp(f, credentialMode, needsChoice, portable, autoLockMinutes)
       ),
     })),
   };
