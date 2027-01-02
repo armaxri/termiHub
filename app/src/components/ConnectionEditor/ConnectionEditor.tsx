@@ -121,7 +121,8 @@ import { AgentExternalFilesSettings } from "./AgentExternalFilesSettings";
 import { connectionStillNeededFields, STILL_NEEDED_NAME_KEY } from "./stillNeeded";
 import { StillNeededMessage } from "@/components/ui/StillNeededMessage";
 import { saveUnlessRefused, useRefusedSave } from "@/components/ui/useRefusedSave";
-import { deriveConnectionName, uniqueName } from "./derivedName";
+import { deriveConnectionName } from "./derivedName";
+import { DERIVED_NAME_HINT, useDerivedName } from "@/hooks/useDerivedName";
 import { TestFailureActions } from "./TestFailureActions";
 import {
   agentTestReachedText,
@@ -1205,15 +1206,14 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // The name the target suggests while Name is blank (#6646): shown as the
   // field's placeholder and saved when the user types none, numbered when
   // taken. A name the user typed is never replaced.
-  const suggestedName = useMemo(() => {
+  const suggestion = useMemo(() => {
     const typeLabel = isAgentTransportMode
       ? "Remote agent"
       : (findSchema(effectiveRegistry, selectedType)?.displayName ?? selectedType);
-    return uniqueName(deriveConnectionName(selectedType, connSettings, typeLabel), takenNames);
-  }, [isAgentTransportMode, effectiveRegistry, selectedType, connSettings, takenNames]);
-  const nameIsDerived = typedName.trim() === "";
-  /** The name the connection is saved under: the typed one, else the suggestion. */
-  const name = nameIsDerived ? suggestedName : typedName;
+    return deriveConnectionName(selectedType, connSettings, typeLabel);
+  }, [isAgentTransportMode, effectiveRegistry, selectedType, connSettings]);
+  /** `name` is what the connection is saved under: the typed one, else the suggestion. */
+  const { suggestedName, nameIsDerived, name } = useDerivedName(typedName, suggestion, takenNames);
 
   // Zod schema for the top-level metadata: a non-blank name that is
   // unique among the right peer set (`takenNames`). `sourceFile`, `persistent`,
@@ -3036,9 +3036,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
               htmlFor={nameInputId}
               required={!suggestedName}
               hint={
-                nameIsDerived && suggestedName && !visibleNameError
-                  ? "Named after the target until you type a name."
-                  : undefined
+                nameIsDerived && suggestedName && !visibleNameError ? DERIVED_NAME_HINT : undefined
               }
               error={visibleNameError || undefined}
               errorTestId="connection-editor-name-error"
