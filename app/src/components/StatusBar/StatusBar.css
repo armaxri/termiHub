@@ -730,9 +730,9 @@
   font-weight: var(--font-weight-semibold);
 }
 
-/* Process table: the process list + kill panel. Grid rows keep the
+/* Process table: the process list and its row menus. Grid rows keep the
    columns aligned; tokens only — no magic values. */
-/* Why Kill is disabled: the session's agent is reconnecting (#7346). */
+/* Why Send signal… is off: the session's agent is reconnecting (#7346). */
 .process-table__notice {
   margin: 0 0 var(--spacing-sm);
   padding: var(--spacing-xs) var(--spacing-sm);
@@ -779,7 +779,11 @@
   border-bottom: 1px solid var(--border-secondary);
 }
 
-.process-table__row:hover {
+/* A row's "…" (#10077) is the shared row reveal (ui-row-reveal): hidden at
+   rest, shown on hover or keyboard focus; the row takes the shared focus ring
+   (ui-row-focus). Nothing on a row is red at rest. */
+.process-table__row:hover,
+.process-table__row:focus-within {
   /* #5249: secondary text here sits on --bg-hover / --bg-active. */
   --text-secondary: var(--text-secondary-on-selection);
   background: var(--bg-hover);
@@ -813,6 +817,7 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The "…" column: the row menu's button, right-aligned. */
 .process-table__col--action {
   display: flex;
   justify-content: flex-end;
