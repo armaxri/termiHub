@@ -886,6 +886,7 @@ is one Tab stop, like the sidebar lists. Each control names the file it acts on
 | <kbd>Home</kbd> / <kbd>End</kbd> | Move to the first or last row                                   |
 | <kbd>→</kbd> / <kbd>←</kbd>      | Move to the row's controls and along them; ← returns to the row |
 | <kbd>Enter</kbd>                 | Open or close a folder row's files                              |
+| <kbd>Shift</kbd>+<kbd>F10</kbd>  | Open the row's menu, the one its right-click and "…" open       |
 | <kbd>A–Z</kbd> / <kbd>0–9</kbd>  | Type a name to jump to the next row that starts with it         |
 
 When a removed row had focus, the row now in its place takes it. Minimizing the panel
