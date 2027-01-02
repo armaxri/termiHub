@@ -47,7 +47,8 @@ export function closeLiveSessionConfirmHelp(): string {
     "it needs shell integration to tell, so a shell without it still asks. " +
     `Keyboard shortcuts are the close-tab and close-group shortcuts${example}. ` +
     "Mouse closes are the tab X, middle-click, the Close menu item and the panel close " +
-    "button. Tabs with nothing running close at once, with Reopen. Unsaved editors always ask."
+    "button. Tabs with nothing running close at once, with Reopen. Unsaved editors always ask. " +
+    "Tabs with a background session follow “Ask before closing a background session tab” below."
   );
 }
 
@@ -83,7 +84,7 @@ export function SafetyPromptSettings({
             <SettingsField
               anchor={settingAnchor("closeLiveSessionConfirm")}
               label="Ask before closing a live session"
-              hint="When closing a tab, panel or group that holds a running session asks first."
+              hint="Whether closing a tab, panel or group with a running session asks first."
               hintTestId="settings-close-live-session-confirm-hint"
               help={closeLiveSessionConfirmHelp()}
               helpTestId="settings-close-live-session-confirm-help"
@@ -197,9 +198,9 @@ export function SafetyPromptSettings({
           <SettingsSectionHeading>Delete confirmations</SettingsSectionHeading>
           <SettingsField
             anchor={settingAnchor("confirmUndoableDelete")}
-            label="Confirm before deletes that can be undone"
-            hint="Ask before deleting a connection or folder, a custom theme, an idle tunnel or file server."
-            help="The Undo toast appears either way, so the delete can still be undone. Deleting several connections, or one that others use, always asks."
+            label="Ask before deletes that can be undone"
+            hint="Ask before deleting a connection, agent, automation, workspace, service, monitor or theme."
+            help="Also folders, schedules and Wake-on-LAN devices. The Undo toast appears either way. Deleting several items, or one that others use or that is connected or running, always asks."
             hintTestId="settings-confirm-undoable-delete-hint"
             helpTestId="settings-confirm-undoable-delete-help"
             defaultState={registeredDefaultState("confirmUndoableDelete", settings, () =>
