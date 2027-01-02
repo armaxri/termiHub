@@ -2041,6 +2041,8 @@ const en = {
   "service.next.reviewKey": "Review key",
   "tunnel.diagram.fails": "Fails here",
   "service.next.chooseFolder": "Choose folder",
+  // Its address is gone from this computer (#10149).
+  "service.next.chooseWho": "Choose who can open it",
   // Saved changes of a running service wait for a restart (#6774).
   "service.next.restart": "Restart",
   "service.reason.restartToApply": "Restart to apply your changes.",
@@ -2372,6 +2374,9 @@ const en = {
   // Beside Save of a running service whose editor holds no change (#7873).
   "service.editor.noChanges": "No changes yet.",
   "service.editor.portTaken": "Port {port} is used by “{name}”.",
+  // A port below 1024 on Linux: a warning, never a refusal (#10149).
+  "service.editor.portPrivileged":
+    "On Linux, only an administrator may open a port below 1024: start termiHub so, or allow it (CAP_NET_BIND_SERVICE).",
   "service.editor.portTakenShort": "Port {port} is taken",
   "service.editor.save": "Save",
   // While it runs, Save keeps it running as it is (#6117).
@@ -2418,8 +2423,6 @@ const en = {
   "server.editor.tftp.other":
     "Devices usually ask on port 69. Set the device to port {port}, or use 69 here.",
   "server.editor.tftp.69.free": "Devices ask on this port by default.",
-  "server.editor.tftp.69.linux":
-    "Devices ask on this port by default. On Linux, only an administrator may open it: start termiHub so, or allow it (CAP_NET_BIND_SERVICE).",
   "server.editor.tftp.69.agent":
     "Devices ask on this port by default. On Linux, the agent may open it only as an administrator or with CAP_NET_BIND_SERVICE.",
   "server.editor.who.devices": "Devices and anyone else on your network",

@@ -54,6 +54,7 @@ import {
   portTaken,
   PortTakenNote,
   portTakenShort,
+  PrivilegedPortNote,
 } from "@/components/ServiceEditor/PortNote";
 import { isWideBind } from "@/utils/serviceAddress";
 import { tunnelModel } from "@/utils/serviceModel";
@@ -980,6 +981,13 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
           testId="tunnel-editor"
           taken={taken}
           onUse={(port) => updateConfig("localPort", port)}
+        />
+      )}
+      {tunnelType.type !== "remote" && (
+        <PrivilegedPortNote
+          testId="tunnel-editor"
+          port={tunnelType.config.localPort}
+          onThisComputer={here}
         />
       )}
 

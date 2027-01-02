@@ -18,6 +18,12 @@ vi.mock("@/services/embeddedServerApi", () => ({
   listNetworkInterfaces: vi.fn(() => Promise.resolve([])),
 }));
 
+const platform = vi.hoisted(() => ({ current: "linux" as "linux" | "macos" | "windows" }));
+vi.mock("@/utils/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/utils/platform")>()),
+  getPlatform: () => platform.current,
+}));
+
 vi.mock("@/themes", () => ({
   applyTheme: vi.fn(),
   onThemeChange: vi.fn(() => vi.fn()),
@@ -113,5 +119,56 @@ describe("TunnelEditor — blank port policy (#1444)", () => {
     await render();
     setValue(localPortInput(), "");
     expect(saveButton().getAttribute("aria-disabled")).toBe("true");
+  });
+});
+
+describe("TunnelEditor — a port below 1024 on Linux (#10149)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    seedConnectionsRegion({ connections: [SSH_CONN] });
+    useAppStore.setState({
+      ...useAppStore.getInitialState(),
+      tunnels: [],
+      saveTunnel: vi.fn(() => Promise.resolve()),
+      startTunnel: vi.fn(() => Promise.resolve()),
+      closeTab: vi.fn(),
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    seedLayoutState({ rootPanel: ROOT_PANEL as any });
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    platform.current = "linux";
+    vi.clearAllMocks();
+  });
+
+  const note = () => container.querySelector('[data-testid="tunnel-editor-port-privileged"]');
+
+  it("warns under the port on Linux and still allows Save", async () => {
+    await render();
+    expect(note()).toBeNull();
+    const saveable = saveButton().getAttribute("aria-disabled");
+    setValue(localPortInput(), "80");
+    expect(note()?.textContent).toContain(
+      "On Linux, only an administrator may open a port below 1024"
+    );
+    // A warning, never a refusal: Save is as it was with 8080.
+    expect(saveButton().getAttribute("aria-disabled")).toBe(saveable);
+    expect(localPortInput().getAttribute("aria-invalid")).not.toBe("true");
+    setValue(localPortInput(), "1024");
+    expect(note()).toBeNull();
+  });
+
+  it("says nothing on macOS or Windows", async () => {
+    for (const other of ["macos", "windows"] as const) {
+      platform.current = other;
+      await render();
+      setValue(localPortInput(), "80");
+      expect(note(), other).toBeNull();
+    }
   });
 });

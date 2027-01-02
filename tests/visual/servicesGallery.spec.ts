@@ -73,6 +73,8 @@ const STATES = {
   "tunnels--stopping": "Stop was pressed while the agent is away: is it stopped?",
   "tunnels--error": "A tunnel did not start: why, and what now?",
   "tunnels--why": "Each tunnel failed for another reason: what does each need?",
+  "tunnels--bind":
+    "One tunnel wants port 80, one an address this computer no longer has: why, and what now?",
   "tunnels--needs-connection": "A connection was deleted: what about its tunnel?",
   "tunnels--not-reachable": "The agent is gone: does the tunnel still run?",
   "tunnels--on-agent": "Tunnels on other machines: where can you use each?",
@@ -121,10 +123,12 @@ const STATES = {
   "tunnel-editor--kinds": "You took the wrong kind: change it.",
   "tunnel-editor--path": "Which way does it go?",
   "tunnel-editor--edit": "Change the port of a running tunnel.",
+  "tunnel-editor--privileged": "Port 80 on Linux: will it open, and can you still save?",
   "server-editor--http": "Make a folder open in a browser.",
   "server-editor--ftp": "Share a folder to upload and download files.",
   "server-editor--tftp": "Make a server that gives firmware to a switch.",
   "server-editor--port-taken": "The port you typed is one of your other servers'.",
+  "server-editor--privileged": "An HTTP server on port 80 on Linux: will it open?",
   "server-editor--share":
     "You shared a folder from the file browser: who gets it, and for how long?",
   "server-editor--missing": "Saving did nothing: what is missing?",
@@ -394,6 +398,35 @@ const WHY_ROWS: Row[] = [
 
 const TUNNEL_ROWS: Partial<Record<State, Row[]>> = {
   "tunnels--why": WHY_ROWS,
+  // A bind on this computer that is neither taken nor refused by a server (#10149).
+  "tunnels--bind": [
+    {
+      id: "web80",
+      name: "Shop website",
+      status: "error",
+      error: "Port 80 needs administrator rights on this computer.",
+      over: onPort(80, "shop"),
+      state: { cause: "portPrivileged", freePort: 8080 },
+    },
+    {
+      id: "gone",
+      name: "Grafana",
+      status: "error",
+      error: "This computer no longer has the address 192.168.1.20.",
+      over: {
+        tunnelType: {
+          type: "local",
+          config: {
+            localHost: "192.168.1.20",
+            localPort: 13000,
+            remoteHost: "grafana",
+            remotePort: 3000,
+          },
+        },
+      },
+      state: { cause: "addressGone" },
+    },
+  ],
   "tunnels--stopped": tunnelsIn("disconnected"),
   // How each starts, after "Stopped" (#6776).
   "tunnels--starts-by-itself": [
@@ -1028,8 +1061,17 @@ interface GalleryState {
   setSidebarWidth(width: number): void;
 }
 
+/** Linux, where a port below 1024 needs administrator rights (#10149). */
+const LINUX_UA =
+  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
+
 async function boot(page: Page, theme: string, state: State): Promise<void> {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  if (state.endsWith("--privileged")) {
+    await page.addInitScript((ua) => {
+      Object.defineProperty(navigator, "userAgent", { get: () => ua });
+    }, LINUX_UA);
+  }
   await page.addInitScript(
     (scenario) => {
       window.__VISUAL_SCENARIO__ = scenario;
@@ -1213,6 +1255,8 @@ const ON_ITS_WAY_WORDS: Partial<Record<State, string>> = {
 /** The failed rows whose hover action is their fix, and that fix's step (#8415). */
 const FIXED_ROWS: Partial<Record<State, Record<string, string>>> = {
   "tunnels--why": { db: "editConnection", key: "reviewKey", web: "edit" },
+  // #10149: a free port for port 80, the Who choice for an address that is gone.
+  "tunnels--bind": { web80: "usePort", gone: "chooseWho" },
   "servers--why": { web: "chooseFolder", boot: "chooseFolder", scans: "edit" },
   "servers--error": { web: "usePort" },
 };
@@ -1224,6 +1268,7 @@ const FIXED_ROWS: Partial<Record<State, Record<string, string>>> = {
 const REASON_ROWS: Partial<Record<State, Record<string, string>>> = {
   "tunnels--why": { ...FIXED_ROWS["tunnels--why"], silent: "openTerminal" },
   "servers--why": FIXED_ROWS["servers--why"],
+  "tunnels--bind": FIXED_ROWS["tunnels--bind"],
 };
 
 /** The running row that does not work, and draws the warning mark (#8414). */
@@ -1474,6 +1519,10 @@ for (const viewport of WINDOWS) {
           if (state === "servers--why") {
             await expect(sidebar).not.toContainText("Remote agent error");
           }
+          // #10149: no OS words and no "forwarder" on a failed bind.
+          if (state === "tunnels--bind") {
+            await expect(sidebar).not.toContainText(/os error|forwarder/);
+          }
           // #8414: what differs reads at rest, never by a dot's colour alone: a
           // dot is only ever the plain "Running" mark.
           expect.soft(await page.evaluate(dotsThatSayMore), state).toEqual([]);
@@ -1706,6 +1755,15 @@ for (const viewport of WINDOWS) {
               await field("show-path").click();
               await field("endpoints").scrollIntoViewIfNeeded();
               break;
+            case "tunnel-editor--privileged":
+              await open("local");
+              await field("local-port").fill("80");
+              await field("remote-host").fill("shop.internal");
+              await field("remote-port").fill("80");
+              await expect(field("port-privileged")).toBeVisible();
+              // A warning, never a refusal (#10149).
+              await expect(field("save")).not.toHaveAttribute("aria-disabled", "true");
+              break;
             case "tunnel-editor--edit":
               await page.locator(id("tunnel-item-db")).focus();
               await page.keyboard.press("Enter");
@@ -1740,6 +1798,13 @@ for (const viewport of WINDOWS) {
               await field("port").fill("8080");
               // #9713: "Still needed … · Port 8080 is taken" on its own row.
               await expectStatusRow(page, id("server-editor-actions"), id("server-editor-note"));
+              break;
+            case "server-editor--privileged":
+              await open("http");
+              await field("root").fill("/srv/shop");
+              await field("port").fill("80");
+              await expect(field("port-privileged")).toBeVisible();
+              await expect(field("save")).not.toHaveAttribute("aria-disabled", "true");
               break;
             case "server-editor--share":
               await page.evaluate(() => {

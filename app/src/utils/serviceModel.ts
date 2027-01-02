@@ -80,6 +80,8 @@ export type ServiceNextStepId =
   | "openTerminal"
   | "reviewKey"
   | "chooseFolder"
+  /** Choose who can open it: its address is gone from this computer (#10149). */
+  | "chooseWho"
   /** Apply saved changes that wait for a restart (#6774). */
   | "restart";
 
@@ -422,6 +424,25 @@ function freePortHere(
 }
 
 /**
+ * Use `next` instead, with Change the port as the second choice; without a port
+ * to offer, choosing one clears it (#6063, #10149).
+ */
+function portSteps(next: number | undefined): ServiceNextStep[] {
+  const edit: ServiceNextStep = { id: "edit", label: t("service.next.changePort") };
+  return next === undefined
+    ? [{ ...edit, fix: true }]
+    : [
+        {
+          id: "usePort",
+          label: tf("service.next.usePort", { port: String(next) }),
+          port: next,
+          fix: true,
+        },
+        edit,
+      ];
+}
+
+/**
  * What helps with `cause` in `state`; `port` is the one it listens on here, `via`
  * the name of a tunnel's SSH connection, `error` what the backend said and
  * `freePort` a port found free by probing on its machine: by its agent (#9051)
@@ -445,23 +466,17 @@ function nextStepsFor(
     return [{ id: "chooseMachine", label: t("service.next.chooseMachine"), fix: true }];
   }
   switch (cause) {
-    case "portInUse": {
-      const edit: ServiceNextStep = { id: "edit", label: t("service.next.changePort") };
+    case "portInUse":
       // Each machine probes its own ports: the agent there, or this computer.
-      const next = where.agentId ? freePort : freePortHere(port, context, freePort);
-      // The other port clears it; without one to offer, choosing one does.
-      return next === undefined
-        ? [{ ...edit, fix: true }]
-        : [
-            {
-              id: "usePort",
-              label: tf("service.next.usePort", { port: String(next) }),
-              port: next,
-              fix: true,
-            },
-            edit,
-          ];
-    }
+      return portSteps(where.agentId ? freePort : freePortHere(port, context, freePort));
+    // Only a port the backend found free can help: the next one is privileged too.
+    case "portPrivileged":
+      return portSteps(
+        freePort === undefined || where.agentId ? freePort : firstUnusedPort(freePort, context)
+      );
+    // The address list in the editor shows the ones this computer has now.
+    case "addressGone":
+      return [{ id: "chooseWho", label: t("service.next.chooseWho"), fix: true }];
     case "agentOffline": {
       const agent = context.agents.find((a) => a.id === where.agentId);
       // One on its way needs no help.

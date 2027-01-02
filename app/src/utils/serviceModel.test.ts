@@ -411,6 +411,40 @@ describe("state, reason and next step", () => {
     ]);
   });
 
+  it("a privileged port offers a free one and a gone address the Who choice (#10149)", () => {
+    const denied = {
+      ...serverIn("error"),
+      error: "Port 80 needs administrator rights on this computer.",
+      cause: "portPrivileged",
+      freePort: 8080,
+    } as const;
+    const model = fileServerModel(server({ port: 80 }), denied, CONTEXT);
+    expect(model.reason).toBe("Port 80 needs administrator rights on this computer.");
+    expect(model.nextSteps).toEqual([
+      { id: "usePort", label: "Use 8080", port: 8080, fix: true },
+      { id: "edit", label: "Change the port" },
+    ]);
+    const tunnelDenied = tunnelIn("error", { cause: "portPrivileged", freePort: 8443 });
+    expect(steps(tunnelModel(tunnel(), tunnelDenied, CONTEXT))).toEqual([
+      "Use 8443",
+      "Change the port",
+    ]);
+    // None free to offer: choosing one clears it, never port 81.
+    const none = tunnelIn("error", { cause: "portPrivileged" });
+    expect(tunnelModel(tunnel(), none, CONTEXT).nextSteps).toEqual([
+      { id: "edit", label: "Change the port", fix: true },
+    ]);
+    const gone = tunnelIn("error", {
+      error: "This computer no longer has the address 192.168.1.20.",
+      cause: "addressGone",
+    });
+    const goneModel = tunnelModel(tunnel(), gone, CONTEXT);
+    expect(goneModel.reason).not.toMatch(/os error|forwarder/);
+    expect(goneModel.nextSteps).toEqual([
+      { id: "chooseWho", label: "Choose who can open it", fix: true },
+    ]);
+  });
+
   it("only an agent that can be connected is offered", () => {
     const away = tunnelIn("notReachable", { cause: "agentOffline" });
     const gone = { kind: "agent", agentId: "gone" } as const;

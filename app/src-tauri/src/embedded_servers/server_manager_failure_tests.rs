@@ -188,8 +188,10 @@ fn a_folder_that_is_gone_says_so_with_its_cause() {
     h.manager.stop_all();
 }
 
+/// An address this computer does not have is not blamed on the port: the row
+/// names the address and offers the Who choice (#10149).
 #[test]
-fn a_start_that_fails_on_a_free_port_is_not_blamed_on_it() {
+fn a_start_on_an_address_this_computer_lacks_names_the_address() {
     let dir = tempfile::tempdir().unwrap();
     let root = tempfile::tempdir().unwrap();
     let h = harness(dir.path(), None);
@@ -201,12 +203,15 @@ fn a_start_that_fails_on_a_free_port_is_not_blamed_on_it() {
 
     h.manager.start_server("web").expect_err("cannot bind");
     let state = h.state_of("web");
-    assert_eq!((state.status, state.cause), (ServerStatus::Error, None));
-    let reason = state.error.unwrap_or_default();
-    assert!(
-        reason.starts_with(&format!("Port {port} cannot be opened")),
-        "{reason}"
+    assert_eq!(
+        (state.status, state.cause),
+        (ServerStatus::Error, Some(ServiceCause::AddressGone))
     );
+    assert_eq!(
+        state.error.as_deref(),
+        Some("This computer no longer has the address 192.0.2.1.")
+    );
+    assert_eq!(state.free_port, None);
 }
 
 #[test]
