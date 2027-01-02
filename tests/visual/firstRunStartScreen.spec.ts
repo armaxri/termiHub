@@ -147,8 +147,9 @@ for (const { source, scenario, testid, label } of [
   });
 }
 
-// #10103: PuTTY, MobaXterm and ~/.ssh/config all found. In the small window
-// the found row wraps; everything must stay in view without scrolling.
+// #10103: PuTTY, MobaXterm and ~/.ssh/config all found; everything must stay
+// in view without scrolling. #10104: the found buttons read as one group, all
+// in one row or all in one column of equal width, never one alone on a line.
 for (const viewport of [
   { width: 1280, height: 800 },
   { width: 800, height: 600 },
@@ -165,7 +166,7 @@ for (const viewport of [
       mobaxtermImport: true,
       sshConfigImport: true,
     });
-    const found = page.locator("[data-testid=empty-window-import] .empty-window__row").first();
+    const found = page.locator("[data-testid=empty-window-import-found]");
     await expect(found.locator("button")).toHaveCount(3);
     await expect(found.locator("button").nth(0)).toHaveAttribute(
       "data-testid",
@@ -189,6 +190,16 @@ for (const viewport of [
     ]) {
       await expect(page.locator(`[data-testid=${testid}]`)).toBeInViewport({ ratio: 1 });
     }
+    const boxes = await found
+      .locator("button")
+      .evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect().toJSON()));
+    const same = (values: number[]) => Math.max(...values) - Math.min(...values) < 1;
+    const oneRow = same(boxes.map((b) => b.top));
+    const oneColumn =
+      same(boxes.map((b) => b.left)) &&
+      same(boxes.map((b) => b.width)) &&
+      boxes.every((b, i) => i === 0 || b.top > boxes[i - 1].top);
+    expect(oneRow || oneColumn, `found buttons: ${JSON.stringify(boxes)}`).toBe(true);
     await expect(page.locator("button.ui-btn--primary:visible")).toHaveText(["New connection"]);
     await captureThemes(page, testInfo, `start-screen-all-sources-${size}`, FOUND_THEMES);
   });
