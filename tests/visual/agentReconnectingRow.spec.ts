@@ -14,6 +14,7 @@ import { expect, test, type Page } from "./visualTest";
 import type { VisualHandle } from "./harness/visualHandle";
 import type { VisualScenario } from "./harness/mockBackend";
 import { SCREENS } from "./surfaces";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -86,7 +87,7 @@ for (const theme of ["dark", "light"]) {
     await page.locator(id(`agent-stop-reconnecting-${AGENT}`)).hover();
     await settle(page);
     await page.screenshot({ path: join(DIR, `row-${theme}.png`) });
-    await page.mouse.move(900, 600);
+    await parkPointer(page);
 
     await page.locator(id(`agent-header-${AGENT}`)).click({ button: "right" });
     await expect(page.locator(id("context-agent-stop-reconnecting"))).toHaveText(

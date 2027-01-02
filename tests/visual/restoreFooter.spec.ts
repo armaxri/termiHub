@@ -24,6 +24,7 @@ import { expect, test, type Page } from "./visualTest";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
+import { parkPointer } from "./parkPointer";
 
 // This spec shows a failure toast on purpose: it shows a failure toast beside an open dialog (#10070).
 test.use({ failureToastInShots: true });
@@ -202,7 +203,7 @@ for (const viewport of WINDOWS) {
       test.use({ viewport, timezoneId: "UTC", locale: "en-US" });
 
       async function shot(page: Page, state: State): Promise<void> {
-        await page.mouse.move(2, viewport.height / 2);
+        await parkPointer(page);
         await page.evaluate(
           () =>
             new Promise<void>((resolve) =>

@@ -14,6 +14,7 @@ import { expect, test, type Locator, type Page, type TestInfo } from "./visualTe
 
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -92,7 +93,7 @@ async function expectJustSaved(
   expect(look.wash).toContain("gradient");
   expect(look.bar).toBe("none");
   await expect(row).not.toHaveClass(/ui-row--selected/);
-  await page.mouse.move(1000, 700);
+  await parkPointer(page);
   await settle(page);
 }
 

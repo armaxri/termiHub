@@ -16,6 +16,7 @@ import { contrastRatio } from "../../app/src/themes/contrast";
 import { auditLayout } from "./layoutAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -192,7 +193,7 @@ for (const viewport of WINDOWS) {
       test.use({ viewport, timezoneId: "UTC", locale: "en-US" });
 
       async function shot(page: Page, state: State, root: string): Promise<void> {
-        await page.mouse.move(viewport.width - 2, viewport.height / 2);
+        await parkPointer(page);
         await page.evaluate(
           () =>
             new Promise<void>((resolve) =>
@@ -297,7 +298,7 @@ test.describe("the answers look alike in every theme (#8060)", () => {
 
     for (const theme of ALL_THEMES) {
       await page.evaluate((t) => window.__visual.applyTheme(t), theme);
-      await page.mouse.move(viewport.width - 2, viewport.height / 2);
+      await parkPointer(page);
       await page.evaluate(
         () =>
           new Promise<void>((resolve) =>

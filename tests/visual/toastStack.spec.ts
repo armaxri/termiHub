@@ -43,6 +43,7 @@ import { expect, test, type Page } from "./visualTest";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
+import { parkPointer } from "./parkPointer";
 
 // This spec shows a failure toast on purpose: its shots show failure toasts in the stack (#10070).
 test.use({ failureToastInShots: true });
@@ -280,7 +281,7 @@ for (const viewport of WINDOWS) {
       test.use({ viewport, timezoneId: "UTC", locale: "en-US" });
 
       async function shot(page: Page, state: State): Promise<void> {
-        await page.mouse.move(2, viewport.height / 2);
+        await parkPointer(page);
         await settle(page);
         const path = join(DIR, `${state}--${viewport.width}x${viewport.height}--${theme}.png`);
         await page.screenshot({ path, animations: "disabled" });
@@ -540,7 +541,7 @@ for (const viewport of WINDOWS) {
 
         // Pointer away: the row is out of sight and out of hit testing, its
         // empty strip and its button alike, so the page below takes the click.
-        await page.mouse.move(2, viewport.height / 2);
+        await parkPointer(page);
         await expect(dismissAll).toBeHidden();
         await expect.poll(() => hitAtCentreOf("toast-more")).not.toMatch(/^toast-/);
         await expect.poll(() => hitAtCentreOf("toast-dismiss-all")).not.toMatch(/^toast-/);

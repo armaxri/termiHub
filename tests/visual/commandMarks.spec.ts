@@ -28,6 +28,7 @@ import { decodePng } from "./glyphSample";
 import { VISUAL_SESSION_ID } from "./harness/interactionIds";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -197,7 +198,7 @@ for (const theme of THEMES) {
     await expect(failure).toHaveCount(1);
     await expect(success).toHaveCount(1);
     await expect(failure).toHaveAttribute("aria-label", /exit code 1/);
-    await page.mouse.move(1278, 400);
+    await parkPointer(page);
     await settle(page);
 
     await page.screenshot({ path: join(DIR, `terminal--command-marks--${theme}.png`) });
@@ -232,7 +233,7 @@ for (const theme of THEMES) {
     const marks = page.locator(".terminal-command-mark");
     await expect(marks).toHaveCount(3);
     await expect(page.locator(".terminal-command-mark--failure")).toHaveCount(2);
-    await page.mouse.move(1278, 400);
+    await parkPointer(page);
     await settle(page);
 
     // The three marks sit on three adjacent rows: each one's box ends where

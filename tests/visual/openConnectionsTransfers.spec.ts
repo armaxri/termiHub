@@ -20,6 +20,7 @@ import { linkTransfers, RETRYING_NAME, WAITING_NAME } from "./harness/linkTransf
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -179,7 +180,7 @@ for (const viewport of WINDOWS) {
         .toHaveClass(/ui-btn--danger/);
 
       await section.scrollIntoViewIfNeeded();
-      await page.mouse.move(2, viewport.height - 2);
+      await parkPointer(page);
       await settle(page);
       await page.screenshot({ path: join(DIR, `transfers--${size}.png`) });
     });

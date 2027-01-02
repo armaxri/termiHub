@@ -18,6 +18,7 @@ import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -77,7 +78,7 @@ for (const viewport of [
         expect.soft(issues, `${label}: transfers panel layout`).toEqual([]);
       };
       await audit("collapsed");
-      await page.mouse.move(viewport.width - 2, viewport.height / 2);
+      await parkPointer(page);
       const collapsed = join(SCREENS, "folder-transfers", `collapsed--${size}.png`);
       await page.screenshot({ path: collapsed });
       await test
@@ -94,7 +95,7 @@ for (const viewport of [
         .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().left)));
       expect(new Set(bars).size, "every bar starts at one x").toBe(1);
       await audit("opened");
-      await page.mouse.move(viewport.width - 2, viewport.height / 2);
+      await parkPointer(page);
       const opened = join(SCREENS, "folder-transfers", `expanded--${size}.png`);
       await page.screenshot({ path: opened });
       await test.info().attach(`expanded (${size})`, { path: opened, contentType: "image/png" });

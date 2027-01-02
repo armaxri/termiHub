@@ -14,6 +14,7 @@ import { expect, test, type Page, type TestInfo } from "./visualTest";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -101,7 +102,7 @@ for (const theme of ["dark", "light"] as const) {
       await expect(page.locator(id(`${list.prefix}-selection-count`))).toContainText("2 selected");
       await expect(page.locator(id(first))).toHaveAttribute("aria-selected", "true");
       await expect(page.locator(id(second))).toHaveAttribute("aria-selected", "true");
-      await page.mouse.move(700, 650);
+      await parkPointer(page);
       await page.waitForTimeout(400);
       await shoot(page, `${list.view}-selected`, theme, testInfo);
 
@@ -147,7 +148,7 @@ test.describe("cleared selection at 800x600", () => {
         await expect(page.locator(id(`${list.prefix}-selection-count`))).toHaveCount(0);
         await expect(page.locator('[aria-selected="true"]')).toHaveCount(0);
         await expect(page.locator(".ui-row--selected")).toHaveCount(0);
-        await page.mouse.move(790, 590);
+        await parkPointer(page);
         await page.waitForTimeout(400);
         await shoot(page, `${list.view}-cleared-800x600`, theme, testInfo);
       });
@@ -216,7 +217,7 @@ test.describe("arrow keys move focus only at 800x600", () => {
         await expect(page.locator('[aria-selected="true"]')).toHaveCount(0);
         await expect(page.locator(".ui-row--selected")).toHaveCount(0);
         await expect(page.locator(id(`${list.prefix}-selection-count`))).toHaveCount(0);
-        await page.mouse.move(790, 590);
+        await parkPointer(page);
         await page.waitForTimeout(400);
         await shoot(page, `${list.view}-arrow-focus-800x600`, theme, testInfo);
 

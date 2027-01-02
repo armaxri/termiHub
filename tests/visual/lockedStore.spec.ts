@@ -16,6 +16,7 @@ import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -102,7 +103,7 @@ for (const theme of THEMES) {
       await expect(page.locator(id("connections-locked"))).toBeVisible();
       await expect(page.locator(id("connections-empty-new-connection"))).toHaveCount(0);
 
-      await page.mouse.move(2, VIEWPORT.height / 2);
+      await parkPointer(page);
       await page.evaluate(
         () =>
           new Promise<void>((resolve) =>

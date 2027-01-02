@@ -14,6 +14,7 @@ import { expect, test, type Page } from "./visualTest";
 
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -137,7 +138,7 @@ for (const theme of THEMES) {
     const badge = "[data-testid^='tab-automation-badge-']";
     await expect(page.locator(badge)).toHaveAttribute("aria-label", /waits for you/);
     await page.locator(id("automation-waits")).waitFor();
-    await page.mouse.move(VIEWPORT.width - 2, VIEWPORT.height / 2);
+    await parkPointer(page);
     await settle(page);
 
     // One tone, resolved from the one map, on all three.

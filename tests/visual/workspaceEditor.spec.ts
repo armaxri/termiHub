@@ -15,6 +15,7 @@ import { expect, test, type Page } from "./visualTest";
 import { expectStatusRow } from "./footStatusRow";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -172,7 +173,7 @@ for (const viewport of [
 
     for (const theme of THEMES) {
       await page.evaluate((t) => window.__visual.applyTheme(t), theme);
-      await page.mouse.move(viewport.width - 5, viewport.height - 5);
+      await parkPointer(page);
       await settle(page);
       await page.screenshot({
         path: join(SCREENS, "workspace-editor", `editor-${size}-${theme}.png`),
@@ -201,7 +202,7 @@ for (const viewport of [
     ).toBeVisible();
     for (const theme of THEMES) {
       await page.evaluate((t) => window.__visual.applyTheme(t), theme);
-      await page.mouse.move(viewport.width - 5, viewport.height - 5);
+      await parkPointer(page);
       await settle(page);
       await page.screenshot({
         path: join(SCREENS, "workspace-editor", `editor-still-needed-${size}-${theme}.png`),
@@ -247,7 +248,7 @@ test("the Add connection picker draws the shared rows (800x600, #9946)", async (
   const shoot = async (name: string) => {
     for (const theme of THEMES) {
       await page.evaluate((t) => window.__visual.applyTheme(t), theme);
-      await page.mouse.move(5, 595);
+      await parkPointer(page);
       await settle(page);
       await page.screenshot({
         path: join(SCREENS, "workspace-editor", `picker-${name}-800x600-${theme}.png`),
@@ -293,7 +294,7 @@ test("the layout designer repairs a deleted connection and fills an empty panel 
   const shoot = async (name: string) => {
     for (const theme of THEMES) {
       await page.evaluate((t) => window.__visual.applyTheme(t), theme);
-      await page.mouse.move(795, 595);
+      await parkPointer(page);
       await settle(page);
       await page.screenshot({
         path: join(SCREENS, "workspace-editor", `repair-${name}-800x600-${theme}.png`),
@@ -387,7 +388,7 @@ test("a four-panel layout keeps each tab title readable at 800x600 (#9972)", asy
   const shoot = async (name: string) => {
     for (const theme of ["dark", "light"] as const) {
       await page.evaluate((t) => window.__visual.applyTheme(t), theme);
-      await page.mouse.move(795, 595);
+      await parkPointer(page);
       await settle(page);
       await page.screenshot({
         path: join(SCREENS, "workspace-editor", `four-panels-${name}-800x600-${theme}.png`),

@@ -238,7 +238,7 @@ for (const viewport of [
         );
         await expect(page.locator("[role=tooltip]").first()).toContainText("Dynamic (ssh -D)");
         await shoot(page, "row-tooltip");
-        await page.mouse.move(viewport.width - 1, 0, { steps: 20 });
+        await parkPointer(page);
         await page.evaluate(() => {
           void window.__visual.store.getState().openConnectionEditorTab("Work/Build Box");
         });

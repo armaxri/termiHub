@@ -15,6 +15,7 @@ import { expect, test, type Locator, type Page, type TestInfo } from "./visualTe
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -140,7 +141,7 @@ for (const theme of ["dark", "light"] as const) {
     // Off the list, so neither a hover nor a tooltip covers the rows. The
     // dropped row is gone into a closed folder, so focus went to the activity
     // bar, as it does for a connection (#7991): its tooltip is not the subject.
-    await page.mouse.move(700, 650);
+    await parkPointer(page);
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await page.waitForTimeout(400);
     await settle(page);

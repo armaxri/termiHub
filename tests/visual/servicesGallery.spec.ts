@@ -24,6 +24,7 @@ import { busyRestRows, selectedRestRows } from "./sharedRowAudit";
 import { middleEllipsisProblems } from "./middleEllipsisAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -1430,7 +1431,7 @@ for (const viewport of WINDOWS) {
             // Restart is the counter-clockwise arrow, never Retry's refresh glyph.
             await expect(restart.locator("svg.lucide-rotate-ccw")).toHaveCount(1);
             await expect(page.locator(id(`${kind}-stop-${first}`))).toHaveCount(0);
-            await page.mouse.move(viewport.width - 20, viewport.height / 2);
+            await parkPointer(page);
           }
           if (state === "tunnels--why") {
             // #7874, #8114: the step most likely to clear the error is the first
@@ -1453,7 +1454,7 @@ for (const viewport of WINDOWS) {
             await expect(
               page.locator(`${id("tunnel-retry-silent")} svg.lucide-refresh-cw`)
             ).toHaveCount(1);
-            await page.mouse.move(viewport.width - 20, viewport.height / 2);
+            await parkPointer(page);
           }
           // #8206: a failure (crossed octagon) and a warning (triangle) differ by
           // glyph, never by colour alone.
@@ -1568,7 +1569,7 @@ for (const viewport of WINDOWS) {
           await page.locator(id(`${kind}-more-activity-${first.id}`)).click();
           await page.locator(id("service-activity")).waitFor();
           if (!tunnel) await page.locator(id(`server-activity-${first.id}`)).waitFor();
-          await page.mouse.move(viewport.width - 20, viewport.height / 2);
+          await parkPointer(page);
           await page.evaluate(() => (document.activeElement as HTMLElement).blur());
           if (state === "activity--server") {
             // #9822: a failed request says why in its row, and differs by its glyph.
@@ -1631,7 +1632,7 @@ for (const viewport of WINDOWS) {
           });
           const section = page.locator(id("connection-port-forwarding-section"));
           await section.scrollIntoViewIfNeeded();
-          await page.mouse.move(viewport.width - 20, viewport.height - 20);
+          await parkPointer(page);
           await shot(page, state, id("connection-port-forwarding-section"));
         });
       }
@@ -1887,7 +1888,7 @@ for (const viewport of WINDOWS) {
             case "services--only-errors":
               await page.locator(id("service-count-error")).click();
               await page.locator(id("services-show-all")).waitFor();
-              await page.mouse.move(viewport.width - 20, viewport.height / 2);
+              await parkPointer(page);
               break;
             case "services--stop-all":
               // In the toolbar's "…" while the sidebar is narrow.

@@ -21,6 +21,7 @@ import { INSTALLED_PLUGIN_IDS, INSTALLED_PLUGINS } from "./harness/installedPlug
 import { RECENT_SESSIONS } from "./harness/recentSessions";
 import { sizeSidebarToMin } from "./sidebarSize";
 import { SCREENS } from "./surfaces";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -103,7 +104,7 @@ for (const viewport of [
         expect
           .soft(await page.locator(`${entry.list} .tree-list-row`).count())
           .toBe(await rows.count());
-        await page.mouse.move(viewport.width - 1, viewport.height - 1);
+        await parkPointer(page);
         await settle(page);
         const selector = `${entry.list} .tree-list-row`;
         expect.soft(await page.evaluate(busyRestRows, selector), "at rest").toEqual([]);
@@ -129,7 +130,7 @@ test("recent: Connect is the Connections ▷, shown only on hover", async ({ pag
   const key = RECENT_SESSIONS[0].dedupKey;
   const connect = page.locator(id(`recent-session-connect-${key}`));
   await page.locator(id(`recent-session-${key}`)).waitFor();
-  await page.mouse.move(1279, 799);
+  await parkPointer(page);
   await settle(page);
   // The same class as a connection's Connect: the same slot, the same reveal.
   await expect(connect).toHaveClass(/connection-tree__connect/);
@@ -175,7 +176,7 @@ test("plugins: an Off plugin reveals Switch on, and its row and detail say one w
     await expect(page.locator(id(`plugin-marker-${pid}`))).toHaveClass(tone);
     // A schedule's Switch on: the same slot, the same reveal.
     await expect(page.locator(id(on))).toHaveClass(/connection-tree__connect/);
-    await page.mouse.move(799, 599);
+    await parkPointer(page);
     await settle(page);
     expect(await opacity(on)).toBe("0");
     await row.hover();
@@ -186,7 +187,7 @@ test("plugins: an Off plugin reveals Switch on, and its row and detail say one w
       .screenshot({ path: join(DIR, `plugins--off-hover--${word.toLowerCase()}.png`) });
     // Selected, the pointer away: still shown; the detail pill says the row's word.
     await row.click();
-    await page.mouse.move(799, 599);
+    await parkPointer(page);
     await settle(page);
     expect(await opacity(on)).toBe("1");
     await expect(page.locator(id("plugin-detail-status"))).toHaveText(word);
@@ -215,7 +216,7 @@ test("plugins: held back by a switch draws the one Blocked mark, not the Error m
   await expect(invalid.locator("svg.lucide-ban")).toHaveCount(0);
   await expect(invalid.locator("svg[data-icon=failure]")).toHaveCount(1);
   await expect(invalid.locator("svg.lucide-triangle-alert")).toHaveCount(0);
-  await page.mouse.move(799, 599);
+  await parkPointer(page);
   await settle(page);
   await page
     .locator(id("sidebar"))
@@ -257,7 +258,7 @@ test("plugins: the page says the row's state with the row's mark (#8227)", async
     const mark = page.locator(id(`plugin-marker-${pid}`));
     await mark.waitFor();
     await page.locator(id(`plugin-row-${pid}`)).click();
-    await page.mouse.move(799, 599);
+    await parkPointer(page);
     await settle(page);
     // The row's tone and word on the pill…
     await expect(mark).toHaveClass(new RegExp(`tree-row-mark--${tone}`));
@@ -315,7 +316,7 @@ test("plugins: a blocked, failed or crashed row says why under it at rest (#9055
   }
   // A plugin that is on stays one line.
   await expect(line(INSTALLED_PLUGIN_IDS.active)).toHaveCount(0);
-  await page.mouse.move(799, 599);
+  await parkPointer(page);
   await settle(page);
   await page.locator(id("sidebar")).screenshot({ path: join(DIR, "plugins--reason-lines.png") });
 });
@@ -354,7 +355,7 @@ test("plugins: a crashed or switched-off plugin's reason and Switch on are in vi
     await boot(page, scenario, "plugins", "dark");
     await sizeSidebarToMin(page);
     await page.locator(id(`plugin-row-${INSTALLED_PLUGIN_IDS.active}`)).click();
-    await page.mouse.move(799, 599);
+    await parkPointer(page);
     await settle(page);
     const detail = page.locator(id("plugin-detail"));
     await expect(page.locator(id("plugin-detail-status"))).toHaveText(c.word);

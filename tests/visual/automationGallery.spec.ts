@@ -24,6 +24,7 @@ import { middleEllipsisProblems } from "./middleEllipsisAudit";
 import { busyRestRows, selectedRestRows } from "./sharedRowAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -1170,7 +1171,7 @@ for (const viewport of WINDOWS) {
 
       /** Screenshot a state and audit `root`'s layout. */
       async function shot(page: Page, state: State, root: string): Promise<void> {
-        await page.mouse.move(viewport.width - 2, viewport.height / 2);
+        await parkPointer(page);
         await settle(page);
         const path = join(DIR, `${state}--${where}.png`);
         await page.screenshot({ path });
@@ -1331,7 +1332,7 @@ for (const viewport of WINDOWS) {
           },
         });
         const name = page.locator(id("automation-name-roomy"));
-        const away = () => page.mouse.move(viewport.width - 2, viewport.height / 2);
+        const away = () => parkPointer(page);
         await away();
         expect.soft(await page.evaluate(roomyRowProblems), "at rest").toEqual([]);
         // Selected (and so focused): Run and "…" show on the row's end.
@@ -2750,7 +2751,7 @@ test("Run and Stop never move under the pointer", async ({ page }) => {
   const seen = new Set<number>();
   for (let i = 0; i < 25; i += 1) {
     await page.locator(id("automation-start-verify")).focus();
-    await page.mouse.move(600, 300);
+    await parkPointer(page);
     await settle(page);
     const at = (await stop.boundingBox())!;
     await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);

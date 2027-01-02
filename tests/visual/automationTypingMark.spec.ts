@@ -14,6 +14,7 @@ import { expect, test, type Page } from "./visualTest";
 import { VISUAL_SESSION_ID } from "./harness/interactionIds";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -120,7 +121,7 @@ for (const viewport of WINDOWS) {
       await expect(badge).toHaveCount(1);
       await expect(badge).toHaveAttribute("aria-label", /“Nightly deploy”, on its schedule/);
       await expect(page.locator(".terminal-automation-mark")).toHaveCount(1);
-      await page.mouse.move(viewport.width - 2, viewport.height / 2);
+      await parkPointer(page);
       await settle(page);
       await page.screenshot({ path: join(DIR, `terminal--marked--${where}.png`) });
 

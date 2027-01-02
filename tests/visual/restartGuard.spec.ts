@@ -21,6 +21,7 @@ import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -168,7 +169,7 @@ for (const viewport of WINDOWS) {
           for (const top of tops) expect(Math.abs(top - tops[0])).toBeLessThanOrEqual(1);
 
           await page.locator(id("close-window-decision-end")).focus();
-          await page.mouse.move(viewport.width - 2, viewport.height / 2);
+          await parkPointer(page);
           await page.evaluate(
             () =>
               new Promise<void>((resolve) =>
