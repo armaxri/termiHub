@@ -17,8 +17,15 @@ import { cancelDebouncedWrite, debounceWrite } from "@/utils/debouncedWrites";
  * behavior-preserving Zustand slice — every action still receives the shared
  * `set`/`get` typed against the full {@link AppState}, so the public store shape
  * and behavior are unchanged. `loadFromBackend` (a cross-domain hydrator) still
- * seeds `layoutConfig` / `sidebarView` / `sidebarCollapsed` from the persisted
- * settings in the root store. Mirrors the settings / update-checker / zoom slices.
+ * seeds `layoutConfig` / `sidebarView` / `sidebarCollapsed` and the panel sizes
+ * from the persisted settings in the root store. Mirrors the settings /
+ * update-checker / zoom slices.
+ *
+ * The sizes the user drags the docked edges to (#10157) — the sidebar width,
+ * the Connections / Remote agents split and the Transfers height — are kept
+ * twice: as their own fields, which the resize hooks read, and in
+ * `layoutConfig`, which is what is written. Every setter updates both and
+ * writes through the same debounced layout write.
  */
 export interface UiChromeSlice {
   // Sidebar
@@ -27,11 +34,19 @@ export interface UiChromeSlice {
   sidebarWidth: number;
   setSidebarView: (view: SidebarView) => void;
   toggleSidebar: () => void;
+  /** Set the sidebar width, in layout px, and save it in the layout (#10157). */
   setSidebarWidth: (width: number) => void;
   /**
+   * The Connections section's share of the Connections / Remote agents pair,
+   * in percent (#10157); `null` splits the pair evenly. Saved in the layout,
+   * and kept while either section is collapsed.
+   */
+  sidebarSectionShare: number | null;
+  setSidebarSectionShare: (share: number | null) => void;
+  /**
    * The Transfers list's height the user dragged to (#10046), in layout px;
-   * `null` keeps the default. Runtime only, per window like `sidebarWidth`:
-   * it survives the panel being minimized and reopened.
+   * `null` keeps the default. Saved in the layout (#10157); it also survives
+   * the panel being minimized and reopened.
    */
   transferPanelHeight: number | null;
   setTransferPanelHeight: (height: number | null) => void;
@@ -100,6 +115,58 @@ export function sidebarShown(
 /** The sidebar's width before the user sizes it, in layout px (#10068). */
 export const DEFAULT_SIDEBAR_WIDTH = 260;
 
+/** The bounds a saved section share is kept within, in percent (as the separator's). */
+const SECTION_SHARE_MIN = 5;
+const SECTION_SHARE_MAX = 95;
+
+/** The panel sizes of the slice, as the layout carries them (#10157). */
+export type PanelSizes = Pick<
+  UiChromeSlice,
+  "sidebarWidth" | "sidebarSectionShare" | "transferPanelHeight"
+>;
+
+const positive = (value: unknown): number | null =>
+  typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+
+/**
+ * The panel sizes a saved layout holds (#10157). A size the layout lacks, as
+ * in a settings file from before the fields, or that is unusable, is the
+ * default. Only the share is clamped here; the widths and heights are capped
+ * where they are drawn, so a size saved on a large monitor stays saved.
+ */
+export function panelSizesFromLayout(layout: LayoutConfig | undefined): PanelSizes {
+  const share = positive(layout?.sidebarSectionShare);
+  return {
+    sidebarWidth: positive(layout?.sidebarWidth) ?? DEFAULT_SIDEBAR_WIDTH,
+    sidebarSectionShare:
+      share === null ? null : Math.min(SECTION_SHARE_MAX, Math.max(SECTION_SHARE_MIN, share)),
+    transferPanelHeight: positive(layout?.transferPanelHeight),
+  };
+}
+
+/** The layout's size fields for `layoutConfig`; a default size is left out. */
+function layoutSizesOf(layout: LayoutConfig): Partial<LayoutConfig> {
+  const sizes: Partial<LayoutConfig> = {};
+  if (layout.sidebarWidth !== undefined) sizes.sidebarWidth = layout.sidebarWidth;
+  if (layout.sidebarSectionShare !== undefined)
+    sizes.sidebarSectionShare = layout.sidebarSectionShare;
+  if (layout.transferPanelHeight !== undefined)
+    sizes.transferPanelHeight = layout.transferPanelHeight;
+  return sizes;
+}
+
+/** `layout` with `key` set to `value`, or without it for `null`. */
+function withSize(
+  layout: LayoutConfig,
+  key: "sidebarWidth" | "sidebarSectionShare" | "transferPanelHeight",
+  value: number | null
+): LayoutConfig {
+  const next = { ...layout };
+  if (value === null) delete next[key];
+  else next[key] = value;
+  return next;
+}
+
 export const createUiChromeSlice: StateCreator<AppState, [], [], UiChromeSlice> = (set, get) => ({
   // Sidebar
   sidebarView: "connections",
@@ -133,9 +200,23 @@ export const createUiChromeSlice: StateCreator<AppState, [], [], UiChromeSlice> 
     const { sidebarView, sidebarCollapsed, updateLayoutConfig } = get();
     updateLayoutConfig({ sidebarView, sidebarCollapsed });
   },
-  setSidebarWidth: (width) => set({ sidebarWidth: width }),
+  setSidebarWidth: (width) => {
+    const layoutConfig = withSize(get().layoutConfig, "sidebarWidth", width);
+    set({ sidebarWidth: width, layoutConfig });
+    persistLayout(get, layoutConfig);
+  },
+  sidebarSectionShare: null,
+  setSidebarSectionShare: (share) => {
+    const layoutConfig = withSize(get().layoutConfig, "sidebarSectionShare", share);
+    set({ sidebarSectionShare: share, layoutConfig });
+    persistLayout(get, layoutConfig);
+  },
   transferPanelHeight: null,
-  setTransferPanelHeight: (height) => set({ transferPanelHeight: height }),
+  setTransferPanelHeight: (height) => {
+    const layoutConfig = withSize(get().layoutConfig, "transferPanelHeight", height);
+    set({ transferPanelHeight: height, layoutConfig });
+    persistLayout(get, layoutConfig);
+  },
   sidebarNarrow: false,
   sidebarDrawerOpen: false,
   setSidebarNarrow: (narrow) => {
@@ -158,8 +239,10 @@ export const createUiChromeSlice: StateCreator<AppState, [], [], UiChromeSlice> 
   },
 
   applyLayoutPreset: (preset) => {
-    const config = LAYOUT_PRESETS[preset];
-    if (!config) return;
+    const presetConfig = LAYOUT_PRESETS[preset];
+    if (!presetConfig) return;
+    // A preset arranges the window; the sizes the user dragged to stay (#10157).
+    const config = { ...presetConfig, ...layoutSizesOf(get().layoutConfig) };
     set({ layoutConfig: config });
     persistLayout(get, config);
   },
@@ -191,11 +274,12 @@ export const createUiChromeSlice: StateCreator<AppState, [], [], UiChromeSlice> 
       sidebarView: "connections",
       sidebarCollapsed: false,
       sidebarDrawerOpen: false,
+      ...panelSizesFromLayout(undefined),
     });
   },
 
   restoreLayout: (layout) => {
     cancelDebouncedWrite(LAYOUT_WRITE);
-    set({ layoutConfig: layout });
+    set({ layoutConfig: layout, ...panelSizesFromLayout(layout) });
   },
 });
