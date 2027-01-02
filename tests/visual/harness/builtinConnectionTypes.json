@@ -986,15 +986,14 @@
               }
             },
             {
-              "default": "login:|username:|user name:",
-              "description": "Text that ends the login prompt",
+              "description": "Text that ends the login prompt; separate alternatives with |",
               "fieldType": {
                 "type": "text"
               },
-              "helpText": "Case-insensitive; separate alternatives with |. Matched against the end of the server output.",
+              "helpText": "Case-insensitive. Matched against the end of the server output. Leave empty to use the default (login: | username: | user name:).",
               "key": "loginPrompt",
               "label": "Login prompt",
-              "placeholder": "Default (login:|username:|user name:)",
+              "placeholder": "Default (login: | username: | user name:)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false,
@@ -1004,12 +1003,11 @@
               }
             },
             {
-              "default": "password:",
-              "description": "Text that ends the password prompt",
+              "description": "Text that ends the password prompt; separate alternatives with |",
               "fieldType": {
                 "type": "text"
               },
-              "helpText": "Case-insensitive; separate alternatives with |. Matched against the end of the server output.",
+              "helpText": "Case-insensitive. Matched against the end of the server output. Leave empty to use the default (password:).",
               "key": "passwordPrompt",
               "label": "Password prompt",
               "placeholder": "Default (password:)",
