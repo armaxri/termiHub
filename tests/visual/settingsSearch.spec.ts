@@ -5,8 +5,9 @@
  *   label and keywords ("dark theme" → Theme);
  * - a shortcut action's name lists it as a result, and choosing it opens
  *   Settings ▸ Keyboard with focus on its row (#8913);
- * - a search that finds nothing offers next steps instead of a dead end, and
- *   the command palette opens with the search typed in (#9223);
+ * - a search that finds nothing offers only ways on that list something: the
+ *   command palette, search typed in, when it finds something (#9223), a
+ *   host's Connect and Save as new, and Clear search (#10101), at 800×600;
  * - results come best match first, with only the matching rows (#8404);
  * - the Changed chip runs the "changed" filter, and a page with a changed
  *   setting offers "Reset this page" (#8912).
@@ -91,32 +92,66 @@ test("a shortcut action is a result that opens Keyboard at its row (#7139, #8913
   await page.screenshot({ path: join(OUT, "keyboard-filtered.png") });
 });
 
-test("a search that finds nothing offers next steps (#7139)", async ({ page }) => {
-  await openSettings(page);
-  await page.locator(SEARCH).fill("zzz nothing here");
-  const empty = page.locator("[data-testid=settings-no-results]");
-  await expect(empty).toBeVisible();
-  await expect(page.locator("[data-testid=settings-no-results-clear]")).toBeVisible();
-  await expect(page.locator("[data-testid=settings-no-results-shortcuts]")).toBeVisible();
-  await expect(page.locator("[data-testid=settings-no-results-palette]")).toBeVisible();
-  await settle(page);
-  await page.screenshot({ path: join(OUT, "no-results.png") });
+/** Park the pointer off every control, so no hover styles the shot. */
+async function parkPointer(page: Page): Promise<void> {
+  await page.mouse.move(0, 0);
+}
 
-  await page.locator("[data-testid=settings-no-results-clear]").click();
-  await expect(page.locator(SEARCH)).toHaveValue("");
-  await expect(empty).toHaveCount(0);
-});
+// The narrow window, where the no-results buttons must wrap (#10101).
+test.describe("no results at 800×600 (#7139, #10101)", () => {
+  test.use({ viewport: { width: 800, height: 600 } });
 
-test("the palette opens with the search typed in, not empty (#9223)", async ({ page }) => {
-  await openSettings(page);
-  await page.locator(SEARCH).fill("zzz nothing here");
-  await page.locator("[data-testid=settings-no-results-palette]").click();
-  await expect(page.locator("[data-testid=command-palette-input]")).toHaveValue("zzz nothing here");
-  // The palette offers a real way on, never a Settings search that finds nothing.
-  await expect(page.locator("[data-testid=command-palette-blank-connection]")).toBeVisible();
-  await expect(page.locator("[data-testid=command-palette-search-settings]")).toHaveCount(0);
-  await settle(page);
-  await page.screenshot({ path: join(OUT, "palette-from-no-results.png") });
+  test("a search nothing else finds offers only Clear search", async ({ page }) => {
+    await openSettings(page);
+    await page.locator(SEARCH).fill("zzz nothing here");
+    const empty = page.locator("[data-testid=settings-no-results]");
+    await expect(empty).toBeVisible();
+    await expect(page.locator("[data-testid=settings-no-results-clear]")).toBeVisible();
+    // No hop to a screen that says nothing matches either.
+    await expect(page.locator("[data-testid=settings-no-results-shortcuts]")).toHaveCount(0);
+    await expect(page.locator("[data-testid=settings-no-results-palette]")).toHaveCount(0);
+    await parkPointer(page);
+    await settle(page);
+    await page.screenshot({ path: join(OUT, "no-results.png") });
+
+    await page.locator("[data-testid=settings-no-results-clear]").click();
+    await expect(page.locator(SEARCH)).toHaveValue("");
+    await expect(empty).toHaveCount(0);
+  });
+
+  test("the palette is offered, search typed in, when it finds something (#9223)", async ({
+    page,
+  }) => {
+    await openSettings(page);
+    await page.locator(SEARCH).fill("Build Box");
+    const palette = page.locator("[data-testid=settings-no-results-palette]");
+    await expect(palette).toHaveText("Search the command palette for “Build Box”");
+    await parkPointer(page);
+    await settle(page);
+    await page.screenshot({ path: join(OUT, "no-results-palette.png") });
+
+    await palette.click();
+    await expect(page.locator("[data-testid=command-palette-input]")).toHaveValue("Build Box");
+    // The palette lists what it found, never "No results match" again.
+    await expect(page.locator("[data-testid=command-palette-empty]")).toHaveCount(0);
+    await expect(page.locator("[data-testid=command-palette] [role=option]").first()).toBeVisible();
+    await parkPointer(page);
+    await settle(page);
+    await page.screenshot({ path: join(OUT, "palette-from-no-results.png") });
+  });
+
+  test("a host gets the palette's Connect and Save as new", async ({ page }) => {
+    await openSettings(page);
+    await page.locator(SEARCH).fill("admin@db01.example.com");
+    await expect(page.locator("[data-testid=settings-no-results-host-connect]")).toHaveText(
+      "Connect to admin@db01.example.com"
+    );
+    await expect(page.locator("[data-testid=settings-no-results-host-save]")).toBeVisible();
+    await expect(page.locator("[data-testid=settings-no-results-palette]")).toHaveCount(0);
+    await parkPointer(page);
+    await settle(page);
+    await page.screenshot({ path: join(OUT, "no-results-host.png") });
+  });
 });
 
 test("results come best match first, with only the matching rows (#8404)", async ({ page }) => {

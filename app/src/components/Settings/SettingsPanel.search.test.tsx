@@ -369,23 +369,18 @@ describe("SettingsPanel — search surfaces every settings section (#3308)", () 
       expect(keyboardSearch()?.value).toBe("");
     });
 
-    it("offers clear, the shortcuts and the palette when nothing matches", async () => {
+    it("offers only Clear search when nothing else would find it either (#10101)", async () => {
       await render();
-      search("zzz-no-such-setting");
+      await searchSettled("zzz-no-such-setting");
       expect(byTestId("settings-no-results")?.textContent).toContain("zzz-no-such-setting");
+      // Neither hop leads anywhere: Keyboard and the palette would be empty too.
+      expect(byTestId("settings-no-results-shortcuts")).toBeNull();
+      expect(byTestId("settings-no-results-palette")).toBeNull();
 
-      // The palette opens with the search typed in, not empty (#9223).
-      act(() => byTestId("settings-no-results-palette")?.click());
-      expect(useAppStore.getState().commandPaletteOpen).toBe(true);
-      expect(useAppStore.getState().pendingPaletteQuery).toBe("zzz-no-such-setting");
-
-      // Browse carries the search along (#9143).
-      act(() => byTestId("settings-no-results-shortcuts")?.click());
-      expect(navItem("keyboard")?.getAttribute("aria-selected")).toBe("true");
-      expect(keyboardSearch()?.value).toBe("zzz-no-such-setting");
-
-      search("zzz-no-such-setting");
-      act(() => byTestId("settings-no-results-clear")?.click());
+      await act(async () => byTestId("settings-no-results-clear")?.click());
+      await act(async () => {
+        await Promise.resolve();
+      });
       expect(container.querySelector<HTMLInputElement>(".settings-search input")?.value).toBe("");
       expect(byTestId("settings-no-results")).toBeNull();
     });
