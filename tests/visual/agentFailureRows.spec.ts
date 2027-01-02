@@ -15,7 +15,8 @@
  * Show agent, as the palette's connect does (#10133). An agent whose host still
  * runs the root service of an earlier setup shows the strip under its row,
  * with Copy command and Set up agent…, and the root command behind "Or remove
- * it as root" (#7858, #10134). 800x600 and 1280x800, dark and light.
+ * it as root" (#7858, #10134); opened, Copy command stays in the pane
+ * (#10172). 800x600 and 1280x800, dark and light.
  * Screenshots and `index.json` land in screens/agent-failures/ for review.
  */
 
@@ -456,7 +457,11 @@ for (const viewport of WINDOWS) {
         await shot(page, "legacy-service", id("sidebar"));
         await strip.locator("summary").click();
         await expect(strip.locator("code")).toHaveText(LEGACY_COMMAND);
-        await strip.scrollIntoViewIfNeeded();
+        // #10172: opened, the strip stays compact: Copy command is whole in the
+        // pane at 800x600 without scrolling it.
+        await expect(page.locator(id("agent-legacy-service-copy-agent-lab"))).toBeInViewport({
+          ratio: 1,
+        });
         await parkPointer(page);
         await shot(page, "legacy-service-command", id("sidebar"));
       });

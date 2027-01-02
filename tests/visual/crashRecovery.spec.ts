@@ -14,7 +14,8 @@
  *
  * - the notice that an agent crashed since it was last connected;
  * - the viewer listing the agent's crash reports (its row's "Crash reports…"),
- *   and one of them opened from that list.
+ *   and one of them opened from that list, its title naming the agent
+ *   (#10171), as it does opened from the notice.
  *
  * Screenshots land in `test-results/screens/crash-recovery/`.
  *
@@ -224,6 +225,12 @@ for (const viewport of [
         await settle(page);
         await audit(page, id(`agent-crash-notice-${AGENT}`));
         await page.screenshot({ path: join(DIR, `agent-notice--${size}--${theme}.png`) });
+
+        // #10171: opened from the notice, the report names its agent in the title.
+        await page.locator(id(`agent-crash-notice-view-${AGENT}`)).click();
+        await expect(page.locator(".ui-modal__title")).toHaveText(
+          `Crash report — ${AGENT_NAME} — Dec 24, 2026, 6:02 PM`
+        );
       });
 
       test("the viewer lists the agent's reports by date", async ({ page }) => {
@@ -246,7 +253,10 @@ for (const viewport of [
 
         // A report opened from the list: the same viewer, read over the connection.
         await page.locator(id(`agent-crash-report-view-${NAME}`)).click();
-        await expect(viewer).toContainText("Crash report — Dec 24, 2026, 6:02 PM");
+        // #10171: the title names the agent the report is from.
+        await expect(page.locator(".ui-modal__title")).toHaveText(
+          `Crash report — ${AGENT_NAME} — Dec 24, 2026, 6:02 PM`
+        );
         await expect(viewer).toContainText("A crash report from a connected agent");
         await expect(page.locator(id("crash-report-viewer-build"))).toBeVisible();
         await parkPointer(page);
