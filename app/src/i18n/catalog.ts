@@ -2305,6 +2305,11 @@ const en = {
   "service.activity.events.note":
     "The last 200 events this computer saw since termiHub started, not saved to disk.",
   "service.activity.events.agent": "The agent may know more.",
+  // "What happened" copies as the request log does (#10151).
+  "service.activity.events.copy.label": "Copy what happened",
+  "service.activity.events.copied": "Copied what happened",
+  "service.activity.copy.tunnel": "SSH tunnel",
+  "service.activity.copy.fileServer": "File server",
   "service.activity.requests": "Requests",
   "service.activity.use.local":
     "Point your program at this address instead of the target. termiHub carries it through the SSH server.",

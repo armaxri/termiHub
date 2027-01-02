@@ -1,14 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Copy, Trash2 } from "lucide-react";
-import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
-import {
-  BreakableToken,
-  Button,
-  EmptyState,
-  InlineStatus,
-  SearchInput,
-  toast,
-} from "@/components/ui";
+import { Trash2 } from "lucide-react";
+import { BreakableToken, Button, EmptyState, InlineStatus, SearchInput } from "@/components/ui";
 import { useEmbeddedServerActivity } from "@/hooks/useEmbeddedServerActivity";
 import { formatBytes, formatServiceClock } from "@/utils/formatters";
 import { t, tf } from "@/i18n/catalog";
@@ -22,6 +14,7 @@ import { failureGlyph } from "@/components/Sidebar/wordMark";
 import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { deleteWithUndo, withoutHidden } from "@/utils/undoableDelete";
 import { hiddenAccessLogEntries } from "@/store/hiddenWhileDeleting";
+import { CopyLogButton } from "./CopyLogButton";
 import { CurrentTransfers } from "./CurrentTransfers";
 import "./ServerAccessLog.css";
 import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
@@ -178,17 +171,6 @@ export function ServerAccessLog({ serverId, live, hostAgent }: Props) {
     [shown, filter]
   );
 
-  const handleCopy = async () => {
-    const text = [TSV_HEADER, ...visible.map(entryToTsv)].join("\n");
-    try {
-      await writeClipboard(text);
-      // toast-policy: no-in-place-surface — the entries are on the clipboard
-      toast.success(`Copied ${visible.length} requests`);
-    } catch (err) {
-      toast.failure({ title: "Couldn't copy the requests", reason: err });
-    }
-  };
-
   // Clear goes through the one delete-with-Undo flow (#9822, as #9687): the
   // requests go at once and come back on Undo; the log is cleared only once
   // the Undo window ends, and only up to the newest request shown now, so one
@@ -283,17 +265,14 @@ export function ServerAccessLog({ serverId, live, hostAgent }: Props) {
           aria-label={searchPlaceholder("requests")}
           data-testid={`server-activity-filter-${serverId}`}
         />
-        <Button
-          variant="ghost"
-          size="xs"
-          icon={<Copy size={ICON_SIZE.xs} />}
+        <CopyLogButton
+          text={() => [TSV_HEADER, ...visible.map(entryToTsv)].join("\n")}
           disabled={visible.length === 0}
-          aria-label={t("server.activity.copy.label")}
-          onClick={handleCopy}
-          data-testid={`server-activity-copy-${serverId}`}
-        >
-          {t("server.activity.copy")}
-        </Button>
+          ariaLabel={t("server.activity.copy.label")}
+          copied={`Copied ${visible.length} requests`}
+          log="requests"
+          testId={`server-activity-copy-${serverId}`}
+        />
         <Button
           variant="ghost"
           size="xs"
