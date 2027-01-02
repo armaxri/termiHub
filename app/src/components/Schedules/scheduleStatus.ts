@@ -148,6 +148,8 @@ export function earliestNextRun<T extends Pick<ScheduleView, "nextRunAt">>(
 
 /** A schedule that is on whose last run needs a look, as the status bar names it. */
 export interface ScheduleConcern {
+  /** The schedule's id, so the chip's menu can show its row (#10266). */
+  id: string;
   name: string;
   kind: AttemptKind;
   /** ISO time it ran, or was due. */
@@ -164,7 +166,7 @@ export function scheduleConcerns(on: readonly ScheduleView[]): ScheduleConcern[]
     const tone = lastRunAttention(s);
     if (!tone || !s.lastResult) return [];
     const { kind, when } = summarizeAttempt(s.lastResult);
-    return [{ name: s.name, kind, when, tone }];
+    return [{ id: s.id, name: s.name, kind, when, tone }];
   });
   return [
     ...concerns.filter((c) => c.tone === "error"),
