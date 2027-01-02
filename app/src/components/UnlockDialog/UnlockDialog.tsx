@@ -24,7 +24,8 @@ import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "./UnlockDialog.css";
 import { errorMessage } from "@/utils/errorMessage";
 import { isImeComposing } from "@/utils/imeComposition";
-import type { UnlockWaiter } from "@/store/slices/credentialStoreSlice";
+import type { CredentialLockReason, UnlockWaiter } from "@/store/slices/credentialStoreSlice";
+import { autoLockDurationText } from "@/utils/credentialStorageCopy";
 import { unlockWaitingText } from "./unlockWaitingText";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -45,6 +46,14 @@ interface UnlockDialogProps {
    * and counts the rest. Empty or omitted for a plain (status-bar) unlock.
    */
   waiting?: readonly UnlockWaiter[];
+  /**
+   * Why the store last locked (#10128). After an idle lock the dialog leads
+   * with "Saved passwords locked after 15 minutes without use.", so it is
+   * clear why it came back.
+   */
+  lockReason?: CredentialLockReason | null;
+  /** The auto-lock timeout in minutes, for the idle-lock line. */
+  autoLockMinutes?: number;
 }
 
 /** Id of the unlock error line, referenced by the password field (#5629). */
@@ -117,6 +126,9 @@ function resetDoneMessage(backupPath: string | null): string {
  * and the master password field stays available as the fallback (cancelling
  * the OS prompt, or choosing "Use Master Password" in it, lands there).
  *
+ * After an idle auto-lock the dialog leads with why it is back (#10128):
+ * "Saved passwords locked after 15 minutes without use."
+ *
  * A connect waiting on the dialog is named in it (#5684) — "Unlock to connect
  * to prod-db (SSH) with its saved password." — so the dialog says why it is up.
  *
@@ -133,6 +145,8 @@ export function UnlockDialog({
   connectFallback = false,
   onConnectWithoutSaved,
   waiting = NO_WAITERS,
+  lockReason = null,
+  autoLockMinutes = 0,
 }: UnlockDialogProps) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -151,6 +165,12 @@ export function UnlockDialog({
   const biometricAvailable = Boolean(biometric?.supported && biometric.enabled);
   const biometricLabel = biometric?.methodLabel ?? "biometrics";
   const waitingText = unlockWaitingText(waiting);
+  const lockedIdleText =
+    lockReason === "idle" && autoLockMinutes > 0
+      ? tf("savedPasswords.unlock.lockedIdle", {
+          duration: autoLockDurationText(autoLockMinutes),
+        })
+      : null;
 
   // Reset state when dialog opens
   useEffect(() => {
@@ -372,8 +392,13 @@ export function UnlockDialog({
           row, the password field and the error are separate blocks separated by the stack gap, so the input's focus ring never
           overlaps the wrapped description text above it. */}
       <div className="unlock-dialog__body" data-testid="unlock-dialog-body">
+        {lockedIdleText && (
+          <p className="unlock-dialog__lock-reason" data-testid="unlock-dialog-lock-reason">
+            {lockedIdleText}
+          </p>
+        )}
         <p className="unlock-dialog__description" data-testid="unlock-dialog-description">
-          termiHub has saved credentials that are encrypted with your master password.
+          {t("savedPasswords.unlock.description")}
         </p>
         {waitingText && (
           <p className="unlock-dialog__waiting" data-testid="unlock-dialog-waiting">

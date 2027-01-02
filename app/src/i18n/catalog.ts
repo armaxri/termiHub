@@ -808,10 +808,6 @@ const en = {
   "statusBar.local.tooltip": "Local shell: {shell}",
   "statusBar.local.startDir": "Starts in {dir}",
   "statusBar.local.unknownShell": "Local shell",
-  "statusBar.lock.locked": "Locked",
-  "statusBar.lock.unlocked": "Unlocked",
-  "statusBar.lock.lockNow": "Unlocked, lock saved passwords now",
-  "statusBar.lock.unlock": "Locked, unlock saved passwords",
   // OS keychain indicator (#7074): working, and unreachable (needs attention, #6901).
   // {name} is the store's short name ("Keychain", "Credential Manager",
   // "Keyring") and {store} its name in a sentence (#7183).
@@ -820,6 +816,28 @@ const en = {
   "statusBar.keychain.unavailable": "{name} unavailable",
   "statusBar.keychain.unavailableTitle":
     "termiHub can't reach {store}, so saved passwords can't be read or saved. Click to open Settings ▸ Passwords.",
+
+  // ── Master-password auto-lock, said where it matters (#10128) ──────────
+  // The store locks itself after the auto-lock timeout, so no copy promises
+  // "once per session". {duration} is e.g. "15 minutes" or "1 hour".
+  "savedPasswords.autoLock.askAfter":
+    "termiHub asks for the master password when you start termiHub and again after {duration} without use (Settings ▸ Passwords ▸ Auto-lock timeout).",
+  "savedPasswords.autoLock.askAtStart":
+    "termiHub asks for the master password when you start termiHub.",
+  "savedPasswords.unlock.description":
+    "termiHub has saved passwords that are encrypted with your master password.",
+  "savedPasswords.unlock.lockedIdle": "Saved passwords locked after {duration} without use.",
+  // The status-bar chip (#10128): the key glyph in both storage modes, and a
+  // menu like the other chips; a click never locks by itself.
+  "statusBar.passwords.locked": "Passwords locked",
+  "statusBar.passwords.unlocked": "Passwords unlocked",
+  "statusBar.passwords.menuLabel": "{state}. Show saved password options",
+  "statusBar.passwords.lockNow": "Lock now",
+  "statusBar.passwords.unlock": "Unlock…",
+  "statusBar.passwords.lockedIdle": "Locked after {duration} without use",
+  "statusBar.passwords.autoLockAfter": "Auto-lock: after {duration} without use",
+  "statusBar.passwords.autoLockOff": "Auto-lock: off",
+  "statusBar.passwords.settings": "Password settings…",
 
   // ── Saved passwords: the one name for the store (#8647) ────────────────
   // Every surface names the passwords and passphrases termiHub keeps
@@ -885,7 +903,7 @@ const en = {
   "savedPasswords.masterPassword.description":
     "Encrypted by termiHub and locked with a master password you set. Backup & restore moves them to another computer.",
   "savedPasswords.masterPassword.status":
-    "Saved passwords are encrypted with your master password (AES-256-GCM). You're asked for the master password once per session to unlock them.",
+    "Saved passwords are encrypted with your master password (AES-256-GCM).",
   "savedPasswords.masterPassword.chosen": "Passwords will be stored in termiHub (Master password).",
   "savedPasswords.masterPassword.create": "Set master password",
   "savedPasswords.masterPassword.backupLink": "Passwords saved with your master password",

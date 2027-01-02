@@ -1,7 +1,6 @@
-import { useCallback } from "react";
-import { KeyRound, Lock, LockOpen } from "lucide-react";
+import { KeyRound, Lock, LockOpen, Settings } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { AttentionMark } from "@/components/ui";
+import { AttentionMark, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui";
 import { lockPasswordsNow, openUnlockPasswords } from "@/utils/credentialLock";
 import { keychainAttention } from "@/utils/attention";
 import { openPasswordsSettings } from "@/utils/credentialSaveFailure";
@@ -9,15 +8,18 @@ import "./CredentialStoreIndicator.css";
 import { t, tf } from "@/i18n/catalog";
 import { credentialStoreName } from "@/utils/platform";
 import { StatusBarTip } from "@/components/StatusBar/StatusBarTip";
+import { StatusBarMenu } from "@/components/StatusBar/StatusBarMenu";
+import { useAutoLockMinutes } from "@/hooks/useAutoLockMinutes";
+import { autoLockDurationText } from "@/utils/credentialStorageCopy";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
  * Status bar indicator showing the state of the credential store.
  *
- * For "master_password" mode it is a lock button (#5839): an icon and
- * "Locked"/"Unlocked" at normal contrast, outlined so it reads as a control;
- * a click opens the unlock dialog when locked and locks the store now when
- * unlocked. Toasts keep clear of the status bar (#5830), so none covers it.
+ * For "master_password" mode it is an outlined menu chip (#5839, #10128): the
+ * key glyph and "Passwords locked"/"Passwords unlocked"; a click opens a menu
+ * with Lock now (or Unlock…), the auto-lock timeout and Password settings….
+ * Toasts keep clear of the status bar (#5830), so none covers it.
  * For "os_keychain" mode it shows a static, non-interactive indicator named
  * for this platform's store — "Keychain", "Credential Manager" or "Keyring"
  * (#7183) — while the store works (the OS manages access, so there is no
@@ -29,12 +31,6 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
  */
 export function CredentialStoreIndicator() {
   const status = useAppStore((s) => s.credentialStoreStatus);
-
-  const handleClick = useCallback(() => {
-    if (!status) return;
-    if (status.status === "locked") openUnlockPasswords();
-    else void lockPasswordsNow();
-  }, [status]);
 
   if (!status) return null;
 
@@ -82,30 +78,77 @@ export function CredentialStoreIndicator() {
 
   if (status.mode !== "master_password") return null;
 
-  const isLocked = status.status === "locked";
-  // #5839: a real button at normal contrast whose accessible name says the
-  // state and what a click does ("Locked, unlock the credential store").
-  const actionLabel = isLocked ? t("statusBar.lock.unlock") : t("statusBar.lock.lockNow");
+  return <MasterPasswordChip locked={status.status === "locked"} />;
+}
+
+/**
+ * The master-password chip (#10128): the key glyph the keychain chip uses,
+ * "Passwords locked" / "Passwords unlocked", outlined so it reads as a control
+ * (#5839). A click opens the shared status-bar menu like the other chips — Lock
+ * now (or Unlock…), the auto-lock timeout, Password settings… — and never
+ * locks by itself. After an idle lock the menu says so.
+ */
+function MasterPasswordChip({ locked }: { locked: boolean }) {
+  const lockReason = useAppStore((s) => s.credentialLockReason);
+  const autoLockMinutes = useAutoLockMinutes();
+  const state = locked ? t("statusBar.passwords.locked") : t("statusBar.passwords.unlocked");
+  const duration = autoLockDurationText(autoLockMinutes);
+  const autoLockText =
+    autoLockMinutes > 0
+      ? tf("statusBar.passwords.autoLockAfter", { duration })
+      : t("statusBar.passwords.autoLockOff");
 
   return (
-    <StatusBarTip content={actionLabel}>
-      <button
-        type="button"
-        className={`status-bar__item status-bar__item--interactive credential-indicator credential-indicator--button credential-indicator--${
-          isLocked ? "locked" : "unlocked"
-        }`}
-        onClick={handleClick}
-        aria-label={actionLabel}
-        data-state={isLocked ? "locked" : "unlocked"}
-        data-testid="credential-store-indicator"
+    <StatusBarMenu
+      label={tf("statusBar.passwords.menuLabel", { state })}
+      testId="credential-store-indicator"
+      className={`credential-indicator credential-indicator--button credential-indicator--${
+        locked ? "locked" : "unlocked"
+      }`}
+      triggerAttributes={{ "data-state": locked ? "locked" : "unlocked" }}
+      menuTestId="credential-store-menu"
+      align="end"
+      value={
+        <>
+          {/* The key glyph means saved passwords in both storage modes (#5850, #10128). */}
+          <KeyRound size={ICON_SIZE.xs} data-icon="key-round" aria-hidden />
+          <span className="status-bar__label">{state}</span>
+        </>
+      }
+    >
+      {locked && lockReason === "idle" && autoLockMinutes > 0 && (
+        <MenuLabel className="ui-menu__label--note" data-testid="credential-store-menu-lock-reason">
+          {tf("statusBar.passwords.lockedIdle", { duration })}
+        </MenuLabel>
+      )}
+      {locked ? (
+        <MenuItem
+          icon={<LockOpen size={ICON_SIZE.sm} aria-hidden />}
+          onSelect={openUnlockPasswords}
+          data-testid="credential-store-menu-unlock"
+        >
+          {t("statusBar.passwords.unlock")}
+        </MenuItem>
+      ) : (
+        <MenuItem
+          icon={<Lock size={ICON_SIZE.sm} aria-hidden />}
+          onSelect={() => void lockPasswordsNow()}
+          data-testid="credential-store-menu-lock"
+        >
+          {t("statusBar.passwords.lockNow")}
+        </MenuItem>
+      )}
+      <MenuSeparator />
+      <MenuLabel className="ui-menu__label--note" data-testid="credential-store-menu-auto-lock">
+        {autoLockText}
+      </MenuLabel>
+      <MenuItem
+        icon={<Settings size={ICON_SIZE.sm} aria-hidden />}
+        onSelect={openPasswordsSettings}
+        data-testid="credential-store-menu-settings"
       >
-        {isLocked ? (
-          <Lock size={ICON_SIZE.xs} aria-hidden />
-        ) : (
-          <LockOpen size={ICON_SIZE.xs} aria-hidden />
-        )}
-        {isLocked ? t("statusBar.lock.locked") : t("statusBar.lock.unlocked")}
-      </button>
-    </StatusBarTip>
+        {t("statusBar.passwords.settings")}
+      </MenuItem>
+    </StatusBarMenu>
   );
 }

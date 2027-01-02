@@ -10,9 +10,11 @@ import {
   CREDENTIAL_STORAGE_CHANGE_LATER_TEXT,
   CREDENTIAL_STORAGE_CHOOSER_TITLE,
   CREDENTIAL_STORAGE_DISMISS_SAVE_LABEL,
+  masterPasswordAskText,
   recommendedCredentialStorageMode,
   systemStoreUnreachableText,
 } from "@/utils/credentialStorageCopy";
+import { useAutoLockMinutes } from "@/hooks/useAutoLockMinutes";
 import { MasterPasswordSetupFields } from "./MasterPasswordSetupFields";
 import { credentialStorageRadioOptions } from "./credentialStorageOptions";
 import "./CredentialStorageChooser.css";
@@ -59,6 +61,7 @@ export function CredentialStorageChooser() {
   const setCredentialStoreStatus = useAppStore((s) => s.setCredentialStoreStatus);
   const purpose = useAppStore((s) => s.storageChooserPurpose);
   const portable = useAppStore((s) => s.isPortableMode);
+  const autoLockMinutes = useAutoLockMinutes();
   const systemStoreReachable = useAppStore((s) => s.credentialStoreStatus?.systemStoreReachable);
   const defaultChoice = recommendedCredentialStorageMode(portable, systemStoreReachable);
 
@@ -220,8 +223,8 @@ export function CredentialStorageChooser() {
         {settingUpVault ? (
           <>
             <p className="credential-storage-chooser__text">
-              Choose a strong password to encrypt your saved passwords. termiHub asks for it once
-              per session to unlock them.
+              Choose a strong password to encrypt your saved passwords.{" "}
+              {masterPasswordAskText(autoLockMinutes)}
             </p>
             <div
               className="credential-storage-chooser__setup"

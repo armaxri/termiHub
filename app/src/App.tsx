@@ -91,6 +91,7 @@ import { useSidebarResize } from "@/hooks/useSidebarResize";
 import { useAppStore } from "@/store/appStore";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
+import { useAutoLockMinutes } from "@/hooks/useAutoLockMinutes";
 import { getCliWorkspace } from "@/services/workspaceApi";
 import { CLI_WORKSPACE_REQUESTED_EVENT, launchWorkspaceByName } from "@/utils/cliWorkspace";
 import { resolveRestoreMode } from "@/utils/restoreMode";
@@ -153,6 +154,8 @@ function App() {
   const setUnlockDialogOpen = useAppStore((s) => s.setUnlockDialogOpen);
   const unlockConnectFallback = useAppStore((s) => s.unlockConnectFallback);
   const unlockWaiters = useAppStore((s) => s.unlockWaiters);
+  const credentialLockReason = useAppStore((s) => s.credentialLockReason);
+  const autoLockMinutes = useAutoLockMinutes();
   const skipUnlock = useAppStore((s) => s.skipUnlock);
   const spawnPickerVisible = useAppStore((s) => s.spawnPickerVisible);
   const spawnPickerRequest = useAppStore((s) => s.spawnPickerRequest);
@@ -508,6 +511,8 @@ function App() {
               connectFallback={unlockConnectFallback}
               onConnectWithoutSaved={skipUnlock}
               waiting={unlockWaiters}
+              lockReason={credentialLockReason}
+              autoLockMinutes={autoLockMinutes}
             />
             <SpawnPicker
               open={spawnPickerVisible}
