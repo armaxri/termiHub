@@ -19,7 +19,8 @@ let root: Root;
 const RAW = addressOfBytes(Uint8Array.from([...new TextEncoder().encode("/tmp/bad"), 0xff]));
 const SUB = joinPath(RAW, "sub");
 
-const entry = { name: "a.txt", path: joinPath(SUB, "a.txt"), isDirectory: false } as FileEntry;
+/** The item moved lives elsewhere: `SUB` is a real destination, not its own folder (#10184). */
+const entry = { name: "a.txt", path: "/tmp/elsewhere/a.txt", isDirectory: false } as FileEntry;
 const request: MoveToRequest = { entries: [entry], operation: "move" };
 
 function query(testId: string): HTMLElement | null {

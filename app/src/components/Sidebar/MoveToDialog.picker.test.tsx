@@ -5,6 +5,7 @@
  * shown, while the destination is the folder the items are already in.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { installMemoryStorage } from "@/test/memoryStorage";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MoveToDialog, type MoveToRequest } from "./MoveToDialog";
@@ -89,7 +90,7 @@ const names = (testId: string) => all(testId).map((el) => el.textContent?.trim()
 
 describe("MoveToDialog — pick a destination (#10184)", () => {
   beforeEach(() => {
-    window.localStorage.clear();
+    installMemoryStorage();
     useFileBookmarksStore.setState({
       loaded: true,
       bookmarks: [

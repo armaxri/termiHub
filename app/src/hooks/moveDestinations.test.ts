@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import { installMemoryStorage } from "@/test/memoryStorage";
 import {
   MAX_MOVE_DESTINATIONS,
   MOVE_DESTINATIONS_KEY,
@@ -7,7 +8,7 @@ import {
 } from "./moveDestinations";
 
 describe("recent Move to… destinations (#10184)", () => {
-  beforeEach(() => window.localStorage.clear());
+  beforeEach(() => installMemoryStorage());
 
   it("has none before the first move, and none without a scope", () => {
     expect(moveDestinations("connection:a")).toEqual([]);
