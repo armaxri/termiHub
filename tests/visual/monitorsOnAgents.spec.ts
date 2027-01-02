@@ -745,34 +745,39 @@ for (const viewport of WINDOWS) {
         await shot(page, "panel--open-down", id("http-monitor-panel"));
       });
 
-      test("alert--down", async ({ page }) => {
-        await boot(page, theme, {
-          network_http_monitor_list: [DOWN, ...MONITORS],
-          list_http_monitor_checks: DOWN_CHECKS,
+      test.describe("alert", () => {
+        // The "monitor down" alert is a failure toast, and it is what this shot shows (#10070).
+        test.use({ failureToastInShots: true });
+
+        test("alert--down", async ({ page }) => {
+          await boot(page, theme, {
+            network_http_monitor_list: [DOWN, ...MONITORS],
+            list_http_monitor_checks: DOWN_CHECKS,
+          });
+          // Another view is open: the alert and the badge are what tell (#6829).
+          await page.evaluate(() => {
+            const store = window.__visual.store.getState() as unknown as {
+              setSidebarView(view: string): void;
+            };
+            store.setSidebarView("connections");
+          });
+          await page.evaluate(
+            (result) => window.__visual.emit("network-http-monitor-check", result),
+            DOWN.lastResult
+          );
+          const toast = page.locator(id("monitor-alert-down"));
+          await expect(toast).toContainText("Shop is down: HTTP 503");
+          await expect(page.locator(id("activity-bar-badge-network-tools"))).toHaveText("1");
+          await expect(page.locator(id("activity-bar-network-tools"))).toHaveAttribute(
+            "aria-label",
+            "Network tools, 1 monitor down"
+          );
+          await shot(page, "alert--down", id("activity-bar"));
+          // Open shows that monitor and the badge goes.
+          await page.locator(id("monitor-alert-open")).click();
+          await expect(page.locator(id("http-monitor-displayed-title"))).toContainText("Shop");
+          await expect(page.locator(id("activity-bar-badge-network-tools"))).toHaveCount(0);
         });
-        // Another view is open: the alert and the badge are what tell (#6829).
-        await page.evaluate(() => {
-          const store = window.__visual.store.getState() as unknown as {
-            setSidebarView(view: string): void;
-          };
-          store.setSidebarView("connections");
-        });
-        await page.evaluate(
-          (result) => window.__visual.emit("network-http-monitor-check", result),
-          DOWN.lastResult
-        );
-        const toast = page.locator(id("monitor-alert-down"));
-        await expect(toast).toContainText("Shop is down: HTTP 503");
-        await expect(page.locator(id("activity-bar-badge-network-tools"))).toHaveText("1");
-        await expect(page.locator(id("activity-bar-network-tools"))).toHaveAttribute(
-          "aria-label",
-          "Network tools, 1 monitor down"
-        );
-        await shot(page, "alert--down", id("activity-bar"));
-        // Open shows that monitor and the badge goes.
-        await page.locator(id("monitor-alert-open")).click();
-        await expect(page.locator(id("http-monitor-displayed-title"))).toContainText("Shop");
-        await expect(page.locator(id("activity-bar-badge-network-tools"))).toHaveCount(0);
       });
 
       test("delete--undo", async ({ page }) => {
