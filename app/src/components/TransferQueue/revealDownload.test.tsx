@@ -35,7 +35,12 @@ vi.mock("@/components/ui", async () => {
 import { localOpenFolder } from "@/services/api";
 import { TooltipProvider, toast } from "@/components/ui";
 import { fileManagerActionLabel } from "@/utils/platform";
-import { latestRevealableDownload, revealDownload, revealableDownloadPath } from "./revealDownload";
+import {
+  latestRevealableDownload,
+  revealDownload,
+  revealableDownloadPath,
+  revealableUploadTarget,
+} from "./revealDownload";
 import { TransferEntryRow } from "./TransferEntry";
 import { TransferSummaryChip } from "./TransferSummaryChip";
 import { resetTransferSummaries } from "./transferSummaryVisibility";
@@ -191,5 +196,38 @@ describe("File browser summary line — reveal the download that just finished",
     render(<TransferSummaryChip sessionId="sess-a" />);
     expect(byTestId("file-browser-transfer-summary")?.textContent).toContain("1 failed");
     expect(byTestId("file-browser-transfer-reveal")).toBeNull();
+  });
+});
+
+describe("revealableUploadTarget (#10183)", () => {
+  const upload = (overrides: Partial<TransferEntry> = {}) =>
+    row("u1", {
+      direction: "upload",
+      path: "/srv/www/report.pdf",
+      localPath: undefined,
+      ...overrides,
+    });
+
+  it("is the remote file a finished upload wrote", () => {
+    expect(revealableUploadTarget(upload())).toEqual({
+      sessionId: "sess-a",
+      path: "/srv/www/report.pdf",
+      kind: "file",
+    });
+  });
+
+  it("is the remote folder a finished folder upload wrote", () => {
+    const group = { id: "g1", name: "site", destination: "/srv/site" };
+    expect(revealableUploadTarget(upload({ path: "/srv/site", group, id: "group:g1" }))).toEqual({
+      sessionId: "sess-a",
+      path: "/srv/site",
+      kind: "dir",
+    });
+  });
+
+  it("is null for a download, an unfinished upload, or one with no path", () => {
+    expect(revealableUploadTarget(row("d1"))).toBeNull();
+    expect(revealableUploadTarget(upload({ state: "active" }))).toBeNull();
+    expect(revealableUploadTarget(upload({ path: undefined }))).toBeNull();
   });
 });
