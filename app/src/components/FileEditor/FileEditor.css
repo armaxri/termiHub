@@ -70,3 +70,45 @@
   flex: 1;
   min-height: 0;
 }
+
+/* Editor find's option toggles (match case, whole word, regex, preserve case)
+   take the terminal find bar's toggle look (#10308): off, the secondary text
+   on no fill; under the pointer, the hover fill and the primary text; pressed,
+   the tertiary fill, primary text and secondary-button border (theme keys in
+   monacoEditorTheme.ts). Monaco sets a toggle's colour inline (`inherit` when
+   off), so the icon glyph (the codicon's ::before) is coloured here. A pressed
+   toggle's fill is Monaco's inline var(--vscode-inputOption-activeBackground):
+   pointing that variable at the hover token gives it the hover fill too. */
+.monaco-editor .find-widget .monaco-custom-toggle {
+  border-radius: var(--radius-md);
+}
+
+.monaco-editor .find-widget .monaco-custom-toggle::before {
+  color: var(--text-secondary);
+}
+
+.monaco-editor .find-widget .monaco-custom-toggle:is(.checked, :hover)::before {
+  color: var(--text-primary);
+}
+
+.monaco-editor .find-widget .monaco-custom-toggle:hover {
+  --vscode-inputOption-activeBackground: var(--bg-hover);
+  background-color: var(--bg-hover);
+}
+
+/* High contrast: like a ghost Button there (high-contrast.css), an off toggle
+   is outlined in the secondary border and turns to the text colour on hover; a
+   pressed toggle keeps its secondary-button border. This replaces Monaco's
+   dashed hover outline and its `background: none` on hover. */
+:root[data-contrast="high"] .monaco-editor .find-widget .monaco-custom-toggle:not(.checked) {
+  --monaco-custom-toggle-border-color: var(--border-secondary);
+}
+
+:root[data-contrast="high"] .monaco-editor .find-widget .monaco-custom-toggle:not(.checked):hover {
+  --monaco-custom-toggle-border-color: var(--text-primary);
+}
+
+:root[data-contrast="high"] .monaco-editor .find-widget .monaco-custom-toggle:hover {
+  border: 1px solid var(--monaco-custom-toggle-border-color);
+  background-color: var(--bg-hover);
+}
