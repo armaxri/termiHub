@@ -17,6 +17,13 @@
  *   and one of them opened from that list, its title naming the agent
  *   (#10171), as it does opened from the notice.
  *
+ * And this computer's own crash reports (#10198), at 800x600 and 1280x800 in
+ * dark and light:
+ *
+ * - the gear menu's Help group with "Crash reports…" below Log viewer;
+ * - the list of every local report (seven, more than Settings' five), opened
+ *   from there, and Settings' "Show all (7)".
+ *
  * Screenshots land in `test-results/screens/crash-recovery/`.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts tests/visual/crashRecovery.spec.ts --workers=1`.
@@ -317,6 +324,101 @@ for (const viewport of [
         await settle(page);
         await audit(page, id("report-problem-dialog"));
         await page.screenshot({ path: join(DIR, `agent-viewer-report--${size}--${theme}.png`) });
+      });
+    });
+  }
+}
+
+/** Seven local reports: more than the five Settings shows (#10198). */
+const LOCAL_REPORTS = Array.from({ length: 7 }, (_, i) => ({
+  name: `crash-202612${String(24 - i * 3).padStart(2, "0")}T180211Z-${4242 + i}.txt`,
+  size: REPORT.length,
+}));
+
+/** Boot with the seven local reports and no crash notice. */
+async function bootLocalList(page: Page, theme: string): Promise<void> {
+  await page.addInitScript(
+    (s) => {
+      window.__VISUAL_SCENARIO__ = s;
+    },
+    {
+      populated: true,
+      answers: {
+        get_crash_report_notice: null,
+        list_crash_reports: LOCAL_REPORTS,
+        // No time line: each row takes its time from its own file name.
+        read_crash_report: REPORT.replace(/^time: .*\n/m, ""),
+      },
+    }
+  );
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator(id("sidebar")).waitFor();
+  await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+}
+
+for (const viewport of [
+  { width: 800, height: 600 },
+  { width: 1280, height: 800 },
+]) {
+  const size = `${viewport.width}x${viewport.height}`;
+  for (const theme of ["dark", "light"]) {
+    test.describe(`this computer's crash reports ${size} ${theme} (#10198)`, () => {
+      test.use({ viewport });
+
+      test("the Help group opens the list of every report", async ({ page }) => {
+        await bootLocalList(page, theme);
+        await page.locator(id("activity-bar-settings")).click();
+        const item = page.locator(id("settings-menu-crash-reports"));
+        await expect(item).toContainText("Crash reports…");
+        await parkPointer(page);
+        await settle(page);
+        await page
+          .locator("[role=menu]")
+          .screenshot({ path: join(DIR, `help-menu--${size}--${theme}.png`) });
+
+        await item.click();
+        const viewer = page.locator(id("crash-report-viewer"));
+        await expect(page.locator(".ui-modal__title")).toHaveText("Crash reports — This computer");
+        await expect(page.locator(id("local-crash-reports-summary"))).toHaveText(
+          "7 crash reports on this computer. Nothing was sent anywhere."
+        );
+        await expect(viewer.locator(".crash-reports__row")).toHaveCount(7);
+        await expect(
+          page.locator(id(`local-crash-report-time-${LOCAL_REPORTS[0].name}`))
+        ).toHaveText("Dec 24, 2026, 6:02 PM · Version 0.1.0");
+        await expect(
+          page.locator(id(`local-crash-report-time-${LOCAL_REPORTS[6].name}`))
+        ).toHaveText("Dec 6, 2026, 6:02 PM · Version 0.1.0");
+        await parkPointer(page);
+        await settle(page);
+        await audit(page, id("crash-report-viewer"));
+        await page.screenshot({ path: join(DIR, `local-list--${size}--${theme}.png`) });
+
+        // A report opened from the list returns to it on Close.
+        await page.locator(id(`local-crash-report-view-${LOCAL_REPORTS[6].name}`)).click();
+        await expect(page.locator(id("crash-report-viewer-build"))).toBeVisible();
+        await page.locator(id("crash-report-viewer-close")).click();
+        await expect(page.locator(id("local-crash-reports"))).toBeVisible();
+      });
+
+      test("Settings offers Show all beyond its newest five", async ({ page }) => {
+        await bootLocalList(page, theme);
+        await page.evaluate(() => {
+          void window.__visual.store.getState().openSettingsTab({ category: "general" });
+        });
+        await page.locator(SETTINGS_PANEL).waitFor();
+        const list = page.locator(id("settings-crash-reports"));
+        await list.scrollIntoViewIfNeeded();
+        await expect(list.locator(".crash-reports__row")).toHaveCount(5);
+        const showAll = page.locator(id("settings-crash-reports-show-all"));
+        await expect(showAll).toHaveText("Show all (7)");
+        await parkPointer(page);
+        await settle(page);
+        await audit(page, id("settings-crash-reports"));
+        await list.screenshot({ path: join(DIR, `general-show-all--${size}--${theme}.png`) });
+        await showAll.click();
+        await expect(page.locator(id("local-crash-reports"))).toBeVisible();
       });
     });
   }

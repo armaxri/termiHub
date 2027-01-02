@@ -77,6 +77,7 @@ export const APP_COMMAND_BINDINGS: KeyBinding[] = [
   unboundCommand("open-connections", "Open connections", "general"),
   unboundCommand("updates", "Updates", "help"),
   unboundCommand("export-diagnostics", "Export diagnostics…", "help"),
+  unboundCommand("crash-reports", "Crash reports…", "help"),
   unboundCommand("documentation", "Documentation", "help"),
   unboundCommand("release-notes", "Release notes for this version", "help"),
   unboundCommand("report-problem", "Report a problem…", "help"),

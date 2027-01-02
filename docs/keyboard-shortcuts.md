@@ -829,7 +829,7 @@ start screen's buttons. A picker's key opens the palette on that picker, as
 | Navigation / split    | Show connections, Show file browser, Show recent sessions, Show workspaces, Show automations, Show network tools, Show plugins, Open transfer view…, Show transfers |
 | Terminal (pickers)    | Move tab to window…, Move all tabs to window…                                                                                                                       |
 | Network tools         | Ping host…, Traceroute…, Ping sweep…, Port check…, DNS lookup…, Wake-on-LAN…, View open ports                                                                       |
-| Help                  | Documentation, Release notes for this version, Report a problem…, Log viewer, Export diagnostics…, About termiHub, Updates                                          |
+| Help                  | Documentation, Release notes for this version, Report a problem…, Log viewer, Crash reports…, Export diagnostics…, About termiHub, Updates                          |
 
 A key bound to a view a setting turned off, to **Review plugin updates** while
 none waits, or to **Leave workspace** outside a workspace does nothing.

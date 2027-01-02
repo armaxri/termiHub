@@ -7,12 +7,16 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/components/Diagnostics/diagnosticsDialogStore", () => ({
   openDiagnosticsExport: vi.fn(),
+  openLocalCrashReports: vi.fn(),
 }));
 
 import { buildCommands } from "./commands";
 import { clearOverrides } from "./keybindings";
 import { useAppStore } from "@/store/appStore";
-import { openDiagnosticsExport } from "@/components/Diagnostics/diagnosticsDialogStore";
+import {
+  openDiagnosticsExport,
+  openLocalCrashReports,
+} from "@/components/Diagnostics/diagnosticsDialogStore";
 import { useServicesView } from "@/components/ServicesSidebar/servicesView";
 import { seedSettings, setupSettingsRegion } from "@/test/settingsRegionTestHarness";
 
@@ -37,6 +41,7 @@ describe("the palette reaches the gear menu and the activity bar (#6158)", () =>
       "Open connections",
       "Updates",
       "Export diagnostics…",
+      "Crash reports…",
       "About termiHub",
       "Log viewer",
     ]) {
@@ -59,6 +64,7 @@ describe("the palette reaches the gear menu and the activity bar (#6158)", () =>
     byLabel("About termiHub")!.run();
     byLabel("Customize layout…")!.run();
     byLabel("Export diagnostics…")!.run();
+    byLabel("Crash reports…")!.run();
     byLabel("Log viewer")!.run();
     byLabel("Open connections")!.run();
     // Updates has one home, Settings ▸ Updates (#9373); About stays a dialog.
@@ -67,6 +73,7 @@ describe("the palette reaches the gear menu and the activity bar (#6158)", () =>
     expect(openOverlayView).toHaveBeenCalledWith("about");
     expect(setLayoutDialogOpen).toHaveBeenCalledWith(true);
     expect(openDiagnosticsExport).toHaveBeenCalled();
+    expect(openLocalCrashReports).toHaveBeenCalled();
     expect(openLogViewerTab).toHaveBeenCalled();
     expect(useServicesView.getState().openConnections).toBe(true);
   });

@@ -32,7 +32,10 @@ import { GENERIC_UNAVAILABLE } from "@/components/CommandPalette/paletteEntry";
 import { openUpdatesPage } from "@/components/UpdateNotification/openUpdatesPage";
 import { FIRST_STEP_ACTIONS } from "@/utils/firstStepActions";
 import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
-import { openDiagnosticsExport } from "@/components/Diagnostics/diagnosticsDialogStore";
+import {
+  openDiagnosticsExport,
+  openLocalCrashReports,
+} from "@/components/Diagnostics/diagnosticsDialogStore";
 import { openNotificationHistory } from "@/components/ui/Toast/toastHistory";
 import { useServicesView } from "@/components/ServicesSidebar/servicesView";
 import {
@@ -104,6 +107,13 @@ function gearCommands(): AppCommand[] {
       label: "Export diagnostics…",
       icon: MEANING_ICONS.exportDiagnostics,
       run: () => openDiagnosticsExport(),
+    },
+    {
+      // This computer's crash reports (#10198), as an agent's are (#9170).
+      id: "crash-reports",
+      label: "Crash reports…",
+      icon: MEANING_ICONS.crashReports,
+      run: openLocalCrashReports,
     },
     {
       id: "documentation",
