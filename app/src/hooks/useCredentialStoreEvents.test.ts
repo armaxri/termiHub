@@ -185,6 +185,28 @@ describe("useCredentialStoreEvents", () => {
     expect(mockedToast.success).not.toHaveBeenCalled();
   });
 
+  it("records why the store locked, and forgets it once unlocked (#10128)", async () => {
+    await act(async () => {
+      root.render(createElement(HookConsumer));
+    });
+    expect(useAppStore.getState().credentialLockReason).toBeNull();
+
+    await act(async () => {
+      lockedHandler?.(true);
+    });
+    expect(useAppStore.getState().credentialLockReason).toBe("idle");
+
+    await act(async () => {
+      unlockedHandler?.();
+    });
+    expect(useAppStore.getState().credentialLockReason).toBeNull();
+
+    await act(async () => {
+      lockedHandler?.(false);
+    });
+    expect(useAppStore.getState().credentialLockReason).toBe("manual");
+  });
+
   it("opens unlock dialog naming the connection whose read needed it (#9318)", async () => {
     await act(async () => {
       root.render(createElement(HookConsumer));

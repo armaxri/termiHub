@@ -1,8 +1,10 @@
 /**
- * Session logging in the rendered app (#8816, #8817), at the minimum window
- * and the usual one: the start notice with Show in folder, the logging mark on
- * a tab that is not shown, a transcript that starts failing reported while
- * the user stays on another tab, the failed chip, and the stop notice.
+ * Session logging in the rendered app (#8816, #8817, #10113), at the minimum
+ * window and the usual one: the start notice with Show in folder as its link,
+ * the logging mark on a tab that is not shown, a transcript that starts failing
+ * reported while the user stays on another tab (in place of the start notice),
+ * the failed chip, the stop notice saying the log has a gap (in place of the
+ * failure), a start that fails, and the transcripts folder in Settings.
  *
  * Screenshots land in the usual screens/ folder for human review.
  */
@@ -13,6 +15,7 @@ import { expect, test, type Page } from "./visualTest";
 
 import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
+import { parkPointer } from "./parkPointer";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
 
@@ -69,6 +72,7 @@ for (const viewport of [
     test.use({ viewport });
 
     async function shot(page: Page, name: string): Promise<void> {
+      await parkPointer(page);
       await settle(page);
       const path = join(SCREENS, "session-logging", `${name}-${size}.png`);
       await page.screenshot({ path });
@@ -98,7 +102,8 @@ for (const viewport of [
         await startLogging(page);
         const started = page.locator(id("session-log-started"));
         await expect(started).toContainText("Local Shell-20261225-120000.log");
-        await expect(page.locator(id("session-log-started-show"))).toBeVisible();
+        // Show in folder is the link on every session-log toast (#10113).
+        await expect(page.locator(id("session-log-started-show"))).toHaveClass(/th-toast__link/);
         await check(page, "started", id("session-log-started"));
         await expect(page.locator(id("terminal-view-active-logging"))).toHaveText("Stop logging");
 
@@ -115,8 +120,16 @@ for (const viewport of [
         await page.evaluate(() => {
           window.__VISUAL_SCENARIO__!.sessionLogWriteError = "No space left on device";
         });
-        await expect(page.locator(id("session-log-write-failed"))).toBeVisible({ timeout: 10000 });
+        const failed = page.locator(id("session-log-write-failed"));
+        await expect(failed).toBeVisible({ timeout: 10000 });
         await expect(badge).toHaveClass(/tab__logging-badge--failing/);
+        // One toast per session log (#10113): the failure replaced the start notice,
+        // and offers Stop logging with Show in folder as the link.
+        await expect(page.locator(id("session-log-started"))).toHaveCount(0);
+        await expect(page.locator(id("session-log-write-failed-stop"))).toBeVisible();
+        await expect(page.locator(id("session-log-write-failed-show"))).toHaveClass(
+          /th-toast__link/
+        );
         await shot(page, "write-failed");
 
         // Back on the logging tab, the chip says writes fail.
@@ -125,15 +138,38 @@ for (const viewport of [
         await expect(chip).toHaveText("Stop logging (writes failing)");
         await check(page, "failed-chip", id("terminal-view-active-states"));
 
-        // Stopping names the saved transcript with Open and Show in folder.
+        // Stopping names the saved transcript with Open and Show in folder, and
+        // says output is missing, as a warning in place of the failure (#10113).
         await chip.click();
-        await expect(page.locator(id("session-log-saved"))).toBeVisible();
+        const saved = page.locator(id("session-log-saved"));
+        await expect(saved).toBeVisible();
+        await expect(saved).toHaveAttribute("data-type", "warning");
+        await expect(saved).toContainText("with output missing from");
+        await expect(failed).toHaveCount(0);
         await expect(page.locator(id("session-log-saved-open"))).toBeVisible();
         // Show in folder is the link, not the decline slot (#9110).
         await expect(page.locator(id("session-log-saved-show"))).toHaveClass(/th-toast__link/);
         await expect(page.locator(id("session-log-saved")).locator("[data-cancel]")).toHaveCount(0);
         await expect(badge).toHaveCount(0);
-        await check(page, "saved", id("session-log-saved"));
+        await check(page, "saved-with-gap", id("session-log-saved"));
+      });
+
+      test("says why a start failed and offers Try again", async ({ page }) => {
+        await boot(page);
+        await page.evaluate(() => {
+          window.__VISUAL_SCENARIO__!.sessionLogStartError = "Permission denied (os error 13)";
+        });
+        if ((await page.locator(id("terminal-view-toggle-logging")).count()) === 0) {
+          await page.locator(id("terminal-view-more-actions")).click();
+        }
+        await page.locator(id("terminal-view-toggle-logging")).click();
+        const failed = page.locator(id("session-log-start-failed"));
+        await expect(failed).toBeVisible();
+        await expect(failed).toContainText("Couldn't start logging");
+        await expect(failed).toContainText("Permission denied");
+        await expect(page.locator(id("session-log-start-retry"))).toBeVisible();
+        await expect(page.locator(id("terminal-view-active-logging"))).toHaveCount(0);
+        await check(page, "start-failed", id("session-log-start-failed"));
       });
     });
 
@@ -150,6 +186,11 @@ for (const viewport of [
       await expect(page.locator(id("settings-open-transcripts-folder"))).toHaveText(
         "Open transcripts folder"
       );
+      // The fixed folder's path shows under the label (#10113).
+      await expect(page.locator(id("settings-transcripts-folder-path"))).toHaveText(
+        "/home/visual/.local/share/termihub/sessions"
+      );
+      await expect(row).not.toContainText("choose a file");
       await check(page, "settings", id("settings-session-transcripts"));
     });
   });

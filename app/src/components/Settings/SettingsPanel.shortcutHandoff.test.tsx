@@ -1,7 +1,7 @@
 /**
  * One shortcut search (#9143): a Settings search that reads as keys offers
  * "Find ‘Shift+Cmd+P’ in Keyboard shortcuts" instead of a dead end, and every
- * hand-off to the Keyboard page (Find, Show all, Browse keyboard shortcuts,
+ * hand-off to the Keyboard page (Find, Show all,
  * the overlay's Edit shortcuts…) carries the search, so the table shows what
  * the user searched for.
  */
@@ -157,14 +157,6 @@ describe("SettingsPanel — shortcut search hand-offs (#9143)", () => {
       expect(byTestId("settings-result-path-keyboard")).not.toBeNull();
     }
   );
-
-  it("Browse keyboard shortcuts carries the search", async () => {
-    await render();
-    await search("zzz-no-such-shortcut");
-    act(() => byTestId("settings-no-results-shortcuts")?.click());
-    expect(navItem("keyboard")?.getAttribute("aria-selected")).toBe("true");
-    expect(keyboardSearch()?.value).toBe("zzz-no-such-shortcut");
-  });
 
   it("the overlay's Edit shortcuts… opens the table with the overlay's search", async () => {
     onPlatform(MAC);

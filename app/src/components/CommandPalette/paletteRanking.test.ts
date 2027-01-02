@@ -91,11 +91,10 @@ describe("emptyQuerySections: one row per service (#8737)", () => {
     ]);
   });
 
-  it("still lets a search find every action, and by its verb", () => {
+  it("lists a service once on a search too, the best match, still found by its verb (#10108)", () => {
     const entries = [serviceAction("shop", "start"), serviceAction("shop", "edit")];
     expect(keysOf(searchSections(entries, "shop")[0].entries)).toEqual([
       "command:start-service-shop",
-      "command:edit-service-shop",
     ]);
     expect(keysOf(searchSections(entries, "edit shop")[0].entries)).toEqual([
       "command:edit-service-shop",

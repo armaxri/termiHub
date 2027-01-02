@@ -167,27 +167,26 @@ describe("SettingsPanel — search surfaces every settings section (#3308)", () 
     ).not.toBeNull();
   });
 
-  it("shows Open saved file in tab on the Editor page (#6548)", async () => {
+  it("no longer holds Open saved file in tab on the Editor page (#10114)", async () => {
     await render();
-    const toggle = "[data-testid='settings-ask-open-saved-file-in-tab']";
     await act(async () => navItem("editor")!.click());
     await act(async () => {
       await Promise.resolve();
     });
-    expect(container.querySelector("[data-testid='settings-editor-opening']")).not.toBeNull();
-    expect(container.querySelector(toggle)).not.toBeNull();
-  });
-
-  it("finds Open saved file in tab on the Editor page by search (#6548)", async () => {
-    await render();
-    await searchSettled("open saved file");
+    expect(container.querySelector("[data-testid='settings-editor-opening']")).toBeNull();
     expect(
       container.querySelector("[data-testid='settings-ask-open-saved-file-in-tab']")
-    ).not.toBeNull();
-    expect(navItem("editor")?.className).not.toContain("settings-nav__item--dimmed");
+    ).toBeNull();
+  });
+
+  it("does not list Open saved file in tab in search results (#10114)", async () => {
+    await render();
+    await searchSettled("open saved file in tab");
     expect(
-      container.querySelector("[data-testid='settings-result-path-editor']")?.textContent
-    ).toContain("Terminal ▸ Editor");
+      container.querySelector("[data-testid='settings-ask-open-saved-file-in-tab']")
+    ).toBeNull();
+    expect(container.querySelector("[data-testid='settings-result-path-editor']")).toBeNull();
+    expect(container.textContent).not.toContain("Open saved file in tab");
   });
 
   it("finds the File browser toggle by its old and new search words (#5786)", async () => {
@@ -369,23 +368,18 @@ describe("SettingsPanel — search surfaces every settings section (#3308)", () 
       expect(keyboardSearch()?.value).toBe("");
     });
 
-    it("offers clear, the shortcuts and the palette when nothing matches", async () => {
+    it("offers only Clear search when nothing else would find it either (#10101)", async () => {
       await render();
-      search("zzz-no-such-setting");
+      await searchSettled("zzz-no-such-setting");
       expect(byTestId("settings-no-results")?.textContent).toContain("zzz-no-such-setting");
+      // Neither hop leads anywhere: Keyboard and the palette would be empty too.
+      expect(byTestId("settings-no-results-shortcuts")).toBeNull();
+      expect(byTestId("settings-no-results-palette")).toBeNull();
 
-      // The palette opens with the search typed in, not empty (#9223).
-      act(() => byTestId("settings-no-results-palette")?.click());
-      expect(useAppStore.getState().commandPaletteOpen).toBe(true);
-      expect(useAppStore.getState().pendingPaletteQuery).toBe("zzz-no-such-setting");
-
-      // Browse carries the search along (#9143).
-      act(() => byTestId("settings-no-results-shortcuts")?.click());
-      expect(navItem("keyboard")?.getAttribute("aria-selected")).toBe("true");
-      expect(keyboardSearch()?.value).toBe("zzz-no-such-setting");
-
-      search("zzz-no-such-setting");
-      act(() => byTestId("settings-no-results-clear")?.click());
+      await act(async () => byTestId("settings-no-results-clear")?.click());
+      await act(async () => {
+        await Promise.resolve();
+      });
       expect(container.querySelector<HTMLInputElement>(".settings-search input")?.value).toBe("");
       expect(byTestId("settings-no-results")).toBeNull();
     });

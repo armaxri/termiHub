@@ -25,7 +25,9 @@
  *   found by its name, lead with that name (#8737);
  * - the list grows with the window and says how many rows are cut off below
  *   ("12 more below"); the search field is the shared one, and a search that
- *   finds nothing ends with "Clear search" (#9474).
+ *   finds nothing ends with "Clear search" (#9474);
+ * - a service is one row, like a connection: Enter runs its lead step and
+ *   Alt+Enter lists its other actions (#10108).
  *
  * Screenshots land in the usual screens/ folder for human review.
  */
@@ -36,6 +38,7 @@ import { expect, test, type Page } from "./visualTest";
 
 import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
+import { parkPointer } from "./parkPointer";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
 
@@ -305,6 +308,37 @@ for (const viewport of [
           await audit(page, PALETTE, `joint-${kind}`);
           await shoot(page, `row-joint-${kind.toLowerCase()}`);
         }
+      });
+
+      test("a service is one row; Alt+Enter lists its other actions", async ({ page }) => {
+        // #10108: a service was listed up to three times with the same name.
+        // Now it has one row, like a connection: Enter runs its lead step and
+        // Alt+Enter lists the rest.
+        await boot(page, theme);
+        await openWith(page, "setCommandPaletteOpen");
+        await page.locator(id("command-palette-input")).fill("release artifacts");
+        const rows = page.locator(
+          '[data-testid^="command-palette-item-"][data-testid$="-service-srv-http"]'
+        );
+        await expect(rows).toHaveCount(1);
+        const row = page.locator(id("command-palette-item-command:stop-service-srv-http"));
+        await expect(row).toHaveAttribute("aria-selected", "true");
+        await expect(
+          page.locator(id("command-palette-another-command:stop-service-srv-http"))
+        ).toContainText("more actions");
+        await parkPointer(page);
+        await audit(page, PALETTE, "service-one-row");
+        await shoot(page, "service-one-row");
+
+        await page.keyboard.press("Alt+Enter");
+        await expect(page.locator(id("command-palette-picker"))).toContainText("Service actions");
+        await expect(
+          page.locator(id("command-palette-item-command:edit-service-srv-http"))
+        ).toBeVisible();
+        await expect(rows).toHaveCount(3);
+        await parkPointer(page);
+        await audit(page, PALETTE, "service-actions");
+        await shoot(page, "service-actions");
       });
 
       test("remote agents and what is saved on them are found by name", async ({ page }) => {

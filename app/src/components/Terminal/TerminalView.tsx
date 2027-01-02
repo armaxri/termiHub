@@ -241,7 +241,7 @@ export function TerminalView() {
     }
     const sid = tab.sessionId;
     if (loggingSessions.has(sid)) await stopSessionLogging(sid);
-    else await startSessionLogging(sid);
+    else await startSessionLogging(sid, { tabId: tab.id, name: tab.title });
   };
 
   // The toggle-session-logging and run-automation shortcuts / palette entries

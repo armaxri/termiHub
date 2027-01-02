@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/rowState";
 import { treeRowKeyShortcuts } from "@/utils/treeRowKeys";
 import { tf } from "@/i18n/catalog";
-import { isDisabled, opensAnotherSession, type PaletteEntry } from "./paletteEntry";
+import { hasAltAction, isDisabled, type PaletteEntry } from "./paletteEntry";
 import { rowBlockedReason } from "./paletteRowText";
 import { PaletteOptionIcon } from "./PaletteOptionIcon";
 import { PaletteOptionTrail, type PaletteTrailContext } from "./PaletteOptionTrail";
@@ -159,8 +159,9 @@ export function PaletteOption({
   // does (#8562) on hover and to a screen reader, never on the row (#9091).
   const description = !disabled && entry.kind === "command" ? entry.description : undefined;
   const descriptionId = description ? `${optionProps.id}-description` : undefined;
-  // A connection that is open says what Alt+Enter does (#7930).
-  const anotherSession = context.mode === "root" && opensAnotherSession(entry);
+  // A connection that is open, or a service with other actions, says what
+  // Alt+Enter does (#7930, #10108).
+  const anotherSession = context.mode === "root" && hasAltAction(entry, context.mode);
   const anotherId = anotherSession ? `${optionProps.id}-another` : undefined;
   // Alt+click is Alt+Enter's twin (#7930); the keys live on the input.
   const pointer = {

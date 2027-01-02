@@ -2,7 +2,7 @@
  * #8667: the file editor's status-bar items — indentation, encoding, line
  * endings and language — are one menu each, with the current value ticked
  * (indentation too since #8718, in the bar's own words).
- * The shots show the bar with an editor's status, each menu open, a mixed
+ * The shots show an open editor tab (#10115) with its status in the bar, each menu open, a mixed
  * file's "Mixed" line endings with the offer to convert, and a read-only
  * (non-UTF-8) file whose choices are disabled with the reason. Each at the
  * default and the minimum window, in dark and light, audited for layout.
@@ -39,7 +39,7 @@ const CAPTURES = new CaptureSet("editor-status", STATES);
 /** An editor's status as FileEditor pushes it (#8661, #8667). */
 function editorStatus(overrides: Record<string, unknown> = {}) {
   return {
-    line: 12,
+    line: 3,
     column: 5,
     language: "ini",
     availableLanguages: [
@@ -61,6 +61,29 @@ function editorStatus(overrides: Record<string, unknown> = {}) {
 }
 
 test.beforeAll(() => CAPTURES.writeIndex());
+
+const NGINX = [
+  "server {",
+  "    listen 80;",
+  "    server_name build.example.com;",
+  "    root /var/www/build;",
+  "}",
+].join("\n");
+
+/**
+ * Open an editor tab (an unsaved scratch `nginx.conf`), so the menus are shot
+ * beside the tab they belong to (#10115), not over an empty window.
+ */
+async function openEditorTab(page: Page): Promise<void> {
+  await page.evaluate((content) => {
+    const store = window.__visual.store.getState() as unknown as {
+      openScratchEditorTab(title: string, fileName: string, content: string): void;
+    };
+    store.openScratchEditorTab("nginx.conf", "nginx.conf", content);
+  }, NGINX);
+  await expect(page.locator(".file-editor .monaco-editor").first()).toBeVisible();
+  await expect(page.locator(id("file-editor-save"))).toBeVisible();
+}
 
 /** Show `status` in the bar, as a focused editor tab does. */
 async function showStatus(page: Page, status: Record<string, unknown>): Promise<void> {
@@ -86,6 +109,7 @@ for (const win of CAPTURE_WINDOWS) {
 
       test("each status item opens its menu with the current value ticked", async ({ page }) => {
         await boot(page, {}, theme);
+        await openEditorTab(page);
 
         await showStatus(page, editorStatus());
         await CAPTURES.shoot(page, "bar", win, theme, "body");

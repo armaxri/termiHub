@@ -174,6 +174,8 @@ export interface VisualScenario {
    * `session_logging_status` reports it; unset while writes succeed.
    */
   sessionLogWriteError?: string;
+  /** Why starting a session log fails now (#10113); unset while it starts. */
+  sessionLogStartError?: string;
   /** More saved connections for the `connections` region (#6461). */
   extraConnections?: unknown[];
   /** More folders for the `connections` region (#6842). */
@@ -1960,6 +1962,7 @@ export function handleCommand(cmd: string, args: Args): unknown {
     // ── app / window ──
     // ── session logging (#8816, #8817) ──
     case "session_logging_start": {
+      if (scenario.sessionLogStartError) throw new Error(scenario.sessionLogStartError);
       const sid = String(args?.sessionId);
       if (!sessionLogs.has(sid)) sessionLogs.set(sid, sessionLogPath());
       return sessionLogs.get(sid);

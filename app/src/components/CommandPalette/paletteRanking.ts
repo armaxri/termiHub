@@ -323,6 +323,22 @@ function oneRowPerSubjectFoundByKind(
 }
 
 /**
+ * One row per service on a search too (#10108), as a connection has one: its
+ * best hit, so its name lists its lead step and a verb ("edit shop") that
+ * action. Its other actions are on Alt+Enter. An agent keeps its rows.
+ */
+function oneRowPerService(results: PaletteEntry[]): PaletteEntry[] {
+  const seen = new Set<string>();
+  return results.filter((entry) => {
+    const subject = subjectOf(entry);
+    if (!subject.startsWith("service:")) return true;
+    if (seen.has(subject)) return false;
+    seen.add(subject);
+    return true;
+  });
+}
+
+/**
  * Scattered-letter hits of entries that cannot run are left out (#9090) while
  * anything matches contiguously or at a word's start: "night" lists the
  * Nightly automations, not "Focus panel right" by n-i-g-h-t. A contiguous
@@ -359,10 +375,12 @@ export function searchSections(entries: PaletteEntry[], query: string): PaletteS
     entries.filter((e): e is Extract<PaletteEntry, { kind: "setting" }> => e.kind === "setting"),
     query
   );
-  const results = withoutTabsOfListedConnections(
-    withoutScatteredInert([...ranked, ...settings])
-      .sort(compareRanked)
-      .map(({ item }) => item)
+  const results = oneRowPerService(
+    withoutTabsOfListedConnections(
+      withoutScatteredInert([...ranked, ...settings])
+        .sort(compareRanked)
+        .map(({ item }) => item)
+    )
   );
   return results.length > 0 ? [{ id: "results", label: null, entries: results }] : [];
 }

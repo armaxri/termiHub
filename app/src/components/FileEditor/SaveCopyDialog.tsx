@@ -114,46 +114,48 @@ export function SaveCopyDialog({
         </>
       }
     >
-      <p id={explanationId} data-testid="save-copy-explanation">
-        {SAVE_COPY_EXPLANATION}
-      </p>
-      <Field label="Save to">
-        <RadioGroup
-          value={where}
-          onValueChange={(v) => setWhere(v === "local" ? "local" : "remote")}
-          disabled={busy}
-          data-testid="save-copy-destination"
-          options={[
-            {
-              value: "remote",
-              label: hostName ? `On ${hostName}` : "On the remote host",
-              "data-testid": "save-copy-dest-remote",
-            },
-            {
-              value: "local",
-              label: "On this computer",
-              "data-testid": "save-copy-dest-local",
-            },
-          ]}
-        />
-      </Field>
-      {remote ? (
-        <Field label="Destination path" htmlFor="save-copy-path">
-          <Input
-            id="save-copy-path"
-            value={path}
-            onChange={(e) => setPath(e.target.value)}
-            // Enter is handled here only, never also on the Modal (#8651).
-            onKeyDown={handleFieldKeyDown}
-            placeholder="/writable/path/to/copy"
-            autoFocus
+      <div className="ui-dialog-sections">
+        <p id={explanationId} data-testid="save-copy-explanation">
+          {SAVE_COPY_EXPLANATION}
+        </p>
+        <Field label="Save to">
+          <RadioGroup
+            value={where}
+            onValueChange={(v) => setWhere(v === "local" ? "local" : "remote")}
             disabled={busy}
-            data-testid="save-copy-input"
+            data-testid="save-copy-destination"
+            options={[
+              {
+                value: "remote",
+                label: hostName ? `On ${hostName}` : "On the remote host",
+                "data-testid": "save-copy-dest-remote",
+              },
+              {
+                value: "local",
+                label: "On this computer",
+                "data-testid": "save-copy-dest-local",
+              },
+            ]}
           />
         </Field>
-      ) : (
-        <p data-testid="save-copy-local-hint">You choose the folder and name next.</p>
-      )}
+        {remote ? (
+          <Field label="Destination path" htmlFor="save-copy-path">
+            <Input
+              id="save-copy-path"
+              value={path}
+              onChange={(e) => setPath(e.target.value)}
+              // Enter is handled here only, never also on the Modal (#8651).
+              onKeyDown={handleFieldKeyDown}
+              placeholder="/writable/path/to/copy"
+              autoFocus
+              disabled={busy}
+              data-testid="save-copy-input"
+            />
+          </Field>
+        ) : (
+          <p data-testid="save-copy-local-hint">You choose the folder and name next.</p>
+        )}
+      </div>
     </Modal>
   );
 }

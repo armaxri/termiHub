@@ -22,9 +22,13 @@ from ..bridge import BridgeError
 from .base import HarnessMixin
 from .settings import SETTINGS_REGION
 
-#: Status-bar indicator that toggles lock state (lock when unlocked, open the
-#: unlock dialog when locked) — only rendered in master-password mode.
+#: Status-bar chip of the saved passwords. In master-password mode a click opens
+#: its menu (#10128): Lock now (or Unlock…), the auto-lock timeout and Password
+#: settings…; it never locks by itself.
 INDICATOR = "credential-store-indicator"
+#: The chip menu's Lock now / Unlock… rows (#10128).
+MENU_LOCK = "credential-store-menu-lock"
+MENU_UNLOCK = "credential-store-menu-unlock"
 
 
 class CredentialStoreUi(HarnessMixin):
@@ -135,26 +139,28 @@ class CredentialStoreUi(HarnessMixin):
         """
         return self.driver.exists(INDICATOR)
 
-    def _click_indicator(self) -> None:
-        """Click the status-bar lock indicator (lock when unlocked, open dialog when locked)."""
+    def _choose_from_indicator(self, row: str) -> None:
+        """Open the status-bar chip's menu and choose ``row`` (Lock now / Unlock…, #10128)."""
         self.wait(lambda: self.driver.exists(INDICATOR), what="the credential indicator")
         self.driver.click(INDICATOR)
+        self.wait(lambda: self.driver.exists(row), what=f"the chip menu's {row}")
+        self.driver.click(row)
 
     def open_unlock_dialog(self) -> None:
         """Open the unlock dialog from a locked store, without unlocking it.
 
-        Clicks the locked status-bar indicator and waits for the dialog's input,
+        Chooses Unlock… in the locked status-bar chip's menu and waits for the dialog's input,
         so a test can drive the dialog directly (e.g. a wrong-password or Cancel
         flow). Use :meth:`unlock_credential_store` when you just want it unlocked.
         """
-        self._click_indicator()
+        self._choose_from_indicator(MENU_UNLOCK)
         self.wait(
             lambda: self.driver.exists("unlock-dialog-input"), what="the unlock dialog"
         )
 
     def lock_credential_store(self) -> None:
-        """Lock an unlocked master-password store via the status-bar indicator."""
-        self._click_indicator()
+        """Lock an unlocked master-password store with the status-bar chip's Lock now."""
+        self._choose_from_indicator(MENU_LOCK)
         self.wait(self.credential_store_locked, what="the credential store to lock")
 
     def handle_unlock_dialog(self, password: str) -> None:
@@ -170,8 +176,8 @@ class CredentialStoreUi(HarnessMixin):
         )
 
     def unlock_credential_store(self, password: str) -> None:
-        """Open the unlock dialog via the indicator and unlock with ``password``."""
-        self._click_indicator()
+        """Open the unlock dialog via the chip's Unlock… and unlock with ``password``."""
+        self._choose_from_indicator(MENU_UNLOCK)
         self.handle_unlock_dialog(password)
 
     # -- change password / auto-lock / migration ---------------------------------

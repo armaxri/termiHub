@@ -4,9 +4,7 @@ import Editor, { loader } from "@monaco-editor/react";
 // Before any editor exists: route Monaco workers to bundled files, not data: URLs (#3632).
 import "@/utils/monacoEnvironment";
 import * as monaco from "monaco-editor";
-import { Save, FileEdit, Lock, ShieldCheck, Copy, Info } from "lucide-react";
-import { Badge, Button, ConfirmDialog, UnsavedChangesDialog, toast } from "@/components/ui";
-import { Tooltip } from "@/components/ui/Tooltip";
+import { ConfirmDialog, UnsavedChangesDialog, toast } from "@/components/ui";
 import { useEditorSave } from "@/hooks/useEditorSave";
 import {
   EDITOR_SAVE_UNAVAILABLE,
@@ -59,11 +57,11 @@ import { CompareDialog } from "./CompareDialog";
 import { useEditorFontOptions } from "./editorFont";
 import { SaveGuardDialog, type SaveGuardKind } from "./SaveGuardDialog";
 import { fileLocation, isFileGoneFailure } from "./externalChange";
-import { readOnlyRoute, saveWithSudoTitle } from "./readOnly";
+import { readOnlyRoute } from "./readOnly";
 import { closeSaveBlocked } from "./closeSaveBlocked";
 import { EditorLoadError } from "./EditorLoadError";
 import { EditorBinaryFile } from "./EditorBinaryFile";
-import { EditorAdvisoryNotice, FTP_EDIT_LIMITS, type EditorAdvisory } from "./EditorAdvisoryNotice";
+import { EditorAdvisoryNotice, type EditorAdvisory } from "./EditorAdvisoryNotice";
 import { EditorLargeFileGuard } from "./EditorLargeFileGuard";
 import { EditorLoadingPane } from "./EditorLoadingPane";
 import {
@@ -83,9 +81,8 @@ import {
 } from "@/utils/fileTextProbe";
 import { useSessionFileDownloader } from "@/hooks/useSessionFileDownloader";
 import { FileMoveConflictDialog } from "@/components/Sidebar/FileMoveConflictDialog";
-import { EditorLinkBadge } from "./EditorLinkBadge";
 import { EditorLinkBanner } from "./EditorLinkBanner";
-import { EditorFilePath } from "./EditorFilePath";
+import { EditorToolbar } from "./EditorToolbar";
 import { useRemoteEditorLink, panelIdOfTab } from "./useRemoteEditorLink";
 import {
   describeEditorFailure,
@@ -114,15 +111,12 @@ import {
 import "./FileEditor.css";
 import { errorMessage } from "@/utils/errorMessage";
 import { getBasename } from "@/utils/paths";
-import { withActionAccelerator } from "@/services/keybindings";
 import { registerEditorCommandTarget, type EditorCommandTarget } from "@/services/editorCommands";
 import { createEditorCommandTarget, releaseMonacoKeys } from "./editorCommandTarget";
 import { EditorContextMenu } from "./EditorContextMenu";
 import { showFileInFolder } from "@/utils/showFileInFolder";
 import { clock } from "@/utils/clock";
 
-import { ICON_SIZE } from "@/components/ui/iconSize";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { quoteName } from "@/utils/joinWords";
 /** Maximum number of sudo-password attempts before falling back to the error banner. */
 const MAX_SUDO_ATTEMPTS = 3;
@@ -1718,6 +1712,9 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
   // password opens the interactive prompt.
   const saveElevated = useCallback(async (): Promise<SaveOutcome> => {
     if (content === null || saving) return "failed";
+    // No sudo attempt while the link is down (#10119): the write could only
+    // fail, and the link banner already says why.
+    if (remoteLinkDown) return "failed";
     const bufferContent = content;
     setSaving(true);
     setSaveError(null);
@@ -1760,6 +1757,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
   }, [
     content,
     saving,
+    remoteLinkDown,
     credentialStoreUnlocked,
     hostLabel,
     attemptElevatedWrite,
@@ -2628,137 +2626,28 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
           closeSaveBlockedReason && !remoteLinkDown ? handleDialogCancel : handleDialogSaveAndClose
         }
       />
-      <div className="file-editor__toolbar" data-exec-capable={execCapable}>
-        <div className="file-editor__path">
-          {meta.isRemote && (
-            <Badge
-              icon={<MEANING_ICONS.host size={ICON_SIZE.xs} />}
-              data-testid="file-editor-remote-badge"
-            >
-              Remote
-            </Badge>
-          )}
-          {meta.isRemote && <EditorLinkBadge link={link} />}
-          {/* The badges explain themselves in the shared tooltip, focusable so a
-              keyboard user reaches it (#9873). */}
-          {writable === false && (
-            <Tooltip
-              side="bottom"
-              content={
-                meta.permissions
-                  ? `Read-only (${meta.permissions})`
-                  : "Read-only — you don't have write access to this file"
-              }
-            >
-              <Badge
-                tone="warning"
-                icon={<Lock size={ICON_SIZE.xs} />}
-                tabIndex={0}
-                data-testid="file-editor-readonly-badge"
-              >
-                Read-only
-              </Badge>
-            </Tooltip>
-          )}
-          {isFtpTab && (
-            <Tooltip side="bottom" content={FTP_EDIT_LIMITS}>
-              <Badge
-                tone="info"
-                icon={<Info size={ICON_SIZE.xs} />}
-                tabIndex={0}
-                data-testid="file-editor-ftp-badge"
-              >
-                FTP
-              </Badge>
-            </Tooltip>
-          )}
-          {elevated && (
-            <Tooltip
-              side="bottom"
-              content="Elevated (sudo) edit mode — saves are written with root privileges"
-            >
-              <Badge
-                tone="accent"
-                icon={<ShieldCheck size={ICON_SIZE.xs} />}
-                tabIndex={0}
-                data-testid="file-editor-sudo-badge"
-              >
-                sudo
-              </Badge>
-            </Tooltip>
-          )}
-          {isUnsavedScratch && (
-            <Badge icon={<FileEdit size={ICON_SIZE.xs} />} data-testid="file-editor-scratch-badge">
-              Unsaved
-            </Badge>
-          )}
-          {/* A path that is not valid UTF-8 shows as its lossy text (#7842). */}
-          <EditorFilePath path={displayAddress(effectivePath)} />
-        </div>
-        {content !== null && !isUnsavedScratch && (
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<Copy size={ICON_SIZE.sm} />}
-            onClick={openSaveCopy}
-            tooltip="Write your current text, unsaved changes included, to another file"
-            data-testid="file-editor-save-copy"
-          >
-            Save a copy…
-          </Button>
-        )}
-        {readOnly === "sudo" ? (
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<ShieldCheck size={ICON_SIZE.sm} />}
-            onClick={handleSaveClick}
-            // Nothing to save yet is plainly off: there is no reason to give.
-            disabled={!isDirty}
-            disabledReason={null}
-            pendingLabel="Saving…"
-            errorToast={false}
-            tooltip={saveWithSudoTitle(linkHost)}
-            data-testid="file-editor-save-with-sudo"
-          >
-            Save with sudo…
-          </Button>
-        ) : (
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<Save size={ICON_SIZE.sm} />}
-            onClick={handleSaveClick}
-            // Off with a reason (#9873): it stays focusable and says why in the
-            // shared tooltip, which a native title on a disabled button never
-            // showed in WebKit. Nothing to save yet is plainly off.
-            disabled={!isDirty}
-            disabledReason={
-              remoteLinkDown
-                ? link === "reconnecting"
-                  ? "Save waits until the connection is back"
-                  : "Save is unavailable: the connection was lost"
-                : encodingReadonly
-                  ? "This file isn't UTF-8 — saving is off to keep its bytes intact"
-                  : readOnly === "copy"
-                    ? "This file is read-only — use “Save a copy…”"
-                    : null
-            }
-            pendingLabel="Saving…"
-            errorToast={false}
-            tooltip={
-              fileGone
-                ? `${fileName} was deleted or moved — saving asks before re-creating it`
-                : diskChangedWhileDirty
-                  ? `This file changed ${location.on} — saving asks before overwriting`
-                  : withActionAccelerator(isUnsavedScratch ? "Save as…" : "Save", "editor-save")
-            }
-            data-testid="file-editor-save"
-          >
-            {isUnsavedScratch ? "Save as…" : "Save"}
-          </Button>
-        )}
-      </div>
+      <EditorToolbar
+        remote={meta.isRemote}
+        link={link}
+        host={linkHost}
+        // A path that is not valid UTF-8 shows as its lossy text (#7842).
+        path={displayAddress(effectivePath)}
+        fileName={fileName}
+        readOnlyFile={writable === false}
+        permissions={meta.permissions}
+        ftp={isFtpTab}
+        elevated={elevated}
+        unsavedScratch={isUnsavedScratch}
+        execCapable={execCapable}
+        dirty={isDirty}
+        readOnly={readOnly}
+        encodingReadOnly={encodingReadonly}
+        fileGone={fileGone}
+        changedOn={diskChangedWhileDirty ? location.on : null}
+        canSaveCopy={content !== null && !isUnsavedScratch}
+        onSaveCopy={openSaveCopy}
+        onSave={handleSaveClick}
+      />
       {/*
         The notices above the buffer (#8665), all on the shared pane notice and
         in one order, so they never stack into a wall: the connection first,
@@ -2821,7 +2710,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
             saveError.verb === "save" && reconnectLink ? handleReconnectAndSave : undefined
           }
           onRetryWithSudo={
-            canRetryWithSudo && !saveError.connectionLost
+            canRetryWithSudo && !saveError.connectionLost && !remoteLinkDown
               ? () => {
                   setSaveError(null);
                   void saveElevated();

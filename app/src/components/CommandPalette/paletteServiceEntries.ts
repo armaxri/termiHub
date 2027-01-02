@@ -209,7 +209,8 @@ function serviceModelEntries(
       )
     );
   }
-  return entries;
+  // One row lists it (#10108): Alt+Enter on it lists the others.
+  return entries.length > 1 ? entries.map((e) => ({ ...e, moreActions: true })) : entries;
 }
 
 /**
@@ -237,6 +238,30 @@ export function newServiceEntries(): PaletteEntry[] {
         run: entry.open,
       };
     })
+  );
+}
+
+/** The service a palette row acts on, and the row whose others to list. */
+export interface ServiceActionsOf {
+  subject: string;
+  /** The row Alt+Enter was pressed on: Enter runs it, so it is not listed again. */
+  except: string;
+}
+
+/**
+ * The "Service actions" picker (#10108): one service's actions but the one
+ * its row runs, opened by Alt+Enter on that row. Each has no second action.
+ */
+export function serviceActionEntries(
+  services: readonly ServiceEntry[],
+  takeStep: PaletteServiceStep,
+  of: ServiceActionsOf | null
+): PaletteEntry[] {
+  if (!of) return [];
+  return serviceEntries(services, takeStep).flatMap((entry) =>
+    entry.kind === "command" && entry.subject === of.subject && entry.key !== of.except
+      ? [{ ...entry, moreActions: false }]
+      : []
   );
 }
 

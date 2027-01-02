@@ -1,3 +1,4 @@
+import { useAutoLockMinutes } from "@/hooks/useAutoLockMinutes";
 import { toastingSaveFailure } from "@/utils/credentialSaveFailure";
 import { toastConnectCanceledNotice } from "@/utils/connectCanceledToast";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
@@ -463,6 +464,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   const credentialStorageChoose = credentialStorageNeedsChoice(credentialStoreStatus);
   // A portable copy recommends Master password in the save help (#7200).
   const isPortableMode = useAppStore((s) => s.isPortableMode);
+  // The save help says when the master password is asked again (#10128).
+  const autoLockMinutes = useAutoLockMinutes();
   const setEditorDirty = useAppStore((s) => s.setEditorDirty);
   const renameTab = useAppStore((s) => s.renameTab);
   // The Agent page's Connect agent, as on the agent's row (#8518).
@@ -2652,7 +2655,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       schema,
       credentialStoreStatus?.mode,
       credentialStorageChoose,
-      isPortableMode
+      isPortableMode,
+      autoLockMinutes
     );
   }, [
     agentSchema,
@@ -2665,6 +2669,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     credentialStoreStatus?.mode,
     credentialStorageChoose,
     isPortableMode,
+    autoLockMinutes,
   ]);
 
   // The local Shell picker's list, its default and its saved shape (#9582).

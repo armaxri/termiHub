@@ -178,6 +178,8 @@ export { SidebarSearch } from "./SidebarSearch";
 export type { SidebarSearchProps } from "./SidebarSearch";
 export { SidebarNoResults } from "./SidebarNoResults";
 export type { SidebarNoResultsProps } from "./SidebarNoResults";
+export { SearchNoMatch } from "./SearchNoMatch";
+export type { SearchNoMatchProps } from "./SearchNoMatch";
 
 export { Chip } from "./Chip";
 export { DragHandle } from "./DragHandle";

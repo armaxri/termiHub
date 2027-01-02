@@ -1018,7 +1018,7 @@ test("the re-entry form says passwords aren't saved when storage is off", async 
 
 // #7075: a rejected key names its likely cause (the public key is not in the
 // server's authorized_keys) and offers Copy public key, on the overlay and in
-// the re-entry form.
+// the re-entry form, and Install on server… beside it (#10127).
 test("a rejected key sign-in points at authorized_keys and copies the public key", async ({
   page,
 }, testInfo) => {
@@ -1028,18 +1028,27 @@ test("a rejected key sign-in points at authorized_keys and copies the public key
   await page.evaluate(() => {
     window.__VISUAL_HOLD_CONNECT__ = false;
   });
-  await openTab(page, "rejected.example", {
-    type: "ssh",
-    config: {
-      host: "rejected.example",
-      port: 22,
-      username: "admin",
-      authMethod: "key",
-      keyPath: "/home/visual/.ssh/id_ed25519_termihub",
+  await openTab(
+    page,
+    "rejected.example",
+    {
+      type: "ssh",
+      config: {
+        host: "rejected.example",
+        port: 22,
+        username: "admin",
+        authMethod: "key",
+        keyPath: "/home/visual/.ssh/id_ed25519_termihub",
+      },
     },
-  });
+    "conn-rejected"
+  );
   await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
     "Key not accepted"
+  );
+  // A saved direct connection also offers the one-step fix (#10127).
+  await expect(page.locator(`${OVERLAY} [data-testid=terminal-connection-install-key]`)).toHaveText(
+    "Install on server…"
   );
   await expect(page.locator(OVERLAY)).toContainText(
     "The server did not accept the key. Check that its public key is in the server's ~/.ssh/authorized_keys for this user."

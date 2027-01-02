@@ -143,16 +143,11 @@ describe("each service's actions in the palette (#8419)", () => {
     expect(copyServiceAddress).toHaveBeenCalledWith(running.address);
   });
 
-  it("is found by the service's name", () => {
+  it("is found once by the service's name, by its run control (#10108)", () => {
     const [results] = searchSections(serviceEntries([running]), "svc-r");
-    expect(results.entries.map((e) => e.key)).toEqual(
-      expect.arrayContaining([
-        "command:stop-service-r",
-        "command:copy-address-service-r",
-        "command:activity-service-r",
-        "command:edit-service-r",
-      ])
-    );
+    expect(results.entries.map((e) => e.key).filter((key) => key.endsWith("-service-r"))).toEqual([
+      "command:stop-service-r",
+    ]);
   });
 });
 
@@ -180,14 +175,10 @@ describe("a service's rows lead with its name (#8737)", () => {
     expect(results.entries[0].key).toBe("command:stop-service-r");
   });
 
-  it("lists its run control first when its name is typed", () => {
+  it("lists only its run control when its name is typed (#10108)", () => {
     const [results] = searchSections(serviceEntries([running]), "shop");
-    expect(results.entries.map((e) => e.key).slice(0, 4)).toEqual([
-      "command:stop-service-r",
-      "command:copy-address-service-r",
-      "command:activity-service-r",
-      "command:edit-service-r",
-    ]);
+    const own = results.entries.map((e) => e.key).filter((key) => key.endsWith("-service-r"));
+    expect(own).toEqual(["command:stop-service-r"]);
   });
 });
 
@@ -374,13 +365,8 @@ describe("a search by kind lists each service once (#9041)", () => {
     expect(keys.indexOf("command:new-service-tunnel-dynamic")).toBeGreaterThan(10);
   });
 
-  it("still lists each of a tunnel's actions when its name is typed", () => {
-    expect(keysOf(search("kibana"))).toEqual([
-      "command:stop-service-t3",
-      "command:copy-address-service-t3",
-      "command:activity-service-t3",
-      "command:edit-service-t3",
-    ]);
+  it("lists a tunnel once, by its run control, when its name is typed (#10108)", () => {
+    expect(keysOf(search("kibana"))).toEqual(["command:stop-service-t3"]);
   });
 
   it("still lists an action of every tunnel when its verb is typed", () => {

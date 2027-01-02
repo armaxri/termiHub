@@ -62,8 +62,10 @@ const PICKERS_OPENED_BY: Readonly<Record<string, string>> = {
  *
  * - `broadcast` — runs an automation on the broadcast group; the palette lists
  *   it only while broadcasting is on.
+ * - `service-actions` — one service's other actions, opened by Alt+Enter on
+ *   its row (#10108); it has no meaning without that row.
  */
-const NOT_BINDABLE_PICKERS: ReadonlySet<string> = new Set(["broadcast"]);
+const NOT_BINDABLE_PICKERS: ReadonlySet<string> = new Set(["broadcast", "service-actions"]);
 
 const PALETTE_DIR = resolve(__dirname, "..", "components", "CommandPalette");
 

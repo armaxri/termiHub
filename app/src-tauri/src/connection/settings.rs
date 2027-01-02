@@ -83,6 +83,12 @@ fn default_true() -> bool {
     true
 }
 
+/// Read and discard a retired setting's stored value, whatever its shape
+/// (#10114), so an old settings file never fails to load over it.
+fn drop_retired_value<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<(), D::Error> {
+    serde::de::IgnoredAny::deserialize(deserializer).map(|_| ())
+}
+
 /// Default maximum number of retained session-history entries.
 fn default_session_history_limit() -> u32 {
     50
@@ -602,12 +608,20 @@ pub struct AppSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub warn_multi_line_paste: Option<bool>,
-    /// When true (default), saving terminal content to a file shows a dialog
-    /// offering to open the saved file in a Monaco editor tab. When false, the
-    /// file is saved silently and no dialog or editor tab is opened.
-    #[serde(default = "default_true")]
-    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
-    pub ask_open_saved_file_in_tab: bool,
+    /// The retired "Ask to open saved file in a tab" switch (#10114): Save to
+    /// file now confirms with a toast that offers Open, so there is nothing to
+    /// ask. A stored `askOpenSavedFileInTab` of any shape is read and dropped
+    /// here, so it neither fails the load nor lingers in [`Self::extra`]; it
+    /// is never written again.
+    #[serde(
+        rename = "askOpenSavedFileInTab",
+        default,
+        skip_serializing,
+        deserialize_with = "drop_retired_value"
+    )]
+    #[cfg_attr(test, ts(skip))]
+    #[expect(dead_code, reason = "only read off disk and dropped (#10114)")]
+    pub retired_ask_open_saved_file_in_tab: (),
     /// Show a warning before starting a Port Scanner scan whose estimated probe
     /// count is very large. The warning's "Don't warn again" opt-out flips this
     /// to `false`. Defaults to `true`. Owned by the frontend
@@ -1095,7 +1109,7 @@ impl Default for AppSettings {
             confirm_close_attached_tab: true,
             confirm_undoable_delete: None,
             warn_multi_line_paste: None,
-            ask_open_saved_file_in_tab: true,
+            retired_ask_open_saved_file_in_tab: (),
             warn_large_port_scan: true,
             warn_large_ping_sweep: true,
             default_shell_integration: false,
@@ -1797,7 +1811,6 @@ mod tests {
             !settings.default_x11_forwarding,
             "X11 forwarding is opt-in, like OpenSSH's ForwardX11 no (#5555)"
         );
-        assert!(settings.ask_open_saved_file_in_tab);
         assert!(settings.restore_last_session_on_startup);
     }
 
@@ -1811,8 +1824,26 @@ mod tests {
         // forwarding (#5555) are opt-in.
         assert!(!settings.default_shell_integration);
         assert!(!settings.default_x11_forwarding);
-        assert!(settings.ask_open_saved_file_in_tab);
         assert!(settings.restore_last_session_on_startup);
+    }
+
+    /// #10114: the retired `askOpenSavedFileInTab` switch, in any shape a
+    /// stored file holds, loads cleanly, is not kept in `extra`, and is gone
+    /// from the file once it is saved again.
+    #[test]
+    fn retired_ask_open_saved_file_in_tab_is_dropped() {
+        for stored in ["true", "false", "\"yes\"", "null", "{\"a\":1}"] {
+            let json = format!(
+                r#"{{"version":"5","externalConnectionFiles":[],"askOpenSavedFileInTab":{stored}}}"#
+            );
+            let settings: AppSettings = serde_json::from_str(&json).unwrap();
+            assert!(settings.extra.is_empty(), "{stored}: {:?}", settings.extra);
+            let saved = serde_json::to_string(&settings).unwrap();
+            assert!(
+                !saved.contains("askOpenSavedFileInTab"),
+                "{stored}: {saved}"
+            );
+        }
     }
 
     /// #5555: only the fresh-profile default changed. A stored `true` (every
@@ -3171,10 +3202,13 @@ mod tests {
     /// close-confirm flags folded into `closeLiveSessionConfirm` (#5844), and the
     /// hidden `workflows` view, hidden on its own, gone (#5818) — the only
     /// on-disk changes the v1 → v4 steps make. Both flags on is the default, so
-    /// that fold just drops the line.
+    /// that fold just drops the line. The retired `askOpenSavedFileInTab` is
+    /// dropped on load and never written again (#10114).
     fn as_current(legacy: &str) -> String {
         legacy
             .trim_end()
+            .replacen("  \"askOpenSavedFileInTab\": true,\n", "", 1)
+            .replacen("  \"askOpenSavedFileInTab\": false,\n", "", 1)
             .replacen(r#""version": "1""#, r#""version": "5""#, 1)
             .replacen(
                 r#""defaultShellIntegration": true"#,

@@ -328,6 +328,18 @@ describe("CredentialStorageChooser (#5187)", () => {
     expect(outcome()).toBe("master_password");
   });
 
+  it("says the master password is asked again after the auto-lock, not once per session (#10128)", async () => {
+    await openChooser();
+    await click("credential-storage-chooser-option-master_password");
+    await click("credential-storage-chooser-continue");
+
+    const body = query("credential-storage-chooser-body")!.textContent!;
+    expect(body).not.toContain("once per session");
+    expect(body).toContain(
+      "asks for the master password when you start termiHub and again after 15 minutes without use"
+    );
+  });
+
   it("rejects a mismatched master password without switching", async () => {
     const { outcome } = await openChooser();
     await click("credential-storage-chooser-option-master_password");

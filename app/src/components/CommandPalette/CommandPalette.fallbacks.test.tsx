@@ -34,6 +34,16 @@ describe("CommandPalette", () => {
     typeInto("zzzznomatch");
     expect(document.querySelector('[data-testid="command-palette-empty"]')).not.toBeNull();
   });
+
+  it("shares Settings' no-results look: Clear search a quiet link, last (#10101)", () => {
+    typeInto("zzzznomatch");
+    const empty = document.querySelector('[data-testid="command-palette-empty"]');
+    expect(empty?.classList.contains("search-no-match")).toBe(true);
+    const buttons = Array.from(empty?.querySelectorAll("button") ?? []);
+    const last = buttons[buttons.length - 1];
+    expect(last?.getAttribute("data-testid")).toBe("command-palette-clear-search");
+    expect(last?.className).toContain("ui-btn--link");
+  });
 });
 
 describe("settings in the palette (#6675)", () => {

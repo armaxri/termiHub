@@ -70,6 +70,11 @@ export type PaletteEntry =
        * name (#5530, #8737).
        */
       searchText?: string;
+      /**
+       * A service's row with other actions (#10108): Alt+Enter lists them, as
+       * it opens another session of a connection, and its row says so.
+       */
+      moreActions?: boolean;
       /** Activate the entry. */
       run: () => void;
     }
@@ -216,6 +221,7 @@ export type PaletteMode =
   | "favorite"
   | "tabs"
   | "new-service"
+  | "service-actions"
   | "move-tab"
   | "move-all-tabs"
   | "move-tab-to-group"
@@ -253,6 +259,11 @@ export const PICKERS: Record<
     title: "New service…",
     things: "kinds of service",
     aliases: ["Add service", "Tunnel", "File server", "Share a folder"],
+  },
+  // A service's other actions, from Alt+Enter on its row (#10108).
+  "service-actions": {
+    title: "Service actions",
+    things: "actions",
   },
   "move-tab": {
     title: "Move tab to window…",
@@ -362,6 +373,21 @@ export function opensAnotherSession(
 ): entry is Extract<PaletteEntry, { kind: "connection" | "agent-connection" | "workspace" }> {
   if (entry?.kind === "connection" || entry?.kind === "agent-connection") return !!entry.openTab;
   return entry?.kind === "workspace";
+}
+
+/**
+ * Whether Alt+Enter on `entry` lists its service's other actions (#10108),
+ * its second action as a connection's is another session.
+ */
+export function opensMoreActions(
+  entry: PaletteEntry | undefined
+): entry is Extract<PaletteEntry, { kind: "command" }> {
+  return entry?.kind === "command" && entry.moreActions === true && !!entry.subject;
+}
+
+/** Whether a row has a second action on Alt+Enter in `mode` (#7930, #9152, #10108). */
+export function hasAltAction(entry: PaletteEntry | undefined, mode: PaletteMode): boolean {
+  return opensAnotherSession(entry) || (mode === "root" && opensMoreActions(entry));
 }
 
 /**

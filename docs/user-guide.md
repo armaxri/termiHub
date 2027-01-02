@@ -388,6 +388,11 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   Broadcast, logging and recording read and show their key as in the toolbar's **More terminal
   actions** menu and the command palette; started from a tab's menu, logging and recording act on
   that tab.
+- **Save to file…** in **Output ▸** saves what the terminal shows to a text file, proposing the
+  tab's name and the time as its name (`web-20261205-090407.txt`). A notice names the saved file
+  with **Open** (in termiHub's editor) and **Show in folder**, as a stopped session log does. If
+  the file cannot be written, a notice says why and offers **Retry**; an empty terminal says
+  there is nothing to save yet.
 - **Reopen closed tab** brings back the tab you closed last: `Ctrl+Cmd+T` (macOS) or
   `Alt+Shift+T` (Windows, Linux), the command palette, the first of the Close items in every tab
   menu, or **Reopen “name”** in an empty window or panel. Press it again for the tab closed before
@@ -788,20 +793,25 @@ that a command printed, so treat it like the session itself.
   right-click menu, which logs that terminal (or bind a shortcut to **Log session output**). A notice names the transcript and offers
   **Show in folder** (worded **Reveal in Finder** or **Show in File Explorer** on those systems).
   While it runs, the toolbar shows a **Stop logging** chip, whose tooltip names the file; click it
-  to stop. The toolbar-started log prefixes each line with a timestamp.
+  to stop. Each line gets a timestamp when the connection's **Timestamp each line** is on. If
+  logging cannot start, a notice says why and offers **Retry**.
 - **See which terminals log** — every logging terminal carries a scroll mark on its tab, also
   while another tab is shown. Click the mark and choose **Stop logging output** in its menu, or
   clear **Log session output** under **Session ▸** in the tab's menu, to stop.
 - **Stop and find the file** — when logging stops, a notice names the saved transcript with
-  **Open** (in termiHub's editor) and **Show in folder**. **Open transcripts folder** under
-  **Settings → Terminal → Session transcripts** opens the `sessions` folder at any time.
+  **Open** (in termiHub's editor) and **Show in folder**. If writing failed during the session,
+  the notice is a warning that names the time from which output is missing. Each notice replaces
+  the last one about the same log. **Settings → Terminal → Session transcripts** shows the
+  `sessions` folder's path, and **Open transcripts folder** opens it at any time.
 - **When writing fails** — if the transcript can no longer be written (the disk is full, the file
   was deleted), termiHub says so within a couple of seconds, on whichever tab you are. The chip
   reads **Stop logging (writes failing)** and the tab's mark turns red until writes succeed again;
-  output printed meanwhile is missing from the file.
+  output printed meanwhile is missing from the file. The notice offers **Stop logging** and
+  **Show in folder**.
 - **Log a connection every time** — turn on **Log session output** in the connection's terminal
-  settings. Each connect then starts a new transcript, and the tab is marked as for a manual log;
-  **Timestamp each line** adds the time to each line.
+  settings. Each connect then starts a new transcript, and the tab is marked as for a manual log.
+  If the automatic start fails, a notice says why and offers **Retry**. **Timestamp each line**
+  adds the time to each line, in manual and automatic logs alike.
 - **Where it goes** — new transcripts are named `<connection>-<YYYYMMDD-HHMMSS>.log` and saved in
   the `sessions` folder of the log folder (see
   [Logs and troubleshooting](logs-and-troubleshooting.md#the-persistent-log-file)). A transcript
@@ -1279,15 +1289,16 @@ its window to the front; it is found by its title or its connection's name. A sa
 is already open, in this window or another, here or on a remote agent, is listed once, as its
 connection's row: Enter goes to its tab instead of opening a second session, the row says where,
 and `Alt+Enter` (or `Alt`+click) opens another session. **Open tabs** then lists only the tabs
-that have no saved connection. A workspace's `Alt+Enter` opens it in a new window; on any other row
-`Alt+Enter` does nothing. **Go to tab…** opens the palette on every open tab; it is
+that have no saved connection. A workspace's `Alt+Enter` opens it in a new window, and a service's
+lists its other actions; on any other row `Alt+Enter` does nothing. **Go to tab…** opens the palette on every open tab; it is
 unbound by default, so bind it under **Settings → Keyboard** if you use it often.
 
 **Services** finds each SSH tunnel and file server by its name, with its kind's icon: start, retry
 or stop it, copy its address while it runs, show its Activity or edit it. Each row leads with the
-service's name and ends with what it does ("Shop · Start · Service"). Without a search, a service
-shows one row, its start, stop or retry; typing its name lists its other actions, and typing the verb
-("stop shop") finds the action. **Remote agents** work the same way: one row per agent, whose
+service's name and ends with what it does ("Shop · Start · Service"). A service has one row, with
+or without a search, like a connection: Enter runs its lead step (start, stop, retry or the step
+that fixes it), and `Alt+Enter` (or `Alt`+click) lists its other actions, such as **Show activity**
+and **Edit**. Typing the verb ("edit shop") makes that action the row. **Remote agents** work the same way: one row per agent, whose
 Enter does what its row in the sidebar offers, and a search for its name lists **New shell
 session**, **Disconnect** and **Edit**. The ways to make a new service follow **New service…**,
 then **Stop all services**.
@@ -1447,7 +1458,12 @@ passphrases. The first time you tick a save box, termiHub asks.
   you saved again since the reset is kept unless you choose **Use the versions in the file**, and
   the old file stays where it is. One message, **Incorrect master password.**, means the master
   password was wrong wherever you type it. If the file cannot be read (another program holds it open, or permissions are
-  wrong), the dialog says so and offers **Try again**; nothing is reset. The status bar shows **Locked** / **Unlocked**; click it to unlock or to lock now.
+  wrong), the dialog says so and offers **Try again**; nothing is reset. termiHub asks for the
+  master password when you start it and again after the **Auto-lock timeout** without use. The
+  status bar shows a key with **Passwords locked** / **Passwords unlocked**; click it for a menu
+  with **Lock now** (or **Unlock…**), the auto-lock timeout and **Password settings…**. After an
+  auto-lock the menu and the **Unlock saved passwords** dialog say so, for example "Saved
+  passwords locked after 15 minutes without use."
   The **Unlock saved passwords** dialog says what asked for it: a connect ("Unlock to connect to
   prod-db (SSH) with its saved password."), a file server or SSH tunnel that could not start
   ("Unlock to start the file server “share” with its saved password."), or an agent reading a

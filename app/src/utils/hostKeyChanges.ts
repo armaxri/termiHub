@@ -1,5 +1,6 @@
 import type { SshHostKeyPromptPayload } from "@/types/sshHostKey";
-import { tf } from "@/i18n/catalog";
+import type { RemoteDesktopCertPromptPayload } from "@/types/remoteDesktop";
+import { t, tf } from "@/i18n/catalog";
 
 /**
  * What changed about a server's host key, in plain sentences for the
@@ -51,6 +52,21 @@ export function hostKeyChanges(
     lines.push(`The key type changed from ${types.join(", ")} to ${prompt.key_type}.`);
   }
   return lines;
+}
+
+/**
+ * What changed about an RDP server certificate, for the changed-certificate
+ * dialog (#10125), worded as {@link hostKeyChanges} words a host key: the
+ * fingerprint, which is why the dialog is up. Empty for first contact.
+ * termiHub's RDP trust store keeps fingerprints only, so there is no key type
+ * or date to compare.
+ */
+export function certificateChanges(
+  prompt: Pick<RemoteDesktopCertPromptPayload, "changed" | "fingerprint" | "previous_fingerprints">
+): string[] {
+  if (!prompt.changed) return [];
+  const previous = (prompt.previous_fingerprints ?? []).filter((f) => f !== prompt.fingerprint);
+  return [t(previous.length > 1 ? "rdpCert.changes.none" : "rdpCert.changes.different")];
 }
 
 /**

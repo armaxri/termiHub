@@ -98,7 +98,6 @@ import { GeneralSettings, type SettingsUpdate } from "./GeneralSettings";
 import { ConnectionDefaultsSettings } from "./ConnectionDefaultsSettings";
 import { SessionSettings } from "./SessionSettings";
 import { SafetyPromptSettings } from "./SafetyPromptSettings";
-import { EditorOpeningSettings } from "./EditorOpeningSettings";
 import { XServerSettings } from "./XServerSettings";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { TerminalSettings } from "./TerminalSettings";
@@ -992,16 +991,9 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     "external-files": () => <ExternalFilesSettings />,
     monitoring: () => <MonitoringSettings />,
     editor: (fields) => (
-      <>
-        <EditorOpeningSettings
-          settings={settings}
-          onChange={handleSettingsChange}
-          visibleFields={fields}
-        />
-        <Suspense fallback={<div className="settings-panel__lazy-fallback" />}>
-          <EditorSettingsSection visibleFields={fields} />
-        </Suspense>
-      </>
+      <Suspense fallback={<div className="settings-panel__lazy-fallback" />}>
+        <EditorSettingsSection visibleFields={fields} />
+      </Suspense>
     ),
     // What is installed and what can be installed first, then the gates (#5860).
     // A search shows only the blocks it matches (#8451): "update" is the update
@@ -1078,7 +1070,6 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
           query={searchQuery}
           changedOnly={changedOnly}
           onClear={clearSearch}
-          onBrowseShortcuts={() => openShortcuts(searchQuery.trim())}
           onOpenPalette={openPalette}
           changedCount={changes.count}
           onShowChanged={showChanged}

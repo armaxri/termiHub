@@ -6,6 +6,12 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { CredentialStoreIndicator } from "./CredentialStoreIndicator";
 import { CredentialStoreStatusInfo } from "@/types/credential";
+import { openMenu } from "@/test/automationRowMenu";
+import {
+  __emitSettingsViewForTest,
+  DEFAULT_SETTINGS_VIEW,
+  stopSettingsSubscription,
+} from "@/store/settingsBridge";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -90,38 +96,6 @@ describe("CredentialStoreIndicator", () => {
     expect(query("credential-store-indicator")).toBeNull();
   });
 
-  it("renders locked state for master_password mode", () => {
-    const status: CredentialStoreStatusInfo = {
-      mode: "master_password",
-      status: "locked",
-    };
-    useAppStore.setState({ credentialStoreStatus: status });
-
-    act(() => {
-      root.render(withTooltip(<CredentialStoreIndicator />));
-    });
-
-    const indicator = query("credential-store-indicator");
-    expect(indicator).not.toBeNull();
-    expect(indicator!.textContent).toContain("Locked");
-  });
-
-  it("renders unlocked state for master_password mode", () => {
-    const status: CredentialStoreStatusInfo = {
-      mode: "master_password",
-      status: "unlocked",
-    };
-    useAppStore.setState({ credentialStoreStatus: status });
-
-    act(() => {
-      root.render(withTooltip(<CredentialStoreIndicator />));
-    });
-
-    const indicator = query("credential-store-indicator");
-    expect(indicator).not.toBeNull();
-    expect(indicator!.textContent).toContain("Unlocked");
-  });
-
   it("renders a keychain indicator for os_keychain mode", () => {
     const status: CredentialStoreStatusInfo = {
       mode: "os_keychain",
@@ -159,117 +133,141 @@ describe("CredentialStoreIndicator", () => {
     expect(mockedLock).not.toHaveBeenCalled();
   });
 
-  it("clicking locked indicator opens unlock dialog", () => {
-    const status: CredentialStoreStatusInfo = {
-      mode: "master_password",
-      status: "locked",
-    };
-    useAppStore.setState({ credentialStoreStatus: status, unlockDialogOpen: false });
+  describe("master-password chip (#10128)", () => {
+    function renderMaster(status: "locked" | "unlocked", autoLockMinutes?: number) {
+      if (autoLockMinutes !== undefined) {
+        act(() =>
+          __emitSettingsViewForTest(
+            { ...DEFAULT_SETTINGS_VIEW, credentialAutoLockMinutes: autoLockMinutes },
+            1
+          )
+        );
+      }
+      act(() => {
+        useAppStore.setState({
+          credentialStoreStatus: { mode: "master_password", status },
+          unlockDialogOpen: false,
+        });
+        root.render(withTooltip(<CredentialStoreIndicator />));
+      });
+      return query("credential-store-indicator") as HTMLButtonElement;
+    }
 
-    act(() => {
-      root.render(withTooltip(<CredentialStoreIndicator />));
+    afterEach(() => {
+      stopSettingsSubscription();
     });
 
-    const indicator = query("credential-store-indicator") as HTMLButtonElement;
-    act(() => {
-      indicator.click();
+    it("says what is locked, with the key glyph of the keychain chip", () => {
+      const unlocked = renderMaster("unlocked");
+      expect(unlocked.textContent).toBe("Passwords unlocked");
+      expect(unlocked.querySelector('[data-icon="key-round"]')).not.toBeNull();
+      expect(unlocked.getAttribute("data-state")).toBe("unlocked");
+      expect(unlocked.className).toContain("credential-indicator--unlocked");
+
+      const locked = renderMaster("locked");
+      expect(locked.textContent).toBe("Passwords locked");
+      expect(locked.querySelector('[data-icon="key-round"]')).not.toBeNull();
+      expect(locked.getAttribute("data-state")).toBe("locked");
+      expect(locked.className).toContain("credential-indicator--locked");
     });
 
-    expect(useAppStore.getState().unlockDialogOpen).toBe(true);
-  });
-
-  it("clicking unlocked indicator calls lockCredentialStore", async () => {
-    mockedLock.mockResolvedValueOnce(undefined);
-    const status: CredentialStoreStatusInfo = {
-      mode: "master_password",
-      status: "unlocked",
-    };
-    useAppStore.setState({ credentialStoreStatus: status });
-
-    act(() => {
-      root.render(withTooltip(<CredentialStoreIndicator />));
+    it("is an outlined menu button whose name contains its text", () => {
+      const chip = renderMaster("unlocked");
+      expect(chip.tagName).toBe("BUTTON");
+      expect(chip.getAttribute("type")).toBe("button");
+      expect(chip.getAttribute("aria-haspopup")).toBe("menu");
+      expect(chip.className).toContain("credential-indicator--button");
+      expect(chip.getAttribute("aria-label")).toBe(
+        "Passwords unlocked. Show saved password options"
+      );
     });
 
-    const indicator = query("credential-store-indicator") as HTMLButtonElement;
-    await act(async () => {
-      indicator.click();
+    it("a click opens the menu and never locks by itself", async () => {
+      const chip = renderMaster("unlocked");
+      await act(async () => {
+        chip.click();
+      });
+      expect(mockedLock).not.toHaveBeenCalled();
+      openMenu("credential-store-indicator");
+      expect(query("credential-store-menu")).not.toBeNull();
+      expect(query("credential-store-menu-lock")?.textContent).toBe("Lock now");
+      expect(query("credential-store-menu-auto-lock")?.textContent).toBe(
+        "Auto-lock: after 15 minutes without use"
+      );
+      expect(query("credential-store-menu-settings")?.textContent).toBe("Password settings…");
+      expect(mockedLock).not.toHaveBeenCalled();
     });
 
-    expect(mockedLock).toHaveBeenCalled();
-  });
-
-  it("locks the store without a toast: the indicator shows it (#5859)", async () => {
-    mockedLock.mockResolvedValueOnce(undefined);
-    const status: CredentialStoreStatusInfo = {
-      mode: "master_password",
-      status: "unlocked",
-    };
-    useAppStore.setState({ credentialStoreStatus: status });
-
-    act(() => {
-      root.render(withTooltip(<CredentialStoreIndicator />));
+    it("Lock now locks the store, without a toast (#5859)", async () => {
+      mockedLock.mockResolvedValueOnce(undefined);
+      renderMaster("unlocked");
+      openMenu("credential-store-indicator");
+      await act(async () => {
+        query("credential-store-menu-lock")!.click();
+      });
+      expect(mockedLock).toHaveBeenCalledTimes(1);
+      expect(mockedToast.success).not.toHaveBeenCalled();
     });
 
-    const indicator = query("credential-store-indicator") as HTMLButtonElement;
-    await act(async () => {
-      indicator.click();
+    it("a failed Lock now says so", async () => {
+      mockedLock.mockRejectedValueOnce(new Error("boom"));
+      renderMaster("unlocked");
+      openMenu("credential-store-indicator");
+      await act(async () => {
+        query("credential-store-menu-lock")!.click();
+      });
+      expect(mockedToast.error).toHaveBeenCalledWith(expect.stringContaining("lock"));
     });
 
-    expect(mockedToast.success).not.toHaveBeenCalled();
-  });
-
-  it("shows an error toast when locking fails", async () => {
-    mockedLock.mockRejectedValueOnce(new Error("boom"));
-    const status: CredentialStoreStatusInfo = {
-      mode: "master_password",
-      status: "unlocked",
-    };
-    useAppStore.setState({ credentialStoreStatus: status });
-
-    act(() => {
-      root.render(withTooltip(<CredentialStoreIndicator />));
+    it("a locked store offers Unlock…, which opens the unlock dialog", () => {
+      renderMaster("locked");
+      openMenu("credential-store-indicator");
+      expect(query("credential-store-menu-lock")).toBeNull();
+      const unlock = query("credential-store-menu-unlock")!;
+      expect(unlock.textContent).toBe("Unlock…");
+      act(() => unlock.click());
+      expect(useAppStore.getState().unlockDialogOpen).toBe(true);
     });
 
-    const indicator = query("credential-store-indicator") as HTMLButtonElement;
-    await act(async () => {
-      indicator.click();
+    it("names an idle lock in the menu", () => {
+      useAppStore.setState({ credentialLockReason: "idle" });
+      try {
+        renderMaster("locked", 30);
+        openMenu("credential-store-indicator");
+        expect(query("credential-store-menu-lock-reason")?.textContent).toBe(
+          "Locked after 30 minutes without use"
+        );
+      } finally {
+        act(() => useAppStore.setState({ credentialLockReason: null }));
+      }
     });
 
-    expect(mockedToast.error).toHaveBeenCalledWith(expect.stringContaining("lock"));
-    expect(mockedToast.success).not.toHaveBeenCalled();
-  });
-
-  it("is a lock button whose name says the state and the action (#5839)", () => {
-    useAppStore.setState({
-      credentialStoreStatus: { mode: "master_password", status: "unlocked" },
-    });
-    act(() => {
-      root.render(withTooltip(<CredentialStoreIndicator />));
-    });
-
-    const indicator = query("credential-store-indicator")!;
-    expect(indicator.tagName).toBe("BUTTON");
-    expect(indicator.getAttribute("type")).toBe("button");
-    expect(indicator.getAttribute("data-state")).toBe("unlocked");
-    expect(indicator.getAttribute("aria-label")).toBe("Unlocked, lock saved passwords now");
-    // Normal-contrast outlined control, not the muted status text.
-    expect(indicator.className).toContain("credential-indicator--button");
-    expect(indicator.className).toContain("credential-indicator--unlocked");
-  });
-
-  it("names the locked state and the unlock action (#5839)", () => {
-    useAppStore.setState({
-      credentialStoreStatus: { mode: "master_password", status: "locked" },
-    });
-    act(() => {
-      root.render(withTooltip(<CredentialStoreIndicator />));
+    it("follows the auto-lock setting, and says when it is off", () => {
+      renderMaster("unlocked", 60);
+      openMenu("credential-store-indicator");
+      expect(query("credential-store-menu-auto-lock")?.textContent).toBe(
+        "Auto-lock: after 1 hour without use"
+      );
+      act(() =>
+        __emitSettingsViewForTest({ ...DEFAULT_SETTINGS_VIEW, credentialAutoLockMinutes: 0 }, 2)
+      );
+      expect(query("credential-store-menu-auto-lock")?.textContent).toBe("Auto-lock: off");
     });
 
-    const indicator = query("credential-store-indicator")!;
-    expect(indicator.getAttribute("data-state")).toBe("locked");
-    expect(indicator.getAttribute("aria-label")).toBe("Locked, unlock saved passwords");
-    expect(indicator.textContent).toBe("Locked");
-    expect(indicator.className).toContain("credential-indicator--locked");
+    it("Password settings… opens Settings ▸ Passwords", () => {
+      const openSettingsTab = vi.fn();
+      const original = useAppStore.getState().openSettingsTab;
+      useAppStore.setState({ openSettingsTab });
+      try {
+        renderMaster("unlocked");
+        openMenu("credential-store-indicator");
+        act(() => query("credential-store-menu-settings")!.click());
+        expect(openSettingsTab).toHaveBeenCalledWith({ category: "security" });
+        expect(mockedLock).not.toHaveBeenCalled();
+      } finally {
+        useAppStore.setState({ openSettingsTab: original });
+      }
+    });
   });
 
   describe("the chip names this platform's store (#7183)", () => {

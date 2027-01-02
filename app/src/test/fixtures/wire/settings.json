@@ -1,6 +1,5 @@
 {
   "getSettings": {
-    "askOpenSavedFileInTab": true,
     "confirmCloseAttachedTab": true,
     "credentialAutoLockMinutes": 0,
     "cursorStyle": "underline",
