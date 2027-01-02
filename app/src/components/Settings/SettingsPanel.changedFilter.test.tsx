@@ -108,7 +108,7 @@ const CHANGES: Partial<AppSettings> = {
   experimentalFeaturesEnabled: true,
   closeLiveSessionConfirm: "never",
   // The pages that used to compute their own default (#7925).
-  confirmCloseAttachedTab: false,
+  confirmCloseBackgroundTab: true,
   warnMultiLinePaste: false,
   confirmUndoableDelete: false,
   warnLargePortScan: false,

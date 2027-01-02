@@ -1,7 +1,8 @@
 /**
- * Closing a persistent-session-attached tab via the X shows a one-time detach
- * notice rather than the destructive live-session warning (#1930): the session
- * keeps running in the background, so the tab close only detaches it.
+ * Closing a persistent-session-attached tab via the X only detaches it (#1930):
+ * the session keeps running in the background, so the tab closes at once and
+ * never shows the destructive live-session warning (#10158). An opted-in
+ * confirm asks in the shared close dialog.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
@@ -15,7 +16,7 @@ vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
   return {
     ...actual,
-    toast: { ...actual.toast, success: vi.fn() },
+    toast: { ...actual.toast, success: vi.fn(), info: vi.fn() },
   };
 });
 
@@ -90,32 +91,33 @@ afterEach(() => {
 });
 
 describe("TabBar — closing a persistent-attached tab via the X", () => {
-  it("opens the detach notice instead of closing immediately", () => {
+  it("closes at once, with no dialog", () => {
     const closeTab = vi.fn();
     useAppStore.setState({ closeTab });
-    render([persistentTab()]);
-
-    clickClose();
-
-    expect(closeTab).not.toHaveBeenCalled();
-    // The destructive live-session warning must NOT fire for a persistent tab.
-    expect(useAppStore.getState().pendingSessionCloseConfirm).toBeNull();
-    expect(useAppStore.getState().pendingAttachedTabCloseConfirm).toMatchObject({
-      tabId: TAB_ID,
-      panelId: PANEL_ID,
-      label: "bg-shell",
-    });
-  });
-
-  it("closes immediately without a notice when the user opted out", () => {
-    const closeTab = vi.fn();
-    useAppStore.setState({ closeTab });
-    seedSettings({ confirmCloseAttachedTab: false });
     render([persistentTab()]);
 
     clickClose();
 
     expect(closeTab).toHaveBeenCalledWith(TAB_ID, PANEL_ID);
-    expect(useAppStore.getState().pendingAttachedTabCloseConfirm).toBeNull();
+    // The destructive live-session warning must NOT fire for a persistent tab.
+    expect(useAppStore.getState().pendingSessionCloseConfirm).toBeNull();
+  });
+
+  it("asks in the shared close dialog when the confirm is opted into", () => {
+    const closeTab = vi.fn();
+    useAppStore.setState({ closeTab });
+    seedSettings({ confirmCloseBackgroundTab: true });
+    render([persistentTab()]);
+
+    clickClose();
+
+    expect(closeTab).not.toHaveBeenCalled();
+    expect(useAppStore.getState().pendingSessionCloseConfirm).toMatchObject({
+      kind: "tab",
+      tabId: TAB_ID,
+      panelId: PANEL_ID,
+      label: "bg-shell",
+      keeps: "background",
+    });
   });
 });
