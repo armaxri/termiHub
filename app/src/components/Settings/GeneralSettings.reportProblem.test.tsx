@@ -72,7 +72,11 @@ describe("GeneralSettings — Diagnostics leads to the report flow (#7020)", () 
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
     useReportProblemStore.setState({ open: false, savedExport: null });
-    useDiagnosticsDialogStore.setState({ viewedReport: null, viewedAgentReport: null });
+    useDiagnosticsDialogStore.setState({
+      viewedReport: null,
+      viewedAgentReport: null,
+      viewedLocalReports: false,
+    });
     listReports.mockReset().mockResolvedValue([]);
   });
 
@@ -138,6 +142,29 @@ describe("GeneralSettings — Diagnostics leads to the report flow (#7020)", () 
     expect(time).not.toContain(name);
     expect(time).toContain("Version 0.1.0");
     expect(byId(`settings-crash-report-view-${name}`)!.textContent).toBe("View report");
+  });
+
+  it("offers Show all when it lists fewer reports than it counts (#10198)", async () => {
+    const names = Array.from({ length: 7 }, (_, i) => `crash-202612${10 + i}T080000Z-${i}.txt`);
+    listReports.mockResolvedValue(names.map((name) => ({ name, size: 1024 })));
+    await renderSettings();
+
+    expect(byId("settings-crash-reports-summary")!.textContent).toBe(
+      "7 crash reports on this computer."
+    );
+    expect(container.querySelectorAll("[data-testid^='settings-crash-report-view-']")).toHaveLength(
+      5
+    );
+    const showAll = byId("settings-crash-reports-show-all")!;
+    expect(showAll.textContent).toBe("Show all (7)");
+    await act(async () => showAll.click());
+    expect(useDiagnosticsDialogStore.getState().viewedLocalReports).toBe(true);
+  });
+
+  it("offers no Show all while it lists every report (#10198)", async () => {
+    listReports.mockResolvedValue([{ name: "crash-20261202T081500Z-42.txt", size: 2048 }]);
+    await renderSettings();
+    expect(byId("settings-crash-reports-show-all")).toBeNull();
   });
 
   it("says so when termiHub has not crashed", async () => {

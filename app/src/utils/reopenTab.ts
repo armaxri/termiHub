@@ -8,6 +8,7 @@ import type {
 import {
   backgroundSessionEndedMessage,
   isUnreopenable,
+  peekClosedTab,
   reopenUnavailableReason,
   setBackgroundSessionCheck,
   setReopenClosedTabHandler,
@@ -17,6 +18,8 @@ import {
 import { findLeaf, findLeafByTab, getAllLeaves } from "@/utils/panelTree";
 import { currentAgentsView } from "@/store/agentsBridge";
 import { showBackgroundSession } from "@/components/Sidebar/showBackgroundSession";
+import { actionLabel } from "@/services/actionLabel";
+import { getActionAccelerator } from "@/services/keybindings";
 
 export { cannotReopenMessage, reopenPayloadForTab } from "@/utils/closedTabStack";
 import { getComposedLayout, useAppStore } from "@/store/appStore";
@@ -49,17 +52,34 @@ export function reopenLastClosedTab(): boolean {
   if (!entry) return false;
   const reason = reopenUnavailableReason(entry);
   if (reason !== null || isUnreopenable(entry)) {
-    if (reason !== null) sayUnavailable(reason);
+    if (reason !== null) sayUnavailable(reason, nextReopenStep());
     return false;
   }
   reopenAll([entry]);
   return true;
 }
 
-/** Say why a reopen brought nothing back (#9149, #10158). */
-function sayUnavailable(reason: string): void {
+/**
+ * What the next "Reopen closed tab" brings back (#10178), once the newest
+ * close turned out not to come back: "Press Alt+Shift+T again to reopen
+ * “logs”". `undefined` when no older closed tab would come back.
+ */
+export function nextReopenStep(): string | undefined {
+  const next = peekClosedTab();
+  if (!next || reopenUnavailableReason(next) !== null) return undefined;
+  const accelerator = getActionAccelerator("reopen-closed-tab");
+  return accelerator
+    ? `Press ${accelerator} again to reopen “${next.title}”`
+    : `${actionLabel("reopen-closed-tab")} again to bring back “${next.title}”`;
+}
+
+/**
+ * Say why a reopen brought nothing back (#9149, #10158), and with `nextStep`
+ * what the next press brings back (#10178), so reopen does not look broken.
+ */
+function sayUnavailable(reason: string, nextStep?: string): void {
   // toast-policy: explains-outcome — the reopen brought nothing back, and says why
-  toast.info(reason, { testId: "reopen-tab-unavailable" });
+  toast.info(reason, { testId: "reopen-tab-unavailable", description: nextStep });
 }
 
 /** Whether `session` still runs, so a tab can attach to it again (#10158). */

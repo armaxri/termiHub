@@ -5,14 +5,14 @@ import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { crashReportBuild, crashReportLabel, crashReportMeta } from "@/utils/crashReportName";
 import { Modal, Button, InlineStatus, toast } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { openReportProblem } from "@/components/Help/reportProblemStore";
+import { openCrashReport, openReportProblem } from "@/components/Help/reportProblemStore";
 import { readAgentCrashReport, readCrashReport } from "@/services/api";
 import { errorMessage } from "@/utils/errorMessage";
 import { redactForExport } from "@/utils/exportRedaction";
 import { frontendLog } from "@/utils/frontendLog";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { openDiagnosticsExport, useDiagnosticsDialogStore } from "./diagnosticsDialogStore";
-import { AgentCrashReportList } from "./AgentCrashReportList";
+import { CrashReportList, type CrashReportSource } from "./CrashReportList";
 import "./Diagnostics.css";
 
 /**
@@ -28,15 +28,18 @@ import "./Diagnostics.css";
  * {@link crashReportMeta}, the same reading the Settings list uses. An agent's
  * report also names its agent in the title (#10171).
  *
- * Opened on an agent's list (#9170, the agent menu's and the palette's "Crash
- * reports…"), it lists that agent's reports; a report viewed from there
- * returns to the list when closed.
+ * Opened on a list ("Crash reports…": the gear menu's Help group and the
+ * palette for this computer, #10198; an agent's menu and the palette for an
+ * agent, #9170), it lists those reports in one {@link CrashReportList}; a
+ * report viewed from there returns to the list when closed.
  */
 export function CrashReportViewer() {
   const name = useDiagnosticsDialogStore((s) => s.viewedReport);
   const agentReport = useDiagnosticsDialogStore((s) => s.viewedAgentReport);
   const setViewedReport = useDiagnosticsDialogStore((s) => s.setViewedReport);
   const listAgentId = useDiagnosticsDialogStore((s) => s.viewedAgentReportsOf);
+  const listLocal = useDiagnosticsDialogStore((s) => s.viewedLocalReports);
+  const setViewedLocalReports = useDiagnosticsDialogStore((s) => s.setViewedLocalReports);
   const setViewedAgentReport = useDiagnosticsDialogStore((s) => s.setViewedAgentReport);
   const { remoteAgents } = useProjectedAgents();
   const [text, setText] = useState<string | null>(null);
@@ -64,14 +67,25 @@ export function CrashReportViewer() {
     };
   }, [name, agentId, agentReportName]);
 
-  // A report opened from an agent's list goes back to that list (#9170).
-  const close = () =>
-    agentReport && listAgentId ? setViewedAgentReport(null) : setViewedReport(null);
+  // A report opened from a list goes back to that list (#9170, #10198).
+  const close = () => {
+    if (agentReport && listAgentId) setViewedAgentReport(null);
+    else if (name && listLocal) setViewedLocalReports(true);
+    else setViewedReport(null);
+  };
   const closeAll = () => setViewedReport(null);
-  const listing = listAgentId !== null && agentReport === null && name === null;
-  const listAgentName = listAgentId
-    ? (remoteAgents.find((a) => a.id === listAgentId)?.name ?? listAgentId)
-    : "";
+  const listSource: CrashReportSource | null =
+    agentReport !== null || name !== null
+      ? null
+      : listAgentId !== null
+        ? {
+            kind: "agent",
+            agentId: listAgentId,
+            agentName: remoteAgents.find((a) => a.id === listAgentId)?.name ?? listAgentId,
+          }
+        : listLocal
+          ? { kind: "local" }
+          : null;
 
   const handleCopy = async () => {
     if (text === null) return;
@@ -100,19 +114,26 @@ export function CrashReportViewer() {
     ? (remoteAgents.find((a) => a.id === agentId)?.name ?? agentId)
     : null;
 
+  // #10197: the report is about this crash, as a crash screen's is (#9372).
   const handleReport = () => {
     closeAll();
-    openReportProblem();
+    if (reportName && text !== null)
+      openCrashReport({ name: reportName, text, agentName: reportAgentName });
+    else openReportProblem();
   };
 
-  if (listing) {
+  if (listSource) {
     return (
       <Modal
         open
         onOpenChange={(open) => !open && closeAll()}
         size="lg"
-        title={`Crash reports — ${listAgentName}`}
-        description="Crash reports saved on the agent's host, read over the existing connection"
+        title={`Crash reports — ${listSource.kind === "agent" ? listSource.agentName : "This computer"}`}
+        description={
+          listSource.kind === "agent"
+            ? "Crash reports saved on the agent's host, read over the existing connection"
+            : "Crash reports saved on this computer, redacted, newest first"
+        }
         data-testid="crash-report-viewer"
         footer={
           <>
@@ -133,10 +154,13 @@ export function CrashReportViewer() {
           </>
         }
       >
-        <AgentCrashReportList
-          agentId={listAgentId}
-          agentName={listAgentName}
-          onView={(report) => setViewedAgentReport({ agentId: listAgentId, name: report })}
+        <CrashReportList
+          source={listSource}
+          onView={(report) =>
+            listSource.kind === "agent"
+              ? setViewedAgentReport({ agentId: listSource.agentId, name: report })
+              : setViewedReport(report)
+          }
         />
       </Modal>
     );

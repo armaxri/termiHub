@@ -22,6 +22,11 @@
   gap: var(--spacing-xs);
 }
 
+/* Show all (N) under a shortened list (#10198): a link, at the rows' start. */
+.crash-reports__show-all {
+  align-self: flex-start;
+}
+
 .crash-reports__row {
   display: flex;
   align-items: center;

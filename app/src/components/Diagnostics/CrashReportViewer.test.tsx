@@ -5,7 +5,11 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import * as api from "@/services/api";
 import { useReportProblemStore } from "@/components/Help/reportProblemStore";
 import { CrashReportViewer } from "./CrashReportViewer";
-import { openAgentCrashReports, useDiagnosticsDialogStore } from "./diagnosticsDialogStore";
+import {
+  openAgentCrashReports,
+  openLocalCrashReports,
+  useDiagnosticsDialogStore,
+} from "./diagnosticsDialogStore";
 import { crashReportLabel, crashReportMeta } from "@/utils/crashReportName";
 
 vi.mock("@/services/api", async (importOriginal) => {
@@ -15,6 +19,7 @@ vi.mock("@/services/api", async (importOriginal) => {
     readCrashReport: vi.fn(),
     readAgentCrashReport: vi.fn(),
     listAgentCrashReports: vi.fn(),
+    listCrashReports: vi.fn(),
     redactDiagnosticText: vi.fn(),
   };
 });
@@ -45,6 +50,7 @@ describe("CrashReportViewer", () => {
       viewedReport: null,
       viewedAgentReport: null,
       viewedAgentReportsOf: null,
+      viewedLocalReports: false,
     });
     mockedApi.readCrashReport.mockResolvedValue("termiHub crash report\nmessage: boom");
     mockedApi.readAgentCrashReport.mockResolvedValue("termihub-agent crash report\nmessage: oops");
@@ -54,7 +60,7 @@ describe("CrashReportViewer", () => {
     );
     mockedWriteText.mockReset();
     mockedWriteText.mockResolvedValue(undefined);
-    useReportProblemStore.setState({ open: false, savedExport: null });
+    useReportProblemStore.setState({ open: false, savedExport: null, crash: null });
   });
 
   afterEach(() => {
@@ -260,6 +266,93 @@ describe("CrashReportViewer", () => {
     });
   });
 
+  describe("this computer's crash reports (#10198)", () => {
+    // Seven reports: more than Settings shows, all listed here.
+    const LOCAL = Array.from(
+      { length: 7 },
+      (_, i) => `crash-202612${String(20 - i).padStart(2, "0")}T080000Z-${i + 1}.txt`
+    );
+
+    beforeEach(() => {
+      mockedApi.listCrashReports.mockResolvedValue(LOCAL.map((name) => ({ name, size: 1024 })));
+    });
+
+    async function openList() {
+      await act(async () => {
+        root.render(<CrashReportViewer />);
+      });
+      await act(async () => {
+        openLocalCrashReports();
+      });
+    }
+
+    it("lists every report on this computer, in the agent list's rows", async () => {
+      await openList();
+      expect(document.querySelector(".ui-modal__title")?.textContent).toBe(
+        "Crash reports — This computer"
+      );
+      expect(byTestId("local-crash-reports-summary")?.textContent).toBe(
+        "7 crash reports on this computer. Nothing was sent anywhere."
+      );
+      for (const r of LOCAL) {
+        expect(byTestId(`local-crash-report-view-${r}`)?.textContent, r).toBe("View report");
+      }
+      // The same rows as an agent's list and Settings (#9170).
+      expect(document.querySelectorAll(".crash-reports__row")).toHaveLength(7);
+      expect(byTestId("crash-report-viewer-copy")).toBeNull();
+    });
+
+    it("views a report from the list and goes back to the list on Close", async () => {
+      await openList();
+      await act(async () => {
+        byTestId(`local-crash-report-view-${LOCAL[6]}`)?.click();
+      });
+      expect(mockedApi.readCrashReport).toHaveBeenCalledWith(LOCAL[6]);
+      expect(byTestId("crash-report-viewer-text")?.textContent).toContain("message: boom");
+      await act(async () => {
+        byTestId("crash-report-viewer-close")?.click();
+      });
+      expect(byTestId("local-crash-reports")).not.toBeNull();
+      await act(async () => {
+        byTestId("crash-report-viewer-close")?.click();
+      });
+      expect(byTestId("crash-report-viewer")).toBeNull();
+      expect(useDiagnosticsDialogStore.getState().viewedLocalReports).toBe(false);
+    });
+
+    it("says so when termiHub has not crashed", async () => {
+      mockedApi.listCrashReports.mockResolvedValue([]);
+      await openList();
+      expect(byTestId("local-crash-reports-summary")?.textContent).toBe(
+        "No crash reports. termiHub has not crashed on this computer."
+      );
+    });
+
+    it("says why the listing failed, and retries it", async () => {
+      mockedApi.listCrashReports.mockRejectedValueOnce(new Error("no log directory"));
+      await openList();
+      expect(byTestId("local-crash-reports-error")?.textContent).toContain(
+        "Couldn't list the crash reports on this computer: no log directory"
+      );
+      await act(async () => {
+        byTestId("local-crash-reports-retry")?.click();
+      });
+      expect(byTestId(`local-crash-report-view-${LOCAL[0]}`)).not.toBeNull();
+    });
+
+    it("leaves the local list behind when an agent's list opens", async () => {
+      mockedApi.listAgentCrashReports.mockResolvedValue([]);
+      await openList();
+      await act(async () => {
+        openAgentCrashReports("agent-a");
+      });
+      expect(useDiagnosticsDialogStore.getState().viewedLocalReports).toBe(false);
+      expect(document.querySelector(".ui-modal__title")?.textContent).toBe(
+        "Crash reports — Build box"
+      );
+    });
+  });
+
   describe("Copy and Report a problem (#7020)", () => {
     async function view(text: string) {
       mockedApi.readCrashReport.mockResolvedValue(text);
@@ -296,6 +389,37 @@ describe("CrashReportViewer", () => {
       });
       expect(useDiagnosticsDialogStore.getState().viewedReport).toBeNull();
       expect(useReportProblemStore.getState().open).toBe(true);
+    });
+
+    it("passes the shown report into the report (#10197)", async () => {
+      await view("termiHub crash report\nmessage: boom");
+      await act(async () => {
+        byTestId("crash-report-viewer-report")!.click();
+      });
+      expect(useReportProblemStore.getState().crash).toEqual({
+        name: "crash-1.txt",
+        text: "termiHub crash report\nmessage: boom",
+        agentName: null,
+      });
+    });
+
+    it("names the agent of an agent's report it passes on (#10197)", async () => {
+      await act(async () => {
+        root.render(<CrashReportViewer />);
+      });
+      await act(async () => {
+        useDiagnosticsDialogStore
+          .getState()
+          .setViewedAgentReport({ agentId: "agent-a", name: "crash-2.txt" });
+      });
+      await act(async () => {
+        byTestId("crash-report-viewer-report")!.click();
+      });
+      expect(useReportProblemStore.getState().crash).toEqual({
+        name: "crash-2.txt",
+        text: "termihub-agent crash report\nmessage: oops",
+        agentName: "Build box",
+      });
     });
   });
 });

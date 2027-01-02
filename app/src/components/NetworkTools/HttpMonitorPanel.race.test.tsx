@@ -16,12 +16,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { networkHttpMonitorStart, onHttpMonitorCheck } from "@/services/networkApi";
-import type { HttpCheckResult } from "@/types/network";
+import type { HttpCheckResult, HttpMonitorCreated } from "@/types/network";
 import { HttpMonitorPanel } from "./HttpMonitorPanel";
 import { withTooltip } from "@/test/tooltip";
 
 vi.mock("@/services/networkApi", () => ({
-  networkHttpMonitorStart: vi.fn(() => Promise.resolve("mon-1")),
+  networkHttpMonitorStart: vi.fn(() =>
+    Promise.resolve({ monitorId: "mon-1", started: true, reason: null })
+  ),
   networkHttpMonitorStop: vi.fn(() => Promise.resolve()),
   networkHttpMonitorList: vi.fn(() => Promise.resolve([])),
   onHttpMonitorCheck: vi.fn(() => Promise.resolve(() => {})),
@@ -130,10 +132,10 @@ describe("HttpMonitorPanel — first-check race", () => {
     // the default 30s interval, a dropped first check leaves the panel blank well
     // past any reasonable wait. Reproduce it by holding the start promise pending
     // while the first check is emitted, then resolving it.
-    let resolveStart!: (id: string) => void;
+    let resolveStart!: (created: HttpMonitorCreated) => void;
     vi.mocked(networkHttpMonitorStart).mockImplementationOnce(
       () =>
-        new Promise<string>((res) => {
+        new Promise<HttpMonitorCreated>((res) => {
           resolveStart = res;
         })
     );
@@ -156,7 +158,7 @@ describe("HttpMonitorPanel — first-check race", () => {
 
     // Now start resolves with the monitor id.
     await act(async () => {
-      resolveStart("mon-1");
+      resolveStart({ monitorId: "mon-1", started: true, reason: null });
     });
     await flush();
 

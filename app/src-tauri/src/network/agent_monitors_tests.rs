@@ -215,8 +215,10 @@ fn a_monitor_set_to_an_agent_stays_there_after_a_restart_and_is_not_checked_here
         let mut config = on_edge("m");
         config.host = ServiceHost::default();
         // Started from the panel with the agent chosen; no agent to reach here.
-        let started = first.start_http_monitor(config, RunLocation::Agent("edge".into()));
-        assert!(started.is_err(), "not started anywhere else");
+        let created = first
+            .start_http_monitor(config, RunLocation::Agent("edge".into()))
+            .expect("saved, though not started");
+        assert!(!created.started, "not started anywhere else");
     }
     let second = manager(dir.path());
     assert!(second.agent_monitors.has("m"), "listed on its agent");
@@ -246,6 +248,33 @@ fn a_monitor_set_to_an_agent_stays_there_after_a_restart_and_is_not_checked_here
         second.http_monitors.lock().unwrap().is_empty(),
         "nothing checks from this computer"
     );
+}
+
+#[test]
+fn a_new_monitor_its_agent_refuses_is_saved_once_and_says_why() {
+    // #10199: the agent is not connected, so the start is refused. The monitor
+    // is saved and listed all the same, so the create says so and returns its
+    // id: the panel opens it instead of offering a Retry that saves a copy.
+    let dir = tempfile::tempdir().unwrap();
+    let manager = manager(dir.path());
+    let mut config = on_edge("m");
+    config.host = ServiceHost::default();
+    let created = manager
+        .start_http_monitor(config, RunLocation::Agent("edge".into()))
+        .expect("a refused start still saved the monitor");
+    assert_eq!(created.monitor_id, "m");
+    assert!(!created.started);
+    let reason = created.reason.expect("the refusal says why");
+    assert!(reason.contains("not connected"), "{reason}");
+    assert!(!reason.starts_with("Network error"), "{reason}");
+    assert_eq!(
+        manager.load_persisted_monitor_configs().len(),
+        1,
+        "saved once"
+    );
+    let listed = manager.list_http_monitors();
+    assert_eq!(listed.len(), 1, "listed once");
+    assert_eq!(listed[0].reason.as_deref(), Some(reason.as_str()));
 }
 
 #[test]

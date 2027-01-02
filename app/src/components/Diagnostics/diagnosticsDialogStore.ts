@@ -33,6 +33,11 @@ interface DiagnosticsDialogState {
    */
   viewedAgentReportsOf: string | null;
   /**
+   * Whether the viewer shows this computer's crash-report list (#10198). A
+   * report opened from that list returns to it when closed.
+   */
+  viewedLocalReports: boolean;
+  /**
    * Who opened the export and wants to hear how it ended, or `null`. Report a
    * problem uses it to come back after the export (#7020).
    */
@@ -41,7 +46,10 @@ interface DiagnosticsDialogState {
   setExportOpen: (open: boolean) => void;
   /** Close the export dialog and tell {@link onExportDone} how it ended. */
   finishExport: (result: DiagnosticsExportResult | null) => void;
-  /** Open the viewer on a report (`null` closes it). */
+  /**
+   * Open the viewer on a local report (`null` closes the viewer, lists too). A
+   * report opened while this computer's list is open keeps the list to return to.
+   */
   setViewedReport: (name: string | null) => void;
   /**
    * Open the viewer on a remote agent's report. `null` closes it, back to the
@@ -50,6 +58,8 @@ interface DiagnosticsDialogState {
   setViewedAgentReport: (report: ViewedAgentReport | null) => void;
   /** Open the viewer on an agent's list of crash reports (`null` closes it, #9170). */
   setViewedAgentReportsOf: (agentId: string | null) => void;
+  /** Open the viewer on this computer's list of crash reports (`false` closes it, #10198). */
+  setViewedLocalReports: (open: boolean) => void;
 }
 
 export const useDiagnosticsDialogStore = create<DiagnosticsDialogState>((set, get) => ({
@@ -57,6 +67,7 @@ export const useDiagnosticsDialogStore = create<DiagnosticsDialogState>((set, ge
   viewedReport: null,
   viewedAgentReport: null,
   viewedAgentReportsOf: null,
+  viewedLocalReports: false,
   onExportDone: null,
   setExportOpen: (exportOpen) => {
     if (exportOpen) set({ exportOpen });
@@ -68,11 +79,17 @@ export const useDiagnosticsDialogStore = create<DiagnosticsDialogState>((set, ge
     done?.(result);
   },
   setViewedReport: (viewedReport) =>
-    set({ viewedReport, viewedAgentReport: null, viewedAgentReportsOf: null }),
+    set((s) => ({
+      viewedReport,
+      viewedAgentReport: null,
+      viewedAgentReportsOf: null,
+      viewedLocalReports: viewedReport !== null && s.viewedLocalReports,
+    })),
   setViewedAgentReport: (viewedAgentReport) =>
     set((s) => ({
       viewedAgentReport,
       viewedReport: null,
+      viewedLocalReports: false,
       // A report of another agent leaves this agent's list behind.
       viewedAgentReportsOf:
         viewedAgentReport && viewedAgentReport.agentId !== s.viewedAgentReportsOf
@@ -80,7 +97,19 @@ export const useDiagnosticsDialogStore = create<DiagnosticsDialogState>((set, ge
           : s.viewedAgentReportsOf,
     })),
   setViewedAgentReportsOf: (viewedAgentReportsOf) =>
-    set({ viewedAgentReportsOf, viewedAgentReport: null, viewedReport: null }),
+    set({
+      viewedAgentReportsOf,
+      viewedAgentReport: null,
+      viewedReport: null,
+      viewedLocalReports: false,
+    }),
+  setViewedLocalReports: (viewedLocalReports) =>
+    set({
+      viewedLocalReports,
+      viewedReport: null,
+      viewedAgentReport: null,
+      viewedAgentReportsOf: null,
+    }),
 }));
 
 /**
@@ -89,6 +118,15 @@ export const useDiagnosticsDialogStore = create<DiagnosticsDialogState>((set, ge
  */
 export function openAgentCrashReports(agentId: string): void {
   useDiagnosticsDialogStore.getState().setViewedAgentReportsOf(agentId);
+}
+
+/**
+ * Open this computer's crash reports (#10198): the gear menu's Help group's and
+ * the palette's "Crash reports…", and Settings' Show all, so every report
+ * termiHub keeps is reachable, as an agent's are (#9170).
+ */
+export function openLocalCrashReports(): void {
+  useDiagnosticsDialogStore.getState().setViewedLocalReports(true);
 }
 
 /**

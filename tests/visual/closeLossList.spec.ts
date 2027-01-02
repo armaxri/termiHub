@@ -14,6 +14,9 @@
  * - Closing several tabs: the same rows, Save on each editor, and Cancel, the
  *   red close and "Save all and close" on one row. A save that failed offers
  *   "Show editor" on its row (#9231).
+ * - Closing one tab with unsaved edits by its X (#10160): the same list with
+ *   the one editor row, and Cancel, the red "Discard changes" and "Save and
+ *   close" on one row, in dark and light.
  *
  * Screenshots land in `test-results/screens/close-loss/`.
  *
@@ -27,6 +30,7 @@ import { expect, test, type Locator, type Page } from "./visualTest";
 import type { CloseLossRows, WindowCloseRequest } from "@/types/window";
 
 import type { VisualHandle } from "./harness/visualHandle";
+import { parkPointer } from "./parkPointer";
 import { SCREENS } from "./surfaces";
 
 declare global {
@@ -47,11 +51,11 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
-async function boot(page: Page): Promise<void> {
+async function boot(page: Page, theme = "dark"): Promise<void> {
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator(id("sidebar")).waitFor();
-  await page.evaluate(() => window.__visual.applyTheme("dark"));
+  await page.evaluate((t) => window.__visual.applyTheme(t), theme);
 }
 
 /** Set a store field (a pending close request) and wait for its dialog. */
@@ -370,5 +374,49 @@ for (const [width, height] of [
       }
       await page.screenshot({ path: join(DIR, `close-tabs--${width}x${height}.png`) });
     });
+
+    for (const theme of ["dark", "light"] as const) {
+      test(`one unsaved tab by its X: Discard changes and Save and close (#10160), ${theme}`, async ({
+        page,
+      }) => {
+        await boot(page, theme);
+        // A tab with unsaved edits whose content shows no prompt of its own, so
+        // the tab strip asks in the shared loss list (see routeDirtyTabClose).
+        const tabId = await page.evaluate(() => {
+          const state = window.__visual.store.getState();
+          const local = { type: "local", config: {} };
+          state.addTab("build", "local", local, { contentType: "terminal" });
+          const notes = state.addTab("notes", "local", local, {
+            contentType: "terminal",
+          }) as string;
+          state.setEditorDirty(notes, true);
+          return notes;
+        });
+        await page.locator(id(`tab-close-${tabId}`)).click();
+        const dialog = page.locator(id("unsaved-editor-close-dialog"));
+        await dialog.waitFor();
+        await expect(dialog).toContainText("Unsaved changes");
+        await expect(dialog).toContainText("Closing loses what's marked below.");
+        await expect(dialog.locator(id("close-loss-editor-row"))).toHaveCount(1);
+        await expect(dialog.locator(id("close-loss-editor-row"))).toContainText("notes");
+        await expect(dialog.locator(id("close-loss-save"))).toHaveCount(1);
+        await expect(page.locator(id("confirm-dialog-alternate"))).toHaveText("Discard changes");
+        await expect(page.locator(id("confirm-dialog-confirm"))).toHaveText("Save and close");
+        await expectOneRow(
+          page,
+          [
+            page.locator(id("confirm-dialog-cancel")),
+            page.locator(id("confirm-dialog-alternate")),
+            page.locator(id("confirm-dialog-confirm")),
+          ],
+          width
+        );
+        await parkPointer(page);
+        await settle(page);
+        await page.screenshot({
+          path: join(DIR, `close-unsaved-tab--${width}x${height}--${theme}.png`),
+        });
+      });
+    }
   });
 }

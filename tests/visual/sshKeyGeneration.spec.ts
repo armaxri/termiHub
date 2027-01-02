@@ -144,9 +144,14 @@ for (const win of CAPTURE_WINDOWS) {
         await page.locator(`${EDITOR} [data-testid$=key-path-generate]`).click();
         await expect(page.locator(id("generate-ssh-key-path"))).toHaveValue(KEY);
         await page.locator(id("generate-ssh-key-submit")).click();
-        await expect(page.locator(id("generate-ssh-key-error"))).toContainText(
+        // The refusal is the Key file field's own error (#10166), with focus on it.
+        const keyFile = page.locator(id("generate-ssh-key-path"));
+        await expect(keyFile).toHaveAttribute("aria-invalid", "true");
+        await expect(keyFile).toBeFocused();
+        await expect(page.locator("#generate-ssh-key-form")).toContainText(
           "termiHub never overwrites a key"
         );
+        await expect(page.locator(id("generate-ssh-key-error"))).toHaveCount(0);
         await expect(page.locator(id("generate-ssh-key-public"))).toHaveCount(0);
         await restPointer(page);
         await CAPTURES.shoot(page, "generate-file-exists", win, theme, DIALOG);

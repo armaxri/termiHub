@@ -30,6 +30,8 @@ export const CLOSED_TAB_LIMIT = 20;
 export interface UnreopenableClosedTab {
   title: string;
   unreopenable: true;
+  /** Why it cannot come back (#10178), from {@link cannotReopenReason}. */
+  why?: string;
 }
 
 /** One remembered close. */
@@ -49,9 +51,29 @@ export function reopenTabLabel(title: string): string {
   return `Reopen “${title}”`;
 }
 
-/** Why a closed tab did not come back (#9149): its kind cannot be opened again. */
-export function cannotReopenMessage(title: string): string {
-  return `“${title}” can't be reopened`;
+/**
+ * Why a closed tab did not come back (#9149): its kind cannot be opened again.
+ * With `why` (#10178) it says the reason too: "“Output” can't be reopened: it
+ * had no file to open again".
+ */
+export function cannotReopenMessage(title: string, why?: string): string {
+  return why ? `“${title}” can't be reopened: ${why}` : `“${title}” can't be reopened`;
+}
+
+/**
+ * Why a closed tab of `tab`'s kind cannot come back (#10178): a scratch buffer
+ * or unsaved editor had no file, a remote file's session is gone, and any
+ * other kind holds nothing to open again.
+ */
+export function cannotReopenReason(tab: ClosedTabSource): string {
+  if (tab.contentType === "editor") {
+    const meta = tab.editorMeta;
+    if (meta?.filePath && meta.isRemote && !meta.scratch) {
+      return "the session its file came from is gone";
+    }
+    return "it had no file to open again";
+  }
+  return "it holds nothing to open again";
 }
 
 /** Why a closed background session's tab did not come back (#10158): the session stopped. */
@@ -71,15 +93,15 @@ export function setBackgroundSessionCheck(check: (session: BackgroundSessionRef)
 }
 
 /**
- * Why Reopen cannot bring `entry` back (#10159): "“x” can't be reopened" for a
- * marker, "“x” is no longer running" for a background session's tab whose
+ * Why Reopen cannot bring `entry` back (#10159): "“x” can't be reopened: <why>"
+ * for a marker (#10178), "“x” is no longer running" for a background session's tab whose
  * session stopped (#10158), `null` for a tab that comes back or for no close
  * at all. Every entry point greys itself with it instead of offering a click
  * that only says so.
  */
 export function reopenUnavailableReason(entry: ClosedTabEntry | null): string | null {
   if (!entry) return null;
-  if (isUnreopenable(entry)) return cannotReopenMessage(entry.title);
+  if (isUnreopenable(entry)) return cannotReopenMessage(entry.title, entry.why);
   if (entry.background && !backgroundSessionRuns(entry.background)) {
     return backgroundSessionEndedMessage(entry.title);
   }
@@ -124,7 +146,9 @@ export function recordTabClose(
     push(payload);
     return;
   }
-  if (cannotReopen(tab)) push({ title: tab.title, unreopenable: true });
+  if (cannotReopen(tab)) {
+    push({ title: tab.title, unreopenable: true, why: cannotReopenReason(tab) });
+  }
 }
 
 /** Whether there is a close to answer: a tab to reopen, or one that cannot be. */

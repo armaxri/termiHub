@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   crashReportBuild,
+  crashReportCause,
   crashReportLabel,
   crashReportMeta,
   crashReportTime,
@@ -69,5 +70,41 @@ describe("crashReportMeta (#8573)", () => {
       "Version 0.1.0 · build 1a2b3c4d5 · macos (unix, aarch64)"
     );
     expect(crashReportBuild(crashReportMeta("x.txt", null))).toBeNull();
+  });
+});
+
+describe("crashReportCause (#10197)", () => {
+  const FULL = [
+    "termiHub crash report",
+    "=====================",
+    "version:   0.1.0",
+    "thread:    main",
+    "location:  src/lib.rs:42:9",
+    "image:     unknown",
+    "",
+    "message:",
+    "called `Option::unwrap()` on a `None` value",
+    "",
+    "backtrace:",
+    "   0: termihub::main",
+  ].join("\n");
+
+  it("reads where the crash happened and its message", () => {
+    expect(crashReportCause(FULL)).toEqual({
+      location: "src/lib.rs:42:9",
+      message: "called `Option::unwrap()` on a `None` value",
+    });
+  });
+
+  it("keeps a long message short", () => {
+    const long = ["message:", ...Array.from({ length: 20 }, (_, i) => `line ${i}`), ""].join("\n");
+    const message = crashReportCause(long).message ?? "";
+    expect(message.split("\n").length).toBeLessThanOrEqual(6);
+    expect(message).toContain("line 0");
+    expect(message.endsWith("…")).toBe(true);
+  });
+
+  it("says nothing it does not know", () => {
+    expect(crashReportCause("location:  unknown\n")).toEqual({ location: null, message: null });
   });
 });

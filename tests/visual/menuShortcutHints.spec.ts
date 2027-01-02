@@ -21,6 +21,7 @@ declare global {
   }
 }
 
+const SHOTS = join(SCREENS, "menu-shortcut-hints");
 const CONNECTION = "hints-web01";
 const SCENARIO: VisualScenario = {
   populated: true,
@@ -48,13 +49,13 @@ async function settle(page: Page): Promise<void> {
 const shortcut = (page: Page, testId: string) =>
   page.locator(`[data-testid="${testId}"] .ui-menu__shortcut`);
 
-async function boot(page: Page): Promise<void> {
+async function boot(page: Page, theme = "dark"): Promise<void> {
   await page.addInitScript((s) => {
     window.__VISUAL_SCENARIO__ = s;
   }, SCENARIO);
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
-  await page.evaluate(() => window.__visual.applyTheme("dark"));
+  await page.evaluate((t) => window.__visual.applyTheme(t), theme);
   await page.locator(`[data-testid="connection-item-${CONNECTION}"]`).waitFor();
   await settle(page);
 }
@@ -127,38 +128,41 @@ test("the tab menu offers Reopen closed tab with its key after a close (#9149)",
   await expect(page.locator("[role=tab]", { hasText: "logs" })).toHaveCount(1);
 });
 
+/**
+ * Open three tabs, close "logs" (and a scratch buffer after it when `scratch`),
+ * and open the menu of "build".
+ */
+async function openMenuAfter(page: Page, scratch: boolean, theme = "dark"): Promise<void> {
+  await boot(page, theme);
+  const build = await page.evaluate((withScratch) => {
+    const store = window.__visual.store;
+    const local = { type: "local", config: {} };
+    const made = ["api", "build", "logs"].map(
+      (title) =>
+        store.getState().addTab(title, "local", local, { contentType: "terminal" }) as string
+    );
+    const panelId = (store.getState().getAllPanels() as { id: string }[])[0].id;
+    store.getState().closeTab(made[2], panelId);
+    if (withScratch) {
+      // A scratch buffer cannot come back: its close leaves a marker on top.
+      store.getState().openScratchEditorTab("Output", "output.txt", "captured");
+      const panels = store.getState().getAllPanels() as {
+        id: string;
+        tabs: { id: string; title: string }[];
+      }[];
+      const home = panels.find((p) => p.tabs.some((t) => t.title === "Output"))!;
+      const output = home.tabs.find((t) => t.title === "Output")!;
+      store.getState().closeTab(output.id, home.id);
+    }
+    return made[1];
+  }, scratch);
+  await page.locator(`[data-testid="tab-${build}"]`).click({ button: "right" });
+  await page.locator("[data-testid=tab-context-reopen-closed]").waitFor();
+  await parkPointer(page);
+}
+
 test.describe("at 800x600 (#10159)", () => {
   test.use({ viewport: { width: 800, height: 600 } });
-
-  /** Open three tabs, run `close` on the store, and open the menu of "build". */
-  async function openMenuAfter(page: Page, scratch: boolean): Promise<void> {
-    await boot(page);
-    const build = await page.evaluate((withScratch) => {
-      const store = window.__visual.store;
-      const local = { type: "local", config: {} };
-      const made = ["api", "build", "logs"].map(
-        (title) =>
-          store.getState().addTab(title, "local", local, { contentType: "terminal" }) as string
-      );
-      const panelId = (store.getState().getAllPanels() as { id: string }[])[0].id;
-      store.getState().closeTab(made[2], panelId);
-      if (withScratch) {
-        // A scratch buffer cannot come back: its close leaves a marker on top.
-        store.getState().openScratchEditorTab("Output", "output.txt", "captured");
-        const panels = store.getState().getAllPanels() as {
-          id: string;
-          tabs: { id: string; title: string }[];
-        }[];
-        const home = panels.find((p) => p.tabs.some((t) => t.title === "Output"))!;
-        const output = home.tabs.find((t) => t.title === "Output")!;
-        store.getState().closeTab(output.id, home.id);
-      }
-      return made[1];
-    }, scratch);
-    await page.locator(`[data-testid="tab-${build}"]`).click({ button: "right" });
-    await page.locator("[data-testid=tab-context-reopen-closed]").waitFor();
-    await parkPointer(page);
-  }
 
   test("the tab menu names the tab Reopen brings back", async ({ page }) => {
     await openMenuAfter(page, false);
@@ -175,13 +179,56 @@ test.describe("at 800x600 (#10159)", () => {
     const item = page.locator("[data-testid=tab-context-reopen-closed]");
     await expect(item).toContainText("Reopen “Output”");
     await expect(item).toHaveAttribute("aria-disabled", "true");
-    await expect(item).toHaveAccessibleDescription(/“Output” can't be reopened/);
+    await expect(item).toHaveAccessibleDescription(
+      /“Output” can't be reopened: it had no file to open again/
+    );
+    await expect(item.locator(".ui-menu__description")).toBeVisible();
     // The row keeps its place in the close group.
     const close = await menuLabelLeft(page, "tab-context-close");
     expect(await menuLabelLeft(page, "tab-context-reopen-closed")).toBeCloseTo(close, 0);
     await shoot(page, "tab-menu-reopen-unavailable--800x600");
   });
 });
+
+/**
+ * The newest close cannot come back (#10160): the whole window with the tab
+ * menu's greyed Reopen, then the "can't be reopened" toast its key shows, at
+ * the default and the minimum window, in dark and light.
+ */
+for (const win of [
+  { width: 1280, height: 800 },
+  { width: 800, height: 600 },
+] as const) {
+  for (const theme of ["dark", "light"] as const) {
+    const tag = `${win.width}x${win.height}--${theme}`;
+
+    test.describe(`reopen unavailable at ${tag}`, () => {
+      test.use({ viewport: win });
+
+      test("the menu greys Reopen and the key says why in a toast", async ({ page }) => {
+        await openMenuAfter(page, true, theme);
+        const item = page.locator("[data-testid=tab-context-reopen-closed]");
+        await expect(item).toHaveAttribute("aria-disabled", "true");
+        await settle(page);
+        await page.screenshot({ path: join(SHOTS, `reopen-unavailable-menu--${tag}.png`) });
+
+        await page.keyboard.press("Escape");
+        await expect(page.locator("[role=menu]")).toHaveCount(0);
+        await page.keyboard.press("Alt+Shift+T");
+        const toast = page.locator("[data-testid=reopen-tab-unavailable]");
+        await toast.waitFor();
+        // It says why, and what the next press brings back (#10178).
+        await expect(toast).toContainText(
+          "“Output” can't be reopened: it had no file to open again"
+        );
+        await expect(toast).toContainText(/again to reopen “logs”/);
+        await parkPointer(page);
+        await settle(page);
+        await page.screenshot({ path: join(SHOTS, `reopen-unavailable-toast--${tag}.png`) });
+      });
+    });
+  }
+}
 
 test("the tab-group chip menu shows the tab menu's icons and keys (#8362)", async ({ page }) => {
   await boot(page);

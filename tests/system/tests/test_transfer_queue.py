@@ -43,6 +43,7 @@ panel; the injected suite pins the per-state behaviour the issue enumerates.
 from __future__ import annotations
 
 import sys
+from typing import Optional
 
 import pytest
 
@@ -57,6 +58,7 @@ from termihub_harness import (
     SystemTest,
     TabsUi,
     TerminalUi,
+    read_os_clipboard,
     unique_name,
 )
 
@@ -82,6 +84,24 @@ CLEAR_FINISHED = "transfer-clear-finished"
 CANCEL_ALL = "transfer-cancel-all"
 CANCEL_ALL_CONFIRM = "transfer-cancel-all-dialog-confirm"
 MINIMIZE = "transfer-minimize"
+# The transfer row menu (#10183): the shared RowMenu on every row.
+ROW_MORE = "transfer-row-more"
+ROW_MENU = "transfer-row-menu"
+ROW_MENU_DROPDOWN = "transfer-row-menu-dropdown"
+ROW_REASON = "transfer-row-reason"
+MENU_PAUSE = "transfer-menu-pause"
+MENU_RETRY = "transfer-menu-retry"
+MENU_CANCEL = "transfer-menu-cancel"
+MENU_REMOVE = "transfer-menu-remove"
+MENU_REVEAL = "transfer-menu-reveal-file-browser"
+MENU_REVEAL_DOWNLOAD = "transfer-menu-reveal-download"
+MENU_COPY_ERROR = "transfer-menu-copy-error"
+MENU_COPY_SOURCE = "transfer-menu-copy-source"
+MENU_COPY_DESTINATION = "transfer-menu-copy-destination"
+# The roving trees the rows live in: the panel's and Open connections' (#9406).
+PANEL_LIST = "transfer-queue-list"
+OC_LIST = "open-connections-transfers"
+OC_SECTION = "open-connections-transfers-section"
 
 
 def progress(**overrides) -> dict:
@@ -169,6 +189,84 @@ class TransferQueueReads(ProjectionHarness):
         )
 
 
+class TransferRowMenuUi(TransferQueueReads):
+    """Open a transfer row's menu the three ways #10183 gives it.
+
+    The bridge picks the first *shown* element of a testid, and every row of a
+    list carries the same ``transfer-row`` / ``transfer-row-more`` ids, so these
+    helpers act on the first row shown: the callers keep one row on screen.
+    """
+
+    def open_row_menu_by_right_click(self) -> None:
+        """Right-click the row: the right-click menu opens."""
+        self.driver.close_menus()
+        self.driver.context_menu(ROW)
+        self.wait(
+            lambda: self.driver.exists(ROW_MENU), what="the row's right-click menu"
+        )
+
+    def open_row_menu_by_more(self) -> None:
+        """Click the row's hover "…": the same items open as a dropdown."""
+        self.driver.close_menus()
+        self.driver.click(ROW_MORE)
+        self.wait(
+            lambda: self.driver.exists(ROW_MENU_DROPDOWN), what="the row's … menu"
+        )
+
+    def focused_testid(self) -> Optional[str]:
+        """The ``data-testid`` nearest the focused element.
+
+        As in ``test_tree_row_keys``: a bare Shift keydown (no row acts on it)
+        lands on the focused element, and the input probe says where. A focused
+        row has no testid of its own, so it reads as its list's.
+        """
+        self.driver.os_input_probe(reset=True)
+        self.driver.press_key("Shift")
+        events = self.driver.os_input_probe()["events"]
+        keydowns = [
+            e for e in events if e.get("type") == "keydown" and e.get("key") == "Shift"
+        ]
+        return keydowns[-1].get("testId") if keydowns else None
+
+    def open_row_menu_by_key(self, list_testid: str, control: str = REMOVE) -> None:
+        """Focus the row, then press Shift+F10: the right-click menu opens.
+
+        The row (a roving tree item) carries no testid, so focus reaches it the
+        keyboard's way (#9404): Left on one of its controls walks back along
+        them to the row itself, which then reads as the list (``list_testid``).
+        """
+        self.driver.close_menus()
+        self.driver.press_key("ArrowLeft", control)
+        seen: list[Optional[str]] = []
+        for _ in range(8):
+            seen.append(self.focused_testid())
+            if seen[-1] == list_testid:
+                break
+            self.driver.press_key("ArrowLeft")
+        else:
+            raise AssertionError(f"focus never reached the row; it was on {seen}")
+        self.driver.press_key("F10", shift=True)
+        self.wait(
+            lambda: self.driver.exists(ROW_MENU), what="the row's menu on Shift+F10"
+        )
+
+    def wait_for_clipboard(self, accept, *, what: str) -> str:
+        """Wait until the OS clipboard's text passes ``accept``; return it."""
+        seen: list[Optional[str]] = []
+
+        def landed() -> bool:
+            seen.append(read_os_clipboard())
+            return seen[-1] is not None and bool(accept(seen[-1]))
+
+        try:
+            self.wait(landed, what=what, timeout=10.0)
+        except AssertionError as exc:
+            raise AssertionError(
+                f"{exc}; the clipboard holds {seen[-1] if seen else None!r}"
+            ) from None
+        return seen[-1] or ""
+
+
 @pytest.mark.usefixtures("ssh_password_fixtures")
 @pytest.mark.native_sshd
 class TestTransferQueueLiveTransfer(
@@ -179,7 +277,7 @@ class TestTransferQueueLiveTransfer(
     PasswordPromptUi,
     SshUi,
     FilesUi,
-    TransferQueueReads,
+    TransferRowMenuUi,
     SystemTest,
 ):
     """The panel populated by a **real** SFTP transfer over the SSH fixture.
@@ -400,6 +498,54 @@ class TestTransferQueueLiveTransfer(
         # Empty queue ⇒ the panel renders nothing at all.
         self.wait(lambda: not self.driver.exists(QUEUE), what="the panel to unmount")
 
+    def test_row_menu_reveals_a_finished_upload_in_the_file_browser(self):
+        """The finished row's menu shows the file where it landed (#10183, #10191).
+
+        The paste is an upload into the SSH session, so its completed row's menu
+        offers **Reveal in file browser**: the file browser opens the remote
+        folder with the file selected. The browser is walked away first, so only
+        the reveal brings it back. Right-click and Shift+F10 both open the menu.
+        """
+        name, dest, source_dir = self.paste_a_file()
+        target = f"{source_dir.rstrip('/')}/{dest}"
+        self.wait(
+            lambda: not self.driver.exists(QUEUE),
+            what="the panel to collapse once the transfer completed",
+        )
+        self.restore_panel()
+
+        for open_menu in (
+            self.open_row_menu_by_right_click,
+            lambda: self.open_row_menu_by_key(PANEL_LIST),
+        ):
+            self.restore_panel()
+            self.navigate_up()
+            assert self.file_browser_path().rstrip("/") == source_dir.rstrip("/")
+
+            open_menu()
+            # A completed upload: Reveal, the destination path and Remove; nothing
+            # to pause, cancel or retry, no error and no local file to show.
+            assert self.driver.exists(MENU_REVEAL)
+            assert self.driver.get_attribute(MENU_REVEAL, "aria-disabled") != "true"
+            assert self.driver.exists(MENU_COPY_DESTINATION)
+            assert self.driver.exists(MENU_REMOVE)
+            for absent in (MENU_PAUSE, MENU_CANCEL, MENU_RETRY, MENU_COPY_ERROR):
+                assert not self.driver.exists(absent), f"{absent} on a finished upload"
+            self.driver.click(MENU_REVEAL)
+
+            self.wait(
+                lambda: self.file_browser_path().rstrip("/") == target,
+                what=f"the file browser to show {target!r}",
+            )
+            self.wait_for_file_row(name)
+            self.wait(
+                lambda: (
+                    self.driver.get_attribute(f"file-row-{name}", "aria-selected")
+                    == "true"
+                ),
+                what=f"{name!r} to be selected in the file browser",
+            )
+
 
 class TestTransferQueuePanel(TransferQueueReads, SystemTest):
     """Per-state panel behaviour, driven deterministically through ``emitEvent``.
@@ -619,3 +765,173 @@ class TestTransferQueuePanel(TransferQueueReads, SystemTest):
         self.wait(lambda: self.driver.exists(QUEUE), what="the panel to restore")
         assert not self.driver.exists(QUEUE_INDICATOR)
         assert self.driver.get_text(ROW_STATUS) == "done"
+
+
+class TestTransferRowMenu(TransferRowMenuUi, SystemTest):
+    """The transfer row menu (#10183) on rows injected through ``transfer.progress``.
+
+    As in :class:`TestTransferQueuePanel`, the rows come from the intent the
+    backend fold parses, so the real region, panel and menu run and no container
+    is needed. The menu's clipboard items are read back from the OS clipboard.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _start_clean(self):
+        """No open menu or dialog, an empty queue and the panel expanded."""
+        self.driver.close_menus()
+        self.dismiss_modals()
+        self.projection_dispatch_intent(
+            "transfer.replace", {"queue": {}, "minimized": False}
+        )
+        self.wait_for_queue_size(0)
+        yield
+        self.driver.close_menus()
+        self.dismiss_modals()
+
+    def reset_before_rerun(self) -> None:
+        self.driver.close_menus()
+        self.dismiss_modals()
+
+    def inject(self, **overrides) -> str:
+        """Put one row into the ``transfers`` region; wait for it to show."""
+        self.projection_dispatch_intent(
+            "transfer.progress", {"progress": progress(**overrides)}
+        )
+        transfer_id = overrides.get("transferId", "t-1")
+        self.wait_for_queue(
+            lambda rows: any(r["id"] == transfer_id for r in rows),
+            what=f"transfer {transfer_id} in the queue",
+        )
+        return transfer_id
+
+    def inject_failure(self) -> str:
+        """A failed download, denied by the server, with a path of its own; the
+        remote path the row names (the menu's Copy source path)."""
+        name = f"denied-{unique_name('trm')}.csv"
+        path = f"/uploads/{name}"
+        self.inject(
+            fileName=name,
+            path=path,
+            phase="error",
+            state="failed",
+            message=f"Permission denied: {path}",
+        )
+        self.wait(
+            lambda: self.driver.exists(ROW_REASON), what="the failed row's reason"
+        )
+        return path
+
+    def copy_error_and_read(self, path: str) -> str:
+        """Choose Copy error in the open menu; the clipboard then holds the row's
+        reason (and the engine's words behind it, which name ``path``)."""
+        shown = self.driver.get_text(ROW_REASON).rstrip("…").strip()
+        assert shown, "the failed row shows no reason"
+        self.driver.click(MENU_COPY_ERROR)
+        return self.wait_for_clipboard(
+            lambda text: text.startswith(shown) and path in text,
+            what="the row's error on the clipboard",
+        )
+
+    def test_failed_row_menu_copies_the_source_path_and_the_error(self):
+        """A failed row's menu: Retry, Copy error, Copy source path, Remove."""
+        path = self.inject_failure()
+
+        self.open_row_menu_by_right_click()
+        for present in (MENU_RETRY, MENU_COPY_ERROR, MENU_COPY_SOURCE, MENU_REMOVE):
+            assert self.driver.exists(present), f"{present} missing on a failed row"
+        for absent in (MENU_PAUSE, MENU_CANCEL, MENU_REVEAL, MENU_REVEAL_DOWNLOAD):
+            assert not self.driver.exists(absent), f"{absent} on a failed row"
+        # A download's destination is its local file, which this row never got.
+        assert not self.driver.exists(MENU_COPY_DESTINATION)
+
+        self.driver.click(MENU_COPY_SOURCE)
+        self.wait_for_clipboard(
+            lambda text: text == path, what="the source path on the clipboard"
+        )
+
+        # The hover "…" offers the same items; Copy error replaces the path.
+        self.open_row_menu_by_more()
+        assert self.driver.exists(MENU_COPY_ERROR)
+        copied = self.copy_error_and_read(path)
+        assert copied != path
+
+    def test_shift_f10_opens_the_menu_and_remove_drops_the_row(self):
+        """Shift+F10 on a settled row opens its menu; Remove from list drops it.
+
+        A cancelled row, not a completed one: an all-completed queue collapses
+        the panel (#5625), a cancelled row keeps it open. Nothing was copied, so
+        Remove asks nothing first.
+        """
+        self.inject(transferred=0, phase="cancelled", state="cancelled")
+        self.wait(lambda: self.driver.exists(ROW), what="the cancelled row")
+
+        self.open_row_menu_by_key(PANEL_LIST)
+        for present in (MENU_RETRY, MENU_COPY_SOURCE, MENU_REMOVE):
+            assert self.driver.exists(present), f"{present} missing on a cancelled row"
+        for absent in (MENU_PAUSE, MENU_CANCEL, MENU_COPY_ERROR, MENU_REVEAL):
+            assert not self.driver.exists(absent), f"{absent} on a cancelled row"
+        self.driver.click(MENU_REMOVE)
+        self.wait_for_queue_size(0)
+
+    def test_active_row_menu_offers_pause_and_cancel(self):
+        """A running row's menu repeats its Pause and Cancel, and no Remove."""
+        self.inject(transferred=300)
+        self.wait_for_queue(
+            lambda rows: [r["state"] for r in rows] == ["active"],
+            what="the running row",
+        )
+
+        self.open_row_menu_by_more()
+        assert self.driver.exists(MENU_PAUSE)
+        assert self.driver.exists(MENU_CANCEL)
+        for absent in (MENU_REMOVE, MENU_RETRY, MENU_COPY_ERROR, MENU_REVEAL):
+            assert not self.driver.exists(absent), f"{absent} on a running row"
+
+        # Cancel reaches `transfer_cancel`, a no-op for an id the backend never
+        # ran: the row settles on the terminal event, as a real one does.
+        self.driver.click(MENU_CANCEL)
+        self.wait(
+            lambda: not self.driver.exists(ROW_MENU_DROPDOWN),
+            what="the menu to close on Cancel",
+        )
+        self.projection_dispatch_intent(
+            "transfer.progress",
+            {
+                "progress": progress(
+                    transferred=300, phase="cancelled", state="cancelled"
+                )
+            },
+        )
+        self.wait_for_queue(
+            lambda rows: [r["state"] for r in rows] == ["cancelled"],
+            what="the row cancelled",
+        )
+
+    def test_open_connections_row_has_the_same_menu(self):
+        """The failed row in Open connections' Transfers section has the menu too."""
+        path = self.inject_failure()
+        # The panel's rows carry the same testids and come first in the page;
+        # minimized, only the dialog's rows are shown.
+        self.projection_dispatch_intent("transfer.setMinimized", {"minimized": True})
+        self.wait(lambda: not self.driver.exists(QUEUE), what="the panel to minimize")
+
+        self.driver.click("activity-bar-settings")
+        self.wait(
+            lambda: self.driver.exists("settings-menu-open-connections"),
+            what="the settings menu",
+        )
+        self.driver.click("settings-menu-open-connections")
+        self.wait(
+            lambda: self.driver.exists(OC_SECTION), what="Open connections' Transfers"
+        )
+
+        self.open_row_menu_by_right_click()
+        for present in (MENU_RETRY, MENU_COPY_ERROR, MENU_COPY_SOURCE, MENU_REMOVE):
+            assert self.driver.exists(present), f"{present} missing in Open connections"
+        self.copy_error_and_read(path)
+
+        self.open_row_menu_by_key(OC_LIST)
+        assert self.driver.exists(MENU_COPY_ERROR)
+        self.driver.close_menus()
+        # The dialog stays open under its closed menu.
+        assert self.driver.exists(OC_SECTION)

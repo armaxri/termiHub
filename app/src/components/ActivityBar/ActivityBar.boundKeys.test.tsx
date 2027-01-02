@@ -72,6 +72,7 @@ const GEAR_ROWS: [string, string][] = [
   ["settings-menu-docs", "documentation"],
   ["settings-menu-release-notes", "release-notes"],
   ["settings-menu-log-viewer", "log-viewer"],
+  ["settings-menu-crash-reports", "crash-reports"],
   ["settings-menu-export-diagnostics", "export-diagnostics"],
   ["settings-menu-report-problem", "report-problem"],
   ["settings-menu-about", "about"],

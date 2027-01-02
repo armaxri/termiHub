@@ -6,6 +6,7 @@ import type { LocalCrashReport } from "@/types/diagnostics";
 import { Button, Toggle } from "@/components/ui";
 import {
   openDiagnosticsExport,
+  openLocalCrashReports,
   useDiagnosticsDialogStore,
 } from "@/components/Diagnostics/diagnosticsDialogStore";
 import { listCrashReports, readCrashReport } from "@/services/api";
@@ -25,7 +26,9 @@ const SHOWN_CRASH_REPORTS = 5;
 
 /**
  * The local crash reports, newest first (#7020). The next-start notice is shown
- * once; this list keeps every report on this computer reachable afterwards.
+ * once; this list keeps every report on this computer reachable afterwards: the
+ * newest few here, and Show all (N) opens the Help group's list of every one
+ * (#10198), so the summary never names more reports than the user can reach.
  */
 function LocalCrashReportsField() {
   const setViewedReport = useDiagnosticsDialogStore((s) => s.setViewedReport);
@@ -79,6 +82,17 @@ function LocalCrashReportsField() {
               />
             ))}
           </ul>
+        )}
+        {count > SHOWN_CRASH_REPORTS && (
+          <Button
+            variant="link"
+            size="sm"
+            onClick={openLocalCrashReports}
+            className="crash-reports__show-all"
+            data-testid="settings-crash-reports-show-all"
+          >
+            {`Show all (${count})`}
+          </Button>
         )}
       </div>
     </SettingsField>

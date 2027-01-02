@@ -174,6 +174,7 @@ describe("unset shortcuts and the new groups (#9775)", () => {
       "release-notes",
       "report-problem",
       "log-viewer",
+      "crash-reports",
       "export-diagnostics",
       "about",
       "updates",

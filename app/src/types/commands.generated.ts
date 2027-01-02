@@ -85,6 +85,7 @@ import type { GenerateSshKeyRequest } from "@/types/generated/GenerateSshKeyRequ
 import type { HostKeyImportResult } from "@/types/generated/HostKeyImportResult";
 import type { HostKeySelection } from "@/types/generated/HostKeySelection";
 import type { HttpCheckResult } from "@/types/generated/HttpCheckResult";
+import type { HttpMonitorCreated } from "@/types/generated/HttpMonitorCreated";
 import type { HttpMonitorState } from "@/types/generated/HttpMonitorState";
 import type { ImportPreview } from "@/types/generated/ImportPreview";
 import type { InstalledPlugin } from "@/types/generated/InstalledPlugin";
@@ -719,7 +720,7 @@ export interface Commands {
       name: null | string;
       description: null | string;
     };
-    result: string;
+    result: HttpMonitorCreated;
   };
   network_http_monitor_stop: { args: { monitorId: string }; result: unknown };
   network_http_monitor_stop_all: { args: undefined; result: unknown };

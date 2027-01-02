@@ -490,32 +490,7 @@
   justify-content: flex-end;
 }
 
-/* "Upload to folder…" folder picker (#4204). */
+/* "Upload to folder…" picker (#4204): the shared `.folder-picker` box. */
 .rd-folder-picker {
   margin-top: var(--spacing-sm);
-  border: 1px solid var(--border-secondary);
-  border-radius: var(--radius-sm);
-  max-height: 240px;
-  overflow-y: auto;
-}
-
-.rd-folder-picker__list {
-  list-style: none;
-  margin: 0;
-  padding: var(--spacing-xxs) 0;
-}
-
-.rd-folder-picker__status {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xs-sm);
-  padding: var(--spacing-xs-sm);
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-}
-
-/* A listing that failed is the file browser's failure callout with Retry
-   (FileListingError, #8479, #9718); the picker's own padding spaces it. */
-.rd-folder-picker .ui-callout.file-browser__error {
-  margin: 0;
 }

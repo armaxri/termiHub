@@ -148,9 +148,9 @@ export function RemoteDesktopUploadFolderDialog({
           data-testid="remote-desktop-upload-folder-input"
         />
       </Field>
-      <div className="rd-folder-picker" data-testid="remote-desktop-folder-picker">
+      <div className="folder-picker rd-folder-picker" data-testid="remote-desktop-folder-picker">
         {list.status === "loading" && (
-          <div className="rd-folder-picker__status">
+          <div className="folder-picker__status">
             <Spinner size="sm" label={null} />
             <span>Listing folders…</span>
           </div>

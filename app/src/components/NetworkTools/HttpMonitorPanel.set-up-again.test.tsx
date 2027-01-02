@@ -12,7 +12,7 @@ import { HttpMonitorPanel } from "./HttpMonitorPanel";
 import { useMonitorEditRequest } from "./monitorEditRequest";
 
 const { start, remove } = vi.hoisted(() => ({
-  start: vi.fn(() => Promise.resolve("new-1")),
+  start: vi.fn(() => Promise.resolve({ monitorId: "new-1", started: true, reason: null })),
   remove: vi.fn(() => Promise.resolve()),
 }));
 vi.mock("@/services/networkApi", () => ({

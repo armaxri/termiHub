@@ -25,7 +25,9 @@ import { withTooltip } from "@/test/tooltip";
 import { useMonitorShowRequest } from "./monitorShowRequest";
 
 vi.mock("@/services/networkApi", () => ({
-  networkHttpMonitorStart: vi.fn(() => Promise.resolve("mon-new")),
+  networkHttpMonitorStart: vi.fn(() =>
+    Promise.resolve({ monitorId: "mon-new", started: true, reason: null })
+  ),
   networkHttpMonitorStop: vi.fn(() => Promise.resolve()),
   networkHttpMonitorRemove: vi.fn(() => Promise.resolve()),
   networkHttpMonitorPause: vi.fn(() => Promise.resolve()),

@@ -22,7 +22,10 @@ import { useAppInfo } from "@/hooks/useAppInfo";
 import { useMoveToWindowPicker } from "@/hooks/useMoveToWindowPicker";
 import { openDocumentation, openReleaseNotes, runHelpAction } from "@/services/helpActions";
 import { releaseNotesLabel } from "@/services/helpLinks";
-import { openDiagnosticsExport } from "@/components/Diagnostics/diagnosticsDialogStore";
+import {
+  openDiagnosticsExport,
+  openLocalCrashReports,
+} from "@/components/Diagnostics/diagnosticsDialogStore";
 import { useAppStore } from "@/store/appStore";
 import { openUpdatesPage } from "@/components/UpdateNotification/openUpdatesPage";
 import { sidebarShown } from "@/store/slices/uiChromeSlice";
@@ -361,7 +364,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                 </MenuItem>
                 <MenuSeparator />
                 {/* Help (#6900): where to read, what changed, where to report. The
-                    reporting tools sit together here (#7020): Log viewer, Export
+                    reporting tools sit together here (#7020, #10198): Log viewer, Crash reports, Export
                     diagnostics, Report a problem. */}
                 <MenuLabel data-testid="settings-menu-help-label">Help</MenuLabel>
                 {/* The palette is the app's index (#6158); a visible route to it,
@@ -407,6 +410,15 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                 >
                   <FileText size={ICON_SIZE.sm} />
                   {actionLabel("log-viewer")}
+                </MenuItem>
+                {/* Every crash report termiHub keeps (#10198). */}
+                <MenuItem
+                  onSelect={openLocalCrashReports}
+                  data-testid="settings-menu-crash-reports"
+                  shortcut={getActionAccelerator("crash-reports")}
+                >
+                  <MEANING_ICONS.crashReports size={ICON_SIZE.sm} />
+                  {actionLabel("crash-reports")}
                 </MenuItem>
                 <MenuItem
                   onSelect={() => openDiagnosticsExport()}
