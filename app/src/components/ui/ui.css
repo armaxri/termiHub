@@ -739,7 +739,8 @@ svg.attention-mark--on-fill {
   background: var(--bg-hover);
 }
 
-.ui-combobox__option[aria-selected="true"] {
+/* The saved value; aria-selected belongs to the active option (#10272). */
+.ui-combobox__option[data-current] {
   color: var(--text-accent);
 }
 
