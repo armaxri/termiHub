@@ -8,6 +8,9 @@
  * back plus Copy error details, Report a problem and Export diagnostics. The
  * layout is audited and a screenshot of each is saved to
  * `test-results/screens/crash-screens/<kind>-<window>-<theme>[-details].png`.
+ * After Export diagnostics the root screen names the saved zip with Show in
+ * folder, as Report a problem does (#10270):
+ * `test-results/screens/crash-screens/root-exported-<window>-<theme>.png`.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts tests/visual/crashScreens.spec.ts --workers=1`.
  */
@@ -92,6 +95,12 @@ for (const win of WINDOWS) {
           await checkCrashScreen(page, k, win.name, theme);
         });
       }
+
+      test(`the root crash screen names its export at ${win.name} in ${theme}`, async ({
+        page,
+      }) => {
+        await checkRootExport(page, win.name, theme);
+      });
     }
   });
 }
@@ -145,4 +154,38 @@ async function checkCrashScreen(
     .click();
   await expect(page.getByText("TerminalToolbar.tsx:142:31")).toBeVisible();
   await page.screenshot({ path: `${shot}-details.png` });
+}
+
+/** The root screen after Export diagnostics: the saved zip with Show in folder (#10270). */
+async function checkRootExport(
+  page: Page,
+  windowName: string,
+  theme: (typeof THEMES)[number]
+): Promise<void> {
+  await page.goto(`/tests/visual/harness/crash-screens.html?theme=${theme}&kind=root`);
+  await expect(page.locator(id("root-crash"))).toBeVisible();
+  await page.locator(id("root-crash-export")).click();
+  await page.locator(id("diagnostics-export-dialog")).waitFor();
+  await page.locator(id("diagnostics-export-save")).click();
+  await expect(page.locator(id("diagnostics-export-dialog"))).toHaveCount(0);
+
+  const saved = page.locator(id("root-crash-saved-export"));
+  await expect(saved).toContainText("Saved termihub-diagnostics-2027-01-02.zip (4 files)");
+  await expect(saved).not.toContainText("Downloads");
+  const reveal = page.locator(id("root-crash-reveal-export"));
+  await expect(reveal.locator("svg.lucide-folder-open")).toHaveCount(1);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+  const issues = await page.evaluate(auditLayout, {
+    root: id("root-crash"),
+    styledClasses: STYLED_CLASSES,
+  });
+  expect(issues, JSON.stringify(issues, null, 2)).toEqual([]);
+  await page.screenshot({ path: join(DIR, `root-exported-${windowName}-${theme}.png`) });
+
+  await reveal.click();
+  await expect
+    .poll(() => page.evaluate(() => (window as { __revealedFolders?: string[] }).__revealedFolders))
+    .toEqual(["C:/Users/visual/Downloads"]);
+  await expect(page.locator(id("root-crash-export-status"))).toHaveText("");
 }
