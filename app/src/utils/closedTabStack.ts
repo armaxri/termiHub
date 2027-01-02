@@ -39,6 +39,29 @@ export function isUnreopenable(entry: ClosedTabEntry): entry is UnreopenableClos
   return "unreopenable" in entry;
 }
 
+/**
+ * What Reopen reads for a close (#9149, #10159): "Reopen “build”", naming the
+ * tab that comes back. The empty panel's button, the tab menu's row and the
+ * palette row all use it.
+ */
+export function reopenTabLabel(title: string): string {
+  return `Reopen “${title}”`;
+}
+
+/** Why a closed tab did not come back (#9149): its kind cannot be opened again. */
+export function cannotReopenMessage(title: string): string {
+  return `“${title}” can't be reopened`;
+}
+
+/**
+ * Why Reopen cannot bring `entry` back (#10159): "“x” can't be reopened" for a
+ * marker, `null` for a tab that comes back or for no close at all. Every entry
+ * point greys itself with it instead of offering a click that only says so.
+ */
+export function reopenUnavailableReason(entry: ClosedTabEntry | null): string | null {
+  return entry && isUnreopenable(entry) ? cannotReopenMessage(entry.title) : null;
+}
+
 let stack: readonly ClosedTabEntry[] = [];
 const listeners = new Set<() => void>();
 

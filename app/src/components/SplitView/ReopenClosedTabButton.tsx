@@ -3,7 +3,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAppStore } from "@/store/appStore";
 import { commandIcon } from "@/services/commandIcons";
 import { actionTitle } from "@/services/actionLabel";
-import { isUnreopenable, useNewestClosedTab } from "@/utils/closedTabStack";
+import { isUnreopenable, reopenTabLabel, useNewestClosedTab } from "@/utils/closedTabStack";
 import { reopenLastClosedTab } from "@/utils/reopenTab";
 
 /** The "Reopen closed tab" command's glyph, as the palette and tab menu show it. */
@@ -39,7 +39,9 @@ export function ReopenClosedTabButton({ panelId }: ReopenClosedTabButtonProps) {
         }}
         data-testid="empty-window-reopen-closed"
       >
-        <TruncatedText className="empty-window__recent-name">{`Reopen “${newest.title}”`}</TruncatedText>
+        <TruncatedText className="empty-window__recent-name">
+          {reopenTabLabel(newest.title)}
+        </TruncatedText>
       </Button>
     </Tooltip>
   );

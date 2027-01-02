@@ -2,7 +2,12 @@ import { stopAllServices } from "@/components/ServicesSidebar/servicesView";
 import { showSidebarView } from "@/services/sidebarFocus";
 import { dismissAllToasts, dismissableToastCount } from "@/components/ui/Toast/toastDismissAll";
 import { focusActivePanelWhenShown } from "@/services/panelFocus";
-import { hasClosedTab } from "@/utils/closedTabStack";
+import {
+  hasClosedTab,
+  peekClosedTab,
+  reopenTabLabel,
+  reopenUnavailableReason,
+} from "@/utils/closedTabStack";
 import { reopenLastClosedTab } from "@/utils/reopenTab";
 import { useAppStore, getActiveTab } from "@/store/appStore";
 import { currentWorkflowRunView } from "@/store/workflowRunBridge";
@@ -116,6 +121,11 @@ export interface ContextCommand {
    * own clipboard keys. Every other key-bound command says why it did nothing.
    */
   runsWhenUnavailableOnKey?: boolean;
+  /**
+   * What it acts on now, as its palette row's description (#10159): "Reopen
+   * “build”". The row keeps its name for search and binding.
+   */
+  description?: string;
 }
 
 /** Resolve the active leaf panel from live store state, or null when none. */
@@ -716,10 +726,25 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
   "next-tab": { isAvailable: hasMultipleTabs, run: () => cycleTab(1), unavailableReason: ONE_TAB },
   ...SWITCH_TO_TAB_COMMANDS,
   // Reopen the newest closed tab (#6161), without its startup command (#6065).
+  // Like the empty panel's button (#10159): it names the tab that comes back,
+  // and is unavailable, with the reason, while that tab cannot come back. Its
+  // key still runs then: it says so, and the next press takes the one before.
   "reopen-closed-tab": {
-    isAvailable: hasClosedTab,
+    isAvailable: () => {
+      const newest = peekClosedTab();
+      return newest !== null && reopenUnavailableReason(newest) === null;
+    },
     run: () => void reopenLastClosedTab(),
-    unavailableReason: "No closed tab to reopen",
+    get unavailableReason() {
+      return reopenUnavailableReason(peekClosedTab()) ?? "No closed tab to reopen";
+    },
+    get runsWhenUnavailableOnKey() {
+      return hasClosedTab();
+    },
+    get description() {
+      const newest = peekClosedTab();
+      return newest ? reopenTabLabel(newest.title) : undefined;
+    },
   },
   "prev-tab": { isAvailable: hasMultipleTabs, run: () => cycleTab(-1), unavailableReason: ONE_TAB },
   // Pin or unpin the active tab (#7060), as the tab menu does.
