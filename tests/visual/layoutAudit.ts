@@ -134,6 +134,9 @@ export function auditLayout({ root, styledClasses }: AuditArgs): LayoutIssue[] {
   /** Whether `el` sits inside a horizontal scroller below `stop` (legit overflow). */
   const inHorizontalScroller = (el: Element, stop: Element): boolean => {
     for (let n = el.parentElement; n && n !== stop; n = n.parentElement) {
+      // Monaco scrolls with its own scrollbars over an `overflow: hidden` box,
+      // and its line layer is far wider than the view by design (#10115).
+      if (n.classList.contains("monaco-scrollable-element")) return true;
       const ox = getComputedStyle(n).overflowX;
       if (ox === "auto" || ox === "scroll") return true;
     }

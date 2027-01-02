@@ -1,6 +1,6 @@
 /**
  * The remote file editor's safety states (#7097), from the real components in
- * an editor frame: `?state=reconnecting` / `ended` (the toolbar badge and the
+ * an editor frame under the editor's real toolbar (#10115): `?state=reconnecting` / `ended` (the toolbar badge and the
  * connection banner), `session-lost` (the banner of a session lost for good,
  * offering Start new shell, #9004), `save-error` (the save-error banner) and `load-error`
  * (the view in place of a file that could not be read: a lost connection),
@@ -22,18 +22,18 @@
 
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { Globe, Save } from "lucide-react";
 
 import "../../../app/src/styles/global.css";
 import "../../../app/src/components/FileEditor/FileEditor.css";
 import { applyTheme } from "../../../app/src/themes/engine";
-import { Badge, Button, TooltipProvider } from "../../../app/src/components/ui";
-import { ICON_SIZE } from "../../../app/src/components/ui/iconSize";
-import { EditorLinkBadge } from "../../../app/src/components/FileEditor/EditorLinkBadge";
+import { TooltipProvider } from "../../../app/src/components/ui";
 import { EditorLinkBanner } from "../../../app/src/components/FileEditor/EditorLinkBanner";
 import { EditorLoadError } from "../../../app/src/components/FileEditor/EditorLoadError";
 import { EditorBinaryFile } from "../../../app/src/components/FileEditor/EditorBinaryFile";
-import { EditorFilePath } from "../../../app/src/components/FileEditor/EditorFilePath";
+import {
+  EditorToolbar,
+  type EditorToolbarProps,
+} from "../../../app/src/components/FileEditor/EditorToolbar";
 import { SaveErrorBanner } from "../../../app/src/components/FileEditor/SaveErrorBanner";
 import { FileConflictBanner } from "../../../app/src/components/FileEditor/FileConflictBanner";
 import { FileGoneBanner } from "../../../app/src/components/FileEditor/FileGoneBanner";
@@ -66,11 +66,20 @@ const BUFFER = [
 
 const noop = (): void => {};
 
-/** The editor around a state: toolbar, banners, then the (static) buffer. */
+/** The toolbar facts a state sets; the rest are a dirty, writable remote file. */
+type ToolbarFacts = Partial<
+  Pick<
+    EditorToolbarProps,
+    "readOnlyFile" | "readOnly" | "encodingReadOnly" | "ftp" | "fileGone" | "changedOn"
+  >
+>;
+
+/** The editor around a state: the real toolbar, banners, then the (static) buffer. */
 function Frame({
   link,
   lost = false,
   savePending = false,
+  toolbar = {},
   children,
 }: {
   link: RemoteLink;
@@ -78,27 +87,33 @@ function Frame({
   lost?: boolean;
   /** A save did not happen because the link is down (#10112). */
   savePending?: boolean;
+  /** What the toolbar knows about the file (#10115). */
+  toolbar?: ToolbarFacts;
   children?: React.ReactNode;
 }) {
-  const down = link !== "up";
   return (
     <div className="file-editor" data-testid="remote-editor-frame">
-      <div className="file-editor__toolbar">
-        <div className="file-editor__path">
-          <Badge icon={<Globe size={ICON_SIZE.xs} />}>Remote</Badge>
-          <EditorLinkBadge link={link} />
-          <EditorFilePath path={PATH} />
-        </div>
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<Save size={ICON_SIZE.sm} />}
-          disabled={down}
-          title={down ? "Save waits until the connection is back" : "Save"}
-        >
-          Save
-        </Button>
-      </div>
+      <EditorToolbar
+        remote
+        link={link}
+        host={HOST}
+        path={PATH}
+        fileName={FILE}
+        readOnlyFile={false}
+        ftp={false}
+        elevated={false}
+        unsavedScratch={false}
+        execCapable
+        dirty
+        readOnly={null}
+        encodingReadOnly={false}
+        fileGone={false}
+        changedOn={null}
+        canSaveCopy
+        onSaveCopy={noop}
+        onSave={() => undefined}
+        {...toolbar}
+      />
       <EditorLinkBanner
         link={link}
         host={HOST}
@@ -125,6 +140,14 @@ function Pane({ children }: { children: React.ReactNode }) {
     </div>
   );
 }
+
+/** The toolbar each advisory state shows in the app (#10115). */
+const ADVISORY_TOOLBARS: Record<string, ToolbarFacts> = {
+  "read-only": { readOnlyFile: true, readOnly: "sudo" },
+  "read-only-copy": { readOnlyFile: true, readOnly: "copy" },
+  encoding: { encodingReadOnly: true },
+  ftp: { ftp: true },
+};
 
 const ADVISORIES = {
   "read-only": { kind: "read-only", route: "sudo", remote: true, host: HOST },
@@ -172,7 +195,7 @@ function SharedState(): React.ReactElement | null {
     // With unsaved edits a grown file is the shared conflict, never a silent
     // Reload anyway (#10111).
     return (
-      <Frame link="up">
+      <Frame link="up" toolbar={{ changedOn: `on ${HOST}` }}>
         <FileConflictBanner
           location={fileLocation(true, HOST)}
           onReload={noop}
@@ -185,7 +208,7 @@ function SharedState(): React.ReactElement | null {
   }
   if (state in ADVISORIES) {
     return (
-      <Frame link="up">
+      <Frame link="up" toolbar={ADVISORY_TOOLBARS[state]}>
         <EditorAdvisoryNotice
           advisory={ADVISORIES[state as keyof typeof ADVISORIES]}
           onDismiss={noop}
@@ -195,7 +218,11 @@ function SharedState(): React.ReactElement | null {
   }
   if (state === "stacked") {
     return (
-      <Frame link="ended" savePending>
+      <Frame
+        link="ended"
+        savePending
+        toolbar={{ readOnlyFile: true, readOnly: "sudo", fileGone: true }}
+      >
         <FileGoneBanner
           fileName={FILE}
           host={HOST}
@@ -258,7 +285,7 @@ function Gallery(): React.ReactElement {
   }
   if (state === "conflict") {
     return (
-      <Frame link="up">
+      <Frame link="up" toolbar={{ changedOn: `on ${HOST}` }}>
         <FileConflictBanner
           location={fileLocation(true, HOST)}
           onReload={noop}
@@ -270,7 +297,7 @@ function Gallery(): React.ReactElement {
   }
   if (state === "gone") {
     return (
-      <Frame link="up">
+      <Frame link="up" toolbar={{ fileGone: true }}>
         <FileGoneBanner
           fileName={FILE}
           host={HOST}
