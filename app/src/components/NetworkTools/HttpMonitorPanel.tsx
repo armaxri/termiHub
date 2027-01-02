@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { useState, useCallback, useEffect, useId, useMemo, useRef } from "react";
 import { toast, InlineStatus } from "@/components/ui";
 import { ServiceEditorShell } from "@/components/ServiceEditor/ServiceEditorShell";
 import { parseBackendError } from "@/utils/backendErrorCode";
@@ -34,6 +34,7 @@ import {
   HttpMonitorEditorActions,
   HttpMonitorEditorNote,
   httpMonitorEditorTitle,
+  savedStatusKind,
   monitorTitle,
   type HttpMonitorEditorMode,
   type SavedStatus,
@@ -50,7 +51,13 @@ import { takeNewMonitorFolder, useMonitorShowRequest } from "./monitorShowReques
 import { placeInFolder } from "./monitorFolders";
 import { useMonitorDelete, useShownMonitors } from "./monitorDelete";
 import { savedStatusNow } from "./httpMonitorSaved";
-import { monitorNextSteps, monitorRunActions, type MonitorNextStep } from "./monitorRow";
+import {
+  monitorNextSteps,
+  monitorOfflineAgent,
+  monitorRunActions,
+  monitorStartHeldBack,
+  type MonitorNextStep,
+} from "./monitorRow";
 import { tf } from "@/i18n/catalog";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { exportNetworkResults } from "./exportResults";
@@ -556,9 +563,19 @@ export function HttpMonitorPanel() {
       : { pause: false, resume: false, stop: activeMonitorId !== null };
   const activeAgent =
     activeHost?.kind === "agent" ? agents.find((a) => a.id === activeHost.agentId) : undefined;
+  // Its agent, by name, while that is not connected (#10222): one it did not
+  // start reads Offline, offers Connect agent and holds its Start back.
+  const offlineAgent = activeMonitor ? monitorOfflineAgent(activeMonitor, agents) : undefined;
+  const startHeldBack = !!activeMonitor && monitorStartHeldBack(activeMonitor, offlineAgent);
+  const reasonId = useId();
   const activeSteps =
     activeMonitor && activeHost
-      ? monitorNextSteps(activeMonitor, activeHost, activeAgent?.connectionState === "connected")
+      ? monitorNextSteps(
+          activeMonitor,
+          activeHost,
+          activeAgent?.connectionState === "connected",
+          offlineAgent
+        )
       : [];
   const folded = !(formOpen || (!activeMonitorId && !showRequest));
   // A form action's failure shows in the footer's status row, beside the
@@ -568,6 +585,11 @@ export function HttpMonitorPanel() {
   const formFailure = failure && FORM_ACTIONS.has(failure.action) ? failureNotice : null;
   const monitorFailure = failure && !FORM_ACTIONS.has(failure.action) ? failureNotice : null;
   const savedNow = savedStatusNow(saved, monitors);
+  // Not started because its agent is offline: said in the reason's tone.
+  const savedKind = savedStatusKind(
+    savedNow,
+    startHeldBack && savedNow?.monitorId === activeMonitorId
+  );
   // The page is headed like a service editor (#9934): what the form does, or
   // the open monitor's name, with its state in the subtitle when the heading
   // names it.
@@ -583,6 +605,7 @@ export function HttpMonitorPanel() {
       now={now}
       host={activeHost}
       agentConnected={activeAgent?.connectionState === "connected"}
+      offlineAgent={offlineAgent}
     />
   );
   // The tab names the monitor the page shows, as a service editor's tab does.
@@ -609,7 +632,12 @@ export function HttpMonitorPanel() {
           note={
             // An empty note draws no status row.
             !folded && (formFailure || shownMode.kind === "repair" || savedNow) ? (
-              <HttpMonitorEditorNote mode={shownMode} saved={savedNow} failure={formFailure} />
+              <HttpMonitorEditorNote
+                mode={shownMode}
+                saved={savedNow}
+                savedKind={savedKind}
+                failure={formFailure}
+              />
             ) : undefined
           }
           actions={
@@ -642,7 +670,7 @@ export function HttpMonitorPanel() {
           ) : (
             // What the last save did, the form being folded (#7955).
             <InlineStatus
-              kind={savedNow?.notStarted ? "warning" : "success"}
+              kind={savedKind}
               message={savedNow?.message ?? null}
               testId="http-monitor-saved"
             />
@@ -661,6 +689,8 @@ export function HttpMonitorPanel() {
                 <HttpMonitorOpenActions
                   monitor={activeMonitor}
                   runs={activeRuns}
+                  // Held back while its agent is offline (#10222): the reason says why.
+                  startHeldBackBy={startHeldBack ? reasonId : undefined}
                   // It is in the form already: Edit would reset the draft (#9093).
                   inForm={formMonitorId === activeMonitorId && mode.kind !== "new"}
                   onEdit={() => handleEdit(activeMonitorId)}
@@ -675,7 +705,9 @@ export function HttpMonitorPanel() {
                   {monitorFailure}
                   {activeMonitor && (
                     <HttpMonitorOpenReason
+                      id={reasonId}
                       monitor={activeMonitor}
+                      offlineAgent={offlineAgent}
                       nextSteps={activeSteps}
                       onNextStep={(step) => handleNextStep(step, activeMonitorId)}
                     />

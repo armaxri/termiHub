@@ -32,6 +32,20 @@ export interface SavedStatus {
   detail?: string;
 }
 
+/**
+ * The tone of the line saying what the last save did: a success, or a
+ * warning when it was saved but not started (#10199); `info` when it did not
+ * start because its agent is offline (#10222), the tone of the reason under
+ * it, which is no failure.
+ */
+export function savedStatusKind(
+  saved: SavedStatus | null,
+  agentOffline: boolean
+): "success" | "info" | "warning" {
+  if (!saved?.notStarted) return "success";
+  return agentOffline ? "info" : "warning";
+}
+
 interface HttpMonitorEditorProps {
   mode: HttpMonitorEditorMode;
   draft: HttpMonitorDraft;
@@ -93,6 +107,8 @@ export function HttpMonitorEditor({
 interface HttpMonitorEditorNoteProps {
   mode: HttpMonitorEditorMode;
   saved: SavedStatus | null;
+  /** The saved line's tone ({@link savedStatusKind}). */
+  savedKind?: "success" | "info" | "warning";
   /** A failed save or start (#8434), beside the button that ran it. */
   failure?: ReactNode;
 }
@@ -101,7 +117,12 @@ interface HttpMonitorEditorNoteProps {
  * The footer's status row (#9934): a failed save, what setting one up again
  * keeps, or what the last save did. `null` when there is nothing to say.
  */
-export function HttpMonitorEditorNote({ mode, saved, failure }: HttpMonitorEditorNoteProps) {
+export function HttpMonitorEditorNote({
+  mode,
+  saved,
+  savedKind,
+  failure,
+}: HttpMonitorEditorNoteProps) {
   if (failure) return <>{failure}</>;
   if (mode.kind === "repair") {
     return (
@@ -113,7 +134,7 @@ export function HttpMonitorEditorNote({ mode, saved, failure }: HttpMonitorEdito
   if (!saved) return null;
   return (
     <InlineStatus
-      kind={saved.notStarted ? "warning" : "success"}
+      kind={savedKind ?? savedStatusKind(saved, false)}
       message={saved.message}
       detail={saved.detail}
       testId="http-monitor-saved"

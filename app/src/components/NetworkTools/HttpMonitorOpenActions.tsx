@@ -10,6 +10,12 @@ interface HttpMonitorOpenActionsProps {
   monitor?: HttpMonitorState;
   /** What can be run now. */
   runs: MonitorRunActions;
+  /**
+   * The id of the line saying why Start is held back (#10222): its agent is
+   * offline. Start then shows, off with that reason, as a network tool's
+   * Start on an offline agent (#8337).
+   */
+  startHeldBackBy?: string;
   /** It is in the form already (#9093): no Edit, which would reset the draft. */
   inForm?: boolean;
   onEdit: () => void;
@@ -31,6 +37,7 @@ interface HttpMonitorOpenActionsProps {
 export function HttpMonitorOpenActions({
   monitor,
   runs,
+  startHeldBackBy,
   inForm = false,
   onEdit,
   onPause,
@@ -68,13 +75,15 @@ export function HttpMonitorOpenActions({
           Pause
         </Button>
       )}
-      {runs.resume && (
+      {(runs.resume || startHeldBackBy) && (
         <Button
           variant="ghost"
           size="sm"
           icon={<Play size={ICON_SIZE.sm} />}
           errorToast={false}
           onClick={onResume}
+          disabledReasonId={startHeldBackBy}
+          {...(startHeldBackBy && { "data-blocked": "run-location" })}
           aria-label={label ? `${resumeVerb} monitoring ${label}` : undefined}
           data-testid="http-monitor-resume"
         >

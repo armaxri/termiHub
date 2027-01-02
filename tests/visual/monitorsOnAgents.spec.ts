@@ -68,7 +68,7 @@ const STATES = {
   "panel--new-saved":
     "A new monitor saved and started: the form folded behind New monitor, its checks in view.",
   "panel--new-not-started":
-    "A new monitor set to run on an agent that is not connected, after Save and start (#10199, #10196): the saved monitor open with “Saved …, but not started.” in the warning tone and the agent's reason, with Start, no Retry.",
+    "A new monitor set to run on an agent that is not connected, after Save and start (#10199, #10196, #10222): the saved monitor open as any monitor on an offline agent, Offline on its header, “Saved …, but not started.” and the reason naming the agent in one neutral tone, Connect agent, and Start held back, no Retry.",
 } as const;
 type State = keyof typeof STATES;
 
@@ -699,16 +699,35 @@ for (const viewport of WINDOWS) {
         await page.locator(id("http-monitor-name")).fill("Gateway health");
         await page.locator(id("http-monitor-start")).click();
         // Saved, but not started (#10199): the saved monitor opens with the
-        // refusal on it, in the warning tone, and no Retry that would copy it.
+        // refusal on it, and no Retry that would copy it. It reads as any
+        // monitor on an offline agent (#10222): Offline, its agent named,
+        // Connect agent, Start held back; the saved line and the reason in
+        // one neutral tone.
         await expect(page.locator(id("http-monitor-editor"))).toHaveCount(0);
         const saved = page.locator(id("http-monitor-saved"));
         await expect(saved).toContainText("Saved “Gateway health”, but not started.");
-        await expect(saved).toHaveAttribute("data-kind", "warning");
+        await expect(saved).toHaveAttribute("data-kind", "info");
         await expect(page.locator(id("http-monitor-page-title"))).toHaveText("Gateway health");
-        await expect(page.locator(id("http-monitor-reason"))).toContainText(NOT_STARTED_REASON);
+        await expect(page.locator(id("http-monitor-state"))).toHaveAttribute(
+          "data-kind",
+          "agentOffline"
+        );
+        const reason = page.locator(id("http-monitor-reason"));
+        await expect(reason).toContainText(
+          "Edge gateway in the Frankfurt datacenter rack is not connected, so it did not start."
+        );
+        await expect(reason).toHaveAttribute("data-state", "notReachable");
+        await expect(page.locator(id("http-monitor-step-connectAgent"))).toBeVisible();
+        await expect(page.locator(id("http-monitor-resume"))).toHaveAttribute(
+          "aria-disabled",
+          "true"
+        );
         await expect(page.locator(id("http-monitor-error-retry"))).toHaveCount(0);
-        // Known gap (#10222): the page does not name the agent and offers Start,
-        // not Connect agent; this shot shows today's state until that lands.
+        // Its sidebar row has the mark of the other monitor on that agent.
+        await expect(page.locator(id("monitor-marker-refused"))).toHaveAttribute(
+          "data-kind",
+          "agentOffline"
+        );
         await parkPointer(page);
         await page.locator(id("http-monitor-page-title")).scrollIntoViewIfNeeded();
         await shot(page, "panel--new-not-started", id("http-monitor-panel"));
