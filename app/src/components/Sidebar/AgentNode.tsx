@@ -40,11 +40,8 @@ import {
   type AgentLegacyServiceStepId,
 } from "@/components/AgentLegacyServiceStrip";
 import { AgentChangesBlockedContext } from "./AgentReconnectingMenuNote";
-import {
-  captureNeighborFocus,
-  handleTreeRowActionKey,
-  type FocusTarget,
-} from "@/utils/treeRowKeys";
+import { handleTreeRowActionKey } from "@/utils/treeRowKeys";
+import { captureDeleteFocus } from "@/utils/deleteFocus";
 import { useOpenAfterMenuClose } from "./useOpenAfterMenuClose";
 import { findMatchRange, noResultsLabel } from "@/utils/searchHighlight";
 import { agentTreeMatchNames } from "@/utils/agentTreeSearch";
@@ -57,6 +54,7 @@ import {
 import { agentHeaderMarkState, useAgentStagedUpdate } from "./AgentNode/AgentHeaderMark";
 import { AgentRootDropZone } from "./AgentNode/AgentRootDropZone";
 import { useAgentConnection } from "./AgentNode/useAgentConnection";
+import { useAgentDelete } from "./AgentNode/useAgentDelete";
 import { useAgentFailureSteps } from "./AgentNode/useAgentFailureSteps";
 import { useAgentShutdown } from "./AgentNode/useAgentShutdown";
 import { useAgentUpdate } from "./AgentNode/useAgentUpdate";
@@ -134,9 +132,8 @@ export function AgentNode({
   const headerReorder = useMemo(() => ({ ...reorder, setNodeRef: noNodeRef }), [reorder]);
 
   const toggleRemoteAgent = useAppStore((s) => s.toggleRemoteAgent);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
-  // Where focus goes once a keyboard-started delete removes this agent (#5181).
-  const deleteFocusRef = useRef<FocusTarget | null>(null);
+  // Delete agent: the one delete flow, with Undo (#7909, #10132).
+  const agentDelete = useAgentDelete(agent);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   // This agent's live sessions, saved definitions and folders, sourced from the
   // authoritative `agents` region (#2226).
@@ -270,6 +267,22 @@ export function AgentNode({
   const setHeaderRow = useCallback((el: HTMLElement | null) => {
     headerRowRef.current = el;
   }, []);
+  // Focus goes on to the next agent once this one hides, and back after Undo:
+  // the one path every list shares (#9723), from the keys and the menu alike.
+  const requestAgentDelete = agentDelete.request;
+  const requestDelete = useCallback(
+    (row: HTMLElement | null) =>
+      requestAgentDelete(
+        row
+          ? captureDeleteFocus(
+              agentListScope(row) ?? null,
+              [`agent-row-${agent.id}`],
+              AGENT_ROW_SELECTOR
+            )
+          : undefined
+      ),
+    [requestAgentDelete, agent.id]
+  );
   // Inline rename (#8468): F2 and the menu's Rename, the shared field and hook
   // of every row (#7966). The agent keeps its id, so focus goes back to its row.
   const renaming = useInlineRename({
@@ -287,14 +300,7 @@ export function AgentNode({
       // in place (#8468), Delete confirm.
       const handled = handleTreeRowActionKey(event, {
         onRename: () => startRename(agent.id),
-        onDelete: (row) => {
-          deleteFocusRef.current = captureNeighborFocus(
-            row,
-            AGENT_ROW_SELECTOR,
-            agentListScope(row)
-          );
-          setConfirmingDelete(true);
-        },
+        onDelete: (row) => requestDelete(row),
       });
       if (handled) return;
       // The tree keys of the section's one tree (#8593).
@@ -312,7 +318,7 @@ export function AgentNode({
       event.stopPropagation();
       onMoveBy(agent.id, delta);
     },
-    [onMoveBy, agent.id, expanded, toggleRemoteAgent, startRename]
+    [onMoveBy, agent.id, expanded, toggleRemoteAgent, startRename, requestDelete]
   );
 
   // The header's actions: its hover action, its menu, and what the command
@@ -415,7 +421,7 @@ export function AgentNode({
     onMoveBy,
     openConnectionEditorTab,
     startRename: () => startRename(agent.id),
-    setConfirmingDelete,
+    requestDelete: () => requestDelete(headerRowRef.current),
     setAllFoldersExpanded: tree.setAllFoldersExpanded,
     takeReasonStep,
   };
@@ -534,9 +540,7 @@ export function AgentNode({
         agent={agent}
         agentVersion={agentVersion}
         desktopVersion={desktopVersion}
-        confirmingDelete={confirmingDelete}
-        setConfirmingDelete={setConfirmingDelete}
-        deleteFocusRef={deleteFocusRef}
+        deleteDialog={agentDelete.dialog}
         runningSessionsOpen={runningSessionsOpen}
         setRunningSessionsOpen={setRunningSessionsOpen}
         handleAttachSession={handleAttachSession}

@@ -334,6 +334,9 @@ describe("AgentNode — row action keys (#5181)", () => {
       await openWith(headerToggle(), "Delete");
       expect(q("confirm-delete-dialog")?.textContent).toContain("Keys Agent");
       act(() => q("confirm-delete-confirm")!.click());
+      // The agent goes once the Undo window ends (#10132).
+      expect(deleteRemoteAgent).not.toHaveBeenCalled();
+      await act(() => flushPendingDeletes());
       expect(deleteRemoteAgent).toHaveBeenCalledWith(AGENT_ID);
     });
 

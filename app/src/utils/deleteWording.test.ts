@@ -27,6 +27,7 @@ const NOUNS: DeleteNoun[] = [
   "fileServer",
   "monitor",
   "credential",
+  "agent",
 ];
 const ENTITIES: DeleteEntity[] = [...NOUNS, "historyEntry"];
 

@@ -3169,10 +3169,18 @@ const en = {
   "agent.delete.keeps.one":
     "{what} keeps running on {host}, and termiHub can no longer reach it. The agent stays installed there.",
   "agent.delete.keeps.unknown":
-    "Whatever it runs on {host} keeps running there, and the agent stays installed there.",
+    "Whatever it runs on {host} keeps running there, and the agent stays installed there. Connect first to see what runs.",
   "agent.delete.keeps.nothing": "The agent stays installed on {host}.",
   "agent.delete.stopFirst": "Stop and delete ends them first.",
-  "agent.delete.undo": "This cannot be undone.",
+  // The connections saved on the agent live on its host (#10132).
+  "agent.delete.saved":
+    "Its {count} saved connections stay on {host} and come back if you add this agent again.",
+  "agent.delete.saved.one":
+    "Its saved connection stays on {host} and comes back if you add this agent again.",
+  "agent.delete.saved.unknown":
+    "Its saved connections stay on {host} and come back if you add this agent again.",
+  // The Undo toast after Stop and delete: Undo brings back the agent only (#10132).
+  "agent.delete.stopped": "Its sessions were stopped. Undo brings back the agent only.",
   "agent.delete.confirm": "Delete",
   "agent.delete.stopAndDelete": "Stop and delete",
   "agent.delete.stopFailed": "Couldn't stop what “{agent}” runs, so it was not deleted",
@@ -3465,6 +3473,8 @@ const en = {
   "delete.nouns.theme": "themes",
   "delete.noun.credential": "shared credential",
   "delete.nouns.credential": "shared credentials",
+  "delete.noun.agent": "agent",
+  "delete.nouns.agent": "agents",
   // Removing a history entry needs no confirmation (#5859); it offers Undo.
   "delete.done.historyEntry": "Removed “{name}” from history",
   "delete.failed.historyEntry": "Couldn't remove “{name}” from history",

@@ -1445,6 +1445,8 @@ function regionView(region: string, populated: boolean): unknown {
       };
     }
     const agentSessions = window.__VISUAL_SCENARIO__?.agentSessions;
+    // Connections saved on the agents go along with their sessions (#10132).
+    const definitions = window.__VISUAL_SCENARIO__?.agentDefinitions ?? AGENTS_VIEW.definitions;
     if (agentSessions && window.__VISUAL_SCENARIO__?.agentSessionsExpanded) {
       return {
         ...AGENTS_VIEW,
@@ -1452,9 +1454,10 @@ function regionView(region: string, populated: boolean): unknown {
           agentSessions[a.id] ? { ...a, isExpanded: true } : a
         ),
         sessions: agentSessions,
+        definitions,
       };
     }
-    if (agentSessions) return { ...AGENTS_VIEW, sessions: agentSessions };
+    if (agentSessions) return { ...AGENTS_VIEW, sessions: agentSessions, definitions };
     const agentReconnecting = window.__VISUAL_SCENARIO__?.agentReconnecting;
     if (agentReconnecting) {
       return {

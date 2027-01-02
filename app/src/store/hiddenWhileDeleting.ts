@@ -27,3 +27,5 @@ export const hiddenNetworkToolRuns = createHiddenSet();
 export const hiddenWolDevices = createHiddenSet();
 /** A file server's requests, cleared from its Activity, by `<serverId>:<seq>` (#9822). */
 export const hiddenAccessLogEntries = createHiddenSet();
+/** Saved remote agents (#10132): the agent removes itself once the Undo window ends. */
+export const hiddenRemoteAgents = createHiddenSet();

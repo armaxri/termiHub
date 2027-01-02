@@ -33,6 +33,11 @@ export interface DeleteDescription {
    * use, or one that stops something running.
    */
   alwaysAsk?: boolean;
+  /**
+   * A second line on the Undo toast, e.g. what was stopped before the delete
+   * and cannot come back with it (#10132).
+   */
+  toastDescription?: string;
 }
 
 /**
@@ -81,9 +86,11 @@ export interface UndoableDeleteSpec<T> {
   removal: UndoableRemoval<T>;
   /**
    * Ask first. On by default; off only for removing a history entry, whose
-   * row going away is the confirmation (#5859).
+   * row going away is the confirmation (#5859), or per target for a delete
+   * its own confirm already asked about (a remote agent's Stop and delete,
+   * #10132).
    */
-  confirm?: boolean;
+  confirm?: boolean | ((target: T) => boolean);
   /** Runs when the delete starts, e.g. to move focus off the removed row. */
   onDeleted?: (target: T) => void;
   /** Runs when the user cancels the confirmation. */
@@ -150,6 +157,7 @@ export function useUndoableDelete<T>(spec: UndoableDeleteSpec<T>): UndoableDelet
             ? alreadyDeletedManyMessage(entity, count)
             : alreadyDeletedMessage(entity, name),
           testId: removal.toastTestId,
+          description: description.toastDescription,
         });
       } else {
         // The store reports a failure itself; this only logs it.
@@ -170,7 +178,8 @@ export function useUndoableDelete<T>(spec: UndoableDeleteSpec<T>): UndoableDelet
   const request = useCallback(
     (target: T, focus?: DeleteFocus) => {
       const description = specRef.current.describe(target);
-      const asks = specRef.current.confirm !== false;
+      const confirm = specRef.current.confirm;
+      const asks = typeof confirm === "function" ? confirm(target) : confirm !== false;
       if (!asks || (!description.alwaysAsk && !shouldConfirm)) {
         run(target, description, false, focus);
         return;

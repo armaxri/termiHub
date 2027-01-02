@@ -69,7 +69,8 @@ export interface AgentHeaderActions {
   openConnectionEditorTab: AppState["openConnectionEditorTab"];
   /** Rename the agent in place: the menu's Rename and F2 (#8468). */
   startRename: () => void;
-  setConfirmingDelete: (confirming: boolean) => void;
+  /** Delete the agent: its confirm, then Undo (#10132). */
+  requestDelete: () => void;
   /** Collapse all / Expand all of the agent's folders (#7986). */
   setAllFoldersExpanded: (expanded: boolean) => void;
   /** Take a step of a line under the row (#9338, #9354). */

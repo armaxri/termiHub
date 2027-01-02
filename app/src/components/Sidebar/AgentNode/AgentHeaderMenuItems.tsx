@@ -114,7 +114,7 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
     onMoveBy,
     openConnectionEditorTab,
     startRename,
-    setConfirmingDelete,
+    requestDelete,
     setAllFoldersExpanded,
     takeReasonStep,
   } = actions;
@@ -317,7 +317,7 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
       <EditMenuItem onSelect={() => openConnectionEditorTab(agent.id)} testId={tid("edit")} />
       {/* F2 renames in place, as on every row (#8468). */}
       <RenameMenuItem onSelect={startRename} testId={tid("rename")} />
-      <DeleteMenuItem onSelect={() => setConfirmingDelete(true)} testId={tid("delete")} />
+      <DeleteMenuItem onSelect={requestDelete} testId={tid("delete")} />
     </>
   );
 }
