@@ -126,6 +126,7 @@ import type { PluginUpdateCheckResult } from "@/types/generated/PluginUpdateChec
 import type { ProcessListing } from "@/types/generated/ProcessListing";
 import type { ProcessListQuery } from "@/types/generated/ProcessListQuery";
 import type { PuttyImportPreview } from "@/types/generated/PuttyImportPreview";
+import type { RdpTrustedCert } from "@/types/generated/RdpTrustedCert";
 import type { RdpTrustedHost } from "@/types/generated/RdpTrustedHost";
 import type { RecoveryWarning } from "@/types/generated/RecoveryWarning";
 import type { RemoteAgentConfig } from "@/types/generated/RemoteAgentConfig";
@@ -176,6 +177,7 @@ import type { SshKnownHostsReplacement } from "@/types/generated/SshKnownHostsRe
 import type { SshKnownHostsReplacePreview } from "@/types/generated/SshKnownHostsReplacePreview";
 import type { SshNegotiatedAlgorithms } from "@/types/generated/SshNegotiatedAlgorithms";
 import type { SshTrustedHost } from "@/types/generated/SshTrustedHost";
+import type { SshTrustedKey } from "@/types/generated/SshTrustedKey";
 import type { StoredConnectionSecrets } from "@/types/generated/StoredConnectionSecrets";
 import type { TelnetCommand } from "@/types/generated/TelnetCommand";
 import type { TestConnectionOutcome } from "@/types/generated/TestConnectionOutcome";
@@ -840,6 +842,7 @@ export interface Commands {
   quit_window_ready: { args: undefined; result: unknown };
   rdp_trust_forget: { args: { host: string; fingerprint: null | string }; result: boolean };
   rdp_trust_list: { args: undefined; result: Array<RdpTrustedHost> };
+  rdp_trust_restore: { args: { host: string; keys: Array<RdpTrustedCert> }; result: boolean };
   read_agent_crash_report: { args: { agentId: string; name: string }; result: string };
   read_backup_header: { args: { json: string }; result: BackupHeader };
   read_crash_report: { args: { name: string }; result: string };
@@ -1257,6 +1260,7 @@ export interface Commands {
   };
   ssh_trust_forget: { args: { host: string; fingerprint: null | string }; result: boolean };
   ssh_trust_list: { args: undefined; result: Array<SshTrustedHost> };
+  ssh_trust_restore: { args: { host: string; keys: Array<SshTrustedKey> }; result: boolean };
   start_embedded_server: { args: { serverId: string }; result: unknown };
   start_persistent_session: {
     args: {

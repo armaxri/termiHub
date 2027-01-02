@@ -418,6 +418,46 @@ impl SshTrustStore {
         removed
     }
 
+    /// Put forgotten `keys` back for `host` exactly as they were listed, with
+    /// their key type and original trusted-on date, and persist (#10126): the
+    /// Undo of a forget on Settings ▸ Trusted hosts. A key trusted already is
+    /// left as it is; the others are appended. Returns `true` when something
+    /// was added.
+    pub fn restore_keys(&self, host: &str, keys: &[TrustedKey]) -> bool {
+        let added = {
+            let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+            let mut meta = self.meta.lock().unwrap_or_else(|e| e.into_inner());
+            let mut added = false;
+            for key in keys {
+                let fps = entries.entry(host.to_string()).or_default();
+                if fps.iter().any(|f| f == &key.fingerprint) {
+                    continue;
+                }
+                fps.push(key.fingerprint.clone());
+                let details = KeyDetails {
+                    key_type: key.key_type.clone(),
+                    added_at: key.added_at.clone(),
+                };
+                let host_meta = meta.entry(host.to_string()).or_default();
+                if details == KeyDetails::default() {
+                    host_meta.remove(&key.fingerprint);
+                } else {
+                    host_meta.insert(key.fingerprint.clone(), details);
+                }
+                added = true;
+            }
+            if entries.get(host).is_some_and(Vec::is_empty) {
+                entries.remove(host);
+            }
+            meta.retain(|_, m| !m.is_empty());
+            added
+        };
+        if added {
+            self.persist();
+        }
+        added
+    }
+
     /// Drain the problems found when the store was loaded (newer format,
     /// corruption, salvage), for the startup recovery notice.
     pub fn take_load_warnings(&self) -> Vec<RecoveryWarning> {

@@ -712,10 +712,12 @@ pub fn run() -> anyhow::Result<()> {
             commands::remote_desktop::remote_desktop_disconnect,
             commands::remote_desktop::rdp_trust_list,
             commands::remote_desktop::rdp_trust_forget,
+            commands::remote_desktop::rdp_trust_restore,
             // SSH host-key trust (#1959)
             commands::ssh_host_key::ssh_host_key_decision,
             commands::ssh_host_key::ssh_trust_list,
             commands::ssh_host_key::ssh_trust_forget,
+            commands::ssh_host_key::ssh_trust_restore,
             commands::ssh_host_key::ssh_known_hosts_replace_preview,
             commands::ssh_host_key::ssh_known_hosts_replace,
             // SSH keyboard-interactive / OTP prompts (#3371)

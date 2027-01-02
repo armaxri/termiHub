@@ -3,8 +3,8 @@
 //! The SSH handshake blocks on an untrusted host key and emits a
 //! `ssh-host-key-prompt` event; the frontend dialog replies through
 //! [`ssh_host_key_decision`], unblocking the connect. [`ssh_trust_list`] /
-//! [`ssh_trust_forget`] back the trust-management settings UI, mirroring the RDP
-//! trust commands.
+//! [`ssh_trust_forget`] / [`ssh_trust_restore`] back the trust-management
+//! settings UI, mirroring the RDP trust commands.
 //!
 //! [`ssh_keyboard_interactive_respond`] answers the sibling
 //! `ssh-keyboard-interactive-prompt` (OTP / 2FA, #3371) the same way.
@@ -23,6 +23,7 @@ use termihub_core::backends::ssh::host_key::{
 
 use crate::session::ssh_host_key_verifier::{PromptedHostKey, SshHostKeyVerifier};
 use crate::session::ssh_keyboard_interactive::SshKeyboardInteractivePrompter;
+use crate::session::ssh_trust_store::TrustedKey;
 use crate::utils::errors::TerminalError;
 
 /// Deliver the user's verdict for a pending SSH host-key prompt (#1959).
@@ -71,8 +72,9 @@ pub struct SshTrustedHost {
     pub keys: Vec<SshTrustedKey>,
 }
 
-/// One trusted host key with its details (#6968).
-#[derive(Debug, Clone, serde::Serialize)]
+/// One trusted host key with its details (#6968). Also what
+/// [`ssh_trust_restore`] takes back (#10126).
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 pub struct SshTrustedKey {
@@ -111,7 +113,7 @@ pub async fn ssh_trust_list(
         .collect())
 }
 
-/// Revoke remembered SSH host-key trust. With `fingerprint` set, forgets just
+/// Forget remembered SSH host-key trust. With `fingerprint` set, forgets just
 /// that fingerprint (dropping the host once its last one is gone); without it,
 /// forgets the whole host. Either way the next connect re-prompts. Returns
 /// whether anything was removed.
@@ -126,6 +128,27 @@ pub async fn ssh_trust_forget(
         Some(fp) => store.forget_fingerprint(&host, &fp),
         None => store.forget_host(&host),
     })
+}
+
+/// Put forgotten host keys back for `host`, with their key type and original
+/// trusted-on date (#10126): the Undo of a forget on Settings ▸ Trusted hosts.
+/// Keys already trusted are left as they are. Returns whether anything was
+/// added.
+#[tauri::command]
+pub async fn ssh_trust_restore(
+    host: String,
+    keys: Vec<SshTrustedKey>,
+    verifier: State<'_, Arc<SshHostKeyVerifier>>,
+) -> Result<bool, TerminalError> {
+    let keys: Vec<TrustedKey> = keys
+        .into_iter()
+        .map(|k| TrustedKey {
+            fingerprint: k.fingerprint,
+            key_type: k.key_type,
+            added_at: k.added_at,
+        })
+        .collect();
+    Ok(verifier.trust_store().restore_keys(&host, &keys))
 }
 
 /// A host key recorded in known_hosts, as the replace confirmation shows it

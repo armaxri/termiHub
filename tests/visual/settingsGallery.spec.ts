@@ -261,7 +261,9 @@ const STATES = {
   "security--shared-credential-name-taken":
     "Name a new shared credential like an existing one: told on the Name field while typing (#9756)",
   "security--trusted-hosts-populated":
-    "Revoke the right key among several hosts: which key is which type, trusted when? (#6968)",
+    "Forget the right key among several hosts: which key is which type, trusted when? Copy one to send it (#6968, #10126)",
+  "security--trusted-hosts-forgot":
+    "Forgot a key by mistake: the toast says which, and Undo puts it back (#10126)",
   "security--trusted-hosts-filtered": "Find one host in a long list of trusted hosts (#6968)",
   "security--trusted-hosts-rdp":
     "Recognise a remembered RDP certificate by the glyph the prompt showed (#8648)",
@@ -632,6 +634,22 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("ssh-trust-fingerprint-glyph"))).toHaveCount(5);
         await expect(page.locator(id("ssh-trust-filter"))).toHaveCount(0);
         await shot(page, "security--trusted-hosts-populated");
+      });
+
+      test("security, trusted hosts forgot with undo", async ({ page }) => {
+        await boot(page, theme, "trusted-hosts", {
+          answers: { ssh_trust_list: TRUSTED_HOSTS, ssh_trust_forget: true },
+        });
+        await expect(page.locator(id("ssh-trust-fingerprint-copy"))).toHaveCount(5);
+        await page
+          .getByRole("button", {
+            name: "Forget host key SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU for build.example.com:22",
+          })
+          .click();
+        const toast = page.locator(id("ssh-trust-forget-toast"));
+        await expect(toast).toContainText("Forgot the host key of build.example.com:22");
+        await expect(page.locator(id("ssh-trust-forget-toast-undo"))).toBeVisible();
+        await shot(page, "security--trusted-hosts-forgot");
       });
 
       test("security, trusted hosts filtered", async ({ page }) => {

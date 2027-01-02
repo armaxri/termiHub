@@ -119,6 +119,7 @@ import type { InterruptedFolderPaste } from "@/types/generated/InterruptedFolder
 import type { LocalCopyStarted } from "@/types/generated/LocalCopyStarted";
 import type { LocalSessionInfo } from "@/types/generated/LocalSessionInfo";
 import type { RdpTrustedHost } from "@/types/generated/RdpTrustedHost";
+import type { RdpTrustedCert } from "@/types/generated/RdpTrustedCert";
 import type { RemoteArchInfo } from "@/types/generated/RemoteArchInfo";
 import type { LocalAgentBinaryCheck } from "@/types/generated/LocalAgentBinaryCheck";
 import type { SavedRemoteAgent } from "@/types/generated/SavedRemoteAgent";
@@ -132,6 +133,7 @@ import type { GeneratedSshKey } from "@/types/generated/GeneratedSshKey";
 import type { SshKeyInstallOutcome } from "@/types/generated/SshKeyInstallOutcome";
 import type { ScrollbackReplay } from "@/types/generated/ScrollbackReplay";
 import type { SshTrustedHost } from "@/types/generated/SshTrustedHost";
+import type { SshTrustedKey } from "@/types/generated/SshTrustedKey";
 import type { SshKnownHostsReplacement } from "@/types/generated/SshKnownHostsReplacement";
 import type { SshKnownHostsReplacePreview } from "@/types/generated/SshKnownHostsReplacePreview";
 import type { TransferProgress } from "@/types/generated/TransferProgress";
@@ -218,6 +220,7 @@ export type {
   LocalAgentBinaryCheck,
   LocalSessionInfo,
   RdpTrustedHost,
+  RdpTrustedCert,
   RemoteArchInfo,
   SavedRemoteAgent,
   SessionLogStatus,
@@ -225,6 +228,7 @@ export type {
   SpawnOptions,
   SshKeyValidation,
   SshTrustedHost,
+  SshTrustedKey,
   SshKeygenDefaults,
   GenerateSshKeyRequest,
   GeneratedSshKey,
@@ -1457,13 +1461,22 @@ export async function rdpTrustList(): Promise<RdpTrustedHost[]> {
 }
 
 /**
- * Revoke a remembered RDP certificate (#1784). Pass a `fingerprint` to forget
+ * Forget a remembered RDP certificate (#1784). Pass a `fingerprint` to forget
  * just that one (the host is dropped once its last fingerprint is gone); omit it
  * to forget the whole host. Either way the next connect to that host re-prompts.
  * Returns whether anything was removed.
  */
 export async function rdpTrustForget(host: string, fingerprint?: string): Promise<boolean> {
   return await invoke<boolean>("rdp_trust_forget", { host, fingerprint: fingerprint ?? null });
+}
+
+/**
+ * Put forgotten RDP certificates back for `host`, with their subject and
+ * original trusted-on date (#10126): the Undo of a forget on Settings ▸
+ * Trusted hosts. Returns whether anything was added.
+ */
+export async function rdpTrustRestore(host: string, keys: RdpTrustedCert[]): Promise<boolean> {
+  return await invoke<boolean>("rdp_trust_restore", { host, keys });
 }
 
 /**
@@ -1477,13 +1490,22 @@ export async function sshTrustList(): Promise<SshTrustedHost[]> {
 }
 
 /**
- * Revoke a remembered SSH host key (#1968). Pass a `fingerprint` to forget just
+ * Forget a remembered SSH host key (#1968). Pass a `fingerprint` to forget just
  * that one (the host is dropped once its last fingerprint is gone); omit it to
  * forget the whole host. Either way the next connect to that host re-prompts.
  * Returns whether anything was removed.
  */
 export async function sshTrustForget(host: string, fingerprint?: string): Promise<boolean> {
   return await invoke<boolean>("ssh_trust_forget", { host, fingerprint: fingerprint ?? null });
+}
+
+/**
+ * Put forgotten SSH host keys back for `host`, with their key type and
+ * original trusted-on date (#10126): the Undo of a forget on Settings ▸
+ * Trusted hosts. Returns whether anything was added.
+ */
+export async function sshTrustRestore(host: string, keys: SshTrustedKey[]): Promise<boolean> {
+  return await invoke<boolean>("ssh_trust_restore", { host, keys });
 }
 
 /**
