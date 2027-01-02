@@ -20,7 +20,9 @@ use termihub_core::reconnect_backoff::{
     ReconnectPhase, INITIAL_RECONNECT_STATE,
 };
 use termihub_core::tunnel::ActiveForwarder;
-use termihub_core::util::service_cause::{next_free_tcp_port, tcp_port_in_use, ServiceCause};
+use termihub_core::util::service_cause::{
+    next_free_tcp_port, tcp_bind_error, unprivileged_free_tcp_port, ServiceCause,
+};
 use termihub_core::util::service_host::HostChoice;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
@@ -47,7 +49,7 @@ use crate::agent_service::hosted::{
 };
 use crate::agent_service::{
     agent_for_start, agent_is_ready, agent_is_removed, agent_name, agent_rpc_client,
-    agent_start_error, not_reachable_reason, poll_now, port_in_use_here, stopping_reason,
+    agent_start_error, bind_reason_here, not_reachable_reason, poll_now, stopping_reason,
     unanswered_start_failed, waited_too_long, waiting_reason, AgentStatusPollDelegate,
     AgentStatusPoller, Reason,
 };
@@ -1670,7 +1672,7 @@ impl<R: Runtime> TunnelManager<R> {
                 let (session, guards, liveness) =
                     self.acquire_endpoint(conn_id, ssh_config, cancel, jumped)?;
                 let f = LocalForwarder::start(local_config, session).map_err(|e| {
-                    TerminalError::TunnelError(format!("Failed to start local forwarder: {}", e))
+                    TerminalError::TunnelError(format!("{LOCAL_FORWARD_FAILED}{e}"))
                 })?;
                 Ok((ActiveForwarder::Local(f), guards, Some(liveness)))
             }
@@ -1678,7 +1680,7 @@ impl<R: Runtime> TunnelManager<R> {
                 let (session, guards, liveness) =
                     self.acquire_endpoint(conn_id, ssh_config, cancel, jumped)?;
                 let f = DynamicForwarder::start(dynamic_config, session).map_err(|e| {
-                    TerminalError::TunnelError(format!("Failed to start dynamic forwarder: {}", e))
+                    TerminalError::TunnelError(format!("{DYNAMIC_FORWARD_FAILED}{e}"))
                 })?;
                 Ok((ActiveForwarder::Dynamic(f), guards, Some(liveness)))
             }
@@ -2534,12 +2536,29 @@ fn reconnecting_reason(attempt: u32, at: DateTime<Local>) -> String {
 
 /// What a remote forwarder that the server turned down says first.
 const REMOTE_FORWARD_FAILED: &str = "Failed to start remote forwarder: ";
+/// What a local forwarder that could not open says first; not for its row.
+const LOCAL_FORWARD_FAILED: &str = "Failed to start local forwarder: ";
+/// What a dynamic forwarder that could not open says first; not for its row.
+const DYNAMIC_FORWARD_FAILED: &str = "Failed to start dynamic forwarder: ";
 
 /// Why a tunnel did not start on this computer: what is taken, who refused, or
 /// which part of the path failed, in words for its row and with the cause that
 /// picks its remedy (#6063; #6028, slice 10). Pure but for the look at the port
-/// and, when it is taken, for the free one after it (#10147).
+/// and, when it is taken or privileged, for the free one to offer (#10147,
+/// #10149).
 fn start_reason(tunnel: &TunnelType, server: &str, direct: bool, error: &TerminalError) -> Reason {
+    start_reason_probed(tunnel, server, direct, error, tcp_bind_error)
+}
+
+/// [`start_reason`] with `probe` saying why `host`:`port` cannot be listened
+/// on now, so a test can make the OS errors no test can provoke (#10149).
+fn start_reason_probed(
+    tunnel: &TunnelType,
+    server: &str,
+    direct: bool,
+    error: &TerminalError,
+    probe: impl Fn(&str, u16) -> Option<std::io::Error>,
+) -> Reason {
     use crate::utils::errors::IpcErrorCode as C;
     let listens_on = match tunnel {
         TunnelType::Local(c) => Some((&c.local_host, c.local_port)),
@@ -2600,15 +2619,31 @@ fn start_reason(tunnel: &TunnelType, server: &str, direct: bool, error: &Termina
                     ServiceCause::RemotePortRefused,
                 )
             }
-            // The port to offer instead is probed here, as an agent does on
-            // its machine (#10147), not guessed from termiHub's own ports.
-            (_, Some((host, port)), _) if tcp_port_in_use(host, port) => Reason {
-                free_port: next_free_tcp_port(host, port),
-                ..said(port_in_use_here(port), ServiceCause::PortInUse)
-            },
+            // Taken, privileged or an address gone (#10149). The port to offer
+            // instead is probed here, as an agent does on its machine (#10147),
+            // not guessed from termiHub's own ports.
+            (_, Some((host, port)), _) => probe(host, port)
+                .and_then(|bind| {
+                    bind_reason_here(host, port, &bind, |cause| match cause {
+                        ServiceCause::PortPrivileged => unprivileged_free_tcp_port(host, port),
+                        _ => next_free_tcp_port(host, port),
+                    })
+                })
+                .unwrap_or_else(|| forwarder_reason(error).into()),
             _ => plain_reason(error).into(),
         },
     }
+}
+
+/// What `error` says, without the prefix that names a local or dynamic
+/// forwarder, a word no row shows (#10149).
+fn forwarder_reason(error: &TerminalError) -> String {
+    let text = plain_reason(error);
+    [LOCAL_FORWARD_FAILED, DYNAMIC_FORWARD_FAILED]
+        .iter()
+        .find_map(|prefix| text.strip_prefix(prefix))
+        .map(str::to_owned)
+        .unwrap_or(text)
 }
 
 /// What an agent says first when its SSH connect for a tunnel failed
@@ -2819,9 +2854,9 @@ mod tests {
         agent_tunnel_start_reason, clear_last_error, companion_action, connection_bound_tunnel_ids,
         find_companion, gone_tunnel, has_active_tunnels, last_error_for, reconnecting_reason,
         record_last_error, resolve_managed_arc, resting_status, run_reconnect_loop, start_reason,
-        tunnel_host_ssh_config, type_supports_tunneling, wait_forwarder_death, wait_session_death,
-        ActiveTunnel, CompanionAction, GoneTunnel, Reason, ReconnectOutcome, ServiceCause,
-        TUNNEL_RECONNECT_POLICY,
+        start_reason_probed, tunnel_host_ssh_config, type_supports_tunneling, wait_forwarder_death,
+        wait_session_death, ActiveTunnel, CompanionAction, GoneTunnel, Reason, ReconnectOutcome,
+        ServiceCause, TUNNEL_RECONNECT_POLICY,
     };
     use crate::tunnel::config::{LocalForwardConfig, TunnelConfig, TunnelStatus, TunnelType};
     use crate::utils::errors::TerminalError;
@@ -3547,7 +3582,55 @@ mod tests {
         drop(taken);
         assert_eq!(
             start_reason(&local_on(port), "Build Box", true, &bind),
-            "Failed to start local forwarder: x".into()
+            "x".into()
+        );
+    }
+
+    /// A port below 1024 on Linux and an address this computer no longer has
+    /// say so in words, with the cause that picks their remedy (#10149). The
+    /// OS errors are made: no test needs root or a vanished address.
+    #[test]
+    fn a_privileged_port_or_a_gone_address_says_so_without_os_words() {
+        use std::io::{Error, ErrorKind};
+        let denied = TerminalError::TunnelError(
+            "Failed to start local forwarder: Permission denied (os error 13)".into(),
+        );
+        let reason = start_reason_probed(&local_on(80), "Build Box", true, &denied, |_, _| {
+            Some(Error::from(ErrorKind::PermissionDenied))
+        });
+        assert_eq!(reason.cause, Some(ServiceCause::PortPrivileged));
+        assert_eq!(
+            reason.text,
+            "Port 80 needs administrator rights on this computer."
+        );
+        let free = reason.free_port.expect("an unprivileged port is offered");
+        assert!(free >= 8080, "{free}");
+
+        let gone = TerminalError::TunnelError(
+            "Failed to start dynamic forwarder: Can't assign requested address (os error 49)"
+                .into(),
+        );
+        let mut on_gone = local_on(13000);
+        if let TunnelType::Local(c) = &mut on_gone {
+            c.local_host = "192.168.1.20".into();
+        }
+        let reason = start_reason_probed(&on_gone, "Build Box", true, &gone, |_, _| {
+            Some(Error::from(ErrorKind::AddrNotAvailable))
+        });
+        assert_eq!(
+            reason,
+            Reason::new(
+                "This computer no longer has the address 192.168.1.20.",
+                Some(ServiceCause::AddressGone)
+            )
+        );
+        // Another bind error keeps its words, minus the forwarder.
+        let reason = start_reason_probed(&local_on(80), "Build Box", true, &gone, |_, _| {
+            Some(Error::from(ErrorKind::Other))
+        });
+        assert_eq!(
+            reason,
+            "Can't assign requested address (os error 49)".into()
         );
     }
 

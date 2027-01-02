@@ -71,7 +71,14 @@ import {
   ServiceEditorWarning,
   startModeNote,
 } from "./ServiceEditorShell";
-import { freePort, portTaken, PortTakenNote, portTakenShort, tftpPortNote } from "./PortNote";
+import {
+  freePort,
+  portTaken,
+  PortTakenNote,
+  portTakenShort,
+  PrivilegedPortNote,
+  tftpPortNote,
+} from "./PortNote";
 import { StartCheck, StartGroup } from "./StartOptions";
 import { WhoCanOpen } from "./WhoCanOpen";
 import { useAgentAddresses } from "./useAgentAddresses";
@@ -607,6 +614,7 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
           onUse={(port) => setValue("port", port)}
         />
       )}
+      <PrivilegedPortNote testId="server-dialog" port={form.port} onThisComputer={!onAgent} />
       {form.serverType === "tftp" && (
         <p className="service-editor__hint" data-testid="server-dialog-tftp-port">
           {tftpPortNote(form.port, onAgent)}

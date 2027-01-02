@@ -32,6 +32,12 @@ pub enum ServiceCause {
     RemotePortRefused,
     /// The folder of a file server does not exist.
     FolderMissing,
+    /// Its port is below 1024, which only an administrator may open on Linux
+    /// (#10149).
+    PortPrivileged,
+    /// The address it listens on is no longer one of this computer's, as after
+    /// a network change (#10149).
+    AddressGone,
     /// A cause of a newer build.
     #[serde(other)]
     Other,
@@ -96,6 +102,79 @@ fn next_free(port: u16, free: impl Fn(u16) -> bool) -> Option<u16> {
     (1..=FREE_PORT_TRIES)
         .map_while(|step| port.checked_add(step))
         .find(|&next| free(next))
+}
+
+/// Ports below this one need administrator rights on Linux (#10149).
+pub const FIRST_UNPRIVILEGED_PORT: u16 = 1024;
+
+/// How far a privileged port moves for the one offered instead: 80 becomes
+/// 8080, 443 becomes 8443, as people usually pick (#10149).
+const UNPRIVILEGED_SHIFT: u16 = 8000;
+
+/// The cause behind a listener on `port` that could not open with `error`,
+/// when a row has a remedy for it (#6063, #10149): taken, a privileged port,
+/// or an address this computer no longer has.
+pub fn bind_failure_cause(error: &std::io::Error, port: u16) -> Option<ServiceCause> {
+    use std::io::ErrorKind;
+    match error.kind() {
+        ErrorKind::AddrInUse => Some(ServiceCause::PortInUse),
+        ErrorKind::PermissionDenied if port < FIRST_UNPRIVILEGED_PORT => {
+            Some(ServiceCause::PortPrivileged)
+        }
+        ErrorKind::AddrNotAvailable => Some(ServiceCause::AddressGone),
+        _ => None,
+    }
+}
+
+/// Why TCP `host`:`port` cannot be listened on now; `None` when it can.
+pub fn tcp_bind_error(host: &str, port: u16) -> Option<std::io::Error> {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    std::net::TcpListener::bind((host, port)).err()
+}
+
+/// Why UDP `host`:`port` cannot be listened on now; `None` when it can.
+pub fn udp_bind_error(host: &str, port: u16) -> Option<std::io::Error> {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    std::net::UdpSocket::bind((host, port)).err()
+}
+
+/// The first port from which [`unprivileged_free_tcp_port`] and
+/// [`unprivileged_free_udp_port`] look for one instead of privileged `port`.
+fn unprivileged_from(port: u16) -> u16 {
+    if port < FIRST_UNPRIVILEGED_PORT {
+        port + UNPRIVILEGED_SHIFT
+    } else {
+        port
+    }
+}
+
+/// A port TCP `host` can listen on now instead of privileged `port`, for a
+/// row to offer (#10149): 8080 for 80 when it is free, else the next free one
+/// after it.
+pub fn unprivileged_free_tcp_port(host: &str, port: u16) -> Option<u16> {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    next_free(unprivileged_from(port) - 1, |next| {
+        std::net::TcpListener::bind((host, next)).is_ok()
+    })
+}
+
+/// A port UDP `host` can listen on now instead of privileged `port`; see
+/// [`unprivileged_free_tcp_port`].
+pub fn unprivileged_free_udp_port(host: &str, port: u16) -> Option<u16> {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    next_free(unprivileged_from(port) - 1, |next| {
+        std::net::UdpSocket::bind((host, next)).is_ok()
+    })
+}
+
+/// The reason to show for a privileged port on this computer (#10149).
+pub fn port_privileged_reason(port: u16) -> String {
+    format!("Port {port} needs administrator rights on this computer.")
+}
+
+/// The reason to show for an address this computer no longer has (#10149).
+pub fn address_gone_reason(host: &str) -> String {
+    format!("This computer no longer has the address {host}.")
 }
 
 /// The reason to show for a taken port.
@@ -177,6 +256,80 @@ mod tests {
         assert_eq!(next_free_tcp_port("192.0.2.1", 8080), None);
     }
 
+    /// A listener that cannot open says why by the error's kind, which no
+    /// language changes (#10149). The OS errors are made, not provoked: no
+    /// test needs root or a vanished address.
+    #[test]
+    fn a_bind_error_is_read_for_its_cause() {
+        use std::io::{Error, ErrorKind};
+        let cause = |kind: ErrorKind, port| bind_failure_cause(&Error::from(kind), port);
+        assert_eq!(
+            cause(ErrorKind::AddrInUse, 8080),
+            Some(ServiceCause::PortInUse)
+        );
+        assert_eq!(
+            cause(ErrorKind::PermissionDenied, 80),
+            Some(ServiceCause::PortPrivileged)
+        );
+        assert_eq!(
+            cause(ErrorKind::PermissionDenied, 1023),
+            Some(ServiceCause::PortPrivileged)
+        );
+        // Denied above 1023 is not about administrator rights.
+        assert_eq!(cause(ErrorKind::PermissionDenied, 1024), None);
+        assert_eq!(
+            cause(ErrorKind::AddrNotAvailable, 8080),
+            Some(ServiceCause::AddressGone)
+        );
+        assert_eq!(cause(ErrorKind::Other, 80), None);
+        // The raw numbers the systems give (EACCES, EADDRNOTAVAIL) read the same.
+        let raw = |code, port| bind_failure_cause(&Error::from_raw_os_error(code), port);
+        #[cfg(unix)]
+        assert_eq!(raw(13, 443), Some(ServiceCause::PortPrivileged));
+        #[cfg(target_os = "linux")]
+        assert_eq!(raw(99, 8080), Some(ServiceCause::AddressGone));
+        #[cfg(target_os = "macos")]
+        assert_eq!(raw(49, 8080), Some(ServiceCause::AddressGone));
+        #[cfg(windows)]
+        {
+            assert_eq!(raw(10013, 443), Some(ServiceCause::PortPrivileged));
+            assert_eq!(raw(10049, 8080), Some(ServiceCause::AddressGone));
+        }
+    }
+
+    #[test]
+    fn a_bind_error_is_probed_and_a_free_unprivileged_port_offered() {
+        let tcp = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let taken = tcp.local_addr().unwrap().port();
+        let error = tcp_bind_error("127.0.0.1", taken).expect("taken");
+        assert_eq!(error.kind(), std::io::ErrorKind::AddrInUse);
+        // Not an address of this machine.
+        let gone = tcp_bind_error("192.0.2.1", 8080).expect("not ours");
+        assert_eq!(
+            bind_failure_cause(&gone, 8080),
+            Some(ServiceCause::AddressGone)
+        );
+        assert!(udp_bind_error("192.0.2.1", 8080).is_some());
+        assert!(tcp_bind_error("127.0.0.1", 0).is_none());
+        // 80 offers 8080 and onwards, never a port below 1024.
+        assert_eq!(unprivileged_from(80), 8080);
+        assert_eq!(unprivileged_from(443), 8443);
+        assert_eq!(unprivileged_from(1023), 9023);
+        let offered = unprivileged_free_tcp_port("127.0.0.1", 80).expect("a free port");
+        assert!((8080..=8180).contains(&offered), "{offered}");
+        let offered = unprivileged_free_udp_port("127.0.0.1", 69).expect("a free port");
+        assert!((8069..=8169).contains(&offered), "{offered}");
+        assert_eq!(unprivileged_free_tcp_port("192.0.2.1", 80), None);
+        assert_eq!(
+            port_privileged_reason(80),
+            "Port 80 needs administrator rights on this computer."
+        );
+        assert_eq!(
+            address_gone_reason("192.168.1.20"),
+            "This computer no longer has the address 192.168.1.20."
+        );
+    }
+
     #[test]
     fn what_an_agent_says_is_read_for_its_cause() {
         assert!(says_folder_missing(&folder_missing_reason("/srv/fw")));
@@ -203,6 +356,8 @@ mod tests {
             (ServiceCause::HostKeyRevoked, "\"hostKeyRevoked\""),
             (ServiceCause::RemotePortRefused, "\"remotePortRefused\""),
             (ServiceCause::FolderMissing, "\"folderMissing\""),
+            (ServiceCause::PortPrivileged, "\"portPrivileged\""),
+            (ServiceCause::AddressGone, "\"addressGone\""),
         ] {
             assert_eq!(serde_json::to_string(&cause).unwrap(), wire);
             assert_eq!(serde_json::from_str::<ServiceCause>(wire).unwrap(), cause);
