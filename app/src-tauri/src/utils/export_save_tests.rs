@@ -4,7 +4,8 @@
 use std::path::Path;
 
 use super::{
-    ensure_dialog_path, save_export_file, save_export_file_with, verify_written, SaveMode,
+    ensure_dialog_path, read_back, save_export_file, save_export_file_with, save_text_file,
+    save_text_file_with, verify_written, SaveMode,
 };
 
 /// The user's existing export: arbitrary bytes that must survive.
@@ -186,4 +187,56 @@ fn only_the_path_the_save_dialog_granted_is_written() {
     ensure_dialog_path(&path, true).unwrap();
     assert!(ensure_dialog_path(&path, false).is_err());
     assert!(ensure_dialog_path(Path::new("relative/out.json"), true).is_err());
+}
+
+/// A plain-text export (a CSV, a log, an HTML page) is saved the same atomic,
+/// verified way, without the JSON check (#10200).
+#[test]
+fn saves_a_text_export_that_is_not_json() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("ping-example.com.csv");
+    std::fs::write(&path, old_export_bytes()).unwrap();
+    let csv = "seq,latency_ms\n1,12.5\n";
+
+    save_text_file(&path, csv, SaveMode::KeepElseShared).unwrap();
+
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), csv);
+    assert_eq!(names_in(dir.path()), vec!["ping-example.com.csv"]);
+}
+
+#[test]
+fn saves_an_empty_text_export() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("empty.txt");
+
+    save_text_file(&path, "", SaveMode::KeepElseShared).unwrap();
+
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "");
+}
+
+/// A torn text write is caught by the read-back before the rename, so the old
+/// file is still there (#10200).
+#[test]
+fn a_torn_text_write_leaves_the_old_file_byte_identical() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("results.csv");
+    let old = old_export_bytes();
+    std::fs::write(&path, &old).unwrap();
+
+    let err = save_text_file_with(
+        &path,
+        "host,port\n10.0.0.1,22\n",
+        SaveMode::KeepElseShared,
+        |written, expected| {
+            let full = std::fs::read(written).unwrap();
+            std::fs::write(written, &full[..full.len() / 2]).unwrap();
+            read_back(written, expected)
+        },
+    )
+    .unwrap_err();
+
+    assert!(err.contains("left unchanged"), "{err}");
+    assert!(err.contains("results.csv"), "{err}");
+    assert_eq!(std::fs::read(&path).unwrap(), old);
+    assert_eq!(names_in(dir.path()), vec!["results.csv"]);
 }

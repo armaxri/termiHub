@@ -24,6 +24,10 @@ use crate::utils::export_save::{self, SaveMode};
 /// export that may carry credentials. Otherwise the mode of the file it
 /// replaces is kept, and a new file is readable by others.
 ///
+/// `plain_text` saves a text export that is not JSON (network-tool results,
+/// saved logs, the cheat sheet; #10200): the same atomic, verified save,
+/// without the JSON check. Absent or false, the text must be JSON.
+///
 /// This is async so a slow USB stick or network share never blocks the UI.
 #[tauri::command]
 pub async fn save_export_file(
@@ -31,6 +35,7 @@ pub async fn save_export_file(
     path: String,
     text: String,
     private_file: bool,
+    plain_text: Option<bool>,
 ) -> Result<(), String> {
     let path = PathBuf::from(path);
     export_save::ensure_dialog_path(&path, app.fs_scope().is_allowed(&path))?;
@@ -39,7 +44,14 @@ pub async fn save_export_file(
     } else {
         SaveMode::KeepElseShared
     };
-    tauri::async_runtime::spawn_blocking(move || export_save::save_export_file(&path, &text, mode))
-        .await
-        .map_err(|e| format!("Saving the file stopped unexpectedly: {e}"))?
+    let plain_text = plain_text.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || {
+        if plain_text {
+            export_save::save_text_file(&path, &text, mode)
+        } else {
+            export_save::save_export_file(&path, &text, mode)
+        }
+    })
+    .await
+    .map_err(|e| format!("Saving the file stopped unexpectedly: {e}"))?
 }

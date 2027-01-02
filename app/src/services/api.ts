@@ -4064,6 +4064,11 @@ export interface SaveExportFileOptions {
    * new file is readable by others.
    */
   private: boolean;
+  /**
+   * Save text that is not JSON, such as a CSV, a log or an HTML page (#10200):
+   * the same atomic, verified save, without the JSON check.
+   */
+  plainText?: boolean;
 }
 
 /**
@@ -4078,7 +4083,12 @@ export async function saveExportFile(
   text: string,
   options: SaveExportFileOptions
 ): Promise<void> {
-  await invoke<void>("save_export_file", { path, text, privateFile: options.private });
+  await invoke<void>("save_export_file", {
+    path,
+    text,
+    privateFile: options.private,
+    plainText: options.plainText ?? false,
+  });
 }
 
 /** Read a backup file's cleartext header (no passphrase needed). */
