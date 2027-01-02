@@ -398,18 +398,34 @@ function offeredIn(state: ServiceState, address: ServiceAddress | undefined): Se
   return offered;
 }
 
-/** The next port after `port` that no service here is set to. */
-function nextFreePort(port: number, context: ServiceContext): number | undefined {
-  for (let next = port + 1; next <= 65535; next += 1) {
+/** The first port from `from` on that no service here is set to. */
+function firstUnusedPort(from: number, context: ServiceContext): number | undefined {
+  for (let next = from; next <= 65535; next += 1) {
     if (!context.usedPorts?.has(next)) return next;
   }
   return undefined;
 }
 
 /**
+ * The port to offer instead of a taken `port` on this computer (#10147): the
+ * one the backend found free by binding it (`freePort`), stepping past any a
+ * stopped service here is set to. An older state without one falls back to
+ * the next port no service here is set to.
+ */
+function freePortHere(
+  port: number | undefined,
+  context: ServiceContext,
+  freePort: number | undefined
+): number | undefined {
+  if (freePort !== undefined) return firstUnusedPort(freePort, context);
+  return port === undefined || port >= 65535 ? undefined : firstUnusedPort(port + 1, context);
+}
+
+/**
  * What helps with `cause` in `state`; `port` is the one it listens on here, `via`
  * the name of a tunnel's SSH connection, `error` what the backend said and
- * `freePort` a port its agent found free on its machine (#9051).
+ * `freePort` a port found free by probing on its machine: by its agent (#9051)
+ * or by this computer (#10147).
  */
 function nextStepsFor(
   state: ServiceState,
@@ -431,12 +447,8 @@ function nextStepsFor(
   switch (cause) {
     case "portInUse": {
       const edit: ServiceNextStep = { id: "edit", label: t("service.next.changePort") };
-      // Here this computer knows its ports; on an agent, only that agent does.
-      const next = where.agentId
-        ? freePort
-        : port === undefined
-          ? undefined
-          : nextFreePort(port, context);
+      // Each machine probes its own ports: the agent there, or this computer.
+      const next = where.agentId ? freePort : freePortHere(port, context, freePort);
       // The other port clears it; without one to offer, choosing one does.
       return next === undefined
         ? [{ ...edit, fix: true }]

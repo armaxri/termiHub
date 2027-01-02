@@ -64,8 +64,9 @@ pub fn agent_rpc_client<R: Runtime>(app: &AppHandle<R>) -> Option<Arc<dyn AgentR
 pub struct Reason {
     pub text: String,
     pub cause: Option<ServiceCause>,
-    /// For a port taken on an agent's machine: a port free there, which the
-    /// agent found, for the row's Use-port remedy (#9051).
+    /// For a taken port: a port free on the same machine, which the agent
+    /// (#9051) or this computer (#10147) found by probing, for the row's
+    /// Use-port remedy.
     pub free_port: Option<u16>,
 }
 
