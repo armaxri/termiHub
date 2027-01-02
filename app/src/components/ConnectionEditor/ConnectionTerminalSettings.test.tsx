@@ -475,4 +475,26 @@ describe("ConnectionTerminalSettings — session logging hint (#7761)", () => {
       ?.closest(".settings-form__field");
     expect(field?.textContent).toMatch(/everything the session prints/i);
   });
+
+  it("offers Timestamp each line with automatic logging off, for manual logs (#10113)", () => {
+    const onChange = renderWith(emptyOptions);
+    const toggle = container.querySelector<HTMLElement>(
+      '[data-testid="connection-log-timestamps"]'
+    );
+    expect(toggle).not.toBeNull();
+    const field = toggle?.closest(".settings-form__field");
+    expect(field?.textContent).toMatch(/manual/i);
+    act(() => toggle!.click());
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ logTimestamps: true }));
+  });
+
+  it("keeps Timestamp each line when automatic logging is turned off (#10113)", () => {
+    const onChange = renderWith({ logToFile: true, logTimestamps: true });
+    act(() =>
+      container.querySelector<HTMLElement>('[data-testid="connection-log-to-file"]')!.click()
+    );
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({ logToFile: undefined, logTimestamps: true })
+    );
+  });
 });

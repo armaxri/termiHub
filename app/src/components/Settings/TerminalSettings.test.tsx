@@ -509,11 +509,11 @@ describe("TerminalSettings", () => {
       expect(input("Folder size limit").value).toBe("1024");
     });
 
-    it("says the limits apply only to the default folder", () => {
+    it("says the limits clean up the transcripts folder, with no file choice (#10113)", () => {
       renderWith(defaultSettings);
       const section = container.querySelector('[data-testid="settings-session-transcripts"]');
-      expect(section?.textContent).toContain("default");
-      expect(section?.textContent).toMatch(/file you choose/i);
+      expect(section?.textContent).toContain("clean up the transcripts folder");
+      expect(section?.textContent).not.toMatch(/file you choose/i);
     });
 
     it("saves an edited maximum age and size", () => {

@@ -496,7 +496,7 @@ function SessionTranscriptSettings({ settings, onChange, show }: SessionTranscri
       <h4 className="settings-panel__subsection-title">Session transcripts</h4>
       <p className="settings-panel__description">
         Logged session output holds everything the session printed, secrets included. These limits
-        clean up the default transcript folder; a file you choose yourself is never deleted.
+        clean up the transcripts folder; a transcript still being written is never deleted.
       </p>
       <TranscriptsFolderButton />
       {show("sessionLogRetentionDays") && (

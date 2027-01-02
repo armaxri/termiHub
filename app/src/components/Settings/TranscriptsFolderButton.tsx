@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { FolderOpen } from "lucide-react";
 import { Button, InlineStatus } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -7,6 +7,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { frontendWarn } from "@/utils/frontendLog";
 import { joinPath, parentDir } from "@/utils/paths";
 import { SettingsField } from "./SettingsField";
+import "./DataLocationRow.css";
 
 /**
  * The default transcript folder (#8816): `sessions` beside the app log file,
@@ -35,28 +36,52 @@ async function openFailure(dir: string, err: unknown): Promise<Status> {
 }
 
 /**
- * Settings ▸ Terminal ▸ Session transcripts ▸ Open transcripts folder (#8816):
- * the folder logged session output goes to by default, in the system file
- * manager, so a transcript can be found from termiHub. A row of its own, its
- * button in the shared `actions` slot; a failed open shows in place beside it.
+ * The transcripts folder's path, once looked up (#10113); `null` before, when
+ * this build keeps no files, or when the lookup failed.
+ */
+function useTranscriptsFolder(): string | null {
+  const [dir, setDir] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    transcriptsFolder()
+      .then((found) => {
+        if (!cancelled) setDir(found);
+      })
+      .catch((err: unknown) => {
+        frontendWarn("settings", `looking up the transcripts folder failed: ${errorMessage(err)}`);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return dir;
+}
+
+/**
+ * Settings ▸ Terminal ▸ Session transcripts ▸ Transcripts folder (#8816):
+ * where logged session output goes, its path shown under the label in the
+ * same selectable look as the data folder's (#10113), and Open transcripts
+ * folder to see it in the system file manager. The folder is fixed; a failed
+ * open shows in place beside the button.
  */
 export function TranscriptsFolderButton() {
+  const dir = useTranscriptsFolder();
   const [status, setStatus] = useState<Status>(null);
   const open = useCallback(async () => {
     setStatus(null);
-    let dir: string | null = null;
+    let folder: string | null = null;
     try {
-      dir = await transcriptsFolder();
-      if (!dir) {
+      folder = await transcriptsFolder();
+      if (!folder) {
         setStatus({ kind: "info", message: "This build keeps no files on disk." });
         return;
       }
-      await localOpenFolder(dir);
+      await localOpenFolder(folder);
     } catch (err) {
       frontendWarn("settings", `opening the transcripts folder failed: ${errorMessage(err)}`);
       setStatus(
-        dir
-          ? await openFailure(dir, err)
+        folder
+          ? await openFailure(folder, err)
           : { kind: "error", message: `Couldn't find the folder: ${errorMessage(err)}` }
       );
     }
@@ -64,7 +89,7 @@ export function TranscriptsFolderButton() {
   return (
     <SettingsField
       label="Transcripts folder"
-      hint="Where logged session output is saved unless you choose a file yourself."
+      hint="Where logged session output is saved."
       actions={
         <>
           <Button
@@ -83,6 +108,12 @@ export function TranscriptsFolderButton() {
           />
         </>
       }
-    />
+    >
+      {dir ? (
+        <code className="data-location__path" data-testid="settings-transcripts-folder-path">
+          {dir}
+        </code>
+      ) : undefined}
+    </SettingsField>
   );
 }

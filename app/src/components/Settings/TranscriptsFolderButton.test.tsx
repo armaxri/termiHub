@@ -70,4 +70,16 @@ describe("TranscriptsFolderButton (#8816)", () => {
       "Couldn't open the folder: no file manager"
     );
   });
+
+  it("shows the folder path, and promises no file choice that does not exist (#10113)", async () => {
+    vi.mocked(getLogFilePath).mockResolvedValue("/Users/me/Library/Logs/termiHub/termihub.log");
+    await act(async () => {
+      root.render(<TranscriptsFolderButton key="remount" />);
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+    expect(q("settings-transcripts-folder-path")!.textContent).toBe(
+      "/Users/me/Library/Logs/termiHub/sessions"
+    );
+    expect(container.textContent).not.toMatch(/choose a file/i);
+  });
 });

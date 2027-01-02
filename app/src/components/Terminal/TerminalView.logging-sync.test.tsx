@@ -309,7 +309,7 @@ describe("TerminalView — stopping logging across tabs (#5172)", () => {
     expect(toast.success).toHaveBeenCalledTimes(2);
     expect(vi.mocked(toast.success).mock.calls[0][0]).toBe("Saved the session log “session.log”");
     expect(toast.error).toHaveBeenCalledTimes(1);
-    expect(toast.error).toHaveBeenCalledWith("Couldn't stop logging — disk full");
+    expect(vi.mocked(toast.error).mock.calls[0][0]).toBe("Couldn't stop logging — disk full");
 
     // t3 (still focused) stopped; the indicator now follows each tab's real state.
     expect(pressed()).toBe("false");
@@ -327,12 +327,24 @@ describe("TerminalView — stopping logging across tabs (#5172)", () => {
 
     await clickToggle();
 
-    expect(sessionLoggingStart).toHaveBeenCalledWith("sess-t1", undefined, true);
+    // A manual log follows the tab's Timestamp each line, off by default (#10113).
+    expect(sessionLoggingStart).toHaveBeenCalledWith("sess-t1", undefined, false);
     expect(toast.success).toHaveBeenCalledWith(
       "Logging this session to “session.log”",
       expect.objectContaining({ description: "/tmp/session.log" })
     );
     expect(pressed()).toBe("true");
+  });
+
+  it("stamps each line of a manual log when the tab's option is on (#10113)", async () => {
+    seedTabs([termTab("t1")], "t1");
+    useAppStore.setState({ tabTerminalOptions: { t1: { logTimestamps: true } } });
+    renderView();
+    await flush();
+
+    await clickToggle();
+
+    expect(sessionLoggingStart).toHaveBeenCalledWith("sess-t1", undefined, true);
   });
 
   it("surfaces a failed start and leaves the toggle released", async () => {
@@ -343,7 +355,10 @@ describe("TerminalView — stopping logging across tabs (#5172)", () => {
 
     await clickToggle();
 
-    expect(toast.error).toHaveBeenCalledWith("Couldn't start logging — no permission");
+    // Named after the terminal, as an automatic start's failure is (#10113).
+    expect(vi.mocked(toast.error).mock.calls[0][0]).toBe(
+      "Couldn't start logging “Tab t1” — no permission"
+    );
     expect(pressed()).toBe("false");
   });
 });
