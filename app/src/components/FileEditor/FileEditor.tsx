@@ -420,6 +420,12 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
   // the automatic reload is skipped (re-reading it would re-freeze the app) and
   // a banner offers a manual reload instead. Holds the new on-disk size.
   const [largeReloadSize, setLargeReloadSize] = useState<number | null>(null);
+  // The size the open file grew to past the threshold outside the editor, kept
+  // until the buffer reflects the file again (reloaded or saved) or the user
+  // chose Keep my changes (#10111). While set, the buffer is behind the file:
+  // any unsaved edit is a conflict, the same as any external change, so Reload
+  // never drops the edits silently and Save asks before overwriting.
+  const [diskGrownSize, setDiskGrownSize] = useState<number | null>(null);
   // Bumped to re-run the file-load effect after the user chooses "Open anyway",
   // without changing the file identity that gates the guard.
   const [loadNonce, setLoadNonce] = useState(0);
@@ -793,6 +799,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
     setBinaryFile(false);
     setPendingLargeFile(null);
     setLargeReloadSize(null);
+    setDiskGrownSize(null);
     cancelLoadRef.current = () => {
       cancelled = true;
       cancelLoadRef.current = null;
@@ -1148,6 +1155,21 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
     if (!isDirty && diskChangedWhileDirty) setDiskChangedWhileDirty(false);
   }, [isDirty, diskChangedWhileDirty]);
 
+  // A file that grew past the large-file threshold outside the editor was not
+  // reloaded, so the buffer is behind it (#10111). An unsaved edit on top of
+  // that is a conflict, the same as any external change: the shared banner
+  // replaces the grow notice and a Save asks first. Back to a clean buffer,
+  // the grow notice returns.
+  useEffect(() => {
+    if (diskGrownSize === null) return;
+    if (isDirty && !diskChangedWhileDirty) {
+      setDiskChangedWhileDirty(true);
+      setLargeReloadSize(null);
+    } else if (!isDirty && !diskChangedWhileDirty && content !== null) {
+      setLargeReloadSize((prev) => prev ?? diskGrownSize);
+    }
+  }, [isDirty, diskChangedWhileDirty, diskGrownSize, content]);
+
   // Adopt `disk` as the new buffer-and-saved content. Monaco is uncontrolled,
   // so update its model directly (preserving cursor/scroll) when mounted;
   // otherwise updating state is enough and the load path renders from it.
@@ -1262,7 +1284,16 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
           "file_editor",
           `external change grew tab ${tabId} to ${size} bytes; skipping auto-reload (large-file guard)`
         );
-        setLargeReloadSize(size);
+        // The buffer is now behind the file. With unsaved edits that is the
+        // shared conflict, with the size in its subheading; a clean buffer gets
+        // the grow notice (#10111). The effect above keeps the two in step.
+        setDiskGrownSize(size);
+        if (content !== null && content !== savedContent) {
+          setLargeReloadSize(null);
+          setDiskChangedWhileDirty(true);
+        } else {
+          setLargeReloadSize(size);
+        }
         return;
       }
     }
@@ -1327,9 +1358,16 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
 
   // "Reload anyway" from the grew-too-large banner: the user explicitly accepts
   // the cost, so bypass the guard (for this file) and load the on-disk contents.
+  //
+  // It never replaces unsaved edits (#10111): edits made while the notice was
+  // up turn it into the shared conflict, where Reload from disk is undoable.
   const handleReloadLargeFile = useCallback(async () => {
-    largeFileConfirmedRef.current = true;
     setLargeReloadSize(null);
+    if (content !== null && content !== savedContent) {
+      setDiskChangedWhileDirty(true);
+      return;
+    }
+    largeFileConfirmedRef.current = true;
     let file: ProbedFile;
     try {
       file = await readEffectiveFile();
@@ -1338,9 +1376,18 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
       return;
     }
     clearReloadFailure();
+    setDiskGrownSize(null);
     applyDiskFile(file);
     frontendLog("file_editor", `reloaded oversized tab ${tabId} from disk on user request`);
-  }, [readEffectiveFile, applyDiskFile, tabId, showReloadFailure, clearReloadFailure]);
+  }, [
+    content,
+    savedContent,
+    readEffectiveFile,
+    applyDiskFile,
+    tabId,
+    showReloadFailure,
+    clearReloadFailure,
+  ]);
 
   // Banner action "Reload from disk" (#1620, #1627): discard the unsaved buffer
   // edits and load the on-disk version (local or remote). Reuses the clean-case
@@ -1350,6 +1397,9 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
   const handleReloadFromDisk = useCallback(async () => {
     if (isUnsavedScratch) return;
     setCompareTheirs(null);
+    // A file that grew past the threshold: the banner said reloading may
+    // freeze the editor, so this is the user's "load it anyway" (#10111).
+    if (diskGrownSize !== null) largeFileConfirmedRef.current = true;
     let file: ProbedFile;
     try {
       file = await readEffectiveFile();
@@ -1363,12 +1413,15 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
     }
     clearReloadFailure();
     setFileGone(false);
+    setDiskGrownSize(null);
+    setLargeReloadSize(null);
     applyDiskFile(file);
     setDiskChangedWhileDirty(false);
     void recordRemoteBaseline();
     frontendLog("file_editor", `reloaded tab ${tabId} from disk, discarding unsaved edits`);
   }, [
     isUnsavedScratch,
+    diskGrownSize,
     readEffectiveFile,
     tabId,
     applyDiskFile,
@@ -1399,6 +1452,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
   // If the file changes on disk again, the watcher re-surfaces the banner.
   const handleKeepMyChanges = useCallback(() => {
     setDiskChangedWhileDirty(false);
+    setDiskGrownSize(null);
     setCompareTheirs(null);
     frontendLog("file_editor", `kept unsaved edits for tab ${tabId}, ignoring on-disk change`);
   }, [tabId]);
@@ -1613,6 +1667,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
       setSavedContent(bufferContent);
       setFileGone(false);
       setDiskChangedWhileDirty(false);
+      setDiskGrownSize(null);
       setElevated(true);
       if (remember) sudoPasswordRef.current = password;
       void recordRemoteBaseline();
@@ -2025,6 +2080,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
         setSavedContent(content);
         setFileGone(false);
         setDiskChangedWhileDirty(false);
+        setDiskGrownSize(null);
         if (remoteBaselineKey) await recordRemoteBaseline();
         if (isUnsavedScratch) {
           // The scratch buffer now lives on disk; behave like a saved file and
@@ -2723,6 +2779,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
           onReload={() => void handleReloadFromDisk()}
           onKeep={handleKeepMyChanges}
           onCompare={() => void handleCompare()}
+          grownSize={diskGrownSize}
         />
       )}
       {largeReloadSize !== null && (

@@ -1078,8 +1078,11 @@ the reason says Retry won't help (no permission, no free space, a missing path),
 offered.
 
 While a file loads, **Cancel** stops the read (the tab then offers **Retry**) and **Close tab**
-closes it. A file over 10 MiB is not read until you choose: **Open anyway**, **Download** (remote)
-or **Show in folder** (local), or **Close tab**. A restored remote tab waits for its connection
+closes it. A file over 10 MiB is not read until you choose: **Download** (remote) or
+**Show in folder** (local), **Open anyway**, or **Close tab**. When an open file grows past 10 MiB
+outside the editor, it is not reloaded automatically: a clean buffer offers **Reload anyway**, and
+with unsaved edits the usual changed-file banner appears with the new size, so nothing replaces or
+overwrites your edits without asking. A restored remote tab waits for its connection
 with **Connect** and **Close tab**; if that connection was deleted, it says the file can't reopen
 and offers **Close tab**. Notices above the text show one advisory at a time: dismiss it to see the
 next.
