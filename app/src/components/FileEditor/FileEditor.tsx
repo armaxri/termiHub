@@ -87,6 +87,7 @@ import { useRemoteEditorLink, panelIdOfTab } from "./useRemoteEditorLink";
 import {
   describeEditorFailure,
   hostFromLabel,
+  linkDownReason,
   remoteStatChanged,
   type EditorFailure,
   type RemoteStat,
@@ -372,6 +373,9 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
   // when it reconnects or is gone, and Save waits for it instead of failing.
   const { link, reconnect: reconnectLink, startNewShell } = useRemoteEditorLink(meta);
   const remoteLinkDown = meta.isRemote && link !== "up";
+  // One reason for every action that needs the server (#10302): the toolbar's
+  // Save and the file banners' Save to recreate it, Compare and Reload.
+  const serverOffReason = linkDownReason(meta.isRemote, link);
   const linkHost = hostFromLabel(hostLabel);
   // "on disk" for a local file, "on <host>" for a remote one (#8663).
   const location = fileLocation(meta.isRemote, linkHost);
@@ -2536,7 +2540,13 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
     encodingReadonly && textFile
       ? { kind: "encoding", encoding: textFile.encoding }
       : readOnly && !readonlyBannerDismissed
-        ? { kind: "read-only", route: readOnly, remote: meta.isRemote, host: linkHost }
+        ? {
+            kind: "read-only",
+            route: readOnly,
+            remote: meta.isRemote,
+            host: linkHost,
+            linkDown: remoteLinkDown,
+          }
         : isFtpTab && writable === "unknown" && !ftpNoteDismissed
           ? { kind: "ftp" }
           : textFile?.lineEndings === "mixed" && !encodingReadonly && !eolNoteDismissed
@@ -2677,6 +2687,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
           onRecreate={() => void handleSave({ confirmed: true })}
           onSaveCopy={openSaveCopy}
           onClose={handleGoneClose}
+          linkDownReason={serverOffReason}
         />
       )}
       {diskChangedWhileDirty && !fileGone && (
@@ -2686,6 +2697,7 @@ export function FileEditor({ tabId, meta, isVisible, supersededByZoom = false }:
           onKeep={handleKeepMyChanges}
           onCompare={() => void handleCompare()}
           grownSize={diskGrownSize}
+          linkDownReason={serverOffReason}
         />
       )}
       {largeReloadSize !== null && (

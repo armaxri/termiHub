@@ -18,6 +18,13 @@ export interface FileGoneBannerProps {
   onSaveCopy: () => void;
   /** Close the tab (asks first when there are unsaved edits). */
   onClose: () => void;
+  /**
+   * Why the server can't be reached, or `null` while it can
+   * (`linkDownReason` in remoteEditorSafety, #10302). Save to recreate it is then off with
+   * this reason and drops to secondary, so the link banner keeps the only
+   * primary action; Save a copy… (to this computer) and Close tab stay on.
+   */
+  linkDownReason?: string | null;
 }
 
 /**
@@ -32,6 +39,7 @@ export function FileGoneBanner({
   onRecreate,
   onSaveCopy,
   onClose,
+  linkDownReason = null,
 }: FileGoneBannerProps) {
   return (
     <EditorNotice
@@ -52,10 +60,11 @@ export function FileGoneBanner({
       actions={
         <>
           <Button
-            variant="primary"
+            variant={linkDownReason ? "secondary" : "primary"}
             size="sm"
             icon={<Save size={ICON_SIZE.sm} />}
             onClick={onRecreate}
+            disabledReason={linkDownReason}
             tooltip={`Write your text back to ${fileName}, creating the file again`}
             data-testid="file-editor-gone-recreate"
           >

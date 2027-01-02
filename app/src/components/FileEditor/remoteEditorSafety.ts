@@ -41,6 +41,19 @@ export function remoteLinkFromLifecycle(
  * (`app/src/utils/attention.ts`): amber while it reconnects, red once it is gone.
  * `null` while the link is up.
  */
+/**
+ * Why an editor action that needs the server is off, or `null` while it can
+ * reach it (#10119, #10302). One rule for every such action: the toolbar's
+ * Save and "Save with sudo…", and the file banners' Save to recreate it,
+ * Compare and Reload, so all of them give the same reason.
+ */
+export function linkDownReason(remote: boolean, link: RemoteLink): string | null {
+  if (!remote || link === "up") return null;
+  return link === "reconnecting"
+    ? "Save waits until the connection is back"
+    : "Save is unavailable: the connection was lost";
+}
+
 export function remoteLinkAttention(link: RemoteLink): Attention | null {
   if (link === "up") return null;
   // The words come from the shared map (#6159), so the badge says a dropped

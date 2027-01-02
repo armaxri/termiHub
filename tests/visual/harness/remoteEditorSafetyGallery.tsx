@@ -15,7 +15,9 @@
  * `read-only-copy`, `encoding`, `ftp`, `line-endings`, `save-pending` (a save
  * tried with the session ended: the one link banner with Reconnect and save,
  * #10112) and `stacked` (a lost link with a pending save, a deleted file and
- * an advisory at once, in their order).
+ * an advisory at once, in their order), and `gone-reconnecting` /
+ * `conflict-ended` (the file banners while the link is down: their server
+ * actions off with the toolbar Save's reason, #10302).
  * `?theme=` is `dark`
  * (default) or `light`. Audited by tests/visual/remoteEditorSafety.spec.ts.
  */
@@ -44,6 +46,7 @@ import { LargeReloadNotice } from "../../../app/src/components/FileEditor/LargeR
 import { fileLocation } from "../../../app/src/components/FileEditor/externalChange";
 import {
   describeEditorFailure,
+  linkDownReason,
   type RemoteLink,
 } from "../../../app/src/components/FileEditor/remoteEditorSafety";
 
@@ -229,8 +232,12 @@ function SharedState(): React.ReactElement | null {
           onRecreate={noop}
           onSaveCopy={noop}
           onClose={noop}
+          linkDownReason={linkDownReason(true, "ended")}
         />
-        <EditorAdvisoryNotice advisory={ADVISORIES["read-only"]} onDismiss={noop} />
+        <EditorAdvisoryNotice
+          advisory={{ ...ADVISORIES["read-only"], linkDown: true }}
+          onDismiss={noop}
+        />
       </Frame>
     );
   }
@@ -304,6 +311,34 @@ function Gallery(): React.ReactElement {
           onRecreate={noop}
           onSaveCopy={noop}
           onClose={noop}
+        />
+      </Frame>
+    );
+  }
+  if (state === "gone-reconnecting") {
+    // The server actions are off with the toolbar Save's reason (#10302).
+    return (
+      <Frame link="reconnecting" toolbar={{ fileGone: true }}>
+        <FileGoneBanner
+          fileName={FILE}
+          host={HOST}
+          onRecreate={noop}
+          onSaveCopy={noop}
+          onClose={noop}
+          linkDownReason={linkDownReason(true, "reconnecting")}
+        />
+      </Frame>
+    );
+  }
+  if (state === "conflict-ended") {
+    return (
+      <Frame link="ended" toolbar={{ changedOn: `on ${HOST}` }}>
+        <FileConflictBanner
+          location={fileLocation(true, HOST)}
+          onReload={noop}
+          onKeep={noop}
+          onCompare={noop}
+          linkDownReason={linkDownReason(true, "ended")}
         />
       </Frame>
     );

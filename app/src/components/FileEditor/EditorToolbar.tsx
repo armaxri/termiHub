@@ -20,7 +20,7 @@ import { EditorLinkBadge } from "./EditorLinkBadge";
 import { EditorFilePath } from "./EditorFilePath";
 import { FTP_EDIT_LIMITS } from "./EditorAdvisoryNotice";
 import { saveWithSudoTitle, type ReadOnlyRoute } from "./readOnly";
-import type { RemoteLink } from "./remoteEditorSafety";
+import { linkDownReason, type RemoteLink } from "./remoteEditorSafety";
 
 export interface EditorToolbarProps {
   /** The file lives on a remote host: the Remote and link badges show. */
@@ -74,11 +74,8 @@ export function saveDisabledReason({
   encodingReadOnly,
   readOnly,
 }: Pick<EditorToolbarProps, "remote" | "link" | "encodingReadOnly" | "readOnly">): string | null {
-  if (remote && link !== "up") {
-    return link === "reconnecting"
-      ? "Save waits until the connection is back"
-      : "Save is unavailable: the connection was lost";
-  }
+  const linkDown = linkDownReason(remote, link);
+  if (linkDown) return linkDown;
   if (encodingReadOnly) return "This file isn't UTF-8 — saving is off to keep its bytes intact";
   if (readOnly === "copy") return "This file is read-only — use “Save a copy…”";
   return null;
