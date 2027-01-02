@@ -52,8 +52,9 @@ class TestTracerouteLive(NetworkToolsUi, SidebarUi, SettingsUi, TabsUi, SystemTe
         """MT-NET-16: hop rows stream in with hop number, router and three RTT
         cells, and the trace completes at the target.
 
-        The Router cell is the address, or "name (address)" when the router has
-        a reverse-DNS name (#6835); Docker's resolver names fixture containers.
+        The Router cell is the address, or the name with the address on a line
+        under it when the router has a reverse-DNS name (#6835, #10078); Docker's
+        resolver names fixture containers. The cell's text then ends in the address.
         """
         hops = traceroute_fixtures.expected
         self.open_tool_panel("traceroute", "traceroute-panel")
@@ -73,7 +74,7 @@ class TestTracerouteLive(NetworkToolsUi, SidebarUi, SettingsUi, TabsUi, SystemTe
         ]
         for i, (row, address) in enumerate(zip(rows, hops)):
             assert row["hop"] == str(i + 1), rows
-            assert row["ip"] == address or row["ip"].endswith(f" ({address})"), rows
+            assert row["ip"].endswith(address), rows
             for key in ("rtt1", "rtt2", "rtt3"):
                 assert _RTT.fullmatch(row[key]), (key, rows)
         # It stopped at the target: no fourth row, and the footer counts three.
