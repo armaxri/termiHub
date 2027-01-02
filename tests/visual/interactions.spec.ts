@@ -20,6 +20,7 @@
 
 import { expect, test, type Page } from "./visualTest";
 
+import { parkPointer } from "./parkPointer";
 import { MONITOR_KEY, MONITOR_SESSION_ID, VISUAL_SESSION_ID } from "./harness/interactionIds";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
@@ -165,7 +166,7 @@ async function restingThumb(page: Page): Promise<ThumbReading> {
 
 /** Move the pointer to a corner far from the terminal's gutter. */
 async function pointerAway(page: Page): Promise<void> {
-  await page.mouse.move(2, 2, { steps: 3 });
+  await parkPointer(page);
 }
 
 /** The nearest `data-testid` of the focused element, and whether it is inside `root`. */
