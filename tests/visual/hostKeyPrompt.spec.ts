@@ -21,6 +21,11 @@
  * command, which must fit in the dialog, and an `@revoked` line for the host
  * blocks the replace with an explanation.
  *
+ * The RDP certificate prompt carries the SSH prompt's aids (#10125): a changed
+ * certificate offers "Replace trusted certificate" and lists what changed, and
+ * first contact and a change alike have "How do I check?" with a PowerShell
+ * line that must fit in the dialog.
+ *
  * Runs the real app against the in-browser IPC mock; the SSH prompts arrive as
  * backend events, the RDP prompt as the session's pending prompt.
  */
@@ -30,6 +35,7 @@ import { join } from "node:path";
 import { expect, test, type Page } from "./visualTest";
 
 import type { VisualScenario } from "./harness/mockBackend";
+import { parkPointer } from "./parkPointer";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
 
@@ -196,6 +202,24 @@ const CERT_PROMPT = {
   // Remembered by the RDP trust store for this host (#6792).
   previous_fingerprints: [OLD_CERT_FP],
 };
+
+/** First contact with the connection's own RDP host (#10125). */
+const FIRST_CERT_PROMPT = {
+  session_id: RDP_SESSION,
+  host: "desk.example",
+  fingerprint: CERT_FP,
+  subject: "CN=desk.example",
+  changed: false,
+};
+
+/** The RDP "How do I check?" PowerShell line (#10125), opened and fitted. */
+async function expectRdpCheckFits(page: Page) {
+  await page.locator("[data-testid=cert-check-summary]").click();
+  const command = await page.locator("[data-testid=cert-check-command]").textContent();
+  expect(command).toContain("GetPublicKey()");
+  await expectCommandFits(page, command ?? "", "cert-check-command", "remote-desktop-cert-prompt");
+  await parkPointer(page);
+}
 
 /**
  * The prompt for a server the session was redirected to (#8475): the
@@ -525,8 +549,54 @@ for (const viewport of VIEWPORTS) {
       await expect(
         page.locator("[data-testid=cert-fingerprint]").locator("xpath=preceding-sibling::*[1]")
       ).toHaveText("Now presented");
+      // The changed-key wording and what-changed list, as SSH's (#10125).
+      await expect(page.locator("[data-testid=cert-accept-remember]")).toHaveText(
+        "Replace trusted certificate"
+      );
+      await expect(page.locator("[data-testid=cert-changes]")).toHaveText(
+        "The fingerprint is different from the certificate trusted before."
+      );
+      await expect(page.locator("[data-testid=cert-host]")).toHaveText("desk.example");
       await expectRejectApart(page, "cert", true);
       await shoot(page, "remote-desktop-cert-prompt", "rdp-cert-changed", size);
+    });
+
+    test("a changed RDP certificate says how to check it in PowerShell (#10125)", async ({
+      page,
+    }) => {
+      await boot(page, {
+        answers: {
+          remote_desktop_connect: RDP_SESSION,
+          remote_desktop_file_channel: { status: "notOffered" },
+          remote_desktop_pending_cert_prompt: CERT_PROMPT,
+        },
+      });
+      await rdpCertPrompt(page);
+      await expectRdpCheckFits(page);
+      await shoot(page, "remote-desktop-cert-prompt", "rdp-cert-changed-how-to-check", size);
+    });
+
+    test("first contact with an RDP certificate says how to check it (#10125)", async ({
+      page,
+    }) => {
+      await boot(page, {
+        answers: {
+          remote_desktop_connect: RDP_SESSION,
+          remote_desktop_file_channel: { status: "notOffered" },
+          remote_desktop_pending_cert_prompt: FIRST_CERT_PROMPT,
+        },
+      });
+      await rdpCertPrompt(page);
+      await expect(page.locator("[data-testid=cert-accept-remember]")).toHaveText(
+        "Accept for host"
+      );
+      await expect(page.locator("[data-testid=cert-changes]")).toHaveCount(0);
+      await expectFullyVisible(page, "remote-desktop-cert-prompt", "cert-fingerprint", CERT_FP);
+      await expectRejectApart(page, "cert", false);
+      await parkPointer(page);
+      await shoot(page, "remote-desktop-cert-prompt", "rdp-cert-unknown", size);
+      await expectRdpCheckFits(page);
+      await shoot(page, "remote-desktop-cert-prompt", "rdp-cert-unknown-how-to-check", size);
     });
 
     test("a redirect target's certificate says which server sent the session on (#8475)", async ({

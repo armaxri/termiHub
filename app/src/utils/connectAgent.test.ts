@@ -5,18 +5,23 @@
  * stores the secret (the backend then turns the flag on).
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { storeCredential } from "@/services/api";
+import { isSshKeyEncrypted, storeCredential } from "@/services/api";
 import { useAppStore } from "@/store/appStore";
 import type { PasswordPromptOptions } from "@/store/slices/passwordPromptSlice";
 import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/connection";
-import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlocked";
+import { ensureCredentialStoreUnlockedForConnect } from "@/utils/ensureCredentialStoreUnlocked";
 import {
   resolveConnectionCredential,
   type CredentialResolution,
 } from "@/utils/resolveConnectionCredential";
 import { connectAgentWithCredentials } from "./connectAgent";
 
-vi.mock("@/services/api", () => ({ storeCredential: vi.fn(() => Promise.resolve()) }));
+vi.mock("@/services/api", () => ({
+  storeCredential: vi.fn(() => Promise.resolve()),
+  // The key is encrypted unless a test says otherwise: a key agent then needs
+  // its passphrase, as agent Test asks for it (#10130).
+  isSshKeyEncrypted: vi.fn(() => Promise.resolve(true)),
+}));
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn(), frontendError: vi.fn() }));
 vi.mock("@/utils/credentialStorageChoice", () => ({
   saveAfterStorageChoice: vi.fn(async (save: () => Promise<void>) => {
@@ -26,7 +31,7 @@ vi.mock("@/utils/credentialStorageChoice", () => ({
 }));
 vi.mock("@/utils/resolveConnectionCredential", () => ({ resolveConnectionCredential: vi.fn() }));
 vi.mock("@/utils/ensureCredentialStoreUnlocked", () => ({
-  ensureCredentialStoreUnlocked: vi.fn(() => Promise.resolve(true)),
+  ensureCredentialStoreUnlockedForConnect: vi.fn(() => Promise.resolve("unlocked")),
 }));
 
 const STORED = "stored-agent-secret";
@@ -84,13 +89,14 @@ describe("connectAgentWithCredentials — Save credentials decides (#6977)", () 
 
       await connectAgentWithCredentials(a, { requestPassword, connectRemoteAgent });
 
-      expect(vi.mocked(ensureCredentialStoreUnlocked)).toHaveBeenCalledWith(
+      expect(vi.mocked(ensureCredentialStoreUnlockedForConnect)).toHaveBeenCalledWith(
         expect.objectContaining({ savePassword: savePassword === true })
       );
       expect(vi.mocked(resolveConnectionCredential)).toHaveBeenCalledWith(
         a.id,
         authMethod,
         savePassword === true,
+        undefined,
         undefined
       );
       const sent = connectRemoteAgent.mock.calls[0]?.[1];
@@ -115,8 +121,11 @@ describe("connectAgentWithCredentials — Save credentials decides (#6977)", () 
         "ci",
         "",
         "password",
-        expect.objectContaining({ saveDefault: savePassword === true, label: "Build Agent" })
+        expect.objectContaining({ label: "Build Agent", transport: "SSH" })
       );
+      // The Save box starts as the flag: unticked unless Save credentials is on.
+      const options = requestPassword.mock.calls[0]?.[4] as PasswordPromptOptions;
+      expect(options.saveDefault !== false).toBe(savePassword === true);
       expect(connectRemoteAgent).toHaveBeenCalledWith("agent-6977", TYPED);
     }
   );
@@ -284,5 +293,135 @@ describe("connectAgentWithCredentials — shared credential with no secret (#975
       undefined,
       expect.objectContaining({ field: "credentialRef" })
     );
+  });
+});
+
+// #10130: Connect asks for an encrypted key's passphrase as agent Test does,
+// through the same resolveConnectSecret.
+describe("connectAgentWithCredentials — an encrypted key's passphrase (#10130)", () => {
+  function keyAgent(savePassword: boolean): RemoteAgentDefinition {
+    const a = agent("key", savePassword);
+    return { ...a, config: { ...a.config, keyPath: "~/.ssh/id_ed25519" } };
+  }
+  const wrongPassphrase = {
+    code: "auth_failed",
+    message: "Authentication failed",
+    details: { authFailure: { reason: "passphraseWrong", acceptedMethods: [] } },
+  };
+
+  it("prompts for the passphrase, naming the key, and connects with it", async () => {
+    requestPassword.mockResolvedValue({ password: TYPED, shouldSave: false });
+
+    const connected = await connectAgentWithCredentials(keyAgent(false), {
+      requestPassword,
+      connectRemoteAgent,
+    });
+
+    expect(connected).toBe(true);
+    expect(requestPassword).toHaveBeenCalledWith(
+      "build.example.com",
+      "ci",
+      "",
+      "key_passphrase",
+      expect.objectContaining({ keyPath: "~/.ssh/id_ed25519", label: "Build Agent" })
+    );
+    expect(connectRemoteAgent).toHaveBeenCalledWith("agent-6977", TYPED);
+    expect(vi.mocked(storeCredential)).not.toHaveBeenCalled();
+  });
+
+  it("stores a passphrase typed with Save ticked as the agent's key_passphrase", async () => {
+    requestPassword.mockResolvedValue({ password: TYPED, shouldSave: true });
+
+    await connectAgentWithCredentials(keyAgent(false), { requestPassword, connectRemoteAgent });
+
+    expect(vi.mocked(storeCredential)).toHaveBeenCalledWith("agent-6977", "key_passphrase", TYPED);
+  });
+
+  it("asks nothing for a key that is not encrypted", async () => {
+    vi.mocked(isSshKeyEncrypted).mockResolvedValueOnce(false);
+
+    await connectAgentWithCredentials(keyAgent(false), { requestPassword, connectRemoteAgent });
+
+    expect(requestPassword).not.toHaveBeenCalled();
+    expect(connectRemoteAgent).toHaveBeenCalledWith("agent-6977", undefined);
+  });
+
+  it("re-asks when the saved passphrase doesn't unlock the key, and keeps it", async () => {
+    connectRemoteAgent.mockRejectedValueOnce(wrongPassphrase);
+    requestPassword.mockResolvedValue({ password: TYPED, shouldSave: false });
+
+    const connected = await connectAgentWithCredentials(keyAgent(true), {
+      requestPassword,
+      connectRemoteAgent,
+    });
+
+    expect(connected).toBe(true);
+    expect(connectRemoteAgent).toHaveBeenNthCalledWith(1, "agent-6977", STORED);
+    expect(requestPassword).toHaveBeenCalledOnce();
+    expect(requestPassword).toHaveBeenCalledWith(
+      "build.example.com",
+      "ci",
+      expect.stringMatching(/^The saved passphrase doesn't unlock the key/),
+      "key_passphrase",
+      expect.objectContaining({ savedRejected: true, keyPath: "~/.ssh/id_ed25519" })
+    );
+    expect(connectRemoteAgent).toHaveBeenLastCalledWith("agent-6977", TYPED);
+    expect(vi.mocked(storeCredential)).not.toHaveBeenCalled();
+  });
+
+  it("a corrected passphrase with Save ticked replaces the saved one", async () => {
+    connectRemoteAgent.mockRejectedValueOnce(wrongPassphrase);
+    requestPassword.mockResolvedValue({ password: TYPED, shouldSave: true });
+
+    await connectAgentWithCredentials(keyAgent(true), { requestPassword, connectRemoteAgent });
+
+    expect(vi.mocked(storeCredential)).toHaveBeenCalledWith("agent-6977", "key_passphrase", TYPED);
+  });
+});
+
+// #10131: Sign in again… asks for the secret even when one is saved, so a
+// mistyped or outdated one is fixed from the row.
+describe("connectAgentWithCredentials — Sign in again (#10131)", () => {
+  it("prompts for the password instead of reading the saved one, offering Save", async () => {
+    requestPassword.mockResolvedValue({ password: TYPED, shouldSave: true });
+
+    const connected = await connectAgentWithCredentials(agent("password", true), {
+      requestPassword,
+      connectRemoteAgent,
+      reenter: true,
+    });
+
+    expect(connected).toBe(true);
+    expect(vi.mocked(resolveConnectionCredential)).not.toHaveBeenCalled();
+    const options = requestPassword.mock.calls[0]?.[4] as PasswordPromptOptions;
+    expect(options.allowSave).not.toBe(false);
+    expect(connectRemoteAgent).toHaveBeenCalledWith("agent-6977", TYPED);
+    expect(vi.mocked(storeCredential)).toHaveBeenCalledWith("agent-6977", "password", TYPED);
+  });
+
+  it("prompts for the passphrase of an encrypted key", async () => {
+    requestPassword.mockResolvedValue({ password: TYPED, shouldSave: false });
+
+    await connectAgentWithCredentials(agent("key", true), {
+      requestPassword,
+      connectRemoteAgent,
+      reenter: true,
+    });
+
+    expect(requestPassword.mock.calls[0]?.[3]).toBe("key_passphrase");
+    expect(connectRemoteAgent).toHaveBeenCalledWith("agent-6977", TYPED);
+  });
+
+  it("does not connect when the prompt is canceled", async () => {
+    requestPassword.mockResolvedValue(null);
+
+    const connected = await connectAgentWithCredentials(agent("password", true), {
+      requestPassword,
+      connectRemoteAgent,
+      reenter: true,
+    });
+
+    expect(connected).toBe(false);
+    expect(connectRemoteAgent).not.toHaveBeenCalled();
   });
 });

@@ -70,7 +70,7 @@ export function SymlinkDialog({ entry, onApply, onClose }: SymlinkDialogProps) {
         </>
       }
     >
-      <div className="symlink-dialog">
+      <div className="symlink-dialog ui-dialog-sections">
         <FileDialogPath
           path={entry?.path ?? ""}
           label="Target:"

@@ -46,7 +46,6 @@ import { TerminalLinkConfirmDialog } from "@/components/Terminal/TerminalLinkCon
 import { TerminalHoverTooltip } from "@/components/Terminal/TerminalHoverTooltip";
 import { CommandMarkMenu } from "@/components/Terminal/CommandMarkMenu";
 import { SerialBaudRateDialog } from "@/components/Terminal/SerialBaudRateDialog";
-import { OpenSavedFileDialog } from "@/components/Terminal/OpenSavedFileDialog";
 import { ConfirmCloseTabDialog } from "@/components/Terminal/ConfirmCloseTabDialog";
 import { ConfirmSessionCloseDialog } from "@/components/Terminal/ConfirmSessionCloseDialog";
 import { ConfirmWorkspaceLaunchDialog } from "@/components/WorkspaceSidebar/ConfirmWorkspaceLaunchDialog";
@@ -91,6 +90,7 @@ import { useSidebarResize } from "@/hooks/useSidebarResize";
 import { useAppStore } from "@/store/appStore";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
+import { useAutoLockMinutes } from "@/hooks/useAutoLockMinutes";
 import { getCliWorkspace } from "@/services/workspaceApi";
 import { CLI_WORKSPACE_REQUESTED_EVENT, launchWorkspaceByName } from "@/utils/cliWorkspace";
 import { resolveRestoreMode } from "@/utils/restoreMode";
@@ -108,12 +108,7 @@ import { flushDebouncedWrites } from "@/utils/debouncedWrites";
 import { flushPendingDeletes } from "@/utils/undoableDelete";
 import { clock } from "@/utils/clock";
 import { AppHeading } from "@/components/AppHeading";
-import {
-  SHOW_TAB_EVENT,
-  handleShowTabRequest,
-  openEditorFile,
-  type ShowTabRequest,
-} from "@/utils/showTabInWindow";
+import { SHOW_TAB_EVENT, handleShowTabRequest, type ShowTabRequest } from "@/utils/showTabInWindow";
 
 function App() {
   useKeyboardShortcuts();
@@ -153,6 +148,8 @@ function App() {
   const setUnlockDialogOpen = useAppStore((s) => s.setUnlockDialogOpen);
   const unlockConnectFallback = useAppStore((s) => s.unlockConnectFallback);
   const unlockWaiters = useAppStore((s) => s.unlockWaiters);
+  const credentialLockReason = useAppStore((s) => s.credentialLockReason);
+  const autoLockMinutes = useAutoLockMinutes();
   const skipUnlock = useAppStore((s) => s.skipUnlock);
   const spawnPickerVisible = useAppStore((s) => s.spawnPickerVisible);
   const spawnPickerRequest = useAppStore((s) => s.spawnPickerRequest);
@@ -166,8 +163,6 @@ function App() {
   const setShortcutsOverlayOpen = useAppStore((s) => s.setShortcutsOverlayOpen);
   const largePasteDialog = useAppStore((s) => s.largePasteDialog);
   const closeLargePasteDialog = useAppStore((s) => s.closeLargePasteDialog);
-  const openSavedFileDialog = useAppStore((s) => s.openSavedFileDialog);
-  const closeOpenSavedFileDialog = useAppStore((s) => s.closeOpenSavedFileDialog);
   const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
 
   useEffect(() => {
@@ -508,6 +503,8 @@ function App() {
               connectFallback={unlockConnectFallback}
               onConnectWithoutSaved={skipUnlock}
               waiting={unlockWaiters}
+              lockReason={credentialLockReason}
+              autoLockMinutes={autoLockMinutes}
             />
             <SpawnPicker
               open={spawnPickerVisible}
@@ -568,19 +565,6 @@ function App() {
             <TerminalLinkConfirmDialog />
             <TerminalHoverTooltip />
             <CommandMarkMenu />
-            <OpenSavedFileDialog
-              open={openSavedFileDialog.open}
-              filePath={openSavedFileDialog.filePath}
-              askAgain={settings.askOpenSavedFileInTab ?? true}
-              onAskAgainChange={(askAgain) =>
-                updateSettingsWith((s) => ({ ...s, askOpenSavedFileInTab: askAgain }))
-              }
-              onOpen={() => {
-                void openEditorFile(openSavedFileDialog.filePath, false);
-                closeOpenSavedFileDialog();
-              }}
-              onCancel={closeOpenSavedFileDialog}
-            />
             <UpdateNotification />
             <PluginDenialToasts />
             <ConfirmCloseTabDialog />

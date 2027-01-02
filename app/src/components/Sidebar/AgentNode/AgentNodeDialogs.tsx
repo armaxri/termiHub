@@ -1,3 +1,4 @@
+import type { ReactElement } from "react";
 import { RemoteAgentDefinition } from "@/types/connection";
 import type { useDesktopVersion } from "@/hooks/useDesktopVersion";
 import { AgentSetupDialog } from "../AgentSetupDialog";
@@ -7,8 +8,6 @@ import type { OpenableAgentSession } from "@/utils/sessionBoundDefinition";
 import { ConnectionErrorDialog } from "../ConnectionErrorDialog";
 import { ConfirmStopSessionDialog } from "../ConfirmStopSessionDialog";
 import { ConfirmAgentShutdownDialog } from "../ConfirmAgentShutdownDialog";
-import { rescueFocusAfterRemoval, type FocusTarget } from "@/utils/treeRowKeys";
-import { ConfirmAgentDeleteDialog } from "../ConfirmAgentDeleteDialog";
 import type { AgentConnection } from "./useAgentConnection";
 import type { AgentDefinitionActions } from "./useAgentDefinitionActions";
 import type { AgentFailureSteps } from "./useAgentFailureSteps";
@@ -20,11 +19,8 @@ export interface AgentNodeDialogsProps {
   agent: RemoteAgentDefinition;
   agentVersion: string | undefined;
   desktopVersion: ReturnType<typeof useDesktopVersion>;
-  /** Delete agent awaits its confirm. */
-  confirmingDelete: boolean;
-  setConfirmingDelete: (confirming: boolean) => void;
-  /** Where focus goes once a keyboard-started delete removes the agent (#5181). */
-  deleteFocusRef: React.MutableRefObject<FocusTarget | null>;
+  /** Delete agent's confirms, from `useAgentDelete` (#10132). */
+  deleteDialog: ReactElement;
   /** The Running sessions dialog is open. */
   runningSessionsOpen: boolean;
   setRunningSessionsOpen: (open: boolean) => void;
@@ -45,9 +41,7 @@ export function AgentNodeDialogs({
   agent,
   agentVersion,
   desktopVersion,
-  confirmingDelete,
-  setConfirmingDelete,
-  deleteFocusRef,
+  deleteDialog,
   runningSessionsOpen,
   setRunningSessionsOpen,
   handleAttachSession,
@@ -67,6 +61,7 @@ export function AgentNodeDialogs({
     errorDialogOpen,
     setErrorDialogOpen,
     handleConnect,
+    handleSignInAgain,
     handleSetupFromError,
     handleForceReconnect,
   } = connection;
@@ -76,20 +71,7 @@ export function AgentNodeDialogs({
   const { pendingStop, confirmStopPersistent, cancelStop } = definitionActions;
   return (
     <>
-      {confirmingDelete && (
-        <ConfirmAgentDeleteDialog
-          agent={agent}
-          onDeleted={() => {
-            setConfirmingDelete(false);
-            if (deleteFocusRef.current) rescueFocusAfterRemoval(deleteFocusRef.current);
-            deleteFocusRef.current = null;
-          }}
-          onCancel={() => {
-            deleteFocusRef.current = null;
-            setConfirmingDelete(false);
-          }}
-        />
-      )}
+      {deleteDialog}
       <ConfirmAgentShutdownDialog
         pending={pendingShutdown}
         onConfirm={confirmShutdown}
@@ -151,6 +133,7 @@ export function AgentNodeDialogs({
         onReviewKey={() => void handleConnect()}
         onNetworkStep={handleNetworkStep}
         onSshAgentSetup={handleSshAgentSetup}
+        onSignInAgain={() => void handleSignInAgain()}
       />
     </>
   );

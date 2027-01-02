@@ -149,6 +149,9 @@ fn start_on_a_busy_port_fails_and_succeeds_once_the_port_frees() {
         Some(format!("Port {port} is already in use on this computer."))
     );
     assert_eq!(state.cause, Some(ServiceCause::PortInUse));
+    // Probed on this computer, not guessed (#10147).
+    let free = state.free_port.expect("a free port is offered");
+    assert!(free > port, "{free} after {port}");
 
     drop(blocker);
     h.manager.start_server("web").expect("the retry starts");

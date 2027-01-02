@@ -388,6 +388,11 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   Broadcast, logging and recording read and show their key as in the toolbar's **More terminal
   actions** menu and the command palette; started from a tab's menu, logging and recording act on
   that tab.
+- **Save to file…** in **Output ▸** saves what the terminal shows to a text file, proposing the
+  tab's name and the time as its name (`web-20261205-090407.txt`). A notice names the saved file
+  with **Open** (in termiHub's editor) and **Show in folder**, as a stopped session log does. If
+  the file cannot be written, a notice says why and offers **Retry**; an empty terminal says
+  there is nothing to save yet.
 - **Reopen closed tab** brings back the tab you closed last: `Ctrl+Cmd+T` (macOS) or
   `Alt+Shift+T` (Windows, Linux), the command palette, the first of the Close items in every tab
   menu, or **Reopen “name”** in an empty window or panel. Press it again for the tab closed before
@@ -1453,7 +1458,12 @@ passphrases. The first time you tick a save box, termiHub asks.
   you saved again since the reset is kept unless you choose **Use the versions in the file**, and
   the old file stays where it is. One message, **Incorrect master password.**, means the master
   password was wrong wherever you type it. If the file cannot be read (another program holds it open, or permissions are
-  wrong), the dialog says so and offers **Try again**; nothing is reset. The status bar shows **Locked** / **Unlocked**; click it to unlock or to lock now.
+  wrong), the dialog says so and offers **Try again**; nothing is reset. termiHub asks for the
+  master password when you start it and again after the **Auto-lock timeout** without use. The
+  status bar shows a key with **Passwords locked** / **Passwords unlocked**; click it for a menu
+  with **Lock now** (or **Unlock…**), the auto-lock timeout and **Password settings…**. After an
+  auto-lock the menu and the **Unlock saved passwords** dialog say so, for example "Saved
+  passwords locked after 15 minutes without use."
   The **Unlock saved passwords** dialog says what asked for it: a connect ("Unlock to connect to
   prod-db (SSH) with its saved password."), a file server or SSH tunnel that could not start
   ("Unlock to start the file server “share” with its saved password."), or an agent reading a

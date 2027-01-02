@@ -80,10 +80,23 @@ export type StorageChoiceOutcome = CredentialStorageMode | "canceled";
  */
 export type StorageChoicePurpose = "save" | "setup";
 
+/**
+ * Why the master-password store last locked (#10128): the auto-lock timer
+ * (`"idle"`) or anything else — Lock now, a mode switch, the locked start
+ * (`"manual"`). The unlock dialog and the status-bar chip name an idle lock.
+ */
+export type CredentialLockReason = "idle" | "manual";
+
 export interface CredentialStoreSlice {
   // Credential store
   credentialStoreStatus: CredentialStoreStatusInfo | null;
   setCredentialStoreStatus: (status: CredentialStoreStatusInfo) => void;
+  /**
+   * Why the store last locked (#10128); `null` before any lock event and once
+   * it is unlocked again.
+   */
+  credentialLockReason: CredentialLockReason | null;
+  setCredentialLockReason: (reason: CredentialLockReason | null) => void;
   loadCredentialStoreStatus: () => Promise<void>;
   unlockDialogOpen: boolean;
   setUnlockDialogOpen: (open: boolean) => void;
@@ -170,6 +183,8 @@ export const createCredentialStoreSlice: StateCreator<AppState, [], [], Credenti
   // Credential store
   credentialStoreStatus: null,
   setCredentialStoreStatus: (status) => set({ credentialStoreStatus: status }),
+  credentialLockReason: null,
+  setCredentialLockReason: (reason) => set({ credentialLockReason: reason }),
   loadCredentialStoreStatus: async () => {
     try {
       const status = await apiGetCredentialStoreStatus();

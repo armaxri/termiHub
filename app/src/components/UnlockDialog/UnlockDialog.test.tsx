@@ -883,8 +883,38 @@ describe("UnlockDialog", () => {
       });
       expect(query("unlock-dialog-waiting")).toBeNull();
       expect(query("unlock-dialog-description")?.textContent).toBe(
-        "termiHub has saved credentials that are encrypted with your master password."
+        "termiHub has saved passwords that are encrypted with your master password."
       );
+    });
+
+    it("says an idle lock is why it is back (#10128)", async () => {
+      await act(async () => {
+        root.render(
+          <UnlockDialog open={true} onOpenChange={vi.fn()} lockReason="idle" autoLockMinutes={15} />
+        );
+      });
+      const reason = query("unlock-dialog-lock-reason");
+      expect(reason?.textContent).toBe("Saved passwords locked after 15 minutes without use.");
+      // It leads the body, before the generic description.
+      expect(reason?.parentElement).toBe(query("unlock-dialog-body"));
+      expect(reason?.nextElementSibling).toBe(query("unlock-dialog-description"));
+    });
+
+    it.each([
+      ["a first unlock", null],
+      ["a Lock now", "manual" as const],
+    ])("gives no lock reason for %s (#10128)", async (_label, lockReason) => {
+      await act(async () => {
+        root.render(
+          <UnlockDialog
+            open={true}
+            onOpenChange={vi.fn()}
+            lockReason={lockReason}
+            autoLockMinutes={15}
+          />
+        );
+      });
+      expect(query("unlock-dialog-lock-reason")).toBeNull();
     });
 
     it("a waiting connect is named with its type and secret kind", async () => {

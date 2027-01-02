@@ -31,6 +31,7 @@ export function useAgentFailureSteps(agent: RemoteAgentDefinition, connection: A
     setupPhase,
     setupFailure,
     handleConnect,
+    handleSignInAgain,
     handleForceReconnect,
     openSetupDialog,
   } = connection;
@@ -41,8 +42,11 @@ export function useAgentFailureSteps(agent: RemoteAgentDefinition, connection: A
   const failedSetup = setupPhase === "failed" && rowPresentation.action === "setup";
   const failedError = useMemo(() => {
     if (failedSetup) return agentSetupFailureError(setupFailure ?? { message: "" });
-    return connectionError ?? (agent.lastError ? classifyAgentError(agent.lastError) : null);
-  }, [failedSetup, setupFailure, connectionError, agent.lastError]);
+    return (
+      connectionError ??
+      (agent.lastError ? classifyAgentError(agent.lastError, agent.config) : null)
+    );
+  }, [failedSetup, setupFailure, connectionError, agent.lastError, agent.config]);
   // A drop with no error still says it was lost, with Reconnect (#9167).
   const failureReason = failedSetup
     ? agentSetupFailedReason(setupFailure ?? { message: "" })
@@ -85,6 +89,10 @@ export function useAgentFailureSteps(agent: RemoteAgentDefinition, connection: A
         case "reconnect":
           void handleConnect();
           return;
+        // Asks for the secret again and connects (#10131).
+        case "sign-in-again":
+          void handleSignInAgain();
+          return;
         case "edit":
           handleEditForFailure();
           return;
@@ -118,6 +126,7 @@ export function useAgentFailureSteps(agent: RemoteAgentDefinition, connection: A
     [
       handleEditForFailure,
       handleConnect,
+      handleSignInAgain,
       handleForceReconnect,
       handleNetworkStep,
       handleSshAgentSetup,

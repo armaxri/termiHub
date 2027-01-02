@@ -2,7 +2,9 @@
  * Agent-side deletes confirm first (#5158): a remote agent (whose delete also
  * disconnects it, which the confirm says), an agent's saved connection, and an
  * agent folder. The saved connection and the folder go through the one delete
- * flow (#7909): they offer Undo and so "Don't ask again"; the agent does not.
+ * flow (#7909), and so does the agent itself (#10132): they offer Undo. A
+ * connected agent always asks (its delete disconnects it); the rest offer
+ * "Don't ask again".
  */
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import React, { act } from "react";
@@ -10,6 +12,9 @@ import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
 import { useAppStore } from "@/store/appStore";
 import { flushPendingDeletes } from "@/utils/undoableDelete";
+import { itemId, resetHiddenSets, useWithoutHidden } from "@/utils/hiddenItems";
+import { hiddenRemoteAgents } from "@/store/hiddenWhileDeleting";
+import { currentAgentsView } from "@/store/agentsBridge";
 import { AgentNode } from "./AgentNode";
 import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/connection";
 import type { AgentDefinitionInfo, AgentFolderInfo, AgentHostSessionInfo } from "@/services/api";
@@ -126,6 +131,7 @@ describe("AgentNode — delete confirmations (#5158)", () => {
     });
     mockListHost.mockReset();
     mockClose.mockReset();
+    resetHiddenSets();
   });
 
   afterEach(() => {
@@ -180,33 +186,116 @@ describe("AgentNode — delete confirmations (#5158)", () => {
     await flushAsync();
   }
 
-  describe("remote agent", () => {
-    it("confirms, says a connected agent is disconnected, and has no opt-out", async () => {
+  type UndoToast = [string, { description?: string; action: { onClick(): void } }];
+  const lastToast = () =>
+    toastInfo.mock.calls[toastInfo.mock.calls.length - 1] as UndoToast | undefined;
+  const hidden = () => hiddenRemoteAgents.getState().ids.includes(AGENT_ID);
+
+  describe("remote agent (#10132: one delete flow, with Undo)", () => {
+    it("confirms a connected agent, says it disconnects, and has no opt-out", async () => {
       await render("connected");
       await openMenuAndSelect(header(), "context-agent-delete");
       const dialog = q("confirm-delete-dialog");
-      expect(dialog?.textContent).toContain("Prod Agent");
+      expect(dialog?.textContent).toContain("Delete agent “Prod Agent”?");
       expect(dialog?.textContent).toContain("disconnects");
+      expect(dialog?.textContent).toContain("You can undo it right after.");
+      expect(dialog?.textContent).not.toContain("cannot be undone");
       expect(q("confirm-delete-dont-ask-again")).toBeNull();
       expect(deleteRemoteAgent).not.toHaveBeenCalled();
     });
 
-    it("omits the disconnect warning for a disconnected agent", async () => {
-      await render("disconnected");
+    it("says the connections saved on the agent stay on its host", async () => {
+      await render("connected");
       await openMenuAndSelect(header(), "context-agent-delete");
-      expect(q("confirm-delete-dialog")?.textContent).not.toContain("disconnects");
+      expect(q("confirm-delete-dialog")?.textContent).toContain(
+        "Its 2 saved connections stay on host.example.com and come back if you add this agent again."
+      );
     });
 
-    it("cancel keeps the agent; confirm deletes it", async () => {
+    it("a disconnected agent confirms as any saved item: no disconnect warning, with opt-out", async () => {
+      await render("disconnected");
+      await openMenuAndSelect(header(), "context-agent-delete");
+      const dialog = q("confirm-delete-dialog");
+      expect(dialog?.textContent).not.toContain("disconnects");
+      expect(dialog?.textContent).toContain(
+        "Its saved connections stay on host.example.com and come back if you add this agent again."
+      );
+      expect(q("confirm-delete-dont-ask-again")).not.toBeNull();
+    });
+
+    it("cancel keeps the agent; confirm hides it, offers Undo, and deletes it later", async () => {
+      toastInfo.mockClear();
       await render("connected");
       await openMenuAndSelect(header(), "context-agent-delete");
       await click("confirm-delete-cancel");
       expect(q("confirm-delete-dialog")).toBeNull();
-      expect(deleteRemoteAgent).not.toHaveBeenCalled();
+      expect(hidden()).toBe(false);
 
       await openMenuAndSelect(header(), "context-agent-delete");
       await click("confirm-delete-confirm");
+      expect(q("confirm-delete-dialog")).toBeNull();
+      expect(hidden()).toBe(true);
+      expect(deleteRemoteAgent).not.toHaveBeenCalled();
+      expect(lastToast()?.[0]).toBe("Deleted agent “Prod Agent”");
+      await act(() => flushPendingDeletes());
       expect(deleteRemoteAgent).toHaveBeenCalledWith(AGENT_ID);
+    });
+
+    it("Undo brings the agent back with its saved connections and folders, never deleted", async () => {
+      toastInfo.mockClear();
+      await render("connected");
+      await openMenuAndSelect(header(), "context-agent-delete");
+      await click("confirm-delete-confirm");
+      act(() => lastToast()![1].action.onClick());
+      expect(hidden()).toBe(false);
+      await act(() => flushPendingDeletes());
+      expect(deleteRemoteAgent).not.toHaveBeenCalled();
+      // Nothing was disconnected or pruned while hidden: the entry is as it was.
+      const view = currentAgentsView();
+      expect(view.remoteAgents.find((a) => a.id === AGENT_ID)?.connectionState).toBe("connected");
+      expect(q("agent-definition-d1")).not.toBeNull();
+      expect(folderRow()).toBeDefined();
+    });
+  });
+
+  describe("focus around the agent delete (#9723, #10132)", () => {
+    /** Two disconnected agents in one list that hides a deleted one, as ConnectionList does. */
+    function AgentList({ agents }: { agents: RemoteAgentDefinition[] }) {
+      const shown = useWithoutHidden(hiddenRemoteAgents, agents, itemId);
+      return React.createElement(
+        "div",
+        { "data-agent-list": "" },
+        shown.map((agent) => React.createElement(AgentNode, { key: agent.id, agent }))
+      );
+    }
+
+    it("Delete moves focus to the next agent, and Undo brings it back to the agent", async () => {
+      toastInfo.mockClear();
+      const first = { ...makeAgent("disconnected"), isExpanded: false };
+      const second = { ...first, id: "agent-next", name: "Next Agent" };
+      seedAgentsRegion({ remoteAgents: [first, second], agentSessions: {} });
+      await act(async () => {
+        root.render(
+          React.createElement(TooltipProvider, {
+            delayDuration: 0,
+            children: React.createElement(AgentList, { agents: [first, second] }),
+          })
+        );
+      });
+      await flushAsync();
+      const row = q(`agent-row-${AGENT_ID}`)!;
+      act(() => row.focus());
+      act(() => {
+        row.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+      });
+      await flushAsync();
+      await click("confirm-delete-confirm");
+      await vi.waitFor(() => {
+        expect(q(`agent-row-${AGENT_ID}`)).toBeNull();
+        expect(document.activeElement).toBe(q("agent-row-agent-next"));
+      });
+      act(() => lastToast()![1].action.onClick());
+      await vi.waitFor(() => expect(document.activeElement).toBe(q(`agent-row-${AGENT_ID}`)));
     });
   });
 
@@ -250,22 +339,29 @@ describe("AgentNode — delete confirmations (#5158)", () => {
         "2 background sessions keep running on host.example.com, and termiHub can no longer reach them."
       );
       expect(dialog?.textContent).toContain("The agent stays installed there.");
+      expect(dialog?.textContent).toContain("Its 2 saved connections stay on host.example.com");
+      expect(dialog?.textContent).not.toContain("cannot be undone");
       expect(q("confirm-delete-confirm")?.textContent).toBe("Stop and delete");
       expect(q("confirm-delete-alternate")?.textContent).toBe("Delete");
     });
 
-    it("Delete alone leaves them running and deletes at once", async () => {
+    it("Delete alone leaves them running, asks no second time, and offers Undo", async () => {
+      toastInfo.mockClear();
       runBackground("bg1");
       await render("connected");
       await openMenuAndSelect(header(), "context-agent-delete");
       await click("confirm-delete-alternate");
-      expect(deleteRemoteAgent).toHaveBeenCalledWith(AGENT_ID);
+      expect(q("confirm-delete-dialog")).toBeNull();
+      expect(hidden()).toBe(true);
+      expect(lastToast()?.[0]).toBe("Deleted agent “Prod Agent”");
       expect(mockClose).not.toHaveBeenCalled();
       expect(shutdownRemoteAgent).not.toHaveBeenCalled();
-      expect(q("confirm-delete-dialog")).toBeNull();
+      await act(() => flushPendingDeletes());
+      expect(deleteRemoteAgent).toHaveBeenCalledWith(AGENT_ID);
     });
 
-    it("Stop and delete stops this computer's sessions, shuts down, then deletes", async () => {
+    it("Stop and delete stops this computer's sessions, shuts down, then deletes with Undo", async () => {
+      toastInfo.mockClear();
       runBackground("bg1");
       mockListHost.mockResolvedValue({
         supported: true,
@@ -284,6 +380,12 @@ describe("AgentNode — delete confirmations (#5158)", () => {
       // Another desktop still reaches its own session.
       expect(mockClose).not.toHaveBeenCalledWith(AGENT_ID, "s3");
       expect(shutdownRemoteAgent).toHaveBeenCalledWith(AGENT_ID);
+      expect(q("confirm-delete-dialog")).toBeNull();
+      expect(hidden()).toBe(true);
+      // The toast says the sessions were stopped: Undo brings back the entry only.
+      expect(lastToast()?.[0]).toBe("Deleted agent “Prod Agent”");
+      expect(lastToast()?.[1].description).toContain("sessions were stopped");
+      await act(() => flushPendingDeletes());
       expect(deleteRemoteAgent).toHaveBeenCalledWith(AGENT_ID);
       expect(shutdownRemoteAgent.mock.invocationCallOrder[0]).toBeLessThan(
         deleteRemoteAgent.mock.invocationCallOrder[0]
@@ -298,6 +400,8 @@ describe("AgentNode — delete confirmations (#5158)", () => {
       await openMenuAndSelect(header(), "context-agent-delete");
       await click("confirm-delete-confirm");
       expect(shutdownRemoteAgent).not.toHaveBeenCalled();
+      expect(hidden()).toBe(false);
+      await act(() => flushPendingDeletes());
       expect(deleteRemoteAgent).not.toHaveBeenCalled();
       expect(q("confirm-delete-dialog")).not.toBeNull();
     });

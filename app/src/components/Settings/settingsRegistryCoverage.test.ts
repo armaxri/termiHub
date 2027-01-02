@@ -61,8 +61,6 @@ const PANEL_CATEGORY: Record<string, SettingsCategory> = {
   "StoredDataSettings.tsx": "backup",
   // Gated beside Stored data since #8404, so a row-level match shows that row.
   "BackupRestoreSettings.tsx": "backup",
-  // Rendered beside EditorSettingsSection on the Editor page (#6548).
-  "EditorOpeningSettings.tsx": "editor",
   // Rendered inside EditorSettingsSection.
   "FileTypeSettings.tsx": "editor",
   "LanguagePackagesSettings.tsx": "editor",

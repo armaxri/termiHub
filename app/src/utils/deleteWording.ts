@@ -19,7 +19,8 @@ export type DeleteNoun =
   | "monitor"
   | "wolDevice"
   | "theme"
-  | "credential";
+  | "credential"
+  | "agent";
 
 /** What a delete removes: a saved item, or an entry of the session history. */
 export type DeleteEntity = DeleteNoun | "historyEntry";

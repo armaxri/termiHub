@@ -1,5 +1,7 @@
 import { TrustPrompt, type TrustFact } from "@/components/ui";
 import type { RemoteDesktopCertPromptPayload } from "@/types/remoteDesktop";
+import { certificateChanges } from "@/utils/hostKeyChanges";
+import { RdpCertCheckHelp } from "./RdpCertCheckHelp";
 
 interface RemoteDesktopCertPromptProps {
   /** The pending prompt, or `null` when no decision is needed. */
@@ -52,6 +54,15 @@ export function redirectLeads(
  * a server the session was redirected to, the lead says which server sent it
  * there (#8475); the verdicts stay the same. The verdict is routed back to the
  * backend via `remoteDesktopCertDecision`.
+ *
+ * It carries the SSH prompt's safety aids through the same shared pieces
+ * (#10125): a changed certificate offers "Replace trusted certificate" with a
+ * hint that says it replaces the old one, and lists what changed
+ * ({@link certificateChanges}); first contact and a change alike have "How do I
+ * check?" ({@link RdpCertCheckHelp}) with a PowerShell line that prints the
+ * server's fingerprint in this prompt's format. The Host is the name the RDP
+ * trust store keys on, as Settings ▸ Trusted hosts lists it: that store trusts
+ * a certificate per host, not per port, so no port is shown.
  */
 export function RemoteDesktopCertPrompt({
   prompt,
@@ -118,6 +129,11 @@ export function RemoteDesktopCertPrompt({
       changedLead={leads.changed}
       changedWarningSubject="certificate for this host"
       facts={facts}
+      identityNoun="certificate"
+      identityHost={prompt?.host}
+      changes={prompt ? certificateChanges(prompt) : []}
+      changesTestId="cert-changes"
+      verifyHelp={prompt ? <RdpCertCheckHelp /> : undefined}
       onReject={() => onDecision(false, false)}
       onAcceptOnce={() => onDecision(true, false)}
       onAcceptForHost={() => onDecision(true, true)}

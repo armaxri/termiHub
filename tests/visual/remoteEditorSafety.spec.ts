@@ -9,7 +9,8 @@
  * the large-file guard, grew too large (clean, and with unsaved edits as the
  * shared conflict, #10111), read-only (sudo and copy routes),
  * encoding, FTP, line endings, a save tried while the session ended (one
- * banner, one Reconnect and save, #10112) and several notices stacked in order. The
+ * banner, one Reconnect and save, #10112) and several notices stacked in order,
+ * each under the editor's real toolbar (#10115). The
  * layout is audited and a screenshot of each lands in
  * `test-results/screens/remote-editor-safety/`.
  *
@@ -203,6 +204,16 @@ const STATES = [
   },
 ] as const;
 
+/** States drawn in place of the editor, with no toolbar. */
+const PANE_STATES = new Set<string>([
+  "load-error",
+  "load-permission",
+  "binary-remote",
+  "binary-local",
+  "loading",
+  "large-file",
+]);
+
 for (const viewport of WINDOWS) {
   for (const theme of THEMES) {
     for (const { state, shows, text } of STATES) {
@@ -302,6 +313,42 @@ for (const viewport of WINDOWS) {
             expect(box.y).toBeGreaterThanOrEqual(bottom - 1);
             bottom = box.y + box.height;
           }
+        }
+
+        // The real toolbar (#10115) over the buffer: the way on the banners name
+        // is on it. Full-pane states replace the editor, toolbar and all.
+        if (!PANE_STATES.has(state)) {
+          await expect(page.locator(id("file-editor-save-copy"))).toBeVisible();
+        }
+        if (state === "read-only" || state === "stacked") {
+          await expect(page.locator(id("file-editor-save-with-sudo"))).toBeVisible();
+          await expect(page.locator(id("file-editor-save"))).toHaveCount(0);
+        }
+        if (state === "stacked") {
+          // A save the editor can't run is never offered on a dropped link (#10119).
+          await expect(page.locator(id("file-editor-save-with-sudo"))).toHaveAttribute(
+            "aria-disabled",
+            "true"
+          );
+        }
+        if (state === "read-only") {
+          await expect(page.locator(id("file-editor-save-with-sudo"))).not.toHaveAttribute(
+            "aria-disabled",
+            "true"
+          );
+        }
+        if (state === "reconnecting" || state === "ended") {
+          await expect(page.locator(id("file-editor-save"))).toHaveAttribute(
+            "aria-disabled",
+            "true"
+          );
+        }
+        if (state === "read-only-copy" || state === "encoding") {
+          // Off with its reason, never an enabled Save the app would refuse.
+          await expect(page.locator(id("file-editor-save"))).toHaveAttribute(
+            "aria-disabled",
+            "true"
+          );
         }
 
         const issues = await page.evaluate(auditLayout, {

@@ -377,16 +377,37 @@ describe("state, reason and next step", () => {
     // Without one (an older agent), choosing a port is the fix.
     const old = tunnelIn("error", { cause: "portInUse" });
     expect(steps(tunnelModel(tunnel({ host: EDGE }), old, CONTEXT))).toEqual(["Change the port"]);
-    // This computer's free ports are its own to know, not an agent's word.
-    const here = { ...serverIn("error"), cause: "portInUse", freePort: 9999 } as const;
-    expect(steps(fileServerModel(server(), here, CONTEXT))).toEqual([
-      "Use 8081",
-      "Change the port",
-    ]);
     // It is for a taken port only.
     const other = { ...serverIn("error"), cause: "folderMissing", freePort: 2122 } as const;
     expect(steps(fileServerModel(server({ host: EDGE }), other, CONTEXT))).toEqual([
       "Choose folder",
+    ]);
+  });
+
+  it("a port on this computer is probed, not guessed (#10147)", () => {
+    // The backend found 8083 free: 8081 and 8082 are held by other programs.
+    const here = { ...serverIn("error"), cause: "portInUse", freePort: 8083 } as const;
+    expect(fileServerModel(server({ port: 8080 }), here, CONTEXT).nextSteps[0]).toEqual({
+      id: "usePort",
+      label: "Use 8083",
+      port: 8083,
+      fix: true,
+    });
+    const tunnelHere = tunnelIn("error", { cause: "portInUse", freePort: 13002 });
+    expect(steps(tunnelModel(tunnel(), tunnelHere, CONTEXT))).toEqual([
+      "Use 13002",
+      "Change the port",
+    ]);
+    // A stopped service here is set to it: the next one no service is set to.
+    const usedPorts = new Set([8083, 8084]);
+    expect(
+      fileServerModel(server({ port: 8080 }), here, { ...CONTEXT, usedPorts }).nextSteps[0]
+    ).toMatchObject({ id: "usePort", port: 8085 });
+    // An older state without one: the next port no service here is set to.
+    const old = { ...serverIn("error"), cause: "portInUse" } as const;
+    expect(steps(fileServerModel(server({ port: 8080 }), old, CONTEXT))).toEqual([
+      "Use 8081",
+      "Change the port",
     ]);
   });
 

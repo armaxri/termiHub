@@ -164,4 +164,17 @@ describe("SaveCopyDialog", () => {
     render({ open: true }, h);
     expect(queryDoc("save-copy-input")).not.toBeNull();
   });
+
+  it("lays out its sections with the shared dialog section spacing (#10121)", () => {
+    render();
+    const explanation = queryDoc("save-copy-explanation")!;
+    const stack = explanation.parentElement!;
+    expect(stack.classList.contains("ui-dialog-sections")).toBe(true);
+    // The explanation, the "Save to" choice and the path field are siblings in
+    // that one stack, so its gap separates them; none carries its own margin.
+    expect(stack.contains(queryDoc("save-copy-destination"))).toBe(true);
+    const sections = Array.from(stack.children);
+    expect(sections).toHaveLength(3);
+    expect(sections[2].contains(pathInput())).toBe(true);
+  });
 });

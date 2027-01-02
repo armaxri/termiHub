@@ -107,7 +107,7 @@ describe("InstallSshKeyDialog (#7076)", () => {
     expect(outcome.textContent).toContain("already installed");
   });
 
-  it("keeps the prompt open on a rejected password", async () => {
+  it("keeps the prompt open on a wrong password, in the shared sign-in wording (#10127)", async () => {
     api.installSshPublicKey.mockRejectedValue({
       code: "auth_failed",
       message: "Authentication failed",
@@ -117,19 +117,91 @@ describe("InstallSshKeyDialog (#7076)", () => {
     typeInto("install-ssh-key-password", "wrong");
     await click("install-ssh-key-submit");
     expect(byTestId("install-ssh-key-result")).toBeNull();
-    expect(document.body.textContent).toContain("The server rejected the password");
+    expect(document.body.textContent).toContain(t("connection.hint.auth.sshPassword"));
+    expect(byTestId("install-ssh-key-error")).toBeNull();
   });
 
-  it("shows a connect failure's reason", async () => {
+  it("ends on Copy public key when the server doesn't take passwords (#10127)", async () => {
+    api.installSshPublicKey.mockRejectedValue({
+      code: "auth_failed",
+      message: "Authentication failed",
+      details: { authFailure: { reason: "methodNotOffered", acceptedMethods: ["publickey"] } },
+    });
+    render({ settings: SETTINGS });
+    typeInto("install-ssh-key-password", "pw");
+    await click("install-ssh-key-submit");
+    // Not a password retry loop: the form is gone and no field error asks again.
+    expect(byTestId("install-ssh-key-password")).toBeNull();
+    expect(byTestId("install-ssh-key-retry")).toBeNull();
+    const outcome = byTestId("install-ssh-key-outcome")!;
+    expect(outcome.getAttribute("data-kind")).toBe("error");
+    expect(outcome.textContent).toContain(t("connection.heading.auth.methodPassword"));
+    expect(outcome.textContent).toContain("~/.ssh/authorized_keys");
+    const copy = byTestId("install-ssh-key-copy")!;
+    // Copying is the way on, so it is the primary; Close steps back.
+    expect(copy.className).toContain("ui-btn--primary");
+    expect(byTestId("install-ssh-key-done")!.className).toContain("ui-btn--secondary");
+    await click("install-ssh-key-copy");
+    expect(writeClipboard).toHaveBeenCalledWith("ssh-ed25519 AAAA me@box");
+  });
+
+  it("heads an unreachable host like the connect screen, raw text behind Details (#10127)", async () => {
     api.installSshPublicKey.mockRejectedValue({
       code: "unreachable",
-      message: "Connection failed: connection refused",
+      message: "Connection failed: no route to host",
       details: null,
     });
     render({ settings: SETTINGS });
     typeInto("install-ssh-key-password", "pw");
     await click("install-ssh-key-submit");
-    expect(byTestId("install-ssh-key-error")!.textContent).toContain("connection refused");
+    const error = byTestId("install-ssh-key-error")!;
+    expect(error.textContent).toContain(t("connection.heading.unreachable"));
+    expect(error.textContent).not.toContain("no route to host");
+    const details = byTestId("terminal-connection-error-details")!;
+    expect(details.textContent).toContain("no route to host");
+    // The password is fine: no field error.
+    expect(
+      document.getElementById("install-ssh-key-password")!.getAttribute("aria-invalid")
+    ).not.toBe("true");
+  });
+
+  it("heads a rejected host key like the editor's Test (#10127)", async () => {
+    api.installSshPublicKey.mockRejectedValue({
+      code: "host_key_untrusted",
+      message: "Host key rejected by user",
+      details: null,
+    });
+    render({ settings: SETTINGS });
+    typeInto("install-ssh-key-password", "pw");
+    await click("install-ssh-key-submit");
+    const error = byTestId("install-ssh-key-error")!;
+    expect(error.textContent).toContain("Host key not accepted");
+    expect(error.textContent).not.toContain("rejected by user");
+  });
+
+  it("turns Close into Reconnect after an install from a failure screen (#10127)", async () => {
+    const onReconnect = vi.fn();
+    act(() => {
+      root.render(
+        <TooltipProvider delayDuration={0}>
+          <InstallSshKeyDialog
+            open
+            onOpenChange={onOpenChange}
+            keyPath="~/.ssh/id_ed25519_termihub"
+            target={{ settings: SETTINGS }}
+            onReconnect={onReconnect}
+          />
+        </TooltipProvider>
+      );
+    });
+    typeInto("install-ssh-key-password", "pw");
+    await click("install-ssh-key-submit");
+    expect(byTestId("install-ssh-key-next")!.textContent).toContain("Reconnect");
+    const done = byTestId("install-ssh-key-done")!;
+    expect(done.textContent).toBe("Reconnect");
+    await click("install-ssh-key-done");
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onReconnect).toHaveBeenCalledTimes(1);
   });
 
   it("shows the server's reason when the install fails", async () => {

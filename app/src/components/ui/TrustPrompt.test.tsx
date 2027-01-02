@@ -215,6 +215,37 @@ describe("TrustPrompt", () => {
     expect(document.getElementById(id!)?.textContent).toContain("replaces the old key");
   });
 
+  it("derives the replace label and hint from the identity noun and host (#10125)", () => {
+    renderPrompt({ changed: true, identityNoun: "certificate", identityHost: "desk.example" });
+    expect(byTestId("tp-accept-remember")?.textContent).toBe("Replace trusted certificate");
+    const id = byTestId("tp-accept-remember")?.getAttribute("aria-describedby");
+    expect(document.getElementById(id!)?.textContent).toBe(
+      "Verify the new fingerprint matches the one your server administrator reports. " +
+        "\u201cReplace trusted certificate\u201d replaces the old certificate for desk.example, " +
+        "so you are not asked again."
+    );
+  });
+
+  it("keeps the first-contact verdict and hint with an identity noun (#10125)", () => {
+    renderPrompt({ identityNoun: "certificate", identityHost: "desk.example" });
+    expect(byTestId("tp-accept-remember")?.textContent).toBe("Accept for host");
+    expect(document.querySelector(".ui-trust-prompt__hint")?.textContent).toContain(
+      "remembers it so you are not asked again"
+    );
+  });
+
+  it("lets an explicit changed label and hint override the noun defaults (#10125)", () => {
+    renderPrompt({
+      changed: true,
+      identityNoun: "key",
+      identityHost: "h:22",
+      changedAcceptForHostLabel: "Replace trusted key\u2026",
+      changedHint: "custom hint",
+    });
+    expect(byTestId("tp-accept-remember")?.textContent).toBe("Replace trusted key\u2026");
+    expect(document.querySelector(".ui-trust-prompt__hint")?.textContent).toBe("custom hint");
+  });
+
   it("pins a decision note above the verdicts, outside the scrolling body (#7860)", () => {
     renderPrompt({
       changed: true,

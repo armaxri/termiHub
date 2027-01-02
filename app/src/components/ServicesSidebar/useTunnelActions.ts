@@ -8,6 +8,8 @@ import { newId } from "@/services/transport/ids";
 import type { TunnelConfig } from "@/types/tunnel";
 import type { ServiceModel } from "@/utils/serviceModel";
 import { quoteName } from "@/utils/joinWords";
+import { isServiceActive, tunnelServiceState } from "@/utils/serviceState";
+import { moveServicePort } from "./servicePortMove";
 
 /** `tunnel`, listening on another port. */
 function withLocalPort(tunnel: TunnelConfig, localPort: number): TunnelConfig {
@@ -28,30 +30,41 @@ function withLocalPort(tunnel: TunnelConfig, localPort: number): TunnelConfig {
   }
 }
 
+/** The port `tunnel` listens on here; a remote tunnel listens on its server. */
+function localPortOf(tunnel: TunnelConfig): number | undefined {
+  const { tunnelType } = tunnel;
+  if (tunnelType.type === "remote") return undefined;
+  const { localPort } = tunnelType.config;
+  return typeof localPort === "number" ? localPort : undefined;
+}
+
 /**
  * "Use 8081" beside "Port 8080 is already in use" (#6063): listen on `port`
- * and start. Its row, its Activity and the palette (#8500) all take it.
+ * and start, with the changed port told and undoable (#10147). Its row, its
+ * Activity and the palette (#8500) all take it.
  */
 export function useTunnelUsePort(): (id: string, port: number) => Promise<void> {
   const tunnels = useAppStore((s) => s.tunnels);
   const start = useAppStore((s) => s.startTunnel);
+  const stop = useAppStore((s) => s.stopTunnel);
   const saveTunnel = useAppStore((s) => s.saveTunnel);
   return useCallback(
     async (id: string, port: number) => {
       const tunnel = tunnels.find((item) => item.id === id);
-      if (!tunnel) return;
-      try {
-        await saveTunnel(withLocalPort(tunnel, port));
-      } catch (err) {
-        toast.failure({
-          title: `Couldn't change the port of ${quoteName(tunnel.name)}`,
-          reason: err,
-        });
-        return;
-      }
-      await start(id);
+      const from = tunnel && localPortOf(tunnel);
+      if (!tunnel || from === undefined) return;
+      await moveServicePort({
+        name: tunnel.name,
+        from,
+        to: port,
+        save: (next) => saveTunnel(withLocalPort(tunnel, next)),
+        start: () => start(id),
+        active: () =>
+          isServiceActive(tunnelServiceState(useAppStore.getState().tunnelStates[id]?.status)),
+        stop: () => stop(id),
+      });
     },
-    [tunnels, saveTunnel, start]
+    [tunnels, saveTunnel, start, stop]
   );
 }
 

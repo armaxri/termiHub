@@ -537,14 +537,6 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     ],
   },
   {
-    id: "askOpenSavedFileInTab",
-    label: "Open saved file in tab",
-    description: "Ask to open terminal output in an editor tab after saving it to a file",
-    // An editor-tab behaviour, so it lives on the Editor page (#6548).
-    category: "editor",
-    keywords: ["save", "file", "tab", "editor", "monaco", "terminal", "open", "prompt"],
-  },
-  {
     id: "screenReaderMode",
     label: "Screen reader mode",
     description: "Expose terminal output to assistive technology (screen readers)",

@@ -393,6 +393,28 @@ export function TerminalConnectionOverlay({
     !reentryTarget.agentHosted
       ? reentryTarget.keyPath
       : "";
+  // Beside it, the one-step fix (#10127): install the key with the server's
+  // password, as the editor's "Install on server…" does (#7076). Only for a
+  // direct SSH connection saved as a connection: an agent's key is elsewhere.
+  const tabConfig = useAppStore((s) => s.tabContent[tabId]?.config);
+  const tabConnectionId = useAppStore((s) => s.tabContent[tabId]?.connectionId);
+  const installSettings =
+    copyKeyPath !== "" &&
+    !viaAgent &&
+    tabConfig?.type === "ssh" &&
+    (connectionId ?? tabConnectionId) !== undefined
+      ? (tabConfig.config as Record<string, unknown>)
+      : null;
+  const installOffer = useMemo(
+    () =>
+      installSettings
+        ? {
+            target: { settings: installSettings, connectionName: tabTitle },
+            onReconnect: handleRetry,
+          }
+        : undefined,
+    [installSettings, tabTitle, handleRetry]
+  );
   // The server rejected the sign-in (typed `auth_failed` kind): offer to enter
   // new credentials inline and reconnect (#3089). Its button leads the action
   // row (#8465); the opened form sits in the body and its Reconnect is then
@@ -805,7 +827,11 @@ export function TerminalConnectionOverlay({
           <RefusedHostKeyFacts refusedKey={refusedHostKey} testIdPrefix="terminal-connection" />
         )}
         {copyKeyPath !== "" && (
-          <CopyPublicKeyAction keyPath={copyKeyPath} testIdPrefix="terminal-connection" />
+          <CopyPublicKeyAction
+            keyPath={copyKeyPath}
+            testIdPrefix="terminal-connection"
+            install={installOffer}
+          />
         )}
         {reentry.form}
         {serialPortMissing && (

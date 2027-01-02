@@ -163,7 +163,10 @@ describe("AgentNode — a failed connect shows the row and a toast, no dialog (#
     expect(error).toHaveBeenCalledOnce();
     const [options] = error.mock.calls[0];
     expect(options.title).toBe("Couldn't connect to “Edge gateway”");
-    expect(options.reason).toBe("edge.example rejected the sign-in.");
+    // The row's words, by how the agent signs in (#10131).
+    expect(options.reason).toBe(
+      "Sign-in rejected: edge.example. The server rejected the sign-in. Check the user name and password."
+    );
     expect(options?.link?.label).toBe("Show error");
     // The toast's Show error opens the full error.
     await act(async () => {
@@ -186,5 +189,24 @@ describe("AgentNode — a failed connect shows the row and a toast, no dialog (#
     expect(dialog()).toBeNull();
     act(() => q(`agent-reason-step-details-${AGENT_ID}`)!.click());
     expect(dialog()).not.toBeNull();
+  });
+
+  // #10131: a mistyped password is typed again from the row, in one step.
+  it("a rejected password leads with Sign in again…, which asks again", async () => {
+    renderAgent(makeAgent());
+    await failConnect("[thub-code:auth_failed] permission denied");
+    const steps = [...container.querySelectorAll("[data-testid^='agent-reason-step-']")].map((el) =>
+      el.getAttribute("data-testid")
+    );
+    expect(steps[0]).toBe(`agent-reason-step-sign-in-again-${AGENT_ID}`);
+    expect(q(`agent-reason-step-sign-in-again-${AGENT_ID}`)?.textContent).toBe("Sign in again…");
+    vi.mocked(connectAgentWithCredentials).mockResolvedValueOnce(true);
+    await act(async () => {
+      q(`agent-reason-step-sign-in-again-${AGENT_ID}`)!.click();
+    });
+    expect(vi.mocked(connectAgentWithCredentials)).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: AGENT_ID }),
+      expect.objectContaining({ reenter: true })
+    );
   });
 });

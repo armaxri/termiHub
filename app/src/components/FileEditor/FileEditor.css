@@ -61,6 +61,11 @@
   border-bottom: 1px solid var(--border-primary);
 }
 
+/* One inline diff column, so one header across it (#10120). */
+.file-editor__compare-labels--inline {
+  grid-template-columns: 1fr;
+}
+
 .file-editor__compare-diff {
   flex: 1;
   min-height: 0;

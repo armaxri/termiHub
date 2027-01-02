@@ -62,6 +62,21 @@ export interface ClassifiedAgentError {
    * the backend's structured details; the error dialog shows and copies it.
    */
   refusedHostKey?: RefusedHostKey;
+  /**
+   * How the agent signs in (`password`, `key`, …), when the caller said
+   * (#10131): a rejected sign-in's next step depends on it.
+   */
+  authMethod?: string;
+}
+
+/**
+ * How the agent signs in, so a rejected sign-in is worded as a terminal on the
+ * same host words it (#10131): the heading and hint by method, and the key a
+ * wrong passphrase does not unlock. An agent's `config` has both fields.
+ */
+export interface AgentSignIn {
+  authMethod?: string;
+  keyPath?: string;
 }
 
 /**
@@ -141,9 +156,17 @@ const AGENT_PRESENTATION: Record<
  * heading, "Timed out", the hint panel's title ("SSH agent not ready"), or the
  * generic "Connection failed".
  */
-function sharedTitle(kind: ConnectionErrorKind, hint: ConnectionErrorHint | null): string {
+function sharedTitle(
+  kind: ConnectionErrorKind,
+  hint: ConnectionErrorHint | null,
+  authMethod: string | undefined
+): string {
   if (kind === "timeout") return "Timed out";
-  return connectionErrorHeading(kind) ?? hint?.title ?? connectionStateHeading("failed");
+  return (
+    connectionErrorHeading(kind, "ssh", false, undefined, undefined, authMethod) ??
+    hint?.title ??
+    connectionStateHeading("failed")
+  );
 }
 
 /**
@@ -156,9 +179,10 @@ function sharedTitle(kind: ConnectionErrorKind, hint: ConnectionErrorHint | null
  * agent's own failures (missing, outdated, already connected, second factor)
  * keep local copy. An error carrying no recognized code (an older agent's or
  * a future slug) falls through to a generic "unknown" that surfaces the raw
- * message rather than guessing.
+ * message rather than guessing. `signIn` is how the agent signs in: a rejected
+ * sign-in is then worded by method, as a terminal tab words it (#10131).
  */
-export function classifyAgentError(error: unknown): ClassifiedAgentError {
+export function classifyAgentError(error: unknown, signIn: AgentSignIn = {}): ClassifiedAgentError {
   const parsed = parseBackendError(error);
   // Display the human message with any machine code marker stripped so a token
   // never leaks into the error dialog.
@@ -180,17 +204,21 @@ export function classifyAgentError(error: unknown): ClassifiedAgentError {
     const kind = connectionErrorKindFromCode(parsed.code, parsed.authFailure);
     const category = KIND_TO_CATEGORY[kind];
     if (category) {
+      const { authMethod, keyPath } = signIn;
       const hint = connectionErrorHint("ssh", kind, getPlatform(), {
         ...(parsed.authFailure && { acceptedAuthMethods: parsed.authFailure.acceptedMethods }),
+        ...(authMethod && { authMethod }),
+        ...(keyPath && { keyPath }),
       });
       return {
         category,
-        title: sharedTitle(kind, hint),
+        title: sharedTitle(kind, hint, authMethod),
         message: hint?.text ?? raw,
         rawError: raw,
         kind,
         hint,
         ...(parsed.refusedHostKey && { refusedHostKey: parsed.refusedHostKey }),
+        ...(authMethod && { authMethod }),
       };
     }
   }

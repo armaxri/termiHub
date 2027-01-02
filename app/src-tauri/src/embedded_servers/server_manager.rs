@@ -704,7 +704,11 @@ impl<R: Runtime> EmbeddedServerManager<R> {
             // Durable: the row keeps saying why, not only the toast.
             Err(e) => {
                 let reason = if taken {
-                    Reason::new(port_in_use_here(asked.port), Some(ServiceCause::PortInUse))
+                    // Probed here, as an agent does on its machine (#10147).
+                    Reason {
+                        free_port: EmbeddedServerService::free_port_instead(&asked),
+                        ..Reason::new(port_in_use_here(asked.port), Some(ServiceCause::PortInUse))
+                    }
                 } else if !std::path::Path::new(&asked.root_directory).is_dir() {
                     // "Choose folder" beside it (#6028, slice 10).
                     Reason::new(plain_reason(&e), Some(ServiceCause::FolderMissing))

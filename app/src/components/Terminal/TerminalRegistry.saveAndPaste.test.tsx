@@ -1,9 +1,11 @@
 /**
  * Automated replacements for legacy manual items (#3681):
  *
- * - MT-TAB-08 — "Save to file" opens the save dialog with the default filename.
- * - MT-TAB-10 — cancelling the save dialog writes nothing and offers no tab.
- * - MT-TAB-13 — "Ask again" off saves silently; on (default) offers the tab.
+ * - MT-TAB-08 — "Save to file" opens the save dialog named after the tab and
+ *   the time (#10114).
+ * - MT-TAB-10 — cancelling the save dialog writes nothing and says nothing.
+ * - #10114 — a save confirms with the shared saved-file toast, a failed write
+ *   says why with Retry, and an empty terminal says there is nothing to save.
  * - MT-KB-05  — a single-target paste above 5000 characters asks first; at the
  *   threshold it pastes straight away.
  *
@@ -21,7 +23,12 @@ import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { TerminalPortalProvider, useTerminalRegistry } from "./TerminalRegistry";
 import { sendInput } from "@/services/api";
 import { useAppStore } from "@/store/appStore";
-import { seedSettings, setupSettingsRegion } from "@/test/settingsRegionTestHarness";
+import { setupSettingsRegion } from "@/test/settingsRegionTestHarness";
+import { seedLayoutState } from "@/test/layoutState";
+import { toast } from "@/components/ui/Toast";
+import { installClock } from "@/utils/clock";
+import { flushAsync } from "@/test/flushAsync";
+import { toastSavedFile } from "./sessionLoggingActions";
 
 vi.mock("@/themes", () => ({
   applyTheme: vi.fn(),
@@ -33,6 +40,11 @@ vi.mock("@/services/api", () => ({
   sendInput: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock("./sessionLoggingActions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./sessionLoggingActions")>()),
+  toastSavedFile: vi.fn(),
+}));
+
 const mockReadClipboard = vi.fn().mockResolvedValue("");
 
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
@@ -42,7 +54,7 @@ vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
 
 setupSettingsRegion();
 
-function mockXterm(): XTerm {
+function mockXterm(text = "saved output"): XTerm {
   return {
     cols: 80,
     rows: 24,
@@ -52,7 +64,7 @@ function mockXterm(): XTerm {
         length: 1,
         getLine: vi.fn(() => ({
           isWrapped: false,
-          translateToString: () => "saved output",
+          translateToString: () => text,
         })),
       },
     },
@@ -69,6 +81,7 @@ function mockFit(): FitAddon {
 let container: HTMLDivElement;
 let root: Root;
 let registry: ReturnType<typeof useTerminalRegistry>;
+let restoreClock: () => void;
 
 function Consumer() {
   registry = useTerminalRegistry();
@@ -80,6 +93,10 @@ beforeEach(() => {
   vi.mocked(writeTextFile).mockReset();
   vi.mocked(sendInput).mockClear();
   mockReadClipboard.mockReset();
+  vi.mocked(toastSavedFile).mockReset();
+  vi.spyOn(toast, "failure");
+  vi.spyOn(toast, "info");
+  restoreClock = installClock({ now: () => new Date(2026, 11, 5, 9, 4, 7).getTime() });
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -99,49 +116,134 @@ beforeEach(() => {
 afterEach(() => {
   act(() => {
     useAppStore.getState().closeLargePasteDialog();
-    useAppStore.getState().closeOpenSavedFileDialog();
   });
   act(() => root.unmount());
   container.remove();
+  restoreClock();
+  vi.restoreAllMocks();
 });
 
-describe("Save to file (MT-TAB-08/10/13)", () => {
-  it("opens the save dialog with the terminal-output.txt default name (MT-TAB-08)", async () => {
+type FailureSpec = { title: string; reason: unknown; retry?: () => void };
+
+function failureSpec(call = 0): FailureSpec {
+  return vi.mocked(toast.failure).mock.calls[call][0] as FailureSpec;
+}
+
+describe("Save to file (MT-TAB-08/10, #10114)", () => {
+  it("proposes <tab>-<yyyyMMdd-HHmmss>.txt as the file name (MT-TAB-08)", async () => {
+    seedLayoutState({
+      rootPanel: {
+        type: "leaf",
+        id: "leaf",
+        activeTabId: "tab-save",
+        tabs: [
+          {
+            id: "tab-save",
+            sessionId: "session-save",
+            title: "web: prod",
+            connectionType: "local",
+            contentType: "terminal",
+            config: { type: "local", config: {} },
+            panelId: "leaf",
+            isActive: true,
+          },
+        ],
+      },
+      activePanelId: "leaf",
+    });
     vi.mocked(save).mockResolvedValue(null);
     await act(async () => {
       await registry.saveTerminalToFile("tab-save");
     });
     expect(save).toHaveBeenCalledWith(
-      expect.objectContaining({ defaultPath: "terminal-output.txt" })
+      expect.objectContaining({ defaultPath: "web-prod-20261205-090407.txt" })
     );
   });
 
-  it("writes nothing and offers no tab when the dialog is cancelled (MT-TAB-10)", async () => {
+  it("falls back to terminal-<stamp>.txt when the tab has no title", async () => {
+    seedLayoutState({
+      rootPanel: { type: "leaf", id: "leaf", activeTabId: null, tabs: [] },
+      activePanelId: "leaf",
+    });
+    vi.mocked(save).mockResolvedValue(null);
+    await act(async () => {
+      await registry.saveTerminalToFile("tab-save");
+    });
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultPath: "terminal-20261205-090407.txt" })
+    );
+  });
+
+  it("writes nothing and says nothing when the dialog is cancelled (MT-TAB-10)", async () => {
     vi.mocked(save).mockResolvedValue(null);
     await act(async () => {
       await registry.saveTerminalToFile("tab-save");
     });
     expect(writeTextFile).not.toHaveBeenCalled();
-    expect(useAppStore.getState().openSavedFileDialog.open).toBe(false);
+    expect(toastSavedFile).not.toHaveBeenCalled();
+    expect(toast.failure).not.toHaveBeenCalled();
   });
 
-  it("offers to open the saved file by default (MT-TAB-13, ask again on)", async () => {
+  it("confirms a save with the shared saved-file toast, never a dialog", async () => {
     vi.mocked(save).mockResolvedValue("/tmp/out.txt");
+    vi.mocked(writeTextFile).mockResolvedValue(undefined);
     await act(async () => {
       await registry.saveTerminalToFile("tab-save");
     });
     expect(writeTextFile).toHaveBeenCalledWith("/tmp/out.txt", expect.stringContaining("saved"));
-    expect(useAppStore.getState().openSavedFileDialog.open).toBe(true);
+    expect(toastSavedFile).toHaveBeenCalledWith({
+      title: "Saved the terminal output “out.txt”",
+      path: "/tmp/out.txt",
+      testId: "terminal-output-saved",
+    });
+    expect(document.querySelector('[data-testid="open-saved-file-dialog"]')).toBeNull();
   });
 
-  it("saves silently when 'Ask again' is off (MT-TAB-13)", async () => {
-    seedSettings({ askOpenSavedFileInTab: false });
-    vi.mocked(save).mockResolvedValue("/tmp/out.txt");
+  it("says why a write failed, and Retry reopens the dialog on the same file", async () => {
+    vi.mocked(save).mockResolvedValue("/tmp/full/out.txt");
+    vi.mocked(writeTextFile).mockRejectedValueOnce(new Error("No space left on device"));
     await act(async () => {
       await registry.saveTerminalToFile("tab-save");
     });
-    expect(writeTextFile).toHaveBeenCalledWith("/tmp/out.txt", expect.any(String));
-    expect(useAppStore.getState().openSavedFileDialog.open).toBe(false);
+    expect(toastSavedFile).not.toHaveBeenCalled();
+    expect(toast.failure).toHaveBeenCalledTimes(1);
+    const spec = failureSpec();
+    expect(spec.title).toBe("Couldn't save the terminal output");
+    expect(String(spec.reason)).toContain("No space left on device");
+    expect(spec.retry).toBeTypeOf("function");
+
+    vi.mocked(writeTextFile).mockResolvedValue(undefined);
+    await act(async () => {
+      spec.retry!();
+      await flushAsync();
+    });
+    expect(save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ defaultPath: "/tmp/full/out.txt" })
+    );
+    expect(writeTextFile).toHaveBeenLastCalledWith(
+      "/tmp/full/out.txt",
+      expect.stringContaining("saved output")
+    );
+    expect(toastSavedFile).toHaveBeenCalledTimes(1);
+  });
+
+  it("never rejects, even when the save dialog itself fails", async () => {
+    vi.mocked(save).mockRejectedValue(new Error("dialog broke"));
+    await act(async () => {
+      await expect(registry.saveTerminalToFile("tab-save")).resolves.toBeUndefined();
+    });
+    expect(failureSpec().title).toBe("Couldn't save the terminal output");
+  });
+
+  it("says there is nothing to save yet for an empty terminal, with no dialog", async () => {
+    act(() => {
+      registry.register("tab-empty", document.createElement("div"), mockXterm("   "), mockFit());
+    });
+    await act(async () => {
+      await registry.saveTerminalToFile("tab-empty");
+    });
+    expect(save).not.toHaveBeenCalled();
+    expect(toast.info).toHaveBeenCalledWith("Nothing to save yet");
   });
 });
 

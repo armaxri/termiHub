@@ -202,7 +202,6 @@ export const SETTING_DEFAULT_RULES = {
   backgroundTabOutputMark: valueRule("backgroundTabOutputMark", true),
   terminalBell: valueRule("terminalBell", DEFAULT_TERMINAL_BELL),
   // Editor
-  askOpenSavedFileInTab: valueRule("askOpenSavedFileInTab", true),
   syntaxHighlighting: {
     isDefault: (settings) =>
       (settings.syntaxHighlighting ?? defaultHighlightingConfig()).enabled ===

@@ -7,6 +7,7 @@ import { fingerprintChunks, fingerprintGroups } from "./FingerprintText";
 import { InlineStatus } from "./InlineStatus";
 import { ICON_SIZE } from "./iconSize";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { tf } from "@/i18n/catalog";
 import "./ui.css";
 
 /**
@@ -111,13 +112,25 @@ export interface TrustPromptProps {
   /** Accept and remember for the host. */
   onAcceptForHost: () => void;
   /**
+   * What the identity is called, e.g. `key` or `certificate` (#10125). With
+   * {@link identityHost} it gives a *changed* identity the shared replace
+   * wording: the "Replace trusted {noun}" verdict and a hint that says it
+   * replaces the old {noun} for the host, so no protocol drifts back to
+   * "Accept for host" on a possible man-in-the-middle.
+   */
+  identityNoun?: string;
+  /** The host the identity is trusted for, as the trust store keys it. */
+  identityHost?: string;
+  /**
    * Label of the accept-and-remember button for a *changed* identity, e.g.
-   * `Replace trusted key` (#5627). Defaults to `Accept for host`.
+   * `Replace trusted key` (#5627). Defaults to "Replace trusted
+   * {@link identityNoun}", else `Accept for host`.
    */
   changedAcceptForHostLabel?: string;
   /**
    * Footer hint for a *changed* identity, saying what accepting for the host
-   * does to the old identity (#5627). Defaults to the first-contact hint.
+   * does to the old identity (#5627). Defaults to the replace hint built from
+   * {@link identityNoun} and {@link identityHost}, else the first-contact hint.
    */
   changedHint?: ReactNode;
   /**
@@ -189,7 +202,9 @@ export function TrustPrompt({
   onReject,
   onAcceptOnce,
   onAcceptForHost,
-  changedAcceptForHostLabel = "Accept for host",
+  identityNoun,
+  identityHost,
+  changedAcceptForHostLabel,
   changedHint,
   changedDecisionNote,
   decisionNoteTestId,
@@ -203,6 +218,18 @@ export function TrustPrompt({
   // Enter on it rejects, and an Enter that reaches the dialog from anywhere that
   // is not itself a control rejects too.
   const hintId = useId();
+  // The shared replace wording for a changed identity (#10125); an explicit
+  // label or hint (e.g. the known_hosts replace, #8252) still wins.
+  const acceptForHostLabel =
+    changedAcceptForHostLabel ??
+    (identityNoun
+      ? tf("trustPrompt.changed.acceptForHost", { noun: identityNoun })
+      : "Accept for host");
+  const replaceHint =
+    changedHint ??
+    (identityNoun && identityHost
+      ? tf("trustPrompt.changed.hint", { noun: identityNoun, host: identityHost })
+      : undefined);
   const noteId = useId();
   const decisionNote = changed && changedDecisionNote ? changedDecisionNote : null;
   const rejectRef = useRef<HTMLButtonElement>(null);
@@ -275,7 +302,7 @@ export function TrustPrompt({
                   aria-describedby={decisionNote ? `${noteId} ${hintId}` : hintId}
                   data-testid={acceptForHostTestId}
                 >
-                  {changedAcceptForHostLabel}
+                  {acceptForHostLabel}
                 </Button>
               </div>
               <Button
@@ -370,8 +397,8 @@ export function TrustPrompt({
         )}
         {verifyHelp}
         <p className="ui-trust-prompt__hint" id={hintId}>
-          {changed && changedHint ? (
-            changedHint
+          {changed && replaceHint ? (
+            replaceHint
           ) : (
             <>
               Verify the fingerprint matches the one your server administrator reports.

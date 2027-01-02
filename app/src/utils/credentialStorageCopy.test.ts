@@ -7,6 +7,8 @@ import {
   CREDENTIAL_STORAGE_DISMISS_SAVE_LABEL,
   credentialStorageOffText,
   credentialStorageParagraph,
+  autoLockDurationText,
+  masterPasswordAskText,
   modeAwareSaveHelpText,
   PORTABLE_SYSTEM_STORE_NOTE,
   recommendedCredentialStorageMode,
@@ -41,7 +43,18 @@ describe("credentialStorageCopy (#5186)", () => {
     const help = modeAwareSaveHelpText(BASE, "master_password")!;
     expect(help.startsWith(BASE)).toBe(true);
     expect(help).toContain("encrypted with your master password (AES-256-GCM)");
-    expect(help).toContain("once per session");
+    // The default auto-lock (#10128): never "once per session".
+    expect(help).not.toContain("once per session");
+    expect(help).toContain("again after 15 minutes without use");
+  });
+
+  it("follows the auto-lock setting in Master Password mode (#10128)", () => {
+    expect(modeAwareSaveHelpText(BASE, "master_password", false, false, 60)).toContain(
+      "again after 1 hour without use"
+    );
+    const off = modeAwareSaveHelpText(BASE, "master_password", false, false, 0)!;
+    expect(off).toContain("when you start termiHub.");
+    expect(off).not.toContain("again after");
   });
 
   it("says that turning the toggle off removes the saved secret when a store is in use (#6963)", () => {
@@ -250,6 +263,26 @@ describe("the system store named per platform (#7183)", () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue(MAC_UA);
     expect(credentialStorageChosenText("os_keychain")).toBe(
       "Passwords will be stored in the macOS Keychain."
+    );
+  });
+});
+
+describe("master-password auto-lock copy (#10128)", () => {
+  it("says the timeout in words", () => {
+    expect(autoLockDurationText(1)).toBe("1 minute");
+    expect(autoLockDurationText(15)).toBe("15 minutes");
+    expect(autoLockDurationText(60)).toBe("1 hour");
+    expect(autoLockDurationText(120)).toBe("2 hours");
+    expect(autoLockDurationText(90)).toBe("90 minutes");
+  });
+
+  it("says when termiHub asks for the master password, naming the setting", () => {
+    expect(masterPasswordAskText(15)).toBe(
+      "termiHub asks for the master password when you start termiHub and again after " +
+        "15 minutes without use (Settings ▸ Passwords ▸ Auto-lock timeout)."
+    );
+    expect(masterPasswordAskText(0)).toBe(
+      "termiHub asks for the master password when you start termiHub."
     );
   });
 });
