@@ -6,11 +6,12 @@ import { frontendLog } from "@/utils/frontendLog";
 import { RemoteAgentDefinition } from "@/types/connection";
 import { cancelConnectAgent } from "@/services/api";
 import { classifyAgentError, ClassifiedAgentError } from "@/utils/classifyAgentError";
-import { agentFailureReason, isAgentNotInstalledError } from "../agentFailureReason";
+import { isAgentNotInstalledError } from "../agentFailureReason";
 import { useAgentSetupElapsed } from "@/hooks/useAgentSetupElapsed";
 import { connectAgentWithCredentials } from "@/utils/connectAgent";
 import { errorMessage } from "@/utils/errorMessage";
-import { connectFailureTitle } from "@/utils/failureTitles";
+import { connectFailureToastId, toastAgentConnectFailure } from "@/hooks/useConnectAgent";
+import { agentRowShowing } from "../agentAttention";
 import { quoteName } from "@/utils/joinWords";
 import type { AgentSetupDialogMode, AgentSetupSource } from "../AgentSetupDialog";
 import {
@@ -94,6 +95,8 @@ export function useAgentConnection(agent: RemoteAgentDefinition) {
     setupPhase
   );
 
+  // The failure toast's recovery runs the latest connect, not the one that failed.
+  const connectRef = useRef<(reenter: boolean) => Promise<void>>(() => Promise.resolve());
   // `reenter`: Sign in again… asks for the password or passphrase even when
   // one is saved (#10131).
   const connect = useCallback(
@@ -103,7 +106,7 @@ export function useAgentConnection(agent: RemoteAgentDefinition) {
       connectCanceledRef.current = false;
 
       try {
-        await connectAgentWithCredentials(agent, {
+        const connected = await connectAgentWithCredentials(agent, {
           requestPassword,
           connectRemoteAgent,
           ...(reenter ? { reenter } : {}),
@@ -114,6 +117,7 @@ export function useAgentConnection(agent: RemoteAgentDefinition) {
             setConnecting(true);
           },
         });
+        if (connected) toast.dismiss(connectFailureToastId(agent.id));
       } catch (err) {
         // Worded by how the agent signs in (#10131).
         const classified = classifyAgentError(err, agent.config);
@@ -124,20 +128,16 @@ export function useAgentConnection(agent: RemoteAgentDefinition) {
           const notInstalled = classified.category === "agent-missing";
           setRowFailure((s) => ({ ...s, failed: !notInstalled, notInstalled }));
           // No dialog opens by itself (#6184): the row says why with the next
-          // step, and a failure also toasts, naming the agent, with Show error
-          // for the full error (#6526). A host without the agent is no failure:
-          // its row offers Set up agent.
-          if (!notInstalled) {
-            toast.failure({
-              title: connectFailureTitle(agent.name),
-              reason: agentFailureReason(classified, agent.config.host).text,
-              link: {
-                label: "Show error",
-                onClick: () => {
-                  setConnectionError(classified);
-                  setErrorDialogOpen(true);
-                },
-              },
+          // steps and Show error (#6526). The user started it from the row, so
+          // a toast speaks only when the row is off screen by now (#10133, the
+          // rule of #9169), as the palette's connect toasts. A host without the
+          // agent is no failure: its row offers Set up agent.
+          if (notInstalled || agentRowShowing(agent.id)) {
+            toast.dismiss(connectFailureToastId(agent.id));
+          } else {
+            toastAgentConnectFailure(agent, classified, {
+              retry: () => void connectRef.current(false),
+              signInAgain: () => void connectRef.current(true),
             });
           }
         }
@@ -147,6 +147,9 @@ export function useAgentConnection(agent: RemoteAgentDefinition) {
     },
     [agent, connectRemoteAgent, requestPassword, connecting, setupPhase]
   );
+  useEffect(() => {
+    connectRef.current = connect;
+  }, [connect]);
   const handleConnect = useCallback(() => connect(false), [connect]);
   const handleSignInAgain = useCallback(() => connect(true), [connect]);
 
