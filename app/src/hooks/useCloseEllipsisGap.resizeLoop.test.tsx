@@ -106,9 +106,10 @@ describe("useCloseEllipsisGap resize loop (#6495)", () => {
     ro.resize(120);
     expect(closed).toEqual([]);
 
-    // The next frame re-cuts the name, once.
+    // The next frame re-cuts the name, once (the folder's tail, #10306, is
+    // re-measured in the same frame).
     runFrames();
-    expect(closed).toEqual([tail]);
+    expect(closed.filter((t) => t.dataset.cut === "word")).toEqual([tail]);
   });
 
   it("skips a tail that unmounted before its frame", () => {

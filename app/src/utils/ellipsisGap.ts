@@ -479,6 +479,29 @@ interface TailMeasure {
 }
 
 /**
+ * Measure the gap-closing tails of `batch` again once its names are cut
+ * (#10306). A name cut at a word's end is reset to its whole width while it is
+ * measured, and in a row laid out on shared columns (a Transfers row: the
+ * name's column, then the folder's) that squeezes every other label of the
+ * row for the moment: the folder's head was measured narrower than it ends
+ * up, and its tail moved too far back over its "…". One more read and write,
+ * only in a batch that reset a name.
+ */
+function closeGapsAfterCuts(batch: readonly TailMeasure[]): void {
+  if (!batch.some((m) => m.cut)) return;
+  const plain = batch.filter(
+    (m) => m.head && !m.cut && m.tail.dataset.cut !== "word" && !m.tail.dataset.bareHead
+  );
+  for (const m of plain) {
+    const gap = ellipsisGap(m.head as HTMLElement);
+    m.transform = gap > 0.25 ? `translateX(${-gap.toFixed(2)}px)` : "";
+  }
+  for (const m of plain) {
+    if (m.tail.style.transform !== m.transform) m.tail.style.transform = m.transform;
+  }
+}
+
+/**
  * {@link closeEllipsisGap} for many tails at once (#6584), with every layout
  * read of the batch before its writes: the heads' widths are reset, every
  * cut is measured, every cut written, every written head checked (#6484) and
@@ -553,6 +576,7 @@ export function closeEllipsisGaps(
     else if (m.head.hasAttribute("data-ellipsis-only"))
       m.head.removeAttribute("data-ellipsis-only");
   }
+  closeGapsAfterCuts(batch);
   // A listener re-renders its label: only once every cut is written.
   const asked = batch.filter((m) => m.fitting !== undefined);
   if (asked.length === 0) return;
