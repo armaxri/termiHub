@@ -401,7 +401,18 @@ describe("TransferView", () => {
     ]);
     expect(warning).toHaveBeenCalledWith("Copied 2 of 3 items to ~", {
       description: "1 failed: “a.txt”.",
+      action: expect.objectContaining({ label: "Try again" }),
     });
+    // Try again (#10182) copies only the failed a.txt, in a new batch.
+    const summary = warning.mock.calls[0][1] as { action: { onClick: () => void } };
+    const before = engine.copyBetweenPanes.mock.calls.length;
+    await act(async () => summary.action.onClick());
+    await flush();
+    const again = engine.copyBetweenPanes.mock.calls
+      .slice(before)
+      .map((c) => c[0] as PaneCopyRequest);
+    expect(again.map((r) => r.entries.map((e) => e.name))).toEqual([["a.txt"]]);
+    expect(again[0].batch).not.toBe((continued[0][0] as PaneCopyRequest).batch);
   });
 
   it("selects all by the physical A key on a non-QWERTY layout (#4374)", async () => {
