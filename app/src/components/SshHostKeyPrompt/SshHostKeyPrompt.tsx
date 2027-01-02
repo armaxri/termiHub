@@ -219,20 +219,14 @@ export function SshHostKeyPrompt() {
         onAcceptForHost={() =>
           staleKnownHosts && current ? setReplaceFor(current.prompt_id) : decide(true, true)
         }
+        // The shared replace wording, "Replace trusted key" (#10125); the
+        // known_hosts replace asks first and says so (#8252).
+        identityNoun="key"
+        identityHost={hostPort}
         changedAcceptForHostLabel={
-          staleKnownHosts ? t("sshHostKey.knownHosts.acceptForHost") : "Replace trusted key"
+          staleKnownHosts ? t("sshHostKey.knownHosts.acceptForHost") : undefined
         }
-        changedHint={
-          staleKnownHosts ? (
-            t("sshHostKey.knownHosts.hint")
-          ) : (
-            <>
-              Verify the new fingerprint matches the one your server administrator reports.
-              &ldquo;Replace trusted key&rdquo; replaces the old key for {hostPort}, so you are not
-              asked again.
-            </>
-          )
-        }
+        changedHint={staleKnownHosts ? t("sshHostKey.knownHosts.hint") : undefined}
         modalTestId="ssh-hostkey-prompt"
         rejectTestId="ssh-hostkey-reject"
         acceptOnceTestId="ssh-hostkey-accept-once"

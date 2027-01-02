@@ -770,6 +770,19 @@ const en = {
   "sshHostKey.check.compare":
     "It prints the key's SHA256: fingerprint. It must match the fingerprint above exactly.",
   "sshHostKey.check.copyNoun": "fingerprint command",
+  // ── Trust prompts: replacing a changed identity (#10125) ────────────────
+  // The shared TrustPrompt's changed-identity verdict and hint, for any
+  // protocol ({noun}: key, certificate, …), so none drifts back to "Accept".
+  "trustPrompt.changed.acceptForHost": "Replace trusted {noun}",
+  "trustPrompt.changed.hint":
+    "Verify the new fingerprint matches the one your server administrator reports. “Replace trusted {noun}” replaces the old {noun} for {host}, so you are not asked again.",
+  // ── RDP certificate prompt: what changed and "How do I check?" (#10125) ──
+  "rdpCert.changes.different": "The fingerprint is different from the certificate trusted before.",
+  "rdpCert.changes.none": "The fingerprint matches none of the certificates trusted before.",
+  "rdpCert.check.run": "On the RDP server, in PowerShell as administrator, run:",
+  "rdpCert.check.compare":
+    "It prints the certificate's sha256: fingerprint. It must match the fingerprint above exactly.",
+  "rdpCert.check.copyNoun": "PowerShell command",
   // ── Unencrypted session marker (#5749) ───────────────────────────────────
   // A state badge on telnet tabs and in the status-bar telnet chip.
   "session.unencrypted.badge": "Unencrypted",
