@@ -64,9 +64,9 @@ import type { FileEntry } from "@/types/connection";
 import {
   fileListEditKey,
   nextFileSort,
+  resolveFileSort,
   resolveShowHiddenFiles,
-  type FileSortKey,
-  type SortDirection,
+  type FileListSort,
 } from "@/utils/fileBrowserNav";
 import { getPlatform, isMac } from "@/utils/platform";
 import { t, tf } from "@/i18n/catalog";
@@ -186,10 +186,15 @@ export function TransferPane({
   osDrop,
 }: TransferPaneProps) {
   const { path, loading, error } = listing;
-  const [sort, setSort] = useState<{ key: FileSortKey; dir: SortDirection }>({
-    key: "name",
-    dir: "asc",
-  });
+  // Each pane opens with the last sort used in either pane (#10180), kept on
+  // the layout config next to the hidden-files preference.
+  const [sort, setPaneSort] = useState<FileListSort>(() =>
+    resolveFileSort(useAppStore.getState().layoutConfig.transferSort)
+  );
+  const setSort = (next: FileListSort) => {
+    setPaneSort(next);
+    useAppStore.getState().updateLayoutConfig({ transferSort: next });
+  };
   const [filterQuery, setFilterQuery] = useState("");
   // Each pane has its own toggle, seeded from the sidebar's preference
   // (unset shows hidden entries, #7145).
@@ -571,7 +576,7 @@ export function TransferPane({
                 side={side}
                 nothingMatches={nothingMatches}
                 sort={sort}
-                onSort={(key) => setSort((prev) => nextFileSort(prev, key))}
+                onSort={(key) => setSort(nextFileSort(sort, key))}
                 columns={columns}
               />
             )}
