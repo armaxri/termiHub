@@ -3,6 +3,7 @@ import { open, save } from "@/services/nativeDialog";
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import { saveExportFile } from "@/services/api";
 import type { AppSettings } from "@/types/connection";
+import type { SettingsUpdate } from "./GeneralSettings";
 import { toast } from "@/components/ui";
 import {
   customThemeId,
@@ -19,6 +20,21 @@ import { showUndoToast } from "@/utils/undoableDelete";
 import { undoThemeImport } from "./restoreTheme";
 
 const NO_THEMES: ThemeDefinition[] = [];
+
+/**
+ * Give each theme a name no theme in `existing` has, nor any earlier one of
+ * `themes`: a collision gets a "(2)" suffix (the import-rename behavior).
+ */
+function withUniqueNames(
+  themes: readonly ThemeDefinition[],
+  existing: readonly ThemeDefinition[]
+): ThemeDefinition[] {
+  const named: ThemeDefinition[] = [];
+  for (const theme of themes) {
+    named.push({ ...theme, name: dedupeThemeName(theme.name, [...existing, ...named]) });
+  }
+  return named;
+}
 
 /** What {@link useThemeFileTransfer} hands to the page that shows the buttons. */
 export interface ThemeFileTransfer {
@@ -42,7 +58,7 @@ export interface ThemeFileTransfer {
  */
 export function useThemeFileTransfer(
   settings: AppSettings,
-  onChange: (settings: AppSettings) => void
+  onChange: (update: SettingsUpdate) => void
 ): ThemeFileTransfer {
   const customThemes = settings.customThemes ?? NO_THEMES;
   const selectedCustomId = customThemeId(settings.theme);
@@ -108,20 +124,21 @@ export function useThemeFileTransfer(
       return;
     }
 
-    // Regenerate id-free name collisions with a "(2)" suffix (the
-    // import-rename behavior), also between the file's own themes, then add
-    // them all and select the first.
-    const existing = settings.customThemes ?? [];
-    const previousSelection = settings.theme;
-    const imported: ThemeDefinition[] = [];
-    for (const theme of result.themes) {
-      imported.push({ ...theme, name: dedupeThemeName(theme.name, [...existing, ...imported]) });
-    }
+    // Built on the settings as they stand when the write lands, not the
+    // render's snapshot from before the file read (#10217): an edit made while
+    // the file dialog was open is kept. The toast names come from this render;
+    // the stored names are de-duped again against the latest themes.
+    const imported = withUniqueNames(result.themes, settings.customThemes ?? []);
     const applied = imported[0];
-    onChange({
-      ...settings,
-      customThemes: [...existing, ...imported],
-      theme: customThemeSetting(applied.id),
+    let previousSelection = settings.theme;
+    onChange((prev) => {
+      const existing = prev.customThemes ?? [];
+      previousSelection = prev.theme;
+      return {
+        ...prev,
+        customThemes: [...existing, ...withUniqueNames(result.themes, existing)],
+        theme: customThemeSetting(applied.id),
+      };
     });
     // The standard Undo (#8989), like every other import and reset in
     // Settings: it removes the imported themes and re-selects the previous one.
