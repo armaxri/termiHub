@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { expect, test, type Page } from "./visualTest";
 
 import { menuLabelLeft } from "./harness/menuLabel";
+import { parkPointer } from "./parkPointer";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
@@ -110,7 +111,8 @@ test("the tab menu offers Reopen closed tab with its key after a close (#9149)",
   });
   await page.locator(`[data-testid="tab-${ids[1]}"]`).click({ button: "right" });
   const item = page.locator("[data-testid=tab-context-reopen-closed]");
-  await expect(item).toContainText("Reopen closed tab");
+  // It names the tab that comes back, as the empty panel's button does (#10159).
+  await expect(item).toContainText("Reopen “logs”");
   await expect(shortcut(page, "tab-context-reopen-closed")).toHaveText(/T$/);
   const close = await menuLabelLeft(page, "tab-context-close");
   expect(await menuLabelLeft(page, "tab-context-reopen-closed")).toBeCloseTo(close, 0);
@@ -123,6 +125,62 @@ test("the tab menu offers Reopen closed tab with its key after a close (#9149)",
   await shoot(page, "tab-menu-reopen");
   await item.click();
   await expect(page.locator("[role=tab]", { hasText: "logs" })).toHaveCount(1);
+});
+
+test.describe("at 800x600 (#10159)", () => {
+  test.use({ viewport: { width: 800, height: 600 } });
+
+  /** Open three tabs, run `close` on the store, and open the menu of "build". */
+  async function openMenuAfter(page: Page, scratch: boolean): Promise<void> {
+    await boot(page);
+    const build = await page.evaluate((withScratch) => {
+      const store = window.__visual.store;
+      const local = { type: "local", config: {} };
+      const made = ["api", "build", "logs"].map(
+        (title) =>
+          store.getState().addTab(title, "local", local, { contentType: "terminal" }) as string
+      );
+      const panelId = (store.getState().getAllPanels() as { id: string }[])[0].id;
+      store.getState().closeTab(made[2], panelId);
+      if (withScratch) {
+        // A scratch buffer cannot come back: its close leaves a marker on top.
+        store.getState().openScratchEditorTab("Output", "output.txt", "captured");
+        const panels = store.getState().getAllPanels() as {
+          id: string;
+          tabs: { id: string; title: string }[];
+        }[];
+        const home = panels.find((p) => p.tabs.some((t) => t.title === "Output"))!;
+        const output = home.tabs.find((t) => t.title === "Output")!;
+        store.getState().closeTab(output.id, home.id);
+      }
+      return made[1];
+    }, scratch);
+    await page.locator(`[data-testid="tab-${build}"]`).click({ button: "right" });
+    await page.locator("[data-testid=tab-context-reopen-closed]").waitFor();
+    await parkPointer(page);
+  }
+
+  test("the tab menu names the tab Reopen brings back", async ({ page }) => {
+    await openMenuAfter(page, false);
+    const item = page.locator("[data-testid=tab-context-reopen-closed]");
+    await expect(item).toContainText("Reopen “logs”");
+    await expect(item).not.toHaveAttribute("aria-disabled", "true");
+    await shoot(page, "tab-menu-reopen--800x600");
+  });
+
+  test("the tab menu greys Reopen with the reason when the tab cannot come back", async ({
+    page,
+  }) => {
+    await openMenuAfter(page, true);
+    const item = page.locator("[data-testid=tab-context-reopen-closed]");
+    await expect(item).toContainText("Reopen “Output”");
+    await expect(item).toHaveAttribute("aria-disabled", "true");
+    await expect(item).toHaveAccessibleDescription(/“Output” can't be reopened/);
+    // The row keeps its place in the close group.
+    const close = await menuLabelLeft(page, "tab-context-close");
+    expect(await menuLabelLeft(page, "tab-context-reopen-closed")).toBeCloseTo(close, 0);
+    await shoot(page, "tab-menu-reopen-unavailable--800x600");
+  });
 });
 
 test("the tab-group chip menu shows the tab menu's icons and keys (#8362)", async ({ page }) => {

@@ -13,6 +13,7 @@ import { ContextMenuContent, ContextMenuRoot, ContextMenuTrigger } from "@/compo
 import { getActionAccelerator } from "@/services/keybindings";
 import {
   recordClosedTab,
+  recordTabClose,
   resetClosedTabs,
   setReopenClosedTabHandler,
 } from "@/utils/closedTabStack";
@@ -82,12 +83,46 @@ describe("tab menu Reopen closed tab (#9149)", () => {
     });
     openMenu();
     const item = q("tab-context-reopen-closed")!;
-    expect(item.textContent).toContain("Reopen closed tab");
+    // It names the tab that comes back, as the empty panel's button does (#10159).
+    expect(item.textContent).toContain("Reopen “build”");
+    expect(item.getAttribute("aria-disabled")).toBeNull();
     expect(item.querySelector(".ui-menu__shortcut")?.textContent).toBe(
       getActionAccelerator("reopen-closed-tab")
     );
     act(() => item.click());
     expect(reopen).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** Close a scratch buffer: a tab that cannot come back leaves a marker (#9149). */
+function closeUnreopenable(title: string) {
+  recordTabClose({
+    title,
+    connectionType: "local",
+    config: { type: "local", config: {} },
+    contentType: "editor",
+    editorMeta: { filePath: "", isRemote: false, scratch: true },
+  } as Parameters<typeof recordTabClose>[0]);
+}
+
+describe("tab menu Reopen when the newest close cannot come back (#10159)", () => {
+  it("stays in place, greyed, and says why instead of offering a click", () => {
+    recordClosedTab({
+      title: "build",
+      connectionType: "local",
+      config: { type: "local", config: {} },
+    });
+    closeUnreopenable("Output");
+    openMenu();
+    const item = q("tab-context-reopen-closed")!;
+    expect(item.textContent).toContain("Reopen “Output”");
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+    expect(item.hasAttribute("data-off-reason")).toBe(true);
+    expect(item.querySelector(".ui-menu__off-reason")?.textContent).toBe(
+      "“Output” can't be reopened"
+    );
+    act(() => item.click());
+    expect(reopen).not.toHaveBeenCalled();
   });
 });
 
