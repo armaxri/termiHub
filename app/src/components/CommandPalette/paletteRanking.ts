@@ -52,6 +52,8 @@ const EMPTY_QUERY_SECTIONS = [
  */
 const GET_STARTED_KEYS = [
   "command:new-connection",
+  // A host one has not saved, once (#10100).
+  "command:quick-connect",
   "command:new-terminal",
   "command:new-service",
   "command:import-from-tool",

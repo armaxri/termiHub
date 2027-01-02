@@ -52,6 +52,7 @@ function unboundCommand(action: string, label: string, category: ShortcutCategor
  */
 export const APP_COMMAND_BINDINGS: KeyBinding[] = [
   unboundCommand("new-connection", "New connection…", "connections"),
+  unboundCommand("quick-connect", "Quick connect…", "connections"),
   unboundCommand("import-from-tool", "Import from another tool…", "connections"),
   unboundCommand("restore-backup", "Restore from backup…", "connections"),
   unboundCommand("show-view-connections", "Show connections", "navigation"),

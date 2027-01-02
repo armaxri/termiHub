@@ -12,6 +12,7 @@
  * The transfer view and the Transfers panel have entries too (#7099).
  * The start screen's "Import from another tool…" and "Restore from backup…"
  * have entries too (#8535); like every one-time action they open Settings.
+ * Recent sessions' Quick connect… has one too (#10100).
  */
 import {
   ArrowDownUp,
@@ -41,6 +42,10 @@ import {
   viewAction,
 } from "@/components/ActivityBar/activityBarItems";
 import { openReportProblem } from "@/components/Help/reportProblemStore";
+import {
+  QUICK_CONNECT_LABEL,
+  openQuickConnect,
+} from "@/components/RecentSessionsSidebar/quickConnectRequest";
 import { openDocumentation, openReleaseNotes, runHelpAction } from "@/services/helpActions";
 import { useAppStore } from "@/store/appStore";
 import { showSidebarView } from "@/services/sidebarFocus";
@@ -250,6 +255,26 @@ function newConnectionCommand(): AppCommand {
 }
 
 /**
+ * Quick connect… (#10100): Recent sessions' quick-connect field, focused, so
+ * a host one has not saved is one command (or key) away. Offered while the
+ * Recent sessions view is not turned off, as its "Show recent sessions" is.
+ */
+function quickConnectCommands(): AppCommand[] {
+  if (isViewOffBySetting("recent-sessions", currentSettingsView())) return [];
+  return [quickConnectCommand()];
+}
+
+function quickConnectCommand(): AppCommand {
+  return {
+    id: "quick-connect",
+    label: QUICK_CONNECT_LABEL,
+    icon: MEANING_ICONS.connect,
+    aliases: ["SSH", "Connect to host", "user@host", "Connect once", "Unsaved connection"],
+    run: openQuickConnect,
+  };
+}
+
+/**
  * Every app command's search words, by id, whether or not it is offered now
  * (#9478): Settings ▸ Keyboard finds its row by them, as the palette does.
  */
@@ -260,6 +285,7 @@ export function appCommandAliases(id: string): readonly string[] {
   if (aliasesById === null) {
     const all = [
       newConnectionCommand(),
+      quickConnectCommand(),
       ...importCommands(),
       ...networkToolCommands(),
       ...transferCommands(),
@@ -280,6 +306,7 @@ export function appCommandAliases(id: string): readonly string[] {
 export function buildAppCommands(): AppCommand[] {
   return [
     newConnectionCommand(),
+    ...quickConnectCommands(),
     ...importCommands(),
     ...viewCommands(),
     ...networkToolCommands(),
@@ -310,6 +337,6 @@ export function appCommandUnavailableReason(id: string): string | null {
   if (buildAppCommands().some((command) => command.id === id)) return null;
   if (id === "leave-workspace") return LEAVE_WORKSPACE_UNAVAILABLE;
   if (id === "review-plugin-updates") return "No plugin updates waiting";
-  if (id.startsWith("show-view-")) return VIEW_TURNED_OFF;
+  if (id.startsWith("show-view-") || id === "quick-connect") return VIEW_TURNED_OFF;
   return GENERIC_UNAVAILABLE;
 }
