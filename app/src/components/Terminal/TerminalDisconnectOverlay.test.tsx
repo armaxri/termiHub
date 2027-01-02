@@ -354,7 +354,10 @@ describe("TerminalDisconnectOverlay — error (reconnect failed) state", () => {
 
     expect(container.textContent).toContain("Connection failed");
     expect(container.textContent).toContain("Failed to reconnect after 10 attempts");
-    expect(container.querySelector("[data-testid='terminal-disconnect-error-box']")).not.toBeNull();
+    const box = container.querySelector("[data-testid='terminal-disconnect-error-box']");
+    expect(box).not.toBeNull();
+    // A strip keeps the cause left-aligned; only centred overlays centre it (#10075).
+    expect(box?.classList.contains("terminal-failure-cause--centered")).toBe(false);
   });
 
   it("try-again button increments the retry counter", async () => {

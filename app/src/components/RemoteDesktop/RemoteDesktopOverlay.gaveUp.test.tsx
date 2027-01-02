@@ -132,6 +132,12 @@ describe("RemoteDesktopOverlay — reconnect gave up (#9886)", () => {
     expect(buttonLabels()).toEqual(["Reconnect", "Close tab"]);
   });
 
+  it("centres the last attempt's cause in the overlay's column (#10075)", () => {
+    render(gaveUp(REFUSED), { errorKind: "refused" });
+    const cause = query("remote-desktop-ended-last-error");
+    expect(cause?.classList.contains("terminal-failure-cause--centered")).toBe(true);
+  });
+
   it("an unclassified last error is the cause line itself, with Edit connection", () => {
     render(gaveUp("The RDP server reset the connection."));
     const cause = query("remote-desktop-ended-last-error");
