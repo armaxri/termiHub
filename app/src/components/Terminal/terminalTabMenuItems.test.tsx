@@ -15,7 +15,7 @@ import { actionLabel } from "@/services/actionLabel";
 import { getActionAccelerator } from "@/services/keybindings";
 import { offReasonOf } from "@/test/offReason";
 import { registerCommandMarkTracker, type CommandMarkTracker } from "@/services/commandMarks";
-import { NO_COMMAND_MARKS_REASON } from "./CommandOutputMenuItems";
+import { NO_COMMAND_MARKS_REASON } from "@/services/commandMarks";
 
 vi.mock("@dnd-kit/sortable", () => ({
   useSortable: () => ({

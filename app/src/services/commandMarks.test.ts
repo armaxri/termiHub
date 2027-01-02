@@ -19,6 +19,7 @@ import {
   CommandMarkTracker,
   COMMAND_MARK_ACTIONS,
   DEFAULT_MAX_COMMAND_RECORDS,
+  NO_COMMAND_MARKS_REASON,
   OSC_133,
   PROMPT_FLASH_MS,
   getCommandMarkTracker,
@@ -965,5 +966,17 @@ describe("commandMarkRows (#6321)", () => {
   it("ignores disposed anchors", () => {
     const gone = { marker: { line: -1, isDisposed: true }, col: 0 };
     expect(commandMarkRows({ prompt: { line: 4 }, input: gone, output: gone })).toBe(1);
+  });
+});
+
+describe("NO_COMMAND_MARKS_REASON (#10102)", () => {
+  it("says command marks, not prompt marks", () => {
+    expect(NO_COMMAND_MARKS_REASON).toMatch(/^This shell sends no command marks\./);
+    expect(NO_COMMAND_MARKS_REASON).not.toMatch(/prompt marks/);
+  });
+
+  it("names both fixes: the connection's shell hook, and the default for new sessions", () => {
+    expect(NO_COMMAND_MARKS_REASON).toMatch(/shell hook for this connection/);
+    expect(NO_COMMAND_MARKS_REASON).toMatch(/for new sessions in Settings ▸ Terminal\.$/);
   });
 });

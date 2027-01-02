@@ -184,7 +184,7 @@ for (const viewport of [
         await input.waitFor();
         await settle(page);
         const emptyY = (await input.boundingBox())!.y;
-        // The prompt jump needs a shell that sends prompt marks; the seeded app has none.
+        // The prompt jump needs a shell that sends command marks; the seeded app has none.
         await input.fill("jump to previous prompt");
         const row = page.locator(id("command-palette-item-command:jump-prev-prompt"));
         await expect(row).toHaveAttribute("aria-disabled", "true");
@@ -206,6 +206,9 @@ for (const viewport of [
         await expect(reason).toBeVisible();
         // The shared blocked mark, as every row that cannot run (#9091).
         await expect(reason).toHaveText(/^Blocked · \S/);
+        // The terminal menu's words, naming the fix (#10102).
+        await expect(reason).toContainText("This shell sends no command marks.");
+        await expect(reason).toContainText("in Settings ▸ Terminal.");
         // Said to a screen reader as well.
         await expect(page.locator(id("command-palette-unavailable"))).toContainText(
           "Jump to previous prompt:"
@@ -219,6 +222,19 @@ for (const viewport of [
         expect.soft(clipped, "the reason is cut").toBe(false);
         await audit(page, PALETTE, "disabled");
         await shoot(page, "disabled-reason");
+        // The row cuts a long reason; the fix is read in full on hover and by a
+        // screen reader (#10102, #8737).
+        const fix =
+          "Turn on the shell hook for this connection, or for new sessions in Settings ▸ Terminal.";
+        await expect(page.locator(id("command-palette-unavailable"))).toContainText(fix);
+        // The first pointer contact arms the tooltip; it opens on the next move.
+        const reasonBox2 = (await reason.boundingBox())!;
+        const midY = reasonBox2.y + reasonBox2.height / 2;
+        await page.mouse.move(reasonBox2.x + reasonBox2.width - 24, midY);
+        await page.mouse.move(reasonBox2.x + reasonBox2.width - 20, midY);
+        await expect(page.getByRole("tooltip")).toContainText(fix);
+        await settle(page);
+        await shoot(page, "disabled-reason-hover");
       });
 
       test("a command that opens the browser carries the shared mark", async ({ page }) => {
