@@ -3941,6 +3941,21 @@ label[data-disabled] {
     transition: none;
   }
 }
+/* A backend's own words behind Details (#10285): a quiet code block, set
+   apart from the hint and description lines around the disclosure. */
+.ui-disclosure__code {
+  display: block;
+  margin-top: var(--spacing-xxs);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  background-color: var(--bg-tertiary);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
 
 /* ── Inline rename (#7908): a saved-item row's name turned into a field ── */
 .ui-inline-rename {

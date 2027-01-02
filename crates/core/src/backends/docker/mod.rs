@@ -888,11 +888,9 @@ impl ConnectionType for Docker {
                 SettingsField {
                     key: "existingContainer".to_string(),
                     label: "Existing container".to_string(),
-                    description: Some(
-                        "Name or ID of the container to open a shell in — pick one \
-                                 of the listed containers or type it"
-                            .to_string(),
-                    ),
+                    // True with or without a list: the picker's status line
+                    // says what is listed (#10285).
+                    description: Some("Name or ID of the container to open a shell in".to_string()),
                     help_text: None,
                     // Picker populated from the runtime's container list;
                     // the value stays a plain name/ID string.

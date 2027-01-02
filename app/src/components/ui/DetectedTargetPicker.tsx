@@ -13,7 +13,8 @@ import "./ui.css";
 /**
  * What the last detection found, shown as the picker's one status line
  * (#9505): still looking, how many were found, none (and what to do), or the
- * list cannot be read (and why, with the engine's own words behind Details).
+ * list cannot be read (and why, with the engine's own words behind Details, in
+ * the shared Details code block).
  */
 export type DetectedTargetStatus =
   | { state: "loading"; text: React.ReactNode }
@@ -223,9 +224,14 @@ export const DetectedTargetPicker = forwardRef<HTMLInputElement, DetectedTargetP
         )}
         {status?.state === "unavailable" && status.details && (
           <Disclosure className="settings-form__hint" summary={t("targetPicker.details")}>
-            <span data-testid={testid ? `${testid}-status-details` : undefined}>
+            {/* The engine's own words: the shared Details code block, so they
+                read as Details' content, not as the description below (#10285). */}
+            <code
+              className="ui-disclosure__code"
+              data-testid={testid ? `${testid}-status-details` : undefined}
+            >
               {status.details}
-            </span>
+            </code>
           </Disclosure>
         )}
         {showUnlisted && (

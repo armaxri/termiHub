@@ -580,10 +580,9 @@ impl ConnectionType for Serial {
                 SettingsField {
                     key: "port".to_string(),
                     label: "Port".to_string(),
-                    description: Some(
-                        "Select a detected serial port, or type a device path directly."
-                            .to_string(),
-                    ),
+                    // True with or without detected ports: the picker's
+                    // status line says what was found (#10285).
+                    description: Some("Device path of the serial port to open.".to_string()),
                     help_text: None,
                     field_type: FieldType::SerialPort,
                     required: true,
