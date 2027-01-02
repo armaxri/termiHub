@@ -40,6 +40,7 @@ import {
 } from "./historyFormat";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
+import { useStickyHeadPadding } from "@/components/ui/useStickyHeadPadding";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { hiddenAutomationRuns } from "@/store/hiddenWhileDeleting";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
@@ -280,6 +281,10 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
     (entry) => handleToggle(entryId(entry)),
     { onDelete: (entry) => (entry.kind === "run" ? handleRemove(entry.run) : undefined) }
   );
+  // An opened run's title row is pinned while its details scroll (#6448):
+  // focus moving up stops below it (#10273). Every row is one height.
+  const [list, setList] = useState<HTMLDivElement | null>(null);
+  useStickyHeadPadding(list, ".automation-history__row");
 
   const selectOptions = useMemo(() => {
     const list = [{ value: ALL, label: t("automationHistory.filter.all") }, ...options];
@@ -474,6 +479,7 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
       ) : (
         // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
         <div
+          ref={setList}
           id={contentId}
           className="automation-history__list"
           role="tree"
