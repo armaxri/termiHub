@@ -56,7 +56,13 @@ import { SessionRestoreDialog } from "@/components/SessionRestoreDialog";
 import { UpdateNotification } from "@/components/UpdateNotification/UpdateNotification";
 import { XServerConnectConsent } from "@/components/OpenConnections/XServerConnectConsent";
 import { PluginDenialToasts } from "@/components/Plugins/PluginDenialToasts";
-import { Announcer, ErrorBoundary, ToastProvider, TooltipProvider } from "@/components/ui";
+import {
+  Announcer,
+  ErrorBoundary,
+  ResizeHandle,
+  ToastProvider,
+  TooltipProvider,
+} from "@/components/ui";
 import { DialogLayerErrorBoundary, renderRootCrash } from "@/components/CrashScreens";
 import { NotificationHistory } from "@/components/ui/Toast/NotificationHistory";
 import { installSessionAnnouncements } from "@/store/statusAnnouncements";
@@ -439,10 +445,12 @@ function App() {
               <>
                 <Sidebar width={sidebarWidth} />
                 {!sidebarCollapsed && (
-                  <div
-                    className={`resize-handle${isResizing ? " resize-handle--active" : ""}`}
+                  <ResizeHandle
+                    handleProps={handleProps}
+                    isResizing={isResizing}
+                    doubleClick="reset"
+                    side="right"
                     data-testid="sidebar-resize-handle"
-                    {...handleProps}
                   />
                 )}
               </>
@@ -454,10 +462,12 @@ function App() {
             {layoutConfig.sidebarPosition === "right" && layoutConfig.sidebarVisible && !narrow && (
               <>
                 {!sidebarCollapsed && (
-                  <div
-                    className={`resize-handle${isResizing ? " resize-handle--active" : ""}`}
+                  <ResizeHandle
+                    handleProps={handleProps}
+                    isResizing={isResizing}
+                    doubleClick="reset"
+                    side="left"
                     data-testid="sidebar-resize-handle"
-                    {...handleProps}
                   />
                 )}
                 <Sidebar width={sidebarWidth} />

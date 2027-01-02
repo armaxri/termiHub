@@ -77,6 +77,36 @@ describe("appStore — connectRemoteAgent password / failure branches", () => {
     expect(config.authMethod).toBe("password");
   });
 
+  it("threads a supplied key passphrase onto the connect config for a key-auth agent", async () => {
+    // #10069: the passphrase a key agent connects with (stored, or from a key
+    // generated in the editor) reaches the SSH sign-in, as for a direct SSH
+    // connection, instead of failing and asking again.
+    seedAgentsRegion({
+      remoteAgents: [
+        passwordAgent({
+          config: {
+            host: "test.local",
+            port: 22,
+            username: "user",
+            authMethod: "key",
+            keyPath: "/home/u/.ssh/id_ed25519",
+          },
+        }),
+      ],
+    });
+    mockConnectAgent.mockResolvedValue({
+      capabilities: CAPS,
+      agentVersion: "1",
+      protocolVersion: "1",
+    });
+
+    await useAppStore.getState().connectRemoteAgent(AGENT_ID, "key-pass");
+
+    const config = mockConnectAgent.mock.calls[0][1] as { password?: string; authMethod?: string };
+    expect(config.password).toBe("key-pass");
+    expect(config.authMethod).toBe("key");
+  });
+
   it("does not inject the password for a non-password auth method", async () => {
     seedAgentsRegion({
       remoteAgents: [

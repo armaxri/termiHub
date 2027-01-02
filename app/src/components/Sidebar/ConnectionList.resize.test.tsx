@@ -128,6 +128,25 @@ describe("ConnectionList – outer resize handle (connections vs remote agents)"
     expect(sep?.getAttribute("tabindex")).toBe("0");
   });
 
+  it("outer separator hints that a double-click evens out the sections (#10068)", async () => {
+    seedAgentsRegion({ remoteAgents: [makeAgent()] });
+
+    act(() => {
+      root.render(
+        React.createElement(TooltipProvider, {
+          delayDuration: 0,
+          children: React.createElement(ConnectionList),
+        })
+      );
+    });
+
+    const sep = container.querySelector<HTMLElement>('[data-testid="sidebar-outer-separator"]')!;
+    await act(async () => sep.focus());
+    const tip = document.querySelector('[role="tooltip"]');
+    expect(tip?.textContent).toContain("Drag to resize, double-click to even out");
+    expect(sep.hasAttribute("title")).toBe(false);
+  });
+
   it("outer separator is resizable regardless of whether the agent is expanded", () => {
     seedAgentsRegion({ remoteAgents: [makeAgent({ isExpanded: false })] });
 

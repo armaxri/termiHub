@@ -143,6 +143,42 @@ describe("connectAgentWithCredentials — Save credentials decides (#6977)", () 
   );
 });
 
+// #10069: Save and connect in the editor uses the passphrase of a key
+// generated there, as a direct SSH connection's does (#7075).
+describe("connectAgentWithCredentials — a generated key's passphrase (#10069)", () => {
+  const GENERATED = "generated-key-passphrase";
+
+  it.each([true, false])(
+    "connects a key agent with it (Save credentials %s): no lookup, no prompt",
+    async (savePassword) => {
+      const connected = await connectAgentWithCredentials(agent("key", savePassword), {
+        requestPassword,
+        connectRemoteAgent,
+        knownKeyPassphrase: GENERATED,
+      });
+
+      expect(connected).toBe(true);
+      expect(connectRemoteAgent).toHaveBeenCalledWith("agent-6977", GENERATED);
+      expect(vi.mocked(resolveConnectionCredential)).not.toHaveBeenCalled();
+      expect(requestPassword).not.toHaveBeenCalled();
+      // Never saved from here: the editor's save already did, or the user chose not to.
+      expect(vi.mocked(storeCredential)).not.toHaveBeenCalled();
+    }
+  );
+
+  it("is not used for password sign-in", async () => {
+    requestPassword.mockResolvedValue({ password: TYPED, shouldSave: false });
+
+    await connectAgentWithCredentials(agent("password", false), {
+      requestPassword,
+      connectRemoteAgent,
+      knownKeyPassphrase: GENERATED,
+    });
+
+    expect(connectRemoteAgent).toHaveBeenCalledWith("agent-6977", TYPED);
+  });
+});
+
 // #8842: a server that does not accept password sign-in is never asked for
 // the password again; a wrong password still is.
 describe("connectAgentWithCredentials — rejected saved password (#8842)", () => {

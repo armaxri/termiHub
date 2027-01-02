@@ -182,6 +182,8 @@ export type { SidebarNoResultsProps } from "./SidebarNoResults";
 export { Chip } from "./Chip";
 export { DragHandle } from "./DragHandle";
 export type { DragHandleProps } from "./DragHandle";
+export { ResizeHandle, resizeHandleHint } from "./ResizeHandle";
+export type { ResizeDoubleClick, ResizeHandleProps } from "./ResizeHandle";
 export type { ChipProps } from "./Chip";
 export { Badge, BADGE_TONES } from "./Badge";
 export type { BadgeProps, BadgeTone } from "./Badge";

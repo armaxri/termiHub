@@ -166,6 +166,16 @@ describe("Transfers panel resize (#10046)", () => {
     expect(list().style.maxHeight).toBe("");
   });
 
+  it("hints that a double-click switches between the default and the largest size (#10068)", async () => {
+    seed(14);
+    render();
+    await act(async () => handle()!.focus());
+    const tip = document.querySelector('[role="tooltip"]');
+    expect(tip?.textContent).toContain(
+      "Drag to resize, double-click to switch between the default and the largest size"
+    );
+  });
+
   it("remembers the height when the panel is minimized and reopened", () => {
     seed(14);
     render();

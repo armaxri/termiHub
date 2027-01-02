@@ -590,7 +590,9 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
     const wasExpanded = agent.isExpanded;
     try {
       const config: RemoteAgentConfig = { ...agent.config };
-      if (password && config.authMethod === "password") {
+      // A password, or a key's passphrase (#10069): the SSH sign-in reads
+      // either from `password`, as a direct SSH connection's does.
+      if (password && (config.authMethod === "password" || config.authMethod === "key")) {
         config.password = password;
       }
       const result = await apiConnectAgent(agentId, config, agent.agentSettings);

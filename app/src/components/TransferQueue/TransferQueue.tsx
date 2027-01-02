@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ArrowDownUp, Minus } from "lucide-react";
-import { Button, MoreBelow, Tooltip, toast, TOAST_AVOID_PROPS } from "@/components/ui";
+import {
+  Button,
+  MoreBelow,
+  ResizeHandle,
+  Tooltip,
+  toast,
+  TOAST_AVOID_PROPS,
+} from "@/components/ui";
 import { useRowsBelow } from "@/hooks/useRowsBelow";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedTransfers } from "@/store/useProjectedTransfers";
@@ -37,10 +44,6 @@ export { retryableFailedRows, sortQueueRows, sortTransferRows } from "./transfer
  * into the status-bar indicator (#5625).
  */
 export const TRANSFER_PANEL_AUTO_COLLAPSE_MS = 3000;
-
-/** What the panel's top edge does (#10046), worded like the split handle's hint. */
-const RESIZE_HANDLE_HINT =
-  "Drag to resize, double-click to switch between the default and the largest size. When focused, the arrow keys resize it.";
 
 /**
  * Collapse the panel once its work is done (#5625): a moment after every
@@ -199,13 +202,14 @@ export function TransferQueue() {
       {...TOAST_AVOID_PROPS}
     >
       {/* The shared resize handle on the panel's top edge (#10046). */}
-      <Tooltip content={RESIZE_HANDLE_HINT} side="top">
-        <div
-          className={`resize-handle transfer-queue__resize-handle${resize.isResizing ? " resize-handle--active" : ""}`}
-          data-testid="transfer-queue-resize-handle"
-          {...resize.handleProps}
-        />
-      </Tooltip>
+      <ResizeHandle
+        handleProps={resize.handleProps}
+        isResizing={resize.isResizing}
+        doubleClick="toggle-size"
+        side="top"
+        className="transfer-queue__resize-handle"
+        data-testid="transfer-queue-resize-handle"
+      />
       <div className="transfer-queue__header">
         <ArrowDownUp size={ICON_SIZE.xs} />
         <span className="transfer-queue__title">Transfers</span>

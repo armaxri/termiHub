@@ -35,6 +35,9 @@ pub use transfer::{
 
 use crate::connection::editor_skeleton::{options_group, EditorSkeleton};
 use crate::connection::placeholder::example_placeholder;
+use crate::connection::save_password::{
+    SAVE_PASSWORD_DESCRIPTION, SAVE_PASSWORD_KEY, SAVE_PASSWORD_LABEL,
+};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -376,9 +379,8 @@ fn tls_fields() -> Vec<SettingsField> {
         SettingsField {
             required: true,
             default: Some(serde_json::json!("none")),
-            description: Some(
-                "Plain FTP sends credentials in cleartext — prefer FTPS when available".to_string(),
-            ),
+            // No description: the one cleartext warning is the callout below,
+            // shown only for plain FTP (#10054).
             ..base_field(
                 "tlsMode",
                 "TLS mode",
@@ -414,7 +416,8 @@ fn tls_fields() -> Vec<SettingsField> {
     ]
 }
 
-/// Authentication fields: anonymous toggle + conditional username/password.
+/// Authentication fields: anonymous toggle + conditional username/password and
+/// the shared "Save credentials" row every password type has (#10054).
 fn authentication_fields() -> Vec<SettingsField> {
     let not_anonymous = Condition {
         field: "anonymous".to_string(),
@@ -434,8 +437,22 @@ fn authentication_fields() -> Vec<SettingsField> {
         },
         SettingsField {
             supports_env_expansion: true,
-            visible_when: Some(not_anonymous),
+            visible_when: Some(not_anonymous.clone()),
             ..base_field("password", "Password", FieldType::Password)
+        },
+        SettingsField {
+            default: Some(serde_json::json!(false)),
+            description: Some(SAVE_PASSWORD_DESCRIPTION.to_string()),
+            // Mode-neutral: the editor appends where the secret goes for the
+            // active credential storage mode, as for SSH.
+            help_text: Some(
+                "When enabled, termiHub adds the password to saved passwords \
+                     (Settings ▸ Passwords) so you are not asked on every \
+                     connection. The password is never written to the connection file."
+                    .to_string(),
+            ),
+            visible_when: Some(not_anonymous),
+            ..base_field(SAVE_PASSWORD_KEY, SAVE_PASSWORD_LABEL, FieldType::Boolean)
         },
     ]
 }
@@ -796,7 +813,7 @@ mod tests {
                     "authentication",
                     "Authentication",
                     false,
-                    vec!["anonymous", "username", "password"]
+                    vec!["anonymous", "username", "password", "savePassword"]
                 ),
                 (
                     "ftp",
@@ -892,10 +909,73 @@ mod tests {
         assert!(cfg.suppress_security_warning);
     }
 
+    /// The TLS mode select says nothing about plain FTP (#10054): the one
+    /// cleartext warning is the `tlsWarning` callout, shown only for plain FTP,
+    /// so choosing FTPS leaves no warning behind.
+    #[test]
+    fn schema_tls_mode_carries_no_static_cleartext_warning() {
+        let schema = Ftp::new().settings_schema();
+        let tls = find_field(&schema, "tlsMode");
+        assert_eq!(tls.description, None);
+        assert_eq!(tls.help_text, None);
+        let cleartext: Vec<&str> = schema
+            .groups
+            .iter()
+            .flat_map(|g| g.fields.iter())
+            .filter(|f| {
+                let text = format!(
+                    "{} {}",
+                    f.description.as_deref().unwrap_or(""),
+                    f.help_text.as_deref().unwrap_or("")
+                );
+                text.to_lowercase().contains("cleartext")
+            })
+            .map(|f| f.key.as_str())
+            .collect();
+        assert_eq!(cleartext, vec!["tlsWarning"]);
+    }
+
+    /// FTP has the shared "Save credentials" row every password type has
+    /// (#10054): same key, label and description, default off, hidden with
+    /// the password while anonymous login is on.
+    #[test]
+    fn schema_has_the_shared_save_credentials_row() {
+        use crate::connection::save_password::{
+            SAVE_PASSWORD_DESCRIPTION, SAVE_PASSWORD_KEY, SAVE_PASSWORD_LABEL,
+        };
+        let schema = Ftp::new().settings_schema();
+        let field = find_field(&schema, SAVE_PASSWORD_KEY);
+        assert_eq!(field.label, SAVE_PASSWORD_LABEL);
+        assert_eq!(
+            field.description.as_deref(),
+            Some(SAVE_PASSWORD_DESCRIPTION)
+        );
+        assert!(matches!(field.field_type, FieldType::Boolean));
+        assert_eq!(field.default, Some(serde_json::json!(false)));
+        assert_eq!(
+            serde_json::to_value(&field.visible_when).unwrap(),
+            serde_json::to_value(&find_field(&schema, "password").visible_when).unwrap(),
+            "the row shows and hides with the password"
+        );
+    }
+
+    /// The flag is a desktop storage hint, not a connect setting: a saved
+    /// FTP connection carrying it still parses.
+    #[test]
+    fn config_accepts_the_save_credentials_flag() {
+        let cfg = parse_settings(serde_json::json!({
+            "host": "ftp.example.com",
+            "username": "u",
+            "savePassword": true,
+        }))
+        .expect("savePassword must not break FTP settings");
+        assert_eq!(cfg.username, "u");
+    }
+
     #[test]
     fn schema_username_password_hidden_when_anonymous() {
         let schema = Ftp::new().settings_schema();
-        for key in ["username", "password"] {
+        for key in ["username", "password", "savePassword"] {
             let field = find_field(&schema, key);
             let cond = field
                 .visible_when

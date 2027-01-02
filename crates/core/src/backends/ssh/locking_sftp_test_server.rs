@@ -49,6 +49,10 @@ pub struct Disk {
     pub write_lag: Duration,
     /// How long a `stat` or `readdir` takes to answer.
     pub listing_lag: Duration,
+    /// How long a new `sftp` subsystem takes to answer the client's `init`,
+    /// like a loaded Windows host starting `sftp-server.exe` (#10039). Read
+    /// when the `init` arrives.
+    pub subsystem_start_lag: Duration,
     /// How many closes of a written file fail (the handle is closed then, as
     /// POSIX `close` does, but the data may not have landed).
     pub failing_closes: usize,
@@ -202,6 +206,10 @@ impl russh_sftp::server::Handler for Subsystem {
         _version: u32,
         _extensions: HashMap<String, String>,
     ) -> Result<Version, Self::Error> {
+        let lag = self.disk.lock().expect("disk").subsystem_start_lag;
+        if !lag.is_zero() {
+            tokio::time::sleep(lag).await;
+        }
         let mut version = Version::new();
         let disk = self.disk.lock().expect("disk");
         if disk.posix_rename {
