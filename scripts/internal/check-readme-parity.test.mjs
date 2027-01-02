@@ -98,7 +98,7 @@ const KEY_README = [
   "| ------ | ----- | --------------- |",
   "| Command palette | `Cmd+P` / `Cmd+Shift+P` | `Ctrl+Shift+P` |",
   "| Show all keyboard shortcuts | `Cmd+K` `Cmd+S` | `F1` |",
-  "| Save file (in editor) | `Cmd+S` | `Ctrl+S` |",
+  "| Save (in an editor) | `Cmd+S` | `Ctrl+S` |",
   "",
   "Prose after the table.",
 ].join("\n");
@@ -268,7 +268,7 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   });
 
   it("flags a row it has no mapping for", () => {
-    const readme = KEY_README.replace("Save file (in editor)", "Do a thing");
+    const readme = KEY_README.replace("Save (in an editor)", "Do a thing");
     expect(checkShortcuts(readme, KEY_SRC)[0]).toMatch(/shortcut row "Do a thing" is unknown/);
   });
 });

@@ -1383,7 +1383,7 @@ The most-used default shortcuts:
 | Open settings                  | `Cmd+,`                                           | `Ctrl+,`                                                      |
 | Show all keyboard shortcuts    | `Cmd+K` `Cmd+S`                                   | `Ctrl+F1`                                                     |
 | … outside a terminal           | `F1`                                              | `F1`                                                          |
-| Save file (in editor)          | `Cmd+S`                                           | `Ctrl+S`                                                      |
+| Save (in an editor)            | `Cmd+S`                                           | `Ctrl+S`                                                      |
 
 Windows/Linux defaults use `Ctrl+Shift` or `Alt+Shift` so that common shell keys such as `Ctrl+W` and `Ctrl+B` still reach the terminal. Bare function keys such as `F1` and `F6` go to the program running in a focused terminal (htop, mc, nano, …); their `Ctrl` / `Cmd` variants work there too. Every shortcut can be rebound under **Settings → Keyboard**. See [Keyboard Shortcuts & Conflict Avoidance](keyboard-shortcuts.md) for the reasoning and the prompt-navigation and focus keys.
 

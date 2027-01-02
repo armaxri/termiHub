@@ -111,7 +111,7 @@ describe("editor commands in the command palette (#8666)", () => {
     register(fakeTarget(tabId).target);
     const commands = buildCommands().filter((c) => EDITOR_IDS.includes(c.id));
     expect(commands.map((c) => [c.id, c.label, c.accelerator, c.available])).toEqual([
-      ["editor-save", "Save file", "Ctrl+S", true],
+      ["editor-save", "Save", "Ctrl+S", true],
       ["editor-find", "Find in file", "Ctrl+F", true],
       ["editor-replace", "Replace in file", "Ctrl+H", true],
       ["editor-go-to-line", "Go to line…", "Ctrl+G", true],
