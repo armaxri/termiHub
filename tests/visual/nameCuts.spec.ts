@@ -28,6 +28,7 @@ import type { VisualHandle } from "./harness/visualHandle";
 import { middleEllipsisProblems } from "./middleEllipsisAudit";
 import { sizeSidebarToMin } from "./sidebarSize";
 import { SCREENS } from "./surfaces";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -227,9 +228,8 @@ async function hoverShot(
     path: join(DIR, `${surface}-hover.png`),
     clip: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 },
   });
-  // Rest the pointer again, like a real one leaving in steps.
-  await page.mouse.move(view.width - 1, view.height - 1, { steps: 4 });
-  await expect(page.locator(".ui-tooltip__content")).toHaveCount(0);
+  // Rest the pointer again, off every hover target.
+  await parkPointer(page);
 }
 
 /**
@@ -290,10 +290,8 @@ async function hoverRowTooltip(page: Page, name: Locator): Promise<string> {
   const tooltip = page.locator("[role=tooltip]");
   await tooltip.first().waitFor({ timeout: 5000 });
   const text = (await tooltip.first().textContent()) ?? "";
-  // In steps, like a real pointer: Radix keeps a tooltip open while the
-  // pointer could still be heading for it, and closes once a move leaves.
-  const size = page.viewportSize() ?? { width: 800, height: 600 };
-  await page.mouse.move(size.width - 1, size.height - 1, { steps: 4 });
+  // Off every hover target; parkPointer closes the tooltip it leaves.
+  await parkPointer(page);
   await tooltip.first().waitFor({ state: "detached", timeout: 5000 });
   return text;
 }

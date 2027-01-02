@@ -3,8 +3,9 @@
  *
  * `page.mouse.move(0, 0)` used to be the way to "move the pointer away", but
  * (0, 0) is the activity bar's Connections button: the pointer hovered it and
- * its "Connections" tooltip showed in the capture. The lint config now rejects
- * a move into that corner in the visual specs.
+ * its "Connections" tooltip showed in the capture. The bottom-right corner is
+ * the notifications bell (#10091). The lint config now rejects a move to a
+ * fixed spot or into the bottom-right corner in the visual specs.
  *
  * `parkPointer` looks for a spot with no hover target instead: the middle of
  * the status bar first (its items sit at the two ends), then the rest of the

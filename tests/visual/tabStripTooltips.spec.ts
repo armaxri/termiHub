@@ -14,6 +14,7 @@ import { expect, test, type Page } from "./visualTest";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -71,10 +72,8 @@ async function addTabs(page: Page): Promise<{ plain: string; spawned: string; bg
 
 /** Rest the pointer on `selector` and return every tooltip that shows. */
 async function hoverTooltips(page: Page, selector: string): Promise<string[]> {
-  // Off to the terminal area, where nothing has a tooltip, and let any close.
-  // In steps, as a hand moves: Radix closes a tooltip on the move after the leave.
-  await page.mouse.move(640, 600, { steps: 4 });
-  await page.mouse.move(650, 610);
+  // Off every hover target, and let any tooltip close.
+  await parkPointer(page);
   await expect(page.locator("[role=tooltip]")).toHaveCount(0);
   await page.locator(selector).hover();
   await page.locator("[role=tooltip]").first().waitFor({ state: "attached" });

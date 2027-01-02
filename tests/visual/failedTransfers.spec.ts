@@ -39,6 +39,7 @@ import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -359,11 +360,10 @@ for (const viewport of [
           styledClasses: STYLED_CLASSES,
         });
         expect.soft(issues, "transfers panel layout").toEqual([]);
-        // Park the pointer on the empty main area. Not the top-left corner: that is the
+        // Park the pointer off every hover target. Not the top-left corner: that is the
         // Connections button, whose tooltip opens when the run is slow and then stays
-        // open over the hover below (Playwright moves once, so Radix's grace area never
-        // closes it), and the reason's own tooltip never shows.
-        await page.mouse.move(viewport.width - 2, viewport.height / 2);
+        // open over the hover below, and the reason's own tooltip never shows.
+        await parkPointer(page);
         await expect(page.locator(TOOLTIP)).toHaveCount(0);
         await settle(page);
         const path = join(SCREENS, "failed-transfers", `panel--${size}--${theme}.png`);

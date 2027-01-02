@@ -15,6 +15,7 @@ import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -123,7 +124,7 @@ for (const viewport of WINDOWS) {
       test.use({ viewport, timezoneId: "UTC", locale: "en-US" });
 
       async function shot(page: Page, state: State, root: string): Promise<void> {
-        await page.mouse.move(2, viewport.height / 2);
+        await parkPointer(page);
         await page.evaluate(
           () =>
             new Promise<void>((resolve) =>

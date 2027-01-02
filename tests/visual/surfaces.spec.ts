@@ -52,6 +52,7 @@ import {
 } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
 import { clickToolbarAction } from "./toolbarAction";
+import { parkPointer } from "./parkPointer";
 
 const STYLED_CLASSES = styledPrimitiveClasses();
 
@@ -194,10 +195,7 @@ async function sidebarMinWidth(page: Page): Promise<number> {
 
 /** Move the pointer off the sidebar, drop keyboard focus, and wait for tooltips to close. */
 async function rest(page: Page): Promise<void> {
-  const size = page.viewportSize() ?? { width: 800, height: 600 };
-  // In steps, like a real pointer: Radix keeps a tooltip open while the
-  // pointer could still be heading for it, and closes once a move leaves.
-  await page.mouse.move(size.width - 1, size.height - 1, { steps: 4 });
+  await parkPointer(page);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await expect(page.locator("[role=tooltip]")).toHaveCount(0);
 }
@@ -430,7 +428,7 @@ for (const win of WINDOWS) {
             await page.keyboard.press("Escape");
             await expect(page.getByRole("menu")).toHaveCount(0);
             // Leave no hover/focus ring on the trigger for the next screenshot.
-            await page.mouse.move(win.width - 1, win.height - 1);
+            await parkPointer(page);
             await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
           }
         }

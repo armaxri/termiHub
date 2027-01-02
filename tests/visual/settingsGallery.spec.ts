@@ -20,6 +20,7 @@ import { auditLayout } from "./layoutAudit";
 import { meaningTone } from "./meaningTone";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -423,7 +424,7 @@ for (const viewport of WINDOWS) {
 
       /** Screenshot a state and audit the Settings panel's layout. */
       async function shot(page: Page, state: State, root = PANEL): Promise<void> {
-        await page.mouse.move(viewport.width - 2, viewport.height / 2);
+        await parkPointer(page);
         await settle(page);
         const path = join(DIR, `${state}--${where}.png`);
         await page.screenshot({ path });

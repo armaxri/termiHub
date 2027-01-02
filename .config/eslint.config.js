@@ -212,17 +212,25 @@ export default tseslint.config(
     },
   },
   {
-    // The window's top-left corner is the activity bar's Connections button:
-    // a pointer parked there shows its tooltip in the capture (#10079).
+    // A pointer parked at a fixed spot lands on whatever control sits there in
+    // that window size, and its tooltip shows in the capture. The top-left
+    // corner is the Connections button (#10079), the bottom-right corner the
+    // notifications bell (#10091). parkPointer finds a spot with no hover target.
     files: ["tests/visual/**/*.ts"],
     rules: {
       "no-restricted-syntax": [
         "error",
         {
           selector:
-            "CallExpression[callee.property.name='move'][callee.object.property.name='mouse'][arguments.0.type='Literal'][arguments.1.type='Literal'][arguments.0.value<48][arguments.1.value<48]",
+            "CallExpression[callee.property.name='move'][callee.object.property.name='mouse'][arguments.0.type='Literal'][arguments.1.type='Literal']",
           message:
-            "The top-left corner is the Connections button, so its tooltip shows. Use parkPointer(page) from ./parkPointer (#10079).",
+            "A fixed spot can land on a hover target, e.g. the Connections button in the top-left corner. Use parkPointer(page) from ./parkPointer (#10079, #10091).",
+        },
+        {
+          selector:
+            "CallExpression[callee.property.name='move'][callee.object.property.name='mouse'][arguments.0.operator='-'][arguments.0.left.property.name='width'][arguments.0.right.value<48][arguments.1.operator='-'][arguments.1.left.property.name='height'][arguments.1.right.value<48]",
+          message:
+            "The bottom-right corner is the notifications bell, so its tooltip shows. Use parkPointer(page) from ./parkPointer (#10091).",
         },
       ],
     },

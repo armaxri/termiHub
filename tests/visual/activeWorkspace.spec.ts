@@ -13,6 +13,7 @@ import { expect, test, type Page } from "./visualTest";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
 import { busyRestRows, selectedRestRows } from "./sharedRowAudit";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -103,7 +104,7 @@ for (const viewport of [
 
     for (const theme of ["dark", "light"] as const) {
       await page.evaluate((t) => window.__visual.applyTheme(t), theme);
-      await page.mouse.move(1000, 700);
+      await parkPointer(page);
       await settle(page);
       // Every workspace row at rest is a Connections row (#8114).
       expect.soft(await page.evaluate(busyRestRows, undefined), theme).toEqual([]);
@@ -306,7 +307,7 @@ for (const viewport of [
 
     for (const theme of ["dark", "light"] as const) {
       await page.evaluate((t) => window.__visual.applyTheme(t), theme);
-      await page.mouse.move(1000, 700);
+      await parkPointer(page);
       await settle(page);
       await page.locator(id("workspace-sidebar")).screenshot({
         path: join(SCREENS, "active-workspace", `launching-sidebar-${size}-${theme}.png`),
@@ -375,7 +376,7 @@ test("the workspaces list shows its folders (1280x800)", async ({ page }) => {
 
   for (const theme of ["dark", "light"] as const) {
     await page.evaluate((t) => window.__visual.applyTheme(t), theme);
-    await page.mouse.move(1000, 700);
+    await parkPointer(page);
     await settle(page);
     expect.soft(await page.evaluate(busyRestRows, undefined), theme).toEqual([]);
     await page.locator(id("workspace-sidebar")).screenshot({

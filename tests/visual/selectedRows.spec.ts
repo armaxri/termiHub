@@ -162,7 +162,7 @@ for (const t of THEMES) {
     const row = page.locator(".file-browser__row-wrapper.ui-row--selected");
     await expect(row).toHaveCount(1);
     // Move the pointer away so the row shows its resting selected state.
-    await page.mouse.move(800, 600);
+    await parkPointer(page);
     await settle(page);
     await page.waitForTimeout(200);
 

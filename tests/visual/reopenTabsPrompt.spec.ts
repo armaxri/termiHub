@@ -21,6 +21,7 @@ import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -132,7 +133,7 @@ for (const viewport of WINDOWS) {
           "not only the ticked ones"
         );
 
-        await page.mouse.move(viewport.width - 2, viewport.height / 2);
+        await parkPointer(page);
         await page.evaluate(
           () =>
             new Promise<void>((resolve) =>
@@ -174,7 +175,7 @@ for (const viewport of WINDOWS) {
         await expect(dialog).toContainText("Reopen your tabs from before the crash?");
         await expect(dialog).toContainText("termiHub quit unexpectedly with 7 tabs open:");
 
-        await page.mouse.move(viewport.width - 2, viewport.height / 2);
+        await parkPointer(page);
         const path = join(DIR, `after-crash--${viewport.width}x${viewport.height}--${theme}.png`);
         await page.screenshot({ path });
         await test.info().attach("after-crash", { path, contentType: "image/png" });
@@ -204,7 +205,7 @@ for (const viewport of WINDOWS) {
           page.locator(id("session-restore-tab-warning-6")).locator("svg.ui-inline-status__icon")
         ).toBeVisible();
 
-        await page.mouse.move(viewport.width - 2, viewport.height / 2);
+        await parkPointer(page);
         const path = join(
           DIR,
           `nothing-ticked--${viewport.width}x${viewport.height}--${theme}.png`

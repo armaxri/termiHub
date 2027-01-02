@@ -14,6 +14,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout, type LayoutIssue } from "./layoutAudit";
+import { parkPointer } from "./parkPointer";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
 
@@ -106,10 +107,13 @@ export async function clickStatusItem(page: Page, testId: string): Promise<void>
   }).toPass({ timeout: 15_000 });
 }
 
-/** Move the pointer to the window's corner so nothing shows a hover state. */
+/**
+ * Move the pointer off every hover target so nothing shows a hover state.
+ * The window's bottom-right corner used to be the spot, but that is the
+ * status bar's notifications bell, whose tooltip then showed (#10091).
+ */
 export async function restPointer(page: Page): Promise<void> {
-  const size = page.viewportSize() ?? { width: 800, height: 600 };
-  await page.mouse.move(size.width - 1, size.height - 1, { steps: 4 });
+  await parkPointer(page);
 }
 
 /**

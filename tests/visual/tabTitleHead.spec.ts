@@ -22,6 +22,7 @@ import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { middleEllipsisProblems } from "./middleEllipsisAudit";
 import { SCREENS } from "./surfaces";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -367,7 +368,7 @@ test("a duplicate's counter does not eat into its cut name at 800x600 (#6736)", 
   );
   // The last tab is active, so none of the three carries a close button;
   // the strip is scrolled back to its start to show them.
-  await page.mouse.move(0, 599);
+  await parkPointer(page);
   await page.evaluate(() => {
     document.querySelector<HTMLElement>("[data-testid=tab-bar-scroller]")!.scrollLeft = 0;
   });
