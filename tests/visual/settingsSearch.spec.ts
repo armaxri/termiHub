@@ -19,6 +19,8 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "./visualTest";
 
+import { parkPointer } from "./parkPointer";
+
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
 
@@ -91,11 +93,6 @@ test("a shortcut action is a result that opens Keyboard at its row (#7139, #8913
   await settle(page);
   await page.screenshot({ path: join(OUT, "keyboard-filtered.png") });
 });
-
-/** Park the pointer off every control, so no hover styles the shot. */
-async function parkPointer(page: Page): Promise<void> {
-  await page.mouse.move(0, 0);
-}
 
 // The narrow window, where the no-results buttons must wrap (#10101).
 test.describe("no results at 800×600 (#7139, #10101)", () => {
