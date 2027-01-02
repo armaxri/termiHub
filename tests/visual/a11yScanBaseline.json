@@ -1,0 +1,8 @@
+[
+  {
+    "rule": "target-size",
+    "target": "[data-testid=\"settings-navgroup-advanced-toggle\"]",
+    "issue": "#10289",
+    "note": "Settings nav: the Advanced group toggle is 20 px tall."
+  }
+]

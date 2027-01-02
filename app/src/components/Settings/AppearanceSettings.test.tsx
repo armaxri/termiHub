@@ -16,6 +16,7 @@ import { THEME_EXPORT_EMPTY_HINT } from "./ThemeFileTransferField";
 import { AppearanceSettings } from "./AppearanceSettings";
 import type { SettingsUpdate } from "./GeneralSettings";
 import { INTERFACE_ZOOM_ANCHOR } from "./settingsAnchors";
+import { accessibleName } from "@/test/accessibleRoles";
 
 const toastSuccess = vi.fn();
 const toastInfo = vi.fn();
@@ -330,6 +331,15 @@ describe("AppearanceSettings — custom themes", () => {
       "Edit…",
       "Delete",
     ]);
+  });
+
+  // #10291: the local TooltipProvider sat between SettingsField and the Select,
+  // so the derived aria-label never reached the combobox trigger.
+  it("names the theme select's combobox trigger from its Theme label (#10291)", () => {
+    renderWith(defaultSettings);
+    const trigger = byId("appearance-theme-select")!;
+    expect(trigger.getAttribute("role")).toBe("combobox");
+    expect(accessibleName(trigger)).toBe("Theme");
   });
 
   it("hides the custom theme rows when a search matches only the Theme field (#9434)", () => {

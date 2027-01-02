@@ -201,15 +201,15 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
                   </ListRow>
                 );
               })}
-
-              {installedPackages.length === 0 && (
-                <ListEmptyState
-                  title="No additional packages yet"
-                  hint="Install one from Available packages below to highlight more languages."
-                  data-testid="lang-pkg-installed-empty"
-                />
-              )}
             </ul>
+            {/* After the list, not in it: a ul holds only li (#10292). */}
+            {installedPackages.length === 0 && (
+              <ListEmptyState
+                title="No additional packages yet"
+                hint="Install one from Available packages below to highlight more languages."
+                data-testid="lang-pkg-installed-empty"
+              />
+            )}
           </div>
 
           {/* Package browser */}
@@ -234,55 +234,62 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
               />
             </div>
 
-            <ul
-              className="settings-panel__file-list"
-              style={{ maxHeight: "320px", overflowY: "auto" }}
-            >
-              {filteredPackages.map((pkg) => {
-                const isBuiltin = BUILTIN_PACKAGE_IDS.has(pkg.id);
-                const isInstalled = installed.has(pkg.id);
-                return (
-                  <ListRow key={pkg.id}>
-                    <span className="settings-panel__file-path" style={{ fontFamily: "monospace" }}>
-                      {pkg.id}
-                    </span>
-                    <span
-                      className="settings-panel__file-path settings-panel__file-path--secondary"
-                      style={{ fontFamily: "monospace" }}
-                    >
-                      {pkg.name}
-                    </span>
-                    {isBuiltin ? (
-                      <Chip label="built-in" data-testid={`lang-pkg-available-builtin-${pkg.id}`} />
-                    ) : isInstalled ? (
-                      <Chip
-                        label="installed"
-                        data-testid={`lang-pkg-available-installed-${pkg.id}`}
-                      />
-                    ) : (
-                      <Tooltip content={`Install ${pkg.name}`}>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          iconOnly
-                          icon={<PackagePlus size={ICON_SIZE.sm} />}
-                          onClick={() => handleInstall(pkg.id)}
-                          aria-label={`Install ${pkg.name}`}
-                          data-testid={`lang-pkg-install-${pkg.id}`}
+            {filteredPackages.length === 0 ? (
+              <EmptyState
+                variant="panel"
+                announce
+                title={noResultsLabel("language packages", searchQuery)}
+              />
+            ) : (
+              <ul
+                className="settings-panel__file-list"
+                style={{ maxHeight: "320px", overflowY: "auto" }}
+              >
+                {filteredPackages.map((pkg) => {
+                  const isBuiltin = BUILTIN_PACKAGE_IDS.has(pkg.id);
+                  const isInstalled = installed.has(pkg.id);
+                  return (
+                    <ListRow key={pkg.id}>
+                      <span
+                        className="settings-panel__file-path"
+                        style={{ fontFamily: "monospace" }}
+                      >
+                        {pkg.id}
+                      </span>
+                      <span
+                        className="settings-panel__file-path settings-panel__file-path--secondary"
+                        style={{ fontFamily: "monospace" }}
+                      >
+                        {pkg.name}
+                      </span>
+                      {isBuiltin ? (
+                        <Chip
+                          label="built-in"
+                          data-testid={`lang-pkg-available-builtin-${pkg.id}`}
                         />
-                      </Tooltip>
-                    )}
-                  </ListRow>
-                );
-              })}
-              {filteredPackages.length === 0 && (
-                <EmptyState
-                  variant="panel"
-                  announce
-                  title={noResultsLabel("language packages", searchQuery)}
-                />
-              )}
-            </ul>
+                      ) : isInstalled ? (
+                        <Chip
+                          label="installed"
+                          data-testid={`lang-pkg-available-installed-${pkg.id}`}
+                        />
+                      ) : (
+                        <Tooltip content={`Install ${pkg.name}`}>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            iconOnly
+                            icon={<PackagePlus size={ICON_SIZE.sm} />}
+                            onClick={() => handleInstall(pkg.id)}
+                            aria-label={`Install ${pkg.name}`}
+                            data-testid={`lang-pkg-install-${pkg.id}`}
+                          />
+                        </Tooltip>
+                      )}
+                    </ListRow>
+                  );
+                })}
+              </ul>
+            )}
           </div>
         </>
       )}

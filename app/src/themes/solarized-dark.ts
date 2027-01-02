@@ -69,7 +69,9 @@ export const solarizedDarkTheme: ThemeDefinition = {
     // 140°, same lightness and chroma), see solarized-light.ts.
     colorSuccess: "#60a950", // green
     colorWarning: "#bc9417", // yellow
-    colorError: "#e87674", // red
+    // #10290: red also counts bgTertiary/bgHover (the outlined danger button's
+    // fill), where #e87674 measured 4.32:1.
+    colorError: "#eb8886", // red
     colorInfo: "#4b9fda", // blue
 
     // State dots — connected is colorSuccess (#8165).

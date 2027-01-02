@@ -165,21 +165,22 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
       {show("theme") && (
         <>
           <WorkspaceOverrideNotice settingKey="theme" label="Theme" />
-          <SettingsField
-            anchor={settingAnchor("theme")}
-            label="Theme"
-            hint="Colors of the app and the terminal."
-            defaultState={registeredDefaultState(
-              "theme",
-              settings,
-              () => onChange((prev) => ({ ...prev, theme: undefined })),
-              // The Select sits inside a TooltipProvider, so name the marker here.
-              { options: BUILTIN_THEME_OPTIONS, testId: "appearance-theme-select" }
-            )}
-          >
-            {/* Local provider so each option can reveal a hover preview even when
-                this panel renders outside the app-root TooltipProvider. */}
-            <TooltipProvider>
+          {/* Local provider so each option can reveal a hover preview even when
+              this panel renders outside the app-root TooltipProvider. It wraps
+              the field, not the Select, so SettingsField names the trigger
+              (#10291). */}
+          <TooltipProvider>
+            <SettingsField
+              anchor={settingAnchor("theme")}
+              label="Theme"
+              hint="Colors of the app and the terminal."
+              defaultState={registeredDefaultState(
+                "theme",
+                settings,
+                () => onChange((prev) => ({ ...prev, theme: undefined })),
+                { options: BUILTIN_THEME_OPTIONS }
+              )}
+            >
               <Select
                 data-testid="appearance-theme-select"
                 value={settings.theme ?? "dark"}
@@ -193,8 +194,8 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
                   testIdPrefix="appearance-theme"
                 />
               </Select>
-            </TooltipProvider>
-          </SettingsField>
+            </SettingsField>
+          </TooltipProvider>
         </>
       )}
       {/* Not a setting, so the "changed" filter never lists it (#9434). Edit

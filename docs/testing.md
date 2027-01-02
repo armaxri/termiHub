@@ -69,6 +69,27 @@ says where each layer lives and how to run it. Each layer has its own page under
 - [Manual and guided-manual tests](testing/manual.md): the release-gating
   checklist and the grades that need a person.
 
+## Accessibility scans
+
+Two layers run axe, each for what the other cannot see:
+
+- **One component, in jsdom:** `jest-axe` in the component's Vitest tests
+  ([Frontend → Accessibility](testing/frontend.md#accessibility-a11y-regression-net)).
+  It checks roles, names and `aria-*` of the component alone.
+- **The composed app, in Chromium:** `tests/visual/a11yScan.spec.ts` runs
+  `@axe-core/playwright` (WCAG 2.0 A/AA, 2.1 AA, 2.2 AA) over the main window,
+  a split of tabs, the command palette, every Settings page, a connection
+  editor and the confirm dialogs, in dark and light. It finds what only shows
+  when components are combined (a button inside a tree, clashing ids) and
+  the rules that need layout: `color-contrast` and `target-size`.
+
+Known failures are listed in `tests/visual/a11yScanBaseline.json`, one entry
+per rule and element, each with the issue that tracks it. A violation that
+is not listed fails the run, and the message prints the entry. Fix the cause
+when you can; list it only with an issue filed. When a fix lands, delete its
+entries. To see every finding, listed or not, run
+`A11Y_SCAN_REPORT=/tmp/axe.jsonl pnpm test:visual a11yScan --workers=1`.
+
 ## Rules that apply everywhere
 
 - **Automate where possible.** A check stays manual only when no script can

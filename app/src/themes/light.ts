@@ -65,7 +65,10 @@ export const lightTheme: ThemeDefinition = {
     // Status
     colorSuccess: "#22863a",
     colorWarning: "#856900",
-    colorError: "#cb2431",
+    // #10290: #cb2431 measured 4.46:1 as the outlined danger button's label on
+    // bgTertiary (#e8e8e8, the dialog footer's buttons); nudged 1% towards black
+    // to 4.53:1 there. Locked by contrast.test.ts.
+    colorError: "#c92431",
     colorInfo: "#0366d6",
 
     // State dots (connected is colorSuccess, #8165)

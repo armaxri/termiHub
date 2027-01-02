@@ -5,6 +5,7 @@ import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { TooltipProvider } from "@/components/ui";
+import { checkA11y } from "@/test/axe";
 import {
   LanguagePackagesSettings,
   resetPendingLanguagePackageUninstalls,
@@ -275,5 +276,36 @@ describe("LanguagePackagesSettings", () => {
   it("shows content when installedLanguagePackages is in visibleFields", () => {
     render({ visibleFields: new Set(["installedLanguagePackages"]) });
     expect(container.textContent).toContain("Language packages");
+  });
+  // #10292: an empty state inside the ul broke the list for screen readers.
+  it("renders the no-installed-packages empty state outside the list, with no axe violations", async () => {
+    render();
+    const empty = query("lang-pkg-installed-empty");
+    expect(empty).not.toBeNull();
+    expect(empty!.closest("ul")).toBeNull();
+    expect(await checkA11y(container)).toHaveNoViolations();
+  });
+
+  it("renders the no-results empty state outside the list, with no axe violations", async () => {
+    render();
+    const searchInput = query("lang-pkg-search") as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      "value"
+    )!.set!;
+    act(() => {
+      setter.call(searchInput, "zzz-no-such-language");
+      searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    render();
+    const noResults = Array.from(container.querySelectorAll(".ui-empty")).find((el) =>
+      el.textContent?.includes("zzz-no-such-language")
+    );
+    expect(noResults).toBeDefined();
+    expect(noResults!.closest("ul")).toBeNull();
+    for (const list of container.querySelectorAll("ul")) {
+      for (const child of list.children) expect(child.tagName).toBe("LI");
+    }
+    expect(await checkA11y(container)).toHaveNoViolations();
   });
 });
