@@ -1159,6 +1159,19 @@ export interface ToastApi {
 }
 
 /**
+ * Write a failure's full text to the log viewer. Logging is best effort: a
+ * failure toast must show even when the logger is unavailable, for example a
+ * test that mocks `@/utils/frontendLog` without `frontendError` (#10070).
+ */
+function logFailureText(text: string): void {
+  try {
+    frontendError("toast", text);
+  } catch {
+    // The toast is what the user needs; a missing log line is not.
+  }
+}
+
+/**
  * The shared toast hub. Import as `import { toast } from "@/components/ui"`.
  */
 export const toast: ToastApi = {
@@ -1189,10 +1202,10 @@ export const toast: ToastApi = {
     quiet,
   }) {
     const { description, full, details: raw } = failureReason(reason);
-    if (full !== undefined) frontendError("toast", `${title}: ${full}`);
+    if (full !== undefined) logFailureText(`${title}: ${full}`);
     // A JavaScript runtime error reads as a plain sentence; its raw text goes
     // behind Details and to the log (#10070).
-    if (raw !== undefined) frontendError("toast", `${title}: ${raw}`);
+    if (raw !== undefined) logFailureText(`${title}: ${raw}`);
     const shownDetails = raw === undefined ? details : [...(details ?? []), raw];
     const recovery: ToastAction | undefined = retry
       ? { label: "Retry", onClick: retry, testId: retryTestId }
