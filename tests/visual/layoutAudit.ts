@@ -22,6 +22,13 @@
  * - `native-disclosure` — a `<summary>` drawing the browser's own ▶/▼ marker,
  *                        or without the app's chevron, instead of the shared
  *                        `ui/Disclosure` (#8120).
+ * - `sideways-scroll` — a page-sized scroller (the surface itself or a box in
+ *                        it, at least {@link SIDEWAYS_MIN_HEIGHT}px tall) whose
+ *                        content is wider than it, so the page scrolls sideways
+ *                        (#10220). The `overflow` check skips content inside a
+ *                        scroller, so a too-wide row there went unseen. A box
+ *                        meant to scroll sideways opts out per shot with
+ *                        `sidewaysScrollOk`.
  */
 
 /** One layout problem found on a surface. */
@@ -33,6 +40,7 @@ export interface LayoutIssue {
     | "text-overlap"
     | "unstyled-class"
     | "native-disclosure"
+    | "sideways-scroll"
     // Raised by the spec, not by auditLayout:
     | "expectation"
     | "console-error";
@@ -48,10 +56,27 @@ export interface AuditArgs {
   root: string;
   /** `ui/` primitive classes that a repo stylesheet defines (see uiClasses.ts). */
   styledClasses: string[];
+  /**
+   * Selectors of scrollers this shot shows scrolling sideways on purpose (a
+   * wide data table, a log): the `sideways-scroll` check skips them (#10220).
+   */
+  sidewaysScrollOk?: string[];
 }
 
+/**
+ * How tall a scroller is before `sideways-scroll` treats it as a page: a
+ * one-row strip (the compact Settings nav, a tab bar) scrolls sideways by
+ * design. Documentation only: {@link auditLayout} must stay self-contained,
+ * so it repeats the value.
+ */
+export const SIDEWAYS_MIN_HEIGHT = 120;
+
 /** Runs in the browser: audit one surface and return its layout issues. */
-export function auditLayout({ root, styledClasses }: AuditArgs): LayoutIssue[] {
+export function auditLayout({
+  root,
+  styledClasses,
+  sidewaysScrollOk = [],
+}: AuditArgs): LayoutIssue[] {
   const TOL = 1;
   const issues: LayoutIssue[] = [];
   const rootEl = document.querySelector<HTMLElement>(root);
@@ -181,6 +206,29 @@ export function auditLayout({ root, styledClasses }: AuditArgs): LayoutIssue[] {
       kind: "overflow",
       where: describe(el),
       detail: `spans x ${Math.round(b.left)}..${Math.round(b.right)}, surface is ${Math.round(rootRect.left)}..${Math.round(rootRect.right)}`,
+    });
+  }
+
+  // ── sideways-scroll: a page never scrolls sideways (#10220) ──
+  // Repeats SIDEWAYS_MIN_HEIGHT: this function runs in the page.
+  const SIDEWAYS_MIN = 120;
+  for (const el of [rootEl, ...all]) {
+    const cs = getComputedStyle(el);
+    const scrolls = (v: string) => v === "auto" || v === "scroll";
+    if (!scrolls(cs.overflowX) || !scrolls(cs.overflowY)) continue;
+    if (el.clientHeight < SIDEWAYS_MIN || el.scrollWidth <= el.clientWidth + TOL) continue;
+    // Monaco and xterm scroll their own wide layers by design (#10115).
+    if (el.closest(".monaco-editor, .xterm")) continue;
+    if (sidewaysScrollOk.some((sel) => el.matches(sel))) continue;
+    // Named by its id or class: a page's text says nothing about which box it is.
+    const testId = el.getAttribute("data-testid");
+    const cls = typeof el.className === "string" ? el.className.trim().split(/\s+/)[0] : "";
+    issues.push({
+      kind: "sideways-scroll",
+      where: testId
+        ? `[data-testid=${testId}]`
+        : `${el.tagName.toLowerCase()}${cls ? `.${cls}` : ""}`,
+      detail: `scrolls sideways: content ${el.scrollWidth}px wide in ${el.clientWidth}px`,
     });
   }
 
