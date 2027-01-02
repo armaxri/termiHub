@@ -27,12 +27,14 @@ import { ScheduleRunNow } from "./ScheduleRunNow";
 import { stopScheduledRun } from "@/store/scheduledRunStops";
 import { concernText, lastRunAttention } from "./scheduleStatus";
 import { useScheduleLabels } from "./useScheduleLabels";
+import { pauseAllLabel, pauseSchedules } from "./pauseSchedules";
 import { useScheduleFirstStep } from "./useScheduleFirstStep";
 import { MissingStep } from "@/components/Sidebar/MissingStep";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { ROW_JUST_SAVED_MS } from "@/components/ui/rowState";
 import "./Schedules.css";
 import { clock } from "@/utils/clock";
+import { modalIsOpen, onEachFrame } from "@/services/frameFocus";
 
 /**
  * Header content width (px) below which "Pause all" moves into the header's
@@ -84,7 +86,6 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
   const scheduleNames = useSiblingNames(schedules.map((s) => s.name));
   const paused = useAppStore((s) => s.schedulesPaused);
   const setScheduleEnabled = useAppStore((s) => s.setScheduleEnabled);
-  const setSchedulesPaused = useAppStore((s) => s.setSchedulesPaused);
   const deleteSchedule = useAppStore((s) => s.deleteSchedule);
   const openScheduleEditor = useAppStore((s) => s.openScheduleEditor);
   const saveSchedule = useAppStore((s) => s.saveSchedule);
@@ -189,20 +190,8 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
     [duplicateSchedule]
   );
 
-  const handlePause = useCallback(
-    async (next: boolean) => {
-      try {
-        await setSchedulesPaused(next);
-      } catch (err) {
-        toast.failure({
-          title: `Couldn't ${next ? "pause" : "resume"} schedules`,
-          reason: err,
-          retry: () => void handlePause(next),
-        });
-      }
-    },
-    [setSchedulesPaused]
-  );
+  // The one pause of the header and the status-bar chip (#10266).
+  const handlePause = pauseSchedules;
 
   // The schedule just saved: its row is tinted and brought into view, so the
   // user sees at once whether it is on (#6024).
@@ -217,6 +206,33 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
       ?.querySelector(`[data-testid="schedule-row-${justSaved.id}"]`)
       ?.scrollIntoView?.({ block: "nearest" });
   }, [justSaved, rowExists, open]);
+
+  // Asked to show one schedule (#10266, the status-bar chip's menu): once its
+  // row renders in the open section, it is selected, focused and in view.
+  // Only the sidebar's section answers; the Settings page's has no collapse.
+  const scheduleReveal = useAutomationSections((s) => s.scheduleReveal);
+  const clearScheduleReveal = useAutomationSections((s) => s.clearScheduleReveal);
+  useEffect(() => {
+    if (scheduleReveal === null || collapse === undefined || !open) return;
+    const { id } = scheduleReveal;
+    const shown = schedules.some((s) => s.id === id);
+    // Rows render after the section opens; one deleted meanwhile is not shown.
+    if (!shown && allSchedules.some((s) => s.id === id)) return;
+    clearScheduleReveal();
+    if (!shown) return;
+    // The menu that asked still holds the focus in its trap while it closes.
+    onEachFrame(() => {
+      if (modalIsOpen() || document.querySelector("[role='menu']")) return false;
+      const row = listRef.current?.querySelector<HTMLElement>(
+        `[data-testid="schedule-item-${id}"]`
+      );
+      if (!row) return false;
+      row.scrollIntoView?.({ block: "nearest" });
+      // Its focus selects it, as a click would.
+      row.focus();
+      return true;
+    });
+  }, [scheduleReveal, collapse, open, schedules, allSchedules, clearScheduleReveal]);
 
   // Opened from Settings or the status bar: the section takes the focus and is
   // marked for a moment, so the user sees what changed (#5860).
@@ -239,9 +255,7 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
   const count = collapse && schedules.length > 0 ? ` (${schedules.length})` : "";
   const suffix = paused ? ` · ${t("schedule.state.paused")}` : count;
   const concern = concernText(failed, notRun);
-  // A verb, not a switch: an "off" switch beside "Schedules" read as if
-  // the schedules were off.
-  const pauseLabel = paused ? "Resume all schedules" : "Pause all schedules";
+  const pauseLabel = pauseAllLabel(paused);
   // There is nothing to pause while no schedule is switched on (#6734);
   // a pause left on stays reachable so it can be undone.
   const anyOn = schedules.some((s) => s.enabled);

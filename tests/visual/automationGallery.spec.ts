@@ -177,6 +177,8 @@ const STATES = {
     "Schedules is open: the automations above still show whole, warnings included (#6115).",
   "schedules--missed": "A scheduled run was missed and one failed: find out why.",
   "schedules--closed": "The section is closed: does anything need attention?",
+  "status-bar--schedules":
+    "A schedule failed and one was missed: see which from the status bar, go to one, or pause all (#10266).",
   "schedules--first-on-long": "Switch on a long one for several connections.",
   "schedules--history": "Look up last night in the History: what ran, what did not, why.",
   "schedules--deleted": "A schedule's connection was deleted: see that it cannot run.",
@@ -2490,6 +2492,30 @@ for (const viewport of WINDOWS) {
         await shot(page, "schedules--closed", SIDEBAR);
       });
 
+      test("schedules, the status bar's menu (#10266)", async ({ page }) => {
+        await boot(page, theme, {
+          automationData: { automations: LIBRARY, runs: TROUBLED_RUNS, schedules: TROUBLED },
+        });
+        const chip = page.locator(`[data-testid=status-bar] ${id("schedule-status")}`);
+        await chip.click();
+        const menu = page.locator(id("schedule-status-menu"));
+        await expect(menu).toBeVisible();
+        await expect(page.locator(id("schedule-status-show-s3"))).toHaveText(
+          "Show “Copy to the archive” (failed)"
+        );
+        await expect(page.locator(id("schedule-status-show-s1"))).toHaveText(
+          "Show “Clean up every night” (missed)"
+        );
+        await expect(page.locator(id("schedule-status-pause"))).toHaveText("Pause all schedules");
+        await shot(page, "status-bar--schedules", id("schedule-status-menu"));
+        // One step to the failed schedule: its row selected and focused, the
+        // closed section opened (#10266).
+        await page.locator(id("schedule-status-show-s3")).click();
+        await expect(menu).toHaveCount(0);
+        await expect(page.locator(id("schedule-item-s3"))).toBeFocused();
+        await expect(page.locator(id("schedule-item-s3"))).toHaveAttribute("aria-selected", "true");
+      });
+
       test("schedules, a long one for many", async ({ page }) => {
         const steps = Array.from({ length: 9 }, (_, i) => ({
           kind: "send-command",
@@ -2559,6 +2585,10 @@ for (const viewport of WINDOWS) {
         await expect(missed).toHaveClass(/tree-row-mark--warning/);
         await expect(missed.locator("svg[data-icon=warning]")).toHaveCount(1);
         await expect(missed.locator("svg[data-icon=failure]")).toHaveCount(0);
+        // #10265: a missed run's line leads with Run now…; a failed one offers it after Edit.
+        const steps = (sid: string) => page.locator(`${id(`schedule-reason-steps-${sid}`)} button`);
+        await expect(steps("s1")).toHaveText(["Run now…", "History"]);
+        await expect(steps("s3")).toHaveText(["Edit", "Run now…", "History"]);
         await shot(page, "schedules--missed", SIDEBAR);
         // #8114: Show in History is the row menu's.
         await page.locator(id("schedule-item-s1")).hover();

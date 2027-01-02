@@ -327,7 +327,12 @@ export function TerminalConnectionOverlay({
     openConnectionEditorTab(
       connectionId,
       undefined,
-      hopFocus ?? focusRequestForFailure(errorKind, backendFamilyFromSessionType(sessionType))
+      hopFocus ??
+        focusRequestForFailure(
+          errorKind,
+          backendFamilyFromSessionType(sessionType),
+          tabConfig?.config
+        )
     );
   }, [connectionId, errorKind, sessionType, openConnectionEditorTab, hopFailure, tabConfig]);
   const editLabel = editActionLabel(canEditSaved);

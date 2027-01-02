@@ -1,5 +1,8 @@
 import type { OpenTabPlace } from "@/store/openTabPlaces";
 import type { Automation } from "@/types/generated/Automation";
+import { formatComboForDisplay } from "@/services/keybindings";
+import type { CommandWayOn } from "@/services/contextCommands";
+import { tf } from "@/i18n/catalog";
 import { disabledReason, type PaletteEntry } from "./paletteEntry";
 
 /** Where an open tab is, on its row: "Lab · Right panel", "Current tab". */
@@ -62,4 +65,13 @@ export function automationTargetText(
       : automationDoes(entry.automation, runTarget);
   const notice = entry.notice ? ` · ${entry.notice}` : "";
   return `${does}${notice}${triggersOff ? ` · ${triggersOff}` : ""}`;
+}
+
+/**
+ * What Enter does on a blocked row with a known fix (#10258), at its end and
+ * to a screen reader: "Enter: open settings".
+ */
+export function wayOnHint({ label }: CommandWayOn): string {
+  const action = /^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label;
+  return tf("palette.wayOn", { key: formatComboForDisplay({ key: "Enter" }), action });
 }

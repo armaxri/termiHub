@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import type { CommandWayOn } from "@/services/contextCommands";
 import type { OpenTabPlace } from "@/store/openTabPlaces";
 import type { Automation } from "@/types/generated/Automation";
 import type { FavoriteConnectionDetails, SavedConnection } from "@/types/connection";
@@ -34,6 +35,11 @@ export type PaletteEntry =
       available: boolean;
       /** Why it is unavailable, said on its row (#6478). */
       unavailableReason?: string;
+      /**
+       * A known fix while it is unavailable (#10258): Enter or a click on the
+       * blocked row runs it, and the row says "Enter: open settings".
+       */
+      wayOn?: CommandWayOn;
       /** What else finds it; never shown. */
       aliases: string[];
       /** Its glyph; the generic command glyph when it has none (#6158). */
@@ -349,6 +355,14 @@ export function isCurrentTab(entry: PaletteEntry): boolean {
 export function startIndexOf(results: readonly PaletteEntry[]): number {
   const first = results.findIndex((entry) => !isDisabled(entry) && !isCurrentTab(entry));
   return first < 0 ? 0 : first;
+}
+
+/**
+ * What Enter does on a row that cannot run (#10258): a blocked command's known
+ * fix, or `undefined` on a row that can run or has none.
+ */
+export function wayOnOf(entry: PaletteEntry | undefined): CommandWayOn | undefined {
+  return entry?.kind === "command" && !entry.available ? entry.wayOn : undefined;
 }
 
 /** Why an entry does nothing. */

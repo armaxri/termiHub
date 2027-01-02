@@ -30,7 +30,11 @@ import {
 } from "@/components/SplitView/evenPanels";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 import { layoutState } from "@/test/layoutState";
-import { type CommandMarkTracker, registerCommandMarkTracker } from "./commandMarks";
+import {
+  type CommandMarkTracker,
+  NO_COMMAND_MARKS_REASON,
+  registerCommandMarkTracker,
+} from "./commandMarks";
 import type { TabContentType } from "@/types/terminal";
 
 // Wrap the shared single-tab close guard so the tests can assert the shortcut
@@ -977,6 +981,19 @@ describe("command-mark commands (OSC 133, #3415)", () => {
     withTracker(tabId, false);
     for (const [action] of CASES) {
       expect(CONTEXT_COMMANDS[action].isAvailable()).toBe(false);
+    }
+  });
+
+  it("say why with the terminal menu's words, naming the fix (#10102)", () => {
+    for (const [action] of CASES) {
+      expect(CONTEXT_COMMANDS[action].unavailableReason).toBe(NO_COMMAND_MARKS_REASON);
+    }
+  });
+
+  it("offer a way on while blocked: the shell-hook setting (#10258)", () => {
+    addActiveTab("terminal");
+    for (const [action] of CASES) {
+      expect(CONTEXT_COMMANDS[action].wayOn?.label).toBe("Open settings");
     }
   });
 

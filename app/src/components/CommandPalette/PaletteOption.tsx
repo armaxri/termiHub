@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/rowState";
 import { treeRowKeyShortcuts } from "@/utils/treeRowKeys";
 import { tf } from "@/i18n/catalog";
-import { hasAltAction, isDisabled, type PaletteEntry } from "./paletteEntry";
+import { hasAltAction, isDisabled, wayOnOf, type PaletteEntry } from "./paletteEntry";
 import { rowBlockedReason } from "./paletteRowText";
 import { PaletteOptionIcon } from "./PaletteOptionIcon";
 import { PaletteOptionTrail, type PaletteTrailContext } from "./PaletteOptionTrail";
@@ -155,6 +155,9 @@ export function PaletteOption({
   // Every row that cannot run says why in one place, with one mark (#9091).
   const reason = rowBlockedReason(entry);
   const reasonId = reason ? `${optionProps.id}-reason` : undefined;
+  // A blocked command with a known fix runs it on Enter (#10258): not inert,
+  // so not announced as dimmed, and described by its reason and the fix.
+  const wayOnId = wayOnOf(entry) ? `${optionProps.id}-way-on` : undefined;
   // An available command that its name alone does not explain says what it
   // does (#8562) on hover and to a screen reader, never on the row (#9091).
   const description = !disabled && entry.kind === "command" ? entry.description : undefined;
@@ -176,8 +179,10 @@ export function PaletteOption({
       aria-selected={selected}
       {...optionProps}
       {...pointer}
-      aria-disabled={disabled || undefined}
-      aria-describedby={reasonId ?? descriptionId ?? anotherId}
+      aria-disabled={(disabled && !wayOnId) || undefined}
+      aria-describedby={
+        wayOnId && reasonId ? `${reasonId} ${wayOnId}` : (reasonId ?? descriptionId ?? anotherId)
+      }
       aria-keyshortcuts={menu ? treeRowKeyShortcuts({ delete: true }) : undefined}
       className={`command-palette__item${active ? " command-palette__item--active" : ""}${
         disabled ? " command-palette__item--disabled" : ""
@@ -196,7 +201,7 @@ export function PaletteOption({
       {reason && reasonId ? (
         <PaletteReason id={reasonId} entryKey={entry.key} reason={reason} />
       ) : null}
-      <PaletteOptionTrail entry={entry} context={context} anotherId={anotherId} />
+      <PaletteOptionTrail entry={entry} context={context} anotherId={anotherId} wayOnId={wayOnId} />
       {more}
     </li>
   );

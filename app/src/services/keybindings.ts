@@ -465,12 +465,15 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   },
   // OSC 133 command marks (#3415). Only meaningful when the shell emits the
   // marks (shell integration); otherwise the keys fall through to the shell.
+  // Named "command" like every other command-mark action (#10231); the ids
+  // keep "prompt" so stored rebinds still apply.
   // Cmd+Up/Down match macOS terminals (Terminal.app, iTerm2, VS Code); on
   // Windows/Linux Ctrl+Shift+Up/Down avoids Ctrl+Up/Down, which shells and
   // editors use for word/paragraph movement.
   {
     action: "jump-prev-prompt",
-    label: "Jump to previous prompt",
+    label: "Go to previous command",
+    formerLabels: ["Jump to previous prompt"],
     category: "terminal",
     macDefault: { key: "ArrowUp", meta: true },
     winLinuxDefault: { key: "ArrowUp", ctrl: true, shift: true },
@@ -479,7 +482,8 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   },
   {
     action: "jump-next-prompt",
-    label: "Jump to next prompt",
+    label: "Go to next command",
+    formerLabels: ["Jump to next prompt"],
     category: "terminal",
     macDefault: { key: "ArrowDown", meta: true },
     winLinuxDefault: { key: "ArrowDown", ctrl: true, shift: true },
@@ -849,8 +853,9 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   // Resize the active panel from the keyboard (#8865): one step is 24 px,
   // clamped to the panel floor. macOS uses Cmd+Ctrl+Arrow, which no terminal
   // program receives and macOS leaves free. Windows/Linux ship unbound:
-  // Alt+Shift+Arrow is Focus panel, Ctrl+Shift+Arrow is Jump to prompt and word
-  // selection, and Ctrl+Alt(+Shift)+Arrow switches or moves GNOME/KDE workspaces.
+  // Alt+Shift+Arrow is Focus panel, Ctrl+Shift+Arrow is Go to previous/next
+  // command and word selection, and Ctrl+Alt(+Shift)+Arrow switches or moves
+  // GNOME/KDE workspaces.
   {
     action: "grow-panel-width",
     label: "Grow panel width",

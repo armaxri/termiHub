@@ -7,7 +7,7 @@ import {
 import { useAppStore } from "@/store/appStore";
 import { toggleSidebarFocused } from "@/services/sidebarFocus";
 import { splitActivePanel } from "@/services/panelFocus";
-import { CONTEXT_COMMANDS, ContextCommand } from "@/services/contextCommands";
+import { CONTEXT_COMMANDS, ContextCommand, type CommandWayOn } from "@/services/contextCommands";
 import type { LucideIcon } from "lucide-react";
 import {
   appCommandAliases,
@@ -51,6 +51,8 @@ export interface PaletteCommand {
   available: boolean;
   /** Why it is unavailable, shown on its row (#6478); unset when it is available. */
   unavailableReason?: string;
+  /** A known fix while it is unavailable (#10258); unset when it is available. */
+  wayOn?: CommandWayOn;
   /** The command's own glyph in the palette row (#6158). */
   icon: LucideIcon;
   /** What else the palette finds it by (#7089); never shown. */
@@ -235,6 +237,8 @@ export function buildCommands(): PaletteCommand[] {
     const runner = getRunner(binding.action);
     if (!runner || runner.isShown?.() === false) continue;
     const available = runner.isAvailable();
+    // A getter may resolve it from the live context: read it once.
+    const wayOn = available ? undefined : runner.wayOn;
     commands.push({
       id: binding.action,
       // One name for an action with two keys (#6478).
@@ -242,6 +246,7 @@ export function buildCommands(): PaletteCommand[] {
       accelerator: getActionAccelerator(binding.action),
       available,
       unavailableReason: available ? undefined : runner.unavailableReason,
+      ...(wayOn ? { wayOn } : {}),
       icon: commandIcon(binding.action),
       // Its old names still find it (#8735).
       ...(binding.formerLabels ? { aliases: binding.formerLabels } : {}),

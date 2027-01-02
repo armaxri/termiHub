@@ -11,6 +11,8 @@ import { useScheduleLabels } from "./useScheduleLabels";
 
 /** A schedule that is on but cannot run, and why. */
 export interface BlockedSchedule {
+  /** The schedule's id, so the chip's menu can show its row (#10266). */
+  id: string;
   name: string;
   reason: string;
 }
@@ -58,7 +60,7 @@ export function useScheduleTrouble(): ScheduleTrouble {
         const reason = blockedShort(x);
         if (reason === null) return [];
         blockedIds.add(x.id);
-        return [{ name: x.name, reason }];
+        return [{ id: x.id, name: x.name, reason }];
       })
     : [];
   // One that is blocked names no next run: nothing would happen then.

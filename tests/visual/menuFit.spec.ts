@@ -855,7 +855,9 @@ test.describe("the terminal-tab menus fit the minimum window whole (#8978)", () 
       const row = sub.locator(`[data-testid='${id}']`);
       await expect(row).toContainText(label);
       await expect(row).toHaveAttribute("aria-disabled", "true");
-      await expect(row).toContainText("Turn on the shell hook in Settings ▸ Terminal.");
+      await expect(row).toContainText(
+        "Turn on the shell hook for this connection, or for new sessions in Settings ▸ Terminal."
+      );
     }
     const box = (await sub.boundingBox())!;
     expect(box.y + box.height, "the submenu inside the window").toBeLessThanOrEqual(WINDOW.height);

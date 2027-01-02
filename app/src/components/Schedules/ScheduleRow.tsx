@@ -164,6 +164,8 @@ export function ScheduleRow({
   const takeReasonStep = (step: ScheduleReasonStepId) => {
     if (step === "repair") onRepair?.();
     else if (step === "history") onShowHistory();
+    // The menu's Run now…: its confirm asks first (#10265).
+    else if (step === "runNow") onRunNow();
     else onEdit();
   };
   const canStop = useCanStopScheduledRun(s.id);

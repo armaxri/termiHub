@@ -2,7 +2,9 @@ import { Copy } from "lucide-react";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { MenuItem, MenuLabel, MenuSeparator } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { actionLabel } from "@/services/actionLabel";
 import { commandIcon } from "@/services/commandIcons";
+import { getActionAccelerator } from "@/services/keybindings";
 import {
   formatCommandDuration,
   type CommandMarkTracker,
@@ -14,6 +16,10 @@ import { copyCommandLine, copyCommandOutput } from "./terminalClipboardFeedback"
 const NO_COMMAND_OUTPUT_REASON = "The command printed nothing";
 /** Why Copy command is off when the shell did not mark the typed line. */
 const NO_COMMAND_LINE_REASON = "The shell did not mark the command line";
+/** Why Go to previous command is off at the first command (#10231). */
+const NO_COMMAND_BEFORE_REASON = "No command before this one";
+/** Why Go to next command is off at the last command (#10231). */
+const NO_COMMAND_AFTER_REASON = "No command after this one";
 
 /**
  * The read-only line of a mark's menu (#9862): "Exit code 2 · 1.2s", or just
@@ -36,7 +42,10 @@ export interface CommandMarkMenuItemsProps {
   command: MarkedCommand;
   /** Prefix of the rows' test ids (`terminal-context`, `command-mark-menu`). */
   testIdPrefix: string;
-  /** The mark's own menu adds Copy command and the outcome line. */
+  /**
+   * The mark's own menu adds Copy command, Go to previous/next command and
+   * the outcome line.
+   */
   full?: boolean;
   /**
    * In the Output submenu (#9938) the rows say which output they act on, next
@@ -47,7 +56,8 @@ export interface CommandMarkMenuItemsProps {
 
 /**
  * The rows that act on one command (#9862): Copy output and Select output,
- * and in the mark's own menu Copy command and "Exit code 2 · 1.2s". The mark's
+ * and in the mark's own menu Copy command, Go to previous/next command with
+ * their keys (#10231) and "Exit code 2 · 1.2s". The mark's
  * menu and the terminal menu (a right-click inside a marked command) both
  * render them, so they read and behave the same in both. Rendered inside an
  * open menu, so they read the buffer only then.
@@ -95,12 +105,52 @@ export function CommandMarkMenuItems({
           Copy command
         </MenuItem>
       )}
+      {full && (
+        <CommandNavigationItems tracker={tracker} command={command} testIdPrefix={testIdPrefix} />
+      )}
       {full && outcome !== "" && (
         <>
           <MenuSeparator />
           <MenuLabel data-testid={`${testIdPrefix}-outcome`}>{outcome}</MenuLabel>
         </>
       )}
+    </>
+  );
+}
+
+/**
+ * Go to previous / next command in a mark's menu (#10231): the command before
+ * or after the one the mark stands for, keyed as in Settings ▸ Keyboard, so a
+ * mouse user finds the keys. Off, saying why, at the first or last command.
+ */
+function CommandNavigationItems({
+  tracker,
+  command,
+  testIdPrefix,
+}: Pick<CommandMarkMenuItemsProps, "tracker" | "command" | "testIdPrefix">) {
+  const PrevIcon = commandIcon("jump-prev-prompt");
+  const NextIcon = commandIcon("jump-next-prompt");
+  return (
+    <>
+      <MenuSeparator />
+      <MenuItem
+        icon={<PrevIcon size={ICON_SIZE.sm} />}
+        shortcut={getActionAccelerator("jump-prev-prompt")}
+        disabledReason={tracker.hasCommandBefore(command) ? null : NO_COMMAND_BEFORE_REASON}
+        onSelect={() => tracker.jumpFromCommand(command, "previous")}
+        data-testid={`${testIdPrefix}-previous-command`}
+      >
+        {actionLabel("jump-prev-prompt")}
+      </MenuItem>
+      <MenuItem
+        icon={<NextIcon size={ICON_SIZE.sm} />}
+        shortcut={getActionAccelerator("jump-next-prompt")}
+        disabledReason={tracker.hasCommandAfter(command) ? null : NO_COMMAND_AFTER_REASON}
+        onSelect={() => tracker.jumpFromCommand(command, "next")}
+        data-testid={`${testIdPrefix}-next-command`}
+      >
+        {actionLabel("jump-next-prompt")}
+      </MenuItem>
     </>
   );
 }

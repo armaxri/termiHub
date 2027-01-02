@@ -35,11 +35,6 @@
   height: var(--control-height-md);
 }
 
-/* Why the typed text cannot be connected to, under the field (#9356). */
-.recent-sessions__quick-connect-error {
-  margin-top: var(--spacing-xs);
-}
-
 .recent-sessions__autocomplete {
   position: absolute;
   left: var(--spacing-sm);

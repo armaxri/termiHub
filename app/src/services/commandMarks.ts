@@ -481,6 +481,29 @@ export class CommandMarkTracker implements IDisposable {
     return true;
   }
 
+  /** Whether a command ran before `command` (#10231): a mark menu's Previous. */
+  hasCommandBefore(command: MarkedCommand): boolean {
+    return this.commandNextTo(command, "previous") !== null;
+  }
+
+  /** Whether a command ran after `command` (#10231): a mark menu's Next. */
+  hasCommandAfter(command: MarkedCommand): boolean {
+    return this.commandNextTo(command, "next") !== null;
+  }
+
+  /**
+   * Scroll to the command before or after `command` and briefly highlight its
+   * prompt, as the keys do (#10231); the keys then walk on from there. Only
+   * prompts that ran a command count: not an empty Enter, not the idle prompt.
+   * Returns `false` when there is none, or `command` went stale.
+   */
+  jumpFromCommand(command: MarkedCommand, direction: "previous" | "next"): boolean {
+    const target = this.commandNextTo(command, direction);
+    if (!target) return false;
+    this.scrollToPrompt(target.prompt);
+    return true;
+  }
+
   /**
    * Buffer range of the most recent finished command's output, or `null` when
    * no command with output has finished (or its output scrolled out).
@@ -979,6 +1002,21 @@ export class CommandMarkTracker implements IDisposable {
     return { marker, col: Math.min(col, cols) };
   }
 
+  /** The command that ran just before or after `command`, or `null`. */
+  private commandNextTo(
+    command: MarkedCommand,
+    direction: "previous" | "next"
+  ): CommandRecord | null {
+    const record = this.live(command);
+    if (!record) return null;
+    const ran = this.records.filter(
+      (r) => (r.state === "running" || r.state === "finished") && !r.prompt.isDisposed
+    );
+    const index = ran.indexOf(record);
+    if (index < 0) return null;
+    return ran[direction === "previous" ? index - 1 : index + 1] ?? null;
+  }
+
   private promptMarkers(): IMarker[] {
     return this.records.map((r) => r.prompt).filter((m) => !m.isDisposed);
   }
@@ -1146,6 +1184,15 @@ export function registerCommandMarkTracker(tabId: string, tracker: CommandMarkTr
 export function getCommandMarkTracker(tabId: string): CommandMarkTracker | undefined {
   return trackers.get(tabId);
 }
+
+/**
+ * Why a command-mark command or menu row is off (#10102): the shell sends no
+ * command marks. The one wording for this state, in the palette, the terminal
+ * menu and a bound key's notice; it names the fix. The Settings ▸ Terminal
+ * switch only reaches new sessions, so it names the connection's own hook too.
+ */
+export const NO_COMMAND_MARKS_REASON =
+  "This shell sends no command marks. Turn on the shell hook for this connection, or for new sessions in Settings ▸ Terminal.";
 
 /** Keybinding actions driven by command marks. */
 export const COMMAND_MARK_ACTIONS: ReadonlySet<string> = new Set([

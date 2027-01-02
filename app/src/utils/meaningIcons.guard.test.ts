@@ -541,7 +541,7 @@ describe("a failure or warning never draws the circle-! (#8235)", () => {
       [path.join("components", "Sidebar", "UpdateAgentDialog.tsx"), warning],
       [path.join("components", "Plugins", "PluginUpdateSection.tsx"), failure],
       [path.join("components", "Plugins", "PluginUpdateSection.tsx"), warning],
-      [path.join("components", "ui", "Field.tsx"), failure],
+      [path.join("components", "ui", "FieldErrorMessage.tsx"), failure],
     ];
     const missing = uses.filter(([file, use]) => !use.test(sourceOf(file))).map(([f]) => f);
     expect(missing).toEqual([]);

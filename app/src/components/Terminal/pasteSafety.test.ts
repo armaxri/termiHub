@@ -3,11 +3,14 @@ import {
   LARGE_PASTE_THRESHOLD,
   ONE_LINE_PASTE_MAX,
   PASTE_PREVIEW_LINE_MAX,
+  PASTE_PREVIEW_LINES,
   bracketPaste,
   canPasteAsOneLine,
+  controlCharLines,
   countPasteLines,
   hasControlChars,
   joinPasteLines,
+  lineNumbersLabel,
   pasteConfirmKind,
   pastePreview,
   showControlChars,
@@ -69,19 +72,47 @@ describe("paste line helpers", () => {
     expect(countPasteLines("one\r\ntwo\rthree\n")).toBe(3);
   });
 
-  it("previews the first lines and counts the rest", () => {
+  it("previews every line of an ordinary paste (#10230)", () => {
     const text = Array.from({ length: 12 }, (_, i) => `line ${i + 1}`).join("\n");
     expect(pastePreview(text)).toEqual({
-      lines: ["line 1", "line 2", "line 3", "line 4", "line 5"],
-      more: 7,
+      lines: Array.from({ length: 12 }, (_, i) => `line ${i + 1}`),
+      more: 0,
     });
     expect(pastePreview("a\nb")).toEqual({ lines: ["a", "b"], more: 0 });
+  });
+
+  it("caps a long paste's preview and counts the lines left out (#10230)", () => {
+    const text = Array.from({ length: PASTE_PREVIEW_LINES + 42 }, (_, i) => `l${i}`).join("\n");
+    const { lines, more } = pastePreview(text);
+    expect(lines).toHaveLength(PASTE_PREVIEW_LINES);
+    expect(more).toBe(42);
   });
 
   it("cuts long preview lines", () => {
     const { lines } = pastePreview("y".repeat(PASTE_PREVIEW_LINE_MAX + 10));
     expect(lines[0]).toHaveLength(PASTE_PREVIEW_LINE_MAX + 1);
     expect(lines[0].endsWith("…")).toBe(true);
+  });
+
+  it("keeps the control characters of a cut line's hidden part (#10230)", () => {
+    const { lines } = pastePreview(`${"y".repeat(PASTE_PREVIEW_LINE_MAX + 10)}\x1bz\x03`);
+    expect(lines[0]).toBe(`${"y".repeat(PASTE_PREVIEW_LINE_MAX)}…\u241b^C`);
+  });
+
+  it("numbers the lines that hold control characters (#10230)", () => {
+    const text = Array.from({ length: 11 }, (_, i) =>
+      i === 8 ? "echo\x1b[201~" : i === 10 ? "y\x03" : `line ${i + 1}`
+    ).join("\n");
+    expect(controlCharLines(text)).toEqual([9, 11]);
+    expect(controlCharLines("plain\ntext\tonly\r\n")).toEqual([]);
+  });
+
+  it("names line numbers as a short phrase (#10230)", () => {
+    expect(lineNumbersLabel([9])).toBe("line 9");
+    expect(lineNumbersLabel([9, 11])).toBe("lines 9 and 11");
+    expect(lineNumbersLabel([2, 5, 9])).toBe("lines 2, 5 and 9");
+    expect(lineNumbersLabel([1, 2, 3, 4, 5, 6, 7, 8])).toBe("lines 1, 2, 3, 4, 5 and 3 more");
+    expect(lineNumbersLabel([1200], "en-US")).toBe("line 1,200");
   });
 
   it("joins lines with spaces and drops trailing breaks", () => {

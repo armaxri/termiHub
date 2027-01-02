@@ -284,7 +284,10 @@ describe("ConnectionEditor — one SSH route for SSH, RDP, VNC and telnet (#9101
     const section = query("jump-host-section");
     expect(section).toBeTruthy();
     expect(section?.querySelector("h3")?.textContent).toBe("Jump host");
-    expect(query("jump-host-enabled")).toBeTruthy();
+    // An on/off field, so a switch like every other one in the form (#10249).
+    const toggle = query("jump-host-enabled");
+    expect(toggle?.getAttribute("role")).toBe("switch");
+    expect(toggle?.getAttribute("aria-label")).toBe("Connect through a jump host");
     expect(container.textContent).not.toContain("Use SSH tunnel");
     expect(query("field-useSshTunnel")).toBeNull();
   });
