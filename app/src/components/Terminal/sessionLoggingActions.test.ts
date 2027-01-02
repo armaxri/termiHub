@@ -16,11 +16,9 @@ import { showFileInFolder } from "@/utils/showFileInFolder";
 import { openEditorFile } from "@/utils/showTabInWindow";
 import {
   applySessionLogStatus,
-  revealFileLink,
   sessionLogToastId,
   startSessionLogging,
   stopSessionLogging,
-  toastSavedFile,
 } from "./sessionLoggingActions";
 import { SESSION_LOG_WATCH_INTERVAL_MS, useSessionLogWatch } from "./useSessionLogWatch";
 
@@ -101,7 +99,7 @@ describe("starting and stopping (#8816)", () => {
     expect(successOpts().description).toBe(PATH);
     expect(successOpts().action?.label).toBe("Open");
     successOpts().action?.onClick();
-    expect(openEditorFile).toHaveBeenCalledWith(PATH, false);
+    await vi.waitFor(() => expect(openEditorFile).toHaveBeenCalledWith(PATH, false));
     // Show in folder leads somewhere: the link, never the decline slot (#9110).
     expect(successOpts().cancel).toBeUndefined();
     successOpts().link?.onClick();
@@ -196,31 +194,6 @@ describe("a stop after writes failed (#10113)", () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-});
-
-describe("the saved-file toast, shared (#10113)", () => {
-  it("draws Open as the action and Show in folder as the link", () => {
-    toastSavedFile({ title: "Saved “out.txt”", path: "/tmp/out.txt", testId: "out-saved" });
-    expect(toast.success).toHaveBeenCalledWith("Saved “out.txt”", expect.anything());
-    expect(successOpts()).toMatchObject({ description: "/tmp/out.txt", testId: "out-saved" });
-    successOpts().action?.onClick();
-    expect(openEditorFile).toHaveBeenCalledWith("/tmp/out.txt", false);
-    expect(successOpts().cancel).toBeUndefined();
-    successOpts().link?.onClick();
-    expect(showFileInFolder).toHaveBeenCalledWith("/tmp/out.txt", "out.txt");
-  });
-
-  it("uses the warning tone when something is missing from the file", () => {
-    toastSavedFile({ title: "Saved, partly", path: "/tmp/out.txt", testId: "t", tone: "warning" });
-    expect(toast.success).not.toHaveBeenCalled();
-    expect(toast.warning).toHaveBeenCalledWith("Saved, partly", expect.anything());
-  });
-
-  it("names the file-manager action per platform, tagged with its test id", () => {
-    const link = revealFileLink("/tmp/out.txt", "x-show");
-    expect(link.testId).toBe("x-show");
-    expect(link.label).toBeTruthy();
   });
 });
 

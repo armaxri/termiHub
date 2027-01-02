@@ -9,7 +9,6 @@ import { quoteName } from "@/utils/joinWords";
 import { getBasename } from "@/utils/paths";
 import { fileManagerActionLabel } from "@/utils/platform";
 import { showFileInFolder } from "@/utils/showFileInFolder";
-import { openEditorFile } from "@/utils/showTabInWindow";
 
 /** The quoted name of the file at `path`, for a toast title ("“x.csv”"). */
 export function savedFileName(path: string): string {
@@ -77,7 +76,10 @@ export function toastSavedFile({
       ? {
           label: "Open",
           // Goes to the file's open editor, in any tab group or window (#9257).
-          onClick: () => void openEditorFile(path, false),
+          // Loaded on press: the window helpers pull in the app store, which
+          // a module saving a file (the cheat sheet, the log viewer) must not.
+          onClick: () =>
+            void import("@/utils/showTabInWindow").then((m) => m.openEditorFile(path, false)),
           testId: `${testId}-open`,
         }
       : undefined,

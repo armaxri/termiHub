@@ -32,7 +32,7 @@ beforeEach(() => {
 });
 
 describe("toastSavedFile", () => {
-  it("draws Open as the action and the file-manager action as the link", () => {
+  it("draws Open as the action and the file-manager action as the link", async () => {
     toastSavedFile({ title: "Saved “out.txt”", path: "/tmp/out.txt", testId: "out-saved" });
     expect(toast.success).toHaveBeenCalledWith("Saved “out.txt”", expect.anything());
     const opts = successOpts();
@@ -41,7 +41,7 @@ describe("toastSavedFile", () => {
     expect(opts.link?.testId).toBe("out-saved-show");
     expect(opts.cancel).toBeUndefined();
     opts.action?.onClick();
-    expect(openEditorFile).toHaveBeenCalledWith("/tmp/out.txt", false);
+    await vi.waitFor(() => expect(openEditorFile).toHaveBeenCalledWith("/tmp/out.txt", false));
     opts.link?.onClick();
     expect(showFileInFolder).toHaveBeenCalledWith("/tmp/out.txt", "out.txt");
   });
