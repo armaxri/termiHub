@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ServerCog } from "lucide-react";
 import {
   Modal,
@@ -31,6 +31,15 @@ import "./SshKeyActions.css";
 function generateOffReason(path: string, passphrase: string, confirm: string): string | null {
   if (path.trim() === "") return "Choose where to save the key.";
   return newSecretOffReason(passphrase, confirm, { kind: "passphrase", optional: true });
+}
+
+/**
+ * Whether a refusal is about the Key file itself (#10166): the backend never
+ * overwrites a key, and says "<path> already exists. Choose another name…".
+ * That error belongs on the Key file field, the one the user has to change.
+ */
+function isKeyFileTaken(message: string): boolean {
+  return message.includes("already exists");
 }
 
 /** Props for {@link GenerateSshKeyDialog}. */
@@ -69,6 +78,8 @@ export function GenerateSshKeyDialog({
   const [passphrase, setPassphrase] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [pathError, setPathError] = useState<string | null>(null);
+  const pathRef = useRef<HTMLInputElement>(null);
   const [result, setResult] = useState<GeneratedSshKey | null>(null);
   const copy = useCopyPublicKey({ publicKey: result?.publicKey ?? "" });
   // The new key has a passphrase; the value itself is handed off, not kept.
@@ -81,6 +92,7 @@ export function GenerateSshKeyDialog({
     setPassphrase("");
     setConfirm("");
     setError(null);
+    setPathError(null);
     setResult(null);
     setHasPassphrase(false);
     let cancelled = false;
@@ -101,9 +113,11 @@ export function GenerateSshKeyDialog({
   const canGenerate = offReason === null;
   const offReasonId = useId();
 
-  const handleGenerate = async () => {
-    if (!canGenerate) return;
+  /** Runs the generate; `false` when it failed and the dialog already says why. */
+  const attemptGenerate = async (): Promise<boolean> => {
+    if (!canGenerate) return true;
     setError(null);
+    setPathError(null);
     try {
       const key = await generateSshKey({
         path: path.trim(),
@@ -119,9 +133,24 @@ export function GenerateSshKeyDialog({
       if (passphrase !== "") {
         handoff?.onGenerated({ keyPath: key.privateKeyPath, passphrase });
       }
+      return true;
     } catch (err) {
-      setError(errorMessage(err));
+      const message = errorMessage(err);
+      if (isKeyFileTaken(message)) {
+        setPathError(message);
+        pathRef.current?.focus();
+      } else {
+        setError(message);
+      }
+      return false;
     }
+  };
+
+  // A failed generate rejects the button's click, like the unlock dialog
+  // (#5629, #10166): the button goes back to rest with no success flash and
+  // no toast (`errorToast={false}`), and the inline error is the feedback.
+  const handleGenerate = async () => {
+    if (!(await attemptGenerate())) throw new Error("generate failed");
   };
 
   const form = (
@@ -132,6 +161,7 @@ export function GenerateSshKeyDialog({
       <Field
         label="Key file"
         htmlFor="generate-ssh-key-path"
+        error={pathError ?? undefined}
         hint={
           path.trim()
             ? `The public key is saved next to it as ${fileName(path.trim())}.pub.`
@@ -139,9 +169,13 @@ export function GenerateSshKeyDialog({
         }
       >
         <Input
+          ref={pathRef}
           id="generate-ssh-key-path"
           value={path}
-          onChange={(e) => setPath(e.target.value)}
+          onChange={(e) => {
+            setPath(e.target.value);
+            setPathError(null);
+          }}
           spellCheck={false}
           autoFocus
           data-testid="generate-ssh-key-path"
