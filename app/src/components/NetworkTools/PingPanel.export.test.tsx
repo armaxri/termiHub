@@ -2,13 +2,13 @@
  * Export-results test for the Ping panel.
  *
  * The Export button is disabled with no replies, and once replies stream in it
- * writes the replies as CSV through the shared save-dialog / writeTextFile path.
+ * writes the replies as CSV through the shared save-dialog / atomic-save path.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { save } from "@tauri-apps/plugin-dialog";
-import { writeTextFile } from "@tauri-apps/plugin-fs";
+import { saveExportFile } from "@/services/api";
 import { onPingResult } from "@/services/networkApi";
 import { PingPanel } from "./PingPanel";
 import type { PingResult } from "@/types/network";
@@ -23,10 +23,13 @@ vi.mock("@/services/networkApi", () => ({
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 vi.mock("./LatencyChart", () => ({ LatencyChart: () => null }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ save: vi.fn() }));
-vi.mock("@tauri-apps/plugin-fs", () => ({ writeTextFile: vi.fn() }));
+vi.mock("@/services/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/api")>()),
+  saveExportFile: vi.fn(),
+}));
 
 const mockedSave = vi.mocked(save);
-const mockedWriteTextFile = vi.mocked(writeTextFile);
+const mockedSaveExportFile = vi.mocked(saveExportFile);
 
 let container: HTMLDivElement;
 let root: Root;
@@ -86,9 +89,10 @@ describe("PingPanel — export", () => {
     expect(mockedSave).toHaveBeenCalledWith(
       expect.objectContaining({ defaultPath: "ping-example.com.csv" })
     );
-    expect(mockedWriteTextFile).toHaveBeenCalledWith(
+    expect(mockedSaveExportFile).toHaveBeenCalledWith(
       "/tmp/ping-example.com.csv",
-      "seq,latency_ms,ttl,timed_out,tcp_fallback\n1,10,64,false,false\n"
+      "seq,latency_ms,ttl,timed_out,tcp_fallback\n1,10,64,false,false\n",
+      { private: false, plainText: true }
     );
   });
 });

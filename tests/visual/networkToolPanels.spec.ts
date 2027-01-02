@@ -17,6 +17,7 @@ import type { VisualScenario } from "./harness/mockBackend";
 import { auditLayout } from "./layoutAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
+import { parkPointer } from "./parkPointer";
 
 declare global {
   interface Window {
@@ -87,6 +88,8 @@ const STATES = {
   "open-ports--running": "Open ports while the first listing loads, right after the tab opens.",
   "open-ports--results":
     'The listening TCP and UDP ports with their processes, each row\'s "…" menu, and Export, Copy and Refresh.',
+  "open-ports--exported":
+    "Open ports just exported (#10200): the shared saved-file toast names the file, shows its path, and offers Open and the file-manager link.",
   "open-ports--empty": "Open ports when nothing is listening.",
   "open-ports--partial":
     "Open ports listed without the rights to see every owner: the amber notice says some processes are hidden and why, the blank cells explain themselves, and the footer counts the hidden ones (#9211).",
@@ -798,6 +801,24 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("open-ports-copy"))).toBeEnabled();
         await expect(page.locator(id("row-actions-open-ports-result-0"))).toBeVisible();
         await shot(page, "open-ports--results");
+      });
+
+      test("open ports exported", async ({ page }) => {
+        await boot(page, theme, "open-ports", {
+          answers: {
+            network_open_ports: OPEN_PORTS,
+            "plugin:dialog|save": "/Users/demo/Downloads/open-ports.csv",
+            save_export_file: null,
+          },
+        });
+        await page.locator(id("open-ports-export")).click();
+        // The shared saved-file toast, naming the file (#10200).
+        const saved = page.locator(id("network-export-saved"));
+        await expect(saved).toContainText("Saved the results “open-ports.csv”");
+        await expect(saved).toContainText("/Users/demo/Downloads/open-ports.csv");
+        await expect(saved.locator(id("network-export-saved-show"))).toBeVisible();
+        await parkPointer(page);
+        await shot(page, "open-ports--exported");
       });
 
       test("open ports empty", async ({ page }) => {

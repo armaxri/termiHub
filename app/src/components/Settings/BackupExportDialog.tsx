@@ -13,12 +13,11 @@ import type { BackupExportResult, BackupSectionInfo } from "@/types/backup";
 import type { CredentialStorageMode, OsAuthInfo } from "@/types/credential";
 import { useOsAuthInfo } from "@/hooks/useOsAuthInfo";
 import { Callout, Modal, Button, Checkbox, toast, SecretField, Tooltip } from "@/components/ui";
-import type { ToastOptions } from "@/components/ui";
 import { MIN_EXPORT_PASSPHRASE_LENGTH } from "@/utils/passphraseStrength";
 import { NewSecretFields } from "@/components/CredentialStorage/NewSecretFields";
 import { errorMessage } from "@/utils/errorMessage";
 import { getBasename, parentDir } from "@/utils/paths";
-import { fileManagerActionLabel } from "@/utils/platform";
+import { toastSavedFile } from "@/utils/savedFileToast";
 import { BACKUP_STORAGE_OFF_TEXT } from "@/utils/credentialStorageCopy";
 import { keychainExportReason } from "./keychainExport";
 import {
@@ -87,9 +86,6 @@ interface BackupExportDialogProps {
 /** The backup section that holds the app settings (themes and shortcuts included). */
 export const SETTINGS_ONLY_SECTIONS: readonly string[] = ["settings"];
 
-/** How long an export warning stays on screen. */
-const WARNING_TOAST_MS = 15_000;
-
 /** Why the credentials cannot be included from the current store, or null. */
 export function credentialsExportBlockedReason(
   mode: CredentialStorageMode,
@@ -107,11 +103,6 @@ export function revealBackupFolder(filePath: string): void {
   localOpenFolder(parentDir(filePath)).catch((err: unknown) => {
     toast.failure({ title: `Couldn't open the folder`, reason: err });
   });
-}
-
-/** Toast action that reveals the folder holding the saved backup. */
-function revealAction(filePath: string): NonNullable<ToastOptions["action"]> {
-  return { label: fileManagerActionLabel(), onClick: () => revealBackupFolder(filePath) };
 }
 
 /**
@@ -256,18 +247,17 @@ export function BackupExportDialog({
     );
     if (onSaved) {
       onSaved({ message, filePath, warnings: result.warnings });
-    } else if (result.warnings.length > 0) {
-      // Something was left out (e.g. a plugin over the size cap): keep the
-      // explanation on screen long enough to read.
-      // toast-policy: no-in-place-surface — the backup is a file on disk; says what was left out
-      toast.info(`${message} Some items were left out.`, {
-        description: result.warnings.join("\n"),
-        duration: WARNING_TOAST_MS,
-        action: revealAction(filePath),
-      });
     } else {
-      // toast-policy: no-in-place-surface — the backup is a file on disk; offers to reveal it
-      toast.success(message, { action: revealAction(filePath) });
+      // The shared saved-file toast (#10200). Something left out (e.g. a
+      // plugin over the size cap) is a warning: it stays up to be read.
+      const leftOut = result.warnings.length > 0;
+      toastSavedFile({
+        title: leftOut ? `${message} Some items were left out.` : message,
+        path: filePath,
+        details: leftOut ? result.warnings : undefined,
+        tone: leftOut ? "warning" : "success",
+        testId: "backup-export-saved",
+      });
     }
     onOpenChange(false);
   };

@@ -123,7 +123,7 @@ describe("DiagnosticsExportDialog", () => {
     await renderOpen();
     await clickSave();
     expect(byTestId("diagnostics-export-save")).toBeNull();
-    expect(calls).toEqual([{ message: "Diagnostics saved (4 files)", inline: false }]);
+    expect(calls).toEqual([{ message: "Saved diagnostics “d.zip” (4 files)", inline: false }]);
   });
 
   it("writes nothing when the save dialog is cancelled", async () => {
@@ -477,7 +477,7 @@ describe("DiagnosticsExportDialog — redacted preview and Show in folder (#7020
     expect(byTestId("diagnostics-export-preview-text")).toBeNull();
   });
 
-  it("offers Show in folder on the saved toast", async () => {
+  it("is the shared saved-file toast: the path and Show in folder, no Open (#10200)", async () => {
     mockedSave.mockResolvedValue("/home/visual/Downloads/termihub-diagnostics-2026-12-08.zip");
     const success = vi.spyOn(toast, "success").mockReturnValue("toast-id");
     await renderOpen();
@@ -485,9 +485,14 @@ describe("DiagnosticsExportDialog — redacted preview and Show in folder (#7020
 
     expect(success).toHaveBeenCalledTimes(1);
     const options = success.mock.calls[0][1] as {
+      description: string;
+      action?: unknown;
       link: { label: string; onClick: () => void; testId: string };
     };
-    expect(options.link.testId).toBe("diagnostics-export-reveal");
+    expect(options.description).toBe("/home/visual/Downloads/termihub-diagnostics-2026-12-08.zip");
+    // A zip is not for termiHub's editor: only the link to it.
+    expect(options.action).toBeUndefined();
+    expect(options.link.testId).toBe("diagnostics-export-saved-show");
     options.link.onClick();
     expect(mockedApi.localOpenFolder).toHaveBeenCalledWith("/home/visual/Downloads");
   });

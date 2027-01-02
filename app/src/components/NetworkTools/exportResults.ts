@@ -1,6 +1,6 @@
 import { save } from "@/services/nativeDialog";
-import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { toast } from "@/components/ui";
+import { saveExportFile } from "@/services/api";
 import { frontendLog } from "@/utils/frontendLog";
 import type {
   DnsRecord,
@@ -10,6 +10,7 @@ import type {
   TracerouteHop,
 } from "@/types/network";
 import { errorMessage } from "@/utils/errorMessage";
+import { savedFileName, toastSavedFile } from "@/utils/savedFileToast";
 import { serviceForPort } from "./wellKnownPorts";
 import { hopRouterName } from "./tracerouteText";
 
@@ -152,11 +153,13 @@ export function openPortsToCsv(ports: OpenPort[]): string {
 }
 
 /**
- * Prompt for a save location and write network-tool results to it, reusing the
- * app's standard save-dialog + `writeTextFile` plumbing (same as LogViewer).
+ * Prompt for a save location and save network-tool results to it, atomically
+ * and verified like every other export (#10200): a failed save keeps the file
+ * that was there.
  *
- * Toasts success on write, and a recoverable error toast on failure. A cancelled
- * dialog (no path chosen) is a no-op with no toast.
+ * The shared saved-file toast names the file and leads to it; a failure raises
+ * the shared failure toast. A cancelled dialog (no path chosen) is a no-op with
+ * no toast.
  *
  * @param defaultBaseName File name stem, without extension (e.g. `ping-example.com`).
  * @param content The full file contents to write.
@@ -177,9 +180,12 @@ export async function exportNetworkResults(
       filters: [{ name: extension.toUpperCase(), extensions: [extension] }],
     });
     if (!filePath) return; // user cancelled the dialog
-    await writeTextFile(filePath, content);
-    // toast-policy: no-in-place-surface — the export is a file on disk
-    toast.success("Results exported");
+    await saveExportFile(filePath, content, { private: false, plainText: true });
+    toastSavedFile({
+      title: `Saved the results ${savedFileName(filePath)}`,
+      path: filePath,
+      testId: "network-export-saved",
+    });
   } catch (err) {
     frontendLog("network_export", `Export failed: ${errorMessage(err)}`);
     toast.failure({ title: "Couldn't export results", reason: err });

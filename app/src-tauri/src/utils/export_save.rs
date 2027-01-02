@@ -16,7 +16,8 @@
 //! Any failure up to step 3 leaves the file that was there byte-identical.
 //!
 //! The backup save ([`crate::backup::save`]) uses [`save_verified`] with its
-//! own format check; [`save_export_file`] is the JSON export save behind the
+//! own format check; [`save_export_file`] is the JSON export save and
+//! [`save_text_file`] the plain-text one (#10200), both behind the
 //! `save_export_file` command.
 
 use std::path::Path;
@@ -176,7 +177,36 @@ pub(crate) fn save_export_file_with(
     check_json(text).map_err(|e| {
         format!("Could not save {name}: {e}. The file that was there is left unchanged.")
     })?;
-    save_verified(path, text, mode, verify).map_err(|failure| match failure {
+    save_verified(path, text, mode, verify).map_err(|failure| failure_message(&name, failure))
+}
+
+/// Save `text` (a plain-text export such as a CSV, a log or an HTML page) to
+/// `path` atomically and verified (#10200). There is no format to check: the
+/// read-back alone verifies it.
+///
+/// # Errors
+///
+/// A message for the user naming the failed step. Unless it says otherwise,
+/// any file at `path` is left unchanged.
+pub fn save_text_file(path: &Path, text: &str, mode: SaveMode) -> Result<(), String> {
+    save_text_file_with(path, text, mode, read_back)
+}
+
+/// [`save_text_file`] with the check of the temp file injected, so a test can
+/// stage a torn write between the write and the check.
+pub(crate) fn save_text_file_with(
+    path: &Path,
+    text: &str,
+    mode: SaveMode,
+    verify: impl FnOnce(&Path, &str) -> Result<(), String>,
+) -> Result<(), String> {
+    let name = file_name(path);
+    save_verified(path, text, mode, verify).map_err(|failure| failure_message(&name, failure))
+}
+
+/// The user's message for a failed save of the file named `name`.
+fn failure_message(name: &str, failure: SaveFailure) -> String {
+    match failure {
         SaveFailure::NotSaved(reason) => {
             format!("Could not save {name}: {reason}. The file that was there is left unchanged.")
         }
@@ -184,7 +214,7 @@ pub(crate) fn save_export_file_with(
             "{name} was saved, but reading it back failed: {reason}. Save it again, or to \
              another place."
         ),
-    })
+    }
 }
 
 #[cfg(test)]

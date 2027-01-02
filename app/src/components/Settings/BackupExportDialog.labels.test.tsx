@@ -32,7 +32,7 @@ vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
   return {
     ...actual,
-    toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+    toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
   };
 });
 
@@ -301,13 +301,47 @@ describe("BackupExportDialog labels and layout (#5613, #5847)", () => {
       PASSPHRASE,
       "master-pw"
     );
+    // The shared saved-file toast (#10200): the path, and the link to the file.
     expect(toast.success).toHaveBeenCalledWith(
       "Backup saved to termihub-backup.json — connections, settings and 1 credential.",
-      expect.objectContaining({ action: expect.objectContaining({ label: expect.any(String) }) })
+      expect.objectContaining({
+        description: "/tmp/out/termihub-backup.json",
+        testId: "backup-export-saved",
+        link: expect.objectContaining({ testId: "backup-export-saved-show" }),
+      })
     );
     const opts = vi.mocked(toast.success).mock.calls[0][1]!;
-    opts.action!.onClick();
+    expect(opts.cancel).toBeUndefined();
+    opts.link!.onClick();
     expect(localOpenFolder).toHaveBeenCalledWith("/tmp/out");
+  });
+
+  it("says what was left out in the warning tone, with the same link (#10200)", async () => {
+    await renderDialog("master_password");
+    vi.mocked(exportBackup).mockResolvedValue({
+      json: "{}",
+      sections: ["settings"],
+      credentialCount: null,
+      warnings: ["Plugin “big” is over the size cap."],
+    });
+    vi.mocked(save).mockResolvedValue("/tmp/out/termihub-backup.json");
+    await click("backup-export-next");
+    setInputValue("backup-export-passphrase", PASSPHRASE);
+    setInputValue("backup-export-confirm", PASSPHRASE);
+    await click("backup-export-next");
+    setInputValue("backup-export-master-password", "master-pw");
+    await click("backup-export-submit");
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.warning).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^Backup saved to termihub-backup\.json .* Some items were left out\.$/
+      ),
+      expect.objectContaining({
+        description: "/tmp/out/termihub-backup.json",
+        details: ["Plugin “big” is over the size cap."],
+        link: expect.objectContaining({ testId: "backup-export-saved-show" }),
+      })
+    );
   });
 });
 

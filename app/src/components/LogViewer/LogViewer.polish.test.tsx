@@ -16,6 +16,7 @@ import { copyLabel, saveLabel, scopeDescription, type ExportScope } from "./expo
 
 vi.mock("@/services/api", () => ({
   getLogs: vi.fn(),
+  saveExportFile: vi.fn(),
   clearLogs: vi.fn(),
   redactDiagnosticText: vi.fn(async (text: string) => text),
   getLogFilePath: vi.fn(),
@@ -39,13 +40,14 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
   save: vi.fn(),
 }));
 
-vi.mock("@tauri-apps/plugin-fs", () => ({
-  writeTextFile: vi.fn(),
-}));
-
-import { clearLogs, getLogFilePath, getLogs, localOpenFolder } from "@/services/api";
+import {
+  clearLogs,
+  getLogFilePath,
+  getLogs,
+  localOpenFolder,
+  saveExportFile,
+} from "@/services/api";
 import { save } from "@tauri-apps/plugin-dialog";
-import { writeTextFile } from "@tauri-apps/plugin-fs";
 
 const ENTRIES: LogEntry[] = [
   { timestamp: "12:00:00.000", level: "ERROR", target: "termihub::demo", message: "made-up error" },
@@ -205,7 +207,7 @@ describe("LogViewer polish (#7019)", () => {
   it("a filtered save says so in the dialog title, file name and toast", async () => {
     const successSpy = vi.spyOn(toast, "success");
     vi.mocked(save).mockResolvedValue("/tmp/made-up.txt");
-    vi.mocked(writeTextFile).mockResolvedValue(undefined);
+    vi.mocked(saveExportFile).mockResolvedValue(undefined);
     await renderViewer();
     const search = container.querySelector<HTMLInputElement>(
       "input[aria-label='Search log entries']"
@@ -227,9 +229,12 @@ describe("LogViewer polish (#7019)", () => {
         defaultPath: "termihub-logs-filtered.txt",
       })
     );
-    expect(successSpy).toHaveBeenCalledWith("Shown log entries saved", {
-      description: `/tmp/made-up.txt. 1 entry shown; 3 hidden by the current filters were left out. ${MASKED_IDENTIFIERS_NOTE}`,
-    });
+    expect(successSpy).toHaveBeenCalledWith(
+      "Saved the shown log entries “made-up.txt”",
+      expect.objectContaining({
+        description: `/tmp/made-up.txt. 1 entry shown; 3 hidden by the current filters were left out. ${MASKED_IDENTIFIERS_NOTE}`,
+      })
+    );
   });
 
   it("explains a fully filtered view and Show all levels brings every entry back", async () => {

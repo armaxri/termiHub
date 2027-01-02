@@ -476,7 +476,11 @@ describe("AppearanceSettings — theme import/export (#1880)", () => {
     const parsed = JSON.parse(contents) as Record<string, unknown>;
     expect(parsed.$schema).toBe("termihub-theme-v1");
     expect(parsed.name).toBe("Ocean");
-    expect(toastSuccess).toHaveBeenCalledWith("Theme “Ocean” exported");
+    // The shared saved-file toast names the theme and the file (#10200).
+    expect(toastSuccess).toHaveBeenCalledWith(
+      "Exported the theme “Ocean” to “ocean.json”",
+      expect.objectContaining({ description: "/tmp/ocean.json", testId: "theme-export-saved" })
+    );
   });
 
   it("exports a theme that is not in use without switching to it (#9198)", async () => {
@@ -512,7 +516,10 @@ describe("AppearanceSettings — theme import/export (#1880)", () => {
     };
     expect(parsed.$schema).toBe("termihub-themes-v1");
     expect(parsed.themes.map((t) => t.name)).toEqual(["Ocean", "Forest"]);
-    expect(toastSuccess).toHaveBeenCalledWith("Exported 2 themes");
+    expect(toastSuccess).toHaveBeenCalledWith(
+      "Exported 2 themes to “themes.json”",
+      expect.objectContaining({ description: "/tmp/themes.json" })
+    );
   });
 
   it("does nothing when the export dialog is cancelled", async () => {

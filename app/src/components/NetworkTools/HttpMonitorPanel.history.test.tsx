@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { save } from "@tauri-apps/plugin-dialog";
-import { writeTextFile } from "@tauri-apps/plugin-fs";
+import { saveExportFile } from "@/services/api";
 import {
   networkHttpMonitorList,
   networkHttpMonitorResume,
@@ -42,7 +42,10 @@ vi.mock("@/services/networkHistoryApi", () => ({
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 vi.mock("./LatencyChart", () => ({ LatencyChart: () => null }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ save: vi.fn() }));
-vi.mock("@tauri-apps/plugin-fs", () => ({ writeTextFile: vi.fn() }));
+vi.mock("@/services/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/api")>()),
+  saveExportFile: vi.fn(),
+}));
 
 function stoppedMonitor(id: string): HttpMonitorState {
   return {
@@ -215,7 +218,7 @@ describe("HttpMonitorPanel — persisted check history (#3462)", () => {
 
     // The export fetches the whole stored series, not just the chart window.
     expect(listHttpMonitorChecks).toHaveBeenLastCalledWith("mon-1");
-    const [path, csv] = vi.mocked(writeTextFile).mock.calls[0];
+    const [path, csv] = vi.mocked(saveExportFile).mock.calls[0];
     expect(path).toBe("/tmp/out.csv");
     expect(String(csv).split("\n")[0]).toBe("timestamp,status_code,latency_ms,ok,error");
     expect(String(csv).trim().split("\n")).toHaveLength(3);

@@ -7,6 +7,7 @@ import { MASKED_IDENTIFIERS_NOTE } from "@/utils/exportRedaction";
 
 vi.mock("@/services/api", () => ({
   getLogs: vi.fn(),
+  saveExportFile: vi.fn(),
   clearLogs: vi.fn(),
   redactDiagnosticText: vi.fn(),
 }));
@@ -27,13 +28,8 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
   save: vi.fn(),
 }));
 
-vi.mock("@tauri-apps/plugin-fs", () => ({
-  writeTextFile: vi.fn(),
-}));
-
-import { getLogs, clearLogs, redactDiagnosticText } from "@/services/api";
+import { getLogs, clearLogs, redactDiagnosticText, saveExportFile } from "@/services/api";
 import { save } from "@tauri-apps/plugin-dialog";
-import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { frontendError, frontendWarn } from "@/utils/frontendLog";
 
 let container: HTMLDivElement;
@@ -104,7 +100,7 @@ describe("LogViewer failure feedback", () => {
   it("shows an error toast when writing the saved log file fails", async () => {
     const errorSpy = vi.spyOn(toast, "error");
     vi.mocked(save).mockResolvedValue("/tmp/logs.txt");
-    vi.mocked(writeTextFile).mockRejectedValue(new Error("disk full"));
+    vi.mocked(saveExportFile).mockRejectedValue(new Error("disk full"));
     await renderViewer();
 
     await click("log-viewer-save");
@@ -121,7 +117,7 @@ describe("LogViewer failure feedback", () => {
     const successSpy = vi.spyOn(toast, "success");
     const errorSpy = vi.spyOn(toast, "error");
     vi.mocked(save).mockResolvedValueOnce(null).mockResolvedValueOnce("/tmp/logs.txt");
-    vi.mocked(writeTextFile).mockResolvedValue(undefined);
+    vi.mocked(saveExportFile).mockResolvedValue(undefined);
     await renderViewer();
 
     await click("log-viewer-save");
@@ -129,8 +125,18 @@ describe("LogViewer failure feedback", () => {
     expect(errorSpy).not.toHaveBeenCalled();
 
     await click("log-viewer-save");
-    expect(successSpy).toHaveBeenCalledWith("Logs saved", {
-      description: `/tmp/logs.txt. 1 entry. ${MASKED_IDENTIFIERS_NOTE}`,
+    // The shared saved-file toast names the file (#10200).
+    expect(successSpy).toHaveBeenCalledWith(
+      "Saved the logs “logs.txt”",
+      expect.objectContaining({
+        description: `/tmp/logs.txt. 1 entry. ${MASKED_IDENTIFIERS_NOTE}`,
+        testId: "log-viewer-saved",
+        link: expect.objectContaining({ testId: "log-viewer-saved-show" }),
+      })
+    );
+    expect(saveExportFile).toHaveBeenCalledWith("/tmp/logs.txt", expect.any(String), {
+      private: false,
+      plainText: true,
     });
   });
 

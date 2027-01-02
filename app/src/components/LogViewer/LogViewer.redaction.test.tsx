@@ -12,6 +12,7 @@ import { LogViewer } from "./LogViewer";
 
 vi.mock("@/services/api", () => ({
   getLogs: vi.fn(),
+  saveExportFile: vi.fn(),
   clearLogs: vi.fn(),
   redactDiagnosticText: vi.fn(),
 }));
@@ -32,17 +33,12 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
   save: vi.fn(),
 }));
 
-vi.mock("@tauri-apps/plugin-fs", () => ({
-  writeTextFile: vi.fn(),
-}));
-
-import { getLogs, redactDiagnosticText } from "@/services/api";
+import { getLogs, redactDiagnosticText, saveExportFile } from "@/services/api";
 import { save } from "@tauri-apps/plugin-dialog";
-import { writeTextFile } from "@tauri-apps/plugin-fs";
 
 const mockedGetLogs = vi.mocked(getLogs);
 const mockedSave = vi.mocked(save);
-const mockedWrite = vi.mocked(writeTextFile);
+const mockedWrite = vi.mocked(saveExportFile);
 const mockedRedact = vi.mocked(redactDiagnosticText);
 const mockedCopy = vi.mocked(writeText);
 

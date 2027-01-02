@@ -9,13 +9,24 @@ import {
 import { unsetShortcutCount } from "@/components/KeyboardShortcuts/shortcutListModel";
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ save: vi.fn() }));
-vi.mock("@tauri-apps/plugin-fs", () => ({ writeTextFile: vi.fn() }));
+vi.mock("@/services/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/api")>()),
+  saveExportFile: vi.fn(),
+}));
+vi.mock("@/utils/savedFileToast", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/utils/savedFileToast")>()),
+  toastSavedFile: vi.fn(),
+}));
+vi.mock("@/components/ui", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/components/ui")>();
+  return { ...real, toast: { ...real.toast, failure: vi.fn() } };
+});
 
 beforeEach(async () => {
   clearOverrides();
-  const { writeTextFile } = await import("@tauri-apps/plugin-fs");
+  const { saveExportFile } = await import("@/services/api");
   const { save } = await import("@tauri-apps/plugin-dialog");
-  vi.mocked(writeTextFile).mockResolvedValue(undefined);
+  vi.mocked(saveExportFile).mockResolvedValue(undefined);
   vi.mocked(save).mockResolvedValue("/chosen/termihub-shortcuts.html");
 });
 
@@ -164,29 +175,59 @@ describe("exportCheatSheet", () => {
   });
 
   it("writes the cheat sheet HTML to the chosen path", async () => {
-    const { writeTextFile } = await import("@tauri-apps/plugin-fs");
+    const { saveExportFile } = await import("@/services/api");
     await exportCheatSheet();
-    expect(writeTextFile).toHaveBeenCalledWith(
+    expect(saveExportFile).toHaveBeenCalledWith(
       "/chosen/termihub-shortcuts.html",
-      expect.stringContaining("termiHub")
+      expect.stringContaining("termiHub"),
+      expect.anything()
     );
   });
 
   it("writes the all-platforms sheet when asked (#4711)", async () => {
-    const { writeTextFile } = await import("@tauri-apps/plugin-fs");
+    const { saveExportFile } = await import("@/services/api");
     await exportCheatSheet("all");
-    expect(writeTextFile).toHaveBeenCalledWith(
+    expect(saveExportFile).toHaveBeenCalledWith(
       "/chosen/termihub-shortcuts.html",
-      expect.stringContaining("Win / Linux")
+      expect.stringContaining("Win / Linux"),
+      expect.anything()
     );
+  });
+
+  it("saves atomically and names the file in the shared toast (#10200)", async () => {
+    const { saveExportFile } = await import("@/services/api");
+    const { toastSavedFile } = await import("@/utils/savedFileToast");
+    await exportCheatSheet();
+    expect(saveExportFile).toHaveBeenCalledWith(
+      "/chosen/termihub-shortcuts.html",
+      expect.any(String),
+      { private: false, plainText: true }
+    );
+    expect(toastSavedFile).toHaveBeenCalledWith({
+      title: "Saved the keyboard shortcuts cheat sheet “termihub-shortcuts.html”",
+      path: "/chosen/termihub-shortcuts.html",
+      testId: "cheat-sheet-saved",
+    });
+  });
+
+  it("raises the shared failure toast when the save fails (#10200)", async () => {
+    const { saveExportFile } = await import("@/services/api");
+    const { toastSavedFile } = await import("@/utils/savedFileToast");
+    const { toast } = await import("@/components/ui");
+    vi.mocked(saveExportFile).mockRejectedValueOnce(new Error("disk full"));
+    await exportCheatSheet();
+    expect(toast.failure).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Couldn't save the cheat sheet" })
+    );
+    expect(toastSavedFile).not.toHaveBeenCalled();
   });
 
   it("does nothing when the save dialog is cancelled", async () => {
     const { save } = await import("@tauri-apps/plugin-dialog");
-    const { writeTextFile } = await import("@tauri-apps/plugin-fs");
+    const { saveExportFile } = await import("@/services/api");
     vi.mocked(save).mockResolvedValue(null);
     await exportCheatSheet();
-    expect(writeTextFile).not.toHaveBeenCalled();
+    expect(saveExportFile).not.toHaveBeenCalled();
   });
 });
 
@@ -209,12 +250,12 @@ describe("buildCheatSheetHtml experimental gate (#5403)", () => {
   });
 
   it("passes the gate through when exporting", async () => {
-    const { writeTextFile } = await import("@tauri-apps/plugin-fs");
+    const { saveExportFile } = await import("@/services/api");
     await exportCheatSheet("current", { experimental: true });
-    expect(vi.mocked(writeTextFile).mock.calls[0][1]).toContain("<h3>Remote desktop</h3>");
-    vi.mocked(writeTextFile).mockClear();
+    expect(vi.mocked(saveExportFile).mock.calls[0][1]).toContain("<h3>Remote desktop</h3>");
+    vi.mocked(saveExportFile).mockClear();
     await exportCheatSheet();
-    expect(vi.mocked(writeTextFile).mock.calls[0][1]).not.toContain("<h3>Remote desktop</h3>");
+    expect(vi.mocked(saveExportFile).mock.calls[0][1]).not.toContain("<h3>Remote desktop</h3>");
   });
 
   it("keeps a Remote Desktop override stored while the group is hidden", () => {

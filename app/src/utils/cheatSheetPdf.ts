@@ -1,5 +1,7 @@
 import { save } from "@/services/nativeDialog";
-import { writeTextFile } from "@tauri-apps/plugin-fs";
+import { toast } from "@/components/ui";
+import { saveExportFile } from "@/services/api";
+import { savedFileName, toastSavedFile } from "@/utils/savedFileToast";
 import {
   getDefaultBindings,
   formatActionBindings,
@@ -333,7 +335,9 @@ export function buildCheatSheetHtml(
 
 /**
  * Save the keyboard shortcut cheat sheet as an HTML file.
- * Opens a native save dialog so the user can choose the location.
+ * Opens a native save dialog so the user can choose the location, saves
+ * atomically and verified, and ends in the shared saved-file toast or the
+ * shared failure toast (#10200). Never rejects.
  *
  * @param platforms - which platforms to list (see {@link CheatSheetPlatforms}).
  * @param options - see {@link CheatSheetOptions}.
@@ -342,12 +346,21 @@ export async function exportCheatSheet(
   platforms: CheatSheetPlatforms = "current",
   options: CheatSheetOptions = {}
 ): Promise<void> {
-  const filePath = await save({
-    title: "Save keyboard shortcuts cheat sheet",
-    defaultPath: CHEAT_SHEET_FILENAME,
-    filters: [{ name: "HTML File", extensions: ["html"] }],
-  });
-  if (!filePath) return;
-
-  await writeTextFile(filePath, buildCheatSheetHtml(platforms, options));
+  try {
+    const filePath = await save({
+      title: "Save keyboard shortcuts cheat sheet",
+      defaultPath: CHEAT_SHEET_FILENAME,
+      filters: [{ name: "HTML File", extensions: ["html"] }],
+    });
+    if (!filePath) return;
+    const html = buildCheatSheetHtml(platforms, options);
+    await saveExportFile(filePath, html, { private: false, plainText: true });
+    toastSavedFile({
+      title: `Saved the keyboard shortcuts cheat sheet ${savedFileName(filePath)}`,
+      path: filePath,
+      testId: "cheat-sheet-saved",
+    });
+  } catch (err) {
+    toast.failure({ title: "Couldn't save the cheat sheet", reason: err });
+  }
 }

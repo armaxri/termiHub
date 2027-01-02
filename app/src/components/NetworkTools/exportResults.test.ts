@@ -2,13 +2,14 @@
  * Unit tests for the shared network-tool result export helper.
  *
  * Covers the per-tool CSV formatters (shape + escaping) and the save-dialog /
- * writeTextFile plumbing, including the cancel (no path) and error paths.
+ * atomic-save plumbing (#10200), including the cancel (no path) and error paths.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ToastFailure } from "@/components/ui";
 import { failureTo } from "@/test/toastFailure";
 import { save } from "@tauri-apps/plugin-dialog";
-import { writeTextFile } from "@tauri-apps/plugin-fs";
+import { saveExportFile } from "@/services/api";
+import { toastSavedFile } from "@/utils/savedFileToast";
 import {
   dnsRecordsToCsv,
   exportNetworkResults,
@@ -22,7 +23,11 @@ import {
 import type { DnsRecord, OpenPort, PingResult, TracerouteHop } from "@/types/network";
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ save: vi.fn() }));
-vi.mock("@tauri-apps/plugin-fs", () => ({ writeTextFile: vi.fn() }));
+vi.mock("@/services/api", () => ({ saveExportFile: vi.fn() }));
+vi.mock("@/utils/savedFileToast", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/utils/savedFileToast")>()),
+  toastSavedFile: vi.fn(),
+}));
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 
 const toastSuccess = vi.fn();
@@ -36,7 +41,7 @@ vi.mock("@/components/ui", () => ({
 }));
 
 const mockedSave = vi.mocked(save);
-const mockedWriteTextFile = vi.mocked(writeTextFile);
+const mockedSaveExportFile = vi.mocked(saveExportFile);
 
 describe("network export CSV formatters", () => {
   it("serializes ping replies with a header row", () => {
@@ -147,15 +152,23 @@ describe("exportNetworkResults", () => {
     vi.clearAllMocks();
   });
 
-  it("writes the content to the chosen path and toasts success", async () => {
+  it("saves the content atomically to the chosen path and names the file (#10200)", async () => {
     mockedSave.mockResolvedValue("/tmp/ping-example.com.csv");
     await exportNetworkResults("ping-example.com", "seq\n1\n");
 
     expect(mockedSave).toHaveBeenCalledWith(
       expect.objectContaining({ defaultPath: "ping-example.com.csv" })
     );
-    expect(mockedWriteTextFile).toHaveBeenCalledWith("/tmp/ping-example.com.csv", "seq\n1\n");
-    expect(toastSuccess).toHaveBeenCalledTimes(1);
+    expect(mockedSaveExportFile).toHaveBeenCalledWith("/tmp/ping-example.com.csv", "seq\n1\n", {
+      private: false,
+      plainText: true,
+    });
+    expect(toastSavedFile).toHaveBeenCalledWith({
+      title: "Saved the results “ping-example.com.csv”",
+      path: "/tmp/ping-example.com.csv",
+      testId: "network-export-saved",
+    });
+    expect(toastSuccess).not.toHaveBeenCalled();
     expect(toastError).not.toHaveBeenCalled();
   });
 
@@ -172,18 +185,18 @@ describe("exportNetworkResults", () => {
     mockedSave.mockResolvedValue(null);
     await exportNetworkResults("ping-example.com", "seq\n1\n");
 
-    expect(mockedWriteTextFile).not.toHaveBeenCalled();
-    expect(toastSuccess).not.toHaveBeenCalled();
+    expect(mockedSaveExportFile).not.toHaveBeenCalled();
+    expect(toastSavedFile).not.toHaveBeenCalled();
     expect(toastError).not.toHaveBeenCalled();
   });
 
   it("toasts a recoverable error when the write fails", async () => {
     mockedSave.mockResolvedValue("/tmp/out.csv");
-    mockedWriteTextFile.mockRejectedValue(new Error("disk full"));
+    mockedSaveExportFile.mockRejectedValue(new Error("disk full"));
     await exportNetworkResults("ping-example.com", "seq\n1\n");
 
     expect(toastError).toHaveBeenCalledTimes(1);
-    expect(toastSuccess).not.toHaveBeenCalled();
+    expect(toastSavedFile).not.toHaveBeenCalled();
   });
 });
 

@@ -335,6 +335,12 @@ Go to, an "Open … in …", or a label helper such as `fileManagerActionLabel()
 that opens the file itself is an action. A failed connect away from the agent's row offers Retry,
 with Show agent as its link.
 
+Every "saved to a file" outcome raises one toast, `toastSavedFile` (`utils/savedFileToast.ts`):
+the title names the file, the description is its path, Open is the action (left out for a file
+termiHub's editor cannot show, such as a zip), and the file-manager action is the link. A save
+that left something out uses the warning tone and lists what is missing behind Details. A failed
+save raises the shared failure toast.
+
 A copy of several items that fails on one stops there (`TransferBatch`, `hooks/transferBatch.ts`):
 its failure toast names what failed and what was not tried, with Continue (skip it, copy the rest)
 as the action and Stop as the decline. A batch that did not copy everything ends with one summary

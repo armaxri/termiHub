@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { save } from "@/services/nativeDialog";
-import { BreakableToken, Button, InlineStatus, Modal, rowClassName, toast } from "@/components/ui";
+import { BreakableToken, Button, InlineStatus, Modal, rowClassName } from "@/components/ui";
 import {
   exportDiagnosticsBundle,
   listAgentCrashReports,
@@ -9,7 +9,6 @@ import {
   previewDiagnosticsEntry,
   readAgentCrashReport,
 } from "@/services/api";
-import { revealDownload, revealDownloadLabel } from "@/components/TransferQueue/revealDownload";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import type {
   AgentCrashReportRef,
@@ -33,6 +32,7 @@ import {
 } from "./AgentsNotListedSection";
 import { useDiagnosticsDialogStore } from "./diagnosticsDialogStore";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
+import { savedFileName, toastSavedFile } from "@/utils/savedFileToast";
 import "./Diagnostics.css";
 
 /** Default file name for a diagnostics bundle, dated so successive exports don't collide. */
@@ -123,15 +123,13 @@ export function DiagnosticsExportDialog() {
   const handleSaved = useCallback(
     (result: DiagnosticsExportResult) => {
       if (!returnsToCaller) {
-        // toast-policy: no-in-place-surface — the bundle is a file on disk
+        // The shared saved-file toast (#10200); a zip gets no Open.
         afterClose(() =>
-          toast.success(`Diagnostics saved (${result.fileCount} files)`, {
-            description: result.path,
-            link: {
-              label: revealDownloadLabel(),
-              onClick: () => revealDownload(result.path),
-              testId: "diagnostics-export-reveal",
-            },
+          toastSavedFile({
+            title: `Saved diagnostics ${savedFileName(result.path)} (${result.fileCount} files)`,
+            path: result.path,
+            openable: false,
+            testId: "diagnostics-export-saved",
           })
         );
       }
