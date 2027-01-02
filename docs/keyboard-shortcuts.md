@@ -44,7 +44,7 @@ The shortcut search finds a key by either name (`alt`, `option`, `opt`, `⌥`).
 | Close panel             | `Alt+Shift+W`        | `Ctrl+W` / `Alt+W` — readline word keys; `Ctrl+Shift+W` is Close tab             |
 | Focus panel ↑↓←→        | `Alt+Shift+<Arrow>`  | `Ctrl+Alt+<Arrow>` — GNOME/KDE workspace switching, Intel driver screen rotation |
 | Show keyboard shortcuts | `Ctrl+F1`            | `Ctrl+K Ctrl+S` chord — `Ctrl+K` is readline `kill-to-end-of-line`               |
-| Jump to prompt ↑↓       | `Ctrl+Shift+<Up/Dn>` | `Ctrl+<Up/Down>` — word/paragraph movement in shells and editors                 |
+| Go to command ↑↓        | `Ctrl+Shift+<Up/Dn>` | `Ctrl+<Up/Down>` — word/paragraph movement in shells and editors                 |
 
 macOS keeps the more conventional single-modifier forms (`Cmd+B`, `Cmd+W`,
 `Cmd+\`, `Cmd+K Cmd+S`, `Option+Cmd+<Arrow>`) because `Cmd` does not appear in the
@@ -62,7 +62,7 @@ Bind it in Settings → Keyboard if you want it.
 to the panel's smallest size. On macOS they are `Ctrl+Cmd+<Arrow>`: Right and
 Left grow and shrink the width, Down and Up grow and shrink the height. On
 Windows/Linux they ship unbound: `Alt+Shift+<Arrow>` is Focus panel,
-`Ctrl+Shift+<Arrow>` is Jump to prompt and word selection, and
+`Ctrl+Shift+<Arrow>` is Go to previous/next command and word selection, and
 `Ctrl+Alt+<Arrow>` switches workspaces. Bind them in Settings → Keyboard or run
 them from the command palette.
 
@@ -263,7 +263,7 @@ output below" is announced once each time you scroll up.
 | ----------------------- | --------- | ---------------- |
 | Scroll to latest output | `Cmd+End` | `Ctrl+Shift+End` |
 
-## Prompt navigation and command output (OSC 133)
+## Command navigation and command output (OSC 133)
 
 When the shell emits **OSC 133** semantic-prompt marks, termiHub knows where
 each prompt, command and command output starts and ends. termiHub's shell
@@ -273,14 +273,16 @@ other shell integrations (starship, VS Code's scripts, …) emit them natively.
 
 | Action                     | macOS          | Windows / Linux   |
 | -------------------------- | -------------- | ----------------- |
-| Jump to previous prompt    | `Cmd+Up`       | `Ctrl+Shift+Up`   |
-| Jump to next prompt        | `Cmd+Down`     | `Ctrl+Shift+Down` |
+| Go to previous command     | `Cmd+Up`       | `Ctrl+Shift+Up`   |
+| Go to next command         | `Cmd+Down`     | `Ctrl+Shift+Down` |
 | Select last command output | unbound (menu) | unbound (menu)    |
 | Copy last command output   | unbound (menu) | unbound (menu)    |
 
-- Jumping scrolls the prompt to the top of the viewport and briefly highlights
-  its row; repeated presses keep walking from the prompt last jumped to. "Next"
-  past the last prompt returns to the bottom.
+- Going to a command scrolls its prompt to the top of the viewport and briefly
+  highlights its row; repeated presses keep walking from the command last gone
+  to. "Next" past the last prompt returns to the bottom. The palette and
+  Settings ▸ Keyboard also find them by their old names, "Jump to previous /
+  next prompt".
 - Each finished command gets a thin green (exit code 0) or red (non-zero) mark
   in the left gutter next to its prompt. Turn it off with **Settings →
   Terminal → Command marks → Show command marks**.
@@ -292,14 +294,16 @@ other shell integrations (starship, VS Code's scripts, …) emit them natively.
   **Settings → Terminal**. Copy says what it did: "Copied 3
   lines", that the last command printed nothing, or why the copy failed.
 - **Click a mark** (or focus it and press Enter) for that command's menu:
-  **Copy output**, **Select output**, **Copy command**, and its exit code and
-  run time. Right-clicking inside a marked command's rows adds the same **Copy
+  **Copy output**, **Select output**, **Copy command**, **Go to previous
+  command** and **Go to next command** with their keys, and its exit code and
+  run time. Previous and Next go to the command before or after that one; at
+  the first or last command the row is off and says so. Right-clicking inside a marked command's rows adds the same **Copy
   output** and **Select output** to the terminal menu, so any earlier command's
   output is two clicks away. On a link or path inside the command, the link's
   rows lead the menu and the command's rows sit in **Output ▸** as **Copy this
   command's output** and **Select this command's output**.
 - **No marks, no change:** if the shell emits no OSC 133, the palette entries are
-  disabled and the prompt-jump keys are passed through to the shell exactly as
+  disabled and the Go to previous / next command keys are passed through to the shell exactly as
   before.
 - Marks live in the terminal buffer: a prompt that scrolls out of the scrollback
   (or is cleared) is forgotten, and marks are not restored after a reconnect.
