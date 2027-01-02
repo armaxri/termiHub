@@ -6,8 +6,11 @@
  * bits, and a mode it cannot parse), Change owner and Create symlink; and the
  * dual-pane transfer view with both panes listed; a file dragged onto a folder
  * and a folder dragged onto itself (#7993: the shared move-into look of
- * ui/row.css, the same as a connection dragged onto a tree folder). Each at the default and the
- * minimum window, in dark and light, audited for layout.
+ * ui/row.css, the same as a connection dragged onto a tree folder). #10186: an
+ * inline rename refused in the sidebar and in a transfer pane, the Undo toasts
+ * of a rename, a dragged move and a move to the Trash (and its Show in Trash
+ * fallback), a search that matches nothing, and Move to… on this computer.
+ * Each at the default and the minimum window, in dark and light, audited for layout.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts fileBrowserList --workers=1`.
  * The shots land in `test-results/screens/file-browser-list/`, named
@@ -69,6 +72,18 @@ const STATES = {
     "Open a folder of only dotfiles with hidden files off: is it clear it is not empty?",
   "transfer-empty":
     "In the transfer view, one side holds only hidden items, the other nothing: do both say so?",
+  "rename-clash":
+    "Rename a file to a name that exists: is the field in the row, and is it clear why not?",
+  "rename-undo": "Rename a file: does the notification say what changed and offer Undo?",
+  "move-undo": "Drag a file into a folder: does the notification say where it went and offer Undo?",
+  "trash-undo": "Delete a file: does the notification say it went to the Trash and offer Undo?",
+  "trash-show":
+    "Delete a file the Trash cannot put back: does the notification still say where it is?",
+  "search-no-match":
+    "Search for a name no file has: is it clear nothing matched, and how to clear it?",
+  "transfer-rename-invalid":
+    "Rename a file on a server to a name with a slash: is it refused in the row, like the sidebar?",
+  "move-to-local": "Move a file on this computer to another folder: can I type or browse for one?",
 } as const;
 type State = keyof typeof STATES;
 
@@ -106,14 +121,40 @@ const DRAG_PREVIEW_OVER_TARGET: ByDesign = {
   why: "the drag preview under the pointer covers the folder row it would land in",
 };
 
+/**
+ * The inline rename field and its error line cover the row below the renamed
+ * one (#10208): a known finding until that is fixed, not a by-design look.
+ */
+const RENAME_COVERS_NEXT_ROW: ByDesign[] = [
+  {
+    kind: "text-overlap",
+    match: /overlaps \[data-testid=(?:file-row|transfer-pane-remote)-rename-input\]/,
+    why: "known: the rename field's focus ring reaches into the next row (#10208)",
+  },
+  {
+    kind: "text-overlap",
+    match: /inline-rename-error/,
+    why: "known: the rename error line covers the next row (#10208)",
+  },
+];
+
 const row = (name: string) => id(`file-row-${name}`);
 
 /** A folder of only dotfiles (#8805): `~/.ssh`-like, empty while hidden files are off. */
 const HIDDEN_ONLY = (dir: string) => listingIn(dir).filter((e) => e.name.startsWith("."));
 
-/** Boot with a local terminal and show its listing in the Files sidebar. */
-async function openFiles(page: Page, theme: string, path?: string): Promise<void> {
-  await boot(page, path ? { ...SCENARIO, fileBrowserPath: path } : SCENARIO, theme);
+/**
+ * Boot with a local terminal and show its listing in the Files sidebar.
+ * `answers` adds to (or replaces) the scenario's mock answers.
+ */
+async function openFiles(
+  page: Page,
+  theme: string,
+  path?: string,
+  answers: Record<string, unknown> = {}
+): Promise<void> {
+  const scenario = { ...SCENARIO, answers: { ...SCENARIO.answers, ...answers } };
+  await boot(page, path ? { ...scenario, fileBrowserPath: path } : scenario, theme);
   await store(
     page,
     "addTab",
@@ -721,6 +762,121 @@ for (const win of CAPTURE_WINDOWS) {
           .toBeGreaterThanOrEqual(MIN_TRUNCATED_CRUMB_WIDTH - 1);
         expect.soft(long.overlaps, "no segments overlap").toEqual([]);
         expect.soft(long.outside, "every segment ends inside the bar").toEqual([]);
+      });
+
+      test("inline rename and its Undo toast (#10186)", async ({ page }) => {
+        await openFiles(page, theme);
+        await openRowMenu(page, LISTING_NAMES.notes);
+        await page.locator(id("file-menu-rename")).click();
+        const field = page.locator(id("file-row-rename-input"));
+        await expect(field).toBeFocused();
+        await field.fill(LISTING_NAMES.report);
+        await field.press("Enter");
+        await expect(page.locator(id("inline-rename-error"))).toHaveText(
+          `“${LISTING_NAMES.report}” already exists here.`
+        );
+        await expect(field).toHaveValue(LISTING_NAMES.report);
+        await restPointer(page);
+        await CAPTURES.shoot(page, "rename-clash", win, theme, SIDEBAR, [
+          LINK_TARGET_CUT,
+          ...RENAME_COVERS_NEXT_ROW,
+        ]);
+
+        await field.fill("meeting-notes.md");
+        await field.press("Enter");
+        await expect(field).toHaveCount(0);
+        const undo = page.locator(id("file-move-undo"));
+        await expect(undo).toContainText("meeting-notes.md");
+        await expect(page.locator(id("file-move-undo-undo"))).toBeVisible();
+        await restPointer(page);
+        await CAPTURES.shoot(page, "rename-undo", win, theme, id("file-move-undo"));
+      });
+
+      test("a dragged move offers Undo (#10186)", async ({ page }) => {
+        // The target folder is empty, so the move meets no name clash.
+        await openFiles(page, theme);
+        await page.evaluate((dir) => {
+          const scenario = window.__VISUAL_SCENARIO__ as { answersByPath?: object };
+          scenario.answersByPath = { local_list_dir: { [dir]: [] } };
+        }, `${LOCAL_DIR}/projects`);
+        await holdDragOver(page, LISTING_NAMES.notes, "projects");
+        await expect(page.locator(row("projects"))).toHaveAttribute("data-drop-highlight", "valid");
+        await page.mouse.up();
+        const undo = page.locator(id("file-move-undo"));
+        await expect(undo).toContainText("projects");
+        await expect(page.locator(id("file-move-undo-undo"))).toBeVisible();
+        await restPointer(page);
+        await CAPTURES.shoot(page, "move-undo", win, theme, id("file-move-undo"));
+      });
+
+      test("a local Delete offers Undo, or Show in Trash (#10186)", async ({ page }) => {
+        const trashed = (restorable: boolean) => ({
+          local_move_to_trash: {
+            path: `${LOCAL_DIR}/${LISTING_NAMES.notes}`,
+            trashPath: null,
+            trashedAt: 1_790_000_000,
+            restorable,
+          },
+        });
+        for (const [restorable, state, testId] of [
+          [true, "trash-undo", "file-trash-undo"],
+          [false, "trash-show", "file-trash-show"],
+        ] as const) {
+          await openFiles(page, theme, undefined, trashed(restorable));
+          await openRowMenu(page, LISTING_NAMES.notes);
+          await page.locator(id("file-menu-delete")).click();
+          const toast = page.locator(id(testId));
+          await expect(toast).toContainText(`Moved “${LISTING_NAMES.notes}” to the`);
+          await expect(
+            page.locator(id(restorable ? `${testId}-undo` : `${testId}-link`))
+          ).toBeVisible();
+          await restPointer(page);
+          await CAPTURES.shoot(page, state, win, theme, id(testId));
+        }
+      });
+
+      test("a search that matches nothing (#10186)", async ({ page }) => {
+        await openFiles(page, theme);
+        await page.locator(id("file-browser-filter")).fill("quarterly-budget");
+        await expect(page.locator(id("file-browser-no-results"))).toBeVisible();
+        await expect(page.locator(id("file-browser-no-results-clear"))).toBeVisible();
+        await restPointer(page);
+        await CAPTURES.shoot(page, "search-no-match", win, theme, SIDEBAR);
+      });
+
+      test("Move to… on this computer (#10186)", async ({ page }) => {
+        await openFiles(page, theme);
+        await openRowMenu(page, LISTING_NAMES.notes);
+        await page.locator(id("file-menu-move-to")).click();
+        const dialog = page.locator(id("move-to-dialog"));
+        await expect(dialog).toBeVisible();
+        await expect(dialog.locator(id("move-to-browse"))).toBeVisible();
+        await restPointer(page);
+        await CAPTURES.shoot(page, "move-to-local", win, theme, id("move-to-dialog"));
+      });
+
+      test("inline rename in a transfer pane refuses a slash (#10186)", async ({ page }) => {
+        await openTransferView(page, theme);
+        await page
+          .locator(id(`transfer-pane-remote-row-${LISTING_NAMES.notes}`))
+          .click({ button: "right" });
+        await page.locator(id("transfer-pane-remote-menu-rename")).click();
+        const field = page.locator(id("transfer-pane-remote-rename-input"));
+        await expect(field).toBeFocused();
+        await field.fill("a/b.md");
+        await field.press("Enter");
+        await expect(page.locator(id("inline-rename-error"))).toHaveText(
+          "A name cannot contain / or \\."
+        );
+        await restPointer(page);
+        await CAPTURES.shoot(
+          page,
+          "transfer-rename-invalid",
+          win,
+          theme,
+          TRANSFER_VIEW,
+          RENAME_COVERS_NEXT_ROW
+        );
       });
 
       test("transfer view with both panes listed", async ({ page }) => {
