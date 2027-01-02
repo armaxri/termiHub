@@ -69,16 +69,19 @@ function themeHint(theme: AppSettings["theme"]): string {
 
 /**
  * Layouts where one interface size key has no natural key (#6782, #6783): said
- * plainly instead of taking a key a terminal program needs.
+ * plainly instead of taking a key a terminal program needs. It sits in the
+ * row's "?" help, not the hint (#10213): the layout cannot be detected, so
+ * every user would read it.
  */
 const LAYOUT_GAP_HINT =
   "Swiss German keyboards have no natural key for Increase interface size, and French AZERTY (PC) none for Decrease interface size: use Shift with numpad + or -, the command palette, or a rebind under Keyboard shortcuts.";
 
 /**
- * "Shortcuts: Cmd+Shift+= / …", or the action names where no shortcut is
- * bound, plus where the terminal text size is changed instead (#6754).
+ * The Interface size help (#10213): "Shortcuts: Cmd+Shift+= / …", or the
+ * action names where no shortcut is bound, where the terminal text size is
+ * changed instead (#6754), and the layouts with a missing key.
  */
-function zoomShortcutText(): string {
+function zoomHelpText(): string {
   const keys = ["zoom-in", "zoom-out", "zoom-reset"].map(getActionAccelerator);
   const interfaceKeys = keys.every((k) => k)
     ? `Shortcuts: ${keys.join(" / ")}.`
@@ -213,8 +216,10 @@ export function AccessibilitySettings({
             <SettingsField
               label="Interface size"
               anchor={INTERFACE_ZOOM_ANCHOR}
-              hint={`Zoom for the whole window. ${zoomShortcutText()}`}
+              hint={`Zoom for the whole window, from ${MIN_ZOOM_PERCENT} to ${MAX_ZOOM_PERCENT} %.`}
               hintTestId="settings-interface-zoom-hint"
+              help={zoomHelpText()}
+              helpTestId="settings-interface-zoom-help"
               error={zoomError}
               defaultState={registeredDefaultState(
                 "interfaceZoom",
