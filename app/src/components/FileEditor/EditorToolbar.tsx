@@ -64,7 +64,10 @@ export interface EditorToolbarProps {
   onSave: () => Promise<void> | undefined;
 }
 
-/** Why Save is off, or `null` when only an unchanged buffer keeps it off. */
+/**
+ * Why Save — or "Save with sudo…" on the sudo route (#10119) — is off, or
+ * `null` when only an unchanged buffer keeps it off.
+ */
 export function saveDisabledReason({
   remote,
   link,
@@ -187,9 +190,10 @@ export function EditorToolbar(props: EditorToolbarProps) {
           size="sm"
           icon={<ShieldCheck size={ICON_SIZE.sm} />}
           onClick={onSave}
-          // Nothing to save yet is plainly off: there is no reason to give.
+          // Off with Save's own reason while the link is down (#10119): one
+          // rule for both save buttons. Nothing to save yet is plainly off.
           disabled={!dirty}
-          disabledReason={null}
+          disabledReason={saveDisabledReason(props)}
           pendingLabel="Saving…"
           errorToast={false}
           tooltip={saveWithSudoTitle(host)}
