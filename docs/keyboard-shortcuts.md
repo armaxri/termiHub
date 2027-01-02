@@ -286,8 +286,10 @@ other shell integrations (starship, VS Code's scripts, …) emit them natively.
   Terminal → Command marks → Show command marks**.
 - **Copy last command output** and **Select last command output** are in the
   terminal menu's **Output ▸** submenu and the palette; bind a key in
-  **Settings → Keyboard**. While the shell sends no marks, the menu rows are off
-  and say how to turn the shell hook on. Copy says what it did: "Copied 3
+  **Settings → Keyboard**. While the shell sends no marks, the menu rows and the
+  palette entries of all four actions are off and say, in the same words, how to
+  turn the shell hook on: for the connection, or for new sessions in
+  **Settings → Terminal**. Copy says what it did: "Copied 3
   lines", that the last command printed nothing, or why the copy failed.
 - **Click a mark** (or focus it and press Enter) for that command's menu:
   **Copy output**, **Select output**, **Copy command**, and its exit code and

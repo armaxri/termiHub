@@ -42,7 +42,7 @@ import { isPinned } from "@/utils/pinnedTabs";
 import { settingsAskBeforeClose } from "@/utils/closeConfirm";
 import type { LeafPanel, TerminalTab } from "@/types/terminal";
 import type { MoveWindowTarget } from "@/types/window";
-import { getCommandMarkTracker } from "@/services/commandMarks";
+import { getCommandMarkTracker, NO_COMMAND_MARKS_REASON } from "@/services/commandMarks";
 import {
   DTR_PULSE_MS,
   isSerialTerminalTab,
@@ -221,7 +221,6 @@ const NO_TAB = "No tab open";
 const ONE_TAB = "Only one tab open";
 const NO_PANEL_THERE = "No panel on that side";
 const NO_TERMINAL = "No terminal tab selected";
-const NO_MARKS = "This shell sends no prompt marks";
 const ONE_GROUP = "Only one tab group";
 
 /** "Switch to tab 1"…"9" (#6161). */
@@ -845,26 +844,27 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
     runsWhenUnavailableOnKey: true,
   },
   // OSC 133 command marks (#3415): available only once the focused terminal's
-  // shell has emitted prompt marks, so the palette greys them out otherwise.
+  // shell has emitted command marks, so the palette greys them out otherwise,
+  // with the terminal menu's reason (#10102).
   "jump-prev-prompt": {
     isAvailable: activeTerminalHasCommandMarks,
     run: () => dispatchToActiveTerminal("termihub:jump-prev-prompt"),
-    unavailableReason: NO_MARKS,
+    unavailableReason: NO_COMMAND_MARKS_REASON,
   },
   "jump-next-prompt": {
     isAvailable: activeTerminalHasCommandMarks,
     run: () => dispatchToActiveTerminal("termihub:jump-next-prompt"),
-    unavailableReason: NO_MARKS,
+    unavailableReason: NO_COMMAND_MARKS_REASON,
   },
   "select-last-command-output": {
     isAvailable: activeTerminalHasCommandMarks,
     run: () => dispatchToActiveTerminal("termihub:select-last-command-output"),
-    unavailableReason: NO_MARKS,
+    unavailableReason: NO_COMMAND_MARKS_REASON,
   },
   "copy-last-command-output": {
     isAvailable: activeTerminalHasCommandMarks,
     run: () => dispatchToActiveTerminal("termihub:copy-last-command-output"),
-    unavailableReason: NO_MARKS,
+    unavailableReason: NO_COMMAND_MARKS_REASON,
   },
   // The "Latest output" pill's action (#6752), handled by the tab's pill.
   "scroll-to-latest-output": {
