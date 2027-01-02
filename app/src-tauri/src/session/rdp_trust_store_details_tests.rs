@@ -145,3 +145,49 @@ fn an_unreadable_details_file_never_affects_trust() {
         assert_eq!(store.certs_for(HOST), vec![cert(FP_A, None, None)]);
     }
 }
+
+/// #10126: Undo of a forget on Settings ▸ Trusted hosts puts the exact
+/// certificates back, with their subject and original trusted-on date.
+#[test]
+fn restore_certs_puts_forgotten_certificates_back_with_their_details() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
+    let store = RdpTrustStore::open(dir.clone()).with_clock(fixed_now);
+    store.remember_cert(HOST, FP_A, Some(SUBJECT));
+    store.remember(HOST, FP_B);
+    let before = store.certs_for(HOST);
+    assert!(store.forget_host(HOST));
+    assert_eq!(store.lookup(HOST, FP_A), TrustLookup::Unknown);
+
+    let store = store.with_clock(|| "2027-01-02T00:00:00Z".to_string());
+    assert!(store.restore_certs(HOST, &before));
+    assert_eq!(store.certs_for(HOST), before);
+
+    let reopened = RdpTrustStore::open(dir);
+    assert_eq!(reopened.certs_for(HOST), before);
+}
+
+/// #10126: restoring adds only missing certificates and keeps the details of
+/// one trusted already.
+#[test]
+fn restore_certs_adds_only_missing_certificates() {
+    let store = RdpTrustStore::in_memory().with_clock(fixed_now);
+    store.remember_cert(HOST, FP_A, Some(SUBJECT));
+    store.remember(HOST, FP_B);
+    assert!(store.forget_fingerprint(HOST, FP_B));
+
+    assert!(store.restore_certs(HOST, &[cert(FP_B, None, None)]));
+    assert_eq!(
+        store.certs_for(HOST),
+        vec![
+            cert(FP_A, Some(SUBJECT), Some("2026-12-25T10:00:00Z")),
+            cert(FP_B, None, None),
+        ]
+    );
+    assert!(!store.restore_certs(HOST, &[cert(FP_A, Some("CN=other"), None)]));
+    assert_eq!(
+        store.certs_for(HOST)[0],
+        cert(FP_A, Some(SUBJECT), Some("2026-12-25T10:00:00Z"))
+    );
+    assert!(!store.restore_certs(HOST, &[]));
+}

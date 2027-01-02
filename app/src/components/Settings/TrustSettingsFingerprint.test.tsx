@@ -1,7 +1,7 @@
 /**
  * The Settings lists of remembered SSH host keys and RDP certificates show each
  * fingerprint in full (#6704), with the same never-truncated box as the trust
- * prompts (#6699). A user revoking one of several keys for a host compares the
+ * prompts (#6699). A user forgetting one of several keys for a host compares the
  * values, and a cut that falls on a group boundary looks complete. These tests
  * pin that:
  *
@@ -9,7 +9,7 @@
  * - no style that could clip it (ellipsis, `overflow: hidden/auto/scroll`,
  *   `nowrap`, a line clamp) applies to a fingerprint element, in either
  *   stylesheet or inline, and it no longer uses `settings-panel__file-path`;
- * - the revoke button sits outside the fingerprint box.
+ * - the copy and forget buttons sit outside the fingerprint box.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
@@ -30,7 +30,7 @@ vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
   return {
     ...actual,
-    toast: { success: vi.fn(), error: vi.fn() },
+    toast: { success: vi.fn(), error: vi.fn(), failure: vi.fn(), info: vi.fn() },
   };
 });
 
@@ -137,15 +137,20 @@ describe("Settings trust lists show fingerprints in full (#6704)", () => {
   );
 
   it.each(KINDS)(
-    "keeps the revoke button outside the fingerprint box ($kind)",
+    "keeps the copy and forget buttons outside the fingerprint box ($kind)",
     async ({ kind, Component, values }) => {
       await renderKind(kind, Component, values);
       for (const b of boxes(kind)) {
         const row = b.closest("li")!;
-        const revoke = row.querySelector("button")!;
-        expect(revoke).not.toBeNull();
-        expect(revoke.getAttribute("aria-label")).toContain(b.textContent!);
-        expect(b.contains(revoke)).toBe(false);
+        const buttons = [...row.querySelectorAll("button")];
+        expect(buttons.map((x) => x.getAttribute("aria-label")?.split(" ")[0])).toEqual([
+          "Copy",
+          "Forget",
+        ]);
+        for (const button of buttons) {
+          expect(button.getAttribute("aria-label")).toContain(b.textContent!);
+          expect(b.contains(button)).toBe(false);
+        }
       }
     }
   );

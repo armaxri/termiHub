@@ -14,7 +14,7 @@ vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
   return {
     ...actual,
-    toast: { success: vi.fn(), error: vi.fn() },
+    toast: { success: vi.fn(), error: vi.fn(), failure: vi.fn(), info: vi.fn() },
   };
 });
 
@@ -101,11 +101,11 @@ describe("SshTrustSettings", () => {
     expect(container.textContent).toContain("other:2222");
   });
 
-  it("revokes a single fingerprint and removes it from the list", async () => {
+  it("forgets a single fingerprint and removes it from the list", async () => {
     setup([{ host: "server.example:22", fingerprints: ["SHA256:AA/BB", "SHA256:CC/DD"] }]);
     await render();
 
-    await click(buttonByLabel("Revoke host key SHA256:AA/BB for server.example:22"));
+    await click(buttonByLabel("Forget host key SHA256:AA/BB for server.example:22"));
 
     expect(mockedInvoke).toHaveBeenCalledWith("ssh_trust_forget", {
       host: "server.example:22",
@@ -119,7 +119,7 @@ describe("SshTrustSettings", () => {
     setup([{ host: "server.example:22", fingerprints: ["SHA256:AA/BB"] }]);
     await render();
 
-    await click(buttonByLabel("Revoke host key SHA256:AA/BB for server.example:22"));
+    await click(buttonByLabel("Forget host key SHA256:AA/BB for server.example:22"));
 
     expect(container.querySelectorAll('[data-testid="ssh-trust-host"]')).toHaveLength(0);
     expect(query("ssh-trust-empty")).not.toBeNull();
@@ -150,7 +150,7 @@ describe("SshTrustSettings", () => {
     const note = query("ssh-trust-known-hosts-note")?.textContent ?? "";
     expect(note).toContain("~/.ssh/known_hosts");
     expect(note).toContain("not listed here");
-    // Revoking here leaves the file alone; the prompt can replace a key in it (#8252).
+    // Forgetting here leaves the file alone; the prompt can replace a key in it (#8252).
     expect(note).toContain("changes only termiHub’s own list");
     expect(note).toContain("host-key prompt offers to replace it");
     expect(note).not.toContain("does not edit that file");

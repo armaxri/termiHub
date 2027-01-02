@@ -26,7 +26,7 @@ const SRC = fileURLToPath(new URL("../..", import.meta.url));
 const ALLOWED: Record<string, string> = {
   "components/ui/FingerprintFact.tsx": "the shared fact itself",
   "components/Settings/TrustedIdentityList.tsx":
-    "a list row with a revoke action per key; draws the same glyph (#8648)",
+    "a list row with a forget action per key; draws the same glyph and copy button (#8648, #10126)",
 };
 
 /** The surfaces that show a host-key fingerprint as a fact (#9320). */
@@ -64,6 +64,12 @@ describe("fingerprints render through FingerprintFact (#9320)", () => {
   it("every allow-listed surface still draws the fingerprint glyph", () => {
     for (const rel of Object.keys(ALLOWED)) {
       expect(read(rel), rel).toMatch(/<FingerprintGlyph\b/);
+    }
+  });
+
+  it("every allow-listed surface copies through the shared copy button (#10126)", () => {
+    for (const rel of Object.keys(ALLOWED)) {
+      expect(read(rel), rel).toMatch(/<FingerprintCopyButton\b/);
     }
   });
 
