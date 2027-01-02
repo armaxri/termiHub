@@ -1,17 +1,27 @@
 import { createElement, useCallback } from "react";
 import { Pause, Play } from "lucide-react";
 import type { BulkRowMenuItemsProps } from "@/components/Sidebar/BulkRowMenuItems";
-import { bulkRunItem, type BulkLeftCause } from "@/components/Sidebar/bulkRunItems";
+import {
+  bulkRunItem,
+  type BulkLeftCause,
+  type BulkLeftWait,
+} from "@/components/Sidebar/bulkRunItems";
 import { StopIcon } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { ListSelection } from "@/hooks/useListSelection";
 import { t } from "@/i18n/catalog";
+import type { RemoteAgentDefinition } from "@/types/connection";
 import type { HttpMonitorState } from "@/types/network";
 import { hostChoice } from "@/utils/hostChoice";
 import { monitorServiceState } from "@/utils/serviceState";
 import type { MonitorFolders, MonitorListRow } from "./monitorFolders";
 import { MONITOR_GROUP } from "./monitorFolders";
-import { monitorRunActions, type MonitorRunControl } from "./monitorRow";
+import {
+  monitorOfflineAgent,
+  monitorRunActions,
+  monitorStartHeldBack,
+  type MonitorRunControl,
+} from "./monitorRow";
 
 // The bulk menu's test id stem, one literal so the testid catalog sees it.
 const monitorBulkTestIdPrefix = "monitor-bulk";
@@ -21,6 +31,8 @@ export interface MonitorBulkSources {
   selection: ListSelection<MonitorListRow>;
   /** Every monitor shown, for the selection's states. */
   monitors: readonly HttpMonitorState[];
+  /** The remote agents, for which monitors wait for theirs to connect (#10225). */
+  agents: readonly Pick<RemoteAgentDefinition, "id" | "name" | "connectionState">[];
   /** What a row's run control does, per control. */
   runs: Record<MonitorRunControl, (id: string) => unknown>;
   folderTree: MonitorFolders;
@@ -30,22 +42,34 @@ export interface MonitorBulkSources {
   removeOne: (id: string) => void;
 }
 
-/** Whether a monitor can do `control` now, where it runs. */
-const can = (control: MonitorRunControl) => (monitor: HttpMonitorState) =>
-  monitorRunActions(monitor, hostChoice(monitor.config.host))[control];
+type Agents = MonitorBulkSources["agents"];
+
+/**
+ * Whether a monitor can do `control` now, where it runs: not Start one its
+ * offline agent would refuse again (#10225), as its row's Start (#10222).
+ */
+const can = (control: MonitorRunControl, agents: Agents) => (monitor: HttpMonitorState) =>
+  monitorRunActions(monitor, hostChoice(monitor.config.host), monitorOfflineAgent(monitor, agents))[
+    control
+  ];
 
 /**
  * Why a monitor can't do `control`, when it is not simply in that state
  * already (#9969): one termiHub cannot read where it runs must be set up
- * again before it can start; one that stops is stopping; one that is paused
- * is already paused.
+ * again before it can start; one its agent refused waits for that agent to
+ * connect (#10225); one that stops is stopping; one that is paused is already
+ * paused.
  */
 const whyNot =
-  (control: MonitorRunControl) =>
-  (monitor: HttpMonitorState): BulkLeftCause | null => {
+  (control: MonitorRunControl, agents: Agents) =>
+  (monitor: HttpMonitorState): BulkLeftCause | BulkLeftWait | null => {
     const state = monitorServiceState(monitor);
     if (state === "stopping") return "stopping";
     if (control === "resume") {
+      const agent = monitorOfflineAgent(monitor, agents);
+      if (agent !== undefined && monitorStartHeldBack(monitor, agent)) {
+        return { cause: "agentOffline", agent };
+      }
       const halted = state === "stopped" || state === "error";
       return halted && hostChoice(monitor.config.host).kind === "unreadable" ? "setUpAgain" : null;
     }
@@ -63,6 +87,7 @@ const whyNot =
 export function useMonitorBulk({
   selection,
   monitors,
+  agents,
   runs,
   folderTree,
   removeMany,
@@ -113,8 +138,8 @@ export function useMonitorBulk({
           bulkRunItem({
             id: "start",
             items: chosen,
-            acts: can("resume"),
-            whyNot: whyNot("resume"),
+            acts: can("resume", agents),
+            whyNot: whyNot("resume", agents),
             icon: icon(Play),
             run: runEach("resume"),
             noneReason: t("service.bulk.noneStopped"),
@@ -122,8 +147,8 @@ export function useMonitorBulk({
           bulkRunItem({
             id: "pause",
             items: chosen,
-            acts: can("pause"),
-            whyNot: whyNot("pause"),
+            acts: can("pause", agents),
+            whyNot: whyNot("pause", agents),
             icon: icon(Pause),
             run: runEach("pause"),
             noneReason: t("service.bulk.noneRunning"),
@@ -131,8 +156,8 @@ export function useMonitorBulk({
           bulkRunItem({
             id: "stop",
             items: chosen,
-            acts: can("stop"),
-            whyNot: whyNot("stop"),
+            acts: can("stop", agents),
+            whyNot: whyNot("stop", agents),
             icon: createElement(StopIcon, { size: ICON_SIZE.sm }),
             run: runEach("stop"),
             noneReason: t("service.bulk.noneRunning"),
@@ -151,7 +176,7 @@ export function useMonitorBulk({
         testIdPrefix: monitorBulkTestIdPrefix,
       };
     },
-    [bulkCountOf, monitorsOf, folderTree, targetsFor, clear, remove, runEach]
+    [bulkCountOf, monitorsOf, agents, folderTree, targetsFor, clear, remove, runEach]
   );
 
   /**
@@ -163,17 +188,17 @@ export function useMonitorBulk({
     (id: string): boolean => {
       if (bulkCountOf(id) === 0) return false;
       const chosen = monitorsOf(id);
-      const startable = chosen.filter(can("resume"));
+      const startable = chosen.filter(can("resume", agents));
       if (startable.length > 0) {
         runEach("resume")(startable);
         return true;
       }
-      const stoppable = chosen.filter(can("stop"));
+      const stoppable = chosen.filter(can("stop", agents));
       if (stoppable.length === 0) return false;
       runEach("stop")(stoppable);
       return true;
     },
-    [bulkCountOf, monitorsOf, runEach]
+    [bulkCountOf, monitorsOf, agents, runEach]
   );
 
   return { remove, bulkOf, runSelection };

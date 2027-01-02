@@ -2130,6 +2130,14 @@ const en = {
   "service.bulk.chooseConnection.one": "1 needs an SSH connection chosen",
   "service.bulk.chooseConnection": "{count} need an SSH connection chosen",
   "service.bulk.chooseConnection.all": "All of them need an SSH connection chosen",
+  // Rows left out because their agent is not connected (#10225): the agent by
+  // name when they all wait for one, else theirs.
+  "service.bulk.agentOffline.one": "1 waits for {agent} to connect",
+  "service.bulk.agentOffline": "{count} wait for {agent} to connect",
+  "service.bulk.agentOffline.all": "All of them wait for {agent} to connect",
+  "service.bulk.agentsOffline.one": "1 waits for its agent to connect",
+  "service.bulk.agentsOffline": "{count} wait for their agents to connect",
+  "service.bulk.agentsOffline.all": "All of them wait for their agents to connect",
   "service.bulk.stopping.one": "1 is stopping",
   "service.bulk.stopping": "{count} are stopping",
   "service.bulk.stopping.all": "All of them are stopping",
