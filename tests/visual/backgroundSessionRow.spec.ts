@@ -35,6 +35,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "./visualTest";
 
+import { parkPointer } from "./parkPointer";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
@@ -335,7 +336,7 @@ for (const width of WIDTHS) {
       await row.hover();
       await settle(page);
       const hovered: ShownRowAction[] = await page.evaluate(shownRowActions, index);
-      await page.mouse.move(0, 0);
+      await parkPointer(page);
       await row.evaluate((el) => (el as HTMLElement).focus());
       await page.keyboard.press("Shift");
       await settle(page);
@@ -408,7 +409,7 @@ for (const theme of ["dark", "light"]) {
     page,
   }) => {
     await boot(page, theme, "default");
-    await page.mouse.move(0, 0);
+    await parkPointer(page);
     await settle(page);
     await page.locator(tid("sidebar")).screenshot({ path: join(DIR, `marks--rest--${theme}.png`) });
     const running = await page.evaluate(markTone, "bg-running");

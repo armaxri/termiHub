@@ -19,6 +19,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "./visualTest";
 
+import { parkPointer } from "./parkPointer";
 import { contrastRatio } from "../../app/src/themes/contrast";
 import { VISUAL_SESSION_ID } from "./harness/interactionIds";
 import type { VisualScenario } from "./harness/mockBackend";
@@ -579,7 +580,7 @@ for (const theme of THEMES) {
       });
       const toast = page.locator("[data-sonner-toast]").first();
       await expect(toast).toBeVisible();
-      await page.mouse.move(5, 5);
+      await parkPointer(page);
       await page.waitForTimeout(500);
       const toastColors = await toast.evaluate((el) => {
         const s = (q: string) => el.querySelector(q)!;

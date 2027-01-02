@@ -22,6 +22,7 @@ import { join } from "node:path";
 
 import { expect, test } from "./visualTest";
 
+import { parkPointer } from "./parkPointer";
 import { middleEllipsisProblems } from "./middleEllipsisAudit";
 import { SCREENS } from "./surfaces";
 
@@ -271,7 +272,7 @@ test("the file browser header keeps long paths legible and its actions on one ro
     await expect
       .soft(fold, `${theme}: "…" hover background`)
       .not.toHaveCSS("background-color", restBg);
-    await page.mouse.move(0, 0);
+    await parkPointer(page);
 
     // #6396: a hovered root marker changes colour alike, icon or "C:" text.
     const hoveredRoot = async (cellId: string) => {
@@ -285,7 +286,7 @@ test("the file browser header keeps long paths legible and its actions on one ro
         await new Promise((r) => setTimeout(r, 400));
         return getComputedStyle(el.querySelector("svg") ?? el).color;
       });
-      await page.mouse.move(0, 0);
+      await parkPointer(page);
       return color;
     };
     expect

@@ -17,6 +17,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "./visualTest";
 
+import { parkPointer } from "./parkPointer";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
 
@@ -257,7 +258,7 @@ test.describe("compact settings strip at 800x600", () => {
     await page.locator(MORE).click();
     const row = page.locator(`[data-testid=settings-more-category-${last}]`);
     await expect(row).toHaveAttribute("aria-checked", "true");
-    await page.mouse.move(0, 0);
+    await parkPointer(page);
     const other = page.locator(`[data-testid=settings-more-category-${inMenu[0]}]`);
     const [rowBg, otherBg] = await Promise.all([
       row.evaluate((el) => getComputedStyle(el).backgroundColor),

@@ -17,6 +17,7 @@ import { join } from "node:path";
 
 import { expect, test, type Locator, type Page } from "./visualTest";
 
+import { parkPointer } from "./parkPointer";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
@@ -183,7 +184,7 @@ for (const t of THEMES) {
     await page.goto(`/tests/visual/harness/transfer-pane-paths.html?theme=${t.theme}`);
     const cell = page.locator("[data-testid=tpg-cell-short-local]");
     await cell.waitFor();
-    await page.mouse.move(0, 0);
+    await parkPointer(page);
     await settle(page);
     const row = cell.locator(".transfer-pane__row.ui-row--selected");
     await expect(row).toHaveCount(1);
