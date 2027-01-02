@@ -324,6 +324,25 @@ for (const viewport of WINDOWS) {
           await expect(page.locator(id("file-editor-save-with-sudo"))).toBeVisible();
           await expect(page.locator(id("file-editor-save"))).toHaveCount(0);
         }
+        if (state === "stacked") {
+          // A save the editor can't run is never offered on a dropped link (#10119).
+          await expect(page.locator(id("file-editor-save-with-sudo"))).toHaveAttribute(
+            "aria-disabled",
+            "true"
+          );
+        }
+        if (state === "read-only") {
+          await expect(page.locator(id("file-editor-save-with-sudo"))).not.toHaveAttribute(
+            "aria-disabled",
+            "true"
+          );
+        }
+        if (state === "reconnecting" || state === "ended") {
+          await expect(page.locator(id("file-editor-save"))).toHaveAttribute(
+            "aria-disabled",
+            "true"
+          );
+        }
         if (state === "read-only-copy" || state === "encoding") {
           // Off with its reason, never an enabled Save the app would refuse.
           await expect(page.locator(id("file-editor-save"))).toHaveAttribute(
