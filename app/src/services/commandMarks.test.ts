@@ -467,6 +467,63 @@ describe("CommandMarkTracker (real xterm)", () => {
       expect(nav.jumpToNextPrompt()).toBe(false);
     });
 
+    describe("from a given command (#10231)", () => {
+      it("goes to the command before or after the one given, not the viewport's", async () => {
+        await fillCommands(8); // command prompts 0..21, the active prompt at 24
+        const at = (line: number) => nav.commandAtLine(line)!;
+        expect(nav.hasCommandBefore(at(9))).toBe(true);
+        expect(nav.jumpFromCommand(at(9), "previous")).toBe(true);
+        expect(viewportY()).toBe(6);
+        expect(nav.jumpFromCommand(at(3), "next")).toBe(true);
+        expect(viewportY()).toBe(6);
+        expect(nav.jumpFromCommand(at(0), "next")).toBe(true);
+        expect(viewportY()).toBe(3);
+      });
+
+      it("has nothing before the first command or after the last one", async () => {
+        await fillCommands(8);
+        const first = nav.commandAtLine(0)!;
+        const last = nav.commandAtLine(21)!;
+        expect(nav.hasCommandBefore(first)).toBe(false);
+        expect(nav.jumpFromCommand(first, "previous")).toBe(false);
+        // The active prompt below the last command ran nothing, so it is no
+        // "next command".
+        expect(nav.hasCommandAfter(last)).toBe(false);
+        expect(nav.jumpFromCommand(last, "next")).toBe(false);
+        expect(nav.hasCommandAfter(first)).toBe(true);
+        expect(nav.hasCommandBefore(last)).toBe(true);
+      });
+
+      it("skips empty Enters, which ran no command", async () => {
+        await write(term, cycle("echo a", "a\r\n", 0)); // rows 0-1
+        await write(term, `${A}$ ${B}\r\n${D(0)}`); // row 2: empty Enter
+        await write(term, cycle("echo b", "b\r\n", 0)); // rows 3-4
+        const first = nav.commandAtLine(0)!;
+        const second = nav.commandAtLine(3)!;
+        const spy = vi.spyOn(view, "scrollToLine");
+        expect(nav.jumpFromCommand(second, "previous")).toBe(true);
+        expect(spy).toHaveBeenLastCalledWith(0);
+        expect(nav.jumpFromCommand(first, "next")).toBe(true);
+        expect(spy).toHaveBeenLastCalledWith(3);
+      });
+
+      it("continues from the landed command on the next key press", async () => {
+        await fillCommands(8);
+        expect(nav.jumpFromCommand(nav.commandAtLine(9)!, "previous")).toBe(true);
+        expect(viewportY()).toBe(6);
+        expect(nav.jumpToPreviousPrompt()).toBe(true);
+        expect(viewportY()).toBe(3);
+      });
+
+      it("does nothing for a command that went stale", async () => {
+        await fillCommands(3);
+        const first = nav.commandAtLine(0)!;
+        nav.reset();
+        expect(nav.hasCommandAfter(first)).toBe(false);
+        expect(nav.jumpFromCommand(first, "next")).toBe(false);
+      });
+    });
+
     it("flashes the target prompt row and clears the highlight", async () => {
       const spy = vi.spyOn(term, "registerDecoration");
       await fillCommands(4);
