@@ -85,6 +85,7 @@ describe("gear menu Help group (#6900)", () => {
       "settings-menu-docs",
       "settings-menu-release-notes",
       "settings-menu-log-viewer",
+      "settings-menu-crash-reports",
       "settings-menu-export-diagnostics",
       "settings-menu-report-problem",
       "settings-menu-about",
@@ -141,6 +142,16 @@ describe("gear menu Help group (#6900)", () => {
       item("settings-menu-log-viewer")!.click();
     });
     expect(openLogViewerTab).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens this computer's crash reports from the Help group (#10198)", async () => {
+    useDiagnosticsDialogStore.setState({ viewedLocalReports: false });
+    await openSettingsMenu();
+    expect(item("settings-menu-crash-reports")?.textContent).toContain("Crash reports…");
+    await act(async () => {
+      item("settings-menu-crash-reports")!.click();
+    });
+    expect(useDiagnosticsDialogStore.getState().viewedLocalReports).toBe(true);
   });
 
   it("opens Export diagnostics from the Help group (#7020)", async () => {
