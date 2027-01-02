@@ -1140,7 +1140,12 @@ export interface Commands {
     result: FileListPage;
   };
   session_logging_start: {
-    args: { sessionId: string; path: undefined | string; timestamps: undefined | boolean };
+    args: {
+      sessionId: string;
+      path: undefined | string;
+      timestamps: undefined | boolean;
+      name: undefined | string;
+    };
     result: string;
   };
   session_logging_status: { args: { sessionId: string }; result: null | SessionLogStatus };

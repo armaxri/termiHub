@@ -75,7 +75,15 @@ pub struct SessionLogConfig {
     /// When `true`, each output line is prefixed with `[<timestamp>] `.
     pub timestamps: bool,
     /// When `true`, an existing file is appended to; otherwise it is truncated.
+    /// Ignored when [`create_new`](Self::create_new) is set.
     pub append: bool,
+    /// When `true`, an existing file is never opened (#10232): the transcript
+    /// is created new, and when `path` is taken `-2`, `-3`, … is inserted
+    /// before the extension until a free name is found. The name actually used
+    /// is [`SessionLogger::path`]. Default transcripts use this so two sessions
+    /// never write into one file; a path the user chose keeps
+    /// [`append`](Self::append).
+    pub create_new: bool,
     /// Roll the active file to `<name>.1` once it exceeds this many bytes.
     pub max_bytes: u64,
 }
@@ -87,10 +95,25 @@ impl SessionLogConfig {
             path: path.into(),
             timestamps,
             append: true,
+            create_new: false,
             max_bytes: DEFAULT_MAX_FILE_BYTES,
         }
     }
+
+    /// Build a config for a new transcript of its own at `path` or, when that
+    /// is taken, at the first free `-2`, `-3`, … variant of it (#10232).
+    pub fn new_file(path: impl Into<PathBuf>, timestamps: bool) -> Self {
+        Self {
+            append: false,
+            create_new: true,
+            ..Self::new(path, timestamps)
+        }
+    }
 }
+
+/// How many numbered variants [`SessionLogConfig::create_new`] tries before it
+/// gives up.
+const MAX_NUMBERED_VARIANTS: u32 = 10_000;
 
 /// A per-session output-to-file sink.
 ///
@@ -125,18 +148,22 @@ impl SessionLogger {
             }
         }
 
-        let mut opts = private_open_options();
-        if config.append {
-            opts.append(true);
+        let (file, path) = if config.create_new {
+            create_unique(&config.path)?
         } else {
-            opts.truncate(true);
-        }
-        let file = opts.open(&config.path)?;
+            let mut opts = private_open_options();
+            if config.append {
+                opts.append(true);
+            } else {
+                opts.truncate(true);
+            }
+            (opts.open(&config.path)?, config.path)
+        };
         let bytes_written = file.metadata().map(|m| m.len()).unwrap_or(0);
 
         Ok(Self {
             writer: BufWriter::new(file),
-            path: config.path,
+            path,
             timestamps: config.timestamps,
             max_bytes: config.max_bytes.max(1),
             // A freshly appended-to file that does not end in a newline is still
@@ -276,6 +303,49 @@ fn private_open_options() -> OpenOptions {
     opts
 }
 
+/// Create a new file at `path` or at its first free numbered variant
+/// (`name-2.log`, `name-3.log`, …), never opening a file that exists (#10232).
+///
+/// Creation is atomic (`create_new`), so two loggers racing for one name each
+/// get a file of their own.
+fn create_unique(path: &Path) -> io::Result<(File, PathBuf)> {
+    for n in 1..=MAX_NUMBERED_VARIANTS {
+        let candidate = numbered_path(path, n);
+        let mut opts = private_open_options();
+        opts.create_new(true);
+        match opts.open(&candidate) {
+            Ok(file) => return Ok((file, candidate)),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        format!(
+            "no free transcript name beside {} after {MAX_NUMBERED_VARIANTS} tries",
+            path.display()
+        ),
+    ))
+}
+
+/// The `n`th candidate name for `path`: `path` itself for `1`, otherwise `-n`
+/// inserted before the extension (`bash-20261225-120000.log` →
+/// `bash-20261225-120000-2.log`; an extension-less path gains a `-n` suffix).
+fn numbered_path(path: &Path, n: u32) -> PathBuf {
+    if n <= 1 {
+        return path.to_path_buf();
+    }
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let name = match path.extension() {
+        Some(ext) => format!("{stem}-{n}.{}", ext.to_string_lossy()),
+        None => format!("{stem}-{n}"),
+    };
+    path.with_file_name(name)
+}
+
 /// Create `dir` and any missing parents, each new folder owner-only on Unix.
 fn create_private_dir_all(dir: &Path) -> io::Result<()> {
     let mut builder = fs::DirBuilder::new();
@@ -338,7 +408,12 @@ pub fn sanitize_connection_name(name: &str) -> String {
         .collect();
     out = out.trim_matches(|c| c == '_' || c == '.').to_string();
     if out.len() > 64 {
-        out.truncate(64);
+        // Cut on a character boundary: a tab name may be any text (#10232).
+        let mut end = 64;
+        while !out.is_char_boundary(end) {
+            end -= 1;
+        }
+        out.truncate(end);
     }
     if out.is_empty() {
         "session".to_string()
@@ -674,6 +749,61 @@ mod tests {
         assert_eq!(
             default_log_filename("Serial: /dev/tty", "20260725-140302"),
             "Serial___dev_tty-20260725-140302.log"
+        );
+    }
+
+    #[test]
+    fn sanitize_connection_name_cuts_long_names_on_a_char_boundary() {
+        // 63 ASCII bytes then a two-byte "ü": byte 64 falls inside it.
+        let name = format!("{}ü-tail", "a".repeat(63));
+        assert_eq!(sanitize_connection_name(&name), "a".repeat(63));
+    }
+
+    #[test]
+    fn new_file_never_shares_a_taken_name() {
+        // #10232: two sessions that start logging in the same second build the
+        // same default name; each must get a file of its own.
+        let dir = temp_dir();
+        let path = dir.join("bash-20261225-120000.log");
+        let mut first =
+            SessionLogger::open(SessionLogConfig::new_file(&path, false), fixed_clock("T"))
+                .unwrap();
+        let mut second =
+            SessionLogger::open(SessionLogConfig::new_file(&path, false), fixed_clock("T"))
+                .unwrap();
+        assert_eq!(first.path(), path);
+        assert_eq!(second.path(), dir.join("bash-20261225-120000-2.log"));
+        first.write(b"one\n").unwrap();
+        second.write(b"two\n").unwrap();
+        assert_eq!(fs::read(first.path()).unwrap(), b"one\n");
+        assert_eq!(fs::read(second.path()).unwrap(), b"two\n");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn new_file_leaves_an_existing_file_alone() {
+        let dir = temp_dir();
+        let path = dir.join("api-20261225-120000.log");
+        fs::write(&path, b"another session\n").unwrap();
+        fs::write(dir.join("api-20261225-120000-2.log"), b"and another\n").unwrap();
+        let mut logger =
+            SessionLogger::open(SessionLogConfig::new_file(&path, false), fixed_clock("T"))
+                .unwrap();
+        logger.write(b"mine\n").unwrap();
+        assert_eq!(logger.path(), dir.join("api-20261225-120000-3.log"));
+        assert_eq!(fs::read(&path).unwrap(), b"another session\n");
+        assert_eq!(fs::read(logger.path()).unwrap(), b"mine\n");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn numbered_path_inserts_the_number_before_the_extension() {
+        let p = Path::new("/tmp/a-1.log");
+        assert_eq!(numbered_path(p, 1), PathBuf::from("/tmp/a-1.log"));
+        assert_eq!(numbered_path(p, 2), PathBuf::from("/tmp/a-1-2.log"));
+        assert_eq!(
+            numbered_path(Path::new("/tmp/no-ext"), 3),
+            PathBuf::from("/tmp/no-ext-3")
         );
     }
 }

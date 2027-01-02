@@ -10,6 +10,10 @@ import { createRoot } from "react-dom/client";
 import { toast } from "@/components/ui";
 import { sessionLoggingStart, sessionLoggingStatus, sessionLoggingStop } from "@/services/api";
 import { useAppStore } from "@/store/appStore";
+import { setConnectionsViewForTest } from "@/store/connectionsBridge";
+import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
+import type { SavedConnection } from "@/types/connection";
+import type { TerminalTab } from "@/types/terminal";
 import { useSessionLoggingStore } from "@/store/sessionLoggingState";
 import { formatTimeOfDay } from "@/utils/formatters";
 import { showFileInFolder } from "@/utils/showFileInFolder";
@@ -29,6 +33,10 @@ vi.mock("@/services/api", () => ({
   sessionLoggingStart: vi.fn(),
   sessionLoggingStop: vi.fn(),
   sessionLoggingStatus: vi.fn(),
+}));
+vi.mock("@/store/layoutSelectors", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/store/layoutSelectors")>()),
+  getAllTabsAcrossGroupTrees: vi.fn(() => []),
 }));
 vi.mock("@/utils/showFileInFolder", () => ({ showFileInFolder: vi.fn() }));
 // One editor per file, in any window (#9257): covered in openEditorFileCallers.test.ts.
@@ -70,6 +78,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   useSessionLoggingStore.setState({ sessions: new Set(), info: new Map() });
   useAppStore.setState({ tabTerminalOptions: {} });
+  vi.mocked(getAllTabsAcrossGroupTrees).mockReturnValue([]);
+  setConnectionsViewForTest({ folders: [], connections: [] });
 });
 
 describe("starting and stopping (#8816)", () => {
@@ -134,14 +144,59 @@ describe("timestamps follow the tab's option (#10113)", () => {
   it("starts a manual log without timestamps by default, as a connection does", async () => {
     vi.mocked(sessionLoggingStart).mockResolvedValue(PATH);
     await startSessionLogging("s1", { tabId: "t1" });
-    expect(sessionLoggingStart).toHaveBeenCalledWith("s1", undefined, false);
+    expect(sessionLoggingStart).toHaveBeenCalledWith("s1", undefined, false, undefined);
   });
 
   it("stamps each line when the tab's Timestamp each line is on", async () => {
     vi.mocked(sessionLoggingStart).mockResolvedValue(PATH);
     useAppStore.setState({ tabTerminalOptions: { t1: { logTimestamps: true } } });
     await startSessionLogging("s1", { tabId: "t1" });
-    expect(sessionLoggingStart).toHaveBeenCalledWith("s1", undefined, true);
+    expect(sessionLoggingStart).toHaveBeenCalledWith("s1", undefined, true, undefined);
+  });
+});
+
+describe("the transcript is named after the terminal (#10232)", () => {
+  function tabOf(connectionId: string): TerminalTab {
+    return { id: "t1", connectionId } as TerminalTab;
+  }
+
+  function saved(id: string, name: string): SavedConnection {
+    return { id, name, config: { type: "local", config: {} } } as unknown as SavedConnection;
+  }
+
+  it("passes the tab's title, the name after a rename", async () => {
+    vi.mocked(sessionLoggingStart).mockResolvedValue(PATH);
+    await startSessionLogging("s1", { tabId: "t1", name: "api" });
+    expect(sessionLoggingStart).toHaveBeenCalledWith("s1", undefined, false, "api");
+  });
+
+  it("falls back to the saved connection's name when the tab has no title", async () => {
+    vi.mocked(sessionLoggingStart).mockResolvedValue(PATH);
+    vi.mocked(getAllTabsAcrossGroupTrees).mockReturnValue([tabOf("c1")]);
+    setConnectionsViewForTest({ folders: [], connections: [saved("c1", "Production database")] });
+    await startSessionLogging("s1", { tabId: "t1", name: "  " });
+    expect(sessionLoggingStart).toHaveBeenCalledWith("s1", undefined, false, "Production database");
+  });
+
+  it("leaves the name to the backend when neither is known", async () => {
+    vi.mocked(sessionLoggingStart).mockResolvedValue(PATH);
+    vi.mocked(getAllTabsAcrossGroupTrees).mockReturnValue([tabOf("gone")]);
+    await startSessionLogging("s1", { tabId: "t1" });
+    expect(sessionLoggingStart).toHaveBeenCalledWith("s1", undefined, false, undefined);
+  });
+
+  it("keeps two sessions' transcripts apart in the chip and the toasts", async () => {
+    // The backend gives each session its own file, "-2" on a clash.
+    const other = "/logs/sessions/web-20261225-120000-2.log";
+    vi.mocked(sessionLoggingStart).mockResolvedValueOnce(PATH).mockResolvedValueOnce(other);
+    await startSessionLogging("s1", { name: "web" });
+    await startSessionLogging("s2", { name: "web" });
+    const info = useSessionLoggingStore.getState().info;
+    expect(info.get("s1")?.path).toBe(PATH);
+    expect(info.get("s2")?.path).toBe(other);
+    expect(vi.mocked(toast.success).mock.calls[1][0]).toBe(
+      "Logging this session to “web-20261225-120000-2.log”"
+    );
   });
 });
 

@@ -1524,12 +1524,13 @@ describe("api pass-through wrappers (#2975)", () => {
     it("sessionLoggingStart forwards args and returns the transcript path", async () => {
       mockedInvoke.mockResolvedValue("/logs/session.log");
 
-      const result = await sessionLoggingStart("s-1", "/logs/session.log", true);
+      const result = await sessionLoggingStart("s-1", "/logs/session.log", true, "api");
 
       expect(mockedInvoke).toHaveBeenCalledWith("session_logging_start", {
         sessionId: "s-1",
         path: "/logs/session.log",
         timestamps: true,
+        name: "api",
       });
       expect(result).toBe("/logs/session.log");
     });

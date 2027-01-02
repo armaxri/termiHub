@@ -816,10 +816,12 @@ that a command printed, so treat it like the session itself.
   settings. Each connect then starts a new transcript, and the tab is marked as for a manual log.
   If the automatic start fails, a notice says why and offers **Retry**. **Timestamp each line**
   adds the time to each line, in manual and automatic logs alike.
-- **Where it goes** — new transcripts are named `<connection>-<YYYYMMDD-HHMMSS>.log` and saved in
-  the `sessions` folder of the log folder (see
-  [Logs and troubleshooting](logs-and-troubleshooting.md#the-persistent-log-file)). A transcript
-  that grows past 50 MB is moved to `<name>.1.log` and a new file is started, so one session uses
+- **Where it goes** — new transcripts are named `<tab>-<YYYYMMDD-HHMMSS>.log` after the tab's
+  title (or, without one, the saved connection's name) and saved in the `sessions` folder of the
+  log folder (see
+  [Logs and troubleshooting](logs-and-troubleshooting.md#the-persistent-log-file)). Every session
+  gets a file of its own: when a name is taken, `-2`, `-3`, … is added. A transcript that grows
+  past 50 MB is moved to `<name>.1.log` and a new file is started, so one session uses
   at most about 100 MB.
 - **Who can read it** — on macOS and Linux only your user account can read the transcripts and
   the `sessions` folder. On Windows they have the access rules of your user profile folder.

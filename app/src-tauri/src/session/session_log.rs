@@ -3,8 +3,9 @@
 //! The core [`SessionLogger`](termihub_core::output::session_log::SessionLogger)
 //! is date-library free and takes an injected clock. This module supplies the
 //! desktop wiring: a `chrono`-based clock for per-line timestamps and the
-//! default transcript location (`<connection>-<timestamp>.log` beside the app
-//! diagnostics log), plus the retention sweep of that default folder (#7761).
+//! default transcript location (`<name>-<timestamp>.log` beside the app
+//! diagnostics log, named after the tab, #10232), plus the retention sweep of
+//! that default folder (#7761).
 //!
 //! Retention applies only to the default `sessions` folder: a transcript the
 //! user saved to a path of their own choosing is never deleted.
@@ -32,27 +33,39 @@ pub fn desktop_clock() -> Clock {
 ///
 /// Callers that write into it make it owner-only first with
 /// [`ensure_private_dir`](termihub_core::output::session_log::ensure_private_dir)
-/// (#7761); see [`default_session_log_path`].
+/// (#7761); see [`default_session_log_path_in`].
 pub fn default_session_log_dir() -> Option<PathBuf> {
     file_log::log_dir().map(|d| d.join("sessions"))
 }
 
-/// Build the default transcript path for a session titled `title`.
+/// The name a default transcript is called after (#10232): what the user sees
+/// for the terminal, the tab's title (or, without one, the saved connection's
+/// name) as the frontend sends it, else the session's built title
+/// ("bash", "SSH: user@host").
+pub fn transcript_title<'a>(requested: Option<&'a str>, built_title: &'a str) -> &'a str {
+    requested
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .unwrap_or(built_title)
+}
+
+/// Build the default transcript path in `dir` for a session called `name`.
 ///
-/// Yields `<default dir>/<sanitized-title>-<YYYYMMDD-HHMMSS>.log`. `None` when
-/// the platform log directory cannot be resolved.
+/// Yields `<dir>/<sanitized-name>-<YYYYMMDD-HHMMSS>.log`. The stamp is only
+/// to the second, so the path may be taken: open it with
+/// [`SessionLogConfig::new_file`](termihub_core::output::session_log::SessionLogConfig::new_file),
+/// which adds `-2`, `-3`, … rather than share a file (#10232).
 ///
-/// Also makes sure the default folder exists and, on Unix, is `0700`: a
-/// folder an older build created with the umask default is tightened (#7761).
-/// A failure there is logged and does not stop logging; opening the
-/// transcript reports any real problem.
-pub fn default_session_log_path(title: &str) -> Option<PathBuf> {
-    let dir = default_session_log_dir()?;
-    if let Err(e) = ensure_private_dir(&dir) {
+/// Also makes sure `dir` exists and, on Unix, is `0700`: a folder an older
+/// build created with the umask default is tightened (#7761). A failure there
+/// is logged and does not stop logging; opening the transcript reports any
+/// real problem.
+pub fn default_session_log_path_in(dir: &Path, name: &str) -> PathBuf {
+    if let Err(e) = ensure_private_dir(dir) {
         warn!(path = %dir.display(), error = %e, "could not make the session-log folder private");
     }
     let stamp = Local::now().format("%Y%m%d-%H%M%S").to_string();
-    Some(dir.join(default_log_filename(title, &stamp)))
+    dir.join(default_log_filename(name, &stamp))
 }
 
 /// The retention policy the settings ask for: Settings ▸ Terminal ▸ Session
@@ -167,5 +180,30 @@ mod tests {
         prune_session_log_dir(dir.path(), &policy, std::slice::from_ref(&active));
         assert!(active.exists());
         assert!(!old.exists());
+    }
+
+    #[test]
+    fn the_tab_title_names_the_transcript() {
+        assert_eq!(transcript_title(Some("api"), "bash"), "api");
+        assert_eq!(transcript_title(Some("  db  "), "bash"), "db");
+    }
+
+    #[test]
+    fn a_blank_or_missing_name_falls_back_to_the_built_title() {
+        assert_eq!(
+            transcript_title(None, "SSH: ana@10.0.0.5"),
+            "SSH: ana@10.0.0.5"
+        );
+        assert_eq!(transcript_title(Some("   "), "bash"), "bash");
+    }
+
+    #[test]
+    fn the_default_path_is_the_sanitized_name_and_a_stamp() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = default_session_log_path_in(dir.path(), "Production database");
+        let file = path.file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(path.parent(), Some(dir.path()));
+        assert!(file.starts_with("Production_database-"), "{file}");
+        assert!(file.ends_with(".log"), "{file}");
     }
 }

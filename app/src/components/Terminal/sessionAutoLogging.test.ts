@@ -8,6 +8,8 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { toast } from "@/components/ui";
 import { sessionLoggingStart } from "@/services/api";
 import { useAppStore } from "@/store/appStore";
+import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
+import type { TerminalTab } from "@/types/terminal";
 import { useSessionLoggingStore } from "@/store/sessionLoggingState";
 import { pushSessionLogging } from "./sessionAutoLogging";
 import { sessionLogToastId } from "./sessionLoggingActions";
@@ -19,6 +21,10 @@ vi.mock("@/services/api", () => ({
   sessionLoggingStart: vi.fn(),
   sessionLoggingStop: vi.fn(),
   sessionLoggingStatus: vi.fn(),
+}));
+vi.mock("@/store/layoutSelectors", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/store/layoutSelectors")>()),
+  getAllTabsAcrossGroupTrees: vi.fn(() => []),
 }));
 vi.mock("@/utils/frontendLog", () => ({
   frontendLog: vi.fn(),
@@ -42,7 +48,7 @@ describe("pushSessionLogging (#1960, #10113)", () => {
   it("starts quietly with the connection's timestamp option and marks the tab", async () => {
     vi.mocked(sessionLoggingStart).mockResolvedValue(PATH);
     await pushSessionLogging("t1", "s1");
-    expect(sessionLoggingStart).toHaveBeenCalledWith("s1", undefined, true);
+    expect(sessionLoggingStart).toHaveBeenCalledWith("s1", undefined, true, undefined);
     expect(useSessionLoggingStore.getState().info.get("s1")?.path).toBe(PATH);
     // The tab mark names the automatic log; no toast for a start the user did not ask for.
     expect(toast.success).not.toHaveBeenCalled();
@@ -62,7 +68,16 @@ describe("pushSessionLogging (#1960, #10113)", () => {
     vi.mocked(sessionLoggingStart).mockResolvedValueOnce(PATH);
     spec.retry?.();
     await vi.waitFor(() => expect(useSessionLoggingStore.getState().sessions.has("s1")).toBe(true));
-    expect(sessionLoggingStart).toHaveBeenLastCalledWith("s1", undefined, true);
+    expect(sessionLoggingStart).toHaveBeenLastCalledWith("s1", undefined, true, undefined);
+  });
+
+  it("names the transcript after the tab's current title (#10232)", async () => {
+    vi.mocked(sessionLoggingStart).mockResolvedValue("/logs/sessions/db-20261225-120000.log");
+    vi.mocked(getAllTabsAcrossGroupTrees).mockReturnValueOnce([
+      { id: "t1", title: "db" } as TerminalTab,
+    ]);
+    await pushSessionLogging("t1", "s1");
+    expect(sessionLoggingStart).toHaveBeenCalledWith("s1", undefined, true, "db");
   });
 
   it("does nothing for a connection that does not log", async () => {

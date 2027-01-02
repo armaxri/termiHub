@@ -1039,17 +1039,19 @@ export async function sendHeldInitialCommand(sessionId: SessionId): Promise<bool
 /**
  * Start writing a session's output to a file (#1960).
  *
- * When `path` is omitted the backend picks a default
- * `<connection>-<timestamp>.log` under the platform log directory. When
- * `timestamps` is true each line is prefixed with a wall-clock stamp. Resolves
- * to the transcript path actually used.
+ * When `path` is omitted the backend creates a new `<name>-<timestamp>.log`
+ * under the platform log directory, named after `name` (the tab's title), or
+ * the session's built title without it, and never shared with another session
+ * (#10232). When `timestamps` is true each line is prefixed with a wall-clock
+ * stamp. Resolves to the transcript path actually used.
  */
 export async function sessionLoggingStart(
   sessionId: SessionId,
   path?: string,
-  timestamps?: boolean
+  timestamps?: boolean,
+  name?: string
 ): Promise<string> {
-  return await invoke<string>("session_logging_start", { sessionId, path, timestamps });
+  return await invoke<string>("session_logging_start", { sessionId, path, timestamps, name });
 }
 
 /**

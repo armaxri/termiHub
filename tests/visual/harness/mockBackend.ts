@@ -1775,8 +1775,11 @@ function activitySince(activity: unknown, since: number): unknown {
 const sessionLogs = new Map<string, string>();
 
 /** Like the backend: the transcript a session's log is written to. */
-function sessionLogPath(): string {
-  return `/Users/me/Library/Logs/termiHub/sessions/Local Shell-20261225-12000${sessionLogs.size}.log`;
+/** Named after the tab like the backend (#10232): spaces become `_`. */
+function sessionLogPath(name: unknown): string {
+  const base = (typeof name === "string" && name.trim()) || "Local Shell";
+  const safe = base.trim().replace(/[\\/:*?"<>|\s]/g, "_");
+  return `/Users/me/Library/Logs/termiHub/sessions/${safe}-20261225-12000${sessionLogs.size}.log`;
 }
 
 /** Answer one IPC command. Unknown commands resolve to `null` and are recorded. */
@@ -1972,7 +1975,7 @@ export function handleCommand(cmd: string, args: Args): unknown {
     case "session_logging_start": {
       if (scenario.sessionLogStartError) throw new Error(scenario.sessionLogStartError);
       const sid = String(args?.sessionId);
-      if (!sessionLogs.has(sid)) sessionLogs.set(sid, sessionLogPath());
+      if (!sessionLogs.has(sid)) sessionLogs.set(sid, sessionLogPath(args?.name));
       return sessionLogs.get(sid);
     }
     case "session_logging_stop": {

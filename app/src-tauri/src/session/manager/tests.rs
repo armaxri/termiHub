@@ -3980,6 +3980,9 @@ mod direct_local_exit;
 /// terminal content (#1570, #4007).
 mod log_secrecy;
 
+/// Default transcripts are named after the tab and never shared (#10232).
+mod session_log_names;
+
 // ── tab close cancels the connect's OTP prompt (#3437) ─────────────────
 
 mod ki_prompt_owner {
