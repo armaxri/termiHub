@@ -29,6 +29,22 @@ def test_windows_uses_get_clipboard(monkeypatch):
     assert calls[0][0] == "powershell"
 
 
+def test_windows_drops_the_newline_powershell_prints(monkeypatch):
+    # Get-Clipboard ends its output with a line terminator the clipboard does
+    # not hold; an exact compare of a copied path failed on it (Windows nightly).
+    monkeypatch.setattr(
+        clipboard_mod, "_run_capture", lambda _cmd: "/uploads/denied.csv\r\n"
+    )
+    assert read_os_clipboard(system="Windows") == "/uploads/denied.csv"
+    monkeypatch.setattr(clipboard_mod, "_run_capture", lambda _cmd: "a\nb\n")
+    assert read_os_clipboard(system="Windows") == "a\nb"
+
+
+def test_windows_keeps_a_failed_read_as_none(monkeypatch):
+    monkeypatch.setattr(clipboard_mod, "_run_capture", lambda _cmd: None)
+    assert read_os_clipboard(system="Windows") is None
+
+
 def test_linux_falls_back_from_xclip_to_xsel(monkeypatch):
     calls = []
 

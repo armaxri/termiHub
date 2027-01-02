@@ -28,7 +28,8 @@ def read_os_clipboard(*, system: Optional[str] = None) -> Optional[str]:
 
     - **macOS**: ``pbpaste``.
     - **Linux**: ``xclip`` then ``xsel`` (whichever is installed).
-    - **Windows**: PowerShell ``Get-Clipboard``.
+    - **Windows**: PowerShell ``Get-Clipboard``, without the newline it prints
+      after the text.
 
     ``system`` is injectable for tests; it defaults to :func:`platform.system`.
     """
@@ -42,8 +43,26 @@ def read_os_clipboard(*, system: Optional[str] = None) -> Optional[str]:
                 return out
         return None
     if system == "Windows":
-        return _run_capture(["powershell", "-NoProfile", "-Command", "Get-Clipboard"])
+        out = _run_capture(["powershell", "-NoProfile", "-Command", "Get-Clipboard"])
+        return _drop_line_terminator(out)
     return None
+
+
+def _drop_line_terminator(out: Optional[str]) -> Optional[str]:
+    """``out`` without the one line terminator PowerShell prints after it.
+
+    ``Get-Clipboard`` writes the clipboard text as output lines, so stdout
+    always ends in a newline the clipboard does not hold: a copied
+    ``/uploads/a.csv`` read back as ``/uploads/a.csv\n`` and failed an exact
+    compare on the Windows nightly. Only that one terminator is dropped.
+    """
+    if out is None:
+        return None
+    if out.endswith("\r\n"):
+        return out[:-2]
+    if out.endswith("\n") or out.endswith("\r"):
+        return out[:-1]
+    return out
 
 
 def pasteboard_change_count(*, system: Optional[str] = None, pasteboard=None) -> Optional[int]:
