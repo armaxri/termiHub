@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { useFlatRovingNav, type FlatRovingItemProps } from "@/hooks/useFlatRovingNav";
 import { isFocusLost } from "@/utils/focusGuard";
+import { isContextMenuShortcut, openContextMenuFromKeyboard } from "@/utils/contextMenuKey";
 import {
   captureNeighborFocus,
   rescueFocusAfterRemoval,
@@ -11,7 +12,7 @@ import {
 const ROW = "[data-roving-index]";
 
 /** The keyboard props one transfer row spreads, see {@link useTransferRowsKeyboard}. */
-export type TransferRowNavProps = Omit<FlatRovingItemProps<HTMLDivElement>, "aria-keyshortcuts">;
+export type TransferRowNavProps = FlatRovingItemProps<HTMLDivElement>;
 
 /** What {@link useTransferRowsKeyboard} gives the list. */
 export interface TransferRowsKeyboard {
@@ -38,11 +39,29 @@ interface Watched {
 /**
  * A row's own controls in their order: its buttons and the failure reason when
  * it takes focus — never those of a folder row's file rows nested inside it.
+ * The row menu's "…" is pointer-only (#10183): Shift+F10 is its keyboard path.
  */
 function rowControls(row: Element): HTMLElement[] {
   return Array.from(row.querySelectorAll<HTMLElement>("button, [tabindex]")).filter(
-    (el) => el !== row && el.closest(ROW) === row
+    (el) => el !== row && el.closest(ROW) === row && !el.hasAttribute("data-row-menu-button")
   );
+}
+
+/**
+ * Shift+F10 / the Menu key on a focused row (#10183): open the row's menu.
+ * The menu's trigger is the drawn row inside the tree item (a folder row's
+ * own, never one of its files'), so the key opens it there. Returns whether
+ * the key was the row's.
+ */
+function handleRowMenuKey(e: React.KeyboardEvent): boolean {
+  const target = e.target as HTMLElement;
+  if (!isContextMenuShortcut(e) || !target.matches?.(ROW)) return false;
+  const drawn = target.querySelector<HTMLElement>(':scope > [data-testid="transfer-row"]');
+  if (!drawn) return false;
+  e.preventDefault();
+  e.stopPropagation();
+  openContextMenuFromKeyboard(drawn);
+  return true;
 }
 
 /** Whether `e` carries a modifier: those chords are never the row's. */
@@ -164,7 +183,7 @@ export function useTransferRowsKeyboard<T>(
   const { onKeyDown: navKeyDown, getItemProps } = nav;
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      if (handleRowControlKey(e)) return;
+      if (handleRowMenuKey(e) || handleRowControlKey(e)) return;
       navKeyDown(e);
     },
     [navKeyDown]
@@ -172,9 +191,8 @@ export function useTransferRowsKeyboard<T>(
 
   const rowProps = useCallback(
     (index: number): TransferRowNavProps => {
-      // The rows offer no menu, rename or delete key to announce.
-      const { "aria-keyshortcuts": _keys, ...props } = getItemProps(index);
-      return props;
+      // A row's menu key is Shift+F10 (#10183); it has no rename or delete key.
+      return { ...getItemProps(index), "aria-keyshortcuts": "Shift+F10" };
     },
     [getItemProps]
   );

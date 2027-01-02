@@ -227,7 +227,8 @@ describe("transfer row menu (#10183)", () => {
     await render([failed()]);
 
     const entries = entriesByRightClick(drawnRow("report.pdf"));
-    expect(entries[0]).toBe("Retry");
+    // Retry stays, off with its reason: a permission error needs a fix first.
+    expect(entries[0]).toMatch(/^Retry/);
     expect(entries).toContain("Copy error");
     expect(entries[entries.length - 1]).toBe("Remove from list");
 

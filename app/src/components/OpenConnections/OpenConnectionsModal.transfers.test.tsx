@@ -24,6 +24,7 @@ import {
   installSessionLifecycleHarness,
 } from "@/test/sessionLifecycleRegionTestHarness";
 import { flushAsync } from "@/test/flushAsync";
+import { closeMenus, entriesByShiftF10, openMenuEntries, rightClick } from "@/test/rowMenuContract";
 
 const toastFailure = vi.fn();
 const transferCancel = vi.fn<(id: string) => Promise<boolean>>();
@@ -296,5 +297,23 @@ describe("OpenConnectionsModal — Transfers section (#9406)", () => {
     await renderModal([entry("landed", "completed"), entry("stopped", "cancelled")]);
 
     expect(section()).toBeNull();
+  });
+
+  it("gives its rows the Transfers panel's row menu, inside the dialog (#10183)", async () => {
+    await renderModal([entry("broken", "failed", { error: "Permission denied" })]);
+    const row = section()!.querySelector<HTMLElement>('[role="treeitem"][aria-level="1"]')!;
+    const drawn = row.querySelector<HTMLElement>('[data-testid="transfer-row"]')!;
+
+    rightClick(drawn);
+    const menu = document.querySelector<HTMLElement>('[data-testid="transfer-row-menu"]');
+    const entries = openMenuEntries();
+    // Portaled into the dialog, so its items take the pointer and focus.
+    expect(menu?.closest('[role="dialog"]')).not.toBeNull();
+    closeMenus();
+
+    expect(entries[0]).toMatch(/^Retry/);
+    expect(entries).toContain("Copy error");
+    expect(entries[entries.length - 1]).toBe("Remove from list");
+    expect(entriesByShiftF10(row)).toEqual(entries);
   });
 });

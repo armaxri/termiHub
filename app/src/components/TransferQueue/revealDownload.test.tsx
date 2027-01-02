@@ -218,7 +218,7 @@ describe("revealableUploadTarget (#10183)", () => {
 
   it("is the remote folder a finished folder upload wrote", () => {
     const group = { id: "g1", name: "site", destination: "/srv/site" };
-    expect(revealableUploadTarget(upload({ path: "/srv/site", group, id: "group:g1" }))).toEqual({
+    expect(revealableUploadTarget(upload({ path: "/srv/site", group }), true)).toEqual({
       sessionId: "sess-a",
       path: "/srv/site",
       kind: "dir",
