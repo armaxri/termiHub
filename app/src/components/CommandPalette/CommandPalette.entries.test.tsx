@@ -243,19 +243,112 @@ describe("CommandPalette", () => {
         ],
         embeddedServerStates: { web: { serverId: "web", status: "running", stats } },
       });
-      typeInto("release builds");
-      expect(keys()).toEqual(
-        expect.arrayContaining([
-          "command:stop-service-web",
-          "command:copy-address-service-web",
-          "command:activity-service-web",
-          "command:edit-service-web",
-        ])
-      );
       typeInto("edit service: release");
       expectActive("command:edit-service-web", "Release builds", "Edit");
       keydown("Enter");
       expect(openServerEditorTab).toHaveBeenCalledWith("web");
+    });
+
+    describe("one row per service, like a connection (#10108)", () => {
+      const stats = { bytesSent: 0, bytesReceived: 0, activeConnections: 0, totalConnections: 0 };
+      const serviceKeys = () => keys().filter((key) => key?.includes("-service-"));
+      const releaseBuilds = {
+        id: "web",
+        name: "Release builds",
+        serverType: "http" as const,
+        rootDirectory: "/srv",
+        bindHost: "127.0.0.1",
+        port: 8080,
+        autoStart: false,
+        readOnly: true,
+      };
+      const shopDatabase = {
+        id: "db",
+        name: "Shop database",
+        sshConnectionId: "c",
+        tunnelType: {
+          type: "dynamic" as const,
+          config: { localHost: "127.0.0.1", localPort: 1080 },
+        },
+        autoStart: false,
+        reconnectOnDisconnect: true,
+      };
+
+      it("lists a running service once; Enter runs its lead step", async () => {
+        const stopEmbeddedServer = vi.fn(() => Promise.resolve());
+        setStore({
+          stopEmbeddedServer,
+          tunnels: [],
+          tunnelStates: {},
+          embeddedServers: [releaseBuilds],
+          embeddedServerStates: { web: { serverId: "web", status: "running", stats } },
+        });
+        typeInto("release builds");
+        expect(serviceKeys()).toEqual(["command:stop-service-web"]);
+        expectActive("command:stop-service-web", "Release builds", "Stop");
+        keydown("Enter");
+        await act(async () => Promise.resolve());
+        expect(stopEmbeddedServer).toHaveBeenCalledWith("web");
+      });
+
+      it("lists a stopped service once; Enter starts it", () => {
+        const startTunnel = vi.fn(() => Promise.resolve());
+        setStore({
+          startTunnel,
+          tunnels: [shopDatabase],
+          tunnelStates: {},
+          embeddedServers: [],
+          embeddedServerStates: {},
+        });
+        typeInto("shop database");
+        expect(serviceKeys()).toEqual(["command:start-service-db"]);
+        keydown("Enter");
+        expect(startTunnel).toHaveBeenCalledWith("db");
+      });
+
+      it("says Alt+Enter on its row and lists its other actions there", () => {
+        const openServerEditorTab = vi.fn();
+        const stopEmbeddedServer = vi.fn(() => Promise.resolve());
+        setStore({
+          openServerEditorTab,
+          stopEmbeddedServer,
+          tunnels: [],
+          tunnelStates: {},
+          embeddedServers: [releaseBuilds],
+          embeddedServerStates: { web: { serverId: "web", status: "running", stats } },
+        });
+        typeInto("release builds");
+        const hint = document.querySelector(
+          '[data-testid="command-palette-another-command:stop-service-web"]'
+        );
+        expect(hint?.textContent).toContain("more actions");
+        keydown("Enter", { altKey: true });
+        expect(stopEmbeddedServer).not.toHaveBeenCalled();
+        expect(useAppStore.getState().commandPaletteOpen).toBe(true);
+        expect(serviceKeys()).toEqual([
+          "command:copy-address-service-web",
+          "command:activity-service-web",
+          "command:edit-service-web",
+        ]);
+        typeInto("edit");
+        keydown("Enter");
+        expect(openServerEditorTab).toHaveBeenCalledWith("web");
+      });
+
+      it("opens its other actions on Alt+click too", () => {
+        setStore({
+          tunnels: [shopDatabase],
+          tunnelStates: {},
+          embeddedServers: [],
+          embeddedServerStates: {},
+        });
+        typeInto("shop database");
+        const row = document.querySelector(
+          '[data-testid="command-palette-item-command:start-service-db"]'
+        ) as HTMLElement;
+        act(() => row.dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true })));
+        expect(serviceKeys()).toEqual(["command:activity-service-db", "command:edit-service-db"]);
+      });
     });
 
     it("makes a new one", () => {
