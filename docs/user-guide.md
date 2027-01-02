@@ -18,7 +18,7 @@ termiHub uses a VS Code-inspired three-column layout:
   </picture>
 </p>
 
-- **Activity Bar** — The narrow left column with icon buttons for the sidebar views: Connections, File browser, Recent sessions, Workspaces, Automations, Services (SSH tunnels and file servers), Network tools and Plugins. At the bottom, the **Log Viewer** button opens the live log, and the gear menu holds **Open settings**, **Customize layout…**, **Open connections** and **Updates**; under **Help**, **Open command palette…**, **Show keyboard shortcuts**, **Documentation**, **Release notes**, **Log viewer**, **Export diagnostics…**, **Report a problem…** and **About termiHub**; and **New window**, plus **Quit termiHub** on Windows and Linux. Click an active icon to toggle the sidebar; right-click the bar to hide or show views. When the window is too short for every icon (a small window, the Transfers panel open, a large interface size), the ones that do not fit move into **More views** (**…**) above the gear; the gear, Connections and the open view always stay in the bar.
+- **Activity Bar** — The narrow left column with icon buttons for the sidebar views: Connections, File browser, Recent sessions, Workspaces, Automations, Services (SSH tunnels and file servers), Network tools and Plugins. At the bottom, the **Log Viewer** button opens the live log, and the gear menu holds **Open settings**, **Customize layout…**, **Open connections** and **Updates**; under **Help**, **Open command palette…**, **Show keyboard shortcuts**, **Documentation**, **Release notes**, **Log viewer**, **Crash reports…**, **Export diagnostics…**, **Report a problem…** and **About termiHub**; and **New window**, plus **Quit termiHub** on Windows and Linux. Click an active icon to toggle the sidebar; right-click the bar to hide or show views. When the window is too short for every icon (a small window, the Transfers panel open, a large interface size), the ones that do not fit move into **More views** (**…**) above the gear; the gear, Connections and the open view always stay in the bar.
 - **Sidebar** — Shows the view selected in the Activity Bar. Drag its edge to resize it. In a narrow window it is drawn narrower so the terminal keeps about 40 columns; your width comes back when the window grows again. When even its narrowest width would leave the terminal less (a small window at a large interface size), the sidebar steps out of the row: click an Activity Bar icon to open that view as a panel over the terminal, and close it with Escape, a click outside it or the same icon. The sidebar toggle in the terminal toolbar says when this is the case. Your sidebar layout comes back as you left it when the window grows.
 - **Terminal View** — The main area with a tab bar, terminal content, toolbar (New terminal, Split, Close panel), and status bar. **+** opens the default shell; the **▾** beside it lists every installed shell, and on Windows each WSL distribution, and opens the one you pick.
 
@@ -952,9 +952,11 @@ the tabs: waiting in **Reopen your tabs from before the crash?** (Ask, and Alway
 tabs may have caused the crash, so termiHub asks before reopening them this once), or not
 reopened (Never). The prompt waits until an unlock or recovery dialog is closed, then lists the tabs against the
 connections that loaded; a tab whose connection is gone says **connection deleted**. **View report** opens the crash report, titled with its date and the version
-that crashed. **Settings → General → Crash reports** lists past reports the same way. A remote
-agent's crash reports are listed the same way from its **Crash reports…** (the connected agent's
-menu, or the command palette).
+that crashed. **Crash reports…** (the gear menu's **Help** group, or the command palette) lists
+every crash report termiHub keeps on this computer the same way. **Settings → General → Crash
+reports** lists the newest five, with **Show all** when there are more. A remote agent's crash
+reports are listed the same way from its **Crash reports…** (the connected agent's menu, or the
+command palette).
 
 ## Files
 

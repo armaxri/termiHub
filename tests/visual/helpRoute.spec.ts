@@ -167,6 +167,7 @@ for (const viewport of [
           "settings-menu-docs",
           "settings-menu-release-notes",
           "settings-menu-log-viewer",
+          "settings-menu-crash-reports",
           "settings-menu-export-diagnostics",
           "settings-menu-report-problem",
           "settings-menu-about",
