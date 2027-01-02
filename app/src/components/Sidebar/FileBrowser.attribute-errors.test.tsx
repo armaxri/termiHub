@@ -24,6 +24,7 @@ import type { FileEntry } from "@/types/connection";
 
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
+const toastInfo = vi.fn();
 
 vi.mock("@/components/ui/Toast", async () => {
   const actual =
@@ -33,7 +34,7 @@ vi.mock("@/components/ui/Toast", async () => {
     toast: {
       success: (...args: unknown[]) => toastSuccess(...args),
       error: (...args: unknown[]) => toastError(...args),
-      info: vi.fn(),
+      info: (...args: unknown[]) => toastInfo(...args),
       loading: vi.fn(),
       dismiss: vi.fn(),
     },
@@ -176,6 +177,7 @@ const listCalls = () => mockedInvoke.mock.calls.filter(([cmd]) => cmd === "sessi
 function expectShownFailure(command: string, title: string, message: string, dialogTestId: string) {
   expect(mockedInvoke.mock.calls.some(([cmd]) => cmd === command)).toBe(true);
   expect(toastSuccess).not.toHaveBeenCalled();
+  expect(toastInfo, "no Undo offer for a change that failed").not.toHaveBeenCalled();
   expect(toastError).toHaveBeenCalledTimes(1);
   const [shownTitle, opts] = toastError.mock.calls[0] as [string, { description?: string }];
   expect(shownTitle).toBe(title);
@@ -194,6 +196,7 @@ describe("FileBrowser — refused attribute operations on an SSH session (#5320)
     useAppStore.setState(useAppStore.getInitialState());
     toastSuccess.mockClear();
     toastError.mockClear();
+    toastInfo.mockClear();
     refusals = {};
     mockedInvoke.mockImplementation((cmd: string) => {
       if (cmd in refusals) return Promise.reject(refusals[cmd]);
@@ -331,8 +334,9 @@ describe("FileBrowser — refused attribute operations on an SSH session (#5320)
     await clickAndSettle("permissions-apply");
 
     expect(toastError).not.toHaveBeenCalled();
-    expect(toastSuccess).toHaveBeenCalledTimes(1);
-    expect(String(toastSuccess.mock.calls[0][0])).toContain("“passwd”");
+    // The success is the shared Undo toast (#10181).
+    expect(toastInfo).toHaveBeenCalledTimes(1);
+    expect(String(toastInfo.mock.calls[0][0])).toContain("Permissions of “passwd” changed to");
     expect(inBody("permissions-dialog")).toBeNull();
   });
 });

@@ -1,11 +1,12 @@
 /**
- * Undo for a move or rename in the file browsers (#9600): the result toast of
- * a drag-move, Cut and Paste, Move to… or rename offers Undo, and Cmd/Ctrl+Z
- * in the focused list undoes the last one (one level). Undo uses the same
- * calls as the operation itself: a move is moved back, a rename is renamed
- * back. Before anything moves, every item must still be where the operation
- * put it and its old place must still be free; otherwise Undo refuses and
- * says why, so it never replaces anything.
+ * Undo for a file change in the file browsers: a move or rename (#9600) and
+ * Change permissions or Change owner (#10181). The result toast offers Undo,
+ * and Cmd/Ctrl+Z in the focused list undoes the last one (one level). Undo
+ * uses the same calls as the operation itself: a move is moved back, a
+ * rename is renamed back, a chmod or chown sets the old mode or ids again.
+ * Before anything changes, every item must still be where the operation put
+ * it (and hold the mode or owner it set), and a move's old place must still
+ * be free; otherwise Undo refuses and says why, so it never replaces anything.
  *
  * Only operations that are a rename on one file system are offered: a move
  * within this computer's disk or within one session, and a rename. A move
@@ -16,8 +17,21 @@
  */
 
 import { toast } from "@/components/ui";
-import { localListDir, localRename, sessionListFiles, sessionRenameFile } from "@/services/api";
+import {
+  localListDir,
+  localRename,
+  localSetOwner,
+  localSetPermissions,
+  sessionListFiles,
+  sessionRenameFile,
+  sessionSetOwner,
+  sessionSetPermissions,
+} from "@/services/api";
 import type { FileEntry } from "@/types/connection";
+import type { FileOwner } from "@/types/generated/FileOwner";
+import { errorMessage } from "@/utils/errorMessage";
+import type { OwnerValue } from "@/utils/fileOwner";
+import { formatPermissionString, parsePermissionString } from "@/utils/filePermissions";
 import { foldFileName, localNamesIgnoreCase } from "@/utils/fileDragMove";
 import { quoteName } from "@/utils/joinWords";
 import { parentDir } from "@/utils/paths";
@@ -52,8 +66,38 @@ export interface OfferFileUndoOptions {
   id?: string | number;
 }
 
+/** An offered undo: where it runs, and whether it has run. */
+interface OfferedUndo {
+  place: FileUndoPlace;
+  used: boolean;
+  run: () => Promise<void>;
+}
+
 /** The last offered operation, for Cmd/Ctrl+Z (one level). */
-let last: { op: UndoableFileOp; used: boolean } | null = null;
+let last: OfferedUndo | null = null;
+
+/** Remember `run` as the last undo on `place` and raise the shared undo toast. */
+function offerUndo(
+  place: FileUndoPlace,
+  run: () => Promise<void>,
+  message: string,
+  id?: string | number
+): void {
+  const entry: OfferedUndo = { place, used: false, run };
+  last = entry;
+  showUndoToast(message, {
+    id,
+    testId: fileMoveUndoTestId,
+    onUndo: () => void runOnce(entry),
+  });
+}
+
+/** Run `entry`'s undo once, by the key or the toast's button, whichever comes first. */
+async function runOnce(entry: OfferedUndo): Promise<void> {
+  if (entry.used) return;
+  entry.used = true;
+  await entry.run();
+}
 
 const noun = (n: number) => (n === 1 ? "item" : "items");
 
@@ -117,13 +161,7 @@ export function offerFileUndo(
   options: OfferFileUndoOptions = {}
 ): boolean {
   if (!canOfferFileUndo(op.steps)) return false;
-  const entry = { op, used: false };
-  last = entry;
-  showUndoToast(message, {
-    id: options.id,
-    testId: fileMoveUndoTestId,
-    onUndo: () => void runUndo(entry),
-  });
+  offerUndo(op.place, () => runUndo(op), message, options.id);
   return true;
 }
 
@@ -141,13 +179,13 @@ export function offerRenameUndo(
 }
 
 /**
- * Undo the last offered move or rename on `place` (Cmd/Ctrl+Z in a focused
+ * Undo the last offered move, rename, permissions or owner change on `place` (Cmd/Ctrl+Z in a focused
  * list). Returns whether there was one to undo; it is undone once, by the
  * key or the toast's button, whichever comes first.
  */
 export function undoLastFileOp(place: FileUndoPlace): boolean {
-  if (!last || last.used || !samePlace(last.op.place, place)) return false;
-  void runUndo(last);
+  if (!last || last.used || !samePlace(last.place, place)) return false;
+  void runOnce(last);
   return true;
 }
 
@@ -214,11 +252,8 @@ export async function undoBlocker(op: UndoableFileOp): Promise<string | null> {
   return null;
 }
 
-/** Put `entry`'s items back once, then report what stayed. */
-async function runUndo(entry: { op: UndoableFileOp; used: boolean }): Promise<void> {
-  if (entry.used) return;
-  entry.used = true;
-  const { op } = entry;
+/** Put `op`'s items back, then report what stayed. */
+async function runUndo(op: UndoableFileOp): Promise<void> {
   const blocker = await undoBlocker(op);
   if (blocker) {
     toast.failure({ title: `Couldn't undo the ${op.kind}`, reason: blocker });
@@ -236,4 +271,150 @@ async function runUndo(entry: { op: UndoableFileOp; used: boolean }): Promise<vo
     title: `Couldn't move back ${failed.length} ${noun(failed.length)}`,
     reason: `${names.join(", ")} (${done.length} ${noun(done.length)} moved back)`,
   });
+}
+
+/** A chmod that can be put back (#10181): the full 12-bit mode before and after. */
+export interface PermissionsChange {
+  kind: "permissions";
+  before: number;
+  after: number;
+}
+
+/**
+ * A chown that can be put back (#10181): who owned the entry before, and
+ * what each side was set to (`null` kept that side).
+ */
+export interface OwnerChange {
+  kind: "owner";
+  before: FileOwner;
+  user: OwnerValue;
+  group: OwnerValue;
+}
+
+/** A Change permissions or Change owner on one entry that can be put back. */
+export interface UndoableAttributeOp {
+  place: FileUndoPlace;
+  path: string;
+  change: PermissionsChange | OwnerChange;
+  /** Runs once the old value is back, to re-list the folder. */
+  onUndone?: () => void;
+}
+
+/** Each changed side with the id it had before, `undefined` for a kept side. */
+function ownerRestore(change: OwnerChange): { uid?: number | null; gid?: number | null } {
+  return {
+    uid: change.user === null ? undefined : change.before.uid,
+    gid: change.group === null ? undefined : change.before.gid,
+  };
+}
+
+/**
+ * Whether a Change permissions or Change owner can be offered as undoable:
+ * something changed, the path is a plain one, and every changed side of an
+ * owner has a known old id to set back.
+ */
+export function canOfferAttributeUndo(op: UndoableAttributeOp): boolean {
+  if (isRawAddress(op.path)) return false;
+  const { change } = op;
+  if (change.kind === "permissions") return change.before !== change.after;
+  if (change.user === null && change.group === null) return false;
+  const { uid, gid } = ownerRestore(change);
+  return uid !== null && gid !== null;
+}
+
+/** "rw-r--r--" for a mode; "root / staff", "root" or "staff" for an owner change. */
+function attributeMessage(change: PermissionsChange | OwnerChange, name: string): string {
+  const quoted = quoteName(name);
+  if (change.kind === "permissions") {
+    return `Permissions of ${quoted} changed to ${formatPermissionString(change.after)}`;
+  }
+  if (change.user !== null && change.group !== null) {
+    return `Owner of ${quoted} changed to ${change.user} / ${change.group}`;
+  }
+  if (change.user !== null) return `Owner of ${quoted} changed to ${change.user}`;
+  return `Group of ${quoted} changed to ${change.group}`;
+}
+
+/** What the change is called in a failure: "permissions change" or "owner change". */
+const changeNoun = (change: PermissionsChange | OwnerChange) => `${change.kind} change`;
+
+/**
+ * Offer Undo for a Change permissions or Change owner of the entry `name`
+ * (#10181), in the same toast and on the same Cmd/Ctrl+Z as a move or
+ * rename. Nothing when {@link canOfferAttributeUndo} refuses it. Returns
+ * whether the toast was raised.
+ */
+export function offerAttributeUndo(op: UndoableAttributeOp, name: string): boolean {
+  if (!canOfferAttributeUndo(op)) return false;
+  offerUndo(op.place, () => runAttributeUndo(op), attributeMessage(op.change, name));
+  return true;
+}
+
+/** Whether one owner side holds the value it was set to (`null`: kept, any value). */
+function sideHolds(set: OwnerValue, id: number | null, name: string | null): boolean {
+  if (set === null) return true;
+  return typeof set === "number" ? id === set : name === set;
+}
+
+/**
+ * Why `op` cannot be put back, or `null` when the entry is still there and
+ * still holds the mode or owner the change set. A folder that cannot be
+ * listed (gone, or the session is disconnected) says so with its reason.
+ */
+export async function attributeUndoBlocker(op: UndoableAttributeOp): Promise<string | null> {
+  const dir = parentDir(op.path);
+  const name = baseName(op.path);
+  let entries: FileEntry[];
+  try {
+    entries =
+      op.place.kind === "local"
+        ? await localListDir(dir)
+        : await sessionListFiles(op.place.sessionId, dir);
+  } catch (err) {
+    return `Couldn't read ${displayAddress(dir)} to check ${quoteName(name)}: ${errorMessage(err)}`;
+  }
+  const entry = entries.find((e) => e.name === name);
+  if (!entry) return `${quoteName(name)} is no longer in ${displayAddress(dir)}`;
+  const { change } = op;
+  if (change.kind === "permissions") {
+    const now = entry.permissions ? parsePermissionString(entry.permissions) : null;
+    return now === change.after ? null : `The permissions of ${quoteName(name)} have changed since`;
+  }
+  const owner = entry.owner;
+  const holds =
+    !!owner &&
+    sideHolds(change.user, owner.uid, owner.user) &&
+    sideHolds(change.group, owner.gid, owner.group);
+  return holds ? null : `The owner of ${quoteName(name)} has changed since`;
+}
+
+/** Set the old mode or owner back on `op.place`. */
+function restoreAttribute(op: UndoableAttributeOp): Promise<void> {
+  const { place, path, change } = op;
+  if (change.kind === "permissions") {
+    return place.kind === "local"
+      ? localSetPermissions(path, change.before)
+      : sessionSetPermissions(place.sessionId, path, change.before);
+  }
+  const { uid, gid } = ownerRestore(change);
+  return place.kind === "local"
+    ? localSetOwner(path, uid ?? null, gid ?? null)
+    : sessionSetOwner(place.sessionId, path, uid ?? null, gid ?? null);
+}
+
+/** Put the old mode or owner back, or say why it stays. */
+async function runAttributeUndo(op: UndoableAttributeOp): Promise<void> {
+  const title = `Couldn't undo the ${changeNoun(op.change)}`;
+  const blocker = await attributeUndoBlocker(op);
+  if (blocker) {
+    toast.failure({ title, reason: blocker });
+    return;
+  }
+  try {
+    await restoreAttribute(op);
+  } catch (err) {
+    toast.failure({ title, reason: errorMessage(err) });
+    return;
+  }
+  op.onUndone?.();
 }

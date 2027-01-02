@@ -48,6 +48,8 @@ const STATES = {
   "permissions-special": "Change the mode of a setuid/setgid program: are the special bits shown?",
   "permissions-unknown": "Change the mode of a file with an ACL: is it clear why no bits are set?",
   owner: "Change a file's owner.",
+  "permissions-undo":
+    "Apply a new mode: does the notification say what changed and offer Undo, as a rename does?",
   symlink: "Create a symlink to a file.",
   "transfer-view": "Copy between this computer and a server: both sides listed side by side.",
   "delete-folder":
@@ -487,6 +489,17 @@ for (const win of CAPTURE_WINDOWS) {
         await page.locator(id("symlink-name")).fill("latest-report.pdf");
         await restPointer(page);
         await CAPTURES.shoot(page, "symlink", win, theme, DIALOG);
+        await page.locator(id("symlink-cancel")).click();
+
+        // Apply offers the shared file Undo toast, the same as a rename's (#10181).
+        await pickRowAction(page, LISTING_NAMES.setuid, "permissions");
+        await page.locator(id("permissions-octal")).fill("755");
+        await page.locator(id("permissions-apply")).click();
+        await expect(page.locator(DIALOG)).toHaveCount(0);
+        await expect(page.locator(id("file-move-undo"))).toContainText("changed to rwxr-xr-x");
+        await expect(page.locator(id("file-move-undo-undo"))).toBeVisible();
+        await restPointer(page);
+        await CAPTURES.shoot(page, "permissions-undo", win, theme, id("file-move-undo"));
       });
 
       test("delete confirms say what goes, that it is permanent, and where", async ({ page }) => {
