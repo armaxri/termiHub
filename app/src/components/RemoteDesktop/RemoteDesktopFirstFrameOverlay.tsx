@@ -24,8 +24,13 @@ interface RemoteDesktopFirstFrameOverlayProps {
   timedOut: boolean;
   /** Reconnect from scratch. */
   onRetry: () => void;
-  /** Open the saved connection's editor; omitted for an unsaved tab. */
+  /**
+   * Open the saved connection's editor, or a new one prefilled for an unsaved
+   * tab (#10235); omitted hides the action.
+   */
   onEditConnection?: () => void;
+  /** The edit action's words: Edit connection, or Edit as connection… (#10235). */
+  editConnectionLabel?: string;
   onCloseTab: () => void;
   /**
    * Stop waiting (#5836): ends the session, and the tab rests on the
@@ -99,6 +104,7 @@ export function RemoteDesktopFirstFrameOverlay({
   timedOut,
   onRetry,
   onEditConnection,
+  editConnectionLabel,
   onCloseTab,
   onAbort,
   isActive = false,
@@ -144,6 +150,7 @@ export function RemoteDesktopFirstFrameOverlay({
             <ConnectFailureActions
               onRetry={onRetry}
               onEdit={onEditConnection}
+              editLabel={editConnectionLabel}
               onClose={onCloseTab}
               testIds={{
                 retry: "remote-desktop-first-frame-retry",

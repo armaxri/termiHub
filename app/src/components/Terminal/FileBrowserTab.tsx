@@ -25,7 +25,13 @@ import {
 } from "@/utils/connectionErrorHints";
 import { CONNECTING_TIMEOUT_MS, connectTimeoutMessage } from "@/utils/connectTimeout";
 import { ABORTED_CONNECT_MESSAGE } from "@/store/reconnectHelpers";
-import { closeTabById, editConnectionForFailure } from "@/utils/connectFailureActions";
+import {
+  closeTabById,
+  editActionLabel,
+  editConnectionForFailure,
+  editSessionAsConnection,
+  offersEditAsConnection,
+} from "@/utils/connectFailureActions";
 import { openTransferViewOfTab, showFilesOfTab } from "@/utils/connectionFileActions";
 import { passwordReentryTarget, setTabPassword } from "@/utils/passwordReentry";
 import {
@@ -286,6 +292,8 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
   const handleOpenTransferView = useCallback(() => openTransferViewOfTab(tabId), [tabId]);
 
   const failureKind = failure?.kind ?? "other";
+  // A session never saved opens a new connection's editor, prefilled (#10235).
+  const editAsConnection = offersEditAsConnection({ viaAgent: false, connectionId, config });
   const handleEdit = useCallback(() => {
     if (connectionId) {
       editConnectionForFailure(
@@ -293,8 +301,10 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
         failureKind,
         backendFamilyFromSessionType(identity.sessionType)
       );
+    } else if (config) {
+      editSessionAsConnection(config, failureKind);
     }
-  }, [connectionId, failureKind, identity.sessionType]);
+  }, [connectionId, failureKind, identity.sessionType, config]);
 
   // A rejected password is re-entered inline, for this attempt only (#5377).
   const reentryTarget = useMemo(
@@ -417,7 +427,8 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
           startedAt={startedAt}
           isVisible={isVisible}
           onRetry={handleRetry}
-          onEdit={connectionId ? handleEdit : undefined}
+          onEdit={connectionId || editAsConnection ? handleEdit : undefined}
+          editLabel={editActionLabel(!!connectionId)}
           onClose={handleClose}
           reentry={reentry}
         />
@@ -438,6 +449,8 @@ interface FailureScreenProps {
   isVisible: boolean;
   onRetry: () => void;
   onEdit?: () => void;
+  /** The edit action's words: Edit connection, or Edit as connection… (#10235). */
+  editLabel: string;
   onClose: () => void;
   /**
    * Inline password re-entry after a rejected sign-in: its button is the
@@ -460,6 +473,7 @@ function FailureScreen({
   isVisible,
   onRetry,
   onEdit,
+  editLabel,
   onClose,
   reentry,
 }: FailureScreenProps) {
@@ -524,6 +538,7 @@ function FailureScreen({
         <ConnectFailureActions
           onRetry={isRetryableErrorKind(failure.kind) && !reentryFormOpen ? onRetry : undefined}
           onEdit={phase === "aborted" ? undefined : onEdit}
+          editLabel={editLabel}
           onClose={onClose}
           lead={authReentry?.openButton}
           retrySecondary={reentryShown}

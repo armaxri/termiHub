@@ -168,6 +168,8 @@ const en = {
   "connection.hint.dns":
     "The host name could not be resolved. Check its spelling, and your DNS or VPN settings.",
   "connection.action.edit": "Edit connection",
+  // A session never saved opens the editor as a new connection (#10235).
+  "connection.action.editAsConnection": "Edit as connection…",
   // A rejected key sign-in copies the key's authorized_keys line (#7075).
   "connection.action.copyPublicKey": "Copy public key",
   "connection.publicKey.copied":
@@ -961,8 +963,6 @@ const en = {
   "savedPasswords.saved.secret": "Saved",
   "savedPasswords.sudo.hintLocked":
     "Saved once the file is saved. You unlock saved passwords first.",
-  "savedPasswords.saveAsConnection.label": "Save password",
-  "savedPasswords.saveAsConnection.hint": "Saved with the connection.",
   "savedPasswords.editor.unlockToClearPassword":
     "Not saved — unlock saved passwords to remove the cleared password.",
   "savedPasswords.editor.unlockToRemovePassword":

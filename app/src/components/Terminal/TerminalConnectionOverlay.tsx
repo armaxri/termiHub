@@ -66,6 +66,8 @@ import {
 import { clock } from "@/utils/clock";
 import { terminalConnectPhase } from "@/utils/tabStatus";
 import {
+  editActionLabel,
+  editSessionAsConnection,
   focusRequestForFailure,
   focusRequestForHopFailure,
   jumpHostConnectFailure,
@@ -222,14 +224,25 @@ export function TerminalConnectionOverlay({
         : null,
     [jumpHostFailure, errorKind, error, connectionId, jumpHosts]
   );
+  // The tab's own config: an unsaved session's Edit as connection… starts
+  // the editor from it (#10235).
+  const tabConfig = useAppStore((s) => s.tabContent[tabId]?.config);
   // Edit connection and where a Ping host / Look up host step runs (#6878),
   // the same as on the session-end strips (#8496); `null`: no step can run.
-  const { canEdit, networkStepRunLocation: stepRunLocation } = terminalFailureSteps({
+  const {
+    canEdit: canEditSaved,
+    editAsConnection,
+    networkStepRunLocation: stepRunLocation,
+  } = terminalFailureSteps({
     sessionType,
     viaAgent,
     agentId,
     connectionId,
+    config: tabConfig,
   });
+  // A session never saved is edited as a new connection, in the same slot
+  // and with the same focus as Edit connection (#10235).
+  const canEdit = canEditSaved || editAsConnection;
   // The latest backend stage report for this tab's attempt (#5068).
   const progress = useTabConnectProgress(tabId);
 
@@ -304,15 +317,20 @@ export function TerminalConnectionOverlay({
   // unusable key, the serial port or container for a device failure (#5183,
   // #6589).
   // A failure at a jump host opens it on that hop's field instead (#8925).
+  // A session never saved opens a new connection's editor, prefilled (#10235).
   const handleEdit = useCallback(() => {
-    if (!connectionId) return;
+    const hopFocus = hopFailure && focusRequestForHopFailure(hopFailure);
+    if (!connectionId) {
+      if (tabConfig) editSessionAsConnection(tabConfig, errorKind, hopFocus);
+      return;
+    }
     openConnectionEditorTab(
       connectionId,
       undefined,
-      (hopFailure && focusRequestForHopFailure(hopFailure)) ??
-        focusRequestForFailure(errorKind, backendFamilyFromSessionType(sessionType))
+      hopFocus ?? focusRequestForFailure(errorKind, backendFamilyFromSessionType(sessionType))
     );
-  }, [connectionId, errorKind, sessionType, openConnectionEditorTab, hopFailure]);
+  }, [connectionId, errorKind, sessionType, openConnectionEditorTab, hopFailure, tabConfig]);
+  const editLabel = editActionLabel(canEditSaved);
 
   // Retry now (waiting-for-agent): stop parking on the agent and re-run the
   // spawn immediately. retryTerminalSpawn already clears the waiting flag.
@@ -396,7 +414,6 @@ export function TerminalConnectionOverlay({
   // Beside it, the one-step fix (#10127): install the key with the server's
   // password, as the editor's "Install on server…" does (#7076). Only for a
   // direct SSH connection saved as a connection: an agent's key is elsewhere.
-  const tabConfig = useAppStore((s) => s.tabContent[tabId]?.config);
   const tabConnectionId = useAppStore((s) => s.tabContent[tabId]?.connectionId);
   const installSettings =
     copyKeyPath !== "" &&
@@ -706,7 +723,7 @@ export function TerminalConnectionOverlay({
           onClick={handleEdit}
           data-testid="terminal-connection-edit-btn"
         >
-          {t("connection.action.edit")}
+          {editLabel}
         </Button>
       ) : serialHolder && phase !== "aborted" ? (
         // The port is open in another tab: going there is the fix, so it is
@@ -813,6 +830,7 @@ export function TerminalConnectionOverlay({
             retrySecondary={Boolean(reentryPrimary || offerStart || serialHolder || editPrimary)}
             afterRetry={failureAfterRetry}
             onEdit={canEdit && !editPrimary && phase !== "aborted" ? handleEdit : undefined}
+            editLabel={editLabel}
             onClose={handleCancel}
             testIds={{
               retry: "terminal-connection-retry-btn",

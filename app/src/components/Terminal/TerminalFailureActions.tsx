@@ -1,7 +1,8 @@
 /**
  * The failure actions of a terminal tab's session-end and reconnect strips
  * (#8496): the connect screen's {@link ConnectFailureActions} row, with the
- * same Edit connection and Ping host / Look up host for the same failure kind
+ * same Edit connection (Edit as connection… for a session never saved,
+ * #10235) and Ping host / Look up host for the same failure kind
  * ({@link terminalFailureSteps}). A strip has its own dismiss control, so it
  * shows no Close tab.
  */
@@ -18,7 +19,12 @@ import {
   backendFamilyFromSessionType,
   type ConnectionErrorKind,
 } from "@/utils/connectionErrorHints";
-import { editConnectionForFailure, terminalFailureSteps } from "@/utils/connectFailureActions";
+import {
+  editActionLabel,
+  editConnectionForFailure,
+  editSessionAsConnection,
+  terminalFailureSteps,
+} from "@/utils/connectFailureActions";
 import { ConnectFailureActions } from "./ConnectFailure";
 import { NetworkStepButton } from "./NetworkStepButton";
 
@@ -77,18 +83,21 @@ export function TerminalFailureActions({
   const identity = connectionIdentityForTabId(tabId);
   const connectionId = savedConnectionIdForTabId(tabId);
   const sessionType = identity?.sessionType ?? "";
+  const config = useAppStore((s) => s.tabContent[tabId]?.config);
   const steps = terminalFailureSteps({
     sessionType,
     viaAgent: identity?.viaAgent ?? false,
     agentId: identity?.agentId,
     connectionId,
+    config,
   });
   const { networkStepRunLocation } = steps;
   // The agent definition an agent session was opened from (#9506).
   const agentId = identity?.viaAgent ? identity.agentId : undefined;
   const definitionId =
     editAgentDefinition && agentId ? agentDefinitionIdForTabId(tabId) : undefined;
-  const canEdit = steps.canEdit || definitionId !== undefined;
+  const canEditSaved = steps.canEdit || definitionId !== undefined;
+  const canEdit = canEditSaved || steps.editAsConnection;
   // The editor opens on the field the failure most likely needs fixed (#5183).
   const handleEdit = useCallback(() => {
     const focus = focusRequestFor(editFields);
@@ -96,13 +105,26 @@ export function TerminalFailureActions({
       useAppStore.getState().openAgentDefinitionEditorTab(agentId, definitionId, undefined, focus);
       return;
     }
-    if (!connectionId) return;
+    if (!connectionId) {
+      // A session never saved is edited as a new connection (#10235).
+      if (steps.editAsConnection && config) editSessionAsConnection(config, kind, focus);
+      return;
+    }
     if (focus) {
       useAppStore.getState().openConnectionEditorTab(connectionId, undefined, focus);
       return;
     }
     editConnectionForFailure(connectionId, kind, backendFamilyFromSessionType(sessionType));
-  }, [agentId, definitionId, connectionId, kind, sessionType, editFields]);
+  }, [
+    agentId,
+    definitionId,
+    connectionId,
+    kind,
+    sessionType,
+    editFields,
+    steps.editAsConnection,
+    config,
+  ]);
   return (
     <ConnectFailureActions
       lead={lead}
@@ -121,6 +143,7 @@ export function TerminalFailureActions({
         )
       }
       onEdit={offerEdit && canEdit ? handleEdit : undefined}
+      editLabel={editActionLabel(canEditSaved)}
       testIds={{ retry: testIds.retry, edit: testIds.edit }}
     />
   );

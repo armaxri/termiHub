@@ -99,6 +99,7 @@ describe("TerminalConnectionOverlay — SSH failures (#6589)", () => {
       terminalWaitingForAgent: {},
       terminalRetryCounters: {},
       terminalReattaching: {},
+      tabContent: {},
       openConnectionEditorTab,
     });
   });
@@ -172,6 +173,38 @@ describe("TerminalConnectionOverlay — SSH failures (#6589)", () => {
     renderFailure("key-missing", KEY_MISSING, { keyPath: "~/.ssh/id_work" });
     expect(query("terminal-connection-edit-btn")).toBeNull();
     expect(query("terminal-connection-retry-btn")!.className).toContain("primary");
+  });
+
+  // #10235: a failed quick connect is fixed in the real editor, prefilled.
+  it("offers Edit as connection… for an unsaved session, opening the editor prefilled", () => {
+    const config = {
+      type: "ssh",
+      config: { host: "db.internal", port: 22, authMethod: "key", keyPath: "~/.ssh/id_work" },
+    };
+    useAppStore.setState({
+      tabContent: {
+        [TAB_ID]: {
+          id: TAB_ID,
+          sessionId: null,
+          title: "db.internal",
+          connectionType: "ssh",
+          contentType: "terminal",
+          config: { ...config, config: { ...config.config, password: "typed" } },
+        },
+      },
+    });
+    renderFailure("key-missing", KEY_MISSING, { keyPath: "~/.ssh/id_work" });
+    const edit = query("terminal-connection-edit-btn")!;
+    expect(edit.textContent).toBe("Edit as connection…");
+    // The key path is the fix, so it leads, as Edit connection does (#7900).
+    expect(edit.className).toContain("primary");
+    act(() => edit.click());
+    expect(openConnectionEditorTab).toHaveBeenCalledTimes(1);
+    const [id, folderId, focus, prefill] = openConnectionEditorTab.mock.calls[0];
+    expect(id).toBe("new");
+    expect(folderId).toBeNull();
+    expect(focus.field).toBe("keyPath");
+    expect(prefill).toEqual(config);
   });
 
   it("says no SSH algorithm is shared and keeps russh's lists behind Details", () => {

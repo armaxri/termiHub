@@ -931,8 +931,12 @@ Open the **Recent sessions** view in the Activity Bar.
   click only selects it. **Right-click** for Connect, Connect in new panel, Pin to top / Unpin,
   **Save as connection…**, Copy connection string and Remove from history. Use the search field
   to filter the list.
-- **Save as connection…** creates a saved connection from the entry with a name, folder and
-  icon. The history entry stays and is marked **Saved**.
+- **Save as connection…** opens the connection editor, filled in from the entry (type, host,
+  port, user, sign-in method and key path). Saving it creates the connection; the history entry
+  stays and is marked **Saved**.
+- A failed connect of a session that was never saved (a quick connect or a history entry) offers
+  **Edit as connection…** beside **Retry**. It opens the same filled-in editor on the field that
+  most likely needs fixing.
 - Identical connections share one entry. Passwords are never stored in the history.
 - **Clear history…** in the view's **…** menu removes every entry, after asking first.
 - **Settings → Sessions** turns recording off (**Auto-save sessions to history**), sets the

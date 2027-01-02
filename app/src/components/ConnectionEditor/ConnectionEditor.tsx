@@ -421,12 +421,13 @@ interface ConnectionEditorDraft {
  * The selector of a field the editor can go to: a schema field by its key
  * (`field-host`), a jump-host hop field by its own test id
  * (`jump-host-host-0`, #8885), the shared-credential picker by
- * `credentialRef` (the password prompt's Edit connection, #9754).
+ * `credentialRef` (the password prompt's Edit connection, #9754). A key path
+ * field is the key picker's input (`field-keyPath-key-path-input`, #10235).
  */
 function fieldSelector(key: string): string {
   if (isHopFieldKey(key)) return `[data-testid="${key}"]`;
   if (key === CREDENTIAL_REF_FIELD) return `[data-testid="named-credential-select"]`;
-  return `[data-testid="field-${key}"]`;
+  return `[data-testid="field-${key}"], [data-testid="field-${key}-key-path-input"]`;
 }
 /**
  * Its row in the sidebar shows the shared just-saved mark (#8029), keyed by the
@@ -434,6 +435,19 @@ function fieldSelector(key: string): string {
  */
 function markConnectionSaved(persistedId: string | null): void {
   if (persistedId) markRowSaved("connections", persistedId);
+}
+
+/**
+ * A Recent entry saved as a connection (#10235) is marked promoted once the
+ * connection is stored. Best-effort: the connection is saved either way, so a
+ * failed mark only affects the entry's badge.
+ */
+function markHistoryPromotedOnceSaved(dedupKey: string | undefined, persistedId: string | null) {
+  if (!dedupKey || !persistedId) return;
+  fireAndForget(
+    useAppStore.getState().markHistoryPromoted(dedupKey),
+    `mark history entry ${dedupKey} promoted`
+  );
 }
 
 export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorProps) {
@@ -700,6 +714,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         : buildTypeDefaults(typeInfo, settings);
     return { typeId, settings: { ...defaults, ...prefill.config } };
   });
+  // The Recent entry this new connection is saved from, if any (#10235).
+  const promotesHistoryEntry = prefilled ? meta.prefill?.promotes : undefined;
   const [selectedType, setSelectedType] = useState(
     carriedDraft?.selectedType ?? prefilled?.typeId ?? initialTypeAndSettings.typeId
   );
@@ -1834,9 +1850,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       void confirmOnceSaved(persistedId, saved.config);
       await generatedKey.storeAfterSave(connSettings, saved, await persistedId);
       markConnectionSaved(await persistedId);
+      markHistoryPromotedOnceSaved(promotesHistoryEntry, await persistedId);
       return { entry: saved, persistedId };
     }
   }, [
+    promotesHistoryEntry,
     generatedKey,
     applyOwnSecretClears,
     currentTypeInfo?.schema,

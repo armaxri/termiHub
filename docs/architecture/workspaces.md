@@ -65,7 +65,8 @@ directory. `--list-workspaces` prints the saved workspaces and exits.
   least recently used unpinned one is evicted first. Entries hold connection settings only, never
   secrets, and are not part of connection export. The quick-connect bar parses
   `[user@]host[:port]` into an SSH connection (`app/src/utils/quickConnect.ts`); **Save as Connection**
-  turns an entry into a saved connection and keeps the entry.
+  opens the connection editor prefilled from the entry (`app/src/utils/unsavedSessionPrefill.ts`)
+  and marks the entry promoted once the editor saves; the entry is kept.
 
 ## Per-workspace settings
 

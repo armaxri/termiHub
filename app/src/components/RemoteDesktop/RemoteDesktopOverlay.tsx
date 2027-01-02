@@ -90,10 +90,12 @@ interface RemoteDesktopOverlayProps {
   /** Close the tab (#5377). */
   onCloseTab: () => void;
   /**
-   * Open the saved connection's editor from a failed connect (#5377);
-   * omitted for a tab not opened from a saved connection.
+   * Open the saved connection's editor from a failed connect (#5377), or a
+   * new one prefilled for a tab never saved (#10235); omitted hides it.
    */
   onEditConnection?: () => void;
+  /** The edit action's words: Edit connection, or Edit as connection… (#10235). */
+  editConnectionLabel?: string;
   /** Typed category of a failed connect (#5377). */
   errorKind?: ConnectionErrorKind;
   /**
@@ -213,6 +215,7 @@ export function RemoteDesktopOverlay({
   onReconnect,
   onCloseTab,
   onEditConnection,
+  editConnectionLabel,
   errorKind = "other",
   securityMode,
   aborted = false,
@@ -340,6 +343,7 @@ export function RemoteDesktopOverlay({
                 ) : undefined
               }
               onEdit={lastAttempt ? onEditConnection : undefined}
+              editLabel={editConnectionLabel}
               testIds={{ edit: "remote-desktop-reconnect-edit" }}
             />
           }
@@ -433,6 +437,7 @@ export function RemoteDesktopOverlay({
                     : onReconnect
                 }
                 onEdit={canEdit ? onEditConnection : undefined}
+                editLabel={editConnectionLabel}
                 onClose={onCloseTab}
                 // "Update credentials" leads a rejected sign-in's row (#8465).
                 lead={reentry?.openButton}
@@ -545,6 +550,7 @@ export function RemoteDesktopOverlay({
               ) : undefined
             }
             onEdit={lastFailure ? onEditConnection : undefined}
+            editLabel={editConnectionLabel}
             onClose={onCloseTab}
             testIds={{ edit: "remote-desktop-ended-edit", close: "remote-desktop-close-tab" }}
           />

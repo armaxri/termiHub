@@ -161,10 +161,10 @@ describe("session-end strips match the connect screen (#8496)", () => {
     expect(q("terminal-disconnect-network-step-btn")?.textContent).toBe("Ping host");
   });
 
-  it("offers no Edit connection for an unsaved connection", async () => {
+  it("offers Edit as connection… for an unsaved connection (#10235)", async () => {
     seedTab(SSH);
     await showStrip(failed(withCode("refused", `${HOST}:22: Connection refused`)));
-    expect(q("terminal-disconnect-edit-btn")).toBeNull();
+    expect(q("terminal-disconnect-edit-btn")?.textContent).toBe("Edit as connection…");
   });
 
   it("shows one cause presentation: hint, then the backend's words behind Details", async () => {
