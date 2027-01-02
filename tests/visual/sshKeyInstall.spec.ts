@@ -1,8 +1,9 @@
 /**
  * #7076: "Install on server…" next to Copy public key in the SSH connection
  * editor: the password prompt, then each result the server can give —
- * installed, already installed, a failure with the server's reason, and a
- * host without a POSIX shell (Copy public key as the fallback). Each at the
+ * installed, already installed, a failure with the server's reason, a
+ * host without a POSIX shell (Copy public key as the fallback), a wrong
+ * password and a server that takes no password sign-in (#10127, #10129). Each at the
  * default and the minimum window, in dark and light, audited for layout.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts sshKeyInstall --workers=1`.
@@ -35,6 +36,10 @@ const STATES = {
   "install-already": "The key was already there: is it clear nothing changed?",
   "install-failed": "The server refused: is the reason readable and is the next step clear?",
   "install-no-shell": "A Windows server cannot run the install: is the fallback clear?",
+  "install-wrong-password":
+    "The server rejected the password: is it clear to type it again, and where?",
+  "install-password-refused":
+    "The server takes no password sign-in: is it clear no password helps, and what to do instead?",
 } as const;
 type State = keyof typeof STATES;
 type ResultState = Exclude<State, "install-prompt">;
@@ -42,7 +47,7 @@ type ResultState = Exclude<State, "install-prompt">;
 const CAPTURES = new CaptureSet<State>("ssh-key-install", STATES);
 
 /** What `ssh_install_public_key` answers for each result state. */
-const OUTCOMES: Record<ResultState, unknown> = {
+const OUTCOMES: Partial<Record<ResultState, unknown>> = {
   "install-done": { kind: "installed" },
   "install-already": { kind: "alreadyInstalled" },
   "install-failed": {
@@ -53,17 +58,38 @@ const OUTCOMES: Record<ResultState, unknown> = {
   "install-no-shell": { kind: "noPosixShell" },
 };
 
-function scenario(outcome: unknown): VisualScenario {
+/** What `ssh_install_public_key` rejects with for each failed sign-in (#10127). */
+const REJECTIONS: Partial<Record<ResultState, unknown>> = {
+  "install-wrong-password": {
+    code: "auth_failed",
+    message: "Authentication failed",
+    details: null,
+  },
+  "install-password-refused": {
+    code: "auth_failed",
+    message: "Authentication failed",
+    details: { authFailure: { reason: "methodNotOffered", acceptedMethods: ["publickey"] } },
+  },
+};
+
+const RESULT_STATES = [...Object.keys(OUTCOMES), ...Object.keys(REJECTIONS)] as ResultState[];
+
+function scenario(state: ResultState): VisualScenario {
+  const rejection = REJECTIONS[state];
   return {
     editorPickers: true,
     credentialStore: { mode: "master_password", status: "unlocked" },
-    answers: { read_ssh_public_key: PUBLIC_KEY, ssh_install_public_key: outcome },
+    answers: {
+      read_ssh_public_key: PUBLIC_KEY,
+      ...(rejection ? {} : { ssh_install_public_key: OUTCOMES[state] }),
+    },
+    ...(rejection ? { rejects: { ssh_install_public_key: rejection } } : {}),
   };
 }
 
 /** Open the key-auth SSH connection, pick a key and open Install on server. */
-async function openInstall(page: Page, theme: string, outcome: unknown): Promise<void> {
-  await boot(page, scenario(outcome), theme);
+async function openInstall(page: Page, theme: string, state: ResultState): Promise<void> {
+  await boot(page, scenario(state), theme);
   await store(page, "openConnectionEditorTab", EDITOR_PICKER_CONNECTIONS.key);
   const editor = page.locator(EDITOR);
   const input = editor.locator("[data-testid$=key-path-input]");
@@ -87,15 +113,27 @@ for (const win of CAPTURE_WINDOWS) {
     test.describe(`ssh key install at ${win.width}x${win.height}, ${theme}`, () => {
       test.use({ viewport: win });
 
-      for (const state of Object.keys(OUTCOMES) as ResultState[]) {
+      for (const state of RESULT_STATES) {
         test(state, async ({ page }) => {
-          await openInstall(page, theme, OUTCOMES[state]);
+          await openInstall(page, theme, state);
           if (state === "install-done") {
             await restPointer(page);
             await CAPTURES.shoot(page, "install-prompt", win, theme, DIALOG);
           }
           await page.locator(id("install-ssh-key-submit")).click();
-          await expect(page.locator(id("install-ssh-key-outcome"))).toBeVisible();
+          if (state === "install-wrong-password") {
+            // The prompt stays, the field asks again (#10127).
+            await expect(page.locator(id("install-ssh-key-password"))).toHaveAttribute(
+              "aria-invalid",
+              "true"
+            );
+            await expect(page.locator(id("install-ssh-key-result"))).toHaveCount(0);
+          } else {
+            await expect(page.locator(id("install-ssh-key-outcome"))).toBeVisible();
+          }
+          if (state === "install-password-refused") {
+            await expect(page.locator(id("install-ssh-key-copy"))).toHaveClass(/ui-btn--primary/);
+          }
           if (state === "install-no-shell") {
             await page.locator(id("install-ssh-key-copy")).click();
             await expect(page.locator(id("install-ssh-key-copy-status"))).toBeVisible();
