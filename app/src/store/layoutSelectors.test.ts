@@ -34,6 +34,7 @@ import {
   getLayoutTabGroups,
   groupRenderTree,
   groupRenderTreesOf,
+  isTabInBackgroundPane,
 } from "./layoutSelectors";
 
 function tab(id: string): TerminalTab {
@@ -149,6 +150,48 @@ describe("layoutSelectors", () => {
       // Post-#2562 the composed active-group entry is the live tree, so there is no
       // stale duplicate: g1 → t1, g2 → t2. The `.find()` callers still match.
       expect(getAllTabsAcrossGroupTrees().map((t) => t.id)).toEqual(["t1", "t2"]);
+    });
+  });
+
+  describe("isTabInBackgroundPane (#10044, #7057)", () => {
+    function seedSplit(activePanelId: string) {
+      const split: PanelNode = {
+        type: "split",
+        id: "S",
+        direction: "horizontal",
+        children: [leaf("L", [tab("t1")]), leaf("R", [tab("t2")])],
+      };
+      seedLayoutState({
+        rootPanel: split,
+        tabGroups: [group("g1", split), group("g2", leaf("B", [tab("t3")]))],
+        activeTabGroupId: "g1",
+        activePanelId,
+      });
+    }
+
+    it("is true only for a tab in a split pane that is not the active one", () => {
+      seedSplit("R");
+      const s = useAppStore.getState();
+      expect(isTabInBackgroundPane(s, "t1")).toBe(true);
+      expect(isTabInBackgroundPane(s, "t2")).toBe(false);
+    });
+
+    it("is false for a tab of another group or not in the layout", () => {
+      seedSplit("R");
+      const s = useAppStore.getState();
+      expect(isTabInBackgroundPane(s, "t3")).toBe(false);
+      expect(isTabInBackgroundPane(s, "nope")).toBe(false);
+    });
+
+    it("is false for a single pane", () => {
+      const root = leaf("A", [tab("t1")]);
+      seedLayoutState({
+        rootPanel: root,
+        tabGroups: [group("g1", root)],
+        activeTabGroupId: "g1",
+        activePanelId: null,
+      });
+      expect(isTabInBackgroundPane(useAppStore.getState(), "t1")).toBe(false);
     });
   });
 });
