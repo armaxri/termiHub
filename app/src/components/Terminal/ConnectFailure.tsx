@@ -163,20 +163,41 @@ export interface ConnectFailureCauseProps {
   testId?: string;
   /** The id of the one-line cause, for an `aria-describedby`. */
   textId?: string;
+  /**
+   * How the block sits in its surface (#10075): `"start"` (default) for the
+   * left-aligned session-end and reconnect strips; `"center"` inside a centred
+   * overlay, where the cause and its Details follow the overlay's column like
+   * the connect screen's hint does.
+   */
+  align?: "start" | "center";
 }
 
 /**
  * The cause of a failure, said one way on every failure screen (#8496): the
  * one-line hint with the backend's words behind "Details", or, for a failure
  * no hint covers, the backend's words as that one line. The session-end and
- * reconnect strips show it like the connect screen does.
+ * reconnect strips show it like the connect screen does; a centred overlay
+ * passes `align="center"` so it follows the overlay's column (#10075).
  */
-export function ConnectFailureCause({ cause, lead, testId, textId }: ConnectFailureCauseProps) {
+export function ConnectFailureCause({
+  cause,
+  lead,
+  testId,
+  textId,
+  align = "start",
+}: ConnectFailureCauseProps) {
   const { hint, message } = cause;
   const shown: ConnectionErrorHint = hint ?? { text: message };
   const line = lead ? { ...shown, text: `${lead} ${shown.text}` } : shown;
   return (
-    <div className="terminal-failure-cause" data-testid={testId}>
+    <div
+      className={
+        align === "center"
+          ? "terminal-failure-cause terminal-failure-cause--centered"
+          : "terminal-failure-cause"
+      }
+      data-testid={testId}
+    >
       <div id={textId} className="terminal-failure-cause__line">
         <ConnectFailureHint hint={line} />
       </div>
