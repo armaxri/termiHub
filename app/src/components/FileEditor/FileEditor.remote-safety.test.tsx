@@ -520,9 +520,10 @@ describe("FileEditor — connection state (#7097)", () => {
 
     expect(writes()).toEqual([]);
     expect(closeTab).not.toHaveBeenCalled();
-    expect(query("file-editor-save-error-title")?.textContent).toBe("Couldn't save app.conf");
-    expect(query("file-editor-save-error-reason")?.textContent).toBe(
-      "The connection to the server was lost."
+    // The link banner says it, not a second banner repeating it (#10112).
+    expect(query("file-editor-save-error")).toBeNull();
+    expect(query("file-editor-link-banner")?.textContent).toContain(
+      "Couldn't save app.conf: the connection was lost. Your changes are kept here."
     );
   });
 
@@ -684,8 +685,30 @@ describe("FileEditor — Reconnect (#8314)", () => {
   });
 });
 
-describe("FileEditor — save error on a lost link (#8391)", () => {
-  it("offers Reconnect and retry, reconnects, then saves the kept buffer", async () => {
+describe("FileEditor — save error on a lost link (#8391, #10112)", () => {
+  /** The primary buttons in the notices above the buffer. */
+  function primaries(): HTMLElement[] {
+    return [
+      ...container.querySelectorAll<HTMLElement>(
+        "[data-testid='file-editor-link-banner'] .ui-btn--primary, [data-testid='file-editor-save-error'] .ui-btn--primary"
+      ),
+    ];
+  }
+
+  /** Save through the close dialog's Save and close, which reaches the save while the link is down. */
+  async function saveAndClose(): Promise<void> {
+    act(() => {
+      useAppStore.setState({ pendingCloseRequest: { tabId: TAB_ID, panelId: "panel-7" } });
+    });
+    await flush();
+    const button = document.querySelector<HTMLButtonElement>(
+      '[data-testid="unsaved-changes-save-and-close"]'
+    );
+    await act(async () => button!.click());
+    await flush();
+  }
+
+  it("a save that failed on the lost link shows one banner, Reconnect and save, then saves once", async () => {
     const reconnectTerminal = vi.fn();
     useAppStore.setState({ reconnectTerminal } as never);
     writeError = new Error("channel closed");
@@ -694,19 +717,19 @@ describe("FileEditor — save error on a lost link (#8391)", () => {
     editContent("key = 1\nunsaved work\n");
     await flush();
     await click("file-editor-save");
-    lifecycle("failed", { error: "timed out" });
+    lifecycle("disconnected");
     await flush();
 
-    expect(query("file-editor-save-error-reason")?.textContent).toBe(
-      "The connection to the server was lost."
+    // One banner for one lost connection, with one primary and one local copy.
+    expect(query("file-editor-save-error")).toBeNull();
+    const banner = query("file-editor-link-banner");
+    expect(banner?.textContent).toContain(
+      "Couldn't save app.conf: the connection was lost. Your changes are kept here."
     );
-    // The same action a failed open offers; Retry over a dead link is gone.
-    expect(query("file-editor-save-error-retry")).toBeNull();
-    expect(query("file-editor-save-error-reconnect")?.textContent).toBe("Reconnect and retry");
-    expect(query("file-editor-save-error-reconnect")?.className).toMatch(/primary/);
-    expect(query("file-editor-save-error-save-local")).not.toBeNull();
+    expect(primaries().map((b) => b.textContent)).toEqual(["Reconnect and save"]);
+    expect(container.querySelectorAll("[data-testid$='save-local']")).toHaveLength(1);
 
-    await click("file-editor-save-error-reconnect");
+    await click("file-editor-link-reconnect");
     expect(reconnectTerminal).toHaveBeenCalledWith(OWNER_TAB);
     // Nothing is written while the link is still down, and the buffer stays.
     expect(writes()).toEqual(["key = 1\nunsaved work\n"]);
@@ -721,7 +744,65 @@ describe("FileEditor — save error on a lost link (#8391)", () => {
     expect(writes()).toEqual(["key = 1\nunsaved work\n", "key = 1\nunsaved work\n"]);
     expect(diskContent).toBe("key = 1\nunsaved work\n");
     expect(query("file-editor-save-error")).toBeNull();
+    expect(query("file-editor-link-banner")).toBeNull();
     expect(useAppStore.getState().editorDirtyTabs[TAB_ID]).toBe(false);
+  });
+
+  it("a save while the session ended shows one banner whose primary reconnects, then saves once", async () => {
+    const reconnectTerminal = vi.fn();
+    useAppStore.setState({ reconnectTerminal } as never);
+    render();
+    await flush();
+    editContent("key = 1\nwork\n");
+    await flush();
+    lifecycle("disconnected");
+    await flush();
+    await saveAndClose();
+
+    expect(writes()).toEqual([]);
+    expect(query("file-editor-save-error")).toBeNull();
+    expect(primaries().map((b) => b.textContent)).toEqual(["Reconnect and save"]);
+    expect(container.querySelectorAll("[data-testid$='save-local']")).toHaveLength(1);
+
+    await click("file-editor-link-reconnect");
+    expect(reconnectTerminal).toHaveBeenCalledTimes(1);
+    lifecycle("connected");
+    await flush();
+    expect(writes()).toEqual(["key = 1\nwork\n"]);
+    // A later drop and return does not save it again.
+    lifecycle("disconnected");
+    await flush();
+    lifecycle("connected");
+    await flush();
+    expect(writes()).toEqual(["key = 1\nwork\n"]);
+  });
+
+  it("a save while the session reconnects waits in the one banner and runs once it is back", async () => {
+    render();
+    await flush();
+    editContent("key = 1\nwork\n");
+    await flush();
+    lifecycle("reconnecting");
+    await flush();
+    await saveAndClose();
+
+    expect(writes()).toEqual([]);
+    expect(query("file-editor-save-error")).toBeNull();
+    const banner = query("file-editor-link-banner");
+    expect(banner?.textContent).toContain("Couldn't save app.conf: the connection was lost.");
+    expect(banner?.textContent).toContain("It saves once the connection is back.");
+    expect(primaries()).toEqual([]);
+    expect(container.querySelectorAll("[data-testid$='save-local']")).toHaveLength(1);
+
+    lifecycle("connected");
+    await flush();
+    expect(writes()).toEqual(["key = 1\nwork\n"]);
+    expect(query("file-editor-save-error")).toBeNull();
+    lifecycle("reconnecting");
+    await flush();
+    lifecycle("connected");
+    await flush();
+    expect(writes()).toEqual(["key = 1\nwork\n"]);
   });
 
   it("keeps the banner and the buffer when the save after reconnect fails again", async () => {
@@ -735,7 +816,9 @@ describe("FileEditor — save error on a lost link (#8391)", () => {
     await click("file-editor-save");
     lifecycle("failed", { error: "timed out" });
     await flush();
-    await click("file-editor-save-error-reconnect");
+    // The failed connection's verb, with the save (#9601, #10112).
+    expect(query("file-editor-link-reconnect")?.textContent).toBe("Retry and save");
+    await click("file-editor-link-reconnect");
     lifecycle("connected");
     await flush();
 
@@ -745,24 +828,22 @@ describe("FileEditor — save error on a lost link (#8391)", () => {
     expect(useAppStore.getState().editorDirtyTabs[TAB_ID]).toBe(true);
   });
 
-  it("does not save on a later reconnect once the banner was dismissed", async () => {
-    const reconnectTerminal = vi.fn();
-    useAppStore.setState({ reconnectTerminal } as never);
+  it("does not save when the link comes back by another way, and drops the stale error", async () => {
     writeError = new Error("channel closed");
     render();
     await flush();
     editContent("work\n");
     await flush();
     await click("file-editor-save");
-    lifecycle("failed", { error: "timed out" });
+    lifecycle("disconnected");
     await flush();
-    await click("file-editor-save-error-reconnect");
-    await click("file-editor-save-error-dismiss");
     writeError = null;
+    // Reconnected from the terminal, not from Reconnect and save.
     lifecycle("connected");
     await flush();
 
     expect(writes()).toEqual(["work\n"]);
+    expect(query("file-editor-save-error")).toBeNull();
     expect(useAppStore.getState().editorDirtyTabs[TAB_ID]).toBe(true);
   });
 
