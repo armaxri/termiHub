@@ -1,6 +1,7 @@
 import { toast } from "@/components/ui";
 import type { ConnectionConfig, ReopenTabOrigin, ReopenTabPayload } from "@/types/terminal";
 import {
+  cannotReopenMessage,
   isUnreopenable,
   setReopenClosedTabHandler,
   takeClosedTabs,
@@ -8,7 +9,7 @@ import {
 } from "@/utils/closedTabStack";
 import { findLeaf, findLeafByTab, getAllLeaves } from "@/utils/panelTree";
 
-export { reopenPayloadForTab } from "@/utils/closedTabStack";
+export { cannotReopenMessage, reopenPayloadForTab } from "@/utils/closedTabStack";
 import { getComposedLayout, useAppStore } from "@/store/appStore";
 
 /**
@@ -21,11 +22,6 @@ export function reopenConfig(config: ConnectionConfig): ConnectionConfig {
   if (!inner || !("initialCommand" in inner)) return config;
   const { initialCommand: _dropped, ...rest } = inner;
   return { ...config, config: rest } as ConnectionConfig;
-}
-
-/** Why a closed tab did not come back (#9149): its kind cannot be opened again. */
-export function cannotReopenMessage(title: string): string {
-  return `“${title}” can't be reopened`;
 }
 
 /**

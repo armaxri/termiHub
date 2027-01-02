@@ -45,6 +45,11 @@ const COMMAND_DESCRIPTIONS: Record<string, string> = {
   "reset-terminal": "Fix garbled text or a stuck mouse mode",
 };
 
+/** A command's description: what it acts on now (#10159), else what it does. */
+function description(cmd: { id: string; description?: string }): string | undefined {
+  return cmd.description ?? COMMAND_DESCRIPTIONS[cmd.id];
+}
+
 /** The app commands the palette lists under "Services", after each service's own (#8419). */
 const SERVICE_COMMANDS: ReadonlySet<string> = new Set(["stop-all-services"]);
 
@@ -80,7 +85,7 @@ function appCommandEntries(stateLabels: Readonly<Record<string, string>>): Palet
     unavailableReason: cmd.unavailableReason,
     aliases: [...(COMMAND_ALIASES[cmd.id] ?? []), ...(cmd.aliases ?? []), cmd.label],
     icon: cmd.icon,
-    ...(COMMAND_DESCRIPTIONS[cmd.id] ? { description: COMMAND_DESCRIPTIONS[cmd.id] } : {}),
+    ...(description(cmd) ? { description: description(cmd) } : {}),
     ...(cmd.opensExternal ? { opensExternal: true } : {}),
     // From the palette, "Go to tab…" is its sub-picker (#7930).
     ...(cmd.id === "go-to-tab" ? { picker: "tabs" as const } : {}),

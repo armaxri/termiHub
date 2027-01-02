@@ -1,0 +1,6 @@
+/* #10159: "Reopen “build”" names the closed tab; a long name is cut at the
+   row's end, as the empty panel's button cuts it, so the menu keeps its width. */
+.tab-menu__reopen-name {
+  min-width: 0;
+  max-width: 32ch;
+}

@@ -24,12 +24,15 @@ const ROW_TAGS = ["MenuItem", "MenuCheckboxItem", "MenuRadioItem", "ContextMenuI
  * Rows allowed to show a key under another name, as `file → actions`: submenu
  * target rows, whose parent item names the action ("Move to ▸ Right panel",
  * #9916; "Move to window ▸ New window"), and the gear menu's release notes row,
- * which names the version it opens ("Release notes for v0.1.0", #9777).
+ * which names the version it opens ("Release notes for v0.1.0", #9777), and
+ * the tab menu's reopen row, which names the tab it brings back ("Reopen
+ * “build”", #10159), as the empty panel's button does.
  * Every other menu is named by its action (#8743).
  */
 const EXEMPT: Readonly<Record<string, readonly string[]>> = {
   "Terminal/MoveToSubmenu.tsx": ["`move-tab-to-panel-${target.direction}`"],
   "ActivityBar/ActivityBar.tsx": ["release-notes"],
+  "Terminal/TabManagementMenu.tsx": ["reopen-closed-tab"],
 };
 
 function sourceFiles(dir: string): string[] {

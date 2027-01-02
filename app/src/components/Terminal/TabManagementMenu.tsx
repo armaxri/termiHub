@@ -1,5 +1,5 @@
 import { X, ArrowLeft, ArrowRight, Palette, Pin, PinOff } from "lucide-react";
-import { MenuItem, RenameMenuItem } from "@/components/ui";
+import { MenuItem, RenameMenuItem, TruncatedText } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { MoveWindowTarget, WindowInfo } from "@/types/window";
 import type { PanelMoveTarget } from "@/utils/panelTargets";
@@ -11,7 +11,13 @@ import { actionLabel } from "@/services/actionLabel";
 import { localKeyShortcut } from "@/services/localKeys";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { commandIcon } from "@/services/commandIcons";
-import { reopenClosedTab, useNewestClosedTab } from "@/utils/closedTabStack";
+import {
+  reopenClosedTab,
+  reopenTabLabel,
+  reopenUnavailableReason,
+  useNewestClosedTab,
+} from "@/utils/closedTabStack";
+import "./TabManagementMenu.css";
 import { t } from "@/i18n/catalog";
 
 /**
@@ -265,7 +271,10 @@ const ReopenIcon = commandIcon("reopen-closed-tab");
  * Close this tab, the others, the ones to its right (#6161), or all of them
  * (#7060). Pinned tabs stay open on the bulk closes, and the items say so.
  * "Reopen closed tab" (#9149) leads the group while a closed tab is
- * remembered, with its shortcut, doing what the shortcut does. The group is
+ * remembered, with its shortcut, doing what the shortcut does. It names the
+ * tab that comes back, "Reopen “build”", as the empty panel's button does, and
+ * while that tab cannot come back it stays in place, greyed with the reason
+ * (#10159), rather than offering a click that only says so. The group is
  * always last, and ends with its close rows (#9752): the menu's last row is a
  * close, and Reopen is never one slip below "Close all".
  */
@@ -285,10 +294,14 @@ export function TabManagementClose({
       {newestClosed && (
         <MenuItem
           onSelect={() => reopenClosedTab()}
+          disabledReason={reopenUnavailableReason(newestClosed)}
           shortcut={getActionAccelerator("reopen-closed-tab")}
           data-testid="tab-context-reopen-closed"
         >
-          <ReopenIcon size={ICON_SIZE.sm} /> {actionLabel("reopen-closed-tab")}
+          <ReopenIcon size={ICON_SIZE.sm} />{" "}
+          <TruncatedText className="tab-menu__reopen-name">
+            {reopenTabLabel(newestClosed.title)}
+          </TruncatedText>
         </MenuItem>
       )}
       <MenuItem

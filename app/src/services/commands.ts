@@ -55,6 +55,8 @@ export interface PaletteCommand {
   icon: LucideIcon;
   /** What else the palette finds it by (#7089); never shown. */
   aliases?: readonly string[];
+  /** What it acts on now (#10159), its row's description: "Reopen “build”". */
+  description?: string;
   /** It opens the browser: its row draws the shared external mark (#9137). */
   opensExternal?: boolean;
   /** Execute the command. */
@@ -243,6 +245,7 @@ export function buildCommands(): PaletteCommand[] {
       icon: commandIcon(binding.action),
       // Its old names still find it (#8735).
       ...(binding.formerLabels ? { aliases: binding.formerLabels } : {}),
+      ...(runner.description ? { description: runner.description } : {}),
       run: runner.run,
     });
   }
