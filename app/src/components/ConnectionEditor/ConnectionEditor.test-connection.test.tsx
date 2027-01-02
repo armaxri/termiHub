@@ -220,7 +220,7 @@ describe("ConnectionEditor — Test Connection", () => {
     expect(toastSuccess).not.toHaveBeenCalled();
     expect(toastError).not.toHaveBeenCalled();
     expect(resultLine().getAttribute("data-kind")).toBe("error");
-    expect(resultLine().textContent).toContain("Authentication failed");
+    expect(resultLine().textContent).toContain("Sign-in rejected");
     // The server's own words sit behind Details.
     expect(container.querySelector('[data-testid="connection-editor-test-raw"]')?.textContent).toBe(
       "Authentication failed"

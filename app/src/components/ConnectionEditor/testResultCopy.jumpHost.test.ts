@@ -60,7 +60,7 @@ describe("classifyTestFailure at a jump host (#8889)", () => {
       "ssh",
       behind(bastion)
     );
-    expect(failure.heading).toBe("Jump host bastion:22 rejected the sign-in");
+    expect(failure.heading).toBe("Sign-in rejected at jump host bastion:22");
     expect(failure.fields).toEqual(["jump-host-username-0"]);
   });
 
@@ -106,5 +106,32 @@ describe("testReachedText through jump hosts (#8889)", () => {
     expect(testReachedText("telnet", { host: "switch-1", port: 23 }, "")).toBe(
       "Reached switch-1:23"
     );
+  });
+});
+
+describe("a hop's rejected sign-in names its own method (#10095)", () => {
+  it.each([
+    ["password", /Check the user name and password\.$/],
+    ["agent", /none of the keys in your ssh-agent/],
+    ["keyboard-interactive", /the answers you gave/],
+    ["key", /did not accept the key/],
+  ])("hop signing in with %s", (authMethod, hint) => {
+    const hop = { host: "bastion", port: 22, username: "jump", authMethod };
+    const failure = classifyTestFailure(
+      hopError("spawn_failed", 0, "bastion", 22, true),
+      "ssh",
+      behind(hop)
+    );
+    expect(failure.hint).toMatch(hint);
+    expect(failure.hint).not.toMatch(/password or key/);
+  });
+
+  it("heads a chain hop's rejection with its number and address", () => {
+    const failure = classifyTestFailure(
+      hopError("spawn_failed", 1, "inner", 2222, true),
+      "ssh",
+      behind(bastion, { ...inner, authMethod: "password" })
+    );
+    expect(failure.heading).toBe("Sign-in rejected at hop 2 inner:2222");
   });
 });

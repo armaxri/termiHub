@@ -29,7 +29,7 @@ describe("validateProxyJump", () => {
 
   it("flags a missing host", () => {
     const { errors } = validateProxyJump([hop({ host: "" })]);
-    expect(errors).toContain("Jump host: host is required.");
+    expect(errors).toContain("Jump host: address is required.");
   });
 
   it("flags a missing username", () => {
@@ -58,8 +58,8 @@ describe("validateProxyJump", () => {
 
   it("labels errors per hop number when there are multiple hops", () => {
     const { errors } = validateProxyJump([hop(), hop({ host: "" })]);
-    expect(errors).toContain("Hop 2: host is required.");
-    expect(errors).not.toContain("Jump host: host is required.");
+    expect(errors).toContain("Hop 2: address is required.");
+    expect(errors).not.toContain("Jump host: address is required.");
   });
 
   it("does not require inline fields for a saved-connection reference", () => {
@@ -158,7 +158,7 @@ describe("validateProxyJump", () => {
         [hop({ host: "" }), { ...hop(), connectionId: "gone" }],
         ctx
       );
-      expect(proxyJumpFieldErrors(issues)).toEqual({ "0.host": "Host is required" });
+      expect(proxyJumpFieldErrors(issues)).toEqual({ "0.host": "Address is required" });
       const chain = proxyJumpChainErrors(issues);
       expect(chain).toHaveLength(1);
       expect(chain[0]).toContain("Hop 2: referenced connection not found");

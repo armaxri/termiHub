@@ -6,6 +6,7 @@ import type { AppSettings, SavedConnection } from "@/types/connection";
 import type { SshConfigImportConnection } from "@/types/generated/SshConfigImportConnection";
 import { TooltipProvider } from "@/components/ui";
 import { tooltipOf, withTooltip } from "@/test/tooltip";
+import { installResizeObserverMock } from "@/test/resizeObserver";
 import { actionTitle } from "@/services/actionLabel";
 import { useLocalShellSources } from "@/store/localShellChoices";
 import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
@@ -532,6 +533,28 @@ describe("EmptyWindowState (#1902)", () => {
       expect(primaries()).toEqual(["New connection"]);
       clickTestId(container, "empty-window-import-putty");
       expect(setPuttyImportOpen).toHaveBeenCalledWith(true);
+    });
+
+    it("keeps every found source in one row or one column, never one alone (#10104)", async () => {
+      const ro = installResizeObserverMock();
+      try {
+        mockPuttySessions = 4;
+        mockMobaxterm = [{ path: "/tmp/MobaXterm.ini" }];
+        mockSshHosts = [sshHost("a"), sshHost("b")];
+        await renderSettled();
+        const found = q("empty-window-import-found")!;
+        expect(found.querySelectorAll("button")).toHaveLength(3);
+        for (const button of Array.from(found.querySelectorAll("button"))) {
+          Object.defineProperty(button, "offsetWidth", { configurable: true, value: 180 });
+        }
+        // Three 180 px buttons need 540 px and more: in the 420 px card they stack as one.
+        ro.resize(388);
+        expect(found.hasAttribute("data-stacked")).toBe(true);
+        ro.resize(700);
+        expect(found.hasAttribute("data-stacked")).toBe(false);
+      } finally {
+        ro.restore();
+      }
     });
 
     it("names one PuTTY session in the singular, and none when none is saved", async () => {

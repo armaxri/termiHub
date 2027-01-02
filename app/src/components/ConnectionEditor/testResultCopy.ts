@@ -206,13 +206,13 @@ export function testReachedText(
 }
 
 /** The words after a remote agent's Test result: the Test signed in over SSH only (#9358). */
-export const AGENT_NOT_CHECKED_SUFFIX = " · agent not checked";
+export const AGENT_NOT_CHECKED_SUFFIX = ". The agent is checked when you connect.";
 
 /**
  * The success line of a remote agent's Test (#9358): the SSH sign-in it
- * reached, "Signed in as ops on host:22 · agent not checked". The Test checks
- * the agent's SSH transport only, so the line says the agent itself was not
- * checked (#9104).
+ * reached, "Signed in as ops on host:22. The agent is checked when you
+ * connect." The Test checks the agent's SSH transport only, so the line says
+ * when the agent itself is checked (#9104).
  */
 export function agentTestReachedText(settings: Record<string, unknown>, name: string): string {
   return `${testReachedText("ssh", settings, name)}${AGENT_NOT_CHECKED_SUFFIX}`;
@@ -381,15 +381,14 @@ export function classifyJumpHostFailure(
 
 /**
  * The heading of a Test that failed at the jump host `where` ("Jump host
- * bastion:22", "Hop 2 inner:22", #8889): "… refused the connection", "…
- * rejected the sign-in", else the target's heading "at" the hop.
+ * bastion:22", "Hop 2 inner:22", #8889): "… refused the connection", else
+ * the target's heading "at" the hop — "Sign-in rejected at jump host
+ * bastion:22", worded like every other rejected sign-in (#10095).
  */
 function hopFailureHeading(kind: ConnectionErrorKind, where: string, authMethod?: string): string {
   switch (kind) {
     case "refused":
       return `${where} refused the connection`;
-    case "auth":
-      return `${where} rejected the sign-in`;
     case "timeout":
       return `${where} timed out`;
     case "dns":
@@ -443,16 +442,15 @@ function headingInputs(
 /**
  * The heading of a failed Test: the connect overlay's (#5183), built by the
  * same `connectionErrorHeading` with the same inputs (#9118) — a busy serial
- * port says "/dev/ttyUSB1 is in use" in both — except a rejected sign-in
- * names itself, and an unaccepted host key or certificate does not claim the
- * user rejected it — a review left unanswered ends the same way (#6645). A
+ * port says "/dev/ttyUSB1 is in use" in both, and a rejected sign-in reads
+ * "Sign-in rejected" on both (#10095) — except an unaccepted host key or
+ * certificate does not claim the user rejected it — a review left unanswered
+ * ends the same way (#6645). A
  * failure without a heading of its own takes the shared connection-state word
  * (#6159), like every other surface.
  */
 function testFailureHeading(kind: ConnectionErrorKind, inputs: HeadingInputs): string {
   switch (kind) {
-    case "auth":
-      return "Authentication failed";
     case "host-key-rejected":
       return inputs.family === "rdp" ? "Certificate not accepted" : "Host key not accepted";
     case "timeout":
