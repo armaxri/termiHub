@@ -203,6 +203,8 @@ FEATURE_AREAS: "dict[str, tuple[str, ...]]" = {
         "restore_storage",
         "history_restart",
         "window_layout",
+        # The dragged sidebar / section / Transfers sizes after a restart (#10163).
+        "layout_sizes",
     ),
     "multi-window": ("multi_window", "tearoff"),
     "backup / restore": ("backup",),
