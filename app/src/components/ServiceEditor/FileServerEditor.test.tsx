@@ -6,6 +6,11 @@ import { createRoot, Root } from "react-dom/client";
 import { expectInfoIcon, expectNoIcon, expectOwnStatusRow } from "@/test/editorFootStatus";
 
 const { openFolder } = vi.hoisted(() => ({ openFolder: vi.fn() }));
+const platform = vi.hoisted(() => ({ current: "linux" as "linux" | "macos" | "windows" }));
+vi.mock("@/utils/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/utils/platform")>()),
+  getPlatform: () => platform.current,
+}));
 vi.mock("@/services/nativeDialog", () => ({ open: openFolder }));
 vi.mock("@/services/embeddedServerApi", () => ({
   listNetworkInterfaces: vi.fn(() =>
@@ -694,6 +699,48 @@ describe("its port", () => {
     );
     await render({ serverType: "http" }, "tab-2");
     expect(byTestId("server-dialog-tftp-port")).toBeNull();
+  });
+});
+
+describe("a port below 1024 (#10149)", () => {
+  afterEach(() => {
+    platform.current = "linux";
+  });
+  const privileged = () => byTestId("server-dialog-port-privileged");
+
+  it("is a warning on Linux, and Save still saves it", async () => {
+    await render({ serverType: "http" });
+    expect(privileged()).toBeNull();
+    type("port", "80");
+    expect(privileged()?.getAttribute("data-tone")).toBe("warning");
+    expect(privileged()?.textContent).toBe(
+      "On Linux, only an administrator may open a port below 1024: start termiHub so, or allow it (CAP_NET_BIND_SERVICE)."
+    );
+    type("root", "/srv/docs");
+    await press("save");
+    expect(saved()).toMatchObject({ port: 80 });
+  });
+
+  it("warns a TFTP server on 69 too, once, beside what devices ask", async () => {
+    await render({ serverType: "tftp" });
+    type("port", "69");
+    expect(privileged()).not.toBeNull();
+    expect(byTestId("server-dialog-tftp-port")?.textContent).toBe(
+      "Devices ask on this port by default."
+    );
+  });
+
+  it("is not warned of on an agent, nor on macOS or Windows", async () => {
+    await render({ serverType: "http" });
+    type("port", "80");
+    await act(async () => byTestId("pick-agent")!.click());
+    expect(privileged()).toBeNull();
+    for (const other of ["macos", "windows"] as const) {
+      platform.current = other;
+      await render({ serverType: "http" }, `tab-${other}`);
+      type("port", "80");
+      expect(privileged(), other).toBeNull();
+    }
   });
 });
 
