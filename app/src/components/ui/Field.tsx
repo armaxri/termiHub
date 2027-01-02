@@ -1,5 +1,6 @@
 import React, { useId } from "react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
+import { FieldErrorMessage } from "./FieldErrorMessage";
 import "./ui.css";
 
 /** Visual field style. `"settings"` renders the compact settings-panel field
@@ -281,18 +282,9 @@ export function Field({
   const hasDetails = details !== undefined && details !== null && details !== false;
   const detailsNode = hasDetails ? <div className={classes.details}>{details}</div> : null;
   const errorNode = hasError ? (
-    <span
-      className="ui-field__msg"
-      id={errorId}
-      role="alert"
-      data-testid={errorTestId ?? classes.errorTestId}
-    >
-      <MEANING_ICONS.failure
-        className={`ui-field__msg-icon ${MEANING_TONE_CLASS.failure}`}
-        aria-hidden="true"
-      />
+    <FieldErrorMessage id={errorId} data-testid={errorTestId ?? classes.errorTestId}>
       {error}
-    </span>
+    </FieldErrorMessage>
   ) : null;
 
   if (isCheckbox) {

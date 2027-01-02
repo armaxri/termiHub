@@ -3,6 +3,7 @@ import { RefreshCw } from "lucide-react";
 import { Button } from "./Button";
 import { Combobox, type ComboboxOption, type ComboboxProps } from "./Combobox";
 import { Disclosure } from "./Disclosure";
+import { FieldErrorMessage } from "./FieldErrorMessage";
 import { ICON_SIZE } from "./iconSize";
 import { t } from "@/i18n/catalog";
 import { frontendLog } from "@/utils/frontendLog";
@@ -43,9 +44,24 @@ export interface DetectedTargetPickerProps extends ComboboxProps {
   /**
    * The line shown when the field holds a value the list does not contain
    * (e.g. "/dev/ttyUSB1 (not connected)"). Shown only once a non-empty list
-   * is known and the field shows no error, which would say the same.
+   * is known and the field shows no error, which would say the same; with
+   * {@link unlistedBlocks} it is the field's error instead.
    */
   unlistedHint?: React.ReactNode;
+  /**
+   * The unlisted value blocks the form (a saved WSL distribution that is no
+   * longer installed, #10268). {@link unlistedHint} is then the field's error:
+   * shown at once in the shared invalid state, against an empty list too.
+   * There it also carries the empty status's what-to-do, in place of the
+   * status line. Off: the neutral hint of a value used as typed.
+   */
+  unlistedBlocks?: boolean;
+  /**
+   * The field's validation error, shown as the shared error line under the
+   * field. A blocking unlisted value says the same fact in its own words and
+   * wins.
+   */
+  errorMessage?: React.ReactNode;
   /** Whether `value` counts as listed; defaults to an exact option value. */
   isListed?: (value: string) => boolean;
   /** More lines under the status line (e.g. "Newly detected: …"). */
@@ -70,6 +86,8 @@ export const DetectedTargetPicker = forwardRef<HTMLInputElement, DetectedTargetP
       refreshLabel,
       refreshOnShow = false,
       unlistedHint,
+      unlistedBlocks = false,
+      errorMessage: formError,
       isListed,
       children,
       options,
@@ -125,14 +143,40 @@ export const DetectedTargetPicker = forwardRef<HTMLInputElement, DetectedTargetP
     // Only against a list that has entries: "none found" already says it all.
     const known = status?.state === "found";
     const listed = isListed ? isListed(value) : options.some((o) => o.value === value);
-    const showUnlisted =
-      unlistedHint !== undefined && known && value !== "" && !listed && !combobox.error;
+    const unlisted = unlistedHint !== undefined && value !== "" && !listed;
+    // A blocking value is known missing once the list is read, empty or not.
+    const listRead = status?.state !== "loading" && status?.state !== "unavailable";
+    const blocking = unlisted && unlistedBlocks && listRead;
+    const emptyBlocking = blocking && status?.state === "empty";
+    const error: React.ReactNode = blocking ? (
+      emptyBlocking ? (
+        <>
+          {unlistedHint} {status.text}
+        </>
+      ) : (
+        unlistedHint
+      )
+    ) : (
+      formError
+    );
+    const hasError = error !== undefined && error !== null && error !== false && error !== "";
+    const showUnlisted = unlisted && !unlistedBlocks && known && !hasError && !combobox.error;
     const busy = refreshing || status?.state === "loading";
+    const errorId = combobox.id ? `${combobox.id}-error` : undefined;
+    const describedBy = hasError
+      ? mergeIds(errorId, combobox["aria-describedby"])
+      : combobox["aria-describedby"];
 
     return (
       <>
         <div className="ui-target-picker__row">
-          <Combobox ref={ref} options={marked} {...combobox} />
+          <Combobox
+            ref={ref}
+            options={marked}
+            {...combobox}
+            error={combobox.error || hasError}
+            aria-describedby={describedBy}
+          />
           {onRefresh && (
             <Button
               variant="secondary"
@@ -147,7 +191,12 @@ export const DetectedTargetPicker = forwardRef<HTMLInputElement, DetectedTargetP
             </Button>
           )}
         </div>
-        {status && (
+        {hasError && (
+          <FieldErrorMessage id={errorId} data-testid={testid ? `${testid}-error` : undefined}>
+            {error}
+          </FieldErrorMessage>
+        )}
+        {status && !emptyBlocking && (
           <p
             className={
               "settings-form__hint" +
@@ -192,3 +241,9 @@ export const DetectedTargetPicker = forwardRef<HTMLInputElement, DetectedTargetP
     );
   }
 );
+
+/** `first` and the ids in `rest`, each once, `first` leading. */
+function mergeIds(first: string | undefined, rest: string | undefined): string | undefined {
+  const ids = [first, ...(rest ?? "").split(/\s+/)].filter((id): id is string => !!id);
+  return [...new Set(ids)].join(" ") || undefined;
+}

@@ -5,7 +5,7 @@ import {
   type ComboboxOption,
   type DetectedTargetStatus,
 } from "@/components/ui";
-import { staleSelectMessage } from "@/utils/staleSelectValue";
+import { staleSelectGoneMessage, staleSelectMessage } from "@/utils/staleSelectValue";
 
 /**
  * Renders one schema field as a detected-target picker (#9505): the schema
@@ -110,6 +110,8 @@ interface SchemaTargetFieldProps {
   unavailableReason?: string;
   /** The control's `id`, `aria-describedby` and invalid state from DynamicField. */
   a11y: { id: string; describedBy?: string; invalid: boolean };
+  /** The field's shown validation error; the picker renders it as its error line. */
+  error?: string;
   testIdBase: string;
 }
 
@@ -127,6 +129,7 @@ export function SchemaTargetField({
   source,
   unavailableReason,
   a11y,
+  error,
   testIdBase,
 }: SchemaTargetFieldProps) {
   const ft = field.fieldType;
@@ -148,11 +151,17 @@ export function SchemaTargetField({
         : options.length === 0
           ? { state: "empty", text: source.emptyText }
           : { state: "found", text: source.countText(options.length) };
+  // A `select` flags a value it does not list, so that value blocks Save
+  // (#6991) and the picker shows it as the field's error at once (#10268).
+  // A `combobox` takes a typed value, so its unlisted line is a hint.
+  const blocks = ft.type === "select";
   const unlistedHint = !currentValue
     ? undefined
     : source.unlistedHint
       ? source.unlistedHint(currentValue)
-      : staleSelectMessage(currentValue);
+      : blocks && options.length === 0
+        ? staleSelectGoneMessage(currentValue)
+        : staleSelectMessage(currentValue);
 
   return (
     <DetectedTargetPicker
@@ -179,6 +188,8 @@ export function SchemaTargetField({
       refreshLabel={source.refreshLabel}
       refreshOnShow={source.refreshOnShow ?? source.onRefresh !== undefined}
       unlistedHint={unlistedHint}
+      unlistedBlocks={blocks}
+      errorMessage={error}
       isListed={source.isListed}
       format={source.formatValue}
       parse={source.parseValue}

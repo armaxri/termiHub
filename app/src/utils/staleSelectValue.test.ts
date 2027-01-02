@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { isStaleSelectValue, staleSelectLabel, staleSelectMessage } from "./staleSelectValue";
+import {
+  isStaleSelectValue,
+  staleSelectGoneMessage,
+  staleSelectLabel,
+  staleSelectMessage,
+} from "./staleSelectValue";
 
 const OPTIONS = [{ value: "zsh" }, { value: "bash" }];
 
@@ -18,6 +23,12 @@ describe("staleSelectValue (#6991)", () => {
     expect(staleSelectLabel("fish")).toBe("fish (not found)");
     expect(staleSelectMessage("fish")).toBe(
       "“fish” is not available on this computer any more. Choose another."
+    );
+  });
+
+  it("says a value is gone without 'Choose another' where nothing else is listed (#10268)", () => {
+    expect(staleSelectGoneMessage("Ubuntu")).toBe(
+      "“Ubuntu” is not available on this computer any more."
     );
   });
 });

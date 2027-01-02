@@ -117,6 +117,94 @@ describe("DetectedTargetPicker (#9505)", () => {
     expect(q("dt-unlisted")).toBeNull();
   });
 
+  describe("a missing value that blocks the form (#10268)", () => {
+    const blocking = {
+      id: "dt-id",
+      value: "Arch",
+      unlistedHint: "“Arch” is not available any more. Choose another.",
+      unlistedBlocks: true,
+      "aria-describedby": "dt-help",
+    };
+
+    it("draws the shared invalid state and error line at once", () => {
+      render({ ...blocking, status: { state: "found", text: "2 found" } });
+      const input = q("dt") as HTMLInputElement;
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      const error = q("dt-error");
+      expect(error?.textContent).toBe("“Arch” is not available any more. Choose another.");
+      expect(error?.classList.contains("ui-field__msg")).toBe(true);
+      expect(error?.getAttribute("role")).toBe("alert");
+      expect(input.getAttribute("aria-describedby")?.split(" ")).toEqual([
+        "dt-id-error",
+        "dt-help",
+      ]);
+      expect(error?.id).toBe("dt-id-error");
+      // Not the neutral hint as well.
+      expect(q("dt-unlisted")).toBeNull();
+      expect(q("dt-status")?.textContent).toBe("2 found");
+    });
+
+    it("says it against an empty list too, with what to do in the same line", () => {
+      render({
+        ...blocking,
+        unlistedHint: "“Arch” is not available any more.",
+        status: { state: "empty", text: "None found. Install one, then refresh." },
+      });
+      expect((q("dt") as HTMLInputElement).getAttribute("aria-invalid")).toBe("true");
+      expect(q("dt-error")?.textContent).toBe(
+        "“Arch” is not available any more. None found. Install one, then refresh."
+      );
+      // The status line would repeat the what-to-do.
+      expect(q("dt-status")).toBeNull();
+    });
+
+    it("says it without a status line as well", () => {
+      render(blocking);
+      expect(q("dt-error")?.textContent).toContain("“Arch” is not available");
+    });
+
+    it("waits while the list is loading or cannot be read", () => {
+      render({ ...blocking, status: { state: "loading", text: "…" } });
+      expect(q("dt-error")).toBeNull();
+      render({ ...blocking, status: { state: "unavailable", text: "Can't list" } });
+      expect(q("dt-error")).toBeNull();
+    });
+
+    it("is one line when the form shows its own error for the same value", () => {
+      render({
+        ...blocking,
+        status: { state: "found", text: "2 found" },
+        error: true,
+        errorMessage: "Arch is not available",
+      });
+      expect(document.querySelectorAll(".ui-field__msg")).toHaveLength(1);
+      expect(q("dt-error")?.textContent).toBe(blocking.unlistedHint);
+    });
+
+    it("clears once a listed value is picked", () => {
+      render({ ...blocking, value: "Debian", status: { state: "found", text: "2 found" } });
+      expect(q("dt-error")).toBeNull();
+      expect((q("dt") as HTMLInputElement).hasAttribute("aria-invalid")).toBe(false);
+    });
+  });
+
+  it("shows the form's error as the shared error line", () => {
+    render({ id: "dt-id", value: "Arch", error: true, errorMessage: "Arch is required" });
+    const error = q("dt-error");
+    expect(error?.textContent).toBe("Arch is required");
+    expect(error?.classList.contains("ui-field__msg")).toBe(true);
+    expect((q("dt") as HTMLInputElement).getAttribute("aria-invalid")).toBe("true");
+    // The form already names the error in aria-describedby: not twice.
+    render({
+      id: "dt-id",
+      value: "Arch",
+      error: true,
+      errorMessage: "Arch is required",
+      "aria-describedby": "dt-id-error",
+    });
+    expect((q("dt") as HTMLInputElement).getAttribute("aria-describedby")).toBe("dt-id-error");
+  });
+
   it("takes a typed value the list does not have", () => {
     const onChange = vi.fn();
     render({ onChange });

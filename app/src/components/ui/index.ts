@@ -30,6 +30,8 @@ export type { TextareaProps } from "./Textarea";
 
 export { Field } from "./Field";
 export type { FieldProps } from "./Field";
+export { FieldErrorMessage } from "./FieldErrorMessage";
+export type { FieldErrorMessageProps } from "./FieldErrorMessage";
 
 export { SecretField } from "./SecretField";
 export type { SecretFieldProps } from "./SecretField";

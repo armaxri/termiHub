@@ -602,10 +602,17 @@ for (const win of CAPTURE_WINDOWS) {
           theme
         );
         await openEditor(page, ROWS.wsl.id);
-        const notice = page.locator(`${EDITOR} ${id("field-distribution-status")}`);
-        await expect(notice).toHaveAttribute("data-state", "empty");
-        await expect(notice).toContainText("No WSL distributions are installed");
-        await expect(notice).toContainText("wsl --install");
+        // #10268: the saved distribution is named as the field's error, with
+        // what to do, in place of the "none installed" status line.
+        await expect(page.locator(`${EDITOR} ${id("field-distribution")}`)).toHaveAttribute(
+          "aria-invalid",
+          "true"
+        );
+        const error = page.locator(`${EDITOR} ${id("field-distribution-error")}`);
+        await expect(error).toContainText("“Ubuntu-24.04” is not available");
+        await expect(error).toContainText("No WSL distributions are installed");
+        await expect(error).toContainText("wsl --install");
+        await expect(page.locator(`${EDITOR} ${id("field-distribution-status")}`)).toHaveCount(0);
         await expect(page.locator(`${EDITOR} ${id("field-distribution-refresh")}`)).toBeVisible();
         await expect(page.locator(`${EDITOR} ${id("connection-editor-env-var-hint")}`)).toHaveCount(
           0
@@ -634,7 +641,9 @@ for (const win of CAPTURE_WINDOWS) {
         const input = page.locator(`${EDITOR} ${id("field-distribution")}`);
         await expect(input).toHaveValue("Ubuntu-22.04");
         await expect(input).toBeEnabled();
-        await expect(page.locator(`${EDITOR} ${id("field-distribution-unlisted")}`)).toContainText(
+        // #10268: drawn invalid at once, the reason as the field's error.
+        await expect(input).toHaveAttribute("aria-invalid", "true");
+        await expect(page.locator(`${EDITOR} ${id("field-distribution-error")}`)).toContainText(
           "is not available on this computer any more"
         );
         await expect(page.locator(`${EDITOR} ${id("field-distribution-status")}`)).toHaveText(
