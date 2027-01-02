@@ -9,6 +9,12 @@ import { layoutState } from "@/test/layoutState";
 import { getAllLeaves } from "./panelTree";
 import { mergePanel, moveTabToPanel, panelMergeTarget } from "./panelMove";
 
+const { announce } = vi.hoisted(() => ({ announce: vi.fn() }));
+vi.mock("@/services/announcer", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/announcer")>()),
+  announce,
+}));
+
 /** Left panel with tabs l1, l2; right (active) panel with r1, r2 (r1 active). */
 function seed() {
   const store = useAppStore.getState();
@@ -31,6 +37,7 @@ const ids = (id: string) => leaf(id)?.tabs.map((t) => t.id);
 
 beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState());
+  announce.mockClear();
 });
 
 describe("moveTabToPanel", () => {
@@ -81,5 +88,45 @@ describe("mergePanel", () => {
     expect(panelMergeTarget(only)).toBeNull();
     expect(mergePanel(only)).toBe(false);
     expect(leaves()).toHaveLength(1);
+  });
+});
+
+describe("panel moves are announced (#10274)", () => {
+  it("moveTabToPanel says which pane the tab went to", () => {
+    const { leftId, rightId, r2 } = seed();
+    moveTabToPanel(r2, rightId, leftId);
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenCalledWith("Moved “r2” to pane 1 of 2");
+  });
+
+  it("moveTabToPanel names the pane after an emptied source pane closed", () => {
+    const { leftId, rightId, l1, l2 } = seed();
+    moveTabToPanel(l1, leftId, rightId);
+    moveTabToPanel(l2, leftId, rightId);
+    expect(announce).toHaveBeenLastCalledWith("Moved “l2” to the only pane");
+  });
+
+  it("mergePanel says how many tabs moved and where", () => {
+    const { rightId } = seed();
+    mergePanel(rightId);
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenCalledWith("Moved 2 tabs to the only pane");
+  });
+
+  it("mergePanel of a single tab names it", () => {
+    const { leftId, rightId, r2 } = seed();
+    moveTabToPanel(r2, rightId, leftId);
+    announce.mockClear();
+    mergePanel(rightId);
+    expect(announce).toHaveBeenCalledWith("Moved “r1” to the only pane");
+  });
+
+  it("a refused move or merge says nothing", () => {
+    const { rightId, r1 } = seed();
+    moveTabToPanel(r1, rightId, rightId);
+    const store = useAppStore.getState();
+    act(() => store.removePanel(rightId));
+    expect(mergePanel(layoutState().activePanelId!)).toBe(false);
+    expect(announce).not.toHaveBeenCalled();
   });
 });
