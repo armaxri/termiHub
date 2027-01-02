@@ -854,7 +854,7 @@ pane's list has focus:
 | <kbd>←</kbd> / <kbd>→</kbd>                                                                              | Move to the left / right pane's list; each pane keeps its cursor                                                      |
 | <kbd>A–Z</kbd> / <kbd>0–9</kbd>                                                                          | Type a name to jump to the next row that starts with it                                                               |
 | <kbd>F2</kbd>                                                                                            | Rename the row                                                                                                        |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Z</kbd>                                                              | Undo the last rename on this side                                                                                     |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Z</kbd>                                                              | Undo the last rename, permissions or owner change on this side                                                        |
 | <kbd>Delete</kbd> / <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Backspace</kbd>                                  | Delete the selected rows like the menu's Delete: on this computer to the Trash, on a remote host after a confirmation |
 | <kbd>Shift</kbd>+<kbd>Delete</kbd> / <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>Backspace</kbd>  | Delete the selected rows permanently, skipping the Trash, after a confirmation                                        |
 | <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                                                           | Open the row's actions menu (the right-click menu)                                                                    |
@@ -886,6 +886,7 @@ is one Tab stop, like the sidebar lists. Each control names the file it acts on
 | <kbd>Home</kbd> / <kbd>End</kbd> | Move to the first or last row                                   |
 | <kbd>→</kbd> / <kbd>←</kbd>      | Move to the row's controls and along them; ← returns to the row |
 | <kbd>Enter</kbd>                 | Open or close a folder row's files                              |
+| <kbd>Shift</kbd>+<kbd>F10</kbd>  | Open the row's menu, the one its right-click and "…" open       |
 | <kbd>A–Z</kbd> / <kbd>0–9</kbd>  | Type a name to jump to the next row that starts with it         |
 
 When a removed row had focus, the row now in its place takes it. Minimizing the panel
@@ -1105,7 +1106,7 @@ The file list in the Files sidebar is a multi-selectable list. When a row has fo
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>C</kbd>                                                              | Copy the selected rows                                                                                                |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>X</kbd>                                                              | Cut the selected rows                                                                                                 |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>V</kbd>                                                              | Paste into the current folder                                                                                         |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Z</kbd>                                                              | Undo the last move or rename                                                                                          |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Z</kbd>                                                              | Undo the last move, rename, permissions or owner change                                                               |
 | <kbd>Delete</kbd> / <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Backspace</kbd>                                  | Delete the selected rows like the menu's Delete: on this computer to the Trash, on a remote host after a confirmation |
 | <kbd>Shift</kbd>+<kbd>Delete</kbd> / <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>Backspace</kbd>  | Delete the selected rows permanently, skipping the Trash, after a confirmation                                        |
 | <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                                                           | Open the row's actions menu (the right-click menu)                                                                    |
@@ -1148,8 +1149,8 @@ keyboards without a plain <kbd>[</kbd> key, such as German ones. You can rebind 
 keys in **Settings → Keyboard** ("File browser: back" / "File browser:
 forward").
 
-<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Z</kbd> in a focused file list undoes the last move or rename
-there, like the notification's **Undo**; rebind it as "File browser: undo move or rename".
+<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Z</kbd> in a focused file list undoes the last move, rename,
+permissions change or owner change there, like the notification's **Undo**; rebind it as "File browser: undo move or rename".
 
 ## Customizing shortcuts: the overlay and the recorder
 

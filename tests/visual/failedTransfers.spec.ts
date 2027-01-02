@@ -26,6 +26,9 @@
  *   name is cut while its path has room; the header names the paused row apart
  *   (#8474), the failed row is the first row, a paused bar is neutral, and the
  *   "Retry won't help" row offers Retry only after Remove.
+ * - The row menu (#10183) at both sizes: a finished upload's right-click menu
+ *   offers Reveal in file browser and its path; a failure's "…" offers Retry,
+ *   Copy error and Remove last. Each menu lies inside the window.
  *
  * Screenshots land in the usual screens/ folder for human review.
  */
@@ -550,7 +553,8 @@ for (const viewport of [
       const actions = await failed
         .locator(".transfer-row__actions button")
         .evaluateAll((els) => els.map((b) => b.getAttribute("data-testid")));
-      expect(actions).toEqual(["transfer-retry", "transfer-remove"]);
+      // The row menu's "…" comes last (#10183).
+      expect(actions).toEqual(["transfer-retry", "transfer-remove", "transfer-row-more"]);
       await expect(failed.getByTestId("transfer-retry")).toHaveAttribute("aria-disabled", "true");
 
       // #8474: the user's pause is neutral, not amber.
@@ -644,6 +648,110 @@ for (const viewport of [
       await handle.dblclick();
       await settle(page);
       expect((await list.boundingBox())!.height).toBeCloseTo(after, -1);
+    });
+  });
+}
+
+/** The open row menu's entries: item texts, and "---" for a separator. */
+async function menuEntries(page: Page): Promise<string[]> {
+  return page
+    .locator('[role="menu"]')
+    .last()
+    .locator('[role="menuitem"], [role="separator"]')
+    .evaluateAll((els) =>
+      els.map((el) =>
+        el.getAttribute("role") === "separator"
+          ? "---"
+          : (el.querySelector(".ui-menu__label")?.textContent ?? el.textContent ?? "").trim()
+      )
+    );
+}
+
+/** The open menu lies inside the window. */
+async function expectMenuOnScreen(page: Page, what: string): Promise<void> {
+  const box = (await page.locator('[role="menu"]').last().boundingBox())!;
+  const vp = page.viewportSize()!;
+  expect.soft(box.x >= 0 && box.x + box.width <= vp.width, `${what}: on screen across`).toBe(true);
+  expect.soft(box.y >= 0 && box.y + box.height <= vp.height, `${what}: on screen down`).toBe(true);
+}
+
+for (const viewport of [
+  { width: 800, height: 600 },
+  { width: 1280, height: 800 },
+]) {
+  const size = `${viewport.width}x${viewport.height}`;
+
+  test.describe(`transfer row menu at ${size} (#10183)`, () => {
+    test.use({ viewport });
+
+    test("a finished upload's and a failure's row menu", async ({ page }) => {
+      await page.addInitScript((transfers) => {
+        window.__VISUAL_SCENARIO__ = { transfers };
+      }, MANY_TRANSFERS);
+      await page.goto("/tests/visual/harness/index.html");
+      await page.waitForFunction(() => window.__visual !== undefined);
+      await page.locator("[data-testid=sidebar]").waitFor();
+      await page.evaluate((t) => window.__visual.applyTheme(t), "dark");
+      const panel = page.locator("[data-testid=transfer-queue]");
+      await expect(panel.locator("[data-testid=transfer-row]")).toHaveCount(14);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const list = panel.getByTestId("transfer-queue-list");
+      // A terminal tab owns the transfers' session (its content only, no
+      // panel: nothing renders it), so a finished upload can be revealed.
+      await page.evaluate(() => {
+        const store = window.__visual.store;
+        const { tabContent } = store.getState() as unknown as {
+          tabContent: Record<string, object>;
+        };
+        const owner = { id: "visual-owner", title: "web-01", sessionId: "visual-sftp-1" };
+        store.setState({
+          tabContent: { ...tabContent, [owner.id]: { ...owner, contentType: "terminal" } },
+        });
+      });
+
+      // A finished upload: right-click its row.
+      const upload = panel
+        .locator("[data-testid=transfer-row]")
+        .filter({ hasText: "file-10-completed.bin" });
+      await upload.scrollIntoViewIfNeeded();
+      await upload.click({ button: "right", position: { x: 40, y: 10 } });
+      await expect(page.getByTestId("transfer-row-menu")).toBeVisible();
+      const uploadEntries = await menuEntries(page);
+      expect(uploadEntries[0]).toBe("Reveal in file browser");
+      expect(uploadEntries).toContain("Copy destination path");
+      expect(uploadEntries[uploadEntries.length - 1]).toBe("Remove from list");
+      await expectMenuOnScreen(page, "upload menu");
+      await settle(page);
+      const uploadShot = join(SCREENS, "failed-transfers", `row-menu-upload--${size}.png`);
+      await page.screenshot({ path: uploadShot });
+      await test.info().attach(`upload row menu (${size})`, {
+        path: uploadShot,
+        contentType: "image/png",
+      });
+      await page.keyboard.press("Escape");
+      await expect(page.locator('[role="menu"]')).toHaveCount(0);
+
+      // A failure: its "…", shown while the row is hovered.
+      await list.evaluate((el) => el.scrollTo({ top: 0 }));
+      const failed = panel.locator("[data-testid=transfer-row]").first();
+      await failed.hover();
+      await failed.getByTestId("transfer-row-more").click();
+      await expect(page.getByTestId("transfer-row-menu-dropdown")).toBeVisible();
+      const failedEntries = await menuEntries(page);
+      // Retry stays, off with its reason: a permission error needs a fix first.
+      expect(failedEntries[0]).toMatch(/^Retry/);
+      expect(failedEntries).toContain("Copy error");
+      expect(failedEntries[failedEntries.length - 1]).toBe("Remove from list");
+      await expectMenuOnScreen(page, "failure menu");
+      await settle(page);
+      const failedShot = join(SCREENS, "failed-transfers", `row-menu-failed--${size}.png`);
+      await page.screenshot({ path: failedShot });
+      await test.info().attach(`failure row menu (${size})`, {
+        path: failedShot,
+        contentType: "image/png",
+      });
+      await page.keyboard.press("Escape");
+      await parkPointer(page);
     });
   });
 }

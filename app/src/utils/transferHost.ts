@@ -12,7 +12,9 @@ import type { TabContent } from "@/types/terminal";
 import { fileBrowserHost } from "@/utils/fileBrowserHost";
 
 /** The tab kinds that own a live session a transfer can run on. */
-const SESSION_OWNER_KINDS = new Set<TabContent["contentType"]>(["terminal", "file-browser"]);
+export const SESSION_OWNER_KINDS: ReadonlySet<TabContent["contentType"]> = new Set<
+  TabContent["contentType"]
+>(["terminal", "file-browser"]);
 
 /**
  * The host label of every live session among `tabs`, keyed by session id. An

@@ -1,6 +1,5 @@
 {
   "getSettings": {
-    "confirmCloseAttachedTab": true,
     "credentialAutoLockMinutes": 0,
     "cursorStyle": "underline",
     "defaultLineEnding": "crlf",

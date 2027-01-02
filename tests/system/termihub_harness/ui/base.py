@@ -34,7 +34,6 @@ COMMON_MODAL_MARKERS: tuple[str, ...] = (
     "unsaved-editor-close-dialog",
     "confirm-close-tab-dialog",
     "confirm-session-close-dialog",
-    "confirm-detach-tab-dialog",
     "confirm-delete-dialog",
     # The zoomed tab's rename dialog, the tab colour dialog and the SSH
     # password prompt.

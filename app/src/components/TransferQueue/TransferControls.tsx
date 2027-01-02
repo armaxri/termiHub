@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { Pause, Play, ListX, FolderOpen } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, Tooltip } from "@/components/ui";
@@ -64,6 +64,11 @@ export interface TransferControlsProps {
    * replace it in one step, so Cancel warns that the file may be left partial.
    */
   inPlace?: boolean;
+  /**
+   * The row's "…" (#10183), from the shared `RowMenu`: last among the
+   * controls, the way every list row places it.
+   */
+  more?: ReactNode;
 }
 
 const ICON = ICON_SIZE.sm;
@@ -119,6 +124,7 @@ export const TransferControls = memo(function TransferControls({
   name,
   folder = false,
   controlTabIndex,
+  more,
 }: TransferControlsProps) {
   const canRetry = state === "failed" || state === "cancelled";
   const retryUnavailable = state === "failed" && !!retryUnavailableReason;
@@ -221,6 +227,7 @@ export const TransferControls = memo(function TransferControls({
           />
         </Tooltip>
       )}
+      {more}
     </span>
   );
 });

@@ -4,7 +4,7 @@
  * are dropped from the OS onto the file browser, two of them already in its
  * folder:
  *
- * - the batch question: "2 of 3 items already exist in …", a radio list of
+ * - the batch question: "2 of 3 items already exist in “folder”", a radio list of
  *   what to do with them all, or "Choose for each item";
  * - the per-item prompt that follows: "Conflict 1 of 2", the size and date of
  *   the existing and the new copy with the newer one marked (#6621), Cancel
@@ -140,7 +140,7 @@ for (const viewport of [
         const dialog = page.locator(DIALOG);
         await expect(dialog).toBeVisible();
         await expect(dialog).toContainText("Some items already exist");
-        await expect(dialog).toContainText("2 of 3 items already exist in /home/visual");
+        await expect(dialog).toContainText("2 of 3 items already exist in “visual”");
         await expect(page.locator(id("file-batch-conflict-skip"))).toBeVisible();
         await expect(page.locator(id("file-batch-conflict-keep-both"))).toBeVisible();
         await expect(page.locator(id("file-batch-conflict-replace"))).toBeVisible();
@@ -158,7 +158,7 @@ for (const viewport of [
         await page.locator(id("file-move-conflict-confirm")).click();
 
         await expect(dialog).toContainText("Conflict 1 of 2.");
-        await expect(dialog).toContainText("“notes.md” already exists in /home/visual");
+        await expect(dialog).toContainText("“notes.md” already exists in “visual”");
         const applyToRest = page.locator(id("file-move-conflict-apply-to-rest"));
         await expect(applyToRest).toBeVisible();
         await expect(dialog).toContainText("Do the same for the rest");

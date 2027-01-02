@@ -76,7 +76,7 @@ export function SafetyPromptSettings({
     <>
       {(show("closeLiveSessionConfirm") ||
         show("shellExitTabAction") ||
-        show("confirmCloseAttachedTab")) && (
+        show("confirmCloseBackgroundTab")) && (
         <div className="settings-panel__category">
           <SettingsSectionHeading>Close confirmations</SettingsSectionHeading>
 
@@ -152,24 +152,24 @@ export function SafetyPromptSettings({
             </SettingsField>
           )}
 
-          {show("confirmCloseAttachedTab") && (
+          {show("confirmCloseBackgroundTab") && (
             <SettingsField
-              anchor={settingAnchor("confirmCloseAttachedTab")}
-              label="Show a one-time notice when closing a background session tab"
-              hint="Say once that a background session keeps running after its tab is closed."
-              help="The notice shows however the tab is closed, including the keyboard shortcut. The session keeps running in the background."
-              hintTestId="settings-confirm-close-attached-tab-hint"
-              helpTestId="settings-confirm-close-attached-tab-help"
-              defaultState={registeredDefaultState("confirmCloseAttachedTab", settings, () =>
-                onChange((prev) => ({ ...prev, confirmCloseAttachedTab: undefined }))
+              anchor={settingAnchor("confirmCloseBackgroundTab")}
+              label="Ask before closing a background session tab"
+              hint="Closing only detaches the tab; the session keeps running."
+              help="Without it, the tab closes at once with a notice that offers Reattach and Show in sidebar. With it, closing asks first, however the tab is closed, including the keyboard shortcut."
+              hintTestId="settings-confirm-close-background-tab-hint"
+              helpTestId="settings-confirm-close-background-tab-help"
+              defaultState={registeredDefaultState("confirmCloseBackgroundTab", settings, () =>
+                onChange((prev) => ({ ...prev, confirmCloseBackgroundTab: undefined }))
               )}
             >
               <Toggle
-                checked={settings.confirmCloseAttachedTab ?? true}
+                checked={settings.confirmCloseBackgroundTab ?? false}
                 onCheckedChange={(checked) =>
-                  onChange((prev) => ({ ...prev, confirmCloseAttachedTab: checked }))
+                  onChange((prev) => ({ ...prev, confirmCloseBackgroundTab: checked }))
                 }
-                data-testid="settings-confirm-close-attached-tab"
+                data-testid="settings-confirm-close-background-tab"
               />
             </SettingsField>
           )}

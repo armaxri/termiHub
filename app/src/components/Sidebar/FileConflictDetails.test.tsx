@@ -62,9 +62,43 @@ describe("FileConflictDetails (#6621)", () => {
     expect(has("file-conflict-existing-newer") || has("file-conflict-incoming-newer")).toBe(false);
   });
 
-  it("says Unknown for a copy without details", () => {
+  it("leaves out the row of a copy without details, never saying Unknown (#10185)", () => {
     render(OLD, null);
-    expect(text("file-conflict-incoming")).toBe("Unknown");
+    expect(has("file-conflict-incoming")).toBe(false);
+    expect(has("file-conflict-existing")).toBe(true);
+    expect(container.textContent).not.toContain("Unknown");
+  });
+
+  it("leaves out an incoming folder's row, which has no size or date (#10185)", () => {
+    render({ size: null, modified: "2026-12-17T11:17:46Z" }, { size: null, modified: null });
+    expect(has("file-conflict-incoming")).toBe(false);
+    expect(container.querySelectorAll("dt")).toHaveLength(1);
+    expect(container.textContent).not.toContain("Unknown");
+  });
+
+  it("renders nothing when neither copy has any known detail (#10185)", () => {
+    render({ size: null, modified: null }, { size: null, modified: null });
+    expect(has("file-conflict-details")).toBe(false);
+  });
+
+  it("marks identical copies: same size and same date (#10185)", () => {
+    render(OLD, { ...OLD });
+    expect(text("file-conflict-identical")).toBe("Same size and date");
+    expect(has("file-conflict-existing-newer") || has("file-conflict-incoming-newer")).toBe(false);
+  });
+
+  it("says Same size when both sizes match and neither date is known (#10185)", () => {
+    render({ size: 10, modified: null }, { size: 10, modified: null });
+    expect(text("file-conflict-identical")).toBe("Same size");
+  });
+
+  it("marks nothing identical when the sizes or dates differ, or one date is unknown", () => {
+    render(OLD, { ...OLD, size: 99 });
+    expect(has("file-conflict-identical")).toBe(false);
+    render(OLD, NEW);
+    expect(has("file-conflict-identical")).toBe(false);
+    render(OLD, { size: OLD.size, modified: null });
+    expect(has("file-conflict-identical")).toBe(false);
   });
 
   it("renders nothing when neither copy has details", () => {

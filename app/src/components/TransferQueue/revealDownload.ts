@@ -29,6 +29,33 @@ export function revealableDownloadPath(entry: TransferEntry): string | null {
   return entry.localPath;
 }
 
+/** Where a finished upload landed (#10183): its session and remote path. */
+export interface UploadRevealTarget {
+  /** The session the upload went to. */
+  sessionId: string;
+  /** The remote file, or the remote folder of a folder upload. */
+  path: string;
+  /** A folder upload opens at its folder; a file is shown selected in its own. */
+  kind: "dir" | "file";
+}
+
+/**
+ * The remote file (or folder) a finished upload wrote, for the row menu's
+ * Reveal in file browser (#10183), or `null` when there is none to show.
+ * `folder` marks a folder copy's row (#9133), whose path is its folder.
+ */
+export function revealableUploadTarget(
+  entry: TransferEntry,
+  folder = false
+): UploadRevealTarget | null {
+  if (entry.direction !== "upload" || entry.state !== "completed" || !entry.path) return null;
+  return {
+    sessionId: entry.sessionId,
+    path: entry.path,
+    kind: folder ? "dir" : "file",
+  };
+}
+
 /**
  * The most recently finished download of `entries` that can be revealed, or
  * `null`. Rows are ordered by their last update, so this is the download that

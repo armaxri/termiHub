@@ -972,7 +972,7 @@ for (const viewport of WINDOWS) {
 
       test("default markers on the remaining pages (#7897)", async ({ page }) => {
         await boot(page, theme, "safety-prompts");
-        for (const field of ["confirm-close-attached-tab", "warn-multi-line-paste"]) {
+        for (const field of ["confirm-close-background-tab", "warn-multi-line-paste"]) {
           await expect(page.locator(id(`settings-${field}-default`))).toHaveText("Default");
         }
         await shot(page, "safety--defaults");

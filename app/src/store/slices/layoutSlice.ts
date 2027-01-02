@@ -202,19 +202,6 @@ export interface LayoutSlice {
 
   setPendingSessionCloseConfirm: (req: SessionCloseConfirmRequest | null) => void;
 
-  /**
-   * One-time notice shown when the user closes a tab attached to a persistent
-   * background session, while `settings.confirmCloseAttachedTab` is enabled.
-   * Closing such a tab only detaches it — the session keeps running — so the
-   * notice reassures the user rather than warning of data loss. Null when no
-   * dialog is open.
-   */
-  pendingAttachedTabCloseConfirm: { tabId: string; panelId: string; label: string } | null;
-
-  setPendingAttachedTabCloseConfirm: (
-    req: { tabId: string; panelId: string; label: string } | null
-  ) => void;
-
   closeTab: (tabId: string, panelId: string) => void;
 
   setActiveTab: (tabId: string, panelId: string) => void;
@@ -781,10 +768,6 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
     pendingSessionCloseConfirm: null,
 
     setPendingSessionCloseConfirm: (req) => set({ pendingSessionCloseConfirm: req }),
-
-    pendingAttachedTabCloseConfirm: null,
-
-    setPendingAttachedTabCloseConfirm: (req) => set({ pendingAttachedTabCloseConfirm: req }),
 
     closeTab: (tabId, panelId) => {
       // Snapshot the pre-close layout for the region seed (#2283 slice D').

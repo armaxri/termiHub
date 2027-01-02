@@ -113,13 +113,14 @@ closeLiveSessionConfirm?: CloseLiveSessionConfirm,
  */
 shellExitTabAction?: ShellExitTabAction, 
 /**
- * Show a one-time notice when closing a tab attached to a persistent
- * background session, reassuring the user that the session keeps running.
- * The notice's "Don't show again" opt-out flips this to `false`. Defaults to
- * `true`. Owned by the frontend `AppSettings.confirmCloseAttachedTab`; the
- * backend only persists it so the opt-out survives a restart (#2261).
+ * Ask before closing a tab attached to a background session (#10158).
+ * Closing only detaches the tab, so by default it closes at once with a
+ * toast that offers Reattach; `true` asks first in the shared close
+ * dialog, whose "Don't ask again" flips it back to `false`. `None` → the
+ * frontend default (treated as `false`). Owned by the frontend
+ * `AppSettings.confirmCloseBackgroundTab`; the backend only persists it.
  */
-confirmCloseAttachedTab?: boolean, 
+confirmCloseBackgroundTab?: boolean, 
 /**
  * Show a confirmation dialog before a delete that offers an Undo toast
  * (a connection folder, a custom theme, an idle tunnel). The dialog's

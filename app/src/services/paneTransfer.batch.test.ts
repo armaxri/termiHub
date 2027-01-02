@@ -125,6 +125,7 @@ describe("transfer-view copy of several items (#9134)", () => {
     expect(uploaded()).toEqual(["/l/a", "/l/b", "/l/c", "/l/d", "/l/e"]);
     expect(ui.toast.warning).toHaveBeenCalledWith("Copied 4 of 5 items to /srv/app", {
       description: "1 failed: “b”.",
+      action: expect.objectContaining({ label: "Try again" }),
     });
   });
 
@@ -140,12 +141,13 @@ describe("transfer-view copy of several items (#9134)", () => {
     expect(uploaded()).toEqual(["/l/a", "/l/b"]);
     expect(ui.toast.warning).toHaveBeenCalledWith("Copied 1 of 5 items to /srv/app", {
       description: "1 failed: “b”. 3 not tried: “c”, “d” and “e”.",
+      action: expect.objectContaining({ label: "Try again" }),
     });
   });
 
   it("interrupts again at a second failure after Continue", async () => {
     api.sessionUploadLocalFile.mockImplementation(async (_s: string, local: string) => {
-      if (local === "/l/b" || local === "/l/d") throw new Error("disk full");
+      if (local === "/l/b" || local === "/l/d") throw new Error("connection reset");
     });
     await copyBetweenPanes({ from: "local", entries: FIVE, destDir: "/srv", remote: byteBased });
     interruption().action!.onClick();
@@ -156,6 +158,7 @@ describe("transfer-view copy of several items (#9134)", () => {
     second.cancel!.onClick();
     expect(ui.toast.warning).toHaveBeenCalledWith("Copied 2 of 5 items to /srv", {
       description: "2 failed: “b” and “d”. 1 not tried: “e”.",
+      action: expect.objectContaining({ label: "Try again" }),
     });
   });
 
@@ -168,7 +171,7 @@ describe("transfer-view copy of several items (#9134)", () => {
     });
     const toast = ui.toast.failure.mock.calls[0][0] as ToastFailure;
     expect(toast.title).toBe("Couldn't copy “b”");
-    expect(toast.action).toBeUndefined();
+    expect(toast.action?.label).toBe("Try again");
     expect(toast.next).toBe("Copied 1 of 2 items to /srv. 1 failed: “b”.");
   });
 

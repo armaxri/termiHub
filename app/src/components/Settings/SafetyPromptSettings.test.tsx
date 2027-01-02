@@ -63,7 +63,7 @@ describe("SafetyPromptSettings", () => {
     expect(container.textContent).toContain("Network operation warnings");
     for (const id of [
       "settings-close-live-session-confirm",
-      "settings-confirm-close-attached-tab",
+      "settings-confirm-close-background-tab",
       "settings-confirm-undoable-delete",
       "settings-warn-large-port-scan",
       "settings-warn-large-ping-sweep",
@@ -72,10 +72,16 @@ describe("SafetyPromptSettings", () => {
     }
   });
 
-  it("defaults each toggle to on when the setting is unset", () => {
+  it("defaults each guard toggle to on when the setting is unset", () => {
     renderWith(defaultSettings);
-    expect(query("settings-confirm-close-attached-tab")!.getAttribute("aria-checked")).toBe("true");
     expect(query("settings-warn-large-port-scan")!.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("leaves the background session tab's confirm off when unset (#10158)", () => {
+    renderWith(defaultSettings);
+    expect(query("settings-confirm-close-background-tab")!.getAttribute("aria-checked")).toBe(
+      "false"
+    );
   });
 
   describe("one live-session close choice (#5844)", () => {
@@ -208,17 +214,17 @@ describe("SafetyPromptSettings — default markers (#7897)", () => {
   });
 
   it.each([
-    ["settings-confirm-close-attached-tab", "confirmCloseAttachedTab"],
-    ["settings-warn-multi-line-paste", "warnMultiLinePaste"],
-    ["settings-confirm-undoable-delete", "confirmUndoableDelete"],
-    ["settings-warn-large-port-scan", "warnLargePortScan"],
-    ["settings-warn-large-ping-sweep", "warnLargePingSweep"],
-  ] as const)("%s shows Default, then Reset that unsets it", (id, key) => {
+    ["settings-confirm-close-background-tab", "confirmCloseBackgroundTab", true],
+    ["settings-warn-multi-line-paste", "warnMultiLinePaste", false],
+    ["settings-confirm-undoable-delete", "confirmUndoableDelete", false],
+    ["settings-warn-large-port-scan", "warnLargePortScan", false],
+    ["settings-warn-large-ping-sweep", "warnLargePingSweep", false],
+  ] as const)("%s shows Default, then Reset that unsets it", (id, key, changed) => {
     renderWith(defaultSettings);
     expect(query(`${id}-default`)?.textContent).toBe("Default");
     expect(query(`${id}-reset`)).toBeNull();
 
-    const prev = { ...defaultSettings, [key]: false };
+    const prev = { ...defaultSettings, [key]: changed };
     const onChange = renderWith(prev);
     expect(query(`${id}-default`)).toBeNull();
     act(() => query(`${id}-reset`)!.click());

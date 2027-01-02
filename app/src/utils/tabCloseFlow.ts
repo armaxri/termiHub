@@ -7,9 +7,12 @@
  * the same dialog (or none) and the same Reopen toast whatever triggered it:
  *
  * 1. Unsaved edits — {@link routeDirtyTabClose} (#4410). Always prompts.
- * 2. Persistent (background) session — closing only detaches, so the
- *    reassuring "keeps running in the background" notice, never "work will be
- *    lost". Gated by `confirmCloseAttachedTab` alone, whatever the trigger.
+ * 2. Persistent (background) session — closing only detaches, so it closes at
+ *    once, like every close that loses nothing, and the toast says where the
+ *    session keeps running, with Reattach and Show in sidebar (#10158). Never
+ *    "work will be lost". The opt-in `confirmCloseBackgroundTab` (off by
+ *    default) asks first, in the shared close dialog with `keeps:
+ *    "background"`, whatever the trigger.
  * 3. Live session ({@link tabSessionLiveness}, #8643) — "will end its live
  *    session" (or "make is still running" when the shell reports a running
  *    program, #6751; or "may still run on the agent" while an agent session
@@ -59,7 +62,7 @@ import { withPaneTransfer } from "@/utils/paneSessionTransfer";
 import { currentWorkflowRunView } from "@/store/workflowRunBridge";
 import type { SessionCloseConfirmRequest } from "@/types/terminal";
 import { routeDirtyTabClose } from "@/utils/tabCloseGuard";
-import { reopenPayloadForTab, showReopenToast } from "@/utils/reopenTab";
+import { backgroundSessionHost, reopenPayloadForTab, showReopenToast } from "@/utils/reopenTab";
 import { settingsAskBeforeClose, type TabCloseTrigger } from "@/utils/closeConfirm";
 import { withProbedActivity } from "@/utils/foregroundProbe";
 import { openTabIds } from "@/store/layoutSelectors";
@@ -115,11 +118,13 @@ export function continueTabClose(
   if (tab.persistentConnectionId) {
     // A run in it stops with the tab (#9028): that asks, whatever the notice choice.
     if (askAboutAutomation(tab, panelId, trigger, "background")) return;
-    if (settings.confirmCloseAttachedTab !== false) {
-      state.setPendingAttachedTabCloseConfirm({ tabId: tab.id, panelId, label: tab.title });
+    if (settings.confirmCloseBackgroundTab === true) {
+      state.setPendingSessionCloseConfirm(
+        withKeeps(tabConfirm(tab, panelId, trigger, null), "background")
+      );
       return;
     }
-    state.closeTab(tab.id, panelId);
+    closeAndOfferReopen(tab, panelId);
     return;
   }
 
@@ -245,11 +250,21 @@ function askAboutAutomation(
 ): boolean {
   const automation = automationOnTab(tab.id);
   if (!automation) return false;
-  useAppStore.getState().setPendingSessionCloseConfirm({
-    ...tabConfirm(tab, panelId, trigger, automation),
-    keeps,
-  });
+  useAppStore
+    .getState()
+    .setPendingSessionCloseConfirm(withKeeps(tabConfirm(tab, panelId, trigger, automation), keeps));
   return true;
+}
+
+/**
+ * `confirm` for a close that ends no session (#9027): what `keeps` running,
+ * and for a background session on an agent, the agent it keeps running on
+ * (#10158).
+ */
+function withKeeps(confirm: TabConfirm, keeps: NonNullable<TabConfirm["keeps"]>): TabConfirm {
+  const session = keeps === "background" ? confirm.reopen?.background : undefined;
+  const host = session ? backgroundSessionHost(session) : undefined;
+  return { ...confirm, keeps, ...(host ? { host } : {}) };
 }
 
 function closeAndOfferReopen(tab: ClosableTab, panelId: string): void {

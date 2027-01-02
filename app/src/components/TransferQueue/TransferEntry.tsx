@@ -11,7 +11,16 @@ import {
 } from "react";
 import { ArrowUp, ArrowDown, ChevronDown, ChevronRight, Clock, Folder } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { Button, Progress, Tooltip, type ProgressTone } from "@/components/ui";
+import {
+  Button,
+  Progress,
+  RowMenu,
+  Tooltip,
+  useModalPortalContainer,
+  type ProgressTone,
+} from "@/components/ui";
+import { ROW_REVEAL_CLASS, rowActionsClassName } from "@/components/ui/rowState";
+import { tf } from "@/i18n/catalog";
 import {
   formatThroughput,
   isTerminalTransferState,
@@ -25,6 +34,7 @@ import { hasSeparateDetail, type FileOpFailure } from "@/utils/fileOpError";
 import { describeTransferFailure, transferRetryAdvice } from "@/utils/transferFailure";
 import { transferDirectionLabel } from "@/utils/transferHost";
 import { failureLeftoverText } from "./transferLeftover";
+import type { TransferRowMenuRenderer } from "./transferRowMenu";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName, TruncatedText } from "@/components/ui/TruncatedText";
@@ -106,6 +116,12 @@ export interface TransferEntryProps {
    * and the arrow keys reach its controls, so none of them is a tab stop.
    */
   controlTabIndex?: -1;
+  /**
+   * The row's menu (#10183): right-click, a "…" among the controls and
+   * Shift+F10 open it. Omitted, the row has none. Pass a stable function: the
+   * row is memoised.
+   */
+  menu?: TransferRowMenuRenderer;
 }
 
 /** The typed cause of a dropped link (#9130). */
@@ -559,6 +575,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
   hideHost = false,
   folder,
   controlTabIndex,
+  menu,
 }: TransferEntryProps) {
   const isUpload = entry.direction === "upload";
   const dirTitle = isUpload ? "Upload" : "Download";
@@ -619,8 +636,41 @@ export const TransferEntryRow = memo(function TransferEntryRow({
   const handleReveal = useCallback(() => {
     if (revealPath) revealDownload(revealPath);
   }, [revealPath]);
+  // The row's menu (#10183) portals into an enclosing dialog (Open connections).
+  const menuContainer = useModalPortalContainer();
+  const errorText = reason ? [reason, detail].filter(Boolean).join(" ") : null;
+  /** The row inside the shared row menu: right-click, "…" and Shift+F10 (#10183). */
+  const withMenu = (row: (more?: ReactElement) => ReactElement) => {
+    if (!menu) return row();
+    const items = menu({
+      entry,
+      folder: folder !== undefined,
+      errorText,
+      retryUnavailableReason: hint,
+      downloadPath: revealPath,
+      onPause: handlePause,
+      onResume: handleResume,
+      onRetry: handleRetry,
+      onCancel: handleCancel,
+      onRemove: handleRemove,
+    });
+    return (
+      <RowMenu
+        items={items}
+        label={tf("rowMenu.more", { name: entry.name })}
+        buttonClassName={rowActionsClassName()}
+        buttonPointerOnly
+        container={menuContainer}
+        buttonTestId="transfer-row-more"
+        contextTestId="transfer-row-menu"
+        dropdownTestId="transfer-row-menu-dropdown"
+      >
+        {row}
+      </RowMenu>
+    );
+  };
 
-  const controls = (
+  const controls = (more?: ReactElement) => (
     <TransferControls
       state={state}
       onPause={handlePause}
@@ -636,6 +686,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
       name={entry.name}
       folder={folder !== undefined}
       controlTabIndex={controlTabIndex}
+      more={more}
     />
   );
 
@@ -645,9 +696,9 @@ export const TransferEntryRow = memo(function TransferEntryRow({
     // matching the byte-based feedback in the wide row (#3149).
     const meta =
       entry.percent != null ? `${entry.percent}%` : indeterminate ? byteCountLabel(entry) : "";
-    return (
+    return withMenu((more) => (
       <div
-        className={`transfer-row transfer-row--compact${folder ? " transfer-row--folder" : ""}`}
+        className={`transfer-row transfer-row--compact${folder ? " transfer-row--folder" : ""} ${ROW_REVEAL_CLASS}`}
         data-testid="transfer-row"
         aria-describedby={describedBy}
       >
@@ -680,7 +731,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
               </span>
             </RowTip>
           )}
-          {controls}
+          {controls(more)}
         </div>
         {reasonLine}
         <Progress
@@ -692,14 +743,14 @@ export const TransferEntryRow = memo(function TransferEntryRow({
           label={`${entry.name} — ${entry.percent != null ? `${entry.percent}%` : dirTitle}`}
         />
       </div>
-    );
+    ));
   }
 
-  const rowClass = `transfer-row${settled ? " transfer-row--settled" : ""}${
+  const rowClass = `transfer-row ${ROW_REVEAL_CLASS}${settled ? " transfer-row--settled" : ""}${
     folder ? " transfer-row--folder" : ""
   }`;
 
-  const cells = (
+  const cells = (more?: ReactElement) => (
     <>
       <RowTip content={dirLabel}>
         <span className="transfer-row__dir" aria-label={dirLabel}>
@@ -766,28 +817,28 @@ export const TransferEntryRow = memo(function TransferEntryRow({
         </span>
       </RowTip>
 
-      {controls}
+      {controls(more)}
     </>
   );
 
   if (reason) {
     // A failed row with a reason (#6522): the usual cells on the grid's first
     // line, the reason on a second one, starting below the name (#8473).
-    return (
+    return withMenu((more) => (
       <div
         className={`${rowClass} transfer-row--with-reason`}
         data-testid="transfer-row"
         aria-describedby={describedBy}
       >
-        {cells}
+        {cells(more)}
         {reasonLine}
       </div>
-    );
+    ));
   }
 
-  return (
+  return withMenu((more) => (
     <div className={rowClass} data-testid="transfer-row">
-      {cells}
+      {cells(more)}
     </div>
-  );
+  ));
 });

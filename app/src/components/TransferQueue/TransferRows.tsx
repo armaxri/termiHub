@@ -11,10 +11,15 @@ import {
   type TransferQueueRow,
 } from "./transferGroups";
 import { failureLeftoverText } from "./transferLeftover";
+import type { TransferRowMenuItemsProps } from "./transferRowMenu";
+import { TransferRowMenuItems } from "./TransferRowMenuItems";
 import { sortTransferRows } from "./transferRowOrder";
 import { useCancelConfirm } from "./useCancelConfirm";
 import { useTransferGroupControls } from "./useTransferGroupControls";
 import { useTransferRowsKeyboard } from "./useTransferRowsKeyboard";
+
+/** Every row's menu (#10183): one stable renderer, so the memoised rows skip progress-only renders. */
+const rowMenu = (props: TransferRowMenuItemsProps) => <TransferRowMenuItems {...props} />;
 
 /** No host known: the rows name none. */
 const NO_HOST = () => null;
@@ -236,6 +241,7 @@ export function TransferRows({
       onRetry={handleRetry}
       onRemove={onRemove}
       controlTabIndex={-1}
+      menu={rowMenu}
     />
   );
 
@@ -283,6 +289,7 @@ export function TransferRows({
                 onRetry={groupControls.handleRetry}
                 onRemove={groupControls.handleRemove}
                 controlTabIndex={-1}
+                menu={rowMenu}
                 folder={{
                   status: groupStatusLabel(row),
                   reason: groupFailureText(row, (e) => failureReasonText(e, hostOf(e.sessionId))),

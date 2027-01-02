@@ -49,7 +49,6 @@ import { SerialBaudRateDialog } from "@/components/Terminal/SerialBaudRateDialog
 import { ConfirmCloseTabDialog } from "@/components/Terminal/ConfirmCloseTabDialog";
 import { ConfirmSessionCloseDialog } from "@/components/Terminal/ConfirmSessionCloseDialog";
 import { ConfirmWorkspaceLaunchDialog } from "@/components/WorkspaceSidebar/ConfirmWorkspaceLaunchDialog";
-import { ConfirmDetachTabDialog } from "@/components/Terminal/ConfirmDetachTabDialog";
 import { CloseWindowDecisionDialog } from "@/components/Terminal/CloseWindowDecisionDialog";
 import { SessionRestoreDialog } from "@/components/SessionRestoreDialog";
 import { UpdateNotification } from "@/components/UpdateNotification/UpdateNotification";
@@ -570,7 +569,6 @@ function App() {
             <ConfirmCloseTabDialog />
             <ConfirmSessionCloseDialog />
             <ConfirmWorkspaceLaunchDialog />
-            <ConfirmDetachTabDialog />
             <CloseWindowDecisionDialog />
             <SessionRestoreDialog />
             <XServerConnectConsent />
