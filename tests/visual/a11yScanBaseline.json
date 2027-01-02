@@ -1,0 +1,38 @@
+[
+  {
+    "rule": "button-name",
+    "target": "[data-testid=\"appearance-theme-select\"]",
+    "issue": "#10291",
+    "note": "Settings ▸ Appearance: the theme select's trigger has no accessible name."
+  },
+  {
+    "rule": "color-contrast",
+    "target": "[data-testid=\"confirm-delete-confirm\"]",
+    "issue": "#10290",
+    "note": "Light: red Delete text is 4.46:1 on the dialog footer."
+  },
+  {
+    "rule": "color-contrast",
+    "target": "[data-testid=\"confirm-dialog-alternate\"]",
+    "issue": "#10290",
+    "note": "Light: red Discard changes text is 4.46:1 on the dialog footer."
+  },
+  {
+    "rule": "color-contrast",
+    "target": "[data-testid=\"unsaved-changes-just-close\"]",
+    "issue": "#10290",
+    "note": "Light: red Discard changes text is 4.46:1 on the dialog footer."
+  },
+  {
+    "rule": "list",
+    "target": ".settings-panel__section[data-settings-anchor-focus=\"control\"] > ul",
+    "issue": "#10292",
+    "note": "Settings ▸ Editor: the installed language packages' empty state is a div in the ul."
+  },
+  {
+    "rule": "target-size",
+    "target": "[data-testid=\"settings-navgroup-advanced-toggle\"]",
+    "issue": "#10289",
+    "note": "Settings nav: the Advanced group toggle is 20 px tall."
+  }
+]
