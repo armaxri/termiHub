@@ -6,7 +6,7 @@
  * modes with and without special bits and checks the text fits its field.
  */
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./visualTest";
 
 const THEMES = ["dark", "light", "solarized-dark", "solarized-light"] as const;
 

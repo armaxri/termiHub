@@ -19,11 +19,14 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
+
+// This spec shows a failure toast on purpose: it shows a failure toast beside an open dialog (#10070).
+test.use({ failureToastInShots: true });
 
 declare global {
   interface Window {

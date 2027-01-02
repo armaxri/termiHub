@@ -9,7 +9,7 @@
 
 import { join } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./visualTest";
 
 import { auditLayout } from "./layoutAudit";
 import { SCREENS } from "./surfaces";

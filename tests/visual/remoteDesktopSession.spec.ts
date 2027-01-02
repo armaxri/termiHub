@@ -38,7 +38,7 @@
  * `<state>--<window>--<theme>.png`, with `index.json` beside them.
  */
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 import {
   boot,

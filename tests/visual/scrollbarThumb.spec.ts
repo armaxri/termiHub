@@ -9,7 +9,7 @@
  * four themes are graded without a browser in `app/src/themes/tokenContrast.test.ts`.
  */
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 const THEMES = ["dark", "light"] as const;
 

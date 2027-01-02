@@ -8,7 +8,7 @@
  * reason stayed on screen until another tooltip opened.
  */
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 import type { VisualHandle } from "./harness/visualHandle";
 

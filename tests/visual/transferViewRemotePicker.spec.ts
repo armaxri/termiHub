@@ -18,7 +18,7 @@
 
 import { join } from "node:path";
 
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "./visualTest";
 
 import { boot, id, settle, store } from "./captureKit";
 import type { VisualScenario } from "./harness/mockBackend";

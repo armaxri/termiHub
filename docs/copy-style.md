@@ -152,6 +152,9 @@ A failure toast has one form ([#6903](https://github.com/armaxri/termiHub/issues
   sentence case: "Couldn't stop tunnel “db”", "Couldn't save the recording".
 - **Description: the reason.** The error's human message, with any backend code stripped. Only its
   first line shows; longer output (a stack, a command's stderr) goes to the log viewer.
+- **A program error is not a reason.** A JavaScript runtime error ("Cannot read properties of
+  undefined", "x is not a function") reads "termiHub ran into an unexpected problem.", with the
+  raw text behind Details and in the log. `failureReason` does this for every failure toast.
 - **The raw error never goes in the title.** Not "Failed to stop monitor: connection refused".
 - **A Retry button when trying again is safe**: stop, pause, resume, save, reload, connect, copy.
   Not for an action that would repeat a side effect (sending a file twice, running a command

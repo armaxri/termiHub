@@ -113,16 +113,6 @@ export async function restPointer(page: Page): Promise<void> {
 }
 
 /**
- * Fail when a failure toast shows (#10048). A shot that is not about a failure
- * must not carry one: it is usually a gap in the harness mock, and it draws the
- * reviewer's eye away from the surface under review. The message names the toast.
- */
-export async function expectNoFailureToast(page: Page): Promise<void> {
-  const failures = page.locator('[data-sonner-toast][data-type="error"]');
-  expect(await failures.allTextContents(), "failure toasts in the shot").toEqual([]);
-}
-
-/**
  * A layout finding a surface shows on purpose, with the reason: `shoot` drops
  * issues of this kind whose `where — detail` matches.
  */

@@ -13,7 +13,7 @@
  * `pnpm exec playwright test -c tests/visual/playwright.config.ts textMeasure`.
  */
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./visualTest";
 
 const NAMES = [
   "…",

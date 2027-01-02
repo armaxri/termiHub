@@ -8,7 +8,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
@@ -186,6 +186,20 @@ async function ask(page: Page, automationId: string): Promise<void> {
   await page.locator(DIALOG).waitFor();
 }
 
+/**
+ * Cancel the ask. The run then fails with its own failure toast; dismiss it so
+ * the next ask's shot shows only the dialog (#10070).
+ */
+async function cancelAsk(page: Page): Promise<void> {
+  await page.locator(id("local-process-auth-cancel")).click();
+  await page.locator('[data-sonner-toast][data-type="error"]').first().waitFor();
+  await page.evaluate(async () => {
+    const { toast } = await import("/app/src/components/ui/Toast/toast.ts");
+    toast.dismiss();
+  });
+  await expect(page.locator('[data-sonner-toast][data-type="error"]')).toHaveCount(0);
+}
+
 for (const viewport of WINDOWS) {
   for (const theme of THEMES) {
     test.describe(`local programs ${viewport.width}x${viewport.height} ${theme}`, () => {
@@ -238,12 +252,12 @@ for (const viewport of WINDOWS) {
         await boot(page, theme, { ...theirs, imported: [...theirs.imported], interpreter: true });
         await ask(page, "theirs");
         await shot(page, "imported", DIALOG);
-        await page.locator(id("local-process-auth-cancel")).click();
+        await cancelAsk(page);
         await ask(page, "hiding");
         await expect(page.locator(id("local-process-auth-args"))).toContainText("\\u{202e}");
         await shot(page, "imported-long", DIALOG);
         await expectAnswersInView(page);
-        await page.locator(id("local-process-auth-cancel")).click();
+        await cancelAsk(page);
         await ask(page, "caller");
         await shot(page, "nested", DIALOG);
       });

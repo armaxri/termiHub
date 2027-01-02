@@ -182,3 +182,116 @@ describe("failureReason", () => {
     expect(failureReason(null)).toEqual({ description: undefined, full: undefined });
   });
 });
+
+// #10070: a JavaScript programming error ("Cannot read properties of
+// undefined") is not a reason a person can act on. It reads as one plain
+// sentence, and the raw text goes behind Details and to the log.
+describe("failureReason for a JavaScript runtime error (#10070)", () => {
+  const PLAIN = "termiHub ran into an unexpected problem.";
+
+  it.each([
+    ["TypeError", new TypeError("Cannot read properties of undefined (reading 'length')")],
+    ["ReferenceError", new ReferenceError("foo is not defined")],
+    ["RangeError", new RangeError("Maximum call stack size exceeded")],
+    ["SyntaxError", new SyntaxError("Unexpected token '<', \"<html>\" is not valid JSON")],
+  ])("words a %s plainly and keeps its text for Details", (name, err) => {
+    const result = failureReason(err);
+    expect(result.description).toBe(PLAIN);
+    expect(result.details).toBe(`${name}: ${err.message}`);
+  });
+
+  it.each([
+    "Cannot read properties of undefined (reading 'length')",
+    "Cannot read properties of null (reading 'trust')",
+    "Cannot read property 'x' of undefined",
+    "Cannot set properties of undefined (setting 'x')",
+    "undefined is not an object (evaluating 'reply.connections.length')",
+    "null is not an object (evaluating 'a.b')",
+    "x.map is not a function",
+    "undefined is not a function",
+    "connections is not iterable",
+    "Foo is not a constructor",
+    "Cannot destructure property 'a' of 'undefined' as it is undefined.",
+    "TypeError: Cannot read properties of undefined (reading 'length')",
+    "ReferenceError: foo is not defined",
+    "foo is not defined",
+    "Unexpected end of JSON input",
+    'JSON Parse error: Unexpected identifier "x"',
+  ])("words the runtime error text %j plainly, as a string or an Error", (text) => {
+    expect(failureReason(text)).toEqual({ description: PLAIN, full: undefined, details: text });
+    expect(failureReason(new Error(text)).description).toBe(PLAIN);
+    expect(failureReason({ code: "io", message: text }).description).toBe(PLAIN);
+  });
+
+  it.each([
+    "permission denied",
+    "Connection refused",
+    "The environment variable HOME is not defined on the host",
+    "Serial port /dev/ttyUSB0 is not present.",
+    "Wrong password",
+  ])("keeps the backend reason %j as it is", (text) => {
+    expect(failureReason(text)).toEqual({ description: text, full: undefined, details: undefined });
+    expect(failureReason({ code: "io", message: text }).description).toBe(text);
+  });
+
+  it("keeps a plain Error the app threw on purpose", () => {
+    expect(failureReason(new Error("port in use")).description).toBe("port in use");
+    expect(failureReason(new Error("port in use")).details).toBeUndefined();
+  });
+
+  it("still words a reconnecting agent's refusal as its own sentence", () => {
+    const result = failureReason({
+      code: "agent_transport_closed",
+      details: null,
+      message: "Remote agent error: The agent is reconnecting, so the request was not sent.",
+    });
+    expect(result.description).toBe(
+      "The agent is reconnecting, so this was not done. Try again once it is connected."
+    );
+    expect(result.details).toBeUndefined();
+  });
+});
+
+describe("toast.failure with a JavaScript runtime error (#10070)", () => {
+  beforeEach(() => {
+    toast.dismiss();
+    vi.clearAllMocks();
+  });
+
+  it("shows the plain sentence and puts the raw text behind Details and in the log", () => {
+    const err = new TypeError("Cannot read properties of undefined (reading 'length')");
+    toast.failure({ title: "Couldn't load plugins", reason: err, testId: "plugins" });
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    act(() => root.render(lastOpts().description as ReactNode));
+    const details = host.querySelector('details[data-testid="plugins-details"]');
+    expect(host.textContent).toContain("termiHub ran into an unexpected problem.");
+    expect(host.textContent?.replace(details?.textContent ?? "", "")).not.toContain("Cannot read");
+    expect([...(details?.querySelectorAll("li") ?? [])].map((li) => li.textContent)).toEqual([
+      "TypeError: Cannot read properties of undefined (reading 'length')",
+    ]);
+    act(() => root.unmount());
+    expect(frontendError).toHaveBeenCalledWith(
+      "toast",
+      "Couldn't load plugins: TypeError: Cannot read properties of undefined (reading 'length')"
+    );
+  });
+
+  it("keeps the caller's details first", () => {
+    toast.failure({
+      title: "Couldn't import",
+      reason: new TypeError("x is not a function"),
+      details: ["a: bad"],
+      testId: "imp",
+    });
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    act(() => root.render(lastOpts().description as ReactNode));
+    const items = host.querySelectorAll('details[data-testid="imp-details"] li');
+    expect([...items].map((li) => li.textContent)).toEqual([
+      "a: bad",
+      "TypeError: x is not a function",
+    ]);
+    act(() => root.unmount());
+  });
+});

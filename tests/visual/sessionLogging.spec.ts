@@ -9,7 +9,7 @@
 
 import { join } from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
@@ -87,47 +87,54 @@ for (const viewport of [
       expect.soft(box.y + box.height).toBeLessThanOrEqual(viewport.height);
     }
 
-    test("names the transcript, marks a background tab and reports a failure", async ({ page }) => {
-      await boot(page);
-      await startLogging(page);
-      const started = page.locator(id("session-log-started"));
-      await expect(started).toContainText("Local Shell-20261225-120000.log");
-      await expect(page.locator(id("session-log-started-show"))).toBeVisible();
-      await check(page, "started", id("session-log-started"));
-      await expect(page.locator(id("terminal-view-active-logging"))).toHaveText("Stop logging");
+    test.describe("a write failure", () => {
+      // The "write-failed" shot shows the log's failure toast on purpose (#10070).
+      test.use({ failureToastInShots: true });
 
-      // A second terminal takes the view: the logging one keeps its mark.
-      await page.locator(id("terminal-view-new-terminal")).click();
-      await expect(page.locator(".xterm")).toHaveCount(2);
-      const badge = page.locator("[data-testid^=tab-logging-badge-]");
-      await expect(badge).toHaveCount(1);
-      await expect(badge).toBeVisible();
-      await expect(page.locator(id("terminal-view-active-logging"))).toHaveCount(0);
-      await check(page, "background-tab", ".tab-bar");
+      test("names the transcript, marks a background tab and reports a failure", async ({
+        page,
+      }) => {
+        await boot(page);
+        await startLogging(page);
+        const started = page.locator(id("session-log-started"));
+        await expect(started).toContainText("Local Shell-20261225-120000.log");
+        await expect(page.locator(id("session-log-started-show"))).toBeVisible();
+        await check(page, "started", id("session-log-started"));
+        await expect(page.locator(id("terminal-view-active-logging"))).toHaveText("Stop logging");
 
-      // The disk fills while the user stays on the other tab: reported anyway.
-      await page.evaluate(() => {
-        window.__VISUAL_SCENARIO__!.sessionLogWriteError = "No space left on device";
+        // A second terminal takes the view: the logging one keeps its mark.
+        await page.locator(id("terminal-view-new-terminal")).click();
+        await expect(page.locator(".xterm")).toHaveCount(2);
+        const badge = page.locator("[data-testid^=tab-logging-badge-]");
+        await expect(badge).toHaveCount(1);
+        await expect(badge).toBeVisible();
+        await expect(page.locator(id("terminal-view-active-logging"))).toHaveCount(0);
+        await check(page, "background-tab", ".tab-bar");
+
+        // The disk fills while the user stays on the other tab: reported anyway.
+        await page.evaluate(() => {
+          window.__VISUAL_SCENARIO__!.sessionLogWriteError = "No space left on device";
+        });
+        await expect(page.locator(id("session-log-write-failed"))).toBeVisible({ timeout: 10000 });
+        await expect(badge).toHaveClass(/tab__logging-badge--failing/);
+        await shot(page, "write-failed");
+
+        // Back on the logging tab, the chip says writes fail.
+        await badge.locator("xpath=ancestor::*[@role='tab'][1]").click();
+        const chip = page.locator(id("terminal-view-active-logging"));
+        await expect(chip).toHaveText("Stop logging (writes failing)");
+        await check(page, "failed-chip", id("terminal-view-active-states"));
+
+        // Stopping names the saved transcript with Open and Show in folder.
+        await chip.click();
+        await expect(page.locator(id("session-log-saved"))).toBeVisible();
+        await expect(page.locator(id("session-log-saved-open"))).toBeVisible();
+        // Show in folder is the link, not the decline slot (#9110).
+        await expect(page.locator(id("session-log-saved-show"))).toHaveClass(/th-toast__link/);
+        await expect(page.locator(id("session-log-saved")).locator("[data-cancel]")).toHaveCount(0);
+        await expect(badge).toHaveCount(0);
+        await check(page, "saved", id("session-log-saved"));
       });
-      await expect(page.locator(id("session-log-write-failed"))).toBeVisible({ timeout: 10000 });
-      await expect(badge).toHaveClass(/tab__logging-badge--failing/);
-      await shot(page, "write-failed");
-
-      // Back on the logging tab, the chip says writes fail.
-      await badge.locator("xpath=ancestor::*[@role='tab'][1]").click();
-      const chip = page.locator(id("terminal-view-active-logging"));
-      await expect(chip).toHaveText("Stop logging (writes failing)");
-      await check(page, "failed-chip", id("terminal-view-active-states"));
-
-      // Stopping names the saved transcript with Open and Show in folder.
-      await chip.click();
-      await expect(page.locator(id("session-log-saved"))).toBeVisible();
-      await expect(page.locator(id("session-log-saved-open"))).toBeVisible();
-      // Show in folder is the link, not the decline slot (#9110).
-      await expect(page.locator(id("session-log-saved-show"))).toHaveClass(/th-toast__link/);
-      await expect(page.locator(id("session-log-saved")).locator("[data-cancel]")).toHaveCount(0);
-      await expect(badge).toHaveCount(0);
-      await check(page, "saved", id("session-log-saved"));
     });
 
     test("opens the transcripts folder from Settings", async ({ page }) => {

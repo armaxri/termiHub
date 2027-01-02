@@ -12,7 +12,7 @@
 
 import { join } from "node:path";
 
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./visualTest";
 
 import { settle } from "./captureKit";
 import { MANY_TRANSFERS } from "./harness/failedTransfers";

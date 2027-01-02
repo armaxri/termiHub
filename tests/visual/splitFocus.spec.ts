@@ -6,7 +6,7 @@
  * old panel, and the split is announced through the app announcer.
  */
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 import type { VisualHandle } from "./harness/visualHandle";
 

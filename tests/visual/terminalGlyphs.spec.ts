@@ -22,7 +22,7 @@
  * terminalGlyphsDom.spec.ts grades the DOM renderer at 1x and 1.5x.
  */
 
-import { test } from "@playwright/test";
+import { test } from "./visualTest";
 
 import { gradeSample } from "./glyphSample";
 

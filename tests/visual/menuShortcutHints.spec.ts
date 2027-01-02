@@ -7,7 +7,7 @@
 
 import { join } from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 import { menuLabelLeft } from "./harness/menuLabel";
 import type { VisualScenario } from "./harness/mockBackend";

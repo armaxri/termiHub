@@ -19,7 +19,7 @@
  * the whole label in the shared tooltip.
  */
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 import {
   boot,

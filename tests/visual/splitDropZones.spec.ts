@@ -12,7 +12,7 @@
  * `<state>--<window>--<theme>.png`, with `index.json` beside them.
  */
 
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./visualTest";
 
 import { boot, CAPTURE_THEMES, CAPTURE_WINDOWS, CaptureSet, id } from "./captureKit";
 

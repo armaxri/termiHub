@@ -17,7 +17,7 @@
 
 import { join } from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 import { contrastRatio } from "../../app/src/themes/contrast";
 import { VISUAL_SESSION_ID } from "./harness/interactionIds";
@@ -26,6 +26,9 @@ import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
 import { highContrastDarkTheme } from "../../app/src/themes/high-contrast-dark";
 import { highContrastLightTheme } from "../../app/src/themes/high-contrast-light";
+
+// This spec shows a failure toast on purpose: one shot shows an error toast in each high-contrast theme (#10070).
+test.use({ failureToastInShots: true });
 
 declare global {
   interface Window {

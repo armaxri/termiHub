@@ -34,7 +34,7 @@
 import { mkdirSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./visualTest";
 
 import { boot, id, restPointer, settle, showSidebar, store } from "./captureKit";
 import { VISUAL_SESSION_ID } from "./harness/interactionIds";

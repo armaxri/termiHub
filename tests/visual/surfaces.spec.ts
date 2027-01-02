@@ -20,7 +20,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "./visualTest";
 
 import { t } from "../../app/src/i18n/catalog";
 import { allowedBy, ALLOWLIST, type AllowEntry } from "./allowlist";

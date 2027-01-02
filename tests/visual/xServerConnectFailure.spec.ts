@@ -8,10 +8,13 @@
 
 import { join } from "node:path";
 
-import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Locator, type Page, type TestInfo } from "./visualTest";
 
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
+
+// The shot shows the "X11 forwarding unavailable" failure toast on purpose (#10070).
+test.use({ failureToastInShots: true });
 
 declare global {
   interface Window {

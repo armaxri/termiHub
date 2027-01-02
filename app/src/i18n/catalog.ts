@@ -3178,6 +3178,10 @@ const en = {
   // ── Failure toasts that list what failed (#7197) ─────────────────────────
   // The disclosure under the description that lists each item and its reason.
   "toast.details": "Details",
+  // The reason of a failure toast whose error was a JavaScript runtime error
+  // ("Cannot read properties of undefined", #10070). The raw text goes behind
+  // Details.
+  "toast.failure.unexpected": "termiHub ran into an unexpected problem.",
   "toast.progress.stop": "Stop",
   "toast.progress.hide": "Hide",
   // ── The row under a toast stack that holds toasts out of view (#8553) ────

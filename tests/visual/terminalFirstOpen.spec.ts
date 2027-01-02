@@ -16,7 +16,7 @@
  * proposes once xterm measures the loaded font — without any resize.
  */
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./visualTest";
 
 /** Delay for the terminal web font, so it lands after the tab has opened. */
 const FONT_DELAY_MS = 600;

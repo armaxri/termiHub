@@ -13,11 +13,14 @@
 
 import { join } from "node:path";
 
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "./visualTest";
 
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
+
+// The shot shows the failure toasts of a partial import on purpose (#10070).
+test.use({ failureToastInShots: true });
 
 declare global {
   interface Window {

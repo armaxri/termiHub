@@ -9,7 +9,7 @@
  * `<state>--<window>--<theme>.png`, with `index.json` beside them.
  */
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./visualTest";
 
 import { boot, CAPTURE_THEMES, CAPTURE_WINDOWS, CaptureSet, id, store } from "./captureKit";
 import type { VisualScenario } from "./harness/mockBackend";

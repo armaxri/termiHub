@@ -18,7 +18,7 @@
  * (tests/system/tests/test_theme_grades.py, test_layout_grades.py).
  */
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 import { MONITOR_KEY, MONITOR_SESSION_ID, VISUAL_SESSION_ID } from "./harness/interactionIds";
 import type { VisualScenario } from "./harness/mockBackend";

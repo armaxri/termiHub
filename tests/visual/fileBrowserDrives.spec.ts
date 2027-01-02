@@ -10,7 +10,7 @@
  * The shots land in `test-results/screens/file-browser-drives/`.
  */
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 import {
   boot,

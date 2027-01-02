@@ -28,7 +28,7 @@
  * The shots land in `test-results/screens/broadcast/`.
  */
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 import {
   boot,

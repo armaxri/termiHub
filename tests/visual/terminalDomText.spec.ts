@@ -13,7 +13,7 @@
  * narrower than the glyphs, which only xterm's correction brings back in line.
  */
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./visualTest";
 
 test.use({ launchOptions: { args: ["--disable-webgl", "--disable-webgl2"] } });
 

@@ -15,7 +15,7 @@
 
 import { join } from "node:path";
 
-import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Locator, type Page, type TestInfo } from "./visualTest";
 
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
@@ -135,33 +135,38 @@ test("no updater key: says why, what to do and that settings are kept", async ({
   await shoot(page, updates, "settings-no-key", testInfo);
 });
 
-test("an `unavailable` refusal falls back to the downloads page with the hint", async ({
-  page,
-}, testInfo) => {
-  const updates = await bootOnUpdates(page, {
-    answers: {
-      check_for_updates: {
-        ...NO_KEY_UPDATE,
-        installMethod: "inApp",
-        releasePageReason: undefined,
+test.describe("a refused in-app update", () => {
+  // The refused download raises its failure toast on purpose, beside the hint (#10070).
+  test.use({ failureToastInShots: true });
+
+  test("an `unavailable` refusal falls back to the downloads page with the hint", async ({
+    page,
+  }, testInfo) => {
+    const updates = await bootOnUpdates(page, {
+      answers: {
+        check_for_updates: {
+          ...NO_KEY_UPDATE,
+          installMethod: "inApp",
+          releasePageReason: undefined,
+        },
       },
-    },
-    rejects: {
-      download_app_update: {
-        kind: "unavailable",
-        message: "In-app update is not available: this install type has no in-app update",
+      rejects: {
+        download_app_update: {
+          kind: "unavailable",
+          message: "In-app update is not available: this install type has no in-app update",
+        },
       },
-    },
+    });
+    await updates.locator("[data-testid=update-install-download]").click();
+    await expect(updates.locator("[data-testid=update-install-download]")).toHaveCount(0);
+    await expect(updates.locator("[data-testid=update-open-downloads]")).toHaveClass(
+      /ui-btn--primary/
+    );
+    await expect(updates.locator("[data-testid=update-install-hint]")).toHaveText(
+      "This build can't install updates itself. Download v99.0.0 and install it over this one. Your connections and settings are kept."
+    );
+    await shoot(page, updates, "settings-unavailable", testInfo);
   });
-  await updates.locator("[data-testid=update-install-download]").click();
-  await expect(updates.locator("[data-testid=update-install-download]")).toHaveCount(0);
-  await expect(updates.locator("[data-testid=update-open-downloads]")).toHaveClass(
-    /ui-btn--primary/
-  );
-  await expect(updates.locator("[data-testid=update-install-hint]")).toHaveText(
-    "This build can't install updates itself. Download v99.0.0 and install it over this one. Your connections and settings are kept."
-  );
-  await shoot(page, updates, "settings-unavailable", testInfo);
 });
 
 test("a develop build labels the dot and uses the develop wording", async ({ page }, testInfo) => {

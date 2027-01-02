@@ -24,7 +24,7 @@
 
 import { join } from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 import { boot, id, settle } from "./captureKit";
 import { FAILED_TRANSFERS } from "./harness/failedTransfers";

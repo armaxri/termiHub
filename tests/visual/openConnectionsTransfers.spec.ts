@@ -12,7 +12,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./visualTest";
 
 import { CANCELLED_TRANSFER, FAILED_TRANSFERS } from "./harness/failedTransfers";
 import { FOLDER_TRANSFERS } from "./harness/folderTransfers";
