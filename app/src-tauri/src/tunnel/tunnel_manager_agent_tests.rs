@@ -62,7 +62,11 @@ impl Machine {
             TUNNEL_START if taken.is_some() => {
                 let message = termihub_core::util::service_cause::port_in_use_reason(5432);
                 return Some(Err(match taken.flatten() {
-                    Some(free_port) => TerminalError::AgentPortInUse { message, free_port },
+                    Some(free_port) => TerminalError::AgentBindFailed {
+                        message,
+                        cause: termihub_core::util::service_cause::ServiceCause::PortInUse,
+                        free_port: Some(free_port),
+                    },
                     None => TerminalError::RemoteError(message),
                 }));
             }

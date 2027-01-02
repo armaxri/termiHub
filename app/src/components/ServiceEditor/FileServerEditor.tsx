@@ -66,6 +66,7 @@ import {
   editorSubtitle,
   footerNote,
   goToServiceField,
+  useServiceFieldFocus,
   runningFooter,
   ServiceEditorShell,
   ServiceEditorWarning,
@@ -101,6 +102,9 @@ const FIELD_SELECTORS: Readonly<Record<string, string>> = {
   password: '[data-testid="server-dialog-password"]',
   name: '[data-testid="server-dialog-name"]',
 };
+
+/** The parts a step opens the editor at (#10161). */
+const PART_SELECTORS = { who: '[data-testid="server-dialog-bind-host"]' } as const;
 
 /** The server of which a preview tells the address. */
 const PREVIEW = {
@@ -238,6 +242,8 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
   };
   const folderRef = useRef<HTMLInputElement>(null);
   useEffect(() => folderRef.current?.focus(), []);
+  // A step that opened it at one part goes there instead (#10161).
+  useServiceFieldFocus(existing?.id, rootProps.ref, PART_SELECTORS);
 
   // ── Who can open it ────────────────────────────────────────────────────────
   const whoLabels = onAgent
@@ -454,7 +460,7 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
           <ServiceActivityView
             kind="fileServer"
             id={existing.id}
-            onEdit={() => showIn(existing.id, "settings")}
+            onEdit={(field) => showIn(existing.id, "settings", field)}
           />
         ) : undefined
       }

@@ -387,9 +387,10 @@ fn a_port_taken_on_the_agent_carries_the_port_free_there() {
     let agent = Arc::new(FakeAgent {
         responder: Some(Box::new(|method, _| {
             (method == SERVICE_START).then(|| {
-                Err(TerminalError::AgentPortInUse {
+                Err(TerminalError::AgentBindFailed {
                     message: termihub_core::util::service_cause::port_in_use_reason(2121),
-                    free_port: 2122,
+                    cause: ServiceCause::PortInUse,
+                    free_port: Some(2122),
                 })
             })
         })),

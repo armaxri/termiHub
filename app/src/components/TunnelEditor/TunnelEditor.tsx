@@ -40,6 +40,7 @@ import {
   editorSubtitle,
   footerNote,
   goToServiceField,
+  useServiceFieldFocus,
   runningFooter,
   ServiceEditorShell,
   ServiceEditorWarning,
@@ -124,6 +125,9 @@ const FIELD_SELECTORS: Readonly<Record<string, string>> = {
   sshConnectionId: '[data-testid="tunnel-editor-ssh-connection"]',
   name: '[data-testid="tunnel-editor-name"]',
 };
+
+/** The parts a step opens the editor at (#10161). */
+const PART_SELECTORS = { who: '[data-testid="tunnel-editor-bind-host"]' } as const;
 
 /** The traffic of a tunnel that a preview is about. */
 const NO_TRAFFIC = { bytesSent: 0, bytesReceived: 0, activeConnections: 0, totalConnections: 0 };
@@ -641,6 +645,8 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
     first?.focus();
     if (selects.current) first?.select();
   }, [fieldsRef]);
+  // A step that opened it at one part goes there instead (#10161).
+  useServiceFieldFocus(existingTunnel?.id, fieldsRef, PART_SELECTORS);
 
   // Which footer action is primary (#5810): a new tunnel is saved to be used,
   // so "Save and start" is primary; editing an existing one keeps "Save".
@@ -837,7 +843,7 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
           <ServiceActivityView
             kind="tunnel"
             id={existingTunnel.id}
-            onEdit={() => showIn(existingTunnel.id, "settings")}
+            onEdit={(field) => showIn(existingTunnel.id, "settings", field)}
           />
         ) : undefined
       }

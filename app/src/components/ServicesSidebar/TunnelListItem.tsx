@@ -1,4 +1,5 @@
 import type { BulkRowMenuItemsProps } from "@/components/Sidebar/BulkRowMenuItems";
+import type { EditorField } from "@/components/ServiceEditor/editorView";
 import { useServiceNextStep } from "@/hooks/useServiceNextStep";
 import {
   ServiceListItem,
@@ -36,7 +37,7 @@ interface TunnelListItemProps {
    * to notice (#1243). May be async so the button shows a pending state.
    */
   onReconnect: (tunnelId: string) => void | Promise<void>;
-  onEdit: (tunnelId: string) => void;
+  onEdit: (tunnelId: string, field?: EditorField) => void;
   /** Open its editor on Activity (#6028, slice 9). */
   onActivity?: (tunnelId: string) => void;
   onDuplicate: (tunnelId: string) => void;

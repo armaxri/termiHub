@@ -1,4 +1,5 @@
 import { openServiceEditor } from "@/components/ServiceEditor/openServiceEditor";
+import type { EditorField } from "@/components/ServiceEditor/editorView";
 import { useCallback } from "react";
 import { toast } from "@/components/ui";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
@@ -76,7 +77,10 @@ export function useFileServerActions(
   const restartEmbeddedServer = useAppStore((s) => s.restartEmbeddedServer);
   const openServerEditorTab = useAppStore((s) => s.openServerEditorTab);
   // Its editor, on Settings or on Activity (#6028, slice 9), as the palette opens it.
-  const edit = useCallback((id: string) => openServiceEditor("fileServer", id, "settings"), []);
+  const edit = useCallback(
+    (id: string, field?: EditorField) => openServiceEditor("fileServer", id, "settings", field),
+    []
+  );
   const activity = useCallback((id: string) => openServiceEditor("fileServer", id, "activity"), []);
 
   const duplicate = useCallback(

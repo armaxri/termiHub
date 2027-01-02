@@ -177,6 +177,28 @@ pub fn address_gone_reason(host: &str) -> String {
     format!("This computer no longer has the address {host}.")
 }
 
+/// The reason to show, on the machine that tried it, for a listener on
+/// `host`:`port` that could not open for `cause` (#10149, #10161): a desktop
+/// for a service on this computer, an agent for one on its own. `None` for a
+/// cause that is not about a listener.
+pub fn bind_failure_reason(cause: ServiceCause, host: &str, port: u16) -> Option<String> {
+    match cause {
+        ServiceCause::PortInUse => Some(port_in_use_reason(port)),
+        ServiceCause::PortPrivileged => Some(port_privileged_reason(port)),
+        ServiceCause::AddressGone => Some(address_gone_reason(host)),
+        _ => None,
+    }
+}
+
+/// Whether a listener that could not open for `cause` has a port to offer
+/// instead: a taken or a privileged one does, a gone address does not.
+pub fn bind_failure_offers_port(cause: ServiceCause) -> bool {
+    matches!(
+        cause,
+        ServiceCause::PortInUse | ServiceCause::PortPrivileged
+    )
+}
+
 /// The reason to show for a taken port.
 pub fn port_in_use_reason(port: u16) -> String {
     format!("Port {port} is already in use. Choose another one, or stop what uses it.")
@@ -328,6 +350,31 @@ mod tests {
             address_gone_reason("192.168.1.20"),
             "This computer no longer has the address 192.168.1.20."
         );
+    }
+
+    /// Each bind cause has its sentence and says whether a port is offered;
+    /// other causes have neither (#10161).
+    #[test]
+    fn a_bind_cause_has_its_words_and_its_offer() {
+        assert_eq!(
+            bind_failure_reason(ServiceCause::PortPrivileged, "0.0.0.0", 80).as_deref(),
+            Some("Port 80 needs administrator rights on this computer.")
+        );
+        assert_eq!(
+            bind_failure_reason(ServiceCause::AddressGone, "10.0.0.7", 8080).as_deref(),
+            Some("This computer no longer has the address 10.0.0.7.")
+        );
+        assert_eq!(
+            bind_failure_reason(ServiceCause::PortInUse, "127.0.0.1", 2121),
+            Some(port_in_use_reason(2121))
+        );
+        assert_eq!(
+            bind_failure_reason(ServiceCause::FolderMissing, "127.0.0.1", 2121),
+            None
+        );
+        assert!(bind_failure_offers_port(ServiceCause::PortInUse));
+        assert!(bind_failure_offers_port(ServiceCause::PortPrivileged));
+        assert!(!bind_failure_offers_port(ServiceCause::AddressGone));
     }
 
     #[test]

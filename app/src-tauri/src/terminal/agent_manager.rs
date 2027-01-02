@@ -182,6 +182,11 @@ pub(crate) struct AgentRpcFailure {
     /// port is taken there (#9051). `None` from an older agent or any other
     /// error.
     pub free_port: Option<u16>,
+    /// Why the listener of a `service.start` or `tunnel.start` could not open
+    /// on the agent's machine, which an agent (0.69.0+) sends in the error
+    /// `data` (#10161): taken, privileged or an address gone. `None` from an
+    /// older agent or any other error.
+    pub bind_cause: Option<termihub_core::util::service_cause::ServiceCause>,
     /// `true` when the request failed because the agent's transport closed
     /// (link drop / EOF / write to a dead channel) before any reply — never an
     /// agent-reported error (#2840). Set only via [`Self::transport_closed`].
@@ -286,6 +291,7 @@ impl From<String> for AgentRpcFailure {
             connect_failure: None,
             file_failure: None,
             free_port: None,
+            bind_cause: None,
             transport_closed: false,
         }
     }
@@ -302,6 +308,7 @@ impl AgentRpcFailure {
             connect_failure: None,
             file_failure: None,
             free_port: None,
+            bind_cause: None,
             transport_closed: true,
         }
     }
@@ -328,6 +335,7 @@ impl AgentRpcFailure {
                     }),
             file_failure: termihub_core::protocol::errors::FileErrorData::file_failure_from(data),
             free_port: termihub_core::protocol::errors::PortInUseErrorData::free_port_from(data),
+            bind_cause: termihub_core::protocol::errors::PortInUseErrorData::cause_from(data),
             transport_closed: false,
         }
     }
@@ -354,14 +362,23 @@ impl AgentRpcFailure {
         if let Some(refusal) = self.code.and_then(errors::UpdateRefusal::from_rpc_code) {
             return TerminalError::update_refused(refusal, self.message);
         }
-        // A start whose port is taken there, with a port free instead (#9051).
-        if let (Some(errors::SERVICE_START_FAILED | errors::TUNNEL_START_FAILED), Some(free_port)) =
-            (self.code, self.free_port)
-        {
-            return TerminalError::AgentPortInUse {
-                message: self.message,
-                free_port,
-            };
+        // A start whose listener could not open there (#9051, #10161): taken,
+        // privileged or an address gone, with a port free instead when there
+        // is one. An agent older than 0.69.0 names no cause; its free port
+        // alone means the port is taken.
+        if let Some(errors::SERVICE_START_FAILED | errors::TUNNEL_START_FAILED) = self.code {
+            use termihub_core::util::service_cause::ServiceCause as S;
+            let cause = self
+                .bind_cause
+                .or(self.free_port.map(|_| S::PortInUse))
+                .filter(|cause| matches!(cause, S::PortInUse | S::PortPrivileged | S::AddressGone));
+            if let Some(cause) = cause {
+                return TerminalError::AgentBindFailed {
+                    message: self.message,
+                    cause,
+                    free_port: self.free_port,
+                };
+            }
         }
         match self.code {
             Some(errors::SESSION_HELD_BY_OTHER) => TerminalError::SessionHeldByPeer(self.message),

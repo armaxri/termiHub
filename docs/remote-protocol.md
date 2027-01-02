@@ -2,7 +2,7 @@
 
 Protocol specification for communication between the termiHub desktop app and remote agents.
 
-**Protocol version**: 0.68.0 (see [Protocol Versioning](#protocol-versioning))
+**Protocol version**: 0.69.0 (see [Protocol Versioning](#protocol-versioning))
 
 ---
 
@@ -355,7 +355,7 @@ Notifications have **no `id` field** and do not expect a response.
 
 ## Protocol Versioning
 
-The current protocol version is **0.68.0**: `AGENT_PROTOCOL_VERSION` in
+The current protocol version is **0.69.0**: `AGENT_PROTOCOL_VERSION` in
 `crates/agent/src/handler/dispatch.rs`. Versions follow [Semantic Versioning](https://semver.org/)
 (`MAJOR.MINOR.PATCH`).
 
@@ -5436,7 +5436,19 @@ host names a port that is free there, after the taken one, in `data`:
 ```
 
 The desktop offers it as "Use 2122" beside the row's "Change the port". The agent sends no
-`data` when no port near the taken one is free; an agent older than 0.65.0 never sends it.
+`free_port` when no port near the taken one is free; an agent older than 0.65.0 never sends it.
+
+Since 0.69.0 the agent also says why the listener could not open, under `cause`, and answers in
+the same words the desktop uses for this computer:
+
+| `cause`          | When                                                    | `message`                                              | `free_port`                    |
+| ---------------- | ------------------------------------------------------- | ------------------------------------------------------ | ------------------------------ |
+| `portInUse`      | Something else listens on the port                      | "Port N is already in use. …"                          | The next free port after N     |
+| `portPrivileged` | The port is below 1024 and the agent may not open it    | "Port 80 needs administrator rights on this computer." | A free port from 8080 (N+8000) |
+| `addressGone`    | The listen address is no longer one of the agent host's | "This computer no longer has the address 10.0.0.7."    | Never                          |
+
+The desktop shows them with the agent's name for "this computer". An agent older than 0.69.0 sends
+no `cause`; a `free_port` alone means the port is taken.
 
 ---
 

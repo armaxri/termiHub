@@ -6,6 +6,7 @@ import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { checkEmbeddedServers, keepEmbeddedServerRunning } from "@/services/embeddedServerApi";
 import { useAppStore } from "@/store/appStore";
 import type { ServiceKind, ServiceModel, ServiceNextStep } from "@/utils/serviceModel";
+import type { EditorField } from "@/components/ServiceEditor/editorView";
 import { clearServiceFailure, showServiceFailure } from "@/store/serviceFailureToasts";
 import { quoteName } from "@/utils/joinWords";
 import { readConfigString } from "@/utils/connectionConfigFields";
@@ -13,8 +14,8 @@ import { thenStartService, unlockThenStartService } from "@/utils/unlockThenStar
 
 /** What a next step needs that only the place showing it knows. */
 export interface NextStepTargets {
-  /** Open its settings. */
-  edit: (id: string) => void;
+  /** Open its settings, at `field` when a step is about one part (#10161). */
+  edit: (id: string, field?: EditorField) => void;
   /** Listen on another port of this computer, and start. */
   listenOn: (id: string, port: number) => void | Promise<void>;
   /** A tunnel's SSH connection, for "Edit connection". */
@@ -137,8 +138,10 @@ export function useServiceStepRunner(): ServiceStepRunner {
         case "chooseMachine":
         case "chooseConnection":
         case "chooseFolder":
-        case "chooseWho":
           return edit(id);
+        // Its settings at the group that fixes it (#10161).
+        case "chooseWho":
+          return edit(id, "who");
         // A start asks about the host key again, with the key to compare.
         case "reviewKey":
           return server ? undefined : startTunnel(id);

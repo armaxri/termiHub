@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { EditorField } from "@/components/ServiceEditor/editorView";
 import { MiddleEllipsis } from "@/components/ServiceListItem/MiddleEllipsis";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { openExternalUrl } from "@/services/openExternalUrl";
@@ -264,7 +265,7 @@ export function ServiceActivityView({
 }: {
   kind: ServiceKind;
   id: string;
-  onEdit: () => void;
+  onEdit: (field?: EditorField) => void;
 }) {
   const { model, events, onAction, onNextStep, confirmProps } = useServiceActivity(
     kind,
