@@ -11,10 +11,12 @@ import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manage
 import type { ConnectionConfig } from "@/types/terminal";
 
 const readSshPublicKeyMock = vi.fn<(path: string) => Promise<string>>();
+const installSshPublicKeyMock = vi.fn<(request: Record<string, unknown>) => Promise<unknown>>();
 
 vi.mock("@/services/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/api")>()),
   readSshPublicKey: (path: string) => readSshPublicKeyMock(path),
+  installSshPublicKey: (request: Record<string, unknown>) => installSshPublicKeyMock(request),
   validateSshKey: () => Promise.resolve(null),
   getHomeDir: () => Promise.resolve("/home/u"),
   localListDir: () => Promise.resolve([]),
@@ -91,6 +93,7 @@ beforeEach(() => {
     credentialStoreStatus: { mode: "master_password", status: "unlocked" },
   });
   readSshPublicKeyMock.mockReset().mockResolvedValue(PUBLIC_KEY);
+  installSshPublicKeyMock.mockReset().mockResolvedValue({ kind: "installed" });
   vi.mocked(writeClipboard).mockClear();
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -160,5 +163,52 @@ describe("rejected key sign-in (#7075)", () => {
     expect(q("terminal-connection-copy-public-key")).toBeNull();
     await click("terminal-credential-reentry-open-btn");
     expect(q("terminal-credential-reentry-copy-public-key")).toBeNull();
+  });
+});
+
+describe("Install on server from the Key not accepted screen (#10127)", () => {
+  function typeInto(testId: string, value: string) {
+    const input = q(testId) as HTMLInputElement;
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setter.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+
+  it("offers Install on server beside Copy public key", async () => {
+    await renderRejected(sshTab(KEY));
+    expect(q("terminal-connection-copy-public-key")).not.toBeNull();
+    expect(q("terminal-connection-install-key")?.textContent).toContain("Install on server");
+  });
+
+  it("installs with the tab's settings and reconnects from the dialog", async () => {
+    const retry = vi.fn();
+    useAppStore.setState({ retryTerminalSpawn: retry });
+    const tabId = sshTab(KEY);
+    await renderRejected(tabId);
+    await click("terminal-connection-install-key");
+    expect(q("install-ssh-key-target")?.textContent).toContain("alice@srv");
+    typeInto("install-ssh-key-password", "pw");
+    await click("install-ssh-key-submit");
+    expect(installSshPublicKeyMock).toHaveBeenCalledTimes(1);
+    expect(installSshPublicKeyMock.mock.calls[0][0]).toMatchObject({
+      settings: KEY,
+      keyPath: "/home/u/.ssh/id_new",
+      password: "pw",
+    });
+    expect(q("install-ssh-key-done")?.textContent).toBe("Reconnect");
+    await click("install-ssh-key-done");
+    expect(retry).toHaveBeenCalledWith(tabId);
+    expect(q("install-ssh-key-title")).toBeNull();
+  });
+
+  it("offers no install for password auth or a key on an agent's host", async () => {
+    await renderRejected(sshTab(PASSWORD));
+    expect(q("terminal-connection-install-key")).toBeNull();
+    act(() => root.unmount());
+    root = createRoot(container);
+    await renderRejected(sshTab(KEY, true), true);
+    expect(q("terminal-connection-install-key")).toBeNull();
   });
 });
