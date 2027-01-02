@@ -143,6 +143,54 @@ describe("ConnectionEditor — prefilled new connection (#6685)", () => {
     expect((q("field-username") as HTMLInputElement).value).toBe("admin");
   });
 
+  it("saves a Recent session as a connection, key path kept, and marks it promoted (#10235)", async () => {
+    const markHistoryPromoted = vi.fn(() => Promise.resolve());
+    useAppStore.setState({ markHistoryPromoted });
+    renderEditor({
+      connectionId: "new",
+      folderId: null,
+      prefill: {
+        type: "ssh",
+        config: {
+          host: "prod",
+          port: "2222",
+          username: "admin",
+          keyPath: "~/.ssh/id_prod",
+        },
+        promotes: "ssh:admin@prod:2222",
+      },
+    });
+    await flush();
+    expect((q("field-keyPath") as HTMLInputElement).value).toBe("~/.ssh/id_prod");
+
+    act(() => (q("connection-editor-save") as HTMLButtonElement).click());
+    await flush();
+    const saved = addConnection.mock.calls[0][0] as SavedConnection;
+    expect(saved.config.config).toMatchObject({
+      host: "prod",
+      port: "2222",
+      username: "admin",
+      keyPath: "~/.ssh/id_prod",
+    });
+    expect(saved.config.config).not.toHaveProperty("promotes");
+    expect(markHistoryPromoted).toHaveBeenCalledWith("ssh:admin@prod:2222");
+  });
+
+  it("marks nothing promoted for a prefill from elsewhere", async () => {
+    const markHistoryPromoted = vi.fn(() => Promise.resolve());
+    useAppStore.setState({ markHistoryPromoted });
+    renderEditor({
+      connectionId: "new",
+      folderId: null,
+      prefill: { type: "ssh", config: { host: "db01.example.com" } },
+    });
+    await flush();
+    act(() => (q("connection-editor-save") as HTMLButtonElement).click());
+    await flush();
+    expect(addConnection).toHaveBeenCalledTimes(1);
+    expect(markHistoryPromoted).not.toHaveBeenCalled();
+  });
+
   it("ignores a prefill when editing a saved connection", async () => {
     seedConnectionsRegion({
       connections: [

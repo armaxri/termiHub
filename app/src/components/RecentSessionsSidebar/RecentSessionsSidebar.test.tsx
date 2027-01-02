@@ -426,6 +426,39 @@ describe("RecentSessionsSidebar", () => {
     expect(pinHistoryEntry).toHaveBeenCalledWith("ssh:admin@prod:22", false);
   });
 
+  it("saves as a connection in the real editor, prefilled from the entry (#10235)", async () => {
+    const keyed: SessionHistoryEntry = {
+      ...entries[0],
+      config: {
+        type: "ssh",
+        config: {
+          host: "prod",
+          username: "admin",
+          port: 2222,
+          authMethod: "key",
+          keyPath: "~/.ssh/id_prod",
+        },
+      },
+    };
+    useAppStore.setState({ sessionHistory: [keyed, entries[1]] });
+    await render();
+    openMoreMenu(query("recent-session-ssh:admin@prod:22")!);
+    chooseMenuItem("recent-session-menu-save-ssh:admin@prod:22");
+    // No second, hand-built form: the connection editor opens instead.
+    expect(query("save-as-connection-dialog")).toBeNull();
+    expect(openConnectionEditorTab).toHaveBeenCalledWith("new", null, undefined, {
+      type: "ssh",
+      config: {
+        host: "prod",
+        username: "admin",
+        port: 2222,
+        authMethod: "key",
+        keyPath: "~/.ssh/id_prod",
+      },
+      promotes: "ssh:admin@prod:22",
+    });
+  });
+
   it("removes an entry via the row action without asking, with Undo (#5859, #7909)", async () => {
     useAppStore.setState({ sessionHistory: entries });
     await render();
