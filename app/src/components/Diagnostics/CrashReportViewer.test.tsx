@@ -54,7 +54,7 @@ describe("CrashReportViewer", () => {
     );
     mockedWriteText.mockReset();
     mockedWriteText.mockResolvedValue(undefined);
-    useReportProblemStore.setState({ open: false, savedExport: null });
+    useReportProblemStore.setState({ open: false, savedExport: null, crash: null });
   });
 
   afterEach(() => {
@@ -296,6 +296,37 @@ describe("CrashReportViewer", () => {
       });
       expect(useDiagnosticsDialogStore.getState().viewedReport).toBeNull();
       expect(useReportProblemStore.getState().open).toBe(true);
+    });
+
+    it("passes the shown report into the report (#10197)", async () => {
+      await view("termiHub crash report\nmessage: boom");
+      await act(async () => {
+        byTestId("crash-report-viewer-report")!.click();
+      });
+      expect(useReportProblemStore.getState().crash).toEqual({
+        name: "crash-1.txt",
+        text: "termiHub crash report\nmessage: boom",
+        agentName: null,
+      });
+    });
+
+    it("names the agent of an agent's report it passes on (#10197)", async () => {
+      await act(async () => {
+        root.render(<CrashReportViewer />);
+      });
+      await act(async () => {
+        useDiagnosticsDialogStore
+          .getState()
+          .setViewedAgentReport({ agentId: "agent-a", name: "crash-2.txt" });
+      });
+      await act(async () => {
+        byTestId("crash-report-viewer-report")!.click();
+      });
+      expect(useReportProblemStore.getState().crash).toEqual({
+        name: "crash-2.txt",
+        text: "termihub-agent crash report\nmessage: oops",
+        agentName: "Build box",
+      });
     });
   });
 });

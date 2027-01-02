@@ -321,3 +321,62 @@ describe("Report a problem from a crash screen (#9372)", () => {
     expect(url.searchParams.has("what-happened")).toBe(false);
   });
 });
+
+describe("Report a problem from the crash report viewer (#10197)", () => {
+  const REPORT = [
+    "termiHub crash report",
+    "=====================",
+    "version:   0.1.0",
+    "commit:    abc1234def",
+    "os:        linux (unix, x86_64)",
+    "time:      2026-12-24T18:02:11Z",
+    "location:  src/session.rs:42:9",
+    "",
+    "message:",
+    "lost the session: password=hunter2",
+    "",
+    "backtrace:",
+    "   0: termihub::session::run",
+  ].join("\n");
+  const NAME = "crash-20261224T180211Z-4242.txt";
+
+  async function renderSavedReport(agentName?: string): Promise<void> {
+    await act(async () => {
+      root.render(withTooltip(<ReportProblemDialog />));
+    });
+    await act(async () => {
+      openCrashReport({ name: NAME, text: REPORT, agentName });
+    });
+  }
+
+  it("shows when, which build, where and the message, redacted", async () => {
+    await renderSavedReport();
+    const text = byId("report-problem-crash-text")!.textContent ?? "";
+    expect(text).toMatch(/^Crash report — .*2026/);
+    expect(text).toContain("Build: Version 0.1.0 · build abc1234de · linux (unix, x86_64)");
+    expect(text).toContain("Location: src/session.rs:42:9");
+    expect(text).toContain("Message: lost the session");
+    expect(text).toContain("The full report is in the diagnostics zip (step 2).");
+    expect(text).not.toContain("backtrace");
+    expect(text).not.toContain("hunter2");
+    expect(text).toContain("[redacted]");
+  });
+
+  it("names the agent for an agent's report", async () => {
+    await renderSavedReport("Build server");
+    const text = byId("report-problem-crash-text")!.textContent ?? "";
+    expect(text).toMatch(/^Crash report from Build server — .*2026/);
+  });
+
+  it("prefills What happened? with the same short section", async () => {
+    await renderSavedReport();
+    await act(async () => {
+      byId("report-problem-open-issue")!.click();
+    });
+    const url = new URL(mockedOpenUrl.mock.calls[0][0] as string);
+    const whatHappened = url.searchParams.get("what-happened") ?? "";
+    expect(whatHappened).toBe(byId("report-problem-crash-text")!.textContent);
+    expect(whatHappened).toContain("Location: src/session.rs:42:9");
+    expect(whatHappened).not.toContain("termihub::session::run");
+  });
+});
