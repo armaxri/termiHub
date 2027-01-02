@@ -75,7 +75,7 @@ for (const theme of THEMES) {
     const more = firstRow.locator("[data-row-menu-button]");
     await expect(more).toHaveCSS("opacity", "0");
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    await page.mouse.move(0, 0);
+    await parkPointer(page);
     await page.screenshot({ path: join(DIR, `process-list-rest--${theme}.png`) });
 
     // Hover reveals the "…"; its menu offers Send signal….
