@@ -196,8 +196,11 @@ enum DialError {
 pub(crate) struct Supervisor<S: GraphicalEventSink> {
     pub(crate) session_id: String,
     pub(crate) type_id: String,
-    /// Keys the RDP certificate trust store for the cert pump.
+    /// Keys the RDP certificate trust store for the cert pump, with `port`.
     pub(crate) host: String,
+    /// The port the connection dials; keys the trust store with `host`
+    /// (#10137).
+    pub(crate) port: u16,
     /// The original connect settings — `Some` only when Auto-Reconnect is on,
     /// so a session that will never re-dial does not retain its credentials.
     pub(crate) redial_settings: Option<serde_json::Value>,
@@ -403,6 +406,7 @@ impl<S: GraphicalEventSink> Supervisor<S> {
             side.spawn(cert_pump(
                 self.session_id.clone(),
                 self.host.clone(),
+                self.port,
                 cert,
                 self.sink.clone(),
                 self.connection.clone(),

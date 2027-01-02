@@ -2,7 +2,7 @@
 
 use super::*;
 
-const HOST: &str = "server.example:3389";
+const HOST: &str = "server.example";
 const FP_A: &str = "sha256:AA:BB:CC";
 const FP_B: &str = "sha256:11:22:33";
 const SUBJECT: &str = "CN=server.example";
@@ -91,12 +91,12 @@ fn revoking_a_host_drops_all_its_details() {
     let store = RdpTrustStore::open(dir.clone()).with_clock(fixed_now);
     store.remember_cert(HOST, FP_A, Some(SUBJECT));
     store.remember(HOST, FP_B);
-    store.remember("other:3389", FP_A);
+    store.remember("other", FP_A);
     assert!(store.forget_host(HOST));
 
     assert_eq!(
         meta_on_disk(&dir),
-        serde_json::json!({ "other:3389": { FP_A: { "added_at": "2026-12-25T10:00:00Z" } } })
+        serde_json::json!({ "other": { FP_A: { "added_at": "2026-12-25T10:00:00Z" } } })
     );
     assert!(store.certs_for(HOST).is_empty());
 }
