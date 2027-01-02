@@ -6,6 +6,9 @@ import type { TransferDirection, TransferGroup } from "@/types/transfer";
 import { errorMessage } from "@/utils/errorMessage";
 import { getBasename } from "@/utils/paths";
 import { quoteName } from "@/utils/joinWords";
+import { fileOpFailureKind } from "@/utils/fileOpError";
+import { permanentFailureCause } from "@/utils/permanentFailureHint";
+import { displayAddressesIn } from "@/utils/rawPath";
 
 /**
  * Shared transfer-feedback helpers used by both the SFTP (`useFileSystem`) and
@@ -31,6 +34,35 @@ export function transferProgress(title: string): string | number {
 /** Extract a human-readable message from an unknown transfer error. */
 export function transferErrorMessage(error: unknown): string {
   return errorMessage(error);
+}
+
+/** Where a path ends in a message: a separator, a space, punctuation or the end. */
+const PATH_END = /(?=$|[/\\\s:;,'"\u201d)]|\.(?:$|\s))/;
+
+/** Regex-safe `text`. */
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Whether a failed item's `error` will fail every item after it too (#10182):
+ * its cause is one Retry won't fix (the shared rule of
+ * {@link permanentFailureCause}) and it concerns the destination, not the one
+ * item. A full disk always does; no permission or a missing path does when
+ * the error names the `destination` folder (or a path inside it), as a
+ * read-only folder's refusal does. An unreadable source file does not: the
+ * other items may still copy.
+ */
+export function restWillFailToo(error: unknown, destination: string): boolean {
+  const message = displayAddressesIn(transferErrorMessage(error));
+  const cause = permanentFailureCause(message, { kind: fileOpFailureKind(error) });
+  if (cause === null) return false;
+  if (cause === "disk_full") return true;
+  const folder = destination.replace(/[/\\]+$/, "");
+  // The root folder would read into every path.
+  if (folder === "") return false;
+  // The folder itself or a path inside it, not a sibling named like it.
+  return new RegExp(escapeRegExp(folder) + PATH_END.source).test(message);
 }
 
 /**
