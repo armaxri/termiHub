@@ -222,3 +222,42 @@ describe("PaletteOption: a command that opens the browser says so (#9137)", () =
     expect(row.textContent).not.toContain("opens in browser");
   });
 });
+
+describe("PaletteOption: a blocked command with a way on (#10258)", () => {
+  const wayOnRow: PaletteEntry = {
+    kind: "command",
+    key: "command:jump-prev-prompt",
+    label: "Go to previous command",
+    accelerator: "Ctrl+Up",
+    available: false,
+    unavailableReason: "This shell sends no command marks.",
+    wayOn: { label: "Open settings", run: () => {} },
+    aliases: [],
+    run: () => {},
+  };
+
+  it("keeps the blocked reason and says what Enter does, visibly, at its end", () => {
+    const row = rowOf(wayOnRow);
+    expect(row.querySelector(".command-palette__reason")?.textContent).toMatch(/^Blocked · /);
+    const hint = row.querySelector(
+      '[data-testid="command-palette-way-on-command:jump-prev-prompt"]'
+    );
+    expect(hint?.textContent).toBe("Enter: open settings");
+    // The hint takes the key's place: the key does nothing here either.
+    expect(row.textContent).not.toContain("Ctrl+Up");
+  });
+
+  it("is not announced as dimmed, and is described by its reason and its way on", () => {
+    const row = rowOf(wayOnRow);
+    expect(row.getAttribute("aria-disabled")).toBeNull();
+    const reason = row.querySelector(".command-palette__reason")!;
+    const hint = row.querySelector(".command-palette__way-on")!;
+    expect(row.getAttribute("aria-describedby")).toBe(`${reason.id} ${hint.id}`);
+    // Still drawn as off.
+    expect(row.classList.contains("command-palette__item--disabled")).toBe(true);
+  });
+
+  it("a blocked row without a way on draws no hint", () => {
+    expect(rowOf(OFF[0]).querySelector(".command-palette__way-on")).toBeNull();
+  });
+});

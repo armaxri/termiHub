@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { DiagnosticsExportModal } from "@/components/Diagnostics/DiagnosticsExportDialog";
 import { ReportProblemModal } from "@/components/Help/ReportProblemDialog";
+import { SavedExportRow } from "@/components/Help/SavedExportRow";
 import { CrashFallback, InlineStatus, KEEPS_FAILING_AFTER, TooltipProvider } from "@/components/ui";
 import type { ErrorBoundaryCrashInfo } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -31,8 +32,6 @@ export const ROOT_SKIP_RESTORE_NOTE =
   "Reload without reopening tabs opens the window with no tabs. Your saved tabs stay on " +
   "disk until you open a new tab.";
 
-type ExportStatus = { kind: "success" | "error"; message: string } | null;
-
 /** Props for {@link RootCrashScreen}. */
 export interface RootCrashScreenProps {
   /** The error that reached the app's root boundary. */
@@ -48,14 +47,18 @@ export interface RootCrashScreenProps {
  * {@link ReportProblemModal} with the crash's redacted error (#9372), and Export
  * diagnostics opens the store-free {@link DiagnosticsExportModal}, the same
  * file review as everywhere else (#9372), for this computer's bundle (remote
- * agents are not included), and shows the result in place. Exported from the
- * report, it comes back to the report, which names the zip and offers Show in
- * folder (#7020).
+ * agents are not included). The saved zip is named in place with Show in
+ * folder, the same {@link SavedExportRow} as Report a problem (#10270);
+ * exported from the report, it comes back to the report, which shows it
+ * there (#7020).
  */
 export function RootCrashScreen({ error, info }: RootCrashScreenProps) {
   const [reportOpen, setReportOpen] = useState(false);
-  const [exportStatus, setExportStatus] = useState<ExportStatus>(null);
+  // Why Show in folder failed; the saved zip stays named above it.
+  const [revealError, setRevealError] = useState<string | null>(null);
+  // The zip saved from the report, named there, and the one saved from the screen.
   const [savedExport, setSavedExport] = useState<SavedDiagnosticsExport | null>(null);
+  const [screenExport, setScreenExport] = useState<SavedDiagnosticsExport | null>(null);
   // #9371: crashes in a row across reloads; a reload resets the boundary's own count.
   const [crashes] = useState(rootCrashesInARow);
   const keepsFailing = crashes >= KEEPS_FAILING_AFTER;
@@ -66,7 +69,7 @@ export function RootCrashScreen({ error, info }: RootCrashScreenProps) {
 
   const openExport = (from: "screen" | "report") => {
     setReportOpen(false);
-    setExportStatus(null);
+    setRevealError(null);
     setExportFrom(from);
   };
 
@@ -77,24 +80,17 @@ export function RootCrashScreen({ error, info }: RootCrashScreenProps) {
   };
 
   const handleSaved = (result: DiagnosticsExportResult) => {
-    if (exportFrom === "report") {
-      setSavedExport({ path: result.path, fileCount: result.fileCount });
-    } else {
-      setExportStatus({
-        kind: "success",
-        message: `Diagnostics saved (${result.fileCount} files): ${result.path}`,
-      });
-    }
+    const saved = { path: result.path, fileCount: result.fileCount };
+    if (exportFrom === "report") setSavedExport(saved);
+    else setScreenExport(saved);
     closeExport();
   };
 
   const handleReveal = (path: string) => {
+    setRevealError(null);
     localOpenFolder(parentDir(path)).catch((err: unknown) => {
       setReportOpen(false);
-      setExportStatus({
-        kind: "error",
-        message: `Couldn't open the folder: ${errorMessage(err)}`,
-      });
+      setRevealError(`Couldn't open the folder: ${errorMessage(err)}`);
     });
   };
 
@@ -128,11 +124,16 @@ export function RootCrashScreen({ error, info }: RootCrashScreenProps) {
         onExportDiagnostics={() => openExport("screen")}
         data-testid="root-crash"
       >
-        <InlineStatus
-          kind={exportStatus?.kind ?? "info"}
-          message={exportStatus?.message ?? null}
-          testId="root-crash-export-status"
-        />
+        {screenExport && (
+          <SavedExportRow
+            path={screenExport.path}
+            fileCount={screenExport.fileCount}
+            onReveal={handleReveal}
+            testId="root-crash-saved-export"
+            revealTestId="root-crash-reveal-export"
+          />
+        )}
+        <InlineStatus kind="error" message={revealError} testId="root-crash-export-status" />
       </CrashFallback>
       <ReportProblemModal
         open={reportOpen}

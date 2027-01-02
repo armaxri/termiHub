@@ -1,8 +1,7 @@
-import { FolderOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { openDiagnosticsExport } from "@/components/Diagnostics/diagnosticsDialogStore";
-import { revealDownload, revealDownloadLabel } from "@/components/TransferQueue/revealDownload";
+import { revealDownload } from "@/components/TransferQueue/revealDownload";
 import { Button, Modal } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAppInfo } from "@/hooks/useAppInfo";
@@ -10,9 +9,9 @@ import { openHelpUrl } from "@/services/helpActions";
 import { bugReportUrl, reportIssueEnvironment } from "@/services/helpLinks";
 import { crashReportText, type ReportedCrash } from "@/utils/crashDetails";
 import { MASKED_IDENTIFIERS_NOTE, redactForExport } from "@/utils/exportRedaction";
-import { getBasename } from "@/utils/paths";
 import { getPlatform } from "@/utils/platform";
 import { BuildInfoBlock } from "./BuildInfoBlock";
+import { SavedExportRow } from "./SavedExportRow";
 import { useReportProblemStore, type SavedDiagnosticsExport } from "./reportProblemStore";
 import "./ReportProblem.css";
 
@@ -187,23 +186,13 @@ export function ReportProblemModal({
           {MASKED_IDENTIFIERS_NOTE}
         </p>
         {savedExport ? (
-          <div className="report-problem__saved" data-testid="report-problem-saved-export">
-            <span className="report-problem__saved-text">
-              Saved <code className="report-problem__file">{getBasename(savedExport.path)}</code> (
-              {savedExport.fileCount} files)
-            </span>
-            {onRevealExport && (
-              <Button
-                variant="link"
-                size="sm"
-                icon={<FolderOpen size={ICON_SIZE.xs} />}
-                onClick={() => onRevealExport(savedExport.path)}
-                data-testid="report-problem-reveal-export"
-              >
-                {revealDownloadLabel()}
-              </Button>
-            )}
-          </div>
+          <SavedExportRow
+            path={savedExport.path}
+            fileCount={savedExport.fileCount}
+            onReveal={onRevealExport}
+            testId="report-problem-saved-export"
+            revealTestId="report-problem-reveal-export"
+          />
         ) : null}
         <Button
           variant="secondary"

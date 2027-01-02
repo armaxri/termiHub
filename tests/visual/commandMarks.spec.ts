@@ -15,6 +15,10 @@
  * marks, and the failure's thin stem must leave the bar's edge columns empty,
  * where the success bar fills them.
  *
+ * #10231 / #10233: the mark's menu offers Go to previous / next command with
+ * their keys, and a capture shows the terminal right after Go to previous
+ * command: the landed prompt at the top of the viewport, its row highlighted.
+ *
  * The shots land in `test-results/screens/command-marks/` with `index.json`.
  */
 
@@ -48,8 +52,17 @@ const THEMES = [
 const SITUATION =
   "One command failed and the next one succeeded: which is which, without telling red from green?";
 const MENU_SITUATION =
-  "A command failed: which command was it, what did it return, and how do I copy its output?";
+  "A command failed: which command was it, what did it return, how do I copy its output, and how do I get to the command before or after it?";
 const MENU_THEMES = ["light", "dark"] as const;
+const JUMP_SITUATION =
+  "I pressed Go to previous command a few times: which command did I land on, and can I see where it starts?";
+const JUMP_THEMES = ["dark", "light"] as const;
+const JUMP_VIEWPORTS = [
+  { width: 800, height: 600 },
+  { width: 1280, height: 800 },
+] as const;
+const jumpShot = (viewport: { width: number; height: number }, theme: string) =>
+  `terminal--command-jump--${viewport.width}x${viewport.height}--${theme}.png`;
 const ADJACENT_SITUATION =
   "Three commands in a row failed, succeeded and failed: are they three separate marks, and which failed, in greyscale?";
 
@@ -173,6 +186,13 @@ test.beforeAll(() => {
           name: "terminal--command-mark-menu",
           situation: MENU_SITUATION,
           screenshots: MENU_THEMES.map((theme) => `terminal--command-mark-menu--${theme}.png`),
+        },
+        {
+          name: "terminal--command-jump",
+          situation: JUMP_SITUATION,
+          screenshots: JUMP_VIEWPORTS.flatMap((viewport) =>
+            JUMP_THEMES.map((theme) => jumpShot(viewport, theme))
+          ),
         },
         {
           name: "terminal--command-marks-adjacent",
@@ -312,6 +332,15 @@ for (const theme of MENU_THEMES) {
     await expect(page.locator("[data-testid=command-mark-menu-copy-output]")).toBeVisible();
     await expect(page.locator("[data-testid=command-mark-menu-select-output]")).toBeVisible();
     await expect(page.locator("[data-testid=command-mark-menu-copy-command]")).toBeVisible();
+    // #10231: the command before and after, with their keys; the last command
+    // has none after it, so Next is off and says so.
+    const previous = page.locator("[data-testid=command-mark-menu-previous-command]");
+    const next = page.locator("[data-testid=command-mark-menu-next-command]");
+    await expect(previous).toContainText("Go to previous command");
+    await expect(previous).not.toHaveAttribute("aria-disabled", "true");
+    await expect(next).toContainText("Go to next command");
+    await expect(next).toHaveAttribute("aria-disabled", "true");
+    await expect(next).toContainText("No command after this one");
     await expect(page.locator("[data-testid=command-mark-menu-outcome]")).toHaveText(
       /^Exit code 2/
     );
@@ -321,5 +350,52 @@ for (const theme of MENU_THEMES) {
     // Escape closes it and leaves the terminal as it was.
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
+  });
+}
+
+for (const viewport of JUMP_VIEWPORTS) {
+  test.describe(`${viewport.width}x${viewport.height}`, () => {
+    test.use({ viewport });
+
+    for (const theme of JUMP_THEMES) {
+      test(`#10233: the terminal after Go to previous command (${theme})`, async ({ page }) => {
+        await openTerminal(page, theme);
+        const output = (n: number) =>
+          `${osc("A")}${PROMPT}${osc("B")}make step-${n}\r\n${osc("C")}` +
+          `building step ${n}\r\nstep ${n} done\r\n${osc(`D;${n === 16 ? 2 : 0}`)}`;
+        let text = "";
+        for (let n = 1; n <= 30; n++) text += output(n);
+        await print(page, `${text}${osc("A")}${PROMPT}`);
+        await expect(page.locator(".terminal-command-mark")).not.toHaveCount(0);
+
+        // Walk back 15 commands, to step-16, through the event the key and the
+        // palette entry both send (the harness mounts no global key handler).
+        // Each step lands on the command before, scrolls its prompt to the top
+        // and flashes its row.
+        await parkPointer(page);
+        const closeId = await page
+          .locator("[data-testid^='tab-close-']")
+          .first()
+          .getAttribute("data-testid");
+        const tabId = closeId!.slice("tab-close-".length);
+        await page.evaluate((tab) => {
+          for (let i = 0; i < 15; i++) {
+            window.dispatchEvent(
+              new CustomEvent("termihub:jump-prev-prompt", { detail: { tabId: tab } })
+            );
+          }
+        }, tabId);
+        const flash = page.locator(".terminal-prompt-flash");
+        await expect(flash).toHaveCount(1);
+        await page.screenshot({ path: join(DIR, jumpShot(viewport, theme)) });
+
+        // The landed prompt is the viewport's top row, and the flash covers it.
+        const top = await page.evaluate(
+          () => document.querySelector(".xterm-screen")!.getBoundingClientRect().top
+        );
+        const box = (await flash.boundingBox())!;
+        expect(Math.abs(box.y - top)).toBeLessThan(box.height);
+      });
+    }
   });
 }

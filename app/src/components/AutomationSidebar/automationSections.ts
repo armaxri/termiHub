@@ -6,6 +6,7 @@ import {
 } from "@/components/Sidebar/sidebarSections";
 import type { HistoryOutcome } from "./historyEntries";
 import { revealSidebarView } from "@/services/sidebarFocus";
+import { useAppStore } from "@/store/appStore";
 
 /** The Automations view's collapsible sections. */
 export type AutomationSection = "list" | "history" | "schedules";
@@ -90,6 +91,14 @@ export interface AutomationSectionsState {
    * History no longer holds leaves it opened on the automation's runs.
    */
   historyReveal: { runId: string; seq: number } | null;
+  /**
+   * The schedule the Schedules section was asked to show (#10266): the
+   * status-bar chip's "Show “…”". The section selects and focuses its row
+   * once it renders, scrolled into view, then clears this.
+   */
+  scheduleReveal: { id: string; seq: number } | null;
+  /** The Schedules section has shown the schedule it was asked for. */
+  clearScheduleReveal: () => void;
   /** Mark a schedule's row as just saved. */
   markScheduleSaved: (scheduleId: string) => void;
   /** Mark an automation's row as just saved. */
@@ -125,6 +134,8 @@ export const useAutomationSections = create<AutomationSectionsState>((set) => ({
   schedulesRevealed: 0,
   outputRevealed: 0,
   historyReveal: null,
+  scheduleReveal: null,
+  clearScheduleReveal: () => set({ scheduleReveal: null }),
   markScheduleSaved: (id) =>
     set((s) => ({ savedSchedule: { id, seq: (s.savedSchedule?.seq ?? 0) + 1 } })),
   setListOpen: (open) => storeOpen("list", open),
@@ -165,6 +176,24 @@ function closeHistory(set: (partial: Partial<AutomationSectionsState>) => void):
 export function showSchedulesInSidebar(): void {
   useAutomationSections.getState().setSchedulesOpen(true);
   useAutomationSections.setState((s) => ({ schedulesRevealed: s.schedulesRevealed + 1 }));
+  showAutomationsView();
+}
+
+/**
+ * Show one schedule (#10266): the Automations view, with the sidebar shown
+ * and the Schedules section opened, the schedule's row selected, focused and
+ * scrolled into view, where its reason line is. The status-bar chip's menu
+ * uses it, as the Services chip uses `showService` and the Plugins chip
+ * `showPlugin`. The automation search never hides a schedule, so there is
+ * no filter to clear.
+ */
+export function showSchedule(scheduleId: string): void {
+  const { layoutConfig, updateLayoutConfig } = useAppStore.getState();
+  if (!layoutConfig.sidebarVisible) updateLayoutConfig({ sidebarVisible: true });
+  useAutomationSections.getState().setSchedulesOpen(true);
+  useAutomationSections.setState((s) => ({
+    scheduleReveal: { id: scheduleId, seq: (s.scheduleReveal?.seq ?? 0) + 1 },
+  }));
   showAutomationsView();
 }
 

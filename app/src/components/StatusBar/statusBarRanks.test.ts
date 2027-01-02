@@ -114,3 +114,10 @@ describe("the Automations chip's rank (#9552)", () => {
     expect(automations.priority).toBeLessThan(WARNING_HIDE_RANK);
   });
 });
+
+describe("the Docker chip's rank (#10267)", () => {
+  it("ranks with the other session chips", () => {
+    expect(statusBarRank("docker")).toEqual(STATUS_BAR_RANKS["local-shell"]);
+    expect(statusBarRank("docker")).toEqual({ priority: 100, compactPriority: 90 });
+  });
+});

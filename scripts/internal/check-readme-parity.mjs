@@ -47,7 +47,7 @@ export const SHORTCUT_ROWS = {
   "Reopen closed tab": ["reopen-closed-tab"],
   "Command palette": ["command-palette"],
   "Find in terminal": ["find-in-terminal"],
-  "Jump to previous / next prompt": ["jump-prev-prompt", "jump-next-prompt"],
+  "Go to previous / next command": ["jump-prev-prompt", "jump-next-prompt"],
   "Split right / split down": ["split-right", "split-down"],
   "Toggle sidebar": ["toggle-sidebar"],
   "Open settings": ["open-settings"],
