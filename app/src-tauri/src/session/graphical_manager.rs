@@ -53,7 +53,7 @@ use crate::session::graphical_held_input::{deliver_releases, lock_held, SharedHe
 use crate::session::graphical_supervisor::{
     Generation, LastSize, PumpEnd, RequestedSize, Supervisor, RECONNECT_DIAL_TIMEOUT,
 };
-#[cfg(test)]
+#[cfg(all(test, feature = "mock-remote-desktop"))]
 use crate::session::rdp_trust_store::DEFAULT_RDP_PORT;
 use crate::session::rdp_trust_store::{trust_key, RdpTrustStore, TrustLookup};
 use crate::session::remote_desktop_frames::{encode_cursor, RemoteDesktopFrameChannels};
