@@ -10,6 +10,10 @@ const STAMP = 1_790_000_000_000;
 /** The long, permanent reason's row id (its reason is cut, with a tooltip). */
 export const LONG_REASON_ID = "visual-transfer-long";
 
+/** The long download's destination on this computer (#10306). */
+export const LONG_REASON_LOCAL_PATH =
+  "/Users/visual/Library/Mobile Documents/com~apple~CloudDocs/Shared with the Frankfurt operations team/Quarterly reports/2026/Q4/quarterly-report-for-the-frankfurt-datacenter-2026-final.pdf";
+
 /** Rows by transfer id, in the `transfers` region's `queue` shape. */
 export const FAILED_TRANSFERS: Record<string, unknown> = {
   "visual-transfer-short": {
@@ -38,6 +42,9 @@ export const FAILED_TRANSFERS: Record<string, unknown> = {
     direction: "download",
     name: "quarterly-report-for-the-frankfurt-datacenter-2026-final.pdf",
     path: "/var/www/vhosts/example.com/releases/2026-11-13T00-41-12Z/public/reports/quarterly-report-for-the-frankfurt-datacenter-2026-final.pdf",
+    // Where it was being saved on this computer (#10306): the row's folder
+    // column shows this folder, the one the failure is about.
+    localPath: LONG_REASON_LOCAL_PATH,
     state: "failed",
     transferred: 0,
     totalBytes: 482_113,
