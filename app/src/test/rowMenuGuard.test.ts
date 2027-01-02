@@ -62,6 +62,8 @@ const LISTS: { file: string; keys: ("onRename" | "onDelete")[] }[] = [
   { file: "components/Sidebar/FileBookmarksDialog.tsx", keys: ["onRename", "onDelete"] },
   // #9758: a saved connection password has no name of its own: Delete forgets it.
   { file: "components/Settings/SavedConnectionSecretsSettings.tsx", keys: ["onDelete"] },
+  // #10077: the Processes dialog: Delete opens the row's Send signal… confirm.
+  { file: "components/StatusBar/ProcessTablePanel.tsx", keys: ["onDelete"] },
 ];
 
 describe("one row menu in every saved-item list (#7908)", () => {
