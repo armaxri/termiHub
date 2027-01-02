@@ -13,7 +13,7 @@
 import { getComposedLayout, useAppStore, type AppState } from "@/store/appStore";
 import { useLayoutRenderTree } from "@/store/useLayoutRenderTree";
 import type { PanelNode, TabGroup, TerminalTab } from "@/types/terminal";
-import { getAllLeaves, isWindowEmpty } from "@/utils/panelTree";
+import { findLeafByTab, getAllLeaves, isWindowEmpty } from "@/utils/panelTree";
 
 /** The minimal slice of `appStore` state these selectors read: the raw region
  * view + the by-id content + the relocated split marks (#2562). The rich layout
@@ -108,6 +108,21 @@ export function groupRenderTreesOf(s: LayoutStateSlice): PanelNode[] {
  * reactive `useAppStore((s) => …)` selector). */
 export function activeTreeTabs(s: LayoutStateSlice): TerminalTab[] {
   return getAllLeaves(getComposedLayout(s).rootPanel).flatMap((l) => l.tabs);
+}
+
+/**
+ * Whether `tabId` sits in a split pane of the active group that is not the
+ * active pane (state-in). Focus entering a pane makes it the active one
+ * (#10044), so a terminal shown there must not take focus on its own: a
+ * restored workspace would otherwise hand focus to whichever pane's terminal
+ * mounted first, not to the pane saved as focused (#7057). False for a single
+ * pane, a tab of another group, or a tab not in the layout.
+ */
+export function isTabInBackgroundPane(s: LayoutStateSlice, tabId: string): boolean {
+  const c = getComposedLayout(s);
+  if (c.rootPanel.type === "leaf") return false;
+  const leaf = findLeafByTab(c.rootPanel, tabId);
+  return leaf !== null && leaf.id !== c.activePanelId;
 }
 
 /**

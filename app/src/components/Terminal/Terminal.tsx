@@ -101,7 +101,7 @@ import {
   createTerminalPathLinkProvider,
   createWebLinkCallbacks,
 } from "./terminalLinks";
-import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
+import { getAllTabsAcrossGroupTrees, isTabInBackgroundPane } from "@/store/layoutSelectors";
 import { findSerialPortHolderTab } from "@/store/tabQueries";
 import {
   type DisconnectCause,
@@ -2905,7 +2905,11 @@ export function Terminal({
         }
       }
       // Not from an open menu (#9627): it would close the menu's open submenu.
-      if (!isFocusInOpenMenu()) xtermRef.current.focus();
+      // Not in a split pane that is not the active one: focus entering a pane
+      // activates it (#10044), which would move focus off the restored pane.
+      if (!isFocusInOpenMenu() && !isTabInBackgroundPane(useAppStore.getState(), tabId)) {
+        xtermRef.current.focus();
+      }
     }
   }, [isVisible, tabId]);
 
