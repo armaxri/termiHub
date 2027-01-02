@@ -121,6 +121,21 @@ describe("InstallSshKeyDialog (#7076)", () => {
     expect(byTestId("install-ssh-key-error")).toBeNull();
   });
 
+  it("leaves the button at rest after a failed install, with no success flash (#10166)", async () => {
+    for (const rejection of [
+      { code: "auth_failed", message: "Authentication failed", details: null },
+      { code: "unreachable", message: "Connection failed: no route to host", details: null },
+    ]) {
+      api.installSshPublicKey.mockRejectedValueOnce(rejection);
+      render({ settings: SETTINGS });
+      typeInto("install-ssh-key-password", "wrong");
+      await click("install-ssh-key-submit");
+      const submit = byTestId("install-ssh-key-submit")!;
+      expect(submit.classList.contains("ui-btn--success")).toBe(false);
+      expect(submit.getAttribute("aria-busy")).not.toBe("true");
+    }
+  });
+
   it("ends on Copy public key when the server doesn't take passwords (#10127)", async () => {
     api.installSshPublicKey.mockRejectedValue({
       code: "auth_failed",
