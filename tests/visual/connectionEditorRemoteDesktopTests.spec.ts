@@ -163,8 +163,8 @@ for (const win of CAPTURE_WINDOWS) {
       test("VNC: sign-in rejected", async ({ page }) => {
         await boot(page, SCENARIO, theme);
         await runTest(page, VNC.id, "failed", TEST_HOSTS.authFailed);
-        // #10256: it should point at Password, as this connection has no user.
-        await expectFailure(page, "Sign-in rejected", "Go to Username");
+        // This connection has no user name, so it points at Password (#10256).
+        await expectFailure(page, "Sign-in rejected", "Go to Password");
         await restPointer(page);
         await CAPTURES.shoot(page, "vnc-auth-failed", win, theme, EDITOR);
       });
