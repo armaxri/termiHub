@@ -1,4 +1,4 @@
-import { sshTrustList, sshTrustForget, type SshTrustedHost } from "@/services/api";
+import { sshTrustList, sshTrustForget, sshTrustRestore, type SshTrustedHost } from "@/services/api";
 import { formatCalendarDate } from "@/utils/formatters";
 import {
   TrustedIdentityList,
@@ -31,18 +31,37 @@ function keyDetail(host: SshTrustedHost, fingerprint: string): string | undefine
   return trustedKeyDetailText(key?.key_type, key?.added_at) || undefined;
 }
 
+/** Undo of a forget (#10126): the keys back, with the details they were listed with. */
+function restore(host: SshTrustedHost, fingerprints: string[]): Promise<boolean> {
+  return sshTrustRestore(
+    host.host,
+    fingerprints.map(
+      (fingerprint) =>
+        host.keys?.find((k) => k.fingerprint === fingerprint) ?? {
+          fingerprint,
+          key_type: null,
+          added_at: null,
+        }
+    )
+  );
+}
+
 const SSH_COPY: TrustedIdentityListCopy = {
   heading: "Remembered SSH host keys",
-  description:
-    "Hosts whose SSH host key you chose to trust (“Accept for host”) are remembered here. " +
-    "Revoke a single fingerprint or forget a host to be prompted again on the next connect.",
+  description: (
+    <>
+      Hosts whose SSH host key you chose to trust (&ldquo;Accept for host&rdquo;) are remembered
+      here. Forget a key or a whole host to be asked again on the next connect. Forgetting
+      doesn&rsquo;t block a key: to refuse one, mark it <code>@revoked</code> in{" "}
+      <code>~/.ssh/known_hosts</code>.
+    </>
+  ),
   note: (
     <>
       Keys in your <code>~/.ssh/known_hosts</code> and the system-wide <code>ssh_known_hosts</code>{" "}
-      are trusted too and are not listed here; revoking or forgetting a key here changes only
-      termiHub&rsquo;s own list. When a changed key&rsquo;s old copy is in your{" "}
-      <code>~/.ssh/known_hosts</code>, the host-key prompt offers to replace it in that file after
-      you confirm.
+      are trusted too and are not listed here; forgetting a key here changes only termiHub&rsquo;s
+      own list. When a changed key&rsquo;s old copy is in your <code>~/.ssh/known_hosts</code>, the
+      host-key prompt offers to replace it in that file after you confirm.
     </>
   ),
   emptyTitle: "No remembered SSH host keys yet",
@@ -63,10 +82,12 @@ const SSH_TEST_IDS: TrustedIdentityListTestIds = {
   fingerprintTestId: "ssh-trust-fingerprint",
   glyphTestId: "ssh-trust-fingerprint-glyph",
   detailTestId: "ssh-trust-key-detail",
+  copyTestId: "ssh-trust-fingerprint-copy",
+  forgetToastTestId: "ssh-trust-forget-toast",
 };
 
 /**
- * Settings section to review and revoke remembered SSH host-key trust (#1968).
+ * Settings section to review and forget remembered SSH host-key trust (#1968).
  * Lists each host trusted via the interactive host-key trust prompt (#1959) and
  * lets the user forget a single fingerprint or a whole host, so the next connect
  * to that host prompts again. Rendered by the shared {@link TrustedIdentityList}
@@ -78,6 +99,7 @@ export function SshTrustSettings({ visibleFields }: SshTrustSettingsProps) {
     <TrustedIdentityList
       list={sshTrustList}
       forget={sshTrustForget}
+      restore={restore}
       keyDetail={keyDetail}
       copy={SSH_COPY}
       testIds={SSH_TEST_IDS}

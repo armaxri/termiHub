@@ -380,6 +380,12 @@
   gap: var(--spacing-xxs);
 }
 
+/* The fingerprint's copy button (#10126), muted like the trust prompt's. */
+.settings-panel__trust-copy {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+}
+
 .settings-panel__trust-key-detail {
   font-size: var(--font-size-xs);
   color: var(--text-secondary);

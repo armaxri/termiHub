@@ -1,10 +1,6 @@
-import { Copy } from "lucide-react";
-import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
-import { Button } from "./Button";
-import { toast } from "./Toast";
+import { FingerprintCopyButton } from "./FingerprintCopyButton";
 import { FingerprintGlyph } from "./FingerprintGlyph";
 import { FingerprintText } from "./FingerprintText";
-import { ICON_SIZE } from "./iconSize";
 import "./ui.css";
 
 /** Props for {@link FingerprintFact}. */
@@ -41,7 +37,7 @@ export interface FingerprintFactProps {
 /**
  * One host-key or certificate fingerprint as a fact of a `<dl>` (#9320): the
  * label, an optional key-type line, the block glyph (#5862, #6699), the full
- * wrapped {@link FingerprintText} and a copy button that confirms with a toast.
+ * wrapped {@link FingerprintText} and the shared {@link FingerprintCopyButton}.
  *
  * Every surface that shows a fingerprint for the user to check renders it
  * through this one component — the trust prompt, the known_hosts replace
@@ -64,16 +60,6 @@ export function FingerprintFact({
 }: FingerprintFactProps) {
   const noun = copyNoun ?? label.toLowerCase();
 
-  const copy = (): Promise<void> =>
-    writeClipboard(value)
-      .then(() => {
-        // toast-policy: no-in-place-surface — the fingerprint is on the clipboard
-        toast.success(`Copied ${noun} to clipboard`);
-      })
-      .catch((err: unknown) => {
-        toast.failure({ title: `Couldn't copy ${noun}`, reason: err });
-      });
-
   return (
     <div className="ui-fingerprint-fact">
       <dt className="ui-fingerprint-fact__label">{label}</dt>
@@ -90,17 +76,12 @@ export function FingerprintFact({
               ellipsized (#6699). */}
           <FingerprintText value={value} testId={fingerprintTestId} />
         </span>
-        <Button
-          iconOnly
-          size="xs"
-          variant="ghost"
+        <FingerprintCopyButton
+          value={value}
+          noun={noun}
           className="ui-fingerprint-fact__copy"
-          aria-label={`Copy ${noun}`}
-          title={`Copy ${noun}`}
-          data-primary-action={primaryAction || undefined}
-          data-testid={copyTestId}
-          icon={<Copy size={ICON_SIZE.xs} aria-hidden="true" />}
-          onClick={copy}
+          testId={copyTestId}
+          primaryAction={primaryAction}
         />
       </dd>
     </div>

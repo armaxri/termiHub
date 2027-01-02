@@ -356,6 +356,46 @@ impl RdpTrustStore {
         removed
     }
 
+    /// Put forgotten `certs` back for `host` exactly as they were listed, with
+    /// their subject and original trusted-on date, and persist (#10126): the
+    /// Undo of a forget on Settings ▸ Trusted hosts. A certificate trusted
+    /// already is left as it is; the others are appended. Returns `true` when
+    /// something was added.
+    pub fn restore_certs(&self, host: &str, certs: &[TrustedCert]) -> bool {
+        let added = {
+            let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+            let mut meta = self.meta.lock().unwrap_or_else(|e| e.into_inner());
+            let mut added = false;
+            for cert in certs {
+                let fps = entries.entry(host.to_string()).or_default();
+                if fps.iter().any(|f| f == &cert.fingerprint) {
+                    continue;
+                }
+                fps.push(cert.fingerprint.clone());
+                let details = CertDetails {
+                    subject: cert.subject.clone(),
+                    added_at: cert.added_at.clone(),
+                };
+                let host_meta = meta.entry(host.to_string()).or_default();
+                if details == CertDetails::default() {
+                    host_meta.remove(&cert.fingerprint);
+                } else {
+                    host_meta.insert(cert.fingerprint.clone(), details);
+                }
+                added = true;
+            }
+            if entries.get(host).is_some_and(Vec::is_empty) {
+                entries.remove(host);
+            }
+            meta.retain(|_, m| !m.is_empty());
+            added
+        };
+        if added {
+            self.persist();
+        }
+        added
+    }
+
     /// Drop the details of one forgotten certificate of `host`, or of all its
     /// certificates when `fingerprint` is `None` (#8656).
     fn drop_details(&self, host: &str, fingerprint: Option<&str>) {

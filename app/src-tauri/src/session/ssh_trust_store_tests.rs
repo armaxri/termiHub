@@ -393,3 +393,60 @@ fn key_types_for_survives_a_reload() {
     let reloaded = SshTrustStore::open(dir.path().to_path_buf());
     assert_eq!(reloaded.key_types_for("host:22"), vec!["ssh-ed25519"]);
 }
+
+fn key(fp: &str, key_type: Option<&str>, added_at: Option<&str>) -> TrustedKey {
+    TrustedKey {
+        fingerprint: fp.to_string(),
+        key_type: key_type.map(str::to_string),
+        added_at: added_at.map(str::to_string),
+    }
+}
+
+/// #10126: Undo of a forget on Settings ▸ Trusted hosts puts the exact keys
+/// back, with the key type and the original trusted-on date, and persists them.
+#[test]
+fn restore_keys_puts_forgotten_keys_back_with_their_details() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
+    let store = SshTrustStore::open(dir.clone()).with_clock(fixed_now);
+    store.remember_key("a:22", FP_A, Some("ssh-ed25519"));
+    store.remember_key("a:22", FP_B, Some("ssh-rsa"));
+    let before = store.keys_for("a:22");
+    assert!(store.forget_host("a:22"));
+    assert_eq!(store.lookup("a:22", FP_A), TrustLookup::Unknown);
+
+    // Restored later: the clock must not restamp the original dates.
+    let store = store.with_clock(|| "2027-01-02T00:00:00Z".to_string());
+    assert!(store.restore_keys("a:22", &before));
+    assert_eq!(store.keys_for("a:22"), before);
+
+    let reopened = SshTrustStore::open(dir);
+    assert_eq!(reopened.keys_for("a:22"), before);
+}
+
+/// #10126: restoring one forgotten key of a host keeps the host's other keys,
+/// is a no-op for a key that is trusted already, and keeps a key without
+/// recorded details without inventing any.
+#[test]
+fn restore_keys_adds_only_missing_keys() {
+    let store = SshTrustStore::in_memory().with_clock(fixed_now);
+    store.remember_key("a:22", FP_A, Some("ssh-ed25519"));
+    store.remember("a:22", FP_B);
+    assert!(store.forget_fingerprint("a:22", FP_B));
+
+    assert!(store.restore_keys("a:22", &[key(FP_B, None, None)]));
+    assert_eq!(
+        store.keys_for("a:22"),
+        vec![
+            key(FP_A, Some("ssh-ed25519"), Some("2026-12-08T10:00:00Z")),
+            key(FP_B, None, None),
+        ]
+    );
+    // Already trusted: nothing changes, its details stay.
+    assert!(!store.restore_keys("a:22", &[key(FP_A, Some("ssh-rsa"), None)]));
+    assert_eq!(
+        store.keys_for("a:22")[0],
+        key(FP_A, Some("ssh-ed25519"), Some("2026-12-08T10:00:00Z"))
+    );
+    assert!(!store.restore_keys("a:22", &[]));
+}

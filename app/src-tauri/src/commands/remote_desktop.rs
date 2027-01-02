@@ -877,8 +877,9 @@ pub struct RdpTrustedHost {
     pub keys: Vec<RdpTrustedCert>,
 }
 
-/// One trusted RDP certificate with its details (#8656).
-#[derive(Debug, Clone, serde::Serialize)]
+/// One trusted RDP certificate with its details (#8656). Also what
+/// [`rdp_trust_restore`] takes back (#10126).
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 pub struct RdpTrustedCert {
@@ -917,7 +918,7 @@ pub async fn rdp_trust_list(
         .collect())
 }
 
-/// Revoke remembered RDP certificate trust (#1784). With `fingerprint` set,
+/// Forget remembered RDP certificate trust (#1784). With `fingerprint` set,
 /// forgets just that fingerprint (dropping the host once its last one is gone);
 /// without it, forgets the whole host. Either way the next connect re-prompts.
 /// Returns whether anything was removed.
@@ -932,6 +933,27 @@ pub async fn rdp_trust_forget(
         Some(fp) => store.forget_fingerprint(&host, &fp),
         None => store.forget_host(&host),
     })
+}
+
+/// Put forgotten RDP certificates back for `host`, with their subject and
+/// original trusted-on date (#10126): the Undo of a forget on Settings ▸
+/// Trusted hosts. Certificates already trusted are left as they are. Returns
+/// whether anything was added.
+#[tauri::command]
+pub async fn rdp_trust_restore(
+    host: String,
+    keys: Vec<RdpTrustedCert>,
+    manager: State<'_, GraphicalSessionManager>,
+) -> Result<bool, TerminalError> {
+    let certs: Vec<crate::session::rdp_trust_store::TrustedCert> = keys
+        .into_iter()
+        .map(|c| crate::session::rdp_trust_store::TrustedCert {
+            fingerprint: c.fingerprint,
+            subject: c.subject,
+            added_at: c.added_at,
+        })
+        .collect();
+    Ok(manager.trust_store().restore_certs(&host, &certs))
 }
 
 /// Disconnect a graphical session and release its resources.

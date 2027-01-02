@@ -14,7 +14,7 @@ vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
   return {
     ...actual,
-    toast: { success: vi.fn(), error: vi.fn() },
+    toast: { success: vi.fn(), error: vi.fn(), failure: vi.fn(), info: vi.fn() },
   };
 });
 
@@ -101,11 +101,11 @@ describe("RdpTrustSettings", () => {
     expect(container.textContent).toContain("other:3389");
   });
 
-  it("revokes a single fingerprint and removes it from the list", async () => {
+  it("forgets a single fingerprint and removes it from the list", async () => {
     setup([{ host: "server.example:3389", fingerprints: ["sha256:AA:BB", "sha256:CC:DD"] }]);
     await render();
 
-    await click(buttonByLabel("Revoke certificate sha256:AA:BB for server.example:3389"));
+    await click(buttonByLabel("Forget certificate sha256:AA:BB for server.example:3389"));
 
     expect(mockedInvoke).toHaveBeenCalledWith("rdp_trust_forget", {
       host: "server.example:3389",
@@ -119,7 +119,7 @@ describe("RdpTrustSettings", () => {
     setup([{ host: "server.example:3389", fingerprints: ["sha256:AA:BB"] }]);
     await render();
 
-    await click(buttonByLabel("Revoke certificate sha256:AA:BB for server.example:3389"));
+    await click(buttonByLabel("Forget certificate sha256:AA:BB for server.example:3389"));
 
     expect(container.querySelectorAll('[data-testid="rdp-trust-host"]')).toHaveLength(0);
     expect(query("rdp-trust-empty")).not.toBeNull();

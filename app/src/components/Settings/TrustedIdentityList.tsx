@@ -5,6 +5,7 @@ import {
   EmptyState,
   ListEmptyState,
   FingerprintText,
+  FingerprintCopyButton,
   SearchInput,
   toast,
   ListRow,
@@ -16,6 +17,7 @@ import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
+import { showUndoToast } from "@/utils/undoableDelete";
 import { CLEAR_ACTION_LABELS } from "./clearActionLabels";
 import { ClearDataButton } from "./ClearDataButton";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
@@ -63,6 +65,10 @@ export interface TrustedIdentityListTestIds {
   fingerprintTestId: string;
   glyphTestId: string;
   detailTestId: string;
+  /** The fingerprint's copy button (#10126). */
+  copyTestId: string;
+  /** The Undo toast after a forget (#10126). */
+  forgetToastTestId: string;
 }
 
 /** Props for {@link TrustedIdentityList}. */
@@ -71,6 +77,11 @@ export interface TrustedIdentityListProps<H extends TrustedIdentityHost> {
   list: () => Promise<H[]>;
   /** Forgets one fingerprint of a host, or the whole host without one. */
   forget: (host: string, fingerprint?: string) => Promise<unknown>;
+  /**
+   * Puts forgotten `fingerprints` of `host` back, with the details `host` was
+   * listed with (key type or subject, trusted-on date): the Undo (#10126).
+   */
+  restore: (host: H, fingerprints: string[]) => Promise<unknown>;
   /** The detail line under a fingerprint (key type, trusted-on date), if recorded. */
   keyDetail?: (host: H, fingerprint: string) => string | undefined;
   copy: TrustedIdentityListCopy;
@@ -84,13 +95,16 @@ export interface TrustedIdentityListProps<H extends TrustedIdentityHost> {
  * used by both the SSH host keys and the RDP certificates, so the two look and
  * behave the same. Per host: a header with "Forget host", then one row per
  * fingerprint with the block glyph and the full fingerprint the trust prompts
- * show (#5862, #6699), an optional detail line, and a revoke button. Above
+ * show (#5862, #6699), an optional detail line, a copy button and a forget
+ * button. Forgetting only makes the next connect ask again; it never refuses a
+ * key (#10126), and it offers Undo in the shared undo toast. Above
  * {@link TRUST_LIST_FILTER_THRESHOLD} hosts a filter field matches on the host,
  * a fingerprint and the detail line (so on the SSH key type).
  */
 export function TrustedIdentityList<H extends TrustedIdentityHost>({
   list,
   forget,
+  restore,
   keyDetail,
   copy,
   testIds,
@@ -124,8 +138,37 @@ export function TrustedIdentityList<H extends TrustedIdentityHost>({
     void load();
   }, [load]);
 
+  /**
+   * The Undo toast after a forget (#10126): no confirm first, like the app's
+   * other deletes. Undo puts the exact fingerprints back, with their details,
+   * and reloads the list from the store.
+   */
+  const offerUndo = useCallback(
+    (snapshot: H, fingerprints: string[]) => {
+      const what = fingerprints.length > 1 ? `${itemNoun}s` : itemNoun;
+      showUndoToast(`Forgot the ${what} of ${snapshot.host}`, {
+        testId: testIds.forgetToastTestId,
+        onUndo: () => {
+          void (async () => {
+            try {
+              await restore(snapshot, fingerprints);
+            } catch (err) {
+              toast.failure({
+                title: `Couldn't restore the ${what} of ${snapshot.host}`,
+                reason: errorMessage(err),
+              });
+            }
+            await load();
+          })();
+        },
+      });
+    },
+    [itemNoun, load, restore, testIds.forgetToastTestId]
+  );
+
   const handleForgetFingerprint = useCallback(
-    async (host: string, fingerprint: string) => {
+    async (snapshot: H, fingerprint: string) => {
+      const host = snapshot.host;
       try {
         await forget(host, fingerprint);
         // Drop the fingerprint locally, and the host once its last one is gone —
@@ -140,15 +183,17 @@ export function TrustedIdentityList<H extends TrustedIdentityHost>({
             .filter((h) => h.fingerprints.length > 0)
         );
       } catch (err) {
-        toast.failure({ title: `Couldn't revoke ${itemNoun}`, reason: errorMessage(err) });
+        toast.failure({ title: `Couldn't forget ${itemNoun}`, reason: errorMessage(err) });
         throw err; // keep the async Button in its error path (no success flash)
       }
+      offerUndo(snapshot, [fingerprint]);
     },
-    [forget, itemNoun]
+    [forget, itemNoun, offerUndo]
   );
 
   const handleForgetHost = useCallback(
-    async (host: string) => {
+    async (snapshot: H) => {
+      const host = snapshot.host;
       try {
         await forget(host);
         setHosts((prev) => prev.filter((h) => h.host !== host));
@@ -156,8 +201,9 @@ export function TrustedIdentityList<H extends TrustedIdentityHost>({
         toast.failure({ title: `Couldn't forget host`, reason: errorMessage(err) });
         throw err; // keep the async Button in its error path (no success flash)
       }
+      offerUndo(snapshot, snapshot.fingerprints);
     },
-    [forget]
+    [forget, offerUndo]
   );
 
   return (
@@ -209,7 +255,7 @@ export function TrustedIdentityList<H extends TrustedIdentityHost>({
               <div className="settings-panel__section-header">
                 <h4 className="settings-panel__subsection-title">{h.host}</h4>
                 <ClearDataButton
-                  onClick={() => handleForgetHost(h.host)}
+                  onClick={() => handleForgetHost(h)}
                   errorToast={false}
                   aria-label={`Forget all remembered ${itemNoun}s for ${h.host}`}
                 >
@@ -226,7 +272,7 @@ export function TrustedIdentityList<H extends TrustedIdentityHost>({
                       <FingerprintGlyph value={fp} testId={testIds.glyphTestId} />
                       <div className="settings-panel__trust-key">
                         {/* The full fingerprint, never ellipsized (#6704): a user
-                          revoking one of several keys compares whole values. */}
+                          forgetting one of several keys compares whole values. */}
                         <FingerprintText
                           value={fp}
                           className="settings-panel__fingerprint"
@@ -241,15 +287,26 @@ export function TrustedIdentityList<H extends TrustedIdentityHost>({
                           </span>
                         )}
                       </div>
-                      <Tooltip content={`Revoke this ${itemNoun}`}>
+                      {/* The same copy button as the trust prompt's (#10126),
+                          so the key can be sent to an administrator. */}
+                      <FingerprintCopyButton
+                        value={fp}
+                        noun="fingerprint"
+                        ariaLabel={`Copy fingerprint ${fp} for ${h.host}`}
+                        className="settings-panel__trust-copy"
+                        testId={testIds.copyTestId}
+                      />
+                      {/* "Forget", never "Revoke": elsewhere a revoked key is
+                          refused, while this only asks again (#10126). */}
+                      <Tooltip content={`Forget this ${itemNoun}`}>
                         <Button
                           variant="ghost"
                           size="sm"
                           iconOnly
                           icon={<MEANING_ICONS.clearData size={ICON_SIZE.sm} />}
-                          onClick={() => handleForgetFingerprint(h.host, fp)}
+                          onClick={() => handleForgetFingerprint(h, fp)}
                           errorToast={false}
-                          aria-label={`Revoke ${itemNoun} ${fp} for ${h.host}`}
+                          aria-label={`Forget ${itemNoun} ${fp} for ${h.host}`}
                         />
                       </Tooltip>
                     </ListRow>

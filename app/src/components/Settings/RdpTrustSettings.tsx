@@ -1,4 +1,4 @@
-import { rdpTrustList, rdpTrustForget, type RdpTrustedHost } from "@/services/api";
+import { rdpTrustList, rdpTrustForget, rdpTrustRestore, type RdpTrustedHost } from "@/services/api";
 import { trustedKeyDetailText } from "./SshTrustSettings";
 import {
   TrustedIdentityList,
@@ -23,11 +23,26 @@ function keyDetail(host: RdpTrustedHost, fingerprint: string): string | undefine
   return trustedKeyDetailText(key?.subject, key?.added_at) || undefined;
 }
 
+/** Undo of a forget (#10126): the certificates back, with their listed details. */
+function restore(host: RdpTrustedHost, fingerprints: string[]): Promise<boolean> {
+  return rdpTrustRestore(
+    host.host,
+    fingerprints.map(
+      (fingerprint) =>
+        host.keys?.find((k) => k.fingerprint === fingerprint) ?? {
+          fingerprint,
+          subject: null,
+          added_at: null,
+        }
+    )
+  );
+}
+
 const RDP_COPY: TrustedIdentityListCopy = {
   heading: "Remembered RDP certificates",
   description:
     "Hosts whose RDP server certificate you chose to trust (“Accept for host”) are remembered " +
-    "here. Revoke a single fingerprint or forget a host to be prompted again on the next connect.",
+    "here. Forget a certificate or a whole host to be asked again on the next connect.",
   emptyTitle: "No remembered RDP certificates yet",
   emptyHint: "Certificates you trust on first connect are listed here.",
   itemNoun: "certificate",
@@ -44,10 +59,12 @@ const RDP_TEST_IDS: TrustedIdentityListTestIds = {
   fingerprintTestId: "rdp-trust-fingerprint",
   glyphTestId: "rdp-trust-fingerprint-glyph",
   detailTestId: "rdp-trust-key-detail",
+  copyTestId: "rdp-trust-fingerprint-copy",
+  forgetToastTestId: "rdp-trust-forget-toast",
 };
 
 /**
- * Settings section to review and revoke remembered RDP server-certificate trust
+ * Settings section to review and forget remembered RDP server-certificate trust
  * (#1784). Lists each host trusted via the interactive cert-trust prompt (#1767)
  * and lets the user forget a single fingerprint or a whole host, so the next
  * connect to that host prompts again. Rendered by the shared
@@ -61,6 +78,7 @@ export function RdpTrustSettings({ visibleFields }: RdpTrustSettingsProps) {
     <TrustedIdentityList
       list={rdpTrustList}
       forget={rdpTrustForget}
+      restore={restore}
       keyDetail={keyDetail}
       copy={RDP_COPY}
       testIds={RDP_TEST_IDS}
