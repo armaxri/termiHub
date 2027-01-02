@@ -60,6 +60,7 @@ import { rovingTabIndexFromKey, focusRovingTab } from "@/utils/rovingTablist";
 import { tabListLabel, usePanePosition } from "@/components/SplitView/paneA11y";
 import { panelMoveTargets } from "@/utils/panelTargets";
 import { moveTabToPanel } from "@/utils/panelMove";
+import { announceReorder, announceReorderEnd } from "@/hooks/useListReorder";
 import { moveTabToTabGroup, tabGroupMoveTargets, type TabGroupChoice } from "@/utils/tabGroupMove";
 import { isPinned, pinnedCount, tabsOutOfView } from "@/utils/pinnedTabs";
 import { sessionMenuActionFor } from "./terminalTabMenuItems";
@@ -229,12 +230,20 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
     tabListRef.current?.querySelector<HTMLElement>(`[data-testid="tab-${tabId}"]`)?.focus();
   }, [tabs]);
 
+  // Screen readers hear where the tab went, or that it is already at that
+  // end (#10274), with the shared reorder wording of every other list.
   const moveTabBy = (tabId: string, delta: -1 | 1) => {
     const from = tabs.findIndex((t) => t.id === tabId);
+    if (from === -1) return;
+    const name = getTabDisplayTitle(tabs[from], allTabs);
     const to = from + delta;
-    if (from === -1 || to < 0 || to >= tabs.length) return;
+    if (to < 0 || to >= tabs.length) {
+      announceReorderEnd(name, delta < 0 ? "first" : "last");
+      return;
+    }
     refocusTabIdRef.current = tabId;
     reorderTabs(panelId, from, to);
+    announceReorder(name, to + 1, tabs.length);
   };
 
   // Roving-focus keyboard navigation for the tab strip (#2071). Only the active

@@ -99,7 +99,7 @@ export function RecentSessionItem({
         onSelect={() => onSaveAsConnection(entry)}
         data-testid={`recent-session-menu-save-${key}`}
       >
-        Save as connection…
+        {t("connection.action.saveAsNew")}
       </MenuItem>
       <MenuItem
         icon={<Copy size={ICON_SIZE.sm} />}

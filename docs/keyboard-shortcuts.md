@@ -169,8 +169,9 @@ its tooltip or menu row names the shortcut — the platform default or your own
 binding. Each action has one name: the toolbar, its "…" menu, the terminal and
 tab menus, the gear menu, the file editor's right-click menu, the serial rows,
 the command palette and **Settings → Keyboard** all use it. A toggle
-row says what a click does now ("Stop broadcasting input", "Unpin tab"); typing
-an action's old name in the palette still finds it.
+row says what a click does now ("Stop broadcasting input", "Unpin tab"). The
+palette and **Settings → Keyboard** also find some actions by a second name,
+such as "Save file" for **Save**.
 
 | Toolbar control          | macOS                                                | Windows / Linux                                                  |
 | ------------------------ | ---------------------------------------------------- | ---------------------------------------------------------------- |
@@ -280,9 +281,8 @@ other shell integrations (starship, VS Code's scripts, …) emit them natively.
 
 - Going to a command scrolls its prompt to the top of the viewport and briefly
   highlights its row; repeated presses keep walking from the command last gone
-  to. "Next" past the last prompt returns to the bottom. The palette and
-  Settings ▸ Keyboard also find them by their old names, "Jump to previous /
-  next prompt".
+  to. "Next" past the last prompt returns to the bottom. Searching for
+  "prompt" in the palette or Settings ▸ Keyboard also finds them.
 - Each finished command gets a thin green (exit code 0) or red (non-zero) mark
   in the left gutter next to its prompt. Turn it off with **Settings →
   Terminal → Command marks → Show command marks**.
@@ -761,6 +761,20 @@ In the workspace editor's layout designer, a tab moves with the same move keys o
 handle: past the first or last tab of its panel it moves into the panel before or after.
 Dragging the handle onto another tab or panel moves it there.
 
+## Processes dialog keys
+
+In **View processes** (the host menu of the status bar's monitoring figures), the
+keys act on the focused process row. Every row has one menu: the right-click menu,
+the row's **…** button, <kbd>Shift</kbd>+<kbd>F10</kbd> and the Menu key open the
+same items: **Send signal…**, **Copy PID** and **Copy row**.
+
+| Key                                                            | Action                                                              |
+| -------------------------------------------------------------- | ------------------------------------------------------------------- |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another row                                                 |
+| Typing a name                                                  | Jump to the next process whose name starts with it                  |
+| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                 | Open the row's menu (the same menu as right-click and its … button) |
+| <kbd>Delete</kbd> / <kbd>Backspace</kbd>                       | Ask **Send signal to process?** with SIGTERM preselected            |
+
 ## Automation step keys
 
 In the automation editor, a step's handle (the grip at the start of its row) answers
@@ -971,7 +985,7 @@ keys from any of their fields, jump-host fields included:
 | <kbd>Esc</kbd>                              | Cancel, asking first when there are unsaved changes (not in workspace)   |
 
 <kbd>Cmd</kbd>+<kbd>S</kbd> on macOS and <kbd>Ctrl</kbd>+<kbd>S</kbd> on Windows and
-Linux is the file editor's **Save file** key: rebinding it in **Settings → Keyboard
+Linux is the file editor's **Save** key: rebinding it in **Settings → Keyboard
 → File editor** moves Save in every editor tab, and the Save button's tooltip shows
 the key. While Save cannot save yet, the key does what a click does: it saves
 nothing and the footer says what is still needed. A multi-line field or an open

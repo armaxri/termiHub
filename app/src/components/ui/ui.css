@@ -739,7 +739,8 @@ svg.attention-mark--on-fill {
   background: var(--bg-hover);
 }
 
-.ui-combobox__option[aria-selected="true"] {
+/* The saved value; aria-selected belongs to the active option (#10272). */
+.ui-combobox__option[data-current] {
   color: var(--text-accent);
 }
 
@@ -1691,6 +1692,20 @@ label[data-disabled] {
 
 .ui-help-tip__content[data-state="open"] {
   animation: ui-fade-in var(--transition-fast);
+}
+
+/* ── Scroller with a pinned header (#10273) ─────────────────────────────
+   WCAG 2.4.11: when focus moves up, the browser scrolls the focused control to
+   the scroller's top edge, under a `position: sticky` header. The top scroll
+   padding stops focus scrolling and scrollIntoView below it, with a small gap
+   for the focus ring. useStickyHeadPadding() adds the class to the header's
+   scroller and keeps --sticky-head-height at the header's measured reach. */
+:where(.ui-scroll--sticky-head) {
+  --sticky-head-height: 0px;
+}
+
+.ui-scroll--sticky-head {
+  scroll-padding-top: calc(var(--sticky-head-height) + var(--spacing-xs));
 }
 
 /* ── Modal (Radix Dialog skin) ──────────────────────────────────────── */

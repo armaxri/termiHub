@@ -258,4 +258,99 @@ describe("Combobox", () => {
     expect(label.firstElementChild?.getAttribute("data-testid")).toBe("cb-icon");
     expect(label.textContent).toBe("web-01");
   });
+
+  describe("keyboard on a long list (#10272)", () => {
+    const LONG: ComboboxOption[] = Array.from({ length: 30 }, (_, i) => ({
+      value: `/dev/ttyUSB${i}`,
+      label: `/dev/ttyUSB${i}`,
+    }));
+    let scrolled: string[];
+
+    beforeEach(() => {
+      scrolled = [];
+      Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+        scrolled.push(this.id);
+      });
+    });
+
+    afterEach(() => {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    });
+
+    function Long({ initial = "" }: { initial?: string }) {
+      const [value, setValue] = React.useState(initial);
+      return (
+        <Combobox
+          value={value}
+          onChange={setValue}
+          options={LONG}
+          toggleLabel="Show detected ports"
+          data-testid="cb"
+        />
+      );
+    }
+
+    function activeOption(): HTMLElement {
+      const id = input().getAttribute("aria-activedescendant");
+      expect(id).toBeTruthy();
+      return document.getElementById(id!)!;
+    }
+
+    function selected(): HTMLElement[] {
+      return options().filter((o) => o.getAttribute("aria-selected") === "true");
+    }
+
+    it("scrolls the active option into view and marks it aria-selected", () => {
+      render(<Long />);
+      for (let i = 0; i < 20; i++) key(input(), "ArrowDown");
+      // The first ArrowDown opens on option 0; 19 more moves land on 19.
+      expect(activeOption()).toBe(options()[19]);
+      expect(selected()).toEqual([options()[19]]);
+      expect(options()[19].getAttribute("data-active")).toBe("true");
+      expect(scrolled[scrolled.length - 1]).toBe(options()[19].id);
+    });
+
+    it("keeps aria-selected off the saved value while another option is active", () => {
+      render(<Long initial="/dev/ttyUSB3" />);
+      key(input(), "ArrowDown");
+      expect(activeOption()).toBe(options()[3]);
+      key(input(), "ArrowDown");
+      expect(selected()).toEqual([options()[4]]);
+      expect(options()[3].getAttribute("aria-selected")).toBe("false");
+      expect(options()[3].getAttribute("data-current")).toBe("true");
+    });
+
+    it("scrolls to the saved value when the list opens on it", () => {
+      render(<Long initial="/dev/ttyUSB25" />);
+      act(() => toggle().click());
+      expect(activeOption()).toBe(options()[25]);
+      expect(scrolled).toContain(options()[25].id);
+    });
+
+    it("moves with Home, End, Page Up and Page Down", () => {
+      render(<Long />);
+      key(input(), "ArrowDown");
+      key(input(), "End");
+      expect(activeOption()).toBe(options()[29]);
+      expect(selected()).toEqual([options()[29]]);
+      key(input(), "Home");
+      expect(activeOption()).toBe(options()[0]);
+      // jsdom has no layout, so a page is FALLBACK_PAGE_ROWS (10) rows.
+      key(input(), "PageDown");
+      expect(activeOption()).toBe(options()[10]);
+      key(input(), "PageDown");
+      key(input(), "PageDown");
+      key(input(), "PageDown");
+      expect(activeOption()).toBe(options()[29]);
+      key(input(), "PageUp");
+      expect(activeOption()).toBe(options()[19]);
+      expect(scrolled[scrolled.length - 1]).toBe(options()[19].id);
+    });
+
+    it("leaves Home and End to the caret while the list is closed", () => {
+      render(<Long />);
+      key(input(), "End");
+      expect(listbox()).toBeNull();
+    });
+  });
 });

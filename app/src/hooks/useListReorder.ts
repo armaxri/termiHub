@@ -130,6 +130,19 @@ export function announceReorder(name: string, position: number, count: number): 
   announce(reorderAnnouncement(name, position, count));
 }
 
+/**
+ * What a screen reader hears when a move is refused because the row is
+ * already at that end (#10274): the key did nothing visible, so say why.
+ */
+export function reorderEndAnnouncement(name: string, end: "first" | "last"): string {
+  return `${name} is already ${end}`;
+}
+
+/** Tell screen-reader users a move did nothing: the row is already first / last (polite). */
+export function announceReorderEnd(name: string, end: "first" | "last"): void {
+  announce(reorderEndAnnouncement(name, end));
+}
+
 /** The shared reorder modifiers of a row, from `ui/row.css`. */
 export function reorderRowClassName(state: { dragging?: boolean; reorderOver?: boolean }): string {
   const classes: string[] = [];

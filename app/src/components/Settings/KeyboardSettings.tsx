@@ -38,6 +38,7 @@ import {
   type ShortcutOwner,
 } from "./shortcutKeyRules";
 import { releaseAutomationHotkey, restoreAutomation } from "./releaseAutomationHotkey";
+import { useStickyHeadPadding } from "@/components/ui/useStickyHeadPadding";
 import { useAutomationEditor } from "@/components/AutomationEditor/automationEditorStore";
 import type { Automation } from "@/types/generated/Automation";
 import { KeybindingRow, type RecordRejection } from "./KeybindingRow";
@@ -443,9 +444,11 @@ export function KeyboardSettings({
   }, [focusAction, query, changedOnly, unsetOnly]);
 
   // The pinned search bar and the table under it (#9778).
-  const searchBarRef = useRef<HTMLDivElement>(null);
+  const [searchBar, setSearchBar] = useState<HTMLDivElement | null>(null);
   const groupsRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  // Focus moving up the table stops below the pinned search (#10273).
+  useStickyHeadPadding(searchBar);
   // A changed search brings its first match into view, the caret staying in
   // the field (#9778). A requested action scrolls to its own row instead.
   const revealedQuery = useRef(query);
@@ -453,8 +456,8 @@ export function KeyboardSettings({
     if (revealedQuery.current === query) return;
     revealedQuery.current = query;
     if (!query.trim() || focusAction !== null) return;
-    revealFirstShortcut(groupsRef.current, searchBarRef.current);
-  }, [query, focusAction]);
+    revealFirstShortcut(groupsRef.current, searchBar);
+  }, [query, focusAction, searchBar]);
 
   /**
    * "Show": go to the action that already has the shortcut (#8406), also when
@@ -635,7 +638,7 @@ export function KeyboardSettings({
           pinned while the table scrolls (#8538, #9778), so it never reads as a
           second copy of the Settings search over the page. */}
       <div
-        ref={searchBarRef}
+        ref={setSearchBar}
         className="keyboard-settings__search-bar"
         data-testid="keyboard-settings-search-bar"
       >

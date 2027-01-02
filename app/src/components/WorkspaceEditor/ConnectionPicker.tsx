@@ -24,6 +24,7 @@ import { connectionStateWord } from "@/utils/connectionStateCopy";
 import { AGENT_ROW_ACTIONS } from "@/components/Sidebar/AgentNode/agentRowAction";
 import { requestAgentRowAction } from "@/components/Sidebar/AgentNode/agentRowRequest";
 import { noResultsLabel, searchPlaceholder } from "@/utils/searchHighlight";
+import { useStickyHeadPadding } from "@/components/ui/useStickyHeadPadding";
 
 interface ConnectionPickerProps {
   onSelect: (tab: WorkspaceTabDef) => void;
@@ -93,6 +94,10 @@ export function ConnectionPicker({ onSelect, onCancel }: ConnectionPickerProps) 
   const typeName = useConnectionTypeName();
   const [search, setSearch] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
+  // The active option scrolls in below the pinned search (#10273).
+  // The dialog body mounts in a portal after the first layout: found by callback ref.
+  const [picker, setPicker] = useState<HTMLDivElement | null>(null);
+  useStickyHeadPadding(picker, ".connection-picker__search");
   const baseId = useId();
   const term = search.trim();
 
@@ -250,7 +255,7 @@ export function ConnectionPicker({ onSelect, onCancel }: ConnectionPickerProps) 
       initialFocusRef={searchRef}
       data-testid="connection-picker"
     >
-      <div className="connection-picker">
+      <div ref={setPicker} className="connection-picker">
         <SearchInput
           className="connection-picker__search"
           value={search}

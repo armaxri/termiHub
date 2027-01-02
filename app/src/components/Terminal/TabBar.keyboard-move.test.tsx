@@ -38,6 +38,12 @@ vi.mock("./TerminalRegistry", () => ({
   }),
 }));
 
+const { announce } = vi.hoisted(() => ({ announce: vi.fn() }));
+vi.mock("@/services/announcer", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/announcer")>()),
+  announce,
+}));
+
 vi.mock("./ColorPickerDialog", () => ({ ColorPickerDialog: () => null }));
 vi.mock("./RenameDialog", () => ({ RenameDialog: () => null }));
 
@@ -126,6 +132,7 @@ beforeEach(() => {
   reorderTabs = vi.fn<(panelId: string, from: number, to: number) => void>();
   splitPanelWithTab = vi.fn<(tabId: string, from: string, to: string, edge: DropEdge) => void>();
   useAppStore.setState({ terminalSpawnErrors: {}, reorderTabs, splitPanelWithTab });
+  announce.mockClear();
 });
 
 afterEach(() => {
@@ -233,5 +240,38 @@ describe("TabBar — move a tab with the keyboard (#4329)", () => {
     await openMenu("s1");
     await select("tab-context-move-left");
     expect(reorderTabs).toHaveBeenCalledWith(PANEL_ID, 1, 0);
+  });
+});
+
+describe("TabBar — a tab move is announced (#10274)", () => {
+  it("Ctrl+Shift+ArrowRight announces the new position, then that it is already last", () => {
+    render(THREE());
+    tabEl("t2").focus();
+    keydown(tabEl("t2"), { key: "ArrowRight", ctrlKey: true, shiftKey: true });
+    expect(announce).toHaveBeenLastCalledWith("Moved Tab t2 to position 3 of 3");
+    // The store moved it: the strip now ends with t2.
+    render([makeTab("t1", true), makeTab("t3", false), makeTab("t2", false)]);
+    tabEl("t2").focus();
+    keydown(tabEl("t2"), { key: "ArrowRight", ctrlKey: true, shiftKey: true });
+    expect(announce).toHaveBeenLastCalledWith("Tab t2 is already last");
+    expect(reorderTabs).toHaveBeenCalledTimes(1);
+  });
+
+  it("Ctrl+Shift+ArrowLeft on the first tab announces that it is already first", () => {
+    render(THREE());
+    tabEl("t1").focus();
+    keydown(tabEl("t1"), { key: "ArrowLeft", ctrlKey: true, shiftKey: true });
+    expect(announce).toHaveBeenCalledWith("Tab t1 is already first");
+    expect(reorderTabs).not.toHaveBeenCalled();
+  });
+
+  it("Move left / Move right in the menu announce the new position", async () => {
+    render(THREE());
+    await openMenu("t2");
+    await select("tab-context-move-left");
+    expect(announce).toHaveBeenLastCalledWith("Moved Tab t2 to position 1 of 3");
+    await openMenu("t2");
+    await select("tab-context-move-right");
+    expect(announce).toHaveBeenLastCalledWith("Moved Tab t2 to position 3 of 3");
   });
 });
