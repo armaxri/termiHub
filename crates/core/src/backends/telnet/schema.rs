@@ -240,26 +240,20 @@ fn authentication_fields() -> Vec<SettingsField> {
             ..field(SAVE_PASSWORD_KEY, SAVE_PASSWORD_LABEL, FieldType::Boolean)
         },
         SettingsField {
-            description: Some("Text that ends the login prompt".to_string()),
-            help_text: Some(
-                "Case-insensitive; separate alternatives with |. Matched against the end \
-                     of the server output."
-                    .to_string(),
+            description: Some(
+                "Text that ends the login prompt; separate alternatives with |".to_string(),
             ),
-            default: Some(serde_json::json!(DEFAULT_LOGIN_PROMPT)),
-            placeholder: default_placeholder(DEFAULT_LOGIN_PROMPT, None),
+            help_text: Some(prompt_help(DEFAULT_LOGIN_PROMPT)),
+            placeholder: default_placeholder(prompt_list_text(DEFAULT_LOGIN_PROMPT), None),
             visible_when: when_auto_login(),
             ..field("loginPrompt", "Login prompt", FieldType::Text)
         },
         SettingsField {
-            description: Some("Text that ends the password prompt".to_string()),
-            help_text: Some(
-                "Case-insensitive; separate alternatives with |. Matched against the end \
-                     of the server output."
-                    .to_string(),
+            description: Some(
+                "Text that ends the password prompt; separate alternatives with |".to_string(),
             ),
-            default: Some(serde_json::json!(DEFAULT_PASSWORD_PROMPT)),
-            placeholder: default_placeholder(DEFAULT_PASSWORD_PROMPT, None),
+            help_text: Some(prompt_help(DEFAULT_PASSWORD_PROMPT)),
+            placeholder: default_placeholder(prompt_list_text(DEFAULT_PASSWORD_PROMPT), None),
             visible_when: when_auto_login(),
             ..field("passwordPrompt", "Password prompt", FieldType::Text)
         },
@@ -282,4 +276,25 @@ fn authentication_fields() -> Vec<SettingsField> {
             )
         },
     ]
+}
+
+/// A `|`-separated prompt list as the editor shows it, with spaces around
+/// each `|` so the alternatives read apart: `login: | username:`.
+fn prompt_list_text(prompts: &str) -> String {
+    prompts
+        .split('|')
+        .map(str::trim)
+        .collect::<Vec<_>>()
+        .join(" | ")
+}
+
+/// Help for a prompt field. The field has no schema default (#10238): it
+/// stays empty and the backend falls back to `default`, which the help and
+/// the `Default (…)` placeholder both name.
+fn prompt_help(default: &str) -> String {
+    format!(
+        "Case-insensitive. Matched against the end of the server output. Leave \
+         empty to use the default ({}).",
+        prompt_list_text(default)
+    )
 }

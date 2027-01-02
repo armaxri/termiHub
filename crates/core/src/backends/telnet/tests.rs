@@ -659,6 +659,41 @@ fn schema_credential_fields_only_visible_with_auto_login() {
     ));
 }
 
+/// #10238 (the #9103 rule): the login and password prompts show their
+/// default as a `Default (…)` placeholder and are never pre-filled, so a new
+/// connection saves them empty and follows later changes to the default.
+#[test]
+fn schema_prompts_have_placeholder_not_default() {
+    for (key, default) in [
+        ("loginPrompt", DEFAULT_LOGIN_PROMPT),
+        ("passwordPrompt", DEFAULT_PASSWORD_PROMPT),
+    ] {
+        let field = schema_field(key);
+        assert_eq!(field.default, None, "{key} must not pre-fill its default");
+        let placeholder = field.placeholder.clone().unwrap_or_default();
+        assert!(placeholder.starts_with("Default ("), "{key}: {placeholder}");
+        for alt in default.split('|') {
+            assert!(
+                placeholder.contains(alt),
+                "{key}: {placeholder} lacks {alt}"
+            );
+        }
+        let description = field.description.clone().unwrap_or_default();
+        assert!(
+            description.contains("separate alternatives with |"),
+            "{key} description must name the | rule: {description}"
+        );
+        assert_eq!(
+            crate::connection::placeholder::placeholder_violation(&field),
+            None
+        );
+    }
+    assert_eq!(
+        schema_field("loginPrompt").placeholder.as_deref(),
+        Some("Default (login: | username: | user name:)")
+    );
+}
+
 #[test]
 fn schema_auto_login_help_warns_about_cleartext() {
     for key in ["authMethod", "username", "password"] {
@@ -757,6 +792,52 @@ fn parse_options_zero_timeout_uses_default() {
         cfg.timeout,
         Duration::from_secs(DEFAULT_AUTO_LOGIN_TIMEOUT_SECS)
     );
+}
+
+/// #10238: the prompt fields carry no schema default, so an empty, null or
+/// absent prompt must behave exactly like the built-in default, and a saved
+/// connection that still holds the old default text must behave the same.
+#[test]
+fn parse_options_empty_prompts_use_the_defaults() {
+    let with = |login: serde_json::Value, password: serde_json::Value| {
+        let mut settings = serde_json::json!({"authMethod": "password", "username": "u"});
+        let map = settings.as_object_mut().expect("object");
+        if !login.is_null() || !password.is_null() {
+            map.insert("loginPrompt".into(), login);
+            map.insert("passwordPrompt".into(), password);
+        }
+        let cfg = parse_session_options(&settings)
+            .auto_login
+            .expect("auto-login enabled");
+        format!("{cfg:?}")
+    };
+    let explicit = with(
+        serde_json::json!(DEFAULT_LOGIN_PROMPT),
+        serde_json::json!(DEFAULT_PASSWORD_PROMPT),
+    );
+    assert!(explicit.contains("\"user name:\""), "{explicit}");
+    assert_eq!(
+        with(serde_json::Value::Null, serde_json::Value::Null),
+        explicit
+    );
+    assert_eq!(with(serde_json::json!(""), serde_json::json!("")), explicit);
+    assert_eq!(
+        with(serde_json::json!("  "), serde_json::json!(" | ")),
+        explicit
+    );
+    let mut nulls = serde_json::json!({
+        "authMethod": "password", "username": "u",
+        "loginPrompt": null, "passwordPrompt": null,
+    });
+    let cfg = parse_session_options(&nulls)
+        .auto_login
+        .expect("auto-login");
+    assert_eq!(format!("{cfg:?}"), explicit);
+    nulls["loginPrompt"] = serde_json::json!("Benutzer:");
+    let cfg = parse_session_options(&nulls)
+        .auto_login
+        .expect("auto-login");
+    assert!(format!("{cfg:?}").contains("\"benutzer:\""));
 }
 
 // --- Filter → negotiator wiring ----------------------------------------
