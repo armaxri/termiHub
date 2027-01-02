@@ -267,3 +267,57 @@ for (const viewport of [
     });
   }
 }
+
+/**
+ * Report a problem… from the viewer (#10197): the report is about the crash
+ * on screen, so step 1 names when, which build, where and the message, the
+ * same block a crash screen's report shows (#9372).
+ */
+for (const viewport of [
+  { width: 800, height: 600 },
+  { width: 1280, height: 800 },
+]) {
+  const size = `${viewport.width}x${viewport.height}`;
+  for (const theme of ["dark", "light"]) {
+    test.describe(`report a problem from the crash viewer ${size} ${theme} (#10197)`, () => {
+      test.use({ viewport });
+
+      test("a local report goes into the report", async ({ page }) => {
+        await boot(page, theme);
+        await page.locator(id("crash-report-notice-view")).click();
+        await expect(page.locator(id("crash-report-viewer-build"))).toBeVisible();
+        await page.locator(id("crash-report-viewer-report")).click();
+        const dialog = page.locator(id("report-problem-dialog"));
+        await expect(dialog).toBeVisible();
+        const crash = page.locator(id("report-problem-crash-text"));
+        await expect(crash).toContainText("Crash report — Dec 24, 2026, 6:02 PM");
+        await expect(crash).toContainText(
+          "Build: Version 0.1.0 · build 1a2b3c4d5 · linux (unix, x86_64)"
+        );
+        await expect(crash).toContainText("Location: src/terminal/manager.rs:212:9");
+        await expect(crash).toContainText("Message: called `Option::unwrap()` on a `None` value");
+        await expect(crash).toContainText("The full report is in the diagnostics zip (step 2).");
+        await parkPointer(page);
+        await settle(page);
+        await audit(page, id("report-problem-dialog"));
+        await page.screenshot({ path: join(DIR, `viewer-report--${size}--${theme}.png`) });
+      });
+
+      test("an agent's report names the agent", async ({ page }) => {
+        await bootAgent(page, theme, true);
+        await page.locator(id(`agent-crash-notice-view-${AGENT}`)).click();
+        await expect(page.locator(id("crash-report-viewer-build"))).toBeVisible();
+        await page.locator(id("crash-report-viewer-report")).click();
+        const crash = page.locator(id("report-problem-crash-text"));
+        await expect(crash).toContainText(
+          `Crash report from ${AGENT_NAME} — Dec 24, 2026, 6:02 PM`
+        );
+        await expect(crash).toContainText("Location: src/session/manager.rs:88:14");
+        await parkPointer(page);
+        await settle(page);
+        await audit(page, id("report-problem-dialog"));
+        await page.screenshot({ path: join(DIR, `agent-viewer-report--${size}--${theme}.png`) });
+      });
+    });
+  }
+}

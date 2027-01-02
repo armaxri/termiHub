@@ -5,7 +5,7 @@ import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { crashReportBuild, crashReportLabel, crashReportMeta } from "@/utils/crashReportName";
 import { Modal, Button, InlineStatus, toast } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { openReportProblem } from "@/components/Help/reportProblemStore";
+import { openCrashReport, openReportProblem } from "@/components/Help/reportProblemStore";
 import { readAgentCrashReport, readCrashReport } from "@/services/api";
 import { errorMessage } from "@/utils/errorMessage";
 import { redactForExport } from "@/utils/exportRedaction";
@@ -100,9 +100,12 @@ export function CrashReportViewer() {
     ? (remoteAgents.find((a) => a.id === agentId)?.name ?? agentId)
     : null;
 
+  // #10197: the report is about this crash, as a crash screen's is (#9372).
   const handleReport = () => {
     closeAll();
-    openReportProblem();
+    if (reportName && text !== null)
+      openCrashReport({ name: reportName, text, agentName: reportAgentName });
+    else openReportProblem();
   };
 
   if (listing) {

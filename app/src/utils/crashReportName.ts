@@ -100,3 +100,55 @@ export function crashReportBuild(meta: CrashReportMeta): string | null {
     .filter(Boolean)
     .join(" · ");
 }
+
+/** Message lines a problem report keeps, so the issue form's link stays short. */
+const CAUSE_MESSAGE_LINES = 5;
+/** Message characters a problem report keeps, for the same reason. */
+const CAUSE_MESSAGE_CHARS = 400;
+
+/** Where a crash report says the crash happened, and what it said (#10197). */
+export interface CrashReportCause {
+  /** The source location of the panic ("src/lib.rs:42:9"), or `null` when unknown. */
+  location: string | null;
+  /** The panic message, kept short, or `null` when the report has none. */
+  message: string | null;
+}
+
+/**
+ * Read where a crash happened and its message from a crash report: the
+ * `location:` header line and the `message:` section, which runs to the next
+ * blank line. A long message is cut with "…".
+ *
+ * @param text - The report's text.
+ */
+export function crashReportCause(text: string): CrashReportCause {
+  const lines = text.split(/\r?\n/);
+  let location: string | null = null;
+  const message: string[] = [];
+  let inMessage = false;
+  let cut = false;
+  for (const line of lines) {
+    if (inMessage) {
+      if (line.trim() === "") break;
+      if (message.length === CAUSE_MESSAGE_LINES) {
+        cut = true;
+        break;
+      }
+      message.push(line);
+      continue;
+    }
+    if (line.trim() === "message:") {
+      inMessage = true;
+      continue;
+    }
+    const m = /^location:[ \t]*(.*?)\s*$/.exec(line);
+    if (m && location === null) location = known(m[1]);
+  }
+  let joined = message.join("\n").trim();
+  if (joined.length > CAUSE_MESSAGE_CHARS) {
+    joined = joined.slice(0, CAUSE_MESSAGE_CHARS).trimEnd();
+    cut = true;
+  }
+  if (joined && cut) joined += "\n…";
+  return { location, message: joined || null };
+}

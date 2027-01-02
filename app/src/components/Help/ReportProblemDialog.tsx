@@ -8,7 +8,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAppInfo } from "@/hooks/useAppInfo";
 import { openHelpUrl } from "@/services/helpActions";
 import { bugReportUrl, reportIssueEnvironment } from "@/services/helpLinks";
-import { crashReportText, type CrashDetails } from "@/utils/crashDetails";
+import { crashReportText, type ReportedCrash } from "@/utils/crashDetails";
 import { MASKED_IDENTIFIERS_NOTE, redactForExport } from "@/utils/exportRedaction";
 import { getBasename } from "@/utils/paths";
 import { getPlatform } from "@/utils/platform";
@@ -62,14 +62,15 @@ export interface ReportProblemModalProps {
   /** Show the saved zip in the OS file manager. */
   onRevealExport?: (path: string) => void;
   /**
-   * The crash a crash screen opened the report for (#9372). The report then
-   * includes its redacted error: shown in step 1 and prefilled as what happened.
+   * The crash a crash screen (#9372) or the crash report viewer (#10197)
+   * opened the report for. The report then includes its redacted error or
+   * report summary: shown in step 1 and prefilled as what happened.
    */
-  crash?: CrashDetails | null;
+  crash?: ReportedCrash | null;
 }
 
 /** The redacted crash text as step 1 shows it, for the crash it was made for. */
-type CrashPreview = { crash: CrashDetails; text: string | null };
+type CrashPreview = { crash: ReportedCrash; text: string | null };
 
 /**
  * The Report a problem dialog without any store (#7018), so the root crash
@@ -78,7 +79,8 @@ type CrashPreview = { crash: CrashDetails; text: string | null };
  *
  * 1. Describe: the build-info block the issue form is prefilled with, shown
  *    before anything leaves the dialog, with its one Copy; from a crash
- *    screen also the crash's redacted error (#9372).
+ *    screen also the crash's redacted error (#9372), from the crash report
+ *    viewer a redacted summary of the report (#10197).
  * 2. Attach (optional): export diagnostics and come back; the saved zip is
  *    named here with Show in folder.
  * 3. Open the tracker's issue form in the browser.
