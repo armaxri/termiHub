@@ -314,7 +314,9 @@ export function DynamicField({
           <FieldHelp field={field} testIdBase={testIdBase} />
         )
       }
-      error={error || undefined}
+      // A detected-target picker draws its own error line (#10268), so a
+      // missing saved value it knows about is one line, not two.
+      error={detectedTarget ? undefined : error || undefined}
       errorId={errorId}
       errorTestId={`${testIdBase}-error`}
       // A boolean is a toggle row: label and hint left, toggle right (#5641).
@@ -354,6 +356,7 @@ export function DynamicField({
             source={detectedTarget.source}
             unavailableReason={detectedTarget.unavailableReason}
             a11y={a11y}
+            error={error || undefined}
             testIdBase={testIdBase}
           />
         ) : (

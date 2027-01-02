@@ -23,5 +23,13 @@ export function staleSelectLabel(value: string): string {
 
 /** The line under a select whose saved value is stale, and its validation message. */
 export function staleSelectMessage(value: string): string {
-  return `${quoteName(value)} is not available on this computer any more. Choose another.`;
+  return `${staleSelectGoneMessage(value)} Choose another.`;
+}
+
+/**
+ * That a saved value is gone, without "Choose another.": for a list with
+ * nothing else to choose, where what to do comes next (#10268).
+ */
+export function staleSelectGoneMessage(value: string): string {
+  return `${quoteName(value)} is not available on this computer any more.`;
 }
