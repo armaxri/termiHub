@@ -15,6 +15,7 @@ import {
 } from "@/themes";
 import type { ThemeDefinition, ThemesImportResult } from "@/themes";
 import { quoteName } from "@/utils/joinWords";
+import { savedFileName, toastSavedFile } from "@/utils/savedFileToast";
 import { showUndoToast } from "@/utils/undoableDelete";
 import { undoThemeImport } from "./restoreTheme";
 
@@ -65,10 +66,12 @@ export function useThemeFileTransfer(
         if (!filePath) return; // dialog cancelled
         // Atomic and verified (#7687): a failed save keeps the file that was there.
         await saveExportFile(filePath, serializeThemes(themes), { private: false });
-        // toast-policy: no-in-place-surface — the export is a file on disk
-        toast.success(
-          one ? `Theme ${quoteName(themes[0].name)} exported` : `Exported ${themes.length} themes`
-        );
+        const what = one ? `the theme ${quoteName(themes[0].name)}` : `${themes.length} themes`;
+        toastSavedFile({
+          title: `Exported ${what} to ${savedFileName(filePath)}`,
+          path: filePath,
+          testId: "theme-export-saved",
+        });
       } catch (err) {
         toast.failure({
           title: one ? `Couldn't export theme` : `Couldn't export themes`,
