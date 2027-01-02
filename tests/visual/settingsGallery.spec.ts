@@ -238,6 +238,8 @@ const STATES = {
   "general--plugins-add":
     "Add a plugin from a file, a URL or the index, all in one place; change the index (#6678).",
   "general--open-in-termihub": "Add termiHub to the file manager's menu.",
+  "general--not-saved":
+    "A switch's save failed: see Not saved beside it, why in the toast, and Retry (#7135, #9431).",
   "connections--defaults":
     "Set the user and key a new SSH connection starts with, X11 forwarding, and the file browser.",
   "connections--monitoring": "Choose what is monitored on the hosts one connects to.",
@@ -340,6 +342,16 @@ const STATES = {
   "keyboard--reset-undo":
     "Reset a changed shortcut to its default by mistake: Undo brings it back, focus stays on the row (#9141).",
   "keyboard--unset-only": "List only the shortcuts that have no key yet, to set one (#9775).",
+  "keyboard--recording":
+    "Record a new shortcut: the row says it is listening, which keys steer it, and Cancel (#8406).",
+  "keyboard--taken":
+    "Record a key another action has: see who has it, Show it, or Reassign it here (#5842, #8406).",
+  "keyboard--taken-automation":
+    "Record a key an automation's hotkey uses: see which automation, Show it, or Reassign (#9142).",
+  "keyboard--reset-conflict":
+    "Reset a shortcut whose default another action took since: Reassign or Cancel (#8910).",
+  "keyboard--collision":
+    "See that two rows share a key and which one runs, then Show the other or Change (#8910).",
   "keyboard--import":
     "Import a shortcuts file: see what changes, then Import with a normal button, as Undo follows (#8986).",
   "keyboard--import-nothing":
@@ -426,8 +438,16 @@ for (const viewport of WINDOWS) {
     test.describe(`settings grouping gallery ${where}`, () => {
       test.use({ viewport, timezoneId: "UTC", locale: "en-US" });
 
-      /** Screenshot a state and audit the Settings panel's layout. */
-      async function shot(page: Page, state: State, root = PANEL): Promise<void> {
+      /**
+       * Screenshot a state and audit the Settings panel's layout. `failureToast`
+       * is set by the one state whose failure toast is what it shows.
+       */
+      async function shot(
+        page: Page,
+        state: State,
+        root = PANEL,
+        { failureToast = false } = {}
+      ): Promise<void> {
         await parkPointer(page);
         await settle(page);
         const path = join(DIR, `${state}--${where}.png`);
@@ -440,7 +460,7 @@ for (const viewport of WINDOWS) {
         const errors = await page
           .locator("[data-sonner-toast][data-type=error]")
           .evaluateAll((toasts) => toasts.map((t) => t.textContent?.trim() ?? ""));
-        expect.soft(errors, `${state}: error toasts`).toEqual([]);
+        if (!failureToast) expect.soft(errors, `${state}: error toasts`).toEqual([]);
       }
 
       /**
@@ -1176,6 +1196,100 @@ for (const viewport of WINDOWS) {
         await shot(page, "keyboard--reset-undo");
       });
 
+      test("keyboard recording a shortcut (#8406)", async ({ page }) => {
+        await boot(page, theme, "keyboard");
+        await page.locator(id("keybinding-change-open-settings")).click();
+        const hint = page.locator(id("keybinding-recording-hint-open-settings"));
+        await expect(hint).toBeVisible();
+        await expect(page.locator(id("keybinding-cancel-open-settings"))).toBeVisible();
+        await hint.scrollIntoViewIfNeeded();
+        await shot(page, "keyboard--recording");
+      });
+
+      test("keyboard recording a key another action has (#5842)", async ({ page }) => {
+        await boot(page, theme, "keyboard");
+        await page.locator(id("keybinding-change-open-settings")).click();
+        await page.keyboard.press("Control+Shift+B");
+        const notice = page.locator(`${PANEL} ${id("keyboard-settings-conflict")}`);
+        await expect(notice).toContainText("Toggle sidebar");
+        await expect(page.locator(id("keybinding-conflict-reassign"))).toHaveText("Reassign");
+        await expect(page.locator(id("keybinding-conflict-show"))).toHaveText(
+          "Show “Toggle sidebar”"
+        );
+        await notice.scrollIntoViewIfNeeded();
+        await shot(page, "keyboard--taken");
+      });
+
+      test("keyboard recording a key an automation's hotkey has (#9142)", async ({ page }) => {
+        await boot(page, theme, "keyboard");
+        await page.evaluate(() => {
+          const store = window.__visual.store as unknown as {
+            setState(state: Record<string, unknown>): void;
+          };
+          store.setState({
+            automations: [
+              {
+                id: "hk-nginx",
+                name: "Restart nginx",
+                tags: [],
+                steps: [],
+                triggers: [{ kind: "hotkey", binding: "Ctrl+Alt+K" }],
+                createdAt: "",
+                updatedAt: "",
+              },
+            ],
+          });
+        });
+        await page.locator(id("keybinding-change-open-settings")).click();
+        await page.keyboard.press("Control+Alt+K");
+        const notice = page.locator(`${PANEL} ${id("keyboard-settings-conflict")}`);
+        await expect(notice).toContainText("Restart nginx");
+        await expect(page.locator(id("keybinding-conflict-show"))).toHaveText(
+          "Show “Restart nginx”"
+        );
+        await notice.scrollIntoViewIfNeeded();
+        await shot(page, "keyboard--taken-automation");
+      });
+
+      test("keyboard reset to a default another action took (#8910)", async ({ page }) => {
+        // Ctrl+Tab was moved from Next tab to New terminal earlier.
+        await boot(page, theme, "keyboard", {
+          settingsOverrides: {
+            keybindingOverrides: [
+              { action: "next-tab", key: "Ctrl+Shift+J" },
+              { action: "new-terminal", key: "Ctrl+Tab" },
+            ],
+          },
+        });
+        await page.locator(id("keybinding-reset-next-tab")).click();
+        const notice = page.locator(`${PANEL} ${id("keyboard-settings-conflict")}`);
+        await expect(notice).toContainText(
+          "The default “Ctrl+Tab” is already used by “New terminal”"
+        );
+        await expect(page.locator(id("keybinding-conflict-reassign"))).toBeVisible();
+        await notice.scrollIntoViewIfNeeded();
+        await shot(page, "keyboard--reset-conflict");
+      });
+
+      test("keyboard rows that share a key (#8910)", async ({ page }) => {
+        // An import or an update's new default left Open settings on Toggle sidebar's key.
+        await boot(page, theme, "keyboard", {
+          settingsOverrides: {
+            keybindingOverrides: [{ action: "open-settings", key: "Ctrl+Shift+B" }],
+          },
+        });
+        const note = page.locator(id("keybinding-collision-open-settings"));
+        await expect(note).toContainText(
+          "Also used by “Toggle sidebar”. Only “Toggle sidebar” runs."
+        );
+        await expect(page.locator(id("keybinding-collision-toggle-sidebar"))).toBeVisible();
+        await note.scrollIntoViewIfNeeded();
+        // Back to the left edge, where the page opens: the row is wider than
+        // the 800px window once it has Reset to default (#10220).
+        await page.locator(".settings-panel__content").evaluate((el) => (el.scrollLeft = 0));
+        await shot(page, "keyboard--collision");
+      });
+
       test("keyboard import preview", async ({ page }) => {
         /** A shortcuts file without a platform, so no Cmd/Ctrl offer on any runner. */
         const file = (bindings: { action: string; key: string }[]) => ({
@@ -1216,6 +1330,31 @@ for (const viewport of WINDOWS) {
           "will be replaced"
         );
         await shot(page, "keyboard--import-nothing", "body");
+      });
+
+      test.describe("a core setting's failed save (#7135, #9431)", () => {
+        // The failure toast with its Retry is what this state shows.
+        test.use({ failureToastInShots: true });
+
+        test("general switch Not saved with Retry", async ({ page }) => {
+          await boot(page, theme, "general");
+          const toggle = page.locator(id("settings-experimental-features"));
+          await toggle.scrollIntoViewIfNeeded();
+          // The next save fails, as the backend's does when settings.json is read-only.
+          await page.evaluate(() => {
+            const scenario = (window.__VISUAL_SCENARIO__ ??= {});
+            scenario.rejects = {
+              ...scenario.rejects,
+              save_settings: "Permission denied (os error 13)",
+            };
+          });
+          await toggle.click();
+          await expect(page.locator(id("settings-not-saved-mark"))).toBeVisible();
+          const toast = page.locator("[data-sonner-toast][data-type=error]");
+          await expect(toast).toBeVisible();
+          await expect(toast.getByRole("button", { name: "Retry" })).toBeVisible();
+          await shot(page, "general--not-saved", PANEL, { failureToast: true });
+        });
       });
 
       test("search", async ({ page }) => {
