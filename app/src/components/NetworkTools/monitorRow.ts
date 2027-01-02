@@ -1,6 +1,7 @@
 import { t, tf, type MessageId } from "@/i18n/catalog";
 import type { HttpMonitorState } from "@/types/network";
-import type { HostChoice } from "@/utils/hostChoice";
+import { hostChoice, type HostChoice } from "@/utils/hostChoice";
+import type { RemoteAgentDefinition } from "@/types/connection";
 import { monitorServiceState } from "@/utils/serviceState";
 import { formatCheckedAgo, isMonitorStale } from "./monitorStaleness";
 import { rowTooltip } from "@/utils/rowTooltip";
@@ -52,19 +53,56 @@ const WORDS: Record<MonitorStateKind, MessageId> = {
 };
 
 /**
+ * The name of the agent `monitor` runs on while that agent is not connected
+ * (#10222); nothing when it runs here, its agent is connected, or its agent
+ * was removed (its own reason then says to choose a machine). The helpers
+ * below take it as `offlineAgent`.
+ */
+export function monitorOfflineAgent(
+  monitor: HttpMonitorState,
+  agents: readonly Pick<RemoteAgentDefinition, "id" | "name" | "connectionState">[]
+): string | undefined {
+  const host = hostChoice(monitor.config.host);
+  if (host.kind !== "agent") return undefined;
+  const agent = agents.find((a) => a.id === host.agentId);
+  if (!agent || agent.connectionState === "connected") return undefined;
+  return agent.name || agent.id;
+}
+
+/**
+ * Whether `monitor` did not start because its agent, `offlineAgent`, is not
+ * connected (#10222): it reads as any monitor on an offline agent, "Offline"
+ * with Connect agent, and its Start is held back, as a network tool's Start
+ * is while its Run on agent is offline (#8337).
+ */
+export function monitorStartHeldBack(
+  monitor: HttpMonitorState,
+  offlineAgent: string | undefined
+): boolean {
+  return offlineAgent !== undefined && monitorServiceState(monitor) === "error";
+}
+
+/**
  * The one word every monitor row shows for its state (round 2). Its agent
  * being gone is "Offline", the word of a service on that agent (#8163); the
- * reason after it says that the agent, not the site, is gone.
+ * reason after it says that the agent, not the site, is gone. One that did
+ * not start while its agent, `offlineAgent`, is not connected reads the same
+ * (#10222).
  */
 export function monitorRowMarker(
   monitor: HttpMonitorState,
-  now: number
+  now: number,
+  offlineAgent?: string
 ): { kind: MonitorStateKind; label: string } {
-  const kind = monitorStateKind(monitor, now);
+  const kind = monitorStateKind(monitor, now, offlineAgent);
   return { kind, label: t(WORDS[kind]) };
 }
 
-function monitorStateKind(monitor: HttpMonitorState, now: number): MonitorStateKind {
+function monitorStateKind(
+  monitor: HttpMonitorState,
+  now: number,
+  offlineAgent: string | undefined
+): MonitorStateKind {
   const { running, paused, lastResult, config } = monitor;
   // On an agent: gone, stopping, starting or failed (#6052).
   switch (monitorServiceState(monitor)) {
@@ -75,7 +113,7 @@ function monitorStateKind(monitor: HttpMonitorState, now: number): MonitorStateK
     case "starting":
       return "starting";
     case "error":
-      return "notStarted";
+      return offlineAgent !== undefined ? "agentOffline" : "notStarted";
     default:
       break;
   }
@@ -150,9 +188,12 @@ function problemTone(id: MonitorProblem): MonitorCount["tone"] {
  */
 export function monitorProblems(
   monitors: readonly HttpMonitorState[],
-  now: number
+  now: number,
+  offlineAgentOf?: (monitor: HttpMonitorState) => string | undefined
 ): MonitorCount[] {
-  const kinds = monitors.map((monitor) => monitorRowMarker(monitor, now).kind);
+  const kinds = monitors.map(
+    (monitor) => monitorRowMarker(monitor, now, offlineAgentOf?.(monitor)).kind
+  );
   return PROBLEMS.flatMap((id) => {
     const count = kinds.filter((kind) => kind === id).length;
     if (count === 0) return [];
@@ -170,9 +211,10 @@ export function monitorOnlyLabel(id: MonitorProblem): string {
 export function monitorShownBy(
   monitor: HttpMonitorState,
   only: MonitorProblem | null,
-  now: number
+  now: number,
+  offlineAgent?: string
 ): boolean {
-  return only === null || monitorRowMarker(monitor, now).kind === only;
+  return only === null || monitorRowMarker(monitor, now, offlineAgent).kind === only;
 }
 
 /** What a monitor row offers to run now, as a Services row does. */
@@ -186,16 +228,22 @@ export interface MonitorRunActions {
 /**
  * The run actions of `monitor` on `host`. Stopping offers none (it was
  * pressed); not reachable only Stop; one whose machine cannot be read never
- * starts again, it would fail the same way.
+ * starts again, it would fail the same way, nor does one whose agent,
+ * `offlineAgent`, is not connected (#10222) until that agent is.
  */
-export function monitorRunActions(monitor: HttpMonitorState, host: HostChoice): MonitorRunActions {
+export function monitorRunActions(
+  monitor: HttpMonitorState,
+  host: HostChoice,
+  offlineAgent?: string
+): MonitorRunActions {
   const state = monitorServiceState(monitor);
   const runs = state === "running";
   return {
     pause: runs && !monitor.paused,
     resume:
       (runs && monitor.paused) ||
-      ((state === "stopped" || state === "error") && host.kind !== "unreadable"),
+      (state === "stopped" && host.kind !== "unreadable") ||
+      (state === "error" && host.kind !== "unreadable" && offlineAgent === undefined),
     stop: runs || state === "starting" || state === "notReachable",
   };
 }
@@ -210,9 +258,10 @@ export type MonitorRunControl = keyof MonitorRunActions;
  */
 export function monitorRunControl(
   monitor: HttpMonitorState,
-  host: HostChoice
+  host: HostChoice,
+  offlineAgent?: string
 ): MonitorRunControl | null {
-  const runs = monitorRunActions(monitor, host);
+  const runs = monitorRunActions(monitor, host, offlineAgent);
   return runs.resume ? "resume" : runs.pause ? "pause" : runs.stop ? "stop" : null;
 }
 
@@ -224,18 +273,23 @@ export interface MonitorNextStep {
 
 /**
  * What helps with why `monitor` does not check: connect its agent when
- * that is offline, or set it up again when termiHub cannot read where it runs.
+ * that is offline (also when it did not start there for it, #10222), or set it
+ * up again when termiHub cannot read where it runs.
  */
 export function monitorNextSteps(
   monitor: HttpMonitorState,
   host: HostChoice,
-  agentConnected: boolean
+  agentConnected: boolean,
+  offlineAgent?: string
 ): MonitorNextStep[] {
   const state = monitorServiceState(monitor);
   if (host.kind === "unreadable" && state !== "running") {
     return [{ id: "setUpAgain", label: t("monitor.next.setUpAgain") }];
   }
-  if (host.kind === "agent" && state === "notReachable" && !agentConnected) {
+  if (
+    host.kind === "agent" &&
+    ((state === "notReachable" && !agentConnected) || monitorStartHeldBack(monitor, offlineAgent))
+  ) {
     return [{ id: "connectAgent", label: t("service.next.connectAgent") }];
   }
   return [];
@@ -323,18 +377,37 @@ export function monitorMarkWord(kind: MonitorStateKind): TreeRowMarkWord | undef
 }
 
 /**
+ * Why `monitor` does not check, in words: its agent named when it did not
+ * start because that agent, `offlineAgent`, is not connected (#10222), else
+ * its own reason (its agent, its machine) or why its last check failed.
+ */
+export function monitorReason(
+  monitor: HttpMonitorState,
+  offlineAgent?: string
+): string | undefined {
+  if (monitorStartHeldBack(monitor, offlineAgent)) {
+    return tf("monitor.reason.agentOfflineNotStarted", { agent: offlineAgent ?? "" });
+  }
+  return monitor.reason ?? monitorFailure(monitor);
+}
+
+/**
  * What the row's mark says (#8163): its state word with why, e.g. "Offline:
  * …", "Last check failed: connection refused", or that the reading is out of
  * date; "Up" beside the green dot (#9039).
  */
-export function monitorMarkText(monitor: HttpMonitorState, now: number): string {
-  const marker = monitorRowMarker(monitor, now);
+export function monitorMarkText(
+  monitor: HttpMonitorState,
+  now: number,
+  offlineAgent?: string
+): string {
+  const marker = monitorRowMarker(monitor, now, offlineAgent);
   const detail =
     marker.kind === "overdue"
       ? tf("monitor.marker.overdueDetail", {
           interval: `${Math.round(monitor.config.intervalMs / 1000)}s`,
         })
-      : [marker.label, monitor.reason, monitorFailure(monitor)].filter(Boolean).join(": ");
+      : [marker.label, monitorReason(monitor, offlineAgent)].filter(Boolean).join(": ");
   const word = MARK_WORDS[marker.kind];
   return word ? wordMark(word, detail).text : detail;
 }
@@ -350,11 +423,12 @@ export function monitorMarkText(monitor: HttpMonitorState, now: number): string 
 export function monitorRowTooltip(
   monitor: HttpMonitorState,
   now: number,
-  runsOn?: string
+  runsOn?: string,
+  offlineAgent?: string
 ): string[] {
   const { config, lastResult } = monitor;
   return rowTooltip({
-    state: monitorMarkText(monitor, now),
+    state: monitorMarkText(monitor, now, offlineAgent),
     facts: [
       config.description?.trim(),
       [
@@ -406,9 +480,10 @@ export interface MonitorReasonText {
  */
 export function monitorReasonText(
   monitor: HttpMonitorState,
-  now: number
+  now: number,
+  offlineAgent?: string
 ): MonitorReasonText | null {
-  const { kind } = monitorRowMarker(monitor, now);
+  const { kind } = monitorRowMarker(monitor, now, offlineAgent);
   if (kind === "overdue") {
     const last = monitor.lastResult;
     if (!last) return null;
@@ -432,9 +507,10 @@ export function monitorReasonLine(
   monitor: HttpMonitorState,
   now: number,
   host: HostChoice,
-  agentConnected: boolean
+  agentConnected: boolean,
+  offlineAgent?: string
 ): RowReason<MonitorReasonStepId> | null {
-  const reason = monitorReasonText(monitor, now);
+  const reason = monitorReasonText(monitor, now, offlineAgent);
   if (!reason) return null;
   if (reason.tone === "warning") return { ...reason, steps: [] };
   const nextSteps = monitorNextSteps(monitor, host, agentConnected);

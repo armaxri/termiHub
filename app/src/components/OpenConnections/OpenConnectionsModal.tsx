@@ -52,6 +52,7 @@ import {
   type MonitorRowState,
 } from "@/components/StatusBar/MonitoringMenuState";
 import {
+  monitorOfflineAgent,
   monitorReasonText,
   monitorRowMarker,
   monitorRowName,
@@ -1599,7 +1600,9 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
           >
             {httpMonitors.map((m) => {
               const now = clock.now();
-              const marker = monitorRowMarker(m, now);
+              // One its offline agent did not start reads Offline (#10222).
+              const offlineAgent = monitorOfflineAgent(m, remoteAgents);
+              const marker = monitorRowMarker(m, now, offlineAgent);
               const name = monitorRowName(m);
               return (
                 <ConnectionRow
@@ -1608,7 +1611,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                   title={name}
                   badge={HTTP_MONITOR_BADGE[marker.kind]}
                   badgeLabel={marker.label}
-                  reason={monitorReasonText(m, now)?.text}
+                  reason={monitorReasonText(m, now, offlineAgent)?.text}
                   onKill={() => handleStopHttpMonitor(m.config.id)}
                   killLabel="Stop"
                   killVariant="secondary"
@@ -1620,6 +1623,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                     <HttpMonitorRowActions
                       monitor={m}
                       name={name}
+                      offlineAgent={offlineAgent}
                       onOpen={() => {
                         openMonitor(m.config.id);
                         onOpenChange(false);

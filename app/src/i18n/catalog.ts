@@ -2598,6 +2598,8 @@ const en = {
   "monitor.marker.overdueDetail":
     "Overdue: last check was more than 2× the {interval} interval ago; this reading may be out of date",
   "monitor.reason.overdue": "No check since {time}.",
+  // Its agent refused the start because it is not connected (#10222).
+  "monitor.reason.agentOfflineNotStarted": "{agent} is not connected, so it did not start.",
   "monitor.marker.paused": "Paused",
   "monitor.marker.stopped": "Stopped",
   // The Monitors' counts and what pressing one shows (#9344), as Services'.

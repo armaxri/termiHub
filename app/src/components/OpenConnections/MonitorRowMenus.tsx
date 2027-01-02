@@ -109,6 +109,8 @@ export function MonitorRowActions({
 export interface HttpMonitorRowActionsProps {
   monitor: HttpMonitorState;
   name: string;
+  /** Its agent's name while that is not connected: no Start then (#10222). */
+  offlineAgent?: string;
   onOpen: () => void;
   onPause: () => void | Promise<void>;
   onResume: () => void | Promise<void>;
@@ -123,6 +125,7 @@ export interface HttpMonitorRowActionsProps {
 export function HttpMonitorRowActions({
   monitor,
   name,
+  offlineAgent,
   onOpen,
   onPause,
   onResume,
@@ -130,7 +133,7 @@ export function HttpMonitorRowActions({
 }: HttpMonitorRowActionsProps) {
   const container = useModalPortalContainer();
   const id = monitor.config.id;
-  const runs = monitorRunActions(monitor, hostChoice(monitor.config.host));
+  const runs = monitorRunActions(monitor, hostChoice(monitor.config.host), offlineAgent);
   const items = (
     <>
       <MenuItem

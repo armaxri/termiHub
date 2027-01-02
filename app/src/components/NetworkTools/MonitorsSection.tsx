@@ -43,6 +43,7 @@ import { useMonitorEditRequest } from "./monitorEditRequest";
 import { openMonitor, openNewMonitor } from "./monitorShowRequest";
 import {
   monitorOnlyLabel,
+  monitorOfflineAgent,
   monitorProblems,
   monitorRowName,
   monitorRunControl,
@@ -122,13 +123,17 @@ export function MonitorsSection({
     return remoteAgents.find((a) => a.id === host.agentId)?.name ?? host.agentId;
   };
 
+  /** Its agent's name while that is not connected (#10222). */
+  const offlineAgentOf = (monitor: HttpMonitorState): string | undefined =>
+    monitorOfflineAgent(monitor, remoteAgents);
+
   const { now, refreshMonitors, handleStopMonitor, handlePauseMonitor, handleResumeMonitor } =
     useSidebarMonitors();
 
   // What needs a look, as Services counts it (#9344): the same state word each
   // row shows, so a chip always matches the rows behind it. Pressing one shows
   // only those rows; pressing it again, or Show all, shows all of them.
-  const problems = monitorProblems(httpMonitors, now);
+  const problems = monitorProblems(httpMonitors, now, offlineAgentOf);
   const [only, setOnly] = useState<MonitorProblem | null>(null);
   // A count that is gone (its monitors recovered) shows all rows again.
   const filter = only !== null && problems.some((p) => p.id === only) ? only : null;
@@ -143,14 +148,24 @@ export function MonitorsSection({
   );
   const rows = useMemo(() => {
     const shown = (m: HttpMonitorState) =>
-      monitorShownBy(m, filter, now) && searchedIds.has(m.config.id);
+      monitorShownBy(m, filter, now, monitorOfflineAgent(m, remoteAgents)) &&
+      searchedIds.has(m.config.id);
     return monitorRows({
       monitors: httpMonitors,
       folders: folderTree.folders[MONITOR_GROUP],
       hidden: folderTree.hidden,
       asked: asking ? { chip: shown, matches: shown } : null,
     }).rows;
-  }, [httpMonitors, folderTree.folders, folderTree.hidden, asking, filter, now, searchedIds]);
+  }, [
+    httpMonitors,
+    folderTree.folders,
+    folderTree.hidden,
+    asking,
+    filter,
+    now,
+    searchedIds,
+    remoteAgents,
+  ]);
   const itemRows = useMemo(() => rows.flatMap((row) => (row.type === "item" ? [row] : [])), [rows]);
   const shownMonitors = useMemo(() => itemRows.map((row) => row.value), [itemRows]);
   // The names the list shows side by side: each is cut against them (#6461).
@@ -286,7 +301,8 @@ export function MonitorsSection({
     row.type === "folder"
       ? folderTree.toggle(MONITOR_GROUP, row.folder.id)
       : handleOpenMonitor(monitorRowId(row));
-  const runControlOf = (m: HttpMonitorState) => monitorRunControl(m, hostChoice(m.config.host));
+  const runControlOf = (m: HttpMonitorState) =>
+    monitorRunControl(m, hostChoice(m.config.host), offlineAgentOf(m));
   // Roving keys over the rows (#7908): Enter opens a monitor or toggles a
   // folder, F2 renames, Delete deletes (the selection on a selected row),
   // Space resumes, pauses or stops a monitor, as its hover action (#9580), or
@@ -498,6 +514,7 @@ export function MonitorsSection({
                         justSaved={id === justSaved?.id}
                         host={hostChoice(m.config.host)}
                         agentConnected={agentConnected(m)}
+                        offlineAgent={offlineAgentOf(m)}
                         onNextStep={handleNextStep}
                         now={now}
                         onStop={handleStopMonitor}

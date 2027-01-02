@@ -87,6 +87,11 @@ export interface MonitorRowProps {
   host: HostChoice;
   /** Whether the agent it runs on is connected. */
   agentConnected: boolean;
+  /**
+   * Its agent's name while that is not connected (`monitorOfflineAgent`): one
+   * it did not start reads Offline, as the others on it (#10222).
+   */
+  offlineAgent?: string;
   onNextStep: (step: MonitorNextStep["id"], id: string) => void;
   /** The list's monitor names, for the name's sibling-aware cut (#6461). */
   siblingNames?: readonly string[];
@@ -141,6 +146,7 @@ export function MonitorRow({
   siblingNames,
   host,
   agentConnected,
+  offlineAgent,
   onNextStep,
   onRename,
   onDuplicate,
@@ -169,10 +175,10 @@ export function MonitorRow({
     disabled: rename !== undefined,
   });
   // Only what can be done now, and what helps with why it does not check.
-  const runs = monitorRunActions(monitor, host);
-  const nextSteps = monitorNextSteps(monitor, host, agentConnected);
-  const reason = monitorReasonLine(monitor, now, host, agentConnected);
-  const marker = monitorRowMarker(monitor, now);
+  const runs = monitorRunActions(monitor, host, offlineAgent);
+  const nextSteps = monitorNextSteps(monitor, host, agentConnected, offlineAgent);
+  const reason = monitorReasonLine(monitor, now, host, agentConnected, offlineAgent);
+  const marker = monitorRowMarker(monitor, now, offlineAgent);
   const label = monitorRowName(monitor);
   const where =
     runsOn ?? t(host.kind === "thisComputer" ? "monitor.where.here" : "monitor.where.unknown");
@@ -180,7 +186,7 @@ export function MonitorRow({
   // tooltip's state line is the same text (#8199).
   // A stop owed to an agent that is gone waits for it: "Pending" (#8414).
   const stopOwed = host.kind === "agent" && !agentConnected;
-  const look = monitorMark(marker.kind, monitorMarkText(monitor, now), stopOwed);
+  const look = monitorMark(marker.kind, monitorMarkText(monitor, now, offlineAgent), stopOwed);
   const mark =
     look === null ? null : (
       <TreeRowMark
@@ -199,7 +205,7 @@ export function MonitorRow({
   // The row's one hover action, as Connect is on a connection: Start a
   // stopped one (also after a failed check), Pause a running one, Stop one
   // that starts or whose agent is gone.
-  const control = monitorRunControl(monitor, host);
+  const control = monitorRunControl(monitor, host, offlineAgent);
   const run =
     control === "resume"
       ? {
@@ -346,7 +352,12 @@ export function MonitorRow({
       icon={<HeartPulse size={ICON_SIZE.md} aria-hidden="true" />}
       mark={mark}
       action={runAction}
-      details={monitorRowTooltip(monitor, now, host.kind !== "thisComputer" ? where : undefined)}
+      details={monitorRowTooltip(
+        monitor,
+        now,
+        host.kind !== "thisComputer" ? where : undefined,
+        offlineAgent
+      )}
       ariaLabel={[label, marker.label].join(", ")}
       rowProps={rowProps}
       justSaved={justSaved}

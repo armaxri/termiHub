@@ -12,6 +12,8 @@ interface HttpMonitorOpenStateProps {
   host: HostChoice;
   /** Whether the agent it runs on is connected. */
   agentConnected: boolean;
+  /** Its agent's name while that is not connected (#10222). */
+  offlineAgent?: string;
 }
 
 /**
@@ -26,11 +28,12 @@ export function HttpMonitorOpenState({
   now,
   host,
   agentConnected,
+  offlineAgent,
 }: HttpMonitorOpenStateProps) {
-  const marker = monitorRowMarker(monitor, now);
+  const marker = monitorRowMarker(monitor, now, offlineAgent);
   // A stop owed to an agent that is gone waits for it: "Pending" (#8414).
   const stopOwed = host.kind === "agent" && !agentConnected;
-  const look = monitorMark(marker.kind, monitorMarkText(monitor, now), stopOwed);
+  const look = monitorMark(marker.kind, monitorMarkText(monitor, now, offlineAgent), stopOwed);
   return (
     <span
       className="network-panel__open-state"
