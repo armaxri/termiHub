@@ -100,6 +100,18 @@ describe("monacoThemeColors", () => {
         expect(colors["widget.border"]).toBe(theme.colors.borderPrimary);
       });
 
+      it("gives the find widget's option toggles the terminal find bar's pressed toggle", () => {
+        // A pressed terminal toggle is a `secondary` Button (ui.css): the
+        // tertiary surface, the primary text and the secondary-button border;
+        // any toggle under the pointer takes the hover surface (#10308).
+        expect(colors["inputOption.activeBackground"]).toBe(theme.colors.bgTertiary);
+        expect(colors["inputOption.activeForeground"]).toBe(theme.colors.textPrimary);
+        expect(colors["inputOption.activeBorder"]).toBe(
+          theme.controls?.secondaryButtonBorder ?? theme.colors.borderPrimary
+        );
+        expect(colors["inputOption.hoverBackground"]).toBe(theme.colors.bgHover);
+      });
+
       if (theme.highContrast) {
         it("outlines the find widget at 3:1 or more with the theme's border token", () => {
           expect(colors.contrastBorder).toBe(theme.colors.borderPrimary);
