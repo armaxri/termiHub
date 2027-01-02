@@ -1,6 +1,6 @@
 /**
  * #5156: an agent's saved password that the server rejects is never deleted.
- * The re-prompt says it is kept and offers "Replace saved password"; a
+ * The re-prompt says it was rejected and offers "Replace saved password"; a
  * replacement is written only after the retry connects.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -172,7 +172,7 @@ describe("AgentNode — rejected saved password (#5156)", () => {
     expect(mockRequestPassword).toHaveBeenCalledWith(
       "bastion.example.com",
       "ops",
-      expect.stringContaining("It is kept"),
+      "The saved password was rejected.",
       "password",
       { savedRejected: true, label: "Bastion Agent", transport: "SSH" }
     );

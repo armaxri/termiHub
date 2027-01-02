@@ -148,13 +148,14 @@ export const STORE_DIALOGS: ReadonlyArray<{
   { name: "export", action: "setExportDialogOpen", args: [true] },
   {
     // A saved password the server rejected: it only exists with storage on,
-    // so the box reads "Replace saved password" (#6513).
+    // so the box reads "Replace saved password" (#6513). Each line says one
+    // thing, once (#10237).
     name: "password-prompt",
     action: "requestPassword",
     args: [
       "build.example.com",
       "ci",
-      "The saved password was rejected. It is kept — enter the password to connect.",
+      "The saved password was rejected.",
       "password",
       { label: "Build server", savedRejected: true },
     ],
@@ -169,7 +170,7 @@ export const STORE_DIALOGS: ReadonlyArray<{
     args: [
       "build.example.com",
       "ci",
-      "termiHub couldn't read the saved password from Windows Credential Manager: access was denied. Allow access when the system asks, or enter the password to connect — ticking Save replaces the saved item.",
+      "termiHub couldn't read the saved password from Windows Credential Manager (access denied).",
       "password",
       { label: "Build server", noticeDetails: "PlatformFailure: Access is denied. (os error 5)" },
     ],

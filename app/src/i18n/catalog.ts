@@ -432,15 +432,15 @@ const en = {
 
   // ── Credential store read / save failures (#6964) ─────────────────────
   // Shown as the password prompt's notice when the store could not be read,
-  // in the slot of "The saved password was rejected".
+  // in the slot of "The saved password was rejected": only why it asks; the
+  // prompt's description and Save box say the rest (#10237).
   "credentialRead.notice.accessDenied":
-    "termiHub couldn't read the saved {secret} from {store}: access was denied. Allow access when the system asks, or enter the {secret} to connect — ticking Save replaces the saved item.",
+    "termiHub couldn't read the saved {secret} from {store} (access denied).",
   "credentialRead.notice.unavailable":
-    "termiHub couldn't reach {store}, so the saved {secret} couldn't be read. Enter the {secret} to connect, or choose Master password in Settings ▸ Passwords.",
+    "termiHub couldn't reach {store}, so the saved {secret} couldn't be read. Master password in Settings ▸ Passwords works without it.",
   "credentialRead.notice.locked":
-    "The saved {secret} couldn't be read: saved passwords are locked. Enter the {secret} to connect, or unlock them and connect again.",
-  "credentialRead.notice.failed":
-    "termiHub couldn't read the saved {secret} from {store}. Enter the {secret} to connect — ticking Save replaces the saved item.",
+    "The saved {secret} couldn't be read: saved passwords are locked.",
+  "credentialRead.notice.failed": "termiHub couldn't read the saved {secret} from {store}.",
   // ── A shared credential that gives no secret (#9754) ────────────────
   // The password prompt's notice, in the slot of "The saved password was
   // rejected". {owner} is "connection" or "remote agent", {action} the label
@@ -707,6 +707,26 @@ const en = {
   "passwordPrompt.input.keyPassphrase": "SSH key passphrase",
   // A telnet password travels in clear text (#5749).
   "passwordPrompt.unencrypted": "Telnet sends this password unencrypted.",
+  // Each line says one thing, once (#10237): the notice why the prompt asks,
+  // the description for whom, the Save box what happens to the saved secret.
+  "passwordPrompt.rejected.savedPassword": "The saved password was rejected.",
+  "passwordPrompt.rejected.savedPassphrase": "The saved passphrase was rejected.",
+  // The passphrase never reached a server: it does not unlock the key (#8841).
+  "passwordPrompt.rejected.savedPassphraseWrong": "The saved passphrase doesn't unlock the key.",
+  "passwordPrompt.rejected.typedPassword": "The password was rejected.",
+  "passwordPrompt.rejected.typedPassphrase": "The passphrase doesn't unlock the key.",
+  "passwordPrompt.rejected.shared":
+    "The shared credential was rejected. Rotate it in Settings ▸ Passwords.",
+  "passwordPrompt.save.password": "Save password",
+  "passwordPrompt.save.passphrase": "Save passphrase",
+  "passwordPrompt.save.hint": "Saved once the connection succeeds.",
+  "passwordPrompt.replace.password": "Replace saved password",
+  "passwordPrompt.replace.passphrase": "Replace saved passphrase",
+  "passwordPrompt.replace.passwordHint": "Replaced once this password connects.",
+  "passwordPrompt.replace.passphraseHint": "Replaced once this passphrase connects.",
+  // Why Connect is off; shown only after an empty submit (#10237).
+  "passwordPrompt.emptyReason.password": "Enter the password to connect.",
+  "passwordPrompt.emptyReason.passphrase": "Enter the passphrase to connect.",
 
   // ── SSH keyboard-interactive prompt (#3371, #8843) ──────────────────────
   // The title is termiHub's own; the server's name and instructions are quoted

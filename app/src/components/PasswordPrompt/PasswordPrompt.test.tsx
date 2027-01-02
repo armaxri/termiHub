@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import type { PasswordPromptAnswer } from "@/store/slices/passwordPromptSlice";
+import { savedSecretRejectedNotice } from "@/utils/authRejectionNotice";
 import { PasswordPrompt } from "./PasswordPrompt";
 import { tooltipOf } from "@/test/tooltip";
 
@@ -469,7 +470,7 @@ describe("PasswordPrompt", () => {
       });
     });
 
-    it("offers 'Replace saved password', ticked by default, and says the old one is kept", async () => {
+    it("offers 'Replace saved password', ticked by default, with one hint line", async () => {
       await act(async () => {
         useAppStore.getState().requestPassword("example.com", "alice", "rejected", "password", {
           savedRejected: true,
@@ -480,7 +481,9 @@ describe("PasswordPrompt", () => {
       expect(query("password-prompt-save-label")?.textContent).toBe("Replace saved password");
       expect(query("password-prompt-save-checkbox")?.getAttribute("aria-checked")).toBe("true");
       const hint = query("password-prompt-save-hint");
-      expect(hint?.textContent).toContain("The saved password is kept");
+      // The label already says a saved password exists (#10237): the hint
+      // only says when it is replaced.
+      expect(hint?.textContent).toBe("Replaced once this password connects.");
       // The hint describes the checkbox for assistive tech.
       expect(query("password-prompt-save-checkbox")?.getAttribute("aria-describedby")).toBe(
         hint?.id
@@ -498,6 +501,35 @@ describe("PasswordPrompt", () => {
       render();
 
       expect(query("password-prompt-save-label")?.textContent).toBe("Replace saved passphrase");
+      expect(query("password-prompt-save-hint")?.textContent).toBe(
+        "Replaced once this passphrase connects."
+      );
+    });
+
+    it("says 'kept' and 'enter the password' nowhere at rest (#10237)", async () => {
+      await act(async () => {
+        useAppStore
+          .getState()
+          .requestPassword(
+            "build.example.com",
+            "ci",
+            savedSecretRejectedNotice("password"),
+            "password",
+            { savedRejected: true }
+          );
+      });
+      render();
+
+      // What is on screen: hidden nodes (Connect's at-rest reason) do not count.
+      const shown = document.querySelector('[role="dialog"]')!.cloneNode(true) as HTMLElement;
+      shown.querySelectorAll("[hidden]").forEach((el) => el.remove());
+      const body = shown.textContent ?? "";
+      expect(body).not.toMatch(/kept/i);
+      expect(body).not.toMatch(/enter the password/i);
+      // Why, for whom, and what the box does: each once.
+      expect(body.match(/rejected/gi)).toHaveLength(1);
+      expect(body.match(/Enter password for/g)).toHaveLength(1);
+      expect(body.match(/Replaced once/g)).toHaveLength(1);
     });
 
     it("answers shouldSave=true when the user replaces the saved secret", async () => {

@@ -224,7 +224,7 @@ describe("resolveConnectSecret", () => {
     expect(requestPassword).toHaveBeenCalledWith(
       "h.example",
       "alice",
-      "termiHub couldn't reach the Secret Service keyring, so the saved passphrase couldn't be read. Enter the passphrase to connect, or choose Master password in Settings ▸ Passwords.",
+      "termiHub couldn't reach the Secret Service keyring, so the saved passphrase couldn't be read. Master password in Settings ▸ Passwords works without it.",
       "key_passphrase",
       // The raw reason sits behind the prompt's Details (#7183).
       { keyPath: "/k", noticeDetails: "NoStorageAccess: no secret service" }

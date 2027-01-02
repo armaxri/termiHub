@@ -98,13 +98,30 @@ describe("empty connect prompt (#9018)", () => {
     expect(connect.getAttribute("aria-disabled")).toBe("true");
     expect(offReasonOf(connect)).toBe("Enter the password to connect.");
     expect(connect.title).toBe("");
+    // At rest the description already says it (#10237): the line is kept for
+    // assistive tech but not shown until an empty submit.
+    expect(q("password-prompt-connect-reason")).toBeNull();
+    expect(document.getElementById(connect.getAttribute("aria-describedby")!)?.hidden).toBe(true);
+
+    clickConnect();
     const reason = q("password-prompt-connect-reason")!;
     expect(reason.closest(".ui-modal__foot-note")).not.toBeNull();
+    expect(reason.textContent).toBe("Enter the password to connect.");
 
     typePassword("pw");
     expect(connect.hasAttribute("aria-disabled")).toBe(false);
     expect(offReasonOf(connect)).toBeNull();
     expect(q("password-prompt-connect-reason")).toBeNull();
+  });
+
+  it("shows the footer line after an empty Enter, too (#10237)", async () => {
+    await act(async () => {
+      void useAppStore.getState().requestPassword("srv", "alice");
+    });
+    render();
+    expect(q("password-prompt-connect-reason")).toBeNull();
+    pressEnter();
+    expect(q("password-prompt-connect-reason")?.textContent).toBe("Enter the password to connect.");
   });
 
   it("names a passphrase in the reason for a key passphrase prompt", async () => {
