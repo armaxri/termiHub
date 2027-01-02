@@ -116,6 +116,39 @@ describe("a monitor row in the words of Services", () => {
     expect(openTab).not.toHaveBeenCalled();
   });
 
+  it("refused by its offline agent: Offline as the others, its agent named, Connect agent, no Start (#10222)", async () => {
+    const onEdge = { ...monitor("far").config, host: { kind: "agent", agentId: "edge" } } as never;
+    const refused = monitor("new", {
+      running: false,
+      status: "error",
+      reason: "Not started: its agent is not connected.",
+      config: { ...(onEdge as object), id: "new" } as never,
+    });
+    const far = monitor("far", {
+      running: false,
+      status: "notReachable",
+      reason: OFFLINE,
+      config: onEdge,
+    });
+    await render([refused, far]);
+    const mark = q('[data-testid="monitor-marker-new"]')!;
+    expect(mark.getAttribute("data-kind")).toBe("agentOffline");
+    expect(mark.getAttribute("data-kind")).toBe(
+      q('[data-testid="monitor-marker-far"]')!.getAttribute("data-kind")
+    );
+    expect(rowMark("monitor-row-new")).toBe(
+      "Offline: Edge gateway is not connected, so it did not start."
+    );
+    // No failure line under the row, as under the other offline one.
+    expect(q('[data-testid="monitor-row-new"]')!.textContent).not.toContain("Not started");
+    expect(runLabel("new")).toBeUndefined();
+    const items = await openRowMore("monitor-more-new");
+    expect(items).not.toContain("Start");
+    expect(items).toContain("Connect agent");
+    await act(async () => menuItem("monitor-step-connectAgent-new")!.click());
+    expect(connectAgent).toHaveBeenCalledWith("edge");
+  });
+
   it("stopping: nothing to run", async () => {
     await render([monitor("bye", { status: "stopping" })]);
     expect(runLabel("bye")).toBeUndefined();
