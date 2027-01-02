@@ -190,6 +190,8 @@ export interface DeleteWithUndoOptions {
   alreadyDeleted: string;
   /** `data-testid` of the Undo toast. */
   testId?: string;
+  /** A second line on the Undo toast (#10132). */
+  description?: string;
 }
 
 /**
@@ -213,6 +215,7 @@ export function deleteWithUndo(opts: DeleteWithUndoOptions): DeferredDelete {
   });
   showUndoToast(opts.message, {
     testId: opts.testId,
+    description: opts.description,
     onUndo: () => {
       if (deferred.cancel()) showAll();
       else toast.error(opts.alreadyDeleted);

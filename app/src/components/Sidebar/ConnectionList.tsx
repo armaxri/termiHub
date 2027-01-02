@@ -112,6 +112,8 @@ import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { describeConnectionDelete, type ConnectionDeleteTarget } from "./connectionDeleteCopy";
 import { handleTreeRowActionKey, treeRowKeyShortcuts } from "@/utils/treeRowKeys";
 import { captureDeleteFocus } from "@/utils/deleteFocus";
+import { itemId, useWithoutHidden } from "@/utils/hiddenItems";
+import { hiddenRemoteAgents } from "@/store/hiddenWhileDeleting";
 import { folderDeleteDetails } from "./folderDeleteMessage";
 import { AgentNode } from "./AgentNode";
 import { AGENT_FOLDER_DRAG_TYPE, isAgentDragType } from "./AgentNode/agentTreeModel";
@@ -1109,7 +1111,9 @@ function ConnectionListView() {
   const shellChoices = useLocalShellChoices();
   // The ordered remote-agent list + per-agent saved-definition map, sourced from
   // the authoritative `agents` region (#2226).
-  const { remoteAgents, agentDefinitions, agentFolders } = useProjectedAgents();
+  const { remoteAgents: savedRemoteAgents, agentDefinitions, agentFolders } = useProjectedAgents();
+  // An agent inside its delete's Undo window is hidden (#10132).
+  const remoteAgents = useWithoutHidden(hiddenRemoteAgents, savedRemoteAgents, itemId);
   const experimental = useExperimentalFeatures();
 
   // Gate experimental (graphical remote-desktop) connections out of the sidebar
@@ -1921,7 +1925,8 @@ function ConnectionListView() {
       if (active.data.current?.type === "agent" && over.data.current?.type === "agent") {
         const activeId = active.id as string;
         const overId = over.id as string;
-        const move = dropReorderMove(remoteAgents, activeId, overId);
+        // The store reorders the saved list, hidden agents included.
+        const move = dropReorderMove(savedRemoteAgents, activeId, overId);
         if (move) reorderRemoteAgents(move.oldIndex, move.newIndex);
         return;
       }
@@ -1963,7 +1968,7 @@ function ConnectionListView() {
       moveAgentDefToFolder,
       bulkMoveAgentDefsToFolder,
       agentDefinitions,
-      remoteAgents,
+      savedRemoteAgents,
       reorderRemoteAgents,
       selectedConnectionIds,
       connections,
@@ -2082,15 +2087,15 @@ function ConnectionListView() {
   // `reorderRemoteAgents` call the drag path makes.
   const canMoveAgentBy = useCallback(
     (agentId: string, delta: -1 | 1) =>
-      agentReorderIndices(agentId, delta, visibleAgents, remoteAgents) !== null,
-    [visibleAgents, remoteAgents]
+      agentReorderIndices(agentId, delta, visibleAgents, savedRemoteAgents) !== null,
+    [visibleAgents, savedRemoteAgents]
   );
   const moveAgentBy = useCallback(
     (agentId: string, delta: -1 | 1) => {
-      const move = agentReorderIndices(agentId, delta, visibleAgents, remoteAgents);
+      const move = agentReorderIndices(agentId, delta, visibleAgents, savedRemoteAgents);
       if (move) reorderRemoteAgents(move.oldIndex, move.newIndex);
     },
-    [visibleAgents, remoteAgents, reorderRemoteAgents]
+    [visibleAgents, savedRemoteAgents, reorderRemoteAgents]
   );
 
   // Whether the agents' section shows a match, so the saved tree does not say

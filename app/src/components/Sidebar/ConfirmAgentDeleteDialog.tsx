@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { ConfirmDialog, toast } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 import { listAgentHostSessions, type AgentSessionInfo } from "@/services/api";
@@ -7,10 +6,8 @@ import { currentAgentsView } from "@/store/agentsBridge";
 import type { RemoteAgentDefinition } from "@/types/connection";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
-import { readAgentShutdownImpact } from "./agentShutdown";
 import { stopAgentSessions, type StoppableAgentSession } from "./agentSessionStop";
 import {
-  agentDeleteLeavesRunning,
   remoteAgentDeleteMessage,
   remoteAgentDeleteTitle,
   type AgentDeleteImpact,
@@ -19,8 +16,15 @@ import {
 /** Props for {@link ConfirmAgentDeleteDialog}. */
 export interface ConfirmAgentDeleteDialogProps {
   agent: Pick<RemoteAgentDefinition, "id" | "name" | "connectionState" | "config">;
-  /** Called once the agent was deleted (either way). */
-  onDeleted: () => void;
+  /** What the agent runs on its host, counted when the delete was asked for. */
+  impact: AgentDeleteImpact;
+  /** How many connections are saved on the agent (#10132). */
+  savedConnections: number | null;
+  /**
+   * Delete the agent: the one undoable delete takes over (#10132). `stopped`
+   * is true after Stop and delete, whose stopping cannot be undone.
+   */
+  onDelete: (stopped: boolean) => void;
   onCancel: () => void;
 }
 
@@ -65,31 +69,23 @@ async function stopEverything(agentId: string, agentName: string): Promise<boole
 }
 
 /**
- * Confirm before deleting a saved remote agent (#5158). It states what stays on
- * the host (#7124): background sessions and services keep running there, out of
- * termiHub's reach, and the agent stays installed — counted with #7123's
- * shutdown impact while connected. When anything runs, "Stop and delete" is
- * the primary: it stops the sessions, shuts the agent down, then deletes it;
- * "Delete" alone leaves them running.
+ * The confirm of deleting a saved remote agent that still runs something on
+ * its host (#5158, #7124): background sessions and services keep running
+ * there, out of termiHub's reach. "Stop and delete" is the primary: it stops
+ * the sessions and shuts the agent down, which cannot be undone, then deletes
+ * it; "Delete" alone leaves them running. Either way the delete itself goes
+ * through the one undoable delete (#10132), so the agent comes back on Undo.
+ * An agent that runs nothing asks through that flow's shared confirm instead.
  */
 export function ConfirmAgentDeleteDialog({
   agent,
-  onDeleted,
+  impact,
+  savedConnections,
+  onDelete,
   onCancel,
 }: ConfirmAgentDeleteDialogProps) {
-  // Counted once, when the confirm opens; a disconnected agent cannot be asked.
-  const [impact] = useState<AgentDeleteImpact | null>(() =>
-    agent.connectionState === "connected" ? readAgentShutdownImpact(agent.id) : null
-  );
-  const stopFirst = agent.connectionState === "connected" && agentDeleteLeavesRunning(impact);
-
-  const deleteNow = () => {
-    useAppStore.getState().deleteRemoteAgent(agent.id);
-    onDeleted();
-  };
-
   const stopAndDelete = async (): Promise<void> => {
-    if (await stopEverything(agent.id, agent.name)) deleteNow();
+    if (await stopEverything(agent.id, agent.name)) onDelete(true);
   };
 
   return (
@@ -97,18 +93,18 @@ export function ConfirmAgentDeleteDialog({
       open
       title={remoteAgentDeleteTitle(agent)}
       variant="danger"
-      message={remoteAgentDeleteMessage(agent, impact)}
-      confirmLabel={stopFirst ? t("agent.delete.stopAndDelete") : t("agent.delete.confirm")}
+      message={remoteAgentDeleteMessage(agent, impact, savedConnections)}
+      confirmLabel={t("agent.delete.stopAndDelete")}
       confirmVariant="danger"
       confirmErrorToast={false}
-      alternateAction={
-        stopFirst
-          ? { label: t("agent.delete.confirm"), onClick: deleteNow, variant: "secondary" }
-          : undefined
-      }
+      alternateAction={{
+        label: t("agent.delete.confirm"),
+        onClick: () => onDelete(false),
+        variant: "secondary",
+      }}
       testIdBase="confirm-delete"
       data-testid="confirm-delete-dialog"
-      onConfirm={stopFirst ? stopAndDelete : deleteNow}
+      onConfirm={stopAndDelete}
       onCancel={onCancel}
     />
   );
