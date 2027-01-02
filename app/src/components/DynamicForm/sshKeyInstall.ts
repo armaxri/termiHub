@@ -5,6 +5,12 @@
  */
 import { createContext, useContext } from "react";
 import type { SshKeyInstallOutcome } from "@/types/generated/SshKeyInstallOutcome";
+import { t } from "@/i18n/catalog";
+import { authFailureSecretCanHelp, isAuthFailure } from "@/utils/backendErrorCode";
+import {
+  classifyTestFailure,
+  type TestFailure,
+} from "@/components/ConnectionEditor/testResultCopy";
 
 /** The connection the key is installed for. */
 export interface SshKeyInstallTarget {
@@ -91,4 +97,44 @@ export function installResultFor(outcome: SshKeyInstallOutcome, where: string): 
     case "failed":
       return { kind: "error", message: "The key was not installed.", detail: outcome.reason };
   }
+}
+
+/**
+ * Why an install's connect failed (#10127), told apart the way the connect
+ * screen tells them apart:
+ * - `password`: a sign-in a new password can fix. The field asks again, in
+ *   the shared "rejected the sign-in" wording.
+ * - `result`: the server does not take password sign-in at all, so no
+ *   password can help. The install ends on Copy public key.
+ * - `connect`: any other failure (unreachable, refused, timed out, a host key
+ *   not accepted), headed and hinted like the editor's Test result, with the
+ *   backend's words for Details.
+ */
+export type InstallFailure =
+  | { kind: "password"; message: string }
+  | { kind: "result"; result: InstallResult }
+  | { kind: "connect"; failure: TestFailure };
+
+/** Classify a rejected install connect for `settings` (#10127). */
+export function installFailureFor(
+  error: unknown,
+  settings: Record<string, unknown>
+): InstallFailure {
+  if (authFailureSecretCanHelp(error)) {
+    // The install signs in with a password, whatever the connection uses.
+    return { kind: "password", message: t("connection.hint.auth.sshPassword") };
+  }
+  if (isAuthFailure(error)) {
+    return {
+      kind: "result",
+      result: {
+        kind: "error",
+        message: `${t("connection.heading.auth.methodPassword")}, so termiHub can't install the key for you.`,
+        detail:
+          "Copy the public key and add it to ~/.ssh/authorized_keys another way (for example from a console or your cloud provider).",
+        offerCopy: true,
+      },
+    };
+  }
+  return { kind: "connect", failure: classifyTestFailure(error, "ssh", settings) };
 }

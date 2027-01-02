@@ -7,11 +7,13 @@ import {
 } from "@/components/CopyPublicKey";
 import { cancelConnecting, installSshPublicKey } from "@/services/api";
 import { newId } from "@/services/transport/ids";
-import { isAuthFailure, backendErrorMessage } from "@/utils/backendErrorCode";
+import { CommandBlock, ConnectErrorDetails } from "@/components/Terminal/ConnectFailure";
+import type { TestFailure } from "@/components/ConnectionEditor/testResultCopy";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import {
   formPassword,
   installBlocker,
+  installFailureFor,
   installResultFor,
   type InstallResult,
   installTargetLabel,
@@ -29,6 +31,11 @@ export interface InstallSshKeyDialogProps {
   keyPath: string;
   /** The connection to install it for. */
   target: SshKeyInstallTarget;
+  /**
+   * Reconnect the tab the dialog was opened from (#10127): after an install
+   * its Close becomes Reconnect. Omitted in the connection editor.
+   */
+  onReconnect?: () => void;
 }
 
 /**
@@ -43,10 +50,11 @@ export function InstallSshKeyDialog({
   onOpenChange,
   keyPath,
   target,
+  onReconnect,
 }: InstallSshKeyDialogProps) {
   const [password, setPassword] = useState("");
   const [passwordError, setPasswordError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<TestFailure | null>(null);
   const [result, setResult] = useState<InstallResult | null>(null);
   const copy = useCopyPublicKey({ keyPath });
   const [switched, setSwitched] = useState(false);
@@ -89,10 +97,17 @@ export function InstallSshKeyDialog({
       setPassword("");
       setResult(installResultFor(outcome, where));
     } catch (err) {
-      if (isAuthFailure(err)) {
-        setPasswordError("The server rejected the password. Check it and try again.");
+      // Told apart like the connect screen (#10127): a wrong password asks
+      // again, a server that takes no passwords ends on Copy public key, and
+      // any other failure reads like the same failure on the connect screen.
+      const failure = installFailureFor(err, target.settings);
+      if (failure.kind === "password") {
+        setPasswordError(failure.message);
+      } else if (failure.kind === "result") {
+        setPassword("");
+        setResult(failure.result);
       } else {
-        setError(backendErrorMessage(err));
+        setError(failure.failure);
       }
     } finally {
       connectIdRef.current = null;
@@ -141,7 +156,19 @@ export function InstallSshKeyDialog({
         />
       )}
       {error && (
-        <InlineStatus kind="error" role="alert" message={error} testId="install-ssh-key-error" />
+        <>
+          <InlineStatus
+            kind="error"
+            role="alert"
+            message={error.heading}
+            detail={error.hint ?? undefined}
+            testId="install-ssh-key-error"
+          />
+          {error.command && (
+            <CommandBlock command={error.command} testId="install-ssh-key-error-command" />
+          )}
+          {error.raw && error.raw !== error.hint && <ConnectErrorDetails error={error.raw} />}
+        </>
       )}
     </form>
   );
@@ -158,7 +185,9 @@ export function InstallSshKeyDialog({
         <p className="credential-vault__note" data-testid="install-ssh-key-next">
           {target.switchToKeyAuth && !switched
             ? "This connection still signs in with a password. Switch it to the key to use it."
-            : "Save and connect to sign in with the key."}
+            : onReconnect
+              ? "Reconnect to sign in with the key."
+              : "Save and connect to sign in with the key."}
         </p>
       )}
       <CopyPublicKeyResult status={copy.status} testId="install-ssh-key-copy-status" />
@@ -167,8 +196,15 @@ export function InstallSshKeyDialog({
 
   const resultFooter = (
     <>
+      {/* Copying is the way on when the server cannot take the install, so
+          it is the primary and Close steps back (#10127). */}
       {result?.offerCopy && (
-        <CopyPublicKeyButton key="copy" action={copy} testId="install-ssh-key-copy" />
+        <CopyPublicKeyButton
+          key="copy"
+          action={copy}
+          variant="primary"
+          testId="install-ssh-key-copy"
+        />
       )}
       {result?.kind === "error" && !result.offerCopy && (
         <Button
@@ -192,11 +228,14 @@ export function InstallSshKeyDialog({
       )}
       <Button
         key="close"
-        variant="primary"
-        onClick={() => onOpenChange(false)}
+        variant={result?.offerCopy ? "secondary" : "primary"}
+        onClick={() => {
+          onOpenChange(false);
+          if (installed && onReconnect) onReconnect();
+        }}
         data-testid="install-ssh-key-done"
       >
-        Close
+        {installed && onReconnect ? "Reconnect" : "Close"}
       </Button>
     </>
   );

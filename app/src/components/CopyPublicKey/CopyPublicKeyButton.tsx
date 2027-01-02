@@ -10,6 +10,11 @@ export interface CopyPublicKeyButtonProps {
   action: CopyPublicKey;
   /** `sm` beside a field, the default size in a dialog footer. */
   size?: "sm";
+  /**
+   * `primary` where copying is the way on, such as an install the server
+   * cannot take (#10127). Default `secondary`.
+   */
+  variant?: "primary" | "secondary";
   /** Disable it even when there is a key (the caller's own reason). */
   disabled?: boolean;
   /**
@@ -30,6 +35,7 @@ export interface CopyPublicKeyButtonProps {
 export function CopyPublicKeyButton({
   action,
   size,
+  variant = "secondary",
   disabled,
   disabledReasonId,
   testId,
@@ -38,7 +44,7 @@ export function CopyPublicKeyButton({
   return (
     <Button
       type="button"
-      variant="secondary"
+      variant={variant}
       size={size}
       icon={<Copy size={ICON_SIZE.sm} aria-hidden="true" />}
       onClick={action.copy}
