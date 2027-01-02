@@ -73,10 +73,10 @@ describe("PingPanel — live stats", () => {
 
     const text = statsText();
     // 3 sent, 2 received → 33.3% loss; avg (10+30)/2 = 20ms.
-    expect(text).toContain("Sent: 3");
-    expect(text).toContain("Received: 2");
-    expect(text).toContain("Loss: 33.3%");
-    expect(text).toContain("avg=20ms");
+    expect(text).toContain("3 sent");
+    expect(text).toContain("2 received");
+    expect(text).toContain("33.3% lost");
+    expect(text).toContain("avg 20ms");
     expect(text).not.toContain("NaN");
   });
 
@@ -94,11 +94,11 @@ describe("PingPanel — live stats", () => {
 
     const text = statsText();
     // A LAN reply must no longer read 0ms.
-    expect(text).toContain("min=0.2ms");
-    expect(text).toContain("avg=0.31ms");
-    expect(text).toContain("max=0.42ms");
-    expect(text).toContain("jitter=0.22ms");
-    expect(text).not.toContain("=0ms");
+    expect(text).toContain("min 0.2ms");
+    expect(text).toContain("avg 0.31ms");
+    expect(text).toContain("max 0.42ms");
+    expect(text).toContain("jitter 0.22ms");
+    expect(text).not.toContain(" 0ms");
   });
   it("shows the TCP fallback notice only when replies arrive via TCP (MT-NET-11)", async () => {
     await act(async () => {

@@ -511,7 +511,7 @@ class TestProductRunRowsNames(
             "the reason ('Connection refused …'); its menu offers 'Edit…' and 'Start', as a "
             "failed Services row; the page titled 'HTTP monitor' shows its checks by its "
             "name with Edit, Start and Delete on that header and no second list of monitors; "
-            "its summary shows only the counts ('Checks: 1 · Success: 0 · Loss: 100.0%'); no "
+            "its summary shows only the counts ('1 check · 0 succeeded · 1 failed (100%)'); no "
             "'127.0.0.1:…' URL, no status code, latency or 'checked … ago' on the row; the "
             "chart says 'No successful checks yet'; Edit… in the row's menu titles the form "
             "'Edit Rows monitor …', and Save renames its row in place, still stopped, folds "

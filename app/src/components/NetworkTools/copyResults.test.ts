@@ -6,6 +6,7 @@ import {
   columnHeader,
   copyNetworkText,
   pingStatsLines,
+  pingStatsWords,
   resultsToText,
   rowCopies,
   rowToTsv,
@@ -68,7 +69,7 @@ describe("copyResults (#7087)", () => {
     );
   });
 
-  it("formats a ping's stats as the panel shows them", () => {
+  it("keeps the copied stats text as it was (#10074)", () => {
     const [counts, rtt] = pingStatsLines({
       sent: 4,
       received: 3,
@@ -82,6 +83,20 @@ describe("copyResults (#7087)", () => {
     expect(rtt).toBe(
       `RTT: min=${formatLatencyMs(10)} avg=${formatLatencyMs(12.5)} max=${formatLatencyMs(15)} jitter=${formatLatencyMs(1.25)}`
     );
+  });
+
+  it("says a ping's stats in words for the panel, not key=value (#10074)", () => {
+    const [counts, rtt] = pingStatsWords({
+      sent: 8,
+      received: 7,
+      lossPercent: 12.5,
+      minMs: 11.8,
+      avgMs: 12.9,
+      maxMs: 14.6,
+      jitterMs: 0.8,
+    });
+    expect(counts).toBe("8 sent · 7 received · 12.5% lost");
+    expect(rtt).toBe("min 11.8ms · avg 12.9ms · max 14.6ms · jitter 0.8ms");
   });
 
   it("offers Copy address and Copy row for a row with an address", () => {

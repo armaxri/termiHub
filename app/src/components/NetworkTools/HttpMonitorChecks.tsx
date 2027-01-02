@@ -80,7 +80,6 @@ export function HttpMonitorChecks({
       </div>
       {reason}
       <div className="network-panel__chart-section" data-testid="http-monitor-chart">
-        <span className="network-panel__chart-title">Response time</span>
         {withLatency.length > 0 ? (
           <LatencyChart
             points={latencyPoints}
@@ -91,12 +90,15 @@ export function HttpMonitorChecks({
             failedLabel="Failed check"
           />
         ) : (
-          <EmptyState
-            variant="panel"
-            title={history.length === 0 ? "No checks yet" : "No successful checks yet"}
-            description="The response time shows here once a check gets an answer."
-            data-testid="http-monitor-chart-empty"
-          />
+          <>
+            <span className="network-panel__chart-title">Response time</span>
+            <EmptyState
+              variant="panel"
+              title={history.length === 0 ? "No checks yet" : "No successful checks yet"}
+              description="The response time shows here once a check gets an answer."
+              data-testid="http-monitor-chart-empty"
+            />
+          </>
         )}
       </div>
       {history.length > 0 && <HttpMonitorCheckList history={history} onExport={onExport} />}
@@ -119,6 +121,12 @@ function failedPercent(failed: number, total: number): string {
   return `${Number(((failed / total) * 100).toFixed(1))}%`;
 }
 
+/** The check counts in words: "6 checks · 3 succeeded · 3 failed (50%)" (#10074). */
+function httpCheckCounts(total: number, succeeded: number, failed: number): string {
+  const checks = total === 1 ? "1 check" : `${total} checks`;
+  return `${checks} · ${succeeded} succeeded · ${failed} failed (${failedPercent(failed, total)})`;
+}
+
 interface HttpMonitorCheckListProps {
   history: HttpCheckResult[];
   onExport: () => Promise<void>;
@@ -128,19 +136,14 @@ interface HttpMonitorCheckListProps {
 function HttpMonitorCheckList({ history, onExport }: HttpMonitorCheckListProps) {
   const successCount = history.filter((r) => r.ok).length;
   const failedCount = history.length - successCount;
-  const withLatency = history.filter((r) => r.latencyMs != null);
-  const avgMs =
-    withLatency.length > 0
-      ? withLatency.reduce((a, r) => a + (r.latencyMs ?? 0), 0) / withLatency.length
-      : null;
   return (
     <>
       <div className="network-panel__stats" data-testid="http-monitor-stats">
         <span>
-          {/* HTTP words, not ping's "Loss" (#8340). */}
-          {`Checks: ${history.length} · Success: ${successCount} · Failed: ${failedCount} (${failedPercent(failedCount, history.length)})`}
+          {/* HTTP words, not ping's "Loss" (#8340), said as words, not key=value
+              (#10074). The average response is on the chart's header. */}
+          {httpCheckCounts(history.length, successCount, failedCount)}
         </span>
-        {avgMs != null && <span>Avg response: {avgMs.toFixed(0)}ms</span>}
         {/* Counts only: the last check is the first row of Recent checks, and
             a failure's reason is said under the monitor's header (#6327, #7955). */}
       </div>
