@@ -753,7 +753,7 @@ export function Tab({
           (Shift+F10 / ContextMenu key). */
         <Tooltip content="Close" side="bottom">
           <span
-            className="tab__close"
+            className="tab__close ui-hit-target"
             aria-hidden
             onClick={(e) => {
               e.stopPropagation();

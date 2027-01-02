@@ -447,6 +447,19 @@ view's dividers. They look, move and answer to keys the same way.
   words the hint, when a docked edge skips `ResizeHandle` or its `doubleClick`, and when a resize
   cursor is set anywhere else.
 
+## Target size
+
+Every click target is at least 24x24 px (WCAG 2.2 AA 2.5.8). A control drawn smaller than that (a
+tab's or a tab-group chip's close X, the New tab group control, the Settings nav's Advanced toggle)
+keeps its look and wears `.ui-hit-target` (`global.css`): an invisible box centred on it, at least
+`--target-size-min` on each side, that the pointer hits as the control itself. Audits such as axe
+measure the box, not that overlay, so a control they see and that draws nothing around its content
+at rest (the Advanced toggle) also wears `.ui-hit-target--box`: its box grows in transparent borders,
+the top into the gap before it, and what follows it moves down by that much. Never grow a small target with a
+bigger icon or padding of its own. `tests/visual/targetSize.spec.ts` measures the hit
+areas in the rendered app, including the close glyphs that are hidden from assistive tech, where
+the axe scan cannot see them.
+
 ## Motion
 
 Dialogs and toasts share one enter (fade and a small rise) and exit, timed with the

@@ -217,7 +217,7 @@ export function TabGroupChips() {
       )}
       <Tooltip content={newTabGroupLabel} side="bottom">
         <button
-          className={`tab-group-chips__add${showChips ? "" : " tab-group-chips__add--labelled"}${draggingTabId ? " tab-group-chips__add--drop-target" : ""}`}
+          className={`tab-group-chips__add ui-hit-target${showChips ? "" : " tab-group-chips__add--labelled"}${draggingTabId ? " tab-group-chips__add--drop-target" : ""}`}
           onClick={() => addTabGroup()}
           aria-label={newTabGroupLabel}
           data-testid="tab-group-add"
@@ -663,7 +663,7 @@ function TabGroupChip({
               keyboard users press Delete on the chip or use "Close group". */}
             {canClose && (
               <span
-                className="tab-group-chip__close"
+                className="tab-group-chip__close ui-hit-target"
                 onClick={onClose}
                 data-testid="tab-group-chip-close"
                 aria-hidden
