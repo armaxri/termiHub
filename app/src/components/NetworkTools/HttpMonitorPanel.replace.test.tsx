@@ -13,7 +13,7 @@ import { HttpMonitorPanel } from "./HttpMonitorPanel";
 import { useMonitorEditRequest } from "./monitorEditRequest";
 
 const { start, remove, update, resume } = vi.hoisted(() => ({
-  start: vi.fn(() => Promise.resolve("new-1")),
+  start: vi.fn(() => Promise.resolve({ monitorId: "new-1", started: true, reason: null })),
   remove: vi.fn(() => Promise.resolve()),
   update: vi.fn(() => Promise.resolve()),
   resume: vi.fn(() => Promise.resolve()),

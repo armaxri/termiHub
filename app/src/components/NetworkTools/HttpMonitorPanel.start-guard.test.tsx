@@ -20,15 +20,16 @@ import { createRoot, Root } from "react-dom/client";
 import { networkHttpMonitorStart } from "@/services/networkApi";
 import { HttpMonitorPanel } from "./HttpMonitorPanel";
 import { withTooltip } from "@/test/tooltip";
+import type { HttpMonitorCreated } from "@/types/network";
 
 // A deferred start: the promise stays pending until we resolve it, letting us
 // fire a second click while the first start is genuinely in flight.
-let resolveStart: ((id: string) => void) | null = null;
+let resolveStart: ((created: HttpMonitorCreated) => void) | null = null;
 
 vi.mock("@/services/networkApi", () => ({
   networkHttpMonitorStart: vi.fn(
     () =>
-      new Promise<string>((resolve) => {
+      new Promise<HttpMonitorCreated>((resolve) => {
         resolveStart = resolve;
       })
   ),
@@ -111,7 +112,7 @@ describe("HttpMonitorPanel — Start double-fire guard", () => {
 
     // Resolve the first start so the pending state can settle cleanly.
     await act(async () => {
-      resolveStart?.("mon-1");
+      resolveStart?.({ monitorId: "mon-1", started: true, reason: null });
     });
     await flush();
   });

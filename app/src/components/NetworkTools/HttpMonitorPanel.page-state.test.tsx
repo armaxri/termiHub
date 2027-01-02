@@ -16,7 +16,9 @@ import { useMonitorEditRequest } from "./monitorEditRequest";
 import { useMonitorShowRequest } from "./monitorShowRequest";
 
 vi.mock("@/services/networkApi", () => ({
-  networkHttpMonitorStart: vi.fn(() => Promise.resolve("new-1")),
+  networkHttpMonitorStart: vi.fn(() =>
+    Promise.resolve({ monitorId: "new-1", started: true, reason: null })
+  ),
   networkHttpMonitorStop: vi.fn(() => Promise.resolve()),
   networkHttpMonitorRemove: vi.fn(() => Promise.resolve()),
   networkHttpMonitorPause: vi.fn(() => Promise.resolve()),

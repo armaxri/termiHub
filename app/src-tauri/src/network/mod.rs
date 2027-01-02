@@ -84,6 +84,32 @@ fn host_of(location: &RunLocation) -> ServiceHost {
     }
 }
 
+/// What creating an HTTP monitor did (#10199): the saved monitor's id, and
+/// whether it started. A monitor its agent refused is saved and listed with
+/// the reason, so it is opened, never created a second time.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct HttpMonitorCreated {
+    /// The saved monitor's id (an already-running one's for the same URL).
+    pub monitor_id: String,
+    /// Whether it started checking (or starts on its agent).
+    pub started: bool,
+    /// Why it did not start, when it did not.
+    pub reason: Option<String>,
+}
+
+impl HttpMonitorCreated {
+    fn started(monitor_id: String) -> Self {
+        Self {
+            monitor_id,
+            started: true,
+            reason: None,
+        }
+    }
+}
+
 /// Central manager for all active network diagnostic tasks.
 ///
 /// Registered as Tauri managed state alongside ConnectionManager, etc.
@@ -393,18 +419,23 @@ impl NetworkManager {
         self.agent_monitors.running_with_url(url)
     }
 
-    /// Start a new HTTP monitor and persist its config. Returns its ID.
+    /// Start a new HTTP monitor and persist its config.
     ///
     /// `run_location` is stored with it (#6039): an agent choice hosts the
     /// monitor on that agent (#2592), now and after a restart. The config is
     /// written to disk so the monitor survives a relaunch, where it loads
     /// *stopped* and is resumed on demand. Blocking while it reaches
     /// an agent: the command runs it off the main thread (#6052).
+    ///
+    /// An `Err` means nothing was saved. Once the config is saved, a start
+    /// that fails (its agent refuses or is not connected) is still `Ok`, with
+    /// `started: false` and the reason (#10199): the monitor is listed, so a
+    /// second create would save a copy of it.
     pub fn start_http_monitor(
         &self,
         mut config: HttpMonitorConfig,
         run_location: RunLocation,
-    ) -> Result<String, TerminalError> {
+    ) -> Result<HttpMonitorCreated, TerminalError> {
         // Server-side dedupe by URL: only running loops dedupe.
         if let Some(existing) = self.active_monitor_id_for_url(&config.url) {
             debug!(
@@ -412,7 +443,7 @@ impl NetworkManager {
                 existing_monitor = %existing,
                 "HTTP monitor already running for URL — returning existing id"
             );
-            return Ok(existing);
+            return Ok(HttpMonitorCreated::started(existing));
         }
         self.run_location
             .resolve(&config.id, Locality::LocalOrAgent, &run_location)
@@ -421,7 +452,22 @@ impl NetworkManager {
         // Persist first so a monitor the user just created survives a restart
         // even if it is stopped before the next save.
         self.persist_monitor_config(config.clone())?;
-        self.spawn_http_monitor(config)
+        let id = config.id.clone();
+        Ok(match self.spawn_http_monitor(config) {
+            Ok(id) => HttpMonitorCreated::started(id),
+            Err(error) => {
+                let reason = match error {
+                    TerminalError::NetworkError(reason) => reason,
+                    other => other.to_string(),
+                };
+                debug!(monitor_id = %id, %reason, "HTTP monitor saved but not started");
+                HttpMonitorCreated {
+                    monitor_id: id,
+                    started: false,
+                    reason: Some(reason),
+                }
+            }
+        })
     }
 
     /// Start the monitor of `config` where its stored host says, **without**
@@ -1576,8 +1622,9 @@ mod tests {
         let returned = mgr
             .start_http_monitor(dup_cfg, RunLocation::ThisComputer)
             .expect("dedupe returns the existing id, not an error");
+        assert!(returned.started);
         assert_eq!(
-            returned, existing_id,
+            returned.monitor_id, existing_id,
             "start returns the already-running monitor's id"
         );
 

@@ -28,6 +28,7 @@ export type { OpenPortsPartialReason } from "./generated/OpenPortsPartialReason"
 export type { WolDevice } from "./generated/WolDevice";
 export type { HttpCheckResult } from "./generated/HttpCheckResult";
 export type { HttpMonitorState } from "./generated/HttpMonitorState";
+export type { HttpMonitorCreated } from "./generated/HttpMonitorCreated";
 export type { NetworkHistoryTool } from "./generated/NetworkHistoryTool";
 export type { NetworkRunStatus } from "./generated/NetworkRunStatus";
 export type { NetworkToolRun } from "./generated/NetworkToolRun";

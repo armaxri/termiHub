@@ -24,7 +24,7 @@ use crate::network::monitor_history_manager::HttpMonitorHistoryManager;
 use crate::network::tool_history::{NetworkHistoryTool, NetworkToolRun};
 use crate::network::tool_history_manager::NetworkToolHistoryManager;
 use crate::network::tool_runner::{self, ToolTarget};
-use crate::network::{agent_tools, NetworkManager};
+use crate::network::{agent_tools, HttpMonitorCreated, NetworkManager};
 use crate::run_location::RunLocation;
 use crate::utils::errors::TerminalError;
 
@@ -387,7 +387,9 @@ pub fn network_wol_device_reorder(
 
 // ── HTTP Monitor ─────────────────────────────────────────────────────────────
 
-/// Start a new HTTP monitor. Returns the monitor ID.
+/// Start a new HTTP monitor. Returns its id and whether it started: one
+/// saved whose start its agent refused is `started: false` with the reason,
+/// not an error (#10199), so the panel opens it rather than creating a copy.
 ///
 /// `run_location` chooses where the monitor runs (default:
 /// [`RunLocation::ThisComputer`]); an agent choice hosts the poll loop on that
@@ -408,7 +410,7 @@ pub async fn network_http_monitor_start(
     name: Option<String>,
     description: Option<String>,
     manager: State<'_, Arc<NetworkManager>>,
-) -> Result<String, TerminalError> {
+) -> Result<HttpMonitorCreated, TerminalError> {
     let mut config = http_monitor_start_config(
         url,
         interval_ms,
