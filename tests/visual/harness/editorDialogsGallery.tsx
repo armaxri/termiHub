@@ -3,7 +3,9 @@
  * `save-guard-conflict` (a Save over a file that changed on the server),
  * `save-guard-gone` (a Save over a file that was deleted or moved), `compare`
  * (the diff of the server's version against the buffer), `save-copy` (Save a
- * copy… of a remote file: on the server or on this computer), `sudo-prompt`
+ * copy… of a remote file: on the server or on this computer),
+ * `save-copy-conflict` (that copy aimed at a file that already exists: the
+ * shared conflict question, #10303), `sudo-prompt`
  * (Save with sudo…, first try), `sudo-rejected` (the password was wrong),
  * `unsaved` (closing a file tab with unsaved changes) and `unsaved-blocked`
  * (the same while Save is off: the connection was lost). `?theme=` is `dark`
@@ -28,6 +30,10 @@ const state = params.get("state") ?? "save-guard-conflict";
 const { TooltipProvider, UnsavedChangesDialog } = await import("../../../app/src/components/ui");
 const { SaveGuardDialog } = await import("../../../app/src/components/FileEditor/SaveGuardDialog");
 const { SaveCopyDialog } = await import("../../../app/src/components/FileEditor/SaveCopyDialog");
+const { FileMoveConflictDialog } =
+  await import("../../../app/src/components/Sidebar/FileMoveConflictDialog");
+const { saveCopyConflict } =
+  await import("../../../app/src/components/FileEditor/saveCopyConflict");
 const { SudoPromptDialog } =
   await import("../../../app/src/components/FileEditor/SudoPromptDialog");
 const { fileLocation } = await import("../../../app/src/components/FileEditor/externalChange");
@@ -109,6 +115,30 @@ async function dialog(): Promise<React.ReactElement> {
           defaultPath="/etc/nginx/sites-available/build.example.com (copy).conf"
           hostName={HOST}
           onSubmit={noop}
+          onCancel={noop}
+        />
+      );
+    case "save-copy-conflict":
+      return (
+        <FileMoveConflictDialog
+          pending={saveCopyConflict({
+            destPath: PATH,
+            listing: [
+              {
+                name: FILE,
+                path: PATH,
+                isDirectory: false,
+                size: 1843,
+                modified: "2026-12-20T08:15:00Z",
+                permissions: "rw-r--r--",
+                writable: null,
+              },
+            ],
+            size: 1874,
+            modified: "2027-01-02T14:30:00Z",
+          })}
+          onConfirm={noop}
+          onKeepBoth={noop}
           onCancel={noop}
         />
       );
