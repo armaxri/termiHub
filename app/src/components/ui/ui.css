@@ -1694,6 +1694,20 @@ label[data-disabled] {
   animation: ui-fade-in var(--transition-fast);
 }
 
+/* ── Scroller with a pinned header (#10273) ─────────────────────────────
+   WCAG 2.4.11: when focus moves up, the browser scrolls the focused control to
+   the scroller's top edge, under a `position: sticky` header. The top scroll
+   padding stops focus scrolling and scrollIntoView below it, with a small gap
+   for the focus ring. useStickyHeadPadding() adds the class to the header's
+   scroller and keeps --sticky-head-height at the header's measured reach. */
+:where(.ui-scroll--sticky-head) {
+  --sticky-head-height: 0px;
+}
+
+.ui-scroll--sticky-head {
+  scroll-padding-top: calc(var(--sticky-head-height) + var(--spacing-xs));
+}
+
 /* ── Modal (Radix Dialog skin) ──────────────────────────────────────── */
 .ui-modal__overlay {
   position: fixed;

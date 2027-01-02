@@ -385,6 +385,13 @@ counted by `hooks/useRowsBelow.ts`, while rows end below the visible edge. A dia
 things passes `moreBelowRows` (a selector for its rows) to `Modal`, which leads its footer with
 the cue (Open connections, the Quit dialog); the transfer panel shows it in its footer.
 
+A scroll area that pins a header with `position: sticky` keeps keyboard focus clear of it (WCAG
+2.4.11): `useStickyHeadPadding` (`ui/useStickyHeadPadding.ts`) gives the header's scroller the
+`ui-scroll--sticky-head` class and sets its `--sticky-head-height` to the header's measured
+height, and the class turns that into `scroll-padding-top`. Focus moving up (Tab, arrow keys,
+`scrollIntoView`) then stops below the header. Settings ▸ Keyboard, the workspace editor's Add
+connection picker and the Automations History use it; a new pinned header does too.
+
 ## Bars
 
 `Progress` (`ui/Progress.tsx`) draws every bar in the app: transfer and setup progress
