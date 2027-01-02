@@ -7,9 +7,10 @@ import { lastRunAttention, lastRunText, summarizeAttempt } from "./scheduleStatu
 
 /**
  * A next step of a schedule row's reason line (#9551): choose another
- * connection, open its editor, or show its runs in the History.
+ * connection, open its editor, ask to run it now (#10265), or show its runs in
+ * the History.
  */
-export type ScheduleReasonStepId = "repair" | "edit" | "history";
+export type ScheduleReasonStepId = "repair" | "edit" | "runNow" | "history";
 
 /** Which state the reason line speaks for: the mark it explains. */
 export type ScheduleReasonKind = "blocked" | "failed" | "notRun";
@@ -37,9 +38,15 @@ export interface ScheduleRowReasonInput {
  *
  * - **Blocked**: the reason, and Choose a connection when its connections are
  *   gone, else Edit.
- * - **Failed**: "Last run failed. …", then Edit and History.
+ * - **Failed**: "Last run failed. …", then Edit, Run now… and History: the
+ *   cause is often outside termiHub, so running it again is a real next step
+ *   (#10265).
  * - **Not run** (skipped, missed, left some out): how its last run ended, then
- *   History.
+ *   Run now… and History (#10265).
+ *
+ * Run now… is the row menu's item, in its words: it opens the same confirm
+ * (`ScheduleRunNow`), so nothing runs unasked. A blocked row cannot run, so
+ * its line never offers it, as its menu item is off then.
  */
 export function scheduleRowReason({
   schedule: s,
@@ -49,6 +56,7 @@ export function scheduleRowReason({
   if (s.running) return null;
   const history = { id: "history" as const, label: t("automation.reason.history") };
   const edit = { id: "edit" as const, label: editStepLabel() };
+  const runNow = { id: "runNow" as const, label: t("schedule.menu.runNow") };
   if (blocked !== null) {
     return {
       kind: "blocked",
@@ -66,9 +74,9 @@ export function scheduleRowReason({
       text: last.reason
         ? tf("automation.reason.failed", { reason: last.reason })
         : t("automation.reason.failedBare"),
-      steps: [edit, history],
+      steps: [edit, runNow, history],
       tone: "error",
     };
   }
-  return { kind: "notRun", text: lastRunText(last), steps: [history], tone: "warning" };
+  return { kind: "notRun", text: lastRunText(last), steps: [runNow, history], tone: "warning" };
 }

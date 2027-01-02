@@ -2559,6 +2559,10 @@ for (const viewport of WINDOWS) {
         await expect(missed).toHaveClass(/tree-row-mark--warning/);
         await expect(missed.locator("svg[data-icon=warning]")).toHaveCount(1);
         await expect(missed.locator("svg[data-icon=failure]")).toHaveCount(0);
+        // #10265: a missed run's line leads with Run now…; a failed one offers it after Edit.
+        const steps = (sid: string) => page.locator(`${id(`schedule-reason-steps-${sid}`)} button`);
+        await expect(steps("s1")).toHaveText(["Run now…", "History"]);
+        await expect(steps("s3")).toHaveText(["Edit", "Run now…", "History"]);
         await shot(page, "schedules--missed", SIDEBAR);
         // #8114: Show in History is the row menu's.
         await page.locator(id("schedule-item-s1")).hover();

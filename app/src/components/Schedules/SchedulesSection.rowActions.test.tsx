@@ -162,13 +162,14 @@ describe("SchedulesSection row actions (#9551)", () => {
     expect(duplicateSchedule).toHaveBeenCalledWith("s1");
   });
 
-  it("says under a failed schedule why, with Edit and History", async () => {
+  it("says under a failed schedule why, with Edit, Run now… and History", async () => {
     await render([view({ lastResult: failed("web-1: disk full") })]);
     const line = query("schedule-reason-s1")!;
     expect(line.textContent).toContain("Last run failed. web-1: disk full");
     expect(line.getAttribute("data-state")).toBe("error");
     expect([...line.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
       "Edit",
+      "Run now…",
       "History",
     ]);
     // The row's description says the sentence first; the tooltip does not repeat it.
@@ -179,7 +180,7 @@ describe("SchedulesSection row actions (#9551)", () => {
     expect(openScheduleEditor).toHaveBeenCalledWith({ scheduleId: "s1" });
   });
 
-  it("says under a skipped schedule how its last run went, with History", async () => {
+  it("says under a skipped schedule how its last run went, with Run now… and History", async () => {
     await render([
       view({
         lastResult: {
@@ -192,7 +193,41 @@ describe("SchedulesSection row actions (#9551)", () => {
     const line = query("schedule-reason-s1")!;
     expect(line.textContent).toContain("Last run skipped: no terminal was open");
     expect(line.getAttribute("data-state")).toBe("warning");
-    expect(query("schedule-reason-step-history-s1")).not.toBeNull();
+    expect([...line.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
+      "Run now…",
+      "History",
+    ]);
+  });
+
+  it("asks before the reason line's Run now… runs it, as the menu's does (#10265)", async () => {
+    await render([
+      view({
+        lastResult: {
+          at: new Date().toISOString(),
+          outcome: "skipped",
+          missedDueAt: new Date().toISOString(),
+          message: "termiHub was closed or the computer was asleep",
+        },
+      }),
+    ]);
+    act(() => query("schedule-reason-step-runNow-s1")!.click());
+    await flushAsync();
+    expect(query("schedule-run-now-confirm")!.textContent).toContain("Run “Nightly” now?");
+    expect(runScheduleNow).not.toHaveBeenCalled();
+    await act(async () => query("schedule-run-now-confirm-confirm")!.click());
+    await flushAsync();
+    expect(runScheduleNow).toHaveBeenCalledWith("s1");
+  });
+
+  it("offers no Run now… under a blocked schedule (#10265)", async () => {
+    await render([
+      view({
+        targets: { kind: "connections", connectionIds: ["gone"] },
+        lastResult: failed("web-1: disk full"),
+      }),
+    ]);
+    expect(query("schedule-reason-s1")).not.toBeNull();
+    expect(query("schedule-reason-step-runNow-s1")).toBeNull();
   });
 
   it("says under a blocked schedule why, leading with Choose a connection", async () => {
