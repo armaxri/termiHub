@@ -1,6 +1,7 @@
-import React, { forwardRef, useId, useRef, useState } from "react";
+import React, { forwardRef, useCallback, useMemo, useRef, useState } from "react";
 import * as RadixPopover from "@radix-ui/react-popover";
 import { ChevronDown } from "lucide-react";
+import { useComboboxListNav } from "@/hooks/useComboboxListNav";
 import { Chip } from "./Chip";
 import { Input } from "./Input";
 import { useModalPortalContainer } from "./Modal";
@@ -125,9 +126,13 @@ function sectionsOf(options: readonly ComboboxOption[]): OptionSection[] {
  * button that opens a list of suggestions, built on `@radix-ui/react-popover`
  * for anchoring, portalling and outside-click dismissal. It follows the WAI-ARIA
  * combobox pattern — focus stays in the input, `aria-activedescendant` names the
- * highlighted option. ArrowDown/ArrowUp open and move, Enter picks, Escape
- * closes. Typing narrows the list but any text is accepted, so a value nobody
- * listed (a virtual serial port, an uncommon path) can still be entered.
+ * highlighted option, which is also the one marked `aria-selected`; the saved
+ * value is marked `data-current`. Navigation is the shared
+ * {@link useComboboxListNav} (#10272): ArrowDown/ArrowUp open and move, Home /
+ * End and Page Up / Page Down jump, Enter picks, Escape closes, and the active
+ * option is kept scrolled into view. Typing narrows the list but any text is
+ * accepted, so a value nobody listed (a virtual serial port, an uncommon path)
+ * can still be entered.
  */
 export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Combobox(
   {
@@ -149,15 +154,12 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
   const [open, setOpen] = useState(false);
   // The typed text the list is narrowed by; `null` shows every option.
   const [query, setQuery] = useState<string | null>(null);
-  const [active, setActive] = useState(-1);
   const anchorRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const portalContainer = useModalPortalContainer();
-  const listId = useId();
   const testid = rest["data-testid"];
-  const shown = filterOptions(options, query, filter);
+  const shown = useMemo(() => filterOptions(options, query, filter), [options, query, filter]);
   const isOpen = open && shown.length > 0;
-  const optionId = (index: number) => `${listId}-opt-${index}`;
 
   const setRefs = (node: HTMLInputElement | null) => {
     inputRef.current = node;
@@ -165,19 +167,7 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
     else if (ref) ref.current = node;
   };
 
-  const openList = (nextQuery: string | null, from: "first" | "last" = "first") => {
-    const list = filterOptions(options, nextQuery, filter);
-    if (list.length === 0) return;
-    const current = list.findIndex((o) => o.value === value);
-    setQuery(nextQuery);
-    setActive(current >= 0 ? current : from === "first" ? 0 : list.length - 1);
-    setOpen(true);
-  };
-
-  const close = () => {
-    setOpen(false);
-    setActive(-1);
-  };
+  const close = () => setOpen(false);
 
   const pick = (option: ComboboxOption) => {
     onChange(option.value);
@@ -185,26 +175,56 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
     close();
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  // Keys the shared navigation leaves to the field: opening the closed list
+  // with the arrows, and closing it on Tab.
+  const handleUnhandledKey = (e: React.KeyboardEvent<HTMLElement>) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (isOpen) return;
       e.preventDefault();
-      const down = e.key === "ArrowDown";
-      if (!isOpen) {
-        openList(null, down ? "first" : "last");
-        return;
-      }
-      setActive((i) => (down ? Math.min(i + 1, shown.length - 1) : Math.max(i - 1, 0)));
-    } else if (e.key === "Enter" && isOpen && active >= 0 && active < shown.length) {
-      e.preventDefault();
-      pick(shown[active]);
-    } else if (e.key === "Escape" && isOpen) {
-      e.preventDefault();
-      e.stopPropagation();
-      close();
+      openList(null, e.key === "ArrowDown" ? "first" : "last");
     } else if (e.key === "Tab" && isOpen) {
       close();
     }
   };
+
+  const nav = useComboboxListNav({
+    items: shown,
+    onSelect: pick,
+    autocomplete: true,
+    open: isOpen,
+    homeEnd: true,
+    onClose: close,
+    onUnhandledKeyDown: handleUnhandledKey,
+  });
+  const { setActiveIndex } = nav;
+
+  const openList = (nextQuery: string | null, from: "first" | "last" = "first") => {
+    const list = filterOptions(options, nextQuery, filter);
+    if (list.length === 0) return;
+    const current = list.findIndex((o) => o.value === value);
+    setQuery(nextQuery);
+    setActiveIndex(current >= 0 ? current : from === "first" ? 0 : list.length - 1);
+    setOpen(true);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    // Escape closes only the list, never the dialog the field sits in.
+    if (e.key === "Escape" && isOpen) e.stopPropagation();
+    nav.handleKeyDown(e);
+  };
+
+  // The list is portalled and mounts a beat after it opens, after the shared
+  // hook already tried to scroll; bring the active option (the saved value it
+  // opened on) into view once the listbox is in the document. The hook scrolls
+  // on every later move.
+  const activeIdRef = useRef(nav.activeId);
+  activeIdRef.current = nav.activeId;
+  const scrollActiveOnMount = useCallback((list: HTMLUListElement | null) => {
+    const activeId = activeIdRef.current;
+    if (!list || !activeId) return;
+    // jsdom has no scrollIntoView, hence the optional call.
+    document.getElementById(activeId)?.scrollIntoView?.({ block: "nearest" });
+  }, []);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const text = e.target.value;
@@ -216,7 +236,7 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
     }
     const list = filterOptions(options, text, filter);
     setQuery(text);
-    setActive(-1);
+    setActiveIndex(-1);
     setOpen(list.length > 0);
   };
 
@@ -227,18 +247,18 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
   };
 
   const renderOption = (option: ComboboxOption, index: number) => (
-    // eslint-disable-next-line jsx-a11y/click-events-have-key-events -- WAI-ARIA combobox: focus stays in the input, whose arrow/Enter keys drive these options via aria-activedescendant
+    // WAI-ARIA combobox: focus stays in the input, whose keys drive these
+    // options via aria-activedescendant; the hook's props add hover and click.
     <li
       key={option.value}
-      id={optionId(index)}
+      {...nav.getOptionProps(index)}
       role="option"
+      aria-selected={index === nav.activeIndex}
       className="ui-combobox__option"
-      aria-selected={option.value === value}
-      data-active={index === active || undefined}
+      data-active={index === nav.activeIndex || undefined}
+      data-current={option.value === value || undefined}
       data-value={option.value}
       onMouseDown={(e) => e.preventDefault()}
-      onMouseEnter={() => setActive(index)}
-      onClick={() => pick(option)}
     >
       <span className="ui-combobox__option-label">
         {option.icon}
@@ -274,8 +294,8 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
             spellCheck={false}
             aria-autocomplete="list"
             aria-expanded={isOpen}
-            aria-controls={isOpen ? listId : undefined}
-            aria-activedescendant={isOpen && active >= 0 ? optionId(active) : undefined}
+            aria-controls={isOpen ? nav.listId : undefined}
+            aria-activedescendant={nav.activeId}
             aria-label={rest["aria-label"]}
             aria-required={rest["aria-required"] || undefined}
             aria-describedby={rest["aria-describedby"]}
@@ -288,7 +308,7 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
             tabIndex={-1}
             aria-label={toggleLabel}
             aria-expanded={isOpen}
-            aria-controls={isOpen ? listId : undefined}
+            aria-controls={isOpen ? nav.listId : undefined}
             disabled={disabled || options.length === 0}
             // Keep focus (and the caret) in the input while the list opens.
             onMouseDown={(e) => e.preventDefault()}
@@ -314,8 +334,8 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
           }}
         >
           <ul
-            id={listId}
-            role="listbox"
+            ref={scrollActiveOnMount}
+            {...nav.listboxProps}
             className="ui-combobox__list"
             aria-label={toggleLabel}
             data-testid={testid ? `${testid}-listbox` : undefined}
@@ -325,7 +345,7 @@ export const Combobox = forwardRef<HTMLInputElement, ComboboxProps>(function Com
                 renderOption(option, section.start + offset)
               );
               if (section.group === undefined) return items;
-              const groupLabelId = `${listId}-group-${section.start}`;
+              const groupLabelId = `${nav.listId}-group-${section.start}`;
               return (
                 <li
                   key={`group-${section.start}`}
