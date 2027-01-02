@@ -45,7 +45,7 @@ const STATES = [
   {
     state: "compare",
     dialog: id("file-editor-compare-dialog"),
-    text: ["Compare build.example.com.conf", "on build.example.com on the left", "Close"],
+    text: ["Compare build.example.com.conf", "Close"],
   },
   {
     state: "save-copy",
@@ -88,6 +88,19 @@ for (const viewport of WINDOWS) {
           // Both sides of the diff are drawn, not an empty frame.
           await expect(shown.locator(".monaco-diff-editor")).toBeVisible();
           await expect(shown.locator(".view-line").first()).toBeVisible();
+          // The headers and wording match the layout Monaco draws (#10120):
+          // one inline column at the minimum window, two side by side above.
+          const labels = shown.locator(".file-editor__compare-labels > span");
+          if (viewport.width < 1000) {
+            await expect(shown.locator(".monaco-diff-editor.side-by-side")).toHaveCount(0);
+            await expect(labels).toHaveCount(1);
+            await expect(shown).toContainText("Removed lines are the version on build.example.com");
+            await expect(shown).not.toContainText(/on the (left|right)/);
+          } else {
+            await expect(shown.locator(".monaco-diff-editor.side-by-side")).toHaveCount(1);
+            await expect(labels).toHaveCount(2);
+            await expect(shown).toContainText("on build.example.com on the left");
+          }
         }
         if (state === "save-copy") {
           // A remote file's copy can go to the server or to this computer.
