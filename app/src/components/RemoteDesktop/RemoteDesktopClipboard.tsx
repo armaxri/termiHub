@@ -3,14 +3,15 @@ import { Download, FileDown, Upload } from "lucide-react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { Button, Textarea, toast } from "@/components/ui";
 import { CutName } from "@/components/ui/TruncatedText";
+import { FileEntryIcon } from "@/components/Sidebar/FileRowCells";
 import type { RemoteClipboardFile } from "@/types/remoteDesktop";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { RemoteDesktopClipboardImage } from "./RemoteDesktopClipboardImage";
 import { RemoteDesktopPopover } from "./RemoteDesktopPopover";
+import { RemoteDesktopClipboardActions } from "./RemoteDesktopClipboardActions";
 import {
   RemoteDesktopPopoverAction,
-  RemoteDesktopPopoverActions,
   RemoteDesktopPopoverStatus,
   usePopoverStatus,
 } from "./RemoteDesktopPopoverAction";
@@ -46,7 +47,8 @@ interface RemoteDesktopClipboardProps {
  * The toolbar's Clipboard popover (#8476): one section per kind of data —
  * **Text**, **Image**, **Files** — and every action names its direction
  * with one verb each way: **Send … to remote** (this computer → remote) and
- * **Copy … to this computer** (remote → this computer).
+ * **Copy … to this computer** (remote → this computer), Send always first
+ * (#10076). Remote files are drawn with the file browser's file / folder glyph.
  *
  * A done action is confirmed in its section's status line, not in a toast:
  * the popover is open where the user clicked (#9887). Failures still toast.
@@ -141,25 +143,29 @@ export function RemoteDesktopClipboard({
           placeholder="Text the remote copies shows here. Type or paste text to send…"
           data-testid="remote-desktop-clipboard-text"
         />
-        <RemoteDesktopPopoverActions>
-          {!viewOnly && (
+        <RemoteDesktopClipboardActions
+          send={
+            !viewOnly && (
+              <RemoteDesktopPopoverAction
+                icon={Upload}
+                label="Send to remote"
+                onClick={handleSend}
+                disabledReason={empty ? "Type or paste text to send" : null}
+                pendingLabel="Sending…"
+                data-testid="remote-desktop-clipboard-send"
+              />
+            )
+          }
+          copy={
             <RemoteDesktopPopoverAction
-              icon={Upload}
-              label="Send to remote"
-              onClick={handleSend}
-              disabledReason={empty ? "Type or paste text to send" : null}
-              pendingLabel="Sending…"
-              data-testid="remote-desktop-clipboard-send"
+              icon={Download}
+              label="Copy to this computer"
+              disabledReason={empty ? "The box is empty" : null}
+              onClick={handleCopyText}
+              data-testid="remote-desktop-clipboard-copy-text"
             />
-          )}
-          <RemoteDesktopPopoverAction
-            icon={Download}
-            label="Copy to this computer"
-            disabledReason={empty ? "The box is empty" : null}
-            onClick={handleCopyText}
-            data-testid="remote-desktop-clipboard-copy-text"
-          />
-        </RemoteDesktopPopoverActions>
+          }
+        />
         <RemoteDesktopPopoverStatus
           status={textStatus}
           testId="remote-desktop-clipboard-text-status"
@@ -175,20 +181,27 @@ export function RemoteDesktopClipboard({
           <h3 className="rd-clipboard__heading">Files</h3>
           <div className="rd-clipboard__files-list">
             {files.map((f) => (
-              <span key={f.index} className="rd-clipboard__file">
-                <CutName text={`${f.name}${f.isDir ? "/" : ""}`} tooltip />
+              <span
+                key={f.index}
+                className="rd-clipboard__file"
+                aria-label={`${f.name}, ${f.isDir ? "folder" : "file"}`}
+              >
+                <FileEntryIcon entry={{ isDirectory: f.isDir }} />
+                <CutName text={f.name} tooltip />
               </span>
             ))}
           </div>
-          <RemoteDesktopPopoverActions>
-            <RemoteDesktopPopoverAction
-              icon={FileDown}
-              label="Copy files to this computer"
-              onClick={handleCopyFiles}
-              pendingLabel="Preparing…"
-              data-testid="remote-desktop-clipboard-copy-files"
-            />
-          </RemoteDesktopPopoverActions>
+          <RemoteDesktopClipboardActions
+            copy={
+              <RemoteDesktopPopoverAction
+                icon={FileDown}
+                label="Copy files to this computer"
+                onClick={handleCopyFiles}
+                pendingLabel="Preparing…"
+                data-testid="remote-desktop-clipboard-copy-files"
+              />
+            }
+          />
           <RemoteDesktopPopoverStatus
             status={filesStatus}
             testId="remote-desktop-clipboard-files-status"
