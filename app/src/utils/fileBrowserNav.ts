@@ -1,14 +1,15 @@
 import type { FileEntry } from "@/types/connection";
+import type { FileListSort } from "@/types/generated/FileListSort";
+import type { FileSortKey } from "@/types/generated/FileSortKey";
+import type { SortDirection } from "@/types/generated/SortDirection";
 import { compareNames } from "@/utils/locale";
 import { joinPath, parentDir } from "@/utils/paths";
 import { isRawAddress, rawCrumbs } from "@/utils/rawPath";
 import { textFieldsMatchQuery } from "@/utils/searchMatching";
 
-/** Column a file list can be sorted by. */
-export type FileSortKey = "name" | "size" | "modified";
-
-/** Sort direction applied within the directory/file groups. */
-export type SortDirection = "asc" | "desc";
+// The sort types come from the persisted Rust settings types (#10180), so the
+// saved `layout.fileBrowserSort` / `layout.transferSort` and the lists agree.
+export type { FileListSort, FileSortKey, SortDirection };
 
 /** A single clickable segment of a breadcrumb path bar. */
 export interface PathCrumb {
@@ -259,6 +260,24 @@ export function sortEntries(
     if (cmp === 0) cmp = compareNames(a.name, b.name);
     return cmp * factor;
   });
+}
+
+/** The sort a file list uses when the user never chose one: name, ascending. */
+export const DEFAULT_FILE_SORT: FileListSort = { key: "name", dir: "asc" };
+
+const FILE_SORT_KEYS: readonly FileSortKey[] = ["name", "size", "modified"];
+const SORT_DIRECTIONS: readonly SortDirection[] = ["asc", "desc"];
+
+/**
+ * The effective sort from a persisted one (`layout.fileBrowserSort` or
+ * `layout.transferSort`, #10180): unset or unreadable means
+ * {@link DEFAULT_FILE_SORT}.
+ */
+export function resolveFileSort(saved: FileListSort | undefined | null): FileListSort {
+  if (saved && FILE_SORT_KEYS.includes(saved.key) && SORT_DIRECTIONS.includes(saved.dir)) {
+    return { key: saved.key, dir: saved.dir };
+  }
+  return DEFAULT_FILE_SORT;
 }
 
 /**

@@ -142,6 +142,17 @@ pub struct LayoutConfig {
     #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(as = "Option<f64>", optional))]
     pub transfer_panel_height: Option<f64>,
+    /// The sidebar File browser's sort, as the user last chose it from a column
+    /// header or "Sort by" (#10180). Absent sorts by name, ascending. An
+    /// unreadable value (say, a column from a newer build) is dropped, not fatal.
+    #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(as = "Option<FileListSort>", optional))]
+    pub file_browser_sort: Option<FileListSort>,
+    /// The sort a transfer pane opens with: the last one chosen in either pane
+    /// (#10180). Absent sorts by name, ascending.
+    #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(as = "Option<FileListSort>", optional))]
+    pub transfer_sort: Option<FileListSort>,
 }
 
 /// When this machine last saved a backup, and to which file (#8577).
@@ -268,6 +279,39 @@ macro_rules! settings_union {
             }
         }
     };
+}
+
+settings_union! {
+    /// The column a file list is sorted by.
+    FileSortKey {
+        /// The entry's name.
+        Name = "name",
+        /// The file size.
+        Size = "size",
+        /// The modification time.
+        Modified = "modified",
+    }
+}
+
+settings_union! {
+    /// The direction a file list is sorted in.
+    SortDirection {
+        /// Ascending.
+        Asc = "asc",
+        /// Descending.
+        Desc = "desc",
+    }
+}
+
+/// A file list's sort: its column and direction (#10180).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+pub struct FileListSort {
+    /// The sorted column.
+    pub key: FileSortKey,
+    /// The sort direction.
+    pub dir: SortDirection,
 }
 
 settings_union! {
@@ -2319,6 +2363,78 @@ mod tests {
         settings.layout.as_mut().unwrap().show_hidden_files = None;
         let value = serde_json::to_value(&settings).unwrap();
         assert!(value["layout"].get("showHiddenFiles").is_none());
+    }
+
+    #[test]
+    fn layout_config_round_trips_file_list_sorts() {
+        let json = r#"{
+            "version": "1",
+            "externalConnectionFiles": [],
+            "layout": {
+                "activityBarPosition": "left",
+                "sidebarPosition": "left",
+                "sidebarVisible": true,
+                "statusBarVisible": true,
+                "fileBrowserSort": { "key": "modified", "dir": "desc" },
+                "transferSort": { "key": "size", "dir": "asc" }
+            }
+        }"#;
+        let settings: AppSettings = serde_json::from_str(json).unwrap();
+        let layout = settings.layout.as_ref().unwrap();
+        assert_eq!(
+            layout.file_browser_sort,
+            Some(FileListSort {
+                key: FileSortKey::Modified,
+                dir: SortDirection::Desc,
+            })
+        );
+        assert_eq!(
+            layout.transfer_sort,
+            Some(FileListSort {
+                key: FileSortKey::Size,
+                dir: SortDirection::Asc,
+            })
+        );
+        let value = serde_json::to_value(&settings).unwrap();
+        assert_eq!(
+            value["layout"]["fileBrowserSort"],
+            serde_json::json!({ "key": "modified", "dir": "desc" })
+        );
+        assert_eq!(
+            value["layout"]["transferSort"],
+            serde_json::json!({ "key": "size", "dir": "asc" })
+        );
+
+        // Absent stays absent, so older settings files serialize unchanged.
+        let mut settings = settings;
+        let layout = settings.layout.as_mut().unwrap();
+        layout.file_browser_sort = None;
+        layout.transfer_sort = None;
+        let value = serde_json::to_value(&settings).unwrap();
+        assert!(value["layout"].get("fileBrowserSort").is_none());
+        assert!(value["layout"].get("transferSort").is_none());
+    }
+
+    #[test]
+    fn layout_config_drops_an_unreadable_file_list_sort() {
+        // A sort from a newer build (an unknown column) or a hand-edited file
+        // must not stop the settings from loading: the list falls back to Name.
+        let json = r#"{
+            "version": "1",
+            "externalConnectionFiles": [],
+            "layout": {
+                "activityBarPosition": "left",
+                "sidebarPosition": "left",
+                "sidebarVisible": true,
+                "statusBarVisible": true,
+                "fileBrowserSort": { "key": "owner", "dir": "asc" },
+                "transferSort": "size"
+            }
+        }"#;
+        let settings: AppSettings = serde_json::from_str(json).unwrap();
+        let layout = settings.layout.unwrap();
+        assert_eq!(layout.file_browser_sort, None);
+        assert_eq!(layout.transfer_sort, None);
     }
 
     #[test]

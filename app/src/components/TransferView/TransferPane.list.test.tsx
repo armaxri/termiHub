@@ -171,7 +171,9 @@ async function type(el: HTMLElement | null, value: string) {
 }
 
 beforeEach(() => {
-  useAppStore.setState((s) => ({ layoutConfig: { ...s.layoutConfig, showHiddenFiles: false } }));
+  useAppStore.setState((s) => ({
+    layoutConfig: { ...s.layoutConfig, showHiddenFiles: false, transferSort: undefined },
+  }));
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -210,6 +212,22 @@ describe("TransferPane list (#6643)", () => {
     );
     await click(q("transfer-pane-local-sort-modified"));
     expect(rowNames()).toEqual(["docs", "big.iso", "a.txt"]);
+  });
+
+  it("opens with the last sort used in a pane (#10180)", async () => {
+    await render(SMALL);
+    await click(q("transfer-pane-local-sort-size"));
+    await click(q("transfer-pane-local-sort-size"));
+    expect(useAppStore.getState().layoutConfig.transferSort).toEqual({ key: "size", dir: "desc" });
+
+    // The view closes and opens again: the pane starts where it was left.
+    act(() => root.unmount());
+    root = createRoot(container);
+    await render(SMALL);
+    expect(rowNames()).toEqual(["docs", "big.iso", "a.txt"]);
+    expect(q("transfer-pane-local-sort-size")?.getAttribute("aria-label")).toBe(
+      "Size, sorted descending"
+    );
   });
 
   it("filters by name and drops filtered rows from the selection", async () => {
