@@ -20,6 +20,10 @@
  * rejected password, a jump host that rejects the sign-in, a host key that was
  * not accepted and a host name that does not resolve.
  *
+ * #10271: the Docker and WSL pickers' failure and empty states: the runtime
+ * unreachable (Details open), no containers, no Compose services, an agent too
+ * old to list containers, and a WSL distribution list that could not be read.
+ *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts connectionEditorTypes --workers=1`.
  * The shots land in `test-results/screens/editor-types/`, named
  * `<state>--<window>--<theme>.png`, with `index.json` beside them.
@@ -185,9 +189,15 @@ type TestState =
   | "test-hop-auth-failed"
   | "test-host-key-rejected"
   | "test-host-not-found";
-type WslState = "wsl-no-distributions" | "wsl-distribution-missing";
+type WslState = "wsl-no-distributions" | "wsl-distribution-missing" | "wsl-list-unreadable";
 type SshState = "ssh-new" | "ssh-auth-open" | "ssh-agent-method";
-type DockerState = "docker-stopped-picked" | "docker-container-list";
+type DockerState =
+  | "docker-stopped-picked"
+  | "docker-container-list"
+  | "docker-runtime-unreachable"
+  | "docker-no-containers"
+  | "docker-no-services"
+  | "docker-agent-too-old";
 type TypeChangeState = "ssh-to-telnet" | "type-drop-note";
 type JumpSwitchState = "ssh-jump-host-switch" | "rdp-jump-host-switch" | "vnc-jump-host-switch";
 
@@ -210,6 +220,14 @@ const STATES: Record<
     "Edit a Docker connection to a stopped container: what happens when I connect?",
   "docker-container-list":
     "Pick the container from what Docker lists: which ones run, and which project are they in?",
+  "docker-runtime-unreachable":
+    "Pick a container while Docker is not running: what is wrong, and can I still go on?",
+  "docker-no-containers":
+    "Pick a container when Docker runs none: is the list broken, and what do I type?",
+  "docker-no-services":
+    "Pick a Compose service when there is none: what do I type, and in what form?",
+  "docker-agent-too-old":
+    "Pick a container on an agent too old to list them: why no list, and what now?",
   wsl: "Edit a WSL connection: distribution and starting directory.",
   ftp: "Edit an anonymous FTP connection.",
   vnc: "Edit a VNC connection.",
@@ -229,6 +247,8 @@ const STATES: Record<
     "Create a WSL connection on a computer with no distribution installed: what to do?",
   "wsl-distribution-missing":
     "Edit a WSL connection whose distribution was removed: is the saved one still visible?",
+  "wsl-list-unreadable":
+    "Edit a WSL connection when the distributions cannot be listed: why, and can I still go on?",
   "ssh-new": "Make my first SSH connection: what do I fill in?",
   "ssh-auth-open": "Which sign-in method does my server want?",
   "ssh-agent-method":
@@ -300,6 +320,63 @@ function typesWithWslDistros(distros: string[]): unknown[] {
   }
   return types;
 }
+
+/**
+ * The built-in types as `get_connection_types` sends them when the WSL list
+ * could not be read (#8848): the warning notice with `reason` in the backend's
+ * words (`list_unreadable_message` in `crates/core/src/backends/wsl_schema.rs`),
+ * and Distribution as a text field, so a working distribution is still typed.
+ */
+function typesWithWslUnreadable(reason: string): unknown[] {
+  const types = JSON.parse(
+    readFileSync(join(import.meta.dirname, "harness", "builtinConnectionTypes.json"), "utf8")
+  ) as TypeInfo[];
+  const fields = types.find((t) => t.typeId === "wsl")!.schema.groups[0].fields;
+  const at = fields.findIndex((f) => f.key === "distribution");
+  const notice = {
+    key: "distributionListUnreadable",
+    label: "",
+    description:
+      `termiHub couldn't list your WSL distributions: ${reason.replace(/\.$/, "")}. ` +
+      "Check that WSL works (run wsl --status), then refresh, or type the distribution's name.",
+    fieldType: { type: "notice", severity: "warning" },
+    required: false,
+    supportsEnvExpansion: false,
+    supportsTildeExpansion: false,
+  };
+  const distribution = {
+    ...fields[at],
+    fieldType: { type: "text" },
+    default: undefined,
+    placeholder: "e.g. Ubuntu",
+  };
+  fields.splice(at, 1, notice, distribution);
+  return types;
+}
+
+/** What the Docker engine says when its daemon is down (#10271). */
+const DOCKER_DOWN = {
+  code: "runtime_unavailable",
+  message:
+    "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?",
+};
+
+/** {@link SCENARIO}'s answers without its container list, for a spec's own (#10271). */
+function answersWithoutContainers(): Record<string, unknown> {
+  const { list_docker_containers: _listed, ...rest } = SCENARIO.answers!;
+  return rest;
+}
+
+/** The lab agent of the mock, and a Docker connection saved on it (#10271). */
+const AGENT_LAB = "agent-lab";
+const AGENT_DOCKER = {
+  id: "agent-def-docker",
+  name: "Lab web container",
+  sessionType: "docker",
+  config: { ...schemaDefaults("docker"), containerMode: "existing", existingContainer: "web" },
+  persistent: false,
+  folderId: null,
+};
 
 /** A WSL connection whose distribution is no longer installed (#6991). */
 const STALE_WSL_ROW = row("Old Ubuntu", "wsl", { distribution: "Ubuntu-22.04" });
@@ -654,6 +731,152 @@ for (const win of CAPTURE_WINDOWS) {
           .evaluate((el) => el.scrollIntoView({ block: "start" }));
         await restPointer(page);
         await CAPTURES.shoot(page, "wsl-distribution-missing", win, theme, EDITOR);
+      });
+
+      // #10271: an unreachable runtime (Auto: Docker or Podman) says so, the
+      // engine's words behind Details (open here); the name can still be typed.
+      test("Docker: the runtime unreachable", async ({ page }) => {
+        await boot(
+          page,
+          {
+            ...SCENARIO,
+            answers: answersWithoutContainers(),
+            rejects: { list_docker_containers: DOCKER_DOWN },
+          },
+          theme
+        );
+        await openEditor(page, ROWS["docker-existing"].id);
+        const field = page.locator(`${EDITOR} ${id("dynamic-field-existingContainer")}`);
+        const status = field.locator(id("field-existingContainer-status"));
+        await expect(status).toHaveText(
+          "Docker or Podman is not running. You can still type the container name or ID."
+        );
+        await expect(status).toHaveAttribute("data-state", "unavailable");
+        await expect(field.locator(id("field-existingContainer-status-line"))).toHaveClass(
+          /settings-form__hint--warning/
+        );
+        await expect(field.locator(id("field-existingContainer"))).toBeEditable();
+        await field.getByText("Details", { exact: true }).click();
+        await expect(field.locator(id("field-existingContainer-status-details"))).toHaveText(
+          DOCKER_DOWN.message
+        );
+        await expect(field.locator(id("field-existingContainer-status-details"))).toBeVisible();
+        await expect(field.locator(id("field-existingContainer-refresh"))).toBeVisible();
+        await field.evaluate((el) => {
+          (document.activeElement as HTMLElement | null)?.blur();
+          el.scrollIntoView({ block: "start" });
+        });
+        await restPointer(page);
+        await CAPTURES.shoot(page, "docker-runtime-unreachable", win, theme, EDITOR);
+      });
+
+      test("Docker: no containers", async ({ page }) => {
+        await boot(
+          page,
+          { ...SCENARIO, answers: { ...SCENARIO.answers, list_docker_containers: [] } },
+          theme
+        );
+        await openEditor(page, ROWS["docker-existing"].id);
+        const field = page.locator(`${EDITOR} ${id("dynamic-field-existingContainer")}`);
+        const status = field.locator(id("field-existingContainer-status"));
+        await expect(status).toHaveText("No containers found — type the container name or ID.");
+        await expect(status).toHaveAttribute("data-state", "empty");
+        await expect(field.locator(id("field-existingContainer"))).toHaveValue("shop-web-1");
+        await expect(field.locator(id("field-existingContainer-error"))).toHaveCount(0);
+        await field.evaluate((el) => el.scrollIntoView({ block: "start" }));
+        await restPointer(page);
+        await CAPTURES.shoot(page, "docker-no-containers", win, theme, EDITOR);
+      });
+
+      test("Docker: no Compose services", async ({ page }) => {
+        await boot(
+          page,
+          { ...SCENARIO, answers: { ...SCENARIO.answers, list_docker_containers: [] } },
+          theme
+        );
+        await openEditor(page, ROWS["docker-compose"].id);
+        const field = page.locator(`${EDITOR} ${id("dynamic-field-composeService")}`);
+        const status = field.locator(id("field-composeService-status"));
+        await expect(status).toHaveText(
+          "No Docker Compose services found — type the service as project/service."
+        );
+        await expect(status).toHaveAttribute("data-state", "empty");
+        await expect(field.locator(id("field-composeService"))).toHaveValue("shop/web");
+        await field.evaluate((el) => el.scrollIntoView({ block: "start" }));
+        await restPointer(page);
+        await CAPTURES.shoot(page, "docker-no-services", win, theme, EDITOR);
+      });
+
+      // An agent that predates container listing: no list, no Refresh, and
+      // the name is typed.
+      test("Docker: an agent too old to list containers", async ({ page }) => {
+        await boot(
+          page,
+          {
+            ...SCENARIO,
+            agentDefinitions: { [AGENT_LAB]: [AGENT_DOCKER] },
+            agentConnectionTypes: true,
+            answers: {
+              ...SCENARIO.answers,
+              list_agent_docker_containers: { supported: false, containers: [] },
+            },
+          },
+          theme
+        );
+        await store(page, "openAgentDefinitionEditorTab", AGENT_LAB, AGENT_DOCKER.id);
+        const field = page.locator(`${EDITOR} ${id("dynamic-field-existingContainer")}`);
+        const status = field.locator(id("field-existingContainer-status"));
+        await expect(status).toHaveText(
+          "This agent version cannot list containers — update the agent, or type the container name or ID."
+        );
+        await expect(status).toHaveAttribute("data-state", "unavailable");
+        await expect(field.locator(id("field-existingContainer-refresh"))).toHaveCount(0);
+        await expect(field.locator(id("field-existingContainer"))).toHaveValue("web");
+        await field.evaluate((el) => {
+          (document.activeElement as HTMLElement | null)?.blur();
+          el.scrollIntoView({ block: "start" });
+        });
+        await restPointer(page);
+        await CAPTURES.shoot(page, "docker-agent-too-old", win, theme, EDITOR);
+      });
+
+      // #8848: a list that could not be read names why, `wsl --status` as
+      // code, in the warning tone; the distribution is typed meanwhile.
+      test("WSL: the distribution list unreadable", async ({ page }) => {
+        await boot(
+          page,
+          {
+            ...SCENARIO,
+            answers: {
+              ...SCENARIO.answers,
+              get_connection_types: typesWithWslUnreadable("WSL isn't enabled."),
+            },
+          },
+          theme
+        );
+        await openEditor(page, ROWS.wsl.id);
+        const field = page.locator(`${EDITOR} ${id("dynamic-field-distribution")}`);
+        const status = field.locator(id("field-distribution-status"));
+        await expect(status).toHaveText(
+          "termiHub couldn't list your WSL distributions: WSL isn't enabled. Check that WSL " +
+            "works (run wsl --status), then refresh, or type the distribution's name."
+        );
+        await expect(status).toHaveAttribute("data-state", "unavailable");
+        await expect(status.locator("code")).toHaveText("wsl --status");
+        await expect(field.locator(id("field-distribution-status-line"))).toHaveClass(
+          /settings-form__hint--warning/
+        );
+        // The notice is the status line, not a second box of its own.
+        await expect(
+          page.locator(`${EDITOR} ${id("dynamic-field-distributionListUnreadable")}`)
+        ).toHaveCount(0);
+        const input = field.locator(id("field-distribution"));
+        await expect(input).toHaveValue("Ubuntu-24.04");
+        await expect(input).toBeEditable();
+        await expect(input).not.toHaveAttribute("aria-invalid", "true");
+        await field.evaluate((el) => el.scrollIntoView({ block: "start" }));
+        await restPointer(page);
+        await CAPTURES.shoot(page, "wsl-list-unreadable", win, theme, EDITOR);
       });
 
       // #7901: a new SSH connection, every field blank, nothing typed yet.
