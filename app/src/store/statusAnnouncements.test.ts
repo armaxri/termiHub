@@ -168,14 +168,14 @@ describe("background tab announcements (#6595)", () => {
   it("announces a background tab whose first connect fails (#10319)", () => {
     transition(["prod-db"], connecting(), failed("connection refused"));
     expect(spoken).toEqual([
-      { message: "prod-db could not connect (tab in pane 1).", politeness: "polite" },
+      { message: "prod-db could not connect (tab in pane 1).", politeness: "assertive" },
     ]);
   });
 
   it("announces a background tab refused sign-in on its first connect (#10319)", () => {
     transition(["ops-shell"], connecting(), authFailed());
     expect(spoken).toEqual([
-      { message: "ops-shell was refused sign-in (tab in group Ops).", politeness: "polite" },
+      { message: "ops-shell was refused sign-in (tab in group Ops).", politeness: "assertive" },
     ]);
   });
 
@@ -190,7 +190,7 @@ describe("background tab announcements (#6595)", () => {
     expect(spoken).toEqual([
       {
         message: "3 background tabs could not connect: prod-db, logs and ops-shell.",
-        politeness: "polite",
+        politeness: "assertive",
       },
     ]);
   });
@@ -223,14 +223,14 @@ describe("sessionEndOutcome (#6595)", () => {
     expect(sessionEndOutcome(connected(), connected())).toBeNull();
   });
 
-  it("speaks a first-connect failure and a refused sign-in politely (#10319)", () => {
+  it("speaks a first-connect failure and a refused sign-in assertively (#10319)", () => {
     expect(sessionEndOutcome(connecting(), failed("x"))).toEqual({
       verb: "could not connect",
-      politeness: "polite",
+      politeness: "assertive",
     });
     expect(sessionEndOutcome(connecting(), authFailed())).toEqual({
       verb: "was refused sign-in",
-      politeness: "polite",
+      politeness: "assertive",
     });
   });
 });

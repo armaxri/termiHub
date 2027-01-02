@@ -82,11 +82,12 @@ export function sessionEndOutcome(
 ): { verb: string; politeness: AnnouncementItem["politeness"] } | null {
   if (!before || before.status === after.status) return null;
   // A first connect that fails or is refused sign-in (#10319). Only failures
-  // are spoken, politely: a success or a user cancel says nothing.
+  // are spoken, assertively like every other failure: a success or a user
+  // cancel says nothing.
   if (before.status === "connecting") {
-    if (after.status === "failed") return { verb: "could not connect", politeness: "polite" };
+    if (after.status === "failed") return { verb: "could not connect", politeness: "assertive" };
     if (after.status === "authFailed") {
-      return { verb: "was refused sign-in", politeness: "polite" };
+      return { verb: "was refused sign-in", politeness: "assertive" };
     }
     return null;
   }
