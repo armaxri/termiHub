@@ -317,6 +317,21 @@
   color: var(--text-secondary);
 }
 
+/* Host names and addresses break only at label boundaries (#10078): the
+   BreakableHost helper offers a <wbr> after each "." and ":" and keeps each
+   label on one line, so "ae-12.core1.fra" never reads "ae-" / "12.core1.fr"
+   / "a". A very long token (a DKIM key) is not kept and still breaks anywhere
+   through the cell's overflow-wrap (#9811). A router's address sits on its
+   own line under the name, so the name gets the full width. */
+.network-panel__host-label {
+  white-space: nowrap;
+}
+
+.network-panel__router-name,
+.network-panel__router .network-panel__router-ip {
+  display: block;
+}
+
 /* Another user's socket's blank owner (#9211) reads the same: quiet, explained. */
 .network-panel__no-reply,
 .network-panel__hidden-owner {

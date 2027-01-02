@@ -53,7 +53,7 @@ const STATES = {
   "dns--idle":
     "A DNS lookup before a run: the name, record type and DNS server (system default), then Start.",
   "dns--results":
-    "A DNS lookup's records with their TTLs and the query time; a long AAAA and a DKIM token wrap, so every TTL and row '…' stays in view at 800x600 (#9811).",
+    "A DNS lookup's records with their TTLs and the query time; a long AAAA and a DKIM token wrap, so every TTL and row '…' stays in view at 800x600 (#9811); names break only at dots and colons (#10078).",
   "dns--error": "A DNS lookup that failed: the name does not exist.",
   "dns--no-records":
     "A DNS lookup whose name exists but has no record of the asked type (#8815): an empty answer with Try A / Try ANY.",
@@ -68,7 +68,7 @@ const STATES = {
   "traceroute--running":
     "A traceroute in progress: hop N of up to the limit with a bar, the hops so far, and Stop.",
   "traceroute--results":
-    "A finished traceroute: named and unnamed routers, a silent hop as No reply, and whether it reached the target.",
+    "A finished traceroute: named and unnamed routers, each name over its address and broken only at dots at 800x600 (#10078), a silent hop as No reply, and whether it reached the target.",
   "traceroute--no-reply": "A silent hop's No reply, focused: the note that silence is normal.",
   "traceroute--copied":
     "A finished traceroute after Copy (#7087): Copy beside Export flashes and confirms the copy.",
