@@ -12,8 +12,10 @@
  * `loading`, `large-file`, `large-reload`, `large-reload-dirty` (a file that
  * grew too large while the buffer has unsaved edits: the shared conflict with
  * the size caveat, #10111), `read-only` (the sudo route),
- * `read-only-copy`, `encoding`, `ftp`, `line-endings` and `stacked` (a lost
- * link, a deleted file, a failed save and an advisory at once, in their order).
+ * `read-only-copy`, `encoding`, `ftp`, `line-endings`, `save-pending` (a save
+ * tried with the session ended: the one link banner with Reconnect and save,
+ * #10112) and `stacked` (a lost link with a pending save, a deleted file and
+ * an advisory at once, in their order).
  * `?theme=` is `dark`
  * (default) or `light`. Audited by tests/visual/remoteEditorSafety.spec.ts.
  */
@@ -68,11 +70,14 @@ const noop = (): void => {};
 function Frame({
   link,
   lost = false,
+  savePending = false,
   children,
 }: {
   link: RemoteLink;
   /** The live session is lost for good (#9004): Start new shell, not Reconnect. */
   lost?: boolean;
+  /** A save did not happen because the link is down (#10112). */
+  savePending?: boolean;
   children?: React.ReactNode;
 }) {
   const down = link !== "up";
@@ -101,6 +106,8 @@ function Frame({
         onSaveLocalCopy={noop}
         onReconnect={link === "reconnecting" || lost ? null : noop}
         onStartNewShell={lost ? noop : null}
+        savePendingFile={savePending ? FILE : null}
+        onReconnectAndSave={noop}
       />
       {children}
       <pre className="file-editor__editor-container" style={{ margin: 0, padding: 12 }}>
@@ -188,23 +195,13 @@ function SharedState(): React.ReactElement | null {
   }
   if (state === "stacked") {
     return (
-      <Frame link="ended">
+      <Frame link="ended" savePending>
         <FileGoneBanner
           fileName={FILE}
           host={HOST}
           onRecreate={noop}
           onSaveCopy={noop}
           onClose={noop}
-        />
-        <SaveErrorBanner
-          failure={describeEditorFailure("save", FILE, new Error("channel closed"), {
-            remote: true,
-            link: "ended",
-            host: HOST,
-          })}
-          onReconnect={noop}
-          onSaveLocalCopy={noop}
-          onDismiss={noop}
         />
         <EditorAdvisoryNotice advisory={ADVISORIES["read-only"]} onDismiss={noop} />
       </Frame>
@@ -316,6 +313,7 @@ function Gallery(): React.ReactElement {
       </Frame>
     );
   }
+  if (state === "save-pending") return <Frame link="ended" savePending />;
   if (state === "session-lost") return <Frame link="ended" lost />;
   return <Frame link={state === "ended" ? "ended" : "reconnecting"} />;
 }

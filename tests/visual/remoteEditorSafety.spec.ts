@@ -8,7 +8,8 @@
  * other states on the shared EmptyState card and PaneNotice (#8665): loading,
  * the large-file guard, grew too large (clean, and with unsaved edits as the
  * shared conflict, #10111), read-only (sudo and copy routes),
- * encoding, FTP, line endings and several notices stacked in order. The
+ * encoding, FTP, line endings, a save tried while the session ended (one
+ * banner, one Reconnect and save, #10112) and several notices stacked in order. The
  * layout is audited and a screenshot of each lands in
  * `test-results/screens/remote-editor-safety/`.
  *
@@ -179,13 +180,24 @@ const STATES = [
     text: ["This file mixes LF and CRLF line endings.", "every line ending as CRLF"],
   },
   {
-    state: "stacked",
-    shows: id("file-editor-save-error"),
-    // Link, then the file's state, then the error, then one advisory (#8665).
+    state: "save-pending",
+    shows: id("file-editor-link-banner"),
+    // A save with the link down is the link banner's, not a second banner (#10112).
     text: [
-      "The connection to build.example.com was lost.",
+      "Session ended",
+      "Couldn't save build.example.com.conf: the connection was lost.",
+      "Your changes are kept here.",
+      "Reconnect and save",
+      "Save a copy on this computer…",
+    ],
+  },
+  {
+    state: "stacked",
+    shows: id("file-editor-link-banner"),
+    // Link (with the pending save), then the file's state, then one advisory (#8665, #10112).
+    text: [
+      "Couldn't save build.example.com.conf: the connection was lost.",
       "was deleted or moved",
-      "Couldn't save build.example.com.conf",
       "This file is read-only",
     ],
   },
@@ -267,12 +279,21 @@ for (const viewport of WINDOWS) {
           expect(tone.text).toBe(tone.textPrimary);
         }
 
+        if (state === "save-pending" || state === "stacked") {
+          // One banner for one lost connection: one primary, one local copy (#10112).
+          await expect(page.locator(id("file-editor-save-error"))).toHaveCount(0);
+          await expect(page.locator(id("file-editor-link-reconnect"))).toHaveClass(/primary/);
+          await expect(
+            page.locator(`${id("file-editor-link-banner")} .ui-btn--primary`)
+          ).toHaveCount(1);
+          await expect(frame.getByText("Save a copy on this computer…")).toHaveCount(1);
+          await expect(frame).not.toContainText("Reconnect and retry");
+        }
         if (state === "stacked") {
           // The notices stack in the editor's column, in their order, none overlapping.
           const order = [
             "file-editor-link-banner",
             "file-editor-gone-banner",
-            "file-editor-save-error",
             "file-editor-readonly-banner",
           ];
           let bottom = 0;

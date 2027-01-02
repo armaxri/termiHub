@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import { act } from "react";
+import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { withTooltip } from "@/test/tooltip";
 import { EditorLinkBanner } from "./EditorLinkBanner";
@@ -168,5 +168,76 @@ describe("EditorLinkBanner session lost for good (#9004)", () => {
     );
     const banner = container.querySelector("[data-testid='file-editor-link-banner']");
     expect(banner?.textContent).not.toMatch(/Reconnect/);
+  });
+});
+
+describe("EditorLinkBanner save pending (#10112)", () => {
+  function renderPending(
+    link: "reconnecting" | "failed" | "ended",
+    extra: Partial<React.ComponentProps<typeof EditorLinkBanner>> = {}
+  ) {
+    act(() =>
+      root.render(
+        withTooltip(
+          <EditorLinkBanner
+            link={link}
+            host="box"
+            dirty
+            onSaveLocalCopy={() => {}}
+            savePendingFile="app.conf"
+            {...extra}
+          />
+        )
+      )
+    );
+    return container.querySelector<HTMLElement>("[data-testid='file-editor-link-banner']");
+  }
+
+  it.each([
+    ["ended", "Reconnect and save"],
+    ["failed", "Retry and save"],
+  ] as const)(
+    "says the save did not happen and offers one primary that reconnects and saves (%s)",
+    (link, label) => {
+      const onReconnect = vi.fn();
+      const onReconnectAndSave = vi.fn();
+      const banner = renderPending(link, { onReconnect, onReconnectAndSave });
+      expect(banner?.textContent).toContain(
+        "Couldn't save app.conf: the connection was lost. Your changes are kept here."
+      );
+      const primaries = banner?.querySelectorAll(".ui-btn--primary");
+      expect(primaries?.length).toBe(1);
+      const btn = container.querySelector<HTMLButtonElement>(
+        "[data-testid='file-editor-link-reconnect']"
+      );
+      expect(btn?.textContent).toBe(label);
+      expect(btn?.className).toMatch(/primary/);
+      act(() => btn?.click());
+      expect(onReconnectAndSave).toHaveBeenCalledTimes(1);
+      expect(onReconnect).not.toHaveBeenCalled();
+      // One local copy, from this banner.
+      expect(
+        container.querySelectorAll("[data-testid='file-editor-link-save-local']")
+      ).toHaveLength(1);
+    }
+  );
+
+  it("says the save waits for the reconnect that runs", () => {
+    const banner = renderPending("reconnecting");
+    expect(banner?.textContent).toContain("Couldn't save app.conf: the connection was lost.");
+    expect(banner?.textContent).toContain("It saves once the connection is back.");
+    expect(container.querySelector("[data-testid='file-editor-link-reconnect']")).toBeNull();
+  });
+
+  it("keeps Start new shell as the way back for a session lost for good", () => {
+    const banner = renderPending("ended", {
+      onReconnect: vi.fn(),
+      onReconnectAndSave: vi.fn(),
+      onStartNewShell: vi.fn(),
+    });
+    expect(banner?.textContent).toContain("Couldn't save app.conf");
+    expect(banner?.textContent).toContain("Start a new shell to save.");
+    expect(container.querySelector("[data-testid='file-editor-link-reconnect']")).toBeNull();
+    expect(container.querySelector("[data-testid='file-editor-link-new-shell']")).not.toBeNull();
   });
 });
