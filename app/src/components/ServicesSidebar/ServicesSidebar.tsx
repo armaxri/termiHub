@@ -68,6 +68,7 @@ import {
 import { useFileServerActions } from "./useFileServerActions";
 import { useServiceEntries } from "./useServiceEntries";
 import { useServiceFolderUi } from "./useServiceFolderUi";
+import { useServiceReveal } from "./useServiceReveal";
 import { SERVICE_FOLDER_DRAG_TYPE, useServiceFolders } from "./useServiceFolders";
 import { useServicesStopAll } from "./useServicesStopAll";
 import { SERVICE_REORDER_TYPE, useServiceTree } from "./useServiceTree";
@@ -268,6 +269,19 @@ export function ServicesSidebar() {
       if (row.type === "service") tree.move(row, delta);
     },
     select: listSelection.select,
+  });
+  // `showService` (#10148): the status-bar chip shows the service that needs a look.
+  useServiceReveal({
+    entries,
+    rows,
+    closed,
+    toggleGroup,
+    folderTree,
+    clearFilters: () => {
+      setQuery("");
+      setOnly(null);
+    },
+    focusRow: nav.focusRow,
   });
 
   const noConnection = !context.connections.some(({ config }) => config.type === "ssh");
