@@ -301,3 +301,49 @@ describe("agent-outdated wording (#7127)", () => {
     expect(`${result.title} ${result.message}`).not.toMatch(/deploy|reinstall/i);
   });
 });
+
+// #10131: an agent's own sign-in method words a rejected sign-in as a terminal
+// on that host does.
+describe("classifyAgentError — the agent's sign-in method (#10131)", () => {
+  const rejected = (authFailure?: unknown) => ({
+    code: "auth_failed",
+    message: "Authentication failed",
+    ...(authFailure ? { details: { authFailure } } : {}),
+  });
+
+  it("heads a refused key and hints the method's fix", () => {
+    const key = classifyAgentError(rejected(), { authMethod: "key", keyPath: "~/.ssh/id_rsa" });
+    expect(key.title).toBe("Key not accepted");
+    expect(key.authMethod).toBe("key");
+    const password = classifyAgentError(rejected(), { authMethod: "password" });
+    expect(password.title).toBe("Sign-in rejected");
+    expect(password.message).toBe(
+      "The server rejected the sign-in. Check the user name and password."
+    );
+  });
+
+  it("names the key a wrong passphrase does not unlock", () => {
+    const result = classifyAgentError(
+      rejected({ reason: "passphraseWrong", acceptedMethods: [] }),
+      {
+        authMethod: "key",
+        keyPath: "~/.ssh/id_rsa",
+      }
+    );
+    expect(result.kind).toBe("auth-passphrase");
+    expect(result.title).toBe("Wrong passphrase");
+    expect(result.message).toBe(
+      "The passphrase doesn't unlock the key id_rsa. Enter the key's passphrase again."
+    );
+  });
+
+  it("heads a refused method by the agent's method", () => {
+    const result = classifyAgentError(
+      rejected({ reason: "methodNotOffered", acceptedMethods: [] }),
+      {
+        authMethod: "password",
+      }
+    );
+    expect(result.title).toBe("This server doesn't accept password sign-in");
+  });
+});

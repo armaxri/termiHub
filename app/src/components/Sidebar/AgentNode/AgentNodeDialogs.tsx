@@ -67,6 +67,7 @@ export function AgentNodeDialogs({
     errorDialogOpen,
     setErrorDialogOpen,
     handleConnect,
+    handleSignInAgain,
     handleSetupFromError,
     handleForceReconnect,
   } = connection;
@@ -151,6 +152,7 @@ export function AgentNodeDialogs({
         onReviewKey={() => void handleConnect()}
         onNetworkStep={handleNetworkStep}
         onSshAgentSetup={handleSshAgentSetup}
+        onSignInAgain={() => void handleSignInAgain()}
       />
     </>
   );

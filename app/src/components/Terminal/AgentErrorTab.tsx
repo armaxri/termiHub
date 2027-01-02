@@ -3,7 +3,8 @@ import { useAppStore } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useAgentListLoad } from "@/store/agentListLoad";
 import { ConnectProgress } from "@/components/ui/ConnectProgress";
-import { DetailsList, DetailsRow } from "@/components/ui";
+import { Button, DetailsList, DetailsRow } from "@/components/ui";
+import { agentFailureStepLabel, agentFailureSteps } from "@/components/Sidebar/agentFailureReason";
 import { AgentErrorMeta } from "@/types/terminal";
 import { connectAgentWithCredentials } from "@/utils/connectAgent";
 import { classifyAgentError, type ClassifiedAgentError } from "@/utils/classifyAgentError";
@@ -75,24 +76,30 @@ function AgentUnavailableTab({ tabId, meta, isVisible }: AgentErrorTabProps) {
   const cause = agentErrorTabCause(meta, view, listLoad, lastAttempt);
   const host = agentHostOf(view, meta.agentId);
 
-  const handleRetry = useCallback(async () => {
-    if (!agent) return;
-    setStartedAt(clock.now());
-    setAttempting(true);
-    setLastAttempt(null);
-    try {
-      const connected = await connectAgentWithCredentials(agent, {
-        requestPassword,
-        connectRemoteAgent,
-      });
-      if (connected) resolveAgentErrorTabs(meta.agentId);
-    } catch (err) {
-      setLastAttempt(classifyAgentError(err));
-    } finally {
-      // The attempt has settled: the screen follows the agent from here (#9386).
-      setAttempting(false);
-    }
-  }, [agent, meta.agentId, connectRemoteAgent, requestPassword, resolveAgentErrorTabs]);
+  // `reenter`: Sign in again… asks for the password or passphrase even when
+  // one is saved (#10131).
+  const handleRetry = useCallback(
+    async (reenter = false) => {
+      if (!agent) return;
+      setStartedAt(clock.now());
+      setAttempting(true);
+      setLastAttempt(null);
+      try {
+        const connected = await connectAgentWithCredentials(agent, {
+          requestPassword,
+          connectRemoteAgent,
+          ...(reenter ? { reenter } : {}),
+        });
+        if (connected) resolveAgentErrorTabs(meta.agentId);
+      } catch (err) {
+        setLastAttempt(classifyAgentError(err, agent.config));
+      } finally {
+        // The attempt has settled: the screen follows the agent from here (#9386).
+        setAttempting(false);
+      }
+    },
+    [agent, meta.agentId, connectRemoteAgent, requestPassword, resolveAgentErrorTabs]
+  );
 
   const handleClose = useCallback(() => {
     const leaf = findLeafByTab(getLayoutRenderTree(), tabId);
@@ -134,6 +141,10 @@ function AgentUnavailableTab({ tabId, meta, isVisible }: AgentErrorTabProps) {
   const heading = agentErrorTabHeading(cause);
   const reason = agentErrorTabReason(cause, meta, host);
   const canRetry = agentErrorTabCanRetry(cause) && agent !== undefined;
+  // A secret typed wrong is typed again first, as on the agent's row; Retry,
+  // which would send the same one, is secondary then (#10131).
+  const signInAgain =
+    canRetry && failedError !== null && agentFailureSteps(failedError).includes("sign-in-again");
   return (
     <div className={rootClass(isVisible)} data-testid="agent-error-tab">
       <ConnectProgress
@@ -148,6 +159,19 @@ function AgentUnavailableTab({ tabId, meta, isVisible }: AgentErrorTabProps) {
         actions={
           <ConnectFailureActions
             onRetry={canRetry ? () => void handleRetry() : undefined}
+            retrySecondary={signInAgain}
+            lead={
+              signInAgain && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => void handleRetry(true)}
+                  data-testid="agent-error-sign-in-again-btn"
+                >
+                  {agentFailureStepLabel("sign-in-again")}
+                </Button>
+              )
+            }
             onEdit={canRetry ? handleEdit : undefined}
             editLabel={t("agent.action.edit")}
             onClose={handleClose}

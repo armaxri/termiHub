@@ -14,11 +14,14 @@ import { AgentErrorTab } from "./AgentErrorTab";
 
 // The credential plumbing has its own tests; here the attempt goes straight
 // to the store's connect, as it does for an agent with a key.
+// Each attempt's `reenter` is kept, so Sign in again… can be told from Retry.
+const attempts = vi.hoisted(() => [] as { reenter?: boolean }[]);
 vi.mock("@/utils/connectAgent", () => ({
   connectAgentWithCredentials: async (
     agent: { id: string },
-    deps: { connectRemoteAgent: (id: string) => Promise<void> }
+    deps: { connectRemoteAgent: (id: string) => Promise<void>; reenter?: boolean }
   ) => {
+    attempts.push({ reenter: deps.reenter });
     await deps.connectRemoteAgent(agent.id);
     return true;
   },
@@ -34,7 +37,7 @@ const META: AgentErrorMeta = {
 
 function agentsView(
   connectionState: string,
-  options: { lastError?: string; defs?: string[] } = {}
+  options: { lastError?: string; defs?: string[]; authMethod?: string } = {}
 ): AgentsView {
   return {
     ...EMPTY_AGENTS_VIEW,
@@ -42,7 +45,12 @@ function agentsView(
       {
         id: "agent-1",
         name: "Build box",
-        config: { host: "agent-down.example.com", port: 22, username: "u", authMethod: "key" },
+        config: {
+          host: "agent-down.example.com",
+          port: 22,
+          username: "u",
+          authMethod: options.authMethod ?? "key",
+        },
         connectionState,
         lastError: options.lastError ?? null,
       } as never,
@@ -57,6 +65,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  attempts.length = 0;
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -157,5 +166,43 @@ describe("AgentErrorTab — the shared connect-failure screen (#9386)", () => {
     expect(container.textContent).not.toContain("[object Object]");
     // The attempt settled: Retry is back.
     expect(byTestId("agent-error-reconnect-btn")).not.toBeNull();
+  });
+});
+
+// #10131: a rejected password is typed again from the tab, first.
+describe("AgentErrorTab — a rejected sign-in (#10131)", () => {
+  it("leads with Sign in again…, which asks again, with Retry secondary", async () => {
+    setAgentsViewForTest(
+      agentsView("disconnected", {
+        lastError: "[thub-code:auth_failed] Authentication failed",
+        authMethod: "password",
+      })
+    );
+    useAppStore.setState({ connectRemoteAgent: vi.fn(() => Promise.resolve()) } as never);
+    await render();
+    expect(byTestId("agent-error-cause")?.textContent).toContain("Sign-in rejected");
+    const signIn = byTestId("agent-error-sign-in-again-btn");
+    expect(signIn?.textContent).toBe("Sign in again…");
+    const actions = [...container.querySelectorAll("[data-testid^='agent-error-']")].map((el) =>
+      el.getAttribute("data-testid")
+    );
+    expect(actions.indexOf("agent-error-sign-in-again-btn")).toBeLessThan(
+      actions.indexOf("agent-error-reconnect-btn")
+    );
+    await act(async () => {
+      signIn!.click();
+    });
+    expect(attempts).toEqual([{ reenter: true }]);
+  });
+
+  it("offers no Sign in again… for a key the server refused", async () => {
+    setAgentsViewForTest(
+      agentsView("disconnected", { lastError: "[thub-code:auth_failed] Authentication failed" })
+    );
+    await render();
+    expect(byTestId("agent-error-cause")?.textContent).toContain("Key not accepted");
+    expect(byTestId("agent-error-sign-in-again-btn")).toBeNull();
+    await clickRetry();
+    expect(attempts).toEqual([{ reenter: undefined }]);
   });
 });

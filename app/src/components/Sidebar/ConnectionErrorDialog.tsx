@@ -45,6 +45,8 @@ interface ConnectionErrorDialogProps {
   onNetworkStep?: (tool: "ping" | "dns-lookup") => void;
   /** Open the shell tab that sets up this computer's ssh-agent (#9467). */
   onSshAgentSetup?: () => void;
+  /** Ask for the password or passphrase again and connect (#10131). */
+  onSignInAgain?: () => void;
 }
 
 /**
@@ -79,8 +81,10 @@ export function ConnectionErrorDialog({
   host,
   onNetworkStep,
   onSshAgentSetup,
+  onSignInAgain,
 }: ConnectionErrorDialogProps) {
   const setupRef = useRef<HTMLButtonElement>(null);
+  const signInRef = useRef<HTMLButtonElement>(null);
   const editRef = useRef<HTMLButtonElement>(null);
   if (!error) return null;
 
@@ -101,6 +105,8 @@ export function ConnectionErrorDialog({
   const steps = agentFailureSteps(error);
   const showReviewKey = steps.includes("review-key") && Boolean(onReviewKey);
   const showEdit = steps.includes("edit") && Boolean(onEditConnection);
+  // A secret typed wrong is typed again first, as on the row (#10131).
+  const showSignInAgain = steps.includes("sign-in-again") && Boolean(onSignInAgain);
   // This computer's ssh-agent is set up first, as on the row (#9467).
   const showSshAgentSetup = steps.includes("ssh-agent-setup") && Boolean(onSshAgentSetup);
   // A host that is not there is pinged or looked up next (#6833).
@@ -118,6 +124,7 @@ export function ConnectionErrorDialog({
     !showForceReconnect &&
     !showReviewKey &&
     !showSshAgentSetup &&
+    !showSignInAgain &&
     !hostKeyRevoked;
   // A hint's command (the ssh-agent start command) shows to copy, as on a tab.
   const command = error.hint?.command;
@@ -128,7 +135,13 @@ export function ConnectionErrorDialog({
       onOpenChange={onOpenChange}
       dismissTransientToasts
       initialFocusRef={
-        showSetupAgent || showSshAgentSetup ? setupRef : editPrimary ? editRef : undefined
+        showSetupAgent || showSshAgentSetup
+          ? setupRef
+          : showSignInAgain
+            ? signInRef
+            : editPrimary
+              ? editRef
+              : undefined
       }
       title={
         <span className="connection-error-dialog__title-row">
@@ -211,6 +224,18 @@ export function ConnectionErrorDialog({
               data-testid="connection-error-ssh-agent-setup"
             >
               {agentFailureStepLabel("ssh-agent-setup")}
+            </Button>
+          ) : showSignInAgain ? (
+            <Button
+              ref={signInRef}
+              variant="primary"
+              onClick={() => {
+                onOpenChange(false);
+                onSignInAgain?.();
+              }}
+              data-testid="connection-error-sign-in-again"
+            >
+              {agentFailureStepLabel("sign-in-again")}
             </Button>
           ) : showForceReconnect ? (
             <Button

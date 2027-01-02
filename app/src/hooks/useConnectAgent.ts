@@ -94,7 +94,8 @@ export function useConnectAgentDefinition(): (
           toast.failure({
             id: connectFailureToastId(agent.id),
             title: connectFailureTitle(agent.name),
-            reason: agentFailureReason(classifyAgentError(err), agent.config.host).text,
+            reason: agentFailureReason(classifyAgentError(err, agent.config), agent.config.host)
+              .text,
             retry: () => void attempt(),
             retryTestId: `agent-connect-retry-${agent.id}`,
             link: {

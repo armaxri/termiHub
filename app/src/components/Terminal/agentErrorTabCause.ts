@@ -49,7 +49,9 @@ export function agentErrorTabCause(
     }
     return { kind: "definition-missing" };
   }
-  const error = lastAttempt ?? (agent.lastError ? classifyAgentError(agent.lastError) : null);
+  // Worded by how the agent signs in, as its row words it (#10131).
+  const error =
+    lastAttempt ?? (agent.lastError ? classifyAgentError(agent.lastError, agent.config) : null);
   return { kind: "not-connected", error };
 }
 
