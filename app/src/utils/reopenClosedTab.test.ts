@@ -21,10 +21,11 @@ import { layoutState } from "@/test/layoutState";
 import { getAllLeaves } from "@/utils/panelTree";
 import { CONTEXT_COMMANDS } from "@/services/contextCommands";
 import { toast } from "@/components/ui";
-import { hasClosedTab, resetClosedTabs } from "@/utils/closedTabStack";
+import { cannotReopenReason, hasClosedTab, resetClosedTabs } from "@/utils/closedTabStack";
 import { reopenLastClosedTab, resetReopenToastBatch, showReopenToast } from "@/utils/reopenTab";
 import { reopenClosedTab, reopenPayloadForTab } from "@/utils/closedTabStack";
 import type { TerminalTab } from "@/types/terminal";
+import { getActionAccelerator } from "@/services/keybindings";
 
 const store = () => useAppStore.getState();
 const leaves = () => getAllLeaves(layoutState().rootPanel);
@@ -186,12 +187,77 @@ describe("reopen closed tab (#9149)", () => {
       store().openScratchEditorTab("Output", "output.txt", "captured");
       close(tabTitled("Output").id);
       expect(reopenLastClosedTab()).toBe(false);
-      expect(info).toHaveBeenCalledWith("“Output” can't be reopened", expect.anything());
+      // It says why, and what the next press brings back (#10178).
+      expect(info).toHaveBeenCalledWith(
+        "“Output” can't be reopened: it had no file to open again",
+        expect.objectContaining({
+          testId: "reopen-tab-unavailable",
+          description: `Press ${getActionAccelerator("reopen-closed-tab")} again to reopen “older”`,
+        })
+      );
       expect(allTabs().some((t) => t.title === "older")).toBe(false);
       // The next Reopen takes the one before.
       CONTEXT_COMMANDS["reopen-closed-tab"].run();
       expect(allTabs().some((t) => t.title === "older")).toBe(true);
       info.mockRestore();
     });
+  });
+});
+
+// #10178: the "can't be reopened" toast says why the tab did not come back,
+// and what the next press brings back, so reopen does not look broken.
+describe("the can't-reopen toast gives the reason and the next step (#10178)", () => {
+  beforeEach(() => {
+    useAppStore.setState(useAppStore.getInitialState());
+    resetClosedTabs();
+    resetReopenToastBatch();
+  });
+
+  const unreopenable = (tab: Partial<TerminalTab> & Pick<TerminalTab, "contentType">) => ({
+    title: "x",
+    connectionType: "local" as const,
+    config: { type: "local", config: {} },
+    ...tab,
+  });
+
+  it("says why per kind: no file, a gone session, or nothing to open again", () => {
+    const scratch = unreopenable({
+      contentType: "editor",
+      editorMeta: { filePath: "", isRemote: false, scratch: true },
+    });
+    expect(cannotReopenReason(scratch)).toBe("it had no file to open again");
+    const orphanRemote = unreopenable({
+      contentType: "editor",
+      editorMeta: { filePath: "/srv/a.txt", isRemote: true },
+    });
+    expect(cannotReopenReason(orphanRemote)).toBe("the session its file came from is gone");
+    expect(cannotReopenReason(unreopenable({ contentType: "connection-editor" }))).toBe(
+      "it holds nothing to open again"
+    );
+  });
+
+  it("names no next step when no older closed tab is left", () => {
+    const info = vi.spyOn(toast, "info");
+    store().openScratchEditorTab("Output", "output.txt", "captured");
+    close(tabTitled("Output").id);
+    reopenLastClosedTab();
+    expect(info).toHaveBeenCalledWith(
+      "“Output” can't be reopened: it had no file to open again",
+      expect.objectContaining({ testId: "reopen-tab-unavailable", description: undefined })
+    );
+    info.mockRestore();
+  });
+
+  it("keeps the toast's id and lifetime: no action, the info default", () => {
+    const info = vi.spyOn(toast, "info");
+    close(open("older"));
+    store().openScratchEditorTab("Output", "output.txt", "captured");
+    close(tabTitled("Output").id);
+    reopenLastClosedTab();
+    const opts = info.mock.lastCall![1]!;
+    expect(opts.action).toBeUndefined();
+    expect(opts.duration).toBeUndefined();
+    expect(opts.id).toBeUndefined();
+    info.mockRestore();
   });
 });

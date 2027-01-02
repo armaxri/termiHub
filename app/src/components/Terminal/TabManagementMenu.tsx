@@ -274,7 +274,7 @@ const ReopenIcon = commandIcon("reopen-closed-tab");
  * remembered, with its shortcut, doing what the shortcut does. It names the
  * tab that comes back, "Reopen “build”", as the empty panel's button does, and
  * while that tab cannot come back it stays in place, greyed with the reason
- * (#10159), rather than offering a click that only says so. The group is
+ * shown under its label (#10159, #10178), rather than offering a click that only says so. The group is
  * always last, and ends with its close rows (#9752): the menu's last row is a
  * close, and Reopen is never one slip below "Close all".
  */
@@ -289,16 +289,20 @@ export function TabManagementClose({
   "onClose" | "onCloseOthers" | "onCloseToRight" | "onCloseAll" | "keepsPinned"
 >) {
   const newestClosed = useNewestClosedTab();
+  const reopenOffReason = reopenUnavailableReason(newestClosed);
   return (
     <>
       {newestClosed && (
         <MenuItem
           onSelect={() => reopenClosedTab()}
-          disabledReason={reopenUnavailableReason(newestClosed)}
+          disabledReason={reopenOffReason}
+          // Shown under the label, as other off rows do (#10178).
+          description={reopenOffReason ?? undefined}
           shortcut={getActionAccelerator("reopen-closed-tab")}
           data-testid="tab-context-reopen-closed"
+          // The icon prop keeps it beside the label, not over the reason line.
+          icon={<ReopenIcon size={ICON_SIZE.sm} />}
         >
-          <ReopenIcon size={ICON_SIZE.sm} />{" "}
           <TruncatedText className="tab-menu__reopen-name">
             {reopenTabLabel(newestClosed.title)}
           </TruncatedText>

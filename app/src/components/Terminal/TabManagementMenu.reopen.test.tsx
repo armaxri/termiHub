@@ -119,7 +119,11 @@ describe("tab menu Reopen when the newest close cannot come back (#10159)", () =
     expect(item.getAttribute("aria-disabled")).toBe("true");
     expect(item.hasAttribute("data-off-reason")).toBe(true);
     expect(item.querySelector(".ui-menu__off-reason")?.textContent).toBe(
-      "“Output” can't be reopened"
+      "“Output” can't be reopened: it had no file to open again"
+    );
+    // The reason is shown under the label, not only spoken (#10178).
+    expect(item.querySelector(".ui-menu__description")?.textContent).toBe(
+      "“Output” can't be reopened: it had no file to open again"
     );
     act(() => item.click());
     expect(reopen).not.toHaveBeenCalled();

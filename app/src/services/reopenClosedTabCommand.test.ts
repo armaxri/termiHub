@@ -93,17 +93,22 @@ describe("Reopen closed tab command (#10159)", () => {
     closeBuild();
     closeUnreopenable("Output");
     expect(command().isAvailable()).toBe(false);
-    expect(command().unavailableReason).toBe("“Output” can't be reopened");
+    expect(command().unavailableReason).toBe(
+      "“Output” can't be reopened: it had no file to open again"
+    );
     const cmd = paletteCommand();
     expect(cmd.available).toBe(false);
-    expect(cmd.unavailableReason).toBe("“Output” can't be reopened");
+    expect(cmd.unavailableReason).toBe("“Output” can't be reopened: it had no file to open again");
   });
 
   it("keeps its key's answer: says so, then the next press takes the one before", () => {
     closeBuild();
     closeUnreopenable("Output");
     runBoundCommand("reopen-closed-tab");
-    expect(info).toHaveBeenCalledWith("“Output” can't be reopened", expect.anything());
+    expect(info).toHaveBeenCalledWith(
+      "“Output” can't be reopened: it had no file to open again",
+      expect.anything()
+    );
     expect(peekClosedTab()).toMatchObject({ title: "build" });
     expect(command().isAvailable()).toBe(true);
   });
