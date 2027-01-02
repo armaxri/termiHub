@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { hostKeyChanges, knownHostsHoldsOldKey, knownHostsRemoveCommand } from "./hostKeyChanges";
+import {
+  certificateChanges,
+  hostKeyChanges,
+  knownHostsHoldsOldKey,
+  knownHostsRemoveCommand,
+} from "./hostKeyChanges";
 
 const base = { changed: true, key_type: "ssh-ed25519" };
 
@@ -137,5 +142,31 @@ describe("knownHostsRemoveCommand (#7819)", () => {
   it("quotes a host a shell would expand", () => {
     expect(knownHostsRemoveCommand("a b", 22)).toBe("ssh-keygen -R 'a b'");
     expect(knownHostsRemoveCommand("it's", 22)).toBe("ssh-keygen -R 'it'\\''s'");
+  });
+});
+
+describe("certificateChanges (#10125)", () => {
+  const fingerprint = "sha256:AA:BB";
+
+  it("says nothing on first contact", () => {
+    expect(certificateChanges({ changed: false, fingerprint })).toEqual([]);
+  });
+
+  it("names the different fingerprint, with or without a recorded prior", () => {
+    const line = "The fingerprint is different from the certificate trusted before.";
+    expect(certificateChanges({ changed: true, fingerprint })).toEqual([line]);
+    expect(
+      certificateChanges({ changed: true, fingerprint, previous_fingerprints: ["sha256:CC"] })
+    ).toEqual([line]);
+  });
+
+  it("says it matches none when several certificates were trusted before", () => {
+    expect(
+      certificateChanges({
+        changed: true,
+        fingerprint,
+        previous_fingerprints: ["sha256:CC", "sha256:DD"],
+      })
+    ).toEqual(["The fingerprint matches none of the certificates trusted before."]);
   });
 });
