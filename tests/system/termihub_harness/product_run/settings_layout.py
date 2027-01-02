@@ -69,8 +69,6 @@ HINTS: dict[str, tuple[str, ...]] = {
         "settings-default-shell-integration-hint",
         "settings-syntax-highlighting-enabled-hint",
     ),
-    # Moved off the Terminal page by #6548.
-    "editor": ("settings-ask-open-saved-file-in-tab-hint",),
     # The remaining pages of #5900.
     "accessibility": ("settings-screen-reader-mode-hint",),
     "safety-prompts": (

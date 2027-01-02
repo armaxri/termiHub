@@ -24,10 +24,11 @@ fn a_fresh_store_snapshots_the_default_document() {
     // #5844: the close-confirm choice is unset, i.e. the default "always".
     assert!(snap.get("closeLiveSessionConfirm").is_none());
     assert_eq!(snap["confirmCloseAttachedTab"], json!(true));
-    assert_eq!(snap["askOpenSavedFileInTab"], json!(true));
+    // #10114: the retired open-saved-file question has no default.
+    assert!(snap.get("askOpenSavedFileInTab").is_none());
     assert_eq!(snap["warnLargePortScan"], json!(true));
     assert_eq!(snap["warnLargePingSweep"], json!(true));
-    assert_eq!(store.len(), 8);
+    assert_eq!(store.len(), 7);
 }
 
 #[test]
@@ -103,7 +104,7 @@ fn reset_restores_the_default_document_after_edits() {
 
     store.reset();
     let snap = store.snapshot();
-    assert_eq!(store.len(), 8, "back to the default key set");
+    assert_eq!(store.len(), 7, "back to the default key set");
     assert_eq!(snap["powerMonitoringEnabled"], json!(true));
     assert!(
         snap.get("theme").is_none(),

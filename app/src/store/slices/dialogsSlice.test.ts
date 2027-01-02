@@ -20,7 +20,6 @@ describe("dialogsSlice", () => {
   it("defaults every dialog to closed", () => {
     const s = store.getState();
     expect(s.largePasteDialog).toEqual({ open: false, charCount: 0, onConfirm: null });
-    expect(s.openSavedFileDialog).toEqual({ open: false, filePath: "" });
     expect(s.exportDialogOpen).toBe(false);
     expect(s.importDialogOpen).toBe(false);
     expect(s.importFileContent).toBeUndefined();
@@ -57,13 +56,6 @@ describe("dialogsSlice", () => {
     expect(store.getState().largePasteDialog.broadcastTargetCount).toBeUndefined();
     store.getState().closeLargePasteDialog();
     expect(store.getState().largePasteDialog.broadcastTargetCount).toBeUndefined();
-  });
-
-  it("opens and closes the open-saved-file dialog", () => {
-    store.getState().showOpenSavedFileDialog("/tmp/out.log");
-    expect(store.getState().openSavedFileDialog).toEqual({ open: true, filePath: "/tmp/out.log" });
-    store.getState().closeOpenSavedFileDialog();
-    expect(store.getState().openSavedFileDialog).toEqual({ open: false, filePath: "" });
   });
 
   it("toggles the export dialog", () => {

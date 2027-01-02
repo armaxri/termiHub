@@ -139,12 +139,6 @@ confirmUndoableDelete?: boolean,
  */
 warnMultiLinePaste?: boolean, 
 /**
- * When true (default), saving terminal content to a file shows a dialog
- * offering to open the saved file in a Monaco editor tab. When false, the
- * file is saved silently and no dialog or editor tab is opened.
- */
-askOpenSavedFileInTab?: boolean, 
-/**
  * Show a warning before starting a Port Scanner scan whose estimated probe
  * count is very large. The warning's "Don't warn again" opt-out flips this
  * to `false`. Defaults to `true`. Owned by the frontend
