@@ -196,6 +196,11 @@ export type ConnectionEditorPrefill = ConnectionConfig & {
    * editor. A copy, not a link: the agent's settings stay its own.
    */
   from?: ConnectionEditorPrefillSource;
+  /**
+   * The Recent entry (its dedup key) a new connection is saved from
+   * (#10235): marked promoted once the connection is saved.
+   */
+  promotes?: string;
 };
 
 /** The source a prefilled new remote agent names in its editor (#9470). */

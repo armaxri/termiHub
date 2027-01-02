@@ -106,6 +106,9 @@ export function ShellStartFailedNotice({
           tabId={tabId}
           kind="other"
           editPrimary={canEdit && !fixInSettings}
+          // A shell that would not start is fixed in its saved connection or
+          // in Settings; an unsaved shell is not offered as a new one.
+          offerEdit={canEdit}
           editFields={shellStartEditFields(sessionType, identity?.shellUser)}
           editAgentDefinition
           // Restart starts the process again, as the exited strip's does.

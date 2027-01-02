@@ -13,6 +13,7 @@ import { ConnectionConfig } from "@/types/terminal";
 import { SessionHistoryEntry } from "@/types/sessionHistory";
 import { frontendLog } from "@/utils/frontendLog";
 import { sessionHistoryTitle } from "@/utils/sessionHistoryTitle";
+import { withoutSessionSecrets } from "@/utils/unsavedSessionPrefill";
 
 import type { AppState } from "../appStore";
 import { errorMessage } from "@/utils/errorMessage";
@@ -26,21 +27,6 @@ import { errorMessage } from "@/utils/errorMessage";
  * and behavior are unchanged. Mirrors the SSH tunnel slice (#2077) and the
  * embedded-server / macros / plugins slices (#2113/#2114/#2115).
  */
-
-/** Secret fields that must never be written to session history. */
-const HISTORY_SECRET_KEYS = ["password", "passphrase", "keyPassphrase"];
-
-/**
- * Return a copy of a connection config with all secret fields removed, for
- * safe storage in the session history (which never holds credentials).
- */
-function stripHistorySecrets(config: ConnectionConfig): ConnectionConfig {
-  const inner = { ...(config.config as Record<string, unknown>) };
-  for (const key of HISTORY_SECRET_KEYS) {
-    delete inner[key];
-  }
-  return { type: config.type, config: inner };
-}
 
 export interface SessionHistorySlice {
   /** Recorded session history, ordered pinned-first then most-recently-used. */
@@ -91,7 +77,7 @@ export const createSessionHistorySlice: StateCreator<AppState, [], [], SessionHi
     if (settings.sessionHistoryEnabled === false) return;
     // Privacy: passwords/passphrases are NEVER written to history, regardless
     // of the connection's savePassword flag (they live in the credential store).
-    const safeConfig = stripHistorySecrets(config);
+    const safeConfig = withoutSessionSecrets(config);
     const title = sessionHistoryTitle(connectionType, safeConfig);
     const limit = settings.sessionHistoryLimit ?? 50;
     try {

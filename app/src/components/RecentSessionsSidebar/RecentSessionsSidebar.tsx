@@ -15,14 +15,12 @@ import { useListFilter } from "@/hooks/useListFilter";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { hiddenHistoryEntries } from "@/store/hiddenWhileDeleting";
 import { useWithoutHidden } from "@/utils/undoableDelete";
-import type { SavedConnection } from "@/types/connection";
 import type { SessionHistoryEntry } from "@/types/sessionHistory";
 import { QuickConnectBar, type QuickConnectCloseReason } from "./QuickConnectBar";
 import { QUICK_CONNECT_LABEL, useQuickConnectRequest } from "./quickConnectRequest";
 import { RecentSessionItem } from "./RecentSessionItem";
 import { ClearSessionHistoryDialog } from "./ClearSessionHistoryDialog";
-import { SaveAsConnectionDialog } from "./SaveAsConnectionDialog";
-import { fireAndForget } from "@/utils/frontendLog";
+import { editorPrefillFromSession } from "@/utils/unsavedSessionPrefill";
 import { connectionString } from "./connectionString";
 import "./RecentSessionsSidebar.css";
 
@@ -60,7 +58,7 @@ export function RecentSessionsSidebar() {
     useAppStore((s) => s.sessionHistory),
     historyKey
   );
-  const { folders, connections } = useProjectedConnections();
+  const { connections } = useProjectedConnections();
   const { agentDefinitions } = useProjectedAgents();
   // Anything saved, locally or on an agent (#9988): only then does "Show
   // connections" lead somewhere other than a second empty list.
@@ -68,12 +66,9 @@ export function RecentSessionsSidebar() {
     connections.length > 0 || Object.values(agentDefinitions).some((defs) => defs.length > 0);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   const quickConnectDefaults = useQuickConnectDefaults();
-  const addConnection = useAppStore((s) => s.addConnection);
   const pinHistoryEntry = useAppStore((s) => s.pinHistoryEntry);
   const removeHistoryEntry = useAppStore((s) => s.removeHistoryEntry);
-  const markHistoryPromoted = useAppStore((s) => s.markHistoryPromoted);
 
-  const [saveEntry, setSaveEntry] = useState<SessionHistoryEntry | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   // Quick connect is the toolbar's first action (#8179): it opens its field in
   // the strip itself, so the search stays the one field under the toolbar.
@@ -172,14 +167,18 @@ export function RecentSessionsSidebar() {
       );
   }, []);
 
-  const handleSaveConnection = useCallback(
-    async (connection: SavedConnection, dedupKey: string) => {
-      addConnection(connection);
-      // Best-effort bookkeeping: the connection is already saved, so a failed
-      // promote-mark only affects the history badge — log it rather than swallow.
-      fireAndForget(markHistoryPromoted(dedupKey), `mark history entry ${dedupKey} promoted`);
-    },
-    [addConnection, markHistoryPromoted]
+  // Save as connection… opens the one connection editor, prefilled from the
+  // entry (#10235): the same fields, Test and jump hosts as any connection,
+  // never a second form. The entry is marked promoted once the editor saves.
+  const handleSaveAsConnection = useCallback(
+    (entry: SessionHistoryEntry) =>
+      openConnectionEditorTab(
+        "new",
+        null,
+        undefined,
+        editorPrefillFromSession(entry.config, entry.dedupKey)
+      ),
+    [openConnectionEditorTab]
   );
 
   const closeConfirmClear = useCallback(() => setConfirmClear(false), []);
@@ -313,7 +312,7 @@ export function RecentSessionsSidebar() {
                 onConnect={handleConnect}
                 onConnectInNewPanel={handleConnectInNewPanel}
                 onTogglePin={handleTogglePin}
-                onSaveAsConnection={setSaveEntry}
+                onSaveAsConnection={handleSaveAsConnection}
                 onCopyString={handleCopyString}
                 onRemove={handleRemove}
                 siblingNames={titles}
@@ -324,14 +323,6 @@ export function RecentSessionsSidebar() {
           })}
         </div>
       )}
-      <SaveAsConnectionDialog
-        entry={saveEntry}
-        folders={folders}
-        onOpenChange={(open) => {
-          if (!open) setSaveEntry(null);
-        }}
-        onSave={handleSaveConnection}
-      />
       <ClearSessionHistoryDialog
         open={confirmClear}
         onClose={closeConfirmClear}

@@ -684,6 +684,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
           timedOut={frameTimedOut}
           onRetry={session.reconnect}
           onEditConnection={failureActions.onEditConnection}
+          editConnectionLabel={failureActions.editConnectionLabel}
           onCloseTab={failureActions.onCloseTab}
           // Abort tears the waiting session down and rests on "Connection
           // aborted" with Retry, like an aborted reconnect (#5836).
