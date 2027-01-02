@@ -216,8 +216,18 @@ describe("FileEditor — large-file guard", () => {
     // The shared empty-state card, not a hand-built pane.
     expect(guard.classList.contains("ui-empty--card")).toBe(true);
     const labels = Array.from(guard.querySelectorAll("button")).map((b) => b.textContent);
-    expect(labels).toEqual(["Open anyway", "Show in folder", "Close tab"]);
+    expect(labels).toEqual(["Show in folder", "Open anyway", "Close tab"]);
     expect(query("file-editor-large-file-download")).toBeNull();
+  });
+
+  it("makes the safe route the guard's primary and Open anyway secondary (#10111)", async () => {
+    fakeBackend({ ...MOUNT, local_stat: () => entry(OVER) });
+
+    render(LOCAL_META);
+    await flush();
+
+    expect(query("file-editor-large-file-show-folder")!.className).toContain("ui-btn--primary");
+    expect(query("file-editor-large-file-open")!.className).toContain("ui-btn--secondary");
   });
 
   it("offers Download on the guard of a remote file (#8665)", async () => {
@@ -232,6 +242,9 @@ describe("FileEditor — large-file guard", () => {
     await flush();
 
     expect(query("file-editor-large-file-download")?.textContent).toBe("Download");
+    // The safe route is the primary, as on the binary pane (#10111).
+    expect(query("file-editor-large-file-download")!.className).toContain("ui-btn--primary");
+    expect(query("file-editor-large-file-open")!.className).toContain("ui-btn--secondary");
     expect(query("file-editor-large-file-show-folder")).toBeNull();
     expect(query("file-editor-large-file-close")).not.toBeNull();
   });
