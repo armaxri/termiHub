@@ -10,7 +10,8 @@
  * the status bar first (its items sit at the two ends), then the rest of the
  * status bar row, then a grid over the whole window. A spot counts as free when
  * the element there is not inside anything interactive, has no `title`, and
- * shows the default cursor. Then it waits until no tooltip shows.
+ * shows the default cursor. Then it closes any hover tooltip left open and
+ * waits until none shows.
  *
  * This module must not register tests.
  */
@@ -25,6 +26,10 @@ export async function parkPointer(page: Page): Promise<void> {
     throw new Error(`parkPointer: no spot without a hover target in ${size.width}x${size.height}`);
   }
   await page.mouse.move(spot.x, spot.y);
+  // A disabled trigger gets no pointerleave, so its tooltip stays after the
+  // pointer left (#10079). Close it the way another tooltip opening would: the
+  // old move to (0, 0) did that by opening the Connections tooltip instead.
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent("tooltip.open")));
   await expect(page.locator(".ui-tooltip__content")).toHaveCount(0);
 }
 
