@@ -20,7 +20,7 @@ use termihub_core::reconnect_backoff::{
     ReconnectPhase, INITIAL_RECONNECT_STATE,
 };
 use termihub_core::tunnel::ActiveForwarder;
-use termihub_core::util::service_cause::{tcp_port_in_use, ServiceCause};
+use termihub_core::util::service_cause::{next_free_tcp_port, tcp_port_in_use, ServiceCause};
 use termihub_core::util::service_host::HostChoice;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
@@ -2537,7 +2537,8 @@ const REMOTE_FORWARD_FAILED: &str = "Failed to start remote forwarder: ";
 
 /// Why a tunnel did not start on this computer: what is taken, who refused, or
 /// which part of the path failed, in words for its row and with the cause that
-/// picks its remedy (#6063; #6028, slice 10). Pure but for the look at the port.
+/// picks its remedy (#6063; #6028, slice 10). Pure but for the look at the port
+/// and, when it is taken, for the free one after it (#10147).
 fn start_reason(tunnel: &TunnelType, server: &str, direct: bool, error: &TerminalError) -> Reason {
     use crate::utils::errors::IpcErrorCode as C;
     let listens_on = match tunnel {
@@ -2599,9 +2600,12 @@ fn start_reason(tunnel: &TunnelType, server: &str, direct: bool, error: &Termina
                     ServiceCause::RemotePortRefused,
                 )
             }
-            (_, Some((host, port)), _) if tcp_port_in_use(host, port) => {
-                said(port_in_use_here(port), ServiceCause::PortInUse)
-            }
+            // The port to offer instead is probed here, as an agent does on
+            // its machine (#10147), not guessed from termiHub's own ports.
+            (_, Some((host, port)), _) if tcp_port_in_use(host, port) => Reason {
+                free_port: next_free_tcp_port(host, port),
+                ..said(port_in_use_here(port), ServiceCause::PortInUse)
+            },
             _ => plain_reason(error).into(),
         },
     }
@@ -3506,9 +3510,10 @@ mod tests {
         let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = taken.local_addr().unwrap().port();
         let bind = TerminalError::TunnelError("Failed to start local forwarder: x".into());
+        let reason = start_reason(&local_on(port), "Build Box", true, &bind);
         assert_eq!(
-            start_reason(&local_on(port), "Build Box", true, &bind),
-            Reason::new(
+            (reason.text, reason.cause),
+            (
                 format!("Port {port} is already in use on this computer."),
                 Some(ServiceCause::PortInUse)
             )
@@ -3544,6 +3549,38 @@ mod tests {
             start_reason(&local_on(port), "Build Box", true, &bind),
             "Failed to start local forwarder: x".into()
         );
+    }
+
+    /// Hold two neighbouring loopback ports, as other programs would: an
+    /// OS-assigned one and the one after it.
+    fn hold_two_neighbours() -> (std::net::TcpListener, std::net::TcpListener, u16) {
+        for _ in 0..20 {
+            let first = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = first.local_addr().unwrap().port();
+            let Some(next) = port.checked_add(1) else {
+                continue;
+            };
+            if let Ok(second) = std::net::TcpListener::bind(("127.0.0.1", next)) {
+                return (first, second, port);
+            }
+        }
+        panic!("no two neighbouring loopback ports could be held");
+    }
+
+    /// On this computer the port a taken tunnel offers instead is probed, not
+    /// guessed (#10147): one another program holds is skipped.
+    #[test]
+    fn a_taken_port_on_this_computer_offers_a_probed_free_port() {
+        let (_first, _second, port) = hold_two_neighbours();
+        let bind = TerminalError::TunnelError("Failed to start local forwarder: x".into());
+        let reason = start_reason(&local_on(port), "Build Box", true, &bind);
+        assert_eq!(reason.cause, Some(ServiceCause::PortInUse));
+        assert_eq!(
+            reason.text,
+            format!("Port {port} is already in use on this computer.")
+        );
+        let free = reason.free_port.expect("a free port is offered");
+        assert!(free > port + 1, "{free} skips {port} and {}", port + 1);
     }
 
     /// A tunnel its agent could not take to the SSH server names the server and
