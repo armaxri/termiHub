@@ -1,0 +1,16 @@
+.saved-export-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-xs) var(--spacing-sm);
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+}
+
+.saved-export-row__text {
+  overflow-wrap: anywhere;
+}
+
+.saved-export-row__file {
+  font-family: var(--font-mono);
+}

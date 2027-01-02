@@ -339,7 +339,9 @@ Every "saved to a file" outcome raises one toast, `toastSavedFile` (`utils/saved
 the title names the file, the description is its path, Open is the action (left out for a file
 termiHub's editor cannot show, such as a zip), and the file-manager action is the link. A save
 that left something out uses the warning tone and lists what is missing behind Details. A failed
-save raises the shared failure toast.
+save raises the shared failure toast. Where the saved file is shown in place instead, in Report a
+problem and on the root crash screen (which has no toast host), it is one row, `SavedExportRow`
+(`components/Help/SavedExportRow.tsx`): "Saved _file name_ (N files)" with the file-manager link.
 
 A copy of several items that fails on one stops there (`TransferBatch`, `hooks/transferBatch.ts`):
 its failure toast names what failed and what was not tried, with Continue (skip it, copy the rest)
