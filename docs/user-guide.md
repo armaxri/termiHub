@@ -388,6 +388,11 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   Broadcast, logging and recording read and show their key as in the toolbar's **More terminal
   actions** menu and the command palette; started from a tab's menu, logging and recording act on
   that tab.
+- **Save to file…** in **Output ▸** saves what the terminal shows to a text file, proposing the
+  tab's name and the time as its name (`web-20261205-090407.txt`). A notice names the saved file
+  with **Open** (in termiHub's editor) and **Show in folder**, as a stopped session log does. If
+  the file cannot be written, a notice says why and offers **Retry**; an empty terminal says
+  there is nothing to save yet.
 - **Reopen closed tab** brings back the tab you closed last: `Ctrl+Cmd+T` (macOS) or
   `Alt+Shift+T` (Windows, Linux), the command palette, the first of the Close items in every tab
   menu, or **Reopen “name”** in an empty window or panel. Press it again for the tab closed before

@@ -23,6 +23,15 @@ const LINUX: SettingDefaultContext = { platform: "linux" };
 const WINDOWS: SettingDefaultContext = { platform: "windows" };
 
 describe("settingDefaultRules (#7920)", () => {
+  it("has no entry for the retired Open saved file in tab setting (#10114)", () => {
+    expect(SETTINGS_REGISTRY.some((s) => s.id === "askOpenSavedFileInTab")).toBe(false);
+    expect(Object.keys(SETTING_DEFAULT_RULES)).not.toContain("askOpenSavedFileInTab");
+    expect(SETTINGS_WITHOUT_DEFAULT).not.toContain("askOpenSavedFileInTab");
+    // A settings file that still holds the old key counts as all defaults.
+    const stored = { ...FRESH, askOpenSavedFileInTab: false } as AppSettings;
+    expect(changedSettingIds(stored, MAC)).toEqual(changedSettingIds(FRESH, MAC));
+  });
+
   it("classifies every registry entry: a default rule or explicitly none", () => {
     const withRule = new Set(Object.keys(SETTING_DEFAULT_RULES));
     const without = new Set(SETTINGS_WITHOUT_DEFAULT);

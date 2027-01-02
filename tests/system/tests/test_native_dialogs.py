@@ -109,7 +109,6 @@ class TestNativeDialogs(
             "import-submit",
             "vault-import-title",
             "shared-credential-dialog-title",
-            "open-saved-file-cancel",
             "diagnostics-export-dialog",
             # The portable import's confirmation over its file picker (#9837).
             "migration-import-confirm-cancel",
@@ -324,13 +323,13 @@ class TestNativeDialogs(
             what=f"the terminal dump to be written to {target}",
         )
         assert marker in text
-        # The save then offers to open the file in a tab (on by default); the
-        # prompt is raised right after the write, so wait for it and dismiss it.
+        # The save confirms with the saved-file toast, as a stopped session log
+        # does, never a modal prompt (#10114).
         self.wait(
-            lambda: self.driver.exists("open-saved-file-cancel"),
-            what="the open-saved-file prompt",
+            lambda: self.driver.exists("terminal-output-saved"),
+            what="the terminal-output saved toast",
         )
-        self.driver.click("open-saved-file-cancel")
+        assert not self.driver.exists("open-saved-file-dialog")
 
     # ── Encrypted export + import round-trip (MT-CONN-12..16) ─────────────────
     def test_encrypted_export_import_round_trip(self):

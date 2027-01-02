@@ -43,6 +43,10 @@ import { currentSettingsView } from "@/store/settingsBridge";
 import { frontendLog } from "@/utils/frontendLog";
 import { readTerminalPrompt } from "@/services/passwordPrompt";
 import { bufferToLogicalLines } from "@/utils/terminalBuffer";
+import { terminalOutputBaseName, terminalOutputFileName } from "@/utils/terminalOutputFileName";
+import { transcriptName } from "@/store/sessionLoggingState";
+import { quoteName } from "@/utils/joinWords";
+import { toastSavedFile } from "./sessionLoggingActions";
 import { isFitReady, isProposedFitSafe } from "./safeFit";
 import { isValidSearchPattern } from "./terminalSearchPattern";
 import {
@@ -82,6 +86,37 @@ const PASTE_CONFIRM_SLOT_MAX_MS = 60_000;
 function tabTitle(tabId: string): string | undefined {
   const leaf = findLeafByTab(getComposedLayout(useAppStore.getState()).rootPanel, tabId);
   return leaf?.tabs.find((t) => t.id === tabId)?.title;
+}
+
+/**
+ * Ask where to save a terminal's `content`, proposing `defaultPath`, and write
+ * it (#10114). A save confirms with the same toast as a stopped session log:
+ * the file's name and path, Open and the file-manager link. A failure says why
+ * and offers Retry, which asks again on the same file, so nothing fails
+ * silently. Never rejects.
+ */
+async function saveTerminalOutput(content: string, defaultPath: string): Promise<void> {
+  let filePath: string | null = null;
+  try {
+    filePath = await save({ title: "Save terminal content", defaultPath });
+    if (!filePath) return;
+    await writeTextFile(filePath, content);
+  } catch (err) {
+    toast.failure({
+      title: "Couldn't save the terminal output",
+      reason: err,
+      // Nothing was written; asking again is safe and keeps the chosen name.
+      retry: () => void saveTerminalOutput(content, filePath ?? defaultPath),
+      retryTestId: "terminal-output-save-retry",
+      testId: "terminal-output-save-failed",
+    });
+    return;
+  }
+  toastSavedFile({
+    title: `Saved the terminal output ${quoteName(transcriptName(filePath))}`,
+    path: filePath,
+    testId: "terminal-output-saved",
+  });
 }
 
 /**
@@ -212,7 +247,12 @@ interface TerminalRegistryContextType {
    * the test bridge to assert auto-scroll behavior without scraping the canvas.
    */
   getTerminalViewport: (tabId: string) => { viewportY: number; baseY: number } | undefined;
-  /** Save terminal buffer content to a file via native save dialog. */
+  /**
+   * Save terminal buffer content to a file via the native save dialog,
+   * proposing `<tab title>-<yyyyMMdd-HHmmss>.txt` (#10114). Confirms with the
+   * saved-file toast, reports a failure with Retry, and says when there is
+   * nothing to save; never rejects.
+   */
   saveTerminalToFile: (tabId: string) => Promise<void>;
   /**
    * Copy terminal buffer content to the clipboard. Confirms with a toast, says
@@ -572,22 +612,14 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
       // Saved files should reflect logical lines, so rejoin hard wraps at the
       // terminal width in addition to xterm's own soft wraps.
       const content = getTerminalContent(tabId, true);
-      if (!content) return;
-
-      const filePath = await save({
-        title: "Save terminal content",
-        defaultPath: "terminal-output.txt",
-      });
-      if (!filePath) return;
-
-      await writeTextFile(filePath, content);
-
-      // Offer to open the just-saved file in an editor tab, unless the user
-      // disabled the prompt (in which case the file is saved silently).
-      const { showOpenSavedFileDialog } = useAppStore.getState();
-      if (currentSettingsView().askOpenSavedFileInTab ?? true) {
-        showOpenSavedFileDialog(filePath);
+      if (!content || content.trim() === "") {
+        // The row stays on: #9974 reworks the Output ▸ rows' reasons, so an
+        // empty terminal says so here, as Copy all does (#10114).
+        // toast-policy: explains-outcome — nothing was saved, and nothing shows it
+        toast.info("Nothing to save yet");
+        return;
       }
+      await saveTerminalOutput(content, terminalOutputFileName(tabTitle(tabId) ?? "", clock.now()));
     },
     [getTerminalContent]
   );
@@ -612,10 +644,7 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
       const content = getTerminalContent(tabId, true);
       if (!content) return;
 
-      const base = (tabTitle || "terminal")
-        .replace(/[^a-zA-Z0-9._-]+/g, "-")
-        .replace(/^-+|-+$/g, "");
-      const fileName = `${base || "terminal"}.txt`;
+      const fileName = `${terminalOutputBaseName(tabTitle)}.txt`;
       const title = `${tabTitle || "Terminal"} (output)`;
       useAppStore.getState().openScratchEditorTab(title, fileName, content);
     },

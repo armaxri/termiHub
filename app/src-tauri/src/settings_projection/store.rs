@@ -42,7 +42,6 @@ fn default_settings_document() -> Map<String, Value> {
     doc.insert("powerMonitoringEnabled".to_string(), Value::Bool(true));
     doc.insert("fileBrowserEnabled".to_string(), Value::Bool(true));
     doc.insert("confirmCloseAttachedTab".to_string(), Value::Bool(true));
-    doc.insert("askOpenSavedFileInTab".to_string(), Value::Bool(true));
     doc.insert("warnLargePortScan".to_string(), Value::Bool(true));
     doc.insert("warnLargePingSweep".to_string(), Value::Bool(true));
     doc
