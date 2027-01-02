@@ -5,11 +5,16 @@
  * their tabs move into the group that stays, and the emptied groups close.
  * Tabs keep their sessions: `moveTab` re-parents the tab, it never closes it,
  * so nothing is ended and no Reopen toast is needed.
+ *
+ * Both moves are announced (#10274), in the wording of a tab-group move: the
+ * focus lands in the target terminal, which alone does not say a move happened.
  */
 import { useAppStore } from "@/store/appStore";
 import { getActiveTabGroupId, getLayoutTabGroups } from "@/store/layoutSelectors";
 import { findLeaf, getAllLeaves } from "@/utils/panelTree";
 import { mergeTargetLeaf } from "@/utils/panelTargets";
+import { paneLabel, panePositions } from "@/components/SplitView/paneA11y";
+import { announce } from "@/services/announcer";
 import type { LeafPanel, PanelNode } from "@/types/terminal";
 
 /** The group tree holding `panelId`, or `null` when no group has it. */
@@ -21,6 +26,28 @@ function groupTreeOf(panelId: string): PanelNode | null {
 function leafOf(panelId: string): LeafPanel | null {
   const root = groupTreeOf(panelId);
   return root ? findLeaf(root, panelId) : null;
+}
+
+/**
+ * What the live region says after tabs moved into a pane (#10274): the tab's
+ * name (or how many moved) and the pane's name from `paneA11y` (#6594), taken
+ * after the move, so an emptied source pane that closed is not counted.
+ */
+export function movedToPaneAnnouncement(what: string, pane: string | null): string {
+  return `Moved ${what} to ${pane ? pane.charAt(0).toLowerCase() + pane.slice(1) : "the only pane"}`;
+}
+
+/** The current name of pane `panelId` ("Pane 2 of 3"), or `null` when it is alone. */
+function paneNameOf(panelId: string): string | null {
+  const root = groupTreeOf(panelId);
+  const position = root ? panePositions(root).get(panelId) : undefined;
+  return position ? paneLabel(position) : null;
+}
+
+/** Announce that `tabs` moved into pane `panelId`. */
+function announceMovedToPane(tabs: readonly { title: string }[], panelId: string): void {
+  const what = tabs.length === 1 ? `“${tabs[0].title}”` : `${tabs.length} tabs`;
+  announce(movedToPaneAnnouncement(what, paneNameOf(panelId)));
 }
 
 /** Ask the terminal of `tabId` to take focus (a no-op for other tabs). */
@@ -36,9 +63,11 @@ function focusTab(tabId: string): void {
 export function moveTabToPanel(tabId: string, fromPanelId: string, toPanelId: string): void {
   if (fromPanelId === toPanelId) return;
   const from = leafOf(fromPanelId);
-  if (!from?.tabs.some((t) => t.id === tabId) || !leafOf(toPanelId)) return;
+  const tab = from?.tabs.find((t) => t.id === tabId);
+  if (!tab || !leafOf(toPanelId)) return;
   useAppStore.getState().moveTab(tabId, fromPanelId, toPanelId, -1);
   focusTab(tabId);
+  announceMovedToPane([tab], toPanelId);
 }
 
 /** The panel `panelId` would merge into, or `null` when it is alone in its group. */
@@ -66,6 +95,7 @@ export function mergePanel(panelId: string): boolean {
   const keep = source.activeTabId ?? source.tabs[source.tabs.length - 1].id;
   state.setActiveTab(keep, target.id);
   focusTab(keep);
+  announceMovedToPane(source.tabs, target.id);
   return true;
 }
 
