@@ -47,7 +47,13 @@ import { TransferSummaryChip } from "@/components/TransferQueue";
 import { useFileBrowser } from "@/hooks/useFileBrowser";
 import { offersVscodeRows } from "@/hooks/sessionFileCapabilities";
 import { openEntryInVscode, useVscodeEditFeedback } from "./vscodeEditFeedback";
-import { getHomeDir, localMoveToTrash, localOpenFolder } from "@/services/api";
+import {
+  getHomeDir,
+  localListDir,
+  localMoveToTrash,
+  localOpenFolder,
+  sessionListFiles,
+} from "@/services/api";
 import { sendInputDetached } from "@/services/detachedSessionInput";
 import { FileEntry } from "@/types/connection";
 import type { ConnectionTypeInfo } from "@/services/api";
@@ -1520,6 +1526,12 @@ export function FileBrowser() {
   }, []);
 
   const bookmarkScope = useFileBookmarkScope(mode, sessionFileBrowserId);
+  // Move to… lists other folders on the browsed side for its picker (#10184).
+  const moveToListFolders = useMemo(() => {
+    if (mode === "local") return localListDir;
+    const sid = sessionFileBrowserId;
+    return sid ? (dir: string) => sessionListFiles(sid, dir) : undefined;
+  }, [mode, sessionFileBrowserId]);
   const ownerTab = useFileBrowserOwnerTab(mode, sessionFileBrowserId);
   const openTerminalHere = useOpenTerminalHere();
   const host = useMemo(() => fileBrowserHost(mode, ownerTab), [mode, ownerTab]);
@@ -2490,6 +2502,9 @@ export function FileBrowser() {
         request={moveToRequest}
         currentPath={currentPath}
         browse={mode === "local"}
+        folders={fileEntries}
+        listFolders={moveToListFolders}
+        bookmarkScope={bookmarkScope}
         onSubmit={(req, destDir) => guardedTransfer(req.entries, destDir, req.operation)}
         onClose={() => setMoveToRequest(null)}
       />
