@@ -1,7 +1,8 @@
 /**
  * #6967: "Copy public key" and "Generate new key…" under the SSH connection
  * editor's Key path field, the Generate dialog with a passphrase and its
- * strength hint, and the dialog's result with the new public key. Each at the
+ * strength hint, the dialog's result with the new public key, and the refusal
+ * to write over an existing key file (#10129). Each at the
  * default and the minimum window, in dark and light, audited for layout.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts sshKeyGeneration --workers=1`.
@@ -35,6 +36,8 @@ const STATES = {
   "generate-form": "Make a new key with a passphrase: where it goes, how strong, what comment.",
   "generate-done":
     "The key is made: which file, its public key, how to copy it, and that its passphrase is not saved.",
+  "generate-file-exists":
+    "A key file is already there: is it clear nothing was overwritten and what to do instead?",
 } as const;
 type State = keyof typeof STATES;
 
@@ -55,11 +58,22 @@ const SCENARIO: VisualScenario = {
   },
 };
 
+/** The backend refuses to write over an existing key file (#6967, #10129). */
+const FILE_EXISTS_SCENARIO: VisualScenario = {
+  ...SCENARIO,
+  answers: Object.fromEntries(
+    Object.entries(SCENARIO.answers ?? {}).filter(([cmd]) => cmd !== "generate_ssh_key")
+  ),
+  rejects: {
+    generate_ssh_key: `${KEY} already exists. Choose another name; termiHub never overwrites a key.`,
+  },
+};
+
 test.beforeAll(() => CAPTURES.writeIndex());
 
 /** Open the key-auth SSH connection and bring its key actions into view. */
-async function openEditor(page: Page, theme: string): Promise<void> {
-  await boot(page, SCENARIO, theme);
+async function openEditor(page: Page, theme: string, scenario = SCENARIO): Promise<void> {
+  await boot(page, scenario, theme);
   await store(page, "openConnectionEditorTab", EDITOR_PICKER_CONNECTIONS.key);
   const generate = page.locator(`${EDITOR} [data-testid$=key-path-generate]`);
   await generate.waitFor();
@@ -123,6 +137,19 @@ for (const win of CAPTURE_WINDOWS) {
 
         await page.locator(id("generate-ssh-key-done")).click();
         await expect(editor.locator("[data-testid$=key-path-input]")).toHaveValue(KEY);
+      });
+
+      test("generating over an existing key file says it was not overwritten", async ({ page }) => {
+        await openEditor(page, theme, FILE_EXISTS_SCENARIO);
+        await page.locator(`${EDITOR} [data-testid$=key-path-generate]`).click();
+        await expect(page.locator(id("generate-ssh-key-path"))).toHaveValue(KEY);
+        await page.locator(id("generate-ssh-key-submit")).click();
+        await expect(page.locator(id("generate-ssh-key-error"))).toContainText(
+          "termiHub never overwrites a key"
+        );
+        await expect(page.locator(id("generate-ssh-key-public"))).toHaveCount(0);
+        await restPointer(page);
+        await CAPTURES.shoot(page, "generate-file-exists", win, theme, DIALOG);
       });
     });
   }
