@@ -179,7 +179,10 @@ test.describe("at 800x600 (#10159)", () => {
     const item = page.locator("[data-testid=tab-context-reopen-closed]");
     await expect(item).toContainText("Reopen “Output”");
     await expect(item).toHaveAttribute("aria-disabled", "true");
-    await expect(item).toHaveAccessibleDescription(/“Output” can't be reopened/);
+    await expect(item).toHaveAccessibleDescription(
+      /“Output” can't be reopened: it had no file to open again/
+    );
+    await expect(item.locator(".ui-menu__description")).toBeVisible();
     // The row keeps its place in the close group.
     const close = await menuLabelLeft(page, "tab-context-close");
     expect(await menuLabelLeft(page, "tab-context-reopen-closed")).toBeCloseTo(close, 0);
@@ -214,7 +217,11 @@ for (const win of [
         await page.keyboard.press("Alt+Shift+T");
         const toast = page.locator("[data-testid=reopen-tab-unavailable]");
         await toast.waitFor();
-        await expect(toast).toContainText("“Output” can't be reopened");
+        // It says why, and what the next press brings back (#10178).
+        await expect(toast).toContainText(
+          "“Output” can't be reopened: it had no file to open again"
+        );
+        await expect(toast).toContainText(/again to reopen “logs”/);
         await parkPointer(page);
         await settle(page);
         await page.screenshot({ path: join(SHOTS, `reopen-unavailable-toast--${tag}.png`) });

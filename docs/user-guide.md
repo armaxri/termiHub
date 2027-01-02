@@ -404,7 +404,8 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   their start command), file editors open the file again from disk (unsaved changes are not kept),
   and file browsers, remote desktops, network tools, file transfer views and Settings open as they
   were. A tab that cannot come back, such as an unsaved scratch editor or a connection editor, is
-  named instead of an older tab being reopened.
+  named instead of an older tab being reopened: the notification says why (for example, it had no
+  file to open again) and that pressing the key again reopens the tab closed before it.
 - **Clear terminal** removes the scrollback and the output above the prompt, and moves the prompt
   line (with anything typed on it) to the top. While a full-screen program such as vim, htop or
   less is running, Clear leaves its screen alone and says so.
