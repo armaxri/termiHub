@@ -3,7 +3,7 @@
  * connection editor, prefilled from its config, never a second hand-built
  * form.
  *
- * - Recent ▸ Save as connection… opens the editor with host, user, port, auth
+ * - Recent ▸ Save as new connection… opens the editor with host, user, port, auth
  *   method and key path filled in.
  * - A failed quick connect offers "Edit as connection…" where a saved
  *   connection offers Edit connection; it opens the same prefilled editor.
@@ -120,7 +120,7 @@ for (const viewport of [
 ]) {
   const size = `${viewport.width}x${viewport.height}`;
   for (const theme of ["dark", "light"] as const) {
-    test(`Recent ▸ Save as connection… opens the real editor, prefilled (${size}, ${theme})`, async ({
+    test(`Recent ▸ Save as new connection… opens the real editor, prefilled (${size}, ${theme})`, async ({
       page,
     }, testInfo) => {
       await page.setViewportSize(viewport);
@@ -129,7 +129,10 @@ for (const viewport of [
       await showRecent(page);
       const row = page.locator(id("recent-session-ssh:admin@badkey.example:2222"));
       await row.click({ button: "right" });
-      await page.locator(id("recent-session-menu-save-ssh:admin@badkey.example:2222")).click();
+      const save = page.locator(id("recent-session-menu-save-ssh:admin@badkey.example:2222"));
+      // The palette's and the searches' own words (#10297).
+      await expect(save).toHaveText("Save as new connection…");
+      await save.click();
       await expect(page.locator(id("save-as-connection-dialog"))).toHaveCount(0);
       await expectPrefilledEditor(page);
       await shoot(page, `recent-save-as-${size}-${theme}`, testInfo);

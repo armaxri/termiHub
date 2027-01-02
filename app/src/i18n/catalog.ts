@@ -170,6 +170,9 @@ const en = {
   "connection.action.edit": "Edit connection",
   // A session never saved opens the editor as a new connection (#10235).
   "connection.action.editAsConnection": "Edit as connection…",
+  // Save an unsaved session or host as a new connection, the editor filled in:
+  // Recent's row menu, the palette, Connections and Settings search (#10297).
+  "connection.action.saveAsNew": "Save as new connection…",
   // A rejected key sign-in copies the key's authorized_keys line (#7075).
   "connection.action.copyPublicKey": "Copy public key",
   "connection.publicKey.copied":
@@ -2236,9 +2239,9 @@ const en = {
   "search.count.atLeast": "{count}+ matches",
   "search.position.atLeast": "{index} of {count}+",
   // A Connections search that reads as a host it has not saved (#8467): the
-  // no-results block offers the quick connect and a prefilled new connection.
+  // no-results block offers the quick connect and a prefilled new connection
+  // (connection.action.saveAsNew).
   "sidebar.noResults.connectTo": "Connect to {target}",
-  "sidebar.noResults.saveAsNew": "Save as new connection…",
   // The connect entries of a row menu (#8201); on a multi-selection they name
   // the count, as every other bulk entry does (#8464).
   "connect.menu.connect": "Connect",

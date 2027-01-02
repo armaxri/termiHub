@@ -173,7 +173,7 @@ export function RecentSessionsSidebar() {
       );
   }, []);
 
-  // Save as connection… opens the one connection editor, prefilled from the
+  // Save as new connection… opens the one connection editor, prefilled from the
   // entry (#10235): the same fields, Test and jump hosts as any connection,
   // never a second form. The entry is marked promoted once the editor saves.
   const handleSaveAsConnection = useCallback(
