@@ -455,6 +455,31 @@ describe("appStore — agent connection management", () => {
       );
       expect(editorTab!.title).toBe("Edit: My Shell");
     });
+
+    it("names the agent in a new definition's tab title (#10234)", () => {
+      seedAgentsRegion({
+        remoteAgents: [knownAgent({ name: "Raspberry Pi" }), knownAgent({ id: "a2", name: "NAS" })],
+      });
+      const open = useAppStore.getState().openAgentDefinitionEditorTab;
+      open(AGENT_ID, "new");
+      open("a2", "new");
+
+      const { rootPanel } = layoutState();
+      const leaf = rootPanel.type === "leaf" ? rootPanel : null;
+      const titles = leaf!.tabs
+        .filter((t) => t.connectionEditorMeta?.agentDefinitionId === "new")
+        .map((t) => t.title);
+      expect(titles).toEqual(["New connection on Raspberry Pi", "New connection on NAS"]);
+    });
+
+    it("keeps the generic title when the agent is unknown (#10234)", () => {
+      useAppStore.getState().openAgentDefinitionEditorTab("missing-agent", "new");
+
+      const { rootPanel } = layoutState();
+      const leaf = rootPanel.type === "leaf" ? rootPanel : null;
+      const editorTab = leaf!.tabs.find((t) => t.contentType === "connection-editor");
+      expect(editorTab!.title).toBe("New agent connection");
+    });
   });
 
   describe("reorderRemoteAgents", () => {

@@ -65,12 +65,13 @@ const AGENT: RemoteAgentDefinition = {
   },
 };
 
+let AGENT_STATE: RemoteAgentDefinition["connectionState"] = "connected";
 let container: HTMLDivElement;
 let root: Root;
 
 async function render(agentDefinitionId: string) {
   seedAgentsRegion({
-    remoteAgents: [AGENT],
+    remoteAgents: [{ ...AGENT, connectionState: AGENT_STATE }],
     agentDefinitions: {
       [AGENT_ID]: [
         {
@@ -113,6 +114,7 @@ describe("ConnectionEditor — a saved agent connection keeps its type (#9892)",
     document.body.appendChild(container);
     root = createRoot(container);
     resetRuntimeCache();
+    AGENT_STATE = "connected";
     useAppStore.setState({
       ...useAppStore.getInitialState(),
       credentialStoreStatus: { mode: "none", status: "unlocked" },
@@ -153,6 +155,24 @@ describe("ConnectionEditor — a saved agent connection keeps its type (#9892)",
     expect(link.textContent).toBe("New connection on Jump Box");
     act(() => link.click());
     expect(openAgentDefinitionEditorTab).toHaveBeenCalledWith(AGENT_ID, "new", "folder-9");
+  });
+
+  it("names the agent in a Run on row of a new agent connection (#10234)", async () => {
+    await render("new");
+    const field = q("connection-editor-run-on-field");
+    expect(field?.textContent).toContain("Run on");
+    expect(q("connection-editor-run-on")?.textContent).toContain("Agent · Jump Box");
+  });
+
+  it("names the agent in the Run on row of a saved agent connection (#10234)", async () => {
+    await render("def-1");
+    expect(q("connection-editor-run-on")?.textContent).toContain("Agent · Jump Box");
+  });
+
+  it("says on the Run on row when the agent is offline (#10234)", async () => {
+    AGENT_STATE = "disconnected";
+    await render("new");
+    expect(q("connection-editor-run-on-field")?.textContent).toContain("Jump Box is offline.");
   });
 
   it("leaves a new agent connection's Type unlocked, with no lock note", async () => {
