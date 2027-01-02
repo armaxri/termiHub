@@ -27,6 +27,8 @@ interface LocalShellSourcesState {
   wsl: WslDistributionListing | null;
   /** Whether the last read failed (#8979); a new read clears it. */
   failed: boolean;
+  /** What went wrong when the last read failed (#10269), else `null`. */
+  error: string | null;
   /** Read both again; concurrent calls share one read. */
   refresh: () => Promise<void>;
 }
@@ -47,13 +49,14 @@ export const useLocalShellSources = create<LocalShellSourcesState>((set) => ({
   shells: null,
   wsl: null,
   failed: false,
+  error: null,
   refresh: () => {
     if (inFlight) return inFlight;
-    set({ failed: false });
+    set({ failed: false, error: null });
     inFlight = Promise.all([detectAvailableShells(), readWsl()])
       .then(([shells, wsl]) => set({ shells, wsl }))
       .catch((err: unknown) => {
-        set({ failed: true });
+        set({ failed: true, error: errorMessage(err) });
         throw err;
       })
       .finally(() => {
@@ -82,6 +85,7 @@ export function useLocalShellChoices(): LocalShellChoices {
   const shells = useLocalShellSources((s) => s.shells);
   const wsl = useLocalShellSources((s) => s.wsl);
   const failed = useLocalShellSources((s) => s.failed);
+  const error = useLocalShellSources((s) => s.error);
   const platformDefault = useAppStore((s) => s.defaultShell);
   useEffect(() => {
     if (useLocalShellSources.getState().shells === null) refreshLocalShellSources();
@@ -94,6 +98,7 @@ export function useLocalShellChoices(): LocalShellChoices {
     settings: currentSettingsView(),
     platformDefault,
     detection: shellDetection(shells, failed),
+    detectionError: error,
   });
 }
 

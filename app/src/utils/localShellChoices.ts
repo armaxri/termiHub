@@ -44,6 +44,8 @@ export interface LocalShellChoices {
   choices: LocalShellChoice[];
   /** Where the shell detection stands, so an empty list can say why. */
   detection: ShellDetection;
+  /** What went wrong when {@link detection} is `failed` (#10269), else `null`. */
+  detectionError: string | null;
   /**
    * Why the WSL distributions are missing from {@link choices}: the reason the
    * list could not be read (#8848), else `null`.
@@ -82,6 +84,8 @@ export interface LocalShellChoiceSources {
   platformDefault: string;
   /** Where the shell detection stands; `done` when omitted. */
   detection?: ShellDetection;
+  /** What went wrong when the detection failed; `null` when omitted. */
+  detectionError?: string | null;
 }
 
 /**
@@ -91,6 +95,7 @@ export interface LocalShellChoiceSources {
  */
 export function buildLocalShellChoices(sources: LocalShellChoiceSources): LocalShellChoices {
   const { shells, wsl, settings, platformDefault, detection = "done" } = sources;
+  const detectionError = sources.detectionError ?? null;
   const resolved = newTerminalShell(settings, platformDefault);
   const choices: LocalShellChoice[] = localShellValues(shells, wsl).map((value) => ({
     key: value,
@@ -108,7 +113,7 @@ export function buildLocalShellChoices(sources: LocalShellChoiceSources): LocalS
       wsl: false,
     });
   }
-  return { choices, detection, wslUnreadable: wslUnreadableReason(wsl) };
+  return { choices, detection, detectionError, wslUnreadable: wslUnreadableReason(wsl) };
 }
 
 /** The one label of a shell choice: `Zsh`, or `Zsh (default)` for the default. */
@@ -124,8 +129,44 @@ export function newTerminalChoiceLabel(choice: LocalShellChoice): string {
 /** The disabled row of an empty shell list while the shells are still being looked for. */
 export const SHELLS_PENDING_LABEL = "Looking for shells…";
 
-/** The disabled row of an empty shell list once the look is over (or failed). */
+/** The disabled row of an empty shell list once a look that worked found none. */
 export const NO_SHELLS_LABEL = "No other shells found";
+
+/**
+ * The disabled row of a shell list whose detection failed (#10269): not "none
+ * found", which would read like nothing is installed.
+ */
+export const SHELLS_FAILED_LABEL = "Couldn't look for shells";
 
 /** The disabled row shown in place of the WSL distributions when they could not be read. */
 export const WSL_UNREADABLE_LABEL = "WSL distributions could not be read";
+
+/** What a menu says to retry: each opening of a shell menu looks again. */
+const MENU_RETRY = "Open the menu again to retry.";
+
+/** `text` trimmed and without its closing full stop, so a sentence can follow. */
+function sentenceStem(text: string): string {
+  return text.trim().replace(/\.+$/, "");
+}
+
+/**
+ * Why {@link SHELLS_FAILED_LABEL} is off (#10269): the error in its own words,
+ * then how to retry.
+ */
+export function shellsFailedReason(error: string | null): string {
+  const stem = sentenceStem(error ?? "");
+  return stem ? `${stem}. ${MENU_RETRY}` : MENU_RETRY;
+}
+
+/**
+ * Why {@link WSL_UNREADABLE_LABEL} is off (#10269): the words the connection
+ * editor shows for the same reason (`list_unreadable_message` in
+ * `crates/core/src/backends/wsl_schema.rs`, #8848), with a menu's retry in
+ * place of the editor's Refresh.
+ */
+export function wslUnreadableMenuReason(reason: string): string {
+  return (
+    `termiHub couldn't list your WSL distributions: ${sentenceStem(reason)}. ` +
+    "Check that WSL works (run wsl --status), then open the menu again."
+  );
+}
