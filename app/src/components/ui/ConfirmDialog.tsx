@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef } from "react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Modal } from "./Modal";
 import { CutName } from "./TruncatedText";
@@ -7,6 +7,7 @@ import { Checkbox } from "./Checkbox";
 import { ModalFootStatus } from "./ModalFootStatus";
 import { OffReasonNote } from "./OffReasonNote";
 import { ICON_SIZE } from "./iconSize";
+import { useOneRowOrStack } from "./useOneRowOrStack";
 import "./ui.css";
 
 /**
@@ -112,29 +113,6 @@ const OWN_ENTER_MEANING_SELECTOR = [
 /** Whether Enter on `target` belongs to that control rather than the dialog. */
 function hasOwnEnterMeaning(target: HTMLElement | null): boolean {
   return Boolean(target?.closest?.(OWN_ENTER_MEANING_SELECTOR));
-}
-
-/**
- * Whether the footer's buttons fit side by side in `footWidth` px (#9863):
- * each button's own width plus the gaps. The stacked column right-aligns the
- * buttons without stretching them, so the sum reads the same in both layouts.
- */
-function actionsFitOneRow(group: HTMLElement, footWidth: number): boolean {
-  if (footWidth <= 0) return true;
-  const buttons = Array.from(group.children) as HTMLElement[];
-  const gap = parseFloat(getComputedStyle(group).columnGap) || 0;
-  const needed =
-    buttons.reduce((sum, button) => sum + button.offsetWidth, 0) +
-    gap * Math.max(0, buttons.length - 1);
-  return needed <= footWidth + 0.5;
-}
-
-/** The footer's content width: its box less its side padding. */
-function footContentWidth(foot: HTMLElement): number {
-  const style = getComputedStyle(foot);
-  return (
-    foot.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0)
-  );
 }
 
 /** A footer action of a {@link ConfirmDialog}, for {@link ConfirmDialogProps.onActionPreview}. */
@@ -373,11 +351,6 @@ export function ConfirmDialog({
   // The footer's buttons stay one group (#9863): one row while they fit, one
   // right-aligned column when they do not, so no button is left alone on a
   // second row, least of all the confirm.
-  const [actionsEl, setActionsEl] = useState<HTMLDivElement | null>(null);
-  const [stacked, setStacked] = useState(false);
-  // The footer width the resize observer last reported, for a layout that
-  // cannot measure it itself.
-  const footWidthRef = useRef(0);
   // Measured again whenever the buttons change: their labels set their widths.
   const actionsKey = [
     cancelLabel,
@@ -385,23 +358,7 @@ export function ConfirmDialog({
     alternateAction?.label ?? "",
     typeof confirmLabel === "string" ? confirmLabel : "",
   ].join("\u0000");
-  useLayoutEffect(() => {
-    const foot = actionsEl?.parentElement;
-    if (!actionsEl || !foot) return;
-    const width = footContentWidth(foot) || footWidthRef.current;
-    setStacked(!actionsFitOneRow(actionsEl, width));
-  }, [actionsEl, actionsKey]);
-  useEffect(() => {
-    const foot = actionsEl?.parentElement;
-    if (!actionsEl || !foot || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver((entries) => {
-      const width = entries[entries.length - 1]?.contentRect.width ?? footContentWidth(foot);
-      footWidthRef.current = width;
-      setStacked(!actionsFitOneRow(actionsEl, width));
-    });
-    observer.observe(foot);
-    return () => observer.disconnect();
-  }, [actionsEl]);
+  const [setActionsEl, stacked] = useOneRowOrStack(actionsKey);
   // The off actions' reasons, said once each in the footer's foot-note.
   const offReasons = [
     ...(secondaryActions ?? []).flatMap((action, i) =>
