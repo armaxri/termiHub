@@ -124,6 +124,8 @@ const STATES = {
   "tunnel-editor--path": "Which way does it go?",
   "tunnel-editor--edit": "Change the port of a running tunnel.",
   "tunnel-editor--privileged": "Port 80 on Linux: will it open, and can you still save?",
+  "tunnel-editor--port-taken": "The port you typed is one of your file servers': what now?",
+  "tunnel-editor--port-taken-dynamic": "The proxy's port is one of your file servers': what now?",
   "server-editor--http": "Make a folder open in a browser.",
   "server-editor--ftp": "Share a folder to upload and download files.",
   "server-editor--tftp": "Make a server that gives firmware to a switch.",
@@ -1089,7 +1091,10 @@ async function boot(page: Page, theme: string, state: State): Promise<void> {
           ACTIVITY_ROWS[state]?.servers ??
             BOTH_ROWS[state]?.servers ??
             SERVER_ROWS[state] ??
-            (state.startsWith("server-editor--") ? serversIn("running") : [])
+            // #10152: "Release builds" is set to 8080, the port the tunnel takes.
+            (state.startsWith("server-editor--") || state.startsWith("tunnel-editor--port-taken")
+              ? serversIn("running")
+              : [])
         )
       ),
       serviceEvents: Object.fromEntries(
@@ -1764,6 +1769,26 @@ for (const viewport of WINDOWS) {
               // A warning, never a refusal (#10149).
               await expect(field("save")).not.toHaveAttribute("aria-disabled", "true");
               break;
+            case "tunnel-editor--port-taken":
+            case "tunnel-editor--port-taken-dynamic": {
+              // #10152: the note beside the port, its Use link and the footer's part.
+              await open(state === "tunnel-editor--port-taken" ? "local" : "dynamic");
+              await field("local-port").fill("8080");
+              if (state === "tunnel-editor--port-taken") {
+                await field("remote-host").fill("db.internal");
+                await field("remote-port").fill("5432");
+              }
+              await expect(field("port-taken")).toContainText("Release builds");
+              await expect(field("use-port")).toHaveText("Use 8081");
+              const note = page.locator(id("tunnel-editor-note"));
+              await expect(note).toContainText("Port 8080 is taken");
+              // All three at 800x600 too, without scrolling.
+              for (const part of [field("port-taken"), field("use-port"), note]) {
+                await expect(part).toBeInViewport({ ratio: 1 });
+              }
+              await parkPointer(page);
+              break;
+            }
             case "tunnel-editor--edit":
               await page.locator(id("tunnel-item-db")).focus();
               await page.keyboard.press("Enter");
