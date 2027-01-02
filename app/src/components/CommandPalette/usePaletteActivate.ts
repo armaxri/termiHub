@@ -15,7 +15,8 @@ import type { SavedConnection } from "@/types/connection";
 import { rememberPaletteEntry } from "./paletteRecents";
 import { runAgentRowEntry } from "./paletteAgentEntries";
 import { isGoneTarget } from "./paletteRanking";
-import { isDisabled, type PaletteEntry, type PaletteMode } from "./paletteEntry";
+import { isDisabled, opensMoreActions, type PaletteEntry, type PaletteMode } from "./paletteEntry";
+import type { ServiceActionsOf } from "./paletteServiceEntries";
 import type { PaletteActivate } from "./PaletteOption";
 
 /** What {@link usePaletteActivate} needs of the palette. */
@@ -27,6 +28,8 @@ interface PaletteActivateOptions {
   runTarget: string | null;
   setMode: (mode: PaletteMode) => void;
   setQuery: (query: string) => void;
+  /** List a service's other actions (#10108): Alt+Enter on its row. */
+  openServiceActions?: (of: ServiceActionsOf) => void;
 }
 
 type AppState = ReturnType<typeof useAppStore.getState>;
@@ -118,6 +121,7 @@ export function usePaletteActivate({
   runTarget,
   setMode,
   setQuery,
+  openServiceActions,
 }: PaletteActivateOptions): { activate: PaletteActivate; insecureFtpDialog: ReactNode } {
   const setOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const runAutomation = useAppStore((s) => s.runAutomation);
@@ -137,6 +141,12 @@ export function usePaletteActivate({
       // palette open so the user sees it did nothing (and why, via the disabled
       // affordance) rather than silently dismissing.
       if (isDisabled(entry)) return;
+      // Alt+Enter on a service's row lists its other actions (#10108), as on
+      // a connection's it opens another session: the palette stays open.
+      if (newSession && mode === "root" && opensMoreActions(entry) && openServiceActions) {
+        openServiceActions({ subject: entry.subject ?? "", except: entry.key });
+        return;
+      }
       // A sub-picker's pick is not a root entry, so it is not remembered.
       // Nor is an open tab: its key ends with the tab.
       if (mode === "root" && entry.kind !== "tab") {
@@ -180,6 +190,7 @@ export function usePaletteActivate({
       setOpen,
       setMode,
       setQuery,
+      openServiceActions,
     ]
   );
   return { activate, insecureFtpDialog };

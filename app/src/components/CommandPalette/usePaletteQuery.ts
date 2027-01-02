@@ -3,6 +3,7 @@ import { useAppStore } from "@/store/appStore";
 import { paletteRecents, subscribePaletteRecents } from "./paletteRecents";
 import { emptyQuerySections, searchSections } from "./paletteRanking";
 import type { PaletteEntry, PaletteMode, PaletteSection } from "./paletteEntry";
+import type { ServiceActionsOf } from "./paletteServiceEntries";
 
 /** The palette's search, sub-picker and recent picks. */
 interface PaletteQuery {
@@ -17,6 +18,10 @@ interface PaletteQuery {
   escapeGoesBack: boolean;
   /** Back to the root list, with a fresh query. */
   goBack: () => void;
+  /** The service whose other actions "Service actions" lists (#10108). */
+  serviceActionsOf: ServiceActionsOf | null;
+  /** List a service's other actions, from Alt+Enter on its row (#10108). */
+  openServiceActions: (of: ServiceActionsOf) => void;
   /**
    * What was picked lately (#6478), read each time the palette opens and
    * after a row is removed or the list cleared (#9780).
@@ -43,6 +48,15 @@ export function usePaletteQuery(open: boolean): PaletteQuery {
     setMode("root");
     setQuery("");
   }, [setMode]);
+  const [serviceActionsOf, setServiceActionsOf] = useState<ServiceActionsOf | null>(null);
+  const openServiceActions = useCallback(
+    (of: ServiceActionsOf) => {
+      setServiceActionsOf(of);
+      setMode("service-actions");
+      setQuery("");
+    },
+    [setMode]
+  );
   // What was picked lately (#6478), kept in settings and shared by every window
   // (#6676); read each time the palette opens.
   const [recentKeys, setRecentKeys] = useState<readonly string[]>(paletteRecents);
@@ -65,7 +79,17 @@ export function usePaletteQuery(open: boolean): PaletteQuery {
   useEffect(() => subscribePaletteRecents(() => setRecentKeys(paletteRecents())), []);
 
   const escapeGoesBack = mode !== "root" && rootShown;
-  return { query, setQuery, mode, setMode, escapeGoesBack, goBack, recentKeys };
+  return {
+    query,
+    setQuery,
+    mode,
+    setMode,
+    escapeGoesBack,
+    goBack,
+    serviceActionsOf,
+    openServiceActions,
+    recentKeys,
+  };
 }
 
 /**

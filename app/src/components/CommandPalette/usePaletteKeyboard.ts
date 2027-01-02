@@ -4,7 +4,7 @@ import { isImeComposing } from "@/utils/imeComposition";
 import { isContextMenuShortcut, openContextMenuFromKeyboard } from "@/utils/contextMenuKey";
 import {
   LIST_ID,
-  opensAnotherSession,
+  hasAltAction,
   startIndexOf,
   type PaletteEntry,
   type PaletteMode,
@@ -39,7 +39,7 @@ interface PaletteKeyboard {
 /**
  * The palette's keys: arrows, Home/End and Enter move and pick (via the shared
  * combobox navigation), Alt+Enter opens another session of an open connection
- * (#7930, #9224) and does nothing on a row without a second action, Enter on
+ * (#7930, #9224) or lists a service's other actions (#10108) and does nothing on a row without a second action, Enter on
  * no match takes the first way on (#6685, #9223), Delete removes the
  * highlighted "Recent" row and Shift+F10 opens its menu (#9780), and
  * Backspace on an empty sub-picker query returns to the root list. The
@@ -66,13 +66,14 @@ export function usePaletteKeyboard({
     [mode, query, setMode]
   );
 
-  // Alt+Enter opens another session of an open connection (#7930, #9224) or
-  // a workspace in a new window (#9152); on any other row it does nothing.
+  // Alt+Enter opens another session of an open connection (#7930, #9224), a
+  // workspace in a new window (#9152) or a service's other actions (#10108);
+  // on any other row it does nothing.
   const handleAltEnter = useCallback(
     (entry: PaletteEntry) => {
-      if (opensAnotherSession(entry)) activate(entry, { newSession: true });
+      if (hasAltAction(entry, mode)) activate(entry, { newSession: true });
     },
-    [activate]
+    [activate, mode]
   );
 
   const nav = useComboboxListNav({

@@ -30,8 +30,10 @@ import type { AgentFavoriteCandidate } from "@/utils/connectionFavorites";
 import type { PaletteEntry, PaletteMode } from "./paletteEntry";
 import {
   newServiceEntries,
+  serviceActionEntries,
   serviceEntries,
   type PaletteServiceStep,
+  type ServiceActionsOf,
 } from "./paletteServiceEntries";
 import { usePaletteServiceStep } from "./usePaletteServiceStep";
 import {
@@ -100,6 +102,8 @@ interface PaletteSources {
   /** Each service as the sidebar lists it, with its search words and parent. */
   services: readonly ServiceEntry[];
   takeServiceStep: PaletteServiceStep;
+  /** The service "Service actions" lists the other actions of (#10108). */
+  serviceActionsOf: ServiceActionsOf | null;
   broadcasting: boolean;
   getBroadcastTargetTabIds: () => readonly string[];
   localSwitches: LocalProcessSwitches;
@@ -127,6 +131,9 @@ function buildPaletteEntries(mode: PaletteMode, src: PaletteSources): PaletteEnt
   if (mode === "favorite") return favoritePickEntries(src.connections, src.agentCandidates);
   if (mode === "browse-files") return browseFilesEntries(src.browsableConnections);
   if (mode === "new-service") return newServiceEntries();
+  if (mode === "service-actions") {
+    return serviceActionEntries(src.services, src.takeServiceStep, src.serviceActionsOf);
+  }
   if (mode === "move-tab-to-group") {
     return moveTabToGroupEntries(
       tabGroupMoveTargets(src.tabGroups, src.activeTabGroupId),
@@ -253,7 +260,11 @@ function useServices(): readonly ServiceEntry[] {
  * settings. Recomputed as the app changes under an open palette, and on
  * each open.
  */
-export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntries {
+export function usePaletteEntries(
+  mode: PaletteMode,
+  open: boolean,
+  serviceActionsOf: ServiceActionsOf | null = null
+): PaletteEntries {
   const { connections } = useProjectedConnections();
   const automations = useAppStore((s) => s.automations);
   const experimental = useExperimentalFeatures();
@@ -314,6 +325,7 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
         openBulkEdit,
         services,
         takeServiceStep,
+        serviceActionsOf,
         broadcasting: broadcast.active,
         getBroadcastTargetTabIds,
         localSwitches,
@@ -358,6 +370,7 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
       stateLabels,
       services,
       takeServiceStep,
+      serviceActionsOf,
       bulkSelection,
       openBulkEdit,
       tabPlaces,
