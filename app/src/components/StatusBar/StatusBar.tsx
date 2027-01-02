@@ -84,7 +84,13 @@ import { ScheduleStatus } from "./ScheduleStatus";
 import { AutomationRunStatus } from "./AutomationRunStatus";
 import { WorkspaceStatus } from "./WorkspaceStatus";
 import { PluginStatusBarWidgets } from "./PluginStatusBarWidgets";
-import { LocalShellStatus, SerialStatus, SshStatus, TelnetStatus } from "./SessionChips";
+import {
+  DockerStatus,
+  LocalShellStatus,
+  SerialStatus,
+  SshStatus,
+  TelnetStatus,
+} from "./SessionChips";
 import { useActiveSessionChipState } from "./useSessionChipState";
 import { sessionChipDownClass, withSessionChipState } from "@/utils/sessionChipState";
 import { MonitoringMetricRows } from "./MonitoringMetricRows";
@@ -245,6 +251,9 @@ export function StatusBar() {
           </StatusBarSlot>
           <StatusBarSlot id="local-shell" {...statusBarRank("local-shell")} label="Local shell">
             <LocalShellStatus />
+          </StatusBarSlot>
+          <StatusBarSlot id="docker" {...statusBarRank("docker")} label="Container">
+            <DockerStatus />
           </StatusBarSlot>
           <StatusBarSlot
             id="remote-desktop"

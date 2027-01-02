@@ -59,6 +59,8 @@ export const STATUS_BAR_RANKS = {
   serial: { priority: 100, compactPriority: 90 },
   telnet: { priority: 100, compactPriority: 90 },
   "local-shell": { priority: 100, compactPriority: 90 },
+  // A Docker or Podman tab's container (#10267), ranked with the other session chips.
+  docker: { priority: 100, compactPriority: 90 },
   "remote-desktop": { priority: 100, compactPriority: 90 },
   monitoring: { priority: 96, compactPriority: 88 },
   "persistent-sessions": { priority: 33 },
