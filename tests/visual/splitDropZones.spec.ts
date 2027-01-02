@@ -4,7 +4,8 @@
  * preview shows the split the drop makes, over its centre it shows the tab
  * joining that panel; each preview names what the drop does (#7936). At the
  * window's bottom-right corner the drag chip stays whole inside the window
- * (#7936). The pointer stays pressed while the shot is taken.
+ * (#7936). Dragged halfway along its own strip, the other tabs shuffle aside
+ * under the drag chip (#10160). The pointer stays pressed while the shot is taken.
  *
  * At the default and the minimum window, in dark and light, audited for layout.
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts splitDropZones.spec --workers=1`.
@@ -22,6 +23,8 @@ const STATES = {
     "I drag a tab over the middle of the other panel: can I see it will join that panel's tabs?",
   corner:
     "I drag a tab into the window's bottom-right corner: is the dragged tab still whole, and does the preview say the drop splits right?",
+  reorder:
+    "I drag the first tab halfway along its own strip: do the other tabs move aside to show where it lands, with the dragged tab under the pointer?",
 } as const;
 type State = keyof typeof STATES;
 
@@ -112,6 +115,61 @@ for (const win of CAPTURE_WINDOWS) {
           await page.mouse.up();
         });
       }
+    });
+  }
+}
+
+/** Boot with one panel holding "api", "build" and "logs"; returns their ids. */
+async function bootStrip(page: Page, theme: string): Promise<string[]> {
+  await boot(page, { populated: true, terminal: true }, theme);
+  const ids = await page.evaluate(
+    (local) =>
+      ["api", "build", "logs"].map(
+        (title) =>
+          window.__visual.store
+            .getState()
+            .addTab(title, "local", local, { contentType: "terminal" }) as string
+      ),
+    LOCAL
+  );
+  await page.locator(id(`tab-${ids[2]}`)).waitFor();
+  return ids;
+}
+
+const left = async (tab: Locator) => (await tab.boundingBox())!.x;
+
+for (const win of CAPTURE_WINDOWS) {
+  for (const theme of CAPTURE_THEMES) {
+    test(`reorder within the strip at ${win.width}x${win.height}, ${theme} (#10160)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(win);
+      const [api, build, logs] = (await bootStrip(page, theme)).map((t) =>
+        page.locator(id(`tab-${t}`))
+      );
+      const buildBefore = await left(build);
+      const logsBefore = await left(logs);
+      await startDrag(page, api);
+      // Halfway along the strip: just past the middle of "build", in the strip's row.
+      const target = (await build.boundingBox())!;
+      await page.mouse.move(target.x + target.width * 0.6, target.y + target.height / 2, {
+        steps: 12,
+      });
+      await expect(page.locator(".tab--drag-overlay")).toBeVisible();
+      // "build" moves left into the gap "api" leaves; "logs" stays put.
+      await expect.poll(() => left(build)).toBeLessThan(buildBefore - 10);
+      expect(await left(logs)).toBeCloseTo(logsBefore, 0);
+      await expect(page.locator('[data-drop-over="true"]')).toHaveCount(0);
+      await expectChipInsideWindow(page);
+      await CAPTURES.shoot(page, "reorder", win, theme, "body", [
+        TERMINAL_INPUT,
+        {
+          kind: "text-overlap",
+          match: /"api" — text "api" overlaps .*"api/,
+          why: "the drag chip sits over the dragged tab's faded place in the strip",
+        },
+      ]);
+      await page.mouse.up();
     });
   }
 }

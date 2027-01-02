@@ -201,3 +201,47 @@ for (const expected of SELECTED_ROWS) {
     });
   });
 }
+
+/**
+ * The window with the sidebar hidden by the toolbar toggle (#10160): the
+ * toggle reads off, the activity bar marks no view, and the panels take the
+ * width. At the default and the minimum window, in dark and light.
+ */
+for (const win of [
+  { width: 1280, height: 800 },
+  { width: 800, height: 600 },
+] as const) {
+  for (const theme of ["dark", "light"] as const) {
+    const tag = `${win.width}x${win.height}--${theme}`;
+
+    test.describe(`sidebar hidden at ${tag}`, () => {
+      test.use({ viewport: win });
+
+      test("the toolbar toggle hides the sidebar and no view stays marked", async ({
+        page,
+      }, testInfo) => {
+        await boot(page);
+        await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+        await page.evaluate(() => {
+          const state = window.__visual.store.getState();
+          const local = { type: "local", config: {} };
+          for (const title of ["api", "build", "logs"]) {
+            state.addTab(title, "local", local, { contentType: "terminal" });
+          }
+        });
+        const toggle = page.locator("[data-testid=terminal-view-toggle-sidebar]");
+        await expect(toggle).toHaveAttribute("aria-pressed", "true");
+        await expect(page.locator(".activity-bar__item[aria-current=page]")).toHaveCount(1);
+        await toggle.click();
+        await expect(toggle).toHaveAttribute("aria-pressed", "false");
+        await expect(page.locator("[data-testid=sidebar]")).toBeHidden();
+        await expect(page.locator(".activity-bar__item[aria-current=page]")).toHaveCount(0);
+        await parkPointer(page);
+        await settle(page);
+        const file = join(SCREENS, "window-polish", `sidebar-hidden--${tag}.png`);
+        await page.screenshot({ path: file, animations: "disabled" });
+        await testInfo.attach(`sidebar hidden (${tag})`, { path: file, contentType: "image/png" });
+      });
+    });
+  }
+}
