@@ -384,7 +384,12 @@ use termihub_core::monitoring::{
 /// `embedded_server.clear_activity` (#9830): clear only the requests shown when
 /// Clear was pressed, so one logged during the Undo window stays. An older
 /// agent ignores it and clears the whole log.
-const AGENT_PROTOCOL_VERSION: &str = "0.68.0";
+/// Bumped to 0.69.0 for the additive `data.cause` (#10161) of a
+/// `service.start` or `tunnel.start` error whose listener could not open on
+/// the agent host: `portInUse`, `portPrivileged` (a port below 1024, with an
+/// unprivileged `data.free_port`) or `addressGone`. An older desktop ignores
+/// it; an older agent never sends it, and the desktop shows its words.
+const AGENT_PROTOCOL_VERSION: &str = "0.69.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -3027,35 +3032,104 @@ fn register_service_start(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow
 }
 
 /// The error of a `service.start` that failed with `e`. Stopped while it
-/// started (#7429): cancelled, not failed. An embedded server whose listen port
-/// is taken here names a port free instead in `data.free_port` (protocol
-/// 0.65.0, #9051); the code and message stay what they were.
+/// started (#7429): cancelled, not failed. An embedded server that cannot
+/// listen here says why in `data.cause` (protocol 0.69.0, #10161): its port is
+/// taken, needs administrator rights, or its address is gone; a taken or
+/// privileged port names a port free instead in `data.free_port` (protocol
+/// 0.65.0, #9051). A taken port keeps the code and message it had.
 fn service_start_err(
     service_id: &str,
     config: &Value,
     e: termihub_core::service::ServiceError,
 ) -> ErrorObjectOwned {
+    service_start_err_probed(
+        service_id,
+        config,
+        e,
+        termihub_core::embedded_servers::service::EmbeddedServerService::bind_error,
+    )
+}
+
+/// [`service_start_err`] with `probe` saying why the server of a config cannot
+/// listen now, so a test can make the OS errors no test can provoke (#10161).
+fn service_start_err_probed(
+    service_id: &str,
+    config: &Value,
+    e: termihub_core::service::ServiceError,
+    probe: impl FnOnce(
+        &termihub_core::embedded_servers::config::EmbeddedServerConfig,
+    ) -> Option<std::io::Error>,
+) -> ErrorObjectOwned {
     use termihub_core::embedded_servers::config::EmbeddedServerConfig;
     use termihub_core::embedded_servers::service::{
         EmbeddedServerService, SERVICE_ID_FTP, SERVICE_ID_HTTP, SERVICE_ID_TFTP,
     };
+    use termihub_core::util::service_cause::{says_port_in_use, ServiceCause};
     if let termihub_core::service::ServiceError::Cancelled(_) = e {
         return rpc_err(errors::REQUEST_CANCELLED, e.to_string());
     }
     let message = e.to_string();
     let embedded = [SERVICE_ID_HTTP, SERVICE_ID_FTP, SERVICE_ID_TFTP].contains(&service_id);
-    let free_port = (embedded && termihub_core::util::service_cause::says_port_in_use(&message))
+    let Some(config) = embedded
         .then(|| serde_json::from_value::<EmbeddedServerConfig>(config.clone()).ok())
         .flatten()
-        .and_then(|config| EmbeddedServerService::free_port_instead(&config));
-    match free_port {
-        Some(port) => rpc_err_data(
+    else {
+        return rpc_err(errors::SERVICE_START_FAILED, message);
+    };
+    if says_port_in_use(&message) {
+        return rpc_err_data(
             errors::SERVICE_START_FAILED,
             message,
-            termihub_core::protocol::errors::PortInUseErrorData::for_free_port(port),
-        ),
-        None => rpc_err(errors::SERVICE_START_FAILED, message),
+            termihub_core::protocol::errors::PortInUseErrorData::for_cause(
+                ServiceCause::PortInUse,
+                EmbeddedServerService::free_port_instead(&config),
+            ),
+        );
     }
+    probe(&config)
+        .and_then(|bind| {
+            bind_failure_err(
+                errors::SERVICE_START_FAILED,
+                &config.bind_host,
+                config.port,
+                &bind,
+                |cause| match cause {
+                    ServiceCause::PortPrivileged => {
+                        EmbeddedServerService::unprivileged_port_instead(&config)
+                    }
+                    _ => EmbeddedServerService::free_port_instead(&config),
+                },
+            )
+        })
+        .unwrap_or_else(|| rpc_err(errors::SERVICE_START_FAILED, message))
+}
+
+/// The error with `code` of a start whose listener on `host`:`port` could not
+/// open with `bind`, when a row has a remedy for it (#9051, #10161): in the
+/// words a desktop uses for this computer, which here is the agent's machine,
+/// with the cause and the port `free_port` finds instead in its `data`. One
+/// reading for tunnels and embedded servers alike. `None` for any other
+/// failure, which keeps its own words.
+fn bind_failure_err(
+    code: i64,
+    host: &str,
+    port: u16,
+    bind: &std::io::Error,
+    free_port: impl FnOnce(termihub_core::util::service_cause::ServiceCause) -> Option<u16>,
+) -> Option<ErrorObjectOwned> {
+    use termihub_core::util::service_cause::{
+        bind_failure_cause, bind_failure_offers_port, bind_failure_reason,
+    };
+    let cause = bind_failure_cause(bind, port)?;
+    let message = bind_failure_reason(cause, host, port)?;
+    let free = bind_failure_offers_port(cause)
+        .then(|| free_port(cause))
+        .flatten();
+    Some(rpc_err_data(
+        code,
+        message,
+        termihub_core::protocol::errors::PortInUseErrorData::for_cause(cause, free),
+    ))
 }
 
 fn register_service_stop(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::Result<()> {
@@ -3182,32 +3256,38 @@ fn register_embedded_server_clear_activity(
 /// ("agent SSH connect for tunnel failed: Authentication failed"), so the desktop
 /// can say it in its row (#6217).
 ///
-/// A listen port taken on this host (`-L`, `-D`) reads as a taken port of a
-/// service does, and `data.free_port` names a port free instead (protocol
-/// 0.65.0, #9051).
+/// A listen port here (`-L`, `-D`) that could not open reads as it does for an
+/// embedded server: taken, privileged or an address gone, with the cause in
+/// `data.cause` (protocol 0.69.0, #10161) and a port free instead in
+/// `data.free_port` (protocol 0.65.0, #9051).
 fn tunnel_start_err(error: &anyhow::Error, forward: &TunnelForwardSpec) -> ErrorObjectOwned {
-    use termihub_core::util::service_cause::{next_free_tcp_port, port_in_use_reason};
-    let taken = error
-        .chain()
-        .filter_map(|cause| cause.downcast_ref::<std::io::Error>())
-        .any(|io| io.kind() == std::io::ErrorKind::AddrInUse);
+    use termihub_core::util::service_cause::{
+        bind_failure_cause, next_free_tcp_port, unprivileged_free_tcp_port, ServiceCause,
+    };
     let listener = match forward {
         TunnelForwardSpec::Local(forward) => Some((&forward.local_host, forward.local_port)),
         TunnelForwardSpec::Dynamic(forward) => Some((&forward.local_host, forward.local_port)),
         // The SSH server listens for `-R`; its refusal says so itself.
         TunnelForwardSpec::Remote(_) => None,
     };
-    match listener.filter(|_| taken) {
-        Some((host, port)) => match next_free_tcp_port(host, port) {
-            Some(free) => rpc_err_data(
+    listener
+        .and_then(|(host, port)| {
+            let bind = error
+                .chain()
+                .filter_map(|cause| cause.downcast_ref::<std::io::Error>())
+                .find(|io| bind_failure_cause(io, port).is_some())?;
+            bind_failure_err(
                 errors::TUNNEL_START_FAILED,
-                port_in_use_reason(port),
-                termihub_core::protocol::errors::PortInUseErrorData::for_free_port(free),
-            ),
-            None => rpc_err(errors::TUNNEL_START_FAILED, port_in_use_reason(port)),
-        },
-        None => rpc_err(errors::TUNNEL_START_FAILED, format!("{error:#}")),
-    }
+                host,
+                port,
+                bind,
+                |cause| match cause {
+                    ServiceCause::PortPrivileged => unprivileged_free_tcp_port(host, port),
+                    _ => next_free_tcp_port(host, port),
+                },
+            )
+        })
+        .unwrap_or_else(|| rpc_err(errors::TUNNEL_START_FAILED, format!("{error:#}")))
 }
 
 fn register_tunnel_start(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::Result<()> {
@@ -4729,7 +4809,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.68.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.69.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and
@@ -7532,6 +7612,7 @@ mod tests {
         ))
         .expect("a free port in the data");
         assert!(free > taken, "{result}");
+        assert_eq!(error["data"]["cause"], "portInUse", "{result}");
         assert!(
             !message.contains(&free.to_string()),
             "not in the text: {result}"
@@ -7593,6 +7674,160 @@ mod tests {
             err.message(),
             "agent SSH connect for tunnel failed: Authentication failed"
         );
+        assert!(err.data().is_none());
+    }
+
+    /// The cause and the port to offer, from the `data` of `err`.
+    fn bind_data(
+        err: &ErrorObjectOwned,
+    ) -> (
+        Option<termihub_core::util::service_cause::ServiceCause>,
+        Option<u16>,
+    ) {
+        use termihub_core::protocol::errors::PortInUseErrorData;
+        let data: Option<Value> = err
+            .data()
+            .and_then(|raw| serde_json::from_str(raw.get()).ok());
+        (
+            PortInUseErrorData::cause_from(data.as_ref()),
+            PortInUseErrorData::free_port_from(data.as_ref()),
+        )
+    }
+
+    /// A tunnel that cannot listen here for a privileged port or a gone
+    /// address says so in this computer's words, with the cause and, for a
+    /// privileged port, an unprivileged one probed free here (#10161). The OS
+    /// errors are made: no test needs root or a vanished address.
+    #[test]
+    fn a_tunnel_start_on_a_privileged_port_or_a_gone_address_says_why() {
+        use std::io::{Error, ErrorKind};
+        use termihub_core::tunnel::config::LocalForwardConfig;
+        use termihub_core::util::service_cause::ServiceCause;
+        let forward = |host: &str, port| {
+            TunnelForwardSpec::Local(LocalForwardConfig {
+                local_host: host.into(),
+                local_port: port,
+                remote_host: "db".into(),
+                remote_port: 5432,
+            })
+        };
+        let failed = |error: Error| {
+            anyhow::Error::new(error).context("failed to bind agent-hosted local forwarder")
+        };
+        let err = tunnel_start_err(
+            &failed(Error::from(ErrorKind::PermissionDenied)),
+            &forward("127.0.0.1", 80),
+        );
+        assert_eq!(err.code() as i64, errors::TUNNEL_START_FAILED);
+        assert_eq!(
+            err.message(),
+            "Port 80 needs administrator rights on this computer."
+        );
+        let (cause, free) = bind_data(&err);
+        assert_eq!(cause, Some(ServiceCause::PortPrivileged));
+        let free = free.expect("an unprivileged port probed free here");
+        assert!((8080..=8180).contains(&free), "{free}");
+        // The raw number the system gives reads the same.
+        #[cfg(unix)]
+        {
+            let err = tunnel_start_err(
+                &failed(Error::from_raw_os_error(13)),
+                &forward("127.0.0.1", 443),
+            );
+            assert_eq!(bind_data(&err).0, Some(ServiceCause::PortPrivileged));
+        }
+        let err = tunnel_start_err(
+            &failed(Error::from(ErrorKind::AddrNotAvailable)),
+            &forward("10.0.0.7", 8080),
+        );
+        assert_eq!(
+            err.message(),
+            "This computer no longer has the address 10.0.0.7."
+        );
+        assert_eq!(bind_data(&err), (Some(ServiceCause::AddressGone), None));
+        // Denied above 1023 is not about administrator rights: its own words.
+        let err = tunnel_start_err(
+            &failed(Error::from(ErrorKind::PermissionDenied)),
+            &forward("127.0.0.1", 8080),
+        );
+        assert!(err.data().is_none());
+        assert!(
+            err.message().starts_with("failed to bind"),
+            "{}",
+            err.message()
+        );
+    }
+
+    /// An embedded server that cannot listen here for a privileged port or a
+    /// gone address says so as a tunnel does, with the port the agent probed
+    /// free (#10161). The probe is made: no test needs root.
+    #[test]
+    fn a_service_start_on_a_privileged_port_or_a_gone_address_says_why() {
+        use std::io::{Error, ErrorKind};
+        use termihub_core::service::ServiceError;
+        use termihub_core::util::service_cause::ServiceCause;
+        let config = |host: &str, port: u16, server_type: &str| {
+            json!({
+                "id": "srv",
+                "name": "Agent server",
+                "serverType": server_type,
+                "rootDirectory": ".",
+                "bindHost": host,
+                "port": port,
+                "readOnly": true,
+            })
+        };
+        let failed = || ServiceError::StartFailed("Permission denied (os error 13)".into());
+        let err = service_start_err_probed(
+            "http_server",
+            &config("127.0.0.1", 80, "http"),
+            failed(),
+            |_| Some(Error::from(ErrorKind::PermissionDenied)),
+        );
+        assert_eq!(err.code() as i64, errors::SERVICE_START_FAILED);
+        assert_eq!(
+            err.message(),
+            "Port 80 needs administrator rights on this computer."
+        );
+        let (cause, free) = bind_data(&err);
+        assert_eq!(cause, Some(ServiceCause::PortPrivileged));
+        assert!((8080..=8180).contains(&free.expect("a port")), "{free:?}");
+        let err = service_start_err_probed(
+            "tftp_server",
+            &config("127.0.0.1", 69, "tftp"),
+            failed(),
+            |_| Some(Error::from(ErrorKind::PermissionDenied)),
+        );
+        let (cause, free) = bind_data(&err);
+        assert_eq!(cause, Some(ServiceCause::PortPrivileged));
+        assert!((8069..=8169).contains(&free.expect("a port")), "{free:?}");
+        let err = service_start_err_probed(
+            "ftp_server",
+            &config("10.0.0.7", 2121, "ftp"),
+            failed(),
+            |_| Some(Error::from(ErrorKind::AddrNotAvailable)),
+        );
+        assert_eq!(
+            err.message(),
+            "This computer no longer has the address 10.0.0.7."
+        );
+        assert_eq!(bind_data(&err), (Some(ServiceCause::AddressGone), None));
+        // A failure the probe cannot explain keeps its words and no data.
+        let err = service_start_err_probed(
+            "http_server",
+            &config("127.0.0.1", 8080, "http"),
+            failed(),
+            |_| None,
+        );
+        assert_eq!(
+            err.message(),
+            "Service failed to start: Permission denied (os error 13)"
+        );
+        assert!(err.data().is_none());
+        // Not an embedded server: never probed.
+        let err = service_start_err_probed("other", &json!({}), failed(), |_| {
+            panic!("probed a service that is no server")
+        });
         assert!(err.data().is_none());
     }
 

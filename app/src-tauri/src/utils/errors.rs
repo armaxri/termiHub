@@ -493,16 +493,19 @@ pub enum TerminalError {
     #[error("Remote agent error: {0}")]
     AgentTimeout(String),
 
-    /// An agent refused to start a service or tunnel because its listen port
-    /// is taken on the agent's machine, and named `free_port`, a port free
-    /// there (#9051). Renders exactly like [`TerminalError::RemoteError`]; the
-    /// port is for the row's "Use <port>", never part of the text.
+    /// An agent refused to start a service or tunnel because its listener
+    /// could not open on the agent's machine: the port is taken (#9051), needs
+    /// administrator rights, or the address is gone there (#10161). Renders
+    /// exactly like [`TerminalError::RemoteError`]; the cause and the port are
+    /// for the row's remedy ("Use <port>"), never part of the text.
     #[error("Remote agent error: {message}")]
-    AgentPortInUse {
+    AgentBindFailed {
         /// What the agent said.
         message: String,
-        /// A port free on the agent's machine instead.
-        free_port: u16,
+        /// Why the listener could not open.
+        cause: termihub_core::util::service_cause::ServiceCause,
+        /// A port free on the agent's machine instead, when it found one.
+        free_port: Option<u16>,
     },
 
     /// A single-file transfer (`session_download` / `session_upload`) was
@@ -638,7 +641,7 @@ impl TerminalError {
             TerminalError::AgentUnsupported(_) => C::RemoteError,
             TerminalError::AgentTransportClosed(_) => C::AgentTransportClosed,
             TerminalError::AgentTimeout(_) => C::AgentTimeout,
-            TerminalError::AgentPortInUse { .. } => C::RemoteError,
+            TerminalError::AgentBindFailed { .. } => C::RemoteError,
             TerminalError::Cancelled => C::Cancelled,
             TerminalError::SftpSessionNotFound(_) => C::SftpSessionNotFound,
             TerminalError::TunnelError(_) => C::TunnelError,

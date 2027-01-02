@@ -1381,3 +1381,37 @@ describe("the unsaved-changes prompt when it cannot save", () => {
     expect(byTestId("unsaved-changes-save-and-close")!.hasAttribute("aria-disabled")).toBe(false);
   });
 });
+
+describe("opened at who can open it (#10161)", () => {
+  const scrolled = vi.fn();
+  const inGroup = () => field("bind-host")!.contains(document.activeElement);
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = scrolled;
+    useEditorViews.setState({ views: {}, focus: {} });
+  });
+  afterEach(() => useEditorViews.setState({ views: {}, focus: {} }));
+
+  it("lands on the chosen option of the group, not on the folder", async () => {
+    seed([DOCS]);
+    act(() => useEditorViews.getState().show("srv-1", "settings", "who"));
+    await render({ serverId: "srv-1" });
+    expect(inGroup()).toBe(true);
+    expect(document.activeElement).toBe(field("bind-here"));
+    expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
+    expect(scrolled).toHaveBeenCalledWith({ block: "center" });
+    expect(useEditorViews.getState().focus).toEqual({});
+  });
+
+  it("goes there from its Activity; opened plainly it starts at the folder", async () => {
+    seed([DOCS]);
+    act(() => useEditorViews.getState().show("srv-1", "activity"));
+    await render({ serverId: "srv-1" });
+    act(() => useEditorViews.getState().show("srv-1", "settings", "who"));
+    await flushAsync();
+    expect(inGroup()).toBe(true);
+    act(() => root.unmount());
+    root = createRoot(container);
+    await render({ serverId: "srv-1" });
+    expect(document.activeElement).toBe(field("root"));
+  });
+});

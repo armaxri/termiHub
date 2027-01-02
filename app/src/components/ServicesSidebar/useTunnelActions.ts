@@ -1,4 +1,5 @@
 import { openServiceEditor } from "@/components/ServiceEditor/openServiceEditor";
+import type { EditorField } from "@/components/ServiceEditor/editorView";
 import { useCallback } from "react";
 import { toast } from "@/components/ui";
 import type { ServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
@@ -91,7 +92,10 @@ export function useTunnelActions(
   } = useTunnelDeleteConfirm(onBulkDeleted);
 
   // Its editor, on Settings or on Activity (#6028, slice 9), as the palette opens it.
-  const edit = useCallback((id: string) => openServiceEditor("tunnel", id, "settings"), []);
+  const edit = useCallback(
+    (id: string, field?: EditorField) => openServiceEditor("tunnel", id, "settings", field),
+    []
+  );
   const activity = useCallback((id: string) => openServiceEditor("tunnel", id, "activity"), []);
 
   const stop = useCallback(
