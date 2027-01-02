@@ -77,14 +77,6 @@
   margin: var(--spacing-xl) 0;
 }
 
-/* The next steps a search that found nothing offers (#7139). */
-.settings-panel__no-results-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--spacing-xs);
-}
-
 /* Keyboard-shortcut actions a Settings search found (#7139). */
 .settings-shortcut-results__list {
   list-style: none;

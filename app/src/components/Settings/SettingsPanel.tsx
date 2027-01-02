@@ -1078,7 +1078,6 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
           query={searchQuery}
           changedOnly={changedOnly}
           onClear={clearSearch}
-          onBrowseShortcuts={() => openShortcuts(searchQuery.trim())}
           onOpenPalette={openPalette}
           changedCount={changes.count}
           onShowChanged={showChanged}

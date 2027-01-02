@@ -1220,6 +1220,12 @@ the document's capture phase. No view clears its query on Escape itself;
   (`No log entries match “<query>”.` with Clear search). "Show all levels" sits before Clear
   search while the level chips also narrow the list; with no search, the level chips alone
   hiding everything show "N entries hidden by the current filters" with Show all levels.
+- The **command palette** and the **Settings search** share one no-results state,
+  `SearchNoMatch` (`app/src/components/ui/`, #10101): the title, the hint, the ways on, then a
+  quiet **Clear search** link last. Each way on must lead to a screen that lists something for
+  the search: Settings offers the palette only when the palette's own search would list a row
+  (`usePaletteSearchFinds`), and the palette offers Settings only when Settings would
+  (`useSettingsSearchFinds`); a host gets the shared Connect / Save as new buttons.
 - **Announcing** (#8591): an `EmptyState` is silent by default. Only a state the user caused
   opts in with `announce` (a search or filter with no matches, a failed load; `announce="alert"`
   for a failure that blocks the task). The announcement is the title and description only,
