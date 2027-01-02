@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { History, Network, Trash2 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
@@ -17,6 +17,7 @@ import { hiddenHistoryEntries } from "@/store/hiddenWhileDeleting";
 import { useWithoutHidden } from "@/utils/undoableDelete";
 import type { SessionHistoryEntry } from "@/types/sessionHistory";
 import { QuickConnectBar, type QuickConnectCloseReason } from "./QuickConnectBar";
+import { QuickConnectError } from "./QuickConnectError";
 import { QUICK_CONNECT_LABEL, useQuickConnectRequest } from "./quickConnectRequest";
 import { RecentSessionItem } from "./RecentSessionItem";
 import { ClearSessionHistoryDialog } from "./ClearSessionHistoryDialog";
@@ -73,12 +74,17 @@ export function RecentSessionsSidebar() {
   // Quick connect is the toolbar's first action (#8179): it opens its field in
   // the strip itself, so the search stays the one field under the toolbar.
   const [quickConnectOpen, setQuickConnectOpen] = useState(false);
+  // Why the field refused its text (#9356): shown on the strip's own row under
+  // the field, so the field and the "…" keep their row (#10255).
+  const [quickConnectError, setQuickConnectError] = useState<string | null>(null);
+  const quickConnectErrorId = useId();
   const refocusQuickConnect = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const closeQuickConnect = useCallback((reason: QuickConnectCloseReason) => {
     // Escape hands the focus back to the action; a blur leaves it where it went.
     refocusQuickConnect.current = reason === "escape";
     setQuickConnectOpen(false);
+    setQuickConnectError(null);
   }, []);
   useEffect(() => {
     if (quickConnectOpen || !refocusQuickConnect.current) return;
@@ -243,7 +249,15 @@ export function RecentSessionsSidebar() {
               onConnect={openConnection}
               autoFocus={!openedByRequest}
               onClose={closeQuickConnect}
+              error={quickConnectError}
+              onErrorChange={setQuickConnectError}
+              errorId={quickConnectErrorId}
             />
+          ) : undefined
+        }
+        below={
+          quickConnectOpen && quickConnectError !== null ? (
+            <QuickConnectError id={quickConnectErrorId} message={quickConnectError} />
           ) : undefined
         }
         actions={

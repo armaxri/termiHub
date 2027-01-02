@@ -184,6 +184,31 @@ describe("computeToolbarLayout with list menu entries (#8144)", () => {
 });
 
 describe("ResponsiveToolbar", () => {
+  it("puts `below` on its own full-width row, wrapping the strip only then (#10255)", () => {
+    render();
+    const strip = container.querySelector('[data-testid="tb"]')!;
+    expect(strip.classList.contains("ui-toolbar--has-below")).toBe(false);
+    expect(strip.querySelector(".ui-toolbar__below")).toBeNull();
+    act(() =>
+      root.render(
+        withTooltip(
+          <ResponsiveToolbar
+            actions={makeActions()}
+            aria-label="Workspace actions"
+            leading={<input aria-label="Field" />}
+            below={<span data-testid="tb-below">Why not</span>}
+            data-testid="tb"
+          />
+        )
+      )
+    );
+    const wrapped = container.querySelector('[data-testid="tb"]')!;
+    expect(wrapped.classList.contains("ui-toolbar--has-below")).toBe(true);
+    const row = container.querySelector('[data-testid="tb-below"]')!.parentElement!;
+    expect(row.className).toBe("ui-toolbar__below");
+    expect(row.parentElement).toBe(wrapped);
+  });
+
   it("renders labelled buttons while there is room", () => {
     render();
     ro.resize(400);

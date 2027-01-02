@@ -51,6 +51,14 @@ const SERIAL: ConnectionConfig = {
 const TELNET: ConnectionConfig = { type: "telnet", config: { host: "switch.lab", port: 23 } };
 const LOCAL: ConnectionConfig = { type: "local", config: { shell: "zsh" } };
 const WSL: ConnectionConfig = { type: "wsl", config: { distribution: "Ubuntu" } };
+const DOCKER: ConnectionConfig = {
+  type: "docker",
+  config: { containerMode: "existing", existingContainer: "shop-web-1" },
+};
+const PODMAN_COMPOSE: ConnectionConfig = {
+  type: "docker",
+  config: { runtime: "podman", containerMode: "compose", composeService: "shop/web" },
+};
 
 type Life = Parameters<typeof harness.transport.setSession>[1];
 
@@ -206,6 +214,36 @@ describe("StatusBar — session chips say a down session (#9387)", () => {
       const el = chip("status-bar-local-shell");
       expectLive(el);
       expect(el.textContent).not.toContain(" · ");
+    });
+  });
+
+  describe("Docker and Podman (#10267)", () => {
+    it("names the runtime and container while live", async () => {
+      await renderWith(DOCKER, connected());
+      const el = chip("status-bar-docker");
+      expectLive(el);
+      expect(el.textContent).toBe("Docker: shop-web-1");
+      expect(tooltipOf(el)).toBe("Docker container: shop-web-1");
+    });
+
+    it("names a Podman Compose service", async () => {
+      await renderWith(PODMAN_COMPOSE, connected());
+      expect(chip("status-bar-docker").textContent).toBe("Podman: shop/web");
+    });
+
+    it("says Process exited once the container shell exited", async () => {
+      await renderWith(DOCKER, EXITED);
+      expectDown(chip("status-bar-docker"), "Docker: shop-web-1", "Process exited");
+    });
+
+    it("says Reconnecting while a reconnect runs", async () => {
+      await renderWith(DOCKER, reconnecting({ phase: "connecting", attempt: 1, delayMs: 0 }));
+      expectDown(chip("status-bar-docker"), "Docker: shop-web-1", "Reconnecting");
+    });
+
+    it("is the only session chip on a Docker tab", async () => {
+      await renderWith(DOCKER, connected());
+      expect(document.querySelector('[data-testid="status-bar-local-shell"]')).toBeNull();
     });
   });
 });

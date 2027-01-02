@@ -83,6 +83,7 @@ function appCommandEntries(stateLabels: Readonly<Record<string, string>>): Palet
     accelerator: cmd.accelerator,
     available: cmd.available,
     unavailableReason: cmd.unavailableReason,
+    ...(cmd.wayOn ? { wayOn: cmd.wayOn } : {}),
     aliases: [...(COMMAND_ALIASES[cmd.id] ?? []), ...(cmd.aliases ?? []), cmd.label],
     icon: cmd.icon,
     ...(description(cmd) ? { description: description(cmd) } : {}),

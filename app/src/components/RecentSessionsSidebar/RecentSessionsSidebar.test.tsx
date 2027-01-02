@@ -371,6 +371,8 @@ describe("RecentSessionsSidebar", () => {
     expect(addTab).not.toHaveBeenCalled();
     expect(toastError).not.toHaveBeenCalled();
     expect(query("quick-connect-error")).not.toBeNull();
+    // Its own full-width row under the strip's field and "…" (#10255).
+    expect(query("quick-connect-error")?.parentElement?.className).toBe("ui-toolbar__below");
   });
 
   it("reconnects on the row Connect action", async () => {

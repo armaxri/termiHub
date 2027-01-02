@@ -6,7 +6,8 @@
  * - the empty palette lists its parts under labels, connections first and the
  *   long command and service lists last (#6676);
  * - a command that can do nothing here says why on its row, in readable text,
- *   not italic, and the row's reason stays inside the dialog;
+ *   not italic, and the row's reason stays inside the dialog; one with a known
+ *   fix says "Enter: open settings" on its row, and Enter goes there (#10258);
  * - on a fresh profile the empty palette leads with "Get started" (New
  *   connection… first) and lists no command that cannot run (#8535);
  * - a search finds settings, ranked in with the rest by how well they match
@@ -184,20 +185,21 @@ for (const viewport of [
         await input.waitFor();
         await settle(page);
         const emptyY = (await input.boundingBox())!.y;
-        // The prompt jump needs a shell that sends prompt marks; the seeded app has none.
-        await input.fill("jump to previous prompt");
+        // Going to a command needs a shell that sends command marks; the seeded app has none.
+        await input.fill("go to previous command");
         const row = page.locator(id("command-palette-item-command:jump-prev-prompt"));
-        await expect(row).toHaveAttribute("aria-disabled", "true");
+        // Drawn as off; not announced as dimmed, since Enter runs its way on (#10258).
+        await expect(row).toHaveClass(/command-palette__item--disabled/);
+        await expect(row).not.toHaveAttribute("aria-disabled", /.*/);
         // The search field stays where it was before typing (#8733).
         await settle(page);
         expect.soft((await input.boundingBox())!.y, "search field moved").toBe(emptyY);
         // The highlight never starts on a row that cannot run while one that
         // can is listed (#8733); Home reaches the disabled row.
-        const runnable = page.locator('[role="option"]:not([aria-disabled="true"])');
+        const runnable = page.locator('[role="option"]:not(.command-palette__item--disabled)');
         if ((await runnable.count()) > 0) {
-          await expect(page.locator('[role="option"][aria-selected="true"]')).not.toHaveAttribute(
-            "aria-disabled",
-            "true"
+          await expect(page.locator('[role="option"][aria-selected="true"]')).not.toHaveClass(
+            /command-palette__item--disabled/
           );
         }
         await input.press("Home");
@@ -206,9 +208,12 @@ for (const viewport of [
         await expect(reason).toBeVisible();
         // The shared blocked mark, as every row that cannot run (#9091).
         await expect(reason).toHaveText(/^Blocked · \S/);
+        // The terminal menu's words, naming the fix (#10102).
+        await expect(reason).toContainText("This shell sends no command marks.");
+        await expect(reason).toContainText("in Settings ▸ Terminal.");
         // Said to a screen reader as well.
         await expect(page.locator(id("command-palette-unavailable"))).toContainText(
-          "Jump to previous prompt:"
+          "Go to previous command:"
         );
         // Not italic, and the reason sits inside the row and the dialog.
         expect(await row.evaluate((el) => getComputedStyle(el).fontStyle)).toBe("normal");
@@ -217,8 +222,40 @@ for (const viewport of [
         expect.soft(reasonBox.x + reasonBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 1);
         const clipped = await reason.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
         expect.soft(clipped, "the reason is cut").toBe(false);
+        // The way on is seen without hovering, whole, inside the row (#10258).
+        const wayOn = page.locator(id("command-palette-way-on-command:jump-prev-prompt"));
+        await expect(wayOn).toBeVisible();
+        await expect(wayOn).toHaveText("Enter: open settings");
+        const wayOnBox = (await wayOn.boundingBox())!;
+        expect.soft(wayOnBox.x + wayOnBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 1);
+        expect
+          .soft(await wayOn.evaluate((el) => el.scrollWidth > el.clientWidth + 1), "hint cut")
+          .toBe(false);
+        await expect(page.locator(id("command-palette-unavailable"))).toContainText(
+          "Enter: open settings"
+        );
         await audit(page, PALETTE, "disabled");
         await shoot(page, "disabled-reason");
+        // The row cuts a long reason; the fix is read in full on hover and by a
+        // screen reader (#10102, #8737).
+        const fix =
+          "Turn on the shell hook for this connection, or for new sessions in Settings ▸ Terminal.";
+        await expect(page.locator(id("command-palette-unavailable"))).toContainText(fix);
+        // The first pointer contact arms the tooltip; it opens on the next move.
+        const reasonBox2 = (await reason.boundingBox())!;
+        const midY = reasonBox2.y + reasonBox2.height / 2;
+        await page.mouse.move(reasonBox2.x + reasonBox2.width - 24, midY);
+        await page.mouse.move(reasonBox2.x + reasonBox2.width - 20, midY);
+        await expect(page.getByRole("tooltip")).toContainText(fix);
+        await settle(page);
+        await shoot(page, "disabled-reason-hover");
+        // Enter runs the way on: Settings ▸ Terminal, at the shell-hook
+        // default, with no saved connection to open (#10258).
+        await input.press("Enter");
+        await expect(page.locator(PALETTE)).toHaveCount(0);
+        const hook = page.locator('[data-settings-anchor="setting-defaultShellIntegration"]');
+        await expect(hook).toBeInViewport();
+        await shoot(page, "disabled-reason-way-on");
       });
 
       test("a command that opens the browser carries the shared mark", async ({ page }) => {

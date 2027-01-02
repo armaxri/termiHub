@@ -13,6 +13,7 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { toast } from "@/components/ui/Toast";
 import { CommandMarkTracker, OSC_133 } from "@/services/commandMarks";
 import { closeCommandMarkMenu, openCommandMarkMenu } from "@/services/commandMarkMenu";
+import { getActionAccelerator } from "@/services/keybindings";
 import { CommandMarkMenu } from "./CommandMarkMenu";
 
 const ESC = "\x1b";
@@ -132,5 +133,65 @@ describe("CommandMarkMenu (#9862)", () => {
     }
     select("command-mark-menu-copy-output");
     expect(writeText).not.toHaveBeenCalled();
+  });
+
+  describe("moving to the command before or after (#10231)", () => {
+    it("lists Go to previous/next command with their keys", () => {
+      openFor(3);
+      const prev = q("command-mark-menu-previous-command")!;
+      const next = q("command-mark-menu-next-command")!;
+      expect(prev.textContent).toContain("Go to previous command");
+      expect(next.textContent).toContain("Go to next command");
+      const prevKey = getActionAccelerator("jump-prev-prompt");
+      const nextKey = getActionAccelerator("jump-next-prompt");
+      expect(prevKey).not.toBeNull();
+      expect(prev.textContent).toContain(prevKey!);
+      expect(next.textContent).toContain(nextKey!);
+    });
+
+    it("sits above the outcome line", () => {
+      openFor(3);
+      const rows = [...q("command-mark-menu")!.querySelectorAll("[data-testid]")].map((el) =>
+        el.getAttribute("data-testid")
+      );
+      expect(rows.indexOf("command-mark-menu-previous-command")).toBeGreaterThan(-1);
+      expect(rows.indexOf("command-mark-menu-next-command")).toBeLessThan(
+        rows.indexOf("command-mark-menu-outcome")
+      );
+    });
+
+    it("keeps Previous off at the first command and Next off at the last, saying why", () => {
+      openFor(0);
+      const prev = q("command-mark-menu-previous-command")!;
+      expect(prev.getAttribute("aria-disabled")).toBe("true");
+      expect(prev.textContent).toContain("No command before this one");
+      expect(q("command-mark-menu-next-command")!.getAttribute("aria-disabled")).not.toBe("true");
+      act(() => closeCommandMarkMenu());
+      openFor(3);
+      const next = q("command-mark-menu-next-command")!;
+      expect(next.getAttribute("aria-disabled")).toBe("true");
+      expect(next.textContent).toContain("No command after this one");
+      expect(q("command-mark-menu-previous-command")!.getAttribute("aria-disabled")).not.toBe(
+        "true"
+      );
+    });
+
+    it("goes to the command before the one the mark stands for", () => {
+      const jump = vi.spyOn(tracker, "jumpFromCommand");
+      openFor(3);
+      const command = tracker.commandAtLine(3);
+      select("command-mark-menu-previous-command");
+      expect(jump).toHaveBeenCalledWith(command, "previous");
+      expect(jump).toHaveLastReturnedWith(true);
+      expect(q("command-mark-menu")).toBeNull();
+    });
+
+    it("goes to the command after the one the mark stands for", () => {
+      const jump = vi.spyOn(tracker, "jumpFromCommand");
+      openFor(0);
+      select("command-mark-menu-next-command");
+      expect(jump).toHaveBeenCalledWith(tracker.commandAtLine(0), "next");
+      expect(jump).toHaveLastReturnedWith(true);
+    });
   });
 });

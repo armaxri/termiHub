@@ -3,6 +3,9 @@ import { useAppStore, getActiveTab } from "@/store/appStore";
 import { serialStatusChip, telnetStatusChip } from "@/utils/sessionStatusChips";
 import { sshSecurityChip, type SshTrustLevel } from "@/utils/sshSecurityChip";
 import { localShellChip } from "@/utils/localShellChip";
+import { dockerChip } from "@/utils/dockerChip";
+import { connectionConfigFields } from "@/utils/connectionConfigFields";
+import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { TabConnectionIcon } from "@/components/Terminal/TabConnectionIcon";
 import { DetailsList, DetailsRow, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
@@ -157,6 +160,38 @@ export function LocalShellStatus() {
         data-down={chip.down ? "true" : undefined}
       >
         {/* The same glyph as the tab and sidebar (#6321): pwsh's, not `>_`. */}
+        <TabConnectionIcon tab={{ config, connectionId }} size={ICON_SIZE.xs} />
+        <StatusBarName text={chip.label} />
+      </span>
+    </StatusBarTip>
+  );
+}
+
+/**
+ * The Docker/Podman chip for the active tab (#10267): the runtime and the
+ * container, Compose service or image, as the connect card names them (#8755).
+ * Built like the local-shell chip: the tab's glyph, the facts, and the shared
+ * state word while the session is down (#9387). Hidden for other tabs.
+ */
+export function DockerStatus() {
+  const config = useAppStore((s) => getActiveTab(s)?.config ?? undefined);
+  const contentType = useAppStore((s) => getActiveTab(s)?.contentType);
+  const connectionId = useAppStore((s) => getActiveTab(s)?.connectionId);
+  const { remoteAgents } = useProjectedAgents();
+  const state = useActiveSessionChipState();
+  const agentId = connectionConfigFields(config).agentId;
+  const agentName = remoteAgents.find((a) => a.id === agentId)?.name;
+  const base = dockerChip(config, contentType, agentName);
+  if (!base || !config) return null;
+  const chip = withSessionChipState(base, state);
+  return (
+    <StatusBarTip content={chip.tooltip}>
+      <span
+        className={`status-bar__item status-bar__item--with-icon${sessionChipDownClass(chip.down)}`}
+        data-testid="status-bar-docker"
+        data-down={chip.down ? "true" : undefined}
+      >
+        {/* The same glyph as the tab and sidebar. */}
         <TabConnectionIcon tab={{ config, connectionId }} size={ICON_SIZE.xs} />
         <StatusBarName text={chip.label} />
       </span>
