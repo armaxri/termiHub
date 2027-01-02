@@ -33,6 +33,7 @@ import { resolveConnectionCredential } from "@/utils/resolveConnectionCredential
 import { credentialReadDetails, credentialReadNotice } from "@/utils/credentialReadError";
 import { findKeyPassphrasePromptInfo, findPasswordPromptInfo } from "@/utils/schemaDefaults";
 import { withLoggedFallback } from "@/utils/loggedFallback";
+import { storedSecretAuthMethod } from "@/utils/storedConnectSecret";
 
 /** Outcome of {@link resolveConnectSecret}. */
 export type ConnectSecretResult =
@@ -163,9 +164,10 @@ export async function resolveConnectSecret({
   const host = (settings[promptInfo.hostKey] as string) ?? "";
   const username = (settings[promptInfo.usernameKey] as string) ?? "";
   // A type without an auth method (FTP, VNC, RDP) signs in with its password:
-  // its "Save credentials" reads the stored password like SSH's (#10054).
+  // its "Save credentials" reads the stored password like SSH's (#10054). The
+  // rule is shared with restored tabs and workspace launch (#10060).
   const authMethod =
-    (settings.authMethod as string | undefined) || (keyPrompt ? undefined : "password");
+    keyPrompt && !settings.authMethod ? undefined : storedSecretAuthMethod(settings);
 
   const credentialRef =
     typeof settings.credentialRef === "string" && settings.credentialRef.trim()

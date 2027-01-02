@@ -10,24 +10,25 @@
 
 import type { ConnectionConfig } from "@/types/terminal";
 import type { SavedConnection } from "@/types/connection";
-import { readConfigBoolean, readConfigString } from "@/utils/connectionConfigFields";
-import { resolveConnectionCredential } from "@/utils/resolveConnectionCredential";
+import { connectionConfigFields } from "@/utils/connectionConfigFields";
+import { readStoredSecret } from "@/utils/storedConnectSecret";
 
-/** `config` with the stored secret of `saved` resolved into it, when there is one. */
+/**
+ * `config` with the stored secret of `saved` resolved into it, when there is
+ * one. Which secret is read follows the shared rule (`storedConnectSecret`,
+ * #10060), so an FTP, RDP or VNC connection with "Save credentials" on comes
+ * back without asking, like a sidebar connect.
+ */
 export async function withStoredSecret(
   config: ConnectionConfig,
   saved: SavedConnection | undefined
 ): Promise<ConnectionConfig> {
   if (!saved) return config;
-  const authMethod = readConfigString(saved.config, "authMethod");
-  if (!authMethod) return config;
-  const resolution = await resolveConnectionCredential(
+  const secret = await readStoredSecret(
     saved.id,
-    authMethod,
-    readConfigBoolean(saved.config, "savePassword"),
-    readConfigString(saved.config, "credentialRef"),
+    connectionConfigFields(saved.config),
     saved.sourceFile
   );
-  if (!resolution.usedStoredCredential || !resolution.password) return config;
-  return { ...config, config: { ...config.config, password: resolution.password } };
+  if (!secret) return config;
+  return { ...config, config: { ...config.config, password: secret } };
 }

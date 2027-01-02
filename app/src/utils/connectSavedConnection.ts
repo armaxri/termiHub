@@ -76,6 +76,7 @@ import {
   parseBackendError,
 } from "@/utils/backendErrorCode";
 import { readConfigBoolean, readConfigString } from "@/utils/connectionConfigFields";
+import { storedSecretAuthMethod } from "@/utils/storedConnectSecret";
 import { connectionTabContentType } from "@/utils/connectionTabContentType";
 import {
   credentialStoreNeedsUnlock,
@@ -473,7 +474,7 @@ export async function connectSavedConnection(
   // with a password only too, so "Save credentials" works the same for it
   // (#10054) — except for an anonymous login, which needs no password.
   const passwordOnlyTab =
-    isGraphical || (isTerminalLess && readConfigBoolean(connection.config, "anonymous") !== true);
+    isGraphical || (isTerminalLess && storedSecretAuthMethod(cfg) !== undefined);
   if (passwordOnlyTab && readConfigBoolean(connection.config, "savePassword") === true) {
     const resolved = await resolveGraphicalSettings({
       credentialId: connection.id,
