@@ -109,11 +109,14 @@ export function DefaultNumberInput({
   useEffect(() => () => clock.clearTimeout(timer.current), []);
 
   // A value set from outside (Reset to default, a zoom shortcut) replaces a
-  // stale message left from an abandoned invalid draft.
+  // stale message left from an abandoned invalid draft. A draft the user has
+  // not edited yet still holds the old value: drop it, or leaving the field
+  // would write the old value back. Reset moves focus here first (#10211).
   const [seenValue, setSeenValue] = useState(value);
   if (seenValue !== value) {
     setSeenValue(value);
     if (draft === null) setError(undefined);
+    else if (draft === formatSettingNumber(seenValue ?? defaultValue, step)) setDraft(null);
   }
 
   /** Apply `text` when valid; returns whether it was accepted. */

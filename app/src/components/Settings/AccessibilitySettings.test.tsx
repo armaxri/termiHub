@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
+import { resolveAgainst } from "@/test/settingsUpdate";
 import { createRoot, Root } from "react-dom/client";
 import { AppSettings } from "@/types/connection";
 import { useState } from "react";
@@ -28,7 +29,9 @@ const defaultSettings: AppSettings = {
 
 function renderWith(settings: AppSettings, onChange = vi.fn()) {
   act(() => {
-    root.render(<AccessibilitySettings settings={settings} onChange={onChange} />);
+    root.render(
+      <AccessibilitySettings settings={settings} onChange={resolveAgainst(settings, onChange)} />
+    );
   });
   return onChange;
 }

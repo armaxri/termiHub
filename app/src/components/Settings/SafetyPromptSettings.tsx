@@ -1,4 +1,4 @@
-import { isSettingAtDefault, registeredDefaultState } from "./settingDefaultRules";
+import { registeredDefaultState } from "./settingDefaultRules";
 import { AppSettings } from "@/types/connection";
 import { Select, Toggle } from "@/components/ui";
 import {
@@ -14,7 +14,6 @@ import {
   type ShellExitTabAction,
 } from "@/utils/closeTabOnExit";
 import { getActionAccelerator } from "@/services/keybindings";
-import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import { SettingsField } from "./SettingsField";
 import type { SettingsUpdate } from "./GeneralSettings";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
@@ -88,17 +87,12 @@ export function SafetyPromptSettings({
               hintTestId="settings-close-live-session-confirm-hint"
               help={closeLiveSessionConfirmHelp()}
               helpTestId="settings-close-live-session-confirm-help"
-              labelAccessory={
-                <SettingDefaultMarker
-                  isDefault={isSettingAtDefault("closeLiveSessionConfirm", settings)}
-                  onReset={() =>
-                    onChange((prev) => ({ ...prev, closeLiveSessionConfirm: undefined }))
-                  }
-                  name="Ask before closing a live session"
-                  defaultText={CLOSE_CONFIRM_LABELS[DEFAULT_CLOSE_LIVE_SESSION_CONFIRM]}
-                  data-testid="settings-close-live-session-confirm"
-                />
-              }
+              defaultState={registeredDefaultState(
+                "closeLiveSessionConfirm",
+                settings,
+                () => onChange((prev) => ({ ...prev, closeLiveSessionConfirm: undefined })),
+                { defaultText: CLOSE_CONFIRM_LABELS[DEFAULT_CLOSE_LIVE_SESSION_CONFIRM] }
+              )}
             >
               <Select
                 value={resolveCloseConfirm(settings)}
@@ -125,15 +119,12 @@ export function SafetyPromptSettings({
               hintTestId="settings-shell-exit-tab-action-hint"
               help="Closing offers Reopen. A shell that exits with an error, a dropped connection and an SSH logout always keep the tab, so you can see what happened."
               helpTestId="settings-shell-exit-tab-action-help"
-              labelAccessory={
-                <SettingDefaultMarker
-                  isDefault={isSettingAtDefault("shellExitTabAction", settings)}
-                  onReset={() => onChange((prev) => ({ ...prev, shellExitTabAction: undefined }))}
-                  name="When a shell exits normally"
-                  defaultText={SHELL_EXIT_TAB_ACTION_LABELS[DEFAULT_SHELL_EXIT_TAB_ACTION]}
-                  data-testid="settings-shell-exit-tab-action"
-                />
-              }
+              defaultState={registeredDefaultState(
+                "shellExitTabAction",
+                settings,
+                () => onChange((prev) => ({ ...prev, shellExitTabAction: undefined })),
+                { defaultText: SHELL_EXIT_TAB_ACTION_LABELS[DEFAULT_SHELL_EXIT_TAB_ACTION] }
+              )}
             >
               <Select
                 value={resolveShellExitTabAction(settings)}
