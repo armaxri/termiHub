@@ -10,6 +10,12 @@ import { loadAppInfo } from "@/hooks/useAppInfo";
 import { buildInfoLines } from "@/services/helpLinks";
 import { getPlatform } from "@/utils/platform";
 import { redactForExport } from "@/utils/exportRedaction";
+import {
+  crashReportBuild,
+  crashReportCause,
+  crashReportLabel,
+  crashReportMeta,
+} from "@/utils/crashReportName";
 
 /** What a crash screen knows about the crash it shows. */
 export interface CrashDetails {
@@ -19,6 +25,30 @@ export interface CrashDetails {
   error: Error;
   /** React's component stack for the throw, when the boundary got one. */
   componentStack?: string | null;
+}
+
+/**
+ * A saved crash report the user is looking at in the crash report viewer
+ * (#10197): a local one, or one from a connected agent.
+ */
+export interface SavedCrashReport {
+  /** The report's file name (`crash-YYYYMMDDTHHMMSSZ-<pid>.txt`). */
+  name: string;
+  /** The report's text, as the viewer shows it (already redacted). */
+  text: string;
+  /** The agent whose report it is, or `null`/absent for a local one. */
+  agentName?: string | null;
+}
+
+/**
+ * The crash a problem report is about (#9372, #10197): a render crash from a
+ * crash screen, or a saved crash report from the viewer.
+ */
+export type ReportedCrash = CrashDetails | SavedCrashReport;
+
+/** Whether the crash is a saved crash report rather than a render crash. */
+export function isSavedCrashReport(crash: ReportedCrash): crash is SavedCrashReport {
+  return !("error" in crash);
 }
 
 /** Which step of a copy failed: redaction copies nothing, so it is told apart. */
@@ -63,10 +93,13 @@ export const REPORT_STACK_LINES = 12;
  * error message and the top of its stack. The build info goes in the report's
  * own Environment field. Only {@link crashReportText} may let it leave the app.
  *
+ * A saved crash report is laid out by {@link formatSavedCrashReport}.
+ *
  * @param details - The crash.
  * @returns The lines the report's description is prefilled with.
  */
-export function formatCrashReport(details: CrashDetails): string {
+export function formatCrashReport(details: ReportedCrash): string {
+  if (isSavedCrashReport(details)) return formatSavedCrashReport(details);
   const { title, error } = details;
   const sections = [title, `Error: ${error.message || error.name || "Unknown error"}`];
   const stack = error.stack?.trim().split("\n") ?? [];
@@ -79,6 +112,31 @@ export function formatCrashReport(details: CrashDetails): string {
 }
 
 /**
+ * Lay a saved crash report out for a problem report (#10197), unredacted: a
+ * short section with when termiHub crashed (and on which agent), which build,
+ * where and the message, then a line pointing to the full report in the
+ * diagnostics zip. Not the full text, so the issue form's link stays short.
+ *
+ * @param report - The saved crash report.
+ * @returns The lines the report's description is prefilled with.
+ */
+export function formatSavedCrashReport(report: SavedCrashReport): string {
+  const { name, text, agentName } = report;
+  const meta = crashReportMeta(name, text);
+  const cause = crashReportCause(text);
+  const title = [
+    agentName ? `Crash report from ${agentName}` : "Crash report",
+    crashReportLabel(name, meta),
+  ].join(" — ");
+  const lines = [`Build: ${crashReportBuild(meta) ?? "unknown"}`];
+  if (cause.location) lines.push(`Location: ${cause.location}`);
+  if (cause.message) lines.push(`Message: ${cause.message}`);
+  return [title, lines.join("\n"), "The full report is in the diagnostics zip (step 2)."].join(
+    "\n\n"
+  );
+}
+
+/**
  * The crash as a problem report includes it (#9372), through the same
  * redaction as {@link copyCrashDetails}. There is no unredacted fallback.
  *
@@ -86,7 +144,7 @@ export function formatCrashReport(details: CrashDetails): string {
  * @returns The redacted report text.
  * @throws When redaction fails.
  */
-export async function crashReportText(details: CrashDetails): Promise<string> {
+export async function crashReportText(details: ReportedCrash): Promise<string> {
   return await redactForExport(formatCrashReport(details));
 }
 
