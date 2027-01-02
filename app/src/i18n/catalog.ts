@@ -844,6 +844,10 @@ const en = {
   // menu like the other chips; a click never locks by itself.
   "statusBar.passwords.locked": "Passwords locked",
   "statusBar.passwords.unlocked": "Passwords unlocked",
+  // No master password yet, e.g. after Forgot master password reset the store
+  // (#10167): the chip points to setting one up instead of claiming "unlocked".
+  "statusBar.passwords.notSetUp": "Passwords not set up",
+  "statusBar.passwords.setUp": "Set up master password…",
   "statusBar.passwords.menuLabel": "{state}. Show saved password options",
   "statusBar.passwords.lockNow": "Lock now",
   "statusBar.passwords.unlock": "Unlock…",
@@ -2041,6 +2045,8 @@ const en = {
   "service.next.reviewKey": "Review key",
   "tunnel.diagram.fails": "Fails here",
   "service.next.chooseFolder": "Choose folder",
+  // Its address is gone from this computer (#10149).
+  "service.next.chooseWho": "Choose who can open it",
   // Saved changes of a running service wait for a restart (#6774).
   "service.next.restart": "Restart",
   "service.reason.restartToApply": "Restart to apply your changes.",
@@ -2305,6 +2311,11 @@ const en = {
   "service.activity.events.note":
     "The last 200 events this computer saw since termiHub started, not saved to disk.",
   "service.activity.events.agent": "The agent may know more.",
+  // "What happened" copies as the request log does (#10151).
+  "service.activity.events.copy.label": "Copy what happened",
+  "service.activity.events.copied": "Copied what happened",
+  "service.activity.copy.tunnel": "SSH tunnel",
+  "service.activity.copy.fileServer": "File server",
   "service.activity.requests": "Requests",
   "service.activity.use.local":
     "Point your program at this address instead of the target. termiHub carries it through the SSH server.",
@@ -2367,6 +2378,9 @@ const en = {
   // Beside Save of a running service whose editor holds no change (#7873).
   "service.editor.noChanges": "No changes yet.",
   "service.editor.portTaken": "Port {port} is used by “{name}”.",
+  // A port below 1024 on Linux: a warning, never a refusal (#10149).
+  "service.editor.portPrivileged":
+    "On Linux, only an administrator may open a port below 1024: start termiHub so, or allow it (CAP_NET_BIND_SERVICE).",
   "service.editor.portTakenShort": "Port {port} is taken",
   "service.editor.save": "Save",
   // While it runs, Save keeps it running as it is (#6117).
@@ -2413,8 +2427,6 @@ const en = {
   "server.editor.tftp.other":
     "Devices usually ask on port 69. Set the device to port {port}, or use 69 here.",
   "server.editor.tftp.69.free": "Devices ask on this port by default.",
-  "server.editor.tftp.69.linux":
-    "Devices ask on this port by default. On Linux, only an administrator may open it: start termiHub so, or allow it (CAP_NET_BIND_SERVICE).",
   "server.editor.tftp.69.agent":
     "Devices ask on this port by default. On Linux, the agent may open it only as an administrator or with CAP_NET_BIND_SERVICE.",
   "server.editor.who.devices": "Devices and anyone else on your network",

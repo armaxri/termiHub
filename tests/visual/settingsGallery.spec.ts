@@ -202,11 +202,13 @@ const RDP_HOST = (host: string, ...keys: ReturnType<typeof CERT>[]) => ({
 });
 /**
  * Remembered RDP certificates (#8648): one host with a renewed certificate,
- * the old one trusted before termiHub recorded details (#8656).
+ * the old one trusted before termiHub recorded details (#8656). Keys follow
+ * the store (#10137): the bare host on the default port 3389, `host:port`
+ * on any other.
  */
 const RDP_TRUSTED_HOSTS = [
   RDP_HOST(
-    "desktop.example.com:3389",
+    "desktop.example.com",
     CERT(
       "sha256:3F:A9:11:0C:5B:E2:7D:48:90:AA:16:CF:02:6E:B3:58:D1:44:7A:9E:0B:62:F5:C8:13:27:8D:EE:41:96:BC:05",
       "CN=desktop.example.com",
@@ -219,7 +221,7 @@ const RDP_TRUSTED_HOSTS = [
     )
   ),
   RDP_HOST(
-    "terminal-server.internal:3389",
+    "terminal-server.internal:3390",
     CERT(
       "sha256:81:5E:F2:39:0A:C6:D7:14:6B:9E:A2:53:E8:0D:47:BC:2F:91:68:D5:0E:A4:7B:C3:16:F9:82:5D:E0:3A:B4:6C",
       null,

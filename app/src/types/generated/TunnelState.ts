@@ -56,8 +56,8 @@ restartPending?: boolean,
  */
 waitsUntilMs?: number, 
 /**
- * When its listen port is taken on the agent it runs on: a port free
- * there, which that agent found, for the row's Use-port remedy (#9051).
- * Older agents find none.
+ * When its listen port is taken where it runs: a port free there, which
+ * that agent (#9051) or this computer (#10147) found by probing, for the
+ * row's Use-port remedy. Older agents find none.
  */
 freePort?: number, };

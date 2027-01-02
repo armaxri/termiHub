@@ -6,7 +6,9 @@
  * light. #10132: Delete agent offers Undo like every saved item, and its
  * confirm says the agent's saved connections stay on its host; those captures
  * (the plain confirm, the Stop and delete confirm, the Undo toast) are
- * 800x600. Screenshots land in screens/agent-stop-sessions/ for review.
+ * 800x600. #10134: the plain confirm at 1280x800 too, and the confirm for a
+ * disconnected agent, which cannot be asked what runs or is saved on its host,
+ * at both sizes. Screenshots land in screens/agent-stop-sessions/ for review.
  */
 
 import { join } from "node:path";
@@ -248,3 +250,49 @@ test.describe("Delete agent with Undo (#10132)", () => {
     });
   }
 });
+
+// #10134: the plain confirm at the larger size, and a disconnected agent's
+// confirm, which cannot count what runs or is saved on its host, at both.
+for (const viewport of [
+  { width: 800, height: 600 },
+  { width: 1280, height: 800 },
+]) {
+  const size = `${viewport.width}x${viewport.height}`;
+  test.describe(`Delete agent confirms at ${size} (#10134)`, () => {
+    test.use({ viewport });
+
+    for (const theme of ["dark", "light"]) {
+      if (viewport.width > 800) {
+        test(`plain confirm when nothing runs (${theme})`, async ({ page }) => {
+          await boot(page, theme, { running: false, saved: true });
+          await page.locator(id(`agent-header-${AGENT}`)).click({ button: "right" });
+          await page.locator(id("context-agent-delete")).click();
+          const dialog = page.locator(id("confirm-delete-dialog"));
+          await expect(dialog).toContainText("Its 4 saved connections stay on");
+          await expect(page.locator(id("confirm-delete-confirm"))).toHaveText("Delete");
+          await parkPointer(page);
+          await settle(page);
+          await page.screenshot({ path: join(DIR, `delete-plain-confirm-${size}-${theme}.png`) });
+        });
+      }
+
+      test(`disconnected agent's confirm (${theme})`, async ({ page }) => {
+        await boot(page, theme, { running: false });
+        const edge = "agent-edge";
+        await page.locator(id(`agent-header-${edge}`)).click({ button: "right" });
+        await page.locator(id("context-agent-delete")).click();
+        const dialog = page.locator(id("confirm-delete-dialog"));
+        await expect(dialog).toContainText("Delete agent");
+        await expect(dialog).toContainText("You can undo it right after.");
+        // Nothing to stop from here: a plain Delete, no Stop and delete.
+        await expect(page.locator(id("confirm-delete-confirm"))).toHaveText("Delete");
+        await expect(page.locator(id("confirm-delete-alternate"))).toHaveCount(0);
+        await parkPointer(page);
+        await settle(page);
+        await page.screenshot({
+          path: join(DIR, `delete-disconnected-confirm-${size}-${theme}.png`),
+        });
+      });
+    }
+  });
+}

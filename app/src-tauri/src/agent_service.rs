@@ -36,7 +36,10 @@ use std::time::Duration;
 
 use chrono::{DateTime, Local};
 use tauri::{AppHandle, Manager, Runtime};
-use termihub_core::util::service_cause::{says_folder_missing, says_port_in_use, ServiceCause};
+use termihub_core::util::service_cause::{
+    address_gone_reason, bind_failure_cause, port_privileged_reason, says_folder_missing,
+    says_port_in_use, ServiceCause,
+};
 
 use self::hosted::{Away, WaitFor};
 
@@ -64,8 +67,9 @@ pub fn agent_rpc_client<R: Runtime>(app: &AppHandle<R>) -> Option<Arc<dyn AgentR
 pub struct Reason {
     pub text: String,
     pub cause: Option<ServiceCause>,
-    /// For a port taken on an agent's machine: a port free there, which the
-    /// agent found, for the row's Use-port remedy (#9051).
+    /// For a taken port: a port free on the same machine, which the agent
+    /// (#9051) or this computer (#10147) found by probing, for the row's
+    /// Use-port remedy.
     pub free_port: Option<u16>,
 }
 
@@ -244,6 +248,29 @@ fn agent_start_cause(error: &TerminalError) -> Option<ServiceCause> {
 /// What the row of a service on this computer says whose port is taken.
 pub fn port_in_use_here(port: u16) -> String {
     format!("Port {port} is already in use on this computer.")
+}
+
+/// Why a service could not listen on `host`:`port` on this computer, when its
+/// bind `error` has a remedy (#6063, #10149): the port is taken, needs
+/// administrator rights, or the address is gone. Tunnels and file servers read
+/// it alike. `free_port` finds the port to offer for a taken or privileged one.
+pub fn bind_reason_here(
+    host: &str,
+    port: u16,
+    error: &std::io::Error,
+    free_port: impl FnOnce(ServiceCause) -> Option<u16>,
+) -> Option<Reason> {
+    let cause = bind_failure_cause(error, port)?;
+    let (text, offers) = match cause {
+        ServiceCause::PortInUse => (port_in_use_here(port), true),
+        ServiceCause::PortPrivileged => (port_privileged_reason(port), true),
+        ServiceCause::AddressGone => (address_gone_reason(host), false),
+        _ => return None,
+    };
+    Some(Reason {
+        free_port: if offers { free_port(cause) } else { None },
+        ..Reason::new(text, Some(cause))
+    })
 }
 
 /// What a waiting service's row says: until when, and what comes after.

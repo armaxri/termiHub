@@ -28,19 +28,62 @@ export function portTaken(
 }
 
 /**
- * What a TFTP server's port means to a device: they ask on 69, and on some
- * systems only an administrator may open a port below 1024.
+ * What a TFTP server's port means to a device: they ask on 69. That only an
+ * administrator may open it on Linux, {@link PrivilegedPortNote} says, as for
+ * every port below 1024 (#10149).
  */
-export function tftpPortNote(
-  port: number | "",
-  onAgent: boolean,
-  platform: Platform = getPlatform()
-): string {
+export function tftpPortNote(port: number | "", onAgent: boolean): string {
   if (port === 69) {
-    if (onAgent) return t("server.editor.tftp.69.agent");
-    return t(platform === "linux" ? "server.editor.tftp.69.linux" : "server.editor.tftp.69.free");
+    return t(onAgent ? "server.editor.tftp.69.agent" : "server.editor.tftp.69.free");
   }
   return tf("server.editor.tftp.other", { port: port === "" ? "?" : String(port) });
+}
+
+/** Ports below this one need administrator rights on Linux (#10149). */
+const FIRST_UNPRIVILEGED_PORT = 1024;
+
+/**
+ * Whether `port` needs administrator rights where it opens: below 1024, on
+ * this computer when it runs Linux (#10149). An agent's system is not known.
+ */
+export function needsAdministrator(
+  port: number | "",
+  onThisComputer: boolean,
+  platform: Platform = getPlatform()
+): boolean {
+  return (
+    onThisComputer &&
+    platform === "linux" &&
+    port !== "" &&
+    port > 0 &&
+    port < FIRST_UNPRIVILEGED_PORT
+  );
+}
+
+interface PrivilegedPortNoteProps {
+  testId: string;
+  port: number | "";
+  onThisComputer: boolean;
+  platform?: Platform;
+}
+
+/**
+ * "On Linux, only an administrator may open a port below 1024", as a warning
+ * under the port of a tunnel or file server (#10149). It warns, never refuses:
+ * Save stays, for whoever starts termiHub so or allows it.
+ */
+export function PrivilegedPortNote({
+  testId,
+  port,
+  onThisComputer,
+  platform = getPlatform(),
+}: PrivilegedPortNoteProps) {
+  if (!needsAdministrator(port, onThisComputer, platform)) return null;
+  return (
+    <ServiceEditorWarning testId={`${testId}-port-privileged`}>
+      {t("service.editor.portPrivileged")}
+    </ServiceEditorWarning>
+  );
 }
 
 interface PortTakenNoteProps {

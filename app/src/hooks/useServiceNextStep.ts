@@ -137,6 +137,7 @@ export function useServiceStepRunner(): ServiceStepRunner {
         case "chooseMachine":
         case "chooseConnection":
         case "chooseFolder":
+        case "chooseWho":
           return edit(id);
         // A start asks about the host key again, with the key to compare.
         case "reviewKey":

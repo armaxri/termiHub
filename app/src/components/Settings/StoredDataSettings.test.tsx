@@ -119,7 +119,7 @@ describe("StoredDataSettings (#6814)", () => {
       { host: "prod:22", fingerprints: ["SHA256:a"] },
       { host: "build:22", fingerprints: ["SHA256:b", "SHA256:c"] },
     ]);
-    api.rdpTrustList.mockResolvedValue([{ host: "win:3389", fingerprints: ["x"] }]);
+    api.rdpTrustList.mockResolvedValue([{ host: "win", fingerprints: ["x"] }]);
     api.countSavedCredentials.mockResolvedValue(5);
     api.countAllSavedCredentials.mockResolvedValue(5);
     useAppStore.setState({
@@ -221,7 +221,7 @@ describe("StoredDataSettings (#6814)", () => {
     expect(q("stored-data-rdp-certificates-hint")?.textContent).toBe("Remembered for 1 host.");
     await click("stored-data-rdp-certificates");
     await click("stored-data-rdp-certificates-confirm-confirm");
-    expect(api.rdpTrustForget).toHaveBeenCalledWith("win:3389");
+    expect(api.rdpTrustForget).toHaveBeenCalledWith("win");
   });
 
   it("revokes every imported workspace confirmation after a confirm", async () => {

@@ -35,7 +35,8 @@ use crate::service::{
 };
 use crate::util::service_cause::{
     folder_missing_reason, next_free_tcp_port, next_free_udp_port, port_in_use_reason,
-    tcp_port_in_use, udp_port_in_use,
+    tcp_bind_error, tcp_port_in_use, udp_bind_error, udp_port_in_use, unprivileged_free_tcp_port,
+    unprivileged_free_udp_port,
 };
 use crate::util::service_host::listen_address;
 
@@ -328,6 +329,24 @@ impl EmbeddedServerService {
         match config.server_type {
             ServerType::Tftp => next_free_udp_port(&config.bind_host, config.port),
             _ => next_free_tcp_port(&config.bind_host, config.port),
+        }
+    }
+
+    /// Why the server of `config` cannot listen on its address now; `None`
+    /// when it can (#10149).
+    pub fn bind_error(config: &EmbeddedServerConfig) -> Option<std::io::Error> {
+        match config.server_type {
+            ServerType::Tftp => udp_bind_error(&config.bind_host, config.port),
+            _ => tcp_bind_error(&config.bind_host, config.port),
+        }
+    }
+
+    /// A port the server of `config` can listen on instead of its privileged
+    /// one (#10149): 8080 for 80 when that is free.
+    pub fn unprivileged_port_instead(config: &EmbeddedServerConfig) -> Option<u16> {
+        match config.server_type {
+            ServerType::Tftp => unprivileged_free_udp_port(&config.bind_host, config.port),
+            _ => unprivileged_free_tcp_port(&config.bind_host, config.port),
         }
     }
 

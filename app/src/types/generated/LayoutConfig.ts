@@ -30,4 +30,20 @@ sidebarCollapsed?: boolean,
  * this field existed the frontend sent it but the settings round-trip
  * dropped it, so the toggle never survived a restart.
  */
-showHiddenFiles?: boolean, };
+showHiddenFiles?: boolean, 
+/**
+ * The sidebar's width the user dragged to, in layout px (#10157). Absent
+ * keeps the default width. The frontend still caps it at display time, so
+ * a width saved on a large monitor leaves the terminal room on a small one.
+ */
+sidebarWidth?: number, 
+/**
+ * The Connections section's share of the Connections / Remote agents
+ * pair, in percent (#10157). Absent splits the pair evenly.
+ */
+sidebarSectionShare?: number, 
+/**
+ * The Transfers list's height the user dragged to, in layout px (#10157).
+ * Absent keeps the default height.
+ */
+transferPanelHeight?: number, };

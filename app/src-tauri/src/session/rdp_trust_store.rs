@@ -1,4 +1,4 @@
-//! Persisted per-host RDP server-certificate trust store (#1767).
+//! Persisted per-server RDP server-certificate trust store (#1767, #10137).
 //!
 //! The SSH `known_hosts` analogue for RDP: it remembers the SHA-256 public-key
 //! fingerprints a user has chosen to trust for a given host, so a subsequent
@@ -10,12 +10,30 @@
 //! the fingerprint; the [`GraphicalSessionManager`](super::graphical_manager)
 //! consults this store to decide whether to auto-accept, prompt, or warn.
 //!
+//! ## Keyed per host and port (#10137)
+//!
+//! Trust is keyed per server, the way SSH's trust store keys host keys: the
+//! bare host on the default RDP port 3389, and `host:port` on any other port
+//! (the same `host:port` form as the SSH store). Build a key with
+//! [`trust_key`]; every method also accepts `host:3389` and reads it as the
+//! bare host ([`canonical_key`]), so one server never has two keys. A
+//! certificate trusted on one port therefore never covers another port of the
+//! same host: that is a first contact and asks again.
+//!
+//! Stores written before #10137 keyed certificates by the bare host (which
+//! then covered every port). Loading migrates them in place: a bare-host entry
+//! stays trusted for the default port, and a `host:3389` entry is merged into
+//! the bare host's. The file keeps its shape and version (it is still a flat
+//! `key → fingerprints` map an older build reads), so the migration needs no
+//! format bump; the next write stores the migrated keys.
+//!
 //! ## On-disk format
 //!
-//! A single JSON object mapping host → the list of accepted fingerprints:
+//! A single JSON object mapping the trust key → the list of accepted
+//! fingerprints:
 //!
 //! ```json
-//! { "server.example:3389": ["sha256:AB:CD:…", "sha256:12:34:…"] }
+//! { "server.example": ["sha256:AB:CD:…"], "lab.example:3390": ["sha256:12:34:…"] }
 //! ```
 //!
 //! Multiple fingerprints per host are allowed (a host may legitimately rotate
@@ -36,7 +54,7 @@
 //! in `ssh_known_hosts.meta.json`:
 //!
 //! ```json
-//! { "server.example:3389": { "sha256:AB:CD:…": { "subject": "CN=server.example",
+//! { "server.example": { "sha256:AB:CD:…": { "subject": "CN=server.example",
 //!                                                "added_at": "2026-12-25T10:00:00Z" } } }
 //! ```
 //!
@@ -62,6 +80,86 @@ const FILE_NAME: &str = "rdp_known_hosts.json";
 
 /// The certificate-details file name inside the config directory (#8656).
 pub(crate) const META_FILE_NAME: &str = "rdp_known_hosts.meta.json";
+
+/// The default RDP port (#10137): trust on it is keyed by the bare host.
+pub const DEFAULT_RDP_PORT: u16 = 3389;
+
+/// The trust-store key of the RDP server at `host`:`port` (#10137): the bare
+/// host on [`DEFAULT_RDP_PORT`], else `host:port` as the SSH trust store
+/// writes it. The certificate prompt's Host fact and Settings ▸ Trusted hosts
+/// show this key.
+pub fn trust_key(host: &str, port: u16) -> String {
+    if port == DEFAULT_RDP_PORT {
+        host.to_string()
+    } else {
+        format!("{host}:{port}")
+    }
+}
+
+/// The port an RDP connection's `settings` dial (#10137): its `port` as a
+/// number or numeric string, else [`DEFAULT_RDP_PORT`] (as the connect does
+/// when it is absent). Never invents another port.
+pub fn settings_port(settings: &serde_json::Value) -> u16 {
+    let port = match settings.get("port") {
+        Some(serde_json::Value::Number(n)) => n.as_u64(),
+        Some(serde_json::Value::String(s)) => s.trim().parse::<u64>().ok(),
+        _ => None,
+    };
+    port.and_then(|p| u16::try_from(p).ok())
+        .filter(|p| *p != 0)
+        .unwrap_or(DEFAULT_RDP_PORT)
+}
+
+/// `key` with an explicit default port dropped (#10137): `host:3389` is the
+/// bare `host`. A key with more than one colon is an IPv6 address and is kept
+/// whole, so `2001:db8::3389` is never cut.
+pub fn canonical_key(key: &str) -> String {
+    match key.rsplit_once(':') {
+        Some((host, port))
+            if !host.is_empty()
+                && !host.contains(':')
+                && port.parse::<u16>() == Ok(DEFAULT_RDP_PORT) =>
+        {
+            host.to_string()
+        }
+        _ => key.to_string(),
+    }
+}
+
+/// Migrate entries loaded from a pre-#10137 store (#10137): every key to its
+/// [`canonical_key`], merging a `host:3389` entry into the bare host's and
+/// keeping each fingerprint once, in stored order (bare host first).
+fn migrate_entries(entries: BTreeMap<String, Vec<String>>) -> BTreeMap<String, Vec<String>> {
+    let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let (bare, explicit): (Vec<_>, Vec<_>) = entries
+        .into_iter()
+        .partition(|(key, _)| canonical_key(key) == *key);
+    for (key, fps) in bare.into_iter().chain(explicit) {
+        let merged = out.entry(canonical_key(&key)).or_default();
+        for fp in fps {
+            if !merged.contains(&fp) {
+                merged.push(fp);
+            }
+        }
+    }
+    out
+}
+
+/// Migrate loaded certificate details the same way as the entries (#10137);
+/// on a clash the bare host's details win.
+fn migrate_meta(meta: CertMeta) -> CertMeta {
+    let mut out = CertMeta::new();
+    let (bare, explicit): (Vec<_>, Vec<_>) = meta
+        .into_iter()
+        .partition(|(key, _)| canonical_key(key) == *key);
+    for (key, certs) in bare.into_iter().chain(explicit) {
+        let merged = out.entry(canonical_key(&key)).or_default();
+        for (fp, details) in certs {
+            merged.entry(fp).or_insert(details);
+        }
+    }
+    out
+}
 
 /// Display details of one remembered certificate (#8656). Both fields are
 /// optional so a certificate remembered before details existed needs no
@@ -125,7 +223,7 @@ pub enum TrustLookup {
     Changed,
 }
 
-/// A persisted per-host RDP certificate trust store.
+/// A persisted per-server (host and port) RDP certificate trust store.
 ///
 /// Cheap to clone-share behind an `Arc`; all mutation goes through an internal
 /// mutex and is written through to disk immediately (the store is tiny).
@@ -157,10 +255,10 @@ impl RdpTrustStore {
     pub fn open(config_dir: PathBuf) -> Self {
         let path = config_dir.join(FILE_NAME);
         let loaded = trust_store_file::load(&path, FILE_NAME);
-        let meta = load_meta(&config_dir.join(META_FILE_NAME));
+        let meta = migrate_meta(load_meta(&config_dir.join(META_FILE_NAME)));
         Self {
             path: Some(path),
-            entries: Mutex::new(loaded.entries),
+            entries: Mutex::new(migrate_entries(loaded.entries)),
             meta: Mutex::new(meta),
             now: now_rfc3339,
             write_refused: Mutex::new(loaded.write_refused),
@@ -183,6 +281,7 @@ impl RdpTrustStore {
 
     /// Classify a presented `fingerprint` for `host` against what is remembered.
     pub fn lookup(&self, host: &str, fingerprint: &str) -> TrustLookup {
+        let host = &canonical_key(host);
         let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
         match entries.get(host) {
             Some(fps) if fps.iter().any(|f| f == fingerprint) => TrustLookup::Trusted,
@@ -196,6 +295,7 @@ impl RdpTrustStore {
     /// certificate beside a *changed* one in the cert prompt (#6792), as the SSH
     /// host-key prompt does. Read from this store only, never from the server.
     pub fn fingerprints_for(&self, host: &str) -> Vec<String> {
+        let host = &canonical_key(host);
         self.entries
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -231,6 +331,7 @@ impl RdpTrustStore {
     /// certificate again keeps its date and only fills a missing subject.
     /// Persistence failures are logged, not surfaced.
     pub fn remember_cert(&self, host: &str, fingerprint: &str, subject: Option<&str>) {
+        let host = &canonical_key(host);
         {
             let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
             let fps = entries.entry(host.to_string()).or_default();
@@ -290,7 +391,9 @@ impl RdpTrustStore {
     /// empty when the host has none.
     #[cfg(test)]
     pub fn certs_for(&self, host: &str) -> Vec<TrustedCert> {
-        self.trusted_certs().remove(host).unwrap_or_default()
+        self.trusted_certs()
+            .remove(&canonical_key(host))
+            .unwrap_or_default()
     }
 
     /// Use `now` to stamp `added_at` (tests).
@@ -317,6 +420,7 @@ impl RdpTrustStore {
     /// entirely, so a subsequent connect is treated as first contact (prompt)
     /// rather than a changed key. Returns `true` when something was removed.
     pub fn forget_fingerprint(&self, host: &str, fingerprint: &str) -> bool {
+        let host = &canonical_key(host);
         let removed = {
             let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
             let Some(fps) = entries.get_mut(host) else {
@@ -342,6 +446,7 @@ impl RdpTrustStore {
     /// Forget every fingerprint remembered for `host`, persisting immediately
     /// (#1784). Returns `true` when the host had remembered entries.
     pub fn forget_host(&self, host: &str) -> bool {
+        let host = &canonical_key(host);
         let removed = {
             let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
             let removed = entries.remove(host).is_some();
@@ -362,6 +467,7 @@ impl RdpTrustStore {
     /// already is left as it is; the others are appended. Returns `true` when
     /// something was added.
     pub fn restore_certs(&self, host: &str, certs: &[TrustedCert]) -> bool {
+        let host = &canonical_key(host);
         let added = {
             let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
             let mut meta = self.meta.lock().unwrap_or_else(|e| e.into_inner());
@@ -485,6 +591,10 @@ impl RdpTrustStore {
 mod details_tests;
 
 #[cfg(test)]
+#[path = "rdp_trust_store_port_tests.rs"]
+mod port_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -494,55 +604,55 @@ mod tests {
     #[test]
     fn unknown_host_prompts() {
         let store = RdpTrustStore::in_memory();
-        assert_eq!(store.lookup("host:3389", FP_A), TrustLookup::Unknown);
+        assert_eq!(store.lookup("host", FP_A), TrustLookup::Unknown);
     }
 
     #[test]
     fn remembered_fingerprint_is_trusted_silently() {
         let store = RdpTrustStore::in_memory();
-        store.remember("host:3389", FP_A);
-        assert_eq!(store.lookup("host:3389", FP_A), TrustLookup::Trusted);
+        store.remember("host", FP_A);
+        assert_eq!(store.lookup("host", FP_A), TrustLookup::Trusted);
         // A different host is still unknown.
-        assert_eq!(store.lookup("other:3389", FP_A), TrustLookup::Unknown);
+        assert_eq!(store.lookup("other", FP_A), TrustLookup::Unknown);
     }
 
     #[test]
     fn changed_fingerprint_is_flagged_as_mitm() {
         let store = RdpTrustStore::in_memory();
-        store.remember("host:3389", FP_A);
+        store.remember("host", FP_A);
         // Same host, different key → the changed/MITM case, not "unknown".
-        assert_eq!(store.lookup("host:3389", FP_B), TrustLookup::Changed);
+        assert_eq!(store.lookup("host", FP_B), TrustLookup::Changed);
     }
 
     #[test]
     fn previous_fingerprints_only_on_a_changed_certificate() {
         let store = RdpTrustStore::in_memory();
         // First contact: nothing to compare against, never an invented prior.
-        let first = store.lookup("host:3389", FP_A);
-        assert_eq!(store.previous_fingerprints("host:3389", first), None);
+        let first = store.lookup("host", FP_A);
+        assert_eq!(store.previous_fingerprints("host", first), None);
 
-        store.remember("host:3389", FP_A);
+        store.remember("host", FP_A);
         // Trusted: no prompt, no prior.
-        let trusted = store.lookup("host:3389", FP_A);
-        assert_eq!(store.previous_fingerprints("host:3389", trusted), None);
+        let trusted = store.lookup("host", FP_A);
+        assert_eq!(store.previous_fingerprints("host", trusted), None);
         // Changed: the remembered fingerprint, read from the store (#6792).
-        let changed = store.lookup("host:3389", FP_B);
+        let changed = store.lookup("host", FP_B);
         assert_eq!(
-            store.previous_fingerprints("host:3389", changed),
+            store.previous_fingerprints("host", changed),
             Some(vec![FP_A.to_string()])
         );
         // Another host's trust never leaks into this one's prior.
-        assert!(store.fingerprints_for("other:3389").is_empty());
+        assert!(store.fingerprints_for("other").is_empty());
     }
 
     #[test]
     fn remember_is_idempotent_and_allows_rotation() {
         let store = RdpTrustStore::in_memory();
-        store.remember("host:3389", FP_A);
-        store.remember("host:3389", FP_A); // idempotent
-        store.remember("host:3389", FP_B); // rotation: both now trusted
-        assert_eq!(store.lookup("host:3389", FP_A), TrustLookup::Trusted);
-        assert_eq!(store.lookup("host:3389", FP_B), TrustLookup::Trusted);
+        store.remember("host", FP_A);
+        store.remember("host", FP_A); // idempotent
+        store.remember("host", FP_B); // rotation: both now trusted
+        assert_eq!(store.lookup("host", FP_A), TrustLookup::Trusted);
+        assert_eq!(store.lookup("host", FP_B), TrustLookup::Trusted);
     }
 
     #[test]
@@ -551,13 +661,13 @@ mod tests {
         let dir = tmp.path().to_path_buf();
         {
             let store = RdpTrustStore::open(dir.clone());
-            store.remember("host:3389", FP_A);
-            assert_eq!(store.lookup("host:3389", FP_A), TrustLookup::Trusted);
+            store.remember("host", FP_A);
+            assert_eq!(store.lookup("host", FP_A), TrustLookup::Trusted);
         }
         // A fresh instance over the same directory sees the remembered trust.
         let reopened = RdpTrustStore::open(dir);
-        assert_eq!(reopened.lookup("host:3389", FP_A), TrustLookup::Trusted);
-        assert_eq!(reopened.lookup("host:3389", FP_B), TrustLookup::Changed);
+        assert_eq!(reopened.lookup("host", FP_A), TrustLookup::Trusted);
+        assert_eq!(reopened.lookup("host", FP_B), TrustLookup::Changed);
     }
 
     /// The atomic write must leave only the store files behind — no leftover
@@ -567,8 +677,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().to_path_buf();
         let store = RdpTrustStore::open(dir.clone());
-        store.remember("host:3389", FP_A);
-        store.remember("host:3389", FP_B);
+        store.remember("host", FP_A);
+        store.remember("host", FP_B);
 
         let mut names: Vec<String> = std::fs::read_dir(&dir)
             .unwrap()
@@ -595,64 +705,64 @@ mod tests {
         let dir = tmp.path().to_path_buf();
         std::fs::write(dir.join(FILE_NAME), b"not json").unwrap();
         let store = RdpTrustStore::open(dir);
-        assert_eq!(store.lookup("host:3389", FP_A), TrustLookup::Unknown);
+        assert_eq!(store.lookup("host", FP_A), TrustLookup::Unknown);
     }
 
     #[test]
     fn entries_returns_snapshot_of_all_hosts() {
         let store = RdpTrustStore::in_memory();
-        store.remember("a:3389", FP_A);
-        store.remember("a:3389", FP_B);
-        store.remember("b:3389", FP_A);
+        store.remember("a", FP_A);
+        store.remember("a", FP_B);
+        store.remember("b", FP_A);
         let entries = store.entries();
         assert_eq!(entries.len(), 2);
         assert_eq!(
-            entries.get("a:3389").unwrap(),
+            entries.get("a").unwrap(),
             &vec![FP_A.to_string(), FP_B.to_string()]
         );
-        assert_eq!(entries.get("b:3389").unwrap(), &vec![FP_A.to_string()]);
+        assert_eq!(entries.get("b").unwrap(), &vec![FP_A.to_string()]);
     }
 
     #[test]
     fn forget_fingerprint_removes_one_and_keeps_others() {
         let store = RdpTrustStore::in_memory();
-        store.remember("a:3389", FP_A);
-        store.remember("a:3389", FP_B);
-        assert!(store.forget_fingerprint("a:3389", FP_A));
+        store.remember("a", FP_A);
+        store.remember("a", FP_B);
+        assert!(store.forget_fingerprint("a", FP_A));
         // The revoked key is now the changed/MITM case; the sibling still trusts.
-        assert_eq!(store.lookup("a:3389", FP_A), TrustLookup::Changed);
-        assert_eq!(store.lookup("a:3389", FP_B), TrustLookup::Trusted);
+        assert_eq!(store.lookup("a", FP_A), TrustLookup::Changed);
+        assert_eq!(store.lookup("a", FP_B), TrustLookup::Trusted);
     }
 
     #[test]
     fn forgetting_last_fingerprint_drops_host_and_reprompts() {
         let store = RdpTrustStore::in_memory();
-        store.remember("a:3389", FP_A);
-        assert!(store.forget_fingerprint("a:3389", FP_A));
+        store.remember("a", FP_A);
+        assert!(store.forget_fingerprint("a", FP_A));
         // Host is gone entirely: the next contact is first contact, not "changed".
-        assert_eq!(store.lookup("a:3389", FP_A), TrustLookup::Unknown);
+        assert_eq!(store.lookup("a", FP_A), TrustLookup::Unknown);
         assert!(store.entries().is_empty());
     }
 
     #[test]
     fn forget_fingerprint_returns_false_when_absent() {
         let store = RdpTrustStore::in_memory();
-        store.remember("a:3389", FP_A);
-        assert!(!store.forget_fingerprint("a:3389", FP_B));
-        assert!(!store.forget_fingerprint("missing:3389", FP_A));
+        store.remember("a", FP_A);
+        assert!(!store.forget_fingerprint("a", FP_B));
+        assert!(!store.forget_fingerprint("missing", FP_A));
         // The untouched entry is still trusted.
-        assert_eq!(store.lookup("a:3389", FP_A), TrustLookup::Trusted);
+        assert_eq!(store.lookup("a", FP_A), TrustLookup::Trusted);
     }
 
     #[test]
     fn forget_host_removes_all_fingerprints() {
         let store = RdpTrustStore::in_memory();
-        store.remember("a:3389", FP_A);
-        store.remember("a:3389", FP_B);
-        assert!(store.forget_host("a:3389"));
-        assert_eq!(store.lookup("a:3389", FP_A), TrustLookup::Unknown);
+        store.remember("a", FP_A);
+        store.remember("a", FP_B);
+        assert!(store.forget_host("a"));
+        assert_eq!(store.lookup("a", FP_A), TrustLookup::Unknown);
         // Idempotent: forgetting an already-forgotten host removes nothing.
-        assert!(!store.forget_host("a:3389"));
+        assert!(!store.forget_host("a"));
     }
 
     #[test]
@@ -661,16 +771,16 @@ mod tests {
         let dir = tmp.path().to_path_buf();
         {
             let store = RdpTrustStore::open(dir.clone());
-            store.remember("a:3389", FP_A);
-            store.remember("a:3389", FP_B);
-            store.remember("b:3389", FP_A);
-            assert!(store.forget_fingerprint("a:3389", FP_A));
-            assert!(store.forget_host("b:3389"));
+            store.remember("a", FP_A);
+            store.remember("a", FP_B);
+            store.remember("b", FP_A);
+            assert!(store.forget_fingerprint("a", FP_A));
+            assert!(store.forget_host("b"));
         }
         // A fresh instance over the same directory sees the revocations.
         let reopened = RdpTrustStore::open(dir);
-        assert_eq!(reopened.lookup("a:3389", FP_A), TrustLookup::Changed);
-        assert_eq!(reopened.lookup("a:3389", FP_B), TrustLookup::Trusted);
-        assert_eq!(reopened.lookup("b:3389", FP_A), TrustLookup::Unknown);
+        assert_eq!(reopened.lookup("a", FP_A), TrustLookup::Changed);
+        assert_eq!(reopened.lookup("a", FP_B), TrustLookup::Trusted);
+        assert_eq!(reopened.lookup("b", FP_A), TrustLookup::Unknown);
     }
 }

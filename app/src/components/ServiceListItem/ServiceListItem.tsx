@@ -182,6 +182,7 @@ const STEP_ICONS: Record<ServiceNextStepId, LucideIcon> = {
   openTerminal: MEANING_ICONS.terminal,
   reviewKey: KeyRound,
   chooseFolder: FolderOpen,
+  chooseWho: Users,
   restart: RotateCcw,
 };
 

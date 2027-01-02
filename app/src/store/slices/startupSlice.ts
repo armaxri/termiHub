@@ -17,6 +17,7 @@ import { applyEffectiveTheme, primeActiveWorkspace } from "@/services/workspaceS
 import { setOverrides as setKeybindingOverrides } from "@/services/keybindings";
 import { settleRestoredShortcuts } from "@/store/restoredShortcutsStartup";
 import { listenForSettingsReset } from "@/store/settingsResetLive";
+import { panelSizesFromLayout } from "./uiChromeSlice";
 import { ensureAgentsSubscribed } from "@/store/agentsBridge";
 import { ensureConnectionsSubscribed } from "@/store/connectionsBridge";
 import { ensureSettingsSubscribed } from "@/store/settingsBridge";
@@ -137,7 +138,8 @@ export const createStartupSlice: StateCreator<AppState, [], [], StartupSlice> = 
       // persisted `sidebarView` / `sidebarCollapsed` (still written on every view
       // switch for settings-file compatibility) are deliberately ignored here.
       // Hiding the sidebar entirely stays a layout preference (`sidebarVisible`),
-      // which is restored as before.
+      // which is restored as before. The panel sizes the user dragged to come
+      // back too (#10157); a file from before them starts at the defaults.
       const layoutConfig = settings.layout ?? DEFAULT_LAYOUT;
       const sidebarView: SidebarView = "connections";
       const sidebarCollapsed = false;
@@ -145,6 +147,7 @@ export const createStartupSlice: StateCreator<AppState, [], [], StartupSlice> = 
         layoutConfig,
         sidebarView,
         sidebarCollapsed,
+        ...panelSizesFromLayout(settings.layout),
       });
       // #3517: read a workspace the backend re-activated from the last session
       // first, so this single theme apply already includes its override (no

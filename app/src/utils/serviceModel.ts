@@ -80,6 +80,8 @@ export type ServiceNextStepId =
   | "openTerminal"
   | "reviewKey"
   | "chooseFolder"
+  /** Choose who can open it: its address is gone from this computer (#10149). */
+  | "chooseWho"
   /** Apply saved changes that wait for a restart (#6774). */
   | "restart";
 
@@ -398,18 +400,53 @@ function offeredIn(state: ServiceState, address: ServiceAddress | undefined): Se
   return offered;
 }
 
-/** The next port after `port` that no service here is set to. */
-function nextFreePort(port: number, context: ServiceContext): number | undefined {
-  for (let next = port + 1; next <= 65535; next += 1) {
+/** The first port from `from` on that no service here is set to. */
+function firstUnusedPort(from: number, context: ServiceContext): number | undefined {
+  for (let next = from; next <= 65535; next += 1) {
     if (!context.usedPorts?.has(next)) return next;
   }
   return undefined;
 }
 
 /**
+ * The port to offer instead of a taken `port` on this computer (#10147): the
+ * one the backend found free by binding it (`freePort`), stepping past any a
+ * stopped service here is set to. An older state without one falls back to
+ * the next port no service here is set to.
+ */
+function freePortHere(
+  port: number | undefined,
+  context: ServiceContext,
+  freePort: number | undefined
+): number | undefined {
+  if (freePort !== undefined) return firstUnusedPort(freePort, context);
+  return port === undefined || port >= 65535 ? undefined : firstUnusedPort(port + 1, context);
+}
+
+/**
+ * Use `next` instead, with Change the port as the second choice; without a port
+ * to offer, choosing one clears it (#6063, #10149).
+ */
+function portSteps(next: number | undefined): ServiceNextStep[] {
+  const edit: ServiceNextStep = { id: "edit", label: t("service.next.changePort") };
+  return next === undefined
+    ? [{ ...edit, fix: true }]
+    : [
+        {
+          id: "usePort",
+          label: tf("service.next.usePort", { port: String(next) }),
+          port: next,
+          fix: true,
+        },
+        edit,
+      ];
+}
+
+/**
  * What helps with `cause` in `state`; `port` is the one it listens on here, `via`
  * the name of a tunnel's SSH connection, `error` what the backend said and
- * `freePort` a port its agent found free on its machine (#9051).
+ * `freePort` a port found free by probing on its machine: by its agent (#9051)
+ * or by this computer (#10147).
  */
 function nextStepsFor(
   state: ServiceState,
@@ -429,27 +466,17 @@ function nextStepsFor(
     return [{ id: "chooseMachine", label: t("service.next.chooseMachine"), fix: true }];
   }
   switch (cause) {
-    case "portInUse": {
-      const edit: ServiceNextStep = { id: "edit", label: t("service.next.changePort") };
-      // Here this computer knows its ports; on an agent, only that agent does.
-      const next = where.agentId
-        ? freePort
-        : port === undefined
-          ? undefined
-          : nextFreePort(port, context);
-      // The other port clears it; without one to offer, choosing one does.
-      return next === undefined
-        ? [{ ...edit, fix: true }]
-        : [
-            {
-              id: "usePort",
-              label: tf("service.next.usePort", { port: String(next) }),
-              port: next,
-              fix: true,
-            },
-            edit,
-          ];
-    }
+    case "portInUse":
+      // Each machine probes its own ports: the agent there, or this computer.
+      return portSteps(where.agentId ? freePort : freePortHere(port, context, freePort));
+    // Only a port the backend found free can help: the next one is privileged too.
+    case "portPrivileged":
+      return portSteps(
+        freePort === undefined || where.agentId ? freePort : firstUnusedPort(freePort, context)
+      );
+    // The address list in the editor shows the ones this computer has now.
+    case "addressGone":
+      return [{ id: "chooseWho", label: t("service.next.chooseWho"), fix: true }];
     case "agentOffline": {
       const agent = context.agents.find((a) => a.id === where.agentId);
       // One on its way needs no help.
