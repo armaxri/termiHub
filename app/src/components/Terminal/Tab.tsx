@@ -236,6 +236,11 @@ interface TabProps {
    * after the path. Omitted for a local file and every other kind.
    */
   fileHost?: string;
+  /**
+   * The agent an agent connection editor tab is on (#10234), named in its
+   * tooltip. Omitted for every other kind.
+   */
+  editorAgentName?: string;
   /** Put an editor tab's file path on the clipboard (#9234); editor tabs only. */
   onCopyPath?: () => void;
   /** Show an editor tab's file in the file browser (#9234); editor tabs only. */
@@ -376,6 +381,7 @@ export function Tab({
   onFocusOwningWindow,
   displayTitle,
   fileHost,
+  editorAgentName,
   onCopyPath,
   onRevealInFileBrowser,
   otherTitles,
@@ -404,7 +410,7 @@ export function Tab({
   const editorFile = editorTabFile(tab);
   const fullTitle = editorFile
     ? editorTabTooltip(shownTitle, editorFile, fileHost)
-    : tabTooltipTitle(shownTitle, tab.config);
+    : tabTooltipTitle(shownTitle, tab.config, editorAgentName);
   const tabTooltip = isDirty ? `${fullTitle} (unsaved changes)` : fullTitle;
   // Middle truncation (#5827, #6403): the title asks the tab to stay wide
   // enough for its first word and its shortest distinguishing tail.

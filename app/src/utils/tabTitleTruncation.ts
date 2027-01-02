@@ -477,12 +477,16 @@ export function tabSerialPort(config: ConnectionConfig | undefined | null): stri
 
 /**
  * The tab's tooltip text: the full title, plus the serial port when the title
- * does not already name it (#5827).
+ * does not already name it (#5827), plus "on <agent>" for an agent connection
+ * editor whose title does not name its agent (#10234).
  */
 export function tabTooltipTitle(
   title: string,
-  config: ConnectionConfig | undefined | null
+  config: ConnectionConfig | undefined | null,
+  agentName?: string
 ): string {
   const port = tabSerialPort(config);
-  return port && !title.includes(port) ? `${title} · ${port}` : title;
+  const withPort = port && !title.includes(port) ? `${title} · ${port}` : title;
+  const onAgent = agentName ? ` on ${agentName}` : "";
+  return onAgent && !title.includes(onAgent) ? `${withPort}${onAgent}` : withPort;
 }
