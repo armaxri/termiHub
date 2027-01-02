@@ -19,7 +19,9 @@ import { NetworkToolsSidebar } from "./NetworkToolsSidebar";
 
 vi.mock("@/services/networkApi", () => ({
   networkHttpMonitorList: vi.fn(() => Promise.resolve([])),
-  networkHttpMonitorStart: vi.fn(() => Promise.resolve("copy-1")),
+  networkHttpMonitorStart: vi.fn(() =>
+    Promise.resolve({ monitorId: "copy-1", started: true, reason: null })
+  ),
   networkHttpMonitorReorder: vi.fn(() => Promise.resolve()),
   networkHttpMonitorStop: vi.fn(() => Promise.resolve()),
   networkHttpMonitorPause: vi.fn(() => Promise.resolve()),

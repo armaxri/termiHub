@@ -41,7 +41,9 @@ vi.mock("@/services/networkApi", () => {
     networkWolDevicesList: vi.fn(() => Promise.resolve([])),
     networkWolDeviceSave: vi.fn(() => Promise.resolve()),
     networkWolDeviceDelete: vi.fn(() => Promise.resolve()),
-    networkHttpMonitorStart: vi.fn(() => Promise.resolve("mon-1")),
+    networkHttpMonitorStart: vi.fn(() =>
+      Promise.resolve({ monitorId: "mon-1", started: true, reason: null })
+    ),
     networkHttpMonitorStop: vi.fn(() => Promise.resolve()),
     networkHttpMonitorRemove: vi.fn(() => Promise.resolve()),
     networkHttpMonitorPause: vi.fn(() => Promise.resolve()),

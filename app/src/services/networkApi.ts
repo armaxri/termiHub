@@ -27,6 +27,7 @@ import type {
 } from "@/types/network";
 import type { RunLocation } from "@/types/tunnel";
 import type { ListFolder } from "@/types/generated/ListFolder";
+import type { HttpMonitorCreated } from "@/types/generated/HttpMonitorCreated";
 
 // ── Run location (#2190/#2191) ───────────────────────────────────────────────
 
@@ -244,6 +245,10 @@ export async function networkWolDeviceReorder(deviceIds: string[]): Promise<void
  * named agent, which probes the target from its own vantage and streams the
  * checks back (#2592). `name` and `description` are the optional row name and
  * one-line description the user gave the monitor (#5789).
+ *
+ * A rejection means nothing was saved. A monitor saved whose start its agent
+ * refused resolves with `started: false` and the reason (#10199): it is listed,
+ * so it is opened, never created again.
  */
 export async function networkHttpMonitorStart(
   url: string,
@@ -255,8 +260,8 @@ export async function networkHttpMonitorStart(
   allowPrivateNetwork?: boolean,
   name?: string,
   description?: string
-): Promise<string> {
-  return await invoke<string>("network_http_monitor_start", {
+): Promise<HttpMonitorCreated> {
+  return await invoke<HttpMonitorCreated>("network_http_monitor_start", {
     url,
     intervalMs: intervalMs ?? null,
     method: method ?? null,

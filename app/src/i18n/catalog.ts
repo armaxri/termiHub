@@ -2015,6 +2015,7 @@ const en = {
   "monitor.form.save": "Save",
   "monitor.form.saveAndRestart": "Save and restart",
   "monitor.form.savedChanges": "Saved “{name}”.",
+  "monitor.form.savedNotStarted": "Saved “{name}”, but not started.",
   "monitor.form.savedStarted": "Saved and started “{name}”.",
   "monitor.form.savedRestarted": "Saved and restarted “{name}”.",
   "monitor.form.savedNowStopped": "Saved “{name}”. It has stopped since.",

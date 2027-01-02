@@ -26,6 +26,8 @@ export interface SavedStatus {
   monitorId: string;
   /** Whether the save started (or restarted) it, so the line says it runs. */
   ran: boolean;
+  /** Saved, but its start was refused (#10199): the line warns, it is no success. */
+  notStarted?: boolean;
   message: string;
   detail?: string;
 }
@@ -111,7 +113,7 @@ export function HttpMonitorEditorNote({ mode, saved, failure }: HttpMonitorEdito
   if (!saved) return null;
   return (
     <InlineStatus
-      kind="success"
+      kind={saved.notStarted ? "warning" : "success"}
       message={saved.message}
       detail={saved.detail}
       testId="http-monitor-saved"

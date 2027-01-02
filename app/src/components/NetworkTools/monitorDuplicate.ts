@@ -16,7 +16,8 @@ export async function duplicateMonitor(original: HttpMonitorState): Promise<void
   const c = original.config;
   const label = monitorRowName(original);
   try {
-    const copyId = await networkHttpMonitorStart(
+    // A copy its agent refused is saved and listed all the same (#10199).
+    const { monitorId: copyId } = await networkHttpMonitorStart(
       c.url,
       c.intervalMs,
       c.method,

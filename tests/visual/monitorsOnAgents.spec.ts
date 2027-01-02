@@ -649,7 +649,7 @@ for (const viewport of WINDOWS) {
       test("panel--new-saved", async ({ page }) => {
         await boot(page, theme, {
           network_http_monitor_list: [STARTED, ...MONITORS],
-          network_http_monitor_start: "started",
+          network_http_monitor_start: { monitorId: "started", started: true, reason: null },
         });
         await openPanel(page);
         await page.locator(id("http-monitor-url")).fill("https://status.example.com/");

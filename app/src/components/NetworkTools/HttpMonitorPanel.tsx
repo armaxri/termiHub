@@ -326,7 +326,8 @@ export function HttpMonitorPanel() {
       // the group already unlistened it, so abandon this start (#4576).
       if (!held) return;
 
-      const monitorId = await networkHttpMonitorStart(...draftArgs(draft, draft.runLocation));
+      const created = await networkHttpMonitorStart(...draftArgs(draft, draft.runLocation));
+      const { monitorId } = created;
       // Made from a folder's "New monitor": it goes into that folder (#9935).
       await placeInFolder(monitorId, takeNewMonitorFolder());
       activeMonitorIdRef.current = monitorId;
@@ -338,12 +339,17 @@ export function HttpMonitorPanel() {
         if (result.monitorId === monitorId) appendCheck(result);
       }
       // Saved: the same view as after an edit, the new monitor open (#7999).
+      // One its agent refused is saved too (#10199): it opens with the
+      // refusal on it, and its Start runs it again instead of a second create.
       const name = normalizeItemDescription(draft.name) ?? draft.url.trim();
       await finishSave({
         name,
         monitorId,
-        ran: true,
-        message: tf("monitor.form.saved", { name }),
+        ran: created.started,
+        ...(!created.started && { notStarted: true }),
+        message: tf(created.started ? "monitor.form.saved" : "monitor.form.savedNotStarted", {
+          name,
+        }),
       });
     } catch (err) {
       stopListening();
@@ -636,7 +642,7 @@ export function HttpMonitorPanel() {
           ) : (
             // What the last save did, the form being folded (#7955).
             <InlineStatus
-              kind="success"
+              kind={savedNow?.notStarted ? "warning" : "success"}
               message={savedNow?.message ?? null}
               testId="http-monitor-saved"
             />
