@@ -5,7 +5,9 @@ import {
   computeLatencyTicks,
   computeYMax,
   formatLatencyTicks,
-  latencyLegend,
+  latencyPointReadout,
+  latencySpan,
+  latencyStats,
   niceCeil,
 } from "./latencyChartData";
 
@@ -265,24 +267,42 @@ describe("formatLatencyTicks (#4734)", () => {
   });
 });
 
-describe("latencyLegend (#6895)", () => {
-  it("names a time axis in words with its unit, never a bare `t`", () => {
-    const legend = latencyLegend(true, "Response time");
-    expect(legend.x.label).toBe("Elapsed");
-    expect(legend.x.value(150)).toBe("150 s");
-    expect(legend.x.value(1.5)).toBe("1.5 s");
-    expect(legend.y.label).toBe("Response time");
+describe("latency chart read-outs (#10074)", () => {
+  it("heads the chart with latest, peak and average, like View history", () => {
+    expect(latencyStats([11.8, 14.6, null, 12.2])).toBe("12.2ms · peak 14.6ms · avg 12.9ms");
   });
 
-  it("counts samples from 1 without a time axis, and names latency by default", () => {
-    const legend = latencyLegend(false);
-    expect(legend.x.label).toBe("Sample");
-    expect(legend.x.value(0)).toBe("1");
-    expect(legend.x.value(4)).toBe("5");
-    expect(legend.y.label).toBe("Latency");
+  it("says only the latest value while there is a single reply", () => {
+    expect(latencyStats([12.2])).toBe("12.2ms");
   });
 
-  it("shows a dash when there is no value", () => {
-    expect(latencyLegend(true).x.value(null)).toBe("—");
+  it("reads one point as name, value and elapsed time, never at rest", () => {
+    const opts = { intervalMs: 1000, valueLabel: "Latency" };
+    expect(latencyPointReadout([10, 12.2, 11], null, opts)).toBeNull();
+    expect(latencyPointReadout([10, 12.2, 11], 1, opts)).toBe("Latency 12.2ms · 1 s");
+  });
+
+  it("says no reading for a lost reply and counts samples without a time axis", () => {
+    expect(latencyPointReadout([10, null], 1, { valueLabel: "Latency" })).toBe(
+      "Latency no reading · sample 2"
+    );
+  });
+
+  it("names a failed check on a point that still has a value", () => {
+    const opts = {
+      intervalMs: 2000,
+      valueLabel: "Response time",
+      failed: [false, true],
+      failedLabel: "Failed check",
+    };
+    expect(latencyPointReadout([40, 503], 1, opts)).toBe(
+      "Response time 503ms · 2 s · Failed check"
+    );
+  });
+
+  it("says what the x axis covers", () => {
+    expect(latencySpan(8, 1000)).toBe("Last 8 s · every 1 s");
+    expect(latencySpan(90, 2000)).toBe("Last 3 min · every 2 s");
+    expect(latencySpan(8)).toBe("Last 8 samples");
   });
 });
