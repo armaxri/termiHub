@@ -7,6 +7,8 @@
    monospace blocks do, so the end of every line stays in view. Positioned, so
    a line's offsetTop measures from the box when it opens on a control line. */
 .large-paste__preview {
+  /* Line-number gutter width; LargePasteDialog.tsx sets it to the widest number. */
+  --large-paste-gutter: 1ch;
   position: relative;
   margin: var(--spacing-md) 0 0;
   padding: var(--spacing-sm) var(--spacing-md);
@@ -29,7 +31,7 @@
 .large-paste__line {
   position: relative;
   display: block;
-  padding-left: calc(var(--large-paste-gutter, 1ch) + var(--spacing-sm) + var(--spacing-lg));
+  padding-left: calc(var(--large-paste-gutter) + var(--spacing-sm) + var(--spacing-lg));
   text-indent: calc(-1 * var(--spacing-lg));
 }
 
@@ -38,7 +40,7 @@
   content: attr(data-line);
   position: absolute;
   left: 0;
-  width: var(--large-paste-gutter, 1ch);
+  width: var(--large-paste-gutter);
   text-indent: 0;
   text-align: right;
   color: var(--text-secondary);
