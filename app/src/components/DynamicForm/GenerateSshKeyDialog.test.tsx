@@ -118,9 +118,28 @@ describe("GenerateSshKeyDialog (#6967)", () => {
     );
     await renderOpen();
     await clickSubmit();
-    expect(byTestId("generate-ssh-key-error")?.textContent).toContain("already exists");
+    // On the Key file field, the one the user has to change (#10166).
+    const path = input("generate-ssh-key-path");
+    expect(path.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(path);
+    const fieldError = path.closest(".ui-field")!.querySelector('[data-testid="field-error"]');
+    expect(fieldError?.textContent).toContain("already exists");
+    expect(byTestId("generate-ssh-key-error")).toBeNull();
     expect(onGenerated).not.toHaveBeenCalled();
-    expect(byTestId("generate-ssh-key-path")).not.toBeNull();
+    // No success flash next to the error (#10166).
+    expect(byTestId("generate-ssh-key-submit")!.classList.contains("ui-btn--success")).toBe(false);
+    // Editing the path clears the field error.
+    typeInto("generate-ssh-key-path", "/home/u/.ssh/id_other");
+    expect(input("generate-ssh-key-path").getAttribute("aria-invalid")).not.toBe("true");
+  });
+
+  it("keeps any other failure at the bottom, with no success flash (#10166)", async () => {
+    api.generateSshKey.mockRejectedValue("Key generation failed: permission denied");
+    await renderOpen();
+    await clickSubmit();
+    expect(byTestId("generate-ssh-key-error")?.textContent).toContain("permission denied");
+    expect(input("generate-ssh-key-path").getAttribute("aria-invalid")).not.toBe("true");
+    expect(byTestId("generate-ssh-key-submit")!.classList.contains("ui-btn--success")).toBe(false);
   });
 
   it("disables Generate without a file name", async () => {

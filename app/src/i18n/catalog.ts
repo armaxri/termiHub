@@ -844,6 +844,10 @@ const en = {
   // menu like the other chips; a click never locks by itself.
   "statusBar.passwords.locked": "Passwords locked",
   "statusBar.passwords.unlocked": "Passwords unlocked",
+  // No master password yet, e.g. after Forgot master password reset the store
+  // (#10167): the chip points to setting one up instead of claiming "unlocked".
+  "statusBar.passwords.notSetUp": "Passwords not set up",
+  "statusBar.passwords.setUp": "Set up master password…",
   "statusBar.passwords.menuLabel": "{state}. Show saved password options",
   "statusBar.passwords.lockNow": "Lock now",
   "statusBar.passwords.unlock": "Unlock…",

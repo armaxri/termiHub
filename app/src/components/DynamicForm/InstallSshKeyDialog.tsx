@@ -80,8 +80,9 @@ export function InstallSshKeyDialog({
     }
   }
 
-  const handleInstall = async () => {
-    if (blocker || password === "") return;
+  /** Runs the install; `false` when it failed and the dialog already says why. */
+  const attemptInstall = async (): Promise<boolean> => {
+    if (blocker || password === "") return true;
     setPasswordError(null);
     setError(null);
     const connectId = `install-key:${newId("install")}`;
@@ -96,6 +97,7 @@ export function InstallSshKeyDialog({
       });
       setPassword("");
       setResult(installResultFor(outcome, where));
+      return true;
     } catch (err) {
       // Told apart like the connect screen (#10127): a wrong password asks
       // again, a server that takes no passwords ends on Copy public key, and
@@ -109,9 +111,17 @@ export function InstallSshKeyDialog({
       } else {
         setError(failure.failure);
       }
+      return false;
     } finally {
       connectIdRef.current = null;
     }
+  };
+
+  // A failed install rejects the button's click, like the unlock dialog
+  // (#5629, #10166): the button goes back to rest with no success flash and
+  // no toast (`errorToast={false}`), and the inline error is the feedback.
+  const handleInstall = async () => {
+    if (!(await attemptInstall())) throw new Error("install failed");
   };
 
   const handleClose = (next: boolean) => {

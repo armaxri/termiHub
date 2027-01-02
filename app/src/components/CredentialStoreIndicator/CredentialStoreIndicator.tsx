@@ -19,6 +19,8 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
  * For "master_password" mode it is an outlined menu chip (#5839, #10128): the
  * key glyph and "Passwords locked"/"Passwords unlocked"; a click opens a menu
  * with Lock now (or Unlock…), the auto-lock timeout and Password settings….
+ * With no master password yet (#10167) it says "Passwords not set up" and its
+ * menu offers the setup.
  * Toasts keep clear of the status bar (#5830), so none covers it.
  * For "os_keychain" mode it shows a static, non-interactive indicator named
  * for this platform's store — "Keychain", "Credential Manager" or "Keyring"
@@ -78,34 +80,45 @@ export function CredentialStoreIndicator() {
 
   if (status.mode !== "master_password") return null;
 
-  return <MasterPasswordChip locked={status.status === "locked"} />;
+  // "unavailable" in this mode means no master password yet (#10167): a
+  // reset left no store, so nothing is unlocked and setup is the way on.
+  const chipState: MasterPasswordChipState =
+    status.status === "locked"
+      ? "locked"
+      : status.status === "unavailable"
+        ? "not-set-up"
+        : "unlocked";
+  return <MasterPasswordChip state={chipState} />;
 }
+
+/** What the master-password chip shows (#10128, #10167). */
+type MasterPasswordChipState = "locked" | "unlocked" | "not-set-up";
+
+const CHIP_TEXT_KEY = {
+  locked: "statusBar.passwords.locked",
+  unlocked: "statusBar.passwords.unlocked",
+  "not-set-up": "statusBar.passwords.notSetUp",
+} as const;
 
 /**
  * The master-password chip (#10128): the key glyph the keychain chip uses,
  * "Passwords locked" / "Passwords unlocked", outlined so it reads as a control
  * (#5839). A click opens the shared status-bar menu like the other chips — Lock
  * now (or Unlock…), the auto-lock timeout, Password settings… — and never
- * locks by itself. After an idle lock the menu says so.
+ * locks by itself. After an idle lock the menu says so. Without a master
+ * password yet (#10167) it says "Passwords not set up" with the attention mark
+ * of the unavailable keychain chip, and its menu offers only the setup.
  */
-function MasterPasswordChip({ locked }: { locked: boolean }) {
-  const lockReason = useAppStore((s) => s.credentialLockReason);
-  const autoLockMinutes = useAutoLockMinutes();
-  const state = locked ? t("statusBar.passwords.locked") : t("statusBar.passwords.unlocked");
-  const duration = autoLockDurationText(autoLockMinutes);
-  const autoLockText =
-    autoLockMinutes > 0
-      ? tf("statusBar.passwords.autoLockAfter", { duration })
-      : t("statusBar.passwords.autoLockOff");
+function MasterPasswordChip({ state: chipState }: { state: MasterPasswordChipState }) {
+  const notSetUp = chipState === "not-set-up";
+  const state = t(CHIP_TEXT_KEY[chipState]);
 
   return (
     <StatusBarMenu
       label={tf("statusBar.passwords.menuLabel", { state })}
       testId="credential-store-indicator"
-      className={`credential-indicator credential-indicator--button credential-indicator--${
-        locked ? "locked" : "unlocked"
-      }`}
-      triggerAttributes={{ "data-state": locked ? "locked" : "unlocked" }}
+      className={`credential-indicator credential-indicator--button credential-indicator--${chipState}`}
+      triggerAttributes={{ "data-state": chipState }}
       menuTestId="credential-store-menu"
       align="end"
       value={
@@ -113,9 +126,42 @@ function MasterPasswordChip({ locked }: { locked: boolean }) {
           {/* The key glyph means saved passwords in both storage modes (#5850, #10128). */}
           <KeyRound size={ICON_SIZE.xs} data-icon="key-round" aria-hidden />
           <span className="status-bar__label">{state}</span>
+          {notSetUp && (
+            <AttentionMark
+              tone="notice"
+              className="status-bar__attention-dot"
+              testId="credential-store-indicator-dot"
+            />
+          )}
         </>
       }
     >
+      {notSetUp ? (
+        <MenuItem
+          icon={<KeyRound size={ICON_SIZE.sm} aria-hidden />}
+          onSelect={openPasswordsSettings}
+          data-testid="credential-store-menu-set-up"
+        >
+          {t("statusBar.passwords.setUp")}
+        </MenuItem>
+      ) : (
+        <LockMenuItems locked={chipState === "locked"} />
+      )}
+    </StatusBarMenu>
+  );
+}
+
+/** The menu of a master password that exists: lock or unlock, auto-lock, settings. */
+function LockMenuItems({ locked }: { locked: boolean }) {
+  const lockReason = useAppStore((s) => s.credentialLockReason);
+  const autoLockMinutes = useAutoLockMinutes();
+  const duration = autoLockDurationText(autoLockMinutes);
+  const autoLockText =
+    autoLockMinutes > 0
+      ? tf("statusBar.passwords.autoLockAfter", { duration })
+      : t("statusBar.passwords.autoLockOff");
+  return (
+    <>
       {locked && lockReason === "idle" && autoLockMinutes > 0 && (
         <MenuLabel className="ui-menu__label--note" data-testid="credential-store-menu-lock-reason">
           {tf("statusBar.passwords.lockedIdle", { duration })}
@@ -149,6 +195,6 @@ function MasterPasswordChip({ locked }: { locked: boolean }) {
       >
         {t("statusBar.passwords.settings")}
       </MenuItem>
-    </StatusBarMenu>
+    </>
   );
 }
