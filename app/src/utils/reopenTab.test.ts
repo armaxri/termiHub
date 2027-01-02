@@ -201,8 +201,9 @@ describe("reopenPayloadForTab", () => {
     });
     // An item's editor holds an unsaved form: it does not come back.
     expect(reopenPayloadForTab({ ...base, contentType: "connection-editor" })).toBeNull();
+    // A background session's tab reattaches to its session (#10158).
     expect(
       reopenPayloadForTab({ ...base, contentType: "terminal", persistentConnectionId: "p" })
-    ).toBeNull();
+    ).toMatchObject({ title: "t", background: { connectionId: "p" } });
   });
 });

@@ -255,7 +255,7 @@ export const SETTING_DEFAULT_RULES = {
   // Safety prompts
   closeLiveSessionConfirm: unsetRule("closeLiveSessionConfirm"),
   shellExitTabAction: unsetRule("shellExitTabAction"),
-  confirmCloseAttachedTab: valueRule("confirmCloseAttachedTab", true),
+  confirmCloseBackgroundTab: valueRule("confirmCloseBackgroundTab", false),
   warnMultiLinePaste: valueRule("warnMultiLinePaste", true),
   confirmUndoableDelete: valueRule("confirmUndoableDelete", true),
   warnLargePortScan: valueRule("warnLargePortScan", true),

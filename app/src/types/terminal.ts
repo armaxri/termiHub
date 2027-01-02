@@ -607,6 +607,23 @@ export interface ReopenTabPayload {
   color?: string;
   /** The tab was pinned (#9149). */
   pinned?: boolean;
+  /**
+   * The background session the tab was attached to (#10158). Closing only
+   * detached it, so reopening attaches a tab to that same running session
+   * instead of starting a new one.
+   */
+  background?: BackgroundSessionRef;
+}
+
+/**
+ * A background session a closed tab was attached to (#10158): its
+ * `persistentSessions` key, and for a session on a remote agent the agent and
+ * the agent's connection definition it runs.
+ */
+export interface BackgroundSessionRef {
+  connectionId: string;
+  agentId?: string;
+  definitionId?: string;
 }
 
 /** The place a closed tab came from (#9149). */
@@ -677,6 +694,12 @@ export type SessionCloseConfirmRequest =
        * `none`: there is no session to end. Absent: closing ends a session.
        */
       keeps?: "background" | "desktop" | "window" | "none";
+      /**
+       * Where a background session keeps running (`keeps: "background"`,
+       * #10158): the remote agent's name. Absent for a session on this
+       * computer, which "keeps running in the background".
+       */
+      host?: string;
     }
   | {
       kind: "panel";

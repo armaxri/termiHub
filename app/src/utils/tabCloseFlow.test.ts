@@ -73,7 +73,6 @@ function pending() {
   const s = useAppStore.getState();
   return {
     session: s.pendingSessionCloseConfirm,
-    detach: s.pendingAttachedTabCloseConfirm,
     shortcut: s.pendingShortcutCloseConfirm,
   };
 }
@@ -129,25 +128,41 @@ describe.each(TRIGGERS)("close decision — %s trigger", (trigger) => {
   it("a clean settings tab closes at once without a prompt", () => {
     requestTabClose(settingsTab(), PANEL, trigger);
     expect(closeTab).toHaveBeenCalledWith("settings", PANEL);
-    expect(pending()).toEqual({ session: null, detach: null, shortcut: null });
+    expect(pending()).toEqual({ session: null, shortcut: null });
     // Settings can be opened again, so its close offers Reopen (#9149).
     expect(toastInfo).toHaveBeenCalledWith("Closed “Settings”", expect.anything());
   });
 
-  it("a persistent session gets the background notice, never the live-session warning", () => {
+  it("a background session's tab closes at once with no dialog (#10158)", () => {
     requestTabClose(terminal("bg", { persistentConnectionId: "pc-1" }), PANEL, trigger);
-    expect(closeTab).not.toHaveBeenCalled();
-    expect(pending().detach).toMatchObject({ tabId: "bg", panelId: PANEL });
+    expect(closeTab).toHaveBeenCalledWith("bg", PANEL);
     expect(pending().session).toBeNull();
   });
 
-  it("a persistent session closes silently once its notice is opted out of", () => {
-    seedSettings({ confirmCloseAttachedTab: false });
+  it("a background session's close names where it keeps running, with Reattach (#10158)", () => {
     requestTabClose(terminal("bg", { persistentConnectionId: "pc-1" }), PANEL, trigger);
-    expect(closeTab).toHaveBeenCalledWith("bg", PANEL);
-    expect(pending().detach).toBeNull();
-    // Closing only detaches — there is nothing to reopen.
-    expect(toastInfo).not.toHaveBeenCalled();
+    const [message, opts] = toastInfo.mock.calls[toastInfo.mock.calls.length - 1] as [
+      string,
+      { action?: { label: string }; link?: { label: string } },
+    ];
+    expect(message).toBe("“term-bg” keeps running in the background");
+    expect(opts.action?.label).toBe("Reattach");
+    expect(opts.link?.label).toBe("Show in sidebar");
+  });
+
+  it("a background session's tab asks in the shared close dialog once opted in (#10158)", () => {
+    seedSettings({ confirmCloseBackgroundTab: true });
+    requestTabClose(terminal("bg", { persistentConnectionId: "pc-1" }), PANEL, trigger);
+    expect(closeTab).not.toHaveBeenCalled();
+    expect(pending().session).toMatchObject({
+      kind: "tab",
+      tabId: "bg",
+      panelId: PANEL,
+      keeps: "background",
+      trigger,
+    });
+    const req = pending().session;
+    expect(req?.kind === "tab" && req.reopen?.background).toEqual({ connectionId: "pc-1" });
   });
 
   it("a dirty self-prompting editor defers to its own unsaved prompt", () => {
@@ -198,13 +213,12 @@ describe("per-trigger close choice (#5844)", () => {
     expect(pending().session).toBeNull();
   });
 
-  it("the persistent-session notice follows only its own setting, whatever the trigger", () => {
-    // The notice says the session keeps running; the live-session choice does
-    // not gate it (its hint says "any way, including the keyboard shortcut").
-    seedSettings({ closeLiveSessionConfirm: "never" });
+  it("the background-session confirm follows only its own setting, whatever the trigger", () => {
+    // The live-session choice does not gate it: the close ends nothing.
+    seedSettings({ closeLiveSessionConfirm: "never", confirmCloseBackgroundTab: true });
     continueTabClose(terminal("bg", { persistentConnectionId: "pc" }), PANEL, "shortcut");
     expect(closeTab).not.toHaveBeenCalled();
-    expect(pending().detach).toMatchObject({ tabId: "bg" });
+    expect(pending().session).toMatchObject({ tabId: "bg", keeps: "background" });
   });
 });
 
@@ -437,10 +451,9 @@ describe("a running automation always asks (#9028)", () => {
     expect(pending().session).toMatchObject({ tabId: "dial", keeps: "none" });
   });
 
-  it("asks for a background session instead of its notice", () => {
+  it("asks for a background session, whatever its confirm setting", () => {
     setWorkflowRunViewForTest(runOn("bg"));
     requestTabClose(terminal("bg", { persistentConnectionId: "pc-1" }), PANEL, "pointer");
-    expect(pending().detach).toBeNull();
     expect(pending().session).toMatchObject({ tabId: "bg", keeps: "background" });
   });
 

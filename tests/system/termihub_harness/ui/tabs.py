@@ -120,18 +120,17 @@ class TabsUi(HarnessMixin):
     def close_tab(self, tab_id: str) -> None:
         """Close the tab with the given id, confirming any close dialog.
 
-        Up to three dialogs can intercept a close, and they can chain:
+        Up to two dialogs can intercept a close, and they can chain:
 
         * the unsaved-changes dialog a dirty editor/connection/settings tab
           raises (``unsaved-changes-just-close``);
         * the live-session confirm a tab holding a live terminal session raises
           (``confirm-session-close-dialog``, whose confirm button is
           ``ConfirmDialog``'s ``confirm-dialog-confirm``). This is on by default
-          — ``settings.closeLiveSessionConfirm`` defaults to ``"always"`` (#1654);
-        * the one-time detach notice a tab attached to a persistent agent session
-          raises (``confirm-detach-tab-dialog``, confirm button
-          ``confirm-detach-tab-confirm``) — on by default via
-          ``settings.confirmCloseAttachedTab``.
+          — ``settings.closeLiveSessionConfirm`` defaults to ``"always"`` (#1654).
+          A tab attached to a background session closes at once; only the
+          opt-in ``settings.confirmCloseBackgroundTab`` asks, in this same
+          dialog (#10158).
 
         Dismissing the unsaved-changes dialog can in turn surface the
         live-session dialog (``finishCloseTab`` runs only after the unsaved gate
@@ -141,7 +140,7 @@ class TabsUi(HarnessMixin):
         dirty editor, #6277) is answered with discard first: its overlay would
         cover the close button. Discarding is what closing the tab does anyway.
 
-        A live-session or detach confirm already open belongs to an earlier close
+        A live-session confirm already open belongs to an earlier close
         whose dialog arrived after that close's fixed settle (a loaded Windows
         runner, nightly 2026-12-11): it is confirmed first, since its overlay
         would refuse the next close click as covered.
@@ -166,21 +165,15 @@ class TabsUi(HarnessMixin):
             time.sleep(0.3)
         if self.driver.exists("confirm-session-close-dialog"):
             self.driver.click("confirm-dialog-confirm")
-        if self.driver.exists("confirm-detach-tab-dialog"):
-            self.driver.click("confirm-detach-tab-confirm")
 
     def _confirm_late_close_dialogs(self) -> None:
-        """Confirm a live-session or detach close dialog that is already open."""
-        for dialog, confirm in (
-            ("confirm-session-close-dialog", "confirm-dialog-confirm"),
-            ("confirm-detach-tab-dialog", "confirm-detach-tab-confirm"),
-        ):
-            if self.driver.exists(dialog):
-                self.driver.click(confirm)
-                self.wait(
-                    lambda d=dialog: not self.driver.exists(d),
-                    what=f"the late {dialog} to close",
-                )
+        """Confirm a live-session close dialog that is already open."""
+        if self.driver.exists("confirm-session-close-dialog"):
+            self.driver.click("confirm-dialog-confirm")
+            self.wait(
+                lambda: not self.driver.exists("confirm-session-close-dialog"),
+                what="the late confirm-session-close-dialog to close",
+            )
 
     def close_all_tabs(self) -> None:
         """Close every open tab (e.g. between reconnect checks).

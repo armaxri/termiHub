@@ -264,7 +264,7 @@ describe("settingsRegistry", () => {
     it("groups confirm/warn prompts under a Safety Prompts category", () => {
       for (const id of [
         "closeLiveSessionConfirm",
-        "confirmCloseAttachedTab",
+        "confirmCloseBackgroundTab",
         "warnMultiLinePaste",
         "confirmUndoableDelete",
         "warnLargePortScan",
@@ -427,14 +427,15 @@ describe("settingsRegistry", () => {
       expect(labelOf("confirmCloseLiveSession")).toBeUndefined();
     });
 
-    it("describes the background session tab as a one-time notice, not a confirm", () => {
-      expect(labelOf("confirmCloseAttachedTab")).toBe(
-        "Show a one-time notice when closing a background session tab"
+    it("words the background session tab's confirm like the other close prompts (#10158)", () => {
+      expect(labelOf("confirmCloseBackgroundTab")).toBe(
+        "Ask before closing a background session tab"
       );
+      expect(labelOf("confirmCloseAttachedTab")).toBeUndefined();
     });
 
     it("gives the two adjacent close settings distinct labels", () => {
-      const labels = ["closeLiveSessionConfirm", "confirmCloseAttachedTab"].map(labelOf);
+      const labels = ["closeLiveSessionConfirm", "confirmCloseBackgroundTab"].map(labelOf);
       expect(new Set(labels).size).toBe(2);
     });
   });

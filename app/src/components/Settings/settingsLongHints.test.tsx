@@ -100,7 +100,7 @@ describe("Safety prompts (#5900)", () => {
     await render(<SafetyPromptSettings settings={SETTINGS} onChange={vi.fn()} />);
     expectShortHintsWithHelp([
       "settings-close-live-session-confirm",
-      "settings-confirm-close-attached-tab",
+      "settings-confirm-close-background-tab",
       "settings-confirm-undoable-delete",
       "settings-warn-large-port-scan",
       "settings-warn-large-ping-sweep",
@@ -112,7 +112,7 @@ describe("Safety prompts (#5900)", () => {
     expect(text("settings-confirm-undoable-delete-hint")).toBe(
       "Ask before deleting a connection or folder, a custom theme, an idle tunnel or file server."
     );
-    expect(text("settings-confirm-close-attached-tab-hint")).toContain("keeps running");
+    expect(text("settings-confirm-close-background-tab-hint")).toContain("keeps running");
   });
 });
 
