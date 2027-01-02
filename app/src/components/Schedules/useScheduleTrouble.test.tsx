@@ -45,7 +45,7 @@ describe("useScheduleTrouble (#8406)", () => {
     act(() => root.render(<Probe />));
     expect(seen!.blocked).toBe(1);
     expect(seen!.blockedSchedules).toEqual([
-      { name: "Nightly backup", reason: "its connections were deleted" },
+      { id: "gone", name: "Nightly backup", reason: "its connections were deleted" },
     ]);
     act(() => root.unmount());
   });
